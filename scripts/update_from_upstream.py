@@ -254,7 +254,8 @@ def resolve_paths(wt, up_rev, manifest, can_workflows):
 
 
 def run(cmd, wt):
-    r = subprocess.run([sys.executable, *cmd], cwd=wt, text=True, capture_output=True)
+    r = subprocess.run([sys.executable, *cmd], cwd=wt, text=True, capture_output=True,
+                       env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'})   # kein __pycache__ im Buch-Commit
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -573,6 +574,65 @@ def follow_work_branch(branch, args, can_workflows, find_pr=open_change_package)
         shutil.rmtree(wt, ignore_errors=True)
 
 
+# ---------- Plugins einspielen (ghostwriter-plugins#2, #811) ----------
+
+PLUGIN_STATE = 'ghostwriter-plugins.yml'
+
+
+def update_plugins(branch, channel, args):
+    """Eingeschaltete Plugins des Buchs aus dem Plugin-Repository einspielen (eigener Commit nach dem Kern-Update).
+    None, wenn das Buch keine Plugins nutzt; sonst ein Ergebnis wie update_branch (status updated|current|skipped|failed)."""
+    base = f'origin/{branch}'
+    config = yaml.safe_load(show(base, 'ghostwriter.yml') or '{}') or {}
+    if not (config.get('plugins') or exists(base, PLUGIN_STATE)) or not exists(base, 'scripts/plugin_sync.py'):
+        return None
+    if (config.get('updates') or {}).get('auto') is False:
+        return None
+    res = {'branch': branch, 'upstream': 'ghostwriter-plugins', 'kind': 'plugins', 'behind': None, 'ahead': None}
+    wt = tempfile.mkdtemp(prefix='gw-plugins-')
+    try:
+        git('worktree', 'add', '-q', '--detach', wt, base)
+        version = (yaml.safe_load(show(base, MANIFEST) or '{}') or {}).get('version')
+        out_file = Path(wt, '.plugin-sync.json')
+        cmd = ['scripts/plugin_sync.py', '.', '--channel', channel, '--json', str(out_file)]
+        if version:
+            cmd += ['--core-version', str(version)]
+        code, out = run(cmd, wt)
+        try:
+            data = json.loads(out_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            data = {'results': [], 'errors': []}
+        out_file.unlink(missing_ok=True)
+        results = data.get('results') or []
+        notes = [r['text'] for r in results if r['status'] in ('waiting', 'missing')]
+        failures = [r['text'] for r in results if r['status'] == 'failed'] + list(data.get('errors') or [])
+        if failures or code:
+            return {**res, 'status': 'failed',
+                    'text': 'Plugins nicht eingespielt: ' + '; '.join(failures or [out[-500:]])
+                            + ('\n' + '\n'.join(notes) if notes else '')}
+        code, check_out = run(['scripts/validate_project.py', '.'], wt) if exists('HEAD', 'scripts/validate_project.py', wt) else (0, '')
+        git('add', '-A', cwd=wt)
+        files = [f for f in git('diff', '--cached', '--name-only', 'HEAD', cwd=wt).splitlines() if f]
+        if not files:
+            return {**res, 'status': 'current', 'text': 'Plugins aktuell' + (' · ' + '; '.join(notes) if notes else '')}
+        if code:
+            return {**res, 'status': 'failed',
+                    'text': 'Prüfung mit den neuen Plugins fehlgeschlagen, nicht eingespielt.\n\n```\n' + check_out[-3000:] + '\n```'}
+        names = [r['text'] for r in results if r['status'] == 'updated']
+        summary_text = '; '.join(names) or 'Stand angeglichen'
+        if args.dry_run:
+            return {**res, 'status': 'updated', 'text': f'(Probelauf) {summary_text}: ' + ', '.join(files[:10])}
+        git(*BOT, 'commit', '-q', '-m', 'GhostWriter-Plugins aktualisiert', '-m', '\n'.join(names + notes) + f'\n{len(files)} Dateien geändert.',
+            '-m', TRAILER, cwd=wt)
+        code, err = push(f'HEAD:refs/heads/{branch}', cwd=wt)
+        if code:
+            return {**res, 'status': 'failed', 'text': push_error(branch, err)}
+        return {**res, 'status': 'updated', 'text': summary_text + (' · ' + '; '.join(notes) if notes else '')}
+    finally:
+        subprocess.run(['git', 'worktree', 'remove', '--force', wt], capture_output=True)
+        shutil.rmtree(wt, ignore_errors=True)
+
+
 # ---------- Ablauf ----------
 
 def default_branch():
@@ -749,6 +809,23 @@ def main(argv):
                 report_failure(branch, res['text'])
         elif res['status'] == 'updated' and not args.dry_run:
             report_success(branch, f'Behoben: {res["text"]}')
+        if res['status'] in ('updated', 'current') and not same_repo and not branch.startswith(WORK_PREFIX):
+            # Plugins des Buchs einspielen (ghostwriter-plugins#2); ein Fehler dort lässt das Kern-Update gelten.
+            if res['status'] == 'updated' and not args.dry_run:
+                git('fetch', '-q', 'origin', f'+refs/heads/{branch}:refs/remotes/origin/{branch}')
+            try:
+                plug = update_plugins(branch, channel, args)
+            except RuntimeError as e:
+                plug = {'branch': branch, 'kind': 'plugins', 'status': 'failed', 'text': str(e)}
+            if plug:
+                results.append(plug)
+                lines.append(f'| `{branch}` (Plugins) | – | {icon[plug["status"]]} {plug["text"].splitlines()[0]} |')
+                if plug['status'] == 'failed':
+                    failed = True
+                    if not args.dry_run:
+                        report_failure(branch, plug['text'])
+                elif plug['status'] == 'updated' and not args.dry_run:
+                    report_success(branch, f'Behoben: {plug["text"]}')
         if res['status'] in ('updated', 'current') and not branch.startswith(WORK_PREFIX):
             # Offenes Änderungspaket dieses Buchs mitziehen (#470); ein Fehler dort lässt das Buch-Update gelten.
             try:

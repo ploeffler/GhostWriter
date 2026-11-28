@@ -18,7 +18,7 @@ Aufrufe:
   python scripts/plugins.py list [<buch>] [--json]
       Eingeschaltete Plugins mit Stand.
 
-Kein Netzwerkzugriff. Plugins lockern keine Kernregeln; Einspielen per Update-Lauf
+Kein Netzwerkzugriff (Einspielen: scripts/plugin_sync.py). Plugins lockern keine Kernregeln; Einspielen per Update-Lauf
 folgt in einer eigenen Stufe.
 """
 import argparse
