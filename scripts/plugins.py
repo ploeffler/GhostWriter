@@ -295,7 +295,8 @@ def book_problems(book, config):
                 where = '.'.join(str(p) for p in e.absolute_path)
                 errors.append(f'ghostwriter.yml: plugins.{name}{"." + where if where else ""}: {e.message}')
     data = book / DATA_DIR
-    for d in sorted(data.iterdir()) if data.is_dir() else []:
+    library_default = (book / 'library.json').is_file()   # Standard-Branch einer Bibliothek: bibliotheksweite Daten
+    for d in sorted(data.iterdir()) if data.is_dir() and not library_default else []:
         if d.is_dir() and d.name not in plugins and any(p.is_file() for p in d.rglob('*')):
             warnings.append(f'Daten eines ausgeschalteten Plugins: {DATA_DIR / d.name}/ (bleiben erhalten)')
     return errors, warnings

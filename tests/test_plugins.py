@@ -205,6 +205,8 @@ class BookTest(unittest.TestCase):
             'Daten eines ausgeschalteten Plugins: plugins/film/ (bleiben erhalten)'])
         self.assertEqual(validate_project.plugin_warnings(book), warnings)
         self.assertEqual(plugins.status(book), [{'name': 'hello', 'state': 'fehlt', 'version': '', 'errors': []}])
+        (book / 'library.json').write_text('{}', encoding='utf-8')   # Standard-Branch: bibliotheksweite Daten
+        self.assertEqual(plugins.book_problems(book, config)[1], warnings[:1])
 
     def test_broken_install_is_error(self):
         book = make_book(self.base, {'hello': {}})
