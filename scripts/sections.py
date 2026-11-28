@@ -8,6 +8,7 @@ Aufruf:
   python scripts/sections.py <projektordner> add <kapitel> <titel> [--position N]
   python scripts/sections.py <projektordner> rename <abschnitt> <titel>
   python scripts/sections.py <projektordner> reorder <abschnitt> [--after <abschnitt>]
+  python scripts/sections.py <projektordner> subsections on|off
 
 Abschnitte werden mit ID (`sec-…`) oder Nummer (`7.2`) angegeben, Kapitel mit
 ID (`ch-…`) oder Nummer (`7`); `--position` zählt ab 1 (Standard: am Ende).
@@ -27,6 +28,11 @@ move    verschiebt Abschnitt, Laufdateien und Kosten in ein anderes Kapitel. Die
 add     legt einen neuen Abschnitt an (aus templates/section.md, Status planned); rename benennt um (ID und Pfad bleiben);
         reorder stellt einen Abschnitt innerhalb seines Kapitels um (#209). Beide ändern keinen Text; rename und reorder
         gehen deshalb auch bei einem abgeschlossenen Abschnitt, nicht bei einem ausgecheckten.
+
+subsections schaltet die Feingliederung (#707) ein oder aus: `structure.subsections` in ghostwriter.yml. Dann gilt ein
+        Medium je Unterabschnitt (`### …` im Manuskript) statt je Abschnitt. Ausschalten geht nur, solange kein Abschnitt
+        mehr als ein Medium hat; sonst nennt das Skript die Fundstellen und ändert nichts. Text, Freigaben und Gliederung
+        bleiben unverändert.
 
 Gemeinsam: abgeschlossene Abschnitte (Status approved bzw. approvals.section)
 werden nicht angefasst – erst die Freigabe zurücknehmen. Nummern und
@@ -567,6 +573,37 @@ def cmd_reorder(base, ref, after=None):
     return f'✓ Abschnitt {old_num} „{sec["title"]}“ umgestellt, jetzt {number(config, sec["id"])}\n'
 
 
+def cmd_subsections(base, state):
+    """Feingliederung ein- oder ausschalten (#707). Schreibt nur die Zeile `subsections: true` unter `structure:`; der Rest
+    von ghostwriter.yml bleibt Zeichen für Zeichen erhalten. Ausschalten nur, solange kein Abschnitt mehr als ein Medium hat."""
+    import images
+    text, config = load(base)
+    on = state == 'on'
+    if images.subsections_enabled(config) == on:
+        return f'Feingliederung ist schon {"eingeschaltet" if on else "ausgeschaltet"}; nichts geändert.\n'
+    line = re.compile(r'(?m)^(  )subsections:[^\n]*\n')
+    if not on:
+        texts = [(f'Abschnitt {number(config, s["id"])} ({s["path"]})', (base / s['path']).read_text(encoding='utf-8'), True)
+                 for ch in config['structure']['chapters'] for s in ch['sections'] if (base / s['path']).is_file()]
+        hits = [m for m in images.placement_problems(texts) if 'Medien im Abschnitt' in m]
+        if hits:
+            raise SystemExit('Feingliederung bleibt eingeschaltet: Diese Abschnitte haben mehr als ein Medium. Erst die Bilder '
+                             'auf eigene Abschnitte verteilen, dann erneut ausschalten.\n' + '\n'.join(f'- {h}' for h in hits))
+        text = line.sub('', text, count=1)
+    elif line.search(text):
+        text = line.sub(r'\1subsections: true\n', text, count=1)
+    else:
+        m = re.search(r'(?m)^structure:[ \t]*\n', text)
+        if not m:
+            raise SystemExit('ghostwriter.yml hat keinen Block structure:')
+        text = text[:m.end()] + '  subsections: true\n' + text[m.end():]
+    (base / 'ghostwriter.yml').write_text(text, encoding='utf-8')
+    if on:
+        return ('✓ Feingliederung eingeschaltet: je Unterabschnitt (### Überschrift im Manuskript) höchstens ein Medium. '
+                'Freigaben bleiben je Abschnitt.\n')
+    return '✓ Feingliederung ausgeschaltet: wieder höchstens ein Medium je Abschnitt.\n'
+
+
 def report(config, verb, records, changed, left, target=None):
     lines = []
     for r in records:
@@ -612,9 +649,13 @@ def main(argv=None):
     ro = sub.add_parser('reorder')
     ro.add_argument('section')
     ro.add_argument('--after')
+    su = sub.add_parser('subsections')
+    su.add_argument('state', choices=('on', 'off'))
     a = ap.parse_args(argv)
     base = a.project.resolve()
-    if a.cmd == 'add':
+    if a.cmd == 'subsections':
+        out = cmd_subsections(base, a.state)
+    elif a.cmd == 'add':
         out = cmd_add(base, a.chapter, a.title, a.position)
     elif a.cmd == 'rename':
         out = cmd_rename(base, a.section, a.title)
