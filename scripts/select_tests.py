@@ -10,6 +10,8 @@ unter .github/workflows/ bekommen die Tests, die die Datei (oder ihren Ordner al
 Ganzes) nennen, und die Tests der Skripte, die das tun (#485). Nennt sie niemand,
 läuft alles.
 
+Dateien unter apps/ bekommen die Tests, die apps/ lesen oder bauen (test_app_build, test_app_web, test_team ...).
+
 Im Zweifel die volle Suite: bei Programmdateien ohne zugeordneten Test, bei
 Schemas, Manifest, Testdaten, Starter, Website-Aufbau und gelöschten Dateien.
 Auf dem Standard-Branch läuft die volle Suite, außer derselbe Baum wurde schon im
@@ -35,6 +37,10 @@ FULL_PREFIXES = ('.github/', 'schemas/', 'tests/data/', 'tests/fixtures/', 'test
 # die Skills selbst lesen oder prüfen, und die Doku-Prüfung (Prüfsummen offline); sonst lief bei jedem Abgleich alles.
 SKILL_FILES = {'ghostwriter-skills.yml'}
 SKILL_PREFIX = '.claude/skills/'
+# Web-App und gemeinsamer App-Code (apps/**): die Tests, die den Ordner lesen oder bauen (test_app_build, test_app_web, test_team, ...);
+# die Node-Tests unter apps/web/tests/*.cjs laufen über test_app_web. Auf dem Standard-Branch läuft weiter alles.
+APPS_PREFIX = 'apps/'
+APPS_REF = re.compile(r"""apps/|['"]apps['"]""")
 SKILL_REF = re.compile(r"""\.claude/skills|['"]\.claude['"]|SKILL\.md|ghostwriter-skills\.yml""")
 # Diese Dateien bekommen die Tests, die sie nennen (#485); nennt sie niemand, läuft alles.
 MAPPED_FILES = {'START.md', 'CLAUDE.md', 'AGENTS.md'}
@@ -104,6 +110,11 @@ def skill_tests(files):
     return {f.stem for f in files if SKILL_REF.search(f.read_text(encoding='utf-8'))} | {'test_check_docs'}
 
 
+def apps_tests(files):
+    """Tests, die Dateien unter apps/ lesen, bauen oder ausführen."""
+    return {f.stem for f in files if APPS_REF.search(f.read_text(encoding='utf-8'))}
+
+
 def is_doc(path):
     return path.endswith(('.md', '.svg', '.png', '.jpg')) and '/' not in path.strip('/') \
         or path.startswith(('docs/', 'assets/'))
@@ -120,6 +131,8 @@ def select(changed, removed=(), files=None):
         name = Path(path).name
         if path in SKILL_FILES or (path.startswith(SKILL_PREFIX) and path.endswith('/SKILL.md')):
             chosen |= skill_tests(files)
+        elif path.startswith(APPS_PREFIX):
+            chosen |= apps_tests(files)
         elif path in MAPPED_FILES or (path.startswith(MAPPED_PREFIXES) and path.count('/') >= 1
                                     and not (path.startswith('.github/') and path.count('/') != 2)):
             users = mentioned_by(path, files)
