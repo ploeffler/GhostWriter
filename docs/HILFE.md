@@ -24,6 +24,7 @@ Schicke **Hilfe** im Chat. Du erhältst eine kurze Befehlsübersicht und die Kü
 | `Figurengespräch <Name>`, `Gespräch beenden` | Im Chat mit einer Figur sprechen; nichts wird gespeichert, Neues kommt nur auf deine Auswahl ins Figurenprofil |
 | `Als <Name> sprechen` | Umgekehrt: du oder die Person selbst spricht als Figur, der Assistent antwortet aus Buchwissen, Recherche oder beidem; gespeichert wird nur, was du danach auswählst |
 | `Zeitleiste` | Chronologie aus Unterlagen und Recherche, mit Hinweisen, wo Daten nicht zusammenpassen |
+| `Karte` | Karte der Schauplätze: Orte mit Koordinaten und wer wann wo war |
 | `Bilder 2.3` | Bilder des Abschnitts verwalten |
 | `Ausgabe` oder `Umschlag` | Ausgabeoptionen öffnen |
 | `Probedruck` | Vorschau bauen lassen; keine veröffentlichte Auflage |
