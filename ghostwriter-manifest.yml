@@ -67,6 +67,7 @@ book:
   - ghostwriter-index.json
   - library.json            # Bücherregal einer Bibliothek (Standard-Branch)
   - series/                 # Serien einer Bibliothek (Standard-Branch, #116)
+  - plugins/                # Daten der Plugins (ghostwriter-plugins#2); Plugin-Programm liegt unter .ghostwriter/plugins/
   - conversations/          # Gesprächssicherungen; nie im Manuskript oder in Auflagen
   - analysis/               # Analysen im Hintergrund: Läufe, Vorschläge, Zwischenspeicher (#123)
   - import/                 # Manuskript-Import: Original, Umwandlung, Vorschlag (#124)

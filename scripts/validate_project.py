@@ -38,6 +38,8 @@ Geprüft werden:
   schemas/findings.schema.json bzw. schemas/notes-review.schema.json, IDs eindeutig, Abschnitte bekannt
 - assistant.yml (falls vorhanden, #136) gegen schemas/assistant.schema.json; der
   persönliche Skill .claude/skills/<skill>/SKILL.md passt dazu (scripts/assistant.py check)
+- Plugins (ghostwriter-plugins#2, docs/PLUGINS.md): plugins.<name> gegen das Schema aus
+  .ghostwriter/plugins/<name>/plugin.yml (settings), eingespieltes Plugin im gültigen Format
 - approvals.yml (falls vorhanden) gegen schemas/approvals.schema.json, IDs bekannt
   oder einzelne historische Verweise ausdrücklich dokumentiert,
   Art passt zur ID (writing: Abschnitt oder Vor-/Nachspann, section: Abschnitt,
@@ -45,7 +47,8 @@ Geprüft werden:
 
 
 Hinweise (⚠, kein Fehler): eine weitere `## `-Überschrift nach `## Manuskript` in einer Abschnitts-
-oder Vor-/Nachspanndatei, mit Datei und Zeile – meist eine Arbeitsnotiz, die sonst mit ins Buch käme (#435).
+oder Vor-/Nachspanndatei, mit Datei und Zeile – meist eine Arbeitsnotiz, die sonst mit ins Buch käme (#435);
+ein eingeschaltetes, noch nicht eingespieltes Plugin; Daten eines ausgeschalteten Plugins unter plugins/<name>/.
 
 Endet mit Code 1, sobald ein Fehler gefunden wurde; Hinweise ändern den Code nicht.
 """
@@ -233,6 +236,10 @@ def check_project(project_dir):
     if (base / 'assistant.yml').is_file():   # Assistenten-Profil und persönlicher Skill (#136)
         import assistant
         errors += [f'{base}/{e}' for e in assistant.check(base)]
+
+    if config.get('plugins') or (base / 'plugins').is_dir():   # Plugins (ghostwriter-plugins#2)
+        import plugins
+        errors += [f'{base}/{e}' for e in plugins.book_problems(base, config)[0]]
 
     if (base / 'checkouts.yml').is_file():   # Bereiche zum Gegenlesen (#572)
         import checkout
@@ -664,6 +671,19 @@ def manuscript_warnings(project_dir):
     return out
 
 
+def plugin_warnings(project_dir):
+    """Plugins eingeschaltet, aber nicht eingespielt; Daten ausgeschalteter Plugins (ghostwriter-plugins#2)."""
+    base = Path(project_dir)
+    try:
+        config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
+    except (OSError, yaml.YAMLError):
+        return []
+    if not (isinstance(config, dict) and (config.get('plugins') or (base / 'plugins').is_dir())):
+        return []
+    import plugins
+    return plugins.book_problems(base, config)[1]
+
+
 def image_warnings(project_dir):
     """Hinweis ohne Fehler (#684): Bildordner, die zu keinem Abschnitt bzw. Teil mehr passen (z. B. nach dem Umbenennen eines
     Abschnitts). Das Bild wäre sonst in keiner Ansicht mehr erreichbar."""
@@ -706,6 +726,8 @@ def main(argv):
         for w in checkout_warnings(project_dir):
             print(f'  ⚠ {w}')
         for w in image_warnings(project_dir):
+            print(f'  ⚠ {w}')
+        for w in plugin_warnings(project_dir):
             print(f'  ⚠ {w}')
     return 1 if failed else 0
 

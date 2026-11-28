@@ -1,0 +1,93 @@
+# Plugins: Format und Einschalten im Buch
+
+Deutsch · [English](PLUGINS.en.md)
+
+Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
+
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). **Geplant** sind das Einspielen per Update-Lauf, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+
+## Begriffe
+
+- **Plugin:** Erweiterung aus ghostwriter-plugins mit `plugin.yml`. Nicht zu verwechseln mit einem **Skill** (Anleitung für den Assistenten unter `.claude/skills/`) und einem **Claude-Code-Plugin** (Erweiterung des Programms Claude Code). Ein Plugin bringt seine Skill-Hülle mit, ist aber nicht an ein bestimmtes Chat-Programm gebunden.
+- **Hülle:** aus `plugin.yml` und `ANLEITUNG.md` erzeugte Datei, über die ein Assistent das Plugin findet. Nie von Hand ändern.
+
+## Aufbau eines Plugins
+
+```
+plugins/<name>/            # im Repository ghostwriter-plugins
+  plugin.yml               # Name, Version, Kernversion, Arten, Befehle, Einstellungen
+  ANLEITUNG.md             # Anleitung für den Assistenten (Quelle der Hüllen)
+  README.md / README.en.md
+  scripts/  templates/  tests/   # nach Bedarf
+```
+
+Beispiel `plugin.yml` (Schema: `schemas/plugin.schema.json`):
+
+```yaml
+name: guide
+title: { de: Guide, en: Guide }
+description: { de: Revier-, Reise- und Wanderführer, en: Area and travel guides }
+version: 0.1.0
+ghostwriter: ">=1.7"            # benötigte Kernversion
+requires_core: [subsections, place_coordinates]
+kinds: [instructions, templates, data, exports, views]
+capabilities:
+  chat: [scaffold, checklist]
+  scripts: [check, gpx]
+  network: [geocode]            # nur mit ausdrücklicher Freigabe
+commands: [{ de: Guide, en: Guide, short: GD }]
+secrets: []                     # Schlüssel, die die Skripte sehen dürfen
+data_levels: [book, series, library]
+settings:                       # Schema für plugins.guide im Buchprofil
+  type: object
+  properties:
+    region: { type: string }
+```
+
+Pflicht sind `name` (gleich dem Ordnernamen), `title` (de, en), `version` (SemVer), `ghostwriter` und `kinds`. Jede Art wird in `kinds` ausdrücklich angemeldet:
+
+| Art | `kinds` | Felder dazu |
+|---|---|---|
+| 1 Anleitung und Befehle | `instructions` | `commands` |
+| 2 Vorlagen und Gerüste | `templates` | – |
+| 3 Eigene Daten und Felder | `data` | `data_levels`, `settings` |
+| 4 Zusätzliche Prüfungen | `checks` | – |
+| 5 Aufträge für die Warteschlange | `jobs` | – |
+| 6a Ausgaben neben dem Buch | `exports` | – |
+| 6b Bausteine und Satz-Hooks (ab v1.8, #791) | `blocks` | `blocks`, `hooks` |
+| 7 Ansichten und Widgets | `views` | – |
+
+## Prüfen
+
+```
+python scripts/plugins.py check <plugin-ordner> [--core-version 1.7.0]
+python scripts/plugins.py skill <plugin-ordner>      # Hülle zur Vorschau
+```
+
+`check` meldet fehlende Dateien und Pflichtfelder, eine ungültige Version, einen falschen Namen, nicht angemeldete Arten, ein ungültiges Einstellungs-Schema und eine zu alte Kernversion.
+
+## Im Buch
+
+- **Einschalten** im Buchprofil, ein Ort für Einschalten und Einstellungen:
+  ```yaml
+  # ghostwriter.yml
+  plugins:
+    guide:
+      use_library: true   # gemeinsamen Bestand der Bibliothek nutzen (nur ausdrücklich)
+      region: Adria       # nach plugin.yml → settings
+    film: {}
+  ```
+  Nicht eingetragen heißt ausgeschaltet. Daten bleiben trotzdem erhalten.
+- **Ablage:** Programm unter `.ghostwriter/plugins/<name>/` (kommt per Update, nie von Hand ändern), Daten unter `plugins/<name>/`. Serien-Daten liegen unter `series/<ser-id>/plugins/<name>/`, bibliotheksweite Daten unter `plugins/<name>/` auf dem Standard-Branch. Vorrang: Buch vor Serie vor Bibliothek.
+- **Hüllen erzeugen:** `python scripts/plugins.py wrappers` schreibt für jedes eingeschaltete, eingespielte Plugin `.claude/skills/plugin-<name>/SKILL.md` (Claude; andere Assistenten lesen den Ordner nach der Regel in `AGENTS.md`) und den Block „Eingeschaltete Plugins“ am Ende von `AGENTS.md` (ChatGPT, Codex). Von Hand geänderte Hüllen werden nicht überschrieben, sondern gemeldet; Hüllen ausgeschalteter Plugins werden entfernt. `--check` prüft nur.
+- **Stand anzeigen:** `python scripts/plugins.py list` (eingespielt, fehlt, fehlerhaft).
+- **Buchprüfung:** `validate_project.py` prüft `plugins.<name>` gegen das Einstellungs-Schema des eingespielten Plugins. Hinweise (kein Fehler): eingeschaltet, aber noch nicht eingespielt; Daten eines ausgeschalteten Plugins.
+- Im Programm-Repository selbst gibt es weder `plugins/` noch `.ghostwriter/plugins/` (`library.py check-program`).
+
+## Grenzen
+
+Plugins lockern keine Kernregeln: Freigaben nur mit ausdrücklicher Bestätigung, Prüfung und Qualitätssicherung wie im Kern, kein ganzes Buch im Chat, Budget und Kosten bleiben beim Kern. Netzzugriff nur, wenn das Plugin ihn unter `capabilities.network` ausweist und das Buch ihn freigibt. Ein Plugin erhält nur die Schlüssel aus `secrets`. Manuskripttext wird nie geteilt.
+
+---
+
+<p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
