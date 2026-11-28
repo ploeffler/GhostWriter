@@ -24,7 +24,7 @@ class WebApp(unittest.TestCase):
         used = {(WEB / m).resolve() for m in re.findall(r'^@@include (\S+)@@$', src, re.M)}
         shared = {p.resolve() for p in (APPS / 'shared').iterdir()}
         self.assertTrue(shared <= used, 'Die Web-App muss alle Teile aus apps/shared binden')
-        self.assertEqual({p.name for p in used - shared}, {'ports-web.js', 'net-web.js', 'merge3.js', 'outbox-web.js', 'snap-web.js', 'konflikt-web.js', 'fehler-web.js', 'einstellungen-web.js', 'runs-web.js', 'voice-web.js', 'modelle-web.js', 'version-web.js', 'regal-web.js', 'serie-web.js', 'editor-web.js', 'boot-web.js', 'web.css'})
+        self.assertEqual({p.name for p in used - shared}, {'ports-web.js', 'net-web.js', 'merge3.js', 'outbox-web.js', 'snap-web.js', 'konflikt-web.js', 'fehler-web.js', 'einstellungen-web.js', 'antworten-web.js', 'runs-web.js', 'voice-web.js', 'modelle-web.js', 'version-web.js', 'regal-web.js', 'serie-web.js', 'editor-web.js', 'boot-web.js', 'web.css'})
 
     def test_kein_claude_anschluss_und_kein_fremder_host(self):
         for name in ('ports-web.js', 'boot-web.js'):
@@ -92,10 +92,37 @@ class WebApp(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'Node nicht vorhanden')
     def test_node_tests(self):
-        for name in ('ports-web.test.cjs', 'sw.test.cjs', 'outbox.test.cjs', 'merge3.test.cjs', 'fehler.test.cjs', 'runs.test.cjs', 'laden.test.cjs', 'voice.test.cjs', 'modelle.test.cjs', 'version.test.cjs', 'pruefprotokoll.test.cjs', 'regal.test.cjs', 'kosten.test.cjs', 'rollen.test.cjs', 'editor-message.test.cjs'):
+        for name in ('ports-web.test.cjs', 'sw.test.cjs', 'outbox.test.cjs', 'merge3.test.cjs', 'fehler.test.cjs', 'runs.test.cjs', 'laden.test.cjs', 'voice.test.cjs', 'modelle.test.cjs', 'version.test.cjs', 'pruefprotokoll.test.cjs', 'regal.test.cjs', 'kosten.test.cjs', 'rollen.test.cjs', 'editor-message.test.cjs', 'antworten.test.cjs'):
             r = subprocess.run(['node', str(WEB / 'tests' / name)], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, name + '\n' + r.stdout + r.stderr)
 
+
+    @unittest.skipUnless(shutil.which('node'), 'Node nicht vorhanden')
+    def test_kurz_und_klar_wie_assistant_py(self):   # #698: Schalter der Web-App ergibt denselben Skill wie scripts/assistant.py
+        import os
+        import sys
+        import tempfile
+        sys.path.insert(0, str(APPS.parent / 'scripts'))
+        import assistant
+        base = {'repo': 'o/r', 'skill': 'peter-auf-r', 'author': 'Peter', 'git': {'name': 'p', 'email': '1+p@users.noreply.github.com'}}
+        variants = {'leer': {}, 'antworten': {'answers': 'einfach'}, 'darstellung': {'display': 'einfach', 'answers': 'erweitert'},
+                    'sicherung': {'answers': 'einfach', 'answer_backup': 'hintergrund'}, 'nur-sicherung': {'answer_backup': 'hintergrund'}}
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'library.json').write_text('{}', encoding='utf-8')
+            cases = []
+            for name, extra in variants.items():
+                prof = {**base, **extra}
+                own = '- eigene Zeile\n- Antwortmodus: eigen\n'
+                off = assistant.with_own(assistant.render(d, prof), own)
+                on = assistant.with_own(assistant.render(d, {**prof, 'answer_style': 'kurz-und-klar'}), own)
+                self.assertNotEqual(off, on, name)
+                cases.append({'name': name, 'off': off, 'on': on})
+            f = Path(d, 'cases.json')
+            f.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
+            r = subprocess.run(['node', str(WEB / 'tests' / 'antworten.test.cjs')], capture_output=True, text=True, timeout=60,
+                               env={**os.environ, 'GW_ANS_CASES': str(f)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f'{len(variants)} Fälle gegen assistant.py', r.stdout)
 
 if __name__ == '__main__':
     unittest.main()
