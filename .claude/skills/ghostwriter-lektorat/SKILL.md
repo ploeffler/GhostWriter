@@ -34,5 +34,7 @@ Hinweise im Bericht, 0 wenn keine offen sind (#362, Anzeige in der Projektübers
 Die Befunde zusätzlich als `editorial/<bericht>.yml` ablegen (#367); „Hinweise durchsehen“
 läuft über `scripts/hinweise.py` (Abschnitt „Hinweise durchsehen“ in der oben verlinkten Anleitung).
 
+**Eigener Thread je Lauf (#799):** In einem Claude-Projekt mit Threads läuft jeder Prüf- und Rechercheauftrag in einem eigenen Thread („<Buchtitel>: Rundumprüfung Kapitel 4“), auch parallel über dieselben Kapitel, weil er nur liest. Am Ende ein Kurzbericht an den Projekt-Chat (Funde je Stufe, wichtigste Punkte, Ablage in `editorial/`); das Beheben ist ein eigener Schreibauftrag. Ablauf: Abschnitt „Prüfläufe in eigenen Threads“ der Anleitung.
+
 ---
 <p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/ploeffler/GhostWriter/raw/refs/heads/main/assets/logo-dark.svg"><img src="https://github.com/ploeffler/GhostWriter/raw/refs/heads/main/assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>

@@ -18,23 +18,30 @@ import research  # noqa: E402
 import validate_project  # noqa: E402
 from tests.test_jobs import Base, git  # noqa: E402
 
+def urllib_host(url):
+    import urllib.parse
+    return urllib.parse.urlparse(url).hostname
+
+
 MODEL = 'fal-ai/wan/v2.2-a14b/image-to-video/turbo'
 PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 20
 
 
 class FakeFal:
     """Ersetzt fal_media.call und download; zählt die Aufrufe."""
-    def __init__(self, submit_status=200, states=('IN_PROGRESS', 'COMPLETED'), result_status=200, result_data=None):
+    def __init__(self, submit_status=200, states=('IN_PROGRESS', 'COMPLETED'), result_status=200, result_data=None, submit_extra=None, done_extra=None):
         self.calls, self.downloads, self.states, self.submit_status = [], [], list(states), submit_status
         self.result_status, self.result_data, self.bodies = result_status, result_data, []
+        self.submit_extra, self.done_extra = submit_extra or {}, done_extra or {}
 
     def call(self, url, data=None, key=None):
         self.calls.append((url, data is not None, key))
         if data is not None:
             self.bodies.append(data)
-            return (self.submit_status, {'request_id': 'req-123'} if self.submit_status < 300 else {'error': 'content_policy_violation'})
+            return (self.submit_status, {'request_id': 'req-123', **self.submit_extra} if self.submit_status < 300 else {'error': 'content_policy_violation'})
         if url.endswith('/status'):
-            return 200, {'status': self.states.pop(0) if self.states else 'COMPLETED'}
+            state = self.states.pop(0) if self.states else 'COMPLETED'
+            return 200, {'status': state, **(self.done_extra if state == 'COMPLETED' else {})}
         return self.result_status, self.result_data if self.result_data is not None else {'video': {'url': 'https://v3.fal.media/files/x/out.mp4'}}
 
     def download(self, url, dest):
@@ -278,6 +285,79 @@ class MediaJobTest(Base):
         self.assertEqual(fal_media.media_urls({'audio': {'url': 'https://v3.fal.media/a.mp3'}}), [('audio', 'https://v3.fal.media/a.mp3')])
         with self.assertRaises(fal_media.FalError):
             fal_media.media_urls({'other': 1})
+
+    def test_urls_from_submit_response_are_used_and_stored(self):   # fal-Doku: „Use the URLs from the submit response“
+        path = self.enqueue()
+        urls = {'status_url': 'https://queue.fal.run/fal-ai/wan/requests/req-123/status',
+                'response_url': 'https://queue.fal.run/fal-ai/wan/requests/req-123'}
+        fake = FakeFal(states=('IN_QUEUE',), submit_extra=urls)
+        with mock.patch.dict('os.environ', {'FAL_WAIT_SECONDS': '0'}):
+            results, _ = self.run_jobs(fake)
+        self.assertFalse(results[0]['ok'])                                           # Frist abgelaufen, Auftrag bleibt
+        data = yaml.safe_load(path.read_text())
+        self.assertEqual(data['submitted']['status_url'], urls['status_url'])
+        self.assertEqual(data['submitted']['response_url'], urls['response_url'])
+        jobs.retry(self.base, path.name)
+        later = FakeFal(states=('COMPLETED',))
+        results, _ = self.run_jobs(later)
+        self.assertTrue(results[0]['ok'], results)
+        self.assertEqual([c for c in later.calls if c[1]], [])                        # nur abgeholt
+        self.assertEqual([c[0] for c in later.calls], [urls['status_url'], urls['response_url']])
+
+    def test_foreign_urls_in_submit_response_never_get_the_key(self):
+        self.enqueue()
+        fake = FakeFal(submit_extra={'status_url': 'https://evil.example/requests/req-123/status',
+                                     'response_url': 'http://queue.fal.run/fal-ai/wan/requests/req-123'})
+        results, _ = self.run_jobs(fake)
+        self.assertTrue(results[0]['ok'], results)
+        self.assertTrue(all(urllib_host(c[0]) == 'queue.fal.run' and c[0].startswith('https://') for c in fake.calls))
+        self.assertFalse(fal_media.queue_url_ok('https://queue.fal.run.evil.example/requests/x'))
+
+    def test_completed_with_error_is_final_and_not_resent(self):
+        path = self.enqueue()
+        fake = FakeFal(done_extra={'error': 'Unsafe content detected', 'error_type': 'content_policy_violation'})
+        results, _ = self.run_jobs(fake)
+        self.assertFalse(results[0]['ok'])
+        self.assertIn('content_policy_violation', results[0]['error'])
+        self.assertEqual(len([c for c in fake.calls if c[1]]), 1)
+        self.assertFalse(any(not c[0].endswith('/status') and not c[1] for c in fake.calls))   # kein Ergebnisabruf
+        data = yaml.safe_load(path.read_text())
+        self.assertEqual(data['previous_request']['http_status'], 422)              # neues Senden nur über „Erneut versuchen“
+        self.assertEqual(fake.downloads, [])
+
+    def test_price_from_table_by_resolution(self):
+        self.enqueue(price_usd='', params='{"resolution":"480p"}')
+        self.run_jobs(FakeFal())
+        cost = yaml.safe_load((self.base / 'costs/project.yml').read_text())['entries'][-1]
+        self.assertEqual((cost['cost_amount'], cost['cost_status']), (0.05, 'estimated'))
+        self.assertIn('fal.ai/models', cost['pricing_source'])
+        import pricing
+        self.assertEqual(str(pricing.media_price('fal', MODEL, {})['amount']), '0.1')     # Vorgabe 720p
+        self.assertIsNone(pricing.media_price('fal', MODEL, {'resolution': '1080p'}))
+        self.assertIsNone(pricing.media_price('fal', 'fal-ai/unbekannt/x', {}))
+
+    def test_default_model_and_retirement_warning(self):
+        jobs.enqueue(self.base, 'media', fields={'prompt': 'Locked wide shot', 'confirm': True})
+        fake = FakeFal()
+        results, _ = self.run_jobs(fake)
+        self.assertTrue(results[0]['ok'], results)
+        self.assertEqual([c for c in fake.calls if c[1]][0][0], f'https://queue.fal.run/{MODEL}')
+        import datetime
+        import model_defaults
+        lines = model_defaults.retirement_lines(datetime.date(2026, 12, 1))
+        self.assertTrue(any(MODEL in line and 'Medien' in line and '2027-01-04' in line for line in lines), lines)
+
+    def test_download_from_fal_bucket_only(self):
+        self.assertTrue(fal_media.host_ok('https://storage.googleapis.com/falserverless/gallery/wan-i2v-turbo.mp4'))
+        self.assertFalse(fal_media.host_ok('https://storage.googleapis.com/other-bucket/a.mp4'))
+
+    def test_providers_entry_for_fal(self):
+        catalog = yaml.safe_load((ROOT / 'providers.yml').read_text())
+        svc = {s['id']: s for s in catalog['media_services']}['fal']
+        self.assertEqual(svc['api_key_secret'], 'FAL_KEY')
+        self.assertNotIn('fal', {p['id'] for p in catalog['providers']})            # keine Rolle im Formular „KI-Dienste“
+        entry = catalog['prices']['fal'][MODEL]
+        self.assertTrue(entry['source'].startswith('https://fal.ai/') and entry['checked_at'])
 
     def test_workflow_and_remote_start(self):
         wf = yaml.safe_load((ROOT / '.github/workflows/media.yml').read_text())

@@ -334,6 +334,15 @@ in chat” and costs nothing. At the next entry the assistant reports the prepar
 steps (1, 3 to 9) from the job, then runs `python3 scripts/jobs.py <book> complete --request <job>`. Chapters that are not
 complete yet are reported with the reason and not checked. No approval, no merge, nothing applied.
 
+## Review runs in their own threads (#799)
+
+In a Claude project with threads (`START.md`, “Claude projects with threads”), **every** review and research task runs in its own thread, even a small one: structural review, language review, final proofreading, full chapter check, research. Example title: “<Book title>: Full check chapter 4”.
+
+- **Parallel runs are allowed**, also over the same chapters, because these runs only read. The per-section lock applies only when **fixing** a finding; that is a separate writing task (own thread, or assigned by the coordinator in the project chat).
+- **Short report to the project chat:** the finished thread tells the coordinator the number of findings per level, the most important points and where the full version is stored in the repository (`editorial/…`), then it is closed. The coordinator collects the reports and offers the fixes as a choice.
+- **ChatGPT:** the same rule with one chat per run; the assistant outputs the short report as copyable text for the project's main chat ([Projects and threads](CHAT-APPS.en.md#projects-and-threads-799)).
+- Without projects or threads the review runs in the current chat as before.
+
 ## Many chapters: sub-agent (#392)
 
 A review across several chapters is read by a sub-agent where the app supports

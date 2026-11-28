@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Preistabelle und Währungsumrechnung für die automatische Kostenschätzung (#66).
 
-Preise stehen in `providers.yml` unter `prices` (je Anbieter und Modell, mit Quelle und Prüfdatum). Aus der Nutzung
+Preise stehen in `providers.yml` unter `prices` (je Anbieter und Modell, mit Quelle und Prüfdatum); Medienmodelle (#701)
+mit Preis je Ausgabe (`per_output` bzw. `per_output_by`, siehe `media_price`). Aus der Nutzung
 einer Antwort (Tokens, Suchanfragen) entsteht ein Eintrag „geschätzt“; ein Modell ohne Preis bleibt „unbekannt“,
 nie 0. Rechnungen bleiben „tatsächlich“ von Hand (`costs.py add`); Anbieterabrechnungen werden nicht abgeholt.
 
@@ -48,6 +49,22 @@ def lookup(provider, model, prices=None):
         if re.fullmatch(re.escape(name) + r'-\d{8}', model):
             return entry
     return None
+
+
+def media_price(provider, model, params=None, prices=None):
+    """Preis je Ausgabe für Medienmodelle (#701): `per_output` (fester Betrag) oder `per_output_by` mit Auswahlparameter
+    (z. B. `resolution`) und `default`. → {amount: Decimal, currency, source} oder None, wenn kein Preis feststeht."""
+    entry = lookup(provider, model, prices)
+    if not entry:
+        return None
+    amount = entry.get('per_output')
+    by = entry.get('per_output_by')
+    if amount is None and isinstance(by, dict):
+        choice = (params or {}).get(by.get('param')) or by.get('default')
+        amount = (by.get('values') or {}).get(str(choice))
+    if amount is None:
+        return None
+    return {'amount': Decimal(str(amount)), 'currency': entry.get('currency') or 'USD', 'source': entry.get('source') or 'providers.yml'}
 
 
 def estimate(provider, model, tokens_in, tokens_out, searches=0, prices=None):
@@ -169,6 +186,12 @@ def main(argv=None):
     if a.cmd == 'show':
         for provider, models in sorted(table().items()):
             for model, p in sorted(models.items()):
+                if p.get('per_output') is not None or p.get('per_output_by'):
+                    by = p.get('per_output_by') or {}
+                    values = ', '.join(f'{k}: {v}' for k, v in (by.get('values') or {}).items())
+                    print(f'{provider}/{model}: ' + (f'{p["per_output"]}' if p.get('per_output') is not None else f'{values} (nach {by.get("param")})')
+                          + f' {p.get("currency")} je {p.get("unit") or "Ausgabe"} (geprüft {p.get("checked_at")})')
+                    continue
                 print(f'{provider}/{model}: {p.get("input_per_mtok")}/{p.get("output_per_mtok")} {p.get("currency")} je Mio. Tokens'
                       + (f', Suche {p["search_per_1k"]} je 1000' if p.get('search_per_1k') is not None else '')
                       + f' (geprüft {p.get("checked_at")})')

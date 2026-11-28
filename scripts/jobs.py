@@ -751,6 +751,9 @@ def run_media(base, job):
     base = Path(base)
     m = job['data'].get('media') or {}
     model, prompt = str(m.get('model') or '').strip(), str(m.get('prompt') or '').strip()
+    if not model:   # Vorgabe aus providers.yml (model_defaults.fal.media), mit Abschaltdatum im Tagesbericht
+        import model_defaults
+        model = model_defaults.default_model('fal', 'media', '')
     if not model or not prompt:
         raise research.ResearchError('Medien-Auftrag: Modell und Prompt angeben (--field model=… --field prompt=…).')
     if m.get('confirm') is not True:
@@ -762,7 +765,8 @@ def run_media(base, job):
     _validate_media_input(base, m)
     try:
         key = fal_media.api_key()
-        rid = (job['data'].get('submitted') or {}).get('request_id')
+        submitted = job['data'].get('submitted') or {}
+        rid = submitted.get('request_id')
         if not rid:
             params = m.get('params')
             if isinstance(params, str) and params.strip():
@@ -779,13 +783,15 @@ def run_media(base, job):
                 if not mime:
                     raise research.ResearchError('media.input: JPEG, PNG oder WebP.')
                 body['image_url'] = f'data:{mime};base64,' + base64.b64encode(src.read_bytes()).decode('ascii')
-            rid = fal_media.submit(model, body, key)
-            job['data']['submitted'] = {'request_id': rid, 'at': now_utc().isoformat()}
+            submitted = fal_media.submit(model, body, key)
+            rid = submitted['request_id']
+            submitted['at'] = now_utc().isoformat()
+            job['data']['submitted'] = submitted
             write(job['path'], job['data'])
             if _CTX['commit']:   # sichern, bevor gewartet wird: ein Absturz darf nie ein zweites, bezahltes Senden auslösen
                 commit_push(base, f'Medien-Auftrag {stem} gesendet', _CTX['push_to'], paths=['jobs'], action='media.submit')
-        fal_media.wait(model, rid, key, timeout=int(os.environ.get('FAL_WAIT_SECONDS') or 600))
-        urls = fal_media.media_urls(fal_media.result(model, rid, key))
+        fal_media.wait(model, rid, key, timeout=int(os.environ.get('FAL_WAIT_SECONDS') or 600), urls=submitted)
+        urls = fal_media.media_urls(fal_media.result(model, rid, key, urls=submitted))
         saved = []
         for n, (kind, url) in enumerate(urls[:4], 1):
             ext = Path(url.split('?')[0]).suffix.lower() or {'video': '.mp4', 'image': '.png', 'audio': '.mp3'}[kind]
@@ -810,7 +816,17 @@ def run_media(base, job):
     cpath = base / 'costs' / 'project.yml'
     cpath.parent.mkdir(exist_ok=True)
     data = read(cpath) if cpath.is_file() else {'scope': 'project'}
-    price = m.get('price_usd')
+    price, price_source = m.get('price_usd'), 'Angabe im Auftrag (price_usd)'
+    if price in (None, ''):   # Preistabelle in providers.yml (`prices.fal`, je Ausgabe), sonst „unbekannt“
+        import pricing
+        params = m.get('params')
+        if isinstance(params, str) and params.strip():
+            try:
+                params = json.loads(params)
+            except ValueError:
+                params = {}
+        found = pricing.media_price('fal', model, params if isinstance(params, dict) else {})
+        price, price_source = (found['amount'], found['source']) if found else (None, None)
     entry = {'activity_id': unique_activity_id(base, f'act-media-{stem}'), 'occurred_at': now_utc().isoformat(), 'source': 'action_api', 'provider': 'fal',
              'model': model, 'activity_type': 'other', 'currency': 'USD', 'cost_amount': None, 'cost_status': 'unavailable',
              'other_usage_quantity': 1, 'note': 'Medien-Auftrag (Hintergrundlauf), Preis nicht angegeben'}
@@ -820,9 +836,9 @@ def run_media(base, job):
         wf = read(ROOT / 'workflow.yml') or {}
         currency = (wf.get('cost_tracking') or {}).get('project_currency') or 'EUR'
         est = {'amount': decimal.Decimal(str(price)), 'currency': 'USD', 'input_unit_price': 0.0, 'output_unit_price': 0.0,
-               'pricing_basis': 'per_call', 'pricing_source': 'Angabe im Auftrag (price_usd)', 'pricing_checked_at': now_utc().date().isoformat()}
+               'pricing_basis': 'per_call', 'pricing_source': price_source, 'pricing_checked_at': now_utc().date().isoformat()}
         entry.update(pricing.cost_fields(est, currency, now_utc().date().isoformat()))
-        entry['note'] = 'Medien-Auftrag (Hintergrundlauf), Preis laut Auftrag'
+        entry['note'] = 'Medien-Auftrag (Hintergrundlauf), Preis ' + ('laut Auftrag' if m.get('price_usd') not in (None, '') else 'laut Preistabelle')
     data['entries'] = (data.get('entries') or []) + [entry]
     write(cpath, data)
     return {'label': f'Medium erzeugt: {saved[0]}' + (f' (+{len(saved) - 1})' if len(saved) > 1 else ''),

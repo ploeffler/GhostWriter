@@ -79,6 +79,12 @@ With Google Gemini set up and the secret `GEMINI_API_KEY`, the workflow “Bild 
 
 There is only one queue, the background queue. The “agent for tasks” works on tasks kept as GitHub issues. An agent may work on an issue and propose a pull request; the default is manual processing in chat. Configure an agent in **AI services** and follow its provider's GitHub setup. An agent running in Actions may need an API-key secret. Approvals remain with you: completing an issue or an agent's work is not a book approval.
 
+## Media from fal.ai (#701)
+
+Image, video and audio can be produced by the background queue (job type `media`, action "Medien erzeugen (fal.ai)", secret `FAL_KEY`). It costs money at fal.ai, so the assistant only queues a job after your explicit confirmation. Each job is sent exactly once; the request is saved before waiting, and a later run only fetches the result. A job that fal reports as completed with an error (for example `content_policy_violation`) counts as finally failed and is never resent automatically. The key goes only to `queue.fal.run`.
+
+Prices and the default model are in `providers.yml` (`prices.fal`, `model_defaults.fal.media`, service under `media_services`), read on the fal pages on 2026-11-28: the default model `fal-ai/wan/v2.2-a14b/image-to-video/turbo` costs per video, 0.05 USD (480p), 0.075 USD (580p) or 0.10 USD (720p). According to its model page fal removes it on **4 January 2027** (replacement named by the provider: "H3 Max Turbo Image to Video"); the daily report warns 90 days ahead and nothing is switched automatically. Without `price_usd` in the job the table price is used; other models stay "unknown" (never 0) until a price is given. Credits are bought in advance and expire after 365 days. fal's general terms promise no rights to the output; the model page carries the label "Commercial use". For a book you want to sell, read the model's terms yourself or ask fal. A trial run with a real key (one clip, about 0.10 USD) is still pending.
+
 ## Add or remove a service later
 
 Open **AI services** from the project overview, expand the list of additional services and select the one you use. Configure access method, optional model, GitHub connection, plan, monthly subscription cost and non-secret notes. Assign its tasks and save. The change follows the normal apply-changes workflow. To stop using a service, deselect it and save; its tasks revert to the default.
