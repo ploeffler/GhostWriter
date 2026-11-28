@@ -134,6 +134,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `characters` | Figuren (#53) in Reihenfolge, je `id` (`char-…`), `name`, `path`; fehlt = keine (siehe „Figuren“) |
 | `plugins` | Eingeschaltete Plugins (ghostwriter-plugins#2): Zuordnung Name → Einstellungen nach dem Schema des Plugins (`plugin.yml` → `settings`), dazu `use_library` (gemeinsamen Bestand der Bibliothek nutzen, nur ausdrücklich); nicht eingetragen = ausgeschaltet, Daten unter `plugins/<name>/` bleiben erhalten. Programm unter `.ghostwriter/plugins/<name>/`, Format und Prüfung `scripts/plugins.py` (siehe [Plugins](PLUGINS.md)) |
 | `structure.retired` | Entfernte bzw. zusammengelegte Abschnitte (#293), je mit `id`, `title`, `action` (`merged`, `removed`), `merged_into`, `archive` (Ablage unter `archiv/`), `at`; schreibt `scripts/sections.py`. Einträge in `approvals.yml` und `editorial/checks.yml` zu diesen IDs bleiben gültig und unverändert; keine Freigabe. Fehlt = keine |
+| `structure.subsections` | Feingliederung (#707): `true` = Abschnitte haben Unterabschnitte (`###` im Manuskript), je Unterabschnitt höchstens ein Medium statt je Abschnitt; Freigaben und Gliederung bleiben je Abschnitt. Schalten mit `scripts/sections.py . subsections on\|off` (Ausschalten nur ohne Mehrfachbelegung). Fehlt = aus ([Feingliederung](MEDIENPLATZIERUNG.md#feingliederung)) |
 | `structure.front_matter`, `structure.back_matter` | Vor- und Nachspann (#57, #58): Teile vor Kapitel 1 (Widmung, Vorwort, Prolog) bzw. nach dem letzten Kapitel (Epilog, Nachwort, Glossar, Danksagung), je mit `id`, `kind`, `title`, `path`; fehlen = keine (siehe „Vor- und Nachspann“) |
 
 | `ai_disclosure` | KI-Angabe im Buch (#78, #356): Die Mindestangabe steht in jedem Buch; `mode` (`functions` = nur Mindestangabe, `short`, `detailed`, `custom` = dazu ein Zusatz; `none` veraltet, gilt wie `functions`), `placement` (`imprint`, `foreword`, `afterword`, `page`), `name_services`, `functions` (Aufzählung im Mustersatz), `text` (bestätigter Zusatz); fehlt = nur die Mindestangabe im Impressum (siehe „KI-Angabe im Buch“) |
@@ -161,7 +162,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `pdf_cover` | Vorderseite als Seite 1 im Bildschirm-PDF, danach eine Leerseite, damit die Titelseite rechts bleibt (#324): `proof` (nur im Probedruck), `always` (auch in Auflagen), `never`. Quelle ist `cover.front`, sonst die Covervorlage (`cover`); ohne beides bleibt das PDF wie bisher. Die Vorderseite bleibt unverändert, der Probedruck-Vermerk steht nur auf den Innenseiten. „Manuskript ausgeben“, Druck-PDF und Broschüre enthalten nie eine Vorderseite (siehe „Umschlag und Druck“) | `proof` |
 | `imprint` | Impressum in der Titelei | `true` |
 | `toc` | Inhaltsverzeichnis | `true` |
-| `toc_depth` | `1` = nur Kapitel, `2` = Kapitel und Abschnitte | `1` |
+| `toc_depth` | `1` = nur Kapitel, `2` = Kapitel und Abschnitte, `3` = auch Unterabschnitte (Feingliederung, #707) | `1` |
 | `heading_font` | `same` (wie Grundschrift), `serif`, `sans` | `same` |
 | `margins` | `standard`, `classic` (breite Ränder), `modern` (schmale) | `standard` |
 | `line_spacing` | `1.0`, `1.1`, `1.2`, `1.3`, `1.5` | `1.1` |
@@ -574,7 +575,25 @@ Die Abschnittssumme wird aus den Einträgen berechnet. Die Kapitelsumme ist die 
 
 Übernommen aus der Analyse im Hintergrund (Arten `places`, `timeline`, `language`), nie im Buch:
 
-- `story/places.yml` (Schema `schemas/places.schema.json`): `places` = Liste mit `id` (`pl-<slug>`), `name`, `aliases`, `kind` (Art des Orts), `short` (ein Satz aus dem Text), `sections` (IDs der Abschnitte bzw. Teile).
+- `story/places.yml` (Schema `schemas/places.schema.json`): `places` = Liste mit `id` (`pl-<slug>`), `name`, `aliases`, `kind` (Art des Orts), `short` (ein Satz aus dem Text), `sections` (IDs der Abschnitte bzw. Teile), optional `position` (Koordinaten, #707, auch für die Karte der Schauplätze #648):
+
+  ```yaml
+  - id: pl-grado
+    name: Grado
+    position:
+      lat: 45.66667        # WGS84, Dezimalgrad (−90…90)
+      lon: 13.38333        # (−180…180)
+      accuracy: 0.7        # Zahl in accuracy_unit
+      accuracy_unit: sm    # m | km | sm; fehlt = m
+      source: text         # text (Vorlage) | derived (hergeleitet) | estimate (geschätzt) | confirmed (vom Autor bestätigt)
+      note: Koordinate der Vorlage, Minutengenauigkeit
+      derived:             # nur bei source: derived
+        from: pl-…         # vorhandener Ort mit Position
+        bearing: 135       # Grad (0…360)
+        distance: 2.4      # in accuracy_unit
+  ```
+
+  `validate_project.py` prüft die Wertebereiche, dass `derived` genau bei `source: derived` steht und `from` ein anderer Ort mit Position ist. Weicht die Koordinate um mehr als beide Genauigkeiten plus 10 % der Entfernung (mindestens 100 m) von der Herleitung ab, gibt es einen Hinweis, keinen Fehler (`scripts/positions.py <buch>` zeigt dasselbe). `source: confirmed` setzt nur der Autor selbst; der Assistent schreibt Koordinaten aus einer KI-Antwort nie als bestätigt.
 - `story/timeline.yml` (Schema `schemas/timeline.schema.json`): `events` in Buchreihenfolge mit `id` (`ev-NNN`), `section` (ID), `when` (Zeitangabe wie im Text), `what`, `quote` (Fundstelle), optional `characters` (Figuren-IDs der Beteiligten, #430: von der Analyse „Zeitleiste“ vorgeschlagen, nach Bestätigung übernommen; Grundlage des Wissensstands im Figurengespräch bis zu einer Stelle, `characters.py interview`); `notes` = Hinweise zur zeitlichen Abfolge mit `kind` (`jump`, `contradiction`, `unclear`), `text`, `events` (IDs), `sections`.
 - `story/chronology.yml` (Schema `schemas/chronology.schema.json`, #354): Chronologie aus Unterlagen und Recherche, unabhängig vom Manuskript. `entries` = Liste mit `id` (`chr-NNN`), `kind` (`event` Ereignis, `span` Zeitspanne bzw. Lebensabschnitt, `birth`, `death`), `date` bzw. bei `span` `from`/`to` (ISO, auch nur Jahr `1944` oder Monat `1944-05`; ohne `to` offen), `date_text` (Anzeige wie überliefert), `estimated`, `what`, `status` (`documented` belegt, `reported` Angabe bzw. Erinnerung, `uncertain` unsicher, `invented` Romanfreiheit), `source` (Datei oder Gespräch), optional `characters` (IDs), `place` (`pl-…` aus `places.yml` oder Name), `chapter` (ID), `age` (Alter der ersten Figur), `same_as` (anderer Eintrag zum selben Ereignis), `note`, für die Zeitleiste in Spalten (#450) `layer` (`history`, `family`, `research` oder eine eigene Spalte), `row` (Zeile, z. B. „4. November, Sonntag“) und `sources` (Liste `{title, url}`). Oben optional `columns` (Liste `{id, title}`; fehlt = die drei Vorgaben) und `sections` (Liste `{title, from, to, rows}`: ein Eintrag gehört zum ersten Abschnitt, dessen `rows` seine `row` nennt, sonst zum ersten, in dessen Zeitraum er beginnt; der Rest steht unter „Weitere Einträge“). `story/zeitleiste-spalten.md` bzw. `.html` ist eine erzeugte Ausgabe von `chronology.py export --columns`, nie Teil des Buchs. Für eine Erzählzeit ohne Kalenderjahr (#379) oben `epoch` (`label`, optional `weekday` von Tag 0) und je Eintrag `day` (ganze Zahl relativ zu Tag 0) statt `date` bzw. bei `span` `day`/`day_to` statt `from`/`to`, dazu optional `time`/`time_to` (`HH:MM`; in den Grafiken liegen Zeitpunkte ohne `time` gleichmäßig zwischen ihren Nachbarn desselben Tags, sodass die Reihenfolge der Liste gilt, #394); Kalenderdatum und `day` nicht im selben Eintrag, `day` nur mit `epoch`. `validate_project.py` prüft Schema, IDs, Bezüge und Datumsangaben; `scripts/chronology.py check` gibt Hinweise ohne KI (ungenaue Daten zählen als Zeitraum). In `story/timeline.yml` verknüpft das optionale Feld `chronology` (`chr-…`) ein Ereignis mit einem Eintrag (#364); `validate_project.py` prüft, dass es den Eintrag gibt. `story/zeitleiste.html` (sowie `.pdf`, `.png` aus der Action „Zeitleiste ausgeben“) ist eine erzeugte Ausgabe von `chronology.py export`, nie Teil des Buchs.
 - `story/hints.yml` (Schema `schemas/hints.schema.json`): `hints` = Hinweise zu Abschnitten mit `id` (`hi-NNN`), `section` (ID), `source` (`language`), `kind` (`long_sentence`, `repetition`, `same_start`, `filler`, `ai_pattern` (KI-typisches Muster, #305); mit LanguageTool, #280: `spelling`, `grammar`, `punctuation`, `typography`), `text`, `quote`; ein neuer Lauf ersetzt die Hinweise der Abschnitte, die er gelesen hat. Das Abschnittsformular zeigt sie; am Text ändert sich nichts.

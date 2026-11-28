@@ -2,7 +2,7 @@
 
 [English](IMAGES-AND-REFERENCES.en.md) · Deutsch
 
-**GhostWriter ist nicht für Bildbände oder Fotobücher gedacht. Eine Szene entspricht einem Abschnitt; je Abschnitt höchstens ein Medium.** Die sechs Positionen, Textumfluss und der Breiten-Schieberegler sind in [Medien im Abschnitt](MEDIENPLATZIERUNG.md) festgelegt. Diese neuen Layoutfunktionen und die technische Mengenbegrenzung sind noch nicht umgesetzt.
+**GhostWriter ist nicht für Bildbände oder Fotobücher gedacht. Eine Szene entspricht einem Abschnitt; je Abschnitt höchstens ein Medium.** Mit eingeschalteter [Feingliederung](MEDIENPLATZIERUNG.md#feingliederung) gilt ein Medium je Unterabschnitt (#707). Die sechs Positionen, Textumfluss und der Breiten-Schieberegler sind in [Medien im Abschnitt](MEDIENPLATZIERUNG.md) festgelegt. Diese neuen Layoutfunktionen und die technische Mengenbegrenzung sind noch nicht umgesetzt.
 
 ## Zweck und Geltungsbereich
 

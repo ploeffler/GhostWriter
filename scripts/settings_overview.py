@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS = ROOT / 'schemas'
 
 # Zustand und Inhalte, keine Einstellungen
-SKIP = {('data_version',), ('characters',), ('structure',), ('workflow', 'current_phase'),
+SKIP = {('data_version',), ('characters',), ('structure', 'chapters'), ('structure', 'front_matter'),
+        ('structure', 'back_matter'), ('structure', 'retired'), ('workflow', 'current_phase'),
         ('workflow', 'current_chapter_id'), ('workflow', 'current_section_id'), ('project', 'status'),
         ('project', 'current_edition'), ('style', 'source')}
 
@@ -35,7 +36,8 @@ SKIP = {('data_version',), ('characters',), ('structure',), ('workflow', 'curren
 GROUP_FORM = {'project': 'project-edit', 'ai_settings': 'rules', 'rules': 'rules',
               'workflow': 'project-settings', 'changes': 'project-settings', 'limits': 'project-settings',
               'ai_providers': 'providers-edit', 'ai_disclosure': 'ai-disclosure', 'publication': 'output',
-              'print': 'output', 'cover': 'output', 'typesetting': 'output', 'analysis': 'analysis-settings'}
+              'print': 'output', 'cover': 'output', 'typesetting': 'output', 'analysis': 'analysis-settings',
+              'structure': 'subsections'}
 
 # Einstellungen, die in keinem Formular vorkommen (bewusst nur in der Datei). Der Test meldet
 # jede Schema-Einstellung ohne Formular, die hier nicht steht (#299).
@@ -74,13 +76,14 @@ TEXT = {
                   'analysis-settings': 'Analyse-Einstellungen', 'profile': 'Profil', 'display': 'Darstellung: …',
                   'answers': 'Erweiterte Antworten an/aus',
                   'answer_style': 'Kurz und klar an/aus (… dauerhaft); Web-App: Einstellungen › Antworten', 'series-edit': 'Serie bearbeiten',
-                  'omnibus-edit': 'Sammelband', 'section-edit': 'Abschnitt (Faktencheck)'},
+                  'omnibus-edit': 'Sammelband', 'section-edit': 'Abschnitt (Faktencheck)',
+                  'subsections': 'Feingliederung an/aus'},
         'groups': {'project': 'Buch', 'interface': 'Bedienung', 'ai_settings': 'Grundregeln für die KI',
                    'rules': 'Stufen der Grundregeln', 'ai_providers': 'KI-Dienste', 'workflow': 'Ablauf',
                    'updates': 'Updates', 'changes': 'Übernehmen', 'ai_disclosure': 'KI-Angabe',
                    'publication': 'Impressum', 'print': 'Druck', 'cover': 'Umschlag', 'typesetting': 'Buchsatz',
                    'analysis': 'Analysen', 'style': 'Stilprofil', 'limits': 'Grenzen', 'images': 'Bilder',
-                   'series': 'Serie', 'profile': 'Profil', 'omnibus': 'Sammelband'},
+                   'series': 'Serie', 'profile': 'Profil', 'omnibus': 'Sammelband', 'structure': 'Gliederung'},
     },
     'en': {
         'title': 'All settings', 'library': 'Library', 'series': 'Series', 'omnibus': 'Omnibus',
@@ -97,13 +100,14 @@ TEXT = {
                   'analysis-settings': 'Analysis settings', 'profile': 'Profile', 'display': 'Display: …',
                   'answers': 'Extended answers on/off',
                   'answer_style': 'Short and clear on/off (… permanently); web app: Einstellungen › Antworten', 'series-edit': 'Edit series',
-                  'omnibus-edit': 'Omnibus', 'section-edit': 'Section (fact check)'},
+                  'omnibus-edit': 'Omnibus', 'section-edit': 'Section (fact check)',
+                  'subsections': 'Detailed outline on/off'},
         'groups': {'project': 'Book', 'interface': 'Interface', 'ai_settings': 'AI ground rules',
                    'rules': 'Ground rule levels', 'ai_providers': 'AI services', 'workflow': 'Workflow',
                    'updates': 'Updates', 'changes': 'Merging', 'ai_disclosure': 'AI disclosure',
                    'publication': 'Imprint', 'print': 'Print', 'cover': 'Cover', 'typesetting': 'Typesetting',
                    'analysis': 'Analyses', 'style': 'Style profile', 'limits': 'Limits', 'images': 'Images',
-                   'series': 'Series', 'profile': 'Profile', 'omnibus': 'Omnibus'},
+                   'series': 'Series', 'profile': 'Profile', 'omnibus': 'Omnibus', 'structure': 'Outline'},
     },
 }
 FORM_NAMES = TEXT['de']['forms']   # Schlüssel der Formulare (Test, render_view)
@@ -122,7 +126,7 @@ def defaults():
     """Vorgaben des Programms, soweit es sie an einer Stelle festhält."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     out = {'interface.language': 'de', 'updates.auto': True, 'changes.auto_merge': False,
-           'workflow.fact_checking_default': 'optional'}
+           'workflow.fact_checking_default': 'optional', 'structure.subsections': False}
     try:
         from render_view import TYPESETTING_DEFAULT
         out.update({f'typesetting.{k}': v for k, v in TYPESETTING_DEFAULT.items()})

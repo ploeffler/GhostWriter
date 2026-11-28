@@ -69,6 +69,13 @@ steps:
           - {value: mittel, label: Mittel, desc: "etwa 150–250 Seiten", recommended: true}
           - {value: lang, label: Umfangreich, desc: "mehr als 250 Seiten"}
           - {value: offen, label: Noch offen, desc: "ergibt sich aus der Gliederung"}
+      - key: subsections
+        field: structure.subsections
+        header: Gliederung
+        text: Brauchen Abschnitte mehrere Bilder, etwa Plan, Skizze und Foto zu einem Ort?
+        options:
+          - {value: "false", label: Ein Bild je Abschnitt, desc: "Für Romane und die meisten Sachbücher", recommended: true}
+          - {value: "true", label: Feingliederung, desc: "Abschnitte mit Unterabschnitten, je Unterabschnitt ein Bild (z. B. Reiseführer)"}
 
   wizard.6:
     title: "Neues Buch · Schritt {step} von {steps}"
