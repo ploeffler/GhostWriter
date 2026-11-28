@@ -52,6 +52,28 @@ class VerifyTest(unittest.TestCase):
         lines = list(verify.added_lines('HEAD'))   # Arbeitsstand gegen HEAD; darf leer sein
         self.assertTrue(all(len(x) == 3 for x in lines))
 
+class TestStandardOhneTests(unittest.TestCase):
+    """Die Tests laufen auf GitHub; verify.py lässt sie standardmäßig aus, --tests schaltet sie zu."""
+
+    def _skip(self, *argv):
+        captured = {}
+        orig = verify.verify
+
+        def fake(a, steps=verify.STEPS):
+            captured['skip'] = list(a.skip)
+            return [('X', 'ok', '')]
+        verify.verify = fake
+        try:
+            verify.main(list(argv))
+        finally:
+            verify.verify = orig
+        return captured['skip']
+
+    def test_standard_laesst_tests_aus(self):
+        self.assertIn('tests', self._skip())
+
+    def test_schalter_tests_fuehrt_sie_aus(self):
+        self.assertNotIn('tests', self._skip('--tests'))
 
 if __name__ == '__main__':
     unittest.main()
