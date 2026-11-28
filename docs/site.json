@@ -100,6 +100,17 @@
       }
     },
     {
+      "id": "plugins",
+      "title": {
+        "de": "Plugins: Format und Einschalten",
+        "en": "Plugins: format and enabling"
+      },
+      "source": {
+        "de": "PLUGINS.md",
+        "en": "PLUGINS.en.md"
+      }
+    },
+    {
       "id": "saving",
       "title": {
         "de": "Speichern & Übernehmen",
