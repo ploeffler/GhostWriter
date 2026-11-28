@@ -106,6 +106,25 @@ Ein Wechsel der Oberfläche selbst (z. B. vom ChatGPT-Chat nach Work) liegt beim
 
 Ein offener Chat kann veraltet sein, wenn in einer anderen App gespeichert, ein Programmupdate eingespielt oder `assistant.yml` geändert wurde. Der Assistent hält nach dem Laden den gelesenen Stand fest (`python scripts/standabgleich.py . stand --book <buch> [--work <arbeitsbranch>] --fetch`) und prüft ihn bei jeder neuen Aufgabe, nach einer Pause und vor dem Schreiben (`… check <stand> --fetch`): `✓` unverändert, `ⓘ` neuer Stand (Dateien neu lesen, bei geänderten Anweisungen oder Profil diese neu laden), `✗` Konflikt (nicht schreiben). Geprüft werden Buch, Arbeitsbranch, Programm, Anweisungen, Profil und Datenversion, dazu als Hinweis `⚠`, ob Übersichtsdatei und Zusammenfassungen zum Stand passen (sonst aus den Originaldateien lesen); Chatinhalte, nicht gesendete Eingaben und der Zwischenspeicher einer Verbindung nicht. Das Skript liest nur.
 
+## Projekte und Threads (#799)
+
+Stand 28.11.2026. Ein Auftrag ist eine abgegrenzte Arbeit: Kapitel überarbeiten, Lektorat, Rundumprüfung, Buchgedächtnis, Recherche, Teaser, Material einbringen. Die Regeln dazu stehen verbindlich in `START.md`, „Claude-Projekte mit Threads“.
+
+| | Claude-Projekte | ChatGPT-Projekte | Clients ohne Projekte |
+|---|---|---|---|
+| Aufbau | Projekt-Chat (Koordinator) und je Auftrag ein Thread mit eigener Sitzung, Checkliste und Status | Chats mit gemeinsamen Dateien, Anweisungen und Gedächtnis; kein Koordinator-Chat, kein Thread-Status | ein Chat |
+| Bibliothek, Serien, Menüs | im Projekt-Chat | im Hauptchat des Projekts | im Chat |
+| Neuer Auftrag | der Koordinator startet einen Thread | der Assistent schlägt Titel und Startnachricht vor; den Chat legt der Benutzer an | unverändert, nach „Neuer Chat statt langem Verlauf“ |
+| Wartet auf Freigabe | Thread steht auf „wartet“ | die offene Freigabe steht am Ende der Antwort deutlich als offen | wie bisher |
+
+- **Ein Thread bzw. Chat je Auftrag** mit Titel nach dem Schema „<Buchtitel>: Kapitel 3 überarbeiten“; kein dauerhafter Buch-Thread. Programmthemen (Issues ans Hauptrepository) in einem eigenen Thread.
+- **Erkennen in Claude:** nach den vorhandenen Werkzeugen. Der Koordinator hat Werkzeuge zum Auflisten, Lesen und Anschreiben von Threads (`list_threads`, `read_thread`, `message_thread`); eine Thread-Sitzung hat die Startnotiz und Werkzeuge für Checkliste, Titel, Nachricht an den Koordinator und Abschließen (`update_progress_checklist`, `rename_thread`, `message_coordinator`, `set_thread_resolved`). Fehlen sie, gilt der Chat wie bisher.
+- **Startnotiz bzw. Startnachricht:** Repository, Buch-Branch, Arbeitsbranch, Abschnitt, Darstellungsmodus, Antwortstil, Auftrag. In ChatGPT gibt der Assistent sie zum Kopieren aus.
+- **Freigaben** erteilt nur der Benutzer im jeweiligen Thread bzw. Chat.
+- **Sperre je Abschnitt:** nie zwei Threads oder Chats gleichzeitig schreibend am selben Abschnitt, in beiden Apps gleich. Lesende Prüf- und Rechercheläufe dürfen parallel laufen; ihr Kurzbericht kommt in den Projekt-Chat bzw. Hauptchat ([Prüfläufe in eigenen Threads](LEKTORAT.md#prüfläufe-in-eigenen-threads-799)).
+- **ChatGPT Work:** zerlegt Aufgaben selbst; ob es Threads mit Status bietet, ist nicht belegt. Es bleibt bei der leichten Fassung mit einem Chat je Auftrag.
+- Die Programmentwicklung nutzt dasselbe Muster mit einer Coding-Queue; das ist Arbeitsweise im Hauptrepository, siehe `docs/DOKUMENTATION-PFLEGE.md`.
+
 ## Token sparen im laufenden Chat (#392)
 
 Was ein Chat verbraucht, wächst mit jeder Nachricht: Die App schickt den ganzen

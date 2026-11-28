@@ -136,14 +136,19 @@ Das Mikrofon oben rechts öffnet **Sprachnotizen**. Die App nimmt im Browser auf
 **Nicht in dieser Fassung:** Erkennung auf dem Gerät (der Browser müsste das ohne Netz können; nicht überall verfügbar), das Hochladen eines Stapels vom Diktiergerät (das geschieht im Chat),
 die Abschrift selbst (Chat, nach #644) und eine Wiederaufnahme einer unterbrochenen Aufnahme nach einem Absturz der Seite (eine laufende Aufnahme liegt bis zum Beenden im Arbeitsspeicher; beim Schließen der Seite fragt der Browser nach).
 
-## Einstellungen › Verbindungen, Gerät, Fehler melden (#662)
+## Einstellungen › Verbindungen, Antworten, Gerät, Fehler melden (#662)
 
-Das Zahnrad oben rechts öffnet **Einstellungen › Verbindungen**. Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf); KI-Anbieter,
+Das Zahnrad oben rechts öffnet **Einstellungen**. Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf); KI-Anbieter,
 Sprachnotizen und E-Mail-Feedback kommen mit ihren Versionen dazu. Schlüssel und Token stehen nur mit Status da, nie mit Wert, und alles lässt sich testen
 oder trennen.
 
 - **GitHub:** angemeldet als, Token vorhanden (mit Ablaufdatum, wenn GitHub es mitschickt), Repository, Rechte am Repository (Lesen/Schreiben/Verwalten), übrige Anfragen,
   **Verbindung testen**, **Abmelden**.
+- **Antworten:** Schalter **Kurz und klar** (#698) mit einem Satz Erklärung: Chat-Antworten mit dem Ergebnis zuerst, wenigen Punkten und einer Frage als Auswahl.
+  Die App selbst antwortet nicht; die Einstellung gilt für jeden neuen Chat mit GhostWriter („Kurz und klar an/aus“ im Chat geht vor). Umschalten setzt `answer_style`
+  in `assistant.yml` und die passende Zeile im persönlichen Skill, **ein Commit mit beiden Dateien direkt auf den Standard-Branch** (wie „Kurz und klar dauerhaft“ im Chat,
+  `GhostWriter-Aktion: assistant.profile.save`). Ausgegraut mit Grund: ohne Profil (im Chat mit „Profil“ anlegen), im Einzelbuch (dort geht die Änderung über den
+  Arbeits-Branch, also im Chat) und bei einem von Hand geschriebenen Skill.
 - **Herkunft dieser App:** die Adresse (`location.origin`) zum Kopieren, für die CORS-Freigabe lokaler Server (genutzt ab v2.0).
 - **Speicher auf diesem Gerät:** belegt von verfügbar, dauerhafter Speicher angefordert (mit Knopf), nicht hochgeladene Änderungen, Dateien der App-Hülle.
 - **Gerät und Fähigkeiten:** WebGPU (nur Vorhandensein), Arbeitsspeicher und Kerne (grob, nicht jeder Browser meldet sie), Speicherplatz, System und Browser,
@@ -166,7 +171,7 @@ wird nur an `api.github.com` gesendet und mit „Abmelden“ gelöscht. Er steht
 
 ## Aufbau
 
-- `index.src.html`, `ports-web.js` (GitHub-REST, Formen wie `GW_PORTS` in [`apps/claude/ports-claude.js`](../claude/ports-claude.js)), `net-web.js` (online/offline), `merge3.js` (Dreiwege-Vergleich), `outbox-web.js` (lokal sichern, hochladen), `konflikt-web.js` (Konflikt lösen), `fehler-web.js` (Fehler melden), `einstellungen-web.js` (Einstellungen, Gerät), `runs-web.js` (Actions starten), `voice-web.js` (Sprachnotizen), `regal-web.js` (Serien als Akkordeon), `faehigkeiten.json`, `boot-web.js`, `web.css`, `manifest.webmanifest`, `sw.src.js` (wird zu `sw.js`), `icons/`.
+- `index.src.html`, `ports-web.js` (GitHub-REST, Formen wie `GW_PORTS` in [`apps/claude/ports-claude.js`](../claude/ports-claude.js)), `net-web.js` (online/offline), `merge3.js` (Dreiwege-Vergleich), `outbox-web.js` (lokal sichern, hochladen), `konflikt-web.js` (Konflikt lösen), `fehler-web.js` (Fehler melden), `einstellungen-web.js` (Einstellungen, Gerät), `antworten-web.js` (Antwortstil „Kurz und klar“), `runs-web.js` (Actions starten), `voice-web.js` (Sprachnotizen), `regal-web.js` (Serien als Akkordeon), `faehigkeiten.json`, `boot-web.js`, `web.css`, `manifest.webmanifest`, `sw.src.js` (wird zu `sw.js`), `icons/`.
 - Ansichten und Abläufe kommen aus [`apps/shared/`](../shared). `python3 apps/web/build.py` baut `index.html` und kopiert die Widget-Laufzeit
   (`vendor/gw-lite.js`, `vendor/icons.css`) aus `apps/claude/vendor/`; `--check` prüft den Stand. `vendor/js-yaml.min.js` (MIT) liegt fest hier.
 - Tests: `tests/test_app_web.py`, `apps/web/tests/ports-web.test.cjs` (Anschluss gegen einen nachgestellten `fetch`) und `apps/web/tests/sw.test.cjs` (Service Worker) `apps/web/tests/outbox.test.cjs` (lokal sichern, hochladen, Konflikt) `apps/web/tests/merge3.test.cjs` (Zusammenführen) und `apps/web/tests/fehler.test.cjs` (Bereinigen, Meldungstext, Matrix) und `apps/web/tests/runs.test.cjs` (Starten, Eingaben, Stand) und `apps/web/tests/voice.test.cjs` (Aufnehmen, Verwalten, kein Netz), alle ohne Netz.

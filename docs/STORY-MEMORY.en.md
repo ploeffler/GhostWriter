@@ -112,6 +112,10 @@ chapter text. Without sub-agents, check chapter by chapter and keep only the
 findings in the chat ([Saving tokens](CHAT-APPS.en.md#saving-tokens-during-a-chat-392)).
 Model class: medium (`continuity`), see [Model choice for sub-agents](EDITORIAL-REVIEW.en.md#model-choice-for-sub-agents-418).
 
+## Reconciliation in its own thread (#799)
+
+In a Claude project with threads, every reconciliation runs in its own thread (“<Book title>: Continuity chapters 1–6”), also in parallel with other runs over the same chapters, because it only reads. At the end it sends the coordinator a short report (findings per level, key points, where the full version is stored) and is closed; fixing is a separate writing task with a per-section lock. Details: [Review runs in their own threads](EDITORIAL-REVIEW.en.md#review-runs-in-their-own-threads-799).
+
 ## Knowledge state when entering a book (#369)
 
 Independently of a reconciliation request, the assistant reads a compact

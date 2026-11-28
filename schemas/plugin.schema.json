@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/plugin.schema.json",
+  "title": "GhostWriter-Plugin (plugin.yml)",
+  "description": "Beschreibung eines Plugins aus ploeffler/ghostwriter-plugins (ghostwriter-plugins#2). Prüfung: scripts/plugins.py check. Plugins lockern keine Kernregeln; jede Art wird hier ausdrücklich angemeldet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "title", "version", "ghostwriter", "kinds"],
+  "$defs": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["de", "en"],
+      "properties": {
+        "de": {"type": "string", "minLength": 1},
+        "en": {"type": "string", "minLength": 1}
+      }
+    },
+    "token": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+  },
+  "properties": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40, "description": "Kurzname, gleich dem Ordnernamen; Hülle für Claude: .claude/skills/plugin-<name>/"},
+    "title": {"$ref": "#/$defs/text"},
+    "description": {"$ref": "#/$defs/text", "description": "Ein Satz: wofür das Plugin da ist (Quelle der Beschreibung in den Hüllen)"},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$", "description": "Eigene Version des Plugins (SemVer); Tag im Plugin-Repo: <name>-v<version>"},
+    "ghostwriter": {"type": "string", "pattern": "^\\s*(>=|>|<=|<|==)?\\s*[0-9]+(\\.[0-9]+){0,2}(\\s*,\\s*(>=|>|<=|<|==)?\\s*[0-9]+(\\.[0-9]+){0,2})*\\s*$", "description": "Benötigte Kernversion, z. B. \">=1.7\" oder \">=1.7, <2\""},
+    "requires_core": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/token"}, "description": "Benötigte Kernfunktionen (z. B. subsections, place_coordinates)"},
+    "kinds": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "description": "Angemeldete Arten (Entscheidung 26.11.2026, 19:55): instructions = Anleitung und Befehle, templates = Vorlagen und Gerüste, data = eigene Daten und Felder, checks = zusätzliche Prüfungen, jobs = Aufträge für die Warteschlange, exports = Ausgaben neben dem Buch (6a), blocks = Bausteine und Satz-Hooks (6b, Auswertung ab v1.8, #791), views = Ansichten und Widgets",
+      "items": {"enum": ["instructions", "templates", "data", "checks", "jobs", "exports", "blocks", "views"]}
+    },
+    "capabilities": {
+      "type": "object", "additionalProperties": false,
+      "description": "Fähigkeitsstufen; network nur mit ausdrücklicher Freigabe im Buch",
+      "properties": {
+        "chat": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/token"}},
+        "scripts": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/token"}},
+        "network": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/token"}}
+      }
+    },
+    "commands": {
+      "type": "array", "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["de", "en"],
+        "properties": {
+          "de": {"type": "string", "minLength": 1},
+          "en": {"type": "string", "minLength": 1},
+          "short": {"type": "string", "pattern": "^[A-Z]{2,3}$", "description": "Kürzel wie bei den Kernbefehlen"}
+        }
+      }
+    },
+    "secrets": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}, "description": "Namen der Schlüssel, die die Skripte des Plugins sehen dürfen; alle anderen bleiben verborgen"},
+    "data_levels": {"type": "array", "uniqueItems": true, "items": {"enum": ["book", "series", "library"]}, "description": "Ebenen der Plugin-Daten: plugins/<name>/ im Buch, series/<ser-id>/plugins/<name>/ und plugins/<name>/ auf dem Standard-Branch"},
+    "settings": {"type": "object", "description": "JSON-Schema (Draft 2020-12) für plugins.<name> in ghostwriter.yml; use_library prüft der Kern selbst"},
+    "blocks": {
+      "type": "array", "uniqueItems": true, "description": "Bausteine im Text (wie Shortcodes); nur mit Art blocks, Auswertung ab v1.8 (#791)",
+      "items": {"type": "object", "required": ["name"], "properties": {"name": {"$ref": "#/$defs/token"}}}
+    },
+    "hooks": {
+      "type": "array", "uniqueItems": true, "description": "Satz-Hooks an festen Stellen; nur mit Art blocks, Auswertung ab v1.8 (#791)",
+      "items": {"type": "object", "required": ["at"], "properties": {"at": {"$ref": "#/$defs/token"}}}
+    }
+  }
+}
