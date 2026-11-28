@@ -538,6 +538,8 @@ def check_project(project_dir):
         file_section = data.get('section_id')
         if file_section and file_section not in section_ids:
             errors.append(f'{path}: unbekannte Abschnitts-ID {file_section}')
+        if data.get('chapter_id') and (path.stem != 'chapter' or data['chapter_id'] not in chapter_ids):
+            errors.append(f'{path}: chapter_id unbekannt oder Dateiname nicht chapter.yml')
         if file_section and path.stem != file_section:
             errors.append(f'{path}: Dateiname passt nicht zu section_id {file_section}')
         for entry in data['entries']:
