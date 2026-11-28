@@ -2961,6 +2961,7 @@ def project_settings_view(base, config, args):
                              view_message('settings.auto_merge_row', p_a=jn(auto_merge)),
                              view_message('settings.budget_row', p_a=lim.get("ai_budget_monthly") or "–"),
                              view_message('settings.minutes_row', p_a=lim.get("actions_minutes_monthly") or "–"),
+                             view_message('settings.actions_budget_row', p_a=num_text(lim.get("actions_budget_monthly")) or "–"),
                              view_message('settings.disclosure_row', p_a=ai_disc_text(config)),
                              view_message('settings.analysis_row'),
                              view_message('settings.output_row'),
@@ -2975,6 +2976,8 @@ def project_settings_view(base, config, args):
                                               'AI_DISCLOSURE_TEXT': ai_disc_text(config),
                                               'LIMIT_BUDGET': num_text(lim.get('ai_budget_monthly')),
                                               'LIMIT_MINUTES': num_text(lim.get('actions_minutes_monthly')),
+                                              'LIMIT_ACTIONS_BUDGET': num_text(lim.get('actions_budget_monthly')),   # #787, UI 0.82.0
+                                              'ACTIONS_BUDGET_FIELD': '1',
                                               'LIMIT_SUMMARY': lim_sum}, {'FIXED': fixed})
 
 
