@@ -95,6 +95,45 @@ class CheckedCleanupTest(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), *args],check=True,capture_output=True,text=True).stdout.strip()
 
+    def named(self, names, dry=False):
+        self.state.write_text(json.dumps({'remote': str(self.remote), 'old': self.old, 'new': self.new,
+                                         'race': False, 'tag_race': False, 'mutations': 0}))
+        workflow = yaml.safe_load((ROOT / '.github/workflows/cleanup.yml').read_text())
+        script = next(s['run'] for s in workflow['jobs']['cleanup']['steps'] if s.get('name') == 'Genannte Branches löschen')
+        env = {**self.env, 'DRY': 'true' if dry else 'false', 'NAMES': names, 'KEEP': '^(test/test-book)$'}
+        r = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return json.loads(self.state.read_text()), (self.root / 'summary').read_text()
+
+    def test_named_branch_is_deleted_bound_to_head(self):
+        state, summary = self.named('codex/merged')
+        self.assertEqual(state['mutations'], 1)
+        self.assertIsNone(self.remote_head('codex/merged'))
+        self.assertIn(self.old, summary)
+
+    def test_named_unsafe_names_are_kept_without_mutation(self):
+        state, summary = self.named('main buch/x test/test-book')
+        self.assertEqual(state['mutations'], 0)
+        self.assertEqual(summary.count('kein zulässiger Aufräumkandidat'), 3)
+
+    def test_named_step_only_runs_by_hand_in_main_repo(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/cleanup.yml').read_text())
+        step = next(s for s in workflow['jobs']['cleanup']['steps'] if s.get('name') == 'Genannte Branches löschen')
+        self.assertIn("github.repository == 'ploeffler/GhostWriter'", step['if'])
+        self.assertIn("workflow_dispatch", step['if'])
+        self.assertNotIn('names', workflow[True]['workflow_call'].get('inputs', {}))
+
+    def test_named_more_than_20_aborts_and_globs_are_not_expanded(self):
+        with self.assertRaises(AssertionError):
+            self.named(' '.join('codex/x%d' % i for i in range(21)))
+        state, summary = self.named('codex/*')
+        self.assertEqual(state['mutations'], 0)
+
+    def test_named_dry_run_makes_no_mutation(self):
+        state, _ = self.named('codex/merged', dry=True)
+        self.assertEqual(state['mutations'], 0)
+        self.assertEqual(self.remote_head('codex/merged'), self.old)
+
     def action(self, version=False, race=False, tag_race=False, dry=False):
         self.state.write_text(json.dumps({'remote': str(self.remote), 'old': self.old, 'new': self.new,
                                          'race': race, 'tag_race': tag_race, 'mutations': 0}))

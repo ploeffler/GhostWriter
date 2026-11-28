@@ -8,6 +8,9 @@ name: Branches aufräumen
 # Arbeits-Branches des Chats (ghostwriter/…) und media/, test/, release/, codex/, claude/ (außer KEEP).
 # Ein Branch mit offenem Pull Request
 # oder eigenen, nicht übernommenen Commits bleibt immer. Mit „Nur anzeigen“ wird nichts gelöscht, nur aufgelistet.
+# Zusätzlich löscht der Lauf von Hand im Hauptrepository (nicht in Büchern/Bibliotheken, nicht der tägliche Update-Lauf) die im Feld „Namen“ genannten Branches auch dann, wenn ihre
+# Commits nicht übernommen wurden (z. B. Reste geschlossener Pull Requests); ein offener Pull Request schützt auch dort. Der gelöschte
+# Head steht in der Zusammenfassung, damit sich der Branch wiederherstellen lässt (#795).
 # Jede Löschung ist serverseitig an den geprüften Head gebunden. Ein inzwischen
 # geänderter Branch bleibt; bei Versionsbranches wird zugleich der Erhaltungstag geprüft.
 # Versions-Branches (v0.1, v0.2 …) werden zu Tags gleichen Namens (annotiert,
@@ -22,6 +25,10 @@ on:
         description: 'Nur anzeigen, nichts löschen'
         type: boolean
         default: false
+      names:
+        description: 'Nur im Hauptrepository: Branches ausdrücklich löschen, auch ohne Übernahme (höchstens 20 Namen, durch Leerzeichen oder Zeilen getrennt, z. B. codex/alt docs/alt)'
+        type: string
+        default: ''
   workflow_call:   # #664: der tägliche Update-Lauf ruft diese Logik am Ende auf (nur in Forks, nur nach fehlerfreiem Update)
     inputs:
       dry_run:
@@ -130,3 +137,49 @@ jobs:
           else
             echo "Gelöscht: $deleted · behalten: $kept · Löschung unbestätigt: $unconfirmed" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Genannte Branches löschen
+        if: github.repository == 'ploeffler/GhostWriter' && github.event_name == 'workflow_dispatch' && inputs.names != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          DRY: ${{ inputs.dry_run }}
+          NAMES: ${{ inputs.names }}
+          KEEP: '^(test/test-book)$'
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -f   # Namen nie als Dateimuster auflösen
+          repository_id=$(gh api "repos/$R" --jq .node_id)
+          deleted=0; kept=0
+          if [ "$(printf '%s' "$NAMES" | tr ',' ' ' | wc -w)" -gt 20 ]; then
+            echo "Abbruch: mehr als 20 Namen. Nichts gelöscht." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+          echo "## Genannte Branches löschen" >> "$GITHUB_STEP_SUMMARY"
+          [ "$DRY" = "true" ] && echo "_Nur anzeigen – nichts gelöscht._" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          for b in $(printf '%s' "$NAMES" | tr ',' ' '); do
+            if [ "$b" = "$BASE" ] || printf '%s' "$b" | grep -qE "$KEEP" \
+               || ! printf '%s' "$b" | grep -qE '^(feat|fix|docs|ui|chore|media|test|codex|claude|ghostwriter|release)/.+'; then
+              echo "- ⏸️ \`$b\` bleibt (kein zulässiger Aufräumkandidat)" >> "$GITHUB_STEP_SUMMARY"; kept=$((kept+1)); continue
+            fi
+            if ! sha=$(gh api "repos/$R/branches/$b" --jq .commit.sha 2>/dev/null); then
+              echo "- ⏸️ \`$b\` nicht vorhanden" >> "$GITHUB_STEP_SUMMARY"; kept=$((kept+1)); continue
+            fi
+            open=$(gh api "repos/$R/pulls?state=open&head=$OWNER:$b" --jq 'length')
+            if [ "$open" != "0" ]; then
+              echo "- ⏸️ \`$b\` bleibt (offener Pull Request)" >> "$GITHUB_STEP_SUMMARY"; kept=$((kept+1)); continue
+            fi
+            ahead=$(gh api "repos/$R/compare/$BASE...$b" --jq .ahead_by 2>/dev/null || echo "?")
+            if [ "$DRY" = "true" ]; then
+              echo "- 🗑️ \`$b\` würde gelöscht (Head ${sha:0:7}, $ahead Commits nicht in $BASE)" >> "$GITHUB_STEP_SUMMARY"
+              deleted=$((deleted+1)); continue
+            fi
+            if python3 scripts/delete_checked_branch.py --repository-id "$repository_id" --branch "$b" --expected-head "$sha"; then
+              echo "- 🗑️ \`$b\` gelöscht (Head $sha, $ahead Commits nicht in $BASE)" >> "$GITHUB_STEP_SUMMARY"; deleted=$((deleted+1))
+            else
+              echo "- ⏸️ \`$b\` Löschung unbestätigt; Stand neu prüfen" >> "$GITHUB_STEP_SUMMARY"; kept=$((kept+1))
+            fi
+          done
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Genannt: gelöscht (bzw. würden gelöscht) $deleted · behalten: $kept" | tee -a "$GITHUB_STEP_SUMMARY"
