@@ -8,7 +8,7 @@ name: Branches aufräumen
 # Arbeits-Branches des Chats (ghostwriter/…) und media/, test/, release/, codex/, claude/ (außer KEEP).
 # Ein Branch mit offenem Pull Request
 # oder eigenen, nicht übernommenen Commits bleibt immer. Mit „Nur anzeigen“ wird nichts gelöscht, nur aufgelistet.
-# Zusätzlich löscht der Lauf von Hand (nicht der tägliche Update-Lauf) die im Feld „Namen“ genannten Branches auch dann, wenn ihre
+# Zusätzlich löscht der Lauf von Hand im Hauptrepository (nicht in Büchern/Bibliotheken, nicht der tägliche Update-Lauf) die im Feld „Namen“ genannten Branches auch dann, wenn ihre
 # Commits nicht übernommen wurden (z. B. Reste geschlossener Pull Requests); ein offener Pull Request schützt auch dort. Der gelöschte
 # Head steht in der Zusammenfassung, damit sich der Branch wiederherstellen lässt (#795).
 # Jede Löschung ist serverseitig an den geprüften Head gebunden. Ein inzwischen
@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
       names:
-        description: 'Branches ausdrücklich löschen, auch ohne Übernahme (Namen durch Leerzeichen oder Zeilen getrennt, z. B. codex/alt docs/alt)'
+        description: 'Nur im Hauptrepository: Branches ausdrücklich löschen, auch ohne Übernahme (höchstens 20 Namen, durch Leerzeichen oder Zeilen getrennt, z. B. codex/alt docs/alt)'
         type: string
         default: ''
   workflow_call:   # #664: der tägliche Update-Lauf ruft diese Logik am Ende auf (nur in Forks, nur nach fehlerfreiem Update)
@@ -139,7 +139,7 @@ jobs:
           fi
 
       - name: Genannte Branches löschen
-        if: github.event_name == 'workflow_dispatch' && inputs.names != ''
+        if: github.repository == 'ploeffler/GhostWriter' && github.event_name == 'workflow_dispatch' && inputs.names != ''
         env:
           GH_TOKEN: ${{ github.token }}
           R: ${{ github.repository }}
@@ -149,8 +149,12 @@ jobs:
           KEEP: '^(test/test-book)$'
           BASE: ${{ github.event.repository.default_branch }}
         run: |
+          set -f   # Namen nie als Dateimuster auflösen
           repository_id=$(gh api "repos/$R" --jq .node_id)
           deleted=0; kept=0
+          if [ "$(printf '%s' "$NAMES" | tr ',' ' ' | wc -w)" -gt 20 ]; then
+            echo "Abbruch: mehr als 20 Namen. Nichts gelöscht." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
           echo "## Genannte Branches löschen" >> "$GITHUB_STEP_SUMMARY"
           [ "$DRY" = "true" ] && echo "_Nur anzeigen – nichts gelöscht._" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"

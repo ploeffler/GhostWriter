@@ -116,6 +116,19 @@ class CheckedCleanupTest(unittest.TestCase):
         self.assertEqual(state['mutations'], 0)
         self.assertEqual(summary.count('kein zulässiger Aufräumkandidat'), 3)
 
+    def test_named_step_only_runs_by_hand_in_main_repo(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/cleanup.yml').read_text())
+        step = next(s for s in workflow['jobs']['cleanup']['steps'] if s.get('name') == 'Genannte Branches löschen')
+        self.assertIn("github.repository == 'ploeffler/GhostWriter'", step['if'])
+        self.assertIn("workflow_dispatch", step['if'])
+        self.assertNotIn('names', workflow[True]['workflow_call'].get('inputs', {}))
+
+    def test_named_more_than_20_aborts_and_globs_are_not_expanded(self):
+        with self.assertRaises(AssertionError):
+            self.named(' '.join('codex/x%d' % i for i in range(21)))
+        state, summary = self.named('codex/*')
+        self.assertEqual(state['mutations'], 0)
+
     def test_named_dry_run_makes_no_mutation(self):
         state, _ = self.named('codex/merged', dry=True)
         self.assertEqual(state['mutations'], 0)
