@@ -24,6 +24,7 @@ Enter **Help** in the chat for a short list of commands and shortcuts for the cu
 | `Talk to <Name>`, `End conversation` | Talk to a character in the chat; nothing is saved, new details go into the character profile only if you select them |
 | `Speak as <Name>` | The other way round: you or the person themselves speak as the character, the assistant answers from book knowledge, research or both; only what you select afterwards is saved |
 | `Timeline` (`Zeitleiste`) | Chronology from notes and research, with hints where dates do not fit together |
+| `Map` (`Karte`) | Map of places: places with coordinates and who was where when |
 | `Images 2.3` | Manage section images |
 | `Output` or `Cover` | Open output options |
 | `Check out chapters 3–5` or `Check out book` | Lock an area for proofreading and provide DOCX and PDF with a QR code (shortcut `AC`) |
