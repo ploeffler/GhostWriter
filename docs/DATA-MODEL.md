@@ -31,6 +31,7 @@ repository/
 │   └── danksagung.md
 ├── cover/                 # Umschlag (#68): Bilder, rueckseite.md (Klappentext, Autorentext)
 ├── characters/            # Figuren (#53), je Figur char-<name>.md; nie im Buch
+├── plugins/               # Daten eingeschalteter Plugins, je Plugin plugins/<name>/ (ghostwriter-plugins#2); Programm unter .ghostwriter/plugins/
 ├── story/                 # Schauplätze (places.yml), Zeitleiste (timeline.yml), Hinweise (hints.yml), #124; Chronologie (chronology.yml), #354; nie im Buch
 ├── editorial/             # Prüfberichte und Prüfprotokoll checks.yml (#331); nie im Buch
 ├── ghostwriter-index.json # Übersichtsdatei, erzeugt von scripts/build_index.py (nicht von Hand ändern)
@@ -131,6 +132,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `limits` | Limitwarnung (#62): `ai_budget_monthly` (KI-API-Kosten über das Backend je Monat in Projektwährung), `actions_minutes_monthly` (GitHub-Actions-Minuten je Monat; in privaten Repositorys ohne Angabe 2000), `actions_minutes_warn_below` / `actions_minutes_pause_below` (feste Restminuten, Vorgabe 300 / 100, `null` = aus; #277), `warn_below_percent` (Vorgabe 20), `pause_below_percent` (Vorgabe 10); fehlt ein Betrag = keine Prüfung (siehe docs/UPDATES.md, „Limits“) |
 | `team` | Team des Buchs (#455): Liste je Person mit `github` (Login), `role` (`owner` Eigentümer, `editor` Bearbeiter, `reader` Leser), optional `name` und `email` (Git-Benutzer für ihre Commits) und `approve` (nur bei `editor`: freigabeberechtigt). Mindestens ein `owner`, jeder Login einmal. Fehlt = wie bisher (wer Schreibrecht hat, ist Eigentümer); wer nicht in der Liste steht, ist Leser. `scripts/team.py` ermittelt Rolle, Rechte und Git-Benutzer und prüft in `validate` die Änderungen (`gate`); die GitHub-Rechte begrenzen immer |
 | `characters` | Figuren (#53) in Reihenfolge, je `id` (`char-…`), `name`, `path`; fehlt = keine (siehe „Figuren“) |
+| `plugins` | Eingeschaltete Plugins (ghostwriter-plugins#2): Zuordnung Name → Einstellungen nach dem Schema des Plugins (`plugin.yml` → `settings`), dazu `use_library` (gemeinsamen Bestand der Bibliothek nutzen, nur ausdrücklich); nicht eingetragen = ausgeschaltet, Daten unter `plugins/<name>/` bleiben erhalten. Programm unter `.ghostwriter/plugins/<name>/`, Format und Prüfung `scripts/plugins.py` (siehe [Plugins](PLUGINS.md)) |
 | `structure.retired` | Entfernte bzw. zusammengelegte Abschnitte (#293), je mit `id`, `title`, `action` (`merged`, `removed`), `merged_into`, `archive` (Ablage unter `archiv/`), `at`; schreibt `scripts/sections.py`. Einträge in `approvals.yml` und `editorial/checks.yml` zu diesen IDs bleiben gültig und unverändert; keine Freigabe. Fehlt = keine |
 | `structure.front_matter`, `structure.back_matter` | Vor- und Nachspann (#57, #58): Teile vor Kapitel 1 (Widmung, Vorwort, Prolog) bzw. nach dem letzten Kapitel (Epilog, Nachwort, Glossar, Danksagung), je mit `id`, `kind`, `title`, `path`; fehlen = keine (siehe „Vor- und Nachspann“) |
 

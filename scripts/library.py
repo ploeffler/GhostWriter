@@ -541,6 +541,10 @@ def program_problems(cwd=ROOT, namespace='refs/remotes/origin', manifest=None):
     for d in sorted(skills.iterdir()) if skills.is_dir() else []:
         if d.is_dir() and d.name not in general:
             errors.append(f'.claude/skills/{d.name}/ im Programm-Repository; persönliche Skills gehören in das Buch-Repository (#136)')
+    for d in ('plugins', '.ghostwriter/plugins'):   # Plugin-Daten bzw. eingespielte Plugins gehören ins Buch (ghostwriter-plugins#2)
+        files = [p for p in Path(cwd, d).rglob('*') if p.is_file() and p.name != '.gitkeep'] if Path(cwd, d).is_dir() else []
+        if files:
+            errors.append(f'{d}/ im Programm-Repository ({len(files)} Dateien); Plugins liegen in ploeffler/ghostwriter-plugins, ihre Daten im Buch')
     eds = [p for p in Path(cwd, 'editions').glob('*.md')] if Path(cwd, 'editions').is_dir() else []
     if eds:
         errors.append(f'editions/ enthält Auflagen ({len(eds)})')
