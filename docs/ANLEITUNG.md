@@ -153,6 +153,19 @@ cover:
 `visible: false` blendet einen Textteil aus. `font: serif` oder `sans` wählt die Schriftgruppe. `break_after: [2]` erzwingt nach dem zweiten Wort einen Umbruch; passt die Position nach einer Textänderung nicht mehr, stoppt die Ausgabe mit einem Hinweis. Sonst erfolgt der Umbruch anhand der Breite. `background_targets` begrenzt die Verwendung von `background` auf `front`, `spine` und/oder `back`; ausdrücklich gespeicherte `panel_backgrounds` haben Vorrang. Nicht ausgewählte Flächen ohne eigenen Farbwert verwenden die Standardfarbe. Das Bild überdeckt weiterhin die Vorderseitenfarbe. Ein JSON-Patch ändert nur genannte Felder; Textbereiche und Flächenfarben werden einzeln zusammengeführt. `null` entfernt eine individuelle Angabe, etwa `{"text_boxes":{"title":null}}` für die Rückkehr zur Vorlage.
 
 
+## Erster Start der Web-App
+
+Öffnest du die Web-App (`https://ploeffler.github.io/GhostWriter/app/`) in einem Browser, in dem noch kein Token, kein früher geöffnetes Repository und keine nicht hochgeladenen Änderungen liegen, führt dich die geführte Einrichtung in sechs Schritten durch den Start:
+
+1. **Willkommen:** was die App kann und was nicht (kein Chat; Speichern legt ein Änderungspaket an, ins Buch kommt es erst nach deiner Bestätigung); Sprache Deutsch oder Englisch. Auf Englisch ist bisher nur die Einrichtung übersetzt, die übrigen Ansichten sind deutsch.
+2. **GitHub-Konto:** Ein Token gehört immer dem Konto, das auf github.com gerade angemeldet ist. Prüfe das über den Link. Trägst du das Konto ein, mit dem du arbeiten willst, erkennt die App ein falsches Konto im nächsten Schritt von selbst.
+3. **Token anlegen:** Link zum Formular für einen Fine-grained Token, die nötigen Rechte als Liste (Contents und Pull requests mit Lesen und Schreiben, Actions optional für Läufe). Nach dem Einfügen prüft die App den Token und zeigt „Angemeldet als …“ mit Bild. Erst dann wird er gespeichert, nur in diesem Browser. Falsches Konto: Der Token wird nicht gespeichert bzw. wieder gelöscht, und du kommst zurück zu Schritt 2.
+4. **Bibliothek wählen:** Die App durchsucht die Repositories, die der Token erreicht (höchstens 60), und bietet nur die mit GhostWriter-Inhalt an (`library.json` oder `ghostwriter-index.json`). Gibt es keinen Treffer, erklärt sie, wie du eine Bibliothek anlegst oder den Zugriff des Tokens erweiterst; du kannst `owner/repo` auch von Hand eintragen.
+5. **Prüfen, was geht:** Rechte des Tokens am gewählten Repository und was dieses Gerät kann (ohne Netz schreiben, App installieren, Sprachnotiz, Modell im Browser …), dazu „App installieren“, wenn der Browser das anbietet. Das Schreibrecht für Änderungspakete zeigt sich erst beim ersten Speichern.
+6. **Fertig:** öffnet das Bücherregal.
+
+Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bisherigen Startseite. Gespeichert wird nur, was du anklickst (Sprache, geprüfter Token, gewählte Bibliothek). Erneut starten: **Einstellungen › Verbindungen › Einrichtung erneut starten** oder auf der Startseite **Geführte Einrichtung starten**. Noch nicht am echten Gerät abgenommen.
+
 ## Manuskript-Editor in der Web-App
 
 Auf der Abschnittsseite steht ein Markdown-Editor mit Formatierknöpfen und Vorschau. Speichern und Schreibsperren bleiben bei GhostWriter. Die Vorschau zeigt keine Bilder und entspricht nicht dem Buchsatz. Mit `?editor=text` in der App-Adresse bleibt das einfache Textfeld verfügbar. Vor einem Abschnittswechsel speichern. Echte Handy-Tastatur und Speichern in einem echten Buch sind noch nicht praktisch abgenommen.
