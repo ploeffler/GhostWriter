@@ -567,6 +567,17 @@
       },
       "additionalProperties": false
     },
+    "plugins": {
+      "type": "object",
+      "description": "Eingeschaltete Plugins (ghostwriter-plugins#2, docs/PLUGINS.md): Name → Einstellungen nach dem Schema des Plugins (plugin.yml → settings). Nicht eingetragen = ausgeschaltet; Daten unter plugins/<name>/ bleiben erhalten",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "use_library": {"type": "boolean", "description": "Gemeinsamen Bestand der Bibliothek (plugins/<name>/ auf dem Standard-Branch) nutzen; nur ausdrücklich"}
+        }
+      }
+    },
     "characters": {
       "type": "array",
       "description": "Figuren des Buchs (#53) in Reihenfolge; fehlt = keine",

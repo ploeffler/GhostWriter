@@ -1,0 +1,93 @@
+# Plugins: format and enabling them in a book
+
+[Deutsch](PLUGINS.md) · English
+
+Plugins extend GhostWriter with workflows for particular book types or tasks, such as an area guide or a film package. They live in their own repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), each plugin in its own folder with its own version (tag `<name>-v<version>`). A book uses a plugin only once it is enabled.
+
+**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). **Planned:** installing plugins through the update run, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
+
+## Terms
+
+- **Plugin:** an extension from ghostwriter-plugins with a `plugin.yml`. Not to be confused with a **skill** (instructions for the assistant under `.claude/skills/`) or a **Claude Code plugin** (an extension of the Claude Code program). A plugin brings its own skill wrapper but is not tied to a particular chat program.
+- **Wrapper:** a file generated from `plugin.yml` and `ANLEITUNG.md` through which an assistant finds the plugin. Never edit it by hand.
+
+## Plugin layout
+
+```
+plugins/<name>/            # in the ghostwriter-plugins repository
+  plugin.yml               # name, version, core version, kinds, commands, settings
+  ANLEITUNG.md             # instructions for the assistant (source of the wrappers)
+  README.md / README.en.md
+  scripts/  templates/  tests/   # as needed
+```
+
+Example `plugin.yml` (schema: `schemas/plugin.schema.json`):
+
+```yaml
+name: guide
+title: { de: Guide, en: Guide }
+description: { de: Revier-, Reise- und Wanderführer, en: Area and travel guides }
+version: 0.1.0
+ghostwriter: ">=1.7"            # required core version
+requires_core: [subsections, place_coordinates]
+kinds: [instructions, templates, data, exports, views]
+capabilities:
+  chat: [scaffold, checklist]
+  scripts: [check, gpx]
+  network: [geocode]            # only with explicit permission
+commands: [{ de: Guide, en: Guide, short: GD }]
+secrets: []                     # keys the scripts may see
+data_levels: [book, series, library]
+settings:                       # schema for plugins.guide in the book profile
+  type: object
+  properties:
+    region: { type: string }
+```
+
+`name` (equal to the folder name), `title` (de, en), `version` (SemVer), `ghostwriter` and `kinds` are required. Every kind is declared explicitly in `kinds`:
+
+| Kind | `kinds` | Related fields |
+|---|---|---|
+| 1 Instructions and commands | `instructions` | `commands` |
+| 2 Templates and scaffolds | `templates` | – |
+| 3 Own data and fields | `data` | `data_levels`, `settings` |
+| 4 Additional checks | `checks` | – |
+| 5 Jobs for the queue | `jobs` | – |
+| 6a Outputs next to the book | `exports` | – |
+| 6b Blocks and typesetting hooks (from v1.8, #791) | `blocks` | `blocks`, `hooks` |
+| 7 Views and widgets | `views` | – |
+
+## Checking
+
+```
+python scripts/plugins.py check <plugin-folder> [--core-version 1.7.0]
+python scripts/plugins.py skill <plugin-folder>      # preview the wrapper
+```
+
+`check` reports missing files and required fields, an invalid version, a wrong name, undeclared kinds, an invalid settings schema and a core version that is too old.
+
+## In a book
+
+- **Enable** in the book profile, one place for enabling and settings:
+  ```yaml
+  # ghostwriter.yml
+  plugins:
+    guide:
+      use_library: true   # use the library's shared data (explicit only)
+      region: Adria       # according to plugin.yml → settings
+    film: {}
+  ```
+  Not listed means disabled. Data is kept anyway.
+- **Storage:** program under `.ghostwriter/plugins/<name>/` (arrives through updates, never edit by hand), data under `plugins/<name>/`. Series data lives under `series/<ser-id>/plugins/<name>/`, library-wide data under `plugins/<name>/` on the default branch. Precedence: book before series before library.
+- **Generate wrappers:** `python scripts/plugins.py wrappers` writes `.claude/skills/plugin-<name>/SKILL.md` for every enabled, installed plugin (Claude; other assistants read that folder according to the rule in `AGENTS.md`) and the “Eingeschaltete Plugins” block at the end of `AGENTS.md` (ChatGPT, Codex). Hand-edited wrappers are not overwritten but reported; wrappers of disabled plugins are removed. `--check` only checks.
+- **Show status:** `python scripts/plugins.py list` (installed, missing, faulty).
+- **Book check:** `validate_project.py` checks `plugins.<name>` against the settings schema of the installed plugin. Hints (not errors): enabled but not yet installed; data of a disabled plugin.
+- The program repository itself has neither `plugins/` nor `.ghostwriter/plugins/` (`library.py check-program`).
+
+## Limits
+
+Plugins never relax core rules: approvals only with explicit confirmation, checks and quality assurance as in the core, never a whole book in chat, budget and costs stay with the core. Network access only when the plugin declares it under `capabilities.network` and the book permits it. A plugin receives only the keys listed in `secrets`. Manuscript text is never shared.
+
+---
+
+<p align="right"><sub>Developed with support from Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Developed with support from Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
