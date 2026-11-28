@@ -236,6 +236,7 @@
   "settings.auto_merge_row": "| Apply changes immediately | {p_a} | yes, no |",
   "settings.budget_row": "| Monthly AI budget | {p_a} | Amount in project currency, blank = none |",
   "settings.minutes_row": "| Monthly Actions minutes | {p_a} | Minutes, blank = do not check |",
+  "settings.actions_budget_row": "| Monthly Actions budget | {p_a} | USD as set at GitHub, blank = none |",
   "settings.disclosure_row": "| AI disclosure in the book | {p_a} | `AI disclosure` form |",
   "settings.analysis_row": "| Background analyses | Provider, models, prices, language check | `Analysis settings` form |",
   "view.analysis_settings.heading": "### 📊 Analysis settings",
