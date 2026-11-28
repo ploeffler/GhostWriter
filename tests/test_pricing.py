@@ -43,6 +43,10 @@ class PriceTableTest(unittest.TestCase):
             for model, e in models.items():
                 self.assertTrue(str(e.get('source')).startswith('https://'), (provider, model))
                 self.assertGreaterEqual(str(e.get('checked_at')), '2026-11-26', (provider, model))
+                if 'per_output' in e or 'per_output_by' in e:   # Medienmodelle (#701): Preis je Ausgabe
+                    values = [e['per_output']] if 'per_output' in e else list(e['per_output_by']['values'].values())
+                    self.assertTrue(values and all(v > 0 for v in values), (provider, model))
+                    continue
                 self.assertGreater(e['input_per_mtok'], 0)
                 self.assertGreater(e['output_per_mtok'], 0)
 
