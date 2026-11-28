@@ -33,7 +33,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_view import (character_file, character_usage, combine, cost_entries, load,  # noqa: E402
-                         MARKERS, marker_counts, matter_items, money, section_costs, section_file, total)
+                         MARKERS, marker_counts, matter_items, money, section_costs, chapter_costs, section_file, total)
 
 INDEX_NAME = 'ghostwriter-index.json'
 FORMAT = 1
@@ -63,6 +63,7 @@ def build(base, config):
                                            'section': bool(head['approvals']['section'])},
                              'has_goal': bool(goal), 'has_summary': bool(summary),
                              'cost': cost(a, e), 'markers': counts})
+        ch_parts.append(total(chapter_costs(base, ch)))
         a, e = combine(ch_parts)
         parts.append((a, e))
         readme = base / ch['path'] / 'README.md'

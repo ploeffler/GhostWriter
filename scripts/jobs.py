@@ -73,7 +73,7 @@ FIELDS = {'analysis': ('kind', 'scope', 'prompt_profile'),
           'import': ('step', 'file', 'ops', 'writing_approval', 'by', 'prompt_profile'),
           'chapter_review': ('chapters',),
           'agent': ('kind', 'task', 'criteria', 'scope'),
-          'media': ('model', 'prompt', 'input', 'seed', 'params', 'output', 'confirm', 'price_usd')}
+          'media': ('model', 'prompt', 'input', 'seed', 'params', 'output', 'confirm', 'price_usd', 'chapter', 'section', 'sections')}
 AGENT_KINDS = ('review', 'analysis', 'draft')   # Prüflauf, Analyse, Entwurf (#65); nie Issues im Hauptrepo abarbeiten
 # Workflow, der eine Art abarbeitet, und der Branch, auf den das Ergebnis kommt
 WORKFLOW = {'research': 'research.yml', 'analysis': 'analyse.yml', 'colorize': 'colorize.yml', 'import': 'import.yml',
@@ -425,8 +425,21 @@ def unique_activity_id(base, activity_id):
     return candidate
 
 
+def _validate_media_scope(base, media):
+    """Zuordnung der Kosten (#755): unbekanntes Kapitel bzw. unbekannter Abschnitt → klare Fehlermeldung, bevor etwas bezahlt wird."""
+    media = media or {}
+    if not any(media.get(k) for k in ('chapter', 'section', 'sections')):
+        return
+    import costs
+    try:
+        costs.resolve_scope(base, media.get('chapter'), media.get('section'), media.get('sections'))
+    except ValueError as exc:
+        raise research.ResearchError(f'Medien-Auftrag, Kostenzuordnung: {exc}') from None
+
+
 def _validate_media_input(base, media):
     """Prüft Medien-Eingaben innerhalb des Buchs vollständig vor Queue oder Upload."""
+    _validate_media_scope(base, media)
     name = str((media or {}).get('input') or '').strip()
     if not name:
         return
@@ -813,9 +826,10 @@ def run_media(base, job):
     meta = {'model': model, 'seed': m.get('seed'), 'prompt': prompt, 'files': saved, 'created_at': now_utc().isoformat(),
             'note': 'Entwurf, keine Freigabe. Die request_id steht nicht hier.'}
     write(base / outdir / 'media.yml', {k: v for k, v in meta.items() if v is not None})
-    cpath = base / 'costs' / 'project.yml'
-    cpath.parent.mkdir(exist_ok=True)
-    data = read(cpath) if cpath.is_file() else {'scope': 'project'}
+    import costs
+    cpath, head, entry_section = costs.resolve_scope(base, m.get('chapter'), m.get('section'), m.get('sections'))
+    cpath.parent.mkdir(parents=True, exist_ok=True)
+    data = read(cpath) if cpath.is_file() else dict(head)
     price, price_source = m.get('price_usd'), 'Angabe im Auftrag (price_usd)'
     if price in (None, ''):   # Preistabelle in providers.yml (`prices.fal`, je Ausgabe), sonst „unbekannt“
         import pricing
@@ -839,10 +853,12 @@ def run_media(base, job):
                'pricing_basis': 'per_call', 'pricing_source': price_source, 'pricing_checked_at': now_utc().date().isoformat()}
         entry.update(pricing.cost_fields(est, currency, now_utc().date().isoformat()))
         entry['note'] = 'Medien-Auftrag (Hintergrundlauf), Preis ' + ('laut Auftrag' if m.get('price_usd') not in (None, '') else 'laut Preistabelle')
+    if entry_section:
+        entry['section_id'] = entry_section
     data['entries'] = (data.get('entries') or []) + [entry]
     write(cpath, data)
     return {'label': f'Medium erzeugt: {saved[0]}' + (f' (+{len(saved) - 1})' if len(saved) > 1 else ''),
-            'paths': [outdir.as_posix(), 'costs/project.yml'], 'action': 'media.fal'}
+            'paths': [outdir.as_posix(), cpath.relative_to(base).as_posix()], 'action': 'media.fal'}
 
 
 RUNNERS = {'media': run_media, 'agent': run_agent, 'colorize': run_colorize, 'analysis': run_analysis, 'import': run_import, 'chapter_review': run_chapter_review}

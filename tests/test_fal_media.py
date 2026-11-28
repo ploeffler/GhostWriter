@@ -104,6 +104,80 @@ class MediaJobTest(Base):
         self.assertEqual(jobs.unique_activity_id(self.base, 'act-media-request-001'), 'act-media-request-001-2')
         self.assertEqual(jobs.unique_activity_id(self.base, 'act-media-request-009'), 'act-media-request-009')
 
+    # --- #755: Kosten dem Abschnitt bzw. Kapitel zuordnen ---
+    def _run_ok(self):
+        results, _ = self.run_jobs(FakeFal())
+        self.assertTrue(results[0]['ok'], results)
+
+    def _cost_files(self):
+        return sorted(p.relative_to(self.base).as_posix() for p in list(self.base.glob('chapters/*/costs/*.yml')) + list(self.base.glob('costs/*.yml')))
+
+    def test_one_section_books_to_the_section_file_and_sums_agree(self):
+        import render_view
+        cfg = yaml.safe_load((self.base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        ch = cfg['structure']['chapters'][0]
+        sec = ch['sections'][0]['id']
+        self.enqueue(chapter=ch['id'], section=sec)
+        self._run_ok()
+        self.assertEqual(self._cost_files(), [f"{ch['path']}/costs/{sec}.yml"])
+        entry = yaml.safe_load((self.base / ch['path'] / 'costs' / f'{sec}.yml').read_text())['entries'][0]
+        self.assertEqual(entry['section_id'], sec)
+        self.assertIsNotNone(entry['cost_amount'])
+        self.assertEqual(render_view.total(render_view.section_costs(self.base, ch, ch['sections'][0]))[0],
+                         render_view.total(render_view.cost_entries(self.base, self.base / ch['path'] / 'costs' / f'{sec}.yml'))[0])
+        self.assertIsNotNone(render_view.total(render_view.section_costs(self.base, ch, ch['sections'][0]))[0])
+
+    def test_several_sections_of_one_chapter_book_to_chapter_costs(self):
+        import costs
+        import render_view
+        cfg = yaml.safe_load((self.base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        ch = cfg['structure']['chapters'][0]
+        ids = [s['id'] for s in ch['sections'][:2]]
+        self.enqueue(sections=','.join(ids))
+        self._run_ok()
+        self.assertEqual(self._cost_files(), [f"{ch['path']}/costs/chapter.yml"])
+        data = yaml.safe_load((self.base / ch['path'] / 'costs' / 'chapter.yml').read_text())
+        self.assertEqual(data['chapter_id'], ch['id'])
+        import json, jsonschema
+        jsonschema.validate(data, json.loads((ROOT / 'schemas/costs.schema.json').read_text()))
+        amount = render_view.total(render_view.chapter_costs(self.base, ch))[0]
+        self.assertIsNotNone(amount)
+        self.assertEqual(sum(1 for _ in costs.entries(self.base)), 1)   # kein Aufteilen, keine Doppelzählung
+        # Kapitelsumme (Projektansicht) zählt die Kapitelkosten mit, Abschnitte bleiben „–“
+        self.assertIsNone(render_view.total(render_view.section_costs(self.base, ch, ch['sections'][0]))[0])
+
+    def test_chapter_only_and_cross_chapter_and_unassigned(self):
+        cfg = yaml.safe_load((self.base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        c1, c2 = cfg['structure']['chapters'][:2]
+        self.enqueue(chapter=c1['id'])
+        self._run_ok()
+        self.enqueue(sections=f"{c1['sections'][0]['id']},{c2['sections'][0]['id']}")
+        self._run_ok()
+        self.enqueue()
+        self._run_ok()
+        self.assertEqual(self._cost_files(), [f"{c1['path']}/costs/chapter.yml", 'costs/project.yml'])
+        self.assertEqual(len(yaml.safe_load((self.base / 'costs/project.yml').read_text())['entries']), 2)
+
+    def test_unknown_section_or_chapter_is_rejected_without_entry(self):
+        with self.assertRaisesRegex(research.ResearchError, 'Abschnitt sec-gibts-nicht nicht gefunden'):
+            self.enqueue(section='sec-gibts-nicht')
+        with self.assertRaisesRegex(research.ResearchError, 'Kapitel ch-gibts-nicht nicht gefunden'):
+            self.enqueue(chapter='ch-gibts-nicht')
+        cfg = yaml.safe_load((self.base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        c1, c2 = cfg['structure']['chapters'][:2]
+        with self.assertRaisesRegex(research.ResearchError, 'gehört nicht zum Kapitel'):
+            self.enqueue(chapter=c1['id'], section=c2['sections'][0]['id'])
+        self.assertEqual(jobs.files(self.base), [])
+        path = self.enqueue()   # älterer Auftrag mit nachträglich ungültiger Zuordnung: nichts senden, nichts buchen
+        data = yaml.safe_load(path.read_text())
+        data['media']['section'] = 'sec-gibts-nicht'
+        path.write_text(yaml.safe_dump(data))
+        fake = FakeFal()
+        results, _ = self.run_jobs(fake)
+        self.assertFalse(results[0]['ok'])
+        self.assertEqual(fake.calls, [])
+        self.assertEqual(self._cost_files(), [])
+
     def test_truncated_input_is_rejected_before_enqueue_or_submit(self):
         image = self.base / 'broken.png'
         valid = self.image_bytes()
