@@ -236,6 +236,7 @@
   "settings.auto_merge_row": "| Änderungen sofort übernehmen | {p_a} | ja, nein |",
   "settings.budget_row": "| KI-Budget je Monat | {p_a} | Betrag in Projektwährung, leer = keins |",
   "settings.minutes_row": "| Actions-Minuten je Monat | {p_a} | Minuten, leer = nicht prüfen |",
+  "settings.actions_budget_row": "| Actions-Budget je Monat | {p_a} | USD wie bei GitHub eingestellt, leer = keins |",
   "settings.disclosure_row": "| KI-Angabe im Buch | {p_a} | Formular `KI-Angabe` |",
   "settings.analysis_row": "| Analysen im Hintergrund | Anbieter, Modelle, Preise, Sprachprüfung | Formular `Analyse-Einstellungen` |",
   "view.analysis_settings.heading": "### 📊 Analyse-Einstellungen",

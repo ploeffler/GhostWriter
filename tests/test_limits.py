@@ -184,11 +184,9 @@ class LimitTest(unittest.TestCase):
         self.assertNotIn('LIMIT_STATE', self.widget('project', '--limits', str(j)))
         s = self.widget('project-settings')
         self.assertEqual((s['LIMIT_BUDGET'], s['LIMIT_MINUTES']), ('10', ''))
+        self.assertEqual((s['LIMIT_ACTIONS_BUDGET'], s['ACTIONS_BUDGET_FIELD']), ('', '1'))   # #787, UI 0.82.0
         self.assertIn('| KI-Budget je Monat | 10 |', self.run_view('project-settings', '--text'))
 
-
-if __name__ == '__main__':
-    unittest.main()
 
     def test_sync_pause(self):
         # #62/#277: Variable nur bei Bedarf schreiben; ohne Recht no_permission
@@ -212,3 +210,7 @@ if __name__ == '__main__':
         self.assertEqual(limits.sync_pause('o/r', False, fake('true')[0]), 'cleared')
         self.assertEqual(limits.sync_pause('o/r', False, fake(None)[0]), 'unchanged')
         self.assertEqual(limits.sync_pause('o/r', True, fake(None, ok=False)[0]), 'no_permission')
+
+
+if __name__ == '__main__':
+    unittest.main()
