@@ -4,7 +4,7 @@ Deutsch · [English](PLUGINS.en.md)
 
 Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
 
-**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). **Geplant** sind das Einspielen per Update-Lauf, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Erstes echtes Plugin ist `film` (Teaser und Kurzfilm, ghostwriter-plugins#3, Version 0.1.0, Nachfolger des Skills `buchteaser`). **Geplant** sind das Einspielen per Update-Lauf, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
 
 ## Begriffe
 
