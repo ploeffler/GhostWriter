@@ -30,9 +30,9 @@ Dieses Repository ist ein GhostWriter-Repository: ein einzelnes Buch, eine **Bib
 
 Ist dieses Repository selbst `upstream.repo`, wird hier GhostWriter entwickelt; es gibt kein Buch. Keine Buchinhalte, Buch-Branches, Auflagen-Tags und kein `assistant.yml` (#48, Prüfung `scripts/library.py check-program`). Vor einem Pull Request:
 
-- Tests: `python -m unittest discover -s tests -p "test_*.py"`
+- Tests lokal nur gezielt für die geänderten Bereiche (`python -m unittest tests.test_<modul>`; Auswahl wie auf GitHub: `python scripts/select_tests.py --files <liste>`). Die volle Suite läuft auf GitHub in `validate`; lokal nur im Notfall: `python scripts/run_tests.py` bzw. `python -m unittest discover -s tests -p "test_*.py"` (ca. 15 Minuten).
 - Doku: `python scripts/check_docs.py`
-- Prüfbericht (#390): nach dem Commit `python scripts/verify.py` (Abbruch beim ersten Fehler, Secret-Suche ohne Werte, Zeile „Abnahme im Buch“); den Bericht in die PR-Beschreibung übernehmen, Diff von Hand durchsehen. Details: [Dokumentationspflege](docs/DOKUMENTATION-PFLEGE.md#prüfbericht-vor-dem-pull-request).
+- Prüfbericht (#390): nach dem Commit `python scripts/verify.py` (ohne Tests; mit `--tests` zusätzlich die volle Suite; Abbruch beim ersten Fehler, Secret-Suche ohne Werte, Zeile „Abnahme im Buch“); den Bericht in die PR-Beschreibung übernehmen, Diff von Hand durchsehen. Details: [Dokumentationspflege](docs/DOKUMENTATION-PFLEGE.md#prüfbericht-vor-dem-pull-request).
 - Commit-Nachrichten und Doku auf Deutsch.
 
 ## Dokumentation wächst mit (verbindlich im Programm-Repository)

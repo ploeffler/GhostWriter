@@ -6,8 +6,8 @@ Fehler ab. Ausgabe ist ein Markdown-Bericht, der in die PR-Beschreibung passt:
 je Schritt bestanden / nicht bestanden / übersprungen / nicht ausgeführt,
 Gesamturteil, eine eigene Zeile „Abnahme im Buch“ und offene Lücken.
 
-  python3 scripts/verify.py                      # alle Schritte, Vergleich mit origin/main
-  python3 scripts/verify.py --skip tests         # z. B. wenn die Tests gerade liefen
+  python3 scripts/verify.py                      # ohne Tests (Standard); die Tests laufen auf GitHub in `validate`
+  python3 scripts/verify.py --tests              # zusätzlich die volle Testsuite lokal (ca. 15 Minuten)
   python3 scripts/verify.py --abnahme geprüft --abnahme-beleg "chillyconcane/YAWA, 0.7.0, Umschlag gebaut"
 
 Die Secret-Suche meldet nur Muster und Fundstelle, niemals den gefundenen Wert.
@@ -168,12 +168,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--base', default='origin/main', help='Vergleichsstand für Diff und Secret-Suche')
     ap.add_argument('--ui', help='Ordner mit ghostwriter-ui für check_docs --ui')
+    ap.add_argument('--tests', action='store_true', help='auch die volle Testsuite lokal ausführen (Standard: ausgelassen, läuft auf GitHub)')
     ap.add_argument('--skip', action='append', default=[], choices=[k for k, _, _ in STEPS])
     ap.add_argument('--abnahme', choices=ABNAHME, default='nicht durchgeführt')
     ap.add_argument('--abnahme-beleg', default='', help='Bibliothek, Programmversion, Beleg')
     ap.add_argument('--next', default='', help='nächster erlaubter Schritt, falls abweichend')
     ap.add_argument('--out', type=Path, help='Bericht zusätzlich in diese Datei schreiben')
     args = ap.parse_args(argv)
+    if not args.tests and 'tests' not in args.skip:
+        args.skip.append('tests')
     text, ready = report(args, verify(args))
     print(text, end='')
     if args.out:
