@@ -100,11 +100,14 @@ def fetch_source(repo, channel, url, token):
     """Plugin-Repository in einen leeren temporären Ordner holen (Tags, bei `main` auch den Standard-Branch)."""
     git('init', '-q', cwd=repo)
     specs = ['+refs/tags/*:refs/tags/*', '+HEAD:refs/heads/source-head'] if channel == 'main' else ['+refs/tags/*:refs/tags/*']
-    urls = [url] if os.environ.get('GHOSTWRITER_PLUGINS_URL') else [url] + (
-        [url.replace('https://', f'https://x-access-token:{token}@')] if token else [])
+    import base64
+    attempts = [[]]   # erst ohne Anmeldung (öffentliches Repository), dann mit Token
+    if token and not os.environ.get('GHOSTWRITER_PLUGINS_URL'):
+        basic = base64.b64encode(f'x-access-token:{token}'.encode()).decode()
+        attempts.append(['-c', f'http.extraheader=Authorization: Basic {basic}'])
     error = ''
-    for u in urls:
-        r = subprocess.run(['git', 'fetch', '-q', u, *specs], cwd=repo, text=True, capture_output=True)
+    for extra in attempts:
+        r = subprocess.run(['git', *extra, 'fetch', '-q', url, *specs], cwd=repo, text=True, capture_output=True)
         if not r.returncode:
             return
         error = r.stderr.strip()[-300:]
