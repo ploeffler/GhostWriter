@@ -22,6 +22,7 @@ Aufruf:
 import argparse
 import datetime
 import json
+import re
 import sys
 import uuid
 from decimal import Decimal
@@ -97,7 +98,7 @@ def breakdown(base, by, month=None):
         ch = keyed[id(e)][1]
         key = {'month': str(e.get('occurred_at', ''))[:7], 'provider': e.get('provider') or '–',
                'activity': e.get('activity_type') or '–', 'chapter': ch or '(Projekt)',
-               'section': e.get('section_id') or '(Projekt)'}[by]
+               'section': e.get('section_id') or ('(Kapitel)' if ch else '(Projekt)')}[by]
         row = rows.setdefault(key, {'key': key, 'calls': 0, 'unavailable': 0, 'amounts': {s: {} for s in STATUSES[:3]}})
         row['calls'] += 1
         status = e.get('cost_status') if e.get('cost_status') in STATUSES else 'unavailable'
@@ -137,6 +138,49 @@ def text(info):
     if info.get('unconverted'):
         lines.append(f'Nicht umgerechnet (kein Wechselkurs): {info["unconverted"]} Einträge, Betrag in der Originalwährung')
     return '\n'.join(lines)
+
+
+def _ids(value):
+    if isinstance(value, str):
+        value = [v for v in re.split(r'[,;\s]+', value) if v]
+    return [str(v).strip() for v in (value or []) if str(v).strip()]
+
+
+def resolve_scope(base, chapter=None, section=None, sections=None):
+    """Buchungsebene für Kosten eines Auftrags (#755): kleinste Ebene, die den ganzen Auftrag umfasst.
+    Ein Abschnitt → `<kapitel>/costs/<abschnitt>.yml`; mehrere Abschnitte desselben Kapitels oder nur ein Kapitel →
+    `<kapitel>/costs/chapter.yml`; mehrere Kapitel oder ohne Zuordnung → `costs/project.yml`. Kein Aufteilen.
+    Gibt (Pfad, Kopf der Datei, section_id des Eintrags oder None) zurück; unbekannte Angaben → ValueError, nichts wird geschrieben."""
+    base = Path(base)
+    ids = _ids(sections) + [s for s in _ids(section) if s not in _ids(sections)]
+    project = (base / 'costs' / 'project.yml', {'scope': 'project'}, None)
+    if not ids and not chapter:
+        return project
+    _, config = load(base)
+    chapters = config['structure']['chapters']
+    ch = None
+    if chapter:
+        ch = next((c for c in chapters if str(chapter) in (c['id'], Path(c['path']).name, c['path'])), None)
+        if not ch:
+            raise ValueError(f'Kapitel {chapter} nicht gefunden')
+    owners = {}
+    for c in chapters:
+        for s in c['sections']:
+            owners[s['id']] = c
+    for sid in ids:
+        if sid not in owners:
+            raise ValueError(f'Abschnitt {sid} nicht gefunden')
+        if ch and owners[sid]['id'] != ch['id']:
+            raise ValueError(f'Abschnitt {sid} gehört nicht zum Kapitel {ch["id"]}')
+    chapter_ids = {owners[sid]['id'] for sid in ids}
+    if ch:
+        chapter_ids.add(ch['id'])
+    if len(chapter_ids) > 1:
+        return project
+    ch = ch or owners[ids[0]]
+    if len(ids) == 1:
+        return base / ch['path'] / 'costs' / f'{ids[0]}.yml', {'section_id': ids[0]}, ids[0]
+    return base / ch['path'] / 'costs' / 'chapter.yml', {'chapter_id': ch['id']}, None
 
 
 def add(base, amount, provider, model='', section=None, activity='other', currency='EUR', at=None, note=None):

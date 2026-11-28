@@ -277,6 +277,11 @@ def section_costs(base, chapter, section):
     return cost_entries(base, base / chapter['path'] / 'costs' / f'{section["id"]}.yml')
 
 
+def chapter_costs(base, chapter):
+    """Kapitelkosten (#755): Aufträge für mehrere Abschnitte desselben Kapitels oder nur das Kapitel, `costs/chapter.yml`."""
+    return cost_entries(base, base / chapter['path'] / 'costs' / 'chapter.yml')
+
+
 def counted(entries):
     """Nur KI-API-Kosten zählen: über das Backend (#13) und aus Actions (#123); alte Chat-Schätzungen nicht."""
     return [e for e in entries if e.get('source', 'backend_api') in ('backend_api', 'action_api')]
@@ -1601,7 +1606,7 @@ def project_view(base, config, args):
     rows, parts = [], []
     ck = check_index(base, config)
     for i, ch in enumerate(chapters, start=1):
-        ch_amount, ch_est = combine([total(section_costs(base, ch, s)) for s in ch['sections']])
+        ch_amount, ch_est = combine([total(section_costs(base, ch, s)) for s in ch['sections']] + [total(chapter_costs(base, ch))])
         words, done, marked = 0, 0, []   # Textumfang und abgeschlossene Abschnitte (#362), veraltete Abschnitte (#592)
         for si, s in enumerate(ch['sections'], start=1):
             try:
@@ -1885,6 +1890,7 @@ def chapter_view(base, config, args, cnum):
             tags = ck.section(s['id'])
             rows[-1].update({'SECTION_CHECKS': tags, 'SECTION_CHECKS_TEXT': check_cells(tags),
                              'SECTION_CHECKS_JSON': check_json(tags)})
+    parts.append(total(chapter_costs(base, ch)))
     amount, est = combine(parts)
     n = len(ch['sections'])
     _, ch_summary, ch_goal = chapter_readme(base, ch)

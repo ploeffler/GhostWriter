@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ploeffler/GhostWriter/schemas/costs.schema.json",
-  "title": "Kostendatei (chapters/<kapitel>/costs/<abschnitt>.yml oder costs/project.yml)",
+  "title": "Kostendatei (chapters/<kapitel>/costs/<abschnitt>.yml, chapter.yml oder costs/project.yml)",
   "type": "object",
   "required": ["entries"],
   "properties": {
     "section_id": {"type": "string", "pattern": "^sec-[a-z0-9][a-z0-9-]*$"},
+    "chapter_id": {"type": "string", "pattern": "^ch-[a-z0-9][a-z0-9-]*$", "description": "Kapitelkosten (chapters/<kapitel>/costs/chapter.yml, #755): Aufträge für mehrere Abschnitte desselben Kapitels oder nur das Kapitel"},
     "scope": {"const": "project"},
     "entries": {
       "type": "array",
@@ -53,6 +54,7 @@
   },
   "oneOf": [
     {"required": ["section_id"]},
+    {"required": ["chapter_id"]},
     {"required": ["scope"]}
   ],
   "additionalProperties": false
