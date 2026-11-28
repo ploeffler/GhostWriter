@@ -101,6 +101,24 @@ Switching the interface itself (for example from a ChatGPT chat to Work) is up t
 
 An open chat can be out of date when another app has saved, a program update has arrived or `assistant.yml` has changed. After loading, the assistant records the state it read (`python scripts/standabgleich.py . stand --book <book> [--work <work branch>] --fetch`) and checks it at every new task, after a pause and before writing (`… check <state> --fetch`): `✓` unchanged, `ⓘ` newer state (re-read files, reload instructions or profile if they changed), `✗` conflict (do not write). It checks book, work branch, program, instructions, profile and data version, plus as a `⚠` hint whether the index file and summaries match the state (otherwise read the original files); not chat contents, unsent input or a connection's cache. The script only reads.
 
+## Projects and threads (#799)
+
+As of 28 Nov 2026. A task is a bounded piece of work: revising a chapter, editorial review, full chapter check, story memory, research, teaser, adding material. The binding rules are in `START.md`, “Claude projects with threads”.
+
+| | Claude projects | ChatGPT projects | Clients without projects |
+|---|---|---|---|
+| Structure | project chat (coordinator) and one thread per task with its own session, checklist and status | chats sharing files, instructions and memory; no coordinator chat, no thread status | one chat |
+| Library, series, menus | in the project chat | in the project's main chat | in the chat |
+| New task | the coordinator starts a thread | the assistant proposes a title and start message; the user creates the chat | unchanged, see “Saving tokens during a chat” |
+| Waiting for approval | thread is set to “waiting” | the open approval is clearly marked at the end of the reply | as before |
+
+- **One thread or chat per task**, titled like “<Book title>: Revise chapter 3”; no permanent book thread. Program topics (issues for the main repository) go in a thread of their own.
+- **Detecting it in Claude:** by the tools that exist. The coordinator has tools to list, read and message threads (`list_threads`, `read_thread`, `message_thread`); a thread session has the start note and tools for the checklist, title, message to the coordinator and closing (`update_progress_checklist`, `rename_thread`, `message_coordinator`, `set_thread_resolved`). If they are missing, the chat works as before.
+- **Start note or start message:** repository, book branch, work branch, section, display mode, answer style, task. In ChatGPT the assistant outputs it for copying.
+- **Approvals** are given only by the user in the respective thread or chat.
+- **Per-section lock:** never two threads or chats writing to the same section at once, the same in both apps. Read-only review and research runs may run in parallel; their short report goes to the project chat or main chat ([Review runs in their own threads](EDITORIAL-REVIEW.en.md#review-runs-in-their-own-threads-799)).
+- **ChatGPT Work:** splits tasks itself; whether it offers threads with status is not documented. We keep the light version with one chat per task.
+
 ## Saving tokens during a chat (#392)
 
 A chat's usage grows with every message: the app resends the whole previous

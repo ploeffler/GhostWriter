@@ -20,6 +20,8 @@ behaupten; fehlende Teile nennen. Keine Dateien, Marker, Profile, Status oder
 Freigaben ändern und keine Hintergrundanalyse starten. Für spätere Pflege ist
 ein eigener konkreter Auftrag nach den bestehenden Buchregeln erforderlich.
 
+In einem Claude-Projekt mit Threads läuft jeder Abgleich in einem eigenen Thread (auch parallel, er liest nur) und meldet dem Projekt-Chat einen Kurzbericht (#799); Ablauf in der oben verlinkten Anleitung.
+
 ---
 
 <p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/ploeffler/GhostWriter/raw/refs/heads/main/assets/logo-dark.svg"><img src="https://github.com/ploeffler/GhostWriter/raw/refs/heads/main/assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
