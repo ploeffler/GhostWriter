@@ -50,7 +50,8 @@ FILE_ONLY = {
 }
 
 # Bibliothek (assistant.yml): Formular bzw. Chatbefehl je Feld
-PROFILE_FORM = {'git': 'profile', 'author': 'profile', 'voice': 'profile', 'display': 'display', 'answers': 'answers'}
+PROFILE_FORM = {'git': 'profile', 'author': 'profile', 'voice': 'profile', 'display': 'display', 'answers': 'answers',
+                'answer_style': 'answer_style'}   # #698: Chatbefehl bzw. Web-App › Einstellungen › Antworten
 PROFILE_SKIP = {'format', 'repo', 'skill'}
 PROFILE_DEFAULTS = {'interface_language': 'de', 'work_modes': 'ask', 'display': 'uebersichtlich', 'answers': 'einfach',
                     'answer_style': 'standard', 'answer_backup': 'vor_antwort'}
@@ -71,7 +72,8 @@ TEXT = {
         'forms': {'project-edit': 'Projektdaten', 'project-settings': 'Einstellungen', 'rules': 'Grundregeln',
                   'providers-edit': 'KI-Dienste', 'ai-disclosure': 'KI-Angabe', 'output': 'Ausgabe',
                   'analysis-settings': 'Analyse-Einstellungen', 'profile': 'Profil', 'display': 'Darstellung: …',
-                  'answers': 'Erweiterte Antworten an/aus', 'series-edit': 'Serie bearbeiten',
+                  'answers': 'Erweiterte Antworten an/aus',
+                  'answer_style': 'Kurz und klar an/aus (… dauerhaft); Web-App: Einstellungen › Antworten', 'series-edit': 'Serie bearbeiten',
                   'omnibus-edit': 'Sammelband', 'section-edit': 'Abschnitt (Faktencheck)'},
         'groups': {'project': 'Buch', 'interface': 'Bedienung', 'ai_settings': 'Grundregeln für die KI',
                    'rules': 'Stufen der Grundregeln', 'ai_providers': 'KI-Dienste', 'workflow': 'Ablauf',
@@ -93,7 +95,8 @@ TEXT = {
         'forms': {'project-edit': 'Project data', 'project-settings': 'Settings', 'rules': 'Ground rules',
                   'providers-edit': 'AI services', 'ai-disclosure': 'AI disclosure', 'output': 'Output',
                   'analysis-settings': 'Analysis settings', 'profile': 'Profile', 'display': 'Display: …',
-                  'answers': 'Extended answers on/off', 'series-edit': 'Edit series',
+                  'answers': 'Extended answers on/off',
+                  'answer_style': 'Short and clear on/off (… permanently); web app: Einstellungen › Antworten', 'series-edit': 'Edit series',
                   'omnibus-edit': 'Omnibus', 'section-edit': 'Section (fact check)'},
         'groups': {'project': 'Book', 'interface': 'Interface', 'ai_settings': 'AI ground rules',
                    'rules': 'Ground rule levels', 'ai_providers': 'AI services', 'workflow': 'Workflow',
