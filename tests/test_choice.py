@@ -44,8 +44,8 @@ class ChoiceTest(unittest.TestCase):
         d = payload(r.stdout)
         self.assertEqual(d['STEP'], 'wizard.5')
         self.assertEqual(d['TITLE'], 'Neues Buch · Schritt 5 von 14')
-        self.assertEqual([q['Q_KEY'] for q in d['QUESTIONS']], ['book_type', 'length'])
-        self.assertEqual(len(d['OPTIONS']), 8)
+        self.assertEqual([q['Q_KEY'] for q in d['QUESTIONS']], ['book_type', 'length', 'subsections'])   # #707
+        self.assertEqual(len(d['OPTIONS']), 10)
         self.assertEqual(sum(o['OPT_RECOMMENDED'] == '1' for o in d['OPTIONS'] if o['OPT_Q'] == '2'), 1)
 
     def test_preselect_from_config(self):

@@ -251,6 +251,13 @@ def place_media(base, text):
     Absatz, damit Text um das Bild laufen kann; mittig vor dem ersten bzw. nach dem letzten Absatz."""
     import images
     refs = list(images.IMAGE_REF.finditer(text or ''))
+    if len(refs) > 1:
+        # Feingliederung (#707): je Unterabschnitt ein Medium; oben/unten bezieht sich dann auf den Unterabschnitt
+        from render_view import load
+        if not images.subsections_enabled(load(base)[1]):
+            return text
+        parts = re.split(r'(?m)^(#{1,3}[ \t]+.*)$', text)
+        return ''.join(p if i % 2 else (_place_unit(base, p) if p.strip() else p) for i, p in enumerate(parts))
     if len(refs) != 1:
         return text
     pos = (image_meta(base).get(refs[0].group(2)) or {}).get('position')
@@ -267,6 +274,15 @@ def place_media(base, text):
     else:
         paras.insert(len(paras) - 1 if horiz != 'center' and paras else len(paras), img)
     return '\n\n'.join(paras)
+
+
+def _place_unit(base, chunk):
+    """place_media für einen Unterabschnitt (#707): Leerzeilen am Rand bleiben, damit die Überschriften frei stehen."""
+    import images
+    lead = chunk[:len(chunk) - len(chunk.lstrip())]
+    trail = chunk[len(chunk.rstrip()):]
+    body = chunk.strip()
+    return lead + (place_media(base, body) if len(images.IMAGE_REF.findall(body)) == 1 else body) + trail
 
 
 def same_title(a, b):
@@ -688,7 +704,7 @@ def image_problems(base, config, parts, matter):
             if p.is_file():
                 placed.append((f'Abschnitt {num}.{j}', p.read_text(encoding='utf-8'), True))
     placed += [(item['title'], md, False) for _, item, md, approved, _ in matter if approved]
-    return out + images.placement_problems(placed)
+    return out + images.placement_problems(placed, images.subsections_enabled(config))
 
 
 def glossary_terms(matter):

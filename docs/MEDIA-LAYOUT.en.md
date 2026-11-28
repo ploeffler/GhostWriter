@@ -16,6 +16,27 @@ Stored alternatives and reference-only images are not manuscript placements. Ref
 
 **To show a standalone media item before or after a text section:** Create a separate section containing only that image or diagram, and place it immediately before or after the relevant text section in the outline. It remains a separate section with at most one media item; image and section approvals still apply.
 
+### Detailed outline
+
+Nonfiction such as a pilot guide or a travel guide often needs several images in one section, for example an approach sketch, a harbour plan and a photo of one place. The **detailed outline** setting (`structure.subsections: true` in `ghostwriter.yml`, #707) covers this. It belongs to the book, not to a single section, and is asked when the book is set up (step “Type and length”). It can be switched on later at any time with the command “Detailed outline on” (`python3 scripts/sections.py . subsections on`).
+
+- A **subsection** starts with a third-level heading in the manuscript (`### Approach`). Each subsection holds at most one media item. Text and media before the first `###` heading form a unit of their own.
+- Subsections are not separate files. Outline, numbers and approvals stay per section; each image still appears only once in the book.
+- Top and bottom then refer to the subsection: “top” puts the image before the first paragraph of the subsection, “bottom” before or after its last one.
+- Typesetting shows the subsection headings in PDF, DOCX and EPUB. With contents depth 3 (`typesetting.toc_depth: 3`) they also appear in the table of contents.
+- **Switching off** (“Detailed outline off”, `sections.py . subsections off`) only works while no section holds more than one media item. Otherwise the message names the sections and nothing changes.
+- Without the setting everything stays as before: one media item per section; novels are not affected.
+
+```markdown
+## Manuskript
+
+### Approach
+… ![](bild:img-trieste-approach)
+
+### Harbours and marinas
+… ![](bild:img-trieste-harbour-plan)
+```
+
 ### Position and text wrapping
 
 The media item sits **within the section text, with text wrapping**, rather than in a separate photo-book page layout. Six positions are available in the intended design:

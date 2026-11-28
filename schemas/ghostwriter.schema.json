@@ -447,7 +447,7 @@
         "proof_mark": {"enum": ["line", "box", "watermark", "watermark_all"], "description": "Kennzeichnung im Probedruck und bei „Manuskript ausgeben“ (#310); fehlt = line"},
         "imprint": {"type": "boolean"},
         "toc": {"type": "boolean"},
-        "toc_depth": {"enum": [1, 2]},
+        "toc_depth": {"enum": [1, 2, 3]},
         "heading_font": {"enum": ["same", "serif", "sans"]},
         "margins": {"enum": ["standard", "classic", "modern"]},
         "line_spacing": {"enum": [1.0, 1.1, 1.2, 1.3, 1.5]},
@@ -580,6 +580,7 @@
       "type": "object",
       "required": ["chapters"],
       "properties": {
+        "subsections": {"type": "boolean", "description": "Feingliederung (#707): Abschnitte haben Unterabschnitte (### im Manuskript), je Unterabschnitt höchstens ein Medium statt je Abschnitt; fehlt = aus"},
         "front_matter": {
           "type": "array",
           "description": "Vorspann vor Kapitel 1 (#57, #58): Widmung, Vorwort, Prolog; fehlt = keiner",

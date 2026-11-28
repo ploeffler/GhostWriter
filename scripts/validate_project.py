@@ -32,6 +32,8 @@ Geprüft werden:
 - Schauplätze, Zeitleiste und Hinweise (story/places.yml, story/timeline.yml, story/hints.yml, #124;
   Chronologie story/chronology.yml, #354;
   falls vorhanden) gegen ihr Schema, IDs eindeutig, Abschnitte bekannt
+- Koordinaten der Orte (`position` in story/places.yml, #707): Herleitung nur bei source: derived, Bezugsort
+  vorhanden und mit Position; deutliche Abweichung von der Herleitung als Hinweis (scripts/positions.py)
 - Prüfprotokoll (editorial/checks.yml, #331; falls vorhanden) gegen
   schemas/checks.schema.json, IDs eindeutig, Umfang bekannt, Bericht vorhanden
 - editorial/<bericht>.yml (Befunde) und editorial/durchsicht-*.yml (#367) gegen
@@ -177,6 +179,9 @@ def story_errors(base, config):
                     errors.append(f'{path}: {x["id"]}: Abschnitt {sid} unbekannt')
         for n in data.get('notes') or []:
             errors += [f'{path}: Hinweis verweist auf unbekanntes Ereignis {e}' for e in n.get('events') or [] if e not in ids]
+        if name == 'places':   # Koordinaten (#707): Herleitung und Bezugsort
+            import positions
+            errors += positions.problems(data[key], str(path))[0]
     path = base / 'story' / 'chronology.yml'   # Chronologie (#354): Schema, IDs, Figuren, Kapitel, Orte, Datumsangaben
     if path.is_file():
         data = load_yaml(path, errors)
@@ -450,7 +455,7 @@ def check_project(project_dir):
                     errors.append(f'{path}: Bild {iid} gibt es nicht')
     sections = {base / s['path'] for ch in config['structure']['chapters'] for s in ch['sections']}
     errors += images.placement_problems([(str(path), path.read_text(encoding='utf-8'), path in sections)
-                                         for path in refs if path.is_file()])
+                                         for path in refs if path.is_file()], images.subsections_enabled(config))
 
     # Figurenbilder (#540): Bildstil des Projekts und Bilder je Figur
     style_path = base / 'images' / 'stil.yml'
@@ -677,6 +682,16 @@ def image_warnings(project_dir):
         return []
 
 
+def position_warnings(project_dir):
+    """Hinweis ohne Fehler (#707): Koordinate eines Orts weicht deutlich von ihrer Herleitung ab."""
+    try:
+        import positions
+        places = positions.read_places(project_dir)
+        return positions.problems(places, 'story/places.yml')[1] if places else []
+    except Exception:   # noqa: BLE001 - Hinweise dürfen die Prüfung nie stören
+        return []
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
@@ -706,6 +721,8 @@ def main(argv):
         for w in checkout_warnings(project_dir):
             print(f'  ⚠ {w}')
         for w in image_warnings(project_dir):
+            print(f'  ⚠ {w}')
+        for w in position_warnings(project_dir):
             print(f'  ⚠ {w}')
     return 1 if failed else 0
 

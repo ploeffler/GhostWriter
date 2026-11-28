@@ -502,6 +502,7 @@ def view_labels(name):
                 {
                     1: view_message('labels.OUTPUT_LABELS.toc_depth.1.1'),
                     2: view_message('labels.OUTPUT_LABELS.toc_depth.1.2'),
+                    3: view_message('labels.OUTPUT_LABELS.toc_depth.1.3'),
                 },
             ),
             'pdf_cover': (
@@ -817,6 +818,12 @@ def view_choice_labels(spec, steps):
             (['questions', 1, 'options', 2, 'desc'], view_message('wizard.5.length.lang.desc')),
             (['questions', 1, 'options', 3, 'label'], view_message('wizard.5.length.offen.label')),
             (['questions', 1, 'options', 3, 'desc'], view_message('wizard.5.length.offen.desc')),
+            (['questions', 2, 'header'], view_message('wizard.5.subsections.header')),   # Feingliederung (#707)
+            (['questions', 2, 'text'], view_message('wizard.5.subsections.text')),
+            (['questions', 2, 'options', 0, 'label'], view_message('wizard.5.subsections.false.label')),
+            (['questions', 2, 'options', 0, 'desc'], view_message('wizard.5.subsections.false.desc')),
+            (['questions', 2, 'options', 1, 'label'], view_message('wizard.5.subsections.true.label')),
+            (['questions', 2, 'options', 1, 'desc'], view_message('wizard.5.subsections.true.desc')),
         ],
         'wizard.6': [
             (['title'], view_message('wizard.6.title', step=spec['step'].split('.')[-1], steps=steps)),
@@ -2692,7 +2699,7 @@ OUTPUT_LABELS = {
     'proof_mark': ('Kennzeichnung im Probedruck', {'line': 'rote Zeile', 'box': 'roter Rahmen',
                                                    'watermark': 'Rahmen und Wasserzeichen auf der Titelseite',
                                                    'watermark_all': 'Rahmen und Wasserzeichen auf allen Seiten'}), 'toc': ('Inhaltsverzeichnis', None),
-    'toc_depth': ('Verzeichnistiefe', {1: 'nur Kapitel', 2: 'Kapitel und Abschnitte'}),
+    'toc_depth': ('Verzeichnistiefe', {1: 'nur Kapitel', 2: 'Kapitel und Abschnitte', 3: 'Kapitel, Abschnitte und Unterabschnitte'}),
     'pdf_cover': ('Vorderseite im PDF', {'proof': 'nur im Probedruck', 'always': 'im Probedruck und in Auflagen',
                                           'never': 'nie'}),
     'formats': ('Formate einer Auflage', {'pdf': 'PDF (Bildschirm)', 'pdf_print': 'Druck-PDF (Innenteil)',
@@ -2956,7 +2963,8 @@ def project_settings_view(base, config, args):
                              view_message('settings.font_size_row', p_a=str(ts["font_size"]).replace(".", "." if UI.get('language') == 'en' else ",")),
                              view_message('settings.title_page_row', p_a=jn(ts["title_page"])), view_message('settings.imprint_row', p_a=jn(ts["imprint"])),
                              view_message('settings.toc_row', p_a=jn(ts["toc"])),
-                             view_message('settings.toc_depth_row', p_a=view_message('settings.chapters_only') if ts["toc_depth"] == 1 else view_message('settings.chapters_sections')),
+                             view_message('settings.toc_depth_row', p_a=view_message('settings.chapters_only') if ts["toc_depth"] == 1 else view_message('settings.chapters_sections') if ts["toc_depth"] == 2 else view_message('settings.chapters_sections_subsections')),
+                             view_message('settings.subsections_row', p_a=jn((config.get('structure') or {}).get('subsections') is True)),
                              view_message('settings.updates_row', p_a=jn(upd_auto)),
                              view_message('settings.auto_merge_row', p_a=jn(auto_merge)),
                              view_message('settings.budget_row', p_a=lim.get("ai_budget_monthly") or "–"),

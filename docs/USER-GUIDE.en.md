@@ -10,7 +10,7 @@ Three dedicated pages provide the visual workflows:
 - [Creation cycle](CREATION-CYCLE.en.md): develop a section through research, brainstorming, new input and revision.
 - [Saving, merging and approving](SAVING.en.md): book changes, conversation backups, their states and separate confirmations.
 
-**For text-led books, not photo books or picture-led collections:** One scene corresponds to one section, with at most one media item. See [media within a section](MEDIA-LAYOUT.en.md) for planned positions, wrapping and size controls.
+**For text-led books, not photo books or picture-led collections:** One scene corresponds to one section, with at most one media item. With the [detailed outline](MEDIA-LAYOUT.en.md#detailed-outline) switched on, the limit is one media item per subsection (#707). See [media within a section](MEDIA-LAYOUT.en.md) for planned positions, wrapping and size controls.
 
 ## 1. Create a repository
 

@@ -16,7 +16,32 @@
           "aliases": {"type": "array", "items": {"type": "string"}, "description": "andere Bezeichnungen im Text"},
           "kind": {"type": "string", "description": "Art des Orts, z. B. Stadt, Gebäude, Raum"},
           "short": {"type": "string", "description": "ein Satz, wie der Text den Ort beschreibt"},
-          "sections": {"type": "array", "items": {"type": "string"}, "description": "IDs der Abschnitte bzw. Teile, in denen der Ort vorkommt"}
+          "sections": {"type": "array", "items": {"type": "string"}, "description": "IDs der Abschnitte bzw. Teile, in denen der Ort vorkommt"},
+          "position": {
+            "type": "object",
+            "description": "Koordinaten des Orts (#707, #648): WGS84 in Dezimalgrad, mit Genauigkeit und Herkunft; fehlt = keine",
+            "required": ["lat", "lon"],
+            "properties": {
+              "lat": {"type": "number", "minimum": -90, "maximum": 90, "description": "Breite, Dezimalgrad (Süden negativ)"},
+              "lon": {"type": "number", "minimum": -180, "maximum": 180, "description": "Länge, Dezimalgrad (Westen negativ)"},
+              "accuracy": {"type": "number", "minimum": 0, "description": "Genauigkeit in accuracy_unit"},
+              "accuracy_unit": {"enum": ["m", "km", "sm"], "description": "Einheit für accuracy und derived.distance (sm = Seemeilen); fehlt = m"},
+              "source": {"enum": ["text", "derived", "estimate", "confirmed"], "description": "Herkunft: aus der Vorlage, hergeleitet, geschätzt oder vom Autor bestätigt; confirmed setzt nur der Autor"},
+              "note": {"type": "string"},
+              "derived": {
+                "type": "object",
+                "description": "Herleitung von einem anderen Ort (nur bei source: derived)",
+                "required": ["from", "bearing", "distance"],
+                "properties": {
+                  "from": {"type": "string", "pattern": "^pl-[a-z0-9][a-z0-9-]*$"},
+                  "bearing": {"type": "number", "minimum": 0, "maximum": 360, "description": "rechtweisende Richtung in Grad"},
+                  "distance": {"type": "number", "minimum": 0, "description": "Entfernung in accuracy_unit"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
         },
         "additionalProperties": false
       }
