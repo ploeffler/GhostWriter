@@ -18,6 +18,10 @@ Erster Wurf der eigenen App aus [#662](https://github.com/ploeffler/GhostWriter/
 später hochladen. Konflikte lassen sich lösen. Es gibt noch keine Einstellungen; das folgt in den nächsten Schritten von #662. Sie ist **nicht** Teil dessen, was
 Updates in Bibliotheken kopieren.
 
+## Erster Start: geführte Einrichtung (#745)
+
+[`wizard-web.js`](wizard-web.js): Liegt im Browser weder Token (`gw.token`) noch früheres Repository (`gw.repo`), keine Outbox und keine Marke `gw.wizard`, startet die App mit dem Wizard statt der Token-Seite. Sechs Schritte (Willkommen mit Sprache `gw.lang`, Konto, Token mit Prüfung über `GET /user` vor dem Speichern, Bibliothek aus `GET /user/repos?affiliation=owner,collaborator` gefiltert auf `library.json`/`ghostwriter-index.json` im Wurzelverzeichnis, Rechte und Fähigkeiten-Matrix, Fertig). Überspringen und „Einrichtung beenden“ setzen nur `gw.wizard`. Erneut: Einstellungen › Verbindungen oder Startseite. Texte de/en; die übrigen Ansichten bleiben deutsch. Tests: `tests/wizard.test.cjs`. Nicht geprüft: echtes Konto, echte Installation (PWA) und Handy.
+
 ## Was sie kann
 
 - Anmelden mit Token, Repository wählen (`owner/repo`), Bücherregal bzw. Buch öffnen, Projektübersicht, Kapitel, Abschnitt, Figuren, Daten.
