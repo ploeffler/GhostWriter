@@ -73,6 +73,18 @@ class SelectTestsTest(unittest.TestCase):
         self.assertEqual(mode, 'subset')
         self.assertTrue({'test_sync_skills', 'test_check_docs'} <= set(tests))
 
+    def test_apps_files_run_the_tests_that_read_apps(self):
+        (self.tmp / 'test_app_x.py').write_text("WEB = ROOT / 'apps' / 'web'\n", encoding='utf-8')
+        files = sorted(self.tmp.glob('test_*.py'))
+        for path in ('apps/web/app.js', 'apps/shared/x.js', 'apps/web/tests/sw.test.cjs'):
+            self.assertEqual(select_tests.select([path], (), files), ('subset', ['test_app_x'], False))
+
+    def test_real_repository_apps_change_runs_app_tests_only(self):
+        mode, tests, _ = select_tests.select(['apps/web/app.js'])
+        self.assertEqual(mode, 'subset')
+        for name in ('test_app_build', 'test_app_web', 'test_team'):
+            self.assertIn(name, tests)
+
     def test_real_repository_start_change_is_small(self):
         mode, tests, _ = select_tests.select(['START.md'])
         self.assertEqual(mode, 'subset')
