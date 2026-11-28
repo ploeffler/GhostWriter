@@ -99,6 +99,9 @@ LISTS = {
 RETIRE_WARN_DAYS = 90
 
 
+TASK_LABELS = {'image': 'Bild', 'research': 'Recherche', 'media': 'Medien'}
+
+
 def retirement_lines(today=None, root=ROOT):
     """Warnungen zu Vorgabemodellen, deren Abschaltung (`retire_at` in providers.yml) nah ist oder vorbei ist (#596).
     Braucht keinen Schlüssel: die Angaben stammen aus den öffentlichen Abkündigungsseiten der Anbieter."""
@@ -114,7 +117,7 @@ def retirement_lines(today=None, root=ROOT):
             if days > RETIRE_WARN_DAYS:
                 continue
             state = f'wird am {when.isoformat()} abgeschaltet' if days >= 0 else f'ist seit dem {when.isoformat()} abgeschaltet'
-            out.append(f'Das Vorgabemodell {e.get("model")} ({pid}, {"Bild" if task == "image" else "Recherche"}) {state}'
+            out.append(f'Das Vorgabemodell {e.get("model")} ({pid}, {TASK_LABELS.get(task, task)}) {state}'
                        + (f' ({e["note"]})' if e.get('note') else '')
                        + '. Im Formular „KI-Dienste“ ein anderes Modell eintragen oder die Vorgabe in providers.yml prüfen; '
                          'es wird nie automatisch umgestellt.')
@@ -160,7 +163,7 @@ def check(base=None, env=None, fetch=_get, root=ROOT, today=None):
             except (OSError, ValueError, urllib.error.URLError):
                 lists[pid] = None
         if lists[pid] and model not in lists[pid]:
-            lines.append(f'Das Modell {model} ({pid}, {"Bild" if task == "image" else "Recherche"}) steht nicht mehr in der '
+            lines.append(f'Das Modell {model} ({pid}, {TASK_LABELS.get(task, task)}) steht nicht mehr in der '
                          f'Modellliste des Anbieters. Im Formular „KI-Dienste“ ein anderes Modell eintragen oder GhostWriter aktualisieren.')
     return lines
 

@@ -86,7 +86,7 @@ class RetirementTest(unittest.TestCase):
 
     def test_warns_from_ninety_days_before(self):
         self.assertEqual(md.retirement_lines(EARLY), [])
-        lines = md.retirement_lines(datetime.date(2026, 12, 20))
+        lines = [x for x in md.retirement_lines(datetime.date(2026, 12, 20)) if '(google,' in x]   # fal (#701) warnt ebenfalls
         self.assertEqual(len(lines), 1, lines)
         self.assertIn('gemini-2.5-flash-image (google, Bild) wird am 2027-03-15 abgeschaltet', lines[0])
         self.assertIn('nie automatisch umgestellt', lines[0])
