@@ -335,15 +335,43 @@ def refs_in(text):
     return [m.group(2) for m in IMAGE_REF.finditer(text or '')]
 
 
-def placement_problems(texts):
+SUBSECTION_HEAD = re.compile(r'(?m)^(#{1,3})[ \t]+(.*?)[ \t#]*$')
+
+
+def subsection_units(text):
+    """Teile eines Abschnitts für die Feingliederung (#707): [(titel, text)]. Ein Unterabschnitt beginnt mit einer
+    Überschrift der Ebene 3 (`### Ansteuerung`); Überschriften der Ebenen 1–2 (etwa `## Manuskript`) beenden ihn.
+    Was vor der ersten Unterabschnitt-Überschrift steht, ist eine eigene Einheit mit dem Titel None."""
+    units, title, start = [], None, 0
+    for m in SUBSECTION_HEAD.finditer(text or ''):
+        units.append((title, text[start:m.start()]))
+        title, start = (m.group(2).strip() or None) if len(m.group(1)) == 3 else None, m.end()
+    units.append((title, (text or '')[start:]))
+    return units
+
+
+def subsections_enabled(config):
+    """Feingliederung eingeschaltet (`structure.subsections: true`, #707)?"""
+    return bool(((config or {}).get('structure') or {}).get('subsections'))
+
+
+def placement_problems(texts, subsections=False):
     """Höchstens ein Medium je Abschnitt, jedes Bild nur einmal im Buch (D13, Medienplatzierung).
+    Mit Feingliederung (subsections=True, #707) höchstens ein Medium je Unterabschnitt; ein Medium vor der ersten
+    Unterabschnitt-Überschrift zählt als eigene Einheit.
 
     texts: [(wo, text, abschnitt?)]. Gezählt werden nur Verweise im Text; Varianten und
     Referenzbilder ohne Verweis zählen nicht. Gibt Meldungen zurück."""
     out, seen = [], {}
     for where, text, is_section in texts:
         ids = refs_in(text)
-        if is_section and len(ids) > 1:
+        if is_section and subsections:
+            for title, unit in subsection_units(text):
+                found = refs_in(unit)
+                if len(found) > 1:
+                    name = f'Unterabschnitt „{title}“' if title else 'vor dem ersten Unterabschnitt'
+                    out.append(f'{where}, {name}: {len(found)} Medien im Unterabschnitt, erlaubt ist eines ({", ".join(found)})')
+        elif is_section and len(ids) > 1:
             out.append(f'{where}: {len(ids)} Medien im Abschnitt, erlaubt ist eines ({", ".join(ids)})')
         for iid in ids:
             if iid in seen:

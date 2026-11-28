@@ -2,7 +2,7 @@
 
 GhostWriter ist ein Werkzeug für Menschen, die ein Buch schreiben. Es nimmt dir Ordnung, Suche und Buchhaltung ab, damit du dich auf das Schreiben konzentrieren kannst. Was im Buch steht, entscheidest du.
 
-**GhostWriter ist für textorientierte Bücher gedacht, nicht für Bildbände oder Fotobücher.** Eine Szene entspricht einem Abschnitt; je Abschnitt höchstens ein Medium. [Medien im Abschnitt](MEDIENPLATZIERUNG.md) beschreibt die Vorgaben und ihren Umsetzungsstand.
+**GhostWriter ist für textorientierte Bücher gedacht, nicht für Bildbände oder Fotobücher.** Eine Szene entspricht einem Abschnitt; je Abschnitt höchstens ein Medium. Mit eingeschalteter [Feingliederung](MEDIENPLATZIERUNG.md#feingliederung) gilt ein Medium je Unterabschnitt (#707). [Medien im Abschnitt](MEDIENPLATZIERUNG.md) beschreibt die Vorgaben und ihren Umsetzungsstand.
 
 ## Was GhostWriter tut
 

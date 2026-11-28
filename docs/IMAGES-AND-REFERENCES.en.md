@@ -2,7 +2,7 @@
 
 [Deutsch](BILDER-UND-REFERENZBILDER.md) · English
 
-**GhostWriter is not intended for photo books or picture-led collections. One scene corresponds to one section, with at most one media item per section.** [Media within a section](MEDIA-LAYOUT.en.md) specifies the six positions, text wrapping and percentage width slider. These new layout controls and the technical item limit are not implemented yet.
+**GhostWriter is not intended for photo books or picture-led collections. One scene corresponds to one section, with at most one media item per section.** With the [detailed outline](MEDIA-LAYOUT.en.md#detailed-outline) switched on, the limit is one media item per subsection (#707). [Media within a section](MEDIA-LAYOUT.en.md) specifies the six positions, text wrapping and percentage width slider. These new layout controls and the technical item limit are not implemented yet.
 
 ## Purpose and scope
 

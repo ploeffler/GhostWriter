@@ -130,5 +130,6 @@ function connectView(){
   $("app").innerHTML = `<div class="one"><div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><i class="ti ti-books" style="font-size:22px;color:#e8731c"></i><b style="font-size:20px">GhostWriter öffnen</b></div>
     <p class="dim" style="margin:0 0 14px">Deine GhostWriter-Bibliothek auf GitHub – mit denselben Ansichten wie im Chat, aber ohne Chat. Gelesen und gespeichert wird direkt über GitHub mit deinem Token.</p>
     ${msgBox()}${t ? repo : login}
+    ${t ? "" : '<p style="margin:12px 0 0"><button class="btn" data-act="wiz-start">Geführte Einrichtung starten</button></p>'}
     <p class="dim" style="margin:12px 0 0">Speichern legt Änderungen auf dem Arbeits-Branch ab und öffnet ein Änderungspaket. Ins Buch übernommen wird erst nach deiner Bestätigung. Fragen an eine KI gehen in dieser App noch nicht; dafür den Chat mit GhostWriter benutzen.</p></div></div>`;
 }
