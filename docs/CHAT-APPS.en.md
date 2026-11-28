@@ -159,7 +159,7 @@ Automatic loading depends on the assistant having repository access and actually
 
 ## Choosing skills (#261)
 
-The general skills are maintained in [ghostwriter-skills](https://github.com/ploeffler/ghostwriter-skills). GhostWriter ships copies pinned to the source commit and SHA-256 digests in `ghostwriter-skills.yml`; these remain available offline and are distributed through normal program updates. Maintain them in the source repository, not independently in the copies. Personal skills remain in the book repository. The optional book teaser is loaded explicitly from the skill repository; it is not installed automatically.
+The general skills are maintained in [ghostwriter-skills](https://github.com/ploeffler/ghostwriter-skills). GhostWriter ships copies pinned to the source commit and SHA-256 digests in `ghostwriter-skills.yml`; these remain available offline and are distributed through normal program updates. Maintain them in the source repository, not independently in the copies. Personal skills remain in the book repository. The former "book teaser" skill has been merged into the `film` plugin ([ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins/tree/main/plugins/film), format: [Plugins](PLUGINS.en.md)); it is enabled in a book under `plugins.film`.
 
 For maintenance, clone the source repository, select a reviewed full commit ID and run `python scripts/sync_skills.py --source /path/to/ghostwriter-skills --commit FULL_COMMIT_ID`. Without arguments the helper checks the bundled copies offline. `check_docs.py` includes this check. The helper neither commits nor uploads changes; changes in the source repository do not update existing books by themselves.
 
