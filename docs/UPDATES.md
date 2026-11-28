@@ -38,6 +38,24 @@ Gilt der Kanal `release` oder `rc`, ist für jeden Branch derselbe Tag maßgebli
 
 **Umstieg ohne Rückschritt:** Hat ein Buch schon einen neueren `main`-Stand als das letzte Release (der Release-Commit steckt im Buch, die Programmversion ist gleich oder höher), bleibt es unverändert, bis ein **höheres** Release erscheint; der Bericht sagt „Stand von main (1.0.0+N), wartet auf das nächste Release“. Gibt es im Hauptrepository noch keinen Release-Tag, wird nichts eingespielt und der Bericht erklärt, wie sich der Kanal `main` einstellen lässt. Die Zusammenfassung jedes Laufs nennt Kanal, Version, Tag und den Link zu den Release-Notizen. Im Hauptrepository selbst gilt immer `main`.
 
+## Plugins im Update-Lauf (#811)
+
+Schaltet ein Buch Plugins ein (`ghostwriter.yml` → `plugins.<name>`, siehe [Plugins](PLUGINS.md)), spielt der Update-Lauf sie nach dem Kern-Update in einem **eigenen Commit** ein („GhostWriter-Plugins aktualisiert“). Der Standard-Branch einer Bibliothek und Bücher ohne Plugins bleiben ohne Plugin-Code. Der Kanal gilt wie für den Kern:
+
+| Kanal | Welche Plugin-Version |
+|---|---|
+| `release` (**Vorgabe**) | der neueste Tag `<name>-v<version>` des Plugins im Repository [ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), ohne Vorabversionen |
+| `rc` | auch Vorabversionen (`<name>-v<version>-rc.N`) |
+| `main` | der laufende Stand des Plugin-Repositorys, ohne Tag |
+
+Das Programm landet unter `.ghostwriter/plugins/<name>/` (ohne `tests/`), der Stand in `ghostwriter-plugins.yml` (Quelle, Tag, Quellcommit, Prüfsumme je Plugin). Danach entstehen die Hüllen neu (`scripts/plugins.py wrappers`), die Projektprüfung läuft mit den neuen Plugins; schlägt sie fehl, wird nichts eingespielt und das Issue „GhostWriter-Update fehlgeschlagen“ meldet es. `updates.auto: false` gilt auch für Plugins.
+
+- **Kernversion zu alt** (`plugin.yml` → `ghostwriter`): der eingespielte Stand bleibt, der Bericht sagt „wartet“; nichts geht kaputt.
+- **Kein Tag** für ein eingeschaltetes Plugin: nicht eingespielt, der Bericht nennt den fehlenden Tag.
+- **Plugin ausgeschaltet:** sein Programm unter `.ghostwriter/plugins/` und seine Hülle entfallen, die Daten unter `plugins/<name>/` bleiben.
+- Neue Plugin-Versionen stehen in der Zusammenfassung des Laufs (Zeile „(Plugins)“).
+- Weitere Quellen (`plugin_sources`) gibt es noch nicht; sie folgen als eigene Stufe.
+
 ## Täglicher Bericht als GitHub-Benachrichtigung
 
 Der tägliche Update-Lauf ergänzt die Actions-Zusammenfassung und veröffentlicht den vollständigen Bericht höchstens einmal pro UTC-Tag im festen Issue „GhostWriter: täglicher Update-Bericht“. Der Empfänger wird erwähnt; GitHub übernimmt die Benachrichtigung gemäß seinen persönlichen Einstellungen. Es werden kein SMTP-Zugang und keine zusätzlichen Secrets benötigt. Empfängerwahl, Abonnieren, Pausieren und manuelles Anfordern stehen unter [Tägliche GitHub-Übersicht](DAILY-SUMMARY.md#tagesbericht-erhalten).

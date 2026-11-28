@@ -4,7 +4,7 @@
 
 Plugins extend GhostWriter with workflows for particular book types or tasks, such as an area guide or a film package. They live in their own repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), each plugin in its own folder with its own version (tag `<name>-v<version>`). A book uses a plugin only once it is enabled.
 
-**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). The first real plugin is `film` (teaser and short film, ghostwriter-plugins#3, version 0.1.0, successor of the `buchteaser` skill). **Planned:** installing plugins through the update run, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
+**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). The first real plugin is `film` (teaser and short film, ghostwriter-plugins#3, version 0.1.0, successor of the `buchteaser` skill). Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
 
 ## Terms
 
@@ -78,6 +78,7 @@ python scripts/plugins.py skill <plugin-folder>      # preview the wrapper
     film: {}
   ```
   Not listed means disabled. Data is kept anyway.
+- **Installing:** the update run fetches enabled plugins through the tag `<name>-v<version>` from ghostwriter-plugins (channel as for the core), places them under `.ghostwriter/plugins/<name>/` and records the state in `ghostwriter-plugins.yml` (source, tag, source commit, checksum). `python scripts/plugin_sync.py` runs this by hand too; wrappers are regenerated afterwards. If the core is too old, the plugin waits. To release a new plugin version, set its tag (workflow "Plugin-Tag setzen" in the plugin repository).
 - **Storage:** program under `.ghostwriter/plugins/<name>/` (arrives through updates, never edit by hand), data under `plugins/<name>/`. Series data lives under `series/<ser-id>/plugins/<name>/`, library-wide data under `plugins/<name>/` on the default branch. Precedence: book before series before library.
 - **Generate wrappers:** `python scripts/plugins.py wrappers` writes `.claude/skills/plugin-<name>/SKILL.md` for every enabled, installed plugin (Claude; other assistants read that folder according to the rule in `AGENTS.md`) and the “Eingeschaltete Plugins” block at the end of `AGENTS.md` (ChatGPT, Codex). Hand-edited wrappers are not overwritten but reported; wrappers of disabled plugins are removed. `--check` only checks.
 - **Show status:** `python scripts/plugins.py list` (installed, missing, faulty).

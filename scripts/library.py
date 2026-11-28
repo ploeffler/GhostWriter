@@ -534,6 +534,8 @@ def program_problems(cwd=ROOT, namespace='refs/remotes/origin', manifest=None):
         files = [p for p in Path(cwd, d).rglob('*') if p.is_file() and p.name != '.gitkeep'] if Path(cwd, d).is_dir() else []
         if files:
             errors.append(f'{d}/ enthält Buchdateien ({len(files)})')
+    if Path(cwd, 'ghostwriter-plugins.yml').is_file():
+        errors.append('ghostwriter-plugins.yml im Programm-Repository; eingespielte Plugins gehören in das Buch-Repository (ghostwriter-plugins#2)')
     if Path(cwd, 'assistant.yml').is_file():
         errors.append('assistant.yml im Programm-Repository; das Assistenten-Profil gehört in das Buch-Repository (#136)')
     skills = Path(cwd, '.claude', 'skills')

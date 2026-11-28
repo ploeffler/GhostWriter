@@ -4,7 +4,7 @@ Deutsch · [English](PLUGINS.en.md)
 
 Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
 
-**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Erstes echtes Plugin ist `film` (Teaser und Kurzfilm, ghostwriter-plugins#3, Version 0.1.0, Nachfolger des Skills `buchteaser`). **Geplant** sind das Einspielen per Update-Lauf, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Erstes echtes Plugin ist `film` (Teaser und Kurzfilm, ghostwriter-plugins#3, Version 0.1.0, Nachfolger des Skills `buchteaser`). Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
 
 ## Begriffe
 
@@ -78,6 +78,7 @@ python scripts/plugins.py skill <plugin-ordner>      # Hülle zur Vorschau
     film: {}
   ```
   Nicht eingetragen heißt ausgeschaltet. Daten bleiben trotzdem erhalten.
+- **Einspielen:** Der Update-Lauf holt eingeschaltete Plugins über den Tag `<name>-v<version>` aus ghostwriter-plugins (Kanal wie der Kern), legt sie unter `.ghostwriter/plugins/<name>/` ab und führt den Stand in `ghostwriter-plugins.yml` (Quelle, Tag, Quellcommit, Prüfsumme). `python scripts/plugin_sync.py` startet das auch von Hand; Hüllen entstehen danach neu. Ist die Kernversion zu alt, wartet das Plugin. Neue Version eines Plugins freigeben: Tag setzen (Workflow „Plugin-Tag setzen“ im Plugin-Repository).
 - **Ablage:** Programm unter `.ghostwriter/plugins/<name>/` (kommt per Update, nie von Hand ändern), Daten unter `plugins/<name>/`. Serien-Daten liegen unter `series/<ser-id>/plugins/<name>/`, bibliotheksweite Daten unter `plugins/<name>/` auf dem Standard-Branch. Vorrang: Buch vor Serie vor Bibliothek.
 - **Hüllen erzeugen:** `python scripts/plugins.py wrappers` schreibt für jedes eingeschaltete, eingespielte Plugin `.claude/skills/plugin-<name>/SKILL.md` (Claude; andere Assistenten lesen den Ordner nach der Regel in `AGENTS.md`) und den Block „Eingeschaltete Plugins“ am Ende von `AGENTS.md` (ChatGPT, Codex). Von Hand geänderte Hüllen werden nicht überschrieben, sondern gemeldet; Hüllen ausgeschalteter Plugins werden entfernt. `--check` prüft nur.
 - **Stand anzeigen:** `python scripts/plugins.py list` (eingespielt, fehlt, fehlerhaft).

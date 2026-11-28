@@ -28,6 +28,24 @@ With channel `release` or `rc` the same tag applies to every branch; same-named 
 
 **Switching without a step back:** A book that already has a newer `main` state than the latest release (the release commit is in the book and the program version is equal or higher) stays unchanged until a **higher** release appears; the report says “Stand von main (1.0.0+N), wartet auf das nächste Release” (state of main, waiting for the next release). If upstream has no release tag yet, nothing is applied and the report explains how to set channel `main`. The summary of each run names channel, version, tag and the link to the release notes. In the main repository itself, `main` always applies.
 
+## Plugins in the update run (#811)
+
+If a book enables plugins (`ghostwriter.yml` → `plugins.<name>`, see [Plugins](PLUGINS.en.md)), the update run installs them after the core update in a **separate commit** ("GhostWriter-Plugins aktualisiert"). The default branch of a library and books without plugins stay free of plugin code. The channel applies as for the core:
+
+| Channel | Which plugin version |
+|---|---|
+| `release` (**default**) | the newest tag `<name>-v<version>` of the plugin in the [ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins) repository, without pre-releases |
+| `rc` | including pre-releases (`<name>-v<version>-rc.N`) |
+| `main` | the running state of the plugin repository, no tag |
+
+The program lands in `.ghostwriter/plugins/<name>/` (without `tests/`); the state goes into `ghostwriter-plugins.yml` (source, tag, source commit, checksum per plugin). The wrappers are then regenerated (`scripts/plugins.py wrappers`) and the project check runs with the new plugins; if it fails, nothing is installed and the issue "GhostWriter-Update fehlgeschlagen" reports it. `updates.auto: false` applies to plugins too.
+
+- **Core too old** (`plugin.yml` → `ghostwriter`): the installed state stays and the report says "wartet" (waiting); nothing breaks.
+- **No tag** for an enabled plugin: not installed, the report names the missing tag.
+- **Plugin disabled:** its program under `.ghostwriter/plugins/` and its wrapper are removed; the data under `plugins/<name>/` stays.
+- New plugin versions appear in the run summary (row "(Plugins)").
+- Further sources (`plugin_sources`) do not exist yet; they follow as a separate stage.
+
 ## Daily report and GitHub notifications
 
 The scheduled update run posts the complete report, including branch results, at most once per UTC day in a dedicated issue. It mentions the recipient; GitHub can send the comment by email according to personal notification settings. No SMTP service or extra secrets are needed. Repeated runs do not create duplicate comments. Closing the issue pauses delivery; reopening it resumes delivery.
