@@ -116,6 +116,10 @@ Kapiteltexte. Ohne Hilfsagenten kapitelweise nacheinander prüfen und je Kapitel
 nur die Befunde im Chat behalten ([Token sparen](CHAT-APPS.md#token-sparen-im-laufenden-chat-392)).
 Modellklasse: mittel (`continuity`), siehe [Modellwahl für Hilfsagenten](LEKTORAT.md#modellwahl-für-hilfsagenten-418).
 
+## Abgleich in einem eigenen Thread (#799)
+
+In einem Claude-Projekt mit Threads läuft jeder Abgleich in einem eigenen Thread („<Buchtitel>: Kontinuität Kapitel 1–6“), auch parallel zu anderen Läufen über dieselben Kapitel, weil er nur liest. Am Ende meldet er dem Koordinator einen Kurzbericht (Funde je Stufe, wichtigste Punkte, Ablage der vollen Fassung) und wird abgeschlossen; das Beheben ist ein eigener Schreibauftrag mit Sperre je Abschnitt. Einzelheiten: [Prüfläufe in eigenen Threads](LEKTORAT.md#prüfläufe-in-eigenen-threads-799).
+
 ## Wissensstand beim Wechsel ins Buch (#369)
 
 Unabhängig von einem Abgleichsauftrag liest der Assistent beim Wechsel ins Buch

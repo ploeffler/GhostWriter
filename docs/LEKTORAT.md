@@ -348,6 +348,15 @@ Assistent die vorbereitete Rundumprüfung und arbeitet die übrigen Schritte (1,
 `python3 scripts/jobs.py <buch> complete --request <auftrag>`. Kapitel, die noch nicht vollständig vorliegen, werden mit
 Grund gemeldet und nicht geprüft. Keine Freigabe, kein Merge, keine Übernahme.
 
+## Prüfläufe in eigenen Threads (#799)
+
+In einem Claude-Projekt mit Threads (`START.md`, „Claude-Projekte mit Threads“) läuft **jeder** Prüf- und Rechercheauftrag in einem eigenen Thread, auch ein kleiner: Strukturlektorat, Sprachlektorat, Schlusskorrektur, Rundumprüfung, Recherche. Titel zum Beispiel „<Buchtitel>: Rundumprüfung Kapitel 4“.
+
+- **Parallel erlaubt**, auch über dieselben Kapitel: Diese Läufe lesen nur. Die Sperre je Abschnitt gilt erst beim **Beheben** eines Fundes; das ist ein eigener Schreibauftrag (eigener Thread oder vom Koordinator im Projekt-Chat vergeben).
+- **Kurzbericht in den Projekt-Chat:** Der fertige Thread meldet dem Koordinator die Anzahl der Funde je Stufe, die wichtigsten Punkte und die Ablage der vollen Fassung im Repository (`editorial/…`) und wird abgeschlossen. Der Koordinator sammelt die Berichte und bietet das Beheben als Auswahl an.
+- **ChatGPT:** gleiche Regel mit einem Chat je Lauf; den Kurzbericht gibt der Assistent als Text zum Kopieren in den Hauptchat des Projekts aus ([Projekte und Threads](CHAT-APPS.md#projekte-und-threads-799)).
+- Ohne Projekte oder Threads läuft die Prüfung wie bisher im aktuellen Chat.
+
 ## Viele Kapitel: Hilfsagent (#392)
 
 Ein Lektorat über mehrere Kapitel liest ein Hilfsagent, wo die App das kann
