@@ -3,12 +3,13 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const dir = path.join(__dirname, "..");
 const src = fs.readFileSync(path.join(dir, "modelle-web.js"), "utf8"), ev = fs.readFileSync(path.join(dir, "einstellungen-web.js"), "utf8");
+const boot = fs.readFileSync(path.join(dir, "boot-web.js"), "utf8");
 const list = JSON.parse(fs.readFileSync(path.join(dir, "modelle.json"), "utf8"));
 const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async () => ({json: async () => list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx);
 // setEval aus den Einstellungen (gleiche Auswertung wie die Matrix) herauslösen
 const m = ev.match(/function setEval[\s\S]*?\n}\n/); assert.ok(m, "setEval gefunden");
-vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose};", ctx);
+vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice};", ctx);
 const api = ctx.api;
 
 // Liste: jedes Modell vollständig, Deutsch und Englisch, nur freie Lizenzen
@@ -44,6 +45,7 @@ assert.equal(api.mdlParseTools("kein Aufruf", "gemma").length, 0);
 assert.equal(api.mdlParseTools("<tool_call>kaputt", "qwen").length, 0);
 
 // Nachrichten: Systemanweisung verbietet Erfinden; Hinweis wird vorangestellt
+assert.match(boot, /await show\(view\); if \(typeof mdlCheckCrash === "function" && mdlCheckCrash\(\)\) await show\(view\)/, "App prüft Crashmarker beim Start und rendert Warnung erneut");
 const msg = api.mdlMessages("lektorat", "Text.", "Hinweis");
 assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nichts/); assert.equal(msg[1].content, "Hinweis\n\nText.");
 
@@ -62,10 +64,17 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.equal(await api.mdlState(m), "complete");
   ctx.store.set("gw.model.done." + m.id, "");
   assert.equal(api.mdlProgLabel({}), "wird geladen …");
+  const startFit = api.mdlStartCheck(m, {memoryGB:8, mobile:false});
+  assert.equal(startFit.bytes, m.files.filter(f => /\.onnx(?:_data(?:_\d+)?)?$/.test(f.path)).reduce((n, f) => n + f.size, 0));
+  assert.equal(startFit.required, startFit.bytes * 2.5); assert.equal(startFit.available, 4.8e9);
+  assert.equal(api.mdlStartCheck(m, {memoryGB:8, mobile:true}).available, 2.8e9);
+  assert.equal(api.mdlStartCheck(m, {memoryGB:null, mobile:true}).unknown, true);
   // Lauf mit nachgemachter Laufzeit: Balken ist vor dem Laden da, am Ende 100 %, Marke gesetzt, Sperre freigegeben
-  ctx.mdlRuntime = async () => ({ME: {from_pretrained: async (repo, o) => { o.progress_callback({status:"progress", file:"a", loaded:1e9, total:2.9e9}); return {}; }}, AutoProcessor: {from_pretrained: async () => ({})}});
+  let fromCalls = 0; ctx.setDevice = async () => ({memoryGB:8, mobile:false});
+  ctx.mdlRuntime = async () => ({ME: {from_pretrained: async (repo, o) => { fromCalls++; o.progress_callback({status:"progress", file:"a", loaded:1e9, total:2.9e9}); return {}; }}, AutoProcessor: {from_pretrained: async () => ({})}});
   const mm = {...m, class:"ME", files:null};   // Dateiliste unten gesondert getestet
   await api.mdlDownload(mm);
+  assert.equal(fromCalls, 1);
   assert.equal(views[0].busy, true, "Ansicht wird gleich nach dem Start gezeichnet, nicht erst am Ende");
   assert.equal(ctx.store.get("gw.model.done." + m.id), "1"); assert.equal(ctx.store.get("gw.model.run"), ""); assert.equal(api.MDL.loaded, m.id);
   assert.equal(locks, 1); assert.equal(released, 1);
@@ -73,21 +82,42 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   ctx.store.set("gw.model.done." + m.id, ""); api.MDL.loaded = null;
   ctx.mdlRuntime = async () => ({ME: {from_pretrained: async (repo, o) => { api.MDL.cancel = true; o.progress_callback({status:"progress", file:"a", loaded:1, total:2}); return {}; }}, AutoProcessor: {from_pretrained: async () => ({})}});
   await api.mdlDownload(mm);
-  assert.equal(ctx.store.get("gw.model.done." + m.id), ""); assert.equal(api.MDL.loaded, null); assert.match(api.MDL.msg.html, /abgebrochen/); assert.equal(api.MDL.busy, false);
+  assert.equal(ctx.store.get("gw.model.done." + m.id), "1", "Modellstart-Abbruch behält den bereits vollständigen Download"); assert.equal(api.MDL.loaded, null); assert.match(api.MDL.msg.html, /abgebrochen/); assert.equal(api.MDL.busy, false);
   // Fehler: Meldung nennt das Fortsetzen
   ctx.mdlRuntime = async () => ({ME: {from_pretrained: async () => { throw new Error("Netz weg"); }}});
   await api.mdlDownload(mm);
-  assert.equal(api.MDL.msg.kind, "err"); assert.match(api.MDL.msg.html, /fortsetzen/); assert.equal(ctx.store.get("gw.model.done." + m.id), "");
+  assert.equal(api.MDL.msg.kind, "err"); assert.match(api.MDL.msg.html, /erneut versuchen/); assert.equal(ctx.store.get("gw.model.done." + m.id), "1");
 
   // Absturzmeldung (#774): erster Absturz nennt die Stelle, wiederholt an derselben Stelle kommt der Hinweis „Weitere Versuche helfen vermutlich nicht“
   assert.match(api.mdlCrashMsg("datei:onnx/x.onnx_data", 1).html, /unterbrochen.*onnx\/x\.onnx_data/);
   assert.ok(!api.mdlCrashMsg("datei:a", 1).repeat);
-  const rep = api.mdlCrashMsg("sitzung", 2); assert.ok(rep.repeat); assert.match(rep.html, /2 Mal.*Starten des Modells/);
+  const rep = api.mdlCrashMsg("sitzung", 2); assert.ok(rep.startCrash); assert.match(rep.html, /2 Startabbrüche/);
+  ctx.store.set("gw.model.startcrash." + m.id, "0");
+  ctx.store.set("gw.model.run", m.id); ctx.store.set("gw.model.phase", "sitzung");
+  assert.equal(api.mdlCheckCrash(), true); assert.equal(ctx.store.get("gw.model.startcrash." + m.id), "1");
+  assert.equal(api.mdlCheckCrash(), false, "Crash wird nur einmal gezählt");
+  assert.match(ctx.S.msg.html, /Diagnose kopieren[\s\S]*Zum Modell/);
+  assert.equal(api.mdlCheckCrash(), false, "Modellansicht zählt den bereits beim Appstart erkannten Absturz nicht erneut");
+  assert.equal(ctx.store.get("gw.model.crashes." + m.id), "");
+  api.MDL.busy = true; ctx.store.set("gw.model.run", m.id); ctx.store.set("gw.model.phase", "sitzung");
+  assert.equal(api.mdlCheckCrash(), false, "laufende Sitzung zählt nicht als Appstart-Absturz");
+  api.MDL.busy = false; ctx.store.set("gw.model.run", "");
   assert.ok(!api.mdlCrashMsg("start", 3).repeat, "ohne Stelle kein Wiederholungshinweis");
   // Vorabprüfung: zu wenig Platz bricht vor dem Download ab; persist() wird angefragt
   let persisted = 0; ctx.navigator.storage = {persist: async () => { persisted++; return true; }, estimate: async () => ({quota:1e9, usage:0})};
   assert.match(await api.mdlPreflight(by("qwen35-2b")), /Zu wenig freier Speicher/); assert.equal(persisted, 1);
   ctx.navigator.storage.estimate = async () => ({quota:50e9, usage:1e9}); assert.equal(await api.mdlPreflight(by("qwen35-2b")), "");
+  // Startspeicher: bekannte Unterdeckung blockiert vor from_pretrained, unbekannter Wert lässt den Versuch zu
+  const restricted = {...m, id:"restricted", name:m.name, files:[{path:"onnx/a.onnx_data", size:1e9}], sizeBytes:1e9, class:"ME"};
+  ctx.window.caches = null; ctx.navigator.storage.estimate = async () => ({quota:50e9, usage:0}); ctx.setDevice = async () => ({memoryGB:2, mobile:true});
+  fromCalls = 0;
+  await api.mdlDownload(restricted);
+  assert.equal(fromCalls, 0, "bekannte Unterdeckung blockiert from_pretrained");
+  assert.equal(ctx.store.get("gw.model.done." + m.id), "1", "vollständiger Download bleibt markiert");
+  assert.ok(api.MDL.msg.startMemory);
+  ctx.window.caches = ctx.caches;
+  ctx.setDevice = async () => ({memoryGB:null, mobile:true});
+  assert.equal(api.mdlStartCheck(restricted, {memoryGB:null, mobile:true}).insufficient, false, "unbekannter Arbeitsspeicher blockiert den Start nicht");
   // Abbruch durch Speichermangel: kein Lauf, keine Marke
   ctx.navigator.storage.estimate = async () => ({quota:1e9, usage:0}); ctx.mdlRuntime = async () => { throw new Error("darf nicht laufen"); };
   await api.mdlDownload(mm); assert.match(api.MDL.msg.html, /Zu wenig/); assert.equal(api.MDL.busy, false); assert.equal(ctx.store.get("gw.model.run"), "");
