@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -124,6 +126,51 @@ class ReleaseTest(unittest.TestCase):
             self.assertTrue(any('Entwurf' in p for p in release.check('1.0.0', '1.0.0', root)))
             release.prepare('1.0.0', root, prs=[(999, 'anders')])  # zweiter Lauf: Entwurf bleibt
             self.assertNotIn('#999', (root / 'docs/UPDATES.md').read_text())
+
+    def web_app_copy(self, tmp):
+        """Wurzel mit echter Web-App (Kopie von apps/), Manifest 0.9.0 und Notes-Dateien."""
+        root = make_root(tmp, version='0.9.0', de=False, en=False)
+        shutil.copytree(ROOT / 'apps', root / 'apps', ignore=shutil.ignore_patterns('node_modules', '__pycache__'))
+        return root
+
+    def web_check(self, root):
+        return subprocess.run([sys.executable, str(root / 'apps/web/build.py'), '--check'], cwd=root, capture_output=True, text=True)
+
+    def test_prepare_rebuilds_web_app_for_the_new_version(self):   # #850
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.web_app_copy(tmp)
+            subprocess.run([sys.executable, str(root / 'apps/web/build.py')], cwd=root, check=True, capture_output=True)
+            self.assertEqual(self.web_check(root).returncode, 0)   # Ausgangslage: gebaut für 0.9.0
+            (root / 'ghostwriter-manifest.yml').write_text('version: 1.2.3\n')
+            self.assertEqual(self.web_check(root).returncode, 1)   # der Befund: nur das Manifest zu ändern genügt nicht
+            (root / 'ghostwriter-manifest.yml').write_text('version: 0.9.0\n')
+            release.prepare('1.2.3', root, prs=[])
+            done = self.web_check(root)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(json.loads((root / 'apps/web/version.json').read_text())['version'], '1.2.3')
+            release.prepare('1.2.3', root, prs=[])   # zweiter Lauf auf vorhandenem Branch ändert nichts
+            self.assertEqual(self.web_check(root).returncode, 0)
+
+    def test_rebuild_web_app_without_web_app_does_nothing(self):   # #850
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(release.rebuild_web_app(make_root(tmp)))
+
+    def test_rebuild_web_app_failure_stops_prepare(self):   # #850
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp, version='0.9.0', de=False, en=False)
+            (root / 'apps/web').mkdir(parents=True)
+            (root / 'apps/web/build.py').write_text('import sys\nprint("kaputt")\nsys.exit(3)\n')
+            with self.assertRaisesRegex(RuntimeError, '(?s)nicht neu gebaut.*kaputt'):
+                release.prepare('1.0.0', root, prs=[])
+            self.assertNotIn('Entwurf', (root / 'docs/UPDATES.md').read_text())   # kein Notes-Entwurf nach dem Abbruch
+
+    def test_prepare_workflow_commits_built_web_app_files(self):   # #850
+        text = (ROOT / '.github/workflows/release-prepare.yml').read_text()
+        self.assertIn('release.py prepare', text)
+        self.assertRegex(text, r'commit -qam')   # nimmt alle geänderten, verfolgten Dateien mit, also auch apps/web/index.html, sw.js, version.json
+        for built in ('index.html', 'sw.js', 'version.json'):
+            tracked = subprocess.run(['git', 'ls-files', f'apps/web/{built}'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+            self.assertTrue(tracked, f'apps/web/{built} muss im Repository liegen')
 
     def test_languages_reports_gaps_for_partial_language(self):
         with tempfile.TemporaryDirectory() as tmp:
