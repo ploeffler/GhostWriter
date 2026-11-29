@@ -4,7 +4,7 @@ Dieses Repository ist ein GhostWriter-Repository: ein einzelnes Buch, eine **Bib
 
 ## Immer
 
-1. **Zuerst `START.md`:** Vor der ersten Antwort `START.md` lesen und Abschnitt 0 (Wiedereinstieg) befolgen.
+1. **Zuerst `START.md`:** Vor der ersten Antwort `START.md` lesen und Abschnitt 0 (Wiedereinstieg) befolgen. Ausnahme: Programmarbeit im Hauptrepository; dort Buch-Einstieg, Wiedereinstieg, Widgets und Buchprofil überspringen.
 2. **Darstellungsmodus vor der ersten Ansicht:** Bediensprache nach `START.md` bestimmen. Bei Englisch standardmäßig Text oder tatsächlich unterstützte native Chat-Elemente verwenden; die grafischen Vorlagen sind übersetzt (UI 0.67.0) und lassen sich mit `--ui-ref` ausdrücklich zeigen. Bei Deutsch: Claude zeigt das GhostWriter-Widget gemäß `templates/ui/BEFUELLUNG.md`; ChatGPT verwendet unterstützte native Chat-Ausgaben. Keine Claude-Widgets oder HTML als ChatGPT-Widget voraussetzen. Bei anderen oder unklaren Clients auf Text zurückfallen. Die Umschaltung „Darstellung: einfach/übersichtlich/erweitert“ und „Nur Text“ beachten.
 3. **Repository-Name:** `render_view.py` immer mit `--repo <owner>/<repo>` dieses Repositorys aufrufen.
 4. **Profil der Bibliothek:** Gibt es `assistant.yml` auf dem Standard-Branch, gelten seine Angaben: Git-Benutzer für Commits, Autor, Standard-Erzählstimme. Fehlt das Profil, beim Wiedereinstieg einmal anbieten (`START.md`, „Assistenten-Profil“). Der persönliche Skill hängt von Benutzer und Repository ab und lebt nur im Repository, nicht als Skill im Konto des Chat-Programms; bei einer Konto-Kopie gilt die Fassung im Repository.
@@ -28,7 +28,7 @@ Dieses Repository ist ein GhostWriter-Repository: ein einzelnes Buch, eine **Bib
 
 ## Im Programm-Repository selbst
 
-Ist dieses Repository selbst `upstream.repo`, wird hier GhostWriter entwickelt; es gibt kein Buch. Tests lokal gezielt für die geänderten Bereiche (`python -m unittest tests.test_<modul>`), die volle Suite läuft auf GitHub in `validate` (lokal nur im Notfall `python scripts/run_tests.py`), Doku-Prüfung mit `python scripts/check_docs.py`, Prüfbericht für die PR-Beschreibung mit `python scripts/verify.py` (#390, ohne Tests; `--tests` für die volle Suite); Commit-Nachrichten und Doku auf Deutsch.
+Ist dieses Repository selbst `upstream.repo`, wird hier GhostWriter entwickelt; es gibt kein Buch. Tests lokal gezielt (`python -m unittest tests.test_<modul>`), volle Suite auf GitHub in `validate`; zusätzlich `python scripts/check_docs.py` und nach dem Commit `python scripts/verify.py` (#390, ohne Tests). Commit und Doku auf Deutsch; Commit-Titel beginnt mit `#<Issue>:`. Ein Branch und PR je Auftrag, deutscher PR-Titel und `Closes #N`; PR enthält vollständig Prüfbericht, Doku, Risiko und Nicht-Umgesetztes. Änderungen nur mit ausdrücklicher Freigabe mergen, immer als Merge-Commit; keine Tags oder Releases ohne Freigabe. Web-App bauen und prüfen, erzeugte Dateien mit Quellen committen; neue Programmdateien ins Manifest. Neue Bedienbegriffe ins Bedienglossar de/en. Vor Übernahme offene PRs/Branches prüfen; `auto-ok` nicht bearbeiten. Queue-Aufträge in #806 mit `in-arbeit:code` übernehmen und übergeben, Label nach Abschluss entfernen. „Workers Builds: ghostwriter-api“ auf Feature-Branches ignorieren. Vollständige Regeln und PR-Vorlage: [Regeln für Code-Sitzungen](docs/DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen).
 
 ## Dokumentation wächst mit (verbindlich im Programm-Repository)
 

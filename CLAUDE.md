@@ -4,7 +4,7 @@ Dieses Repository ist ein GhostWriter-Repository: ein einzelnes Buch, eine **Bib
 
 ## Immer
 
-1. **Zuerst `START.md`:** Vor der ersten Antwort `START.md` lesen und Abschnitt 0 (Wiedereinstieg) befolgen. Der Ablauf steht vollständig dort; einen allgemeinen Skill `ghostwriter` mit eigenem Ablauf gibt es nicht mehr (#569).
+1. **Zuerst `START.md`:** Vor der ersten Antwort `START.md` lesen und Abschnitt 0 (Wiedereinstieg) befolgen. Ausnahme: Programmarbeit im Hauptrepository; dort Buch-Einstieg, Wiedereinstieg, Widgets und Buchprofil überspringen. Der Ablauf steht vollständig dort; einen allgemeinen Skill `ghostwriter` mit eigenem Ablauf gibt es nicht mehr (#569).
 2. **Darstellungsmodus vor der ersten Ansicht:** Zuerst die Bediensprache nach `START.md` bestimmen. Bei Englisch standardmäßig Text oder unterstützte native Chat-Elemente verwenden; die Widgets sind übersetzt (UI 0.80.0, alle 49 Vorlagen) und lassen sich mit `--ui-ref` ausdrücklich zeigen. Bei Deutsch zeigt Claude Widgets; `--text` verwenden, wenn ein Widget nicht erscheint oder der Benutzer Text verlangt (`templates/ui/BEFUELLUNG.md`, „Darstellungsmodus“).
 3. **Repository-Name:** `render_view.py` immer mit `--repo <owner>/<repo>` dieses Repositorys aufrufen.
 4. **Profil der Bibliothek:** Gibt es `assistant.yml` auf dem Standard-Branch, gelten seine Angaben: Git-Benutzer für Commits, Autor, Standard-Erzählstimme. Der persönliche Skill dazu liegt unter `.claude/skills/<skill>/SKILL.md` (Name in `assistant.yml` → `skill`). Fehlt das Profil, beim Wiedereinstieg einmal anbieten (`START.md`, „Assistenten-Profil“). Der persönliche Skill hängt von Benutzer und Repository ab und lebt nur im Repository, nicht als Skill im Claude-Konto; bei einer Konto-Kopie gilt die Fassung im Repository.
@@ -33,7 +33,10 @@ Ist dieses Repository selbst `upstream.repo`, wird hier GhostWriter entwickelt; 
 - Tests lokal nur gezielt für die geänderten Bereiche (`python -m unittest tests.test_<modul>`; Auswahl wie auf GitHub: `python scripts/select_tests.py --files <liste>`). Die volle Suite läuft auf GitHub in `validate`; lokal nur im Notfall: `python scripts/run_tests.py` bzw. `python -m unittest discover -s tests -p "test_*.py"` (ca. 15 Minuten).
 - Doku: `python scripts/check_docs.py`
 - Prüfbericht (#390): nach dem Commit `python scripts/verify.py` (ohne Tests; mit `--tests` zusätzlich die volle Suite; Abbruch beim ersten Fehler, Secret-Suche ohne Werte, Zeile „Abnahme im Buch“); den Bericht in die PR-Beschreibung übernehmen, Diff von Hand durchsehen. Details: [Dokumentationspflege](docs/DOKUMENTATION-PFLEGE.md#prüfbericht-vor-dem-pull-request).
-- Commit-Nachrichten und Doku auf Deutsch.
+- Commit und Doku auf Deutsch; Commit-Titel beginnt mit `#<Issue>:`. Ein Branch und PR je Auftrag, deutscher PR-Titel und `Closes #N`; PR enthält vollständig Prüfbericht, Doku, Risiko und Nicht-Umgesetztes. Änderungen nur mit ausdrücklicher Freigabe mergen, immer als Merge-Commit; keine Tags oder Releases ohne Freigabe.
+- Web-App bauen und prüfen, erzeugte Dateien mit Quellen committen; neue Programmdateien ins Manifest. Neue Bedienbegriffe ins Bedienglossar de/en.
+- Vor Übernahme offene PRs/Branches prüfen; `auto-ok` nicht bearbeiten. Queue-Aufträge in #806 mit `in-arbeit:code` übernehmen und übergeben, Label nach Abschluss entfernen. „Workers Builds: ghostwriter-api“ auf Feature-Branches ignorieren.
+- Vollständige Regeln und PR-Vorlage: [Regeln für Code-Sitzungen](docs/DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen).
 
 ## Dokumentation wächst mit (verbindlich im Programm-Repository)
 
