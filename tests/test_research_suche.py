@@ -128,6 +128,9 @@ class SearchTest(unittest.TestCase):
         res, sent = self.call('KEY')
         self.assertEqual(sent['url'], 'https://api.tavily.com/search')
         self.assertEqual((sent['body']['query'], sent['body']['max_results']), ('Frage', research.MAX_HITS))
+        self.assertEqual(sent['body']['search_depth'], 'basic')
+        self.assertIs(sent['body']['include_published_date'], True)   # sonst liefert Tavily kein published_date
+        self.assertLessEqual(sent['body']['max_results'], 20)   # Höchstwert laut Tavily-Doku
         self.assertEqual(sent['headers'], {'authorization': 'Bearer KEY'})
         self.assertEqual(res['searches'], 1)
         self.assertEqual(res['results'], [
@@ -135,9 +138,17 @@ class SearchTest(unittest.TestCase):
              'date': '1957-05-01'},
             {'title': 'Schiffe', 'url': 'https://b.example/schiffe', 'snippet': 'Liste der Schiffe.', 'date': ''}])   # Dublette und Treffer ohne Adresse entfallen
 
-    def test_keyless_sends_no_authorization(self):
+    def test_keyless_sends_access_mode_header_and_no_authorization(self):
         _, sent = self.call('')
-        self.assertEqual(sent['headers'], {})
+        self.assertEqual(sent['headers'], {'x-tavily-access-mode': 'keyless'})   # Kopf laut docs.tavily.com/documentation/keyless
+
+    def test_published_date_is_written_as_iso_date(self):
+        data = {'results': [
+            {'title': 'A', 'url': 'https://a.example/', 'content': 'x', 'published_date': 'Tue, 11 Mar 2025 17:00:00 GMT'},
+            {'title': 'B', 'url': 'https://b.example/', 'content': 'x', 'published_date': None},
+            {'title': 'C', 'url': 'https://c.example/', 'content': 'x', 'published_date': 'irgendwann'}]}
+        res, _ = self.call('KEY', data)
+        self.assertEqual([h['date'] for h in res['results']], ['2025-03-11', '', 'irgendwann'])
 
     def test_http_error_names_the_service(self):
         import urllib.error
@@ -214,7 +225,7 @@ class RunTest(unittest.TestCase):
 
     def test_keyless_after_explicit_switch(self):
         base, head, post = self.run_search(with_ai(research={'search_options': {'tavily': {'keyless': True}}}), env={})
-        self.assertEqual(post.call_args[0][2], {})
+        self.assertEqual(post.call_args[0][2], {'x-tavily-access-mode': 'keyless'})
         meta = yaml.safe_load((base / head['path']).read_text(encoding='utf-8').split('---')[1])
         self.assertIs(meta['keyless'], True)
 
@@ -367,8 +378,11 @@ class WorkflowTest(unittest.TestCase):
         data = yaml.safe_load((ROOT / 'providers.yml').read_text(encoding='utf-8'))
         tavily = next(s for s in data['search_tools'] if s['id'] == 'tavily')
         self.assertNotIn('noch nicht angebunden', tavily['note'])
-        self.assertIn('nicht gegen die Anbieterdoku geprüft', tavily['note'])
-        self.assertNotIn('tavily', (data.get('prices') or {}))   # kein Preis aus dem Gedächtnis
+        self.assertNotIn('nicht gegen die Anbieterdoku geprüft', tavily['note'])
+        self.assertEqual(tavily['checked_at'], '2026-11-29')   # Abgleich mit docs.tavily.com
+        self.assertTrue(tavily['source'].startswith('https://docs.tavily.com/'))
+        self.assertIn('Datennutzung', tavily['note'])   # offener Punkt bleibt sichtbar
+        self.assertNotIn('tavily', (data.get('prices') or {}))   # Preistabelle gilt für Modelle
 
 
 if __name__ == '__main__':

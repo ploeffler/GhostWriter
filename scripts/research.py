@@ -14,7 +14,8 @@ KI-Text. Der Auftrag bleibt im Zustand `handover`; die Sitzung fasst die Treffer
 (nur diese Quellen) und schließt mit `jobs.py … complete` ab. Es läuft kein Agent in der Action. Ins Netz geht
 nur eine kurze Suchanfrage aus Fragestellung bzw. Abschnittstitel und Ziel, nie Manuskripttext. Ohne Schlüssel
 (Secret TAVILY_API_KEY) läuft Tavily nur nach ausdrücklichem Einschalten
-(`ai_providers.research.search_options.tavily.keyless: true`).
+(`ai_providers.research.search_options.tavily.keyless: true`); die Anfrage trägt dann den Kopf
+`X-Tavily-Access-Mode: keyless` (Anbieterdoku, geprüft 2026-11-29).
 
 Anbieter: `ai_providers.research.provider` des Buchs (ghostwriter.yml); ist dort keiner
 gesetzt, der erste Dienst aus `available`, der in diesem Skript eine eingebaute Websuche
@@ -45,6 +46,7 @@ macht die Action „Recherche“. Übernommen wird nur nach Bestätigung.
 """
 import argparse
 import datetime
+import email.utils
 import json
 import os
 import re
@@ -440,12 +442,23 @@ def _clean(text, limit):
     return text[:limit].rstrip() + (' …' if len(text) > limit else '')
 
 
+def _iso_date(value):
+    """Datum eines Treffers als JJJJ-MM-TT. Tavily nennt es im RFC-Format („Tue, 11 Mar 2025 17:00:00 GMT“); was sich nicht lesen lässt, bleibt unverändert."""
+    text = str(value or '').strip()
+    try:
+        return email.utils.parsedate_to_datetime(text).date().isoformat() if text and not re.match(r'\d{4}-\d{2}-\d{2}', text) else text
+    except (TypeError, ValueError):
+        return text
+
+
 def search_tavily(key, query, max_results=MAX_HITS):
     """Eine Suche bei Tavily. `key` leer = ohne Schlüssel (nur nach ausdrücklichem Einschalten, siehe `search_tool`).
     → {'results': [{title, url, snippet, date}], 'searches': 1, 'request_id'}; Treffer ohne Adresse entfallen, Dubletten auch."""
-    headers = {'authorization': f'Bearer {key}'} if key else {}
-    data = post_json(SEARCH_TOOLS['tavily']['url'], {'query': query, 'max_results': max_results, 'search_depth': 'basic'},
-                     headers, 'tavily')
+    # Anbieterdoku (docs.tavily.com, geprüft 2026-11-29): Schlüssel als Bearer-Token; ohne Schlüssel verlangt Tavily den Kopf
+    # `X-Tavily-Access-Mode: keyless`. `published_date` liefert die Suche nur mit `include_published_date` (Beta).
+    headers = {'authorization': f'Bearer {key}'} if key else {'x-tavily-access-mode': 'keyless'}
+    data = post_json(SEARCH_TOOLS['tavily']['url'], {'query': query, 'max_results': max_results, 'search_depth': 'basic',
+                                                     'include_published_date': True}, headers, 'tavily')
     out, seen = [], set()
     for r in data.get('results') or []:
         url = (r.get('url') or '').strip()
@@ -453,7 +466,7 @@ def search_tavily(key, query, max_results=MAX_HITS):
             continue
         seen.add(url)
         out.append({'title': _clean(r.get('title'), 200) or url, 'url': url, 'snippet': _clean(r.get('content'), MAX_SNIPPET),
-                    'date': str(r.get('published_date') or '').strip()})
+                    'date': _iso_date(r.get('published_date'))})
     return {'results': out, 'searches': 1, 'request_id': data.get('request_id')}
 
 
