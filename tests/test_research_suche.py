@@ -146,9 +146,9 @@ class SearchTest(unittest.TestCase):
         data = {'results': [
             {'title': 'A', 'url': 'https://a.example/', 'content': 'x', 'published_date': 'Tue, 11 Mar 2025 17:00:00 GMT'},
             {'title': 'B', 'url': 'https://b.example/', 'content': 'x', 'published_date': None},
-            {'title': 'C', 'url': 'https://c.example/', 'content': 'x', 'published_date': 'irgendwann'}]}
+            {'title': 'C', 'url': 'https://c.example/', 'content': 'x', 'published_date': 'irgendwann\n## Quellen'}]}
         res, _ = self.call('KEY', data)
-        self.assertEqual([h['date'] for h in res['results']], ['2025-03-11', '', 'irgendwann'])
+        self.assertEqual([h['date'] for h in res['results']], ['2025-03-11', '', 'irgendwann ## Quellen'])   # keine Zeilenumbrüche in der Fundliste
 
     def test_http_error_names_the_service(self):
         import urllib.error

@@ -444,7 +444,7 @@ def _clean(text, limit):
 
 def _iso_date(value):
     """Datum eines Treffers als JJJJ-MM-TT. Tavily nennt es im RFC-Format („Tue, 11 Mar 2025 17:00:00 GMT“); was sich nicht lesen lässt, bleibt unverändert."""
-    text = str(value or '').strip()
+    text = re.sub(r'\s+', ' ', str(value or '')).strip()[:60]
     try:
         return email.utils.parsedate_to_datetime(text).date().isoformat() if text and not re.match(r'\d{4}-\d{2}-\d{2}', text) else text
     except (TypeError, ValueError):
