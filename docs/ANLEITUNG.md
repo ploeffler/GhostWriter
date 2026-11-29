@@ -169,7 +169,7 @@ Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bi
 
 ## Manuskript-Editor in der Web-App
 
-Auf der Abschnittsseite steht ein Markdown-Editor mit Formatierknöpfen und Vorschau. Speichern und Schreibsperren bleiben bei GhostWriter. Die Vorschau zeigt keine Bilder und entspricht nicht dem Buchsatz. Mit `?editor=text` in der App-Adresse bleibt das einfache Textfeld verfügbar. Vor einem Abschnittswechsel speichern. Echte Handy-Tastatur und Speichern in einem echten Buch sind noch nicht praktisch abgenommen.
+Auf der Abschnittsseite steht ein Markdown-Editor mit Formatierknöpfen und Vorschau. Bearbeitet wird der Markdown-Quelltext: Überschriften bleiben in normaler Textgröße, Syntaxzeichen sind dezent abgeschwächt und GhostWriter-Marker bleiben lesbar. „Vorschau“ zeigt den formatierten Text. Speichern und Schreibsperren bleiben bei GhostWriter. Die Vorschau zeigt keine Bilder und entspricht nicht dem Buchsatz. Mit `?editor=text` in der App-Adresse bleibt das einfache Textfeld verfügbar. Vor einem Abschnittswechsel speichern. Echte Handy-Tastatur und Speichern in einem echten Buch sind noch nicht praktisch abgenommen.
 
 
 ---

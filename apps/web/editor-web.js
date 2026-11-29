@@ -42,7 +42,7 @@ async function editorAttach(name, root){
     toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
     previewRender:editorPreview});
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
-  note.textContent = "Markdown-Editor · Vorschau ohne Bilder; kein Buchsatz.";
+  note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
   editor.codemirror.getWrapperElement().parentNode.before(note);
   let syncing = false;
   editor.codemirror.on("change", () => {

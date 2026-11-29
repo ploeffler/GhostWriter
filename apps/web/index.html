@@ -137,6 +137,9 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .EasyMDEContainer .editor-toolbar button.active,.EasyMDEContainer .editor-toolbar button:hover{background:var(--surface-2,#f7f6f3);border-color:var(--border-strong,#b9bfc2)}
 .EasyMDEContainer .CodeMirror-cursor{border-left-color:var(--text-primary,#263238)}
 .EasyMDEContainer .CodeMirror-selected{background:var(--bg-accent,#fdf0e4)}
+/* #838: Quelltext bleibt lesbar; Markdown-Syntax tritt optisch zurück. */
+.EasyMDEContainer .CodeMirror .cm-header-1,.EasyMDEContainer .CodeMirror .cm-header-2,.EasyMDEContainer .CodeMirror .cm-header-3,.EasyMDEContainer .CodeMirror .cm-header-4,.EasyMDEContainer .CodeMirror .cm-header-5,.EasyMDEContainer .CodeMirror .cm-header-6{font-size:inherit!important;line-height:inherit!important;margin:0}
+.EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary,#6b7378);opacity:.7}
 </style>
 </head>
 <body>
@@ -1737,7 +1740,7 @@ async function editorAttach(name, root){
     toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
     previewRender:editorPreview});
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
-  note.textContent = "Markdown-Editor · Vorschau ohne Bilder; kein Buchsatz.";
+  note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
   editor.codemirror.getWrapperElement().parentNode.before(note);
   let syncing = false;
   editor.codemirror.on("change", () => {

@@ -3,7 +3,7 @@
 
 ## Manuskript bearbeiten mit EasyMDE
 
-EasyMDE 2.21.0 ersetzt das Manuskriptfeld auf der Abschnittsseite. Mit `?editor=text` bleibt das einfache Textfeld verfügbar. Fett, Kursiv, Listen, Vorschau und Vollbild; Änderungen laufen über das bisherige Textfeld und die bestehende Speicher-/Outbox-Logik. Die eigene EasyMDE-Speicherung und der Wörterbuchdownload sind aus. Vor einem Abschnittswechsel wie bisher speichern.
+EasyMDE 2.21.0 ersetzt das Manuskriptfeld auf der Abschnittsseite. Mit `?editor=text` bleibt das einfache Textfeld verfügbar. Fett, Kursiv, Listen, Vorschau und Vollbild. Die Bearbeitung bleibt ausdrücklich im Markdown-Quelltext: Überschriften haben normale Textgröße, Syntaxzeichen sind abgeschwächt, aber sichtbar; GhostWriter-Marker bleiben lesbar. „Vorschau“ zeigt formatiertes Markdown. Änderungen laufen über das bisherige Textfeld und die bestehende Speicher-/Outbox-Logik. Die eigene EasyMDE-Speicherung und der Wörterbuchdownload sind aus. Vor einem Abschnittswechsel wie bisher speichern.
 
 Die Vorschau wird mit DOMPurify 3.5.0 bereinigt und lädt keine Bilder; GhostWriter-Bildverweise bleiben im Text erhalten. Sie ist keine Buchsatz-Vorschau. Die Dateien liegen fest unter `vendor/`, samt Lizenzen; der Service Worker nimmt die Laufzeitdateien in die Offline-Hülle auf. Kein CDN-Aufruf. Quellen: [EasyMDE 2.21.0](https://www.npmjs.com/package/easymde/v/2.21.0), [DOMPurify 3.5.0](https://www.npmjs.com/package/dompurify/v/3.5.0); die Paketintegrität wurde gegen die npm-Prüfsummen geprüft. Demo mit erfundenen Daten: `editor-prototype.html?editor=easymde`. „Speichern“ zeigt dort nur den übergebenen Text und schreibt nichts zu GitHub. Die Demo gehört nicht zum Veröffentlichungspaket.
 

@@ -161,7 +161,7 @@ Every step can be skipped; “End setup” goes to the previous start page. Only
 
 ## Manuscript editor in the web app
 
-The section page provides a Markdown editor with formatting buttons and a preview. GhostWriter still handles saving and editing locks. The preview shows no images and does not represent book typesetting. Add `?editor=text` to the app URL to use the plain text area. Save before switching sections. A real mobile keyboard and saving in a real book have not yet been practically validated.
+The section page provides a Markdown editor with formatting buttons and a preview. Editing remains in Markdown source: headings use normal text size, syntax markers are visually subdued but remain visible, and GhostWriter markers stay readable. “Preview” shows the formatted text. GhostWriter still handles saving and editing locks. The preview shows no images and does not represent book typesetting. Add `?editor=text` to the app URL to use the plain text area. Save before switching sections. A real mobile keyboard and saving in a real book have not yet been practically validated.
 
 
 ---
