@@ -17,9 +17,9 @@
       },
       "repo": "onnx-community/gemma-4-E2B-it-ONNX",
       "dtype": "q4f16",
-      "class": "Gemma4ForConditionalGeneration",
+      "class": "Gemma4ForCausalLM",
       "tier": "standard",
-      "sizeBytes": 2900000000,
+      "sizeBytes": 3130551313,
       "license": "Apache 2.0",
       "requires": {
         "webgpu": true,
@@ -67,20 +67,12 @@
           "size": 18590
         },
         {
-          "path": "onnx/vision_encoder_q4f16.onnx",
-          "size": 189124
-        },
-        {
           "path": "onnx/decoder_model_merged_q4f16.onnx",
           "size": 673231
         },
         {
           "path": "tokenizer.json",
           "size": 19439251
-        },
-        {
-          "path": "onnx/vision_encoder_q4f16.onnx_data",
-          "size": 99189440
         },
         {
           "path": "onnx/decoder_model_merged_q4f16.onnx_data",
@@ -100,9 +92,9 @@
       },
       "repo": "onnx-community/gemma-4-E4B-it-ONNX",
       "dtype": "q4f16",
-      "class": "Gemma4ForConditionalGeneration",
+      "class": "Gemma4ForCausalLM",
       "tier": "stark",
-      "sizeBytes": 4570000000,
+      "sizeBytes": 4924964274,
       "license": "Apache 2.0",
       "requires": {
         "webgpu": true,
@@ -150,20 +142,12 @@
           "size": 18590
         },
         {
-          "path": "onnx/vision_encoder_q4f16.onnx",
-          "size": 189126
-        },
-        {
           "path": "onnx/decoder_model_merged_q4f16.onnx",
           "size": 850610
         },
         {
           "path": "tokenizer.json",
           "size": 19439251
-        },
-        {
-          "path": "onnx/vision_encoder_q4f16.onnx_data",
-          "size": 100762304
         },
         {
           "path": "onnx/decoder_model_merged_q4f16.onnx_data_1",
@@ -187,9 +171,9 @@
       },
       "repo": "onnx-community/Qwen3.5-2B-ONNX",
       "dtype": "q4f16",
-      "class": "Qwen3_5ForConditionalGeneration",
+      "class": "Qwen3_5ForCausalLM",
       "tier": "notbehelf",
-      "sizeBytes": 1470000000,
+      "sizeBytes": 1404084858,
       "license": "Apache 2.0",
       "requires": {
         "webgpu": true,
@@ -237,20 +221,12 @@
           "size": 10069
         },
         {
-          "path": "onnx/vision_encoder_q4f16.onnx",
-          "size": 393718
-        },
-        {
           "path": "onnx/decoder_model_merged_q4f16.onnx",
           "size": 1046438
         },
         {
           "path": "tokenizer.json",
           "size": 19226111
-        },
-        {
-          "path": "onnx/vision_encoder_q4f16.onnx_data",
-          "size": 196945920
         },
         {
           "path": "onnx/embed_tokens_q4f16.onnx_data",

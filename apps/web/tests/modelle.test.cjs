@@ -6,10 +6,10 @@ const src = fs.readFileSync(path.join(dir, "modelle-web.js"), "utf8"), ev = fs.r
 const boot = fs.readFileSync(path.join(dir, "boot-web.js"), "utf8");
 const list = JSON.parse(fs.readFileSync(path.join(dir, "modelle.json"), "utf8"));
 const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async () => ({json: async () => list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, TransformStream, Response, AbortController, Promise};
-vm.createContext(ctx);
+vm.createContext(ctx); ctx.APP_VERSION = "1.7.1"; ctx.APP_BUILD = "abc123def456";
 // setEval aus den Einstellungen (gleiche Auswertung wie die Matrix) herauslösen
 const m = ev.match(/function setEval[\s\S]*?\n}\n/); assert.ok(m, "setEval gefunden");
-vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice};", ctx);
+vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp};", ctx);
 const api = ctx.api;
 
 // Liste: jedes Modell vollständig, Deutsch und Englisch, nur freie Lizenzen
@@ -32,8 +32,10 @@ assert.equal(api.mdlFit(by("gemma4-e2b"), {...good, memoryGB:null}).r, "eingesch
 
 // Auswahl: viel Rechner → stark; mittel → Standard; klein → Notbehelf; nichts → null
 assert.equal(api.mdlPick(list.models, good).id, "gemma4-e4b");
-assert.equal(api.mdlPick(list.models, {...good, memoryGB:6, storageFreeGB:5}).id, "gemma4-e2b");
-assert.equal(api.mdlPick(list.models, {...good, memoryGB:4, storageFreeGB:3}).id, "qwen35-2b");
+assert.equal(api.mdlPick(list.models, {...good, memoryGB:8, storageFreeGB:5}).id, "gemma4-e2b");   // 8 GB ist die Obergrenze des Browsers: nichts ist ausgeschlossen (#851)
+assert.equal(api.mdlPick(list.models, {...good, memoryGB:6, storageFreeGB:5}).id, "qwen35-2b", "6 GB (nur gedacht): E2B startet sicher nicht, Qwen passt");
+assert.equal(api.mdlPick(list.models, {...good, memoryGB:4, storageFreeGB:3, mobile:true}), null, "Handy mit 4 GB: kein Modell besteht die Startprüfung, also kein Vorschlag (#851)");
+assert.equal(api.mdlPick(list.models, {...good, memoryGB:null, storageFreeGB:3}).id, "qwen35-2b", "unbekannter Speicher sperrt nicht");
 assert.equal(api.mdlPick(list.models, {...good, webgpu:false}), null);
 
 // Werkzeugaufrufe je Format (Formate aus dem Test in #525)
@@ -141,6 +143,39 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.match(await api.mdlDiagnose(), /maxBufferSize: 1[\s\S]*Mobilgerät: true/);
 
   // Dateiliste je Modell (#774): Summe liegt nahe an sizeBytes, Pfade ohne Umweg über „..“
-  for (const mo of list.models){ assert.ok(mo.files && mo.files.length, mo.id + " files"); const sum = mo.files.reduce((a, f) => a + f.size, 0); assert.ok(sum / mo.sizeBytes < 1.15 && sum / mo.sizeBytes > 0.95, mo.id + " Summe " + sum); assert.ok(mo.files.every(f => !f.path.includes("..") && f.size > 0), mo.id); }
+  for (const mo of list.models){ assert.ok(mo.files && mo.files.length, mo.id + " files"); const sum = mo.files.reduce((a, f) => a + f.size, 0); assert.ok(sum / mo.sizeBytes < 1.15 && sum / mo.sizeBytes > 0.95, mo.id + " Summe " + sum); assert.ok(mo.files.every(f => !f.path.includes("..") && f.size > 0), mo.id);
+    // Bildteil weglassen (#851): Text-Klasse, keine vision_encoder-Dateien, Größe = Summe der Dateien. Transformers.js 4.3.2 (resolveTypeConfig) lädt für eine ...ForCausalLM-Klasse eines ...ForConditionalGeneration-Modells nur embed_tokens und decoder_model_merged.
+    assert.match(mo.class, /ForCausalLM$/, mo.id); assert.ok(!mo.files.some(f => f.path.includes("vision_encoder")), mo.id + " ohne Bildteil"); assert.equal(mo.sizeBytes, sum, mo.id + " sizeBytes = Summe");
+    for (const part of ["embed_tokens", "decoder_model_merged"]) assert.ok(mo.files.some(f => f.path.startsWith("onnx/" + part)), mo.id + " " + part); }
+  // Startprüfung schon in der Liste (#851)
+  const phone = {webgpu:true, shaderF16:true, memoryGB:4, storageFreeGB:20, mobile:true}, desk8 = {...good, mobile:false}, unknownMem = {...good, memoryGB:null, mobile:true};
+  for (const mo of list.models){
+    const gp = api.mdlGate(mo, phone); assert.equal(gp.conclusive, true); assert.equal(gp.blocked, true, mo.id + " auf dem Handy"); assert.equal(gp.available, 1.4e9);
+    assert.equal(api.mdlGate(mo, desk8).blocked, false, mo.id + ": 8 GB ist Obergrenze, keine Sperre"); assert.equal(api.mdlGate(mo, desk8).conclusive, false);
+    assert.equal(api.mdlGate(mo, unknownMem).blocked, false, mo.id + ": unbekannter Speicher sperrt nie");
+  }
+  assert.match(api.mdlGateText(api.mdlGate(by("qwen35-2b"), phone)), /Zum Starten werden etwa 3,\d GB Arbeitsspeicher gebraucht, auf diesem Gerät sind höchstens etwa 1,4 GB verfügbar/);
+  assert.match(api.mdlNoModelHint(list.models, phone), /Modell im Browser geht auf diesem Gerät nicht[\s\S]*zu wenig Arbeitsspeicher[\s\S]*Chat mit GhostWriter oder einen Rechner/);
+  assert.equal(api.mdlNoModelHint(list.models, desk8), ""); assert.equal(api.mdlNoModelHint(list.models, unknownMem), "");
+  assert.equal(api.mdlNoModelHint(list.models, {...good, webgpu:false}), "", "ohne WebGPU gilt der bekannte WebGPU-Hinweis, nicht der Speicherhinweis");
+  // Ansicht: Handy ohne Vorschlag und ohne Hauptknopf zum Herunterladen, Rechner unverändert
+  const appEl = {innerHTML:""}; ctx.$ = id => id === "app" ? appEl : null; ctx.crumbs = () => {}; ctx.msgBox = () => ""; ctx.window.scrollTo = () => {};
+  ctx.window.caches = ctx.caches = {open: async () => ({keys: async () => []})}; api.MDL.list = list; api.MDL.msg = null; api.MDL.busy = false; ctx.S.view = "model";   // fetch ist weiter oben durch Attrappen ersetzt
+  const render = async dev => { ctx.setDevice = async () => dev; await api.modelView(); return appEl.innerHTML; };
+  let html = await render(phone);
+  assert.match(html, /Modell im Browser geht auf diesem Gerät nicht/); assert.equal((html.match(/data-mdl="download-anyway"/g) || []).length, 1, "Qwen (Anforderung 4 GB erfüllt, Startprüfung nicht): „Trotzdem herunterladen“ bleibt erreichbar, aber kein Hauptknopf");
+  assert.equal((html.match(/geht auf diesem Gerät nicht<\/span>/g) || []).length, 2, "E2B und E4B sind wie bisher schon durch die Anforderung (6 bzw. 8 GB) als „geht nicht“ markiert, mit Grund");
+  assert.ok(!/class="btn pri" data-mdl="download"/.test(html), "kein Hauptknopf zum Herunterladen"); assert.ok(!html.includes("Vorschlag für dieses Gerät"));
+  assert.equal((html.match(/Zum Starten werden etwa/g) || []).length, 3, "Grund mit Zahlen je Modell");
+  assert.ok(html.indexOf("Modell im Browser geht auf diesem Gerät nicht") < html.indexOf("Wie das funktioniert"), "Hinweis steht oben");
+  html = await render(desk8);
+  assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig")); assert.ok(!html.includes("download-anyway")); assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 3);
+  assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1); assert.ok(html.includes("Gemma 4 E4B (stark)</b> <span"), "Vorschlag am starken Rechner unverändert");
+  html = await render(unknownMem); assert.ok(!html.includes("download-anyway")); assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig"));
+  ctx.$ = () => null;
+  // Zeitpunkt und App-Version des letzten Abbruchs (#851)
+  assert.match(api.mdlStamp(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1 \(Bau abc123def456\)$/);
+  assert.match(ctx.store.get("gw.model.crashat." + m.id), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1/, "Absturz am Start trägt Datum und Version");
+  assert.match(await api.mdlDiagnose(), /App-Version: 1\.7\.1 \(Bau abc123def456\)[\s\S]*gemma4-e2b: [^;]*letzter Abbruch \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1[\s\S]*qwen35-2b: [^;]*letzter Abbruch –/);
   console.log("modelle.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -3,7 +3,7 @@
    (huggingface.co) werden erst nach „Herunterladen“ geladen und bleiben im Cache dieses Browsers; Buchtext verlässt das Gerät nie. Die KI schlägt nur vor: Es wird nichts
    automatisch gespeichert, ein Vorschlag wird erst nach eigenem Klick übernommen (Kopieren). Die Liste steht in modelle.json (Format wie faehigkeiten.json). */
 const MDL = {list:null, rt:null, loaded:null, pipe:null, busy:false, progress:{}, abort:null, msg:null, probe:{}, chat:[], back:null, force:false, startCheck:null, extraFiles:[]};
-const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
+const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
 const MDL_TASKS = {
   lektorat: {de:"Lektorat", sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
   zusammenfassen: {de:"Zusammenfassen", sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."},
@@ -14,10 +14,11 @@ async function mdlList(){ if (!MDL.list){ MDL.list = await fetch("modelle.json")
 /* Passt ein Modell auf das Gerät? Gleiche Auswertung wie die Matrix in den Einstellungen (setEval). */
 function mdlFit(m, d){ return setEval({requires:m.requires, reason:m.reason}, d); }
 function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), sonst Standard, sonst Notbehelf
-  const ok = models.filter(m => mdlFit(m, d).r !== "nein"), by = t => ok.find(m => m.tier === t);
+  const ok = models.filter(m => mdlFit(m, d).r !== "nein" && !mdlGate(m, d).blocked), by = t => ok.find(m => m.tier === t);   // #851: ein Modell, das sicher nicht startet, wird nicht vorgeschlagen
   return (d.memoryGB && d.memoryGB >= 8 && d.storageFreeGB >= 10 ? by("stark") : null) || by("standard") || by("notbehelf") || null;
 }
 const mdlSize = m => fmtBytes(m.sizeBytes);
+const mdlGB = v => (v / 1e9).toFixed(1).replace(".", ",") + " GB";
 /* Antworten in Werkzeugform je Modellformat lesen (nur ergänzend; der feste Ablauf braucht sie nicht).
    gemma: <|tool_call>call:name{key:<|"|>wert<|"|>,n:3}<tool_call|>   qwen: <tool_call><function=name><parameter=key>wert</parameter></function></tool_call> */
 function mdlParseTools(text, fmt){
@@ -95,8 +96,20 @@ async function mdlPrefetch(m, onBytes){
 function mdlStartCheck(m, dev){
   const bytes = (m.files || []).filter(f => /\.onnx(?:_data(?:_\d+)?)?$/.test(f.path)).reduce((n, f) => n + f.size, 0), required = bytes * 2.5;
   const available = dev.memoryGB == null ? null : dev.memoryGB * 1e9 * (dev.mobile ? 0.35 : 0.6);
-  return {bytes, required, available, unknown:available == null, insufficient:available != null && required > available};
+  // deviceMemory meldet der Browser nur bis 8 (Obergrenze): 8 heißt „8 oder mehr“, dann sagt die Prüfung nichts Sicheres (#851)
+  return {bytes, required, available, unknown:available == null, insufficient:available != null && required > available, conclusive:available != null && dev.memoryGB < 8};
 }
+/* Startprüfung schon in der Modellliste (#851): gesperrt nur bei bekannter und sicherer Unterdeckung; unbekannter oder an der Obergrenze gemeldeter Speicher sperrt nie. */
+function mdlGate(m, dev){ const c = mdlStartCheck(m, dev); c.blocked = c.insufficient && c.conclusive; return c; }
+function mdlGateText(g){ return `Zum Starten werden etwa ${mdlGB(g.required)} Arbeitsspeicher gebraucht, auf diesem Gerät sind höchstens etwa ${mdlGB(g.available)} verfügbar.`; }
+function mdlNoModelHint(models, dev){   // kein Modell besteht die Startprüfung: klar sagen, bevor etwas heruntergeladen wird
+  const startable = models.filter(m => mdlFit(m, dev).r !== "nein" && !mdlGate(m, dev).blocked);
+  if (startable.length || !models.some(m => mdlGate(m, dev).blocked)) return "";
+  return `<div class="note warn"><b>Modell im Browser geht auf diesem Gerät nicht</b> (zu wenig Arbeitsspeicher). Nutze den Chat mit GhostWriter oder einen Rechner. Die Modelle unten bleiben mit Grund sichtbar; „Trotzdem herunterladen“ ist möglich, der Start gelingt aber vermutlich nicht.</div>`;
+}
+/* Zeitpunkt und App-Version eines Abbruchs (#851): die Zähler allein trennen alte von neuen Abbrüchen nicht. */
+function mdlStamp(){ return new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC · App " + (typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : ""); }
+const mdlMarkCrash = id => { try { store.set(MDL_CRASHAT + id, mdlStamp()); } catch (e) {} };
 async function mdlDownload(m){
   if (MDL.busy) return; MDL.busy = true; MDL.cancel = false; MDL.msg = null; S.msg = null; MDL.lastTick = Date.now();
   const fehl = await mdlPreflight(m);
@@ -114,7 +127,7 @@ async function mdlDownload(m){
     MDL.starting = false; if (S.view === "model") await modelView();
     MDL.startCheck = mdlStartCheck(m, await setDevice());
     if (MDL.startCheck.insufficient && !MDL.force){
-      const f = v => (v / 1e9).toFixed(1).replace(".", ",") + " GB";
+      const f = mdlGB;
       MDL.msg = {kind:"warn", startMemory:true, startAction:true, modelId:m.id, html:`Der Download ist vollständig. Für den Modellstart werden schätzungsweise ${f(MDL.startCheck.required)} Arbeitsspeicher benötigt; verfügbar sind höchstens ${f(MDL.startCheck.available)}. Der Start wurde noch nicht versucht.`};
       S.msg = {kind:"warn", html:MDL.msg.html};
       startMemory = true;
@@ -129,12 +142,12 @@ async function mdlDownload(m){
     if (MDL.cancel) throw new Error("abgebrochen");
     phase = "prozessor"; mdlPhase("prozessor");
     const proc = await rt.AutoProcessor.from_pretrained(m.repo);
-    MDL.pipe = {model, proc, m}; MDL.loaded = m.id; store.set(MDL_KEY, m.id); store.set(MDL_DONE + m.id, "1"); store.set(MDL_CRASH + m.id, ""); store.set(MDL_STARTCRASH + m.id, ""); store.set(MDL_CRASH + "phase." + m.id, "");
+    MDL.pipe = {model, proc, m}; MDL.loaded = m.id; store.set(MDL_KEY, m.id); store.set(MDL_DONE + m.id, "1"); store.set(MDL_CRASH + m.id, ""); store.set(MDL_STARTCRASH + m.id, ""); store.set(MDL_CRASH + "phase." + m.id, ""); store.set(MDL_CRASHAT + m.id, "");
     MDL.msg = {kind:"ok", html:`<b>${esc(m.name.de)}</b> ist geladen und liegt im Speicher dieses Browsers.`};
     }
   } catch (e) {
     if (MDL.cancel) MDL.msg = {kind:"info", html:done ? "Der Modellstart wurde abgebrochen. Die heruntergeladenen Dateien bleiben erhalten; du kannst den Start erneut versuchen." : "Der Download wurde abgebrochen. Fertig geladene Dateien bleiben erhalten; „Download fortsetzen“ lädt nur den Rest."};
-    else { MDL.msg = {kind:"err", startCrash:phase !== "dateien", startAction:phase !== "dateien", modelId:m.id, html:esc((phase === "dateien" ? "Der Modelldownload" : "Der Modellstart") + " ist fehlgeschlagen: " + (e && e.message || e)) + (done ? " Der vollständige Download bleibt gespeichert. Du kannst den Modellstart erneut versuchen." : " Fertig geladene Dateien bleiben erhalten; „Download fortsetzen“ lädt nur den Rest.")}; if (phase !== "dateien") { crashCounted = true; const n = Number(store.get(MDL_STARTCRASH + m.id) || 0) + 1; store.set(MDL_STARTCRASH + m.id, String(n)); store.set(MDL_CRASH + "phase." + m.id, phase); mdlPhase(phase); S.msg = {kind:"warn", html:mdlStartNotice(m.id, MDL.msg.html)}; } if (typeof errLog === "function") errLog(e, {schritt:"modell"}); }
+    else { MDL.msg = {kind:"err", startCrash:phase !== "dateien", startAction:phase !== "dateien", modelId:m.id, html:esc((phase === "dateien" ? "Der Modelldownload" : "Der Modellstart") + " ist fehlgeschlagen: " + (e && e.message || e)) + (done ? " Der vollständige Download bleibt gespeichert. Du kannst den Modellstart erneut versuchen." : " Fertig geladene Dateien bleiben erhalten; „Download fortsetzen“ lädt nur den Rest.")}; if (phase !== "dateien") { crashCounted = true; mdlMarkCrash(m.id); const n = Number(store.get(MDL_STARTCRASH + m.id) || 0) + 1; store.set(MDL_STARTCRASH + m.id, String(n)); store.set(MDL_CRASH + "phase." + m.id, phase); mdlPhase(phase); S.msg = {kind:"warn", html:mdlStartNotice(m.id, MDL.msg.html)}; } if (typeof errLog === "function") errLog(e, {schritt:"modell"}); }
   }
   MDL.busy = false; MDL.cancel = false; MDL.starting = false; MDL.force = false; MDL.fetchAbort = null; MDL.progress = {}; store.set(MDL_RUN, ""); if (!crashCounted) mdlPhase(""); mdlWake(false); if (S.view === "model" || startMemory) modelView();
 }
@@ -174,16 +187,16 @@ function mdlCheckCrash(){
   const id = store.get(MDL_RUN); if (!id) return false;
   const ph = store.get(MDL_PHASE); store.set(MDL_RUN, ""); mdlPhase("");
   if (ph === "sitzung" || ph === "prozessor"){
-    const n = Number(store.get(MDL_STARTCRASH + id) || 0) + 1; store.set(MDL_STARTCRASH + id, String(n)); store.set(MDL_CRASH + "phase." + id, ph); MDL.msg = Object.assign(mdlCrashMsg(ph, n), {startAction:true, modelId:id}); S.msg = {kind:"warn", html:mdlStartNotice(id, MDL.msg.html)}; MDL.crashModel = id; return true;
+    const n = Number(store.get(MDL_STARTCRASH + id) || 0) + 1; store.set(MDL_STARTCRASH + id, String(n)); store.set(MDL_CRASH + "phase." + id, ph); mdlMarkCrash(id); MDL.msg = Object.assign(mdlCrashMsg(ph, n), {startAction:true, modelId:id}); S.msg = {kind:"warn", html:mdlStartNotice(id, MDL.msg.html)}; MDL.crashModel = id; return true;
   }
-  const n = Number(store.get(MDL_CRASH + id) || 0) + 1; store.set(MDL_CRASH + id, String(n)); store.set(MDL_CRASH + "phase." + id, ph); MDL.msg = mdlCrashMsg(ph, n); return true;
+  const n = Number(store.get(MDL_CRASH + id) || 0) + 1; store.set(MDL_CRASH + id, String(n)); store.set(MDL_CRASH + "phase." + id, ph); mdlMarkCrash(id); MDL.msg = mdlCrashMsg(ph, n); return true;
 }
 /* Diagnose zum Kopieren (#774): nur Gerätewerte und Modellzustand, keine Buchinhalte. */
 async function mdlDiagnose(){
   const dev = await setDevice(), l = await mdlList(), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => ({})) : {}, pm = (typeof performance !== "undefined" && performance.memory) || {};
   const cacheBytes = async m => { try { const c = await caches.open("transformers-cache"), keys = await c.keys(); let n = 0; for (const r of keys) if (r.url.includes("/" + m.repo + "/")){ const v = await c.match(r); if (!v) continue; const len = Number(v.headers.get("content-length")); if (len){ n += len; continue; } if (!v.body) continue; const reader = v.body.getReader(); while (true){ const part = await reader.read(); if (part.done) break; n += part.value.byteLength; } } return n; } catch (e) { return 0; } };
-  const models = await Promise.all(l.models.map(async m => { const check = mdlStartCheck(m, dev); return `${m.id}: ${store.get(MDL_CRASH + m.id) || 0} Downloadabbrüche, ${store.get(MDL_STARTCRASH + m.id) || 0} Startabbrüche, letzte Phase ${store.get(MDL_CRASH + "phase." + m.id) || "–"}, Startbedarf ${fmtBytes(check.required)}, verfügbar ${check.unknown ? "unbekannt" : fmtBytes(check.available)}, Cache ${fmtBytes(await cacheBytes(m))}`; }));
-  const rows = [["Modelle", models.join("; ")], ["Nachgeladene Dateien beim Modellstart", MDL.extraFiles.join(", ") || "keine bekannt"],
+  const models = await Promise.all(l.models.map(async m => { const check = mdlStartCheck(m, dev); return `${m.id}: ${store.get(MDL_CRASH + m.id) || 0} Downloadabbrüche, ${store.get(MDL_STARTCRASH + m.id) || 0} Startabbrüche, letzte Phase ${store.get(MDL_CRASH + "phase." + m.id) || "–"}, letzter Abbruch ${store.get(MDL_CRASHAT + m.id) || "–"}, Startbedarf ${fmtBytes(check.required)}, verfügbar ${check.unknown ? "unbekannt" : fmtBytes(check.available)}, Cache ${fmtBytes(await cacheBytes(m))}`; }));
+  const rows = [["App-Version", (typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : "")], ["Modelle", models.join("; ")], ["Nachgeladene Dateien beim Modellstart", MDL.extraFiles.join(", ") || "keine bekannt"],
     ["Speicher frei/Kontingent", `${fmtBytes((est.quota || 0) - (est.usage || 0))} / ${fmtBytes(est.quota || 0)}`], ["Arbeitsspeicher (deviceMemory)", String(navigator.deviceMemory || "unbekannt")], ["Kerne", String(navigator.hardwareConcurrency || "unbekannt")],
     ["WebGPU maxBufferSize", String(dev.maxBuffer || "–")], ["WebGPU maxStorageBufferBindingSize", String(dev.maxStorageBuffer || "–")], ["JS-Heap belegt", pm.usedJSHeapSize ? fmtBytes(pm.usedJSHeapSize) : "–"],
     ["Dauerhaft angefordert", String(dev.persisted)], ["Mobilgerät", String(!!dev.mobile)], ["Browser", typeof errBrowser === "function" ? errBrowser() : "–"]];
@@ -196,18 +209,19 @@ async function modelView(){
   const [l, dev] = await Promise.all([mdlList(), setDevice()]), pick = mdlPick(l.models, dev), webgpu = dev.webgpu;
   const rows = [];
   for (const m of l.models){
-    const fit = mdlFit(m, dev), state = await mdlState(m), cached = state === "complete", partial = state === "partial", loaded = MDL.loaded === m.id, big = m.sizeBytes > 1.5e9;
+    const fit = mdlFit(m, dev), state = await mdlState(m), cached = state === "complete", partial = state === "partial", loaded = MDL.loaded === m.id, big = m.sizeBytes > 1.5e9, gate = mdlGate(m, dev);
     const blocked = MDL.msg?.startAction && MDL.msg.modelId === m.id;
     const act = MDL.busy ? '<span class="dim">Download oder Modellstart läuft …</span>' : blocked ? `<button class="btn" data-mdl="try" data-id="${m.id}">Trotzdem versuchen</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen (Platz freigeben)</button>` : loaded ? `<button class="btn" data-mdl="probe" data-id="${m.id}">Probelauf</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
       : fit.r === "nein" ? `<span class="dim" title="${esc(fit.why)}">geht auf diesem Gerät nicht</span>` : cached ? `<button class="btn pri" data-mdl="load" data-id="${m.id}">Laden</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
       : partial ? `<button class="btn pri" data-mdl="load" data-id="${m.id}">Download fortsetzen</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
+      : gate.blocked ? `<button class="btn" data-mdl="download-anyway" data-id="${m.id}">Trotzdem herunterladen (${mdlSize(m)})</button>`   // #851: Grund steht in der Zeile, kein Hauptknopf
       : `<button class="btn pri" data-mdl="download" data-id="${m.id}">${mdlSize(m)} herunterladen</button>`;
     const pr = MDL.probe[m.id];
-    rows.push(`<tr><td><b>${esc(m.name.de)}</b>${pick && pick.id === m.id ? ' <span class="dim">(Vorschlag für dieses Gerät)</span>' : ""}<div class="dim">${esc(m.note.de)}<br>Lizenz ${esc(m.license)} · ${mdlSize(m)}${cached ? " · liegt auf diesem Gerät" : partial ? " · Download unvollständig" : ""}</div>${fit.r === "nein" ? `<div class="dim">${esc(fit.why)}</div>` : fit.r === "eingeschraenkt" ? `<div class="dim">${esc(fit.why)}</div>` : ""}${pr ? `<div class="dim">Probelauf: ${pr.tps.toFixed(1).replace(".", ",")} Token/s, „${esc(pr.text)}“</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`);
+    rows.push(`<tr><td><b>${esc(m.name.de)}</b>${pick && pick.id === m.id ? ' <span class="dim">(Vorschlag für dieses Gerät)</span>' : ""}<div class="dim">${esc(m.note.de)}<br>Lizenz ${esc(m.license)} · ${mdlSize(m)}${cached ? " · liegt auf diesem Gerät" : partial ? " · Download unvollständig" : ""}</div>${fit.r === "nein" ? `<div class="dim">${esc(fit.why)}</div>` : fit.r === "eingeschraenkt" ? `<div class="dim">${esc(fit.why)}</div>` : ""}${gate.blocked ? `<div class="dim">${esc(mdlGateText(gate))}</div>` : ""}${pr ? `<div class="dim">Probelauf: ${pr.tps.toFixed(1).replace(".", ",")} Token/s, „${esc(pr.text)}“</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`);
   }
   const p = MDL.progress, prog = MDL.busy ? `<div style="margin:8px 0">${MDL.starting ? '<progress id="mdlprog" style="width:100%"></progress>' : `<progress id="mdlprog" max="100" value="${p.pct || 0}" style="width:100%"></progress>`}<div class="dim" id="mdlproglabel">${MDL.starting && p.file ? `lädt nach: ${esc(p.file)}` : mdlProgLabel(p)}</div><div class="dim">App offen und Bildschirm an lassen, bis der Download fertig ist.</div><button class="btn" data-mdl="cancel">Abbrechen</button></div>` : "";
   const chat = MDL.loaded ? mdlChatHtml() : '<p class="dim">Zum Chatten zuerst ein Modell laden.</p>';
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Modell im Browser</b><button class="btn" data-act="mdl-back">Zurück</button></div>${msgBox()}${MDL.msg && !MDL.msg.startCrash && !MDL.msg.startMemory ? `<div class="note ${MDL.msg.kind}">${MDL.msg.html}</div>` : ""}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Modell im Browser</b><button class="btn" data-act="mdl-back">Zurück</button></div>${msgBox()}${mdlNoModelHint(l.models, dev)}${MDL.msg && !MDL.msg.startCrash && !MDL.msg.startMemory ? `<div class="note ${MDL.msg.kind}">${MDL.msg.html}</div>` : ""}
     <section class="card"><b>Wie das funktioniert</b><p class="dim" style="margin:6px 0">Das Modell läuft auf diesem Gerät. Dein Text wird <b>nicht ins Netz geschickt</b>. Heruntergeladen werden nur das Programm für das Modell (von ${esc((l.runtime && l.runtime.host) || "cdn.jsdelivr.net")}) und die Modelldatei (von huggingface.co), und zwar erst, wenn du auf „Herunterladen“ klickst. Das Modell schlägt nur vor; gespeichert wird nichts von allein.</p>
     ${webgpu ? "" : '<div class="note warn">Dieses Gerät meldet kein WebGPU. Ohne WebGPU läuft das Modell nicht oder sehr langsam; nutze dann den Chat mit GhostWriter.</div>'}${dev.shaderF16 ? "" : webgpu ? '<div class="note warn">WebGPU ohne „shader-f16“: die kleinen Modelle brauchen es.</div>' : ""}</section>
     <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span></section></div>`;
@@ -236,7 +250,8 @@ document.addEventListener("click", async ev => {
   if (a && a.dataset.act === "mdl-back"){ ev.preventDefault(); const k = MDL.back || {view:"connect"}; MDL.back = null; return show(k.view, k.arg); }
   const b = ev.target.closest && ev.target.closest("[data-mdl]"); if (!b) return; ev.preventDefault();
   const k = b.dataset.mdl, l = await mdlList(), m = l.models.find(x => x.id === b.dataset.id);
-  if (k === "download" && m){
+  if ((k === "download" || k === "download-anyway") && m){
+    if (k === "download-anyway" && !confirm("Dieses Gerät hat laut Prüfung vermutlich zu wenig Arbeitsspeicher, um das Modell zu starten. Trotzdem herunterladen?")) return;
     if (m.sizeBytes > 1.5e9 && !confirm(`${mdlSize(m)} herunterladen? Das ist viel Datenvolumen; im WLAN ist es besser. Der Download kommt von huggingface.co, die Modelldatei bleibt im Speicher dieses Browsers.`)) return;
     return mdlDownload(m);
   }
