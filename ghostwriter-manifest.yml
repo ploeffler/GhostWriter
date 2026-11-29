@@ -84,6 +84,17 @@ book:
   # Ganzes hier aufzunehmen würde den allgemeinen Skill bei jedem Update zurücksetzen.
   - editions/
   - .ghostwriter/
+  # Nur Bibliotheken haben sie (#825): Texte, Logo, Thema und Vorlagen der Bibliothek, dazu ihre eigene Lizenz.
+  # Ein Update fasst sie nie an und bringt sie nie aus dem Hauptrepository mit. site/readme.md ist die Quelle der generierten README.md.
+  - site/
+  - LICENSE
+
+# Wird nach dem Update aus eigenen Daten neu gebaut (#825), statt aus dem Hauptrepository übernommen zu werden: je Eintrag die
+# Zieldatei (path) und die Quelle im Buch (source). Gibt es die Quelle, entsteht die Datei daraus (heute eine Kopie; die
+# Website #826 hängt hier einen Generator ein); sonst gilt der Programmstand der Datei unter managed.
+generated:
+  - path: README.md
+    source: site/readme.md
 
 # Bibliothek (#36): mehrere Bücher in einem Repository, je Buch ein Branch.
 # Erkennungsregel und Namen: scripts/library.py. Im Bibliotheksmodus enthält der
@@ -95,4 +106,4 @@ library:
 update:
   # Liegt ein Buch als Branch im Hauptrepository selbst (z. B. das Testbuch),
   # werden diese Branches nie aktualisiert:
-  skip_branches: [main, 'v*', 'ghostwriter/*', 'codex/*', 'claude/*', 'dependabot/*']
+  skip_branches: [main, 'v*', 'ghostwriter/*', 'codex/*', 'claude/*', 'dependabot/*', gh-pages]   # gh-pages: Website der Bibliothek, kein Buch (#825)
