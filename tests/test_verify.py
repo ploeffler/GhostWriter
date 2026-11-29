@@ -52,6 +52,13 @@ class VerifyTest(unittest.TestCase):
         lines = list(verify.added_lines('HEAD'))   # Arbeitsstand gegen HEAD; darf leer sein
         self.assertTrue(all(len(x) == 3 for x in lines))
 
+class TestenHinweisTest(unittest.TestCase):
+    def test_note_names_skipped_tests_and_reasons(self):   # #856
+        out = "test_a (m.C.test_a) ... skipped 'pandoc fehlt'\ntest_b (m.C.test_b) ... skipped 'pandoc fehlt'\ntest_c (m.C.test_c) ... ok\n\nRan 3 tests in 0.1s\n\nOK (skipped=2)\n"
+        self.assertEqual(verify.tests_note(out), '3 Tests, 2 übersprungen (2 × pandoc fehlt)')
+        self.assertEqual(verify.tests_note('Ran 3 tests in 0.1s\n\nOK\n'), '3 Tests')
+
+
 class TestStandardOhneTests(unittest.TestCase):
     """Die Tests laufen auf GitHub; verify.py lässt sie standardmäßig aus, --tests schaltet sie zu."""
 

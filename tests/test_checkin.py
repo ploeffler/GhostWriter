@@ -25,6 +25,10 @@ try:
     import cv2
 except ImportError:
     cv2 = None
+try:
+    import pypdf
+except ImportError:
+    pypdf = None
 
 
 def git(base, *args):
@@ -380,6 +384,7 @@ class CheckinFlowTest(unittest.TestCase):
         _, report = checkin.checkin(self.base, self.config, [back], date='2026-11-25')
         self.assertEqual(report['befunde'], 0)
 
+    @unittest.skipIf(pypdf is None, 'pypdf nötig')   # #856: ohne pypdf überspringen statt abbrechen
     def test_pdf_comment_is_assigned_to_section_and_note_makes_findings(self):
         from pypdf import PdfReader, PdfWriter
         try:

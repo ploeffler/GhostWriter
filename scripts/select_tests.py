@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / 'tests'
 
 # Diese Dateien betreffen Ablauf, Daten oder Verteilung so breit, dass die volle Suite läuft.
-FULL_FILES = {'workflow.yml', 'ghostwriter-manifest.yml', 'requirements.txt'}
+FULL_FILES = {'workflow.yml', 'ghostwriter-manifest.yml', 'requirements.txt', 'requirements-dev.txt'}
 FULL_PREFIXES = ('.github/', 'schemas/', 'tests/data/', 'tests/fixtures/', 'testdata/',
                  'scripts/docsite/', '.claude/', 'starter/')
 # Allgemeine Skills und ihre Quellenangabe (#567): nur Text mit Prüfsumme, keine Programmlogik. Sie bekommen die Tests,

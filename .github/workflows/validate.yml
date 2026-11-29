@@ -55,10 +55,14 @@ jobs:
       - name: Abhängigkeiten installieren
         run: |
           pip install pyyaml jsonschema requests pydantic pillow numpy python-docx
-          # Website-Pakete nur im Hauptrepository (Dokumentationswebsite)
+          # Hauptrepository: alle Testabhängigkeiten aus einer Liste (#856), darin auch die Website-Pakete
           upstream=$(python -c "import yaml;print((yaml.safe_load(open('ghostwriter-manifest.yml')).get('upstream') or {}).get('repo',''))" 2>/dev/null || true)
           if [ "$upstream" = "$GITHUB_REPOSITORY" ] || [ ! -f ghostwriter-manifest.yml ]; then
-            pip install -r scripts/docsite/requirements.txt
+            if [ -f requirements-dev.txt ]; then
+              pip install -r requirements-dev.txt
+            else
+              pip install -r scripts/docsite/requirements.txt
+            fi
           fi
 
       - name: workflow.yml gegen sein Schema prüfen

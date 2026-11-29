@@ -1,0 +1,28 @@
+# Abhängigkeiten der Tests im Programm-Repository (#856), Python 3.12.
+# Eine Liste für die Prüfung `validate` (.github/workflows/validate.yml) und für die Umgebung einer Code-Sitzung
+# bzw. des Managed Agents: `pip install -r requirements-dev.txt`. Ohne ein Paket laufen die zugehörigen Tests
+# nicht oder werden übersprungen; `run_tests.py` und `verify.py --tests` melden das am Ende.
+# Bücher brauchen diese Datei nicht (validate.yml installiert dort nur die Grundpakete).
+#
+# Systempakete (nicht pip): pandoc, texlive-xetex und weitere Satzpakete einschließlich lmodern, poppler-utils,
+# qpdf (Liste und Cache-Schlüssel in validate.yml, Schritt „Satzpakete – Cache-Schlüssel“), dazu node 22.
+# LibreOffice (soffice) ist nur für wenige Tests der Rückgabe (Word/PDF) nötig; `validate` installiert es nicht,
+# diese Tests werden dort übersprungen.
+
+# Grundpakete (in validate.yml auch für Bücher)
+pyyaml
+jsonschema
+requests
+pydantic
+pillow
+numpy
+python-docx
+
+# Dokumentationswebsite (festgelegte Versionen)
+-r scripts/docsite/requirements.txt
+
+# Nur für Tests der Rückgabe und des Materials (#572, #573, #574): QR-Kennung, Fotoerkennung, PDF-Kommentare.
+# Ohne segno läuft in test_checkin und test_checkout_files die ganze Klasse nicht.
+segno
+opencv-python-headless
+pypdf

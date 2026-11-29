@@ -12,8 +12,11 @@ Module, damit jeder volle Lauf zugleich die Messung ist.
   python scripts/run_tests.py --jobs 1            # nacheinander
 
 Ergebnis: 0, wenn alle Module grün sind; sonst 1 und die Ausgabe der roten Module.
+Am Ende steht, wie viele Tests übersprungen wurden und warum (fehlendes Programm oder Paket, #856):
+ein grüner Lauf mit Auslassungen ist sonst nicht von einem vollständigen zu unterscheiden.
 """
 import argparse
+import collections
 import os
 import re
 import subprocess
@@ -38,7 +41,7 @@ def order(modules):
 def run_module(name):
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [str(TESTS), os.environ.get('PYTHONPATH')])))
     start = time.monotonic()
-    r = subprocess.run([sys.executable, '-m', 'unittest', name], cwd=ROOT, env=env,
+    r = subprocess.run([sys.executable, '-m', 'unittest', '-v', name], cwd=ROOT, env=env,   # -v: Gründe übersprungener Tests (#856)
                        capture_output=True, text=True)
     return name, r.returncode, time.monotonic() - start, r.stdout + r.stderr
 
@@ -46,6 +49,33 @@ def run_module(name):
 def count(output):
     m = re.search(r'^Ran (\d+) tests?', output, re.M)
     return int(m.group(1)) if m else 0
+
+
+SKIP_RE = re.compile(r"\.\.\. skipped (['\"])(.*)\1\s*$", re.M)
+
+
+def skipped(output):
+    """Übersprungene Tests einer ausführlichen unittest-Ausgabe (-v): {Grund: Zahl}."""
+    reasons = collections.Counter()
+    for m in SKIP_RE.finditer(output):
+        reasons[m.group(2)] += 1
+    return reasons
+
+
+def skipped_lines(reasons):
+    """Zeilen für die Schlussmeldung; leer, wenn nichts übersprungen wurde."""
+    total = sum(reasons.values())
+    if not total:
+        return []
+    lines = [f'Übersprungen: {total} Tests (nicht geprüft; fehlendes Programm oder Paket bzw. bewusst zurückgestellt):']
+    lines += [f'  {n:4d} × {reason}' for reason, n in reasons.most_common()]
+    return lines
+
+
+def failure_text(output):
+    """Nur die Fehlerabschnitte eines roten Moduls, ohne die Zeile je Test der ausführlichen Ausgabe."""
+    start = output.find('\n======')
+    return output[start:] if start >= 0 else output[-3000:]
 
 
 def main(argv=None):
@@ -65,11 +95,16 @@ def main(argv=None):
     wall = time.monotonic() - start
     failed = [r for r in results if r[1] != 0]
     for name, _, _, output in failed:
-        print(f'\n===== {name}: rot =====\n{output}')
+        print(f'\n===== {name}: rot =====\n{failure_text(output)}')
     total = sum(count(r[3]) for r in results)
     busy = sum(r[2] for r in results)
     print(f'\n{total} Tests in {len(results)} Modulen, {wall:.0f} s '
           f'(nacheinander wären es ~{busy:.0f} s, {a.jobs} Prozesse)')
+    reasons = collections.Counter()
+    for r in results:
+        reasons += skipped(r[3])
+    for line in skipped_lines(reasons):
+        print(line)
     print('Langsamste Module:')
     for name, code, secs, _ in sorted(results, key=lambda r: -r[2])[:a.slowest]:
         print(f'  {secs:6.1f} s  {name}' + ('  (rot)' if code else ''))
