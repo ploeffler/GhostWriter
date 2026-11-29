@@ -90,7 +90,8 @@ class WebApp(unittest.TestCase):
         self.assertIn('rel="manifest" href="manifest.webmanifest"', html)
         self.assertNotIn('@@VERSION@@', sw)
         version = json.loads((WEB / 'version.json').read_text(encoding='utf-8'))
-        self.assertEqual(version['version'], '1.7.0')
+        program = re.search(r'^version:\s*(\S+)', (APPS.parent / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'), re.M).group(1)
+        self.assertEqual(version['version'], program)  # folgt dem Manifest, nicht einer festen Nummer
         self.assertEqual(len(version['build']), 12)
         self.assertIn(f'APP_BUILD = "{version["build"]}"', html)
         self.assertIn(f'gw-web-{version["build"]}', sw)
