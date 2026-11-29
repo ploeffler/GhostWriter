@@ -68,6 +68,69 @@ Von Hand bleibt die Durchsicht des Diffs (ungewollte Änderungen, Fehlerbehandlu
 
 Doku, die nicht zur Wirklichkeit passt, ist schlimmer als keine.
 
+## Regeln für Code-Sitzungen
+
+Diese Regeln gelten für Programmarbeit im Hauptrepository `ploeffler/GhostWriter`. Sie ergänzen `AGENTS.md` und `CLAUDE.md`; deren Programmausnahme gilt vor dem Buch-Einstieg in `START.md`: keinen Wiedereinstieg, kein Buchprofil und keine Buch-Widgets für eine Programmaufgabe laden. Buchinhalte, Buch-Branches, Auflagen-Tags und `assistant.yml` gehören nicht in diesen Arbeitsbereich.
+
+Die Sitzung handelt als Code-Sitzung: klare Aufträge ohne Rückfrage umsetzen, offene Einzelheiten mit einer naheliegenden Lösung entscheiden und diese im PR als „Entscheidung“ nennen. Nur bei teurem, mehrdeutigem Umfang nachfragen. Meilensteine, Roadmap und Umsetzungsvorlagen sind Planung und werden nicht eigenständig geändert; offene Planungsfragen kommen als Kommentar ins Issue.
+
+### Auftrag übernehmen und Branch vorbereiten
+
+- Pro Auftrag einen eigenen Branch und Pull Request anlegen. Vorher offene PRs und Branches zur Issue-Nummer prüfen und den Dateivergleich mit laufenden Arbeiten beachten. `auto-ok`-Issues nicht bearbeiten.
+- Vom aktuellen `main` abzweigen; Branch-Namen beginnen mit `fix/`, `feat/`, `chore/` oder `docs/`. Baut der Auftrag auf einem offenen PR auf, von dessen Branch abzweigen und im PR „Baut auf #N auf“ nennen.
+- Commits mit dem Git-Benutzer `ploeffler` erstellen. Nach einem Merge den Arbeitsbranch nicht durch ein Zurückziehen von `main` aktualisieren; Branches nicht löschen, sondern die Liste Peter zur Bereinigung nennen.
+- Coding-Queue-Aufträge in [#806](https://github.com/ploeffler/GhostWriter/issues/806) mit Label `in-arbeit:code` und Kommentar „Übernahme Qn“ eintragen. Nach Abschluss Label entfernen und die eigene Tabellenzeile mit PR und Übergabe aktualisieren. Übergaben enthalten Branch, PR, den Prüfbericht, den Arbeitsstand und den nächsten Schritt.
+- Neue Programmdateien in `ghostwriter-manifest.yml` unter `managed` eintragen. Bei Schemaänderungen nur optionaler Felder den Fingerabdruck mit `python3 scripts/migrate_project.py --fingerprint` aktualisieren; bei verpflichtenden Änderungen `DATA_VERSION` erhöhen und Migration ergänzen.
+
+### Umsetzung und Prüfung
+
+- Dokumentation, Commit-Nachrichten und PR-Texte auf Deutsch verfassen; deutsche und englische Dokumentation gemeinsam pflegen.
+- Bei Web-App-Änderungen `python3 apps/web/build.py`, danach `python3 apps/web/build.py --check` und `node --test apps/web/tests` ausführen. Gebaute Dateien wie `apps/web/index.html`, `apps/web/sw.js` und `apps/web/version.json` im selben Commit wie die Quelle aufnehmen; nie von Hand bearbeiten.
+- Tests gezielt auswählen: `python3 scripts/select_tests.py --files <Dateien>` und die ausgewählten Module mit `python -m unittest tests.test_<modul>` ausführen. Tests nicht überspringen. Vor Doku-Tests `pip install markdown`. Den Browsertest nur mit `GW_TEST_BROWSER` oder `GW_TEST_PLAYWRIGHT` ausführen und im PR angeben, ob er lief.
+- `python3 scripts/check_docs.py` ausführen. Nach dem Commit `python3 scripts/verify.py` ausführen; den vollständigen Prüfbericht übernehmen und den Diff von Hand auf unerwünschte Änderungen, Fehlerbehandlung und Randfälle prüfen. GitHub `validate` muss grün sein. Der Check „Workers Builds: ghostwriter-api“ schlägt auf Feature-Branches erwartungsgemäß fehl und zählt nicht als `validate`.
+- Neue Bedienbegriffe in derselben Änderung in `docs/BEDIENGLOSSAR.md` und `docs/USER-GLOSSARY.en.md` ergänzen. Beide Glossare alphabetisch pflegen und A–Z-Index sowie Eintragsanker aktualisieren.
+
+### Commit, Pull Request und Freigaben
+
+- Der erste Commit-Titel beginnt mit der Issue-Nummer, auf Deutsch und im Format `#<Issue>: <kurze Beschreibung>`, zum Beispiel:
+
+  ```text
+  #838: Überschriften im Editor in Textgröße, Markdown-Zeichen abgeschwächt
+  ```
+
+- PR-Titel auf Deutsch formulieren. PR-Beschreibungen enthalten genau diese Teile in dieser Reihenfolge; wenn es zu einem Teil nichts gibt, ausdrücklich „keine“ schreiben:
+
+  ````markdown
+  ## Worum es geht
+  <Auswirkung für Benutzer>
+
+  ## Änderungen
+  - <Änderungen>
+
+  ## Belege
+  Prüfbericht `python scripts/verify.py`:
+  ```
+  <vollständige Ausgabe von verify.py>
+  ```
+  Gezielte Tests: <Befehle und Ergebnis>. Browsertest: <Ergebnis oder nicht gelaufen>.
+
+  ## Doku
+  <deutsche und englische Quellen, offene Lücken>
+
+  ## Merge-Risiko
+  <niedrig, mittel oder hoch mit Begründung>
+
+  ## Nicht umgesetzt
+  <Punkt mit Grund oder „keine“>
+
+  Closes #<Issue>
+  ````
+
+- Passendes Issue-Label verwenden: `bug` für Fehlerbehebungen, `enhancement` für neue Funktionen.
+- Nie ohne ausdrückliche Freigabe mergen, veröffentlichen oder Tags anlegen. Nach Freigabe als Merge-Commit mergen, nicht squashen oder rebasen. Ein PR, Upload oder grüner Check ist keine Freigabe. Force-Push ist ausgeschlossen.
+- Nach dem Merge `in-arbeit:code` vom Ziel-Issue entfernen und die Übergabe aktualisieren. Ist das nicht möglich, das als offenen Schritt nennen.
+- Secrets und Buchinhalte gehören nie in Commits, PRs oder Issues. Bereiche `apps/claude/`, allgemeine Skills unter `.claude/skills/` und Widget-Vorlagen aus `ghostwriter-ui` nicht bearbeiten; für Widgets zuerst die UI-Quelle aktualisieren.
+
 ## Fester Bestandteil jeder Programmveröffentlichung
 
 1. Funktionsumfang und Programmversion in `ghostwriter-manifest.yml` bestätigen. Die Website liest diese Version beim Aufbau direkt daraus; keine zweite Versionsnummer pflegen. Eine vorgezogene Dokumentationsänderung erhöht nicht allein die Produktversion.
