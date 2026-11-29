@@ -38,11 +38,11 @@ Ist dieses Repository selbst `upstream.repo`, wird hier GhostWriter entwickelt; 
 - Vor Übernahme offene PRs/Branches prüfen; `auto-ok` nicht bearbeiten. Queue-Aufträge in #806 mit `in-arbeit:code` übernehmen und übergeben, Label nach Abschluss entfernen. „Workers Builds: ghostwriter-api“ auf Feature-Branches ignorieren.
 - Vollständige Regeln und PR-Vorlage: [Regeln für Code-Sitzungen](docs/DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen).
 
-## Dokumentation wächst mit (verbindlich im Programm-Repository)
+## Dokumentation beim Release (verbindlich im Programm-Repository)
 
-Bei Änderungen an Funktionen, Bedienung, Einrichtung oder Abläufen die betroffenen Anleitungen im selben Änderungspaket nachziehen. Gemeinsame Inhaltsquelle ist `docs/`; die Website daraus erzeugen, keine unabhängig gepflegte Wiki-Fassung anlegen. Deutsch und Englisch, Beispiele, Grafiken, Navigation und Verweise gemeinsam pflegen; Planungen ausdrücklich kennzeichnen.
+Programmdokumentation erst beim Release erstellen oder aktualisieren. Normale Entwicklungsaufträge enthalten keine Dokuüberarbeitung; im PR die für das nächste Release nötigen Dokuänderungen kurz festhalten. Gemeinsame Inhaltsquelle ist `docs/`; die Website daraus erzeugen, keine unabhängig gepflegte Wiki-Fassung anlegen. Deutsch und Englisch, Beispiele, Grafiken, Navigation und Verweise gemeinsam pflegen; Planungen ausdrücklich kennzeichnen.
 
-Vor Upload Dokumentationscheck, lokalen Website-Aufbau und passende Tests ausführen. Zusätzlich die fachliche Übereinstimmung mit Implementierung, Freigaben und Grenzen prüfen und im PR betroffene Quellen, geprüfte Abläufe und offene Lücken nennen; automatische Links ersetzen die Fachprüfung nicht. Programmversion auf der Website aus dem Manifest anzeigen. Dokumentationsaktualisierung und bestätigten öffentlichen Stand als feste Release-Schritte behandeln. Einzelheiten und Abnahmekriterien: [Dokumentationspflege](docs/DOKUMENTATION-PFLEGE.md).
+Vor Upload Dokumentationscheck, lokalen Website-Aufbau und passende Tests ausführen. Beim Release zusätzlich die fachliche Übereinstimmung mit Implementierung, Freigaben und Grenzen prüfen und betroffene Quellen, geprüfte Abläufe und offene Lücken nennen; automatische Links ersetzen die Fachprüfung nicht. Programmversion auf der Website aus dem Manifest anzeigen. Dokumentationsaktualisierung und bestätigten öffentlichen Stand als feste Release-Schritte behandeln. Einzelheiten und Abnahmekriterien: [Dokumentationspflege](docs/DOKUMENTATION-PFLEGE.md).
 
 Prüfen, Bauen, Hochladen, Mergen und Veröffentlichen bleiben getrennt. Ein Uploadauftrag erlaubt weder Merge noch Aktivierung. Öffentliche Bereitstellung nur nach ausdrücklicher Freigabe; keine private Bucharbeit veröffentlichen.
 

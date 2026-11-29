@@ -160,7 +160,7 @@ def report(args, results):
         out.append(f'- Ausgelassen: {", ".join(skipped)}')
     if args.abnahme in ('nicht durchgeführt', 'fehlgeschlagen'):
         out.append('- Abnahme in einer echten Bibliothek steht aus; grüne Tests ersetzen sie nicht')
-    out.append('- Doku-Checkliste (docs/DOKUMENTATION-PFLEGE.md, „Prüfbericht vor dem Pull Request“) von Hand abhaken')
+    out.append('- Nötige Dokuänderungen für das nächste Release im PR vormerken; Doku-Checkliste erst beim Release abarbeiten (docs/DOKUMENTATION-PFLEGE.md)')
     return '\n'.join(out) + '\n', ready
 
 
