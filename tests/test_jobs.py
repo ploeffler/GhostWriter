@@ -254,6 +254,30 @@ class ReportTest(Base):
         self.assertEqual(render_view.jobs_text(None), '')
 
 
+    def test_search_only_list_is_a_handover_not_a_done_run(self):
+        """#836: Fundliste einer Recherche nur mit Suchdienst: Übergabe an die Sitzung, nicht „fertig“."""
+        git(self.base, 'push', '-q', 'origin', 'HEAD:refs/heads/buch/b')
+        cfg = yaml.safe_load((self.base / 'ghostwriter.yml').read_text())
+        cfg['ai_providers'] = {'available': ['tavily'], 'research': {'provider': '', 'model': '', 'search_tools': ['tavily']}}
+        (self.base / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg))
+        git(self.base, 'commit', '-qam', 'Suchdienst')
+        self.add('sec-01-01', '2026-11-22T20:00:00+00:00')
+        hit = {'results': [{'title': 'T', 'url': 'https://t.example', 'content': 'Auszug'}]}
+        with mock.patch.object(research, 'post_json', return_value=hit), mock.patch.object(jobs, 'budget_low', return_value=False), \
+                mock.patch.dict(os.environ, {'GHOSTWRITER_RESEARCH_KEY_TAVILY': 'k'}):
+            results, remaining = jobs.process(self.base, push_to='ghostwriter/buch/b')
+        self.assertEqual(([r['ok'] for r in results], remaining), ([True], 0))
+        git(self.base, 'fetch', '-q', 'origin')
+        self.assertEqual(self.remote_files('request-'), ['chapters/ch-01/research/sec-01-01/request-001.yml'])   # bleibt bis zur Zusammenfassung
+        self.assertEqual(len(self.remote_files('run-')), 1)
+        info = jobs.remote_status(self.base)['buch/b']
+        self.assertEqual((info['done'], info['handover'], info['handover_search'], info['waiting']), (0, 1, 1, 0))
+        text = jobs.report(jobs.remote_status(self.base))
+        self.assertIn('1 Fundliste wartet auf die Zusammenfassung im Chat', text)
+        self.assertIn('complete --request chapters/ch-01/research/sec-01-01/request-001.yml', text)
+        self.assertEqual(jobs.remote_pending(self.base), {})   # kein neuer Lauf wegen einer Übergabe
+
+
 class OtherTypesTest(Base):
     """#479: Analyse, Colorieren und Import über dieselbe Warteschlange."""
     def fake_runner(self, fail=None):

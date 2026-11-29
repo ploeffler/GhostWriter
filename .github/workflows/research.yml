@@ -189,6 +189,7 @@ jobs:
           GHOSTWRITER_RESEARCH_KEY_ANTHROPIC: ${{ steps.provider.outputs.secret_anthropic && secrets[steps.provider.outputs.secret_anthropic] || '' }}
           GHOSTWRITER_RESEARCH_KEY_OPENAI: ${{ steps.provider.outputs.secret_openai && secrets[steps.provider.outputs.secret_openai] || '' }}
           GHOSTWRITER_RESEARCH_KEY_GOOGLE: ${{ steps.provider.outputs.secret_google && secrets[steps.provider.outputs.secret_google] || '' }}
+          GHOSTWRITER_RESEARCH_KEY_TAVILY: ${{ steps.provider.outputs.secret_tavily && secrets[steps.provider.outputs.secret_tavily] || '' }}
         run: |
           args=(--types research --limit "$LIMIT" --push-to "$WORK")
           if [ -n "$DEFAULTS" ]; then args+=(--defaults "$DEFAULTS"); fi

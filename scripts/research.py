@@ -7,6 +7,16 @@ Aufruf:
                                         [--defaults datei] [--budget-low] [--confirm-low-budget]
   python scripts/research.py <buch> process [--defaults datei] [--budget-low]
 
+Nur Suche (#836, Stufe 1): Ist kein KI-Anbieter mit API eingestellt, aber `ai_providers.research.search_tools`
+nennt `tavily`, sucht die Action nur (Tavily) und schreibt eine **Fundliste** statt einer Zusammenfassung:
+`run-NNN.md` mit `mode: search_only` und `status: handover`, Treffer mit Auszügen unter „Quellen“, kein
+KI-Text. Der Auftrag bleibt im Zustand `handover`; die Sitzung fasst die Treffer beim nächsten Einstieg zusammen
+(nur diese Quellen) und schließt mit `jobs.py … complete` ab. Es läuft kein Agent in der Action. Ins Netz geht
+nur eine kurze Suchanfrage aus Fragestellung bzw. Abschnittstitel und Ziel, nie Manuskripttext. Ohne Schlüssel
+(Secret TAVILY_API_KEY) läuft Tavily nur nach ausdrücklichem Einschalten
+(`ai_providers.research.search_options.tavily.keyless: true`); die Anfrage trägt dann den Kopf
+`X-Tavily-Access-Mode: keyless` (Anbieterdoku, geprüft 2026-11-29).
+
 Anbieter: `ai_providers.research.provider` des Buchs (ghostwriter.yml); ist dort keiner
 gesetzt, der erste Dienst aus `available`, der in diesem Skript eine eingebaute Websuche
 über die API hat und mit `access: api` eingetragen ist. Fehlt beides im Buch, gelten die
@@ -36,6 +46,7 @@ macht die Action „Recherche“. Übernommen wird nur nach Bestätigung.
 """
 import argparse
 import datetime
+import email.utils
 import json
 import os
 import re
@@ -58,6 +69,9 @@ RUN_RE = re.compile(r'^run-(\d{3,})\.md$')
 TIMEOUT = 300
 MAX_SEARCHES = 5
 MAX_MANUSCRIPT = 6000
+MAX_QUERY = 400         # Zeichen der Suchanfrage an einen Suchdienst (#836)
+MAX_HITS = 8            # Treffer je Suche
+MAX_SNIPPET = 600       # Zeichen je Auszug in der Fundliste
 MAX_PRIOR = 6000        # Vorwissen aus früheren Recherchen je Auftrag (#478), wie das Manuskript
 PRIOR_PER_RUN = 1800
 PRIOR_CHAPTER = 1500    # davon höchstens für andere Abschnitte desselben Kapitels
@@ -74,6 +88,11 @@ PROVIDERS = {
 # #554: Die Vorgaben stehen in providers.yml (`model_defaults`); die Werte oben sind nur der Rückfall.
 for _pid, _p in PROVIDERS.items():
     _p['model'] = model_defaults.default_model(_pid, 'research', _p['model'])
+
+# Suchdienste ohne eigene KI (#836): liefern Treffer, keinen Text. Nur für den Weg „Fundliste“ (mode search_only).
+SEARCH_TOOLS = {
+    'tavily': {'label': 'Tavily', 'secret': 'TAVILY_API_KEY', 'url': 'https://api.tavily.com/search'},
+}
 
 HEADINGS = ['Fragestellung und Suchumfang', 'Rechercheergebnisse', 'Quellen', 'Widersprüche und Unsicherheiten',
             'Offene Fragen', 'Relevanz für den Abschnitt']
@@ -109,8 +128,28 @@ def _pick(ap, cat):
     return None
 
 
+def search_tool(ap, src):
+    """Suchdienst ohne KI für den Weg „Fundliste“ (#836) aus einem ai_providers-Block oder None:
+    das erste unterstützte Werkzeug in `research.search_tools`. `keyless` nur nach ausdrücklichem Einschalten."""
+    role = ap.get('research') or {}
+    for tool in role.get('search_tools') or []:
+        spec = SEARCH_TOOLS.get(tool)
+        if not spec:
+            continue
+        service = (ap.get('services') or {}).get(tool) or {}
+        secret = service.get('api_key_secret') or spec['secret']
+        if not SECRET_RE.match(secret):
+            raise ResearchError(f'Ungültiger Secret-Name {secret!r}: erlaubt sind Namen wie TAVILY_API_KEY '
+                                '(Großbuchstaben, endet auf _API_KEY).')
+        options = (role.get('search_options') or {}).get(tool) or {}
+        return {'provider': tool, 'model': '', 'secret': secret, 'name': spec['label'], 'service': service, 'from': src,
+                'mode': 'search_only', 'keyless': options.get('keyless') is True}
+    return None
+
+
 def resolve(base, defaults=None, provider=None, model=None):
-    """{'provider', 'model', 'secret', 'name', 'service', 'from'} oder ResearchError mit verständlicher Meldung."""
+    """{'provider', 'model', 'secret', 'name', 'service', 'from', 'mode'} oder ResearchError mit verständlicher Meldung.
+    `mode` ist `ai` (Anbieter mit eigener Websuche) oder `search_only` (nur Suche, Fundliste, #836)."""
     cat = catalog()
     book = (read_yaml(Path(base) / 'ghostwriter.yml').get('ai_providers') or {})
     lib = (read_yaml(defaults).get('ai_providers') or {}) if defaults else {}
@@ -119,6 +158,9 @@ def resolve(base, defaults=None, provider=None, model=None):
     if not pid and lib:
         pid, src, ap = _pick(lib, cat), 'bibliothek', lib
     if not pid or pid == 'chat':
+        found = search_tool(book, 'buch') or (search_tool(lib, 'bibliothek') if lib else None)
+        if found:
+            return found
         raise ResearchError('Für die Recherche ist kein Anbieter mit API eingestellt. Im Formular „KI-Dienste“ '
                             'bei „Recherche“ einen Anbieter wählen und seinen API-Schlüssel als GitHub-Secret '
                             'hinterlegen; ohne Anbieter wird im Chat recherchiert.')
@@ -140,7 +182,7 @@ def resolve(base, defaults=None, provider=None, model=None):
     smodel = service.get('model') or ''
     use = (model or '').strip() or (role.get('model') or '').strip() or ('' if 'image' in smodel else smodel) \
         or PROVIDERS[pid]['model']
-    return {'provider': pid, 'model': use, 'secret': secret, 'name': name, 'service': service, 'from': src}
+    return {'provider': pid, 'model': use, 'secret': secret, 'name': name, 'service': service, 'from': src, 'mode': 'ai'}
 
 
 # ---------- Buch ----------
@@ -185,6 +227,8 @@ def _run_summary(path):
     try:
         head, body = split_front(path.read_text(encoding='utf-8'))
     except OSError:
+        return ''
+    if head.get('status') == 'handover':   # #836: Fundliste noch nicht zusammengefasst, nichts als Vorwissen
         return ''
     parts = []
     for heading, label in (('Rechercheergebnisse', ''), ('Widersprüche und Unsicherheiten', 'Widersprüche: '),
@@ -266,7 +310,8 @@ def post_json(url, body, headers, provider='', model=''):
     except urllib.error.HTTPError as e:
         detail = e.read().decode('utf-8', 'replace')[:300]
         raise ResearchError(model_defaults.classify_http_error(
-            e.code, detail, (PROVIDERS.get(provider) or {}).get('label') or provider or 'Der Anbieter', model)) from None
+            e.code, detail, (PROVIDERS.get(provider) or SEARCH_TOOLS.get(provider) or {}).get('label') or provider or 'Der Anbieter',
+            model)) from None
     except (urllib.error.URLError, TimeoutError) as e:
         raise ResearchError(f'Der Anbieter ist nicht erreichbar: {getattr(e, "reason", e)}') from None
 
@@ -390,6 +435,84 @@ def call_google(key, model, system, user):
 CALLS = {'anthropic': call_anthropic, 'openai': call_openai, 'google': call_google, 'perplexity': call_perplexity, 'xai': call_xai,
          'openrouter': call_openrouter}
 
+# ---------- Nur Suche (Fundliste, #836) ----------
+
+def _clean(text, limit):
+    text = re.sub(r'\s+', ' ', str(text or '')).strip()
+    return text[:limit].rstrip() + (' …' if len(text) > limit else '')
+
+
+def _iso_date(value):
+    """Datum eines Treffers als JJJJ-MM-TT. Tavily nennt es im RFC-Format („Tue, 11 Mar 2025 17:00:00 GMT“); was sich nicht lesen lässt, bleibt unverändert."""
+    text = re.sub(r'\s+', ' ', str(value or '')).strip()[:60]
+    try:
+        return email.utils.parsedate_to_datetime(text).date().isoformat() if text and not re.match(r'\d{4}-\d{2}-\d{2}', text) else text
+    except (TypeError, ValueError):
+        return text
+
+
+def search_tavily(key, query, max_results=MAX_HITS):
+    """Eine Suche bei Tavily. `key` leer = ohne Schlüssel (nur nach ausdrücklichem Einschalten, siehe `search_tool`).
+    → {'results': [{title, url, snippet, date}], 'searches': 1, 'request_id'}; Treffer ohne Adresse entfallen, Dubletten auch."""
+    # Anbieterdoku (docs.tavily.com, geprüft 2026-11-29): Schlüssel als Bearer-Token; ohne Schlüssel verlangt Tavily den Kopf
+    # `X-Tavily-Access-Mode: keyless`. `published_date` liefert die Suche nur mit `include_published_date` (Beta).
+    headers = {'authorization': f'Bearer {key}'} if key else {'x-tavily-access-mode': 'keyless'}
+    data = post_json(SEARCH_TOOLS['tavily']['url'], {'query': query, 'max_results': max_results, 'search_depth': 'basic',
+                                                     'include_published_date': True}, headers, 'tavily')
+    out, seen = [], set()
+    for r in data.get('results') or []:
+        url = (r.get('url') or '').strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append({'title': _clean(r.get('title'), 200) or url, 'url': url, 'snippet': _clean(r.get('content'), MAX_SNIPPET),
+                    'date': _iso_date(r.get('published_date'))})
+    return {'results': out, 'searches': 1, 'request_id': data.get('request_id')}
+
+
+def search_query(sec, goal='', question=None):
+    """Kurze Suchanfrage für einen Suchdienst (#836, Entscheidung Peter 29.11.2026): die Fragestellung, sonst Abschnittstitel und
+    Ziel des Abschnitts. Nie Manuskript, Buchbeschreibung oder Vorwissen."""
+    text = (question or '').strip()
+    if not text:
+        text = ' – '.join(p for p in (str(sec.get('title') or '').strip(), goal or '') if p)
+    return _clean(text, MAX_QUERY)
+
+
+def fundliste(meta, query, hits, today, number, name, en=False):
+    """Lauf-Datei mit Fundliste: gleiche Überschriften wie ein Rechercheergebnis, aber ohne Zusammenfassung; die Sitzung fasst
+    zusammen. Die Quellenzeile hat das Format der KI-Läufe, darunter steht der Auszug."""
+    note = ('Aus den Belegen der Suche. Inhalt und Belegstelle vor der Verwendung prüfen.' if not en else
+            'From the search evidence. Check content and passage before use.')
+    if hits:
+        lst = '\n'.join(f'- [{h["title"]}]({h["url"]}) – {"retrieved" if en else "abgerufen am"} {today}'
+                        + (f' ({"published" if en else "veröffentlicht"} {h["date"]})' if h['date'] else '')
+                        + (f'\n  > Auszug: {h["snippet"]}' if h['snippet'] else '') for h in hits)
+        sources = f'{note}\n\n{lst}'
+    else:
+        sources = 'Die Suche hat keine Treffer geliefert. Die Sitzung soll das so melden und nichts ergänzen.'
+    intro = (f'> Fundliste über {name} in der Action „Recherche“: {meta["searches"]} Suchanfrage, {len(hits)} Treffer, ohne '
+             'KI-Zusammenfassung. Die Sitzung fasst die Treffer beim nächsten Einstieg zusammen. Angaben vor der Verwendung prüfen.')
+    todo = 'Noch nicht zusammengefasst.'
+    return ('---\n' + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + '---\n\n'
+            + f'# Recherchelauf {number}\n\n{intro}\n\n'
+            + f'## Fragestellung und Suchumfang\n\nSuchanfrage: {query}\n\n'
+            + f'## Rechercheergebnisse\n\n{todo} Die Sitzung fasst die Treffer unter „Quellen“ zusammen, nennt nur, was dort steht, '
+              'und erfindet keine Quellen. Danach steht im Kopf `status: completed`.\n\n'
+            + f'## Quellen\n\n{sources}\n\n'
+            + '## Widersprüche und Unsicherheiten\n\n–\n\n## Offene Fragen\n\n–\n\n## Relevanz für den Abschnitt\n\n–\n')
+
+
+def handover_note(head, now=None):
+    """Eintrag `handover` im Auftrag einer Fundliste: sagt der Sitzung, was zu tun ist."""
+    now = now or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    return {'prepared_at': now.isoformat(), 'mode': 'search_only',
+            'run': head['path'], 'sources': head['sources'],
+            'note': 'Fundliste bereit: ' + head['path'] + '. Die Treffer unter „Quellen“ zusammenfassen (nur diese Quellen, nichts erfinden), '
+                    'die Abschnitte der Laufdatei füllen und im Kopf status: completed setzen; danach '
+                    '`jobs.py . complete --request <auftrag>`.'}
+
+
 # Gemini liefert Quellen als befristete Weiterleitungen (vertexaisearch.cloud.google.com/grounding-api-redirect/…)
 # und als Titel nur die Domain. In der Action werden sie zur echten Adresse und zum Seitentitel aufgelöst.
 REDIRECT_HOSTS = ('vertexaisearch.cloud.google.com',)
@@ -501,9 +624,12 @@ def write_cost(base, ch, sec, entry):
     return path
 
 
-def api_key(provider):
+def api_key(provider, own_only=False):
     """Schlüssel für den Anbieter: GHOSTWRITER_RESEARCH_KEY_<ANBIETER> (je Auftrag kann der Anbieter
-    wechseln, #480); nur wenn die Action keine Schlüssel je Anbieter setzt, der allgemeine."""
+    wechseln, #480); nur wenn die Action keine Schlüssel je Anbieter setzt, der allgemeine. Mit `own_only` (Suchdienste, #836)
+    nie der allgemeine: ein Schlüssel eines KI-Anbieters geht nie an einen anderen Dienst."""
+    if own_only:
+        return os.environ.get(f'{KEY_ENV}_{provider.upper()}', '')
     specific = {k: v for k, v in os.environ.items() if k.startswith(KEY_ENV + '_')}
     if specific:
         return specific.get(f'{KEY_ENV}_{provider.upper()}', '')
@@ -513,8 +639,14 @@ def api_key(provider):
 def run(base, section_id, question=None, provider=None, model=None, defaults=None, now=None, request=None):
     base = Path(base)
     cfg = resolve(base, defaults, provider, model)
-    key = api_key(cfg['provider'])
-    if not key:
+    search_only = cfg['mode'] == 'search_only'
+    key = api_key(cfg['provider'], own_only=search_only)
+    if not key and search_only and not cfg['keyless']:
+        raise ResearchError(f'Für {cfg["name"]} fehlt der Schlüssel: Secret {cfg["secret"]} im Repository hinterlegen '
+                            '(docs/DIENSTE-NUTZEN.md, „API-Schlüssel als GitHub-Secret“) oder die Suche ohne Schlüssel ausdrücklich '
+                            f'einschalten (ai_providers.research.search_options.{cfg["provider"]}.keyless: true; im Gratisbetrieb dürfen '
+                            'Anbieter Eingaben unter Umständen für eigene Zwecke nutzen, vorher ihre Bedingungen lesen).')
+    if not key and not search_only:
         raise ResearchError(f'Kein Schlüssel: Secret {cfg["secret"]} im Repository hinterlegen '
                             '(docs/DIENSTE-NUTZEN.md, „API-Schlüssel als GitHub-Secret“).')
     config = load_config(base)
@@ -523,6 +655,8 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     head, _ = split_front(text)
     if (head.get('approvals') or {}).get('section'):
         raise ResearchError(f'Abschnitt {number} ist abgeschlossen. Zum Recherchieren zuerst wieder öffnen.')
+    if search_only:
+        return run_search(base, cfg, key, config, ch, sec, spath, number, text, question, now, request)
     system, user = prompts(config, ch, sec, text, number, question, prior_knowledge(base, ch, sec))
     res = CALLS[cfg['provider']](key, cfg['model'], system, user)
     res['sources'] = resolve_sources(res['sources'])
@@ -575,13 +709,57 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
 
 
+def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, now, request):
+    """Weg „Fundliste“ (#836): suchen, Treffer in `run-NNN.md` festhalten, Kosten buchen, nicht zusammenfassen. Der Abschnitt
+    geht wie bei jeder Recherche von `planned` auf `research`; die Pflicht zur Websuche ist damit erfüllt, die spätere
+    Zusammenfassung stützt sich nur auf diese Quellen."""
+    _, body = split_front(text)
+    query = search_query(sec, block(body, 'Ziel des Abschnitts'), question)
+    res = search_tavily(key, query)
+    now = now or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    today = now.date().isoformat()
+    en = str((config.get('project') or {}).get('language') or 'de').lower().startswith('en')
+    folder = Path(base) / ch['path'] / 'research' / sec['id']
+    folder.mkdir(parents=True, exist_ok=True)
+    n = f'{next_number(folder, RUN_RE):03d}'
+    run_id = f'run-{n}'
+    try:
+        ps = cfg['service'].get('price_per_1k_searches')
+        amount = round(res['searches'] / 1000 * float(ps), 4) if ps is not None else None
+    except (TypeError, ValueError):
+        amount = None
+    wf = read_yaml(ROOT / 'workflow.yml')
+    currency = (wf.get('cost_tracking') or {}).get('project_currency') or 'EUR'
+    meta = {'id': run_id, 'type': 'research', 'section_id': sec['id'], 'status': 'handover', 'mode': 'search_only', 'date': today,
+            'provider': cfg['provider'], 'model': '', 'web_research': True, 'searches': res['searches'],
+            'sources': len(res['results']), 'input_tokens': 0, 'output_tokens': 0, 'cost': amount}
+    if not key:
+        meta['keyless'] = True
+    if request:
+        meta['request'] = request
+    (folder / f'{run_id}.md').write_text(fundliste(meta, query, res['results'], today, n, cfg['name'], en), encoding='utf-8')
+    entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}', 'occurred_at': now.isoformat(), 'source': 'action_api',
+             'run_id': f'research/{sec["id"]}/{run_id}', 'provider': cfg['provider'], 'model': '', 'activity_type': 'research',
+             'section_id': sec['id'], 'currency': currency, 'cost_amount': amount,
+             'cost_status': 'estimated' if amount is not None else 'unavailable', 'input_tokens': 0, 'output_tokens': 0,
+             'other_usage_quantity': res['searches'],
+             'note': f'Suche über {cfg["name"]}, Fundliste ohne KI' + ('' if amount is not None else ', ohne Preisangabe')}
+    if res.get('request_id'):
+        entry['request_id'] = str(res['request_id'])[:200]
+    write_cost(base, ch, sec, entry)
+    new = set_status(text)
+    if new != text:
+        spath.write_text(new, encoding='utf-8')
+    return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
+
+
 def requests(base):
     base = Path(base)
     out = []
     for path in sorted(base.glob('chapters/*/research/*/request-*.yml')) + sorted(base.glob('matter/research/*/request-*.yml')):
         if REQUEST_RE.match(path.name):
             data = read_yaml(path)
-            if not data.get('error'):
+            if not data.get('error') and not data.get('handover'):   # Fundliste (#836) wartet auf die Sitzung
                 out.append((path, data))
     return out
 
@@ -596,12 +774,17 @@ def process(base, defaults=None, budget_low=False, now=None):
                                     'erneut stellen oder das Budget anpassen.')
             head = run(base, sid, data.get('question'), data.get('provider'), data.get('model'), defaults, now,
                        request=path.stem)
-            path.unlink()
+            if head.get('mode') == 'search_only':   # #836: Fundliste, der Auftrag wartet auf die Zusammenfassung der Sitzung
+                data['handover'] = handover_note(head, now)
+                path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
+            else:
+                path.unlink()
             for old in path.parent.glob('request-*.yml'):
                 if REQUEST_RE.match(old.name) and read_yaml(old).get('error'):
                     old.unlink()
             results.append({'request': str(path.relative_to(base)), 'ok': True, 'run': head['path'],
-                            'searches': head['searches'], 'sources': head['sources'], 'cost': head['cost']})
+                            'searches': head['searches'], 'sources': head['sources'], 'cost': head['cost'],
+                            'mode': head.get('mode', 'ai')})
         except ResearchError as e:
             data.update({'error': str(e), 'failed_at': (now or datetime.datetime.now(datetime.timezone.utc))
                          .replace(microsecond=0).isoformat()})
@@ -613,7 +796,10 @@ def process(base, defaults=None, budget_low=False, now=None):
 def summary(results):
     lines = []
     for r in results:
-        if r['ok']:
+        if r['ok'] and r.get('mode') == 'search_only':
+            lines.append(f'- Fundliste gespeichert: {r["run"]} ({r["searches"]} Suchanfragen, {r["sources"]} Treffer; '
+                         'die Sitzung fasst sie beim nächsten Einstieg zusammen)')
+        elif r['ok']:
             cost = 'Kosten ohne Preisangabe' if r['cost'] is None else f'etwa {r["cost"]:.4f}'.replace('.', ',')
             lines.append(f'- Recherche gespeichert: {r["run"]} ({r["searches"]} Suchanfragen, {r["sources"]} Quellen, {cost})')
         else:
@@ -644,6 +830,14 @@ def main(argv=None):
                     lines.append(f'secret_{pid}={resolve(a.base, defaults, pid)["secret"]}')
                 except ResearchError:
                     continue
+            try:   # #836: Suchdienst für die Fundliste (nur der Name des Secrets)
+                book = read_yaml(Path(a.base) / 'ghostwriter.yml').get('ai_providers') or {}
+                lib = (read_yaml(defaults).get('ai_providers') or {}) if defaults else {}
+                found = search_tool(book, 'buch') or (search_tool(lib, 'bibliothek') if lib else None)
+                if found:
+                    lines.append(f'secret_{found["provider"]}={found["secret"]}')
+            except ResearchError:
+                pass
             print('\n'.join(lines) or 'Kein Anbieter mit API eingestellt.')
             out = os.environ.get('GITHUB_OUTPUT')
             if out and lines:
@@ -652,7 +846,7 @@ def main(argv=None):
             return 0
         if a.cmd == 'provider':
             c = resolve(a.base, defaults, a.provider, a.model)
-            print(json.dumps({k: c[k] for k in ('provider', 'model', 'secret', 'name', 'from')}, ensure_ascii=False))
+            print(json.dumps({k: c[k] for k in ('provider', 'model', 'secret', 'name', 'from', 'mode')}, ensure_ascii=False))
             out = os.environ.get('GITHUB_OUTPUT')
             if out:
                 with open(out, 'a', encoding='utf-8') as f:
@@ -665,7 +859,7 @@ def main(argv=None):
                 raise ResearchError('Weniger als 10 % des KI-Budgets übrig. Mit confirm_low_budget trotzdem starten.')
             h = run(a.base, a.section, a.question, a.provider, a.model, defaults)
             print(summary([{'ok': True, 'run': h['path'], 'searches': h['searches'], 'sources': h['sources'],
-                            'cost': h['cost']}]))
+                            'cost': h['cost'], 'mode': h.get('mode', 'ai')}]))
             return 0
         res = process(a.base, defaults, a.budget_low)
         print(summary(res))

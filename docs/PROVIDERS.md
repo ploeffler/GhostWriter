@@ -83,13 +83,28 @@ Diese liefern Suchtreffer und Quellen, schreiben aber keine Texte. Sie ergänzen
 | ID | Name | Stärke |
 |---|---|---|
 | `brave_search` | Brave Search API | Eigener, von Google unabhängiger Index |
-| `tavily` | Tavily | Für KI-Agenten gebaute Such-API |
+| `tavily` | Tavily | Für KI-Agenten gebaute Such-API; angebunden für die [Fundliste](DIENSTE-NUTZEN.md#recherche-nur-mit-suchdienst-die-fundliste-836) (#836) |
 | `exa` | Exa | Semantische Suche, ähnliche Seiten finden |
 | `parallel` | Parallel | Für LLMs aufbereitete Auszüge |
 | `perplexity_sonar` | Perplexity Sonar API | Belegte Antworten mit Quellen |
 | `serpapi` | SerpAPI | Klassische Suchmaschinen inkl. Google Scholar |
 | `semantic_scholar` | Semantic Scholar API | Wissenschaftliche Literatur, kostenlos |
 | `openalex` | OpenAlex | Offener Publikationskatalog, kostenlos |
+
+**Tavily ohne KI-Anbieter (#836):** Ist bei `research` kein Dienst mit API zugeteilt und steht `tavily` in `search_tools`, sucht die Action nur und schreibt eine Fundliste, die der Assistent beim nächsten Einstieg zusammenfasst. Mit `search_options` je Suchwerkzeug lässt sich der Betrieb ohne Schlüssel ausdrücklich einschalten; Vorgabe ist aus:
+
+```yaml
+ai_providers:
+  available: [tavily]
+  research:
+    provider: ""
+    model: ""
+    search_tools: [tavily]
+    search_options:
+      tavily: { keyless: true }   # nur wenn Tavily ohne Schlüssel laufen soll; sonst Secret TAVILY_API_KEY
+```
+
+Ablauf, Grenzen und Stand der Prüfung: [Recherche nur mit Suchdienst](DIENSTE-NUTZEN.md#recherche-nur-mit-suchdienst-die-fundliste-836).
 
 ## Agenten für die Queue-Bearbeitung (`queue_agents`)
 

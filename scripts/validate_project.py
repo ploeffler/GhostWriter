@@ -154,6 +154,9 @@ def provider_errors(config, config_path):
         for tool in entry.get('search_tools') or []:
             if tool not in available:
                 errors.append(f'{config_path}: ai_providers.{role}.search_tools: {tool} steht nicht in available')
+        for tool in entry.get('search_options') or {}:
+            if tool not in (entry.get('search_tools') or []):
+                errors.append(f'{config_path}: ai_providers.{role}.search_options: {tool} steht nicht in search_tools')
     return errors
 
 

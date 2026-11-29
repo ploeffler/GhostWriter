@@ -892,7 +892,7 @@
   "catalog.google_vertex.note": "Gemini und weitere Modelle; Rechenzentrumsregion wählbar.",
   "catalog.local_ollama.note": "Offene Modelle auf eigenem Rechner; Qualität hängt von Modell und Hardware ab.",
   "catalog.brave_search.note": "Eigener, von Google unabhängiger Index.",
-  "catalog.tavily.note": "Für KI-Agenten entwickelte Such-API. Vorgesehener Standard-Suchdienst (Entscheidung Peter 26.11.2026), noch nicht angebunden.",
+  "catalog.tavily.note": "Für KI-Agenten entwickelte Such-API. Standard-Suchdienst der Recherche ohne KI-Anbieter (Fundliste, #836). Gratiskonto: 1.000 Credits im Monat ohne Kreditkarte; ohne Schlüssel nur begrenzt nutzbar. Datennutzung vor dem Einschalten beim Anbieter nachlesen.",
   "catalog.exa.note": "Semantische Suche, „ähnliche Seiten finden“.",
   "catalog.parallel.note": "Liefert für LLMs aufbereitete Auszüge.",
   "catalog.perplexity_sonar.note": "Suche mit zusammengefasster, belegter Antwort.",

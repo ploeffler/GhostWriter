@@ -347,7 +347,16 @@ search_tools:
   - id: tavily
     name: Tavily
     kind: search_api
-    note: Für KI-Agenten entwickelte Such-API. Vorgesehener Standard-Suchdienst (Entscheidung Peter 26.11.2026), noch nicht angebunden.
+    # Angebunden in #836 (Stufe 1, `scripts/research.py`, Fundliste). Geprüft am 29.11.2026 gegen docs.tavily.com (Search, Headers &
+    # Authentication, Keyless, Credits & Pricing, Rate Limits): POST https://api.tavily.com/search, Schlüssel als `Authorization: Bearer`, ohne
+    # Schlüssel der Kopf `X-Tavily-Access-Mode: keyless` (kostenlos, begrenzt: „fair-use rate limit“, keine Zahl genannt); `published_date` nur mit
+    # `include_published_date` (Beta). Kosten: search_depth basic = 1 Credit (advanced 2); Konto „Researcher“ 1.000 Credits im Monat ohne Karte,
+    # Pay as you go 0,008 USD je Credit. Mit Schlüssel: 100 Anfragen je Minute im Gratiskonto, 429 mit `Retry-After`, 432/433 Plan- bzw.
+    # Pay-as-you-go-Limit (für Stufe 2/3). OFFEN: Datennutzung im Gratis- und Keyless-Betrieb (Datenschutzseite war nicht erreichbar). Kein Eintrag
+    # in `prices`: diese Tabelle gilt für Modelle; der Suchpreis steht im Buch bei `ai_providers.services.tavily.price_per_1k_searches`.
+    note: "Für KI-Agenten entwickelte Such-API. Standard-Suchdienst der Recherche ohne KI-Anbieter (Fundliste, #836). Gratiskonto: 1.000 Credits im Monat ohne Kreditkarte; ohne Schlüssel nur begrenzt nutzbar. Datennutzung vor dem Einschalten beim Anbieter nachlesen."
+    source: https://docs.tavily.com/documentation/api-credits.md
+    checked_at: "2026-11-29"
     url: https://tavily.com
     api_key_secret: TAVILY_API_KEY
     api_key_url: https://app.tavily.com
