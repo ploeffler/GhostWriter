@@ -347,7 +347,12 @@ search_tools:
   - id: tavily
     name: Tavily
     kind: search_api
-    note: Für KI-Agenten entwickelte Such-API. Vorgesehener Standard-Suchdienst (Entscheidung Peter 26.11.2026), noch nicht angebunden.
+    # Angebunden in #836 (Stufe 1, `scripts/research.py`, Fundliste). Die Dokumentationsseiten von Tavily waren in der Sitzung nicht erreichbar
+    # (Host gesperrt): Anfrageformat (POST /search, Bearer-Schlüssel, query, max_results, search_depth) und Antwortfelder (results[].title, url,
+    # content, published_date) sind daher NICHT gegen die Anbieterdoku geprüft; kein `checked_at`. Kontingent (1.000 Credits im Monat ohne
+    # Karte, basic 1 Credit) und Betrieb ohne Schlüssel stammen aus der Planungsrecherche vom 26.11.2026 (#462), Grenzen ohne Schlüssel und
+    # Datennutzung sind offen und vor dem Einschalten beim Anbieter nachzulesen. Kein Preis in `prices`, solange er nicht gelesen ist.
+    note: "Für KI-Agenten entwickelte Such-API. Standard-Suchdienst der Recherche ohne KI-Anbieter (Fundliste, #836); Anfrageformat noch nicht gegen die Anbieterdoku geprüft."
     url: https://tavily.com
     api_key_secret: TAVILY_API_KEY
     api_key_url: https://app.tavily.com

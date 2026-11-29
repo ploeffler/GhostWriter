@@ -29,7 +29,7 @@
     "media": {"type": "object", "description": "Felder der Art media (#701): model (fal.ai-Modell), prompt, input (Bilddatei im Buch), seed, params (Objekt), output (Ordner), confirm (ausdrückliche Bestätigung der Kosten, Pflicht), price_usd (geschätzter Preis je Aufruf), chapter, section, sections (Kostenzuordnung #755: kleinste Ebene, die den Auftrag umfasst)"},
     "submitted": {"type": "object", "description": "Medien-Auftrag (#701): request_id und Zeitpunkt, sobald bei fal.ai gesendet; ein späterer Lauf holt nur ab und sendet nie erneut"},
     "agent": {"type": "object", "description": "Felder der Art agent (#65): task (Aufgabe), kind (review | analysis | draft), criteria (Liste der Akzeptanzkriterien), scope (Bereich, z. B. Kapitel-IDs)"},
-    "handover": {"type": "object", "description": "Übergabe an die Sitzung (#531 Rundumprüfung, #65 Agent-Auftrag): der Auftrag wartet dann auf die Bearbeitung im Chat (jobs.py complete)"}
+    "handover": {"type": "object", "description": "Übergabe an die Sitzung (#531 Rundumprüfung, #65 Agent-Auftrag, #836 Fundliste einer Recherche nur mit Suchdienst): der Auftrag wartet dann auf die Bearbeitung im Chat (jobs.py complete)"}
   },
   "allOf": [
     {"if": {"properties": {"type": {"const": "research"}}}, "then": {"required": ["section_id"]}},

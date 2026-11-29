@@ -41,6 +41,10 @@ Prüfungen ohne KI aus (Verfügbarkeit, Freigaben, Veraltet-Markierungen, Sprach
 `handover` in den Auftrag (Zustand `handover`, kein Budget nötig). Die KI-Teile arbeitet der Assistent beim nächsten Einstieg ab
 (`report` meldet sie); `complete` entfernt den Auftrag danach. Keine KI-Pipeline in der Action, keine Freigabe.
 
+Recherche ohne KI-Anbieter (#836): Ist für `research` nur ein Suchdienst (Tavily) eingestellt, schreibt der Lauf eine Fundliste
+(`run-NNN.md`, `mode: search_only`, `status: handover`) und stellt den Auftrag wie eine Rundumprüfung auf `handover`. Die Sitzung fasst
+die Treffer beim nächsten Einstieg zusammen (nur diese Quellen) und schließt mit `complete` ab.
+
 Reihenfolge (#478), in dieser Rangfolge: Vorrang (`priority: true`, „vorziehen“), Abhängigkeit
 (`after: <Auftrag>`: der Auftrag wartet, bis der genannte erledigt oder fehlgeschlagen ist;
 Ringe werden ignoriert und gemeldet), Buchreihenfolge (Kapitel, Abschnitt; Vor- und Nachspann
@@ -874,12 +878,20 @@ def run_job(base, job, defaults, now):
     if job['type'] == 'research':
         head = research.run(base, job['section_id'], data.get('question'), data.get('provider'), data.get('model'),
                             defaults, now, request=job['path'].stem)
-        job['path'].unlink()
+        search_only = head.get('mode') == 'search_only'
+        if search_only:   # #836: Fundliste, der Auftrag bleibt im Zustand Übergabe, bis die Sitzung zusammengefasst hat
+            data['handover'] = dict(research.handover_note(head), commit=git(base, 'rev-parse', 'HEAD', check=False).stdout.strip())
+            write(job['path'], data)
+        else:
+            job['path'].unlink()
         for old in job['path'].parent.glob('request-*.yml'):   # ältere fehlgeschlagene desselben Abschnitts
             if REQUEST_RE.match(old.name) and (read(old) or {}).get('error'):
                 old.unlink()
-        return {'ok': True, 'run': head['path'], 'searches': head['searches'], 'sources': head['sources'],
-                'cost': head['cost'], 'label': f'Recherche {head["number"]}'}
+        res = {'ok': True, 'run': head['path'], 'searches': head['searches'], 'sources': head['sources'],
+               'cost': head['cost'], 'label': f'Recherche {head["number"]}'}
+        if search_only:
+            res.update(label=f'Fundliste {head["number"]}', mode='search_only', keep=True, action='research.search')
+        return res
     raise research.ResearchError(f'Art {job["type"]} wird noch nicht abgearbeitet.')
 
 
@@ -938,6 +950,9 @@ def summary(results, remaining=0):
     for r in results:
         if r['ok'] and 'run' not in r:
             lines.append(f'- {r["label"]}')
+        elif r['ok'] and r.get('mode') == 'search_only':
+            lines.append(f'- {r["label"]} gespeichert: {r["run"]} ({r["searches"]} Suchanfragen, {r["sources"]} Treffer; '
+                         'die Sitzung fasst sie beim nächsten Einstieg zusammen)')
         elif r['ok']:
             cost = 'Kosten ohne Preisangabe' if r.get('cost') is None else f'etwa {r["cost"]:.4f}'.replace('.', ',')
             lines.append(f'- {r["label"]} gespeichert: {r["run"]} ({r["searches"]} Suchanfragen, {r["sources"]} Quellen, {cost})')
@@ -1028,6 +1043,9 @@ def remote_status(base='.', ref_prefix='refs/remotes/origin/'):
             info['handover'] += 1
             info['handover_requests'].append(name)
             info.setdefault('handover_agent', []).append(name) if kind_of(data) == 'agent' else None
+            if kind_of(data) == 'research':   # #836: Fundliste wartet auf die Zusammenfassung
+                info['handover_search'] = info.get('handover_search', 0) + 1
+                info.setdefault('handover_search_requests', []).append(name)
         else:
             info['waiting'] += 1
     for ref in git(base, 'for-each-ref', '--format=%(refname)', ref_prefix + prefix).stdout.split():
@@ -1036,7 +1054,7 @@ def remote_status(base='.', ref_prefix='refs/remotes/origin/'):
         for name in git(base, 'ls-tree', '-r', '--name-only', ref, '--', 'chapters', 'matter', check=False).stdout.splitlines():
             if any(fnmatch.fnmatch(name, pat) for pat in RUN_PATTERNS) and name not in merged:
                 head = git(base, 'show', f'{ref}:{name}', check=False).stdout[:600]
-                if re.search(r'(?m)^request:\s*request-\d+', head):
+                if re.search(r'(?m)^request:\s*request-\d+', head) and not re.search(r'(?m)^status:\s*handover\s*$', head):   # Fundliste (#836) zählt als Übergabe
                     info = out.setdefault(book, blank())
                     info['done'] += 1
                     info['done_sections'].append(Path(name).parent.name)
@@ -1054,9 +1072,14 @@ def status_text(info, language='de'):
     waiting = (info.get('waiting') or 0) + (info.get('waiting_budget') or 0)
     if waiting:
         parts.append(f'{waiting} ' + ('waiting' if en else 'warten' if waiting != 1 else 'wartet'))
-    if info.get('handover'):
-        parts.append(f'{info["handover"]} ' + ('review(s) waiting for the AI parts in chat' if en else
-                     'Rundumprüfung wartet auf die KI-Teile im Chat' if info['handover'] == 1 else 'Rundumprüfungen warten auf die KI-Teile im Chat'))
+    search = info.get('handover_search') or 0
+    if search:   # #836
+        parts.append(f'{search} ' + ('list(s) of finds waiting to be summarized in chat' if en else
+                     'Fundliste wartet auf die Zusammenfassung im Chat' if search == 1 else 'Fundlisten warten auf die Zusammenfassung im Chat'))
+    others = (info.get('handover') or 0) - search
+    if others:
+        parts.append(f'{others} ' + ('review(s) waiting for the AI parts in chat' if en else
+                     'Rundumprüfung wartet auf die KI-Teile im Chat' if others == 1 else 'Rundumprüfungen warten auf die KI-Teile im Chat'))
     return ' · '.join(parts)
 
 
@@ -1065,7 +1088,7 @@ def report(status, language='de'):
     if not status:
         return ''
     en = language == 'en'
-    total = {k: sum(i.get(k, 0) for i in status.values()) for k in ('done', 'failed', 'waiting', 'waiting_budget', 'handover')}
+    total = {k: sum(i.get(k, 0) for i in status.values()) for k in ('done', 'failed', 'waiting', 'waiting_budget', 'handover', 'handover_search')}
     lines = [('Since your last visit: ' if en else 'Seit deinem letzten Besuch: ') + status_text(total, language)
              + (' (background queue)' if en else ' (Hintergrund-Warteschlange)')]
     for book, info in sorted(status.items()):
@@ -1080,6 +1103,12 @@ def report(status, language='de'):
                                    f'Modell nicht mehr verfügbar: im Formular „KI-Dienste“ ein anderes Modell eintragen oder '
                                    f'GhostWriter aktualisieren, dann erneut versuchen: `python3 scripts/jobs.py . retry --request {request}`'))
         for request in info.get('handover_requests', [])[:3]:   # #531: Rundumprüfung vorbereitet, #65: Agent-Auftrag
+            if request in info.get('handover_search_requests', []):   # #836: Fundliste
+                lines.append('  - ' + (f'list of finds ready ({request}): summarize the hits in the run file now (only these sources, invent nothing), '
+                                       f'set `status: completed` there, then `python3 scripts/jobs.py . complete --request {request}`' if en else
+                                       f'Fundliste bereit ({request}): die Treffer in der Laufdatei jetzt zusammenfassen (nur diese Quellen, nichts erfinden), '
+                                       f'dort `status: completed` setzen, danach `python3 scripts/jobs.py . complete --request {request}`'))
+                continue
             if request in info.get('handover_agent', []):
                 lines.append('  - ' + (f'task for this session ({request}): read the job and do it now, then '
                                        f'`python3 scripts/jobs.py . complete --request {request}`' if en else

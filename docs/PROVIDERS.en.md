@@ -85,13 +85,28 @@ These provide search results and sources rather than writing text. They suppleme
 | ID | Name | Strength |
 |---|---|---|
 | `brave_search` | Brave Search API | Own index, independent of Google |
-| `tavily` | Tavily | Search API built for AI agents |
+| `tavily` | Tavily | Search API built for AI agents; connected for the [list of finds](AI-SERVICES.en.md#research-with-a-search-service-only-the-list-of-finds-836) (#836) |
 | `exa` | Exa | Semantic search and similar pages |
 | `parallel` | Parallel | Excerpts prepared for LLMs |
 | `perplexity_sonar` | Perplexity Sonar API | Cited answers with sources |
 | `serpapi` | SerpAPI | Conventional search engines, including Google Scholar |
 | `semantic_scholar` | Semantic Scholar API | Scientific literature, free |
 | `openalex` | OpenAlex | Open publication catalog, free |
+
+**Tavily without an AI provider (#836):** If no service with an API is assigned to `research` and `tavily` is in `search_tools`, the workflow only searches and writes a list of finds that the assistant summarizes at the next start. `search_options` per search tool lets you switch on operation without a key explicitly; the default is off:
+
+```yaml
+ai_providers:
+  available: [tavily]
+  research:
+    provider: ""
+    model: ""
+    search_tools: [tavily]
+    search_options:
+      tavily: { keyless: true }   # only if Tavily should run without a key; otherwise the secret TAVILY_API_KEY
+```
+
+Procedure, limits and state of verification: [Research with a search service only](AI-SERVICES.en.md#research-with-a-search-service-only-the-list-of-finds-836).
 
 ## Queue agents (`queue_agents`)
 

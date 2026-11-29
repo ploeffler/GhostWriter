@@ -24,6 +24,7 @@ TEXT = {
         'title': 'Hintergrund-Warteschlange', 'none': 'keine Aufträge', 'one': '1 Auftrag', 'many': '{n} Aufträge',
         'research': 'Recherche', 'analysis': 'Analyse', 'colorize': 'Colorieren', 'import': 'Import', 'chapter_review': 'Rundumprüfung', 'agent': 'Auftrag für die Sitzung', 'media': 'Medium (fal.ai)',
         'handover': 'Prüfungen ohne KI erledigt, wartet auf die KI-Teile im Chat',
+        'handover_search': 'Fundliste liegt vor, wartet auf die Zusammenfassung im Chat',
         'open': 'wartet', 'budget': 'wartet auf Bestätigung (KI-Budget knapp)', 'blocked': 'wartet auf einen anderen Auftrag',
         'blocked_by': 'Erst nach {name}', 'locked_by': 'wartet: ausgecheckt ({id}), bis der Checkout beendet ist', 'priority': 'vorgezogen', 'queued': 'eingereicht {when}',
         'failed_at': 'fehlgeschlagen {when}', 'retry': 'Erneut versuchen: `python3 scripts/jobs.py . retry --request {path}`', 'done': 'Ergebnis liegt im Änderungspaket', 'empty': 'Keine Aufträge in der Warteschlange.',
@@ -35,6 +36,7 @@ TEXT = {
         'title': 'Background queue', 'none': 'no jobs', 'one': '1 job', 'many': '{n} jobs',
         'research': 'Research', 'analysis': 'Analysis', 'colorize': 'Colorize', 'import': 'Import', 'chapter_review': 'Editorial review', 'agent': 'Task for the session', 'media': 'Media (fal.ai)',
         'handover': 'checks without AI done, waiting for the AI parts in chat',
+        'handover_search': 'list of finds ready, waiting to be summarized in chat',
         'open': 'waiting', 'budget': 'waiting for confirmation (AI budget low)', 'blocked': 'waiting for another job',
         'blocked_by': 'Only after {name}', 'locked_by': 'waiting: checked out ({id}) until the checkout ends', 'priority': 'moved up', 'queued': 'queued {when}',
         'failed_at': 'failed {when}', 'retry': 'Retry: `python3 scripts/jobs.py . retry --request {path}`', 'done': 'result is in the pending changes', 'empty': 'No jobs in the queue.',
@@ -120,7 +122,8 @@ def done_runs(base, language):
             for path in sorted(base.glob(run_pattern)):
                 rel = str(path.relative_to(base))
                 head = path.read_text(encoding='utf-8')[:600]
-                if rel not in merged and re.search(r'(?m)^request:\s*request-\d+', head):
+                if rel not in merged and re.search(r'(?m)^request:\s*request-\d+', head) \
+                        and not re.search(r'(?m)^status:\s*handover\s*$', head):   # Fundliste (#836) steht als Übergabe da
                     out.append((path.parent.name, rel))
         return out
     except Exception:   # noqa: BLE001 – ohne Branch-Stand keine „fertig“-Zeilen
@@ -142,7 +145,7 @@ def groups(base, config, language='de', timezone=None):
             failed.append(row)
             continue
         if j['state'] == 'handover':   # #531
-            row['J_STATE'], row['J_STATE_TEXT'] = 'open', t(language, 'handover')
+            row['J_STATE'], row['J_STATE_TEXT'] = 'open', t(language, 'handover_search' if j['type'] == 'research' else 'handover')
         elif j['state'] == 'waiting_budget':
             row['J_STATE'], row['J_STATE_TEXT'] = 'waiting_budget', t(language, 'budget')
         elif j.get('locked_by'):   # #572

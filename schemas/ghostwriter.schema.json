@@ -70,7 +70,8 @@
         "properties": {
           "provider": {"type": "string"},
           "model": {"type": "string"},
-          "search_tools": {"type": "array", "items": {"type": "string"}}
+          "search_tools": {"type": "array", "items": {"type": "string"}},
+          "search_options": {"type": "object", "description": "Einstellungen je Suchwerkzeug aus search_tools (#836); keyless: Suche ohne Schlüssel ausdrücklich erlauben", "additionalProperties": {"type": "object", "properties": {"keyless": {"type": "boolean"}}, "additionalProperties": false}}
         },
         "additionalProperties": false
       }

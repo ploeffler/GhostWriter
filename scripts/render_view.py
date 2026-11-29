@@ -2027,7 +2027,10 @@ def research_queue_values(base):
         cfg = research.resolve(base, defaults)
     except Exception:   # noqa: BLE001 – ohne Dienst mit API bleibt die Option aus
         return {'RESEARCH_QUEUE_AVAILABLE': 'false', 'RESEARCH_QUEUE_TEXT': ''}
-    text = f'with internet via {cfg["name"]}' if UI.get('language') == 'en' else f'mit Internet über {cfg["name"]}'
+    en = UI.get('language') == 'en'
+    text = f'with internet via {cfg["name"]}' if en else f'mit Internet über {cfg["name"]}'
+    if cfg.get('mode') == 'search_only':   # #836: nur Suche, Ergebnis ist eine Fundliste
+        text += ' (list of finds)' if en else ' (Fundliste)'
     return {'RESEARCH_QUEUE_AVAILABLE': 'true', 'RESEARCH_QUEUE_TEXT': text}
 
 
