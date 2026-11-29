@@ -8,6 +8,11 @@ name: Projektdateien prüfen
 # Hauptrepository (#485): Ein grüner voller PR-Lauf hinterlegt den geprüften Baum als
 # Artefakt „validate-full-<tree>“. Hat der Merge-Commit auf dem Standard-Branch genau diesen
 # Baum, laufen die Tests dort nicht noch einmal (nur Schema, Doku, Website).
+# Testumfang (#833, Entscheidung Peter 29.11.2026): Die volle Suite läuft nicht bei jedem Push.
+#   - Pull Request von release/*: immer voll (Pflicht vor dem Veröffentlichen)
+#   - Handstart (workflow_dispatch): voll
+#   - übriger Pull Request und Push auf den Standard-Branch: nur die Auswahl von scripts/select_tests.py;
+#     im Zweifel (Rückfall „full“, z. B. Schemas) voll. Kein nächtlicher Lauf.
 
 on:
   push:
@@ -18,6 +23,7 @@ on:
       - 'ghostwriter-index.json'
       - 'library.json'
   pull_request:
+  workflow_dispatch:   # Handstart: volle Suite (#833)
 
 concurrency:
   group: validate-${{ github.event.pull_request.number || github.ref }}
@@ -80,21 +86,30 @@ jobs:
           if [ "$upstream" = "$GITHUB_REPOSITORY" ] || [ ! -f ghostwriter-manifest.yml ]; then echo "program=1" >> "$GITHUB_OUTPUT"; fi
 
       - name: Testumfang bestimmen
-        # Pull Requests: nur die Tests zu den geänderten Dateien, Satzpakete nur bei Bedarf (#439).
-        # Im Zweifel und auf dem Standard-Branch: alle Tests (scripts/select_tests.py).
-        # START.md, Vorlagen und einzelne Workflows: die Tests, die sie nennen (#485).
+        # Pull Requests und Push auf den Standard-Branch: nur die Tests zu den geänderten Dateien, Satzpakete
+        # nur bei Bedarf (#439, #833). Im Zweifel alle Tests (scripts/select_tests.py). Immer alle Tests:
+        # Pull Request von release/* und Handstart. START.md, Vorlagen und einzelne Workflows: die Tests,
+        # die sie nennen (#485).
         if: steps.kind.outputs.program == '1'
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
           files="repos/$GITHUB_REPOSITORY/pulls/$PR/files"
           tree=$(git rev-parse 'HEAD^{tree}')
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          full() { printf 'mode=full\ntests=\nsatz=1\n' >> "$GITHUB_OUTPUT"; echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            full "Handstart: alle Tests (#833)"
+          elif [ -n "$PR" ] && [[ "$HEAD_REF" == release/* ]]; then
+            full "Pull Request von $HEAD_REF: alle Tests, Pflicht vor dem Veröffentlichen (#833)"
           # Standard-Branch: Baum schon in einem grünen vollen PR-Lauf geprüft? Dann keine Tests (#485).
-          if [ -z "$PR" ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] \
+          elif [ -z "$PR" ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] \
              && run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=validate-full-$tree&per_page=5" \
                       --jq '[.artifacts[] | select(.expired | not) | .workflow_run.id][0] // empty' 2>/dev/null) \
              && [ -n "$run" ] \
@@ -106,9 +121,12 @@ jobs:
              && gh api "$files" --paginate --jq '.[] | select(.status != "removed") | .filename' > /tmp/changed.txt \
              && gh api "$files" --paginate --jq '.[] | select(.status == "removed" or .status == "renamed") | (.previous_filename // .filename)' > /tmp/removed.txt; then
             python scripts/select_tests.py --files /tmp/changed.txt --removed /tmp/removed.txt --github-output "$GITHUB_OUTPUT"
+          # Push auf den Standard-Branch: Auswahl aus den Dateien des Pushs (#833); ohne Vergleichsstand alle Tests.
+          elif [ -z "$PR" ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] && [ -f scripts/select_tests.py ] \
+             && [ -n "$BEFORE" ] && git fetch -q --depth=1 origin "$BEFORE"; then
+            python scripts/select_tests.py --git-diff "$BEFORE" "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT"
           else
-            printf 'mode=full\ntests=\nsatz=1\n' >> "$GITHUB_OUTPUT"
-            echo "Alle Tests"
+            full "Alle Tests"
           fi
 
       - name: Branches holen

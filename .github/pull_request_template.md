@@ -3,7 +3,7 @@
 **Checkliste**
 - [ ] Bestehende Doku geprüft; `python scripts/check_docs.py` (mit passender UI-Kopie zusätzlich `--ui ../ghostwriter-ui`) grün
 - [ ] Ändert sich die Datenstruktur des Buchs? Dann Migration in `scripts/migrate_project.py` mit Test (#59)
-- [ ] Tests ergänzt bzw. angepasst; `python -m unittest discover -s tests -p "test_*.py"` grün
+- [ ] Tests ergänzt bzw. angepasst; die gezielten Tests (`python scripts/select_tests.py --files <liste>`) grün; die volle Suite läuft auf GitHub nur im Release-PR und beim Handstart
 - [ ] Neue Fassung von ghostwriter-ui? Fester Commit in `templates/ui/ghostwriter-ui.yml`
 
 **Doku für das nächste Release**

@@ -65,5 +65,39 @@ class ValidateDoubleRunTest(unittest.TestCase):
         self.assertEqual(self.data['permissions'].get('actions'), 'read')
 
 
+class ValidateScopeTest(unittest.TestCase):
+    """#833: Die volle Suite läuft nicht bei jedem Push; sie läuft im Release-PR und beim Handstart."""
+
+    def setUp(self):
+        self.data = yaml.safe_load((ROOT / '.github' / 'workflows' / 'validate.yml').read_text(encoding='utf-8'))
+        steps = self.data['jobs']['validate']['steps']
+        self.scope = next(s for s in steps if s.get('id') == 'scope')['run']
+
+    def test_triggers_have_manual_start_and_no_schedule(self):
+        on = self.data.get('on', self.data.get(True))
+        self.assertIn('workflow_dispatch', on)
+        self.assertNotIn('schedule', on)
+
+    def test_manual_start_and_release_pr_run_everything(self):
+        first = self.scope.index('workflow_dispatch')
+        self.assertLess(first, self.scope.index('release/*'))
+        self.assertLess(self.scope.index('release/*'), self.scope.index('select_tests.py'))   # vor jeder Auswahl
+        self.assertIn('$HEAD_REF', self.scope)
+
+    def test_default_branch_push_uses_selection_from_the_push(self):
+        self.assertIn('select_tests.py --git-diff "$BEFORE" "$GITHUB_SHA"', self.scope)
+        self.assertIn('github.event.before', yaml.safe_dump(self.data['jobs']['validate']['steps']))
+
+    def test_unknown_state_ends_in_full_run(self):
+        self.assertRegex(self.scope.rstrip(), r'else\s+full "Alle Tests"\s+fi$')
+
+    def test_scope_script_is_valid_shell(self):
+        import subprocess, tempfile
+        with tempfile.NamedTemporaryFile('w', suffix='.sh', delete=False) as fh:
+            fh.write(self.scope)
+        done = subprocess.run(['bash', '-n', fh.name], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()

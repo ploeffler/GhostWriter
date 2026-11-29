@@ -108,6 +108,47 @@ class SelectTestsTest(unittest.TestCase):
         self.assertIn('test_check_docs', tests)
         self.assertFalse(satz)
 
+    def test_conservative_fallbacks_stay_full(self):   # #833: Rückfälle bleiben erhalten
+        for path in ('schemas/ghostwriter.schema.json', 'ghostwriter-manifest.yml', 'workflow.yml', '.github/dependabot.yml',
+                     'tests/data/x.yml', 'starter/README.md', 'scripts/docsite/build.py', 'neue-datei-ohne-zuordnung.xyz'):
+            self.assertEqual(select_tests.select([path])[0], 'full', path)
+        self.assertEqual(select_tests.select(['START.md'], removed=['docs/alt.md'])[0], 'full')   # gelöschte Datei
+        self.assertEqual(select_tests.select([])[0], 'full')   # nichts bekannt
+        self.assertEqual(self.sel(['scripts/ohne_test.py'])[0], 'full')   # Skript ohne zugeordneten Test
+
+    def test_apps_never_fall_back_to_full_for_known_paths(self):   # #833
+        for path in ('apps/web/boot-web.js', 'apps/web/index.html', 'apps/web/sw.js', 'apps/web/version.json',
+                     'apps/web/tests/snap.test.cjs', 'apps/claude/app.js', 'apps/shared/x.js'):
+            mode, tests, _ = select_tests.select([path])
+            self.assertEqual(mode, 'subset', path)
+            self.assertIn('test_app_web', tests, path)
+
+    def git_repo(self):
+        d = Path(tempfile.mkdtemp())
+        run = lambda *a: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=d, check=True, capture_output=True, text=True)
+        run('init', '-q')
+        (d / 'a.txt').write_text('a\n'); (d / 'b.txt').write_text('b\n'); (d / 'c.txt').write_text('c\n')
+        run('add', '-A'); run('commit', '-q', '-m', '1')
+        first = run('rev-parse', 'HEAD').stdout.strip()
+        (d / 'a.txt').write_text('a2\n'); (d / 'b.txt').unlink(); (d / 'n.txt').write_text('n\n')
+        (d / 'c.txt').rename(d / 'c2.txt')
+        run('add', '-A'); run('commit', '-q', '-m', '2')
+        return d, first, run('rev-parse', 'HEAD').stdout.strip()
+
+    def test_git_changes_between_commits(self):   # #833: Push auf den Standard-Branch
+        d, first, last = self.git_repo()
+        changed, removed = select_tests.git_changes(first, last, d)
+        self.assertEqual((sorted(changed), sorted(removed)), (['a.txt', 'c2.txt', 'n.txt'], ['b.txt', 'c.txt']))   # Umbenennung = gelöscht + neu
+
+    def test_git_diff_cli_and_unknown_base_means_full(self):   # #833
+        out = self.tmp / 'out.txt'
+        base = [sys.executable, str(ROOT / 'scripts/select_tests.py'), '--github-output', str(out)]
+        done = subprocess.run(base + ['--git-diff', '0' * 40, 'HEAD'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn('mode=full', out.read_text(encoding='utf-8'))   # Vergleichsstand fehlt: im Zweifel alles
+        done = subprocess.run(base, cwd=ROOT, capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)   # weder --files noch --git-diff
+
     def test_cli_writes_github_output(self):
         files = self.tmp / 'changed.txt'
         files.write_text(f'{DOCS}/a.md\n', encoding='utf-8')
