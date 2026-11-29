@@ -105,7 +105,11 @@ class WebApp(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'Node nicht vorhanden')
     def test_node_tests(self):
-        for name in ('ports-web.test.cjs', 'sw.test.cjs', 'update.test.cjs', 'outbox.test.cjs', 'merge3.test.cjs', 'fehler.test.cjs', 'runs.test.cjs', 'laden.test.cjs', 'voice.test.cjs', 'modelle.test.cjs', 'version.test.cjs', 'pruefprotokoll.test.cjs', 'regal.test.cjs', 'kosten.test.cjs', 'rollen.test.cjs', 'editor-message.test.cjs', 'antworten.test.cjs', 'wizard.test.cjs'):
+        # #833: alle *.test.cjs, nicht eine feste Liste: neue Node-Tests laufen in `validate` sofort mit
+        # (scheiben-kopf, serie und snap standen in keiner Liste und liefen nie).
+        names = sorted(p.name for p in (WEB / 'tests').glob('*.test.cjs'))
+        self.assertGreaterEqual(len(names), 21)
+        for name in names:
             r = subprocess.run(['node', str(WEB / 'tests' / name)], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, name + '\n' + r.stdout + r.stderr)
 

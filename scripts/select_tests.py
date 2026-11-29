@@ -12,17 +12,24 @@ läuft alles.
 
 Dateien unter apps/ bekommen die Tests, die apps/ lesen oder bauen (test_app_build, test_app_web, test_team ...).
 
-Im Zweifel die volle Suite: bei Programmdateien ohne zugeordneten Test, bei
-Schemas, Manifest, Testdaten, Starter, Website-Aufbau und gelöschten Dateien.
-Auf dem Standard-Branch läuft die volle Suite, außer derselbe Baum wurde schon im
-Pull Request vollständig geprüft (validate.yml, #485).
+Im Zweifel die volle Suite (konservativer Rückfall, `mode=full`): bei Programmdateien
+ohne zugeordneten Test, bei Schemas, Manifest, Testdaten, Starter, Website-Aufbau,
+übrigen Dateien unter .github/ und gelöschten Dateien.
+
+Wann `validate` die Auswahl nutzt (#833): Pull Requests und Pushes auf den Standard-Branch
+laufen mit dieser Auswahl; die volle Suite läuft immer im Pull Request von einem
+release/*-Branch und bei einem Handstart (workflow_dispatch). Beim Rückfall `full` im PR
+läuft sie ebenfalls; auf dem Standard-Branch dann nur, wenn derselbe Baum nicht schon im
+Pull Request vollständig geprüft wurde (validate.yml, #485).
 
   python scripts/select_tests.py --files <datei-mit-pfaden> [--removed <datei>] [--github-output <datei>]
+  python scripts/select_tests.py --git-diff <von> <nach> [--github-output <datei>]   # Push auf den Standard-Branch
 
 Ausgabe: mode=full|subset, tests=<module, durch Leerzeichen>, satz=0|1.
 """
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -163,14 +170,37 @@ def select(changed, removed=(), files=None):
     return 'subset', sorted(chosen), satz
 
 
+def git_changes(base, head, root=ROOT):
+    """(geänderte, gelöschte) Pfade zwischen zwei Commits. Umbenennungen zählen als gelöscht und neu (wie bei der PR-Dateiliste),
+    das ergibt im Zweifel die volle Suite. Schlägt git fehl, ist das ein Fehler und kein leeres Ergebnis."""
+    out = subprocess.run(['git', 'diff', '--name-status', '--no-renames', '-z', base, head], cwd=root,
+                         capture_output=True, text=True, check=True).stdout
+    parts = out.split('\0')
+    changed, removed = [], []
+    for status, path in zip(parts[0::2], parts[1::2]):
+        (removed if status.startswith('D') else changed).append(path)
+    return changed, removed
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--files', required=True, help='Datei mit den geänderten Pfaden, einer je Zeile')
+    ap.add_argument('--files', help='Datei mit den geänderten Pfaden, einer je Zeile')
+    ap.add_argument('--git-diff', nargs=2, metavar=('VON', 'NACH'), help='stattdessen die Dateien zwischen zwei Commits (Push)')
     ap.add_argument('--removed', help='Datei mit gelöschten Pfaden, einer je Zeile')
     ap.add_argument('--github-output', help='Ergebnis zusätzlich an diese Datei anhängen ($GITHUB_OUTPUT)')
     a = ap.parse_args(argv)
     read = lambda p: [l.strip() for l in Path(p).read_text(encoding='utf-8').splitlines() if l.strip()] if p else []
-    mode, tests, satz = select(read(a.files), read(a.removed))
+    if bool(a.files) == bool(a.git_diff):
+        ap.error('genau eines von --files und --git-diff angeben')
+    if a.git_diff:
+        try:
+            changed, removed = git_changes(*a.git_diff)
+        except (subprocess.CalledProcessError, OSError) as exc:   # kein Vergleich möglich: im Zweifel alles
+            print(f'Dateivergleich nicht möglich ({exc}); volle Suite', file=sys.stderr)
+            changed, removed = [], []
+    else:
+        changed, removed = read(a.files), read(a.removed)
+    mode, tests, satz = select(changed, removed)
     lines = [f'mode={mode}', f'tests={" ".join(tests)}', f'satz={int(satz)}']
     print('\n'.join(lines))
     if mode == 'subset':
