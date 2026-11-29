@@ -20,7 +20,11 @@ async function loadBookData(){S.secFile=remote;} function applyOverlay(ref,files
 function draw(text){GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Test',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:text,APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de');return editorAttach('abschnitt-bearbeiten',$('gw'));}
 const assert=(v,m)=>{if(!v)throw Error(m);};
 (async()=>{try{
-$("result").textContent="stage draw";await draw('Alt.');assert(GW_EDITOR.active,'Editor fehlt');
+$("result").textContent="stage draw";await draw('## Testüberschrift\\n\\nAlt.');assert(GW_EDITOR.active,'Editor fehlt');
+const header=$('gw').querySelector('.cm-header-2'),formatting=$('gw').querySelector('.cm-formatting-header'),line=$('gw').querySelector('.CodeMirror pre.CodeMirror-line');
+assert(header&&formatting&&line,'Markdown-Tokens fehlen');
+assert(getComputedStyle(header).fontSize===getComputedStyle(line).fontSize,'Überschrift ist größer als Fließtext');
+assert(getComputedStyle(formatting).opacity==='0.7','Markdown-Syntax ist nicht abgeschwächt');
 $("result").textContent="stage online";const online='Online **fett**. `Code` \\Pfad ![](bild:img-test)\n\nZweiter Absatz.';GW_EDITOR.active.editor.value(online);$('gw-save').click();await savedPromise;
 assert(writes.length===1&&writes[0].branch==='ghostwriter/buch/test','Speichern nicht auf Arbeitsbranch: '+JSON.stringify({errors,writes,msg:S.msg,disabled:$("gw-save").disabled,promise:!!savedPromise,manuscript:$("gw-ms").value}));assert(msOf(remote.text)===online,'Online-Text verändert');
 $("result").textContent="stage offline";await draw(online);NET.online=false;const offline='Offline *kursiv*. ![](bild:img-test)';GW_EDITOR.active.editor.value(offline);$('gw-save').click();await savedPromise;
