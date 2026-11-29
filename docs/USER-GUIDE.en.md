@@ -159,6 +159,12 @@ When you open the web app (`https://ploeffler.github.io/GhostWriter/app/`) in a 
 
 Every step can be skipped; “End setup” goes to the previous start page. Only what you click is saved (language, checked token, chosen library). Restart: **Settings › Connections › Einrichtung erneut starten** or **Geführte Einrichtung starten** on the start page. Not yet validated on a real device.
 
+## Updating the web app
+
+Under **Settings › Version**, “Version dieser App” also shows the build identifier. **Auf Updates prüfen** checks immediately. The app also checks at startup and when you return to it, at most every 30 minutes. When an update is ready, a bar offers **Jetzt aktualisieren** and **Später**. The app reloads only after you click; save a changed section first. It tries to upload pending changes first. If entries remain offline in the outbox, the app asks before reloading; they stay on this device.
+
+Under **Settings › Storage**, **App-Hülle neu laden** asks before refreshing only the app files and service worker. Your token, outbox, offline store and downloaded models remain. The first move from an older app version may still need one extra reload.
+
 ## Manuscript editor in the web app
 
 The section page provides a Markdown editor with formatting buttons and a preview. Editing remains in Markdown source: headings use normal text size, syntax markers are visually subdued but remain visible, and GhostWriter markers stay readable. “Preview” shows the formatted text. GhostWriter still handles saving and editing locks. The preview shows no images and does not represent book typesetting. Add `?editor=text` to the app URL to use the plain text area. Save before switching sections. A real mobile keyboard and saving in a real book have not yet been practically validated.

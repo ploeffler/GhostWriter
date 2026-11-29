@@ -4,6 +4,8 @@ General skills originate from [ghostwriter-skills](https://github.com/ploeffler/
 
 The update workflow brings program changes from the main GhostWriter repository into your book repository. This page describes the existing workflow; the [German developer guide](UPDATES.md) has additional technical detail.
 
+The installable web app reports a new build and reloads it after you click. **Auf Updates prüfen** is under Settings › Version; the build identifier distinguishes builds with the same version number. See [updating the web app](USER-GUIDE.en.md#updating-the-web-app).
+
 ## What the update does
 
 The **GhostWriter aktualisieren** workflow (`.github/workflows/update.yml`) runs daily at 06:00 UTC and can also be started manually. It checks eligible branches against the upstream repository. For a repository created from the template, it uses the recorded upstream state in `.ghostwriter/update.yml`.

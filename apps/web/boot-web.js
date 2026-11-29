@@ -22,7 +22,6 @@ document.addEventListener("click", async ev => {
 window.addEventListener("online", () => { NET.online = true; netProbe(); });
 window.addEventListener("offline", () => { NET.online = false; netProbe(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && NET.github !== true) netProbe(); });
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });

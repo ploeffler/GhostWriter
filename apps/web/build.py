@@ -27,20 +27,24 @@ _spec.loader.exec_module(_claude)
 def expected():
     manifest = (HERE.parent.parent / 'ghostwriter-manifest.yml').read_text(encoding='utf-8')
     version = re.search(r'^version:\s*([0-9][0-9.]*)', manifest, re.M).group(1)
-    files = {HERE / 'index.html': _claude.build(HERE).replace('@@APP_VERSION@@', version)}
+    index_template = _claude.build(HERE).replace('@@APP_VERSION@@', version)
+    files = {}
     for name in COPIES:
         files[HERE / 'vendor' / name] = (CLAUDE / 'vendor' / name).read_text(encoding='utf-8')
-    # Service Worker: die Fassung im Namen des Speichers ist ein Hash über alles, was er zwischenspeichert (neuer Stand = neuer Speicher)
+    # Baukennung aus der Hülle mit Platzhalter: die Kennung selbst darf den Hash nicht verändern.
     h = hashlib.sha256()
     sw_src = (HERE / 'sw.src.js').read_text(encoding='utf-8')
-    for part in [sw_src, files[HERE / 'index.html'], (HERE / 'manifest.webmanifest').read_text(encoding='utf-8'),
+    for part in [sw_src, index_template, (HERE / 'manifest.webmanifest').read_text(encoding='utf-8'),
                  (HERE / 'vendor' / 'js-yaml.min.js').read_text(encoding='utf-8'), (HERE / 'faehigkeiten.json').read_text(encoding='utf-8'), (HERE / 'modelle.json').read_text(encoding='utf-8')] + [files[HERE / 'vendor' / n] for n in COPIES]:
         h.update(part.encode('utf-8'))
     for asset in ('easymde.min.js', 'easymde.min.css', 'purify.min.js'):
         h.update((HERE / 'vendor' / asset).read_bytes())
     for icon in sorted((HERE / 'icons').iterdir()):
         h.update(icon.read_bytes())
-    files[HERE / 'sw.js'] = sw_src.replace('@@VERSION@@', h.hexdigest()[:12])
+    build = h.hexdigest()[:12]
+    files[HERE / 'index.html'] = index_template.replace('@@APP_BUILD@@', build)
+    files[HERE / 'sw.js'] = sw_src.replace('@@VERSION@@', build)
+    files[HERE / 'version.json'] = '{"version":"' + version + '","build":"' + build + '"}\n'
     return files
 
 

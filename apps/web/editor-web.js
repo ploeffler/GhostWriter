@@ -1,6 +1,6 @@
 /* EasyMDE für das Manuskriptfeld; ?editor=text verwendet das einfache Textfeld.
    Speichern und Freigaben bleiben bei GhostWriter. Keine eigenen Entwürfe im localStorage. */
-const GW_EDITOR = {enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null};
+const GW_EDITOR = {enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
 function editorAssets(){
   if (GW_EDITOR.assets) return GW_EDITOR.assets;
   const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/easymde.min.css"; document.head.appendChild(css);
@@ -11,8 +11,9 @@ function editorAssets(){
   return GW_EDITOR.assets;
 }
 function editorRelease(){
-  const a = GW_EDITOR.active; if (!a) return;
-  a.observer.disconnect(); a.editor.toTextArea(); a.note.remove(); GW_EDITOR.active = null;
+  const a = GW_EDITOR.active;
+  if (a){ if (a.observer) a.observer.disconnect(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
+  GW_EDITOR.active = null; GW_EDITOR.field = null;
 }
 function editorPreview(markdown){
   // Kein fremdes Bild laden; GhostWriter-Bildverweise bleiben im Manuskript unverändert.
@@ -26,8 +27,11 @@ function editorPreview(markdown){
 }
 async function editorAttach(name, root){
   editorRelease();
-  if (!GW_EDITOR.enabled || name !== "abschnitt-bearbeiten") return;
+  if (name !== "abschnitt-bearbeiten") return;
   const area = root.querySelector("#gw-ms"); if (!area) return;
+  const initial = area.value;
+  GW_EDITOR.field = {area, initial};
+  if (!GW_EDITOR.enabled) return;
   try { await editorAssets(); } catch (_) {
     if (area.isConnected){ const n = document.createElement("p"); n.textContent = "Editor nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n); }
     return;
@@ -59,7 +63,7 @@ async function editorAttach(name, root){
     editor.gui.toolbar.querySelectorAll("button").forEach(b => { b.disabled = next; });
   };
   const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-  GW_EDITOR.active = {area, editor, observer, note}; syncLock();
+  GW_EDITOR.active = {area, initial, editor, observer, note}; syncLock();
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); editorAttach(name, root);

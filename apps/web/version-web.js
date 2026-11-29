@@ -25,4 +25,4 @@ setInterval(() => { const name = S.owner ? S.owner + "/" + S.repo : ""; if (name
 document.addEventListener("DOMContentLoaded", verShow); verShow();
 /* Pfad am Handy: das letzte Glied bleibt sichtbar (vorne kürzen statt umbrechen, #743) */
 { const c = document.getElementById && document.getElementById("crumbs"); if (c && typeof MutationObserver !== "undefined") new MutationObserver(() => { c.scrollLeft = c.scrollWidth; }).observe(c, {childList:true, subtree:true}); }
-function verRows(){ const v = verText(APP_VERSION, VER.ver, VER.repo); return [["Version dieser App", esc(APP_VERSION)], ["GhostWriter im Repository", VER.repo ? (VER.ver ? esc(VER.ver) : '<span class="dim">nicht lesbar</span>') : '<span class="dim">kein Repository geöffnet</span>'], ...(v.warn ? [["Hinweis", esc(v.title)]] : [])]; }
+function verRows(){ const v = verText(APP_VERSION, VER.ver, VER.repo); return [["Version dieser App", `${esc(APP_VERSION)} (Bau ${esc(APP_BUILD)})`], ["GhostWriter im Repository", VER.repo ? (VER.ver ? esc(VER.ver) : '<span class="dim">nicht lesbar</span>') : '<span class="dim">kein Repository geöffnet</span>'], ...(v.warn ? [["Hinweis", esc(v.title)]] : [])]; }

@@ -167,6 +167,12 @@ cover:
 
 Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bisherigen Startseite. Gespeichert wird nur, was du anklickst (Sprache, geprüfter Token, gewählte Bibliothek). Erneut starten: **Einstellungen › Verbindungen › Einrichtung erneut starten** oder auf der Startseite **Geführte Einrichtung starten**. Noch nicht am echten Gerät abgenommen.
 
+## Web-App aktualisieren
+
+Unter **Einstellungen › Version** zeigt „Version dieser App“ auch die Baukennung. **Auf Updates prüfen** fragt sofort nach einer neuen Fassung. Beim Start und wenn du zur App zurückkehrst, geschieht das automatisch, höchstens alle 30 Minuten. Ist ein Update bereit, erscheint eine Leiste mit **Jetzt aktualisieren** und **Später**. Die App startet nur nach deinem Klick neu; ein geänderter Abschnitt muss vorher gespeichert werden. Nicht hochgeladene Einträge versucht sie zuerst hochzuladen. Bleiben Einträge offline in der Outbox, fragt die App vor dem Neuladen; sie bleiben auf dem Gerät erhalten.
+
+In **Einstellungen › Speicher** zeigt **App-Hülle neu laden** eine Rückfrage und lädt nur App-Dateien und Service Worker neu. Token, Outbox, Offline-Bestand und heruntergeladene Modelle bleiben erhalten. Beim ersten Wechsel von einer älteren Fassung kann einmalig noch ein zweites Neuladen nötig sein.
+
 ## Manuskript-Editor in der Web-App
 
 Auf der Abschnittsseite steht ein Markdown-Editor mit Formatierknöpfen und Vorschau. Bearbeitet wird der Markdown-Quelltext: Überschriften bleiben in normaler Textgröße, Syntaxzeichen sind dezent abgeschwächt und GhostWriter-Marker bleiben lesbar. „Vorschau“ zeigt den formatierten Text. Speichern und Schreibsperren bleiben bei GhostWriter. Die Vorschau zeigt keine Bilder und entspricht nicht dem Buchsatz. Mit `?editor=text` in der App-Adresse bleibt das einfache Textfeld verfügbar. Vor einem Abschnittswechsel speichern. Echte Handy-Tastatur und Speichern in einem echten Buch sind noch nicht praktisch abgenommen.

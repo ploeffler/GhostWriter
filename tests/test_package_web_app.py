@@ -22,6 +22,7 @@ class PackageWebApp(unittest.TestCase):
             for name in got:
                 self.assertFalse(name.endswith(('.src.html', '.src.js')) or 'test' in name or name in ('build.py', 'README.md'), name)
             self.assertIn('Service Worker', (out / 'sw.js').read_text(encoding='utf-8'))
+            self.assertEqual((out / 'version.json').read_text(encoding='utf-8'), (ROOT / 'apps' / 'web' / 'version.json').read_text(encoding='utf-8'))
 
     def test_bindet_service_worker_relativ_und_ohne_buchinhalt(self):
         html = (ROOT / 'apps' / 'web' / 'index.html').read_text(encoding='utf-8')

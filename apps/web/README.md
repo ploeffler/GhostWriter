@@ -34,8 +34,18 @@ Updates in Bibliotheken kopieren.
 
 `manifest.webmanifest` und der Service Worker `sw.js` machen die Seite installierbar (Browser-Menü „App installieren“; nur über `https` oder `localhost`).
 Der Service Worker legt die **App-Hülle** (Seite, Widget-Laufzeit, Symbole, `js-yaml`) im Browser ab; die App startet dann auch ohne Netz. Alles von anderen
-Adressen, vor allem `api.github.com` mit dem Token, geht unberührt ans Netz und wird **nie** zwischengespeichert. Der Name des Speichers enthält einen Hash der
-Hülle (`build.py`); ein neuer Stand ersetzt den alten beim nächsten Laden.
+Adressen, vor allem `api.github.com` mit dem Token, geht unberührt ans Netz und wird **nie** zwischengespeichert. Die Hülle hat eine Baukennung; Einstellungen ›
+Version zeigt Versionsnummer und Baukennung. Seiten lädt die App zuerst frisch aus dem Netz und nutzt den gespeicherten Stand nur als Rückfall. Laufzeitdateien
+bleiben „aus dem Speicher, im Hintergrund auffrischen“.
+
+## App aktualisieren
+
+Die App prüft beim Start und beim Zurückkehren in den Vordergrund höchstens alle 30 Minuten auf einen neuen Stand. In Einstellungen › Version kannst du mit
+**Auf Updates prüfen** sofort nachsehen. Bei einem neuen Stand erscheint eine Leiste; **Jetzt aktualisieren** aktiviert den vorbereiteten Service Worker und lädt die
+Seite einmal neu. **Später** blendet den Hinweis bis zum nächsten Öffnen aus. Ein geänderter, noch nicht gespeicherter Abschnitt muss zuerst gespeichert werden.
+Die App versucht, nicht hochgeladene Einträge vor dem Neuladen hochzuladen; bleiben sie liegen, fragt sie nach und lässt sie in der Outbox auf diesem Gerät.
+
+Die erste Umstellung von der älteren App-Fassung kann noch ein zusätzliches Neuladen erfordern. Danach bringt ein bestätigter Neustart die neue Fassung sofort.
 
 Die Leiste oben zeigt **Offline** („gelesen werden kann, was schon geladen ist; Abschnittstexte werden auf dem Gerät gesichert, alles andere geht erst wieder mit Netz“) oder **Online, aber GitHub nicht erreichbar**.
 `navigator.onLine` ist nur ein erster Hinweis; deshalb fragt die App zusätzlich `api.github.com/rate_limit` ab (ohne Token, zählt nicht gegen das Limit, mit
@@ -80,8 +90,8 @@ Jede Datei, die die App erfolgreich von GitHub liest (Buchtext, Konfiguration, `
 Laufzeitdateien, `scripts/package_web_app.py`; Quellen, Tests und README gehören nicht dazu). Veröffentlichen heißt: Action **Beispielseiten veröffentlichen**
 (`pages.yml`) mit `web_app: true` und `documentation: true`; mit `docs_ref: v1.5` (Tag des letzten Release) bleibt die veröffentlichte Dokumentation unverändert und nur
 die App kommt dazu. Der Release-Ablauf (`release.yml`) nimmt die App bei jeder Veröffentlichung mit, damit sie nicht verschwindet. Die Seite enthält keine Buchinhalte;
-jeder Benutzer meldet sich mit seinem eigenen Token an. Eine **neue Fassung** der App erreicht Geräte beim nächsten Laden (der Name des Service-Worker-Speichers
-ändert sich mit jedem Bau). Forks können dieselbe App auf ihrer eigenen Page hosten (`https://<besitzer>.github.io/<repo>/app/`), die Herkunft zeigt Einstellungen › Verbindungen.
+jeder Benutzer meldet sich mit seinem eigenen Token an. Eine neue Fassung wird angezeigt; nach **Jetzt aktualisieren** läuft sie beim ersten Neuladen (Baukennung
+unter Einstellungen › Version). Forks können dieselbe App auf ihrer eigenen Page hosten (`https://<besitzer>.github.io/<repo>/app/`), die Herkunft zeigt Einstellungen › Verbindungen.
 Lokal ausprobieren: `cd apps/web && python3 -m http.server 8765`, dann `http://localhost:8765/` öffnen.
 
 ## Bibliotheksansicht: Serien als Akkordeon (#662)

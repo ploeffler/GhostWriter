@@ -4,6 +4,8 @@ Allgemeine Skills stammen aus [ghostwriter-skills](https://github.com/ploeffler/
 
 Dein Buch-Repository bekommt neue GhostWriter-Versionen automatisch aus dem Hauptrepository. Du musst dafür nichts tun; diese Seite erklärt, was dabei passiert und was du einrichten kannst.
 
+Die installierbare Web-App zeigt eine neue Fassung an und startet sie nach deinem Klick neu. „Auf Updates prüfen“ steht unter Einstellungen › Version; die Baukennung unterscheidet auch zwei Fassungen mit gleicher Versionsnummer. Siehe [Web-App aktualisieren](ANLEITUNG.md#web-app-aktualisieren).
+
 ## Was passiert
 
 Kennst du den Hinweis „This branch is 3 commits behind ploeffler/GhostWriter:main“ auf GitHub? Genau den räumt GhostWriter für dich auf, nur sicherer als GitHubs Knopf *Sync fork*.
