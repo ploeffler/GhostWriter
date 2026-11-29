@@ -78,10 +78,10 @@ class RequirementsDevTest(unittest.TestCase):
         base = re.search(r'^\s*pip install ((?:[a-z0-9-]+ ?)+)$', text, re.M).group(1).split()   # Grundzeile, gilt auch für Bücher
         self.assertTrue({norm(b) for b in base} <= listed(), 'Grundzeile von validate.yml nicht in der Liste')
 
-    def test_optional_packages_do_not_break_tests_when_missing(self):
+    def test_pdf_test_skips_without_pypdf_or_libreoffice(self):   # in validate fehlt soffice: sonst bräche der Test dort ab
         text = (ROOT / 'tests/test_checkin.py').read_text(encoding='utf-8')
-        found = re.search(r"skipIf\(pypdf is None, 'pypdf nötig'\)[^\n]*\n\s+def test_pdf_comment", text)
-        self.assertTrue(found, 'test_pdf_comment… muss ohne pypdf überspringen statt abbrechen')
+        found = re.search(r"skipIf\(pypdf is None or not shutil\.which\('soffice'\), '[^']*'\)[^\n]*\n\s+def test_pdf_comment", text)
+        self.assertTrue(found, 'test_pdf_comment… muss ohne pypdf oder soffice überspringen statt abbrechen')
 
     def test_dependency_list_triggers_the_full_suite(self):
         sys.path.insert(0, str(ROOT / 'scripts'))
