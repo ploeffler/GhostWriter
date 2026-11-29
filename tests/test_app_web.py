@@ -24,7 +24,7 @@ class WebApp(unittest.TestCase):
         used = {(WEB / m).resolve() for m in re.findall(r'^@@include (\S+)@@$', src, re.M)}
         shared = {p.resolve() for p in (APPS / 'shared').iterdir()}
         self.assertTrue(shared <= used, 'Die Web-App muss alle Teile aus apps/shared binden')
-        self.assertEqual({p.name for p in used - shared}, {'ports-web.js', 'net-web.js', 'merge3.js', 'outbox-web.js', 'snap-web.js', 'konflikt-web.js', 'fehler-web.js', 'einstellungen-web.js', 'wizard-web.js', 'antworten-web.js', 'runs-web.js', 'voice-web.js', 'modelle-web.js', 'version-web.js', 'regal-web.js', 'serie-web.js', 'editor-web.js', 'boot-web.js', 'web.css'})
+        self.assertEqual({p.name for p in used - shared}, {'ports-web.js', 'net-web.js', 'merge3.js', 'outbox-web.js', 'snap-web.js', 'konflikt-web.js', 'fehler-web.js', 'einstellungen-web.js', 'wizard-web.js', 'antworten-web.js', 'runs-web.js', 'voice-web.js', 'modelle-web.js', 'version-web.js', 'regal-web.js', 'serie-web.js', 'editor-web.js', 'update-web.js', 'boot-web.js', 'web.css'})
 
     def test_kein_claude_anschluss_und_kein_fremder_host(self):
         for name in ('ports-web.js', 'boot-web.js'):
@@ -89,10 +89,22 @@ class WebApp(unittest.TestCase):
         html = (WEB / 'index.html').read_text(encoding='utf-8')
         self.assertIn('rel="manifest" href="manifest.webmanifest"', html)
         self.assertNotIn('@@VERSION@@', sw)
+        version = json.loads((WEB / 'version.json').read_text(encoding='utf-8'))
+        self.assertEqual(version['version'], '1.7.0')
+        self.assertEqual(len(version['build']), 12)
+        self.assertIn(f'APP_BUILD = "{version["build"]}"', html)
+        self.assertIn(f'gw-web-{version["build"]}', sw)
+
+    def test_baukennung_und_version_json_gemeinsam(self):
+        html = (WEB / 'index.html').read_text(encoding='utf-8')
+        sw = (WEB / 'sw.js').read_text(encoding='utf-8')
+        version = json.loads((WEB / 'version.json').read_text(encoding='utf-8'))
+        self.assertEqual(re.search(r'APP_BUILD = "([0-9a-f]{12})"', html).group(1), version['build'])
+        self.assertEqual(re.search(r'gw-web-([0-9a-f]{12})', sw).group(1), version['build'])
 
     @unittest.skipUnless(shutil.which('node'), 'Node nicht vorhanden')
     def test_node_tests(self):
-        for name in ('ports-web.test.cjs', 'sw.test.cjs', 'outbox.test.cjs', 'merge3.test.cjs', 'fehler.test.cjs', 'runs.test.cjs', 'laden.test.cjs', 'voice.test.cjs', 'modelle.test.cjs', 'version.test.cjs', 'pruefprotokoll.test.cjs', 'regal.test.cjs', 'kosten.test.cjs', 'rollen.test.cjs', 'editor-message.test.cjs', 'antworten.test.cjs', 'wizard.test.cjs'):
+        for name in ('ports-web.test.cjs', 'sw.test.cjs', 'update.test.cjs', 'outbox.test.cjs', 'merge3.test.cjs', 'fehler.test.cjs', 'runs.test.cjs', 'laden.test.cjs', 'voice.test.cjs', 'modelle.test.cjs', 'version.test.cjs', 'pruefprotokoll.test.cjs', 'regal.test.cjs', 'kosten.test.cjs', 'rollen.test.cjs', 'editor-message.test.cjs', 'antworten.test.cjs', 'wizard.test.cjs'):
             r = subprocess.run(['node', str(WEB / 'tests' / name)], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, name + '\n' + r.stdout + r.stderr)
 

@@ -38,6 +38,8 @@ managed:
   - ghostwriter-manifest.yml
   - ghostwriter-skills.yml     # festgelegte Quelle und Prüfsummen allgemeiner Skills
   - workflow.yml
+  - apps/web/update-web.js
+  - apps/web/version.json
   - providers.yml
   - .gitattributes
   - .gitignore

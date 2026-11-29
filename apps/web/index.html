@@ -82,6 +82,9 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .netbar{padding:8px 16px;font-size:13px;text-align:center;background:var(--surface-2,#f1efe7);border-bottom:.5px solid var(--border,#d6d3c8);color:var(--text-primary,#222)}
 .netbar.off{background:#fdecc8;color:#5c3d00}
 .netbar[hidden]{display:none}
+.updatebar{padding:8px 16px;font-size:13px;text-align:center;background:#e8f1ff;color:#173b68;border-bottom:.5px solid #b5c9e8}
+.updatebar[hidden]{display:none}
+.updatebar .btn,.netbar .btn{margin-left:8px}
 .unsavedbar{padding:10px 16px;font-size:13px;background:#fde4d3;color:#5a2200;border-bottom:1px solid #e8731c;position:sticky;top:0;z-index:5}
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
@@ -154,6 +157,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 </header>
 <div id="errtoast" role="alert" hidden></div>
 <div id="unsaved" class="unsavedbar" role="status" hidden></div>
+<div id="update" class="updatebar" role="status" hidden></div>
 <div id="net" class="netbar" role="status" hidden></div>
 <main id="app"><p class="dim"><span class="spin"></span>Wird geladen …</p></main>
 <script>
@@ -622,7 +626,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.7.0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.7.0", APP_BUILD = "77b4f293c530", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -747,7 +751,7 @@ function setEval(fn, d){
 }
 async function setStore(){
   const o = {unsaved:0, bytes:0, hull:0}; try { const all = await OB.all(); o.unsaved = all.length; o.bytes = JSON.stringify(all).length; } catch (e) {}
-  try { for (const k of await caches.keys()){ o.hull += (await (await caches.open(k)).keys()).length; } } catch (e) {}
+  try { for (const k of await caches.keys()){ if (k.startsWith("gw-web-")) o.hull += (await (await caches.open(k)).keys()).length; } } catch (e) {}
   return o;
 }
 async function settingsView(){
@@ -758,9 +762,9 @@ async function settingsView(){
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section>`;
-  const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table></section>`;
+  const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
-  const speicher = `<section class="card"><b>Speicher auf diesem Gerät</b><table class="kv">${row("Belegt", `${fmtBytes(dev.storageUsed)} von ${fmtBytes(dev.storageQuota)}`)}${row("Dauerhaft angefordert", dev.persisted === true ? "ja" : dev.persisted === false ? "nein" : "unbekannt")}${row("Nicht hochgeladene Änderungen", st.unsaved ? `<b>${st.unsaved}</b> (${fmtBytes(st.bytes)})` : "keine")}${row("App-Hülle (Dateien)", String(st.hull))}</table>${dev.persisted === false && dev.persistApi ? '<button class="btn" data-act="set-persist">Dauerhaften Speicher anfordern</button>' : ""}</section>`;
+  const speicher = `<section class="card"><b>Speicher auf diesem Gerät</b><table class="kv">${row("Belegt", `${fmtBytes(dev.storageUsed)} von ${fmtBytes(dev.storageQuota)}`)}${row("Dauerhaft angefordert", dev.persisted === true ? "ja" : dev.persisted === false ? "nein" : "unbekannt")}${row("Nicht hochgeladene Änderungen", st.unsaved ? `<b>${st.unsaved}</b> (${fmtBytes(st.bytes)})` : "keine")}${row("App-Hülle (Dateien)", String(st.hull))}</table>${dev.persisted === false && dev.persistApi ? '<button class="btn" data-act="set-persist">Dauerhaften Speicher anfordern</button>' : ""}<p class="dim">Token, nicht hochgeladene Änderungen, Offline-Bestand und heruntergeladene Modelle bleiben erhalten.</p><button class="btn" data-act="set-shell-reset">App-Hülle neu laden</button></section>`;
   const devRows = [["System", esc(dev.platform || "unbekannt") + (dev.mobile ? " (Mobilgerät)" : "")], ["Browser", esc(errBrowser().split(" · ")[0])], ["Als App installiert", yn(dev.pwa)], ["Online", NET.online === false ? "nein" : "ja"], ["GitHub erreichbar", yn(dev.github)],
     ["WebGPU", dev.webgpu ? "ja" + (dev.shaderF16 ? ", shader-f16" : "") : "nein"], ["Arbeitsspeicher (grob)", dev.memoryGB ? dev.memoryGB + " GB" : "unbekannt (nicht jeder Browser meldet ihn)"], ["Prozessorkerne", dev.cores || "unbekannt"],
     ["Eingebaute Übersetzung / Prompt-KI", `${yn(dev.builtInTranslator)} / ${yn(dev.builtInPrompt)}`], ["Mikrofon · Aufnahme · Spracherkennung", `${yn(dev.microphone)} · ${yn(dev.mediaRecorder)} · ${yn(dev.speech)}`]];
@@ -785,6 +789,9 @@ document.addEventListener("click", async ev => {
     el.textContent = c.error ? "Nicht in Ordnung: " + c.error : `In Ordnung: angemeldet als ${c.login}${c.perms ? ", Schreibrecht " + (c.perms.push ? "ja" : "nein") : ""}${NET.github === false ? " (GitHub gerade nicht erreichbar)" : ""}.`; }
   if (a === "set-copy"){ try { await navigator.clipboard.writeText(b.dataset.text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } }
   if (a === "set-persist"){ try { await navigator.storage.persist(); } catch (e) {} settingsView(); }
+  if (a === "set-update-check"){ ev.preventDefault(); const el = $("setupd"); if (el) el.textContent = "Wird geprüft …"; const r = await updCheck(true); if (el) el.innerHTML = updSettingsHtml(r); }
+  if (a === "set-update-apply"){ ev.preventDefault(); const r = await updApply(); if (r.state === "ungespeichert"){ const el = $("setupd"); if (el) el.textContent = "Bitte speichere den geänderten Abschnitt, bevor du aktualisierst."; } }
+  if (a === "set-shell-reset"){ ev.preventDefault(); if (!confirm("Nur die Dateien der GhostWriter-App-Hülle und ihr Service Worker werden neu geladen. Token, nicht hochgeladene Änderungen, Offline-Bestand und heruntergeladene Modelle bleiben erhalten. Fortfahren?")) return; await updResetShell(); }
   if (a === "set-clear-errors"){ errStore([]); settingsView(); }
 });
 document.addEventListener("change", ev => { if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0"); });
@@ -1605,7 +1612,7 @@ setInterval(() => { const name = S.owner ? S.owner + "/" + S.repo : ""; if (name
 document.addEventListener("DOMContentLoaded", verShow); verShow();
 /* Pfad am Handy: das letzte Glied bleibt sichtbar (vorne kürzen statt umbrechen, #743) */
 { const c = document.getElementById && document.getElementById("crumbs"); if (c && typeof MutationObserver !== "undefined") new MutationObserver(() => { c.scrollLeft = c.scrollWidth; }).observe(c, {childList:true, subtree:true}); }
-function verRows(){ const v = verText(APP_VERSION, VER.ver, VER.repo); return [["Version dieser App", esc(APP_VERSION)], ["GhostWriter im Repository", VER.repo ? (VER.ver ? esc(VER.ver) : '<span class="dim">nicht lesbar</span>') : '<span class="dim">kein Repository geöffnet</span>'], ...(v.warn ? [["Hinweis", esc(v.title)]] : [])]; }
+function verRows(){ const v = verText(APP_VERSION, VER.ver, VER.repo); return [["Version dieser App", `${esc(APP_VERSION)} (Bau ${esc(APP_BUILD)})`], ["GhostWriter im Repository", VER.repo ? (VER.ver ? esc(VER.ver) : '<span class="dim">nicht lesbar</span>') : '<span class="dim">kein Repository geöffnet</span>'], ...(v.warn ? [["Hinweis", esc(v.title)]] : [])]; }
 /* ---------- Bücherregal: Karten aufgeräumt, Auflagen als Akkordeon, Serien als Akkordeon (#662) ----------
    Karten: „eingerichtet“ und der Branch stehen nicht mehr auf der Karte („im Aufbau“ bleibt). Unter jeder Karte klappt „Auflagen und Vorabfassungen“ auf:
    Links zu den erzeugten Auflagen (aus library.json, Release-Seite auf GitHub) und zu den Vorabfassungen (Pre-Releases des Repositorys, einmal gelesen). Ohne Einträge fehlt das Akkordeon.
@@ -1727,7 +1734,7 @@ document.addEventListener("click", ev => {
 });
 /* EasyMDE für das Manuskriptfeld; ?editor=text verwendet das einfache Textfeld.
    Speichern und Freigaben bleiben bei GhostWriter. Keine eigenen Entwürfe im localStorage. */
-const GW_EDITOR = {enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null};
+const GW_EDITOR = {enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
 function editorAssets(){
   if (GW_EDITOR.assets) return GW_EDITOR.assets;
   const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/easymde.min.css"; document.head.appendChild(css);
@@ -1738,8 +1745,9 @@ function editorAssets(){
   return GW_EDITOR.assets;
 }
 function editorRelease(){
-  const a = GW_EDITOR.active; if (!a) return;
-  a.observer.disconnect(); a.editor.toTextArea(); a.note.remove(); GW_EDITOR.active = null;
+  const a = GW_EDITOR.active;
+  if (a){ if (a.observer) a.observer.disconnect(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
+  GW_EDITOR.active = null; GW_EDITOR.field = null;
 }
 function editorPreview(markdown){
   // Kein fremdes Bild laden; GhostWriter-Bildverweise bleiben im Manuskript unverändert.
@@ -1753,8 +1761,11 @@ function editorPreview(markdown){
 }
 async function editorAttach(name, root){
   editorRelease();
-  if (!GW_EDITOR.enabled || name !== "abschnitt-bearbeiten") return;
+  if (name !== "abschnitt-bearbeiten") return;
   const area = root.querySelector("#gw-ms"); if (!area) return;
+  const initial = area.value;
+  GW_EDITOR.field = {area, initial};
+  if (!GW_EDITOR.enabled) return;
   try { await editorAssets(); } catch (_) {
     if (area.isConnected){ const n = document.createElement("p"); n.textContent = "Editor nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n); }
     return;
@@ -1786,11 +1797,120 @@ async function editorAttach(name, root){
     editor.gui.toolbar.querySelectorAll("button").forEach(b => { b.disabled = next; });
   };
   const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-  GW_EDITOR.active = {area, editor, observer, note}; syncLock();
+  GW_EDITOR.active = {area, initial, editor, observer, note}; syncLock();
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); editorAttach(name, root);
 }; }
+/* Updates der installierbaren Web-App (#839). Nur auf ausdrücklichen Klick wird neu geladen. */
+const UPD = {registration:null, ready:false, active:false, version:"", build:"", checked:Number(store.get("gw.updCheck") || 0), applying:false, dismissed:false};
+const UPD_INTERVAL = 30 * 60 * 1000;
+function updOffline(){ return NET.online === false || (typeof navigator !== "undefined" && navigator.onLine === false); }
+function updBanner(){
+  const el = $("update"); if (!el) return;
+  const dismissed = (UPD.dismissed || (UPD.build && store.get("gw.updLater") === UPD.build)) && !UPD.active;
+  el.hidden = dismissed || (!UPD.ready && !UPD.active);
+  if (el.hidden) return;
+  const text = UPD.active ? "Neue Version ist aktiv. Bitte lade diesen Tab neu." : `Neue Version verfügbar${UPD.version ? " (" + UPD.version + ")" : ""}. Nicht hochgeladene Änderungen bleiben auf diesem Gerät gespeichert.`;
+  el.innerHTML = `${esc(text)} <button class="btn" data-act="upd-apply">${UPD.active ? "Jetzt neu laden" : "Jetzt aktualisieren"}</button>${UPD.active ? "" : ' <button class="link" data-act="upd-later">Später</button>'}`;
+}
+function updMarkReady(version, build){ if (build && UPD.build && build !== UPD.build) UPD.dismissed = false; UPD.ready = true; UPD.active = false; UPD.version = version || UPD.version; UPD.build = build || UPD.build; updBanner(); }
+function updSettingsHtml(result){
+  if (result.state === "neu") return `Neue Fassung ${esc(result.version || UPD.version || "")}${result.build ? " (Bau " + esc(result.build) + ")" : ""} bereit. <button class="btn" data-act="set-update-apply">Jetzt neu starten</button>`;
+  if (result.state === "offline") return "Offline – Prüfen geht erst wieder mit Netz.";
+  if (result.state === "fehler") return "Die Fassung konnte gerade nicht geprüft werden. Bitte später erneut versuchen.";
+  return "Du hast die neueste Fassung.";
+}
+async function updReadVersion(){
+  const r = await fetch("version.json", {cache:"no-store"});
+  if (!r || !r.ok) throw new Error("version.json nicht erreichbar");
+  const data = await r.json();
+  if (!data || typeof data.build !== "string" || typeof data.version !== "string") throw new Error("version.json ungültig");
+  return data;
+}
+async function updCheck(force=false){
+  if (updOffline()) return {state:"offline", version:UPD.version, build:UPD.build};
+  if (!force && Date.now() - UPD.checked < UPD_INTERVAL) return {state:UPD.state || "aktuell", version:UPD.version, build:UPD.build, skipped:true};
+  UPD.checked = Date.now(); store.set("gw.updCheck", String(UPD.checked));
+  try { if (UPD.registration && UPD.registration.update) await UPD.registration.update(); } catch (e) { /* Die Versionsdatei kann trotzdem erreichbar sein. */ }
+  try {
+    const data = await updReadVersion(); UPD.version = data.version; UPD.build = data.build;
+    if (data.build !== APP_BUILD){ updMarkReady(data.version, data.build); UPD.state = "neu"; return {state:"neu", version:data.version, build:data.build}; }
+    if (UPD.registration && UPD.registration.waiting){ updMarkReady(data.version, data.build); UPD.state = "neu"; return {state:"neu", version:data.version, build:data.build}; }
+    UPD.ready = false; UPD.active = false; UPD.state = "aktuell"; updBanner();
+    return {state:"aktuell", version:data.version, build:data.build};
+  } catch (e) {
+    UPD.state = updOffline() ? "offline" : "fehler";
+    return {state:UPD.state, version:UPD.version, build:UPD.build};
+  }
+}
+function updWatch(reg){
+  UPD.registration = reg;
+  const waiting = () => { if (reg.waiting && navigator.serviceWorker.controller) updMarkReady(UPD.version, UPD.build); };
+  reg.addEventListener("updatefound", () => {
+    const worker = reg.installing; if (!worker) return;
+    worker.addEventListener("statechange", () => { if (worker.state === "installed" && navigator.serviceWorker.controller) updReadVersion().then(v => updMarkReady(v.version, v.build)).catch(() => updMarkReady()); });
+  });
+  waiting();
+}
+function updInit(){
+  // „Später“ gilt bis zum nächsten Öffnen; danach darf der Hinweis wieder erscheinen.
+  store.set("gw.updLater", "");
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
+    navigator.serviceWorker.register("sw.js").then(reg => { updWatch(reg); return updCheck(false); }).catch(() => updCheck(false));
+  else updCheck(false);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) updCheck(false); });
+  navigator.serviceWorker && navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (UPD.applying){ location.reload(); return; }
+    UPD.active = true; UPD.ready = true; updBanner();
+  });
+}
+function updEditorDirty(){
+  const a = typeof GW_EDITOR !== "undefined" && (GW_EDITOR.field || GW_EDITOR.active);
+  return !!(a && a.area && a.area.value !== a.initial);
+}
+async function updApply(){
+  if (updEditorDirty()) return {state:"ungespeichert"};
+  try {
+    const items = typeof OB !== "undefined" && OB.all ? await OB.all() : [];
+    if (items.length && GW_PORTS.outbox && GW_PORTS.outbox.flush) await GW_PORTS.outbox.flush();
+    const pending = typeof OB !== "undefined" && OB.all ? await OB.all() : [];
+    if (pending.length && !confirm(`${pending.length === 1 ? "Eine Änderung liegt" : pending.length + " Änderungen liegen"} noch nicht hochgeladen auf diesem Gerät. Sie bleiben beim Neuladen in der Outbox erhalten und können später hochgeladen werden. Trotzdem aktualisieren?`)) return {state:"abgebrochen"};
+  } catch (e) { return {state:"fehler"}; }
+  const waiting = UPD.registration && UPD.registration.waiting;
+  if (!waiting){ location.reload(); return {state:"neu laden"}; }
+  UPD.applying = true;
+  const changed = new Promise(resolve => {
+    const done = () => resolve(true);
+    navigator.serviceWorker.addEventListener("controllerchange", done, {once:true});
+    setTimeout(() => resolve(false), 10000);
+  });
+  waiting.postMessage({type:"SKIP_WAITING"});
+  await changed;
+  location.reload();
+  return {state:"aktualisiert"};
+}
+async function updResetShell(reload=true){
+  const names = await caches.keys();
+  await Promise.all(names.filter(n => n.startsWith("gw-web-")).map(n => caches.delete(n)));
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+    const root = new URL("./", location.href).pathname;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.filter(r => { try { const p = new URL(r.scope).pathname; return p === root || p.startsWith(root); } catch (e) { return false; } }).map(r => r.unregister()));
+  }
+  if (reload) location.reload();
+  return names.filter(n => n.startsWith("gw-web-"));
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest && ev.target.closest('[data-act^="upd-"]'); if (!b) return;
+  ev.preventDefault();
+  if (b.dataset.act === "upd-later"){ UPD.dismissed = true; if (UPD.build) store.set("gw.updLater", UPD.build); const el = $("update"); if (el) el.hidden = true; }
+  if (b.dataset.act === "upd-apply"){
+    const r = await updApply();
+    if (r.state === "ungespeichert"){ const el = $("update"); if (el) el.textContent = "Bitte speichere den geänderten Abschnitt, bevor du aktualisierst."; }
+  }
+});
+updInit();
 /* Offline-Bestand (#744): Jede erfolgreich gelesene Datei wird auf dem Gerät abgelegt (GW_PORTS.snap, nur Buchtext, nie der Token). Nur bei einem Netzfehler
    (offline, GitHub nicht erreichbar) und nur für Lesezugriffe (`fresh` nicht gesetzt oder `allowStale` ausdrücklich) kommt der abgelegte Stand zurück,
    mit Zeitpunkt in S.stale. Schreibwege lesen mit `fresh` ohne `allowStale`: ein veralteter Stand gilt dort nie als frisch. */
@@ -4071,7 +4191,6 @@ document.addEventListener("click", async ev => {
 window.addEventListener("online", () => { NET.online = true; netProbe(); });
 window.addEventListener("offline", () => { NET.online = false; netProbe(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && NET.github !== true) netProbe(); });
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });

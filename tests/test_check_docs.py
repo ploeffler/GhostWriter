@@ -66,6 +66,10 @@ class CheckDocsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             book = Path(tmp)
             for entry in manifest['managed'] + manifest.get('book', []):
+                # Programmdateien unter apps/ werden in einer Bibliothekskopie
+                # nicht mitgeführt; dieses Szenario prüft Links ohne App-Hülle.
+                if entry == 'apps' or entry.startswith('apps/'):
+                    continue
                 source, target = ROOT / entry, book / entry
                 if source.is_dir():
                     copytree(source, target)
