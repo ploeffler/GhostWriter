@@ -2,7 +2,7 @@
 """Release vorbereiten und veröffentlichen (#488): Prüfungen und Hilfen für die Workflows.
 
 Phase 1 (.github/workflows/release-prepare.yml, ohne Freigabe):
-  prepare    Version im Manifest setzen, Release-Notes-Entwurf in docs/UPDATES*.md einfügen.
+  prepare    Version im Manifest setzen, Web-App neu bauen (apps/web/build.py), Release-Notes-Entwurf in docs/UPDATES*.md einfügen.
   languages  Sprachbericht: Schlüssel, Platzhalter und Doku-Seiten je Sprache gegenüber de.
   report     Gesamturteil „bereit zum Scharfschalten“ / „nicht bereit“ als Markdown.
 
@@ -129,6 +129,20 @@ def insert_notes(path, paragraph, version):
     return True
 
 
+def rebuild_web_app(root=ROOT):
+    """Web-App neu bauen (#850): `apps/web/build.py` liest die Version aus dem Manifest, nach einem Versionswechsel passen
+    `index.html`, `sw.js` und `version.json` sonst nicht mehr zu den Quellen. Ohne `apps/web/build.py` im Wurzelverzeichnis
+    passiert nichts; scheitert der Bau, bricht der Aufrufer ab. → True, wenn gebaut wurde."""
+    script = Path(root) / 'apps' / 'web' / 'build.py'
+    if not script.is_file():
+        return False
+    done = subprocess.run([sys.executable, str(script)], cwd=root, capture_output=True, text=True)
+    if done.returncode != 0:
+        tail = '\n'.join((done.stdout + done.stderr).strip().splitlines()[-5:])
+        raise RuntimeError(f'Web-App konnte nicht neu gebaut werden (apps/web/build.py):\n{tail}')
+    return True
+
+
 def prepare(version, root=ROOT, prs=None):
     if not VERSION_RE.match(version):
         raise ValueError(f'Version „{version}“ hat nicht die Form X.Y.Z')
@@ -138,6 +152,7 @@ def prepare(version, root=ROOT, prs=None):
     if not count:
         raise ValueError('Keine Zeile „version:“ im Manifest')
     manifest.write_text(new, encoding='utf-8')
+    rebuild_web_app(root)   # #850: gebaute Dateien gehören in denselben Release-Branch-Commit
     prs = merged_prs(last_tag(root), root) if prs is None else prs
     for lang, name in (('de', 'UPDATES.md'), ('en', 'UPDATES.en.md')):
         insert_notes(root / 'docs' / name, draft_notes(version, prs, lang), version)
