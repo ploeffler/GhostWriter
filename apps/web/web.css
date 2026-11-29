@@ -1,9 +1,10 @@
 .netbar{padding:8px 16px;font-size:13px;text-align:center;background:var(--surface-2,#f1efe7);border-bottom:.5px solid var(--border,#d6d3c8);color:var(--text-primary,#222)}
-.netbar.off{background:#fdecc8;color:#5c3d00}
+.netbar.off{background:light-dark(#fdecc8,#3a2d0f);color:light-dark(#5c3d00,#f5d08a)}
 .netbar[hidden]{display:none}
-.updatebar{padding:8px 16px;font-size:13px;text-align:center;background:#e8f1ff;color:#173b68;border-bottom:.5px solid #b5c9e8}
+.updatebar{padding:8px 16px;font-size:13px;text-align:center;background:light-dark(#e8f1ff,#1b2a40);color:light-dark(#173b68,#d6e6ff);border-bottom:.5px solid light-dark(#b5c9e8,#3a5580)}
 .updatebar[hidden]{display:none}
-.updatebar .btn,.netbar .btn{margin-left:8px}
+.updatebar .btn,.netbar .btn{margin-left:8px;background:var(--surface-1);color:var(--text-primary)}
+.updatebar .link,.netbar .link{color:inherit}
 .unsavedbar{padding:10px 16px;font-size:13px;background:#fde4d3;color:#5a2200;border-bottom:1px solid #e8731c;position:sticky;top:0;z-index:5}
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
