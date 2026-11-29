@@ -62,6 +62,7 @@ Umgebung:
 """
 import argparse
 import datetime
+import fnmatch
 import json
 import os
 import re
@@ -80,6 +81,9 @@ import library  # noqa: E402  Erkennungsregel der Bibliothek
 MANIFEST = 'ghostwriter-manifest.yml'
 STATE = '.ghostwriter/update.yml'
 WORKFLOWS = '.github/workflows'
+OWN_WORKFLOW = 'own-*.yml'   # eigene Workflows einer Bibliothek (#825): das Update ersetzt den Ordner, lässt diese Dateien aber stehen
+# Dateien, die nur eine Bibliothek hat (#825): Das Hauptrepository hat sie nicht, ein Merge soll sie nie mitbringen.
+OWN_ONLY = ('LICENSE', 'site')
 TRAILER = 'GhostWriter-Aktion: update'
 ISSUE_TITLE = 'GhostWriter-Update fehlgeschlagen ({branch})'
 BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com']
@@ -221,13 +225,50 @@ def under(path, prefixes):
     return any(path == p.rstrip('/') or path.startswith(p.rstrip('/') + '/') for p in prefixes)
 
 
+def is_own_workflow(path):
+    """Eigener Workflow einer Bibliothek: .github/workflows/own-*.yml (#825)."""
+    name = path[len(WORKFLOWS) + 1:] if path.startswith(WORKFLOWS + '/') else ''
+    return bool(name) and '/' not in name and fnmatch.fnmatch(name, OWN_WORKFLOW)
+
+
+def generated_entries(manifest):
+    """[(Zieldatei, Quelle im Buch)] der Gruppe `generated` im Manifest (#825)."""
+    return [(str(e['path']), str(e['source'])) for e in manifest.get('generated') or []
+            if isinstance(e, dict) and e.get('path') and e.get('source')]
+
+
+def generated_text(text):
+    return text if text.endswith('\n') else text + '\n'
+
+
+def build_generated(wt, manifest):
+    """Dateien der Gruppe `generated` aus eigenen Daten neu bauen (#825). Heute eine Kopie der Quelle (z. B. site/readme.md
+    nach README.md); die Website (#826) kann hier einen richtigen Generator einhängen. Fehlt die Quelle im Buch, bleibt der
+    Programmstand. Gibt die gebauten Pfade zurück."""
+    built = []
+    for path, source in generated_entries(manifest):
+        src = Path(wt) / source
+        if not src.is_file():
+            continue
+        dest = Path(wt) / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(generated_text(src.read_text(encoding='utf-8')), encoding='utf-8')
+        built.append(path)
+    return built
+
+
 def resolve_paths(wt, up_rev, manifest, can_workflows):
-    """Nach dem Merge: Programmdateien vom Hauptrepository, Buchdateien wie im Buch.
+    """Nach dem Merge: Programmdateien vom Hauptrepository, Buchdateien wie im Buch, eigene Workflows (own-*.yml) bleiben,
+    `generated` wird aus eigenen Daten neu gebaut (#825).
     Gibt (ungelöste Konflikte, ausgelassene Workflow-Dateien) zurück."""
     managed = [p for p in manifest.get('managed') or []]
     book = [p for p in manifest.get('book') or []]
     if not can_workflows:
         managed = [p for p in managed if not under(WORKFLOWS, [p]) and p.rstrip('/') != WORKFLOWS]
+    # Eigene Workflows vor dem Ersetzen des Ordners sichern
+    own = {}
+    if any(p.rstrip('/') == WORKFLOWS for p in managed) and (Path(wt) / WORKFLOWS).is_dir():
+        own = {f.name: f.read_bytes() for f in (Path(wt) / WORKFLOWS).iterdir() if f.is_file() and is_own_workflow(f'{WORKFLOWS}/{f.name}')}
     # Programmdateien: genau der Stand des Hauptrepositorys
     for p in managed:
         p = p.rstrip('/')
@@ -235,16 +276,25 @@ def resolve_paths(wt, up_rev, manifest, can_workflows):
         shutil.rmtree(Path(wt) / p, ignore_errors=True) if (Path(wt) / p).is_dir() else (Path(wt) / p).unlink(missing_ok=True)
         if exists(up_rev, p, wt):
             git('checkout', up_rev, '--', p, cwd=wt)
+    for name, data in own.items():
+        (Path(wt) / WORKFLOWS).mkdir(parents=True, exist_ok=True)
+        (Path(wt) / WORKFLOWS / name).write_bytes(data)
     # Buchdateien: wie vor dem Update
     for p in book:
         p = p.rstrip('/')
         if exists('HEAD', p, wt):
             git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', p, cwd=wt)
             git('checkout', 'HEAD', '--', p, cwd=wt)
+        elif p in OWN_ONLY:   # die Bibliothek hat die Datei nicht: eine aus dem Hauptrepository gemergte nicht übernehmen
+            git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', p, cwd=wt)
+            shutil.rmtree(Path(wt) / p, ignore_errors=True) if (Path(wt) / p).is_dir() else (Path(wt) / p).unlink(missing_ok=True)
+    # Aus eigenen Daten gebaute Dateien (z. B. README.md aus site/readme.md)
+    build_generated(wt, manifest)
     # Workflow-Dateien ohne Token: wie vor dem Update
     skipped = []
     if not can_workflows:
-        skipped = [f for f in git('diff', '--name-only', 'HEAD', up_rev, '--', WORKFLOWS, cwd=wt).splitlines() if f]
+        skipped = [f for f in git('diff', '--name-only', 'HEAD', up_rev, '--', WORKFLOWS, cwd=wt).splitlines()
+                   if f and not is_own_workflow(f)]
         git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', WORKFLOWS, cwd=wt)
         shutil.rmtree(Path(wt) / WORKFLOWS, ignore_errors=True)
         if exists('HEAD', WORKFLOWS, wt):
@@ -388,6 +438,15 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
         drift.extend(path for path, text in generated.items() if show(base, path) != text)
         previous = git('ls-tree', '-r', '--name-only', base, '--', 'docs/start').splitlines()
         drift.extend(path for path in previous if path not in generated)
+    # #825: eigene Workflows (own-*.yml) sind keine Abweichung; gebaute Dateien nur, wenn sie nicht zur Quelle im Buch passen
+    drift = [f for f in drift if not is_own_workflow(f)]
+    for path, source in generated_entries(up_manifest):
+        src = show(base, source)
+        if src is None:
+            continue
+        drift = [f for f in drift if f != path]
+        if show(base, path) != generated_text(src):
+            drift.append(path)
     own_version = (yaml.safe_load(show(base, MANIFEST) or '{}') or {}).get('version')
     if release and related and behind == 0 and drift and own_version and version_tuple(own_version) >= version_tuple(version):
         # #604: Der Release-Commit steckt schon im Buch, das Buch hat aber einen neueren main-Stand: nicht zurücksetzen
@@ -403,13 +462,14 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
     if own and version_tuple(own.get('version')) > version_tuple(version):
         return {**res, 'status': 'skipped',
                 'text': f'{commits(behind)} hinter {up_label}, aber neuere Programmversion ({own.get("version")} > {version}); kein Zurücksetzen'}
-    workflows_differ = bool(git('diff', '--name-only', base, up_rev, '--', WORKFLOWS))
+    workflows_differ = any(not is_own_workflow(f) for f in git('diff', '--name-only', base, up_rev, '--', WORKFLOWS).splitlines() if f)
     if not up_manifest and not (related and ahead == 0 and (can_workflows or not workflows_differ)):
         return {**res, 'status': 'skipped',
                 'text': f'{commits(behind)} hinter {up_label}; dort gibt es kein {MANIFEST}, daher nur von Hand zusammenführen'}
 
     # Ohne eigene Commits: Fast-Forward wie „Sync fork“
-    if generated is None and related and ahead == 0 and (can_workflows or not workflows_differ):
+    if (generated is None and related and ahead == 0 and (can_workflows or not workflows_differ)
+            and not any(exists(up_rev, p) for p in OWN_ONLY)):
         if args.dry_run:
             return {**res, 'status': 'updated', 'text': f'(Probelauf) Fast-Forward um {commits(behind)} auf {up_label}'}
         code, err = push(f'{up_sha}:refs/heads/{branch}')
