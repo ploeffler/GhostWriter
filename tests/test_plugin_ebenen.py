@@ -1,6 +1,7 @@
 """Plugin-Daten auf drei Ebenen (#812-b): Buch > Serie > Bibliothek, Symlink-Schutz, Sperre, Abzweigen."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,10 +15,17 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import library  # noqa: E402
 import plugins  # noqa: E402
+import sources  # noqa: E402
 import team  # noqa: E402
+import validate_project  # noqa: E402
 
 MANIFEST = yaml.safe_load((ROOT / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'))
 STARTER = (ROOT / 'templates/ghostwriter-starter.yml').read_text(encoding='utf-8')
+
+
+LIB_SOURCE = {'id': 'src-web-bibliothek', 'type': 'webpage', 'title': 'Seite der Bibliothek', 'URL': 'https://example.org', 'gw': {'kind': 'web'}}
+SERIES_SOURCE = {'id': 'src-book-serie-2018', 'type': 'book', 'title': 'Gemeinsames Werk', 'issued': {'date-parts': [[2018]]}, 'gw': {'kind': 'book'}}
+OWN_SOURCE = {'id': 'src-book-eigen-2020', 'type': 'book', 'title': 'Eigenes Werk', 'issued': {'date-parts': [[2020]]}, 'gw': {'kind': 'book'}}
 
 
 def demo_plugin(levels=('book', 'series', 'library'), kinds=('instructions', 'data')):
@@ -43,6 +51,8 @@ class Repo:
         self.write('plugins/demo/orte.yml', 'ebene: bibliothek\n')
         self.write('plugins/demo/nur-bibliothek.yml', 'ebene: bibliothek\n')
         (self.d / 'plugins/demo/verweis.yml').symlink_to('../../ghostwriter.yml')
+        self.write('sources/sources.yml', yaml.safe_dump({'references': [LIB_SOURCE]}, allow_unicode=True))
+        self.write('series/ser-1/sources/sources.yml', yaml.safe_dump({'references': [SERIES_SOURCE]}, allow_unicode=True))
         self.g('add', '.')
         self.g('commit', '-qm', 'Bibliothek')
         self.g('switch', '-q', '-c', 'buch/a')
@@ -200,6 +210,76 @@ class LayersTest(unittest.TestCase):
             self.assertEqual(plugins.read_data(self.book, 'demo', 'aus-ordner.yml'), ('ebene: ordner\n', 'library'))
 
 
+class SyntheticLibraryTest(unittest.TestCase):
+    """Synthetische Bibliothek mit einem gültigen Buch (Fixture adhs): Quellen der Serie gelten automatisch, die der Bibliothek nur
+    ausdrücklich, Zitate werden gegen alle sichtbaren Ebenen geprüft (#789, Integration in validate_project)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patcher = patch.dict(os.environ, {'GHOSTWRITER_DEFAULT_BRANCH': 'main'})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.repo = Repo(self.tmp.name)
+        self.book = self.repo.d
+        self.repo.g('rm', '-rq', '.')                                           # Branch buch/a wird zum gültigen Buch
+        shutil.rmtree(self.book / '.ghostwriter', ignore_errors=True)
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', self.book, dirs_exist_ok=True)
+        self.repo.write('sources/sources.yml', yaml.safe_dump({'references': [OWN_SOURCE]}, allow_unicode=True))
+        self.section = next((self.book / 'chapters').rglob('sections/*.md'))
+        self.repo.g('add', '-A')
+        self.repo.g('commit', '-qm', 'Buch')
+
+    def cite(self, *ids):
+        text = self.section.read_text(encoding='utf-8').rstrip('\n')
+        self.section.write_text(text + '\n\n' + ' '.join(f'Belegt [@{i}, S. 4].' for i in ids) + '\n', encoding='utf-8')
+
+    def errors(self):
+        return validate_project.check_project(self.book)
+
+    def test_book_without_citations_is_valid(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_own_and_series_sources_resolve_without_any_setting(self):
+        self.cite('src-book-eigen-2020', 'src-book-serie-2018')
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(validate_project.sources_warnings(self.book), [])
+
+    def test_library_sources_need_use_library(self):
+        self.cite('src-web-bibliothek')
+        errors = self.errors()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('Zitat @src-web-bibliothek', errors[0])
+        self.repo.config(lambda c: c.update(sources={'use_library': True}))
+        self.assertEqual(self.errors(), [])
+        self.repo.config(lambda c: c.update(sources={'use_library': False}))
+        self.assertEqual(len(self.errors()), 1)
+
+    def test_unknown_citation_is_an_error_and_plain_words_only_a_hint(self):
+        self.cite('src-gibt-es-nicht-1999')
+        self.assertTrue(any('src-gibt-es-nicht-1999' in e for e in self.errors()))
+        self.section.write_text(self.section.read_text(encoding='utf-8').replace('src-gibt-es-nicht-1999', 'wort'), encoding='utf-8')
+        self.assertEqual(self.errors(), [])
+        self.assertTrue(any('@wort' in w for w in validate_project.sources_warnings(self.book)))
+
+    def test_same_id_with_different_content_on_two_levels_is_an_error(self):
+        self.repo.write('sources/sources.yml', yaml.safe_dump({'references': [OWN_SOURCE, dict(SERIES_SOURCE, title='Anders')]}, allow_unicode=True))
+        self.assertTrue(any('src-book-serie-2018' in e for e in self.errors()))
+
+    def test_schema_knows_sources_use_library_and_nothing_else(self):
+        self.repo.config(lambda c: c.update(sources={'use_library': True, 'unbekannt': 1}))
+        self.assertTrue(any('sources' in e and 'unbekannt' in e for e in self.errors()), self.errors())
+        self.repo.config(lambda c: c.update(sources={'use_library': 'ja'}))
+        self.assertTrue(self.errors())
+
+    def test_plugin_and_source_levels_work_side_by_side(self):
+        self.repo.install(demo_plugin())
+        self.repo.config(lambda c: c.update(plugins={'demo': {'use_library': True}}, sources={'use_library': True}))
+        self.cite('src-web-bibliothek', 'src-book-serie-2018')
+        self.assertEqual(self.errors(), [])
+        self.assertEqual([layer['level'] for layer in plugins.data_layers(self.book, 'demo')], ['book', 'series', 'library'])
+
+
 class WriteRightsTest(unittest.TestCase):
     """Schreiben in Serie und Bibliothek nur durch Freigabeberechtigte (#455), im Buch ist plugins/ die eigene Ebene."""
 
@@ -239,6 +319,17 @@ class WriteRightsTest(unittest.TestCase):
         self.assertTrue(self.gate('main', 'ben'))
         self.assertEqual(self.gate('main', 'cleo'), [])
 
+    def test_shared_sources_follow_the_same_rule(self):
+        for rel in ('series/ser-1/sources/neu.yml', 'sources/neu.yml'):
+            self.change('main', rel)
+            self.assertTrue(self.gate('main', 'ben'), rel)
+            self.assertEqual(self.gate('main', 'cleo'), [], rel)
+            self.ref['main'] = self.repo.g('rev-parse', 'main').strip()
+
+    def test_books_own_sources_stay_open_for_editors(self):
+        self.change('buch/a', 'sources/neu.yml')
+        self.assertEqual(self.gate('buch/a', 'ben'), [])
+
     def test_books_own_plugin_data_stays_open_for_editors(self):
         self.change('buch/a', 'plugins/demo/neu.yml')
         self.assertEqual(self.gate('buch/a', 'ben'), [])
@@ -267,10 +358,12 @@ class BranchOffTest(unittest.TestCase):
         result = library.create_book('Mein Gartenjahr', 'Gartenjahr', 'Max', repo.d, 'refs/heads', MANIFEST, base='main')
         self.assertEqual(result['taken'], [])
         names = repo.g('ls-tree', '-r', '--name-only', result['branch']).split()
-        self.assertFalse([n for n in names if n.startswith(('plugins/', 'series/'))], names)
+        self.assertFalse([n for n in names if n.startswith(('plugins/', 'series/', 'sources/'))], names)
         on_main = repo.g('ls-tree', '-r', '--name-only', 'main').split()
         self.assertIn('plugins/demo/orte.yml', on_main)                 # die Bibliothek behält ihre Ebenen
         self.assertIn('series/ser-1/plugins/demo/orte.yml', on_main)
+        self.assertIn('sources/sources.yml', on_main)
+        self.assertIn('series/ser-1/sources/sources.yml', on_main)
 
 
 class UpdateProtectionTest(unittest.TestCase):

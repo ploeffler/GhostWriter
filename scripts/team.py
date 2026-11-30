@@ -20,7 +20,7 @@ Aufruf:
       Team-Liste prüfen (genau gelesen auch von validate_project.py)
   python3 scripts/team.py <buch> gate --base <commit> --actor <login>
       Prüfung in `validate` (Teil 2): Änderungen an approvals.yml oder editions/ nur durch Freigabeberechtigte, ebenso an
-      Plugin-Daten von Serie (series/<ser-id>/plugins/) und Bibliothek (plugins/ auf dem Standard-Branch, #812-b),
+      Plugin-Daten und Quellen von Serie (series/<ser-id>/plugins|sources/) und Bibliothek (plugins/, sources/ auf dem Standard-Branch, #812-b, #789),
       Änderungen an `team` nur durch Eigentümer. Maßgeblich ist die Team-Liste des Ausgangsstands (<commit>),
       damit sich niemand im selben Änderungspaket selbst befördert.
 
@@ -101,14 +101,16 @@ def role(base, config, login, push=None):
 
 GATED_FILES = ('approvals.yml',)
 GATED_PREFIXES = ('editions/',)
-SERIES_PLUGIN_RE = re.compile(r'^series/[^/]+/plugins/')     # Plugin-Daten einer Serie (#812-b)
+SERIES_SHARED_RE = re.compile(r'^series/[^/]+/(plugins|sources)/')     # Plugin-Daten und Quellen einer Serie (#812-b, #789)
+LIBRARY_SHARED = ('plugins/', 'sources/')                              # dasselbe auf dem Standard-Branch einer Bibliothek
 
 
 def shared_plugin_data(base, files):
-    """Dateien, die Plugin-Daten von Serie oder Bibliothek ändern: series/<ser-id>/plugins/… und, nur auf dem Standard-Branch einer
-    Bibliothek (kein Einzelbuch), plugins/…; im Buch ist plugins/ die eigene Ebene und nicht gesperrt (#812-b)."""
-    out = [f for f in files if SERIES_PLUGIN_RE.match(f)]
-    plugins = [f for f in files if f.startswith('plugins/')]
+    """Dateien, die geteilte Daten von Serie oder Bibliothek ändern (Plugin-Daten und Quellen): series/<ser-id>/plugins|sources/… und,
+    nur auf dem Standard-Branch einer Bibliothek (kein Einzelbuch), plugins/… und sources/…; im Buch sind plugins/ und sources/ die
+    eigene Ebene und nicht gesperrt (#812-b, #789)."""
+    out = [f for f in files if SERIES_SHARED_RE.match(f)]
+    plugins = [f for f in files if f.startswith(LIBRARY_SHARED)]
     if plugins:
         import library
         import series
@@ -143,7 +145,7 @@ def gate(base, ref, actor, head_config=None):
                     f'geändert: {", ".join(gated[:5])}')
     shared = shared_plugin_data(base, files)
     if shared and not info['approve']:
-        errs.append(f'{actor} ({info["role_text"]}) darf Plugin-Daten von Serie oder Bibliothek nicht ändern; '
+        errs.append(f'{actor} ({info["role_text"]}) darf geteilte Plugin-Daten und Quellen von Serie oder Bibliothek nicht ändern; '
                     f'geändert: {", ".join(shared[:5])}')
     if head_config is None:
         cur = Path(base) / 'ghostwriter.yml'
