@@ -45,6 +45,11 @@ Recherche ohne KI-Anbieter (#836): Ist für `research` nur ein Suchdienst (Tavil
 (`run-NNN.md`, `mode: search_only`, `status: handover`) und stellt den Auftrag wie eine Rundumprüfung auf `handover`. Die Sitzung fasst
 die Treffer beim nächsten Einstieg zusammen (nur diese Quellen) und schließt mit `complete` ab.
 
+Kontingent erreicht (#836): Antwortet ein Dienst mit HTTP 429 (Tavily auch 432, Monatskontingent), bekommt der Auftrag `not_before` und `quota_wait`
+(Dienst, seit, bis, Versuche) statt `error` und bleibt offen; `list` und `report` nennen „wartet auf freies Kontingent bei <Dienst>“. Der tägliche
+Kontrolllauf startet ihn nach `not_before` (`remote_pending` überspringt ihn bis dahin), höchstens ein neuer Versuch je Lauf. Nach 24 Mal Warten
+gilt er als fehlgeschlagen.
+
 Reihenfolge (#478), in dieser Rangfolge: Vorrang (`priority: true`, „vorziehen“), Abhängigkeit
 (`after: <Auftrag>`: der Auftrag wartet, bis der genannte erledigt oder fehlgeschlagen ist;
 Ringe werden ignoriert und gemeldet), Buchreihenfolge (Kapitel, Abschnitt; Vor- und Nachspann
@@ -218,7 +223,9 @@ def start_wait(base, config, data, now=None, low=None):
     waits = []
     nb = data.get('not_before')
     if nb and (_when(nb) or now) > now:
-        waits.append(f'nicht vor {nb}')
+        service = (data.get('quota_wait') or {}).get('service')
+        waits.append(f'wartet auf freies Kontingent bei {service or "dem Dienst"} (nicht vor {nb})' if data.get('quota_wait')
+                     else f'nicht vor {nb}')   # #836: Kontingent erreicht
     when = data.get('when')
     if when == 'budget_free' or (isinstance(when, list) and 'budget_free' in when):
         if (low or budget_low)(base):
@@ -879,6 +886,8 @@ def run_job(base, job, defaults, now):
         head = research.run(base, job['section_id'], data.get('question'), data.get('provider'), data.get('model'),
                             defaults, now, request=job['path'].stem)
         search_only = head.get('mode') == 'search_only'
+        if data.pop('quota_wait', None):   # #836: das Warten hat sich erledigt
+            data.pop('not_before', None)
         if search_only:   # #836: Fundliste, der Auftrag bleibt im Zustand Übergabe, bis die Sitzung zusammengefasst hat
             data['handover'] = dict(research.handover_note(head), commit=git(base, 'rev-parse', 'HEAD', check=False).stdout.strip())
             write(job['path'], data)
@@ -926,6 +935,14 @@ def process(base, defaults=None, limit=LIMIT, push_to=None, commit=True, now=Non
                 message = f'{res["label"]} aus der Warteschlange gespeichert'
             except research.ResearchError as e:
                 error = str(e)
+                wait = research.quota_fields(e, now, job['data']) if isinstance(e, research.QuotaError) else None
+                if wait:   # #836: Kontingent erreicht, der Auftrag wartet (kein Fehlschlag) und startet nach not_before neu
+                    job['data'].update(wait)
+                    job['data'].pop('waiting', None)
+                    write(job['path'], job['data'])
+                    results.append({'request': rel, 'ok': False, 'waiting': True, 'quota': True, 'error': error})
+                    message = f'Warteschlange: {rel} wartet auf freies Kontingent bei {e.service or "dem Dienst"}'
+                    error = None
             except Exception as e:   # noqa: BLE001 – ein Fehler stoppt die Warteschlange nicht
                 error = f'Unerwarteter Fehler ({type(e).__name__}). Auftrag bleibt liegen.'
             else:
@@ -1027,7 +1044,7 @@ def remote_status(base='.', ref_prefix='refs/remotes/origin/'):
     prefix = library.settings(library.load_manifest())['work_prefix']
     out = {}
     blank = lambda: {'done': 0, 'failed': 0, 'waiting': 0, 'waiting_budget': 0, 'handover': 0, 'handover_requests': [], 'done_sections': [],
-                     'failed_reasons': [], 'model_failed': []}
+                     'failed_reasons': [], 'model_failed': [], 'waiting_quota': []}
     for book, _, _, name, data in branch_jobs(base, ref_prefix):
         info = out.setdefault(book, blank())
         st = state(data) if isinstance(data, dict) else 'failed'
@@ -1048,6 +1065,9 @@ def remote_status(base='.', ref_prefix='refs/remotes/origin/'):
                 info.setdefault('handover_search_requests', []).append(name)
         else:
             info['waiting'] += 1
+            wait = (data or {}).get('quota_wait') if isinstance(data, dict) else None
+            if wait and wait.get('until'):   # #836
+                info['waiting_quota'].append({'service': wait.get('service') or '', 'until': str(wait['until'])})
     for ref in git(base, 'for-each-ref', '--format=%(refname)', ref_prefix + prefix).stdout.split():
         book = ref[len(ref_prefix) + len(prefix):]
         merged = set(git(base, 'ls-tree', '-r', '--name-only', ref_prefix + book, '--', 'chapters', 'matter', check=False).stdout.splitlines())
@@ -1119,6 +1139,9 @@ def report(status, language='de'):
                                    f'`python3 scripts/jobs.py . complete --request {request}`' if en else
                                    f'Rundumprüfung vorbereitet ({request}): die KI-Teile jetzt abarbeiten (docs/LEKTORAT.md, „Rundumprüfung“), danach '
                                    f'`python3 scripts/jobs.py . complete --request {request}`'))
+        for w in info.get('waiting_quota', [])[:3]:   # #836
+            lines.append('  - ' + (f'waiting for free quota at {w["service"] or "the service"} (not before {w["until"]}); it starts by itself' if en else
+                                   f'wartet auf freies Kontingent bei {w["service"] or "dem Dienst"} (nicht vor {w["until"]}); startet von selbst'))
         if info['waiting_budget']:
             lines.append('  - ' + (f'{info["waiting_budget"]} waiting for confirmation (budget)' if en else
                                    f'{info["waiting_budget"]} warten auf Bestätigung (Budget): „Trotzdem starten“'))
