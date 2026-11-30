@@ -352,7 +352,11 @@ search_tools:
     # Schlüssel der Kopf `X-Tavily-Access-Mode: keyless` (kostenlos, begrenzt: „fair-use rate limit“, keine Zahl genannt); `published_date` nur mit
     # `include_published_date` (Beta). Kosten: search_depth basic = 1 Credit (advanced 2); Konto „Researcher“ 1.000 Credits im Monat ohne Karte,
     # Pay as you go 0,008 USD je Credit. Mit Schlüssel: 100 Anfragen je Minute im Gratiskonto, 429 mit `Retry-After`, 432/433 Plan- bzw.
-    # Pay-as-you-go-Limit (für Stufe 2/3). OFFEN: Datennutzung im Gratis- und Keyless-Betrieb (Datenschutzseite war nicht erreichbar). Kein Eintrag
+    # Pay-as-you-go-Limit (Stufe 2, #836: 429 und 432 lassen den Auftrag warten, 432 bis zum nächsten Monat; 433 bleibt ein Fehler, weil das Limit
+    # beim Konto selbst angehoben werden muss). Datennutzung (www.tavily.com/privacy, Stand 24.11.2025, gelesen am 30.11.2026): Tavily darf Teile der
+    # Suchanfragen nutzen, um künftige Antworten zu verbessern (außer ein Vertrag regelt es anders), und gibt sie in Einzelfällen an Anbieter von
+    # Suchindizes (z. B. Google) weiter; ob der Gratis- oder Keyless-Betrieb anders gestellt ist, sagt die Seite nicht. OFFEN: Bedingungen von
+    # Gemini im Gratistarif (Seite aus der Sitzung nicht erreichbar). Kein Eintrag
     # in `prices`: diese Tabelle gilt für Modelle; der Suchpreis steht im Buch bei `ai_providers.services.tavily.price_per_1k_searches`.
     note: "Für KI-Agenten entwickelte Such-API. Standard-Suchdienst der Recherche ohne KI-Anbieter (Fundliste, #836). Gratiskonto: 1.000 Credits im Monat ohne Kreditkarte; ohne Schlüssel nur begrenzt nutzbar. Datennutzung vor dem Einschalten beim Anbieter nachlesen."
     source: https://docs.tavily.com/documentation/api-credits.md

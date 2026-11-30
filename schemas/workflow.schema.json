@@ -662,7 +662,8 @@
                   "actual",
                   "estimated",
                   "manually_entered",
-                  "unavailable"
+                  "unavailable",
+                  "free"
                 ]
               },
               "minItems": 4

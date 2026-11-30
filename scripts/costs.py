@@ -6,6 +6,7 @@ Kostenarten (`cost_status` in den Kostendateien, schemas/costs.schema.json):
   estimated         geschätzt (aus Nutzung und Preistabelle)
   manually_entered  von Hand eingetragen (z. B. aus einer Rechnung)
   unavailable       unbekannt: Aufruf erfasst, Betrag fehlt
+  free              kostenlos: Gratiskonto (`tier: free`, #836) oder Suche ohne Schlüssel; Nutzung erfasst, Betrag 0
 
 Gezählt werden nur KI-API-Aufrufe (`backend_api`, `action_api`); Chat-Arbeit über ein Abo
 kostet nichts zusätzlich, alte Chat-Schätzungen (`legacy_chat_estimate`) zählen nicht (D08/D25).
@@ -33,8 +34,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_view import counted, load  # noqa: E402
 
-STATUSES = ('actual', 'estimated', 'manually_entered', 'unavailable')
-LABEL = {'actual': 'tatsächlich', 'estimated': 'geschätzt', 'manually_entered': 'manuell', 'unavailable': 'unbekannt'}
+STATUSES = ('actual', 'estimated', 'manually_entered', 'unavailable', 'free')
+LABEL = {'actual': 'tatsächlich', 'estimated': 'geschätzt', 'manually_entered': 'manuell', 'unavailable': 'unbekannt', 'free': 'kostenlos'}
 BY = ('month', 'provider', 'activity', 'chapter', 'section')
 ACTIVITIES = ('research', 'brainstorming', 'writing', 'revision', 'fact_check', 'other')
 
@@ -99,9 +100,12 @@ def breakdown(base, by, month=None):
         key = {'month': str(e.get('occurred_at', ''))[:7], 'provider': e.get('provider') or '–',
                'activity': e.get('activity_type') or '–', 'chapter': ch or '(Projekt)',
                'section': e.get('section_id') or ('(Kapitel)' if ch else '(Projekt)')}[by]
-        row = rows.setdefault(key, {'key': key, 'calls': 0, 'unavailable': 0, 'amounts': {s: {} for s in STATUSES[:3]}})
+        row = rows.setdefault(key, {'key': key, 'calls': 0, 'unavailable': 0, 'free': 0, 'amounts': {s: {} for s in STATUSES[:3]}})
         row['calls'] += 1
         status = e.get('cost_status') if e.get('cost_status') in STATUSES else 'unavailable'
+        if status == 'free':   # Gratiskonto (#836): zählt als Aufruf, Betrag 0
+            row['free'] += 1
+            continue
         if e.get('cost_amount') is None or status == 'unavailable':
             row['unavailable'] += 1
             continue
@@ -115,6 +119,8 @@ def breakdown_text(rows, by):
     lines = [f'Kosten je {names[by]}']
     for r in rows:
         parts = [f'{LABEL[s]} {fmt(r["amounts"][s])}' for s in STATUSES[:3] if r['amounts'][s]]
+        if r.get('free'):
+            parts.append(f'{r["free"]} {LABEL["free"]}')
         if r['unavailable']:
             parts.append(f'{r["unavailable"]} unbekannt')
         lines.append(f'- {r["key"]}: {r["calls"]} Aufrufe · ' + ('; '.join(parts) or 'kein Betrag'))
