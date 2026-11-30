@@ -195,18 +195,17 @@ class NoPluginCodeTest(TempCase):
         subprocess.run([sys.executable, str(P.DEMO / 'hooks/anhang.py')], env=env, check=True)
         self.assertTrue(marker.is_file())
 
-    @unittest.expectedFailure
     def test_a_symlink_leaving_the_plugin_folder_is_refused(self):
-        """OFFEN (Befund A10, GW-CODE zu Q22 „Symlink-Pfadprüfung vor der Ausführung von Plugin-Code“): `check` folgt Verweisen
-        und akzeptiert eine Datei außerhalb des Plugin-Ordners. Sobald die Prüfung greift, schlägt dieser Test als „unerwarteter
-        Erfolg“ an: dann `expectedFailure` entfernen."""
+        """Befund A10 (Symlink-Pfadprüfung vor der Ausführung von Plugin-Code): `check` weist Dateien, auf die plugin.yml
+        verweist (Bausteine, Hooks, Vorlagen), zurück, wenn sie per Symlink aus dem Plugin-Ordner zeigen (Q23, #812)."""
         book = self.book()
         outside = self.tmp / 'draussen.py'
         outside.write_text('# außerhalb\n', encoding='utf-8')
         target = book / '.ghostwriter/plugins/demo/hooks/anhang.py'
         target.unlink()
         target.symlink_to(outside)
-        self.assertTrue(plugins.check(book / '.ghostwriter/plugins/demo'))
+        errors = plugins.check(book / '.ghostwriter/plugins/demo')
+        self.assertTrue(any('Symlink' in e for e in errors), errors)
 
 
 class UpdateKeepsPluginDataTest(unittest.TestCase):
