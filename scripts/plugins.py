@@ -264,6 +264,9 @@ def status(book, core=None):
     out = []
     for name in sorted(enabled(book)):
         folder = Path(book) / INSTALL_DIR / name
+        if not NAME_RE.fullmatch(str(name)):      # nie einen Pfad aus dem Buchprofil bauen (#812-b)
+            out.append({'name': name, 'state': 'fehlerhaft', 'version': '', 'errors': ['ungültiger Plugin-Name (erlaubt: Kleinbuchstaben, Ziffern, Bindestrich)']})
+            continue
         if not (folder / 'plugin.yml').is_file():
             out.append({'name': name, 'state': 'fehlt', 'version': '', 'errors': []})
             continue
@@ -432,6 +435,8 @@ def apply_template(book, ref, dry_run=False, core=None):
 # Das Plugin meldet die Ebenen in `data_levels` an. Gelesen wird nur; Verweise (Symlinks, Submodule) und Pfade nach draußen
 # werden nie gelesen. Auf Serie und Bibliothek liegt nie Manuskript: Pfade unter chapters/ und matter/ und Freigaben werden ignoriert.
 
+NAME_RE = re.compile(r'^[a-z][a-z0-9-]*$')                   # Plugin-Name wie im Schema
+SERIES_ID_RE = re.compile(r'^ser-[a-z0-9][a-z0-9-]*$')       # Serien-ID wie in schemas/series.schema.json
 LEVELS = ('book', 'series', 'library')
 SHARED_FORBIDDEN = ('chapters', 'matter', 'editions', 'approvals.yml', 'ghostwriter.yml')
 
@@ -504,7 +509,7 @@ def data_layers(book, name, core=None):
         import series
         src = series.source(book)
         found = series.of(series.load_all(book, src), series.branch_of(book))[0] if src is not None else None
-        if found:
+        if found and SERIES_ID_RE.fullmatch(str(found.get('id', ''))):
             layers.append(_source_layer('series', src, f'series/{found["id"]}/plugins/{name}/', f'series/{found["id"]}/plugins/{name}/'))
     if 'library' in levels and (enabled(book).get(name) or {}).get('use_library') is True:
         src = _library_source(book)

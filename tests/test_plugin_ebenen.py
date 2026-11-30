@@ -166,6 +166,22 @@ class LayersTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=rel):
                 plugins.read_data(self.book, 'demo', rel)
 
+    def test_plugin_names_and_series_ids_never_build_paths_outside(self):
+        for bad in ('../demo', '..', 'a/b', 'Demo', ''):
+            self.repo.config(lambda c, n=bad: c.update(plugins={n: {}}))
+            status = plugins.status(self.book)
+            self.assertEqual([s['state'] for s in status], ['fehlerhaft'], bad)
+            self.assertEqual(plugins.data_layers(self.book, bad), [])
+            errors, _ = plugins.book_problems(self.book, yaml.safe_load((self.book / 'ghostwriter.yml').read_text(encoding='utf-8')))
+            self.assertTrue(any('ungültiger Plugin-Name' in e for e in errors), bad)
+        self.repo.config(lambda c: c.update(plugins={'demo': {'use_library': True}}))
+        self.repo.g('commit', '-qam', 'Profil', '--allow-empty')
+        self.repo.g('switch', '-q', 'main')                                  # Serie mit ungültiger ID auf dem Standard-Branch
+        self.repo.write('series/ser-1/series.yml', yaml.safe_dump({'id': '../ser-1', 'title': 'x', 'kind': 'continuous', 'volumes': ['buch/a']}))
+        self.repo.g('commit', '-qam', 'ID kaputt')
+        self.repo.g('switch', '-q', 'buch/a')
+        self.assertEqual(self.levels(), ['book', 'library'])                  # die Serienebene entfällt
+
     def test_cli_data(self):
         out = subprocess.run([sys.executable, str(ROOT / 'scripts/plugins.py'), 'data', 'demo', str(self.book), '--json'],
                              capture_output=True, text=True, env=dict(os.environ))
