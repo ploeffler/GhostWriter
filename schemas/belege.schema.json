@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/belege.schema.json",
+  "title": "Belege eines Buchs (sources/belege.yml, #789)",
+  "type": "object",
+  "required": [
+    "belege"
+  ],
+  "properties": {
+    "belege": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "src",
+          "claim"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^bel-[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "src": {
+            "type": "string",
+            "pattern": "^src-[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Kennung der Quelle in sources/sources.yml"
+          },
+          "locator": {
+            "type": "string",
+            "description": "Fundstelle: Seite, Paragraf, Randnummer, Zeitstempel"
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1,
+            "description": "die belegte Aussage in einem Satz"
+          },
+          "certainty": {
+            "enum": [
+              "confirmed",
+              "likely",
+              "uncertain"
+            ],
+            "description": "wie sicher der Beleg ist"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "description": "IDs der Abschnitte, die den Beleg nutzen"
+          },
+          "use": {
+            "enum": [
+              "quote",
+              "lyrics",
+              "image",
+              "paraphrase"
+            ],
+            "description": "für die Rechte-Prüfung (#650, ab 1.9): Art der Verwendung; in 1.8 ungeprüft"
+          },
+          "quoted_chars": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "für die Rechte-Prüfung (#650): Länge des Zitats in Zeichen; in 1.8 ungeprüft"
+          },
+          "rights": {
+            "type": "object",
+            "description": "für die Rechte-Prüfung (#650): in 1.8 ungeprüft",
+            "properties": {
+              "status": {
+                "enum": [
+                  "unchecked",
+                  "ok",
+                  "permission_needed"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
