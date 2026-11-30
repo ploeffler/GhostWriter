@@ -17,6 +17,12 @@ Aufrufe:
       --check: nur prüfen, ob die Hüllen dem Stand entsprechen (Handänderung, veraltet).
   python scripts/plugins.py list [<buch>] [--json]
       Eingeschaltete Plugins mit Stand.
+  python scripts/plugins.py commands [<buch>] [--language de|en] [--json]
+      Befehle und Kürzel der eingeschalteten Plugins (Wiedereinstieg, Befehlsübersicht; #812-a).
+  python scripts/plugins.py templates [<buch>] [--for book|section] [--json]
+      Vorlagen der eingeschalteten Plugins, die „Buch anlegen“ bzw. „Abschnitt anlegen“ anbieten.
+  python scripts/plugins.py apply-template <plugin>/<name> [<buch>] [--dry-run]
+      Buchvorlage nach plugins/<plugin>/ kopieren (nie überschreibend, kein Plugin-Code).
 
 Registry (B0, #812): `registry(buch)`, `for_kind(buch, art)`, `merge_findings(...)`, `export_dir(...)`: der eine lesende Weg
 zu den eingeschalteten, gültigen Plugins für alle Andockstellen; sie startet keinen Plugin-Code.
@@ -41,6 +47,9 @@ REQUIRED_FILES = ('plugin.yml', 'ANLEITUNG.md', 'README.md', 'README.en.md')
 INSTALL_DIR = Path('.ghostwriter') / 'plugins'
 DATA_DIR = Path('plugins')
 EXPORT_DIR = Path('exports')                      # Ausgaben der Plugins neben dem Buch: exports/<plugin>/ (Art exports, #815)
+TEMPLATE_DIR = 'templates'                        # Vorlagen im Plugin-Ordner (Art templates, #812-a)
+SECTION_TOKENS = ('<STABILE-ID>', '<TITEL>')      # Platzhalter, die jede Abschnittsvorlage wie templates/section.md enthält
+CORE_SHORTS = ('AC', 'AN', 'CB', 'EC', 'FB', 'ME')  # Kürzel der Kernbefehle (dazu die aus START.md gelesenen)
 KINDS = ('instructions', 'templates', 'data', 'checks', 'jobs', 'exports', 'blocks', 'views')
 SKILL_PREFIX = 'plugin-'
 MARKER = 'python scripts/plugins.py wrappers'          # Kennung einer erzeugten Hülle
@@ -121,6 +130,14 @@ def check(folder, core=None):
             errors.append(f'plugin.yml: {where}: Pfad „{rel}“ liegt nicht im Plugin-Ordner')
         elif not (folder / rel).is_file():
             errors.append(f'plugin.yml: {where}: Datei „{rel}“ fehlt')
+        elif not _inside(folder, folder / rel):
+            errors.append(f'plugin.yml: {where}: Datei „{rel}“ verweist aus dem Plugin-Ordner heraus (Symlink)')
+        elif where.startswith('templates.') and where.endswith('.file'):
+            text = (folder / rel).read_text(encoding='utf-8', errors='replace')
+            if any(token not in text for token in SECTION_TOKENS):
+                errors.append(f'plugin.yml: {where}: Abschnittsvorlage „{rel}“ braucht {" und ".join(SECTION_TOKENS)} wie templates/section.md')
+    if data.get('templates') and 'templates' not in kinds:
+        errors.append('plugin.yml: templates nur mit Art „templates“ in kinds')
     for name, block in (data.get('blocks') or {}).items() if isinstance(data.get('blocks'), dict) else []:
         if isinstance(block, dict) and isinstance(block.get('attributes'), dict):
             try:
@@ -141,10 +158,25 @@ def check(folder, core=None):
     return errors
 
 
+def _inside(folder, path):
+    """Liegt `path` nach dem Auflösen von Symlinks noch im Plugin-Ordner?"""
+    try:
+        Path(path).resolve().relative_to(Path(folder).resolve())
+    except ValueError:
+        return False
+    return True
+
+
 def _referenced_files(data):
     """[(Fundstelle, relativer Pfad)] der Dateien, auf die plugin.yml verweist (Darstellung der Bausteine, Skripte der Hooks)."""
     out = []
-    blocks, hooks = data.get('blocks'), data.get('hooks')
+    blocks, hooks, templates = data.get('blocks'), data.get('hooks'), data.get('templates')
+    for name, tpl in (templates.items() if isinstance(templates, dict) else []):
+        if not isinstance(tpl, dict):
+            continue
+        for rel in (tpl.get('files') if isinstance(tpl.get('files'), list) else []) + ([tpl['file']] if isinstance(tpl.get('file'), str) else []):
+            if isinstance(rel, str):
+                out.append((f'templates.{name}.' + ('file' if rel == tpl.get('file') else 'files'), TEMPLATE_DIR + '/' + rel))
     for name, block in (blocks.items() if isinstance(blocks, dict) else []):
         render = block.get('render') if isinstance(block, dict) else None
         out += [(f'blocks.{name}.render.{kind}', rel) for kind, rel in (render.items() if isinstance(render, dict) else []) if isinstance(rel, str)]
@@ -289,6 +321,108 @@ def export_dir(book, plugin):
     return Path(book) / EXPORT_DIR / plugin
 
 
+# ---------- Befehle und Vorlagen der Plugins (#812-a) ----------
+
+def _text(value, language):
+    return (value or {}).get(language) or (value or {}).get('de') or ''
+
+
+def core_shorts(root=ROOT):
+    """Kürzel der Kernbefehle: feste Liste plus die in START.md genannten („Kürzel `AC`“), soweit die Datei da ist."""
+    path = Path(root, 'START.md')
+    found = set(re.findall(r'[Kk]ürzel `([A-Z]{2,3})`', path.read_text(encoding='utf-8'))) if path.is_file() else set()
+    return sorted(found | set(CORE_SHORTS))
+
+
+def commands(book, language='de', core=None):
+    """[{plugin, plugin_title, description, command, short}] der Befehle aller eingeschalteten, gültigen Plugins mit
+    Art instructions (für Wiedereinstieg und Befehlsübersicht); nach Plugin, dann in der Reihenfolge der plugin.yml."""
+    out = []
+    for entry in for_kind(book, 'instructions', core):
+        data = entry['data']
+        for command in data.get('commands') or []:
+            out.append({'plugin': entry['name'], 'plugin_title': _text(data.get('title'), language),
+                        'description': _text(data.get('description'), language),
+                        'command': command.get(language) or command.get('de') or '', 'short': command.get('short') or ''})
+    return out
+
+
+def command_problems(book, core=None, root=ROOT):
+    """Hinweise zu doppelten Kürzeln und Befehlen: zwischen Plugins und gegenüber den Kernkürzeln. Der Kernbefehl bzw. das
+    Plugin, das nach Name zuerst kommt, behält das Kürzel; kein Fehler, nur Hinweis (Plugins lockern keine Kernregeln)."""
+    seen, notes = {}, []
+    reserved = set(core_shorts(root))
+    for item in commands(book, 'de', core):
+        short = item['short']
+        if short:
+            if short in reserved:
+                notes.append(f'Kürzel {short} des Plugins „{item["plugin"]}“ ({item["command"]}) gehört einem Kernbefehl; es gilt der Kernbefehl')
+            elif short in seen and seen[short] != item['plugin']:
+                notes.append(f'Kürzel {short} nennen die Plugins „{seen[short]}“ und „{item["plugin"]}“; es gilt „{seen[short]}“')
+            seen.setdefault(short, item['plugin'])
+    return notes
+
+
+def templates(book, scope=None, language='de', core=None):
+    """[{id, plugin, name, for, title, description, files|file}] der Vorlagen eingeschalteter, gültiger Plugins mit Art
+    templates; `scope` = 'book' oder 'section' filtert. Id = <plugin>/<name>."""
+    if scope not in (None, 'book', 'section'):
+        raise ValueError(f'Unbekannter Vorlagenbereich: {scope!r}')
+    out = []
+    for entry in for_kind(book, 'templates', core):
+        data = entry['data']
+        for name in sorted(data.get('templates') or {}):
+            tpl = data['templates'][name]
+            if scope and tpl.get('for') != scope:
+                continue
+            item = {'id': f'{entry["name"]}/{name}', 'plugin': entry['name'], 'name': name, 'for': tpl['for'],
+                    'title': _text(tpl.get('title'), language), 'description': _text(tpl.get('description'), language)}
+            item.update({key: tpl[key] for key in ('files', 'file') if key in tpl})
+            out.append(item)
+    return out
+
+
+def _template(book, ref, scope, core=None):
+    found = [t for t in templates(book, scope, core=core) if t['id'] == ref]
+    if not found:
+        raise ValueError(f'Vorlage „{ref}“ gibt es nicht (eingeschaltetes, eingespieltes Plugin mit Art templates und Bereich {scope})')
+    entry = [e for e in registry(book, core) if e['name'] == found[0]['plugin']][0]
+    return found[0], entry['folder']
+
+
+def section_template(book, ref, core=None):
+    """Text der Abschnittsvorlage <plugin>/<name> (Aufbau wie templates/section.md); für `sections.py add --template`."""
+    item, folder = _template(book, ref, 'section', core)
+    path = folder / TEMPLATE_DIR / item['file']
+    if not _inside(folder, path) or not path.is_file():
+        raise ValueError(f'Vorlagendatei „{item["file"]}“ von {ref} liegt nicht im Plugin-Ordner oder fehlt')
+    text = path.read_text(encoding='utf-8')
+    if any(token not in text for token in SECTION_TOKENS):
+        raise ValueError(f'Abschnittsvorlage {ref} braucht {" und ".join(SECTION_TOKENS)}')
+    return text
+
+
+def apply_template(book, ref, dry_run=False, core=None):
+    """Buchvorlage <plugin>/<name> anwenden: die Dateien nach plugins/<plugin>/ im Buch kopieren, nie überschreibend und nie
+    außerhalb dieses Ordners (also nie ins Manuskript, in Freigaben oder ins Buchprofil). Gibt {'written', 'skipped'} (Pfade
+    relativ zum Buch) zurück; `dry_run` zeigt nur, was geschehen würde. Es wird kein Plugin-Code ausgeführt."""
+    book = Path(book)
+    item, folder = _template(book, ref, 'book', core)
+    target = book / DATA_DIR / item['plugin']
+    written, skipped = [], []
+    for rel in item['files']:
+        src, dst = folder / TEMPLATE_DIR / rel, target / rel
+        if not src.is_file() or not _inside(folder, src):
+            raise ValueError(f'Vorlagendatei „{rel}“ von {ref} liegt nicht im Plugin-Ordner oder fehlt')
+        if '..' in Path(rel).parts or any(p.is_symlink() for p in (dst, *dst.parents) if p != book and book in p.parents):
+            raise ValueError(f'Ziel von „{rel}“ ist ungültig oder verlinkt')
+        (skipped if dst.exists() else written).append(str(dst.relative_to(book)))
+        if not dry_run and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
+    return {'written': written, 'skipped': skipped}
+
+
 def _skill_path(book, name):
     path = Path(book, '.claude', 'skills', SKILL_PREFIX + name, 'SKILL.md')
     if any(p.is_symlink() for p in (path, *path.parents)):
@@ -370,6 +504,7 @@ def book_problems(book, config):
             for e in Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(own):
                 where = '.'.join(str(p) for p in e.absolute_path)
                 errors.append(f'ghostwriter.yml: plugins.{name}{"." + where if where else ""}: {e.message}')
+    warnings += command_problems(book)
     data = book / DATA_DIR
     library_default = (book / 'library.json').is_file()   # Standard-Branch einer Bibliothek: bibliotheksweite Daten
     for d in sorted(data.iterdir()) if data.is_dir() and not library_default else []:
@@ -394,8 +529,50 @@ def main(argv=None):
     p = sub.add_parser('list')
     p.add_argument('book', nargs='?', default='.')
     p.add_argument('--json', action='store_true')
+    p = sub.add_parser('commands', help='Befehle und Kürzel der eingeschalteten Plugins')
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--language', choices=('de', 'en'), default='de')
+    p.add_argument('--json', action='store_true')
+    p = sub.add_parser('templates', help='Vorlagen der eingeschalteten Plugins')
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--for', dest='scope', choices=('book', 'section'))
+    p.add_argument('--language', choices=('de', 'en'), default='de')
+    p.add_argument('--json', action='store_true')
+    p = sub.add_parser('apply-template', help='Buchvorlage <plugin>/<name> nach plugins/<plugin>/ kopieren (nie überschreibend)')
+    p.add_argument('ref')
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--dry-run', action='store_true')
     args = ap.parse_args(argv)
 
+    if args.cmd == 'commands':
+        items = commands(args.book, args.language)
+        if args.json:
+            print(json.dumps({'commands': items, 'notes': command_problems(args.book)}, ensure_ascii=False, indent=2))
+            return 0
+        for item in items:
+            print(f'{item["command"]}' + (f' ({item["short"]})' if item['short'] else '') + f' · Plugin {item["plugin"]}' + (f': {item["description"]}' if item['description'] else ''))
+        for note in command_problems(args.book):
+            print(f'Hinweis: {note}', file=sys.stderr)
+        return 0
+    if args.cmd == 'templates':
+        items = templates(args.book, args.scope, args.language)
+        if args.json:
+            print(json.dumps({'templates': items}, ensure_ascii=False, indent=2))
+            return 0
+        for item in items:
+            print(f'{item["id"]} ({"Buch" if item["for"] == "book" else "Abschnitt"}) · {item["title"]}' + (f': {item["description"]}' if item['description'] else ''))
+        return 0
+    if args.cmd == 'apply-template':
+        try:
+            done = apply_template(args.book, args.ref, dry_run=args.dry_run)
+        except ValueError as error:
+            print(f'✗ {error}', file=sys.stderr)
+            return 1
+        for path in done['written']:
+            print(('würde angelegt: ' if args.dry_run else 'angelegt: ') + path)
+        for path in done['skipped']:
+            print('vorhanden, nicht überschrieben: ' + path)
+        return 0
     if args.cmd == 'check':
         failed = False
         for folder in args.folders:

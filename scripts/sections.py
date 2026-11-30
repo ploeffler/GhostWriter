@@ -490,9 +490,10 @@ def slug_of(title):
     return t[:40].strip('-') or 'abschnitt'
 
 
-def cmd_add(base, chapter_ref, title, position=None, paragraphs=None):
+def cmd_add(base, chapter_ref, title, position=None, paragraphs=None, template=None):
     """Neuen Abschnitt anlegen (#209): aus `templates/section.md`, Status `planned`, am Ende oder an `position` (ab 1);
-    `paragraphs` werden zum Manuskript (Fließtext, ohne Formatierung)."""
+    `paragraphs` werden zum Manuskript (Fließtext, ohne Formatierung). `template` = `<plugin>/<name>`: Abschnittsvorlage eines
+    eingeschalteten Plugins statt `templates/section.md` (#812-a, nur Datei, kein Plugin-Code)."""
     text, config = load(base)
     ch = chapter_of(config, chapter_ref)
     ci = config['structure']['chapters'].index(ch) + 1
@@ -510,7 +511,14 @@ def cmd_add(base, chapter_ref, title, position=None, paragraphs=None):
         name = 'v-' + name
     rel = f'{ch["path"]}/sections/{name}'
     body = '\n\n'.join(p.strip() for p in paragraphs or [] if p.strip()) or 'Noch nicht begonnen.'
-    tpl = (ROOT / 'templates' / 'section.md').read_text(encoding='utf-8')
+    if template:
+        import plugins
+        try:
+            tpl = plugins.section_template(base, template)
+        except ValueError as error:
+            raise SystemExit(str(error))
+    else:
+        tpl = (ROOT / 'templates' / 'section.md').read_text(encoding='utf-8')
     quoted = yaml.safe_dump(title, allow_unicode=True, width=10**6).splitlines()[0]
     file_text = (tpl.replace('<STABILE-ID>', sid).replace('<KAPITEL>.<ABSCHNITT>', f'{ci}.{pos + 1}')
                  .replace('title: "<TITEL>"', f'title: {quoted}').replace('<NUMMER> <TITEL>', f'{ci}.{pos + 1} {title}'))
@@ -643,6 +651,7 @@ def main(argv=None):
     ad.add_argument('chapter')
     ad.add_argument('title')
     ad.add_argument('--position', type=int)
+    ad.add_argument('--template', help='Abschnittsvorlage <plugin>/<name> eines eingeschalteten Plugins (plugins.py templates --for section)')
     rn = sub.add_parser('rename')
     rn.add_argument('section')
     rn.add_argument('title')
@@ -656,7 +665,7 @@ def main(argv=None):
     if a.cmd == 'subsections':
         out = cmd_subsections(base, a.state)
     elif a.cmd == 'add':
-        out = cmd_add(base, a.chapter, a.title, a.position)
+        out = cmd_add(base, a.chapter, a.title, a.position, template=a.template)
     elif a.cmd == 'rename':
         out = cmd_rename(base, a.section, a.title)
     elif a.cmd == 'reorder':

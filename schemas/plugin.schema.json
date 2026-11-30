@@ -32,6 +32,20 @@
         }
       }
     },
+    "template": {
+      "type": "object", "additionalProperties": false, "required": ["for", "title"],
+      "properties": {
+        "for": {"enum": ["book", "section"], "description": "book = Gerüst aus Dateien für das Buch (Kopie nach plugins/<name>/), section = Rumpf einer neuen Abschnittsdatei"},
+        "title": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "files": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/path"}, "description": "nur für book: Dateien, relativ zu templates/ im Plugin-Ordner"},
+        "file": {"$ref": "#/$defs/path", "description": "nur für section: Datei, relativ zu templates/ im Plugin-Ordner, im Aufbau von templates/section.md des Kerns"}
+      },
+      "allOf": [
+        {"if": {"required": ["for"], "properties": {"for": {"const": "book"}}}, "then": {"required": ["files"], "not": {"required": ["file"]}}},
+        {"if": {"required": ["for"], "properties": {"for": {"const": "section"}}}, "then": {"required": ["file"], "not": {"required": ["files"]}}}
+      ]
+    },
     "hook": {
       "type": "object", "additionalProperties": false, "required": ["script"],
       "properties": {"script": {"$ref": "#/$defs/path"}, "priority": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "Kleiner = früher; Vorgabe 500"}}
@@ -72,6 +86,10 @@
     "secrets": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}, "description": "Namen der Schlüssel, die die Skripte des Plugins sehen dürfen; alle anderen bleiben verborgen"},
     "data_levels": {"type": "array", "uniqueItems": true, "items": {"enum": ["book", "series", "library"]}, "description": "Ebenen der Plugin-Daten: plugins/<name>/ im Buch, series/<ser-id>/plugins/<name>/ und plugins/<name>/ auf dem Standard-Branch"},
     "settings": {"type": "object", "description": "JSON-Schema (Draft 2020-12) für plugins.<name> in ghostwriter.yml; use_library prüft der Kern selbst"},
+    "templates": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/template"},
+      "description": "Vorlagen, die „Buch anlegen“ und „Abschnitt anlegen“ anbieten, Schlüssel = Name der Vorlage (<plugin>/<name>); nur mit Art templates (#812)"
+    },
     "blocks": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/block"},
       "description": "Bausteine im Text (wie Shortcodes), Schlüssel = Name des Bausteins (im Text <plugin>/<name>); nur mit Art blocks, Auswertung ab v1.8 (#791)"
