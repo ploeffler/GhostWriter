@@ -7,6 +7,13 @@ async function dataRuns(own, rp){
     return rs.map(r => ({R_NAME:r.name || "Lauf", R_STATE:st(r)[0], R_TEXT:`${st(r)[1]} · ${deDate(String(r.created || "").slice(0, 10))}`, R_URL:r.url})).concat([all]);
   } catch (e) { return [Object.assign({}, all, {R_TEXT:"nicht lesbar (" + errText(e).slice(0, 70) + ") – auf GitHub öffnen"})]; }
 }
+/* Zeile zu ghostwriter-ui und ghostwriter-skills (wie ui_text in render_view.py, #837): weicht eine Version von der Programmversion ab, steht „Entwicklungsstand“ dahinter */
+function uiText(prog){
+  const parts = [`ghostwriter-ui ${prog.ui_version || "?"} · Commit ${String(prog.ui_commit || "").slice(0, 7)}`];
+  if (prog.skills_version) parts.push(`ghostwriter-skills ${prog.skills_version}`);
+  if (prog.version && [prog.ui_version, prog.skills_version].some(v => v && v !== prog.version)) parts.push("Entwicklungsstand");
+  return parts.join(" · ");
+}
 /* Seite „Daten“ (wie render_view.py data; Läufe der Actions sind über den Konnektor nicht abrufbar) */
 async function dataData(){
   const lib = S.lib || {}, prog = lib.program || {}, own = S.owner, rp = S.repo;
@@ -36,7 +43,7 @@ async function dataData(){
     PROGRAM_VERSION_TEXT:`GhostWriter ${prog.version || "?"} · Hauptrepository ${prog.upstream || "?"}`, PROGRAM_UPDATE_TEXT:upd, PROGRAM_BEHIND:"",
     PROGRAM_LAST_UPDATE_TEXT:prog.last_update ? "letzter Update-Lauf am " + deDate(prog.last_update) : "noch kein Update-Lauf",
     PROGRAM_SKIPPED_TEXT:(prog.skipped_workflows || []).length ? "Workflow-Dateien übersprungen (Secret GHOSTWRITER_UPDATE_TOKEN fehlt): " + prog.skipped_workflows.join(", ") : "",
-    UI_TEXT:`ghostwriter-ui ${prog.ui_version || "?"} · Commit ${String(prog.ui_commit || "").slice(0, 7)}`, GITHUB_KNOWN:repo || brR ? "1" : "",
+    UI_TEXT:uiText(prog), GITHUB_KNOWN:repo || brR ? "1" : "",
     REPO_TEXT:`${vis} · ${sizeText} · ${brText}`, CLEANUP_URL:`https://github.com/${own}/${rp}/actions/workflows/cleanup.yml`, TASKS_URL:`https://github.com/${own}/${rp}/issues?q=is%3Aissue+is%3Aopen+L%C3%B6schaufgaben`, LIMITS_TEXT:"",
     BOOKS:books, SECRETS:srows,
     RUNS:await dataRuns(own, rp)});
