@@ -1,0 +1,81 @@
+name: demo
+title:
+  de: Demo
+  en: Demo
+description:
+  de: Testplugin des Kerns mit einem Haken je Art (Schnittstellentests, A10)
+  en: Core test plugin with one hook per kind (interface tests, A10)
+version: 0.3.0
+ghostwriter: '>=1.7'
+kinds:
+- instructions
+- templates
+- data
+- checks
+- jobs
+- exports
+- blocks
+- views
+commands:
+- de: Demo
+  en: Demo
+  short: DE
+- de: Steckbrief
+  en: Profile
+  short: ST
+capabilities:
+  chat:
+  - scaffold
+  scripts:
+  - check
+secrets:
+- DEMO_KEY
+data_levels:
+- book
+- series
+- library
+settings:
+  type: object
+  additionalProperties: false
+  properties:
+    region:
+      type: string
+    stufe:
+      enum:
+      - klein
+      - gross
+blocks:
+  steckbrief:
+    kind: block
+    title:
+      de: Steckbrief
+      en: Profile
+    attributes:
+      type: object
+      required:
+      - ort
+      properties:
+        ort:
+          type: string
+          pattern: ^pl-
+      additionalProperties: false
+    required_for_edition: false
+    render:
+      latex: blocks/steckbrief.tex.py
+      html: blocks/steckbrief.html.py
+      docx: blocks/steckbrief.docx.py
+      text: blocks/steckbrief.txt.py
+  koordinate:
+    kind: inline
+    title:
+      de: Koordinate
+      en: Coordinate
+    render:
+      text: blocks/koordinate.txt.py
+hooks:
+  back_matter:
+    script: hooks/anhang.py
+    priority: 50
+  front_matter:
+    script: hooks/titel.py
+    priority: 900
