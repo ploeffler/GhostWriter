@@ -23,6 +23,8 @@ Aufrufe:
       Vorlagen der eingeschalteten Plugins, die „Buch anlegen“ bzw. „Abschnitt anlegen“ anbieten.
   python scripts/plugins.py apply-template <plugin>/<name> [<buch>] [--dry-run]
       Buchvorlage nach plugins/<plugin>/ kopieren (nie überschreibend, kein Plugin-Code).
+  python scripts/plugins.py data <plugin> [<buch>] [--json]
+      Plugin-Daten auf Buch, Serie und Bibliothek (Rangfolge, wirksame Dateien; #812-b).
 
 Registry (B0, #812): `registry(buch)`, `for_kind(buch, art)`, `merge_findings(...)`, `export_dir(...)`: der eine lesende Weg
 zu den eingeschalteten, gültigen Plugins für alle Andockstellen; sie startet keinen Plugin-Code.
@@ -33,6 +35,7 @@ folgt in einer eigenen Stufe.
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -421,6 +424,138 @@ def apply_template(book, ref, dry_run=False, core=None):
     return {'written': written, 'skipped': skipped}
 
 
+# ---------- Plugin-Daten auf drei Ebenen (#812-b) ----------
+#
+# Buch: plugins/<name>/ im Buch · Serie: series/<ser-id>/plugins/<name>/ (Standard-Branch) · Bibliothek: plugins/<name>/ auf dem
+# Standard-Branch. Rangfolge Buch vor Serie vor Bibliothek, **dateiweise**: liegt dieselbe Datei auf mehreren Ebenen, gilt die
+# höhere. Die Serie gilt automatisch für die Bücher der Serie, die Bibliothek nur mit `plugins.<name>.use_library: true`.
+# Das Plugin meldet die Ebenen in `data_levels` an. Gelesen wird nur; Verweise (Symlinks, Submodule) und Pfade nach draußen
+# werden nie gelesen. Auf Serie und Bibliothek liegt nie Manuskript: Pfade unter chapters/ und matter/ und Freigaben werden ignoriert.
+
+LEVELS = ('book', 'series', 'library')
+SHARED_FORBIDDEN = ('chapters', 'matter', 'editions', 'approvals.yml', 'ghostwriter.yml')
+
+
+def _clean(rel):
+    """Relativer Pfad innerhalb der Plugin-Daten (kein .., nicht absolut, kein Rückwärtsstrich); sonst ValueError."""
+    rel = str(rel)
+    if not rel or rel.startswith('/') or '\\' in rel or '\0' in rel or '..' in Path(rel).parts:
+        raise ValueError(f'Ungültiger Datenpfad: {rel!r}')
+    return rel
+
+
+def _forbidden(rel):
+    return Path(rel).parts[0] in SHARED_FORBIDDEN
+
+
+def _plain(root, path):
+    """Gewöhnliche Datei unterhalb von root: kein Symlink und kein Weg über einen Verweis nach draußen."""
+    try:
+        return path.is_file() and not path.is_symlink() and path.resolve().relative_to(Path(root).resolve()) is not None
+    except ValueError:
+        return False
+
+
+def _book_layer(book, name):
+    root = Path(book) / DATA_DIR / name
+    return {'level': 'book', 'where': f'{DATA_DIR}/{name}/',
+            'files': lambda: sorted(str(p.relative_to(root)) for p in root.rglob('*') if _plain(root, p)) if root.is_dir() else [],
+            'read': lambda rel: (root / rel).read_text(encoding='utf-8') if _plain(root, root / rel) else None}
+
+
+def _source_layer(level, src, prefix, where):
+    return {'level': level, 'where': where,
+            'files': lambda: [p[len(prefix):] for p in src.files() if p.startswith(prefix)],
+            'read': lambda rel: src.read(prefix + rel)}
+
+
+def _library_source(book):
+    """Lesezugriff auf plugins/ des Standard-Branchs der Bibliothek; None, wenn das Buch selbst auf dem Standard-Branch liegt
+    (Einzelbuch oder Standard-Branch: keine höhere Ebene) oder dieser sich nicht lesen lässt. GHOSTWRITER_PLUGINS_DIR = Ordner
+    plugins/ der Bibliothek (Actions, die nur den Buch-Branch auschecken)."""
+    import library
+    import series
+    env = os.environ.get('GHOSTWRITER_PLUGINS_DIR')
+    if env and Path(env).is_dir():
+        return series.Source(book, root=Path(env), dirname=DATA_DIR.name)
+    if series._git(book, 'rev-parse', '--git-dir') is None:
+        return None
+    default, current = library.default_branch(book), series.branch_of(book)
+    if default and current == default:
+        return None
+    for ref in ((f'origin/{default}', default) if default else ('origin/HEAD', 'origin/main', 'main')):
+        if ref.removeprefix('origin/') == current:
+            continue
+        if series._git(book, 'rev-parse', '-q', '--verify', f'{ref}^{{commit}}'):
+            return series.Source(book, ref=ref, dirname=DATA_DIR.name)
+    return None
+
+
+def data_layers(book, name, core=None):
+    """Die Ebenen der Daten von Plugin `name` für dieses Buch in Rangfolge (Buch, Serie, Bibliothek): [{level, where, files(), read(rel)}].
+    Leer, wenn das Plugin nicht eingeschaltet, eingespielt und gültig ist oder die Art data nicht anmeldet."""
+    entry = next((e for e in registry(book, core) if e['name'] == name), None)
+    if entry is None or 'data' not in entry['kinds']:
+        return []
+    levels, layers = entry['levels'] or ['book'], []
+    if 'book' in levels:
+        layers.append(_book_layer(book, name))
+    if 'series' in levels:
+        import series
+        src = series.source(book)
+        found = series.of(series.load_all(book, src), series.branch_of(book))[0] if src is not None else None
+        if found:
+            layers.append(_source_layer('series', src, f'series/{found["id"]}/plugins/{name}/', f'series/{found["id"]}/plugins/{name}/'))
+    if 'library' in levels and (enabled(book).get(name) or {}).get('use_library') is True:
+        src = _library_source(book)
+        if src is not None:
+            layers.append(_source_layer('library', src, f'plugins/{name}/', f'plugins/{name}/ (Standard-Branch)'))
+    return layers
+
+
+def data_files(book, name, core=None):
+    """({relativer Pfad: Ebene}, [(Ebene, Pfad)]) – die wirksame Datei je Pfad (höchste Ebene) und die auf Serie/Bibliothek
+    ignorierten unzulässigen Pfade (Manuskript, Freigaben)."""
+    out, ignored = {}, []
+    for layer in data_layers(book, name, core):
+        for rel in layer['files']():
+            try:
+                _clean(rel)
+            except ValueError:
+                ignored.append((layer['level'], rel))
+                continue
+            if layer['level'] != 'book' and _forbidden(rel):
+                ignored.append((layer['level'], rel))
+                continue
+            out.setdefault(rel, layer['level'])
+    return out, ignored
+
+
+def read_data(book, name, rel, core=None):
+    """(Text, Ebene) der wirksamen Datei `rel` aus den Plugin-Daten oder None; ValueError bei ungültigem Pfad."""
+    rel = _clean(rel)
+    for layer in data_layers(book, name, core):
+        if layer['level'] != 'book' and _forbidden(rel):
+            continue
+        text = layer['read'](rel)
+        if text is not None:
+            return text, layer['level']
+    return None
+
+
+def layer_problems(book, core=None):
+    """Hinweise zu Plugin-Daten auf Serie und Bibliothek: unzulässige Pfade (Manuskript, Freigaben; werden ignoriert). Kein Fehler."""
+    notes = []
+    for name in sorted(enabled(book)):
+        entry = next((e for e in registry(book, core) if e['name'] == name), None)
+        if entry is None or 'data' not in entry['kinds']:
+            continue
+        if {'series', 'library'} & set(entry['levels']):
+            notes += [f'Plugin „{name}“: {level}-Ebene enthält „{rel}“ (Manuskript und Freigaben gehören nie auf eine geteilte Ebene; wird ignoriert)'
+                      for level, rel in data_files(book, name, core)[1]]
+    return notes
+
+
 def _skill_path(book, name):
     path = Path(book, '.claude', 'skills', SKILL_PREFIX + name, 'SKILL.md')
     if any(p.is_symlink() for p in (path, *path.parents)):
@@ -503,6 +638,7 @@ def book_problems(book, config):
                 where = '.'.join(str(p) for p in e.absolute_path)
                 errors.append(f'ghostwriter.yml: plugins.{name}{"." + where if where else ""}: {e.message}')
     warnings += command_problems(book)
+    warnings += layer_problems(book)
     data = book / DATA_DIR
     library_default = (book / 'library.json').is_file()   # Standard-Branch einer Bibliothek: bibliotheksweite Daten
     for d in sorted(data.iterdir()) if data.is_dir() and not library_default else []:
@@ -540,8 +676,29 @@ def main(argv=None):
     p.add_argument('ref')
     p.add_argument('book', nargs='?', default='.')
     p.add_argument('--dry-run', action='store_true')
+    p = sub.add_parser('data', help='Plugin-Daten auf den Ebenen Buch, Serie, Bibliothek')
+    p.add_argument('name')
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--json', action='store_true')
     args = ap.parse_args(argv)
 
+    if args.cmd == 'data':
+        layers = data_layers(args.book, args.name)
+        files, ignored = data_files(args.book, args.name)
+        if args.json:
+            print(json.dumps({'layers': [{'level': l['level'], 'where': l['where']} for l in layers], 'files': files,
+                              'ignored': [{'level': a, 'path': b} for a, b in ignored]}, ensure_ascii=False, indent=2))
+            return 0
+        if not layers:
+            print(f'Plugin „{args.name}“ ist nicht eingeschaltet, nicht eingespielt oder meldet keine Daten an.')
+            return 0
+        for layer in layers:
+            print(f'{layer["level"]}: {layer["where"]}')
+        for rel, level in sorted(files.items()):
+            print(f'  {rel}  ({level})')
+        for level, rel in ignored:
+            print(f'  ignoriert: {rel}  ({level})', file=sys.stderr)
+        return 0
     if args.cmd == 'commands':
         items = commands(args.book, args.language)
         if args.json:
