@@ -1,0 +1,7 @@
+---
+title: Vorlage
+---
+
+## Ziel
+
+Platzhalter.
