@@ -18,6 +18,9 @@ Aufrufe:
   python scripts/plugins.py list [<buch>] [--json]
       Eingeschaltete Plugins mit Stand.
 
+Registry (B0, #812): `registry(buch)`, `for_kind(buch, art)`, `merge_findings(...)`, `export_dir(...)`: der eine lesende Weg
+zu den eingeschalteten, gültigen Plugins für alle Andockstellen; sie startet keinen Plugin-Code.
+
 Kein Netzwerkzugriff (Einspielen: scripts/plugin_sync.py). Plugins lockern keine Kernregeln; Einspielen per Update-Lauf
 folgt in einer eigenen Stufe.
 """
@@ -37,6 +40,8 @@ SCHEMA = ROOT / 'schemas' / 'plugin.schema.json'
 REQUIRED_FILES = ('plugin.yml', 'ANLEITUNG.md', 'README.md', 'README.en.md')
 INSTALL_DIR = Path('.ghostwriter') / 'plugins'
 DATA_DIR = Path('plugins')
+EXPORT_DIR = Path('exports')                      # Ausgaben der Plugins neben dem Buch: exports/<plugin>/ (Art exports, #815)
+KINDS = ('instructions', 'templates', 'data', 'checks', 'jobs', 'exports', 'blocks', 'views')
 SKILL_PREFIX = 'plugin-'
 MARKER = 'python scripts/plugins.py wrappers'          # Kennung einer erzeugten Hülle
 AGENTS_START = '<!-- ghostwriter-plugins: Anfang (erzeugt mit python scripts/plugins.py wrappers, nicht von Hand ändern) -->'
@@ -111,6 +116,17 @@ def check(folder, core=None):
         errors.append('plugin.yml: commands nur mit Art „instructions“ in kinds')
     if data.get('data_levels') and 'data' not in kinds:
         errors.append('plugin.yml: data_levels nur mit Art „data“ in kinds')
+    for where, rel in _referenced_files(data):
+        if '..' in Path(rel).parts or Path(rel).is_absolute() or '\\' in rel:
+            errors.append(f'plugin.yml: {where}: Pfad „{rel}“ liegt nicht im Plugin-Ordner')
+        elif not (folder / rel).is_file():
+            errors.append(f'plugin.yml: {where}: Datei „{rel}“ fehlt')
+    for name, block in (data.get('blocks') or {}).items() if isinstance(data.get('blocks'), dict) else []:
+        if isinstance(block, dict) and isinstance(block.get('attributes'), dict):
+            try:
+                Draft202012Validator.check_schema(block['attributes'])
+            except SchemaError as error:
+                errors.append(f'plugin.yml: blocks.{name}.attributes ist kein gültiges JSON-Schema ({error.message})')
     if isinstance(data.get('settings'), dict):
         try:
             Draft202012Validator.check_schema(data['settings'])
@@ -123,6 +139,19 @@ def check(folder, core=None):
         if not satisfies(core, data['ghostwriter']):
             errors.append(f'Kernversion zu alt: Plugin verlangt GhostWriter {data["ghostwriter"]}, vorhanden {core}')
     return errors
+
+
+def _referenced_files(data):
+    """[(Fundstelle, relativer Pfad)] der Dateien, auf die plugin.yml verweist (Darstellung der Bausteine, Skripte der Hooks)."""
+    out = []
+    blocks, hooks = data.get('blocks'), data.get('hooks')
+    for name, block in (blocks.items() if isinstance(blocks, dict) else []):
+        render = block.get('render') if isinstance(block, dict) else None
+        out += [(f'blocks.{name}.render.{kind}', rel) for kind, rel in (render.items() if isinstance(render, dict) else []) if isinstance(rel, str)]
+    for name, hook in (hooks.items() if isinstance(hooks, dict) else []):
+        if isinstance(hook, dict) and isinstance(hook.get('script'), str):
+            out.append((f'hooks.{name}.script', hook['script']))
+    return out
 
 
 # ---------- Hüllen ----------
@@ -211,6 +240,53 @@ def status(book, core=None):
             pass
         out.append({'name': name, 'state': 'fehlerhaft' if errors else 'ok', 'version': version, 'errors': errors})
     return out
+
+
+# ---------- Registry (B0, #812): ein Weg zu den eingeschalteten, gültigen Plugins ----------
+#
+# Alle Andockstellen (Befehle, Vorlagen, Daten, Prüfungen, Aufträge, Exporte, Bausteine, Ansichten) fragen die Registry
+# und lesen nie selbst plugins.<name> oder .ghostwriter/plugins/. Die Registry liest nur: sie startet keinen Plugin-Code
+# (Ausführung folgt erst mit dem Sicherheitskonzept) und ändert nichts im Buch.
+
+def registry(book, core=None):
+    """[{name, version, kinds, levels, capabilities, secrets, folder, data}] für jedes eingeschaltete, eingespielte und
+    gültige Plugin, nach Name sortiert. Nicht eingeschaltete, noch nicht eingespielte und fehlerhafte Plugins fehlen
+    (ihr Zustand steht in status()); ein Buch ohne Plugins hat eine leere Registry und der Kern verhält sich wie bisher."""
+    book = Path(book)
+    out = []
+    for st in status(book, core):
+        if st['state'] != 'ok':
+            continue
+        folder = book / INSTALL_DIR / st['name']
+        data = load(folder) or {}
+        caps = data.get('capabilities') or {}
+        out.append({'name': st['name'], 'version': str(data.get('version', '')), 'kinds': list(data.get('kinds') or []),
+                    'levels': list(data.get('data_levels') or []),
+                    'capabilities': {key: list(caps.get(key) or []) for key in ('chat', 'scripts', 'network')},
+                    'secrets': list(data.get('secrets') or []), 'folder': folder, 'data': data})
+    return out
+
+
+def for_kind(book, kind, core=None):
+    """Die Einträge der Registry, die die Art `kind` (aus KINDS) angemeldet haben."""
+    if kind not in KINDS:
+        raise ValueError(f'Unbekannte Plugin-Art: {kind!r}')
+    return [entry for entry in registry(book, core) if kind in entry['kinds']]
+
+
+def merge_findings(findings, plugin, extra):
+    """Befunde eines Plugins (Art checks) nur **anhängen**: mit Vorsatz „Plugin <name>: “, die bisherigen Befunde bleiben
+    unverändert; ein Plugin kann so nie einen Kernfehler entfernen. Gibt eine neue Liste zurück."""
+    if not isinstance(extra, (list, tuple)) or not all(isinstance(item, str) and item.strip() for item in extra):
+        raise ValueError(f'Befunde des Plugins „{plugin}“ müssen eine Liste nichtleerer Texte sein')
+    return list(findings) + [f'Plugin {plugin}: {item}' for item in extra]
+
+
+def export_dir(book, plugin):
+    """Ablage der Ausgaben eines Plugins neben dem Buch: <buch>/exports/<plugin>/ (nie im Manuskript); der Ordner wird nicht angelegt."""
+    if not re.fullmatch(r'[a-z][a-z0-9-]*', str(plugin)):
+        raise ValueError(f'Ungültiger Plugin-Name: {plugin!r}')
+    return Path(book) / EXPORT_DIR / plugin
 
 
 def _skill_path(book, name):
