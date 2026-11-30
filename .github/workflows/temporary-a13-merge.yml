@@ -1,0 +1,31 @@
+name: Temporary A13 merge
+on:
+  push:
+    branches: [feat/789-quellen-grundlage]
+permissions:
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if ! git merge --no-commit --no-ff origin/main; then
+            test "$(git diff --name-only --diff-filter=U)" = schemas/data-version.yml
+            git checkout --ours schemas/data-version.yml
+          fi
+          python scripts/migrate_project.py --fingerprint
+          git add schemas/data-version.yml
+          git rm .github/workflows/temporary-a13-merge.yml
+          git diff --cached --check
+          git commit -m "Merge main into A13 and regenerate schema fingerprint"
+          git push origin HEAD:feat/789-quellen-grundlage
