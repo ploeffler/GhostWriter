@@ -366,6 +366,18 @@ def view_message(key, **values):
     return translate(key, UI.get('language', 'de'), **values)
 
 
+def ui_text(prog):
+    """Zeile „ghostwriter-ui <Version> · Commit <…> · ghostwriter-skills <Version>“; weicht eine davon von der Programmversion ab
+    (Stand zwischen zwei Releases, -dev.N), steht dahinter „Entwicklungsstand“ (#837)."""
+    parts = [view_message('view.data.ui_version_commit', p_a=prog.get('ui_version') or '?', p_b=(prog.get('ui_commit') or '')[:7])]
+    if prog.get('skills_version'):
+        parts.append(view_message('view.data.skills_version', p_a=prog['skills_version']))
+    version = prog.get('version') or ''
+    if version and any(v and v != version for v in (prog.get('ui_version'), prog.get('skills_version'))):
+        parts.append(view_message('view.data.development_state'))
+    return ' · '.join(parts)
+
+
 def view_status(code):
     if UI.get('language') == 'en':
         try:
@@ -4394,7 +4406,7 @@ def data_view(base, config, args):
         'PROGRAM_LAST_UPDATE_TEXT': view_message('view.data.last_update_run_on', p_a=de_datetime_plus(prog["last_update"])) if prog.get('last_update') else view_message('view.data.no_update_run_yet'),
         'PROGRAM_SKIPPED_TEXT': (view_message('view.data.workflow_files_skipped_ghostwriter_update_token_secret') + ', '.join(prog['skipped_workflows']))
                                 if prog.get('skipped_workflows') else '',
-        'UI_TEXT': f'ghostwriter-ui {prog.get("ui_version") or "?"} · Commit {(prog.get("ui_commit") or "")[:7]}',
+        'UI_TEXT': ui_text(prog),
         'GITHUB_KNOWN': known,
         'CLEANUP_URL': f'https://github.com/{args.repo}/actions/workflows/cleanup.yml',
         'TASKS_URL': f'https://github.com/{args.repo}/issues?q=is%3Aissue+is%3Aopen+L%C3%B6schaufgaben',

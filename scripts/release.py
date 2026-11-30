@@ -7,7 +7,9 @@ Phase 1 (.github/workflows/release-prepare.yml, ohne Freigabe):
   report     Gesamturteil „bereit zum Scharfschalten“ / „nicht bereit“ als Markdown.
 
 Phase 2 (.github/workflows/release.yml, nur nach Freigabe):
-  check   Freigabe prüfen: Version = Manifest = Bestätigung, Release Notes vorhanden.
+  check   Freigabe prüfen: Version = Manifest = Bestätigung, Release Notes vorhanden, UI und Skills tragen die Release-Version (#837).
+  pins    nur die Versionen von ghostwriter-ui und ghostwriter-skills prüfen (Schritt im Bericht von „Release vorbereiten“).
+  tags    Warnung, wenn die Tags (v1.8) in ghostwriter-ui und ghostwriter-skills fehlen oder auf einem anderen Commit liegen.
   tag     Tag-Namen zur Version ausgeben (0.9.0 -> v0.9, 1.0.1 -> v1.0.1).
   notes   Release Notes der Version aus docs/UPDATES.md ausgeben.
   site    Öffentliche Website auf die Version prüfen (build-info.json und Seiten je Sprache).
@@ -23,6 +25,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sync_skills import VERSION_RE as PIN_VERSION_RE  # noqa: E402  (UI und Skills: X.Y.Z oder X.Y.Z-dev.N, #837)
+
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +36,9 @@ DRAFT = '<!-- Entwurf (#488): überarbeiten und diese Markierung entfernen -->'
 PLACEHOLDER_RE = re.compile(r'\{[^{}]*\}')
 LANG_FILE_RE = re.compile(r'^[a-z]{2}(-[A-Z]{2})?$')
 CATALOGS = ('templates/ui/i18n', 'templates/i18n/views')
+PIN_REPOS = {'ui': 'ploeffler/ghostwriter-ui', 'skills': 'ploeffler/ghostwriter-skills'}
+PIN_FILES = {'ui': 'templates/ui/ghostwriter-ui.yml', 'skills': 'ghostwriter-skills.yml'}
+PIN_NAMES = {'ui': 'ghostwriter-ui', 'skills': 'ghostwriter-skills'}
 
 
 def manifest_version(root=ROOT):
@@ -61,6 +69,72 @@ def notes(version, root=ROOT, lang='de'):
     return None
 
 
+def pins(root=ROOT):
+    """{'ui': {'version', 'commit'}, 'skills': {...}} aus den Bindungsdateien (#837); fehlt eine Datei, fehlt der Eintrag."""
+    out = {}
+    for key, name in PIN_FILES.items():
+        path = Path(root) / name
+        if path.is_file():
+            data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+            out[key] = {'version': str(data.get('version', '')), 'commit': str(data.get('commit', ''))}
+    return out
+
+
+def pin_problems(version, root=ROOT, prerelease=''):
+    """Grund je Bindung, wenn die Version von ghostwriter-ui bzw. ghostwriter-skills nicht zum Release passt (#837).
+    Endgültiges Release: genau X.Y.Z. Release-Kandidat (prerelease): X.Y.Z oder X.Y.Z-dev.N derselben Nummer.
+    Kein -rc.N in UI und Skills (Entscheidung Eigentümer 29.11.2026); Kandidaten-Tags gibt es nur im Hauptrepo."""
+    problems = []
+    for key, pin in pins(root).items():
+        have, name = pin['version'], PIN_NAMES[key]
+        if not PIN_VERSION_RE.fullmatch(have):
+            problems.append(f'{name}: Version „{have}“ hat nicht die Form X.Y.Z oder X.Y.Z-dev.N ({PIN_FILES[key]})')
+            continue
+        base = have.split('-')[0]
+        if have == version or (prerelease and base == version):
+            continue
+        step = ('in ghostwriter-ui VERSION auf ' if key == 'ui' else 'in ghostwriter-skills VERSION auf ') + \
+            f'{version} setzen' + (', neu bauen (python3 build.py)' if key == 'ui' else '') + \
+            f', den Merge-Commit in {PIN_FILES[key]} eintragen' + (' (python scripts/sync_skills.py --source <klon> --commit <sha>)' if key == 'skills' else '')
+        problems.append(f'{name} trägt Version {have}, das Release {version} verlangt {version}: {step}')
+    return problems
+
+
+def tag_warnings(version, root=ROOT, ls_remote=None):
+    """Warnungen zu den Tags in ghostwriter-ui und ghostwriter-skills (#837, E5): Tag wie im Hauptrepo (v1.8 für 1.8.0),
+    am Commit aus der Bindungsdatei. Setzt der Eigentümer von Hand; nichts wird angelegt, ein Fehlen ist nur eine Warnung."""
+    tag = tag_name(version)
+    ls_remote = ls_remote or _ls_remote_tags
+    warnings = []
+    for key, pin in pins(root).items():
+        name, repo = PIN_NAMES[key], PIN_REPOS[key]
+        try:
+            tags = ls_remote(repo)
+        except (OSError, subprocess.SubprocessError) as error:
+            warnings.append(f'{name}: Tags nicht abrufbar ({error})')
+            continue
+        found = tags.get(tag)
+        if not found:
+            warnings.append(f'{name}: Tag {tag} fehlt; vom Eigentümer am Commit {pin["commit"][:7]} zu setzen')
+        elif found != pin['commit']:
+            warnings.append(f'{name}: Tag {tag} zeigt auf {found[:7]}, eingetragen ist {pin["commit"][:7]}')
+    return warnings
+
+
+def _ls_remote_tags(repo):
+    """{Tag: Commit} aus git ls-remote (öffentliches Repository, kein Token); bei Anmerkungs-Tags der Commit hinter ^{}."""
+    out = subprocess.run(['git', 'ls-remote', '--tags', f'https://github.com/{repo}.git'], capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise subprocess.SubprocessError((out.stderr or 'git ls-remote fehlgeschlagen').strip()[-120:])
+    tags, peeled = {}, {}
+    for line in out.stdout.splitlines():
+        sha, _, ref = line.partition('\t')
+        name = ref.removeprefix('refs/tags/')
+        (peeled if name.endswith('^{}') else tags)[name.removesuffix('^{}')] = sha
+    tags.update(peeled)
+    return tags
+
+
 def check(version, confirm, root=ROOT, prerelease='', ref=''):
     """Liste der Gründe, warum nicht veröffentlicht werden darf (leer = darf)."""
     problems = []
@@ -85,6 +159,8 @@ def check(version, confirm, root=ROOT, prerelease='', ref=''):
             problems.append(f'Release Notes für {version} fehlen in {name}')
         elif text and DRAFT in text:
             problems.append(f'Release Notes für {version} in {name} sind noch ein Entwurf')
+    if VERSION_RE.match(version or ''):
+        problems += pin_problems(version, root, prerelease)
     return problems
 
 
@@ -273,6 +349,8 @@ def main(argv=None):
     n = sub.add_parser('notes'); n.add_argument('--version', required=True)
     p = sub.add_parser('prepare'); p.add_argument('--version', required=True)
     sub.add_parser('languages')
+    v = sub.add_parser('pins'); v.add_argument('--version', required=True); v.add_argument('--prerelease', default='')
+    g = sub.add_parser('tags'); g.add_argument('--version', required=True)
     r = sub.add_parser('report'); r.add_argument('--version', required=True)
     r.add_argument('--steps', default='{}', help='JSON {Prüfung: true/false}')
     r.add_argument('--issues', type=Path, help='JSON-Datei der offenen Meilenstein-Issues (GitHub-API)')
@@ -284,6 +362,15 @@ def main(argv=None):
     if args.cmd == 'prepare':
         prs = prepare(args.version)
         print(f'Version {args.version} gesetzt, Entwurf aus {len(prs)} PRs'); return 0
+    if args.cmd == 'pins':
+        problems = pin_problems(args.version, prerelease=args.prerelease)
+        for problem in problems:
+            print(f'- {problem}', file=sys.stderr)
+        print('in Ordnung' if not problems else 'UI und Skills passen nicht zur Version'); return 1 if problems else 0
+    if args.cmd == 'tags':
+        for warning in tag_warnings(args.version):
+            print(f'::warning::{warning}')
+        return 0
     if args.cmd == 'languages':
         print(json.dumps(languages(), ensure_ascii=False, indent=2)); return 0
     if args.cmd == 'report':

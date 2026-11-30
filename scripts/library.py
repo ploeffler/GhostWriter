@@ -395,11 +395,14 @@ def program_info(cwd=ROOT, manifest=None):
     manifest = manifest or load_manifest()
     ui_path = Path(cwd, 'templates', 'ui', 'ghostwriter-ui.yml')
     ui = yaml.safe_load(ui_path.read_text(encoding='utf-8')) if ui_path.is_file() else {}
+    sk_path = Path(cwd, 'ghostwriter-skills.yml')
+    sk = yaml.safe_load(sk_path.read_text(encoding='utf-8')) if sk_path.is_file() else {}
     st_path = Path(cwd, '.ghostwriter', 'update.yml')
     st = yaml.safe_load(st_path.read_text(encoding='utf-8')) if st_path.is_file() else {}
     up = manifest.get('upstream') or {}
     return {'version': str(manifest.get('version', '')), 'upstream': f'{up.get("repo", "")}:{up.get("ref", "main")}',
             'ui_version': str((ui or {}).get('version', '')), 'ui_commit': (ui or {}).get('commit', ''),
+            'skills_version': str((sk or {}).get('version', '')),
             'last_update': (st or {}).get('updated_at', ''), 'skipped_workflows': (st or {}).get('skipped_workflows') or []}
 
 

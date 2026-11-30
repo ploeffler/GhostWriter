@@ -230,5 +230,104 @@ class ReleaseTest(unittest.TestCase):
             self.assertNotIn(forbidden, text)
 
 
+def write_pins(root, ui='1.0.0', skills='1.0.0', commit='a' * 40):
+    """Bindungsdateien wie im Hauptrepo (#837)."""
+    (root / 'templates/ui').mkdir(parents=True, exist_ok=True)
+    (root / 'templates/ui/ghostwriter-ui.yml').write_text(f'repo: ploeffler/ghostwriter-ui\nversion: {ui}\ncommit: {commit}\n')
+    (root / 'ghostwriter-skills.yml').write_text(f'format: 1\nversion: {skills}\ncommit: {"b" * 40}\nskills: {{}}\n')
+
+
+class PinsTest(unittest.TestCase):
+    """#837: ghostwriter-ui und ghostwriter-skills tragen die Version des Releases (X.Y.Z, dazwischen X.Y.Z-dev.N, kein -rc.N)."""
+
+    def test_release_with_matching_pins_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            write_pins(root)
+            self.assertEqual(release.check('1.0.0', '1.0.0', root), [])
+            self.assertEqual(release.pin_problems('1.0.0', root), [])
+
+    def test_dev_or_other_version_blocks_the_release_with_the_next_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            write_pins(root, ui='1.0.0-dev.3')
+            problems = release.check('1.0.0', '1.0.0', root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn('ghostwriter-ui trägt Version 1.0.0-dev.3', problems[0])
+            self.assertIn('VERSION auf 1.0.0', problems[0])
+            self.assertIn('templates/ui/ghostwriter-ui.yml', problems[0])
+            write_pins(root, skills='0.9.0')
+            problems = release.pin_problems('1.0.0', root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn('ghostwriter-skills trägt Version 0.9.0', problems[0])
+            self.assertIn('sync_skills.py', problems[0])
+            write_pins(root, ui='1.0.0-dev.1', skills='1.0.0-dev.2')
+            self.assertEqual(len(release.pin_problems('1.0.0', root)), 2)   # UI und Skills einzeln
+
+    def test_release_candidate_may_carry_dev_of_the_same_number(self):   # E3: ein Kandidat darf -dev.N tragen
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            write_pins(root, ui='1.0.0-dev.4', skills='1.0.0')
+            self.assertEqual(release.check('1.0.0', '1.0.0', root, prerelease='1', ref='release/1.0.0'), [])
+            write_pins(root, ui='1.1.0-dev.1')
+            self.assertTrue(release.check('1.0.0', '1.0.0', root, prerelease='1', ref='release/1.0.0'))
+
+    def test_rc_and_malformed_versions_are_rejected(self):   # Entscheidung Eigentümer: kein -rc.N in UI und Skills
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            for bad in ('1.0.0-rc.1', '1.0', '1.0.0-beta', 'v1.0.0', '1.0.0-dev', ''):
+                write_pins(root, ui=bad)
+                for prerelease in ('', '1'):
+                    problems = release.pin_problems('1.0.0', root, prerelease)
+                    self.assertEqual(len(problems), 1, bad)
+                    self.assertIn('nicht die Form X.Y.Z oder X.Y.Z-dev.N', problems[0])
+
+    def test_missing_pin_files_are_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(release.pin_problems('1.0.0', make_root(tmp)), [])
+
+    def test_repository_pins_have_a_valid_form(self):
+        found = release.pins(ROOT)
+        self.assertEqual(set(found), {'ui', 'skills'})
+        for pin in found.values():
+            self.assertRegex(pin['version'], r'^\d+\.\d+\.\d+(-dev\.\d+)?$')
+            self.assertRegex(pin['commit'], r'^[0-9a-f]{40}$')
+
+    def test_pins_command_exit_codes(self):
+        run = lambda *a: subprocess.run([sys.executable, str(ROOT / 'scripts/release.py'), *a], cwd=ROOT, capture_output=True, text=True)
+        result = run('pins', '--version', '9.9.9')      # das Repository trägt -dev.N einer anderen Nummer
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('verlangt 9.9.9', result.stderr)
+
+    def test_tag_warnings_use_the_main_repository_names_and_never_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            write_pins(root, commit='c' * 40)
+            tags = {'ploeffler/ghostwriter-ui': {'v1.0': 'c' * 40}, 'ploeffler/ghostwriter-skills': {'v1.0': 'd' * 40}}
+            warnings = release.tag_warnings('1.0.0', root, lambda repo: tags[repo])
+            self.assertEqual(len(warnings), 1)
+            self.assertIn('ghostwriter-skills: Tag v1.0 zeigt auf ddddddd', warnings[0])
+            missing = release.tag_warnings('1.0.0', root, lambda repo: {})
+            self.assertEqual(len(missing), 2)
+            self.assertIn('Tag v1.0 fehlt', missing[0])
+            self.assertEqual(release.tag_warnings('1.0.1', root, lambda repo: {'v1.0.1': 'c' * 40}),
+                             ['ghostwriter-skills: Tag v1.0.1 zeigt auf ccccccc, eingetragen ist bbbbbbb'])
+
+            def offline(repo):
+                raise OSError('kein Netz')
+            self.assertTrue(all('nicht abrufbar' in w for w in release.tag_warnings('1.0.0', root, offline)))
+
+    def test_workflows_run_the_pin_check_and_the_tag_warning(self):
+        prepare = (ROOT / '.github/workflows/release-prepare.yml').read_text()
+        self.assertIn('release.py pins --version "$VERSION"', prepare)
+        self.assertIn('Versionen von ghostwriter-ui und ghostwriter-skills', prepare)
+        wf = yaml.load((ROOT / '.github/workflows/release.yml').read_text(), Loader=yaml.BaseLoader)
+        steps = [s for s in wf['jobs']['release']['steps'] if 'release.py tags' in s.get('run', '')]
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0]['continue-on-error'], 'true')         # nur Warnung
+        self.assertIn("inputs.prerelease == ''", steps[0]['if'])        # Kandidaten-Tags gibt es nur im Hauptrepo
+        self.assertNotIn('git tag', steps[0]['run'])
+
+
 if __name__ == '__main__':
     unittest.main()
