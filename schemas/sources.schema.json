@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/sources.schema.json",
+  "title": "Quellenverzeichnis eines Buchs (sources/sources.yml, #789)",
+  "description": "CSL-YAML (pandoc liest die Datei direkt als Literaturdatei). Geprüft werden nur die Felder, die GhostWriter braucht; weitere CSL-Felder sind erlaubt. GhostWriter-Zusätze stehen unter gw und sind geschlossen.",
+  "type": "object",
+  "required": [
+    "references"
+  ],
+  "properties": {
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^src-[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "feste Kennung src-<art>-<kurzname>[-<jahr>], im Manuskript als [@src-…]"
+          },
+          "type": {
+            "enum": [
+              "article",
+              "article-journal",
+              "article-magazine",
+              "article-newspaper",
+              "bill",
+              "book",
+              "broadcast",
+              "chapter",
+              "classic",
+              "collection",
+              "dataset",
+              "document",
+              "entry",
+              "entry-dictionary",
+              "entry-encyclopedia",
+              "event",
+              "figure",
+              "graphic",
+              "hearing",
+              "interview",
+              "legal_case",
+              "legislation",
+              "manuscript",
+              "map",
+              "motion_picture",
+              "musical_score",
+              "pamphlet",
+              "paper-conference",
+              "patent",
+              "performance",
+              "periodical",
+              "personal_communication",
+              "post",
+              "post-weblog",
+              "regulation",
+              "report",
+              "review",
+              "review-book",
+              "software",
+              "song",
+              "speech",
+              "standard",
+              "thesis",
+              "treaty",
+              "webpage"
+            ],
+            "description": "CSL-Typ"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "family": {
+                  "type": "string"
+                },
+                "given": {
+                  "type": "string"
+                },
+                "literal": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "issued": {
+            "type": "object",
+            "properties": {
+              "date-parts": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "literal": {
+                "type": "string"
+              },
+              "raw": {
+                "type": "string"
+              }
+            }
+          },
+          "accessed": {
+            "type": "object",
+            "properties": {
+              "date-parts": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "literal": {
+                "type": "string"
+              },
+              "raw": {
+                "type": "string"
+              }
+            }
+          },
+          "URL": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "publisher-place": {
+            "type": "string"
+          },
+          "authority": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "gw": {
+            "type": "object",
+            "description": "GhostWriter-Zusatzfelder",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "web",
+                  "book",
+                  "article",
+                  "norm",
+                  "decision",
+                  "decree",
+                  "archive",
+                  "interview",
+                  "file"
+                ],
+                "description": "Art der Quelle; bei norm, decision und decree sind license und attribution Pflicht"
+              },
+              "version_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Fassung vom (z. B. einer Norm)"
+              },
+              "valid_from": {
+                "type": "string",
+                "format": "date"
+              },
+              "valid_to": {
+                "type": "string",
+                "format": "date"
+              },
+              "eli": {
+                "type": "string",
+                "description": "European Legislation Identifier"
+              },
+              "ecli": {
+                "type": "string",
+                "description": "European Case Law Identifier"
+              },
+              "license": {
+                "type": "string",
+                "description": "Lizenz der Quelle, z. B. CC BY 4.0"
+              },
+              "attribution": {
+                "type": "string",
+                "description": "geforderte Namensnennung, z. B. Quelle: RIS, Bundeskanzleramt"
+              },
+              "snapshot": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "description": "Prüfsumme des abgerufenen Texts (für die Veraltet-Prüfung, #790)"
+              },
+              "origin": {
+                "type": "object",
+                "description": "nur bei Übernahme aus einem anderen Buch der Bibliothek",
+                "required": [
+                  "book"
+                ],
+                "properties": {
+                  "book": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "ref": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": false
+}
