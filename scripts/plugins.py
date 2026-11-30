@@ -49,7 +49,7 @@ DATA_DIR = Path('plugins')
 EXPORT_DIR = Path('exports')                      # Ausgaben der Plugins neben dem Buch: exports/<plugin>/ (Art exports, #815)
 TEMPLATE_DIR = 'templates'                        # Vorlagen im Plugin-Ordner (Art templates, #812-a)
 SECTION_TOKENS = ('<STABILE-ID>', '<TITEL>')      # Platzhalter, die jede Abschnittsvorlage wie templates/section.md enthält
-CORE_SHORTS = ('AC', 'AN', 'CB', 'EC', 'FB', 'ME')  # Kürzel der Kernbefehle (dazu die aus START.md gelesenen)
+CORE_SHORTS = ('AC', 'AN', 'CB', 'EC', 'FB', 'FS', 'FV', 'ME')   # Kürzel der Kernbefehle; neue Kernkürzel hier ergänzen (Test gegen START.md)
 KINDS = ('instructions', 'templates', 'data', 'checks', 'jobs', 'exports', 'blocks', 'views')
 SKILL_PREFIX = 'plugin-'
 MARKER = 'python scripts/plugins.py wrappers'          # Kennung einer erzeugten Hülle
@@ -327,11 +327,9 @@ def _text(value, language):
     return (value or {}).get(language) or (value or {}).get('de') or ''
 
 
-def core_shorts(root=ROOT):
-    """Kürzel der Kernbefehle: feste Liste plus die in START.md genannten („Kürzel `AC`“), soweit die Datei da ist."""
-    path = Path(root, 'START.md')
-    found = set(re.findall(r'[Kk]ürzel `([A-Z]{2,3})`', path.read_text(encoding='utf-8'))) if path.is_file() else set()
-    return sorted(found | set(CORE_SHORTS))
+def core_shorts():
+    """Kürzel der Kernbefehle (CORE_SHORTS); ein Test hält die Liste gegen die Kürzel in START.md."""
+    return sorted(CORE_SHORTS)
 
 
 def commands(book, language='de', core=None):
@@ -347,11 +345,11 @@ def commands(book, language='de', core=None):
     return out
 
 
-def command_problems(book, core=None, root=ROOT):
+def command_problems(book, core=None):
     """Hinweise zu doppelten Kürzeln und Befehlen: zwischen Plugins und gegenüber den Kernkürzeln. Der Kernbefehl bzw. das
     Plugin, das nach Name zuerst kommt, behält das Kürzel; kein Fehler, nur Hinweis (Plugins lockern keine Kernregeln)."""
     seen, notes = {}, []
-    reserved = set(core_shorts(root))
+    reserved = set(core_shorts())
     for item in commands(book, 'de', core):
         short = item['short']
         if short:

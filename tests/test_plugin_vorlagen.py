@@ -92,8 +92,12 @@ class CommandsTest(Base):
     def test_shipped_plugins_do_not_clash_with_core_shorts(self):
         for short in ('FI', 'BT', 'HA', 'GD'):
             self.assertNotIn(short, plugins.core_shorts())
-        self.assertIn('ME', plugins.core_shorts())
-        self.assertIn('FB', plugins.core_shorts())
+
+    def test_core_shorts_cover_the_shorts_named_in_start_md(self):
+        import re
+        named = set(re.findall(r'[Kk]ürzel [`*]*([A-Z]{2,3})[`*]*', (ROOT / 'START.md').read_text(encoding='utf-8')))
+        self.assertTrue(named, 'START.md nennt keine Kürzel mehr')
+        self.assertEqual(named - set(plugins.core_shorts()), set())
 
     def test_cli_commands_and_templates(self):
         make_plugin(self.book, plugin_data())
