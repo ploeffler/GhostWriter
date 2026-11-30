@@ -78,6 +78,7 @@ book:
   - checkouts.yml           # Bereiche zum Gegenlesen: ausgecheckt und gesperrt (#572)
   - checkouts/              # Rückgaben zu Checkouts: Originale, Seiten, Bericht (#573)
   - quellen/                # eingebrachtes Material: Originale, Aufbereitung, Markierungen (#574)
+  - sources/                # Quellenverzeichnis und Belege des Buchs (#789); Programm und Update fassen sie nie an
   - assistant.yml           # Assistenten-Profil (#136): Repo, Git-Benutzer, Autor, Stimme
   # Der persönliche Skill .claude/skills/<skill>/ (aus assistant.yml) steht absichtlich nicht
   # hier: Er gibt es nur im Buch, ein Update fasst ihn deshalb nie an; .claude/skills/ als
