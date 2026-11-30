@@ -28,6 +28,7 @@ Geprüft wird:
    GitHub-Meilensteine, z. B. aus `gh api …/milestones?state=all`) steht auch
    jeder Meilenstein `vX.Y` in workflow.yml.
 
+Mit --ui zusätzlich: die UI-Version in templates/ui/ghostwriter-ui.yml ist die VERSION von ghostwriter-ui am eingetragenen Commit (#837).
 Ohne --ui entfallen 1 und 2 (Hinweis). Exit-Code 1, wenn etwas fehlt.
 """
 import argparse
@@ -61,6 +62,22 @@ def action_table(text):
             cells = [c.strip() for c in m.group(2).split('|')]
             out.setdefault(m.group(1), cells[-1] if cells else '')
     return out
+
+
+def check_ui_version(ui, problems):
+    """Die eingetragene UI-Version (templates/ui/ghostwriter-ui.yml) ist die VERSION von ghostwriter-ui am eingetragenen Commit (#837)."""
+    from sync_skills import VERSION_RE
+    pin = yaml.safe_load(read('templates/ui/ghostwriter-ui.yml')) or {}
+    have = str(pin.get('version', ''))
+    path = Path(ui) / 'VERSION'
+    if not VERSION_RE.fullmatch(have):
+        problems.append(f'templates/ui/ghostwriter-ui.yml: Version „{have}“ hat nicht die Form X.Y.Z oder X.Y.Z-dev.N')
+    if not path.is_file():
+        problems.append('ghostwriter-ui hat am eingetragenen Commit keine Datei VERSION')
+        return
+    actual = path.read_text(encoding='utf-8').strip()
+    if actual != have:
+        problems.append(f'templates/ui/ghostwriter-ui.yml nennt Version {have}, ghostwriter-ui trägt am eingetragenen Commit {actual}')
 
 
 def ui_templates(ui):
@@ -228,6 +245,7 @@ def main(argv):
     if args.ui:
         check_actions(args.ui, problems)
         check_placeholders(args.ui, problems)
+        check_ui_version(args.ui, problems)
     else:
         print('Hinweis: ohne --ui keine Prüfung der Aktionen und Platzhalter')
     check_data_model(problems)

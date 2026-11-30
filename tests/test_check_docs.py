@@ -194,5 +194,46 @@ class GeneratedStartTest(unittest.TestCase):
             self.assertTrue(any('START.md' in message for message in problems))
 
 
+class UiVersionTest(unittest.TestCase):
+    """#837: eingetragene UI-Version und VERSION am eingetragenen Commit stimmen überein."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / 'templates/ui').mkdir(parents=True)
+        (self.root / 'ui').mkdir()
+        patcher = patch.object(check_docs, 'ROOT', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_check(self, pinned, actual):
+        (self.root / 'templates/ui/ghostwriter-ui.yml').write_text(f'repo: x/y\nversion: {pinned}\ncommit: {"a" * 40}\n')
+        if actual is not None:
+            (self.root / 'ui/VERSION').write_text(actual + '\n')
+        problems = []
+        check_docs.check_ui_version(self.root / 'ui', problems)
+        return problems
+
+    def test_matching_versions_pass(self):
+        self.assertEqual(self.run_check('1.8.0-dev.1', '1.8.0-dev.1'), [])
+        self.assertEqual(self.run_check('1.8.0', '1.8.0'), [])
+
+    def test_mismatch_is_reported_with_both_versions(self):
+        problems = self.run_check('1.8.0-dev.1', '1.8.0-dev.2')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('1.8.0-dev.1', problems[0])
+        self.assertIn('1.8.0-dev.2', problems[0])
+
+    def test_missing_version_file_and_wrong_form_are_reported(self):
+        self.assertIn('keine Datei VERSION', ' '.join(self.run_check('1.8.0', None)))
+        self.assertTrue(any('nicht die Form' in p for p in self.run_check('0.82.0-rc.1', '0.82.0-rc.1')))
+
+    def test_repository_pin_form_is_valid(self):
+        pin = yaml.safe_load((ROOT / 'templates/ui/ghostwriter-ui.yml').read_text(encoding='utf-8'))
+        from sync_skills import VERSION_RE
+        self.assertRegex(str(pin['version']), VERSION_RE)
+
+
 if __name__ == '__main__':
     unittest.main()
