@@ -1133,5 +1133,7 @@
   "view.images.book_none": "*In diesem Buch gibt es noch keine Bilder.*",
   "view.images.book_orphan": "⚠ Bildordner ohne Abschnitt: `{p_a}`{p_b}",
   "view.images.book_hint": "Bilder eines Abschnitts: `Bilder N.M`.",
-  "anecdote_planned_mark": "Anekdote eingeplant"
+  "anecdote_planned_mark": "Anekdote eingeplant",
+  "view.providers_edit.free_tier": "Gratiskonto (Kosten 0, kein Manuskript-Auszug an den Anbieter)",
+  "view.providers_edit.free_data_notice": "> ⚠️ Gratiskonto oder Suche ohne Schlüssel: In Gratistarifen dürfen Anbieter Eingaben unter Umständen für eigene Zwecke nutzen. Vor dem Einsatz die Bedingungen des Anbieters lesen, besonders bei unveröffentlichten Manuskripten. An einen Suchdienst geht nur eine kurze Suchanfrage, an ein Gratiskonto kein Manuskript-Auszug. Beispiel Tavily: Die Datenschutzerklärung (Stand 24.11.2025) erlaubt, Suchanfragen zur Verbesserung künftiger Antworten zu nutzen und sie in Einzelfällen an Anbieter von Suchindizes (z. B. Google) weiterzugeben."
 }

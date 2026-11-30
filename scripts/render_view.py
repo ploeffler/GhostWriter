@@ -2665,6 +2665,8 @@ def providers_edit_view(base, config, args):
                 parts.append(view_message('view.providers_edit.model', p_a=s["SERVICE_MODEL"] or view_message('view.providers_edit.default')))
                 if s['SERVICE_ACCESS'] == 'app':
                     parts.append(view_message('view.providers_edit.connected_to_github') if s['SERVICE_GITHUB'] else view_message('view.providers_edit.not_connected_to_github'))
+            if (settings.get(s['SERVICE_ID']) or {}).get('tier') == 'free':   # #836
+                parts.append(view_message('view.providers_edit.free_tier'))
             if s['SERVICE_PLAN']:
                 parts.append(view_message('view.providers_edit.plan', p_a=s["SERVICE_PLAN"]))
             if s['SERVICE_COST']:
@@ -2673,6 +2675,10 @@ def providers_edit_view(base, config, args):
                 parts.append(s['SERVICE_MEMO'])
             return ' · '.join(parts)
         lines += [f'- `{s["SERVICE_ID"]}` {s["SERVICE_NAME"]}: {summary(s)}' for s in mine] or [view_message('view.providers_edit.none_added_yet_until_then_the_current')]
+        research = ap.get('research') or {}
+        keyless = any(((research.get('search_options') or {}).get(t) or {}).get('keyless') is True for t in research.get('search_tools') or [])
+        if keyless or any((settings.get(s['SERVICE_ID']) or {}).get('tier') == 'free' for s in mine):   # #836: Hinweis zur Datennutzung
+            lines += ['', view_message('view.providers_edit.free_data_notice')]
         lines += ['', view_message('view.providers_edit.task_service'), '|---|---|']
         lines += [f'| {r["ROLE_LABEL"]} | {names.get(r["ROLE_VALUE"], r["ROLE_VALUE"])} |' for r in roles]
         lines += ['', view_message('view.providers_edit.details_summary_add_more_services_summary'), '']
