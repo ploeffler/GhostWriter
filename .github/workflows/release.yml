@@ -115,6 +115,10 @@ jobs:
             sleep 20
           done
           echo "::error::Tag und Release da, Website zeigt die neue Version nicht. Erneut starten setzt fort."; exit 1
+      - name: Tags in ghostwriter-ui und ghostwriter-skills prüfen (nur Warnung, #837)
+        if: ${{ inputs.prerelease == '' }}
+        continue-on-error: true
+        run: python scripts/release.py tags --version "$VERSION"
       - name: Ergebnis
         if: always()
         run: |
