@@ -1133,5 +1133,7 @@
   "view.images.book_none": "*There are no images in this book yet.*",
   "view.images.book_orphan": "⚠ Image folder without a section: `{p_a}`{p_b}",
   "view.images.book_hint": "Images of one section: `Images N.M`.",
-  "anecdote_planned_mark": "anecdote planned"
+  "anecdote_planned_mark": "anecdote planned",
+  "view.providers_edit.free_tier": "free account (cost 0, no manuscript excerpt sent to the provider)",
+  "view.providers_edit.free_data_notice": "> ⚠️ Free account or search without a key: on free plans, providers may use your input for their own purposes. Read the provider’s terms before use, especially for unpublished manuscripts. Only a short search query goes to a search service, and no manuscript excerpt goes to a free account. Example Tavily: its privacy policy (as of 24 November 2025) allows using search queries to improve future answers and sharing them in some cases with search index providers (e.g. Google)."
 }

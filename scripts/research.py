@@ -17,6 +17,13 @@ nur eine kurze Suchanfrage aus Fragestellung bzw. Abschnittstitel und Ziel, nie 
 (`ai_providers.research.search_options.tavily.keyless: true`); die Anfrage trägt dann den Kopf
 `X-Tavily-Access-Mode: keyless` (Anbieterdoku, geprüft 2026-11-29).
 
+Gratiskonto und Kontingent (#836, Stufe 2): `ai_providers.services.<id>.tier: free` bucht die Kosten mit 0 (`cost_status: free`, Tokens und
+Suchen bleiben erfasst) und schickt **keinen Manuskript-Auszug** an den Anbieter; ohne Eintrag gilt `paid` wie bisher. Auch die Suche ohne
+Schlüssel (Keyless) kostet 0. Erreicht ein Dienst sein Kontingent (HTTP 429, bei Tavily 432 = Monatskontingent), scheitert der Auftrag nicht:
+`QuotaError` setzt `not_before` (`Retry-After`, sonst eine Stunde, mindestens 60 Sekunden; Monatskontingent bis zum Monatsersten) und `quota_wait`
+im Auftrag, ohne `error`. Den Neustart übernimmt der tägliche Kontrolllauf (#481); höchstens ein neuer Versuch je Lauf und Auftrag, nach 24 Mal
+Warten scheitert er. Abrechnungsprobleme (`insufficient_quota`) warten nicht.
+
 Anbieter: `ai_providers.research.provider` des Buchs (ghostwriter.yml); ist dort keiner
 gesetzt, der erste Dienst aus `available`, der in diesem Skript eine eingebaute Websuche
 über die API hat und mit `access: api` eingetragen ist. Fehlt beides im Buch, gelten die
@@ -91,7 +98,8 @@ for _pid, _p in PROVIDERS.items():
 
 # Suchdienste ohne eigene KI (#836): liefern Treffer, keinen Text. Nur für den Weg „Fundliste“ (mode search_only).
 SEARCH_TOOLS = {
-    'tavily': {'label': 'Tavily', 'secret': 'TAVILY_API_KEY', 'url': 'https://api.tavily.com/search'},
+    # 432 = Plan-Limit erreicht (Monatskontingent der Credits, docs.tavily.com, geprüft 2026-11-29): warten bis zum nächsten Monat
+    'tavily': {'label': 'Tavily', 'secret': 'TAVILY_API_KEY', 'url': 'https://api.tavily.com/search', 'monthly_codes': (432,)},
 }
 
 HEADINGS = ['Fragestellung und Suchumfang', 'Rechercheergebnisse', 'Quellen', 'Widersprüche und Unsicherheiten',
@@ -100,6 +108,56 @@ HEADINGS = ['Fragestellung und Suchumfang', 'Rechercheergebnisse', 'Quellen', 'W
 
 class ResearchError(Exception):
     pass
+
+
+class QuotaError(ResearchError):
+    """Kontingent oder Anfragelimit erreicht (HTTP 429, bei Tavily auch 432, #836): der Auftrag wartet statt zu scheitern.
+    `retry_after` in Sekunden (Kopf Retry-After), `monthly`: erst im nächsten Monat wieder frei."""
+
+    def __init__(self, message, service='', retry_after=None, monthly=False):
+        super().__init__(message)
+        self.service, self.retry_after, self.monthly = service, retry_after, monthly
+
+
+QUOTA_WAIT = 3600            # Wartezeit ohne Retry-After
+QUOTA_MIN_WAIT = 60          # nie sofort wiederholen: höchstens ein neuer Versuch je Lauf und Auftrag
+QUOTA_MAX_WAIT = 7 * 86400
+QUOTA_MAX_TRIES = 24         # danach gilt der Auftrag als fehlgeschlagen (Actions-Minuten, #787)
+BILLING = re.compile(r'insufficient_quota|billing|credit balance|payment required', re.I)   # Abrechnungsproblem: nicht warten
+
+
+def retry_after_seconds(value):
+    """Kopf Retry-After (Sekunden oder HTTP-Datum) in Sekunden, sonst None."""
+    value = (value or '').strip()
+    if not value:
+        return None
+    if value.isdigit():
+        return int(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return max(0, int((when - datetime.datetime.now(datetime.timezone.utc)).total_seconds()))
+
+
+def quota_fields(err, now=None, previous=None):
+    """Felder für einen wartenden Auftrag nach einem QuotaError (#836): `not_before` und `quota_wait`. Der Auftrag trägt kein
+    `error`. None, wenn er schon QUOTA_MAX_TRIES Mal gewartet hat (dann scheitert er mit der Meldung)."""
+    now = (now or datetime.datetime.now(datetime.timezone.utc)).replace(microsecond=0)
+    tries = int(((previous or {}).get('quota_wait') or {}).get('tries') or 0) + 1
+    if tries > QUOTA_MAX_TRIES:
+        return None
+    if err.monthly:
+        first = (now.replace(day=1, hour=0, minute=0, second=0) + datetime.timedelta(days=32)).replace(day=1)
+        until = first
+    else:
+        secs = QUOTA_WAIT if err.retry_after is None else err.retry_after
+        until = now + datetime.timedelta(seconds=min(max(secs, QUOTA_MIN_WAIT), QUOTA_MAX_WAIT))
+    return {'not_before': until.isoformat(),
+            'quota_wait': {'service': err.service, 'since': now.isoformat(), 'until': until.isoformat(),
+                           'monthly': bool(err.monthly), 'tries': tries, 'reason': str(err)[:300]}}
 
 
 # ---------- Einstellungen ----------
@@ -271,12 +329,12 @@ def prior_knowledge(base, ch, sec, limit=MAX_PRIOR):
     return '\n'.join(out)
 
 
-def prompts(config, ch, sec, text, number, question=None, prior=''):
+def prompts(config, ch, sec, text, number, question=None, prior='', manuscript=True):
     p = config.get('project') or {}
     en = str(p.get('language') or 'de').lower().startswith('en')
     _, body = split_front(text)
     goal, summary = block(body, 'Ziel des Abschnitts'), block(body, 'Kurzbeschreibung')
-    ms = block(body, 'Manuskript')[:MAX_MANUSCRIPT]
+    ms = block(body, 'Manuskript')[:MAX_MANUSCRIPT] if manuscript else ''   # Gratiskonto: kein Manuskript-Auszug (#836)
     heads = [h for h in HEADINGS if h != 'Quellen']
     system = ('Du recherchierst für ein Buchprojekt im Internet. Antworte auf ' + ('Englisch' if en else 'Deutsch')
               + '. Stütze jede Tatsache auf Suchergebnisse; was du nicht belegen kannst, kennzeichne ausdrücklich als '
@@ -309,9 +367,15 @@ def post_json(url, body, headers, provider='', model=''):
             return json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         detail = e.read().decode('utf-8', 'replace')[:300]
-        raise ResearchError(model_defaults.classify_http_error(
-            e.code, detail, (PROVIDERS.get(provider) or SEARCH_TOOLS.get(provider) or {}).get('label') or provider or 'Der Anbieter',
-            model)) from None
+        spec = PROVIDERS.get(provider) or SEARCH_TOOLS.get(provider) or {}
+        label = spec.get('label') or provider or 'Der Anbieter'
+        monthly = e.code in spec.get('monthly_codes', ())
+        if (e.code == 429 or monthly) and not BILLING.search(detail):   # #836: warten statt scheitern
+            raise QuotaError(f'{label}: Kontingent oder Anfragelimit erreicht (HTTP {e.code}). Der Auftrag wartet und startet später '
+                             f'von selbst neu. Meldung des Anbieters: {" ".join(detail.split())[:200]}', service=label,
+                             retry_after=retry_after_seconds(e.headers.get('Retry-After') if e.headers else None),
+                             monthly=monthly) from None
+        raise ResearchError(model_defaults.classify_http_error(e.code, detail, label, model)) from None
     except (urllib.error.URLError, TimeoutError) as e:
         raise ResearchError(f'Der Anbieter ist nicht erreichbar: {getattr(e, "reason", e)}') from None
 
@@ -636,6 +700,11 @@ def api_key(provider, own_only=False):
     return os.environ.get(KEY_ENV, '')
 
 
+def is_free(cfg):
+    """Gratiskonto (#836): `ai_providers.services.<id>.tier: free`."""
+    return (cfg.get('service') or {}).get('tier') == 'free'
+
+
 def run(base, section_id, question=None, provider=None, model=None, defaults=None, now=None, request=None):
     base = Path(base)
     cfg = resolve(base, defaults, provider, model)
@@ -657,7 +726,8 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
         raise ResearchError(f'Abschnitt {number} ist abgeschlossen. Zum Recherchieren zuerst wieder öffnen.')
     if search_only:
         return run_search(base, cfg, key, config, ch, sec, spath, number, text, question, now, request)
-    system, user = prompts(config, ch, sec, text, number, question, prior_knowledge(base, ch, sec))
+    free = is_free(cfg)
+    system, user = prompts(config, ch, sec, text, number, question, prior_knowledge(base, ch, sec), manuscript=not free)
     res = CALLS[cfg['provider']](key, cfg['model'], system, user)
     res['sources'] = resolve_sources(res['sources'])
     body = strip_sources(res['text'])
@@ -673,7 +743,9 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     wf = read_yaml(ROOT / 'workflow.yml')
     currency = (wf.get('cost_tracking') or {}).get('project_currency') or 'EUR'
     table_fields = None
-    if amount is None:   # kein eigener Preis im Buch: Preistabelle in providers.yml und EZB-Kurs (#66); sonst bleibt der Betrag unbekannt
+    if free:   # Gratiskonto: Nutzung erfasst, Kosten 0 (#836)
+        amount, no_search_price = 0.0, False
+    elif amount is None:   # kein eigener Preis im Buch: Preistabelle in providers.yml und EZB-Kurs (#66); sonst bleibt der Betrag unbekannt
         est = pricing.estimate(cfg['provider'], cfg['model'], res['input_tokens'], res['output_tokens'], res['searches'])
         if est:
             table_fields = pricing.cost_fields(est, currency, today)
@@ -690,12 +762,12 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     md = ('---\n' + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + '---\n\n'
           + f'# Recherchelauf {n}\n\n{intro}\n\n' + with_sources(body, res['sources'], today, en).rstrip() + '\n')
     (folder / f'{run_id}.md').write_text(md, encoding='utf-8')
-    note = f'Recherche mit Internet ({res["searches"]} Suchanfragen)' + (', ohne Suchkosten' if no_search_price else '')
+    note = f'Recherche mit Internet ({res["searches"]} Suchanfragen)' + (', Gratiskonto' if free else ', ohne Suchkosten' if no_search_price else '')
     entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}', 'occurred_at': now.isoformat(),
              'source': 'action_api', 'run_id': f'research/{sec["id"]}/{run_id}', 'provider': cfg['provider'],
              'model': cfg['model'], 'activity_type': 'research', 'section_id': sec['id'],
              'currency': currency,
-             'cost_amount': amount, 'cost_status': 'estimated' if amount is not None else 'unavailable',
+             'cost_amount': amount, 'cost_status': 'free' if free else 'estimated' if amount is not None else 'unavailable',
              'input_tokens': res['input_tokens'], 'output_tokens': res['output_tokens'],
              'other_usage_quantity': res['searches'], 'note': note}
     if table_fields:
@@ -723,9 +795,10 @@ def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, n
     folder.mkdir(parents=True, exist_ok=True)
     n = f'{next_number(folder, RUN_RE):03d}'
     run_id = f'run-{n}'
+    free = is_free(cfg) or not key   # Gratiskonto oder Suche ohne Schlüssel (Keyless, kostenlos): Kosten 0 (#836)
     try:
         ps = cfg['service'].get('price_per_1k_searches')
-        amount = round(res['searches'] / 1000 * float(ps), 4) if ps is not None else None
+        amount = 0.0 if free else round(res['searches'] / 1000 * float(ps), 4) if ps is not None else None
     except (TypeError, ValueError):
         amount = None
     wf = read_yaml(ROOT / 'workflow.yml')
@@ -741,9 +814,9 @@ def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, n
     entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}', 'occurred_at': now.isoformat(), 'source': 'action_api',
              'run_id': f'research/{sec["id"]}/{run_id}', 'provider': cfg['provider'], 'model': '', 'activity_type': 'research',
              'section_id': sec['id'], 'currency': currency, 'cost_amount': amount,
-             'cost_status': 'estimated' if amount is not None else 'unavailable', 'input_tokens': 0, 'output_tokens': 0,
-             'other_usage_quantity': res['searches'],
-             'note': f'Suche über {cfg["name"]}, Fundliste ohne KI' + ('' if amount is not None else ', ohne Preisangabe')}
+             'cost_status': 'free' if free else 'estimated' if amount is not None else 'unavailable', 'input_tokens': 0,
+             'output_tokens': 0, 'other_usage_quantity': res['searches'],
+             'note': f'Suche über {cfg["name"]}, Fundliste ohne KI' + (', Gratiskonto' if free else '' if amount is not None else ', ohne Preisangabe')}
     if res.get('request_id'):
         entry['request_id'] = str(res['request_id'])[:200]
     write_cost(base, ch, sec, entry)
@@ -753,20 +826,34 @@ def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, n
     return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
 
 
-def requests(base):
+def quota_waiting(data, now=None):
+    """Der Auftrag wartet auf freies Kontingent (#836): `quota_wait` und `not_before` liegen in der Zukunft."""
+    until = (data.get('quota_wait') or {}).get('until')
+    if not until:
+        return False
+    try:
+        when = datetime.datetime.fromisoformat(str(until).replace('Z', '+00:00'))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return when > (now or datetime.datetime.now(datetime.timezone.utc))
+
+
+def requests(base, now=None):
     base = Path(base)
     out = []
     for path in sorted(base.glob('chapters/*/research/*/request-*.yml')) + sorted(base.glob('matter/research/*/request-*.yml')):
         if REQUEST_RE.match(path.name):
             data = read_yaml(path)
-            if not data.get('error') and not data.get('handover'):   # Fundliste (#836) wartet auf die Sitzung
+            if not data.get('error') and not data.get('handover') and not quota_waiting(data, now):   # Fundliste (#836) wartet auf die Sitzung
                 out.append((path, data))
     return out
 
 
 def process(base, defaults=None, budget_low=False, now=None):
     results = []
-    for path, data in requests(base):
+    for path, data in requests(base, now):
         sid = str(data.get('section_id') or path.parent.name)
         try:
             if budget_low and not data.get('confirm_low_budget'):
@@ -786,6 +873,12 @@ def process(base, defaults=None, budget_low=False, now=None):
                             'searches': head['searches'], 'sources': head['sources'], 'cost': head['cost'],
                             'mode': head.get('mode', 'ai')})
         except ResearchError as e:
+            wait = quota_fields(e, now, data) if isinstance(e, QuotaError) else None
+            if wait:   # #836: wartet auf freies Kontingent, kein Fehlschlag
+                data.update(wait)
+                path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
+                results.append({'request': str(path.relative_to(base)), 'ok': False, 'waiting': True, 'error': str(e)})
+                continue
             data.update({'error': str(e), 'failed_at': (now or datetime.datetime.now(datetime.timezone.utc))
                          .replace(microsecond=0).isoformat()})
             path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
@@ -799,6 +892,8 @@ def summary(results):
         if r['ok'] and r.get('mode') == 'search_only':
             lines.append(f'- Fundliste gespeichert: {r["run"]} ({r["searches"]} Suchanfragen, {r["sources"]} Treffer; '
                          'die Sitzung fasst sie beim nächsten Einstieg zusammen)')
+        elif r.get('waiting'):   # #836
+            lines.append(f'- Wartet auf freies Kontingent ({r["request"]}): {r["error"]}')
         elif r['ok']:
             cost = 'Kosten ohne Preisangabe' if r['cost'] is None else f'etwa {r["cost"]:.4f}'.replace('.', ',')
             lines.append(f'- Recherche gespeichert: {r["run"]} ({r["searches"]} Suchanfragen, {r["sources"]} Quellen, {cost})')
