@@ -15,6 +15,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = 'ghostwriter-skills.yml'
+# Version von ghostwriter-skills und ghostwriter-ui (#837): die Version von GhostWriter, dazwischen -dev.N; kein -rc.N (Entscheidung Eigentümer 29.11.2026).
+VERSION_RE = re.compile(r'^\d+\.\d+\.\d+(-dev\.\d+)?$')
 REPOSITORY = 'ploeffler/ghostwriter-skills'
 NAMES = ('ghostwriter-anekdoten', 'ghostwriter-buchgedaechtnis', 'ghostwriter-figurenbild', 'ghostwriter-gegenlesen', 'ghostwriter-kurz-und-klar', 'ghostwriter-lektorat', 'ghostwriter-material')   # `ghostwriter` entfällt (#569)
 
@@ -38,6 +40,7 @@ def check(root=ROOT):
         if (not isinstance(lock, dict) or lock.get('format') != 1
                 or lock.get('repository') != REPOSITORY
                 or not re.fullmatch(r'[0-9a-f]{40}', str(lock.get('commit', '')))
+                or not VERSION_RE.fullmatch(str(lock.get('version', '')))
                 or not isinstance(lock.get('skills'), dict)
                 or set(lock['skills']) != set(NAMES)):
             raise ValueError('Ungültige Skill-Quellenangabe')
@@ -71,6 +74,9 @@ def sync(source, commit, root=ROOT):
                 or not isinstance(meta.get('description'), str) or not meta['description'].strip()):
             raise ValueError('Ungültige Skill-Kopfzeilen: ' + name)
         files[name] = data
+    version = subprocess.run(['git', '-C', str(source), 'show', f'{commit}:VERSION'], capture_output=True).stdout.decode('utf-8', 'replace').strip()
+    if not VERSION_RE.fullmatch(version):
+        raise ValueError('Quelle enthält keine gültige VERSION (X.Y.Z oder X.Y.Z-dev.N)')
     lock_path = root / LOCK
     if lock_path.is_symlink():
         raise ValueError('Verlinkte Quellenangabe wird nicht überschrieben')
@@ -78,7 +84,7 @@ def sync(source, commit, root=ROOT):
         path = target(root, name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    lock = {'format': 1, 'repository': REPOSITORY, 'commit': commit,
+    lock = {'format': 1, 'repository': REPOSITORY, 'version': version, 'commit': commit,
             'skills': {name: digest(data) for name, data in files.items()}}
     lock_path.write_text(yaml.safe_dump(lock, sort_keys=False), encoding='utf-8')
     return check(root)

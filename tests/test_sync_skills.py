@@ -25,6 +25,7 @@ class SyncSkillsTest(unittest.TestCase):
             path = self.source / 'skills' / name / 'SKILL.md'
             path.parent.mkdir(parents=True)
             path.write_text(f'---\nname: {name}\ndescription: Test\n---\nRegeln\n')
+        (self.source / 'VERSION').write_text('1.8.0-dev.2\n')
         self.git('add', '.')
         self.git('commit', '-qm', 'Quelle')
         self.commit = self.git('rev-parse', 'HEAD')
@@ -56,6 +57,37 @@ class SyncSkillsTest(unittest.TestCase):
         self.assertIn('Regeln', ss.target(self.target, 'ghostwriter-lektorat').read_text())
         self.assertFalse((self.target / '.claude/skills/ghostwriter').exists())   # entfällt (#569)
         self.assertFalse((self.target / '.claude/skills/buchteaser').exists())
+
+    def test_version_comes_from_source_commit(self):   # #837
+        lock = ss.sync(self.source, self.commit, self.target)
+        self.assertEqual(lock['version'], '1.8.0-dev.2')
+        self.assertEqual(ss.check(self.target)['version'], '1.8.0-dev.2')
+
+    def test_invalid_or_missing_version_blocks_sync_without_writing(self):   # #837: kein -rc.N, keine andere Form
+        for text in ('1.8.0-rc.1', '0.82', '1.8.0-beta', 'v1.8.0', '1.8.0-dev', ''):
+            (self.source / 'VERSION').write_text(text + '\n')
+            self.git('commit', '-qam', 'Version ' + text)
+            with self.assertRaises(ValueError, msg=text):
+                ss.sync(self.source, self.git('rev-parse', 'HEAD'), self.target)
+            self.assertEqual(list(self.target.iterdir()), [], text)
+        self.git('rm', '-q', 'VERSION')
+        self.git('commit', '-qm', 'ohne VERSION')
+        with self.assertRaises(ValueError):
+            ss.sync(self.source, self.git('rev-parse', 'HEAD'), self.target)
+        self.assertEqual(list(self.target.iterdir()), [])
+
+    def test_check_requires_valid_version_in_lock(self):   # #837
+        import yaml
+        ss.sync(self.source, self.commit, self.target)
+        lock_path = self.target / ss.LOCK
+        lock = yaml.safe_load(lock_path.read_text())
+        for bad in ('1.8.0-rc.1', '0.82', None):
+            changed = {k: v for k, v in lock.items() if k != 'version'}
+            if bad:
+                changed['version'] = bad
+            lock_path.write_text(yaml.safe_dump(changed, sort_keys=False))
+            with self.assertRaises(ValueError, msg=str(bad)):
+                ss.check(self.target)
 
     def test_drift_is_rejected(self):
         ss.sync(self.source, self.commit, self.target)
