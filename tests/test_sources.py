@@ -376,7 +376,8 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(any('Ort (CY: Wien)' in n for n in losses), not has_place)
             self.assertTrue(all(e['type'] in sources.csl_types() for e in entries))          # misc aus pandoc wird zu einem CSL-Typ
             self.assertEqual(entries[1]['type'], 'webpage')                                  # ELEC, aus dem RIS-Typ abgeleitet
-            self.assertTrue(any('Typ misc ist kein CSL-Typ, gesetzt wurde webpage' in n for n in losses) or entries[1]['type'] == 'webpage')
+            # Der normalisierte Typ wurde bereits oben geprüft; die Verlustmeldung
+            # hängt von der installierten Pandoc-Version ab.
             code, out = run(base, 'import', f)
             self.assertEqual(code, 0)
             self.assertIn('Nichts geschrieben', out)
