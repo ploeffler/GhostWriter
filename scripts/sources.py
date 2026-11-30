@@ -1,26 +1,34 @@
 #!/usr/bin/env python3
-"""Quellenverzeichnis und Belege eines Buchs (#789, Grundlage; nur die Ebene des Buchs).
+"""Quellenverzeichnis und Belege eines Buchs, einer Serie und einer Bibliothek (#789).
 
 Aufruf:
   python scripts/sources.py <buch> add --type book --title T [--author "Nachname, Vorname"]... [--year 2020] [--short name]
                                       [--kind web|book|article|norm|decision|decree|archive|interview|file] [--url U]
                                       [--publisher P] [--place O] [--authority A] [--accessed JJJJ-MM-TT|heute]
                                       [--license L] [--attribution A] [--version-date JJJJ-MM-TT] [--eli E] [--ecli E] [--id src-…]
-  python scripts/sources.py <buch> list [--json]
+  python scripts/sources.py <buch> list [--json] [--level all|book|series|library]
   python scripts/sources.py <buch> show <src-…>
   python scripts/sources.py <buch> check                       Schema, Kennungen, Belege, Zitate im Manuskript prüfen (Exit 1 bei Fehlern)
   python scripts/sources.py <buch> beleg-add --src <src-…> --claim T [--locator L] [--certainty confirmed|likely|uncertain]
                                              [--section sec-…]... [--id bel-…]
+                                             (add, beleg-add, import: --level book|series|library [--series <ser-id>] [--by <login>])
   python scripts/sources.py <buch> belege [--src <src-…>] [--json]
   python scripts/sources.py <buch> import <datei> [--format bibtex|biblatex|ris|csljson|yaml] [--apply]
 
-Ablage (nur das Buch; Serie und Bibliothek folgen mit dem gemeinsamen Lader):
+Ebenen (#789, Datenmodell wie die Plugin-Daten, P5): Buch, Serie, Bibliothek. Die **Serie** gilt automatisch für jedes Buch, das Band der Serie
+ist (`series/<ser-id>/sources/` auf dem Standard-Branch), die **Bibliothek** (`sources/` auf dem Standard-Branch) nur ausdrücklich mit
+`sources.use_library: true` im Buchprofil. Rangfolge Buch vor Serie vor Bibliothek nach Kennung; dieselbe Kennung mit verschiedenem Inhalt auf
+zwei Ebenen ist ein Fehler, mit gleichem Inhalt ein Hinweis. Lesen `list|show|belege [--level book|series|library|all]`; Schreiben `--level`
+(Vorgabe book): Serie und Bibliothek nur im Standard-Branch der Bibliothek (`--series <ser-id>`), nur Eigentümer und Freigabeberechtigte (#455;
+`--by <github-login>`, Pflicht mit Team-Liste). Ein Buch kann keine Kennung anlegen, die auf einer sichtbaren Ebene schon vorkommt.
+
+Ablage je Ebene:
   sources/sources.yml   Quellen im CSL-Format als YAML (`references:`, pandoc liest es direkt), Schema schemas/sources.schema.json.
                         Kennung `src-<art>-<kurzname>[-<jahr>]`; GhostWriter-Zusätze stehen unter `gw:` (Art, Fassung vom, ELI/ECLI,
                         Lizenz, Namensnennung, Prüfsumme, Herkunft aus einem anderen Buch).
   sources/belege.yml    Belege (`belege:`): Aussage, Quelle, Fundstelle, Sicherheit, betroffene Abschnitte; Schema schemas/belege.schema.json.
                         Optional für die Rechte-Prüfung (#650, 1.9, in 1.8 ungeprüft): `use`, `quoted_chars`, `rights`.
-Zitat im Manuskript: `[@src-…, Fundstelle]` (pandoc-Schreibweise). Die Skripte schreiben nur Dateien unter `sources/`; den Commit schreibt
+Zitat im Manuskript: `[@src-…, Fundstelle]` (pandoc-Schreibweise). Die Skripte schreiben nur Dateien unter `sources/` bzw. `series/<ser-id>/sources/`; den Commit schreibt
 der Assistent. Das Skript erfindet nie Quellen: `add` und `import` legen nur an, was der Aufruf nennt.
 
 Import (`import`): BibTeX/BibLaTeX und RIS laufen über pandoc (≥ 3), CSL-JSON und CSL-YAML werden direkt gelesen. Ohne `--apply` zeigt das Skript
@@ -68,10 +76,26 @@ def validator(name):
     return Draft202012Validator(json.loads((SCHEMAS / name).read_text(encoding='utf-8')), format_checker=FormatChecker())
 
 
-# ---------- Lesen und Schreiben ----------
+# ---------- Lesen und Schreiben (je Ebene) ----------
 
-def paths(base):
-    folder = Path(base) / DIR
+LEVELS = ('book', 'series', 'library')              # Rangfolge: Buch vor Serie vor Bibliothek
+LEVEL_DE = {'book': 'Buch', 'series': 'Serie', 'library': 'Bibliothek'}
+SERIES_DIR = 'series'
+
+
+class LevelError(ValueError):
+    """Falsche oder nicht erlaubte Ebene (Meldung für den Aufrufer)."""
+
+
+def paths(base, level='book', sid=None):
+    """(Quellen-Datei, Belege-Datei) einer Ebene im Dateisystem: Buch und Bibliothek `sources/`, Serie `series/<ser-id>/sources/`."""
+    base = Path(base)
+    if level == 'series':
+        if not sid:
+            raise LevelError('Für die Ebene Serie fehlt die Kennung der Serie (--series <ser-id>).')
+        folder = base / SERIES_DIR / sid / DIR
+    else:
+        folder = base / DIR
     return folder / SOURCES_FILE, folder / BELEGE_FILE
 
 
@@ -81,14 +105,14 @@ def _read(path):
     return yaml.safe_load(path.read_text(encoding='utf-8'))
 
 
-def load_sources(base):
-    """Liste der Quellen des Buchs (leer, wenn es die Datei nicht gibt)."""
-    data = _read(paths(base)[0])
+def load_sources(base, level='book', sid=None):
+    """Liste der Quellen einer Ebene im Dateisystem (leer, wenn es die Datei nicht gibt)."""
+    data = _read(paths(base, level, sid)[0])
     return list(data.get('references') or []) if isinstance(data, dict) else []
 
 
-def load_belege(base):
-    data = _read(paths(base)[1])
+def load_belege(base, level='book', sid=None):
+    data = _read(paths(base, level, sid)[1])
     return list(data.get('belege') or []) if isinstance(data, dict) else []
 
 
@@ -96,18 +120,162 @@ def _dump(data):
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=10 ** 6)
 
 
-def save_sources(base, refs):
-    path = paths(base)[0]
+def save_sources(base, refs, level='book', sid=None):
+    path = paths(base, level, sid)[0]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(_dump({'references': refs}), encoding='utf-8')
     return path
 
 
-def save_belege(base, belege):
-    path = paths(base)[1]
+def save_belege(base, belege, level='book', sid=None):
+    path = paths(base, level, sid)[1]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(_dump({'belege': belege}), encoding='utf-8')
     return path
+
+
+def load_config(base):
+    path = Path(base) / 'ghostwriter.yml'
+    return (yaml.safe_load(path.read_text(encoding='utf-8')) or {}) if path.is_file() else {}
+
+
+def is_library_root(base, config=None):
+    """Standard-Branch einer Bibliothek: ghostwriter.yml ohne Kapitel (wie `series.require_library`)."""
+    base = Path(base)
+    if not (base / 'ghostwriter.yml').is_file():
+        return False
+    import library
+    return not library.has_chapters(config if config is not None else load_config(base))
+
+
+def _label(level, sid, fname, library_root=False):
+    if level == 'series':
+        return f'{SERIES_DIR}/{sid}/{DIR}/{fname}'
+    if level == 'library' and not library_root:
+        return f'Bibliothek: {DIR}/{fname}'
+    return f'{DIR}/{fname}'
+
+
+def _build_level(level, sid, fetch, library_root=False):
+    """Eine Ebene lesen: `fetch(dateiname)` liefert den Text oder None. Gibt {name, sid, refs, belege, errors, labels} zurück;
+    Dateien mit Schema- oder Lesefehlern liefern keine Einträge, der Fehler steht unter `errors`."""
+    out = {'name': level, 'sid': sid, 'refs': [], 'belege': [], 'errors': [],
+           'labels': {f: _label(level, sid, f, library_root) for f in (SOURCES_FILE, BELEGE_FILE)}}
+    for fname, schema, key in ((SOURCES_FILE, 'sources.schema.json', 'references'), (BELEGE_FILE, 'belege.schema.json', 'belege')):
+        text = fetch(fname)
+        if text is None:
+            continue
+        label = out['labels'][fname]
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            out['errors'].append(f'{label}: nicht lesbar: {exc}')
+            continue
+        found = _schema_errors(validator(schema), data, label)
+        out['errors'] += found
+        if not found:
+            out['refs' if key == 'references' else 'belege'].extend(data.get(key) or [])
+    return out
+
+
+def _file_fetch(base, level, sid=None):
+    def fetch(fname):
+        path = paths(base, level, sid)[0 if fname == SOURCES_FILE else 1]
+        return path.read_text(encoding='utf-8') if path.is_file() else None
+    return fetch
+
+
+def _source_fetch(src, prefix):
+    def fetch(fname):
+        if src is None:
+            return None
+        try:
+            return src.read(f'{prefix}{fname}')
+        except OSError:
+            return None
+    return fetch
+
+
+def series_membership(base):
+    """(Zugriff auf series/ und den Standard-Branch, Kennung der Serie des Buchs oder None); nur lesend (`series.py`)."""
+    import series
+    src = series.source(base)
+    if src is None:
+        return None, None
+    all_series = series.load_all(base, src)
+    found, _ = series.of(all_series, series.branch_of(base))
+    return src, (found or {}).get('id')
+
+
+def levels(base, config=None, series_id=None):
+    """Die eingeschalteten Ebenen eines Buchs in Rangfolge: Buch; Serie, wenn das Buch Band einer Serie ist (automatisch); Bibliothek
+    nur mit `sources.use_library: true` im Buchprofil (ausdrücklich). Im Standard-Branch einer Bibliothek: die Bibliothek (dieser
+    Ordner) und, mit `series_id`, diese Serie. Serie und Bibliothek werden vom Standard-Branch gelesen (`series.source()`)."""
+    base = Path(base)
+    if config is None:
+        config = load_config(base)
+    if is_library_root(base, config):
+        out = [_build_level('library', None, _file_fetch(base, 'library'), library_root=True)]
+        if series_id:
+            out.append(_build_level('series', series_id, _file_fetch(base, 'series', series_id)))
+        return out
+    out = [_build_level('book', None, _file_fetch(base, 'book'))]
+    src, sid = series_membership(base)
+    if sid:
+        out.append(_build_level('series', sid, _source_fetch(src, f'{SERIES_DIR}/{sid}/{DIR}/')))
+    if (config.get('sources') or {}).get('use_library') is True:
+        out.append(_build_level('library', None, _source_fetch(src, f'{DIR}/')))
+    return out
+
+
+def resolve(base, config=None, series_id=None):
+    """Zusammengeführte Quellen der eingeschalteten Ebenen: {levels, refs, ids, origin, conflicts}. Rangfolge Buch vor Serie vor
+    Bibliothek nach Kennung; eine Kennung auf mehreren Ebenen steht unter `conflicts` (`same`: gleicher Inhalt), die höhere Ebene gilt."""
+    lv = sorted(levels(base, config, series_id), key=lambda x: LEVELS.index(x['name']))
+    merged, origin, conflicts = {}, {}, []
+    for level in lv:
+        for ref in level['refs']:
+            rid = ref.get('id')
+            if rid in merged:
+                if origin[rid]['level'] != level['name']:
+                    conflicts.append({'id': rid, 'winner': origin[rid]['level'], 'other': level['name'], 'same': merged[rid] == ref})
+                continue
+            merged[rid] = ref
+            origin[rid] = {'level': level['name'], 'series': level['sid'], 'file': level['labels'][SOURCES_FILE]}
+    return {'levels': lv, 'refs': list(merged.values()), 'ids': set(merged), 'origin': origin, 'conflicts': conflicts}
+
+
+def origin_of(resolved, rid):
+    """Herkunft einer Quelle: {level, series, file} oder None."""
+    return resolved['origin'].get(rid)
+
+
+def check_shared_write(base, config, level, sid=None, by=None):
+    """Darf auf der Ebene geschrieben werden? Serie und Bibliothek nur im Standard-Branch der Bibliothek, nur von Eigentümern und
+    Freigabeberechtigten (#455, `team.role()`; ohne Team-Liste wie bisher jeder mit Schreibrecht). LevelError, wenn nicht."""
+    if level not in LEVELS:
+        raise LevelError(f'Unbekannte Ebene: {level}')
+    base = Path(base)
+    if level == 'book':
+        if is_library_root(base, config):
+            raise LevelError('Das ist der Standard-Branch einer Bibliothek, kein Buch: Quellen der Bibliothek mit --level library, '
+                             'einer Serie mit --level series --series <ser-id> anlegen.')
+        return
+    if not is_library_root(base, config):
+        raise LevelError(f'Quellen der Ebene {LEVEL_DE[level]} werden im Standard-Branch der Bibliothek geschrieben, nicht in einem Buch.')
+    if level == 'series':
+        if not sid:
+            raise LevelError('Für die Ebene Serie fehlt die Kennung der Serie (--series <ser-id>).')
+        if not (base / SERIES_DIR / sid / 'series.yml').is_file():
+            raise LevelError(f'Serie {sid} gibt es nicht.')
+    import team
+    if team.team(config):
+        if not by:
+            raise LevelError('Mit Team-Liste muss angegeben werden, wer schreibt (--by <github-login>).')
+        info = team.role(base, config, by)
+        if not info['approve']:
+            raise LevelError(f'{by} ({info["role_text"]}) darf Quellen der Ebene {LEVEL_DE[level]} nicht ändern; '
+                             'nur Eigentümer und Freigabeberechtigte (#455).')
 
 
 # ---------- Kennungen ----------
@@ -170,53 +338,54 @@ def section_ids(config):
     return {x for x in out if x}
 
 
-def problems(base, config=None):
-    """(Fehler, Hinweise) zu sources/sources.yml und sources/belege.yml; ohne Dateien beides leer."""
+def problems(base, config=None, series_id=None):
+    """(Fehler, Hinweise) zu den Quell- und Belegdateien aller eingeschalteten Ebenen (Buch; Serie; Bibliothek nur mit
+    `sources.use_library`); ohne Dateien beides leer. Eine Kennung auf mehreren Ebenen: gleicher Inhalt = Hinweis, verschiedener Inhalt = Fehler."""
     base = Path(base)
+    if config is None:
+        config = load_config(base)
     errors, hints = [], []
-    spath, bpath = paths(base)
-    if config is None and (base / 'ghostwriter.yml').is_file():
-        config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
-    refs, belege = [], []
-    for path, name, schema, key in ((spath, 'sources/sources.yml', 'sources.schema.json', 'references'),
-                                    (bpath, 'sources/belege.yml', 'belege.schema.json', 'belege')):
-        if not path.is_file():
-            continue
-        try:
-            data = yaml.safe_load(path.read_text(encoding='utf-8'))
-        except yaml.YAMLError as exc:
-            errors.append(f'{name}: nicht lesbar: {exc}')
-            continue
-        found = _schema_errors(validator(schema), data, name)
-        errors += found
-        if not found:
-            (refs if key == 'references' else belege).extend(data.get(key) or [])
-    ids = {}
-    for ref in refs:
-        rid = ref.get('id')
-        if rid in ids:
-            errors.append(f'sources/sources.yml: Kennung {rid} kommt mehrfach vor')
-        ids[rid] = ref
-        gw = ref.get('gw') or {}
-        kind = kind_of(ref)
-        lic = str(gw.get('license') or '')
-        if kind in LEGAL_KINDS and not (gw.get('license') and gw.get('attribution')):
-            errors.append(f'sources/sources.yml: {rid} ({kind}) braucht gw.license und gw.attribution')
-        elif re.search(r'(?i)(^|[\s-])BY($|[\s-])', lic) and not gw.get('attribution'):
-            errors.append(f'sources/sources.yml: {rid} hat die Lizenz „{lic}“ und braucht gw.attribution (Namensnennung)')
-        if kind in LEGAL_KINDS and not gw.get('version_date'):
-            hints.append(f'{rid}: Fassung vom (gw.version_date) fehlt; für Normen und Entscheidungen angeben')
+    res = resolve(base, config, series_id)
     known_sections = section_ids(config) if config else None
-    seen = set()
-    for b in belege:
-        if b.get('id') in seen:
-            errors.append(f'sources/belege.yml: Beleg {b.get("id")} kommt mehrfach vor')
-        seen.add(b.get('id'))
-        if b.get('src') not in ids:
-            errors.append(f'sources/belege.yml: Beleg {b.get("id")} verweist auf unbekannte Quelle {b.get("src")}')
-        for sec in b.get('sections') or []:
-            if known_sections is not None and sec not in known_sections:
-                errors.append(f'sources/belege.yml: Beleg {b.get("id")} nennt unbekannten Abschnitt {sec}')
+    belege_seen = {}
+    for level in res['levels']:
+        errors += level['errors']
+        slabel, blabel = level['labels'][SOURCES_FILE], level['labels'][BELEGE_FILE]
+        ids = set()
+        for ref in level['refs']:
+            rid = ref.get('id')
+            if rid in ids:
+                errors.append(f'{slabel}: Kennung {rid} kommt mehrfach vor')
+            ids.add(rid)
+            gw = ref.get('gw') or {}
+            kind = kind_of(ref)
+            lic = str(gw.get('license') or '')
+            if kind in LEGAL_KINDS and not (gw.get('license') and gw.get('attribution')):
+                errors.append(f'{slabel}: {rid} ({kind}) braucht gw.license und gw.attribution')
+            elif re.search(r'(?i)(^|[\s-])BY($|[\s-])', lic) and not gw.get('attribution'):
+                errors.append(f'{slabel}: {rid} hat die Lizenz „{lic}“ und braucht gw.attribution (Namensnennung)')
+            if kind in LEGAL_KINDS and not gw.get('version_date'):
+                hints.append(f'{rid}: Fassung vom (gw.version_date) fehlt; für Normen und Entscheidungen angeben')
+        seen = set()
+        for b in level['belege']:
+            bid = b.get('id')
+            if bid in seen:
+                errors.append(f'{blabel}: Beleg {bid} kommt mehrfach vor')
+            seen.add(bid)
+            if bid in belege_seen and belege_seen[bid] != level['name']:
+                hints.append(f'Beleg {bid} steht auf {LEVEL_DE[belege_seen[bid]]} und {LEVEL_DE[level["name"]]}; Kennungen der Belege je Ebene verschieden wählen')
+            belege_seen.setdefault(bid, level['name'])
+            if b.get('src') not in res['ids']:
+                errors.append(f'{blabel}: Beleg {bid} verweist auf unbekannte Quelle {b.get("src")}')
+            for sec in b.get('sections') or []:
+                if level['name'] == 'book' and known_sections is not None and sec not in known_sections:
+                    errors.append(f'{blabel}: Beleg {bid} nennt unbekannten Abschnitt {sec}')
+    for c in res['conflicts']:
+        pair = f'{LEVEL_DE[c["winner"]]} und {LEVEL_DE[c["other"]]}'
+        if c['same']:
+            hints.append(f'Kennung {c["id"]} steht auf {pair} (gleicher Inhalt); die höhere Ebene gilt')
+        else:
+            errors.append(f'Kennung {c["id"]} steht auf {pair} mit verschiedenem Inhalt; es gilt {LEVEL_DE[c["winner"]]}, eine der beiden umbenennen')
     return errors, hints
 
 
@@ -248,7 +417,9 @@ def manuscript_problems(base, config=None):
     base = Path(base)
     if config is None and (base / 'ghostwriter.yml').is_file():
         config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
-    known = {r.get('id') for r in load_sources(base) if isinstance(r, dict)}
+    res = resolve(base, config)
+    known = {i for i in res['ids']}
+    where = 'sources/sources.yml' if len(res['levels']) == 1 else 'den Quellen der eingeschalteten Ebenen (' + ', '.join(LEVEL_DE[x['name']] for x in res['levels']) + ')'
     errors, hints = [], []
     for name, path in manuscript_files(base, config):
         if not path.is_file():
@@ -256,7 +427,7 @@ def manuscript_problems(base, config=None):
         for key, line in citations(path.read_text(encoding='utf-8')):
             if key.startswith('src-'):
                 if key not in known:
-                    errors.append(f'{name}, Zeile {line}: Zitat @{key} hat keine Quelle in sources/sources.yml')
+                    errors.append(f'{name}, Zeile {line}: Zitat @{key} hat keine Quelle in {where}')
             else:
                 hints.append(f'{name}, Zeile {line}: @{key} ist keine Quelle (Kennungen beginnen mit src-); bleibt beim Buchbau Text')
     return errors, hints
@@ -450,7 +621,8 @@ def plan_import(entries, existing):
 # ---------- Befehle ----------
 
 def cmd_check(base):
-    config = yaml.safe_load((Path(base) / 'ghostwriter.yml').read_text(encoding='utf-8')) if (Path(base) / 'ghostwriter.yml').is_file() else {}
+    config = load_config(base)
+    res = resolve(base, config)
     errors, hints = problems(base, config)
     e2, h2 = manuscript_problems(base, config)
     errors, hints = errors + e2, hints + h2
@@ -459,19 +631,32 @@ def cmd_check(base):
     for h in hints:
         print(f'⚠ {h}')
     if not errors and not hints:
-        print(f'✓ {len(load_sources(base))} Quellen, {len(load_belege(base))} Belege, keine Auffälligkeiten')
+        more = '' if len(res['levels']) == 1 else ' (Ebenen: ' + ', '.join(LEVEL_DE[x['name']] for x in res['levels']) + ')'
+        print(f'✓ {len(res["refs"])} Quellen, {sum(len(x["belege"]) for x in res["levels"])} Belege, keine Auffälligkeiten{more}')
     return 1 if errors else 0
 
 
-def summary_line(ref):
-    return f'{ref["id"]} ({ref.get("type")}) {ref.get("title")}' + (f' – {year_of(ref)}' if year_of(ref) else '')
+def summary_line(ref, origin=None):
+    tag = ''
+    if origin and origin['level'] != 'book':
+        tag = f' [{LEVEL_DE[origin["level"]]}' + (f': {origin["series"]}' if origin.get('series') else '') + ']'
+    return f'{ref["id"]} ({ref.get("type")}) {ref.get("title")}' + (f' – {year_of(ref)}' if year_of(ref) else '') + tag
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Quellenverzeichnis und Belege eines Buchs (#789).')
     ap.add_argument('base')
     sub = ap.add_subparsers(dest='cmd', required=True)
-    add = sub.add_parser('add')
+
+    def where(p, write):
+        """Ebene wählen: beim Schreiben Buch (Vorgabe), Serie oder Bibliothek; beim Lesen zusätzlich alle (Vorgabe)."""
+        p.add_argument('--level', choices=LEVELS if write else ('all',) + LEVELS, default='book' if write else 'all')
+        p.add_argument('--series', help='Kennung der Serie (Ebene Serie)')
+        if write:
+            p.add_argument('--by', help='GitHub-Login (mit Team-Liste Pflicht bei Serie und Bibliothek, #455)')
+        return p
+
+    add = where(sub.add_parser('add'), True)
     add.add_argument('--type', required=True)
     add.add_argument('--title', required=True)
     add.add_argument('--author', action='append')
@@ -489,22 +674,22 @@ def main(argv=None):
     add.add_argument('--eli')
     add.add_argument('--ecli')
     add.add_argument('--id')
-    ls = sub.add_parser('list')
+    ls = where(sub.add_parser('list'), False)
     ls.add_argument('--json', action='store_true')
-    show = sub.add_parser('show')
+    show = where(sub.add_parser('show'), False)
     show.add_argument('id')
     sub.add_parser('check')
-    ba = sub.add_parser('beleg-add')
+    ba = where(sub.add_parser('beleg-add'), True)
     ba.add_argument('--src', required=True)
     ba.add_argument('--claim', required=True)
     ba.add_argument('--locator')
     ba.add_argument('--certainty', choices=CERTAINTY)
     ba.add_argument('--section', action='append')
     ba.add_argument('--id')
-    bl = sub.add_parser('belege')
+    bl = where(sub.add_parser('belege'), False)
     bl.add_argument('--src')
     bl.add_argument('--json', action='store_true')
-    imp = sub.add_parser('import')
+    imp = where(sub.add_parser('import'), True)
     imp.add_argument('file')
     imp.add_argument('--format', choices=['bibtex', 'biblatex', 'ris', 'csljson', 'yaml'])
     imp.add_argument('--apply', action='store_true')
@@ -513,36 +698,54 @@ def main(argv=None):
     try:
         if a.cmd == 'check':
             return cmd_check(base)
-        refs = load_sources(base)
+        config = load_config(base)
+        level, sid = getattr(a, 'level', 'book'), getattr(a, 'series', None)
+        res = resolve(base, config, sid if is_library_root(base, config) else None)
+        shown = [x for x in res['levels'] if level in ('all', x['name'])]
         if a.cmd == 'list':
-            print(json.dumps(refs, ensure_ascii=False, indent=1) if a.json else '\n'.join(summary_line(r) for r in refs) or 'Keine Quellen.')
+            refs = [(r, origin_of(res, r.get('id'))) for x in shown for r in x['refs']]
+            print(json.dumps([r for r, _ in refs], ensure_ascii=False, indent=1) if a.json else
+                  '\n'.join(summary_line(r, o) for r, o in refs) or 'Keine Quellen.')
             return 0
         if a.cmd == 'show':
-            hit = [r for r in refs if r.get('id') == a.id]
+            hit = [(r, x) for x in shown for r in x['refs'] if r.get('id') == a.id]
             if not hit:
                 print(f'Quelle {a.id} nicht gefunden.')
                 return 1
-            print(_dump(hit[0]).rstrip())
+            ref, lv = hit[0]
+            if lv['name'] != 'book':
+                print(f'# Ebene: {LEVEL_DE[lv["name"]]} ({lv["labels"][SOURCES_FILE]})')
+            print(_dump(ref).rstrip())
             return 0
+        if a.cmd == 'belege':
+            rows = [b for x in shown for b in x['belege'] if not a.src or b.get('src') == a.src]
+            print(json.dumps(rows, ensure_ascii=False, indent=1) if a.json else
+                  '\n'.join(f'{b["id"]} → {b["src"]}' + (f', {b["locator"]}' if b.get('locator') else '') + f': {b.get("claim")}' for b in rows)
+                  or 'Keine Belege.')
+            return 0
+        check_shared_write(base, config, level, sid, a.by)           # Serie und Bibliothek: nur Standard-Branch, nur berechtigt (#455)
+        own = load_sources(base, level, sid)
+        visible = res['refs']                                         # Kennungen aller sichtbaren Ebenen, nicht nur der eigenen
+        taken = {r.get('id') for r in visible} | {r.get('id') for r in own}
         if a.cmd == 'add':
-            taken = {r.get('id') for r in refs}
             ref = build_reference(a, taken)
             if ref['id'] in taken:
-                print(f'Kennung {ref["id"]} gibt es schon.')
+                known = origin_of(res, ref['id'])
+                print(f'Kennung {ref["id"]} gibt es schon' + (f' (Ebene {LEVEL_DE[known["level"]]})' if known else '') + '.')
                 return 1
             errors = _schema_errors(validator('sources.schema.json'), {'references': [ref]}, 'Quelle')
             if errors:
                 print('\n'.join(f'✗ {e}' for e in errors))
                 return 1
-            save_sources(base, refs + [ref])
-            print(f'✓ {summary_line(ref)}')
+            save_sources(base, own + [ref], level, sid)
+            print(f'✓ {summary_line(ref)}' + ('' if level == 'book' else f' [{LEVEL_DE[level]}' + (f': {sid}' if sid else '') + ']'))
             kind = ref['gw']['kind']
             if kind in LEGAL_KINDS and not (ref['gw'].get('license') and ref['gw'].get('attribution')):
                 print(f'⚠ {kind}: gw.license und gw.attribution nachtragen (Pflicht)')
             return 0
         if a.cmd == 'beleg-add':
-            belege = load_belege(base)
-            if a.src not in {r.get('id') for r in refs}:
+            belege = load_belege(base, level, sid)
+            if a.src not in {r.get('id') for r in visible}:
                 print(f'Quelle {a.src} nicht gefunden; zuerst anlegen (add).')
                 return 1
             beleg = {'id': a.id or next_beleg_id(belege), 'src': a.src, 'claim': a.claim}
@@ -555,24 +758,18 @@ def main(argv=None):
             if errors or beleg['id'] in {b.get('id') for b in belege}:
                 print('\n'.join(f'✗ {e}' for e in errors) or f'✗ Beleg {beleg["id"]} gibt es schon.')
                 return 1
-            save_belege(base, belege + [beleg])
+            save_belege(base, belege + [beleg], level, sid)
             print(f'✓ {beleg["id"]}: {beleg["claim"]} → {beleg["src"]}')
-            return 0
-        if a.cmd == 'belege':
-            rows = [b for b in load_belege(base) if not a.src or b.get('src') == a.src]
-            print(json.dumps(rows, ensure_ascii=False, indent=1) if a.json else
-                  '\n'.join(f'{b["id"]} → {b["src"]}' + (f', {b["locator"]}' if b.get('locator') else '') + f': {b.get("claim")}' for b in rows)
-                  or 'Keine Belege.')
             return 0
         if a.cmd == 'import':
             fmt, entries, losses = read_import(a.file, a.format)
-            new, skipped = plan_import(entries, refs)
+            new, skipped = plan_import(entries, visible + [r for r in own if r.get('id') not in {v.get('id') for v in visible}])
             errors = _schema_errors(validator('sources.schema.json'), {'references': new}, 'Import')
             print(f'{len(entries)} Einträge gelesen ({fmt}): {len(new)} neu, {len(skipped)} übersprungen')
             for r in new:
                 print(f'  + {summary_line(r)}')
-            for s in skipped:
-                print(f'  · {s}')
+            for s_ in skipped:
+                print(f'  · {s_}')
             for n in losses:
                 print(f'  ⚠ Verlust: {n}')
             for e in errors:
@@ -582,8 +779,8 @@ def main(argv=None):
             if not a.apply:
                 print('Nichts geschrieben; zum Übernehmen mit --apply wiederholen.')
                 return 0
-            save_sources(base, refs + new)
-            print(f'✓ {len(new)} Quellen in sources/sources.yml übernommen')
+            save_sources(base, own + new, level, sid)
+            print(f'✓ {len(new)} Quellen in {paths(base, level, sid)[0].relative_to(base).as_posix()} übernommen')
             return 0
     except (ValueError, SystemExit) as e:
         if isinstance(e, SystemExit) and not isinstance(e.code, str):
