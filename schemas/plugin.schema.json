@@ -16,7 +16,26 @@
         "en": {"type": "string", "minLength": 1}
       }
     },
-    "token": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}
+    "token": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+    "path": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$", "description": "Relativer Pfad innerhalb des Plugin-Ordners (kein / am Anfang, kein ..)"},
+    "block": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "render"],
+      "properties": {
+        "kind": {"enum": ["block", "inline"], "description": "block = eigener Platz (Absatzebene), inline = im Fließtext"},
+        "title": {"$ref": "#/$defs/text"},
+        "attributes": {"type": "object", "description": "JSON-Schema (Draft 2020-12) der Attribute des Bausteins"},
+        "required_for_edition": {"type": "boolean", "description": "Fehlt der Baustein (Plugin aus), sperrt die Auflage"},
+        "render": {
+          "type": "object", "additionalProperties": false, "required": ["text"],
+          "description": "Darstellung je Ausgabe; text ist der Rückfall für jede fehlende Ausgabe",
+          "properties": {"latex": {"$ref": "#/$defs/path"}, "html": {"$ref": "#/$defs/path"}, "docx": {"$ref": "#/$defs/path"}, "text": {"$ref": "#/$defs/path"}}
+        }
+      }
+    },
+    "hook": {
+      "type": "object", "additionalProperties": false, "required": ["script"],
+      "properties": {"script": {"$ref": "#/$defs/path"}, "priority": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "Kleiner = früher; Vorgabe 500"}}
+    }
   },
   "properties": {
     "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40, "description": "Kurzname, gleich dem Ordnernamen; Hülle für Claude: .claude/skills/plugin-<name>/"},
@@ -54,12 +73,12 @@
     "data_levels": {"type": "array", "uniqueItems": true, "items": {"enum": ["book", "series", "library"]}, "description": "Ebenen der Plugin-Daten: plugins/<name>/ im Buch, series/<ser-id>/plugins/<name>/ und plugins/<name>/ auf dem Standard-Branch"},
     "settings": {"type": "object", "description": "JSON-Schema (Draft 2020-12) für plugins.<name> in ghostwriter.yml; use_library prüft der Kern selbst"},
     "blocks": {
-      "type": "array", "uniqueItems": true, "description": "Bausteine im Text (wie Shortcodes); nur mit Art blocks, Auswertung ab v1.8 (#791)",
-      "items": {"type": "object", "required": ["name"], "properties": {"name": {"$ref": "#/$defs/token"}}}
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/block"},
+      "description": "Bausteine im Text (wie Shortcodes), Schlüssel = Name des Bausteins (im Text <plugin>/<name>); nur mit Art blocks, Auswertung ab v1.8 (#791)"
     },
     "hooks": {
-      "type": "array", "uniqueItems": true, "description": "Satz-Hooks an festen Stellen; nur mit Art blocks, Auswertung ab v1.8 (#791)",
-      "items": {"type": "object", "required": ["at"], "properties": {"at": {"$ref": "#/$defs/token"}}}
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/hook"},
+      "description": "Satz-Hooks an festen Stellen des Buchbaus, Schlüssel = Name der Stelle (z. B. back_matter); nur mit Art blocks, Auswertung ab v1.8 (#791)"
     }
   }
 }
