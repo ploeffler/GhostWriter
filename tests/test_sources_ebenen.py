@@ -167,6 +167,30 @@ class LevelsTest(LibraryCase):
         self.assertEqual(tree(self.tmp), before)
 
 
+class LinksTest(LibraryCase):
+    """Verweise (Symlinks) aus Serie und Bibliothek hinaus werden nie gelesen (Befund A10, #812)."""
+
+    def test_a_symlinked_library_file_is_ignored(self):
+        outside = self.tmp / 'draussen.yml'
+        outside.write_text(yaml.safe_dump({'references': [{'id': 'src-web-draussen', 'type': 'webpage', 'title': 'Draußen'}]}), encoding='utf-8')
+        (self.lib / 'sources/sources.yml').unlink()
+        (self.lib / 'sources/sources.yml').symlink_to(outside)
+        self.write_book({'sources': {'use_library': True}})
+        res = sources.resolve(self.book)
+        self.assertNotIn('src-web-draussen', res['ids'])
+        self.assertEqual([x['name'] for x in res['levels']], ['book', 'series', 'library'])
+        self.assertEqual(res['levels'][2]['refs'], [])
+
+    def test_a_symlinked_library_folder_is_ignored(self):
+        other = self.tmp / 'anderer-ordner'
+        put(other, 'sources.yml', {'references': [{'id': 'src-web-draussen', 'type': 'webpage', 'title': 'Draußen'}]})
+        import shutil
+        shutil.rmtree(self.lib / 'sources')
+        (self.lib / 'sources').symlink_to(other)
+        self.write_book({'sources': {'use_library': True}})
+        self.assertNotIn('src-web-draussen', sources.resolve(self.book)['ids'])
+
+
 class CommandsTest(LibraryCase):
     def test_list_show_and_belege_mark_the_level(self):
         self.write_book({'sources': {'use_library': True}}, belege=[{'id': 'bel-0001', 'src': SER['id'], 'claim': 'x'}])
@@ -321,6 +345,19 @@ class GitLevelsTest(unittest.TestCase):
         sources.resolve(self.repo)
         sources.problems(self.repo)
         self.assertEqual((tree(self.repo), git(self.repo, 'status', '--porcelain'), git(self.repo, 'rev-parse', 'HEAD')), before)
+
+    def test_a_symlink_in_the_default_branch_is_never_read(self):
+        git(self.repo, 'switch', '-q', 'main')
+        outside = self.repo.parent / 'draussen.yml'
+        outside.write_text(yaml.safe_dump({'references': [{'id': 'src-web-draussen', 'type': 'webpage', 'title': 'Draußen'}]}), encoding='utf-8')
+        (self.repo / 'sources/sources.yml').unlink()
+        (self.repo / 'sources/sources.yml').symlink_to(outside)
+        git(self.repo, 'add', '-A')
+        git(self.repo, 'commit', '-qm', 'Verweis statt Datei')
+        git(self.repo, 'switch', '-q', 'buch/a')
+        res = sources.resolve(self.repo)
+        self.assertNotIn('src-web-draussen', res['ids'])
+        self.assertIn(SER['id'], res['ids'])
 
     def test_library_stays_out_without_the_switch(self):
         put(self.repo, 'ghostwriter.yml', dict(base_tests.CONFIG))

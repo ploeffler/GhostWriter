@@ -186,6 +186,7 @@ def _file_fetch(base, level, sid=None):
 
 
 def _source_fetch(src, prefix):
+    """Serie: Dateien unter `series/<ser-id>/sources/` über `series.Source` (Ordner oder Git-Stand des Standard-Branchs)."""
     def fetch(fname):
         if src is None:
             return None
@@ -193,6 +194,38 @@ def _source_fetch(src, prefix):
             return src.read(f'{prefix}{fname}')
         except OSError:
             return None
+    return fetch
+
+
+def _plain(path, folder):
+    """Gewöhnliche Datei in `folder`: weder die Datei noch ein Ordner auf dem Weg dorthin (`folder` eingeschlossen) ist ein Verweis."""
+    path, folder = Path(path), Path(folder)
+    for part in (path, *path.parents):
+        if part.is_symlink():
+            return False
+        if part == folder:
+            break
+    else:
+        return False
+    return path.is_file()
+
+
+def _library_fetch(src):
+    """Bibliothek: `sources/` auf dem Standard-Branch. Eigener Zugriff neben `series.Source`, weil `series.Source.read` nur `series/`
+    lesen darf (Verweise, Symlinks und Submodule werden nie gelesen, #812); dieselbe Regel gilt hier."""
+    def fetch(fname):
+        if src is None:
+            return None
+        rel = f'{DIR}/{fname}'
+        if src.root is not None:                                                 # Ordner (Standard-Branch ausgecheckt, GHOSTWRITER_SERIES_DIR)
+            folder = src.root.parent / DIR
+            path = folder / fname
+            return path.read_text(encoding='utf-8') if _plain(path, folder) else None
+        import series
+        entry = (series._git(src.base, 'ls-tree', '-z', src.ref, '--', rel) or '').split('\0')[0]
+        if not entry or entry.split()[0] in ('120000', '160000', '040000'):       # Symlink, Submodul, Ordner
+            return None
+        return series._git(src.base, 'show', f'{src.ref}:{rel}')
     return fetch
 
 
@@ -224,7 +257,7 @@ def levels(base, config=None, series_id=None):
     if sid:
         out.append(_build_level('series', sid, _source_fetch(src, f'{SERIES_DIR}/{sid}/{DIR}/')))
     if (config.get('sources') or {}).get('use_library') is True:
-        out.append(_build_level('library', None, _source_fetch(src, f'{DIR}/')))
+        out.append(_build_level('library', None, _library_fetch(src)))
     return out
 
 
