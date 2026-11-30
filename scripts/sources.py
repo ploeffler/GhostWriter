@@ -41,6 +41,7 @@ für die Dateien, `manuscript_problems(base, config)` → (Fehler, Hinweise) fü
 import argparse
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -87,32 +88,63 @@ class LevelError(ValueError):
     """Falsche oder nicht erlaubte Ebene (Meldung für den Aufrufer)."""
 
 
+def series_id_ok(sid):
+    """Kennung einer Serie nach dem Serien-Schema (`schemas/series.schema.json`, `^ser-[a-z0-9][a-z0-9-]*$`); `fullmatch`: auch kein Zeilenumbruch."""
+    pattern = json.loads((SCHEMAS / 'series.schema.json').read_text(encoding='utf-8'))['properties']['id']['pattern']
+    return isinstance(sid, str) and re.fullmatch(pattern, sid) is not None
+
+
 def paths(base, level='book', sid=None):
-    """(Quellen-Datei, Belege-Datei) einer Ebene im Dateisystem: Buch und Bibliothek `sources/`, Serie `series/<ser-id>/sources/`."""
+    """(Quellen-Datei, Belege-Datei) einer Ebene im Dateisystem: Buch und Bibliothek `sources/`, Serie `series/<ser-id>/sources/`.
+    Die Kennung der Serie muss dem Serien-Schema entsprechen (kein `..`, kein `/`, kein absoluter Pfad); die Dateien liegen immer im
+    vorgesehenen Quellenordner."""
     base = Path(base)
     if level == 'series':
         if not sid:
             raise LevelError('Für die Ebene Serie fehlt die Kennung der Serie (--series <ser-id>).')
+        if not series_id_ok(sid):
+            raise LevelError(f'Ungültige Kennung der Serie: {sid!r} (erlaubt: ser-… mit Kleinbuchstaben, Ziffern und Bindestrichen).')
         folder = base / SERIES_DIR / sid / DIR
-    else:
+    elif level in ('book', 'library'):
         folder = base / DIR
+    else:
+        raise LevelError(f'Unbekannte Ebene: {level}')
+    for target in (folder / SOURCES_FILE, folder / BELEGE_FILE):
+        if os.path.commonpath([os.path.abspath(target), os.path.abspath(base)]) != os.path.abspath(base):
+            raise LevelError('Pfad liegt außerhalb des Buchs bzw. der Bibliothek.')
     return folder / SOURCES_FILE, folder / BELEGE_FILE
 
 
-def _read(path):
-    if not path.is_file():
+def _no_links(path, root):
+    """Weder `path` noch ein Ordner zwischen `root` (ausgenommen) und `path` ist ein Verweis (Symlink); nicht vorhandene Teile zählen nicht."""
+    path, root = Path(path), Path(root)
+    for part in (path, *path.parents):
+        if part == root:
+            return True
+        if part.is_symlink():
+            return False
+    return False                                                              # path liegt nicht unter root
+
+
+def _plain(path, root):
+    """Gewöhnliche Datei unter `root` ohne Verweis auf dem Weg dorthin."""
+    return Path(path).is_file() and _no_links(path, root)
+
+
+def _read(path, root):
+    if not _plain(path, root):
         return None
     return yaml.safe_load(path.read_text(encoding='utf-8'))
 
 
 def load_sources(base, level='book', sid=None):
-    """Liste der Quellen einer Ebene im Dateisystem (leer, wenn es die Datei nicht gibt)."""
-    data = _read(paths(base, level, sid)[0])
+    """Liste der Quellen einer Ebene im Dateisystem (leer, wenn es die Datei nicht gibt oder ein Verweis im Weg ist)."""
+    data = _read(paths(base, level, sid)[0], base)
     return list(data.get('references') or []) if isinstance(data, dict) else []
 
 
 def load_belege(base, level='book', sid=None):
-    data = _read(paths(base, level, sid)[1])
+    data = _read(paths(base, level, sid)[1], base)
     return list(data.get('belege') or []) if isinstance(data, dict) else []
 
 
@@ -120,18 +152,23 @@ def _dump(data):
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=10 ** 6)
 
 
-def save_sources(base, refs, level='book', sid=None):
-    path = paths(base, level, sid)[0]
+def _write(base, path, text):
+    """Schreiben nur, wenn weder die Datei noch ein Ordner auf dem Weg ein Verweis ist: nie eine Datei außerhalb verändern."""
+    if not _no_links(path, base):
+        raise LevelError(f'{Path(path).relative_to(base).as_posix()}: Ein Verweis (Symlink) im Pfad ist nicht erlaubt; nichts geschrieben.')
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_dump({'references': refs}), encoding='utf-8')
+    if not _no_links(path, base):                                              # auch nach dem Anlegen noch kein Verweis auf dem Weg
+        raise LevelError(f'{Path(path).relative_to(base).as_posix()}: Ein Verweis (Symlink) im Pfad ist nicht erlaubt; nichts geschrieben.')
+    path.write_text(text, encoding='utf-8')
     return path
+
+
+def save_sources(base, refs, level='book', sid=None):
+    return _write(Path(base), paths(base, level, sid)[0], _dump({'references': refs}))
 
 
 def save_belege(base, belege, level='book', sid=None):
-    path = paths(base, level, sid)[1]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_dump({'belege': belege}), encoding='utf-8')
-    return path
+    return _write(Path(base), paths(base, level, sid)[1], _dump({'belege': belege}))
 
 
 def load_config(base):
@@ -181,46 +218,22 @@ def _build_level(level, sid, fetch, library_root=False):
 def _file_fetch(base, level, sid=None):
     def fetch(fname):
         path = paths(base, level, sid)[0 if fname == SOURCES_FILE else 1]
-        return path.read_text(encoding='utf-8') if path.is_file() else None
+        return path.read_text(encoding='utf-8') if _plain(path, base) else None
     return fetch
 
 
-def _source_fetch(src, prefix):
-    """Serie: Dateien unter `series/<ser-id>/sources/` über `series.Source` (Ordner oder Git-Stand des Standard-Branchs)."""
+def _tree_fetch(src, rel_dir):
+    """Dateien eines Ordners (`rel_dir`, z. B. `series/ser-x/sources` oder `sources`) auf dem Standard-Branch: Ordner im Dateisystem oder Git-Stand.
+    Verweise (Symlinks), Submodule und Ordner werden nie gelesen, auch nicht über einen verlinkten Ordner nach draußen; eigener Zugriff
+    neben `series.Source` (dessen `read` vor #812/Q24 Verweisen folgt und danach nur `series/` liest)."""
     def fetch(fname):
         if src is None:
             return None
-        try:
-            return src.read(f'{prefix}{fname}')
-        except OSError:
-            return None
-    return fetch
-
-
-def _plain(path, folder):
-    """Gewöhnliche Datei in `folder`: weder die Datei noch ein Ordner auf dem Weg dorthin (`folder` eingeschlossen) ist ein Verweis."""
-    path, folder = Path(path), Path(folder)
-    for part in (path, *path.parents):
-        if part.is_symlink():
-            return False
-        if part == folder:
-            break
-    else:
-        return False
-    return path.is_file()
-
-
-def _library_fetch(src):
-    """Bibliothek: `sources/` auf dem Standard-Branch. Eigener Zugriff neben `series.Source`, weil `series.Source.read` nur `series/`
-    lesen darf (Verweise, Symlinks und Submodule werden nie gelesen, #812); dieselbe Regel gilt hier."""
-    def fetch(fname):
-        if src is None:
-            return None
-        rel = f'{DIR}/{fname}'
+        rel = f'{rel_dir}/{fname}'
         if src.root is not None:                                                 # Ordner (Standard-Branch ausgecheckt, GHOSTWRITER_SERIES_DIR)
-            folder = src.root.parent / DIR
-            path = folder / fname
-            return path.read_text(encoding='utf-8') if _plain(path, folder) else None
+            top = src.root.parent
+            path = top / rel
+            return path.read_text(encoding='utf-8') if _plain(path, top) else None
         import series
         entry = (series._git(src.base, 'ls-tree', '-z', src.ref, '--', rel) or '').split('\0')[0]
         if not entry or entry.split()[0] in ('120000', '160000', '040000'):       # Symlink, Submodul, Ordner
@@ -237,7 +250,8 @@ def series_membership(base):
         return None, None
     all_series = series.load_all(base, src)
     found, _ = series.of(all_series, series.branch_of(base))
-    return src, (found or {}).get('id')
+    sid = (found or {}).get('id')
+    return src, (sid if series_id_ok(sid) else None)                               # eine ungültige Kennung in series.yml wird nie als Pfad benutzt
 
 
 def levels(base, config=None, series_id=None):
@@ -250,14 +264,16 @@ def levels(base, config=None, series_id=None):
     if is_library_root(base, config):
         out = [_build_level('library', None, _file_fetch(base, 'library'), library_root=True)]
         if series_id:
+            if not series_id_ok(series_id):
+                raise LevelError(f'Ungültige Kennung der Serie: {series_id!r} (erlaubt: ser-… mit Kleinbuchstaben, Ziffern und Bindestrichen).')
             out.append(_build_level('series', series_id, _file_fetch(base, 'series', series_id)))
         return out
     out = [_build_level('book', None, _file_fetch(base, 'book'))]
     src, sid = series_membership(base)
     if sid:
-        out.append(_build_level('series', sid, _source_fetch(src, f'{SERIES_DIR}/{sid}/{DIR}/')))
+        out.append(_build_level('series', sid, _tree_fetch(src, f'{SERIES_DIR}/{sid}/{DIR}')))
     if (config.get('sources') or {}).get('use_library') is True:
-        out.append(_build_level('library', None, _library_fetch(src)))
+        out.append(_build_level('library', None, _tree_fetch(src, DIR)))
     return out
 
 
@@ -299,7 +315,9 @@ def check_shared_write(base, config, level, sid=None, by=None):
     if level == 'series':
         if not sid:
             raise LevelError('Für die Ebene Serie fehlt die Kennung der Serie (--series <ser-id>).')
-        if not (base / SERIES_DIR / sid / 'series.yml').is_file():
+        if not series_id_ok(sid):
+            raise LevelError(f'Ungültige Kennung der Serie: {sid!r} (erlaubt: ser-… mit Kleinbuchstaben, Ziffern und Bindestrichen).')
+        if not _plain(base / SERIES_DIR / sid / 'series.yml', base):
             raise LevelError(f'Serie {sid} gibt es nicht.')
     import team
     if team.team(config):

@@ -191,6 +191,164 @@ class LinksTest(LibraryCase):
         self.assertNotIn('src-web-draussen', sources.resolve(self.book)['ids'])
 
 
+class PathSafetyTest(unittest.TestCase):
+    """Nachbesserung A15 (GW-PLAN, #847): `--series` strikt nach dem Serien-Schema, Pfade nur im Quellenordner, Verweise (Symlinks) in Ziel und
+    Pfadkomponenten bei Lesen und Schreiben ausgeschlossen; nie wird eine Datei außerhalb verändert."""
+
+    BAD_IDS = ('../x', '../../etc', 'ser-x/../..', 'ser-x/..', '/etc', '/tmp/ser-abs', 'ser-x\n', 'SER-x', 'ser-X', 'x', '', 'ser-', 'ser-x/', 'ser-.',
+               'ser-..', 'ser-x\\y', 'ser-é', ' ser-x', 'ser-x ')
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.lib = self.tmp / 'lib'
+        self.out = self.tmp / 'draussen'                                                         # alles hier darf nie verändert werden
+        put(self.lib, 'ghostwriter.yml', {'project': {'title': 'Bibliothek'}})
+        put(self.lib, 'series/ser-x/series.yml', {'id': 'ser-x', 'title': 'Reihe', 'volumes': ['buch/a']})
+        put(self.out, 'sources.yml', {'references': [{'id': 'src-web-fremd', 'type': 'webpage', 'title': 'Fremd'}]})
+        put(self.out, 'belege.yml', {'belege': []})
+        (self.out / 'fremd.txt').write_text('unverändert\n', encoding='utf-8')
+
+    def add(self, *extra):
+        return run(self.lib, 'add', '--type', 'book', '--title', 'Werk', '--year', '2020', *extra)
+
+    def assert_nothing_changed(self, before_lib, before_out):
+        self.assertEqual(tree(self.lib), before_lib)
+        self.assertEqual(tree(self.out), before_out)
+
+    def test_series_id_follows_the_series_schema(self):
+        for good in ('ser-x', 'ser-reihe-1', 'ser-0'):
+            self.assertTrue(sources.series_id_ok(good), good)
+        for bad in self.BAD_IDS + (None, 5, ['ser-x']):
+            self.assertFalse(sources.series_id_ok(bad), repr(bad))
+
+    def test_paths_refuse_bad_series_ids_and_unknown_levels(self):
+        for bad in self.BAD_IDS[1:]:
+            with self.assertRaises(sources.LevelError, msg=repr(bad)):
+                sources.paths(self.lib, 'series', bad)
+        with self.assertRaises(sources.LevelError):
+            sources.paths(self.lib, 'series', None)
+        with self.assertRaises(sources.LevelError):
+            sources.paths(self.lib, 'welt', None)
+        self.assertEqual(sources.paths(self.lib, 'series', 'ser-x')[0], self.lib / 'series/ser-x/sources/sources.yml')
+
+    def test_traversal_and_absolute_series_ids_are_refused_without_writing(self):
+        before_lib, before_out = tree(self.lib), tree(self.out)
+        for bad in self.BAD_IDS:
+            for cmd in (('add', '--type', 'book', '--title', 'Werk'), ('beleg-add', '--src', 'src-x', '--claim', 'x'), ('import', str(self.out / 'sources.yml'), '--apply')):
+                code, out = run(self.lib, cmd[0], '--level', 'series', '--series', bad, *cmd[1:])
+                self.assertEqual(code, 1, (bad, cmd[0], out))
+            self.assert_nothing_changed(before_lib, before_out)
+        self.assertEqual(run(self.lib, 'list', '--level', 'series', '--series', '../x')[0], 1)   # auch Lesen im Standard-Branch
+
+    def test_bad_ids_in_series_yml_never_become_a_path(self):
+        book = self.tmp / 'buch'
+        put(book, 'ghostwriter.yml', base_tests.CONFIG)
+        put(self.lib, 'series/ser-x/series.yml', {'id': '../draussen', 'title': 'Reihe', 'volumes': ['buch/a']})
+        with mock.patch.dict(os.environ, {'GHOSTWRITER_SERIES_DIR': str(self.lib / 'series')}), mock.patch.object(series, 'branch_of', return_value='buch/a'):
+            self.assertEqual([x['name'] for x in sources.levels(book)], ['book'])
+
+    def link(self, target, source):
+        """Verweis `target` → `source` (Datei oder Ordner außerhalb)."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(source)
+
+    def test_symlinked_targets_are_refused_for_every_write_and_nothing_outside_changes(self):
+        add, beleg = ('add', '--type', 'book', '--title', 'Werk'), ('beleg-add', '--src', 'src-web-fremd', '--claim', 'x')
+        lib_level, ser_level = ('--level', 'library'), ('--level', 'series', '--series', 'ser-x')
+        cases = {                                     # Name: (Verweis anlegen, Ebene, Befehle, die abgelehnt werden müssen)
+            'Quelldatei der Bibliothek': (lambda: self.link(self.lib / 'sources/sources.yml', self.out / 'sources.yml'), lib_level, (add, beleg)),
+            'Belegdatei der Bibliothek': (lambda: (put(self.lib, 'sources/sources.yml', {'references': [{'id': 'src-web-fremd', 'type': 'webpage', 'title': 'F'}]}),
+                                                   self.link(self.lib / 'sources/belege.yml', self.out / 'belege.yml')), lib_level, (beleg,)),
+            'Ordner sources der Bibliothek': (lambda: self.link(self.lib / 'sources', self.out), lib_level, (add, beleg)),
+            'Ordner sources der Serie': (lambda: self.link(self.lib / 'series/ser-x/sources', self.out), ser_level, (add, beleg)),
+            'hängende Verweisdatei': (lambda: self.link(self.lib / 'sources/sources.yml', self.out / 'gibt-es-nicht.yml'), lib_level, (add,)),
+        }
+        import shutil
+        original = self.lib
+        for name, (make, level, refused) in cases.items():
+            with self.subTest(name):
+                tmp = tempfile.TemporaryDirectory()
+                self.addCleanup(tmp.cleanup)
+                self.lib = Path(tmp.name) / 'lib'                                               # jede Prüfung auf einer frischen Kopie
+                shutil.copytree(original, self.lib, symlinks=True)
+                make()
+                before_lib, before_out = tree(self.lib), tree(self.out)
+                for cmd in refused:
+                    code, out = run(self.lib, cmd[0], *level, *cmd[1:])
+                    self.assertEqual(code, 1, (name, cmd[0], out))
+                self.assert_nothing_changed(before_lib, before_out)
+        self.lib = original
+
+    def test_symlinked_series_directory_and_series_file_are_refused(self):
+        import shutil
+        shutil.move(str(self.lib / 'series/ser-x'), str(self.out / 'ser-x'))                  # die ganze Serie liegt draußen, drinnen nur ein Verweis
+        (self.lib / 'series/ser-x').symlink_to(self.out / 'ser-x')
+        before_lib, before_out = tree(self.lib), tree(self.out)
+        code, out = self.add('--level', 'series', '--series', 'ser-x')
+        self.assertEqual(code, 1, out)
+        self.assertIn('gibt es nicht', out)
+        self.assert_nothing_changed(before_lib, before_out)
+
+    def test_symlinked_series_root_is_refused(self):
+        import shutil
+        shutil.move(str(self.lib / 'series'), str(self.out / 'series'))
+        (self.lib / 'series').symlink_to(self.out / 'series')
+        before_lib, before_out = tree(self.lib), tree(self.out)
+        code, out = self.add('--level', 'series', '--series', 'ser-x')
+        self.assertEqual(code, 1, out)
+        self.assert_nothing_changed(before_lib, before_out)
+
+    def test_import_into_a_symlinked_file_is_refused(self):
+        self.link(self.lib / 'sources/sources.yml', self.out / 'sources.yml')
+        data = self.tmp / 'neu.json'
+        data.write_text('[{"id": "neu", "type": "webpage", "title": "Neu"}]', encoding='utf-8')
+        before_lib, before_out = tree(self.lib), tree(self.out)
+        code, out = run(self.lib, 'import', data, '--level', 'library', '--apply')
+        self.assertEqual(code, 1, out)
+        self.assertIn('Verweis', out)
+        self.assert_nothing_changed(before_lib, before_out)
+
+    def test_a_book_never_writes_through_a_symlinked_sources_folder(self):
+        book = self.tmp / 'buch'
+        put(book, 'ghostwriter.yml', base_tests.CONFIG)
+        (book / 'sources').symlink_to(self.out)
+        before_out = tree(self.out)
+        code, out = run(book, 'add', '--type', 'book', '--title', 'Werk')
+        self.assertEqual(code, 1, out)
+        self.assertEqual(tree(self.out), before_out)
+        self.assertEqual(sources.load_sources(book), [])                                      # und liest auch nichts durch den Verweis
+
+    def test_reading_ignores_symlinked_files_and_folders_on_every_level(self):
+        put(self.lib, 'series/ser-x/sources/sources.yml', {'references': [SER]})
+        put(self.lib, 'sources/sources.yml', {'references': [LIB]})
+        self.assertEqual({r['id'] for x in sources.levels(self.lib, series_id='ser-x') for r in x['refs']}, {SER['id'], LIB['id']})
+        (self.lib / 'sources/sources.yml').unlink()
+        (self.lib / 'sources/sources.yml').symlink_to(self.out / 'sources.yml')
+        self.assertNotIn('src-web-fremd', {r['id'] for x in sources.levels(self.lib, series_id='ser-x') for r in x['refs']})
+        import shutil
+        shutil.rmtree(self.lib / 'series/ser-x/sources')
+        (self.lib / 'series/ser-x/sources').symlink_to(self.out)
+        self.assertNotIn('src-web-fremd', {r['id'] for x in sources.levels(self.lib, series_id='ser-x') for r in x['refs']})
+        self.assertEqual(sources.load_sources(self.lib, 'series', 'ser-x'), [])
+
+    def test_series_level_of_a_book_ignores_links_in_the_default_branch_folder(self):
+        book = self.tmp / 'buch'
+        put(book, 'ghostwriter.yml', base_tests.CONFIG)
+        (self.lib / 'series/ser-x/sources').symlink_to(self.out)
+        with mock.patch.dict(os.environ, {'GHOSTWRITER_SERIES_DIR': str(self.lib / 'series')}), mock.patch.object(series, 'branch_of', return_value='buch/a'):
+            res = sources.resolve(book)
+        self.assertEqual([x['name'] for x in res['levels']], ['book', 'series'])
+        self.assertNotIn('src-web-fremd', res['ids'])
+
+    def test_normal_use_still_works_next_to_the_checks(self):
+        code, out = self.add('--level', 'series', '--series', 'ser-x')
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.lib / 'series/ser-x/sources/sources.yml').is_file())
+        self.assertEqual(tree(self.out), {k: v for k, v in tree(self.out).items()})
+
+
 class CommandsTest(LibraryCase):
     def test_list_show_and_belege_mark_the_level(self):
         self.write_book({'sources': {'use_library': True}}, belege=[{'id': 'bel-0001', 'src': SER['id'], 'claim': 'x'}])
