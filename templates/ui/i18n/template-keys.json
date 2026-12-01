@@ -457,6 +457,8 @@
   "ui.for_the_badge_and_lists",
   "ui.form_for_creating_publication_date_and_notes",
   "ui.formats",
+  "ui.free_account",
+  "ui.free_account_hint",
   "ui.from_series",
   "ui.from_the_assistant",
   "ui.from_the_next_proof_onwards",
