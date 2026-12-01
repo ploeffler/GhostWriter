@@ -170,6 +170,32 @@ Ablauf je Issue: erst alle Entscheidungen im Issue klären, dann übergeben, dan
 
 **Allgemeine Skills ändern:** Die allgemeinen Skills (`ghostwriter`, `ghostwriter-lektorat`, `ghostwriter-buchgedaechtnis` und künftige) werden in [ploeffler/ghostwriter-skills](https://github.com/ploeffler/ghostwriter-skills) geändert, nie in der Kopie unter `.claude/skills/`. Reihenfolge: PR im Skill-Repository (mit Merge-Commit mergen, damit der Quellcommit erhalten bleibt), dann im Hauptrepository `python3 scripts/sync_skills.py --source <klon> --commit <sha>`; das aktualisiert Kopie und Prüfsummen in `ghostwriter-skills.yml`. Ein neuer allgemeiner Skill kommt zusätzlich in `NAMES` (`scripts/sync_skills.py`), in `ghostwriter-manifest.yml` unter `managed` und in die README-Tabelle des Skill-Repositorys; weitere Orte gibt es nicht: `library.py check-program` liest die allgemeinen Skills aus den Schlüsseln von `ghostwriter-skills.yml` (#584), die der Abgleich fortschreibt. Ein solcher Abgleich löst nur die Tests aus, die Skills lesen (#567).
 
+### Aufträge und Releases vorbereiten (Entscheidung Peter, 01.12.2026)
+
+Vorschlag aus dem Rückblick auf 1.8 ([#893](https://github.com/ploeffler/GhostWriter/issues/893)); gilt für die Planungssitzung (GW-PLAN, GW-AGENT beim Anlegen von Aufträgen).
+
+**Vor der Freigabe eines Auftrags muss feststehen:**
+
+1. Alle Entscheidungen, die den Zuschnitt ändern, sind in einer Runde getroffen; Offenes steht im Auftrag als „offen“, nicht als Annahme.
+2. Abhängigkeiten und gemeinsame Dateien (Schema, Fingerabdruck, `check_docs.py`, `workflow.yml`, `plugins.py`, `render_view.py`, `build_edition.py`, `sw.js`) sind benannt; serielle Ketten sind als solche markiert.
+3. Die Nummer ist frei (Kollisionsprüfung in der Queue), Doppelbearbeitung ist ausgeschlossen (Labels, Kommentare, offene PRs).
+4. Netzzugriff ist geklärt: Steht fest, ob live getestet werden darf oder nur mit Attrappe, und wer live abnimmt. Nicht live Geprüftes (z. B. Wikipedia, Wikidata, RIS) steht im PR als „nicht live geprüft“.
+5. Die Abnahme ist beschrieben (Kriterien, wer, im Buch oder im Programm).
+6. `Closes #N` nur, wenn nichts mehr zu prüfen ist; folgt eine Abnahme, steht `Refs #N`.
+7. Der Aufwand steht als Spanne nach dem Eichmodell (Menge durch Spuren, mindestens die längste Kette; Aufschlag für Rückläufer und gemeinsame Dateien), mit Annahme zu Threads und Merge-Freigabe, nicht als Arbeitstage.
+
+**Parallelität beim Planen:** Aufträge werden so zugeschnitten, dass mehrere Coding-Threads gleichzeitig arbeiten können (ein Thread = ein Branch = ein offener PR). Je Auftrag stehen die berührten Dateien und Schemas im Plan; Aufträge ohne gemeinsame Dateien sind als parallel markiert. Ketten über gemeinsame Dateien werden gezielt entzerrt (die Änderung an der gemeinsamen Datei zuerst, klein und früh) oder in einen Auftrag gelegt. Die Plan-Übersicht führt Wellen (Aufträge, die gleichzeitig laufen dürfen) und Spuren je Thread.
+
+**Zusätzlich vor der Freigabe eines Releases:**
+
+1. Rechte und Einmalschritte stehen als Liste bei Peter: Release-Branch anlegen und schützen, Pins setzen, Secrets (auch das Update-Secret, ohne das ein Update keine Workflows liefert), Tag und Veröffentlichung nur auf ausdrückliche Freigabe.
+2. Die Abnahme-Checkliste aller Aufträge ist gesammelt, nicht live Geprüftes ist ein eigener Punkt mit Zuständigem.
+3. Bekannte Grenzen der CI sind im Release-Auftrag genannt (`library` läuft nur bei opened, reopened und closed, ein Neustart ist nicht möglich; später genügt `validate`).
+4. Geparkte Punkte, die das Release berühren, werden Peter vor dem Start erneut vorgelegt.
+5. Dokumentation und Bedienglossar sind benannt, damit sie beim Release und nicht beim Entwickeln entstehen.
+
+**CI regelmäßig prüfen:** Nach jeder Version und bei Auffälligkeiten (mehr als 20 % rote PR-Läufe, Median der Zeit bis grün über 15 Minuten, mehr als 10 abgebrochene Läufe an einem Tag) macht die Planungssitzung eine kurze Analyse und gibt Vorschläge, ohne etwas umzusetzen: welche Prüfung wann ausgelöst wird (`validate`, `library`, volle Suite, Pfadfilter, Trigger), welche nötig ist, was sie an Zeit kostet (auch je Schritt), wo kleine Aufträge sinnvoll in einen PR gebündelt werden können (nur innerhalb einer Welle und eines Bereichs), Wartezeiten und Rückläufer. Rote und abgebrochene Läufe werden getrennt gezählt. Ergebnis als Kommentar im Kalkulationsissue; die Zeitprognose wird dabei gegen die tatsächliche Dauer geprüft und neu geeicht.
+
 ## Wiki-Aufbau
 
 Das veröffentlichte Wiki wird aus denselben Quellen erzeugt. Titel, globale Fußzeile, Sprachwechsel und Prüfungen sind in [Wiki-Gestaltung](WIKI-GESTALTUNG.md) und [Wiki appearance](WIKI-APPEARANCE.en.md) beschrieben. Der Aufbau veröffentlicht nichts automatisch.
