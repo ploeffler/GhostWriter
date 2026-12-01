@@ -121,7 +121,7 @@ KI-Aufträge werden im Chat bearbeitet oder über „Auftrag kopieren“ an eine
 | #65 Warteschlange | Manuelle Auftragsverwaltung möglich | Zeitgesteuerte Anbieter-KI-Läufe |
 | #66 / #62 / #71 Kosten und Limits | Vorhandene Aufzeichnungen und verfügbare Grenzen; unbekannte Werte klar kennzeichnen | Anbieter-Nutzungsimport, Kontingentabfragen und vollständige automatische Abrechnung |
 | #19 / #35 / #61 | Bestehende Client-/GitHub-Wege nutzen; kein eigener Dienst | Eigener Verwaltungsdienst, eigene Web-App und Offline-Web-App |
-| #75 Übersetzung | Bestehende Einordnung nach v1.0 bleibt; Chat-/Kopierweg möglich | Automatisierte Anbieterläufe |
+| #75 Übersetzung | Einordnung seit 01.12.2026: v2.5 (Entscheidung Peter); Chat-/Kopierweg möglich | Automatisierte Anbieterläufe |
 | #204 Prompt-Tuning | Vorhandenen Profiler abnehmen und Anweisungen nachvollziehbar ordnen | Compiler, automatische Kürzung und neue Anbieteradapter |
 
 Die spätere Entscheidung D06/D01 verschiebt zusätzlich die eigene GhostWriter-API (#19), Web-App (#35) und Offline-Web-App (#61) auf nach v1.0. Bestehende GitHub-Verbindungen der Clients und lokale Dateiverarbeitung bleiben zulässig. Bestehender optionaler Anbieter-Code und historische Kostenaufzeichnungen werden durch die Planänderung nicht gelöscht; sie sind kein v1.0-Liefer- oder Abnahmekriterium. Neue Anbieteranbindungen und deren Live-Abnahme werden nach v1.0 geplant, ohne hier eine spätere Versionsnummer festzulegen.
