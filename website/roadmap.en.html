@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roadmap: where GhostWriter stands · GhostWriter</title><style>
+.languages{font-size:13px;text-align:right;padding:14px 0}.languages a{font-weight:600}
+pre{background:#edf2e8;border:1px solid #dedfd4;border-radius:10px;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}code{font-family:ui-monospace,Consolas,monospace}.setup-note{border-left:4px solid #b9551d;background:#fff0df;padding:20px 24px;border-radius:0 12px 12px 0;margin:28px 0}.setup-note p{font-size:15px;margin:12px 0 0}
+.manual-example{border:1px solid #bdcbb4;border-radius:12px;background:#f4f6ee;margin:28px 0;overflow:hidden}.manual-example summary{cursor:pointer;padding:18px 22px;font-weight:700;line-height:1.45;color:#376b4b}.manual-example summary:hover{background:#eaf0e2}.manual-example summary:focus-visible{outline:3px solid #b9551d;outline-offset:-4px}.manual-example[open] summary{border-bottom:1px solid #bdcbb4}.manual-body{padding:22px}.example-label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#616a62}.manual-steps{padding-left:24px}.manual-steps>li{margin:24px 0;padding-left:7px}.manual-steps p{font-size:15px;margin:10px 0}.sample-message{background:white;border:1px solid #dedfd4;border-radius:8px;padding:12px 16px}.sample-message span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#616a62;margin-bottom:5px}@media print{.manual-example{break-inside:auto}.manual-example:not([open]) summary:after{content:" (In der HTML-Seite aufklappen)";font-weight:400}.sample-message{break-inside:avoid}}
+.book-pages{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:28px 0}.book-pages figure{margin:0;min-width:0}.book-pages img{display:block;width:100%;height:auto;border:1px solid #dedfd4;box-shadow:0 5px 18px #20392e0c}.book-pages figcaption{font-size:12px;line-height:1.6;color:#616a62;margin-top:10px}@media(max-width:650px){.book-pages{grid-template-columns:1fr}}@media print{.book-pages{break-inside:avoid}.book-pages img{box-shadow:none}}
+:root{--ink:#20392e;--muted:#616a62;--paper:#f8f6ef;--white:#fffefa;--green:#376b4b;--line:#dedfd4;--orange:#b9551d}*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:17px;line-height:1.75}.wrap{max-width:1120px;margin:auto;padding:0 42px}a{color:var(--green);text-underline-offset:4px}a:focus-visible{outline:3px solid var(--orange);outline-offset:5px}.skip{position:absolute;left:16px;top:-80px;background:white;padding:10px}.skip:focus{top:10px}.brand{display:flex;align-items:center;gap:12px;padding:28px 0;border-bottom:1px solid var(--line);font-weight:700;letter-spacing:.03em}.brand img{width:28px;height:32px}.badge{margin-left:auto;font-size:11px;text-transform:uppercase;letter-spacing:.15em;font-weight:600;border:1px solid var(--line);border-radius:24px;padding:4px 12px;color:var(--muted)}.hero{padding:65px 0 45px;max-width:820px}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.18em;color:var(--orange);text-transform:uppercase}.hero h1{font-family:Georgia,serif;font-size:clamp(46px,7vw,82px);line-height:1.08;letter-spacing:-.055em;font-weight:400;margin:18px 0 25px}.hero p{max-width:710px}.hero>p:first-of-type{font-size:24px;line-height:1.5}.hero em{font-size:13px;color:var(--muted)}.hero hr{display:none}.road{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:0 0 62px;background:var(--white)}.road a{display:flex;flex-direction:column;padding:19px 17px;text-decoration:none;line-height:1.4;font-size:13px;font-weight:600;border-right:1px solid var(--line)}.road a:last-child{border:0}.road a:hover{background:#edf2e8}.road span{color:var(--orange);font-size:12px;margin-bottom:10px;letter-spacing:.12em}.content{max-width:830px;margin:auto}.step{position:relative;margin-bottom:30px;padding:38px 44px;background:var(--white);border:1px solid var(--line);border-radius:18px;box-shadow:0 5px 24px #20392e04}.step h2{font-family:Georgia,serif;font-size:30px;line-height:1.3;font-weight:400;letter-spacing:-.025em;margin:0 0 26px}.step h3{font-size:19px;margin-top:34px}blockquote{margin:25px 0;padding:16px 23px;background:#edf2e8;border-left:3px solid #789575;border-radius:0 10px 10px 0;color:#2b4a34}blockquote p{margin:0;font-size:19px}p{margin:0 0 18px}.step>p:has(>strong:only-child){color:var(--green)}.step>p:has(>a:only-child){font-size:13px;margin-bottom:0}table{border-collapse:collapse;width:100%;font-size:14px;margin:27px 0;line-height:1.6}th{text-align:left;background:#edf2e8;color:var(--green);font-size:12px;letter-spacing:.04em}th,td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{width:36%;font-weight:600}.book-slot{border:1px dashed #9ba98e;border-radius:12px;background:var(--paper);padding:25px;margin:20px 0}.book-symbol{font-size:42px;line-height:1;color:#789575;margin-bottom:16px}.book-slot p{font-size:15px;margin:0}hr{border:0;border-top:1px solid var(--line);margin:30px 0}.step:last-child>p:last-child{font-size:12px;color:var(--muted)}footer{font-size:12px;color:var(--muted);text-align:center;padding:5px 0 40px}.step:last-child em{font-size:13px;color:var(--muted)}@media(max-width:650px){.wrap{padding:0 18px}.brand{padding:19px 0}.hero{padding:40px 0 26px}.hero>p:first-of-type{font-size:20px}.badge{font-size:9px;padding:4px 8px}.road{grid-template-columns:1fr;margin-bottom:30px}.road a{flex-direction:row;align-items:center;gap:14px;border-right:0;border-bottom:1px solid var(--line);padding:12px 17px}.road span{margin:0}.step{padding:25px 20px}.step h2{font-size:26px}blockquote{padding:14px 17px}blockquote p{font-size:17px}th,td{padding:10px 8px;overflow-wrap:anywhere}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}@media print{body{background:white;font-size:11pt;color:#17271d}.wrap{max-width:none;padding:0}.brand{padding:0 0 12px}.badge{font-size:9px}.hero{padding:22px 0 10px}.hero h1{font-size:40pt}.hero>p:first-of-type{font-size:16pt}.road{margin-bottom:22px}.road a{padding:8px;font-size:9pt}.content{max-width:none}.step{box-shadow:none;border-radius:0;border:0;padding:12px 0;margin:0}.step h2{font-size:21pt;break-after:avoid}blockquote,table,.book-slot{break-inside:avoid}a{color:inherit}.step>p:has(>a:only-child){font-size:8pt}footer{padding:20px 0}.skip{display:none}}
+</style></head><body><div class="wrap"><header class="brand">GhostWriter<span class="badge">Roadmap</span></header><nav class="languages"><a href="roadmap.html">Deutsch</a> · <a href="index.en.html">Home</a></nav><main><section class="hero"><div class="eyebrow">Released: version 1.7.2</div><h1>Roadmap: where GhostWriter stands</h1><p><strong>GhostWriter 1.7.2 is released. Work is under way on 1.8. Beyond that there is a plan without commitments.</strong></p></section><div class="content"><section class="step"><p>This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.</p>
+<blockquote>
+<p><strong>How to read this page:</strong> <em>Released</em> means the version is available as a release and reaches your book through the daily update. <em>In development</em> means the change is on the main branch but in no release yet; it is <strong>not yet available</strong>. <em>Planned</em> means intentions from the planning. They are neither promised nor scheduled, and order and scope may change.</p>
+</blockquote>
+<h2>Released</h2>
+<p>The full notes for each version are on the <a href="https://github.com/ploeffler/GhostWriter/releases">GitHub releases page</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Focus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0.7</strong></td>
+<td>Characters and images: character profiles, illustrations and graphics, reference images, image position and text wrap; library with several books as branches (0.6 had no release of its own); manuscript import with an outline proposal</td>
+</tr>
+<tr>
+<td><strong>0.8</strong></td>
+<td>Talk to a character: chat with a character in their role; leaner checks in pull requests</td>
+</tr>
+<tr>
+<td><strong>0.9</strong></td>
+<td>overview of all settings, research with the internet, all-round check of a chapter, timeline in columns, colorize photos</td>
+</tr>
+<tr>
+<td><strong>1.0</strong></td>
+<td>Background jobs no longer get lost: one queue per book for research, analysis, colorizing and import; team and roles per book</td>
+</tr>
+<tr>
+<td><strong>1.1</strong></td>
+<td>Notes review in stages, AI provider models maintained centrally, mark sections as “outdated” (with 1.1.1 and 1.1.2)</td>
+</tr>
+<tr>
+<td><strong>1.2</strong></td>
+<td>Safer and more overview: check out areas for proofreading, colorizing through material, reference images, glossary analysis</td>
+</tr>
+<tr>
+<td><strong>1.4</strong></td>
+<td>Background queue and costs: start conditions for jobs, price table with the day's exchange rate, readable widget replies</td>
+</tr>
+<tr>
+<td><strong>1.5</strong></td>
+<td>Characters, background jobs and faster views: character image assistant, fix for the notes review</td>
+</tr>
+<tr>
+<td><strong>1.6</strong></td>
+<td>Own web app (installable, write offline), model in the browser as a first scaffold, media through a queue (with 1.6.2 and 1.6.3)</td>
+</tr>
+<tr>
+<td><strong>1.7</strong></td>
+<td>Plugins, fine-grained outline and map of locations, web app improvements (with 1.7.1)</td>
+</tr>
+<tr>
+<td><strong>1.7.2</strong></td>
+<td>Research without an AI provider (result list via Tavily), web app on phones, update protects a library's own files</td>
+</tr>
+</tbody>
+</table>
+<h2>In development (1.8 “Knowledge”, not yet released)</h2>
+<p>The main branch already holds the groundwork for 1.8. It is <strong>in no release yet</strong> and therefore not available in your book:</p>
+<ul>
+<li><strong>Shared versioning:</strong> widgets and general skills follow the GhostWriter version.</li>
+<li><strong>Plugin groundwork:</strong> a registry for plugins, their commands and templates, a test plugin for the interfaces, plugin data on the levels book, series and library with an order of precedence and protection against paths outside the book.</li>
+<li><strong>Source list and evidence (groundwork):</strong> schemas, import with a loss report and checking functions; sources can live on book, series and library level.</li>
+<li><strong>Research:</strong> free accounts with cost 0, waiting when a quota is reached, a note on data use.</li>
+<li><strong>Preparing the move</strong> of characters and memory (material, colorizing, anecdotes) into plugins: test books and the guarantee that an update leaves existing data unchanged.</li>
+</ul>
+<p>Still open for 1.8 according to the milestone: quotations with footnotes and a bibliography, collections and search in the sources, knowledge sources (own files, other books and series, search sources), the rest of the translation, plugin blocks in the text, the move of characters and memory itself, and then the “Guide” plugin.</p>
+<h2>Planned (planning, no commitment)</h2>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Intentions in the planning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1.9 · Storytelling and readers</strong></td>
+<td>Voice note, variants, writing goals, rights check, tension curve; “Reading circle” plugin with proofreading, test readers and feedback from e-mails</td>
+</tr>
+<tr>
+<td><strong>2.0 · Assistants and providers</strong></td>
+<td>Principle for assistants, batch operation of providers, chat providers with an account or key in the app, exchange with AI knowledge bases of other providers</td>
+</tr>
+<tr>
+<td><strong>2.1 · Publishing</strong></td>
+<td>“Publishing” plugin with publisher package, self-publishing and audiobook; trailer export in the “Film” plugin</td>
+</tr>
+<tr>
+<td><strong>2.5 · Typesetting blocks in the editor</strong></td>
+<td>Block element in the app editor, as known from block editors</td>
+</tr>
+</tbody>
+</table>
+<p>Which feature arrives in which version is decided during implementation. Only what the release notes of a published version say is binding.</p></section></div></main><footer>Developed with support from Claude (Anthropic)<br>Developed with support from Codex (OpenAI)</footer></div></body></html>
