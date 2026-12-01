@@ -1,0 +1,81 @@
+name: Modellrecherche (Preise, Modelle, Abkündigungen)
+
+# Ersetzt die geplante Claude-Aufgabe „Modelle, Preise, Abkündigungen“ (#797, Entscheidungen Peter 28.11.2026):
+# scripts/model_watch.py gleicht providers.yml ohne KI und ohne Schlüssel mit öffentlichen Katalogen ab (OpenRouter, LiteLLM, models.dev).
+# Läuft am 1. und 15. des Monats (vor „Fehler ordnen“ am nächsten Mo/Mi/Fr) und von Hand.
+# - Preise, die mindestens zwei Kataloge übereinstimmend anders nennen: PR gegen providers.yml (Label fehler:modell), `checked_at` bleibt;
+#   die Aufgaben „Fehler ordnen“/„Fehler beheben“ bestätigen auf der Anbieterseite. Nie automatisch gemergt, kein auto-ok.
+# - Alles andere (ein Katalog, Abschaltdaten) steht im Bericht des Laufs bzw. im PR-Text.
+# - Dringlich (Abschaltung eines Vorgabemodells in < 90 Tagen, widersprüchliche Kataloge): Issue, vorher Suche nach einem offenen.
+# Läuft nur im GhostWriter-Hauptrepository, nie in Büchern oder Bibliotheken.
+# Optional: Secret GHOSTWRITER_UPDATE_TOKEN (Fine-grained Token mit Contents, Pull requests und Issues: Schreiben), damit die Prüfung
+# `validate` am PR startet; mit dem Standard-Token legt der Lauf den PR an, GitHub startet aber keine weiteren Läufe darauf.
+
+on:
+  schedule:
+    - cron: '17 5 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: model-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: github.repository == 'ploeffler/GhostWriter'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN || github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install PyYAML
+      - name: Kataloge abgleichen
+        id: watch
+        run: python scripts/model_watch.py --apply --report-out "$RUNNER_TEMP/bericht.md" --json-out "$RUNNER_TEMP/ergebnis.json"
+      - name: Pull Request mit belegten Preisen
+        if: steps.watch.outputs.changed == 'true'
+        run: |
+          day=$(date -u +%F)
+          branch="model-watch/$day"
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '[.[] | select(.head.ref | startswith("model-watch/"))] | length')
+          if [ "$open" != "0" ]; then
+            echo "Es gibt schon einen offenen PR der Modellrecherche; keiner angelegt." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add providers.yml
+          git commit -m "Modellrecherche $day: Preise aus öffentlichen Katalogen" -m "GhostWriter-Aktion: model-watch"
+          git push origin "$branch"
+          { echo "Automatischer Abgleich von providers.yml mit öffentlichen Katalogen (#797). **Nicht mergen, bevor die Werte auf der Anbieterseite bestätigt sind.**"; echo; cat "$RUNNER_TEMP/bericht.md"; } > "$RUNNER_TEMP/pr.md"
+          num=$(gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" -f title="Modellrecherche $day: Preise prüfen" -f head="$branch" -f base="${{ github.event.repository.default_branch }}" -F body=@"$RUNNER_TEMP/pr.md" --jq .number)
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$num/labels" -f 'labels[]=fehler:modell' > /dev/null
+          echo "PR #$num angelegt." >> "$GITHUB_STEP_SUMMARY"
+      - name: Issue bei Dringlichem
+        if: steps.watch.outputs.urgent == 'true'
+        run: |
+          title="Modellrecherche: dringend"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=fehler:modell&per_page=100" --jq "[.[] | select(.pull_request == null and (.title | startswith(\"$title\")))][0].number // empty")
+          python - <<'PY' > "$RUNNER_TEMP/dringend.md"
+          import json, os
+          r = json.load(open(os.environ['RUNNER_TEMP'] + '/ergebnis.json'))
+          print('Der Abgleich mit den öffentlichen Katalogen hat Dringendes gefunden (auf der Anbieterseite bestätigen, nichts wird automatisch umgestellt):\n')
+          for x in r['urgent']:
+              print('- ' + x)
+          PY
+          if [ -n "$existing" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$existing/comments" -F body=@"$RUNNER_TEMP/dringend.md" > /dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="$title ($(date -u +%F))" -f 'labels[]=fehler:modell' -F body=@"$RUNNER_TEMP/dringend.md" > /dev/null
+          fi
