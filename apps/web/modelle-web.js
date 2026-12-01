@@ -23,7 +23,8 @@ function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), s
 const mdlSize = m => fmtBytes(m.sizeBytes);
 const mdlGB = v => (v / 1e9).toFixed(1).replace(".", ",") + " GB";
 /* Antworten in Werkzeugform je Modellformat lesen (nur ergänzend; der feste Ablauf braucht sie nicht).
-   gemma: <|tool_call>call:name{key:<|"|>wert<|"|>,n:3}<tool_call|>   qwen: <tool_call><function=name><parameter=key>wert</parameter></function></tool_call> */
+   gemma: <|tool_call>call:name{key:<|"|>wert<|"|>,n:3}<tool_call|>   qwen: <tool_call><function=name><parameter=key>wert</parameter></function></tool_call>
+   hermes und pythonic (#878): siehe unten; Formate nach den Chat-Vorlagen von Qwen2.5 und LFM2 (nicht live gegen die Repos geprüft). */
 function mdlParseTools(text, fmt){
   const out = [], s = String(text || "");
   if (fmt === "gemma"){
@@ -37,8 +38,41 @@ function mdlParseTools(text, fmt){
       const args = {}; for (const p of m[2].matchAll(/<parameter=([\w.-]+)>\s*([\s\S]*?)\s*<\/parameter>/g)) args[p[1]] = p[2];
       out.push({name:m[1], args});
     }
+  } else if (fmt === "hermes"){   // Qwen2.5: <tool_call>{"name":"…","arguments":{…}}</tool_call>
+    for (const m of s.matchAll(/<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/g)){
+      try {
+        const j = JSON.parse(m[1]); let args = j.arguments != null ? j.arguments : (j.parameters != null ? j.parameters : {});
+        if (typeof args === "string") args = JSON.parse(args);
+        if (typeof j.name === "string" && j.name && args && typeof args === "object" && !Array.isArray(args)) out.push({name:j.name, args});
+      } catch (e) {}   // kaputtes JSON ergibt keinen Aufruf
+    }
+  } else if (fmt === "pythonic"){   // LFM2: <|tool_call_start|>[name(arg="…", n=3)]<|tool_call_end|>
+    for (const m of s.matchAll(/<\|tool_call_start\|>\s*\[([\s\S]*?)\]\s*<\|tool_call_end\|>/g)){
+      const calls = mdlPyCalls(m[1]); if (calls) out.push(...calls);   // ein kaputter Block ergibt gar keinen Aufruf
+    }
   }
   return out;
+}
+/* Aufrufliste im Python-Stil lesen: name(key="Text", n=3, ok=True), …; nur Zeichenketten, Zahlen, True/False/None. Bei jedem Formfehler null. */
+function mdlPyCalls(s){
+  const calls = []; let i = 0; const n = s.length, ws = () => { while (i < n && /\s/.test(s[i])) i++; };
+  while (true){
+    ws(); if (i >= n) break; if (s[i] === ","){ i++; continue; }
+    const nm = /^[A-Za-z_][\w.-]*/.exec(s.slice(i)); if (!nm) return null; i += nm[0].length; ws(); if (s[i] !== "(") return null; i++;
+    const args = {};
+    while (true){
+      ws(); if (i >= n) return null; if (s[i] === ")"){ i++; break; }
+      const k = /^[A-Za-z_]\w*/.exec(s.slice(i)); if (!k) return null; i += k[0].length; ws(); if (s[i] !== "=") return null; i++; ws();
+      let v;
+      if (s[i] === '"' || s[i] === "'"){
+        const q = s[i++]; let t = ""; while (i < n && s[i] !== q){ if (s[i] === "\\" && i + 1 < n){ const c = s[i + 1]; t += c === "n" ? "\n" : c === "t" ? "\t" : c; i += 2; } else t += s[i++]; }
+        if (i >= n) return null; i++; v = t;
+      } else { const x = /^(-?\d+(?:\.\d+)?|True|False|None)/.exec(s.slice(i)); if (!x) return null; i += x[0].length; v = x[0] === "True" ? true : x[0] === "False" ? false : x[0] === "None" ? null : Number(x[0]); }
+      args[k[0]] = v; ws(); if (s[i] === ","){ i++; continue; } if (s[i] === ")"){ i++; break; } return null;
+    }
+    calls.push({name:nm[0], args});
+  }
+  return calls.length ? calls : null;
 }
 function mdlMessages(task, text, extra){   // Nachrichtenliste für das Modell
   const t = MDL_TASKS[task] || MDL_TASKS.frei;

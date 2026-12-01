@@ -36,6 +36,9 @@ e = api.plbEvaluate(T("de13"), call("satz_kuerzen", {text:"Er ging die Straße e
 e = api.plbEvaluate(T("de13"), call("satz_kuerzen", {text:" "}), "qwen"); assert.equal(e.paramsOk, false, "„*“ verlangt nicht leeren Text");
 e = api.plbEvaluate(T("de01"), call("kapitel_oeffnen", {nummer:3}), "unbekannt"); assert.equal(e.valid, false, "unbekanntes Format ergibt keinen Aufruf");
 const ga = '<|tool_call>call:suchen{anfrage:<|"|>Großmutter<|"|>}<tool_call|>'; e = api.plbEvaluate(T("de10"), ga, "gemma"); assert.equal(e.paramsOk, true);
+e = api.plbEvaluate(T("de01"), '<tool_call>\n{"name": "kapitel_oeffnen", "arguments": {"nummer": 3}}\n</tool_call>', "hermes"); assert.deepEqual([e.valid, e.toolOk, e.paramsOk], [true, true, true], "hermes (Qwen2.5)");
+e = api.plbEvaluate(T("de07"), '<|tool_call_start|>[abschnitt_umbenennen(nummer="2.1", titel="Die Abreise")]<|tool_call_end|>', "pythonic"); assert.deepEqual([e.valid, e.toolOk, e.paramsOk], [true, true, true], "pythonic (LFM2)");
+e = api.plbEvaluate(T("de01"), '<|tool_call_start|>[kapitel_oeffnen(nummer=3]<|tool_call_end|>', "pythonic"); assert.equal(e.valid, false, "kaputte pythonic-Ausgabe");
 assert.equal(api.plbMedian([3, 1, 2]), 2); assert.equal(api.plbMedian([1, 2, 3, 4]), 2.5); assert.equal(api.plbMedian([null]), null);
 
 // Lauf mit Attrappe: das Modell antwortet auf jede Aufgabe richtig, außer bei einer; Ergebnistext zum Kopieren
