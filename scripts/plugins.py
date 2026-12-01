@@ -596,6 +596,35 @@ def provider(book, function, core=None):
     return None
 
 
+# Kernfunktion → (Kernskill, Kernkürzel), die ein Plugin übernehmen kann (Q32, #645 M2). Colorieren bleibt im Kern (Art 5, Sicherheitskonzept).
+HANDOVER = {'figuren': ('ghostwriter-figurenbild', 'FB'), 'anekdoten': ('ghostwriter-anekdoten', 'AN'), 'material': ('ghostwriter-material', 'ME')}
+
+
+def handovers(book, core=None):
+    """[{function, plugin, skill, short, covered}] je Kernfunktion, die ein gültiges Plugin übernommen hat. `covered` = das Plugin bietet einen
+    Befehl mit dem Kernkürzel an (sonst ginge der Kurzbefehl verloren). Ohne Plugin leer: Kernskill und Kernbefehl gelten wie bisher."""
+    out = []
+    for entry in registry(book, core):
+        shorts = {c.get('short') for c in entry['data'].get('commands') or [] if isinstance(c, dict)}
+        for function in entry['data'].get('replaces') or []:
+            if function in HANDOVER:
+                skill, short = HANDOVER[function]
+                out.append({'function': function, 'plugin': entry['name'], 'skill': skill, 'short': short, 'covered': short in shorts})
+    return sorted(out, key=lambda h: (h['function'], h['plugin']))
+
+
+def handover_problems(book, core=None):
+    """Hinweise zur Übergabe: Das Plugin übernimmt eine Funktion, bietet aber den Kernbefehl nicht an, oder zwei Plugins übernehmen dieselbe."""
+    notes, seen = [], {}
+    for h in handovers(book, core):
+        if not h['covered']:
+            notes.append(f'Plugin „{h["plugin"]}“ übernimmt {h["function"]}, bietet aber das Kürzel {h["short"]} nicht an; der Kernbefehl bleibt gültig')
+        if h['function'] in seen:
+            notes.append(f'Funktion {h["function"]} übernehmen die Plugins „{seen[h["function"]]}“ und „{h["plugin"]}“; es gilt „{seen[h["function"]]}“')
+        seen.setdefault(h['function'], h['plugin'])
+    return notes
+
+
 def data_roots(book, name, core=None):
     """Die Pfade im Buch, in denen die Daten des Plugins an ihrem Platz bleiben (`data_roots`); [] ohne gültiges Plugin."""
     for entry in registry(book, core):
@@ -730,10 +759,13 @@ def command_problems(book, core=None):
     Plugin, das nach Name zuerst kommt, behält das Kürzel; kein Fehler, nur Hinweis (Plugins lockern keine Kernregeln)."""
     seen, notes = {}, []
     reserved = set(core_shorts())
+    given = {h['short']: h['plugin'] for h in handovers(book, core) if h['covered']}   # übernommene Kernkürzel (Q32): kein Hinweis
     for item in commands(book, 'de', core):
         short = item['short']
         if short:
-            if short in reserved:
+            if given.get(short) == item['plugin']:
+                seen.setdefault(short, item['plugin'])
+            elif short in reserved:
                 notes.append(f'Kürzel {short} des Plugins „{item["plugin"]}“ ({item["command"]}) gehört einem Kernbefehl; es gilt der Kernbefehl')
             elif short in seen and seen[short] != item['plugin']:
                 notes.append(f'Kürzel {short} nennen die Plugins „{seen[short]}“ und „{item["plugin"]}“; es gilt „{seen[short]}“')
@@ -1017,6 +1049,7 @@ def book_problems(book, config):
                 where = '.'.join(str(p) for p in e.absolute_path)
                 errors.append(f'ghostwriter.yml: plugins.{name}{"." + where if where else ""}: {e.message}')
     warnings += command_problems(book)
+    warnings += handover_problems(book)
     warnings += layer_problems(book)
     data = book / DATA_DIR
     library_default = (book / 'library.json').is_file()   # Standard-Branch einer Bibliothek: bibliotheksweite Daten
@@ -1039,6 +1072,9 @@ def main(argv=None):
     p = sub.add_parser('suggest', help='Vorgeschlagene Plugins für einen Buchtyp (Buch anlegen, Buchtyp-Wechsel); schaltet nichts ein')
     p.add_argument('--book-type', default='')
     p.add_argument('--book', help='bei Buchtyp-Wechsel: Buch prüfen (Vorschläge zum Ein- und Ausschalten)')
+    p.add_argument('--json', action='store_true')
+    p = sub.add_parser('handover', help='Kernfunktionen, die ein Plugin übernommen hat (sonst gilt der Kern)')
+    p.add_argument('book', nargs='?', default='.')
     p.add_argument('--json', action='store_true')
     p = sub.add_parser('enable-used', help='Plugins einschalten, deren Kernfunktion das Buch schon nutzt (einmal je Plugin; ändert nur ghostwriter.yml)')
     p.add_argument('book', nargs='?', default='.')
@@ -1072,6 +1108,16 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
     args = ap.parse_args(argv)
 
+    if args.cmd == 'handover':
+        items = handovers(args.book)
+        if args.json:
+            print(json.dumps({'handovers': items, 'notes': handover_problems(args.book)}, ensure_ascii=False, indent=2))
+            return 0
+        for h in items:
+            print(f'{h["function"]}: Plugin {h["plugin"]} (Kernskill {h["skill"]}, Kürzel {h["short"]}{"" if h["covered"] else ", nicht angeboten"})')
+        if not items:
+            print('Keine Kernfunktion übernommen; es gilt der Kern.')
+        return 0
     if args.cmd == 'enable-used':
         done = enable_used(args.book, dry_run=args.dry_run)
         for item in done:
