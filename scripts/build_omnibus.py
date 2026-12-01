@@ -249,7 +249,8 @@ def main(argv):
         results = build_edition.render(first_base, config, ts, meta, common, imprint, body, body, '', out, tag, formats,
                                        date=a.date, series_line=f'{ser["title"]} · Sammelband', ser=config['_series'],
                                        extra_tex=extra, top_level='part', badge=badge, cite_refs=cite_refs,
-                                       cite_bib=citations.bibliography_settings(first_cfg))
+                                       cite_bib=citations.bibliography_settings(first_cfg),
+                                       blocks_ctx=build_edition.blocks.context(first_base, first_cfg, meta.get('lang')))
         try:
             approval_authority.verify(repo, a.edition, purpose='omnibus:' + a.series_id)
         except approval_authority.AuthorityError:

@@ -258,6 +258,8 @@ def check_project(project_dir):
             errors += [f'{base}/{e}' for e in citations.problems(base, config)[0]]
     except sources.LevelError as error:
         errors.append(f'{base}/{error}')
+    import blocks   # Bausteine im Text (Q27, #791): Name, Form und Attribute prüfen (ohne Bausteine im Text nichts zu tun)
+    errors += [f'{base}/{e}' for e in blocks.problems(base, config)[0]]
 
     if (base / 'checkouts.yml').is_file():   # Bereiche zum Gegenlesen (#572)
         import checkout
@@ -698,10 +700,16 @@ def plugin_warnings(project_dir):
         config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
     except (OSError, yaml.YAMLError):
         return []
-    if not (isinstance(config, dict) and (config.get('plugins') or (base / 'plugins').is_dir())):
-        return []
-    import plugins
-    return plugins.book_problems(base, config)[1]
+    hints = []
+    if isinstance(config, dict) and (config.get('plugins') or (base / 'plugins').is_dir()):
+        import plugins
+        hints = plugins.book_problems(base, config)[1]
+    try:
+        import blocks   # Bausteine im Text (Q27): unbekannte Bausteine, ausgeschaltete Plugins
+        hints += blocks.problems(base, config)[1]
+    except Exception:   # noqa: BLE001 - Hinweise dürfen die Prüfung nie stören
+        pass
+    return hints
 
 
 def sources_warnings(project_dir):

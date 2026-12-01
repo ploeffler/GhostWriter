@@ -91,6 +91,7 @@ from assemble import (book_body, book_parts, chapter_selection, find_chapter, ma
                       matter_notes, matter_parts, metadata, problems, resolve_images, selection_text)
 from render_view import load, tag_slug  # noqa: E402
 import ai_disclosure  # noqa: E402
+import blocks  # noqa: E402
 import build_cover  # noqa: E402
 import citations  # noqa: E402
 
@@ -637,7 +638,7 @@ def make_reference_docx(path, ts):
 
 def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedication, out, tag, formats, proof=False,
            proof_note='', date='', series_line='', ser=None, extra_tex='', top_level='chapter',
-           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None, cite_bib=None):
+           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None, cite_bib=None, blocks_ctx=None):
     """Setzt die Formate (pdf, pdf_print, booklet, cover, epub, docx) aus fertigem Markdown; gibt die Dateien zurück.
     Gemeinsam für Auflagen und den Sammelband (scripts/build_omnibus.py, #116).
     front_cover (#324): None, 'proof' oder 'always' – die Vorderseite samt Leerseite kommt vor das Bildschirm-PDF;
@@ -645,7 +646,8 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
     den Bau nicht (Warnung), in einer Auflage bricht er ab.
     badge (#400): (Pfad, Alternativtext) des Kennzeichens zur KI-Angabe unter dem Impressum oder None.
     cite_refs (#789): Quellen für Zitate und Fußnoten (scripts/citations.py) oder None = Quellenfunktion aus; dann bleibt die
-    pandoc-Befehlszeile unverändert. cite_bib: Einstellungen des Literaturverzeichnisses (citations.bibliography_settings)."""
+    pandoc-Befehlszeile unverändert. blocks_ctx (Q27, #791): blocks.context(...) – Plugin-Bausteine und Satz-Hooks vor pandoc (und damit vor
+    --citeproc); ohne Bausteine und Hooks bleibt der Text unverändert. cite_bib: Einstellungen des Literaturverzeichnisses (citations.bibliography_settings)."""
     fonts = FONTS.get(ts['font'], FONTS['serif'])
     w, h = PAGE.get(ts['page_size'], PAGE['a5'])
     results = []
@@ -796,6 +798,10 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                     ref = tmp / 'reference.docx'
                     make_reference_docx(ref, ts)
                     cmd += ['--reference-doc', str(ref)]
+            if blocks_ctx:   # Plugin-Bausteine und Hooks (Q27): vor pandoc, damit ein Baustein auch Zitate erzeugen kann
+                src, block_notes = blocks.expand(src, fmt, blocks_ctx)
+                for note in block_notes:
+                    print(f'ⓘ {note}')
             src_path = write(f'book-{fmt}.md', '---\n' + yaml.safe_dump(m, allow_unicode=True, sort_keys=False) + '---\n\n' + src)
             run(cmd + [str(src_path)], cwd=tmp)
             if fmt == 'docx':   # Medienplatzierung (#54): Lage und Textumfluss im DOCX nachsetzen
@@ -993,7 +999,8 @@ def main(argv):
                      args.proof, proof_note, args.date, series_line, ser,
                      footer_label=label if args.proof else 'Probedruck', commit=args.commit,
                      front_cover=front_cover, badge=ai_disclosure.badge(config) if disc_lines else None,
-                     cite_refs=citations.refs_for_book(base, config), cite_bib=citations.bibliography_settings(config))
+                     cite_refs=citations.refs_for_book(base, config), cite_bib=citations.bibliography_settings(config),
+                     blocks_ctx=blocks.context(base, config, meta.get('lang')))
 
     if not args.proof:
         try:
