@@ -382,6 +382,16 @@ search_tools:
     # OFFEN wie bei Wikipedia: nicht gegen die Anbieterseiten geprüft (Netz gesperrt).
     note: "Entitäten (Personen, Orte, Dinge) mit Q-Nummer und Kurzbeschreibung, ohne Schlüssel. Daten unter CC0 1.0."
     url: https://www.wikidata.org
+  - id: ris
+    no_key: true
+    name: RIS (Österreich)
+    kind: legal_database
+    # Adapter `scripts/search_ris.py` (#709, K3 / Q44): offene OGD-Schnittstelle des Rechtsinformationssystems des Bundes (REST, Version 2.6,
+    # `Bundesrecht`/`BrKons`), ohne Registrierung und Schlüssel, Kosten 0. Daten unter CC BY 4.0: Namensnennung ist Pflicht (steht in jedem
+    # Treffer). Treffer werden als Norm (CSL `legislation`, `gw.kind: norm`, `gw.eli`, `gw.version_date`) vorgeschlagen. OFFEN: Parameter und
+    # Antwortfelder aus der Agent-Sitzung nicht gegen die Anbieterseite gelesen (Netz gesperrt), `checked_at` fehlt deshalb.
+    note: "Konsolidiertes österreichisches Bundesrecht aus dem RIS, ohne Schlüssel. Daten unter CC BY 4.0 (Namensnennung Pflicht)."
+    url: https://www.ris.bka.gv.at
   - id: exa
     name: Exa
     kind: search_api

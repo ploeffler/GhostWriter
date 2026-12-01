@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'tests'))
 import research  # noqa: E402
+import search_http  # noqa: E402
 import search_tools as st  # noqa: E402
 import search_wiki as sw  # noqa: E402
 import test_research_suche as base_tests  # noqa: E402
@@ -122,7 +123,7 @@ class RegistryTest(unittest.TestCase):
 class HttpTest(unittest.TestCase):
     def fail(self, code, headers=None):
         err = urllib.error.HTTPError('https://de.wikipedia.org/w/api.php', code, 'x', headers or {}, io.BytesIO(b''))
-        return mock.patch.object(sw.urllib.request, 'urlopen', side_effect=err)
+        return mock.patch.object(search_http.urllib.request, 'urlopen', side_effect=err)
 
     def test_user_agent_header_is_sent(self):
         class Resp(io.BytesIO):
@@ -134,7 +135,7 @@ class HttpTest(unittest.TestCase):
             seen['ua'] = req.get_header('User-agent')
             seen['url'] = req.full_url
             return Resp(json.dumps({'query': {}}).encode())
-        with mock.patch.object(sw.urllib.request, 'urlopen', fake):
+        with mock.patch.object(search_http.urllib.request, 'urlopen', fake):
             sw.get_json('https://de.wikipedia.org/w/api.php', {'action': 'query', 'gsrsearch': 'Äpfel & Birnen'})
         self.assertEqual(seen['ua'], sw.user_agent())
         self.assertIn('gsrsearch=%C3%84pfel+%26+Birnen', seen['url'])
@@ -147,7 +148,7 @@ class HttpTest(unittest.TestCase):
     def test_server_error_timeout_and_api_error_are_failures(self):
         with self.fail(503), self.assertRaisesRegex(research.ResearchError, 'HTTP 503'):
             sw.get_json('https://de.wikipedia.org/w/api.php', {})
-        with mock.patch.object(sw.urllib.request, 'urlopen', side_effect=TimeoutError('zu langsam')), \
+        with mock.patch.object(search_http.urllib.request, 'urlopen', side_effect=TimeoutError('zu langsam')), \
                 self.assertRaisesRegex(research.ResearchError, 'nicht erreichbar'):
             sw.get_json('https://de.wikipedia.org/w/api.php', {})
 
@@ -155,7 +156,7 @@ class HttpTest(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *a): return False
         body = json.dumps({'error': {'code': 'maxlag', 'info': 'Waiting for a database server'}}).encode()
-        with mock.patch.object(sw.urllib.request, 'urlopen', return_value=Resp(body)), \
+        with mock.patch.object(search_http.urllib.request, 'urlopen', return_value=Resp(body)), \
                 self.assertRaisesRegex(research.ResearchError, 'maxlag'):
             sw.get_json('https://de.wikipedia.org/w/api.php', {})
 

@@ -562,7 +562,8 @@ search_tools.register(search_tools.Adapter(
     id='tavily', label=SEARCH_TOOLS['tavily']['label'], fn=_tavily_adapter, requires_key=True, secret=SEARCH_TOOLS['tavily']['secret'],
     keyless=True, monthly_codes=SEARCH_TOOLS['tavily']['monthly_codes'],
     terms={'source': 'https://docs.tavily.com', 'checked_at': '2026-11-29'}), replace=True)
-import search_wiki  # noqa: E402,F401  – trägt die Adapter `wikipedia` und `wikidata` ein (#709, K2); `search_wiki` lädt `research` erst bei Gebrauch
+import search_ris  # noqa: E402,F401  – trägt den Adapter `ris` ein (#709, K3)
+import search_wiki  # noqa: E402,F401  – trägt die Adapter `wikipedia` und `wikidata` ein (#709, K2); die Adapter laden `research` erst bei Gebrauch
 
 
 def search_query(sec, goal='', question=None):
