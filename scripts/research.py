@@ -942,6 +942,9 @@ def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, n
         meta['request'] = request
     (folder / f'{run_id}.md').write_text(fundliste(meta, query, hits, today, n, names or cfg['name'], en, runs if len(runs) > 1 else None),
                                          encoding='utf-8')
+    # Treffer maschinenlesbar neben der Lauf-Datei (#709, K4): `sources.py propose --from-run` liest sie; nichts davon wird ohne Bestätigung Quelle.
+    (folder / (run_id.replace('run-', 'treffer-') + '.yml')).write_text(yaml.safe_dump({'run': run_id, 'section_id': sec['id'], 'date': today, 'query': query, 'hits': hits},
+                                                              allow_unicode=True, sort_keys=False), encoding='utf-8')
     for index, tool in enumerate(t for t in tools if t['provider'] in amounts):
         amount, free = amounts[tool['provider']]
         entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}' + (f'-{tool["provider"]}' if index else ''),
