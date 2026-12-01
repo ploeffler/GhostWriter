@@ -84,7 +84,7 @@ TEXT = {
                    'updates': 'Updates', 'changes': 'Übernehmen', 'ai_disclosure': 'KI-Angabe',
                    'publication': 'Impressum', 'print': 'Druck', 'cover': 'Umschlag', 'typesetting': 'Buchsatz',
                    'analysis': 'Analysen', 'style': 'Stilprofil', 'limits': 'Grenzen', 'images': 'Bilder',
-                   'series': 'Serie', 'profile': 'Profil', 'omnibus': 'Sammelband', 'structure': 'Gliederung'},
+                   'series': 'Serie', 'profile': 'Profil', 'omnibus': 'Sammelband', 'structure': 'Gliederung', 'plugins': 'Plugins'},
     },
     'en': {
         'title': 'All settings', 'library': 'Library', 'series': 'Series', 'omnibus': 'Omnibus',
@@ -108,7 +108,7 @@ TEXT = {
                    'updates': 'Updates', 'changes': 'Merging', 'ai_disclosure': 'AI disclosure',
                    'publication': 'Imprint', 'print': 'Print', 'cover': 'Cover', 'typesetting': 'Typesetting',
                    'analysis': 'Analyses', 'style': 'Style profile', 'limits': 'Limits', 'images': 'Images',
-                   'series': 'Series', 'profile': 'Profile', 'omnibus': 'Omnibus', 'structure': 'Outline'},
+                   'series': 'Series', 'profile': 'Profile', 'omnibus': 'Omnibus', 'structure': 'Outline', 'plugins': 'Plugins'},
     },
 }
 FORM_NAMES = TEXT['de']['forms']   # Schlüssel der Formulare (Test, render_view)
@@ -243,6 +243,28 @@ def section_rows(base, config):
     return out
 
 
+def plugin_setting_rows(base, config, language='de'):
+    """Plugins des Buchs (Q30, #816): je Plugin Wert (ein/aus) und Herkunft; Vorgaben für Grundpaket und Buchtyp sind nur Vorschläge."""
+    try:
+        import plugins
+        items = plugins.plugin_rows(base, config)
+    except Exception:
+        return []
+    en = language == 'en'
+    out = []
+    for it in items:
+        if it['reason'] == 'base':
+            note = 'Default for every new book' if en else 'Vorgabe für jedes neue Buch'
+        elif it['reason'] == 'book_type':
+            note = (f'Default for book type {it["book_type"]}' if en else f'Vorgabe für Buchtyp {it["book_type"]}')
+        elif it['own_data'] and not it['enabled']:
+            note = 'off, data present' if en else 'aus, Daten vorhanden'
+        else:
+            note = ''
+        out.append(row(f'plugins.{it["name"]}', 'plugins', it['enabled'], it['origin'], False, None, note))
+    return out
+
+
 def profile_rows(profile):
     """Bibliothek: Felder von assistant.yml."""
     out = []
@@ -296,7 +318,7 @@ def show(value, language='de'):
     return text if len(text) <= 60 else text[:57] + '…'
 
 
-def page(base, config, profile, where=None):
+def page(base, config, profile, where=None, language='de'):
     """(Seitenart, Untertitel, Zeilen) für den Aufruf; where wie bei render_view.py."""
     parts = (where or '').split()
     kind = parts[0].casefold() if parts else ''
@@ -313,7 +335,7 @@ def page(base, config, profile, where=None):
         if om is None:
             raise SystemExit(f'Serie {ser["id"]} hat noch keinen Sammelband.')
         return 'omnibus', om.get('title') or ser.get('title', ''), omnibus_rows(om)
-    data = rows(config, profile) + section_rows(base, config)
+    data = rows(config, profile) + section_rows(base, config) + plugin_setting_rows(base, config, language)
     if kind:
         data = [r for r in data if r['group'] == kind]
     return 'book', (config.get('project') or {}).get('title') or '', data
@@ -326,7 +348,7 @@ def heading(kind, subtitle, language):
 
 def markdown(base, config, profile=None, where=None, language='de'):
     tx = t(language)
-    kind, subtitle, data = page(base, config, profile or {}, where)
+    kind, subtitle, data = page(base, config, profile or {}, where, language)
     own = sum(r['origin'] in OWN for r in data)
     lines = [f'### {heading(kind, subtitle, language)}', '', tx['intro'].format(n=len(data), own=own), '']
     for group in dict.fromkeys(r['group'] for r in data):
@@ -340,7 +362,7 @@ def markdown(base, config, profile=None, where=None, language='de'):
             value = show(r['value'], language).replace('|', '\\|')
             value = f'**{value}**' if r['differs'] else value
             form = tx['forms'].get(r['form'], r['form']) if r['form'] else tx['file_only']
-            label = f'`{r["key"]}`' + (f' {r["description"]}' if group == 'sections' and r['description'] else '')
+            label = f'`{r["key"]}`' + (f' {r["description"]}' if group in ('sections', 'plugins') and r['description'] else '')
             lines.append(f'| {label} | {value} | {tx["origin"][r["origin"]]} | {form} |')
         lines.append('')
     return '\n'.join(lines)
@@ -349,12 +371,12 @@ def markdown(base, config, profile=None, where=None, language='de'):
 def widget_values(base, config, profile=None, where=None, language='de'):
     """Werte und Blöcke für die Vorlage `einstellungen` (ghostwriter-ui): je Gruppe eine Zeile mit JSON-Liste."""
     tx = t(language)
-    kind, subtitle, data = page(base, config, profile or {}, where)
+    kind, subtitle, data = page(base, config, profile or {}, where, language)
     groups = []
     for group in dict.fromkeys(r['group'] for r in data):
         items = [x for x in data if x['group'] == group]
         groups.append({'G_KEY': group, 'G_TITLE': tx['sections'] if group == 'sections' else tx['groups'].get(group, group),
-                       'G_ROWS': json.dumps([{'key': r['key'], 'label': r['description'] if group == 'sections' else '',
+                       'G_ROWS': json.dumps([{'key': r['key'], 'label': r['description'] if group in ('sections', 'plugins') else '',
                                               'value': show(r['value'], language), 'origin': r['origin'],
                                               'origin_text': tx['origin'][r['origin']], 'differs': bool(r['differs']),
                                               'form_text': tx['forms'].get(r['form'], r['form']) if r['form'] else tx['file_only']}
