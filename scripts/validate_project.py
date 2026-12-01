@@ -253,6 +253,9 @@ def check_project(project_dir):
     try:
         errors += [f'{base}/{e}' for e in sources.problems(base, config)[0]]
         errors += [f'{base}/{e}' for e in sources.manuscript_problems(base, config)[0]]
+        if (config.get('sources') or {}).get('enabled') is True:   # Zitate im Buchsatz (#789, Q25): Stil, Sprache, Ebenen
+            import citations
+            errors += [f'{base}/{e}' for e in citations.problems(base, config)[0]]
     except sources.LevelError as error:
         errors.append(f'{base}/{error}')
 
@@ -707,7 +710,11 @@ def sources_warnings(project_dir):
     try:
         import sources
         config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
-        return sources.problems(base, config)[1] + sources.manuscript_problems(base, config)[1]
+        hints = sources.problems(base, config)[1] + sources.manuscript_problems(base, config)[1]
+        if (config.get('sources') or {}).get('enabled') is True:
+            import citations
+            hints += citations.problems(base, config)[1]
+        return hints
     except Exception:   # noqa: BLE001 - Hinweise dürfen die Prüfung nie stören
         return []
 

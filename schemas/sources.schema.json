@@ -197,6 +197,10 @@
                 "type": "string",
                 "description": "geforderte Namensnennung, z. B. Quelle: RIS, Bundeskanzleramt"
               },
+              "show_url": {
+                "type": "boolean",
+                "description": "URL und Abrufdatum auch bei Norm, Entscheidung und Verordnung in Fußnote und Verzeichnis zeigen (Vorgabe: ausgeblendet, #789)"
+              },
               "snapshot": {
                 "type": "string",
                 "pattern": "^sha256:[0-9a-f]{64}$",

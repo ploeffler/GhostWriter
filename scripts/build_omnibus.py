@@ -47,6 +47,7 @@ from render_view import (GLOSSARY_REF, german_key, glossary_anchor, glossary_ent
                          section_file)
 import ai_disclosure  # noqa: E402
 import build_edition  # noqa: E402
+import citations  # noqa: E402
 
 KEEP_DEFAULT = ['prologue', 'epilogue']
 
@@ -171,6 +172,11 @@ def main(argv):
             vparts, vmatter = book_parts(vbase, vcfg), matter_parts(vbase, vcfg)
             errors += [f'Band {n}: {p}' for p in problems(vparts, vcfg, vmatter, vbase) if not p.startswith('Glossar-Verweis')]
             vols.append((n, vbase, vcfg, vparts, vmatter))
+        cite_refs = None   # Quellen der Bände zusammenführen (#789); gleiche Kennung mit anderem Inhalt ist ein Fehler
+        groups = [(f'Band {n}', citations.refs_for_book(vbase, vcfg)) for n, vbase, vcfg, _, _ in vols if citations.enabled(vcfg)]
+        if groups:
+            cite_refs, cite_errors = citations.merge_refs(groups)
+            errors += cite_errors
         if errors:
             print(f'Sammelband „{om.get("title") or ser["title"]}“ kann nicht gebaut werden:')
             for e in errors:
@@ -238,7 +244,7 @@ def main(argv):
         extra = '\\renewcommand*{\\partformat}{}\n'   # Zwischentitel „Band N: Titel“ ohne „Teil I“
         results = build_edition.render(first_base, config, ts, meta, common, imprint, body, body, '', out, tag, formats,
                                        date=a.date, series_line=f'{ser["title"]} · Sammelband', ser=config['_series'],
-                                       extra_tex=extra, top_level='part', badge=badge)
+                                       extra_tex=extra, top_level='part', badge=badge, cite_refs=cite_refs)
         try:
             approval_authority.verify(repo, a.edition, purpose='omnibus:' + a.series_id)
         except approval_authority.AuthorityError:

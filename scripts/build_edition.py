@@ -92,6 +92,7 @@ from assemble import (book_body, book_parts, chapter_selection, find_chapter, ma
 from render_view import load, tag_slug  # noqa: E402
 import ai_disclosure  # noqa: E402
 import build_cover  # noqa: E402
+import citations  # noqa: E402
 
 PAGE = {  # Breite, Höhe in mm
     'a5': (148, 210), '12x19': (120, 190), '13.5x21.5': (135, 215), 'a4': (210, 297)}
@@ -636,13 +637,15 @@ def make_reference_docx(path, ts):
 
 def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedication, out, tag, formats, proof=False,
            proof_note='', date='', series_line='', ser=None, extra_tex='', top_level='chapter',
-           footer_label='Probedruck', commit='', front_cover=None, badge=None):
+           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None):
     """Setzt die Formate (pdf, pdf_print, booklet, cover, epub, docx) aus fertigem Markdown; gibt die Dateien zurück.
     Gemeinsam für Auflagen und den Sammelband (scripts/build_omnibus.py, #116).
     front_cover (#324): None, 'proof' oder 'always' – die Vorderseite samt Leerseite kommt vor das Bildschirm-PDF;
     bei 'always' ohne hinterlegte Vorderseite ein Hinweis. Im Probedruck verhindert ein Fehler der Vorderseite
     den Bau nicht (Warnung), in einer Auflage bricht er ab.
-    badge (#400): (Pfad, Alternativtext) des Kennzeichens zur KI-Angabe unter dem Impressum oder None."""
+    badge (#400): (Pfad, Alternativtext) des Kennzeichens zur KI-Angabe unter dem Impressum oder None.
+    cite_refs (#789): Quellen für Zitate und Fußnoten (scripts/citations.py) oder None = Quellenfunktion aus; dann bleibt die
+    pandoc-Befehlszeile unverändert."""
     fonts = FONTS.get(ts['font'], FONTS['serif'])
     w, h = PAGE.get(ts['page_size'], PAGE['a5'])
     results = []
@@ -697,6 +700,8 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                 target = tmp / 'innenteil-bildschirm.pdf'
             cmd = ['pandoc', '--from', 'markdown+smart', '--lua-filter', str(BOOK / 'merkkasten.lua'),
                    f'--top-level-division={top_level}', '-o', str(target)]
+            if cite_refs is not None:   # Zitate (#789): nach den Bausteinen, Zitat-Schutz vor citeproc
+                cmd += citations.pandoc_args(cite_refs, common_meta.get('lang'), tmp)
             if ts.get('toc'):
                 cmd += ['--toc', f'--toc-depth={int(ts.get("toc_depth", 1))}']
             # Glossar-Verweise (#107): Kennzeichnung; im Druck-PDF ohne Link
@@ -985,7 +990,8 @@ def main(argv):
     results = render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedication, out, tag, args.formats,
                      args.proof, proof_note, args.date, series_line, ser,
                      footer_label=label if args.proof else 'Probedruck', commit=args.commit,
-                     front_cover=front_cover, badge=ai_disclosure.badge(config) if disc_lines else None)
+                     front_cover=front_cover, badge=ai_disclosure.badge(config) if disc_lines else None,
+                     cite_refs=citations.refs_for_book(base, config))
 
     if not args.proof:
         try:

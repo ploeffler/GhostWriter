@@ -1,0 +1,228 @@
+"""Q25 (#789, W4-0): scripts/citations.py – Anzeigeregeln, Stilkopie mit Buchsprache, Zitat-Schutz-Filter, Prüfungen. Lokale Attrappen, kein Netz."""
+import copy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'tests'))
+import citations  # noqa: E402
+import test_sources as base_tests  # noqa: E402
+
+BOOK, NORM = base_tests.BOOK, base_tests.NORM
+WEB = {'id': 'src-web-seite-2026', 'type': 'webpage', 'title': 'Eine Seite', 'URL': 'https://example.org/seite',
+       'accessed': {'date-parts': [[2026, 11, 28]]}, 'gw': {'kind': 'web'}}
+
+
+class DisplayTest(unittest.TestCase):
+    def test_norm_without_url_and_date(self):
+        shown = {r['id']: r for r in citations.display_refs([BOOK, NORM, WEB])}
+        self.assertNotIn('URL', shown[NORM['id']])
+        self.assertNotIn('accessed', shown[NORM['id']])
+        self.assertEqual(shown[NORM['id']]['title'], NORM['title'])
+
+    def test_web_keeps_url_and_date(self):
+        shown = citations.display_refs([WEB])[0]
+        self.assertEqual(shown['URL'], WEB['URL'])
+        self.assertIn('accessed', shown)
+
+    def test_show_url_per_entry(self):
+        norm = copy.deepcopy(NORM)
+        norm['gw']['show_url'] = True
+        shown = citations.display_refs([norm])[0]
+        self.assertEqual(shown['URL'], NORM['URL'])
+        self.assertIn('accessed', shown)
+
+    def test_gw_extras_removed_and_original_untouched(self):
+        refs = [copy.deepcopy(NORM)]
+        before = copy.deepcopy(refs)
+        shown = citations.display_refs(refs)
+        self.assertNotIn('gw', shown[0])
+        self.assertEqual(refs, before)
+
+    def test_norm_by_csl_type_without_gw(self):
+        ref = {k: v for k, v in NORM.items() if k != 'gw'}
+        self.assertNotIn('URL', citations.display_refs([ref])[0])
+
+
+class StyleTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def test_official_style_present_and_licensed(self):
+        text = citations.STYLE.read_text(encoding='utf-8')
+        self.assertIn('creativecommons.org/licenses/by-sa/3.0', text)
+        self.assertNotIn('default-locale', text)   # Datei bleibt unverändert (D6-1)
+        readme = (citations.STYLE.parent / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('Attribution-ShareAlike 3.0', readme)
+        self.assertIn('Andrew Dunning', readme)
+
+    def test_copy_gets_book_language(self):
+        out = citations.styled_copy(self.tmp / 'stil.csl', 'de')
+        self.assertRegex(out.read_text(encoding='utf-8'), r'<style\b[^>]*default-locale="de-DE"')
+        out = citations.styled_copy(self.tmp / 'stil-en.csl', 'en')
+        self.assertRegex(out.read_text(encoding='utf-8'), r'<style\b[^>]*default-locale="en-US"')
+
+    def test_copy_keeps_original_file(self):
+        before = citations.STYLE.read_bytes()
+        citations.styled_copy(self.tmp / 'stil.csl', 'de')
+        self.assertEqual(citations.STYLE.read_bytes(), before)
+
+    def test_existing_default_locale_replaced(self):
+        fake = self.tmp / 'x.csl'
+        fake.write_text('<style xmlns="http://purl.org/net/xbiblio/csl" default-locale="fr-FR" version="1.0"><info/></style>', encoding='utf-8')
+        with mock.patch.object(citations, 'STYLE', fake):
+            text = citations.styled_copy(self.tmp / 'y.csl', 'en-GB').read_text(encoding='utf-8')
+        self.assertEqual(text.count('default-locale'), 1)
+        self.assertIn('default-locale="en-GB"', text)
+
+    def test_unknown_language_leaves_style(self):
+        out = citations.styled_copy(self.tmp / 'stil.csl', 'fr')
+        self.assertEqual(out.read_bytes(), citations.STYLE.read_bytes())
+
+    def test_pandoc_args_order_and_files(self):
+        args = citations.pandoc_args([BOOK, NORM], 'de', self.tmp)
+        self.assertEqual(args[0:2], ['--lua-filter', str(citations.FILTER)])
+        self.assertLess(args.index('--lua-filter'), args.index('--citeproc'))
+        data = yaml.safe_load((self.tmp / 'quellen.yml').read_text(encoding='utf-8'))
+        self.assertEqual([r['id'] for r in data['references']], [BOOK['id'], NORM['id']])
+        self.assertTrue((self.tmp / 'stil.csl').is_file())
+
+    def test_empty_source_list(self):
+        citations.pandoc_args([], 'de', self.tmp)
+        self.assertEqual(yaml.safe_load((self.tmp / 'quellen.yml').read_text(encoding='utf-8')), {'references': []})
+
+
+class SwitchTest(unittest.TestCase):
+    def test_enabled(self):
+        self.assertFalse(citations.enabled({}))
+        self.assertFalse(citations.enabled({'sources': {}}))
+        self.assertFalse(citations.enabled({'sources': {'use_library': True}}))
+        self.assertTrue(citations.enabled({'sources': {'enabled': True}}))
+
+    def test_refs_for_book_off_is_none(self):
+        tmp, base = base_tests.make_book(refs=[BOOK])
+        self.addCleanup(tmp.cleanup)
+        self.assertIsNone(citations.refs_for_book(base, base_tests.CONFIG))
+
+    def test_refs_for_book_on(self):
+        tmp, base = base_tests.make_book(refs=[BOOK, NORM])
+        self.addCleanup(tmp.cleanup)
+        cfg = {**base_tests.CONFIG, 'sources': {'enabled': True}}
+        self.assertEqual([r['id'] for r in citations.refs_for_book(base, cfg)], [BOOK['id'], NORM['id']])
+
+    def test_merge_refs(self):
+        refs, errors = citations.merge_refs([('Band 1', [BOOK]), ('Band 2', [BOOK, NORM])])
+        self.assertEqual([r['id'] for r in refs], [BOOK['id'], NORM['id']])
+        self.assertEqual(errors, [])
+        other = {**BOOK, 'title': 'Anderer Titel'}
+        refs, errors = citations.merge_refs([('Band 1', [BOOK]), ('Band 2', [other])])
+        self.assertEqual(len(errors), 1)
+        self.assertIn('Band 1', errors[0])
+        self.assertIn('Band 2', errors[0])
+
+
+class ProblemsTest(unittest.TestCase):
+    CFG = {**base_tests.CONFIG, 'sources': {'enabled': True}}
+
+    def make(self):
+        tmp, base = base_tests.make_book(refs=[BOOK])
+        self.addCleanup(tmp.cleanup)
+        return base
+
+    def test_off_no_findings(self):
+        self.assertEqual(citations.problems(self.make(), base_tests.CONFIG, [('Kapitel 1', '[@src-nix]')]), ([], []))
+
+    def test_unknown_source_blocks_with_location(self):
+        errors, hints = citations.problems(self.make(), self.CFG, [('Kapitel 2', 'Text\n\nSatz [@src-book-fehlt, S. 3].\n')])
+        self.assertEqual(len(errors), 1)
+        self.assertIn('@src-book-fehlt', errors[0])
+        self.assertIn('Kapitel 2', errors[0])
+        self.assertIn('Zeile 3', errors[0])
+
+    def test_known_source_and_plain_word(self):
+        errors, hints = citations.problems(self.make(), self.CFG, [('Kapitel 1', f'[@{BOOK["id"]}, S. 5] und @peter und a@b.de')])
+        self.assertEqual(errors, [])
+        self.assertEqual(len(hints), 1)
+        self.assertIn('@peter', hints[0])
+
+    def test_missing_style_is_error(self):
+        with mock.patch.object(citations, 'STYLE', Path('/nonexistent/x.csl')):
+            errors, _ = citations.problems(self.make(), self.CFG)
+        self.assertTrue(any('Zitierstil fehlt' in e for e in errors))
+
+    def test_missing_language_is_hint(self):
+        cfg = {'project': {'title': 'x'}, 'sources': {'enabled': True}}
+        _, hints = citations.problems(self.make(), cfg)
+        self.assertTrue(any('project.language' in h for h in hints))
+
+    def test_conflicting_levels_blocks(self):
+        # Quellen mit gleicher Kennung und verschiedenem Inhalt auf zwei Ebenen
+        base = self.make()
+        res = {'levels': [], 'refs': [BOOK], 'ids': {BOOK['id']}, 'origin': {},
+               'conflicts': [{'id': BOOK['id'], 'winner': 'book', 'other': 'series', 'same': False},
+                             {'id': 'src-x', 'winner': 'book', 'other': 'library', 'same': True}]}
+        with mock.patch('sources.resolve', return_value=res):
+            errors, _ = citations.problems(base, self.CFG)
+        self.assertEqual(len(errors), 1)
+        self.assertIn(BOOK['id'], errors[0])
+
+
+@unittest.skipUnless(shutil.which('pandoc'), 'pandoc fehlt')
+class FilterTest(unittest.TestCase):
+    def convert(self, text, refs=(BOOK, NORM), lang='de'):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tmp = Path(tmp.name)
+        src = tmp / 'in.md'
+        src.write_text(f'---\nlang: {lang}\n---\n\n{text}\n', encoding='utf-8')
+        cmd = ['pandoc', '--from', 'markdown+smart', '--to', 'plain', '--wrap=none'] + \
+            citations.pandoc_args(list(refs), lang, tmp) + [str(src)]
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout, r.stderr
+
+    def test_bare_word_stays_text(self):
+        out, err = self.convert('Schreib an @peter oder an mail@example.org.')
+        self.assertIn('@peter', out)
+        self.assertIn('mail@example.org', out)
+        self.assertNotIn('?', out)
+        self.assertIn('@peter', err)
+
+    def test_unknown_plain_citation_stays_text(self):
+        out, err = self.convert('Siehe [@unbekannt, S. 1].')
+        self.assertIn('[@unbekannt, S. 1]', out)
+        self.assertNotIn('(unbekannt?)', out)
+
+    def test_mixed_citation_stays_text(self):
+        out, _ = self.convert(f'Siehe [@{BOOK["id"]}; @peter].')
+        self.assertIn('@peter', out)
+        self.assertNotIn('Muster', out.split('Siehe')[1].split('\n')[0])
+
+    def test_source_is_resolved(self):
+        out, err = self.convert(f'Ein Satz [@{BOOK["id"]}, S. 5].')
+        self.assertIn('Muster', out)
+        self.assertNotIn('src-book', out.split('Literatur')[0] if 'Literatur' in out else out.split('\n\n')[0])
+
+    def test_norm_locator_in_note(self):
+        out, _ = self.convert(f'Es gilt [@{NORM["id"]}, § 20 Abs. 2 Z 3].')
+        self.assertIn('§ 20 Abs. 2 Z 3', out)
+        self.assertNotIn('ris.bka.gv.at', out)
+        self.assertNotIn('zugegriffen', out)
+
+    def test_empty_references_with_plain_text(self):
+        out, _ = self.convert('Nur Text, kein Zitat.', refs=())
+        self.assertIn('Nur Text, kein Zitat.', out)
+
+
+if __name__ == '__main__':
+    unittest.main()
