@@ -35,6 +35,8 @@ def known_names():
     names = {UPDATE_TOKEN}
     for sec in ('providers', 'search_tools', 'queue_agents'):
         for s in catalog.get(sec) or []:
+            if s.get('no_key'):   # offene Dienste ohne Schlüssel (Wikipedia, Wikidata, RIS): kein Secret-Name
+                continue
             names.add(s.get('api_key_secret') or re.sub(r'[^A-Z0-9]+', '_', s['id'].upper()) + '_API_KEY')
             if s.get('api_key_alt'):
                 names.add(s['api_key_alt'])
