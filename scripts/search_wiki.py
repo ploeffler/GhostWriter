@@ -19,17 +19,12 @@ gleichen Bedingungen; ob eine Stelle als Zitat gilt, entscheidet der Autor. Die 
 
 Netz nur über `get_json`; die Tests ersetzen es durch Attrappen (kein echter Aufruf).
 """
-import json
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
-from pathlib import Path
 
+import search_http
 import search_tools
 
-ROOT = Path(__file__).resolve().parent.parent
-TIMEOUT = 30
 MAX_QUERY = 300         # Zeichen der Suchanfrage an Wikimedia
 EXTRACT_CHARS = 600     # Auszug je Treffer (Einleitung, Klartext)
 LANG_RE = re.compile(r'^[a-z]{2,3}(-[a-z0-9]+)?$')
@@ -41,45 +36,17 @@ TERMS = {'source': 'https://foundation.wikimedia.org/wiki/Policy:User-Agent_poli
 # bis jemand mit Netz sie geprüft hat (api.php, API:Etiquette, Policy:User-Agent_policy, Terms of Use).
 
 
-def user_agent():
-    """`GhostWriter/<Version> (<Adresse des Programms>; Recherche-Adapter)` – Version aus dem Manifest, Rückfall `dev`."""
-    version = 'dev'
-    try:
-        match = re.search(r'^version:\s*([0-9][^\s#]*)', (ROOT / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'), re.M)
-        version = match.group(1) if match else version
-    except OSError:
-        pass
-    return f'GhostWriter/{version} (https://github.com/ploeffler/GhostWriter; Recherche-Adapter)'
-
-
-def _research():
-    import research   # erst bei Gebrauch: `research` lädt dieses Modul beim Import
-    return research
+user_agent = search_http.user_agent
 
 
 def get_json(url, params, headers=None):
-    """GET mit Parametern → JSON. 429 → `QuotaError`, andere Fehler → `ResearchError` mit lesbarer Meldung."""
-    research = _research()
-    full = f'{url}?{urllib.parse.urlencode(params)}'
-    req = urllib.request.Request(full, headers=dict({'user-agent': user_agent(), 'accept': 'application/json'}, **(headers or {})))
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            data = json.loads(r.read().decode('utf-8'))
-    except urllib.error.HTTPError as e:
-        host = urllib.parse.urlsplit(url).netloc
-        if e.code == 429:
-            raise research.QuotaError(f'{host}: Anfragelimit erreicht (HTTP 429). Der Auftrag wartet und startet später von selbst '
-                                      'neu.', service=host,
-                                      retry_after=research.retry_after_seconds(e.headers.get('Retry-After') if e.headers else None)) from None
-        raise research.ResearchError(f'{host}: HTTP {e.code}') from None
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise research.ResearchError(f'Wikimedia nicht erreichbar: {getattr(e, "reason", e)}') from None
-    except ValueError:
-        raise research.ResearchError('Wikimedia hat keine lesbare Antwort geliefert.') from None
-    if isinstance(data, dict) and data.get('error'):
+    """GET mit Parametern → JSON (gemeinsamer Zugriff `search_http`). Ein Fehler im Antwortrumpf der MediaWiki-Schnittstelle
+    (`{"error": …}`, auch bei HTTP 200) wird zum `ResearchError`."""
+    data = search_http.get_json(url, params, headers, service='Wikimedia')
+    if data.get('error'):
         err = data['error'] if isinstance(data['error'], dict) else {}
-        raise research.ResearchError(f'Wikimedia meldet einen Fehler: {err.get("code") or ""} {err.get("info") or ""}'.strip())
-    return data if isinstance(data, dict) else {}
+        raise search_http._research().ResearchError(f'Wikimedia meldet einen Fehler: {err.get("code") or ""} {err.get("info") or ""}'.strip())
+    return data
 
 
 def language(options):
@@ -90,7 +57,7 @@ def language(options):
 def _query(query):
     q = ' '.join(str(query or '').split())[:MAX_QUERY]
     if not q:
-        raise _research().ResearchError('Leere Suchanfrage.')
+        raise search_http._research().ResearchError('Leere Suchanfrage.')
     return q
 
 
