@@ -5,11 +5,11 @@ const dir = path.join(__dirname, "..");
 const src = fs.readFileSync(path.join(dir, "modelle-web.js"), "utf8"), ev = fs.readFileSync(path.join(dir, "einstellungen-web.js"), "utf8");
 const boot = fs.readFileSync(path.join(dir, "boot-web.js"), "utf8");
 const list = JSON.parse(fs.readFileSync(path.join(dir, "modelle.json"), "utf8"));
-const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async () => ({json: async () => list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, TransformStream, Response, AbortController, Promise};
+const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async () => ({json: async () => list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.7.1"; ctx.APP_BUILD = "abc123def456";
 // setEval aus den Einstellungen (gleiche Auswertung wie die Matrix) herauslösen
 const m = ev.match(/function setEval[\s\S]*?\n}\n/); assert.ok(m, "setEval gefunden");
-vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp};", ctx);
+vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp, mdlIsProbe, mdlVisible, mdlGenerate};", ctx);
 const api = ctx.api;
 
 // Liste: jedes Modell vollständig, Deutsch und Englisch, nur freie Lizenzen
@@ -20,6 +20,7 @@ for (const mo of list.models){
   assert.equal(mo.license, "Apache 2.0", mo.id);
 }
 const by = id => list.models.find(x => x.id === id);
+const std = list.models.filter(x => x.tier !== "probe");   // die vorgeschlagenen Stufen; Probemodelle (#878) haben eigene Prüfungen unten
 
 // Passung
 const good = {webgpu:true, shaderF16:true, memoryGB:8, storageFreeGB:20};
@@ -45,6 +46,18 @@ const q = api.mdlParseTools("<tool_call>\n<function=suche>\n<parameter=anfrage>\
 assert.deepEqual(JSON.parse(JSON.stringify(q)), [{name:"suche", args:{anfrage:"Wetter"}}]);
 assert.equal(api.mdlParseTools("kein Aufruf", "gemma").length, 0);
 assert.equal(api.mdlParseTools("<tool_call>kaputt", "qwen").length, 0);
+
+// Probemodelle (#878, Q52): Stufe „probe“, nie ein Vorschlag, nur mit Schalter sichtbar
+const probes = list.models.filter(x => x.tier === "probe");
+assert.ok(probes.some(x => x.id === "qwen35-08b"), "Qwen3.5 0.8B ist als Probemodell eingetragen");
+for (const pm of probes){ assert.match(pm.class, /ForCausalLM$/, pm.id); assert.equal(pm.dtype, "q4f16", pm.id + ": kein Rückfall auf q4"); assert.equal(pm.requires.shaderF16, true, pm.id); assert.ok(pm.sizeBytes < 0.6e9, pm.id + " unter der Handy-Grenze"); assert.ok(pm.files || pm.sizeVerified === false, pm.id + ": ohne Dateiliste muss die Größe als ungeprüft stehen"); assert.ok(api.mdlIsProbe(pm)); }
+const q08 = by("qwen35-08b"); assert.equal(q08.toolFormat, "qwen"); assert.equal(q08.thinking, false); assert.equal(q08.repo, "onnx-community/Qwen3.5-0.8B-Text-ONNX"); assert.equal(q08.class, "Qwen3_5ForCausalLM");
+assert.deepEqual(api.mdlVisible(list.models, false).map(x => x.id), std.map(x => x.id)); assert.equal(api.mdlVisible(list.models, true).length, list.models.length);
+assert.equal(api.mdlPick(probes, good), null, "ein Probemodell wird nie vorgeschlagen, auch wenn es als einziges passt"); assert.equal(api.mdlFit(q08, good).r, "ok");
+for (const dv of [good, {...good, memoryGB:6, storageFreeGB:5}, {...good, memoryGB:6, mobile:true, storageFreeGB:5}]) assert.ok(!probes.some(x => x.id === (api.mdlPick(list.models, dv) || {}).id), "Vorschlag ist nie ein Probemodell");
+assert.equal(api.mdlFit(q08, {...good, shaderF16:false}).r, "nein"); assert.match(api.mdlFit(q08, {...good, shaderF16:false}).why, /shader-f16/);
+assert.equal(api.mdlGate(q08, {webgpu:true, shaderF16:true, memoryGB:6, mobile:true}).blocked, false, "A52s (6 GB): Startbedarf unter der Grenze");
+assert.equal(api.mdlNoModelHint(list.models, {...good, memoryGB:4, storageFreeGB:3, mobile:true}).includes("geht auf diesem Gerät nicht"), true, "Probemodelle zählen im Hinweis nicht als startbares Modell");
 
 // Nachrichten: Systemanweisung verbietet Erfinden; Hinweis wird vorangestellt
 assert.match(boot, /await show\(view\); if \(typeof mdlCheckCrash === "function" && mdlCheckCrash\(\)\) await show\(view\)/, "App prüft Crashmarker beim Start und rendert Warnung erneut");
@@ -117,6 +130,14 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.equal(fromCalls, 0, "bekannte Unterdeckung blockiert from_pretrained");
   assert.equal(ctx.store.get("gw.model.done." + m.id), "1", "vollständiger Download bleibt markiert");
   assert.ok(api.MDL.msg.startMemory);
+  // #865: nach dem Download ist deviceMemory 8 (Obergrenze des Browsers) keine sichere Unterdeckung, der Start wird versucht; bei 4 GB (sicher) nicht
+  const big = {...m, id:"big", name:m.name, files:[{path:"onnx/a.onnx_data", size:4e9}], sizeBytes:4e9, class:"ME"};
+  ctx.mdlRuntime = async () => ({ME: {from_pretrained: async () => { fromCalls++; return {}; }}, AutoProcessor: {from_pretrained: async () => ({})}});
+  assert.equal(api.mdlStartCheck(big, {memoryGB:8, mobile:false}).insufficient, true); assert.equal(api.mdlStartCheck(big, {memoryGB:8, mobile:false}).conclusive, false);
+  ctx.setDevice = async () => ({memoryGB:8, mobile:false}); fromCalls = 0; api.MDL.msg = null; await api.mdlDownload(big);
+  assert.equal(fromCalls, 1, "#865: bei deviceMemory 8 wird der Modellstart versucht"); assert.ok(!(api.MDL.msg && api.MDL.msg.startMemory), "keine Speichermeldung bei 8");
+  ctx.setDevice = async () => ({memoryGB:4, mobile:false}); fromCalls = 0; await api.mdlDownload(big);
+  assert.equal(fromCalls, 0, "bei 4 GB (sichere Unterdeckung) bleibt die Sperre"); assert.ok(api.MDL.msg.startMemory);
   ctx.window.caches = ctx.caches;
   ctx.setDevice = async () => ({memoryGB:null, mobile:true});
   assert.equal(api.mdlStartCheck(restricted, {memoryGB:null, mobile:true}).insufficient, false, "unbekannter Arbeitsspeicher blockiert den Start nicht");
@@ -143,13 +164,13 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.match(await api.mdlDiagnose(), /maxBufferSize: 1[\s\S]*Mobilgerät: true/);
 
   // Dateiliste je Modell (#774): Summe liegt nahe an sizeBytes, Pfade ohne Umweg über „..“
-  for (const mo of list.models){ assert.ok(mo.files && mo.files.length, mo.id + " files"); const sum = mo.files.reduce((a, f) => a + f.size, 0); assert.ok(sum / mo.sizeBytes < 1.15 && sum / mo.sizeBytes > 0.95, mo.id + " Summe " + sum); assert.ok(mo.files.every(f => !f.path.includes("..") && f.size > 0), mo.id);
+  for (const mo of std){ assert.ok(mo.files && mo.files.length, mo.id + " files"); const sum = mo.files.reduce((a, f) => a + f.size, 0); assert.ok(sum / mo.sizeBytes < 1.15 && sum / mo.sizeBytes > 0.95, mo.id + " Summe " + sum); assert.ok(mo.files.every(f => !f.path.includes("..") && f.size > 0), mo.id);
     // Bildteil weglassen (#851): Text-Klasse, keine vision_encoder-Dateien, Größe = Summe der Dateien. Transformers.js 4.3.2 (resolveTypeConfig) lädt für eine ...ForCausalLM-Klasse eines ...ForConditionalGeneration-Modells nur embed_tokens und decoder_model_merged.
     assert.match(mo.class, /ForCausalLM$/, mo.id); assert.ok(!mo.files.some(f => f.path.includes("vision_encoder")), mo.id + " ohne Bildteil"); assert.equal(mo.sizeBytes, sum, mo.id + " sizeBytes = Summe");
     for (const part of ["embed_tokens", "decoder_model_merged"]) assert.ok(mo.files.some(f => f.path.startsWith("onnx/" + part)), mo.id + " " + part); }
   // Startprüfung schon in der Liste (#851)
   const phone = {webgpu:true, shaderF16:true, memoryGB:4, storageFreeGB:20, mobile:true}, desk8 = {...good, mobile:false}, unknownMem = {...good, memoryGB:null, mobile:true};
-  for (const mo of list.models){
+  for (const mo of std){
     const gp = api.mdlGate(mo, phone); assert.equal(gp.conclusive, true); assert.equal(gp.blocked, true, mo.id + " auf dem Handy"); assert.equal(gp.available, 1.4e9);
     assert.equal(api.mdlGate(mo, desk8).blocked, false, mo.id + ": 8 GB ist Obergrenze, keine Sperre"); assert.equal(api.mdlGate(mo, desk8).conclusive, false);
     assert.equal(api.mdlGate(mo, unknownMem).blocked, false, mo.id + ": unbekannter Speicher sperrt nie");
@@ -172,6 +193,12 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig")); assert.ok(!html.includes("download-anyway")); assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 3);
   assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1); assert.ok(html.includes("Gemma 4 E4B (stark)</b> <span"), "Vorschlag am starken Rechner unverändert");
   html = await render(unknownMem); assert.ok(!html.includes("download-anyway")); assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig"));
+  // Probemodelle: ohne Schalter unsichtbar, mit Schalter in der Liste mit Kennzeichnung, nie als Vorschlag
+  html = await render(desk8); assert.ok(!html.includes("Qwen3.5 0.8B")); assert.match(html, /Probemodelle zeigen: aus/);
+  ctx.store.set("gw.model.probemodelle", "1"); html = await render(desk8);
+  assert.match(html, /Qwen3\.5 0\.8B \(Probemodell\)<\/b> <span class="dim">\(Probemodell\)/); assert.match(html, /Probemodelle zeigen: an/); assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1, "weiter nur ein Vorschlag, kein Probemodell");
+  assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 4);
+  ctx.store.set("gw.model.probemodelle", "");
   ctx.$ = () => null;
   // Zeitpunkt und App-Version des letzten Abbruchs (#851)
   assert.match(api.mdlStamp(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1 \(Bau abc123def456\)$/);

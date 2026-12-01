@@ -35,7 +35,7 @@ def expected():
     h = hashlib.sha256()
     sw_src = (HERE / 'sw.src.js').read_text(encoding='utf-8')
     for part in [sw_src, index_template, (HERE / 'manifest.webmanifest').read_text(encoding='utf-8'),
-                 (HERE / 'vendor' / 'js-yaml.min.js').read_text(encoding='utf-8'), (HERE / 'faehigkeiten.json').read_text(encoding='utf-8'), (HERE / 'modelle.json').read_text(encoding='utf-8')] + [files[HERE / 'vendor' / n] for n in COPIES]:
+                 (HERE / 'vendor' / 'js-yaml.min.js').read_text(encoding='utf-8'), (HERE / 'faehigkeiten.json').read_text(encoding='utf-8'), (HERE / 'modelle.json').read_text(encoding='utf-8'), (HERE / 'probelauf-aufgaben.json').read_text(encoding='utf-8')] + [files[HERE / 'vendor' / n] for n in COPIES]:
         h.update(part.encode('utf-8'))
     for asset in ('easymde.min.js', 'easymde.min.css', 'purify.min.js'):
         h.update((HERE / 'vendor' / asset).read_bytes())
