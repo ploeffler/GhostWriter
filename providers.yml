@@ -365,6 +365,7 @@ search_tools:
     api_key_secret: TAVILY_API_KEY
     api_key_url: https://app.tavily.com
   - id: wikipedia
+    no_key: true
     name: Wikipedia
     kind: encyclopedia
     # Adapter `scripts/search_wiki.py` (#709, K2 / Q43): MediaWiki-Suche (`action=query`, `generator=search`) in der Wikipedia der Buchsprache, ohne
@@ -374,6 +375,7 @@ search_tools:
     note: "Artikel der Wikipedia in der Buchsprache, ohne Schlüssel. Texte unter CC BY-SA 4.0 (Namensnennung, Weitergabe unter gleichen Bedingungen)."
     url: https://www.wikipedia.org
   - id: wikidata
+    no_key: true
     name: Wikidata
     kind: encyclopedia
     # Adapter `scripts/search_wiki.py` (#709, K2 / Q43): `action=wbsearchentities`, ohne Schlüssel, Kosten 0; Daten unter CC0 1.0.
