@@ -34,9 +34,7 @@ Ein Hook kann Kernregeln nie aufheben: Freigaben, Prüfungen und Pflichtangaben 
 Aufruf:  python scripts/blocks.py <buch>      Bausteine im Manuskript prüfen (Exit 1 bei Fehlern)
 """
 import json
-import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -56,8 +54,7 @@ FENCE_OPEN_RE = re.compile(r'^:{3,}\s*\S')
 FENCE_CLOSE_RE = re.compile(r'^:{3,}\s*$')
 INLINE_RE = re.compile(r'\[([^\]\n]*)\]\{([^}\n]*)\}')
 ATTR_RE = re.compile(r'([A-Za-z_][\w-]*)=(?:"([^"]*)"|\'([^\']*)\'|(\S+))')
-TIMEOUT = 30
-MAX_OUTPUT = 1_000_000
+TIMEOUT = plugins.SCRIPT_TIMEOUT
 # Pflichtangaben, die ein Hook nicht entfernen darf (before_typesetting): KI-Angabe im Text, Verfasser/Ort/Datum
 PROTECTED = (re.compile(r'(?ms)^:::\s*ki-angabe\s*$.*?^:::\s*$'), re.compile(r'(?ms)^:::\s*signatur\s*$.*?^:::\s*$'),
              re.compile(r'(?m)^# .*\{[^}]*\.ki-angabe-seite[^}]*\}.*$'))
@@ -225,32 +222,8 @@ def _hook_hints(base):
 # ---------- Skripte ausführen ----------
 
 def run_script(entry_folder, rel, payload, book=None, plugin=None):
-    """Führt ein Plugin-Skript aus (Pfad relativ zum Plugin-Ordner, schon von plugins.check geprüft): JSON auf stdin, Text von stdout.
-    Gibt (Text, Fehler) zurück; Fehler = None bei Erfolg."""
-    folder = Path(entry_folder).resolve()
-    script = (folder / rel).resolve()
-    try:
-        script.relative_to(folder)
-    except ValueError:
-        return '', f'Skript {rel} liegt nicht im Plugin-Ordner'
-    if not script.is_file():
-        return '', f'Skript {rel} fehlt'
-    env = {'PATH': os.environ.get('PATH', ''), 'LANG': 'C.UTF-8', 'PYTHONIOENCODING': 'utf-8', 'GW_PLUGIN': plugin or folder.name}
-    if book:
-        env['GW_BOOK'] = str(Path(book).resolve())
-    try:
-        run = subprocess.run([sys.executable, '-E', '-s', str(script)], input=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
-                             capture_output=True, cwd=folder, env=env, timeout=TIMEOUT)
-    except subprocess.TimeoutExpired:
-        return '', f'Skript {rel} brauchte länger als {TIMEOUT} Sekunden'
-    if run.returncode:
-        return '', f'Skript {rel} endete mit Fehler {run.returncode}: {run.stderr.decode("utf-8", "replace").strip()[:200]}'
-    if len(run.stdout) > MAX_OUTPUT:
-        return '', f'Skript {rel} lieferte zu viel Ausgabe'
-    try:
-        return run.stdout.decode('utf-8'), None
-    except UnicodeDecodeError:
-        return '', f'Skript {rel} lieferte kein UTF-8'
+    """Führt ein Plugin-Skript aus (siehe plugins.run_script; ohne Schlüssel). Gibt (Text, Fehler) zurück."""
+    return plugins.run_script(entry_folder, rel, payload, book, plugin, timeout=TIMEOUT)
 
 
 def _fence(text, kind):

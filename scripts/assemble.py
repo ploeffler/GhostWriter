@@ -648,6 +648,8 @@ def problems(parts, config, matter=(), base=None):
         out += citations.problems(base, config, texts)[0]
         import blocks   # Plugin-Bausteine (Q27): ungültige Attribute und Pflicht-Bausteine ohne Plugin sperren die Auflage
         out += blocks.problems(base, config, texts, edition=True)[0]
+        import plugins   # zusätzliche Prüfungen der Plugins (Q28, #813): vor einer Auflage, nur Befunde anhängen
+        out += plugins.run_checks(base, config, 'edition')[0]
     terms = glossary_terms(matter)
     if terms is not None:   # Verweise aufs Glossar (#107): jeder Begriff muss im freigegebenen Glossar stehen
         texts = [(f'Kapitel {num}', md) for num, _, md, _, _ in parts] + \

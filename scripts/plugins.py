@@ -124,6 +124,17 @@ def check(folder, core=None):
     kinds = data.get('kinds') or []
     if (data.get('blocks') or data.get('hooks')) and 'blocks' not in kinds:
         errors.append('plugin.yml: blocks/hooks nur mit Art „blocks“ in kinds')
+    for key, kind, token in (('checks', 'checks', 'check'), ('jobs', 'jobs', 'job')):
+        if data.get(key) and kind not in kinds:
+            errors.append(f'plugin.yml: {key} nur mit Art „{kind}“ in kinds')
+        if data.get(key) and token not in ((data.get('capabilities') or {}).get('scripts') or []):
+            errors.append(f'plugin.yml: {key} braucht capabilities.scripts mit „{token}“ (Plugin-Skripte laufen nur ausdrücklich angemeldet)')
+    for jname, job in (data.get('jobs') or {}).items() if isinstance(data.get('jobs'), dict) else []:
+        if isinstance(job, dict) and isinstance(job.get('fields'), dict):
+            try:
+                Draft202012Validator.check_schema(job['fields'])
+            except SchemaError as error:
+                errors.append(f'plugin.yml: jobs.{jname}.fields ist kein gültiges JSON-Schema ({error.message})')
     if data.get('commands') and 'instructions' not in kinds:
         errors.append('plugin.yml: commands nur mit Art „instructions“ in kinds')
     if data.get('data_levels') and 'data' not in kinds:
@@ -174,6 +185,10 @@ def _referenced_files(data):
     """[(Fundstelle, relativer Pfad)] der Dateien, auf die plugin.yml verweist (Darstellung der Bausteine, Skripte der Hooks)."""
     out = []
     blocks, hooks, templates = data.get('blocks'), data.get('hooks'), data.get('templates')
+    for key in ('checks', 'jobs'):
+        for name, item in (data.get(key).items() if isinstance(data.get(key), dict) else []):
+            if isinstance(item, dict) and isinstance(item.get('script'), str):
+                out.append((f'{key}.{name}.script', item['script']))
     for name, tpl in (templates.items() if isinstance(templates, dict) else []):
         if not isinstance(tpl, dict):
             continue
@@ -325,6 +340,83 @@ def export_dir(book, plugin):
     if not re.fullmatch(r'[a-z][a-z0-9-]*', str(plugin)):
         raise ValueError(f'Ungültiger Plugin-Name: {plugin!r}')
     return Path(book) / EXPORT_DIR / plugin
+
+
+# ---------- Skripte der Plugins ausführen (Q27/Q28) ----------
+#
+# Einziger Weg, Plugin-Code im Kern zu starten: eingeschaltete, gültige Plugins (Registry), Skript im Plugin-Ordner und in
+# plugin.yml angemeldet, knappe Umgebung ohne Schlüssel (außer den in `secrets` genannten, nur auf Wunsch des Aufrufers), Zeitgrenze.
+
+SCRIPT_TIMEOUT = 30
+SCRIPT_MAX_OUTPUT = 1_000_000
+
+
+def run_script(folder, rel, payload, book=None, plugin=None, secrets=(), timeout=SCRIPT_TIMEOUT):
+    """Führt ein Plugin-Skript aus (`python -E -s`, Arbeitsordner = Plugin-Ordner): JSON auf stdin, Text von stdout. Gibt
+    (Text, Fehler) zurück; Fehler ist None bei Erfolg. `secrets`: Namen aus plugin.yml → secrets, die das Skript sehen darf."""
+    import subprocess
+    folder = Path(folder).resolve()
+    script = (folder / rel).resolve()
+    try:
+        script.relative_to(folder)
+    except ValueError:
+        return '', f'Skript {rel} liegt nicht im Plugin-Ordner'
+    if not script.is_file():
+        return '', f'Skript {rel} fehlt'
+    env = {'PATH': os.environ.get('PATH', ''), 'LANG': 'C.UTF-8', 'PYTHONIOENCODING': 'utf-8', 'GW_PLUGIN': plugin or folder.name}
+    env.update({name: os.environ[name] for name in secrets if name in os.environ})
+    if book:
+        env['GW_BOOK'] = str(Path(book).resolve())
+    try:
+        run = subprocess.run([sys.executable, '-E', '-s', str(script)], input=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+                             capture_output=True, cwd=folder, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return '', f'Skript {rel} brauchte länger als {timeout} Sekunden'
+    if run.returncode:
+        return '', f'Skript {rel} endete mit Fehler {run.returncode}: {run.stderr.decode("utf-8", "replace").strip()[:200]}'
+    if len(run.stdout) > SCRIPT_MAX_OUTPUT:
+        return '', f'Skript {rel} lieferte zu viel Ausgabe'
+    try:
+        return run.stdout.decode('utf-8'), None
+    except UnicodeDecodeError:
+        return '', f'Skript {rel} lieferte kein UTF-8'
+
+
+def run_checks(book, config=None, scope='project'):
+    """(Fehler, Hinweise) der zusätzlichen Prüfungen (Art checks, Q28, #813) für den Umfang `scope` (project | edition). Die Befunde werden nur
+    **angehängt** (`merge_findings`, Vorsatz „Plugin <name>: “); ein Plugin kann nie einen Kernbefund entfernen. Ein Skript, das scheitert
+    oder Ungültiges liefert, ist ein Hinweis, nie ein Fehler. Ohne eingeschaltete Plugins mit Prüfungen passiert nichts."""
+    errors, hints = [], []
+    for entry in for_kind(book, 'checks'):
+        for cname, check_def in sorted((entry['data'].get('checks') or {}).items()) if isinstance(entry['data'].get('checks'), dict) else []:
+            if not isinstance(check_def, dict) or scope not in (check_def.get('scopes') or ['project']):
+                continue
+            out, error = run_script(entry['folder'], check_def['script'], {'check': cname, 'scope': scope, 'book': str(Path(book).resolve())},
+                                    book, entry['name'])
+            try:
+                if error:
+                    raise ValueError(error)
+                result = json.loads(out or '{}')
+                if not isinstance(result, dict):
+                    raise ValueError('Ausgabe ist kein Objekt {errors, hints}')
+                new_errors, new_hints = result.get('errors') or [], result.get('hints') or []
+                errors = merge_findings(errors, entry['name'], new_errors)
+                hints = merge_findings(hints, entry['name'], new_hints)
+            except (ValueError, TypeError) as exc:
+                hints.append(f'Plugin {entry["name"]}: Prüfung „{cname}“ nicht ausgewertet ({exc})')
+    return errors, hints
+
+
+def job_types(book):
+    """{'<plugin>/<auftragsart>': {plugin, name, job, folder, secrets}} der Auftragsarten eingeschalteter Plugins (Art jobs)."""
+    out = {}
+    for entry in for_kind(book, 'jobs'):
+        jobs = entry['data'].get('jobs')
+        for name, job in jobs.items() if isinstance(jobs, dict) else []:
+            if isinstance(job, dict) and isinstance(job.get('script'), str):
+                out[f'{entry["name"]}/{name}'] = {'plugin': entry['name'], 'name': name, 'job': job, 'folder': entry['folder'],
+                                                  'secrets': entry['secrets']}
+    return out
 
 
 # ---------- Befehle und Vorlagen der Plugins (#812-a) ----------
