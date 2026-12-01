@@ -729,6 +729,8 @@ def sources_warnings(project_dir):
         if (config.get('sources') or {}).get('enabled') is True:
             import citations
             hints += citations.problems(base, config)[1]
+        import books_knowledge   # verknüpfte Bücher als Wissen (#709, Q46): „mögliche Textübernahme“ als Hinweis, nie als Sperre
+        hints += books_knowledge.problems(base, config)[1]
         return hints
     except Exception:   # noqa: BLE001 - Hinweise dürfen die Prüfung nie stören
         return []
