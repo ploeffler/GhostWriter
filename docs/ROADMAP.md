@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.7.2. Die Arbeit läuft an 1.8. Dahinter steht eine Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.0. Die Arbeit beginnt an 1.9. Dahinter steht eine Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -23,24 +23,16 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.6** | Eigene Web-App (installierbar, offline schreiben), Modell im Browser als Gerüst, Medien über eine Warteschlange (mit 1.6.2 und 1.6.3) |
 | **1.7** | Plugins, Feingliederung und Karte der Schauplätze, Verbesserungen der Web-App (mit 1.7.1) |
 | **1.7.2** | Recherche ohne KI-Anbieter (Fundliste über Tavily), Web-App am Handy, Update schützt eigene Dateien der Bibliothek |
+| **1.8** | Wissen: Quellenverzeichnis, Belege, Zitate mit Fußnoten und Literaturverzeichnis, Wissensquellen mit Suchadaptern; Plugins erweitert (Prüfungen, Aufträge, Exporte, Ansichten, Vorgaben je Buchtyp, Bausteine im Text); Umzug von Figuren und Erinnerung in Plugins vorbereitet; Website der Bibliothek, Ortsverweise, Übersetzungsfassungen |
 
-## In Entwicklung (1.8 „Wissen“, noch nicht veröffentlicht)
+## In Entwicklung (1.9 „Erzählen und Leser“, noch nicht veröffentlicht)
 
-Auf dem Hauptzweig liegt bereits, was die Grundlage für 1.8 bildet. Es ist **noch in keinem Release** und deshalb in deinem Buch nicht verfügbar:
-
-- **Gemeinsame Versionierung:** Widgets und allgemeine Skills folgen der GhostWriter-Version.
-- **Plugin-Grundlagen:** Registry für Plugins, ihre Befehle und Vorlagen, ein Testplugin für die Schnittstellen, Plugin-Daten auf den Ebenen Buch, Serie und Bibliothek mit Rangfolge und Schutz vor Pfaden außerhalb des Buchs.
-- **Quellenverzeichnis und Belege (Grundlage):** Schemas, Import mit Verlustmeldung und Prüffunktionen; Quellen können auf Buch-, Serien- und Bibliotheksebene liegen.
-- **Recherche:** Gratiskonto mit Kosten 0, Warten bei erreichtem Kontingent, Hinweis zur Datennutzung.
-- **Vorbereitung des Umzugs** von Figuren und Erinnerung (Material, Colorieren, Anekdoten) in Plugins: Testbücher und die Zusicherung, dass ein Update vorhandene Daten unverändert lässt.
-
-Noch offen für 1.8 laut Meilenstein: Zitate mit Fußnoten und Literaturverzeichnis, Sammlungen und Suche in den Quellen, Wissensquellen (eigene Dateien, andere Bücher und Serien, Suchquellen), Rest der Übersetzung, Plugin-Bausteine im Text und der Umzug von Figuren und Erinnerung selbst. Das Plugin „Guide“ ist nach 2.1 verschoben.
+Die Arbeit an 1.9 beginnt erst nach dem veröffentlichten 1.8.0. **Noch nichts davon ist in einem Release**; die Vorhaben stehen in der Tabelle unten und sind weder zugesagt noch terminiert.
 
 ## Geplant (Planung, keine Zusage)
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.9 · Erzählen und Leser** | Sprachnotiz, Varianten, Schreibziele, Rechte-Prüfung, Spannungskurve; Plugin „Leserunde“ mit Gegenlesen, Testleser und Feedback aus E-Mails |
 | **2.0 · Assistenten und Anbieter** | Grundsatz für Assistenten, Stapelbetrieb der Anbieter, Chat-Anbieter mit Konto oder Schlüssel in der App, Austausch mit KI-Wissensbasen anderer Anbieter |
 | **2.1 · Veröffentlichen** | Plugin „Guide“ (aus 1.8 verschoben), Plugin „Veröffentlichen“ mit Verlagspaket, Self-Publishing und Hörbuch; Trailer-Export im Plugin „Film“ |
 | **2.5 · Satz-Bausteine im Editor** | Baustein-Block im App-Editor, wie man ihn aus Blockeditoren kennt |
