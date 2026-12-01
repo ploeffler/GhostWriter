@@ -1,0 +1,33 @@
+/* Neutrales Standardthema der GhostWriter-Website (#827). Eigene Farben: site/theme.css */
+:root { --bg:#fff; --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --accent:#0b5cad; --soft:#f6f8fa; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9198a1; --line:#30363d; --accent:#58a6ff; --soft:#161b22; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 Georgia, "Times New Roman", serif; }
+a { color:var(--accent); }
+.skip { position:absolute; left:-999px; } .skip:focus { left:8px; top:8px; background:var(--bg); padding:4px 8px; }
+.top { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); font-family:system-ui, sans-serif; }
+.top nav a { margin-left:14px; }
+.brand { display:flex; align-items:center; gap:8px; text-decoration:none; font-weight:600; color:var(--fg); }
+main { max-width:60rem; margin:0 auto; padding:16px; }
+.foot { max-width:60rem; margin:24px auto; padding:12px 16px; border-top:1px solid var(--line); color:var(--muted); font:14px system-ui, sans-serif; }
+.muted { color:var(--muted); font-family:system-ui, sans-serif; font-size:.9em; }
+.lead { font-size:1.15em; color:var(--muted); }
+.shelf { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(11rem, 1fr)); gap:16px; }
+.shelf li[hidden] { display:none; }
+.shelf a { display:flex; flex-direction:column; gap:4px; height:100%; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--soft); text-decoration:none; color:var(--fg); }
+.shelf img, .cover { width:100%; height:auto; border-radius:4px; }
+.cover { max-width:14rem; float:right; margin:0 0 12px 16px; }
+.filter button { margin:0 6px 6px 0; padding:4px 12px; border:1px solid var(--line); border-radius:999px; background:var(--soft); color:var(--fg); cursor:pointer; font:inherit; font-family:system-ui, sans-serif; }
+.filter button[aria-pressed=true] { background:var(--accent); color:#fff; border-color:var(--accent); }
+.plain { list-style:none; padding:0; } .toc > li { margin-bottom:12px; }
+.notice { border-left:4px solid var(--accent); background:var(--soft); padding:4px 14px; margin:16px 0; font-family:system-ui, sans-serif; }
+.crumbs { font:14px system-ui, sans-serif; margin-bottom:8px; }
+.reading { display:grid; grid-template-columns:15rem 1fr; gap:24px; }
+.reading aside { font:14px/1.4 system-ui, sans-serif; align-self:start; position:sticky; top:8px; }
+.side { padding-left:18px; } .side [aria-current] a { font-weight:700; }
+.reading article { max-width:38rem; }
+.pager { display:flex; justify-content:space-between; gap:12px; margin-top:24px; font-family:system-ui, sans-serif; }
+.report { margin-top:24px; font:14px system-ui, sans-serif; }
+#gw-search input { width:100%; padding:8px 10px; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+#results li { margin:14px 0; } #results mark { background:#ffe58f; color:#000; }
+@media (max-width:700px) { .reading { grid-template-columns:1fr; } .reading aside { position:static; } .cover { float:none; display:block; margin:0 0 12px; } }

@@ -1,0 +1,125 @@
+name: Website bauen und veröffentlichen
+
+# Website der Bibliothek (#827, Stufe 1 von #826): scripts/build_site.py baut Regal, Buch, Lesen und Suche.
+# Gebaut wird in jedem Repository; veröffentlicht wird nur, wenn das Repository öffentlich ist, in der Bibliothek
+# `public.site: true` steht und mindestens ein Buch `public.show: true` hat. In einem privaten Repository bekommt der Lauf
+# eine Vorschau (Artefakt „site-vorschau“) und die Meldung „nicht veröffentlicht: Repo ist privat“.
+# Neu gebaut wird nach jedem Abschluss, jeder Auflage und jedem Update, ohne eigenen Zeitplan (Festlegung 9):
+# Pushes auf Buch-Branches und Auflagen (Release) stoßen einen Lauf auf dem Standard-Branch an, weil die Umgebung
+# github-pages nur dort veröffentlichen darf. Arbeits-Branches starten keinen Lauf.
+# Voraussetzung bei Peter bzw. im Repository: Einstellungen → Pages → Quelle „GitHub Actions“ (einmalig, nie automatisch).
+# Im GhostWriter-Hauptrepository läuft sie nicht (dort veröffentlicht pages.yml die Dokumentation).
+
+on:
+  push:
+    branches-ignore: ['ghostwriter/**', 'feat/**', 'fix/**', 'docs/**', 'ui/**', 'chore/**', 'media/**', 'test/**', 'codex/**', 'claude/**', 'release/**', 'dependabot/**', 'v*', 'gh-pages']
+    paths:
+      - 'ghostwriter.yml'
+      - 'approvals.yml'
+      - 'chapters/**'
+      - 'matter/**'
+      - 'cover/**'
+      - 'series/**'
+      - 'library.json'
+      - 'site/**'
+      - 'LICENSE'
+      - 'templates/site/**'
+      - 'scripts/build_site.py'
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ['GhostWriter aktualisieren']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  # Pushes auf Buch-Branches und Releases: den Lauf auf dem Standard-Branch anstoßen.
+  trigger:
+    if: >-
+      github.repository != 'ploeffler/GhostWriter' &&
+      github.ref != format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'push' || github.event_name == 'release')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Lauf auf dem Standard-Branch anstoßen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH"
+
+  build:
+    if: >-
+      github.repository != 'ploeffler/GhostWriter' &&
+      (github.event_name == 'workflow_run' ||
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.build.outputs.publish }}
+      reason: ${{ steps.build.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Werkzeuge installieren
+        run: pip install -r scripts/docsite/requirements.txt
+      - name: Angaben des Repositorys lesen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          info=$(gh api "repos/$GITHUB_REPOSITORY")
+          {
+            echo "GW_REPO_DESCRIPTION=$(echo "$info" | jq -r '.description // ""' | tr -d '\r\n')"
+            echo "GW_REPO_PRIVATE=$(echo "$info" | jq -r '.private')"
+            echo "GW_REPO_ISSUES=$(echo "$info" | jq -r '.has_issues')"
+            echo "GW_LICENSE_NAME=$(echo "$info" | jq -r '.license.name // ""' | tr -d '\r\n')"
+          } >> "$GITHUB_ENV"
+      - name: Website bauen und prüfen
+        id: build
+        env:
+          GHOSTWRITER_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python scripts/build_site.py . -o _site
+      - name: Meldung
+        run: |
+          echo "### Website" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.build.outputs.reason }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Vorschau anhängen (nicht veröffentlicht)
+        if: steps.build.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-vorschau
+          path: _site
+          retention-days: 7
+      - uses: actions/configure-pages@v5
+        if: steps.build.outputs.publish == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.build.outputs.publish == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

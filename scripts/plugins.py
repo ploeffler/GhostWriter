@@ -421,6 +421,67 @@ def job_types(book):
     return out
 
 
+# ---------- Vorgaben je Buchtyp (Q30, #816) ----------
+
+MANIFEST = ROOT / 'ghostwriter-manifest.yml'
+
+
+def default_rules(manifest=None):
+    """(Grundpaket, {plugin: [Stichworte des Buchtyps]}) aus `plugins.defaults` im Manifest; fehlt der Eintrag, gibt es keine Vorgaben."""
+    path = Path(manifest or MANIFEST)
+    try:
+        data = (yaml.safe_load(path.read_text(encoding='utf-8')) or {}).get('plugins', {}).get('defaults') or {}
+    except (OSError, yaml.YAMLError, AttributeError):
+        return [], {}
+    base = [n for n in data.get('base') or [] if isinstance(n, str)]
+    types = {n: [str(k).casefold() for k in keys] for n, keys in (data.get('book_types') or {}).items() if isinstance(keys, list)}
+    return base, types
+
+
+def suggest(book_type, manifest=None):
+    """[{name, reason, book_type}] Plugins, die für ein neues Buch dieses Typs vorgeschlagen werden: das Grundpaket (reason „base“) und je Buchtyp
+    zusätzliche (reason „book_type“; der Typ passt, wenn ein Stichwort im Typ steht). Nur Vorschläge; nichts wird eingeschaltet."""
+    base, types = default_rules(manifest)
+    kind = ' '.join(str(book_type or '').casefold().split())
+    out = [{'name': n, 'reason': 'base', 'book_type': ''} for n in base]
+    for name, keys in sorted(types.items()):
+        if kind and any(k in kind for k in keys) and not any(o['name'] == name for o in out):
+            out.append({'name': name, 'reason': 'book_type', 'book_type': str(book_type).strip()})
+    return out
+
+
+def has_own_data(book, name):
+    """Hat das Buch eigene Daten des Plugins (plugins/<name>/ mit mindestens einer Datei)?"""
+    folder = Path(book) / DATA_DIR / name
+    return folder.is_dir() and any(p.is_file() for p in folder.rglob('*'))
+
+
+def type_change_hints(book, config, new_type, manifest=None):
+    """Vorschläge beim Wechsel des Buchtyps (nie automatisch, nie Daten löschen): {enable: [...], disable: [...]}.
+    enable = für den neuen Typ vorgeschlagen, aber nicht eingeschaltet; disable = eingeschaltet, nur wegen des alten Typs vorgeschlagen,
+    für den neuen nicht, und ohne eigene Daten im Buch (mit Daten bleibt das Plugin, es wird nicht zum Abschalten vorgeschlagen)."""
+    on = set((config.get('plugins') or {}))
+    old = {s['name'] for s in suggest((config.get('project') or {}).get('book_type'), manifest)}
+    new = {s['name'] for s in suggest(new_type, manifest)}
+    return {'enable': sorted(new - on),
+            'disable': sorted(n for n in on & (old - new) if not has_own_data(book, n))}
+
+
+def plugin_rows(book, config, manifest=None):
+    """Zeilen für die Einstellungen-Ansicht: [{name, enabled, origin, reason, book_type, own_data}]. Herkunft „book“ (im Buchprofil eingetragen),
+    „default“ (nur vorgeschlagen: Vorgabe für das Grundpaket bzw. den Buchtyp) oder „unset“ (aus; eingespielt oder Daten vorhanden)."""
+    on = config.get('plugins') or {}
+    sug = {s['name']: s for s in suggest((config.get('project') or {}).get('book_type'), manifest)}
+    installed = {p.name for p in (Path(book) / INSTALL_DIR).glob('*') if p.is_dir()} if (Path(book) / INSTALL_DIR).is_dir() else set()
+    data = {p.name for p in (Path(book) / DATA_DIR).glob('*') if p.is_dir()} if (Path(book) / DATA_DIR).is_dir() else set()
+    out = []
+    for name in sorted(set(on) | set(sug) | installed | data):
+        s = sug.get(name)
+        out.append({'name': name, 'enabled': name in on, 'origin': 'book' if name in on else ('default' if s else 'unset'),
+                    'reason': s['reason'] if s else '', 'book_type': s['book_type'] if s else '', 'own_data': has_own_data(book, name)})
+    return out
+
+
 # ---------- Exporte und Ansichten (Q29, #815) ----------
 
 EXPORT_MAX_FILES = 50
@@ -853,6 +914,10 @@ def main(argv=None):
     p.add_argument('--core-version', help='Kernversion für die Prüfung (Vorgabe: ghostwriter-manifest.yml)')
     p = sub.add_parser('skill')
     p.add_argument('folder')
+    p = sub.add_parser('suggest', help='Vorgeschlagene Plugins für einen Buchtyp (Buch anlegen, Buchtyp-Wechsel); schaltet nichts ein')
+    p.add_argument('--book-type', default='')
+    p.add_argument('--book', help='bei Buchtyp-Wechsel: Buch prüfen (Vorschläge zum Ein- und Ausschalten)')
+    p.add_argument('--json', action='store_true')
     p = sub.add_parser('export', help='Export <plugin>/<name> ausführen: Ausgabe nach exports/<plugin>/ (Art exports)')
     p.add_argument('ref')
     p.add_argument('book', nargs='?', default='.')
@@ -940,6 +1005,22 @@ def main(argv=None):
             else:
                 print(f'✓ {folder}')
         return 1 if failed else 0
+    if args.cmd == 'suggest':
+        items = suggest(args.book_type)
+        result = {'suggested': items}
+        if args.book:
+            cfg = Path(args.book) / 'ghostwriter.yml'
+            config = (yaml.safe_load(cfg.read_text(encoding='utf-8')) or {}) if cfg.is_file() else {}
+            result['change'] = type_change_hints(args.book, config, args.book_type)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        for item in items:
+            print(f'{item["name"]} · ' + ('Grundpaket' if item['reason'] == 'base' else f'Vorgabe für Buchtyp {item["book_type"]}'))
+        for key, label in (('enable', 'einschalten vorgeschlagen'), ('disable', 'abschalten möglich (ohne eigene Daten)')):
+            for name in (result.get('change') or {}).get(key, []):
+                print(f'{name} · {label}')
+        return 0
     if args.cmd == 'export':
         try:
             done = run_export(args.book, args.ref, json.loads(args.fields) if args.fields else None)
