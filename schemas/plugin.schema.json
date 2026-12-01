@@ -46,6 +46,23 @@
         {"if": {"required": ["for"], "properties": {"for": {"const": "section"}}}, "then": {"required": ["file"], "not": {"required": ["files"]}}}
       ]
     },
+    "check": {
+      "type": "object", "additionalProperties": false, "required": ["script"],
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "script": {"$ref": "#/$defs/path", "description": "Skript der Prüfung; JSON auf stdin, JSON {errors, hints} auf stdout (nur Texte)"},
+        "scopes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["project", "edition"]}, "description": "project = bei der Projektprüfung (Vorgabe), edition = zusätzlich vor einer Auflage (Fehler sperren sie)"}
+      }
+    },
+    "job": {
+      "type": "object", "additionalProperties": false, "required": ["script"],
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "script": {"$ref": "#/$defs/path", "description": "Skript des Auftrags; JSON auf stdin, JSON {note, files} auf stdout; läuft ohne KI-Budget, darf nur plugins/<name>/ schreiben"},
+        "fields": {"type": "object", "description": "JSON-Schema (Draft 2020-12) der Felder des Auftrags"}
+      }
+    },
     "hook": {
       "type": "object", "additionalProperties": false, "required": ["script"],
       "properties": {"script": {"$ref": "#/$defs/path"}, "priority": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "Kleiner = früher; Vorgabe 500"}}
@@ -93,6 +110,14 @@
     "blocks": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/block"},
       "description": "Bausteine im Text (wie Shortcodes), Schlüssel = Name des Bausteins (im Text <plugin>/<name>); nur mit Art blocks, Auswertung ab v1.8 (#791)"
+    },
+    "checks": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/check"},
+      "description": "Zusätzliche Prüfungen (Art checks, Q28, #813): Schlüssel = Name der Prüfung; sie fügen nur Befunde hinzu, nie nehmen sie welche weg; capabilities.scripts braucht \"check\""
+    },
+    "jobs": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/job"},
+      "description": "Auftragsarten für die Warteschlange (Art jobs, Q28, #813): Schlüssel = Name der Auftragsart (im Auftrag <plugin>/<name>); Budget, Kosten und Freigaben bleiben im Kern; capabilities.scripts braucht \"job\""
     },
     "hooks": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/hook"},

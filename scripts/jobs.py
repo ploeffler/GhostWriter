@@ -75,21 +75,22 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import research  # noqa: E402
 
-TYPES = ('research', 'analysis', 'colorize', 'import', 'chapter_review', 'agent', 'media')
+TYPES = ('research', 'analysis', 'colorize', 'import', 'chapter_review', 'agent', 'media', 'plugin')
 # Felder je Art (Eingaben der bisherigen Actions, #479); sie stehen unter dem Namen der Art
 FIELDS = {'analysis': ('kind', 'scope', 'prompt_profile'),
           'colorize': ('folder', 'consent', 'model', 'replace', 'hint', 'minors_exception'),
           'import': ('step', 'file', 'ops', 'writing_approval', 'by', 'prompt_profile'),
           'chapter_review': ('chapters',),
+          'plugin': ('name', 'fields'),   # Auftrag eines Plugins (Art jobs, Q28): name = <plugin>/<auftragsart>
           'agent': ('kind', 'task', 'criteria', 'scope'),
           'media': ('model', 'prompt', 'input', 'seed', 'params', 'output', 'confirm', 'price_usd', 'chapter', 'section', 'sections')}
 AGENT_KINDS = ('review', 'analysis', 'draft')   # Prüflauf, Analyse, Entwurf (#65); nie Issues im Hauptrepo abarbeiten
 # Workflow, der eine Art abarbeitet, und der Branch, auf den das Ergebnis kommt
 WORKFLOW = {'research': 'research.yml', 'analysis': 'analyse.yml', 'colorize': 'colorize.yml', 'import': 'import.yml',
-            'chapter_review': 'analyse.yml', 'agent': 'analyse.yml', 'media': 'media.yml'}
-TARGET = {'research': 'work', 'colorize': 'work', 'analysis': 'book', 'import': 'book', 'chapter_review': 'book', 'agent': 'book', 'media': 'work'}
+            'chapter_review': 'analyse.yml', 'agent': 'analyse.yml', 'media': 'media.yml', 'plugin': 'analyse.yml'}
+TARGET = {'research': 'work', 'colorize': 'work', 'analysis': 'book', 'import': 'book', 'chapter_review': 'book', 'agent': 'book', 'media': 'work', 'plugin': 'book'}
 # Arten bzw. Schritte ohne KI-Kosten: keine Budgetprüfung
-FREE = {('import', 'convert'), ('import', 'edit'), ('import', 'apply'), ('chapter_review', ''), ('agent', '')}   # Rundumprüfung (#531): nur Prüfungen ohne KI
+FREE = {('import', 'convert'), ('import', 'edit'), ('import', 'apply'), ('chapter_review', ''), ('agent', ''), ('plugin', '')}   # Rundumprüfung (#531): nur Prüfungen ohne KI
 REQUEST_RE = research.REQUEST_RE
 LIMIT = 5
 COMMIT_PATHS = ('chapters', 'matter', 'jobs')
@@ -436,6 +437,32 @@ def unique_activity_id(base, activity_id):
     return candidate
 
 
+def _validate_plugin_job(base, plugin):
+    """Auftrag eines Plugins (Art jobs, Q28): Name `<plugin>/<auftragsart>` muss in einem eingeschalteten Plugin stehen, die Felder müssen dem
+    Schema `fields` der Auftragsart entsprechen. Gibt das bereinigte Feld zurück."""
+    import plugins
+    from jsonschema import Draft202012Validator, FormatChecker
+    name = str(plugin.get('name') or '')
+    known = plugins.job_types(base)
+    if name not in known:
+        raise ValueError(f'Plugin-Auftrag: „{name}“ ist keine Auftragsart eines eingeschalteten Plugins (bekannt: {", ".join(sorted(known)) or "keine"}).')
+    fields = plugin.get('fields') or {}
+    if isinstance(fields, str):
+        try:
+            fields = json.loads(fields)
+        except ValueError:
+            raise ValueError('Plugin-Auftrag: fields muss JSON sein (--field fields=\'{"ort": "pl-triest"}\').') from None
+    if not isinstance(fields, dict):
+        raise ValueError('Plugin-Auftrag: fields muss ein Objekt sein.')
+    schema = known[name]['job'].get('fields')
+    if isinstance(schema, dict):
+        bad = [('.'.join(str(p) for p in e.absolute_path) + ': ' if e.absolute_path else '') + e.message
+               for e in Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(fields)]
+        if bad:
+            raise ValueError(f'Plugin-Auftrag {name}: ungültige Felder ({"; ".join(bad)}).')
+    return {'name': name, 'fields': fields}
+
+
 def _validate_media_scope(base, media):
     """Zuordnung der Kosten (#755): unbekanntes Kapitel bzw. unbekannter Abschnitt → klare Fehlermeldung, bevor etwas bezahlt wird."""
     media = media or {}
@@ -507,6 +534,8 @@ def enqueue(base, type_='research', section=None, question=None, provider=None, 
         data[type_] = {k: v for k, v in (fields or {}).items() if k in FIELDS[type_] and v not in (None, '')}
         if type_ == 'media':
             _validate_media_input(base, data['media'])
+        if type_ == 'plugin':
+            data['plugin'] = _validate_plugin_job(base, data['plugin'])
         if type_ == 'agent':
             agent = data['agent']
             if not str(agent.get('task') or '').strip():
@@ -751,6 +780,54 @@ def run_chapter_review(base, job):
             'paths': ['analysis', 'story', 'editorial', 'costs/project.yml'], 'action': 'chapter_review.prepare'}
 
 
+PROTECTED_PATHS = ('approvals.yml', 'ghostwriter.yml', 'chapters', 'matter', 'editions')   # nie von einem Plugin-Auftrag zu ändern
+
+
+def _tree_hash(base, rels):
+    import hashlib
+    h = hashlib.sha256()
+    for rel in rels:
+        p = Path(base) / rel
+        for f in ([p] if p.is_file() else sorted(x for x in p.rglob('*') if x.is_file()) if p.is_dir() else []):
+            h.update(str(f.relative_to(base)).encode('utf-8'))
+            h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def run_plugin(base, job):
+    """Auftrag eines Plugins (Art jobs, Q28, #813): Das Skript des Plugins läuft ohne KI-Budget, darf nur `plugins/<plugin>/` schreiben und liefert
+    JSON {note, files}. Freigaben, Manuskript, Auflagen und Profil bleiben dem Kern: ändert das Skript etwas davon, schlägt der Auftrag
+    fehl (bei Lauf im Repository wird zurückgesetzt). Das Ergebnis steht unter `handover`; die Sitzung schließt mit `complete` ab."""
+    import plugins
+    base = Path(base)
+    p = job['data'].get('plugin') or {}
+    known = plugins.job_types(base)
+    entry = known.get(str(p.get('name') or ''))
+    if not entry:
+        raise research.ResearchError(f'Auftragsart {p.get("name")} gibt es nicht (Plugin aus oder nicht eingespielt).')
+    before = _tree_hash(base, PROTECTED_PATHS)
+    out, error = plugins.run_script(entry['folder'], entry['job']['script'],
+                                    {'job': entry['name'], 'plugin': entry['plugin'], 'fields': p.get('fields') or {}, 'book': str(base.resolve())},
+                                    base, entry['plugin'], secrets=entry['secrets'])
+    if _tree_hash(base, PROTECTED_PATHS) != before:
+        raise research.ResearchError(f'Plugin {entry["plugin"]} hat Freigaben, Manuskript oder Profil geändert; der Auftrag ist abgewiesen.')
+    if error:
+        raise research.ResearchError(f'Plugin {entry["plugin"]}: {error}')
+    try:
+        result = json.loads(out or '{}')
+        if not isinstance(result, dict):
+            raise ValueError
+    except ValueError:
+        raise research.ResearchError(f'Plugin {entry["plugin"]}: Ausgabe ist kein JSON-Objekt {{note, files}}.') from None
+    files = [f for f in (result.get('files') or []) if isinstance(f, str)]
+    job['data']['handover'] = {'prepared_at': now_utc().isoformat(), 'commit': git(base, 'rev-parse', 'HEAD', check=False).stdout.strip(),
+                               'note': str(result.get('note') or f'Plugin-Auftrag {p["name"]} ausgeführt.') + ' Nach der Bearbeitung `jobs.py . complete --request <auftrag>`.',
+                               'files': files}
+    write(job['path'], job['data'])
+    return {'label': f'Plugin-Auftrag {p["name"]} ausgeführt', 'keep': True, 'paths': ['jobs', f'plugins/{entry["plugin"]}'],
+            'action': 'plugin.job'}
+
+
 def run_agent(base, job):
     """Auftrag für die Sitzung (#65, Entscheidung Peter 26.11.2026): Übergabe wie bei der Rundumprüfung. Die Action führt nichts aus; sie
     vermerkt, dass die Startbedingungen erfüllt sind (Zustand `handover`). Die Sitzung arbeitet den Auftrag beim nächsten Einstieg ab
@@ -872,7 +949,7 @@ def run_media(base, job):
             'paths': [outdir.as_posix(), cpath.relative_to(base).as_posix()], 'action': 'media.fal'}
 
 
-RUNNERS = {'media': run_media, 'agent': run_agent, 'colorize': run_colorize, 'analysis': run_analysis, 'import': run_import, 'chapter_review': run_chapter_review}
+RUNNERS = {'media': run_media, 'agent': run_agent, 'colorize': run_colorize, 'analysis': run_analysis, 'import': run_import, 'chapter_review': run_chapter_review, 'plugin': run_plugin}
 
 
 def run_job(base, job, defaults, now):

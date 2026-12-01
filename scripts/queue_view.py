@@ -22,7 +22,7 @@ import jobs  # noqa: E402
 TEXT = {
     'de': {
         'title': 'Hintergrund-Warteschlange', 'none': 'keine Aufträge', 'one': '1 Auftrag', 'many': '{n} Aufträge',
-        'research': 'Recherche', 'analysis': 'Analyse', 'colorize': 'Colorieren', 'import': 'Import', 'chapter_review': 'Rundumprüfung', 'agent': 'Auftrag für die Sitzung', 'media': 'Medium (fal.ai)',
+        'research': 'Recherche', 'analysis': 'Analyse', 'colorize': 'Colorieren', 'import': 'Import', 'chapter_review': 'Rundumprüfung', 'agent': 'Auftrag für die Sitzung', 'media': 'Medium (fal.ai)', 'plugin': 'Plugin-Auftrag',
         'handover': 'Prüfungen ohne KI erledigt, wartet auf die KI-Teile im Chat',
         'handover_search': 'Fundliste liegt vor, wartet auf die Zusammenfassung im Chat',
         'open': 'wartet', 'budget': 'wartet auf Bestätigung (KI-Budget knapp)', 'blocked': 'wartet auf einen anderen Auftrag',
@@ -34,7 +34,7 @@ TEXT = {
     },
     'en': {
         'title': 'Background queue', 'none': 'no jobs', 'one': '1 job', 'many': '{n} jobs',
-        'research': 'Research', 'analysis': 'Analysis', 'colorize': 'Colorize', 'import': 'Import', 'chapter_review': 'Editorial review', 'agent': 'Task for the session', 'media': 'Media (fal.ai)',
+        'research': 'Research', 'analysis': 'Analysis', 'colorize': 'Colorize', 'import': 'Import', 'chapter_review': 'Editorial review', 'agent': 'Task for the session', 'media': 'Media (fal.ai)', 'plugin': 'Plugin job',
         'handover': 'checks without AI done, waiting for the AI parts in chat',
         'handover_search': 'list of finds ready, waiting to be summarized in chat',
         'open': 'waiting', 'budget': 'waiting for confirmation (AI budget low)', 'blocked': 'waiting for another job',

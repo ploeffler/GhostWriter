@@ -248,6 +248,7 @@ def check_project(project_dir):
     if config.get('plugins') or (base / 'plugins').is_dir():   # Plugins (ghostwriter-plugins#2)
         import plugins
         errors += [f'{base}/{e}' for e in plugins.book_problems(base, config)[0]]
+        errors += [f'{base}/{e}' for e in plugins.run_checks(base, config, 'project')[0]]   # zusätzliche Prüfungen (Q28): nur anhängen
 
     import sources   # Quellenverzeichnis, Belege und Zitate auf Buch, Serie, Bibliothek (#789)
     try:
@@ -703,7 +704,7 @@ def plugin_warnings(project_dir):
     hints = []
     if isinstance(config, dict) and (config.get('plugins') or (base / 'plugins').is_dir()):
         import plugins
-        hints = plugins.book_problems(base, config)[1]
+        hints = plugins.book_problems(base, config)[1] + plugins.run_checks(base, config, 'project')[1]
     try:
         import blocks   # Bausteine im Text (Q27): unbekannte Bausteine, ausgeschaltete Plugins
         hints += blocks.problems(base, config)[1]
