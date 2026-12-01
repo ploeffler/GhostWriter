@@ -259,6 +259,8 @@ def check_project(project_dir):
             errors += [f'{base}/{e}' for e in citations.problems(base, config)[0]]
     except sources.LevelError as error:
         errors.append(f'{base}/{error}')
+    import place_refs   # Ortsverweise [](ort:…) (Q33): unbekannter Ort, mehrere Orte je Unterabschnitt
+    errors += [f'{base}/{e}' for e in place_refs.problems(base, config)]
     import blocks   # Bausteine im Text (Q27, #791): Name, Form und Attribute prüfen (ohne Bausteine im Text nichts zu tun)
     errors += [f'{base}/{e}' for e in blocks.problems(base, config)[0]]
 
@@ -458,6 +460,10 @@ def check_project(project_dir):
                 errors.append(f'{meta_path}: section_id {meta["section_id"]} statt {target["id"]} (Ordner)')
             if not (d / meta['file']).is_file():
                 errors.append(f'{d / meta["file"]}: fehlt')
+            if meta.get('places'):   # Orte auf dem Bild (#748): müssen in story/places.yml stehen
+                import place_refs
+                known = place_refs.load_places(base)
+                errors += [f'{meta_path}: Ort „{pid}“ gibt es nicht in story/places.yml' for pid in meta['places'] if pid not in known]
             if meta.get('original_file'):
                 from media_policy import safe_destination
                 try:

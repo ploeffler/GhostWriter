@@ -5,10 +5,10 @@ Aufruf:
   python scripts/images.py <projektordner> list [<abschnitt>]
   python scripts/images.py <projektordner> prompt <abschnitt N.M|sec-…|mat-…> --scene "…" [--characters Name …]
   python scripts/images.py <projektordner> add <abschnitt> <bilddatei> --caption "…" [--alt "…"] [--prompt "…"]
-                           [--source chat|copy|own] [--provider ID] [--model M] [--characters Name …]
+                           [--source chat|copy|own] [--provider ID] [--model M] [--characters Name …] [--places pl-…]
                            [--variants N] [--credit "…"]
   python scripts/images.py <projektordner> ref <img-id>
-  python scripts/images.py <projektordner> layout <img-id> [--position top-left|…|bottom-right|text] [--width 10–100]
+  python scripts/images.py <projektordner> layout <img-id> [--position top-left|…|bottom-right|text] [--width 10–100] [--places pl-…]
 
 layout legt fest, wo das Bild im Abschnitt steht und wie breit es ist (Medienplatzierung, #54): oben bzw. unten,
 links oder rechts mit Textumfluss, mittig ohne; `text` = an der Stelle im Manuskript. Breite in Prozent der nutzbaren
@@ -133,7 +133,7 @@ def layout_text(meta):
     return f'{pos}, {meta.get("width_pct", 100)} % der Seitenbreite'
 
 
-def layout(base, config, iid, position=None, width=None):
+def layout(base, config, iid, position=None, width=None, places=None):
     """Platzierung eines Bildes ändern (Medienplatzierung, #54): position (oder 'text' = entfernen), width_pct."""
     hit = all_images(base, config).get(iid)
     if not hit:
@@ -143,6 +143,10 @@ def layout(base, config, iid, position=None, width=None):
         if not 10 <= int(width) <= 100:
             raise SystemExit('Breite in Prozent: 10 bis 100')
         meta['width_pct'] = int(width)
+    if places is not None:   # Orte auf dem Bild (#748): leere Liste entfernt die Zuordnung
+        meta['places'] = _place_ids(base, places)
+        if not meta['places']:
+            del meta['places']
     if position == 'text':
         meta.pop('position', None)
     elif position:
@@ -151,6 +155,19 @@ def layout(base, config, iid, position=None, width=None):
         meta['position'] = position
     meta_path.write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=10**6), encoding='utf-8')
     return meta
+
+
+def _place_ids(base, ids):
+    """Orts-IDs für ein Bild (#748): jede muss in story/places.yml stehen; Reihenfolge bleibt, Doppelte entfallen."""
+    import place_refs
+    known = place_refs.load_places(base)
+    out = []
+    for pid in ids or []:
+        if pid not in known:
+            raise SystemExit(f'Ort {pid} gibt es nicht in story/places.yml')
+        if pid not in out:
+            out.append(pid)
+    return out
 
 
 def image_size(path):
@@ -223,8 +240,9 @@ def next_run(folder):
 
 
 def add(base, key, file, caption, alt='', prompt='', source='chat', provider='', model='', names=None,
-        variants=1, credit='', reference_ids=None, *, confirm_resize=False, confirm_large_collection=False):
+        variants=1, credit='', reference_ids=None, *, confirm_resize=False, confirm_large_collection=False, places=None):
     _, config = load(base)
+    place_ids = _place_ids(base, places)
     target, folder_rel = find_target(config, key)
     src = Path(file)
     if not src.is_file():
@@ -306,6 +324,8 @@ def add(base, key, file, caption, alt='', prompt='', source='chat', provider='',
         meta['prompt'] = prompt.strip()
     if ids:
         meta['characters'] = ids
+    if place_ids:
+        meta['places'] = place_ids
     if source != 'own':
         meta['run'] = run
     if credit:
@@ -394,6 +414,7 @@ def main(argv):
     ap.add_argument('--labels', nargs='*', default=[], help='bei prompt --kind graphic: gewünschte Beschriftungen')
     ap.add_argument('--references', nargs='*', default=[], help='freigegebene ref-img-IDs für Prompt und Auftragsprotokoll')
     ap.add_argument('--characters', nargs='*')
+    ap.add_argument('--places', nargs='*', help='bei add und layout: Orte (pl-…) auf dem Bild (#748); bei layout ohne Angabe von Werten: Zuordnung entfernen')
     ap.add_argument('--caption', default='')
     ap.add_argument('--alt', default='')
     ap.add_argument('--prompt', default='')
@@ -428,7 +449,7 @@ def main(argv):
     if a.cmd == 'layout':
         if not a.args:
             ap.error('layout braucht eine Bild-ID')
-        meta = layout(base, config, a.args[0], a.position, a.width)
+        meta = layout(base, config, a.args[0], a.position, a.width, a.places)
         print(f'✓ Bild {meta["id"]}: {layout_text(meta)}')
         print(f'Commit-Nachricht: Bild „{meta.get("caption") or meta["id"]}“: Platzierung geändert')
         return 0
@@ -443,7 +464,7 @@ def main(argv):
         ap.error('add braucht --caption (Bildunterschrift)')
     meta, folder = add(base, a.args[0], a.args[1], a.caption, a.alt, a.prompt, a.source, a.provider, a.model,
                        a.characters, a.variants, a.credit, a.references,
-                       confirm_resize=a.confirm_resize, confirm_large_collection=a.confirm_large_collection)
+                       confirm_resize=a.confirm_resize, confirm_large_collection=a.confirm_large_collection, places=a.places)
     print(f'✓ Bild {meta["id"]} abgelegt: {folder}/{meta["file"]} (Entwurf)')
     print(f'Im Text: ![](bild:{meta["id"]})')
     print(f'Commit-Nachricht: Bild „{meta["caption"]}“ abgelegt')

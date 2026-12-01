@@ -646,6 +646,8 @@ def problems(parts, config, matter=(), base=None):
         import citations
         texts = [(f'Kapitel {num}', md) for num, _, md, _, _ in parts] + [(item['title'], md) for _, item, md, approved, _ in matter if approved]
         out += citations.problems(base, config, texts)[0]
+        import place_refs   # Ortsverweise (Q33): unbekannte Orte sperren die Auflage
+        out += place_refs.problems(base, config, texts)
         import blocks   # Plugin-Bausteine (Q27): ungültige Attribute und Pflicht-Bausteine ohne Plugin sperren die Auflage
         out += blocks.problems(base, config, texts, edition=True)[0]
         import plugins   # zusätzliche Prüfungen der Plugins (Q28, #813): vor einer Auflage, nur Befunde anhängen

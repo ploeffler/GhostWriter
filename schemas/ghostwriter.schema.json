@@ -617,6 +617,7 @@
       "required": ["chapters"],
       "properties": {
         "subsections": {"type": "boolean", "description": "Feingliederung (#707): Abschnitte haben Unterabschnitte (### im Manuskript), je Unterabschnitt höchstens ein Medium statt je Abschnitt; fehlt = aus"},
+        "place_coordinates": {"enum": ["off", "confirmed"], "description": "Koordinaten im Buchtext (Q33, #707): `[](ort:pl-…)` im Unterabschnitt druckt die Koordinaten des Orts, nur bestätigte Positionen (position.source: confirmed); off oder fehlt = nichts gedruckt"},
         "front_matter": {
           "type": "array",
           "description": "Vorspann vor Kapitel 1 (#57, #58): Widmung, Vorwort, Prolog; fehlt = keiner",
