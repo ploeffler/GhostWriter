@@ -1,4 +1,5 @@
 """Doku-Abgleich: die Prüfung selbst läuft und findet nichts (ohne ghostwriter-ui)."""
+import re
 import subprocess
 import sys
 import tempfile
@@ -261,13 +262,13 @@ class RoadmapPageTest(unittest.TestCase):
         self.assertIn((2, 5, 0, 0), got['planned'])
 
     def test_new_release_without_roadmap_update(self):
-        out = self.problems(manifest=lambda t: t.replace('version: 1.8.0', 'version: 1.9.0', 1))
+        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
         self.assertTrue(any('1.9.0 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
         self.assertTrue(any('bereits veröffentlichte Version(en) 1.9.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
         self.assertEqual(len(out), 4)   # je Sprache beide Meldungen
 
     def test_release_candidate_needs_no_released_row(self):
-        out = self.problems(manifest=lambda t: t.replace('version: 1.8.0', 'version: 1.9.0-rc.1', 1))
+        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0-rc.1', t, count=1, flags=re.M))
         self.assertEqual(out, [])
 
     def test_workflow_step_missing_in_roadmap(self):
