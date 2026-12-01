@@ -781,6 +781,7 @@
   "view.data.skills_version": "ghostwriter-skills {p_a}",
   "view.data.development_state": "Entwicklungsstand",
   "view.data.workflow_files_skipped_ghostwriter_update_token_secret": "Workflow-Dateien ausgelassen (Secret GHOSTWRITER_UPDATE_TOKEN fehlt): ",
+  "view.data.site_workflow_missing": "Website-Action fehlt: Secret GHOSTWRITER_UPDATE_TOKEN setzen oder .github/workflows/site.yml aus dem Programm kopieren.",
   "view.data.visibility_unknown": "Sichtbarkeit unbekannt",
   "view.data.branch_count_unknown": "Branch-Anzahl unbekannt",
   "view.data.pending": "{p_a} offen",

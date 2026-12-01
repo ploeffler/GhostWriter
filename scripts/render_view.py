@@ -4400,6 +4400,15 @@ def github_data(args):
     return json.loads(Path(args.github).read_text(encoding='utf-8'))
 
 
+def site_workflow_hint(base, config):
+    """Hinweis, wenn die Website eingeschaltet ist (`public.site: true`), aber `.github/workflows/site.yml` fehlt (#906): Workflow-Dateien
+    kommen ohne das Secret GHOSTWRITER_UPDATE_TOKEN nie per Update an. Sonst leer."""
+    public = (config or {}).get('public')
+    if isinstance(public, dict) and public.get('site') is True and not (Path(base) / '.github' / 'workflows' / 'site.yml').is_file():
+        return view_message('view.data.site_workflow_missing')
+    return ''
+
+
 def data_view(base, config, args):
     lib = library_data(base, args)
     gh = github_data(args)
@@ -4430,8 +4439,9 @@ def data_view(base, config, args):
         'PROGRAM_VERSION_TEXT': view_message('view.data.ghostwriter_upstream_repository', p_a=prog.get("version") or "?", p_b=prog.get("upstream") or "?"),
         'PROGRAM_UPDATE_TEXT': prog_update, 'PROGRAM_BEHIND': upd['behind'] if upd else '',
         'PROGRAM_LAST_UPDATE_TEXT': view_message('view.data.last_update_run_on', p_a=de_datetime_plus(prog["last_update"])) if prog.get('last_update') else view_message('view.data.no_update_run_yet'),
-        'PROGRAM_SKIPPED_TEXT': (view_message('view.data.workflow_files_skipped_ghostwriter_update_token_secret') + ', '.join(prog['skipped_workflows']))
-                                if prog.get('skipped_workflows') else '',
+        'PROGRAM_SKIPPED_TEXT': ' '.join(t for t in (
+            (view_message('view.data.workflow_files_skipped_ghostwriter_update_token_secret') + ', '.join(prog['skipped_workflows']))
+            if prog.get('skipped_workflows') else '', site_workflow_hint(base, config)) if t),
         'UI_TEXT': ui_text(prog),
         'GITHUB_KNOWN': known,
         'CLEANUP_URL': f'https://github.com/{args.repo}/actions/workflows/cleanup.yml',
