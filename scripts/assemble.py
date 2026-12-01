@@ -638,6 +638,10 @@ def problems(parts, config, matter=(), base=None):
     out += ai_disclosure.problems(config, lambda kind: any(m[1]['kind'] == kind and m[3] for m in matter))
     if base is not None:
         out += image_problems(base, config, parts, matter)
+    if base is not None:   # Zitate (#789): mit sources.enabled braucht jedes @src-… eine Quelle; sonst gesperrt, mit Fundstelle
+        import citations
+        out += citations.problems(base, config, [(f'Kapitel {num}', md) for num, _, md, _, _ in parts] +
+                                  [(item['title'], md) for _, item, md, approved, _ in matter if approved])[0]
     terms = glossary_terms(matter)
     if terms is not None:   # Verweise aufs Glossar (#107): jeder Begriff muss im freigegebenen Glossar stehen
         texts = [(f'Kapitel {num}', md) for num, _, md, _, _ in parts] + \

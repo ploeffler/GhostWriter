@@ -1,0 +1,225 @@
+"""Q25 (#789, W4-1/W4-2): Zitate und Fußnoten im Buchbau – EPUB, DOCX (und PDF, wo xelatex vorhanden ist), de/en, Norm-Fundstelle,
+@wort bleibt Text, Zitat ohne Quelle sperrt die Auflage, Regression ohne Quellenfunktion (Befehlszeile unverändert), Sammelband."""
+from tests.authority_helpers import fake_github
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'tests'))
+import build_edition  # noqa: E402
+import citations  # noqa: E402
+import sources  # noqa: E402
+import test_sources as base_tests  # noqa: E402
+from test_matter import approve_chapter_1  # noqa: E402
+
+BOOK, NORM = base_tests.BOOK, base_tests.NORM
+WEB = {'id': 'src-web-seite-2026', 'type': 'webpage', 'title': 'Eine Seite', 'author': [{'family': 'Beispiel', 'given': 'Ben'}],
+       'URL': 'https://example.org/seite', 'accessed': {'date-parts': [[2026, 11, 28]]}, 'gw': {'kind': 'web'}}
+WEB_DATED = {**WEB, 'issued': {'date-parts': [[2026]]}}
+SECTION = 'chapters/01-endlich-eine-erklaerung/sections/01-der-brief-der-sechs-monate.md'
+CITES = ('\n\nDie Regel steht in der Verordnung [@src-norm-stvo-1960, § 20 Abs. 2 Z 3]. Das Buch sagt es anders '
+         '[@src-book-muster-2020, S. 5]. Im Netz steht es auch [@src-web-seite-2026]. Schreib an @peter.\n')
+HAS_PANDOC = shutil.which('pandoc') is not None
+HAS_PDF = bool(shutil.which('xelatex') and shutil.which('pdftotext'))
+
+
+def make_book(case, enabled=True, language='de', extra='', dated=False, belege=None):
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    base = Path(tmp.name) / 'buch'
+    shutil.copytree(ROOT / 'tests/fixtures/adhs', base)
+    cfg = base / 'ghostwriter.yml'
+    text = cfg.read_text(encoding='utf-8').replace('language: de', f'language: {language}', 1)
+    if enabled:
+        text += 'sources:\n  enabled: true\n'
+    cfg.write_text(text, encoding='utf-8')
+    sources.save_sources(base, [BOOK, NORM, WEB_DATED if dated else WEB])
+    if belege:
+        sources.save_belege(base, belege)
+    sec = base / SECTION
+    sec.write_text(sec.read_text(encoding='utf-8').rstrip('\n') + CITES.rstrip('\n') + extra + '\n', encoding='utf-8')
+    approve_chapter_1(base)
+    return base
+
+
+def build(case, base, formats, edition=1):
+    out = Path(base.parent) / 'out'
+    fake_github(case, base, edition=edition)
+    r = subprocess.run([sys.executable, str(ROOT / 'scripts/build_edition.py'), str(base), '--edition', str(edition),
+                        '--out', str(out), '--formats', formats], capture_output=True, text=True)
+    return r, out
+
+
+def edition_tag(out):
+    return yaml.safe_load((out / 'edition.yml').read_text(encoding='utf-8'))['tag']
+
+
+def epub_text(path):
+    with zipfile.ZipFile(path) as z:
+        return ''.join(z.read(n).decode('utf-8') for n in z.namelist() if n.endswith('.xhtml'))
+
+
+def docx_parts(path):
+    with zipfile.ZipFile(path) as z:
+        notes = z.read('word/footnotes.xml').decode('utf-8') if 'word/footnotes.xml' in z.namelist() else ''
+        body = z.read('word/document.xml').decode('utf-8')
+    plain = lambda xml: re.sub(r'<[^>]+>', '', xml)
+    return plain(body), plain(notes), notes
+
+
+@unittest.skipUnless(HAS_PANDOC, 'pandoc fehlt')
+class CitationBuildTest(unittest.TestCase):
+    def test_epub_and_docx_footnotes_de(self):
+        base = make_book(self)
+        r, out = build(self, base, 'epub,docx')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        tag = edition_tag(out)
+        html = epub_text(out / f'{tag}.epub')
+        self.assertIn('epub:type="noteref"', html)
+        self.assertIn('Verordnung', html)
+        self.assertIn('@peter', html)                       # bleibt Text
+        self.assertNotIn('(peter?)', html)
+        body, notes_text, notes_xml = docx_parts(out / f'{tag}.docx')
+        self.assertGreaterEqual(notes_xml.count('<w:footnote '), 3)
+        self.assertIn('Straßenverkehrsordnung 1960, § 20 Abs. 2 Z 3', notes_text)   # Norm-Fundstelle
+        self.assertNotIn('ris.bka.gv.at', notes_text)                              # Norm ohne URL
+        self.assertIn('Muster', notes_text)
+        self.assertNotIn('src-', notes_text)                                        # Kennungen stehen nicht im Buch
+        self.assertIn('@peter', body)
+
+    def test_language_decides_dates(self):
+        de = make_book(self, language='de')
+        r, out = build(self, de, 'docx')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        _, notes_de, _ = docx_parts(out / f'{edition_tag(out)}.docx')
+        en = make_book(self, language='en')
+        r, out = build(self, en, 'docx')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        _, notes_en, _ = docx_parts(out / f'{edition_tag(out)}.docx')
+        self.assertIn('November 2026', notes_de)
+        self.assertRegex(notes_de, r'28\. November 2026')           # deutsche Schreibweise
+        self.assertIn('accessed', notes_en)
+        self.assertNotRegex(notes_en, r'28\. November 2026')
+
+    @unittest.skipUnless(HAS_PDF, 'xelatex oder pdftotext fehlen')
+    def test_pdf_footnotes(self):
+        base = make_book(self)
+        r, out = build(self, base, 'pdf')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = subprocess.run(['pdftotext', str(out / f'{edition_tag(out)}.pdf'), '-'], capture_output=True, text=True).stdout
+        self.assertIn('Straßenverkehrsordnung 1960, § 20 Abs. 2 Z 3', text)
+        self.assertIn('@peter', text)
+
+    def test_unknown_source_blocks_edition(self):
+        base = make_book(self, extra=' Und noch eins [@src-book-fehlt, S. 9].')
+        r, out = build(self, base, 'epub')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('@src-book-fehlt', r.stdout)
+        self.assertIn('Kapitel 1', r.stdout)
+        self.assertIn('Zeile', r.stdout)
+        self.assertFalse((out / 'edition.yml').exists())
+
+    def test_off_leaves_plain_words_alone(self):
+        """Ohne sources.enabled bleibt ein freistehendes @wort ohnehin Text, und es gibt keinen Zitat-Schutz-Aufruf."""
+        base = make_book(self, enabled=False)
+        r, out = build(self, base, 'epub')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('@peter', epub_text(out / f'{edition_tag(out)}.epub'))
+
+    def test_off_command_line_unchanged(self):
+        """Ohne sources.enabled kommt weder citeproc noch der Zitat-Schutz in die pandoc-Befehlszeile."""
+        base = make_book(self, enabled=False)
+        seen = []
+        real = build_edition.run
+        def spy(cmd, cwd=None):
+            seen.append(list(cmd))
+            return real(cmd, cwd=cwd)
+        out = Path(base.parent) / 'out'
+        fake_github(self, base, edition=1)
+        with mock.patch.object(build_edition, 'run', spy):
+            code = build_edition.main(['build_edition.py', str(base), '--edition', '1', '--out', str(out), '--formats', 'epub,docx'])
+        self.assertEqual(code, 0)
+        pandoc = [c for c in seen if c[0] == 'pandoc']
+        self.assertTrue(pandoc)
+        for cmd in pandoc:
+            self.assertNotIn('--citeproc', cmd)
+            self.assertNotIn('--bibliography', cmd)
+            self.assertNotIn('--csl', cmd)
+            self.assertFalse([a for a in cmd if 'zitat-schutz' in a])
+            self.assertEqual(cmd[:5], ['pandoc', '--from', 'markdown+smart', '--lua-filter', str(build_edition.BOOK / 'merkkasten.lua')])
+
+    def test_on_command_line_order(self):
+        base = make_book(self)
+        seen = []
+        real = build_edition.run
+        def spy(cmd, cwd=None):
+            seen.append(list(cmd))
+            return real(cmd, cwd=cwd)
+        out = Path(base.parent) / 'out'
+        fake_github(self, base, edition=1)
+        with mock.patch.object(build_edition, 'run', spy):
+            self.assertEqual(build_edition.main(['build_edition.py', str(base), '--edition', '1', '--out', str(out), '--formats', 'epub']), 0)
+        cmd = [c for c in seen if c[0] == 'pandoc'][0]
+        order = [a for a in cmd if a in ('--citeproc',) or a.endswith('.lua')]
+        self.assertEqual([Path(a).name if a.endswith('.lua') else a for a in order], ['merkkasten.lua', 'zitat-schutz.lua', '--citeproc'])
+
+    @unittest.skipUnless(HAS_PDF, 'xelatex oder pdftotext fehlen')
+    def test_pdf_command_line_has_citeproc_and_language_style(self):
+        base = make_book(self)
+        seen = []
+        real = build_edition.run
+        def spy(cmd, cwd=None):
+            seen.append(list(cmd))
+            return real(cmd, cwd=cwd)
+        out = Path(base.parent) / 'out'
+        fake_github(self, base, edition=1)
+        with mock.patch.object(build_edition, 'run', spy):
+            self.assertEqual(build_edition.main(['build_edition.py', str(base), '--edition', '1', '--out', str(out), '--formats', 'pdf']), 0)
+        cmd = [c for c in seen if c[0] == 'pandoc' and '--pdf-engine=xelatex' in c][0]
+        self.assertIn('--citeproc', cmd)
+
+    def test_empty_source_list_builds(self):
+        base = make_book(self)
+        sources.save_sources(base, [])
+        sec = base / SECTION
+        sec.write_text(sec.read_text(encoding='utf-8').replace(CITES.strip(), 'Kein Beleg hier.'), encoding='utf-8')
+        approve_chapter_1(base)
+        r, out = build(self, base, 'epub')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_beleg_extras_do_not_change_build(self):
+        """#650: optionale Beleg-Felder (use, quoted_chars, rights) bleiben unausgewertet."""
+        base = make_book(self, belege=[{'id': 'bel-0001', 'src': BOOK['id'], 'claim': 'Aussage', 'locator': 'S. 5',
+                                         'certainty': 'confirmed', 'use': 'quote', 'quoted_chars': 120, 'rights': {'status': 'unchecked'}}])
+        r, out = build(self, base, 'docx')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class OmnibusTest(unittest.TestCase):
+    def test_merge_of_volumes(self):
+        refs, errors = citations.merge_refs([('Band 1', [BOOK, NORM]), ('Band 2', [BOOK, WEB])])
+        self.assertEqual([r['id'] for r in refs], [BOOK['id'], NORM['id'], WEB['id']])
+        self.assertEqual(errors, [])
+
+    def test_conflict_is_error(self):
+        _, errors = citations.merge_refs([('Band 1', [BOOK]), ('Band 2', [{**BOOK, 'publisher': 'Anderer Verlag'}])])
+        self.assertEqual(len(errors), 1)
+
+    def test_omnibus_passes_merged_sources(self):
+        text = (ROOT / 'scripts/build_omnibus.py').read_text(encoding='utf-8')
+        self.assertIn('cite_refs=cite_refs', text)
+        self.assertIn('citations.merge_refs', text)
+
+
+if __name__ == '__main__':
+    unittest.main()
