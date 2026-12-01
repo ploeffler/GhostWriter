@@ -14,6 +14,8 @@ async function runsFetch(){
 }
 function runRelOfBook(r, book){   // Auflagen und Vorabfassungen tragen Kurztitel oder Buchname im Tag bzw. Namen; im Einzelbuch (Standard-Branch) gehören alle dazu
   const b = book || S.book; if (!b || !/^buch\//.test(b.branch)) return true;
+  const kind = b.slug && /^(.+?)-(auflage|vorab|manuskript|probedruck)-/.exec(String(r.tag || "").toLowerCase());
+  if (kind) return kind[1] === String(b.slug).toLowerCase();   // #845: der Slug aus library.json trennt Original und Übersetzung (adria / adria-en)
   const slug = b.branch.replace(/^buch\//, "").toLowerCase(), hay = ((r.tag || "") + " " + (r.name || "")).toLowerCase();
   return hay.includes(slug) || [b.title_short, b.title].some(t => t && hay.includes(String(t).toLowerCase()));
 }

@@ -23,6 +23,7 @@
         "subtitle": {"type": "string"},
         "author": {"type": "string"},
         "language": {"type": "string", "minLength": 2},
+        "translation_of": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$", "description": "Nur in einer Sprachfassung (#845): Branch des Originals; nur Angabe, bis #75 Schwesterdateien liefert. Die Auflagen-Tags der Fassung tragen das Sprachkürzel als Suffix (z. B. adria-en-auflage-1); die Bücherregal-Datei führt Sprache und Original"},
         "translations_planned": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"}, "uniqueItems": true, "description": "geplante Übersetzungen als Sprachcodes; nur Angabe (#75)"},
         "description_short": {"type": "string"},
         "description": {"type": "string"},

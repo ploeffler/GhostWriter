@@ -1075,6 +1075,7 @@
   "import.keep_forever": "dauerhaft",
   "import.original_notice": "Originalhinweis",
   "update.behind_one": "{number} Commit hinter {upstream}",
+  "book.translated": "{done} von {total} übersetzt",
   "book.pending_one": "{number} Änderung offen",
   "book.section_one": "Abschnitt",
   "book.sections": "Abschnitte",

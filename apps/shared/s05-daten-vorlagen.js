@@ -17,7 +17,7 @@ function bookRow(b){
     BOOK_EDITION_TEXT:ed ? "Auflage " + ed : "noch keine Auflage", BOOK_COST:(b.cost && b.cost.text) || "–",
     BOOK_PENDING_TEXT:b.pending ? plural(b.pending, "Änderung", "Änderungen") + " offen" : "",
     BOOK_UPDATED_TEXT:b.updated_at ? `${ready ? "zuletzt geändert" : "angelegt"} am ${deDate(b.updated_at)}` : "",
-    BOOK_JOBS_TEXT:jobsText(b.jobs), BOOK_CHECKOUT_TEXT:(b.checkouts || []).map(c => c.text).filter(Boolean).join(" · "),
+    BOOK_JOBS_TEXT:jobsText(b.jobs), BOOK_TRANSLATED_TEXT:(b.translation_of && b.sections_translated != null && st) ? `${b.sections_translated} von ${st} übersetzt` : "", BOOK_CHECKOUT_TEXT:(b.checkouts || []).map(c => c.text).filter(Boolean).join(" · "),
     BOOK_SERIES:"", BOOK_SERIES_TITLE:"", BOOK_SERIES_KEY:"", BOOK_VOLUME_TEXT:""};
 }
 function libraryData(){
