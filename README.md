@@ -15,7 +15,7 @@
 
 <p align="center"><a href="https://ploeffler.github.io/GhostWriter/schreibpraxis.html"><img src="assets/readme/schreibpraxis.svg" alt="Schreibpraxis. Fünf Seitenstrecken zeigen, wie aus Gesprächen eigene Texte werden – von der Buchentwicklung bis zur Recherche und zum nachvollziehbaren Belegen. Tatsächliche Schreibprozesse und klar gekennzeichnete Simulationen" width="696"></a></p>
 
-<p align="center"><a href="https://ploeffler.github.io/GhostWriter/ausblick-1-0.html"><img src="assets/readme/ausblick.svg" alt="Das nächste Kapitel wird groß.. GhostWriter nimmt Kurs auf 1.0. Entdecke die vorgeschlagenen Etappen – von verlässlichem Speichern bis zu mehr Gestaltung für dein Buch. Planungsvorschlag · noch nicht als Gesamtumfang verfügbar" width="696"></a></p>
+<p align="center"><a href="https://ploeffler.github.io/GhostWriter/roadmap.html"><img src="assets/readme/ausblick.svg" alt="Roadmap. Veröffentlicht ist Version 1.7.2, an 1.8 wird gearbeitet. Die Seite trennt Veröffentlichtes, Entwicklung und Planung. Geplantes ist keine Zusage und nennt keine Termine" width="696"></a></p>
 
 <p align="center"><a href="README.en.md">English</a> · <a href="docs/ANLEITUNG.md">Anleitung</a> · <a href="docs/HILFE.md">Hilfe</a> · <a href="docs/BEDIENGLOSSAR.md">Bedienglossar</a></p>
 

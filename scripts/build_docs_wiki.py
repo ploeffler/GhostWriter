@@ -17,12 +17,12 @@ RAW = 'https://raw.githubusercontent.com/ploeffler/GhostWriter/main/'
 
 def config(root=ROOT):
     cfg = site_config(root)
-    # The already published wiki also includes the existing version outlook.
-    if not any(p['id'] == 'road-to-1-0' for p in cfg['pages']):
+    # The wiki also includes the roadmap (formerly "road to 1.0", #877).
+    if not any(p['id'] == 'roadmap' for p in cfg['pages']):
         cfg['pages'].insert(1, {
-            'id': 'road-to-1-0',
-            'title': {'de': 'Ausblick bis 1.0', 'en': 'The road to 1.0'},
-            'source': {'de': 'AUSBLICK-v1.0.md', 'en': 'LOOKING-AHEAD-v1.0.en.md'}})
+            'id': 'roadmap',
+            'title': {'de': 'Roadmap', 'en': 'Roadmap'},
+            'source': {'de': 'ROADMAP.md', 'en': 'ROADMAP.en.md'}})
     return cfg
 
 
@@ -30,7 +30,7 @@ def slug(page, lang):
     # GitHub derives its visible page title from the file name.
     title = page['title'][lang].replace('&', 'und' if lang == 'de' else 'and')
     title = re.sub(r'[^\w .()-]', '', title).strip()
-    if page['id'] in ('updates', 'apps'):
+    if page['id'] in ('updates', 'apps', 'roadmap'):
         title += ' (Deutsch)' if lang == 'de' else ' (English)'
     return re.sub(r'\s+', '-', title)
 
