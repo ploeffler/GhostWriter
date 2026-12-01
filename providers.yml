@@ -383,6 +383,7 @@ search_tools:
     note: "Entitäten (Personen, Orte, Dinge) mit Q-Nummer und Kurzbeschreibung, ohne Schlüssel. Daten unter CC0 1.0."
     url: https://www.wikidata.org
   - id: ris
+    no_key: true
     name: RIS (Österreich)
     kind: legal_database
     # Adapter `scripts/search_ris.py` (#709, K3 / Q44): offene OGD-Schnittstelle des Rechtsinformationssystems des Bundes (REST, Version 2.6,
