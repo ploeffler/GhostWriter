@@ -1,0 +1,374 @@
+{
+ "format": 1,
+ "updated": "2026-12-01",
+ "hinweis": "Fester Aufgabensatz der Messseite (#878, Q52): kurze Bedienbefehle für die Web-App, mit erwartetem Werkzeug und Parametern. Kleine Werkzeugliste in Anlehnung an die Web-App (Kapitel und Abschnitte öffnen, Abschnitt umbenennen, Satz kürzen, Rechtschreibung, Suche). Ein Parameterwert „*“ heißt: beliebiger nicht leerer Text. Der Satz bleibt auf dem Gerät; die Messseite lädt nichts hoch.",
+ "system": {
+  "de": "Du bist der Bediener einer Schreib-App. Wähle für den Befehl des Benutzers genau ein passendes Werkzeug und rufe es auf. Antworte nur mit dem Werkzeugaufruf.",
+  "en": "You operate a writing app. For the user's command, pick exactly one matching tool and call it. Answer only with the tool call."
+ },
+ "tools": [
+  {
+   "name": "kapitel_oeffnen",
+   "description": {
+    "de": "Öffnet ein Kapitel",
+    "en": "Opens a chapter"
+   },
+   "parameters": {
+    "nummer": {
+     "type": "integer",
+     "description": "Kapitelnummer"
+    }
+   }
+  },
+  {
+   "name": "abschnitt_oeffnen",
+   "description": {
+    "de": "Öffnet einen Abschnitt",
+    "en": "Opens a section"
+   },
+   "parameters": {
+    "nummer": {
+     "type": "string",
+     "description": "Abschnittsnummer, z. B. 2.1"
+    }
+   }
+  },
+  {
+   "name": "abschnitt_umbenennen",
+   "description": {
+    "de": "Gibt einem Abschnitt einen neuen Titel",
+    "en": "Gives a section a new title"
+   },
+   "parameters": {
+    "nummer": {
+     "type": "string",
+     "description": "Abschnittsnummer, z. B. 2.1"
+    },
+    "titel": {
+     "type": "string",
+     "description": "neuer Titel"
+    }
+   }
+  },
+  {
+   "name": "satz_kuerzen",
+   "description": {
+    "de": "Kürzt einen Satz",
+    "en": "Shortens a sentence"
+   },
+   "parameters": {
+    "text": {
+     "type": "string",
+     "description": "der Satz"
+    }
+   }
+  },
+  {
+   "name": "rechtschreibung_pruefen",
+   "description": {
+    "de": "Korrigiert die Rechtschreibung eines Absatzes",
+    "en": "Corrects the spelling of a paragraph"
+   },
+   "parameters": {
+    "text": {
+     "type": "string",
+     "description": "der Absatz"
+    }
+   }
+  },
+  {
+   "name": "suchen",
+   "description": {
+    "de": "Sucht im Buch",
+    "en": "Searches the book"
+   },
+   "parameters": {
+    "anfrage": {
+     "type": "string",
+     "description": "Suchbegriff"
+    }
+   }
+  }
+ ],
+ "tasks": [
+  {
+   "id": "de01",
+   "lang": "de",
+   "prompt": "Öffne Kapitel 3.",
+   "expect": {
+    "tool": "kapitel_oeffnen",
+    "args": {
+     "nummer": 3
+    }
+   }
+  },
+  {
+   "id": "de02",
+   "lang": "de",
+   "prompt": "Zeig mir bitte Kapitel 12.",
+   "expect": {
+    "tool": "kapitel_oeffnen",
+    "args": {
+     "nummer": 12
+    }
+   }
+  },
+  {
+   "id": "de03",
+   "lang": "de",
+   "prompt": "Geh zu Kapitel 1.",
+   "expect": {
+    "tool": "kapitel_oeffnen",
+    "args": {
+     "nummer": 1
+    }
+   }
+  },
+  {
+   "id": "de04",
+   "lang": "de",
+   "prompt": "Öffne den Abschnitt 2.1.",
+   "expect": {
+    "tool": "abschnitt_oeffnen",
+    "args": {
+     "nummer": "2.1"
+    }
+   }
+  },
+  {
+   "id": "de05",
+   "lang": "de",
+   "prompt": "Ich möchte Abschnitt 4.3 sehen.",
+   "expect": {
+    "tool": "abschnitt_oeffnen",
+    "args": {
+     "nummer": "4.3"
+    }
+   }
+  },
+  {
+   "id": "de06",
+   "lang": "de",
+   "prompt": "Spring zu Abschnitt 1.2.",
+   "expect": {
+    "tool": "abschnitt_oeffnen",
+    "args": {
+     "nummer": "1.2"
+    }
+   }
+  },
+  {
+   "id": "de07",
+   "lang": "de",
+   "prompt": "Benenne Abschnitt 2.1 um in „Die Abreise“.",
+   "expect": {
+    "tool": "abschnitt_umbenennen",
+    "args": {
+     "nummer": "2.1",
+     "titel": "Die Abreise"
+    }
+   }
+  },
+  {
+   "id": "de08",
+   "lang": "de",
+   "prompt": "Abschnitt 3.2 soll „Am Fluss“ heißen.",
+   "expect": {
+    "tool": "abschnitt_umbenennen",
+    "args": {
+     "nummer": "3.2",
+     "titel": "Am Fluss"
+    }
+   }
+  },
+  {
+   "id": "de09",
+   "lang": "de",
+   "prompt": "Gib Abschnitt 5.1 den Titel „Heimkehr“.",
+   "expect": {
+    "tool": "abschnitt_umbenennen",
+    "args": {
+     "nummer": "5.1",
+     "titel": "Heimkehr"
+    }
+   }
+  },
+  {
+   "id": "de10",
+   "lang": "de",
+   "prompt": "Such nach „Großmutter“.",
+   "expect": {
+    "tool": "suchen",
+    "args": {
+     "anfrage": "Großmutter"
+    }
+   }
+  },
+  {
+   "id": "de11",
+   "lang": "de",
+   "prompt": "Wo kommt das Wort „Bahnhof“ vor?",
+   "expect": {
+    "tool": "suchen",
+    "args": {
+     "anfrage": "Bahnhof"
+    }
+   }
+  },
+  {
+   "id": "de12",
+   "lang": "de",
+   "prompt": "Finde alle Stellen mit „Elisabeth“.",
+   "expect": {
+    "tool": "suchen",
+    "args": {
+     "anfrage": "Elisabeth"
+    }
+   }
+  },
+  {
+   "id": "de13",
+   "lang": "de",
+   "prompt": "Kürze diesen Satz: Er ging langsam und vorsichtig, ohne ein Wort zu sagen, die lange Straße entlang.",
+   "expect": {
+    "tool": "satz_kuerzen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "de14",
+   "lang": "de",
+   "prompt": "Mach diesen Satz kürzer: Es war ein sehr kalter und windiger Tag im Spätherbst des Jahres.",
+   "expect": {
+    "tool": "satz_kuerzen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "de15",
+   "lang": "de",
+   "prompt": "Den Satz bitte knapper fassen: Sie nahm den Schlüssel, der auf dem kleinen Tisch lag, in die Hand.",
+   "expect": {
+    "tool": "satz_kuerzen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "de16",
+   "lang": "de",
+   "prompt": "Prüf die Rechtschreibung: Das Hauss stant am Ende der Strase und war schon lange laer.",
+   "expect": {
+    "tool": "rechtschreibung_pruefen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "de17",
+   "lang": "de",
+   "prompt": "Korrigiere bitte die Fehler: Wir fuhren am Mitwoch nach Wien und besuchten dort unsere Tande.",
+   "expect": {
+    "tool": "rechtschreibung_pruefen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "de18",
+   "lang": "de",
+   "prompt": "Rechtschreibung prüfen: Der Zug hatte verspetung, aber niemand beschwerte sich darüber.",
+   "expect": {
+    "tool": "rechtschreibung_pruefen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "de19",
+   "lang": "de",
+   "prompt": "Öffne Kapitel 7 und zeig mir den Anfang.",
+   "expect": {
+    "tool": "kapitel_oeffnen",
+    "args": {
+     "nummer": 7
+    }
+   }
+  },
+  {
+   "id": "de20",
+   "lang": "de",
+   "prompt": "Suche „Dachboden“ im Buch.",
+   "expect": {
+    "tool": "suchen",
+    "args": {
+     "anfrage": "Dachboden"
+    }
+   }
+  },
+  {
+   "id": "en01",
+   "lang": "en",
+   "prompt": "Open chapter 5.",
+   "expect": {
+    "tool": "kapitel_oeffnen",
+    "args": {
+     "nummer": 5
+    }
+   }
+  },
+  {
+   "id": "en02",
+   "lang": "en",
+   "prompt": "Rename section 2.3 to \"The Long Road\".",
+   "expect": {
+    "tool": "abschnitt_umbenennen",
+    "args": {
+     "nummer": "2.3",
+     "titel": "The Long Road"
+    }
+   }
+  },
+  {
+   "id": "en03",
+   "lang": "en",
+   "prompt": "Search for \"lighthouse\".",
+   "expect": {
+    "tool": "suchen",
+    "args": {
+     "anfrage": "lighthouse"
+    }
+   }
+  },
+  {
+   "id": "en04",
+   "lang": "en",
+   "prompt": "Make this sentence shorter: He walked slowly and carefully down the long road without saying a word.",
+   "expect": {
+    "tool": "satz_kuerzen",
+    "args": {
+     "text": "*"
+    }
+   }
+  },
+  {
+   "id": "en05",
+   "lang": "en",
+   "prompt": "Fix the spelling: The hous was old and the windows were broaken.",
+   "expect": {
+    "tool": "rechtschreibung_pruefen",
+    "args": {
+     "text": "*"
+    }
+   }
+  }
+ ]
+}

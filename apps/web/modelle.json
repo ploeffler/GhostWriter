@@ -237,6 +237,37 @@
           "size": 1089777664
         }
       ]
+    },
+    {
+      "id": "qwen35-08b",
+      "name": {
+        "de": "Qwen3.5 0.8B (Probemodell)",
+        "en": "Qwen3.5 0.8B (trial model)"
+      },
+      "repo": "onnx-community/Qwen3.5-0.8B-Text-ONNX",
+      "dtype": "q4f16",
+      "class": "Qwen3_5ForCausalLM",
+      "tier": "probe",
+      "sizeBytes": 469000000,
+      "sizeVerified": false,
+      "license": "Apache 2.0",
+      "requires": {
+        "webgpu": true,
+        "shaderF16": true,
+        "memoryGB": 3,
+        "storageFreeGB": 1
+      },
+      "toolFormat": "qwen",
+      "thinking": false,
+      "audio": false,
+      "note": {
+        "de": "Probemodell für schwache Handys: nur einfache Aufgaben, kurze Befehle. Nicht als Vorschlag, nur für die Messung.",
+        "en": "Trial model for weak phones: simple tasks only, short commands. Never suggested, only for measuring."
+      },
+      "reason": {
+        "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher und {storageFreeGB} GB freien Speicher (kein Rückfall auf q4)",
+        "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory and {storageFreeGB} GB free space (no fallback to q4)"
+      }
     }
   ]
 }
