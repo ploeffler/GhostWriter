@@ -14,6 +14,10 @@ Aufruf:
                                              (add, beleg-add, import: --level book|series|library [--series <ser-id>] [--by <login>])
   python scripts/sources.py <buch> belege [--src <src-…>] [--json]
   python scripts/sources.py <buch> import <datei> [--format bibtex|biblatex|ris|csljson|yaml] [--apply]
+  python scripts/sources.py <buch> propose --from-run <run-NNN.md|run-NNN.hits.yml>   Treffer einer Fundliste als Kandidaten vormerken (#709)
+  python scripts/sources.py <buch> eingang [--json]                                  Kandidaten in sources/eingang.yml auflisten
+  python scripts/sources.py <buch> accept <cand-…> --confirm [--short name]           einen Kandidaten nach Bestätigung des Benutzers zur Quelle machen
+  python scripts/sources.py <buch> reject <cand-…>                                   einen Kandidaten verwerfen
 
 Ebenen (#789, Datenmodell wie die Plugin-Daten, P5): Buch, Serie, Bibliothek. Die **Serie** gilt automatisch für jedes Buch, das Band der Serie
 ist (`series/<ser-id>/sources/` auf dem Standard-Branch), die **Bibliothek** (`sources/` auf dem Standard-Branch) nur ausdrücklich mit
@@ -21,6 +25,11 @@ ist (`series/<ser-id>/sources/` auf dem Standard-Branch), die **Bibliothek** (`s
 zwei Ebenen ist ein Fehler, mit gleichem Inhalt ein Hinweis. Lesen `list|show|belege [--level book|series|library|all]`; Schreiben `--level`
 (Vorgabe book): Serie und Bibliothek nur im Standard-Branch der Bibliothek (`--series <ser-id>`), nur Eigentümer und Freigabeberechtigte (#455;
 `--by <github-login>`, Pflicht mit Team-Liste). Ein Buch kann keine Kennung anlegen, die auf einer sichtbaren Ebene schon vorkommt.
+
+Treffer als Quelle (#709, K4): `propose --from-run` liest die Treffer eines Recherchelaufs (`run-NNN.hits.yml` neben `run-NNN.md`, von der Action
+geschrieben) und legt sie als **Kandidaten** mit Status `proposed` in `sources/eingang.yml` ab; Lizenz, Namensnennung, Fassung und Kennungen
+(ELI, Wikidata) kommen aus dem Adapter. Ein Kandidat ist **nie** automatisch eine Quelle und wird nie vom Assistenten übernommen: `accept` verlangt
+`--confirm` und gilt je Quelle erst nach ausdrücklicher Bestätigung des Benutzers (Normen: Lizenz und Namensnennung Pflicht). Nur Ebene Buch.
 
 Ablage je Ebene:
   sources/sources.yml   Quellen im CSL-Format als YAML (`references:`, pandoc liest es direkt), Schema schemas/sources.schema.json.
@@ -687,6 +696,182 @@ def cmd_check(base):
     return 1 if errors else 0
 
 
+# ---------- Treffer als Quelle (#709, K4) ----------
+
+EINGANG_FILE = 'eingang.yml'
+CAND_STATUS = ('proposed', 'accepted', 'rejected')
+HIT_KEYS = ('title', 'url', 'snippet', 'date', 'kind', 'license', 'attribution', 'version_date', 'ids', 'origin')
+
+
+def eingang_path(base):
+    return Path(base) / DIR / EINGANG_FILE
+
+
+def load_eingang(base):
+    data = _read(eingang_path(base), base)
+    return list(data.get('candidates') or []) if isinstance(data, dict) else []
+
+
+def save_eingang(base, candidates):
+    return _write(Path(base), eingang_path(base), _dump({'candidates': candidates}))
+
+
+def read_hits(base, run):
+    """Treffer eines Recherchelaufs: `run` ist `run-NNN.md` oder `run-NNN.hits.yml` im Buch. → (Pfad relativ zum Buch, Datum, Treffer).
+    ValueError mit verständlicher Meldung, wenn die Datei fehlt, außerhalb des Buchs liegt oder keine maschinenlesbaren Treffer hat."""
+    base = Path(base).resolve()
+    path = Path(run)
+    path = (path if path.is_absolute() else base / path)
+    name = path.name
+    if re.fullmatch(r'run-\d{3,}\.md', name):
+        path = path.with_name(name[:-3] + '.hits.yml')
+    elif not re.fullmatch(r'run-\d{3,}\.hits\.yml', name):
+        raise ValueError('--from-run erwartet einen Recherchelauf (run-NNN.md oder run-NNN.hits.yml).')
+    resolved = Path(os.path.abspath(path))
+    if os.path.commonpath([str(resolved), str(base)]) != str(base):
+        raise ValueError('Der Recherchelauf liegt außerhalb des Buchs.')
+    if not _plain(resolved, base):
+        raise ValueError(f'{resolved.name}: keine maschinenlesbaren Treffer vorhanden (nur Fundlisten der Action „Recherche“ ab dieser Version '
+                         'schreiben sie); Quellen dann mit `add` anlegen.')
+    data = yaml.safe_load(resolved.read_text(encoding='utf-8'))
+    hits = [h for h in (data.get('hits') or []) if isinstance(h, dict) and h.get('url')] if isinstance(data, dict) else []
+    return resolved.relative_to(base).as_posix(), str((data or {}).get('date') or ''), hits
+
+
+def next_cand_id(candidates):
+    nums = [int(m.group(1)) for c in candidates if (m := re.match(r'^cand-(\d+)$', str(c.get('id', ''))))]
+    return f'cand-{(max(nums) if nums else 0) + 1:04d}'
+
+
+def propose_candidates(existing, run_rel, date, hits, taken_urls=()):
+    """Neue Kandidaten (Status `proposed`) aus Treffern; Treffer, deren Adresse schon Kandidat oder Quelle ist, entfallen.
+    → (neue Kandidaten, übersprungene Titel)."""
+    seen = {_url_key(c.get('hit', {}).get('url')) for c in existing} | {_url_key(u) for u in taken_urls}
+    out, skipped = [], []
+    for hit in hits:
+        key = _url_key(hit.get('url'))
+        if key in seen:
+            skipped.append(str(hit.get('title') or hit.get('url')))
+            continue
+        seen.add(key)
+        clean = {k: hit[k] for k in HIT_KEYS if hit.get(k) not in (None, '', {})}
+        out.append({'id': next_cand_id(existing + out), 'status': 'proposed', 'run': run_rel, 'found': date, 'hit': clean})
+    return out, skipped
+
+
+def _url_key(url):
+    return str(url or '').strip().rstrip('/').lower().split('#')[0]
+
+
+def reference_from_hit(hit, accessed=''):
+    """Entwurf eines Quelleneintrags (ohne Kennung) aus einem Treffer. Normen aus dem RIS über `search_ris.to_csl`; Lizenz, Namensnennung,
+    Fassung und Kennungen stehen unter `gw`."""
+    origin, ids = hit.get('origin') or '', hit.get('ids') or {}
+    if origin == 'ris':
+        import search_ris
+        ref = search_ris.to_csl(hit)
+    else:
+        kind = hit.get('kind') or 'web'
+        ref = {'type': {'encyclopedia': 'entry-encyclopedia', 'entity': 'dataset'}.get(kind, 'webpage'), 'title': hit.get('title') or hit.get('url'),
+               'URL': hit.get('url')}
+        if origin in ('wikipedia', 'wikidata'):
+            ref['container-title'] = 'Wikipedia' if origin == 'wikipedia' else 'Wikidata'
+            ref['publisher'] = 'Wikimedia Foundation'
+        gw = {'kind': {'norm': 'norm', 'decision': 'decision', 'decree': 'decree', 'book': 'book'}.get(kind, 'web')}
+        for key, value in (('version_date', hit.get('version_date')), ('license', hit.get('license')), ('attribution', hit.get('attribution'))):
+            if value:
+                gw[key] = value
+        ref['gw'] = gw
+    if ids.get('wikidata') and origin != 'ris':
+        ref.setdefault('note', f'Wikidata {ids["wikidata"]}' + (f', Revision {ids["revision"]}' if ids.get('revision') else ''))
+    day = _date(accessed) if accessed else ''
+    if day:
+        y, m, d = map(int, day.split('-'))
+        ref['accessed'] = {'date-parts': [[y, m, d]]}
+    return ref
+
+
+def accept_candidate(cand, taken, short=''):
+    """Quelle aus einem Kandidaten → (Quelleneintrag mit Kennung, Meldungen). ValueError, wenn der Kandidat nicht `proposed` ist oder bei Normen
+    Lizenz und Namensnennung fehlen."""
+    if cand.get('status') != 'proposed':
+        raise ValueError(f'{cand.get("id")}: Status ist {cand.get("status")}, nur „proposed“ lässt sich übernehmen.')
+    ref = reference_from_hit(cand.get('hit') or {}, cand.get('found') or '')
+    gw = ref.get('gw') or {}
+    if gw.get('kind') in LEGAL_KINDS and not (gw.get('license') and gw.get('attribution')):
+        raise ValueError(f'{cand["id"]}: {gw["kind"]} braucht Lizenz und Namensnennung; Quelle mit `add` von Hand anlegen.')
+    ref = {'id': make_id(gw.get('kind') or 'web', short or short_of(ref), year_of(ref), taken), **ref}
+    return ref
+
+
+def cmd_propose(base, a):
+    run_rel, date, hits = read_hits(base, a.from_run)
+    config = load_config(base)
+    check_shared_write(base, config, 'book')
+    existing = load_eingang(base)
+    taken = [r.get('URL') for r in resolve(base, config)['refs']]
+    new, skipped = propose_candidates(existing, run_rel, date, hits, taken)
+    for c in new:
+        print(f'+ {c["id"]} {c["hit"].get("title")} ({c["hit"].get("origin", "")})' + (f' – {c["hit"]["license"]}' if c['hit'].get('license') else ''))
+    for s in skipped:
+        print(f'· schon vorhanden: {s}')
+    if not new:
+        print('Keine neuen Kandidaten.')
+        return 0
+    save_eingang(base, existing + new)
+    print(f'✓ {len(new)} Kandidaten in {eingang_path(base).relative_to(base).as_posix()} (Status proposed). Übernehmen je Quelle erst nach Bestätigung '
+          'des Benutzers: sources.py <buch> accept <cand-…> --confirm')
+    return 0
+
+
+def cmd_eingang(base, a):
+    cands = load_eingang(base)
+    if a.json:
+        print(json.dumps(cands, ensure_ascii=False, indent=1))
+        return 0
+    for c in cands:
+        h = c.get('hit') or {}
+        print(f'{c.get("id")} [{c.get("status")}] {h.get("title")} – {h.get("url")}' + (f' – {h["license"]}' if h.get('license') else '')
+              + (f' → {c["src"]}' if c.get('src') else ''))
+    if not cands:
+        print('Keine Kandidaten.')
+    return 0
+
+
+def cmd_decide(base, a):
+    config = load_config(base)
+    check_shared_write(base, config, 'book')
+    cands = load_eingang(base)
+    cand = next((c for c in cands if c.get('id') == a.id), None)
+    if not cand:
+        print(f'Kandidat {a.id} nicht gefunden.')
+        return 1
+    if a.cmd == 'reject':
+        if cand.get('status') != 'proposed':
+            print(f'{a.id}: Status ist {cand.get("status")}.')
+            return 1
+        cand['status'] = 'rejected'
+        save_eingang(base, cands)
+        print(f'✓ {a.id} verworfen')
+        return 0
+    if not a.confirm:
+        print('✗ Übernahme nur mit --confirm, nachdem der Benutzer diese Quelle ausdrücklich bestätigt hat (nie automatisch, nie je Sammlung).')
+        return 1
+    res = resolve(base, config)
+    own = load_sources(base)
+    taken = {r.get('id') for r in res['refs']} | {r.get('id') for r in own}
+    ref = accept_candidate(cand, taken, a.short or '')
+    errors = _schema_errors(validator('sources.schema.json'), {'references': [ref]}, 'Quelle')
+    if errors:
+        print('\n'.join(f'✗ {e}' for e in errors))
+        return 1
+    save_sources(base, own + [ref])
+    cand['status'], cand['src'] = 'accepted', ref['id']
+    save_eingang(base, cands)
+    print(f'✓ {summary_line(ref)} (aus {a.id})')
+    return 0
+
+
 def summary_line(ref, origin=None):
     tag = ''
     if origin and origin['level'] != 'book':
@@ -744,11 +929,27 @@ def main(argv=None):
     imp.add_argument('file')
     imp.add_argument('--format', choices=['bibtex', 'biblatex', 'ris', 'csljson', 'yaml'])
     imp.add_argument('--apply', action='store_true')
+    prop = sub.add_parser('propose')
+    prop.add_argument('--from-run', dest='from_run', required=True)
+    eing = sub.add_parser('eingang')
+    eing.add_argument('--json', action='store_true')
+    acc = sub.add_parser('accept')
+    acc.add_argument('id')
+    acc.add_argument('--confirm', action='store_true')
+    acc.add_argument('--short')
+    rej = sub.add_parser('reject')
+    rej.add_argument('id')
     a = ap.parse_args(argv)
     base = Path(a.base)
     try:
         if a.cmd == 'check':
             return cmd_check(base)
+        if a.cmd == 'propose':
+            return cmd_propose(base, a)
+        if a.cmd == 'eingang':
+            return cmd_eingang(base, a)
+        if a.cmd in ('accept', 'reject'):
+            return cmd_decide(base, a)
         config = load_config(base)
         level, sid = getattr(a, 'level', 'book'), getattr(a, 'series', None)
         res = resolve(base, config, sid if is_library_root(base, config) else None)
