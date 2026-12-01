@@ -104,6 +104,17 @@ library:
   book_prefix: buch/          # Buch-Branch: buch/<slug aus dem Kurztitel>
   work_prefix: ghostwriter/   # Arbeits-Branch: ghostwriter/<buch-branch>
 
+# Vorgaben für Plugins (Q30, #816): Vorschläge, nie automatisches Einschalten. `base` gilt für jedes neue Buch, `book_types` zusätzlich je
+# Buchtyp (Stichwort im Wert von project.book_type, Groß-/Kleinschreibung egal). `film` ist nie Vorgabe. „Buch anlegen“ zeigt die
+# Vorschläge vor dem Anlegen, die Einstellungen-Ansicht zeigt Wert und Herkunft; bestehende Bücher bekommen nichts nachträglich.
+plugins:
+  defaults:
+    base: [leserunde, veroeffentlichen]
+    book_types:
+      figuren: [roman, erzählung, erzaehlung, kinderbuch, novelle, krimi, fantasy]
+      erinnerung: [erfahrungsbericht, memoiren, erinnerung, biografie, biographie, autobiografie, familiengeschichte]
+      guide: [revierführer, reiseführer, wanderführer, radführer, stadtführer, revierfuehrer, reisefuehrer, wanderfuehrer]
+
 update:
   # Liegt ein Buch als Branch im Hauptrepository selbst (z. B. das Testbuch),
   # werden diese Branches nie aktualisiert:

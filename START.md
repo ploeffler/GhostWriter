@@ -882,6 +882,7 @@ Erarbeite mit mir:
 3. Ziel und Nutzen des Buches.
 4. Zielgruppe und vorausgesetztes Vorwissen.
 5. Buchtyp und gewünschter Umfang (wenn bekannt), dazu, ob Abschnitte mehrere Bilder brauchen (Feingliederung, `structure.subsections`, #707).
+   Nach der Antwort zum Buchtyp zeigt der Assistent vor dem Anlegen die vorgeschlagenen Plugins (`python scripts/plugins.py suggest --book-type "<Buchtyp>"`: Grundpaket und Vorgaben für den Buchtyp aus `plugins.defaults` im Manifest, #816). Es sind nur Vorschläge: eingeschaltet wird nur, was der Benutzer ausdrücklich annimmt (`plugins.<name>` in `ghostwriter.yml`); `film` ist nie Vorgabe. Bestehende Bücher bekommen nichts nachträglich; bei einem späteren Wechsel des Buchtyps zeigt `suggest --book <ordner>` nur, was sich ein- oder ausschalten ließe (Abschalten nur ohne eigene Plugin-Daten, Daten werden nie gelöscht).
 6. Sprache und Schreibstil (Vorschlag aus der Standard-Erzählstimme in `assistant.yml`, wenn es sie gibt; ein abweichender Stil gilt nur für dieses Buch).
 7. Kurzbeschreibung des Buches.
 8. Grobe Kapitelstruktur.
