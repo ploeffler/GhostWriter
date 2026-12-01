@@ -488,14 +488,18 @@ def with_disclosure(md, text):
     return md.rstrip('\n') + '\n\n' + block
 
 
-def book_body(parts, matter, disclosure=None):
+def book_body(parts, matter, disclosure=None, bibliography=''):
     """Markdown des Buchs: Vorspann, Kapitel, Nachspann; disclosure = (Ort, Wortlaut) der KI-Angabe
-    (#78) für Vorwort, Nachwort oder eigene Seite; das Impressum setzt scripts/build_edition.py."""
+    (#78) für Vorwort, Nachwort oder eigene Seite; das Impressum setzt scripts/build_edition.py.
+    bibliography (Q26): erzeugter Nachspann „Literaturverzeichnis“ (scripts/citations.py), leer = keiner."""
     place, text = disclosure or (None, None)
     def md(m):
         return with_disclosure(m[2], text) if place == m[1]['kind'] else m[2]
     front = [md(m) for m in matter if m[0] == 'front' and m[2]]
     back = [md(m) for m in matter if m[0] == 'back' and m[2]]
+    if bibliography:   # Literaturverzeichnis (Q26): nach dem Glossar, vor der Danksagung
+        at = next((i for i, m in enumerate([m for m in matter if m[0] == 'back' and m[2]]) if m[1]['kind'] == 'acknowledgments'), len(back))
+        back.insert(at, bibliography)
     if place == 'page':
         back.append(f'# {ai_disclosure.PAGE_TITLE} {{.unnumbered .ki-angabe-seite}}\n\n{text}\n')
     terms = glossary_terms(matter)

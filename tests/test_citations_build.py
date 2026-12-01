@@ -52,6 +52,11 @@ def make_book(case, enabled=True, language='de', extra='', dated=False, belege=N
     return base
 
 
+def set_bibliography(base, text):
+    cfg = base / 'ghostwriter.yml'
+    cfg.write_text(cfg.read_text(encoding='utf-8').replace('sources:\n  enabled: true\n', 'sources:\n  enabled: true\n' + text), encoding='utf-8')
+
+
 def build(case, base, formats, edition=1):
     out = Path(base.parent) / 'out'
     fake_github(case, base, edition=edition)
@@ -203,6 +208,79 @@ class CitationBuildTest(unittest.TestCase):
                                          'certainty': 'confirmed', 'use': 'quote', 'quoted_chars': 120, 'rights': {'status': 'unchecked'}}])
         r, out = build(self, base, 'docx')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+@unittest.skipUnless(HAS_PANDOC, 'pandoc fehlt')
+class BibliographyTest(unittest.TestCase):
+    """Q26: Literaturverzeichnis als erzeugter Nachspann."""
+
+    def epub(self, base):
+        r, out = build(self, base, 'epub')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return epub_text(out / f'{edition_tag(out)}.epub')
+
+    def test_default_after_text_with_title(self):
+        html = self.epub(make_book(self))
+        self.assertIn('Literaturverzeichnis', html)
+        self.assertIn('class="csl-entry"', html)
+        self.assertEqual(html.count('class="csl-entry"'), 3)     # nur zitierte Werke: Buch, Norm, Web
+
+    def test_only_cited_works(self):
+        base = make_book(self)
+        sources.save_sources(base, [BOOK, NORM, WEB, {'id': 'src-book-unzitiert', 'type': 'book', 'title': 'Nie zitiert',
+                                                      'gw': {'kind': 'book'}}])
+        approve_chapter_1(base)
+        html = self.epub(base)
+        self.assertNotIn('Nie zitiert', html)
+
+    def test_scope_all(self):
+        base = make_book(self)
+        sources.save_sources(base, [BOOK, NORM, WEB, {'id': 'src-book-unzitiert', 'type': 'book', 'title': 'Nie zitiert',
+                                                      'gw': {'kind': 'book'}}])
+        set_bibliography(base, '  bibliography:\n    scope: all\n')
+        approve_chapter_1(base)
+        self.assertIn('Nie zitiert', self.epub(base))
+
+    def test_disabled_keeps_footnotes(self):
+        base = make_book(self)
+        set_bibliography(base, '  bibliography:\n    enabled: false\n')
+        approve_chapter_1(base)
+        html = self.epub(base)
+        self.assertNotIn('csl-entry', html)
+        self.assertNotIn('Literaturverzeichnis', html)
+        self.assertIn('epub:type="noteref"', html)
+
+    def test_title_and_language(self):
+        self.assertIn('>Bibliography<', self.epub(make_book(self, language='en')))
+        base = make_book(self)
+        set_bibliography(base, '  bibliography:\n    title: Quellen und Literatur\n')
+        approve_chapter_1(base)
+        self.assertIn('Quellen und Literatur', self.epub(base))
+
+    def test_place_before_acknowledgments_after_glossary(self):
+        # Reihenfolge im Nachspann (assemble.book_body), ohne pandoc
+        import assemble
+        def part(kind):
+            return ('back', {'kind': kind}, f'# {kind}\n', True, [])
+        md = assemble.book_body([], [part('glossary'), part('acknowledgments')], None, '# BIB\n')
+        self.assertLess(md.index('# glossary'), md.index('# BIB'))
+        self.assertLess(md.index('# BIB'), md.index('# acknowledgments'))
+        md = assemble.book_body([], [part('glossary')], None, '# BIB\n')
+        self.assertGreater(md.index('# BIB'), md.index('# glossary'))
+
+    def test_user_placed_refs_wins(self):
+        cfg = {**base_tests.CONFIG, 'sources': {'enabled': True}}
+        self.assertEqual(citations.bibliography_markdown(cfg, 'Text [@src-book-muster-2020].\n\n::: {#refs}\n:::\n', 'de'), '')
+        self.assertIn('{#refs}', citations.bibliography_markdown(cfg, 'Text [@src-book-muster-2020].', 'de'))
+
+    def test_no_citations_no_part(self):
+        cfg = {**base_tests.CONFIG, 'sources': {'enabled': True}}
+        self.assertEqual(citations.bibliography_markdown(cfg, 'Kein Zitat, nur @peter.', 'de'), '')
+        cfg['sources']['bibliography'] = {'scope': 'all'}
+        self.assertNotEqual(citations.bibliography_markdown(cfg, 'Kein Zitat.', 'de'), '')
+
+    def test_off_without_sources(self):
+        self.assertEqual(citations.bibliography_markdown(base_tests.CONFIG, 'Text [@src-book-muster-2020].', 'de'), '')
 
 
 class OmnibusTest(unittest.TestCase):

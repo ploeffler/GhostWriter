@@ -637,7 +637,7 @@ def make_reference_docx(path, ts):
 
 def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedication, out, tag, formats, proof=False,
            proof_note='', date='', series_line='', ser=None, extra_tex='', top_level='chapter',
-           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None):
+           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None, cite_bib=None):
     """Setzt die Formate (pdf, pdf_print, booklet, cover, epub, docx) aus fertigem Markdown; gibt die Dateien zurück.
     Gemeinsam für Auflagen und den Sammelband (scripts/build_omnibus.py, #116).
     front_cover (#324): None, 'proof' oder 'always' – die Vorderseite samt Leerseite kommt vor das Bildschirm-PDF;
@@ -645,7 +645,7 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
     den Bau nicht (Warnung), in einer Auflage bricht er ab.
     badge (#400): (Pfad, Alternativtext) des Kennzeichens zur KI-Angabe unter dem Impressum oder None.
     cite_refs (#789): Quellen für Zitate und Fußnoten (scripts/citations.py) oder None = Quellenfunktion aus; dann bleibt die
-    pandoc-Befehlszeile unverändert."""
+    pandoc-Befehlszeile unverändert. cite_bib: Einstellungen des Literaturverzeichnisses (citations.bibliography_settings)."""
     fonts = FONTS.get(ts['font'], FONTS['serif'])
     w, h = PAGE.get(ts['page_size'], PAGE['a5'])
     results = []
@@ -701,7 +701,7 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
             cmd = ['pandoc', '--from', 'markdown+smart', '--lua-filter', str(BOOK / 'merkkasten.lua'),
                    f'--top-level-division={top_level}', '-o', str(target)]
             if cite_refs is not None:   # Zitate (#789): nach den Bausteinen, Zitat-Schutz vor citeproc
-                cmd += citations.pandoc_args(cite_refs, common_meta.get('lang'), tmp)
+                cmd += citations.pandoc_args(cite_refs, common_meta.get('lang'), tmp, cite_bib)
             if ts.get('toc'):
                 cmd += ['--toc', f'--toc-depth={int(ts.get("toc_depth", 1))}']
             # Glossar-Verweise (#107): Kennzeichnung; im Druck-PDF ohne Link
@@ -950,13 +950,15 @@ def main(argv):
     disc = ai_disclosure.for_book(config)   # KI-Angabe (#78): (Ort, Wortlaut) oder None
     in_body = disc if disc and disc[0] != 'imprint' else None
     overview = manuscript_overview(base, config, only, args.date, args.commit)[0] + '\n' if args.manuscript else ''
-    body, used_images = resolve_images(base, config, overview + book_body(parts, matter, in_body), args.proof)
+    cited_text = '\n'.join([p[2] for p in parts] + [m[2] for m in matter if m[2]])   # Literaturverzeichnis (Q26): nur mit Zitaten
+    bib = citations.bibliography_markdown(config, cited_text, meta.get('lang'))
+    body, used_images = resolve_images(base, config, overview + book_body(parts, matter, in_body, bib), args.proof)
     if args.proof and not args.manuscript:   # #348: nur nennen, was es im Stand wirklich gibt
         proof_note = (proof_note + ' ' + draft_note(body)).strip()
     # PDF: Widmung vor dem Inhaltsverzeichnis (include-before), daher dort ohne Widmung im Text
     dedication = ''.join(m[2] for m in matter if m[1]['kind'] == 'dedication' and m[2])
     body_pdf = resolve_images(base, config, overview + book_body(parts, [m for m in matter if m[1]['kind'] != 'dedication'],
-                                                                 in_body), args.proof)[0]
+                                                                 in_body, bib), args.proof)[0]
     for note in image_notes(used_images, ts, [f.strip() for f in str(args.formats or "").split(",")]):
         print(f'ⓘ {note}')
     imprint = imprint_markdown(meta, release_name, args.commit, config.get('publication'))
@@ -991,7 +993,7 @@ def main(argv):
                      args.proof, proof_note, args.date, series_line, ser,
                      footer_label=label if args.proof else 'Probedruck', commit=args.commit,
                      front_cover=front_cover, badge=ai_disclosure.badge(config) if disc_lines else None,
-                     cite_refs=citations.refs_for_book(base, config))
+                     cite_refs=citations.refs_for_book(base, config), cite_bib=citations.bibliography_settings(config))
 
     if not args.proof:
         try:

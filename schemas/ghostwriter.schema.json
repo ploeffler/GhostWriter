@@ -584,6 +584,16 @@
       "description": "Quellenverzeichnis und Belege (#789, docs/DATA-MODEL.md): die Quellen der Bibliothek (sources/ auf dem Standard-Branch) nur ausdrücklich nutzen; die Quellen der Serie gelten automatisch für ihre Bände",
       "properties": {
         "use_library": {"type": "boolean", "description": "Gemeinsamen Bestand der Bibliothek (sources/ auf dem Standard-Branch) nutzen; nur ausdrücklich"},
+        "bibliography": {
+          "type": "object",
+          "description": "Literaturverzeichnis als erzeugter Nachspann (Q26): nach dem Glossar, vor der Danksagung; ohne eigene Datei und Freigabe",
+          "properties": {
+            "enabled": {"type": "boolean", "description": "false schaltet das Verzeichnis ab (Fußnoten bleiben); Vorgabe true"},
+            "scope": {"enum": ["cited", "all"], "description": "cited = nur zitierte Werke (Vorgabe), all = alle Quellen des Verzeichnisses"},
+            "title": {"type": "string", "description": "Überschrift; Vorgabe Literaturverzeichnis bzw. Bibliography je nach Buchsprache"}
+          },
+          "additionalProperties": false
+        },
         "enabled": {"type": "boolean", "description": "Quellenfunktion im Buchsatz (#789): Zitate [@src-…] werden zu Fußnoten und Literaturverzeichnis (pandoc --citeproc, scripts/citations.py); fehlt = aus, die pandoc-Befehlszeile bleibt unverändert"}
       },
       "additionalProperties": false

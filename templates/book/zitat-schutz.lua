@@ -6,7 +6,7 @@
 -- auf stderr. Zitate mit `src-…` bleiben unverändert und gehen an citeproc.
 
 local function is_source(id)
-  return id:sub(1, 4) == 'src-'
+  return id == '*' or id:sub(1, 4) == 'src-'   -- '*': nocite: '@*' (alle Quellen, sources.bibliography.scope: all)
 end
 
 function Cite(el)
