@@ -49,6 +49,7 @@ FILE_ONLY = {
     'limits.pause_below_percent', 'limits.warn_below_percent', 'cover.back_blurb_position',
     'style.perspective', 'style.tense', 'style.address', 'style.register', 'style.tone', 'style.features',
     'style.avoid', 'style.sentence_length_avg', 'style.dialogue_share', 'analysis.auto_after_chapter',
+    'structure.place_coordinates',   # Q33: Koordinaten im Buchtext; Formular folgt mit der Einstellungen-Ansicht
 }
 
 # Bibliothek (assistant.yml): Formular bzw. Chatbefehl je Feld
