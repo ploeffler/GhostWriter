@@ -45,6 +45,25 @@ class TranslationTest(unittest.TestCase):
         self.assertEqual(self.init()[0], 2)
         self.assertEqual(self.run_cli('init', '--language', 'english', '--source-branch', 'b', '--source-edition', '1')[0], 2)
 
+    def test_init_with_edition_zero_sets_project_keys(self):
+        """#904: Original ohne Auflage (0) ist gültig; init schreibt translation_of, language und current_edition mit."""
+        self.assertEqual(self.run_cli('init', '--language', 'en', '--source-branch', 'buch/adhs', '--source-edition', '0')[0], 0)
+        self.assertEqual(validate_project.check_project(self.base), [])
+        cfg = yaml.safe_load((self.base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        self.assertEqual(cfg['translation']['source_edition'], 0)
+        self.assertEqual((cfg['project']['translation_of'], cfg['project']['language'], cfg['project']['current_edition']), ('buch/adhs', 'en', 0))
+        for bad in ('-1', 'x'):
+            self.base.joinpath('ghostwriter.yml').write_text((self.source / 'ghostwriter.yml').read_text(encoding='utf-8'), encoding='utf-8')
+            self.assertEqual(self.run_cli('init', '--language', 'en', '--source-branch', 'b', '--source-edition', bad)[0], 2)
+
+    def test_edition_zero_runs_through_status_and_update(self):
+        """#904: Eine Fassung mit source_edition 0 bricht weder Prüfung noch Stand je Abschnitt."""
+        self.run_cli('init', '--language', 'en', '--source-branch', 'buch/adhs', '--source-edition', '0')
+        self.assertEqual(self.run_cli('terms', 'add', 'Dorffunk', 'village grapevine')[0], 0)
+        code, _ = self.run_cli('prepare', self.sid, '--source', str(self.source))
+        self.assertEqual(code, 0)
+        self.assertEqual(validate_project.check_project(self.base), [])
+
     def test_not_a_translation_without_init(self):
         self.assertEqual(self.run_cli('terms', 'list')[0], 2)
 

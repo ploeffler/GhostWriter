@@ -28,7 +28,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_view import load, tag_slug  # noqa: E402
-from library import tag_suffix  # noqa: E402
+from library import effective_project, tag_suffix  # noqa: E402
 
 
 def edition_at(commit):
@@ -57,7 +57,7 @@ def main(argv):
     ap.add_argument('--preview', action='store_true', help='nächste Vorabfassung (#348)')
     args = ap.parse_args(argv[1:])
     base, config = load(args.project)
-    p = config['project']
+    p = effective_project(config)   # Sprachfassung: translation_of auch aus dem Block translation (#904)
     if args.preview:
         short = p.get('title_short') or p.get('title') or p.get('working_title') or 'Ohne Titel'
         slug = tag_slug(short) + tag_suffix(p)

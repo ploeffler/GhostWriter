@@ -888,3 +888,83 @@ class TranslatedCountTest(unittest.TestCase):
         same = library.translated_sections(cfg, 'buch/adria', 'buch/adria', str(self.d))
         self.assertEqual(same[0], 0)
         self.assertIsNone(library.translated_sections(cfg, 'buch/adria-en', 'buch/nirgends', str(self.d)))
+
+
+class TranslationBlockTest(unittest.TestCase):
+    """#904 (Q58): Sprachfassung nur mit Block `translation` (ohne `project.translation_of`), `source_edition: 0`, keine Vererbung."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = cls.d = Path(cls.tmp.name)
+
+        def g(*a):
+            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=d, check=True, capture_output=True)
+        g('init', '-q', '-b', 'main')
+        (d / 'ghostwriter.yml').write_text(STARTER_FILE.read_text(encoding='utf-8'), encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'Starter')
+        g('checkout', '-q', '-b', 'buch/adria')
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', d, dirs_exist_ok=True)
+        cfg = yaml.safe_load((d / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        cfg['project'].update({'title_short': 'Adria', 'language': 'de', 'current_edition': 1})
+        (d / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        paths = [s['path'] for ch in cfg['structure']['chapters'] for s in ch['sections']]
+        cls.paths = paths
+        for path in paths[:2]:   # zwei freigegebene Abschnitte im Original
+            f = d / path
+            f.write_text(f.read_text(encoding='utf-8').replace('status: writing', 'status: approved', 1), encoding='utf-8')
+        entry = lambda day, amount: {'activity_id': f'a-{day}', 'occurred_at': f'2026-11-{day}T10:00:00+00:00', 'source': 'backend_api',
+                                     'provider': 'x', 'model': 'm', 'activity_type': 'writing', 'currency': 'EUR',
+                                     'cost_amount': amount, 'cost_status': 'actual'}
+        (d / 'costs').mkdir(exist_ok=True)
+        (d / 'costs' / 'project.yml').write_text(yaml.safe_dump({'scope': 'project', 'entries': [entry('01', 4.0)]}), encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'Original')
+        g('tag', 'adria-auflage-1')
+        g('checkout', '-q', '-b', 'buch/adria-en')
+        cfg['translation'] = {'language': 'en', 'source_branch': 'buch/adria', 'source_edition': 0, 'style': 'close',
+                              'created_at': '2026-11-15T00:00:00+00:00'}
+        (d / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        first = d / paths[0]   # nur der erste Abschnitt wird übersetzt; der zweite bleibt als freigegebene Kopie liegen
+        first.write_text(first.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOnce upon a time.\n', 1), encoding='utf-8')
+        (d / 'costs' / 'project.yml').write_text(yaml.safe_dump({'scope': 'project', 'entries': [entry('01', 4.0), entry('20', 1.5)]}),
+                                                 encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'Fassung')
+        g('checkout', '-q', 'main')
+        cls.data = library.build_library('refs/heads', str(d), MANIFEST)
+        cls.books = {b['branch']: b for b in cls.data['books']}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_ableitung_aus_dem_block(self):
+        en = self.books['buch/adria-en']
+        self.assertEqual((en['translation_of'], en['language'], en['slug']), ('buch/adria', 'en', 'adria-en'))
+        self.assertEqual(en['based_on_edition'], 0)
+        self.assertEqual(self.books['buch/adria']['slug'], 'adria')   # kein doppelter Kurztitel mehr
+        self.assertNotIn('translation_of', self.books['buch/adria'])
+
+    def test_project_hat_vorrang_bei_gesetztem_translation_of(self):
+        cfg = {'project': {'title_short': 'X', 'language': 'fr', 'translation_of': 'buch/x'},
+               'translation': {'language': 'en', 'source_branch': 'buch/anders', 'source_edition': 1}}
+        p = library.effective_project(cfg)
+        self.assertEqual((p['translation_of'], p['language']), ('buch/x', 'fr'))
+
+    def test_keine_geerbten_freigaben(self):
+        self.assertEqual(self.books['buch/adria']['sections_approved'], 2)
+        en = self.books['buch/adria-en']
+        self.assertEqual((en['sections_translated'], en['sections_approved']), (1, 1))   # nur der übersetzte, freigegebene Abschnitt
+
+    def test_eigene_auflage_und_kosten(self):
+        en = self.books['buch/adria-en']
+        self.assertFalse(en['last_edition'])   # der Tag adria-auflage-1 gehört dem Original
+        self.assertEqual(en['editions'], [])   # Tag adria-auflage-1 gehört dem Original
+        self.assertEqual(self.books['buch/adria']['cost']['amount'], 4.0)
+        self.assertEqual(en['cost']['amount'], 1.5)   # nur der Eintrag nach translation.created_at
+
+    def test_library_check_ohne_doppelten_kurztitel(self):
+        self.assertEqual(library.duplicates(self.data['books']), {})

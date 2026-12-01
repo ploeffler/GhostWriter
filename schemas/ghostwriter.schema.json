@@ -563,7 +563,7 @@
       "properties": {
         "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"},
         "source_branch": {"type": "string", "minLength": 1},
-        "source_edition": {"type": "integer", "minimum": 1},
+        "source_edition": {"type": "integer", "minimum": 0, "description": "Ausgangsauflage des Originals; 0 = das Original hat noch keine Auflage (#904)"},
         "style": {"enum": ["close", "free"], "description": "close = nah am Original, natürlich in der Zielsprache; free = freier"},
         "created_at": {"type": "string"}
       },

@@ -75,6 +75,22 @@ def tag_suffix(project):
     return f'-{lang}' if lang else ''
 
 
+def effective_project(config):
+    """`project` mit abgeleiteten Angaben einer Sprachfassung (#904, Q58): fehlt `project.translation_of`, gilt `translation.source_branch`;
+    ohne `project.translation_of` gilt als Sprache die des Blocks `translation` (die Fassung wurde vom Original abgezweigt und trägt
+    sonst dessen Sprache). Ist `project.translation_of` gesetzt, haben `project.translation_of` und `project.language` Vorrang."""
+    config = config or {}
+    p = dict(config.get('project') or {})
+    t = config.get('translation') if isinstance(config.get('translation'), dict) else {}
+    if not p.get('translation_of') and t.get('source_branch'):
+        p['translation_of'] = t['source_branch']
+        if t.get('language'):
+            p['language'] = t['language']
+    elif not p.get('language') and t.get('language'):
+        p['language'] = t['language']
+    return p
+
+
 def settings(manifest):
     s = dict(DEFAULTS)
     s.update((manifest or {}).get('library') or {})
@@ -123,7 +139,7 @@ def is_book(name, config, manifest=None, default=None):
 
 
 def describe(name, config, manifest=None):
-    p = (config or {}).get('project') or {}
+    p = effective_project(config)
     short = short_title(config)
     return {'branch': name, 'title': p.get('title') or p.get('working_title') or '', 'title_short': short,
             'slug': slug(short) + tag_suffix(p), 'language': p.get('language') or '',
@@ -250,12 +266,41 @@ def book_stats(ref, cwd=ROOT):
                     'cost': build_index.cost(0, False), **extra}
         idx = build_index.build(base, config)
         chs = idx['chapters']
+        tconf = config.get('translation')
+        if isinstance(tconf, dict) and effective_project(config).get('translation_of'):
+            idx['project']['cost'] = cost_since(base, config, tconf.get('created_at'), build_index)   # #904: nichts vom Original erben
         return {'chapters_total': len(chs), 'chapters_approved': sum(c['status'] == 'approved' for c in chs),
                 'sections_total': sum(c['sections_total'] for c in chs),
                 'sections_approved': sum(c['sections_approved'] for c in chs), 'cost': idx['project']['cost'], **extra}
     finally:
         subprocess.run(['git', 'worktree', 'remove', '--force', tmp], cwd=cwd, capture_output=True)
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _when(text):
+    """ISO-Zeitpunkt → datetime mit Zeitzone (UTC, wenn keine angegeben), sonst None."""
+    import datetime
+    try:
+        d = datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
+
+
+def cost_since(base, config, since, build_index):
+    """Kosten einer Sprachfassung (#904): nur Einträge, die ab `translation.created_at` entstanden sind (Kopien aus dem Original
+    zählen nicht). Ohne lesbaren Zeitpunkt oder ohne Datum am Eintrag: unbekannt (`–`), nie die kopierten Beträge."""
+    import render_view as rv
+    start = _when(since)
+    entries = []
+    for ch in config['structure']['chapters']:
+        entries += rv.chapter_costs(base, ch)
+        for s in ch['sections']:
+            entries += rv.section_costs(base, ch, s)
+    entries += rv.cost_entries(base, base / 'costs' / 'project.yml')
+    kept = [e for e in entries if start and (_when(e.get('occurred_at')) or start - start.resolution) >= start]
+    amount, estimated = rv.total(kept)
+    return build_index.cost(amount, estimated)
 
 
 def _manuscript_body(text):
@@ -266,25 +311,41 @@ def _manuscript_body(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
+def _section_status(text):
+    """`status` aus dem Kopf einer Abschnittsdatei (leer, wenn nicht lesbar)."""
+    m = re.match(r'---\n(.*?)\n---\n', text or '', re.S)
+    try:
+        head = yaml.safe_load(m.group(1)) if m else None
+    except yaml.YAMLError:
+        return ''
+    return str(head.get('status') or '') if isinstance(head, dict) else ''
+
+
 def translated_sections(config, ref, origin_ref, cwd=ROOT):
     """(übersetzt, gesamt) für eine Übersetzung (#845, Q56): Abschnitte, deren Manuskript sich von der gleichnamigen Datei im
     Original unterscheidet (nur Dateivergleich, keine KI). Unveränderte und leere Abschnitte zählen nicht; ein Abschnitt, den
     das Original nicht hat, zählt, wenn er Text hat. None, wenn das Original fehlt."""
     if not git('rev-parse', '-q', '--verify', origin_ref, cwd=cwd).strip():
         return None
-    done = total = 0
+    done = total = approved = chapters_approved = 0
     for ch in ((config or {}).get('structure') or {}).get('chapters') or []:
+        ch_total = ch_ok = 0
         for s in ch.get('sections') or []:
             path = s.get('path')
             if not path:
                 continue
             total += 1
+            ch_total += 1
             mine = subprocess.run(['git', 'show', f'{ref}:{path}'], cwd=cwd, capture_output=True, text=True)
             theirs = subprocess.run(['git', 'show', f'{origin_ref}:{path}'], cwd=cwd, capture_output=True, text=True)
             body = _manuscript_body(mine.stdout) if mine.returncode == 0 else ''
             if body and (theirs.returncode != 0 or body != _manuscript_body(theirs.stdout)):
                 done += 1
-    return done, total
+                if _section_status(mine.stdout) == 'approved':   # #904: nur übersetzte Abschnitte zählen als freigegeben
+                    approved += 1
+                    ch_ok += 1
+        chapters_approved += bool(ch_total) and ch_ok == ch_total
+    return done, total, approved, chapters_approved
 
 
 AUTOMATIC_PENDING_ACTIONS = {'index.build', 'update'}
@@ -373,7 +434,14 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
         if b.get('translation_of'):   # Q56 (#845): „x von N übersetzt“ aus dem Textvergleich mit dem Original
             tr = translated_sections(configs[b['branch']], ref, f'{namespace}/{b["translation_of"]}', cwd)
             if tr is not None:
+                # #904: Eine Sprachfassung erbt keine Freigaben des Originals; es zählen nur übersetzte und freigegebene Abschnitte
                 entry['sections_translated'] = tr[0]
+                entry['sections_approved'], entry['chapters_approved'] = tr[2], tr[3]
+        tconf = (configs[b['branch']] or {}).get('translation')
+        if isinstance(tconf, dict) and b.get('translation_of'):   # #904: eigene Auflagenzählung und Kosten der Fassung
+            if tconf.get('source_edition') is not None:
+                entry['based_on_edition'] = tconf['source_edition']
+            # Kosten: book_stats zählt bei einer Fassung nur Einträge ab `translation.created_at`
         work = f'{namespace}/{b["work_branch"]}'
         entry['pending'] = pending_commits(ref, work, cwd)
         entry['updated_at'] = git('log', '-1', '--format=%cI', ref, cwd=cwd).strip()

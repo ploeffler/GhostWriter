@@ -90,7 +90,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assemble import (book_body, book_parts, chapter_selection, find_chapter, manuscript_overview,  # noqa: E402
                       matter_notes, matter_parts, metadata, problems, resolve_images, selection_text)
 from render_view import load, tag_slug  # noqa: E402
-from library import tag_suffix  # noqa: E402
+from library import effective_project, tag_suffix  # noqa: E402
 import ai_disclosure  # noqa: E402
 import blocks  # noqa: E402
 import build_cover  # noqa: E402
@@ -932,7 +932,7 @@ def main(argv):
     wf = yaml.safe_load((ROOT / 'workflow.yml').read_text(encoding='utf-8'))['book_releases']
     short = config['project'].get('title_short') or meta['title']
     release_name = wf['name_pattern'].format(title_short=short, edition=args.edition)
-    suffix = tag_suffix(config['project'])
+    suffix = tag_suffix(effective_project(config))
     tag = wf['tag_pattern'].format(title_short_slug=tag_slug(short) + suffix, edition=args.edition)
     proof_note = ''
     shown = f'{args.date[8:10]}.{args.date[5:7]}.{args.date[:4]}'
