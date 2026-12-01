@@ -1,0 +1,590 @@
+#!/usr/bin/env python3
+"""Baut die Website einer GhostWriter-Bibliothek (#827, Stufe 1 von #826): Regal, Buch, Lesen, Suche.
+
+Aufruf:
+  python scripts/build_site.py [<repo-ordner>] -o _site [--repo owner/name] [--description TEXT]
+         [--private] [--issues] [--license-name NAME] [--namespace refs/remotes/origin]
+         [--readme-out README.md]
+
+Was gebaut wird (immer, in jedem Repository; veröffentlicht wird nur durch .github/workflows/site.yml):
+  index.html                       Bibliothek: Kopf (Name und Beschreibung des Repositorys), Regal mit Filter nach
+                                   Buchart, Reihen, Neu; Leeres entfällt
+  buch/<slug>/index.html           Buch: Umschlag, Kurzbeschreibung, Inhalt, Auflagen, Hinweise, Lizenz
+  buch/<slug>/<k>-<a>.html         Lesen: ein abgeschlossener Abschnitt mit Inhaltsverzeichnis des Kapitels, Blättern
+  suche.html + search-index.json   Suche über alle Bücher im Browser (nur mit public.search), Index beim Bauen
+  site-status.json                 publish ja/nein mit Grund; bei GITHUB_OUTPUT auch `publish=true|false`
+
+Quellen: Einzelbuch (Standard-Branch hat Kapitel) = der Ordner selbst; sonst Bibliothek = alle Bücher aus den Branches
+(scripts/library.py, Erkennungsregel). Eingelesen wird nur eine feste Erlaubt-Liste (ghostwriter.yml, approvals.yml,
+chapters/, matter/, cover/); `conversations/`, `quellen/`, `checkouts/`, `costs/`, `analysis/`, `editorial/`, `research/`,
+`assistant.yml` und `approvals.yml` kommen nie in die Seite.
+
+Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Schema schemas/ghostwriter.schema.json):
+  Bibliothek: site (veröffentlichen), search (Suche), feedback (issue-form | off)
+  Buch:       show (Pflicht, sonst erscheint das Buch nicht), content (approved | edition | excerpt | listing),
+              downloads [pdf, epub, …], notices [Text], license (Text)
+  Auf der Seite stehen nur abgeschlossene Abschnitte (Status approved mit passendem Abschlusseintrag).
+
+Veröffentlicht wird nur, wenn das Repository öffentlich ist (nicht --private), public.site gesetzt ist und mindestens ein
+Buch angezeigt wird. Sonst entsteht die Seite als Vorschau und die Meldung nennt den Grund.
+Vor dem Abschluss prüft der Lauf die Ausgabe auf unerlaubte Pfade und Schlüsselmuster; ein Fund bricht ab (Exit 2).
+
+Vorlagen: templates/site/ (base.html, style.css, site.js, logo.svg); eigene Dateien gleichen Namens in site/templates/
+haben Vorrang, site/theme.css kommt als Thema dazu, site/logo.* ersetzt das Logo.
+"""
+import argparse
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from string import Template
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assemble  # noqa: E402
+import library  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATES = ROOT / 'templates' / 'site'
+EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
+# Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
+DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'research', 'assistant.yml',
+        'approvals.yml', '.ghostwriter', '.git', '.github')
+OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'}
+SECRET_PATTERNS = {
+    'GitHub-Token': r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|github_pat_[A-Za-z0-9_]{20,}',
+    'API-Schlüssel (sk-)': r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}',
+    'AWS-Schlüssel': r'\bAKIA[0-9A-Z]{16}\b',
+    'Google-Schlüssel': r'\bAIza[0-9A-Za-z_\-]{30,}',
+    'Slack-Token': r'\bxox[baprs]-[A-Za-z0-9-]{10,}',
+    'privater Schlüssel': r'-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----',
+    'Zuweisung eines Schlüssels': r'(?i)\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*["\']?[A-Za-z0-9_\-]{20,}',
+}
+TEXT = {
+    'de': {'library': 'Bibliothek', 'shelf': 'Regal', 'all': 'Alle', 'series': 'Reihen', 'new': 'Neu', 'book': 'Buch',
+           'by': 'von', 'toc': 'Inhalt', 'read': 'Lesen', 'editions': 'Auflagen', 'edition': 'Auflage',
+           'downloads': 'Herunterladen', 'prev': 'Zurück', 'next': 'Weiter', 'home': 'Start', 'search': 'Suche',
+           'search_hint': 'Suchbegriff eingeben. Gesucht wird im Text der abgeschlossenen Abschnitte.',
+           'none': 'Keine Treffer.', 'results': 'Treffer', 'report': 'Fehler melden', 'license': 'Lizenz',
+           'all_rights': 'Alle Rechte vorbehalten', 'skip': 'Zum Inhalt', 'noscript': 'Die Suche benötigt JavaScript.',
+           'no_text': 'Noch kein Abschnitt dieses Buchs ist abgeschlossen.', 'listing': 'Der Text wird hier nicht gezeigt.',
+           'volume': 'Band', 'chapter': 'Kapitel', 'built': 'Gebaut mit GhostWriter', 'notices': 'Hinweise',
+           'excerpt': 'Leseprobe', 'cover': 'Umschlag von', 'type_none': 'Weitere'},
+    'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
+           'by': 'by', 'toc': 'Contents', 'read': 'Read', 'editions': 'Editions', 'edition': 'Edition',
+           'downloads': 'Downloads', 'prev': 'Previous', 'next': 'Next', 'home': 'Home', 'search': 'Search',
+           'search_hint': 'Enter a search term. Searches the text of completed sections.',
+           'none': 'No results.', 'results': 'Results', 'report': 'Report an error', 'license': 'License',
+           'all_rights': 'All rights reserved', 'skip': 'Skip to content', 'noscript': 'Search requires JavaScript.',
+           'no_text': 'No section of this book is completed yet.', 'listing': 'The text is not shown here.',
+           'volume': 'Volume', 'chapter': 'Chapter', 'built': 'Built with GhostWriter', 'notices': 'Notices',
+           'excerpt': 'Excerpt', 'cover': 'Cover of', 'type_none': 'Other'},
+}
+ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+                'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span'}
+CONTENT_MODES = ('approved', 'edition', 'excerpt', 'listing')
+
+
+def esc(text):
+    return html.escape(str(text or ''), quote=True)
+
+
+def slugify(text):
+    return library.slug(text) or 'buch'
+
+
+# ---------------------------------------------------------------- Quellen
+
+def public_block(config):
+    block = (config or {}).get('public') or {}
+    return block if isinstance(block, dict) else {}
+
+
+def export_ref(ref, dest, cwd):
+    """Erlaubt-Liste eines Git-Stands (Branch oder Tag) in einen Ordner schreiben; nichts anderes verlässt das Repository."""
+    listing = subprocess.run(['git', 'ls-tree', '--name-only', ref], cwd=cwd, capture_output=True, text=True).stdout.split()
+    paths = [p for p in EXPORT if p in listing]
+    if not paths:
+        return False
+    archive = subprocess.run(['git', 'archive', '--format=tar', ref, *paths], cwd=cwd, capture_output=True)
+    if archive.returncode != 0:
+        return False
+    subprocess.run(['tar', '-x', '-C', str(dest)], input=archive.stdout, check=True)
+    return True
+
+
+def export_dir(src, dest):
+    for name in EXPORT:
+        p = Path(src) / name
+        if p.is_dir():
+            shutil.copytree(p, Path(dest) / name, symlinks=False)
+        elif p.is_file():
+            shutil.copy2(p, Path(dest) / name)
+
+
+def discover(root, namespace, work):
+    """[(Branch, Arbeitsordner, ref|None)] aller Bücher plus die Bibliotheks-Konfiguration."""
+    root = Path(root)
+    cfg_path = root / 'ghostwriter.yml'
+    config = yaml.safe_load(cfg_path.read_text(encoding='utf-8')) if cfg_path.is_file() else {}
+    config = config or {}
+    if library.has_chapters(config):
+        dest = Path(work) / 'single'
+        dest.mkdir(parents=True)
+        export_dir(root, dest)
+        return config, [{'branch': '', 'dir': dest, 'ref': None, 'slug': slugify(library.short_title(config))}]
+    found = library.books(library.branch_configs(namespace, root), None, library.default_branch(root))
+    found, _ = library.split_editions(found)
+    out = []
+    for n, b in enumerate(found):
+        dest = Path(work) / 'b' / f'{n}-{b["slug"]}'
+        dest.mkdir(parents=True)
+        if export_ref(f'{namespace}/{b["branch"]}', dest, root):
+            out.append({'branch': b['branch'], 'dir': dest, 'ref': f'{namespace}/{b["branch"]}', 'slug': b['slug']})
+    return config, out
+
+
+# ---------------------------------------------------------------- Text
+
+FENCE = re.compile(r'(?m)^:{3,}.*$\n?')
+SPAN = re.compile(r'\[([^\]]*)\]\{[^}]*\}')
+IMG = re.compile(r'!\[[^\]]*\]\((?:bild|ort|img):[^)]*\)')
+REF = re.compile(r'\[\]\((?:ort|bild|img):[^)]*\)')
+CITE = re.compile(r'\s?\[@[^\]]+\]')
+
+
+def clean_markdown(text):
+    """Pandoc-Besonderheiten entfernen, die Markdown im Browser nicht kennt."""
+    text = IMG.sub('', text)
+    text = REF.sub('', text)
+    text = CITE.sub('', text)
+    text = SPAN.sub(r'\1', text)
+    return FENCE.sub('', text)
+
+
+def sanitize(markup):
+    """Nur erlaubte Elemente und Attribute; Skripte, Formulare, eingebettete Seiten und Ereignisattribute entfallen."""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(markup, 'html.parser')
+    for tag in soup.find_all(['script', 'style', 'iframe', 'object', 'embed', 'form', 'link', 'meta', 'svg', 'img']):
+        tag.decompose()
+    for tag in soup.find_all(True):
+        if tag.name not in ALLOWED_TAGS:
+            tag.unwrap()
+            continue
+        for attr in list(tag.attrs):
+            if tag.name == 'a' and attr == 'href':
+                href = str(tag.attrs[attr]).strip()
+                if not re.match(r'(?i)^(https?://|mailto:|#|/|\.)', href):
+                    del tag.attrs[attr]
+            elif attr == 'id' and tag.name in ('h2', 'h3', 'h4', 'h5', 'h6', 'li', 'sup'):
+                continue
+            elif attr == 'class' and tag.name in ('footnote', 'div'):
+                continue
+            else:
+                del tag.attrs[attr]
+    return str(soup)
+
+
+def render_markdown(text):
+    import markdown
+    return sanitize(markdown.markdown(clean_markdown(text), extensions=['extra', 'sane_lists']))
+
+
+def plain(markup):
+    from bs4 import BeautifulSoup
+    return re.sub(r'\s+', ' ', BeautifulSoup(markup, 'html.parser').get_text(' ')).strip()
+
+
+# ---------------------------------------------------------------- Modell
+
+def cover_file(base):
+    cover = Path(base) / 'cover'
+    if not cover.is_dir():
+        return None
+    for pattern in ('front.*', 'vorderseite.*', 'cover.*', '*'):
+        for f in sorted(cover.glob(pattern)):
+            if f.is_file() and f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'):
+                return f
+    return None
+
+
+def book_model(entry, lib_config, meta, mode_override=None):
+    """Ein Buch als Datenmodell oder None, wenn es nicht angezeigt werden soll."""
+    base, config = assemble.load(entry['dir'])
+    pub = public_block(config)
+    if pub.get('show') is not True:
+        return None
+    mode = mode_override or pub.get('content') or 'approved'
+    if mode not in CONTENT_MODES:
+        mode = 'approved'
+    project = config.get('project') or {}
+    slug = entry['slug']
+    info = meta.get(entry['branch'] or '', {})
+    last = info.get('last_edition') or None
+    if mode == 'edition':
+        # Stand der letzten Auflage lesen statt des Branch-Kopfs; ohne Auflage gibt es keinen Text.
+        if entry['ref'] and last:
+            alt = Path(entry['dir']).parent / (Path(entry['dir']).name + '-auflage')
+            alt.mkdir(parents=True, exist_ok=True)
+            if export_ref(last['tag'], alt, entry['cwd']):
+                base, config = assemble.load(alt)
+            else:
+                mode = 'listing'
+        elif entry['ref']:
+            mode = 'listing'
+    model = {
+        'slug': slug, 'title': project.get('title') or project.get('working_title') or slug,
+        'subtitle': project.get('subtitle') or '', 'author': project.get('author') or '',
+        'language': project.get('language') or 'de', 'short': project.get('description_short') or '',
+        'description': project.get('description') or '', 'type': (project.get('book_type') or '').strip(),
+        'mode': mode, 'public': pub, 'notices': [str(n) for n in pub.get('notices') or []],
+        'downloads': [str(d) for d in pub.get('downloads') or []], 'license': str(pub.get('license') or ''),
+        'series': info.get('series') or '', 'volume': info.get('volume') or 0,
+        'updated': info.get('updated_at') or (last or {}).get('date') or '',
+        'editions': [e for e in info.get('editions') or [] if e.get('tag')],
+        'cover': cover_file(base), 'chapters': [],
+    }
+    if mode == 'listing':
+        return model
+    structure = (config.get('structure') or {}).get('chapters') or []
+    for ci, chapter in enumerate(structure, start=1):
+        subtitle, _ = assemble.readme_parts(base, chapter)
+        sections = []
+        for si, section in enumerate(chapter.get('sections') or [], start=1):
+            try:
+                head, _, _, manuscript = assemble.section_file(base, section)
+            except (OSError, yaml.YAMLError, AttributeError):
+                continue
+            if not assemble.section_approved(base, section, head, manuscript) or not manuscript.strip():
+                continue
+            body = assemble.shift_headings(manuscript.strip(), 3)
+            markup = render_markdown(body)
+            sections.append({'number': f'{ci}.{si}', 'file': f'{ci}-{si}.html', 'title': head.get('title') or section['title'],
+                             'html': markup, 'text': plain(markup)})
+        if sections:
+            model['chapters'].append({'number': ci, 'title': chapter['title'], 'subtitle': subtitle, 'sections': sections})
+        if mode == 'excerpt' and model['chapters']:
+            break
+    return model
+
+
+# ---------------------------------------------------------------- Seiten
+
+class Site:
+    def __init__(self, root, out, args, lib_config, books):
+        self.root, self.out, self.args = Path(root), Path(out), args
+        self.config, self.books = lib_config, books
+        self.pub = public_block(lib_config)
+        langs = {b['language'] for b in books} or {'de'}
+        self.lang = langs.pop() if len(langs) == 1 and next(iter(langs)) in TEXT else 'de'
+        self.t = TEXT[self.lang]
+        self.name = args.repo.split('/')[-1] if args.repo else ((lib_config.get('project') or {}).get('title') or 'GhostWriter')
+        self.description = args.description or ''
+        self.search = self.pub.get('search') is True
+        self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form'
+        self.index = []
+
+    def template(self, name):
+        own = self.root / 'site' / 'templates' / name
+        return (own if own.is_file() else TEMPLATES / name).read_text(encoding='utf-8')
+
+    def page(self, rel, title, body, depth=0, description=''):
+        base = '../' * depth
+        nav = [f'<a href="{base}index.html">{esc(self.t["home"])}</a>']
+        if self.search:
+            nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
+        license_text = self.license_text()
+        theme = '<link rel="stylesheet" href="%stheme.css">' % base if (self.out / 'theme.css').is_file() else ''
+        markup = Template(self.template('base.html')).safe_substitute(
+            lang=self.lang, title=esc(f'{title} – {self.name}' if title != self.name else self.name),
+            site_name=esc(self.name), base=base, nav=' '.join(nav), body=body, theme=theme,
+            logo=self.logo_name, skip=esc(self.t['skip']), built=esc(self.t['built']),
+            footer=esc(license_text), description=esc(description or self.description))
+        target = self.out / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(markup, encoding='utf-8')
+
+    def license_text(self, book=None):
+        if book and book['license']:
+            return f'{self.t["license"]}: {book["license"]}'
+        if self.args.license_name:
+            return f'{self.t["license"]}: {self.args.license_name}'
+        lic = self.root / 'LICENSE'
+        if lic.is_file():
+            first = next((ln.strip() for ln in lic.read_text(encoding='utf-8', errors='replace').splitlines() if ln.strip()), '')
+            if first:
+                return f'{self.t["license"]}: {first[:80]}'
+        return self.t['all_rights']
+
+    def assets(self):
+        self.out.mkdir(parents=True, exist_ok=True)
+        for name in ('style.css', 'site.js'):
+            (self.out / name).write_text(self.template(name), encoding='utf-8')
+        theme = self.root / 'site' / 'theme.css'
+        if theme.is_file():
+            shutil.copy2(theme, self.out / 'theme.css')
+        own = sorted((self.root / 'site').glob('logo.*')) if (self.root / 'site').is_dir() else []
+        own = [p for p in own if p.suffix.lower() in ('.svg', '.png', '.jpg', '.jpeg', '.webp')]
+        if own:
+            self.logo_name = 'logo' + own[0].suffix.lower()
+            shutil.copy2(own[0], self.out / self.logo_name)
+        else:
+            self.logo_name = 'logo.svg'
+            (self.out / 'logo.svg').write_text(self.template('logo.svg'), encoding='utf-8')
+
+    def home(self):
+        t = self.t
+        shown = sorted(self.books, key=lambda b: (b['series'], b['volume'], b['title'].lower()))
+        body = [f'<header class="hero"><h1>{esc(self.name)}</h1>']
+        if self.description:
+            body.append(f'<p class="lead">{esc(self.description)}</p>')
+        body.append('</header>')
+        if not shown:
+            body.append(f'<p>{esc(t["no_text"])}</p>')
+        else:
+            types = sorted({b['type'] for b in shown if b['type']})
+            body.append(f'<section><h2>{esc(t["shelf"])}</h2>')
+            if len(types) > 1:
+                body.append('<p class="filter" data-filter hidden>' +
+                            f'<button type="button" data-type="" aria-pressed="true">{esc(t["all"])}</button>' +
+                            ''.join(f'<button type="button" data-type="{esc(x)}" aria-pressed="false">{esc(x)}</button>' for x in types) +
+                            '</p>')
+            body.append('<ul class="shelf">' + ''.join(self.tile(b) for b in shown) + '</ul></section>')
+            series = {}
+            for b in shown:
+                if b['series']:
+                    series.setdefault(b['series'], []).append(b)
+            titles = {s['id']: s for s in (self.meta_series or [])}
+            if series:
+                body.append(f'<section><h2>{esc(t["series"])}</h2>')
+                for sid, items in sorted(series.items()):
+                    s = titles.get(sid, {})
+                    body.append(f'<h3>{esc(s.get("title") or sid)}</h3>')
+                    if s.get('description'):
+                        body.append(f'<p>{esc(s["description"])}</p>')
+                    body.append('<ol class="series">' + ''.join(
+                        f'<li><a href="buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a></li>' for b in items) + '</ol>')
+                body.append('</section>')
+            newest = sorted((b for b in shown if b['updated']), key=lambda b: b['updated'], reverse=True)[:5]
+            if len(shown) > 1 and newest:
+                body.append(f'<section><h2>{esc(t["new"])}</h2><ul class="plain">' + ''.join(
+                    f'<li><a href="buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a>'
+                    f' <span class="muted">{esc(b["updated"][:10])}</span></li>' for b in newest) + '</ul></section>')
+        self.page('index.html', self.name, '\n'.join(body))
+
+    def tile(self, b):
+        cover = f'<img src="buch/{esc(b["slug"])}/cover{b["cover"].suffix.lower()}" alt="{esc(self.t["cover"])} {esc(b["title"])}" loading="lazy">' if b['cover'] else ''
+        return (f'<li data-type="{esc(b["type"])}"><a href="buch/{esc(b["slug"])}/index.html">{cover}'
+                f'<strong>{esc(b["title"])}</strong>'
+                + (f'<span>{esc(b["subtitle"])}</span>' if b['subtitle'] else '')
+                + (f'<span class="muted">{esc(self.t["by"])} {esc(b["author"])}</span>' if b['author'] else '')
+                + '</a></li>')
+
+    def book(self, b):
+        t, rel = self.t, f'buch/{b["slug"]}'
+        out_dir = self.out / rel
+        out_dir.mkdir(parents=True, exist_ok=True)
+        if b['cover']:
+            shutil.copy2(b['cover'], out_dir / f'cover{b["cover"].suffix.lower()}')
+        body = [f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a></nav>', '<article class="book">']
+        if b['cover']:
+            body.append(f'<img class="cover" src="cover{b["cover"].suffix.lower()}" alt="{esc(t["cover"])} {esc(b["title"])}">')
+        body.append(f'<h1>{esc(b["title"])}</h1>')
+        if b['subtitle']:
+            body.append(f'<p class="lead">{esc(b["subtitle"])}</p>')
+        if b['author']:
+            body.append(f'<p class="muted">{esc(t["by"])} {esc(b["author"])}</p>')
+        if b['series']:
+            body.append(f'<p class="muted">{esc(t["series"])}: {esc(b["series"])}' + (f', {esc(t["volume"])} {b["volume"]}' if b['volume'] else '') + '</p>')
+        if b['short'] or b['description']:
+            body.append('<div class="description">' + render_markdown(b['description'] or b['short']) + '</div>')
+        if b['notices']:
+            body.append(f'<aside class="notice" aria-label="{esc(t["notices"])}">' + ''.join(f'<p>{esc(n)}</p>' for n in b['notices']) + '</aside>')
+        if b['mode'] == 'listing':
+            body.append(f'<p class="muted">{esc(t["listing"])}</p>')
+        elif not b['chapters']:
+            body.append(f'<p class="muted">{esc(t["no_text"])}</p>')
+        else:
+            body.append(f'<h2>{esc(t["toc"])}</h2>' + (f'<p class="muted">{esc(t["excerpt"])}</p>' if b['mode'] == 'excerpt' else ''))
+            body.append('<ol class="toc">' + ''.join(
+                f'<li><strong>{esc(c["title"])}</strong>' + (f'<br><span class="muted">{esc(c["subtitle"])}</span>' if c['subtitle'] else '') +
+                '<ul>' + ''.join(f'<li><a href="{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a></li>' for s in c['sections']) +
+                '</ul></li>' for c in b['chapters']) + '</ol>')
+        if b['editions']:
+            body.append(f'<h2>{esc(t["editions"])}</h2><ul class="plain">' + ''.join(
+                f'<li>{esc(t["edition"])} {esc(e.get("number", ""))}'
+                + (f' <span class="muted">{esc(str(e.get("date", ""))[:10])}</span>' if e.get('date') else '')
+                + (f' – <a href="https://github.com/{esc(self.args.repo)}/releases/tag/{esc(e["tag"])}">{esc(e["tag"])}</a>' if self.args.repo else '')
+                + '</li>' for e in b['editions']) + '</ul>')
+        if b['downloads'] and self.args.repo and b['editions']:
+            tag = b['editions'][-1]['tag']
+            body.append(f'<p>{esc(t["downloads"])}: ' + ', '.join(
+                f'<a href="https://github.com/{esc(self.args.repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']) + '</p>')
+        body.append('</article>')
+        self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'])
+        for c in b['chapters']:
+            self.chapter(b, c, rel)
+
+    def chapter(self, b, c, rel):
+        t = self.t
+        flat = [(ch, s) for ch in b['chapters'] for s in ch['sections']]
+        for idx, (ch, s) in enumerate(flat):
+            if ch is not c:
+                continue
+            nav = []
+            if idx:
+                nav.append(f'<a rel="prev" href="{esc(flat[idx - 1][1]["file"])}">← {esc(t["prev"])}: {esc(flat[idx - 1][1]["title"])}</a>')
+            if idx + 1 < len(flat):
+                nav.append(f'<a rel="next" href="{esc(flat[idx + 1][1]["file"])}">{esc(t["next"])}: {esc(flat[idx + 1][1]["title"])} →</a>')
+            toc = ''.join(f'<li{" aria-current=\"page\"" if x is s else ""}><a href="{esc(x["file"])}">{esc(x["number"])} {esc(x["title"])}</a></li>' for x in c['sections'])
+            report = ''
+            if self.issues and self.args.repo:
+                title = f'{b["title"]}, {s["number"]} {s["title"]}'
+                report = (f'<p class="report"><a href="https://github.com/{esc(self.args.repo)}/issues/new?title='
+                          f'{esc(title.replace(" ", "+"))}">{esc(t["report"])}</a></p>')
+            body = (f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a> / <a href="index.html">{esc(b["title"])}</a></nav>'
+                    f'<div class="reading"><aside><p><strong>{esc(t["chapter"])} {c["number"]}: {esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
+                    f'<article><h1>{esc(s["number"])} {esc(s["title"])}</h1>{s["html"]}{report}</article></div>'
+                    f'<nav class="pager">{" ".join(nav)}</nav>')
+            self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2)
+            self.index.append({'u': f'{rel}/{s["file"]}', 't': f'{s["number"]} {s["title"]}', 'b': b['title'],
+                               'c': c['title'], 'x': s['text']})
+
+    def search_page(self):
+        t = self.t
+        body = (f'<h1>{esc(t["search"])}</h1><form role="search" id="gw-search"><label for="q">{esc(t["search"])}</label>'
+                f'<input id="q" type="search" autocomplete="off"></form><p class="muted" id="hint">{esc(t["search_hint"])}</p>'
+                f'<noscript><p>{esc(t["noscript"])}</p></noscript><ul id="results" class="plain" aria-live="polite"></ul>'
+                f'<script>window.GW_SEARCH={json.dumps({"none": t["none"], "results": t["results"]}, ensure_ascii=False)};</script>')
+        self.page('suche.html', t['search'], body)
+        (self.out / 'search-index.json').write_text(json.dumps(self.index, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+
+    meta_series = ()
+
+
+def readme_text(site):
+    """README.md aus dem Regal (generated, #825): Name, Beschreibung, Bücher mit Kurzbeschreibung."""
+    lines = [f'# {site.name}', '']
+    if site.description:
+        lines += [site.description, '']
+    lines += [f'## {site.t["shelf"]}', '']
+    for b in sorted(site.books, key=lambda x: (x['series'], x['volume'], x['title'].lower())):
+        line = f'- **{b["title"]}**' + (f' – {b["subtitle"]}' if b['subtitle'] else '') + (f' ({site.t["by"]} {b["author"]})' if b['author'] else '')
+        lines.append(line + (f': {b["short"]}' if b['short'] else ''))
+    return '\n'.join(lines).rstrip() + '\n'
+
+
+# ---------------------------------------------------------------- Prüfung
+
+def scan_output(out):
+    """Unerlaubte Pfade, Dateiarten und Schlüsselmuster in der fertigen Seite; nie die Werte nennen."""
+    problems = []
+    for p in sorted(Path(out).rglob('*')):
+        if p.is_symlink():
+            problems.append(f'{p.relative_to(out)}: symbolischer Link')
+            continue
+        if not p.is_file():
+            continue
+        rel = p.relative_to(out)
+        if any(part in DENY for part in rel.parts):
+            problems.append(f'{rel}: Pfad steht auf der Sperrliste')
+        if p.suffix.lower() not in OUTPUT_SUFFIXES:
+            problems.append(f'{rel}: Dateiart nicht erlaubt')
+            continue
+        if p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'):
+            continue
+        text = p.read_text(encoding='utf-8', errors='replace')
+        for name, pattern in SECRET_PATTERNS.items():
+            if re.search(pattern, text):
+                problems.append(f'{rel}: Schlüsselmuster ({name})')
+    return problems
+
+
+def status(site, private, shown):
+    if private:
+        return False, 'nicht veröffentlicht: Repo ist privat'
+    if site.pub.get('site') is not True:
+        return False, 'nicht veröffentlicht: public.site ist nicht eingeschaltet'
+    if not shown:
+        return False, 'nicht veröffentlicht: kein Buch mit public.show: true'
+    return True, 'veröffentlichbar'
+
+
+def build(args):
+    root = Path(args.root).resolve()
+    out = Path(args.output).resolve()
+    if out.exists():
+        shutil.rmtree(out)
+    with tempfile.TemporaryDirectory() as work:
+        config, entries = discover(root, args.namespace, work)
+        meta, series = {}, []
+        lib_json = root / 'library.json'
+        if lib_json.is_file():
+            try:
+                data = json.loads(lib_json.read_text(encoding='utf-8'))
+                meta = {b['branch']: b for b in data.get('books') or []}
+                series = data.get('series') or []
+            except (ValueError, KeyError):
+                pass
+        models = []
+        for e in entries:
+            e['cwd'] = root
+            m = book_model(e, config, meta)
+            if m:
+                models.append(m)
+        slugs = [m['slug'] for m in models]
+        if len(slugs) != len(set(slugs)):
+            print('✗ Zwei Bücher haben denselben Kurztitel-Slug; die Seite wird nicht gebaut.', file=sys.stderr)
+            return 1
+        site = Site(root, out, args, config, models)
+        site.meta_series = series
+        site.assets()
+        site.home()
+        for m in models:
+            site.book(m)
+        if site.search:
+            site.search_page()
+        if args.readme_out:
+            Path(args.readme_out).write_text(readme_text(site), encoding='utf-8')
+    problems = scan_output(out)
+    if problems:
+        for line in problems:
+            print(f'✗ {line}', file=sys.stderr)
+        print('✗ Die Seite wird nicht veröffentlicht: Die Prüfung vor dem Hochladen hat etwas gefunden.', file=sys.stderr)
+        return 2
+    publish, reason = status(site, args.private, models)
+    (out / 'site-status.json').write_text(json.dumps(
+        {'publish': publish, 'reason': reason, 'books': [m['slug'] for m in models], 'search': site.search},
+        ensure_ascii=False, indent=2), encoding='utf-8')
+    gh_out = os.environ.get('GITHUB_OUTPUT')
+    if gh_out:
+        with open(gh_out, 'a', encoding='utf-8') as fh:
+            fh.write(f'publish={"true" if publish else "false"}\nreason={reason}\n')
+    print(f'{"✓" if publish else "ⓘ"} {reason}: {len(models)} Buch/Bücher, {len(site.index)} Abschnitte im Index → {out}')
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('root', nargs='?', default=str(ROOT))
+    ap.add_argument('-o', '--output', default='_site')
+    ap.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY', ''), help='owner/name (Name im Kopf, Links zu Auflagen und Fehlermeldungen)')
+    ap.add_argument('--description', default=os.environ.get('GW_REPO_DESCRIPTION', ''), help='Beschreibung des Repositorys')
+    ap.add_argument('--private', action='store_true', default=os.environ.get('GW_REPO_PRIVATE', '').lower() == 'true')
+    ap.add_argument('--issues', action='store_true', default=os.environ.get('GW_REPO_ISSUES', '').lower() == 'true',
+                    help='Issues sind eingeschaltet („Fehler melden“)')
+    ap.add_argument('--license-name', default=os.environ.get('GW_LICENSE_NAME', ''))
+    ap.add_argument('--namespace', default='refs/remotes/origin', help='Git-Namensraum der Buch-Branches')
+    ap.add_argument('--readme-out', help='README.md aus dem Regal hierher schreiben')
+    return build(ap.parse_args(argv[1:]))
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
