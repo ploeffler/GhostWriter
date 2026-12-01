@@ -499,6 +499,8 @@ def create_book(title, short='', author='', cwd=ROOT, namespace='refs/remotes/or
         paths.append('.ghostwriter/update.yml')
     run('add', *paths)
     run('rm', '-r', '-q', '--ignore-unmatch', 'series')   # Serien bleiben auf dem Standard-Branch (#116)
+    run('rm', '-r', '-q', '--ignore-unmatch', 'sources')   # geteilte Quellen der Bibliothek bleiben auf dem Standard-Branch; das Buch beginnt mit den eigenen (#789)
+    run('rm', '-r', '-q', '--ignore-unmatch', 'plugins')   # Plugin-Daten der Bibliothek bleiben auf dem Standard-Branch; das Buch beginnt mit der eigenen Ebene (#812-b)
     run('rm', '-q', '--ignore-unmatch', 'assistant.yml')   # das Profil gehört auf den Standard-Branch (#706): sonst scheitert assistant.check() nach der Strukturanlage
     run(*who, 'commit', '-q',
         '-m', f'Neues Buch angelegt: {r["fields"]["working_title"]}', '-m', 'GhostWriter-Aktion: library.book.create')
@@ -533,7 +535,7 @@ def program_problems(cwd=ROOT, namespace='refs/remotes/origin', manifest=None):
     cfg = yaml.safe_load(cfg_path.read_text(encoding='utf-8')) if cfg_path.is_file() else {}
     if has_chapters(cfg):
         errors.append('ghostwriter.yml im Programm-Repository hat Kapitel; Bücher gehören in ein eigenes Repository')
-    for d in ('chapters', 'matter', 'cover', 'characters', 'research', 'costs', 'series'):
+    for d in ('chapters', 'matter', 'cover', 'characters', 'research', 'costs', 'series', 'sources'):
         files = [p for p in Path(cwd, d).rglob('*') if p.is_file() and p.name != '.gitkeep'] if Path(cwd, d).is_dir() else []
         if files:
             errors.append(f'{d}/ enthält Buchdateien ({len(files)})')

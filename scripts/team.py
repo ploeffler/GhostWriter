@@ -19,7 +19,8 @@ Aufruf:
   python3 scripts/team.py <buch> check
       Team-Liste prüfen (genau gelesen auch von validate_project.py)
   python3 scripts/team.py <buch> gate --base <commit> --actor <login>
-      Prüfung in `validate` (Teil 2): Änderungen an approvals.yml oder editions/ nur durch Freigabeberechtigte,
+      Prüfung in `validate` (Teil 2): Änderungen an approvals.yml oder editions/ nur durch Freigabeberechtigte, ebenso an
+      Plugin-Daten und Quellen von Serie (series/<ser-id>/plugins|sources/) und Bibliothek (plugins/, sources/ auf dem Standard-Branch, #812-b, #789),
       Änderungen an `team` nur durch Eigentümer. Maßgeblich ist die Team-Liste des Ausgangsstands (<commit>),
       damit sich niemand im selben Änderungspaket selbst befördert.
 
@@ -30,6 +31,7 @@ den Buch-Branches. Auflagen und Sammelbände brauchen zusätzlich den persönlic
 import subprocess
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -99,6 +101,23 @@ def role(base, config, login, push=None):
 
 GATED_FILES = ('approvals.yml',)
 GATED_PREFIXES = ('editions/',)
+SERIES_SHARED_RE = re.compile(r'^series/[^/]+/(plugins|sources)/')     # Plugin-Daten und Quellen einer Serie (#812-b, #789)
+LIBRARY_SHARED = ('plugins/', 'sources/')                              # dasselbe auf dem Standard-Branch einer Bibliothek
+
+
+def shared_plugin_data(base, files):
+    """Dateien, die geteilte Daten von Serie oder Bibliothek ändern (Plugin-Daten und Quellen): series/<ser-id>/plugins|sources/… und,
+    nur auf dem Standard-Branch einer Bibliothek (kein Einzelbuch), plugins/… und sources/…; im Buch sind plugins/ und sources/ die
+    eigene Ebene und nicht gesperrt (#812-b, #789)."""
+    out = [f for f in files if SERIES_SHARED_RE.match(f)]
+    plugins = [f for f in files if f.startswith(LIBRARY_SHARED)]
+    if plugins:
+        import library
+        import series
+        default = library.default_branch(base)
+        if default and series.branch_of(base) == default and not (Path(base) / 'chapters').is_dir():
+            out += plugins
+    return out
 
 
 def _show(base, ref, path):
@@ -124,6 +143,10 @@ def gate(base, ref, actor, head_config=None):
     if gated and not info['approve']:
         errs.append(f'{actor} ({info["role_text"]}) darf nicht abschließen oder Auflagen anlegen; '
                     f'geändert: {", ".join(gated[:5])}')
+    shared = shared_plugin_data(base, files)
+    if shared and not info['approve']:
+        errs.append(f'{actor} ({info["role_text"]}) darf geteilte Plugin-Daten und Quellen von Serie oder Bibliothek nicht ändern; '
+                    f'geändert: {", ".join(shared[:5])}')
     if head_config is None:
         cur = Path(base) / 'ghostwriter.yml'
         head_config = (yaml.safe_load(cur.read_text(encoding='utf-8')) or {}) if cur.is_file() else {}

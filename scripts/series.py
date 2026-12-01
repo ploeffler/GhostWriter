@@ -73,19 +73,37 @@ def _git(base, *args):
 
 
 class Source:
-    """Lesezugriff auf series/: Ordner im Dateisystem oder ein Git-Stand (Standard-Branch)."""
-    def __init__(self, base, root=None, ref=None):
-        self.base, self.root, self.ref = Path(base), root, ref
+    """Lesezugriff auf series/ (oder ein anderes Verzeichnis `dirname` des Standard-Branchs, z. B. plugins/ der Bibliothek):
+    Ordner im Dateisystem oder ein Git-Stand. Verweise (Symlinks, Submodule) werden nie gelesen und nie aufgelistet (#812)."""
+    def __init__(self, base, root=None, ref=None, dirname=SERIES_DIR):
+        self.base, self.root, self.ref, self.dirname = Path(base), root, ref, dirname
+
+    def _plain(self, path):
+        """Gewöhnliche Datei im Ordner: kein Verweis, auch nicht über einen verlinkten Unterordner nach draußen."""
+        root = self.root.resolve()
+        try:
+            return path.is_file() and not path.is_symlink() and path.resolve().relative_to(root) is not None
+        except ValueError:
+            return False
 
     def files(self):
         if self.root is not None:
-            return sorted(str(p.relative_to(self.root.parent)) for p in self.root.rglob('*') if p.is_file())
-        out = _git(self.base, 'ls-tree', '-r', '--name-only', '-z', self.ref, '--', SERIES_DIR) or ''
-        return sorted(x for x in out.split('\0') if x)
+            return sorted(str(p.relative_to(self.root.parent)) for p in self.root.rglob('*') if self._plain(p))
+        out = _git(self.base, 'ls-tree', '-r', '-z', self.ref, '--', self.dirname) or ''
+        names = []
+        for entry in out.split('\0'):
+            meta, _, path = entry.partition('\t')
+            if path and meta.split()[0] not in ('120000', '160000'):
+                names.append(path)
+        return sorted(names)
 
     def read(self, rel):
         if self.root is not None:
-            return (self.root.parent / rel).read_text(encoding='utf-8')
+            path = self.root.parent / rel
+            return path.read_text(encoding='utf-8') if self._plain(path) else None
+        entry = (_git(self.base, 'ls-tree', '-z', self.ref, '--', rel) or '').split('\0')[0]
+        if not entry or entry.split()[0] in ('120000', '160000', '040000'):
+            return None
         return _git(self.base, 'show', f'{self.ref}:{rel}')
 
 

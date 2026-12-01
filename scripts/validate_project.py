@@ -249,6 +249,13 @@ def check_project(project_dir):
         import plugins
         errors += [f'{base}/{e}' for e in plugins.book_problems(base, config)[0]]
 
+    import sources   # Quellenverzeichnis, Belege und Zitate auf Buch, Serie, Bibliothek (#789)
+    try:
+        errors += [f'{base}/{e}' for e in sources.problems(base, config)[0]]
+        errors += [f'{base}/{e}' for e in sources.manuscript_problems(base, config)[0]]
+    except sources.LevelError as error:
+        errors.append(f'{base}/{error}')
+
     if (base / 'checkouts.yml').is_file():   # Bereiche zum Gegenlesen (#572)
         import checkout
         errors += [f'{base}/{e}' for e in checkout.problems(base, config)]
@@ -694,6 +701,17 @@ def plugin_warnings(project_dir):
     return plugins.book_problems(base, config)[1]
 
 
+def sources_warnings(project_dir):
+    """Hinweise ohne Fehler (#789): dieselbe Quelle auf mehreren Ebenen, `@wort` ohne `src-` im Manuskript."""
+    base = Path(project_dir)
+    try:
+        import sources
+        config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
+        return sources.problems(base, config)[1] + sources.manuscript_problems(base, config)[1]
+    except Exception:   # noqa: BLE001 - Hinweise dürfen die Prüfung nie stören
+        return []
+
+
 def image_warnings(project_dir):
     """Hinweis ohne Fehler (#684): Bildordner, die zu keinem Abschnitt bzw. Teil mehr passen (z. B. nach dem Umbenennen eines
     Abschnitts). Das Bild wäre sonst in keiner Ansicht mehr erreichbar."""
@@ -750,6 +768,8 @@ def main(argv):
         for w in position_warnings(project_dir):
             print(f'  ⚠ {w}')
         for w in plugin_warnings(project_dir):
+            print(f'  ⚠ {w}')
+        for w in sources_warnings(project_dir):
             print(f'  ⚠ {w}')
     return 1 if failed else 0
 

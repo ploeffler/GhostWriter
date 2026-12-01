@@ -579,6 +579,14 @@
         }
       }
     },
+    "sources": {
+      "type": "object",
+      "description": "Quellenverzeichnis und Belege (#789, docs/DATA-MODEL.md): die Quellen der Bibliothek (sources/ auf dem Standard-Branch) nur ausdrücklich nutzen; die Quellen der Serie gelten automatisch für ihre Bände",
+      "properties": {
+        "use_library": {"type": "boolean", "description": "Gemeinsamen Bestand der Bibliothek (sources/ auf dem Standard-Branch) nutzen; nur ausdrücklich"}
+      },
+      "additionalProperties": false
+    },
     "characters": {
       "type": "array",
       "description": "Figuren des Buchs (#53) in Reihenfolge; fehlt = keine",
