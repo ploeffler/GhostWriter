@@ -562,6 +562,7 @@ search_tools.register(search_tools.Adapter(
     id='tavily', label=SEARCH_TOOLS['tavily']['label'], fn=_tavily_adapter, requires_key=True, secret=SEARCH_TOOLS['tavily']['secret'],
     keyless=True, monthly_codes=SEARCH_TOOLS['tavily']['monthly_codes'],
     terms={'source': 'https://docs.tavily.com', 'checked_at': '2026-11-29'}), replace=True)
+import search_wiki  # noqa: E402,F401  – trägt die Adapter `wikipedia` und `wikidata` ein (#709, K2); `search_wiki` lädt `research` erst bei Gebrauch
 
 
 def search_query(sec, goal='', question=None):
@@ -854,7 +855,7 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
 
 
-def _search_entries(tools):
+def _search_entries(tools, lang=''):
     """Werkzeuge mit Schlüssel für `search_tools.search_all` und Läufe für die, die nicht starten können (Schlüssel fehlt)."""
     entries, skipped = [], {}
     for tool in tools:
@@ -870,7 +871,8 @@ def _search_entries(tools):
                                          'monthly': False, 'exc': None,
                                          'message': f'Schlüssel fehlt: Secret {tool["secret"]} hinterlegen oder keyless einschalten'}
             continue
-        entries.append({'adapter': adapter, 'key': key, 'options': tool.get('options') or {}, 'tool': tool})
+        entries.append({'adapter': adapter, 'key': key, 'tool': tool,
+                        'options': dict({'lang': lang} if lang else {}, **(tool.get('options') or {}))})   # Vorgabe: Buchsprache
     return entries, skipped
 
 
@@ -886,7 +888,7 @@ def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, n
         raise ResearchError(f'Die Suchanfrage enthält Manuskripttext („{copied[:60]} …“). Manuskript geht nie ins Netz: die '
                             'Fragestellung kürzer und in eigenen Worten fassen.')
     tools = cfg.get('tools') or [dict(cfg, requires_key=True, options={})]
-    entries, runs = _search_entries(tools)
+    entries, runs = _search_entries(tools, str((config.get('project') or {}).get('language') or 'de').lower()[:2])
     res = search_tools.search_all(entries, query, MAX_HITS, waiting=(QuotaError,))
     runs = dict({t['provider']: runs[t['provider']] for t in tools if t['provider'] in runs}, **res['runs'])
     runs = {t['provider']: runs[t['provider']] for t in tools if t['provider'] in runs}   # Reihenfolge der Einstellung

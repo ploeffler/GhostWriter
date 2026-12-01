@@ -364,6 +364,22 @@ search_tools:
     url: https://tavily.com
     api_key_secret: TAVILY_API_KEY
     api_key_url: https://app.tavily.com
+  - id: wikipedia
+    name: Wikipedia
+    kind: encyclopedia
+    # Adapter `scripts/search_wiki.py` (#709, K2 / Q43): MediaWiki-Suche (`action=query`, `generator=search`) in der Wikipedia der Buchsprache, ohne
+    # Schlüssel, Kosten 0. Treffer mit Auszug, Revisions-ID, Datum der Fassung und Wikidata-Kennung. Texte unter CC BY-SA 4.0: Namensnennung
+    # und Weitergabe unter gleichen Bedingungen, wenn Text wörtlich übernommen wird (keine Rechtsberatung). OFFEN: Schnittstelle und Bedingungen
+    # (API:Etiquette, Policy:User-Agent_policy) aus der Agent-Sitzung nicht lesbar (Netz gesperrt), `checked_at` fehlt deshalb.
+    note: "Artikel der Wikipedia in der Buchsprache, ohne Schlüssel. Texte unter CC BY-SA 4.0 (Namensnennung, Weitergabe unter gleichen Bedingungen)."
+    url: https://www.wikipedia.org
+  - id: wikidata
+    name: Wikidata
+    kind: encyclopedia
+    # Adapter `scripts/search_wiki.py` (#709, K2 / Q43): `action=wbsearchentities`, ohne Schlüssel, Kosten 0; Daten unter CC0 1.0.
+    # OFFEN wie bei Wikipedia: nicht gegen die Anbieterseiten geprüft (Netz gesperrt).
+    note: "Entitäten (Personen, Orte, Dinge) mit Q-Nummer und Kurzbeschreibung, ohne Schlüssel. Daten unter CC0 1.0."
+    url: https://www.wikidata.org
   - id: exa
     name: Exa
     kind: search_api
