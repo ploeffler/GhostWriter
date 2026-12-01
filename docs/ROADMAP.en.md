@@ -34,7 +34,7 @@ The main branch already holds the groundwork for 1.8. It is **in no release yet*
 - **Research:** free accounts with cost 0, waiting when a quota is reached, a note on data use.
 - **Preparing the move** of characters and memory (material, colorizing, anecdotes) into plugins: test books and the guarantee that an update leaves existing data unchanged.
 
-Still open for 1.8 according to the milestone: quotations with footnotes and a bibliography, collections and search in the sources, knowledge sources (own files, other books and series, search sources), the rest of the translation, plugin blocks in the text, the move of characters and memory itself, and then the “Guide” plugin.
+Still open for 1.8 according to the milestone: quotations with footnotes and a bibliography, collections and search in the sources, knowledge sources (own files, other books and series, search sources), the rest of the translation, plugin blocks in the text, and the move of characters and memory itself. The “Guide” plugin has moved to 2.1.
 
 ## Planned (planning, no commitment)
 
@@ -42,7 +42,7 @@ Still open for 1.8 according to the milestone: quotations with footnotes and a b
 |---|---|
 | **1.9 · Storytelling and readers** | Voice note, variants, writing goals, rights check, tension curve; “Reading circle” plugin with proofreading, test readers and feedback from e-mails |
 | **2.0 · Assistants and providers** | Principle for assistants, batch operation of providers, chat providers with an account or key in the app, exchange with AI knowledge bases of other providers |
-| **2.1 · Publishing** | “Publishing” plugin with publisher package, self-publishing and audiobook; trailer export in the “Film” plugin |
+| **2.1 · Publishing** | “Guide” plugin (moved from 1.8), “Publishing” plugin with publisher package, self-publishing and audiobook; trailer export in the “Film” plugin |
 | **2.5 · Typesetting blocks in the editor** | Block element in the app editor, as known from block editors |
 
 Which feature arrives in which version is decided during implementation. Only what the release notes of a published version say is binding.
