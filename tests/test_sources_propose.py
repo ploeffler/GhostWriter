@@ -29,7 +29,7 @@ WEB = {'title': 'Hafen von Valletta', 'url': 'https://a.example/hafen', 'snippet
 NOLIC = {'title': 'Norm ohne Lizenz', 'url': 'https://b.example/n', 'kind': 'norm', 'origin': 'other'}
 
 
-def write_run(base, hits, name='run-001.hits.yml'):
+def write_run(base, hits, name='treffer-001.yml'):
     folder = base / 'chapters/ch-01-anfang/research/sec-01-01-start'
     folder.mkdir(parents=True, exist_ok=True)
     (folder / name).write_text(yaml.safe_dump({'run': 'run-001', 'date': '2026-12-01', 'query': 'Valletta', 'hits': hits}, allow_unicode=True),
@@ -48,7 +48,7 @@ class ProposeTest(unittest.TestCase):
             cands = yaml.safe_load((base / 'sources/eingang.yml').read_text(encoding='utf-8'))['candidates']
             self.assertEqual([(c['id'], c['status']) for c in cands], [('cand-0001', 'proposed'), ('cand-0002', 'proposed'), ('cand-0003', 'proposed')])
             self.assertEqual(cands[0]['hit']['license'], 'CC BY-SA 4.0')
-            self.assertEqual(cands[0]['run'], 'chapters/ch-01-anfang/research/sec-01-01-start/run-001.hits.yml')
+            self.assertEqual(cands[0]['run'], 'chapters/ch-01-anfang/research/sec-01-01-start/treffer-001.yml')
             self.assertFalse((base / 'sources/sources.yml').exists())          # nie automatisch Quelle
             self.assertEqual(run(base, 'check')[0], 0)
 
@@ -146,7 +146,7 @@ class RunSidecarTest(unittest.TestCase):
         clean = {k: v for k, v in os.environ.items() if not k.startswith(research.KEY_ENV)}
         with mock.patch.dict(os.environ, clean, clear=True), mock.patch.object(search_wiki, 'get_json', fake):
             head = research.run(base, 'sec-01-01-start', now=base_tests.NOW)
-        self.assertTrue((base / head['path'].replace('.md', '.hits.yml')).is_file())
+        self.assertTrue((base / head['path'].replace('run-', 'treffer-').replace('.md', '.yml')).is_file())
         code, out = run(base, 'propose', '--from-run', head['path'])
         self.assertEqual(code, 0, out)
         cand = yaml.safe_load((base / 'sources/eingang.yml').read_text(encoding='utf-8'))['candidates'][0]

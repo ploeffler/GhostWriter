@@ -14,7 +14,7 @@ Aufruf:
                                              (add, beleg-add, import: --level book|series|library [--series <ser-id>] [--by <login>])
   python scripts/sources.py <buch> belege [--src <src-…>] [--json]
   python scripts/sources.py <buch> import <datei> [--format bibtex|biblatex|ris|csljson|yaml] [--apply]
-  python scripts/sources.py <buch> propose --from-run <run-NNN.md|run-NNN.hits.yml>   Treffer einer Fundliste als Kandidaten vormerken (#709)
+  python scripts/sources.py <buch> propose --from-run <run-NNN.md|treffer-NNN.yml>   Treffer einer Fundliste als Kandidaten vormerken (#709)
   python scripts/sources.py <buch> eingang [--json]                                  Kandidaten in sources/eingang.yml auflisten
   python scripts/sources.py <buch> accept <cand-…> --confirm [--short name]           einen Kandidaten nach Bestätigung des Benutzers zur Quelle machen
   python scripts/sources.py <buch> reject <cand-…>                                   einen Kandidaten verwerfen
@@ -26,7 +26,7 @@ zwei Ebenen ist ein Fehler, mit gleichem Inhalt ein Hinweis. Lesen `list|show|be
 (Vorgabe book): Serie und Bibliothek nur im Standard-Branch der Bibliothek (`--series <ser-id>`), nur Eigentümer und Freigabeberechtigte (#455;
 `--by <github-login>`, Pflicht mit Team-Liste). Ein Buch kann keine Kennung anlegen, die auf einer sichtbaren Ebene schon vorkommt.
 
-Treffer als Quelle (#709, K4): `propose --from-run` liest die Treffer eines Recherchelaufs (`run-NNN.hits.yml` neben `run-NNN.md`, von der Action
+Treffer als Quelle (#709, K4): `propose --from-run` liest die Treffer eines Recherchelaufs (`treffer-NNN.yml` neben `run-NNN.md`, von der Action
 geschrieben) und legt sie als **Kandidaten** mit Status `proposed` in `sources/eingang.yml` ab; Lizenz, Namensnennung, Fassung und Kennungen
 (ELI, Wikidata) kommen aus dem Adapter. Ein Kandidat ist **nie** automatisch eine Quelle und wird nie vom Assistenten übernommen: `accept` verlangt
 `--confirm` und gilt je Quelle erst nach ausdrücklicher Bestätigung des Benutzers (Normen: Lizenz und Namensnennung Pflicht). Nur Ebene Buch.
@@ -717,16 +717,16 @@ def save_eingang(base, candidates):
 
 
 def read_hits(base, run):
-    """Treffer eines Recherchelaufs: `run` ist `run-NNN.md` oder `run-NNN.hits.yml` im Buch. → (Pfad relativ zum Buch, Datum, Treffer).
+    """Treffer eines Recherchelaufs: `run` ist `run-NNN.md` oder `treffer-NNN.yml` im Buch. → (Pfad relativ zum Buch, Datum, Treffer).
     ValueError mit verständlicher Meldung, wenn die Datei fehlt, außerhalb des Buchs liegt oder keine maschinenlesbaren Treffer hat."""
     base = Path(base).resolve()
     path = Path(run)
     path = (path if path.is_absolute() else base / path)
     name = path.name
     if re.fullmatch(r'run-\d{3,}\.md', name):
-        path = path.with_name(name[:-3] + '.hits.yml')
-    elif not re.fullmatch(r'run-\d{3,}\.hits\.yml', name):
-        raise ValueError('--from-run erwartet einen Recherchelauf (run-NNN.md oder run-NNN.hits.yml).')
+        path = path.with_name(name.replace('run-', 'treffer-')[:-3] + '.yml')
+    elif not re.fullmatch(r'treffer-\d{3,}\.yml', name):
+        raise ValueError('--from-run erwartet einen Recherchelauf (run-NNN.md oder treffer-NNN.yml).')
     resolved = Path(os.path.abspath(path))
     if os.path.commonpath([str(resolved), str(base)]) != str(base):
         raise ValueError('Der Recherchelauf liegt außerhalb des Buchs.')
