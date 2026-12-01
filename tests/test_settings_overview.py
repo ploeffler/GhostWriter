@@ -36,7 +36,7 @@ class SettingsOverviewTest(unittest.TestCase):
         self.assertEqual((rows['interface.language']['origin'], rows['interface.language']['value']), ('library', 'en'))
         self.assertEqual(rows['style.tone']['origin'], 'library')
         self.assertEqual(rows['publication.isbn_print']['origin'], 'unset')
-        self.assertEqual([k for k in rows if k.startswith('structure.')], ['structure.subsections'])   # #707
+        self.assertEqual([k for k in rows if k.startswith('structure.')], ['structure.subsections', 'structure.place_coordinates'])   # #707, Q33
         self.assertEqual((rows['structure.subsections']['origin'], rows['structure.subsections']['value'],
                           rows['structure.subsections']['form']), ('default', False, 'subsections'))
         self.assertEqual(rows['analysis.price_input_per_mtok']['form'], 'analysis-settings')

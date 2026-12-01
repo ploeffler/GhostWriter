@@ -19,6 +19,7 @@
     "model": {"type": "string"},
     "prompt": {"type": "string"},
     "characters": {"type": "array", "items": {"type": "string", "pattern": "^char-[a-z0-9][a-z0-9-]*$"}, "uniqueItems": true},
+    "places": {"type": "array", "items": {"type": "string", "pattern": "^pl-[a-z0-9][a-z0-9-]*$"}, "uniqueItems": true, "description": "Orte aus story/places.yml, die auf dem Bild zu sehen sind (#748), analog zu characters"},
     "run": {"type": "string", "pattern": "^run-[0-9]{3}$"},
     "credit": {"type": "string", "description": "Bildnachweis, z. B. Fotograf; bei eigenen Bildern optional"},
     "position": {"enum": ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"],

@@ -45,7 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import plugins  # noqa: E402
 
-HOOKS = ('before_typesetting', 'front_matter', 'back_matter')
+HOOKS = ('before_typesetting', 'front_matter', 'back_matter', 'coordinates')
 OUTPUTS = {'pdf': 'latex', 'pdf_print': 'latex', '_pdf': 'latex', '_print': 'latex', 'epub': 'html', 'docx': 'docx'}
 NAME_RE = re.compile(r'^([a-z][a-z0-9-]*)/([a-z][a-z0-9-]*)$')
 CODE_RE = re.compile(r'(?s)```.*?```|~~~.*?~~~|`[^`\n]*`|<!--.*?-->')
@@ -280,6 +280,9 @@ def expand(text, fmt, ctx):
         return text, findings
     output = OUTPUTS.get(fmt, 'text')
     base = ctx['base']
+    if '](ort:' in text:   # Ortsverweise (Q33): nie im Buchtext; mit Einstellung durch bestätigte Koordinaten ersetzt
+        import place_refs
+        text = place_refs.expand(text, ctx, findings)
     if '.baustein' in text:
         defs = definitions(base)
         out, pos = [], 0
