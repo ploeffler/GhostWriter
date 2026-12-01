@@ -67,6 +67,7 @@ import yaml
 
 import model_defaults
 import pricing
+import search_tools
 
 ROOT = Path(__file__).resolve().parent.parent
 KEY_ENV = 'GHOSTWRITER_RESEARCH_KEY'
@@ -186,23 +187,39 @@ def _pick(ap, cat):
     return None
 
 
+def _tool_spec(tool):
+    """Angaben zu einem Suchwerkzeug: eingebaut (`SEARCH_TOOLS`) oder als Adapter registriert (`search_tools`, #709) oder None."""
+    spec = SEARCH_TOOLS.get(tool)
+    adapter = search_tools.get(tool)
+    if spec:
+        return {'label': spec['label'], 'secret': spec['secret'], 'requires_key': True, 'adapter': adapter}
+    if adapter:
+        return {'label': adapter.label, 'secret': adapter.secret, 'requires_key': adapter.requires_key, 'adapter': adapter}
+    return None
+
+
 def search_tool(ap, src):
-    """Suchdienst ohne KI für den Weg „Fundliste“ (#836) aus einem ai_providers-Block oder None:
-    das erste unterstützte Werkzeug in `research.search_tools`. `keyless` nur nach ausdrücklichem Einschalten."""
+    """Suchdienste ohne KI für den Weg „Fundliste“ (#836, #709) aus einem ai_providers-Block oder None. Das Ergebnis beschreibt das
+    erste unterstützte Werkzeug aus `research.search_tools` (wie bisher); `tools` listet **alle** unterstützten in der eingestellten
+    Reihenfolge, die `run_search` der Reihe nach fragt. `keyless` nur nach ausdrücklichem Einschalten."""
     role = ap.get('research') or {}
+    tools = []
     for tool in role.get('search_tools') or []:
-        spec = SEARCH_TOOLS.get(tool)
-        if not spec:
+        spec = _tool_spec(tool)
+        if not spec or any(t['provider'] == tool for t in tools):
             continue
         service = (ap.get('services') or {}).get(tool) or {}
         secret = service.get('api_key_secret') or spec['secret']
-        if not SECRET_RE.match(secret):
+        if spec['requires_key'] and not SECRET_RE.match(secret):
             raise ResearchError(f'Ungültiger Secret-Name {secret!r}: erlaubt sind Namen wie TAVILY_API_KEY '
                                 '(Großbuchstaben, endet auf _API_KEY).')
         options = (role.get('search_options') or {}).get(tool) or {}
-        return {'provider': tool, 'model': '', 'secret': secret, 'name': spec['label'], 'service': service, 'from': src,
-                'mode': 'search_only', 'keyless': options.get('keyless') is True}
-    return None
+        tools.append({'provider': tool, 'model': '', 'secret': secret if spec['requires_key'] else '', 'name': spec['label'],
+                      'service': service, 'from': src, 'mode': 'search_only', 'keyless': options.get('keyless') is True,
+                      'requires_key': spec['requires_key'], 'options': options})
+    if not tools:
+        return None
+    return dict(tools[0], tools=tools)
 
 
 def resolve(base, defaults=None, provider=None, model=None):
@@ -368,8 +385,9 @@ def post_json(url, body, headers, provider='', model=''):
     except urllib.error.HTTPError as e:
         detail = e.read().decode('utf-8', 'replace')[:300]
         spec = PROVIDERS.get(provider) or SEARCH_TOOLS.get(provider) or {}
-        label = spec.get('label') or provider or 'Der Anbieter'
-        monthly = e.code in spec.get('monthly_codes', ())
+        adapter = search_tools.get(provider)
+        label = spec.get('label') or (adapter.label if adapter else '') or provider or 'Der Anbieter'
+        monthly = e.code in (spec.get('monthly_codes') or (adapter.monthly_codes if adapter else ()))
         if (e.code == 429 or monthly) and not BILLING.search(detail):   # #836: warten statt scheitern
             raise QuotaError(f'{label}: Kontingent oder Anfragelimit erreicht (HTTP {e.code}). Der Auftrag wartet und startet später '
                              f'von selbst neu. Meldung des Anbieters: {" ".join(detail.split())[:200]}', service=label,
@@ -534,6 +552,18 @@ def search_tavily(key, query, max_results=MAX_HITS):
     return {'results': out, 'searches': 1, 'request_id': data.get('request_id')}
 
 
+def _tavily_adapter(key, query, max_results, options):
+    res = search_tavily(key, query, max_results)
+    return {'results': res['results'], 'searches': res['searches'], 'request_id': res.get('request_id')}
+
+
+# Tavily als erster Adapter über den Vertrag (#709, K1); `search_tavily()` und `SEARCH_TOOLS` bleiben unverändert nutzbar.
+search_tools.register(search_tools.Adapter(
+    id='tavily', label=SEARCH_TOOLS['tavily']['label'], fn=_tavily_adapter, requires_key=True, secret=SEARCH_TOOLS['tavily']['secret'],
+    keyless=True, monthly_codes=SEARCH_TOOLS['tavily']['monthly_codes'],
+    terms={'source': 'https://docs.tavily.com', 'checked_at': '2026-11-29'}), replace=True)
+
+
 def search_query(sec, goal='', question=None):
     """Kurze Suchanfrage für einen Suchdienst (#836, Entscheidung Peter 29.11.2026): die Fragestellung, sonst Abschnittstitel und
     Ziel des Abschnitts. Nie Manuskript, Buchbeschreibung oder Vorwissen."""
@@ -543,20 +573,62 @@ def search_query(sec, goal='', question=None):
     return _clean(text, MAX_QUERY)
 
 
-def fundliste(meta, query, hits, today, number, name, en=False):
+def hit_line(h, today, en=False, show_origin=False):
+    """Eine Quellenzeile der Fundliste im Format der KI-Läufe, darunter der Auszug. Lizenz und Namensnennung stehen nur, wo der
+    Adapter sie liefert (#709); bei `restricted` (Text aus anderen Büchern) der Vermerk zur Übernahme (Grundregel #307)."""
+    line = (f'- [{h["title"]}]({h["url"]}) – {"retrieved" if en else "abgerufen am"} {today}'
+            + (f' ({"published" if en else "veröffentlicht"} {h["date"]})' if h.get('date') else ''))
+    adapter = search_tools.get(h.get('origin') or '')
+    extra = []
+    if show_origin and h.get('origin'):
+        extra.append(f'{"via" if en else "über"} {adapter.label if adapter else h["origin"]}')
+    if h.get('license'):
+        extra.append(f'{"license" if en else "Lizenz"}: {h["license"]}')
+    if h.get('attribution'):
+        extra.append(f'{"attribution" if en else "Namensnennung"}: {h["attribution"]}')
+    if h.get('version_date'):
+        extra.append(f'{"version" if en else "Stand"}: {h["version_date"]}')
+    if extra:
+        line += ' – ' + ', '.join(extra)
+    if adapter and adapter.restricted:
+        line += f'\n  > {"Knowledge only; quote verbatim only as a marked quotation with source" if en else search_tools.RESTRICTED_NOTE}'
+    if h.get('snippet'):
+        line += f'\n  > {"Excerpt" if en else "Auszug"}: {h["snippet"]}'
+    return line
+
+
+def adapter_notice(runs, en=False):
+    """Hinweis auf Suchwerkzeuge, die nicht geliefert haben (wartend oder fehlgeschlagen), sonst ''."""
+    parts = []
+    for aid, run in (runs or {}).items():
+        if run['status'] == search_tools.OK:
+            continue
+        adapter = search_tools.get(aid)
+        label = adapter.label if adapter else aid
+        state = ('waiting for quota' if en else 'wartet auf Kontingent') if run['status'] == search_tools.WAITING \
+            else ('failed' if en else 'fehlgeschlagen')
+        parts.append(f'{label} {state}' + (f' ({run["message"]})' if run.get('message') else ''))
+    if not parts:
+        return ''
+    return ('Not all search tools delivered: ' if en else 'Nicht alle Suchwerkzeuge haben geliefert: ') + '; '.join(parts) + '.'
+
+
+def fundliste(meta, query, hits, today, number, name, en=False, runs=None):
     """Lauf-Datei mit Fundliste: gleiche Überschriften wie ein Rechercheergebnis, aber ohne Zusammenfassung; die Sitzung fasst
     zusammen. Die Quellenzeile hat das Format der KI-Läufe, darunter steht der Auszug."""
     note = ('Aus den Belegen der Suche. Inhalt und Belegstelle vor der Verwendung prüfen.' if not en else
             'From the search evidence. Check content and passage before use.')
+    multi = len(runs or {}) > 1
     if hits:
-        lst = '\n'.join(f'- [{h["title"]}]({h["url"]}) – {"retrieved" if en else "abgerufen am"} {today}'
-                        + (f' ({"published" if en else "veröffentlicht"} {h["date"]})' if h['date'] else '')
-                        + (f'\n  > Auszug: {h["snippet"]}' if h['snippet'] else '') for h in hits)
+        lst = '\n'.join(hit_line(h, today, en, show_origin=multi) for h in hits)
         sources = f'{note}\n\n{lst}'
     else:
         sources = 'Die Suche hat keine Treffer geliefert. Die Sitzung soll das so melden und nichts ergänzen.'
     intro = (f'> Fundliste über {name} in der Action „Recherche“: {meta["searches"]} Suchanfrage, {len(hits)} Treffer, ohne '
              'KI-Zusammenfassung. Die Sitzung fasst die Treffer beim nächsten Einstieg zusammen. Angaben vor der Verwendung prüfen.')
+    notice = adapter_notice(runs, en)
+    if notice:
+        intro += f'\n>\n> {notice}'
     todo = 'Noch nicht zusammengefasst.'
     return ('---\n' + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + '---\n\n'
             + f'# Recherchelauf {number}\n\n{intro}\n\n'
@@ -710,7 +782,8 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     cfg = resolve(base, defaults, provider, model)
     search_only = cfg['mode'] == 'search_only'
     key = api_key(cfg['provider'], own_only=search_only)
-    if not key and search_only and not cfg['keyless']:
+    single = len(cfg.get('tools') or [cfg]) == 1   # bei mehreren Werkzeugen meldet run_search den fehlenden Schlüssel je Werkzeug
+    if not key and search_only and single and cfg.get('requires_key', True) and not cfg['keyless']:
         raise ResearchError(f'Für {cfg["name"]} fehlt der Schlüssel: Secret {cfg["secret"]} im Repository hinterlegen '
                             '(docs/DIENSTE-NUTZEN.md, „API-Schlüssel als GitHub-Secret“) oder die Suche ohne Schlüssel ausdrücklich '
                             f'einschalten (ai_providers.research.search_options.{cfg["provider"]}.keyless: true; im Gratisbetrieb dürfen '
@@ -781,13 +854,53 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
 
 
+def _search_entries(tools):
+    """Werkzeuge mit Schlüssel für `search_tools.search_all` und Läufe für die, die nicht starten können (Schlüssel fehlt)."""
+    entries, skipped = [], {}
+    for tool in tools:
+        adapter = search_tools.get(tool['provider'])
+        if adapter is None:
+            skipped[tool['provider']] = {'status': search_tools.FAILED, 'hits': [], 'searches': 0, 'request_id': None, 'retry_after': None,
+                                         'monthly': False, 'message': 'Kein Adapter eingetragen.', 'exc': None}
+            continue
+        requires = tool.get('requires_key', True)
+        key = api_key(tool['provider'], own_only=True) if requires else ''
+        if requires and not key and not tool['keyless']:
+            skipped[tool['provider']] = {'status': search_tools.FAILED, 'hits': [], 'searches': 0, 'request_id': None, 'retry_after': None,
+                                         'monthly': False, 'exc': None,
+                                         'message': f'Schlüssel fehlt: Secret {tool["secret"]} hinterlegen oder keyless einschalten'}
+            continue
+        entries.append({'adapter': adapter, 'key': key, 'options': tool.get('options') or {}, 'tool': tool})
+    return entries, skipped
+
+
 def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, now, request):
-    """Weg „Fundliste“ (#836): suchen, Treffer in `run-NNN.md` festhalten, Kosten buchen, nicht zusammenfassen. Der Abschnitt
-    geht wie bei jeder Recherche von `planned` auf `research`; die Pflicht zur Websuche ist damit erfüllt, die spätere
-    Zusammenfassung stützt sich nur auf diese Quellen."""
+    """Weg „Fundliste“ (#836, #709): mit allen eingestellten Suchwerkzeugen suchen, Treffer in `run-NNN.md` festhalten, Kosten je
+    Werkzeug buchen, nicht zusammenfassen. Der Abschnitt geht wie bei jeder Recherche von `planned` auf `research`; die Pflicht zur
+    Websuche ist damit erfüllt, die spätere Zusammenfassung stützt sich nur auf diese Quellen. Liefert mindestens ein Werkzeug,
+    steht der Lauf mit Hinweis auf die übrigen; warten oder scheitern alle, gilt der Auftrag wie bisher (warten bzw. Fehler)."""
     _, body = split_front(text)
     query = search_query(sec, block(body, 'Ziel des Abschnitts'), question)
-    res = search_tavily(key, query)
+    copied = search_tools.copied_phrase(query, block(body, 'Manuskript'))
+    if copied:
+        raise ResearchError(f'Die Suchanfrage enthält Manuskripttext („{copied[:60]} …“). Manuskript geht nie ins Netz: die '
+                            'Fragestellung kürzer und in eigenen Worten fassen.')
+    tools = cfg.get('tools') or [dict(cfg, requires_key=True, options={})]
+    entries, runs = _search_entries(tools)
+    res = search_tools.search_all(entries, query, MAX_HITS, waiting=(QuotaError,))
+    runs = dict({t['provider']: runs[t['provider']] for t in tools if t['provider'] in runs}, **res['runs'])
+    runs = {t['provider']: runs[t['provider']] for t in tools if t['provider'] in runs}   # Reihenfolge der Einstellung
+    if not any(r['status'] == search_tools.OK for r in runs.values()):
+        if len(runs) == 1:
+            only = next(iter(runs.values()))
+            if only.get('exc') is not None:
+                raise only['exc']
+        waiting = [r['exc'] for r in runs.values() if r['status'] == search_tools.WAITING and r.get('exc') is not None]
+        if waiting:
+            raise waiting[0]
+        raise ResearchError('Keines der Suchwerkzeuge hat geliefert: ' + '; '.join(
+            f'{(search_tools.get(a).label if search_tools.get(a) else a)}: {r["message"]}' for a, r in runs.items()))
+    hits = res['hits']
     now = now or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
     today = now.date().isoformat()
     en = str((config.get('project') or {}).get('language') or 'de').lower().startswith('en')
@@ -795,35 +908,53 @@ def run_search(base, cfg, key, config, ch, sec, spath, number, text, question, n
     folder.mkdir(parents=True, exist_ok=True)
     n = f'{next_number(folder, RUN_RE):03d}'
     run_id = f'run-{n}'
-    free = is_free(cfg) or not key   # Gratiskonto oder Suche ohne Schlüssel (Keyless, kostenlos): Kosten 0 (#836)
-    try:
-        ps = cfg['service'].get('price_per_1k_searches')
-        amount = 0.0 if free else round(res['searches'] / 1000 * float(ps), 4) if ps is not None else None
-    except (TypeError, ValueError):
-        amount = None
     wf = read_yaml(ROOT / 'workflow.yml')
     currency = (wf.get('cost_tracking') or {}).get('project_currency') or 'EUR'
+    first_ok = next(t for t in tools if runs.get(t['provider'], {}).get('status') == search_tools.OK)
+    names = ', '.join(t['name'] for t in tools if t['provider'] in runs and runs[t['provider']]['status'] == search_tools.OK)
+    amounts = {}
+    for tool in tools:
+        run_ = runs.get(tool['provider'])
+        if not run_ or not run_['searches']:
+            continue
+        tkey = api_key(tool['provider'], own_only=True) if tool.get('requires_key', True) else ''
+        free = is_free(tool) or not tkey   # Gratiskonto, Suche ohne Schlüssel (Keyless) oder Adapter ohne Schlüssel: Kosten 0 (#836)
+        try:
+            ps = tool['service'].get('price_per_1k_searches')
+            amount = 0.0 if free else round(run_['searches'] / 1000 * float(ps), 4) if ps is not None else None
+        except (TypeError, ValueError):
+            amount = None
+        amounts[tool['provider']] = (amount, free)
+    known = [a for a, _ in amounts.values() if a is not None]
+    total = round(sum(known), 4) if known and len(known) == len(amounts) else None
+    first_key = api_key(first_ok['provider'], own_only=True) if first_ok.get('requires_key', True) else ''
     meta = {'id': run_id, 'type': 'research', 'section_id': sec['id'], 'status': 'handover', 'mode': 'search_only', 'date': today,
-            'provider': cfg['provider'], 'model': '', 'web_research': True, 'searches': res['searches'],
-            'sources': len(res['results']), 'input_tokens': 0, 'output_tokens': 0, 'cost': amount}
-    if not key:
+            'provider': first_ok['provider'], 'model': '', 'web_research': True, 'searches': res['searches'],
+            'sources': len(hits), 'input_tokens': 0, 'output_tokens': 0, 'cost': total}
+    if len(runs) > 1:
+        meta['adapters'] = search_tools.statuses(runs)
+    if not first_key and first_ok.get('requires_key', True):
         meta['keyless'] = True
     if request:
         meta['request'] = request
-    (folder / f'{run_id}.md').write_text(fundliste(meta, query, res['results'], today, n, cfg['name'], en), encoding='utf-8')
-    entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}', 'occurred_at': now.isoformat(), 'source': 'action_api',
-             'run_id': f'research/{sec["id"]}/{run_id}', 'provider': cfg['provider'], 'model': '', 'activity_type': 'research',
-             'section_id': sec['id'], 'currency': currency, 'cost_amount': amount,
-             'cost_status': 'free' if free else 'estimated' if amount is not None else 'unavailable', 'input_tokens': 0,
-             'output_tokens': 0, 'other_usage_quantity': res['searches'],
-             'note': f'Suche über {cfg["name"]}, Fundliste ohne KI' + (', Gratiskonto' if free else '' if amount is not None else ', ohne Preisangabe')}
-    if res.get('request_id'):
-        entry['request_id'] = str(res['request_id'])[:200]
-    write_cost(base, ch, sec, entry)
+    (folder / f'{run_id}.md').write_text(fundliste(meta, query, hits, today, n, names or cfg['name'], en, runs if len(runs) > 1 else None),
+                                         encoding='utf-8')
+    for index, tool in enumerate(t for t in tools if t['provider'] in amounts):
+        amount, free = amounts[tool['provider']]
+        entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}' + (f'-{tool["provider"]}' if index else ''),
+                 'occurred_at': now.isoformat(), 'source': 'action_api',
+                 'run_id': f'research/{sec["id"]}/{run_id}', 'provider': tool['provider'], 'model': '', 'activity_type': 'research',
+                 'section_id': sec['id'], 'currency': currency, 'cost_amount': amount,
+                 'cost_status': 'free' if free else 'estimated' if amount is not None else 'unavailable', 'input_tokens': 0,
+                 'output_tokens': 0, 'other_usage_quantity': runs[tool['provider']]['searches'],
+                 'note': f'Suche über {tool["name"]}, Fundliste ohne KI' + (', Gratiskonto' if free else '' if amount is not None else ', ohne Preisangabe')}
+        if runs[tool['provider']].get('request_id'):
+            entry['request_id'] = str(runs[tool['provider']]['request_id'])[:200]
+        write_cost(base, ch, sec, entry)
     new = set_status(text)
     if new != text:
         spath.write_text(new, encoding='utf-8')
-    return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
+    return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=names or cfg['name'])
 
 
 def quota_waiting(data, now=None):
