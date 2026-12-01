@@ -114,6 +114,13 @@ plugins:
       figuren: [roman, erzählung, erzaehlung, kinderbuch, novelle, krimi, fantasy]
       erinnerung: [erfahrungsbericht, memoiren, erinnerung, biografie, biographie, autobiografie, familiengeschichte]
       guide: [revierführer, reiseführer, wanderführer, radführer, stadtführer, revierfuehrer, reisefuehrer, wanderfuehrer]
+  # Kernfunktionen, die in Plugins umziehen (Q31, #812/#645): „uses“ = Dateien im Buch, an denen die Nutzung erkennbar ist (nie der Text).
+  # Ein Update schaltet das Plugin nur in Büchern ein, die die Funktion nutzen; die Daten bleiben an ihrem Platz.
+  migrate:
+    figuren: {plugin: figuren, uses: ['images/stil.yml', 'characters/*/bilder.yml']}
+    anekdoten: {plugin: erinnerung, uses: ['anekdoten/*.yml']}
+    material: {plugin: erinnerung, uses: ['quellen/*/material.yml']}
+    colorieren: {plugin: erinnerung, uses: ['quellen/*/coloriert.jpg']}
 
 update:
   # Liegt ein Buch als Branch im Hauptrepository selbst (z. B. das Testbuch),

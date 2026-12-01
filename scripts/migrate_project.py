@@ -104,9 +104,20 @@ def mark_legacy_costs(base):
     return f'{changed} Kosteneinträge als legacy_chat_estimate gekennzeichnet' if changed else None
 
 
+def enable_used_plugins(base):
+    """Plugins einschalten, deren Kernfunktion das Buch schon nutzt (Q31, #812; Daten bleiben, nur Einträge in ghostwriter.yml)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import plugins
+        done = plugins.enable_used(base)
+    except ImportError:
+        return None
+    return '; '.join(f'Plugin „{d["plugin"]}“ eingeschaltet (genutzt: {", ".join(d["functions"])})' for d in done) or None
+
+
 # Zielversion → Migrationen, die ein Buch auf diese Datenversion bringen (in Reihenfolge)
 MIGRATIONS = {
-    1: [ensure_approvals_log, ensure_available_list, mark_legacy_costs],   # bis GhostWriter 0.5
+    1: [ensure_approvals_log, ensure_available_list, mark_legacy_costs, enable_used_plugins],   # bis GhostWriter 0.5
 }
 
 

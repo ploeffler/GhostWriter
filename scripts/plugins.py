@@ -139,6 +139,12 @@ def check(folder, core=None):
                 errors.append(f'plugin.yml: jobs.{jname}.fields ist kein gültiges JSON-Schema ({error.message})')
     if data.get('commands') and 'instructions' not in kinds:
         errors.append('plugin.yml: commands nur mit Art „instructions“ in kinds')
+    for root in data.get('data_roots') or []:
+        if isinstance(root, str) and Path(root).parts and Path(root).parts[0] in SHARED_FORBIDDEN:
+            errors.append(f'plugin.yml: data_roots: „{root}“ gehört dem Kern')
+    for function in data.get('replaces') or []:
+        if isinstance(function, str) and not FUNCTION_RE.fullmatch(function):
+            errors.append(f'plugin.yml: replaces: ungültiger Funktionsname „{function}“')
     if data.get('data_levels') and 'data' not in kinds:
         errors.append('plugin.yml: data_levels nur mit Art „data“ in kinds')
     for where, rel in _referenced_files(data):
@@ -480,6 +486,122 @@ def plugin_rows(book, config, manifest=None):
         out.append({'name': name, 'enabled': name in on, 'origin': 'book' if name in on else ('default' if s else 'unset'),
                     'reason': s['reason'] if s else '', 'book_type': s['book_type'] if s else '', 'own_data': has_own_data(book, name)})
     return out
+
+
+# ---------- Umzug von Kernfunktionen in Plugins (Q31, #812/#645 M1) ----------
+#
+# Weg A mit Rückfall im Kern: Die Daten bleiben an ihrem Platz (`data_roots`), der Kern-Code bleibt als Rückfall. Meldet ein
+# eingeschaltetes, eingespieltes und gültiges Plugin eine Funktion an (`replaces`), hat es Vorrang („Plugin vor Kern“);
+# fehlt es (offline, kein Tag, fehlerhaft), arbeitet der Kern wie bisher. Eingeschaltet wird nur in Büchern, die die Funktion
+# schon nutzen (Dateien im Buch, nie der Text), und nur einmal je Plugin: wer es danach ausschaltet, behält es aus.
+
+STATE_FILE = 'ghostwriter-plugins.yml'
+FUNCTION_RE = re.compile(r'^[a-z][a-z0-9_-]*$')
+
+
+def migration_rules(manifest=None):
+    """{Funktion: {plugin, uses: [Dateimuster im Buch]}} aus `plugins.migrate` im Manifest; fehlt der Eintrag, wird nichts umgezogen."""
+    path = Path(manifest or MANIFEST)
+    try:
+        data = (yaml.safe_load(path.read_text(encoding='utf-8')) or {}).get('plugins', {}).get('migrate') or {}
+    except (OSError, yaml.YAMLError, AttributeError):
+        return {}
+    out = {}
+    for function, rule in data.items():
+        if isinstance(rule, dict) and isinstance(rule.get('plugin'), str) and NAME_RE.fullmatch(rule['plugin']) and isinstance(rule.get('uses'), list):
+            out[str(function)] = {'plugin': rule['plugin'], 'uses': [u for u in rule['uses'] if isinstance(u, str) and u and not _forbidden_glob(u)]}
+    return out
+
+
+def _forbidden_glob(pattern):
+    return pattern.startswith('/') or '..' in Path(pattern).parts or '\\' in pattern
+
+
+def uses_function(book, function, manifest=None):
+    """Nutzt das Buch die Kernfunktion schon? Nur an Dateien im Buch (mindestens eine Datei passt auf eines der Muster), nie am Text."""
+    rule = migration_rules(manifest).get(function)
+    if not rule:
+        return False
+    book = Path(book)
+    return any(p.is_file() for pattern in rule['uses'] for p in book.glob(pattern))
+
+
+def used_plugins(book, manifest=None):
+    """{plugin: [Funktionen]}: Plugins, die zu den im Buch genutzten Kernfunktionen gehören (nach Namen sortiert)."""
+    out = {}
+    for function, rule in sorted(migration_rules(manifest).items()):
+        if uses_function(book, function, manifest):
+            out.setdefault(rule['plugin'], []).append(function)
+    return dict(sorted(out.items()))
+
+
+def _auto_enabled(book):
+    path = Path(book, STATE_FILE)
+    try:
+        data = (yaml.safe_load(path.read_text(encoding='utf-8')) or {}) if path.is_file() else {}
+    except (OSError, yaml.YAMLError):
+        return []
+    value = data.get('auto_enabled') if isinstance(data, dict) else None
+    return [str(n) for n in value] if isinstance(value, list) else []
+
+
+def _record_auto_enabled(book, names):
+    path = Path(book, STATE_FILE)
+    data = (yaml.safe_load(path.read_text(encoding='utf-8')) or {}) if path.is_file() else {}
+    data.setdefault('format', 1)
+    data.setdefault('plugins', {})
+    data['auto_enabled'] = sorted(set(data.get('auto_enabled') or []) | set(names))
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
+
+
+def _add_plugin_entries(text, names):
+    """`plugins.<name>: {}` in ghostwriter.yml ergänzen, ohne die Datei umzuformatieren."""
+    lines = ''.join(f'  {n}: {{}}\n' for n in names)
+    if not text.endswith('\n'):
+        text += '\n'
+    m = re.search(r'(?m)^plugins:[ \t]*(?:\{\})?[ \t]*(#.*)?$', text)
+    if not m:
+        return text + '\n# Plugins: aus den genutzten Funktionen des Buchs eingeschaltet (python scripts/plugins.py enable-used)\nplugins:\n' + lines
+    end = text.find('\n', m.start()) + 1
+    return text[:m.start()] + 'plugins:\n' + lines + text[end:] if '{}' in m.group(0) else text[:end] + lines + text[end:]
+
+
+def enable_used(book, manifest=None, dry_run=False):
+    """Schaltet Plugins ein, deren Funktion das Buch schon nutzt. Nur Einträge in ghostwriter.yml (und der Merker `auto_enabled`
+    in ghostwriter-plugins.yml); Daten und Text bleiben unverändert. Einmal je Plugin: was ausgeschaltet wurde, bleibt aus.
+    Gibt [{plugin, functions}] der neu eingeschalteten zurück."""
+    book = Path(book)
+    cfg_path = book / 'ghostwriter.yml'
+    if not cfg_path.is_file() or (book / 'library.json').is_file():
+        return []
+    text = cfg_path.read_text(encoding='utf-8')
+    config = yaml.safe_load(text) or {}
+    on = config.get('plugins') if isinstance(config.get('plugins'), dict) else {}
+    seen = set(_auto_enabled(book))
+    todo = {n: f for n, f in used_plugins(book, manifest).items() if n not in on and n not in seen}
+    if not todo:
+        return []
+    if not dry_run:
+        cfg_path.write_text(_add_plugin_entries(text, sorted(todo)), encoding='utf-8')
+        _record_auto_enabled(book, todo)
+    return [{'plugin': n, 'functions': f} for n, f in sorted(todo.items())]
+
+
+def provider(book, function, core=None):
+    """Name des Plugins, das die Kernfunktion übernommen hat (eingeschaltet, eingespielt, gültig und `replaces` nennt sie), sonst
+    None: dann arbeitet der Kern wie bisher (Rückfall)."""
+    for entry in registry(book, core):
+        if function in (entry['data'].get('replaces') or []):
+            return entry['name']
+    return None
+
+
+def data_roots(book, name, core=None):
+    """Die Pfade im Buch, in denen die Daten des Plugins an ihrem Platz bleiben (`data_roots`); [] ohne gültiges Plugin."""
+    for entry in registry(book, core):
+        if entry['name'] == name:
+            return list(entry['data'].get('data_roots') or [])
+    return []
 
 
 # ---------- Exporte und Ansichten (Q29, #815) ----------
@@ -918,6 +1040,9 @@ def main(argv=None):
     p.add_argument('--book-type', default='')
     p.add_argument('--book', help='bei Buchtyp-Wechsel: Buch prüfen (Vorschläge zum Ein- und Ausschalten)')
     p.add_argument('--json', action='store_true')
+    p = sub.add_parser('enable-used', help='Plugins einschalten, deren Kernfunktion das Buch schon nutzt (einmal je Plugin; ändert nur ghostwriter.yml)')
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--dry-run', action='store_true')
     p = sub.add_parser('export', help='Export <plugin>/<name> ausführen: Ausgabe nach exports/<plugin>/ (Art exports)')
     p.add_argument('ref')
     p.add_argument('book', nargs='?', default='.')
@@ -947,6 +1072,13 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
     args = ap.parse_args(argv)
 
+    if args.cmd == 'enable-used':
+        done = enable_used(args.book, dry_run=args.dry_run)
+        for item in done:
+            print(('würde eingeschaltet: ' if args.dry_run else 'eingeschaltet: ') + f'{item["plugin"]} (genutzt: {", ".join(item["functions"])})')
+        if not done:
+            print('Nichts einzuschalten.')
+        return 0
     if args.cmd == 'data':
         layers = data_layers(args.book, args.name)
         files, ignored = data_files(args.book, args.name)
