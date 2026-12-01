@@ -268,6 +268,67 @@
         "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher und {storageFreeGB} GB freien Speicher (kein Rückfall auf q4)",
         "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory and {storageFreeGB} GB free space (no fallback to q4)"
       }
+    },
+    {
+      "id": "qwen25-05b",
+      "name": {
+        "de": "Qwen2.5 0.5B (Probemodell)",
+        "en": "Qwen2.5 0.5B (trial model)"
+      },
+      "repo": "onnx-community/Qwen2.5-0.5B-Instruct",
+      "dtype": "q4f16",
+      "class": "Qwen2ForCausalLM",
+      "tier": "probe",
+      "sizeBytes": 483000000,
+      "sizeVerified": false,
+      "license": "Apache 2.0",
+      "requires": {
+        "webgpu": true,
+        "shaderF16": true,
+        "memoryGB": 3,
+        "storageFreeGB": 1
+      },
+      "toolFormat": "hermes",
+      "audio": false,
+      "note": {
+        "de": "Probemodell für schwache Handys: nur einfache Aufgaben, kurze Befehle; Deutsch ungeprüft. Nicht als Vorschlag, nur für die Messung.",
+        "en": "Trial model for weak phones: simple tasks only, short commands; German untested. Never suggested, only for measuring."
+      },
+      "reason": {
+        "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher und {storageFreeGB} GB freien Speicher (kein Rückfall auf q4)",
+        "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory and {storageFreeGB} GB free space (no fallback to q4)"
+      }
+    },
+    {
+      "id": "lfm2-700m",
+      "name": {
+        "de": "LFM2 700M (Probemodell)",
+        "en": "LFM2 700M (trial model)"
+      },
+      "repo": "onnx-community/LFM2-700M-ONNX",
+      "dtype": "q4f16",
+      "class": "Lfm2ForCausalLM",
+      "tier": "probe",
+      "sizeBytes": 496000000,
+      "sizeVerified": false,
+      "license": "LFM Open License v1.0",
+      "licenseFree": false,
+      "requires": {
+        "webgpu": true,
+        "shaderF16": true,
+        "memoryGB": 3,
+        "storageFreeGB": 1
+      },
+      "toolFormat": "pythonic",
+      "audio": false,
+      "note": {
+        "de": "Probemodell, nur für die Messung: Lizenz mit Umsatzgrenze (keine freie Lizenz), darum nie in der Mini-Stufe. Nur einfache Aufgaben.",
+        "en": "Trial model, for measuring only: licence with a revenue limit (not a free licence), so never in the mini tier. Simple tasks only."
+      },
+      "reason": {
+        "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher und {storageFreeGB} GB freien Speicher (kein Rückfall auf q4)",
+        "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory and {storageFreeGB} GB free space (no fallback to q4)"
+      }
     }
   ]
 }

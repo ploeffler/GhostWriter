@@ -17,7 +17,8 @@ assert.equal(list.runtime.version, "4.3.2"); assert.match(list.runtime.url, /tra
 for (const mo of list.models){
   for (const k of ["id", "repo", "dtype", "class", "tier", "sizeBytes", "license", "requires", "toolFormat"]) assert.ok(mo[k] != null, mo.id + ": " + k);
   for (const k of ["name", "note", "reason"]) assert.ok(mo[k].de && mo[k].en, mo.id + ": " + k + " DE/EN");
-  assert.equal(mo.license, "Apache 2.0", mo.id);
+  if (mo.license !== "Apache 2.0"){ assert.equal(mo.tier, "probe", mo.id + ": nicht freie Lizenz nur als Probemodell (#878)"); assert.equal(mo.licenseFree, false, mo.id); }
+  assert.notEqual(mo.tier, "mini", mo.id + ": Mini-Stufe gibt es erst nach der Messung (Q54)");
 }
 const by = id => list.models.find(x => x.id === id);
 const std = list.models.filter(x => x.tier !== "probe");   // die vorgeschlagenen Stufen; Probemodelle (#878) haben eigene Prüfungen unten
@@ -46,11 +47,23 @@ const q = api.mdlParseTools("<tool_call>\n<function=suche>\n<parameter=anfrage>\
 assert.deepEqual(JSON.parse(JSON.stringify(q)), [{name:"suche", args:{anfrage:"Wetter"}}]);
 assert.equal(api.mdlParseTools("kein Aufruf", "gemma").length, 0);
 assert.equal(api.mdlParseTools("<tool_call>kaputt", "qwen").length, 0);
+// hermes (Qwen2.5) und pythonic (LFM2), #878 Q53: Beispielausgaben nach den Chat-Vorlagen
+const jh = s => JSON.parse(JSON.stringify(s));
+assert.deepEqual(jh(api.mdlParseTools('Gern.\n<tool_call>\n{"name": "suchen", "arguments": {"anfrage": "Großmutter", "n": 3}}\n</tool_call><|im_end|>', "hermes")), [{name:"suchen", args:{anfrage:"Großmutter", n:3}}]);
+assert.deepEqual(jh(api.mdlParseTools('<tool_call>\n{"name": "a", "arguments": {}}\n</tool_call>\n<tool_call>\n{"name": "b", "arguments": "{\\"x\\": 1}"}\n</tool_call>', "hermes")), [{name:"a", args:{}}, {name:"b", args:{x:1}}], "mehrere Aufrufe, Argumente als JSON-Text");
+for (const bad of ["kein Aufruf", "<tool_call>kaputt", '<tool_call>{"name": "a", "arguments": {</tool_call>', '<tool_call>{"arguments": {}}</tool_call>', '<tool_call>{"name": "a", "arguments": [1]}</tool_call>', '<tool_call>{"name": "a", "arguments": "kein json"}</tool_call>', '<tool_call>\n<function=a>\n</function>\n</tool_call>']) assert.equal(api.mdlParseTools(bad, "hermes").length, 0, bad);
+assert.deepEqual(jh(api.mdlParseTools('<|tool_call_start|>[suchen(anfrage="Wetter in Wien", n=3, genau=True)]<|tool_call_end|><|im_end|>', "pythonic")), [{name:"suchen", args:{anfrage:"Wetter in Wien", n:3, genau:true}}]);
+assert.deepEqual(jh(api.mdlParseTools('<|tool_call_start|>[a(x="1"), b(titel=\'Er sagte \\"hallo\\", ging\', k=-2.5)]<|tool_call_end|>', "pythonic")), [{name:"a", args:{x:"1"}}, {name:"b", args:{titel:'Er sagte "hallo", ging', k:-2.5}}], "mehrere Aufrufe, Komma und maskierte Anführungszeichen im Text");
+assert.deepEqual(jh(api.mdlParseTools('<|tool_call_start|>[kapitel_oeffnen()]<|tool_call_end|>', "pythonic")), [{name:"kapitel_oeffnen", args:{}}], "Aufruf ohne Parameter");
+for (const bad of ["kein Aufruf", "<|tool_call_start|>[suchen(anfrage=<|tool_call_end|>", '<|tool_call_start|>[suchen(anfrage="offen)]<|tool_call_end|>', "<|tool_call_start|>[suchen(anfrage=wort)]<|tool_call_end|>", "<|tool_call_start|>[suchen anfrage]<|tool_call_end|>", "<|tool_call_start|>[]<|tool_call_end|>", '<|tool_call_start|>[a(x="1"), b(]<|tool_call_end|>', "<tool_call>{\"name\": \"a\", \"arguments\": {}}</tool_call>"]) assert.equal(api.mdlParseTools(bad, "pythonic").length, 0, bad);
+assert.equal(api.mdlParseTools('<|tool_call_start|>[a()]<|tool_call_end|>', "hermes").length, 0, "Formate bleiben getrennt"); assert.equal(api.mdlParseTools("x", "unbekannt").length, 0);
 
 // Probemodelle (#878, Q52): Stufe „probe“, nie ein Vorschlag, nur mit Schalter sichtbar
 const probes = list.models.filter(x => x.tier === "probe");
 assert.ok(probes.some(x => x.id === "qwen35-08b"), "Qwen3.5 0.8B ist als Probemodell eingetragen");
 for (const pm of probes){ assert.match(pm.class, /ForCausalLM$/, pm.id); assert.equal(pm.dtype, "q4f16", pm.id + ": kein Rückfall auf q4"); assert.equal(pm.requires.shaderF16, true, pm.id); assert.ok(pm.sizeBytes < 0.6e9, pm.id + " unter der Handy-Grenze"); assert.ok(pm.files || pm.sizeVerified === false, pm.id + ": ohne Dateiliste muss die Größe als ungeprüft stehen"); assert.ok(api.mdlIsProbe(pm)); }
+for (const [id, cls, fmt, repo] of [["qwen25-05b", "Qwen2ForCausalLM", "hermes", "onnx-community/Qwen2.5-0.5B-Instruct"], ["lfm2-700m", "Lfm2ForCausalLM", "pythonic", "onnx-community/LFM2-700M-ONNX"]]){ const x = by(id); assert.ok(x, id); assert.equal(x.class, cls); assert.equal(x.toolFormat, fmt); assert.equal(x.repo, repo); assert.equal(x.tier, "probe"); }
+assert.equal(by("lfm2-700m").license, "LFM Open License v1.0"); assert.equal(by("lfm2-700m").licenseFree, false); assert.equal(by("qwen25-05b").license, "Apache 2.0");
 const q08 = by("qwen35-08b"); assert.equal(q08.toolFormat, "qwen"); assert.equal(q08.thinking, false); assert.equal(q08.repo, "onnx-community/Qwen3.5-0.8B-Text-ONNX"); assert.equal(q08.class, "Qwen3_5ForCausalLM");
 assert.deepEqual(api.mdlVisible(list.models, false).map(x => x.id), std.map(x => x.id)); assert.equal(api.mdlVisible(list.models, true).length, list.models.length);
 assert.equal(api.mdlPick(probes, good), null, "ein Probemodell wird nie vorgeschlagen, auch wenn es als einziges passt"); assert.equal(api.mdlFit(q08, good).r, "ok");
@@ -197,7 +210,7 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   html = await render(desk8); assert.ok(!html.includes("Qwen3.5 0.8B")); assert.match(html, /Probemodelle zeigen: aus/);
   ctx.store.set("gw.model.probemodelle", "1"); html = await render(desk8);
   assert.match(html, /Qwen3\.5 0\.8B \(Probemodell\)<\/b> <span class="dim">\(Probemodell\)/); assert.match(html, /Probemodelle zeigen: an/); assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1, "weiter nur ein Vorschlag, kein Probemodell");
-  assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 4);
+  assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 6); assert.match(html, /LFM2 700M \(Probemodell\)[\s\S]*Lizenz LFM Open License v1\.0/);
   ctx.store.set("gw.model.probemodelle", "");
   ctx.$ = () => null;
   // Zeitpunkt und App-Version des letzten Abbruchs (#851)
