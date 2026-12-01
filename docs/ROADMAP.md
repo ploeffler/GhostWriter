@@ -24,6 +24,7 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.7** | Plugins, Feingliederung und Karte der Schauplätze, Verbesserungen der Web-App (mit 1.7.1) |
 | **1.7.2** | Recherche ohne KI-Anbieter (Fundliste über Tavily), Web-App am Handy, Update schützt eigene Dateien der Bibliothek |
 | **1.8** | Wissen: Quellenverzeichnis, Belege, Zitate mit Fußnoten und Literaturverzeichnis, Wissensquellen mit Suchadaptern; Plugins erweitert (Prüfungen, Aufträge, Exporte, Ansichten, Vorgaben je Buchtyp, Bausteine im Text); Umzug von Figuren und Erinnerung in Plugins vorbereitet; Website der Bibliothek, Ortsverweise, Übersetzungsfassungen |
+| **1.8.1** | Zwischenrelease für die Web-App: kleine Handy-Modelle als Probemodelle (nur mit Schalter, nie vorgeschlagen), Messseite für Bedienbefehle, Werkzeugformate Hermes und Python-Stil, Fix der Speicherprüfung nach dem Download (#865) |
 
 ## In Entwicklung (1.9 „Erzählen und Leser“, noch nicht veröffentlicht)
 
