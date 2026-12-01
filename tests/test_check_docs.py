@@ -256,18 +256,18 @@ class RoadmapPageTest(unittest.TestCase):
 
     def test_parse_sections(self):
         got = check_docs.parse_roadmap(real_text('docs/ROADMAP.md'), 'de')
-        self.assertIn((1, 7, 2, 0), got['released'])
-        self.assertEqual(got['dev'], {(1, 8, 0, 0)})
+        self.assertIn((1, 8, 0, 0), got['released'])
+        self.assertEqual(got['dev'], {(1, 9, 0, 0)})
         self.assertIn((2, 5, 0, 0), got['planned'])
 
     def test_new_release_without_roadmap_update(self):
-        out = self.problems(manifest=lambda t: t.replace('version: 1.7.2', 'version: 1.8.0', 1))
-        self.assertTrue(any('1.8.0 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
-        self.assertTrue(any('bereits veröffentlichte Version(en) 1.8.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
+        out = self.problems(manifest=lambda t: t.replace('version: 1.8.0', 'version: 1.9.0', 1))
+        self.assertTrue(any('1.9.0 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
+        self.assertTrue(any('bereits veröffentlichte Version(en) 1.9.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
         self.assertEqual(len(out), 4)   # je Sprache beide Meldungen
 
     def test_release_candidate_needs_no_released_row(self):
-        out = self.problems(manifest=lambda t: t.replace('version: 1.7.2', 'version: 1.8.0-rc.1', 1))
+        out = self.problems(manifest=lambda t: t.replace('version: 1.8.0', 'version: 1.9.0-rc.1', 1))
         self.assertEqual(out, [])
 
     def test_workflow_step_missing_in_roadmap(self):

@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.7.2 is released. Work is under way on 1.8. Beyond that there is a plan without commitments.**
+**GhostWriter 1.8.0 is released. Work begins on 1.9. Beyond that there is a plan without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -23,24 +23,16 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.6** | Own web app (installable, write offline), model in the browser as a first scaffold, media through a queue (with 1.6.2 and 1.6.3) |
 | **1.7** | Plugins, fine-grained outline and map of locations, web app improvements (with 1.7.1) |
 | **1.7.2** | Research without an AI provider (result list via Tavily), web app on phones, update protects a library's own files |
+| **1.8** | Knowledge: source list, evidence, quotations with footnotes and a bibliography, knowledge sources with search adapters; plugins extended (checks, jobs, exports, views, defaults per book type, blocks in the text); the move of characters and memory into plugins prepared; the library website, place references, translation versions |
 
-## In development (1.8 “Knowledge”, not yet released)
+## In development (1.9 “Storytelling and readers”, not yet released)
 
-The main branch already holds the groundwork for 1.8. It is **in no release yet** and therefore not available in your book:
-
-- **Shared versioning:** widgets and general skills follow the GhostWriter version.
-- **Plugin groundwork:** a registry for plugins, their commands and templates, a test plugin for the interfaces, plugin data on the levels book, series and library with an order of precedence and protection against paths outside the book.
-- **Source list and evidence (groundwork):** schemas, import with a loss report and checking functions; sources can live on book, series and library level.
-- **Research:** free accounts with cost 0, waiting when a quota is reached, a note on data use.
-- **Preparing the move** of characters and memory (material, colorizing, anecdotes) into plugins: test books and the guarantee that an update leaves existing data unchanged.
-
-Still open for 1.8 according to the milestone: quotations with footnotes and a bibliography, collections and search in the sources, knowledge sources (own files, other books and series, search sources), the rest of the translation, plugin blocks in the text, and the move of characters and memory itself. The “Guide” plugin has moved to 2.1.
+Work on 1.9 begins only after 1.8.0 is released. **None of it is in a release yet**; the intentions are in the table below and are neither promised nor scheduled.
 
 ## Planned (planning, no commitment)
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.9 · Storytelling and readers** | Voice note, variants, writing goals, rights check, tension curve; “Reading circle” plugin with proofreading, test readers and feedback from e-mails |
 | **2.0 · Assistants and providers** | Principle for assistants, batch operation of providers, chat providers with an account or key in the app, exchange with AI knowledge bases of other providers |
 | **2.1 · Publishing** | “Guide” plugin (moved from 1.8), “Publishing” plugin with publisher package, self-publishing and audiobook; trailer export in the “Film” plugin |
 | **2.5 · Typesetting blocks in the editor** | Block element in the app editor, as known from block editors |
