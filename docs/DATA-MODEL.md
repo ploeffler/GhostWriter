@@ -111,7 +111,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `project.translation_of` | nur in einer Sprachfassung (#845): Branch des Originals, nur Angabe bis #75 Schwesterdateien liefert; fehlt = kein Übersetzungsbuch. Die Auflagen-Tags der Fassung tragen das Sprachkürzel als Suffix (`adria-en-auflage-1`), die Datei `library.json` führt je Buch `language` und `translation_of` und meldet Hinweise („Titel der Fassung noch nicht übersetzt“, „Original-Zweig … nicht gefunden“) |
 | `translation.language` | nur in einer Sprachfassung (eigener Buch-Branch, #75): Zielsprache als Sprachcode, z. B. `en` |
 | `translation.source_branch` | Original-Branch, aus dem übersetzt wird |
-| `translation.source_edition` | Ausgangsauflage des Originals (Zahl); Quelle ist ausschließlich eine Auflage |
+| `translation.source_edition` | Ausgangsauflage des Originals (Zahl, `0` = das Original hat noch keine Auflage, #904); Quelle ist ausschließlich eine Auflage |
 | `translation.style` | `close` (nah am Original, natürlich in der Zielsprache) oder `free` (freier); Vorgabe `close` |
 | `translation.created_at` | Zeitpunkt, an dem die Sprachfassung angelegt wurde |
 | `content.explicit` | Buchprofil (#75): `true` = das Buch enthält sexuell explizite Inhalte; die Übersetzung bietet dann TranslateGemma nicht an; fehlt = `false` |
@@ -372,7 +372,7 @@ Die aktuelle CLI verwaltet die Dateien und erzwingt Freigabe und Auswahl. Die Ü
 
 Jede Sprachfassung ist ein eigener Buch-Branch. Dateien (alle gehören dem Buch; Schema des Blocks `translation` in [`schemas/ghostwriter.schema.json`](../schemas/ghostwriter.schema.json)):
 
-- `ghostwriter.yml` → `translation: {language, source_branch, source_edition, style (close | free), created_at}`: Zielsprache, Original-Branch, Ausgangsauflage (Quelle ist ausschließlich eine Auflage).
+- `ghostwriter.yml` → `translation: {language, source_branch, source_edition, style (close | free), created_at}`: Zielsprache, Original-Branch, Ausgangsauflage (Quelle ist ausschließlich eine Auflage; `0` = Original ohne Auflage). `translation.py init` setzt zusätzlich `project.translation_of`, `project.language` und `project.current_edition: 0`. Fehlen `project.translation_of`/`language` (Fassung von Hand oder in der Web-App angelegt), leitet `library.py` sie aus dem Block ab (`translation.source_branch`, `translation.language`); eine Sprachfassung erbt nichts vom Original: Freigaben zählen nur für übersetzte Abschnitte, die Auflagenzählung ist eigen (`based_on_edition` in `library.json` nennt die Ausgangsauflage), Kosten zählen ab `translation.created_at` (#904).
 - `ghostwriter.yml` → `content: {explicit: true}` (Buchprofil): Das Buch enthält sexuell explizite Inhalte; die Übersetzung bietet dann TranslateGemma nicht an. Fehlt das Feld, gilt `false`.
 - `translation/terms.yml`: `language`, `terms: [{source, target, kind (name | place | term | address | keep), note?}]`. Pflicht vor dem ersten Auftrag.
 - `translation/status.yml`: `language`, `sections: {<abschnitt-id>: {source_fingerprint, source_edition, model, state (open | translated | checked | approved), updated_at}}`. Weicht der Fingerabdruck des Originalabschnitts ab, ist die Übersetzung veraltet (`translation.py stale`).

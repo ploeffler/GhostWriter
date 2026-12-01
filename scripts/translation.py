@@ -111,6 +111,30 @@ def translation_of(base):
     return t
 
 
+def set_project_keys(text, values):
+    """Setzt Schlüssel im Block `project:` von ghostwriter.yml zeilenweise (Kommentare und Reihenfolge bleiben); fehlende Schlüssel
+    kommen ans Ende des Blocks. Ohne Block `project:` im üblichen Blockstil bleibt der Text unverändert."""
+    lines = text.split('\n')
+    start = next((i for i, l in enumerate(lines) if re.fullmatch(r'project:\s*(#.*)?', l)), None)
+    if start is None:
+        return text
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip() or lines[end][0] in ' #\t'):
+        end += 1
+    last = end
+    while last > start + 1 and not lines[last - 1].strip():
+        last -= 1
+    for key, value in values.items():
+        new = f'  {key}: ' + yaml.safe_dump(value, allow_unicode=True, default_flow_style=True).split('\n')[0].removesuffix('...').strip()
+        idx = next((i for i in range(start + 1, last) if re.match(rf'  {re.escape(key)}:(\s|$)', lines[i])), None)
+        if idx is None:
+            lines.insert(last, new)
+            last += 1
+        else:
+            lines[idx] = new
+    return '\n'.join(lines)
+
+
 def cmd_init(base, a):
     path = Path(base) / 'ghostwriter.yml'
     text = path.read_text(encoding='utf-8')
@@ -118,10 +142,15 @@ def cmd_init(base, a):
         raise TranslationError('Der Block `translation` gibt es schon.')
     if not re.fullmatch(r'[a-z]{2,3}(-[A-Z]{2})?', a.language or ''):
         raise TranslationError('--language: Sprachcode wie en oder pt-BR.')
-    if not a.source_branch or not a.source_edition:
-        raise TranslationError('--source-branch und --source-edition angeben (Quelle ist eine Auflage des Originals).')
-    block = {'translation': {'language': a.language, 'source_branch': a.source_branch, 'source_edition': int(a.source_edition),
+    try:
+        edition = int(a.source_edition)
+    except (TypeError, ValueError):
+        edition = -1
+    if not a.source_branch or edition < 0:
+        raise TranslationError('--source-branch und --source-edition angeben (Quelle ist eine Auflage des Originals; 0 = das Original hat noch keine Auflage).')
+    block = {'translation': {'language': a.language, 'source_branch': a.source_branch, 'source_edition': edition,
                              'style': a.style, 'created_at': now()}}
+    text = set_project_keys(text, {'translation_of': a.source_branch, 'language': a.language, 'current_edition': 0})   # #904: Bibliothek erkennt die Fassung
     path.write_text(text.rstrip('\n') + '\n\n' + yaml.safe_dump(block, allow_unicode=True, sort_keys=False), encoding='utf-8')
     print(f'✓ Sprachfassung {a.language} angelegt (Original {a.source_branch}, Auflage {a.source_edition}, Stil: {STYLE_TEXT[a.style]})')
     print('Nächster Schritt: Begriffsliste anlegen (`terms add …`); ohne sie bereitet `prepare` nichts vor.')
