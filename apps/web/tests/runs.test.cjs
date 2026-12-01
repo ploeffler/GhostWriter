@@ -57,6 +57,13 @@ const X = ctx.__x, form = (values, checked) => ({values, querySelectorAll: () =>
   ctx.S.book = null; X.RUN.scope = ""; assert.equal(X.runsScope(), "lib");   // Bücherregal: immer alle
   ctx.S.book = ctx.S.lib.books[0];
   assert.equal(X.runRelOfBook({tag:"x-auflage-1", name:"Auflage 1"}), true); assert.equal(X.runRelOfBook({tag:"y-auflage-1", name:"Buch Y"}), false);
+  // #845: zwei Zweige mit gleichem Kurztitel (Original und Übersetzung) behalten getrennte Läufe
+  const orig = {branch:"buch/adria", slug:"adria", title_short:"Adria"}, en = {branch:"buch/adria-en", slug:"adria-en", title_short:"Adria", translation_of:"buch/adria"};
+  assert.equal(X.runRelOfBook({tag:"adria-auflage-1", name:"Adria – Auflage 1"}, orig), true);
+  assert.equal(X.runRelOfBook({tag:"adria-en-auflage-1", name:"Adria – Auflage 1"}, orig), false);
+  assert.equal(X.runRelOfBook({tag:"adria-en-auflage-1", name:"Adria – Auflage 1"}, en), true);
+  assert.equal(X.runRelOfBook({tag:"adria-auflage-1", name:"Adria – Auflage 1"}, en), false);
+  assert.equal(X.runRelOfBook({tag:"adria-en-vorab-2", name:""}, en), true);
   ctx.S.book = {branch:"main"}; assert.equal(X.runRelOfBook({tag:"irgendwas", name:""}), true);   // Einzelbuch: alle
   // „Branches aufräumen“ auf der Seite Daten: nur mit Rechten
   assert.equal(X.cleanWhy(true, "ok", true), "");

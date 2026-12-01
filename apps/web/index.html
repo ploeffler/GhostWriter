@@ -627,7 +627,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.7.2", APP_BUILD = "f35b7b47be38", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.7.2", APP_BUILD = "bc53196dec16", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1077,6 +1077,8 @@ async function runsFetch(){
 }
 function runRelOfBook(r, book){   // Auflagen und Vorabfassungen tragen Kurztitel oder Buchname im Tag bzw. Namen; im Einzelbuch (Standard-Branch) gehören alle dazu
   const b = book || S.book; if (!b || !/^buch\//.test(b.branch)) return true;
+  const kind = b.slug && /^(.+?)-(auflage|vorab|manuskript|probedruck)-/.exec(String(r.tag || "").toLowerCase());
+  if (kind) return kind[1] === String(b.slug).toLowerCase();   // #845: der Slug aus library.json trennt Original und Übersetzung (adria / adria-en)
   const slug = b.branch.replace(/^buch\//, "").toLowerCase(), hay = ((r.tag || "") + " " + (r.name || "")).toLowerCase();
   return hay.includes(slug) || [b.title_short, b.title].some(t => t && hay.includes(String(t).toLowerCase()));
 }
@@ -2053,7 +2055,7 @@ function bookRow(b){
     BOOK_EDITION_TEXT:ed ? "Auflage " + ed : "noch keine Auflage", BOOK_COST:(b.cost && b.cost.text) || "–",
     BOOK_PENDING_TEXT:b.pending ? plural(b.pending, "Änderung", "Änderungen") + " offen" : "",
     BOOK_UPDATED_TEXT:b.updated_at ? `${ready ? "zuletzt geändert" : "angelegt"} am ${deDate(b.updated_at)}` : "",
-    BOOK_JOBS_TEXT:jobsText(b.jobs), BOOK_CHECKOUT_TEXT:(b.checkouts || []).map(c => c.text).filter(Boolean).join(" · "),
+    BOOK_JOBS_TEXT:jobsText(b.jobs), BOOK_TRANSLATED_TEXT:(b.translation_of && b.sections_translated != null && st) ? `${b.sections_translated} von ${st} übersetzt` : "", BOOK_CHECKOUT_TEXT:(b.checkouts || []).map(c => c.text).filter(Boolean).join(" · "),
     BOOK_SERIES:"", BOOK_SERIES_TITLE:"", BOOK_SERIES_KEY:"", BOOK_VOLUME_TEXT:""};
 }
 function libraryData(){

@@ -324,6 +324,7 @@ def render(template, data, config, renderer, base):
                     lines += ['| | **' + cell(label) + '** | | | | |']
                 title = (row['BOOK_VOLUME_TEXT'] + ': ' if row['BOOK_VOLUME_TEXT'] else '') + row['BOOK_TITLE']
                 pending = ' · ⏳ ' + row['BOOK_PENDING_TEXT'] if row['BOOK_PENDING_TEXT'] else ''
+                pending += ' · 🌐 ' + row['BOOK_TRANSLATED_TEXT'] if row.get('BOOK_TRANSLATED_TEXT') else ''
                 pending += ' · 📋 ' + row['BOOK_JOBS_TEXT'] if row.get('BOOK_JOBS_TEXT') else ''
                 pending += ' · 🔒 ' + row['BOOK_CHECKOUT_TEXT'] if row.get('BOOK_CHECKOUT_TEXT') else ''
                 lines += [f'| {i} | **{cell(title)}** ({cell(row["BOOK_TITLE_SHORT"])}){pending} | {row["BOOK_STATE_TEXT"]} | {renderer.progress_bar(row["BOOK_APPROVED_SECTION_COUNT"], row["BOOK_SECTION_COUNT"])} {row["BOOK_PROGRESS_TEXT"]} | {row["BOOK_EDITION_TEXT"]} | {row["BOOK_COST"]} |']

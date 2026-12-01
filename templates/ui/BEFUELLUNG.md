@@ -250,6 +250,7 @@ Startseite einer Bibliothek; Widget oder Text nach dem Darstellungsmodus. Erzeug
 | `BOOK_EDITION_TEXT`, `BOOK_COST` | `current_edition` („Auflage N“ bzw. „noch keine Auflage“), `cost.text` |
 | `BOOK_PENDING_TEXT` | `pending` > 0: „N Änderungen offen“ (Commits im Arbeits-Branch), sonst leer |
 | `BOOK_JOBS_TEXT` | Hintergrund-Warteschlange des Buchs (#484, ab UI 0.66.0) aus `books[].jobs` in `library.json` (`done`, `failed`, `waiting`, `waiting_budget`; `jobs.remote_status()`): „Warteschlange: N fertig · M fehlgeschlagen · K warten“; leer, wenn nichts |
+| `BOOK_TRANSLATED_TEXT` | Übersetzungsbuch (#845, Q56): „x von N übersetzt“ aus `sections_translated` und `sections_total` in `library.json` (Abschnitte, deren Manuskript sich vom Original-Zweig `translation_of` unterscheidet); ohne `translation_of` oder ohne Original leer (Zeile entfällt) |
 | `BOOK_UPDATED_TEXT` | „zuletzt geändert am TT.MM.JJJJ“ bzw. „angelegt am …“ aus `updated_at` |
 | `BOOK_SERIES`, `BOOK_SERIES_TITLE`, `BOOK_SERIES_KEY`, `BOOK_VOLUME_TEXT` | Serie des Buchs (#116) aus `library.json` (`series`) bzw. `series/` auf dem Standard-Branch: ID, Reihentitel, Kürzel `S1`, `S2` … (Reihenfolge der Serien) und „Band N“; ohne Serie leer. Bücher einer Serie stehen zuerst, je Serie in Bandreihenfolge, danach die übrigen |
 | Block `EMPTY_SERIES`: `S_ID`, `S_TITLE`, `S_KEY` | Serien, zu denen noch kein Buch gehört; sonst Block weglassen |
