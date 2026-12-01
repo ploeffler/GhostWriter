@@ -12,6 +12,7 @@ Das Skript
 
 Tag und Release der Auflagen legt es nicht an; die Befehle dafür stehen in TESTDATEN.md.
 """
+import hashlib
 import json
 import re
 import shutil
@@ -35,6 +36,35 @@ def set_head(path, status, approved):
     text = re.sub(r'(?m)^status: .*$', f'status: {status}', text, count=1)
     text = re.sub(r'(?m)^  section: (true|false)$', f'  section: {"true" if approved else "false"}', text, count=1)
     path.write_text(text, encoding='utf-8')
+
+
+TEST_AT = '2026-10-25T12:00:00+02:00'
+TEST_COMMIT = '0000000'   # Platzhalter: Testdaten haben keinen echten Stand
+
+
+def approval_entries(base, config):
+    """Abschlusseinträge für alle freigegebenen Kapitel und Abschnitte (Testdaten, #905): gleicher Fingerabdruck wie die Prüfung in
+    validate_project.py (sha256 des Manuskripttexts, `note: content_sha256=…`); `by: testdata` kennzeichnet sie als erfunden."""
+    from render_view import section_file
+    entries = []
+    for chapter in config['structure']['chapters']:
+        for section in chapter['sections']:
+            head, _, _, manuscript = section_file(base, section)
+            if head.get('status') == 'approved':
+                entries.append({'kind': 'section', 'id': section['id'], 'action': 'granted', 'at': TEST_AT, 'by': 'testdata',
+                                'commit': TEST_COMMIT, 'note': 'content_sha256=' + hashlib.sha256(manuscript.encode('utf-8')).hexdigest()})
+        if chapter.get('status') == 'approved':
+            entries.append({'kind': 'chapter', 'id': chapter['id'], 'action': 'granted', 'at': TEST_AT, 'by': 'testdata', 'commit': TEST_COMMIT})
+    return entries
+
+
+def write_approvals(base, config):
+    path = base / 'approvals.yml'
+    data = yaml.safe_load(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    data = data or {}
+    data['entries'] = list(data.get('entries') or []) + approval_entries(base, config)
+    path.write_text('# TESTDATEN – erfundene Freigaben (by: testdata), damit Prüfung und Website ohne Handarbeit laufen\n'
+                    + yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
 
 
 def main():
@@ -84,6 +114,8 @@ def main():
         '# TESTDATEN – Testbuch auf Basis des ADHS-Manuskripts, siehe TESTDATEN.md\n'
         + yaml.safe_dump(config, allow_unicode=True, sort_keys=False, width=100), encoding='utf-8')
 
+    write_approvals(ROOT, config)
+
     title_short = config['project']['title_short']
     lines = [
         '# Testdaten in diesem Branch', '',
@@ -98,6 +130,7 @@ def main():
         lines.append(f'- Kapitel {cnum}: Status `{cspec["status"]}`, Abschnitte ' +
                      ', '.join(f'{"alle" if k == "all" else f"{cnum}.{k}"} `{v}`' for k, v in cspec.get('sections', {}).items()))
     lines.append('- Alle übrigen Abschnitte: Status `writing`, Schreibfreigabe erteilt')
+    lines.append('- `approvals.yml`: Abschlusseinträge für alle freigegebenen Abschnitte und Kapitel (`by: testdata`)')
     lines += ['', '## Kosteneinträge', '', '| Stelle | Aktivität | Betrag | Status |', '|---|---|---|---|']
     for key, entries in spec['costs'].items():
         for e in entries:
