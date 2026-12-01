@@ -1223,5 +1223,7 @@
   "ui.anec_message_plan": "Anekdote „{title}“ für {section} einplanen",
   "ui.anec_message_use": "Anekdote „{title}“ in {section} einbauen",
   "ui.anec_message_capture": "Anekdote erfassen",
-  "ui.anec_message_suggest": "Anekdoten für {section} vorschlagen"
+  "ui.anec_message_suggest": "Anekdoten für {section} vorschlagen",
+  "ui.free_account": "Gratiskonto",
+  "ui.free_account_hint": "Kosten 0, kein Manuskript-Auszug an den Anbieter. In Gratistarifen dürfen Anbieter Eingaben unter Umständen für eigene Zwecke nutzen; lies vor dem Einsatz die Bedingungen des Anbieters, besonders bei unveröffentlichten Manuskripten."
 }

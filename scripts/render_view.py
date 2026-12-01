@@ -2621,7 +2621,7 @@ def service_settings(s, group, cfg, present=None):
             'SERVICE_KEY_URL': s.get('api_key_url') or s.get('url', ''), 'SERVICE_SECRET_STATE': state,
             'SERVICE_MODEL': cfg.get('model') or '', 'SERVICE_GITHUB': 'true' if cfg.get('github_connected') else '',
             'SERVICE_PLAN': cfg.get('plan') or '', 'SERVICE_COST': '' if cost is None else f'{cost:g}',
-            'SERVICE_MEMO': cfg.get('note') or ''}
+            'SERVICE_MEMO': cfg.get('note') or '', 'SERVICE_TIER': 'free' if cfg.get('tier') == 'free' else ''}
 
 
 def providers_edit_view(base, config, args):

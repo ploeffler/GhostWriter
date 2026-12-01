@@ -1223,5 +1223,7 @@
   "ui.anec_message_plan": "Plan anecdote “{title}” for {section}",
   "ui.anec_message_use": "Use anecdote “{title}” in {section}",
   "ui.anec_message_capture": "Capture anecdote",
-  "ui.anec_message_suggest": "Suggest anecdotes for {section}"
+  "ui.anec_message_suggest": "Suggest anecdotes for {section}",
+  "ui.free_account": "Free account",
+  "ui.free_account_hint": "Cost 0, no manuscript excerpt sent to the provider. On free plans, providers may use your input for their own purposes; read the provider’s terms before use, especially for unpublished manuscripts."
 }
