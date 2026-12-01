@@ -271,7 +271,7 @@ Seite „Daten“ (`render_view.py data`, `START.md`, „Daten“). Quellen: `li
 | `LIBRARY_NAME` | `owner/repo` (`--repo`; ohne Angabe aus `GITHUB_REPOSITORY` bzw. `git remote origin`, bei der Seite „Daten“ auch aus `repo.full_name` in `--github`; sonst „unbekanntes Repository“, nie das Hauptrepository, #134) |
 | `PROGRAM_VERSION_TEXT`, `UI_TEXT` | `program.version`, `program.upstream`, `program.ui_version`, `program.ui_commit` aus `library.json` |
 | `PROGRAM_UPDATE_TEXT`, `PROGRAM_BEHIND` | Update-Stand aus `--upstream` („aktuell“ bzw. Commits dahinter); ohne Angabe „nicht abgefragt“; `PROGRAM_BEHIND` nur, wenn dahinter |
-| `PROGRAM_LAST_UPDATE_TEXT`, `PROGRAM_SKIPPED_TEXT` | `program.last_update`, `program.skipped_workflows` (aus `.ghostwriter/update.yml` des Standard-Branchs) |
+| `PROGRAM_LAST_UPDATE_TEXT`, `PROGRAM_SKIPPED_TEXT` | `program.last_update`, `program.skipped_workflows` (aus `.ghostwriter/update.yml` des Standard-Branchs); `PROGRAM_SKIPPED_TEXT` nennt zusätzlich „Website-Action fehlt“, wenn `public.site: true` gilt und `.github/workflows/site.yml` fehlt (#906) |
 | Block `LIMITS`: `L_LABEL`, `L_STATE`, `L_TEXT` | Nutzungsgrenzen (#62): je geprüfter Grenze Name, Ampel `ok` / `warn` (unter 20 %) / `pause` (unter 10 %) und Stand wie „62 % übrig (3,80 von 10,00 € verbraucht)“; aus `--limits` (`scripts/limits.py check --json`) bzw. aus den Kostendateien des Buchs und `rate_limit` in `github.json`. Keine Grenze eingestellt bzw. prüfbar = Block weglassen |
 | `LIMITS_TEXT` | nur bei `pause`: „Update-Automatik pausiert: …“ mit dem Grund; sonst leer |
 | `GITHUB_KNOWN` | `1`, wenn `--github` übergeben wurde; sonst leer (Hinweis erscheint) |

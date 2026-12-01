@@ -1,0 +1,87 @@
+"""Q60 (#906): Website-Action meldet fehlende Pages-Quelle statt rot zu werden; Daten-Seite nennt die fehlende site.yml."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import render_view  # noqa: E402
+
+WF = yaml.safe_load((ROOT / '.github/workflows/site.yml').read_text(encoding='utf-8'))
+
+
+def steps(job):
+    return WF['jobs'][job]['steps']
+
+
+def index(job, pred):
+    return next(i for i, s in enumerate(steps(job)) if pred(s))
+
+
+class SiteWorkflowTest(unittest.TestCase):
+    def test_pages_check_runs_before_configure_pages(self):
+        check = index('build', lambda s: s.get('id') == 'pages')
+        configure = index('build', lambda s: str(s.get('uses', '')).startswith('actions/configure-pages'))
+        build = index('build', lambda s: s.get('id') == 'build')
+        self.assertLess(build, check)
+        self.assertLess(check, configure)
+
+    def test_check_needs_no_secret_only_pages_read(self):
+        step = steps('build')[index('build', lambda s: s.get('id') == 'pages')]
+        self.assertEqual(step['env'], {'GH_TOKEN': '${{ github.token }}'})
+        self.assertIn('/pages', step['run'])
+        self.assertIn('GitHub Actions', step['run'])
+        self.assertEqual(WF['jobs']['build']['permissions'], {'contents': 'read', 'pages': 'read'})
+
+    def test_check_never_fails_the_run(self):
+        run = steps('build')[index('build', lambda s: s.get('id') == 'pages')]['run']
+        self.assertNotIn('exit 1', run)
+        self.assertIn('2>/dev/null', run)
+
+    def test_without_pages_the_preview_is_attached_and_nothing_published(self):
+        preview = steps('build')[index('build', lambda s: s.get('with', {}).get('name') == 'site-vorschau')]
+        self.assertIn("steps.pages.outputs.ready != 'true'", preview['if'])
+        self.assertIn("steps.build.outputs.publish != 'true'", preview['if'])
+        for prefix in ('actions/configure-pages', 'actions/upload-pages-artifact'):
+            step = steps('build')[index('build', lambda s: str(s.get('uses', '')).startswith(prefix))]
+            self.assertIn("steps.pages.outputs.ready == 'true'", step['if'])
+        self.assertIn("needs.build.outputs.pages_ready == 'true'", WF['jobs']['deploy']['if'])
+        self.assertIn('pages_ready', WF['jobs']['build']['outputs'])
+
+
+class SiteHintTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+
+    def test_hint_when_site_is_on_but_the_workflow_is_missing(self):
+        text = render_view.site_workflow_hint(self.base, {'public': {'site': True}})
+        self.assertIn('Website-Action fehlt', text)
+        self.assertIn('GHOSTWRITER_UPDATE_TOKEN', text)
+        self.assertIn('.github/workflows/site.yml', text)
+
+    def test_english_text(self):
+        with mock.patch.dict(render_view.UI, {'language': 'en'}):
+            self.assertIn('Website action missing', render_view.site_workflow_hint(self.base, {'public': {'site': True}}))
+
+    def test_no_hint_with_the_workflow_or_without_site(self):
+        self.assertEqual(render_view.site_workflow_hint(self.base, {'public': {'site': False}}), '')
+        self.assertEqual(render_view.site_workflow_hint(self.base, {}), '')
+        (self.base / '.github/workflows').mkdir(parents=True)
+        (self.base / '.github/workflows/site.yml').write_text('name: x\n', encoding='utf-8')
+        self.assertEqual(render_view.site_workflow_hint(self.base, {'public': {'site': True}}), '')
+
+    def test_texts_exist_in_both_languages(self):
+        for lang in ('de', 'en'):
+            data = json.loads((ROOT / f'templates/i18n/views/{lang}.json').read_text(encoding='utf-8'))
+            self.assertIn('view.data.site_workflow_missing', data)
+
+
+if __name__ == '__main__':
+    unittest.main()
