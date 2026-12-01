@@ -206,6 +206,10 @@ def main(argv):
         g = glossary_markdown(gloss)
         if g:
             parts_md.append(g)
+        if cite_refs is not None:   # Literaturverzeichnis (Q26) am Ende, wenn eine Quellenfunktion an ist
+            bib = citations.bibliography_markdown(first_cfg, '\n'.join(parts_md), (first_cfg.get('project') or {}).get('language'))
+            if bib:
+                parts_md.append(bib)
         body = link_glossary('\n'.join(parts_md), terms)
 
         config = json.loads(json.dumps(first_cfg, default=str))   # Kopie von Band 1 mit den Angaben des Sammelbands
@@ -244,7 +248,8 @@ def main(argv):
         extra = '\\renewcommand*{\\partformat}{}\n'   # Zwischentitel „Band N: Titel“ ohne „Teil I“
         results = build_edition.render(first_base, config, ts, meta, common, imprint, body, body, '', out, tag, formats,
                                        date=a.date, series_line=f'{ser["title"]} · Sammelband', ser=config['_series'],
-                                       extra_tex=extra, top_level='part', badge=badge, cite_refs=cite_refs)
+                                       extra_tex=extra, top_level='part', badge=badge, cite_refs=cite_refs,
+                                       cite_bib=citations.bibliography_settings(first_cfg))
         try:
             approval_authority.verify(repo, a.edition, purpose='omnibus:' + a.series_id)
         except approval_authority.AuthorityError:

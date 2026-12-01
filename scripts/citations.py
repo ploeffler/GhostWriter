@@ -31,6 +31,8 @@ LOCALES = {'de': 'de-DE', 'en': 'en-US'}
 # „Abs. 2“ hinter die URL, gemessen mit dem Stil)
 HIDE_URL_KINDS = ('norm', 'decision', 'decree')
 HIDE_FIELDS = ('URL', 'accessed')
+BIB_TITLES = {'de': 'Literaturverzeichnis', 'en': 'Bibliography'}   # Vorgabetitel des Nachspanns (Q26), je Buchsprache
+REFS_RE = re.compile(r'(?m)^:::\s*\{[^}]*#refs\b')
 
 
 def enabled(config):
@@ -75,13 +77,49 @@ def styled_copy(dest, lang):
     return Path(dest)
 
 
-def pandoc_args(refs, lang, tmp):
-    """pandoc-Argumente für Zitate; schreibt `quellen.yml` und `stil.csl` in den Temp-Ordner `tmp`."""
+def bibliography_settings(config):
+    """Einstellungen des Literaturverzeichnisses (Q26): {enabled, scope, title}. Vorgabe: an, nur zitierte Werke (`cited`);
+    `scope: all` führt alle Quellen auf; `title` überschreibt den Vorgabetitel."""
+    s = (((config or {}).get('sources') or {}).get('bibliography')) or {}
+    return {'enabled': s.get('enabled', True) is not False, 'scope': 'all' if s.get('scope') == 'all' else 'cited',
+            'title': (s.get('title') or '').strip()}
+
+
+def bibliography_title(config, lang):
+    return bibliography_settings(config)['title'] or BIB_TITLES.get((lang or 'de')[:2].lower(), BIB_TITLES['de'])
+
+
+def bibliography_markdown(config, text, lang):
+    """Nachspann „Literaturverzeichnis“ (Q26, D6-4 a): erzeugt, ohne eigene Datei und ohne Freigabe; steht nach dem Glossar und vor der
+    Danksagung (`assemble.book_body`). Leer, wenn die Quellenfunktion oder das Verzeichnis aus ist, der Text kein Zitat `@src-…` enthält
+    (außer bei `scope: all`) oder der Text den Platz selbst mit `::: {#refs}` festlegt."""
+    import sources
+    s = bibliography_settings(config)
+    if not enabled(config) or not s['enabled'] or REFS_RE.search(text or ''):
+        return ''
+    if s['scope'] != 'all' and not any(k.startswith('src-') for k, _ in sources.citations(text or '')):
+        return ''
+    return f'# {bibliography_title(config, lang)} {{.unnumbered .bibliography epub:type=bibliography}}\n\n::: {{#refs}}\n:::\n'
+
+
+def pandoc_args(refs, lang, tmp, bibliography=None):
+    """pandoc-Argumente für Zitate; schreibt `quellen.yml` und `stil.csl` in den Temp-Ordner `tmp`. `bibliography`: Ergebnis von
+    `bibliography_settings` (None = Vorgabe: nur zitierte Werke, Platz am Textende, wenn kein `::: {#refs}` steht)."""
     tmp = Path(tmp)
     bib = tmp / 'quellen.yml'
     bib.write_text(yaml.safe_dump({'references': display_refs(refs)}, allow_unicode=True, sort_keys=False), encoding='utf-8')
     style = styled_copy(tmp / 'stil.csl', lang)
-    return ['--lua-filter', str(FILTER), '--citeproc', '--bibliography', str(bib), '--csl', str(style)]
+    args = ['--lua-filter', str(FILTER), '--citeproc', '--bibliography', str(bib), '--csl', str(style)]
+    meta = {}
+    if bibliography and not bibliography.get('enabled', True):
+        meta['suppress-bibliography'] = True   # abgeschaltet: Fußnoten bleiben, kein Verzeichnis
+    elif bibliography and bibliography.get('scope') == 'all':
+        meta['nocite'] = '@*'
+    if meta:
+        mfile = tmp / 'zitate-meta.yml'
+        mfile.write_text(yaml.safe_dump(meta, allow_unicode=True), encoding='utf-8')
+        args += ['--metadata-file', str(mfile)]
+    return args
 
 
 def refs_for_book(base, config):
