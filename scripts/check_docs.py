@@ -27,6 +27,11 @@ Geprüft wird:
    der Roadmap von docs/WORKFLOW-MODEL.md; mit --milestones (JSON-Liste der
    GitHub-Meilensteine, z. B. aus `gh api …/milestones?state=all`) steht auch
    jeder Meilenstein `vX.Y` in workflow.yml.
+9. Öffentliche Roadmap (#877): docs/ROADMAP.md und docs/ROADMAP.en.md führen die
+   Version aus ghostwriter-manifest.yml unter „Veröffentlicht“ (außer bei einer
+   Vorabversion), jeder Schritt aus workflow.yml oberhalb dieser Version steht unter
+   „In Entwicklung“ oder „Geplant“, keine Version bis einschließlich der veröffentlichten
+   steht dort, und Deutsch und Englisch nennen dieselben Versionen.
 
 Mit --ui zusätzlich: die UI-Version in templates/ui/ghostwriter-ui.yml ist die VERSION von ghostwriter-ui am eingetragenen Commit (#837).
 Ohne --ui entfallen 1 und 2 (Hinweis). Exit-Code 1, wenn etwas fehlt.
@@ -187,6 +192,72 @@ def check_roadmap(milestones, problems):
             if re.fullmatch(r'v\d+\.\d+', t) and t not in steps:
                 problems.append(f'Meilenstein {t} fehlt in workflow.yml (product_roadmap.v0_5_steps)')
 
+ROADMAP_FILES = {'de': 'docs/ROADMAP.md', 'en': 'docs/ROADMAP.en.md'}
+ROADMAP_SECTIONS = {'released': ('Veröffentlicht', 'Released'), 'dev': ('In Entwicklung', 'In development'),
+                    'planned': ('Geplant', 'Planned')}
+VERSION_RE = re.compile(r'(\d+)\.(\d+)(?:\.(\d+))?(-rc\.(\d+))?')
+
+
+def version_key(text):
+    """(Haupt, Neben, Patch, Vorabstufe) einer Version wie 1.7.2, v1.8 oder 1.8.0-rc.1; ein Release-Kandidat liegt vor dem Release."""
+    m = VERSION_RE.search(str(text))
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), -1 if m.group(4) else 0)
+
+
+def parse_roadmap(text, lang):
+    """{'released': {Version: ...}, 'dev': {...}, 'planned': {...}} aus der Roadmap-Quelle (Abschnitte nach Überschrift,
+    Versionen in der ersten Tabellenzelle bzw. in der Überschrift von „In Entwicklung“)."""
+    out = {name: set() for name in ROADMAP_SECTIONS}
+    idx = 0 if lang == 'de' else 1
+    for block in re.split(r'(?m)^## ', text)[1:]:
+        heading, _, body = block.partition('\n')
+        for name, titles in ROADMAP_SECTIONS.items():
+            if heading.startswith(titles[idx]):
+                if name == 'dev':
+                    key = version_key(heading)
+                    if key:
+                        out[name].add(key)
+                for row in re.findall(r'(?m)^\|\s*\*\*([^|*]+)\*\*', body):
+                    key = version_key(row)
+                    if key:
+                        out[name].add(key)
+    return out
+
+
+def check_roadmap_page(problems):
+    """Prüfung 9 (#877): die öffentliche Roadmap bleibt hinter Manifest-Version und workflow.yml nicht zurück."""
+    manifest = yaml.safe_load(read('ghostwriter-manifest.yml'))['version']
+    current = version_key(manifest)
+    steps = [version_key(s['version']) for s in yaml.safe_load(read('workflow.yml'))['product_roadmap']['v0_5_steps']['steps']]
+    parsed = {}
+    for lang, rel in ROADMAP_FILES.items():
+        try:
+            parsed[lang] = parse_roadmap(read(rel), lang)
+        except OSError:
+            problems.append(f'{rel} fehlt (öffentliche Roadmap, #877)')
+            return
+        road = parsed[lang]
+        shown = lambda keys: ', '.join('.'.join(map(str, k[:3])) for k in sorted(keys))
+        if current[3] == 0 and not any(k[:3] == current[:3] for k in road['released']):
+            problems.append(f'{rel}: Version {manifest} aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“; Roadmap nachziehen '
+                            '(docs/DOKUMENTATION-PFLEGE.md, Programmveröffentlichung, Schritt 2)')
+        ahead = road['dev'] | road['planned']
+        stale = {k for k in ahead if k <= current}
+        if stale:
+            problems.append(f'{rel}: bereits veröffentlichte Version(en) {shown(stale)} stehen noch unter „In Entwicklung“ oder „Geplant“ '
+                            f'(veröffentlicht ist {manifest})')
+        for step in steps:
+            if step > current and not any(k[:2] == step[:2] for k in ahead):
+                problems.append(f'{rel}: Schritt v{step[0]}.{step[1]} aus workflow.yml fehlt unter „In Entwicklung“ oder „Geplant“')
+    if len(parsed) == 2:
+        for name in ROADMAP_SECTIONS:
+            de, en = parsed['de'][name], parsed['en'][name]
+            if de != en:
+                diff = ', '.join('.'.join(map(str, k[:3])) for k in sorted(de ^ en))
+                problems.append(f'Roadmap Deutsch und Englisch nennen unter „{name}“ nicht dieselben Versionen: {diff}')
+
 
 def check_credit(problems):
     path = ROOT / 'templates' / 'branding.yml'
@@ -252,6 +323,7 @@ def main(argv):
     check_runs(problems)
     check_links(problems)
     check_roadmap(args.milestones, problems)
+    check_roadmap_page(problems)
     check_credit(problems)
     check_migration(problems)
     from sync_skills import check as check_skills

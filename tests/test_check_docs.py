@@ -235,5 +235,64 @@ class UiVersionTest(unittest.TestCase):
         self.assertRegex(str(pin['version']), VERSION_RE)
 
 
+class RoadmapPageTest(unittest.TestCase):
+    """Prüfung 9 (#877): die öffentliche Roadmap fällt nicht hinter Manifest-Version und workflow.yml zurück."""
+
+    def problems(self, manifest=None, de=None, en=None, workflow=None):
+        real = check_docs.read
+        replace = {'ghostwriter-manifest.yml': manifest, 'docs/ROADMAP.md': de, 'docs/ROADMAP.en.md': en, 'workflow.yml': workflow}
+
+        def fake(rel):
+            text = real(rel)
+            func = replace.get(rel)
+            return func(text) if func else text
+        out = []
+        with patch.object(check_docs, 'read', fake):
+            check_docs.check_roadmap_page(out)
+        return out
+
+    def test_current_roadmap_matches(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_parse_sections(self):
+        got = check_docs.parse_roadmap(real_text('docs/ROADMAP.md'), 'de')
+        self.assertIn((1, 7, 2, 0), got['released'])
+        self.assertEqual(got['dev'], {(1, 8, 0, 0)})
+        self.assertIn((2, 5, 0, 0), got['planned'])
+
+    def test_new_release_without_roadmap_update(self):
+        out = self.problems(manifest=lambda t: t.replace('version: 1.7.2', 'version: 1.8.0', 1))
+        self.assertTrue(any('1.8.0 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
+        self.assertTrue(any('bereits veröffentlichte Version(en) 1.8.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
+        self.assertEqual(len(out), 4)   # je Sprache beide Meldungen
+
+    def test_release_candidate_needs_no_released_row(self):
+        out = self.problems(manifest=lambda t: t.replace('version: 1.7.2', 'version: 1.8.0-rc.1', 1))
+        self.assertEqual(out, [])
+
+    def test_workflow_step_missing_in_roadmap(self):
+        line = '      - {version: "v0.8", goal: manuscript_import_and_continuity_review}'
+        out = self.problems(workflow=lambda t: t.replace(line, '      - {version: "v3.0", goal: later}\n' + line, 1))
+        self.assertTrue(any('Schritt v3.0 aus workflow.yml fehlt' in p for p in out), out)
+        self.assertEqual(len(out), 2)   # je Sprache
+
+    def test_languages_must_match(self):
+        out = self.problems(en=lambda t: t.replace('| **2.5 · Typesetting blocks in the editor** |', '| **2.6 · Typesetting blocks in the editor** |'))
+        self.assertTrue(any('nicht dieselben Versionen: 2.5.0, 2.6.0' in p for p in out), out)
+
+    def test_missing_file_is_reported(self):
+        def boom(rel):
+            raise OSError(rel)
+        real = check_docs.read
+        with patch.object(check_docs, 'read', lambda rel: boom(rel) if rel == 'docs/ROADMAP.en.md' else real(rel)):
+            out = []
+            check_docs.check_roadmap_page(out)
+        self.assertEqual(out, ['docs/ROADMAP.en.md fehlt (öffentliche Roadmap, #877)'])
+
+
+def real_text(rel):
+    return (ROOT / rel).read_text(encoding='utf-8')
+
+
 if __name__ == '__main__':
     unittest.main()
