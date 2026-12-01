@@ -108,6 +108,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `project.description` | ausführliche Beschreibung |
 | `project.language` | Sprache des Buchs als Sprachcode, z. B. `de` (Silbentrennung und Anführungszeichen im Buchsatz) |
 | `project.translations_planned` | geplante Übersetzungen als Sprachcodes, z. B. `[en]`; nur Angabe aus dem Wizard, fehlt = keine (Umsetzung der Übersetzung: #75) |
+| `project.translation_of` | nur in einer Sprachfassung (#845): Branch des Originals, nur Angabe bis #75 Schwesterdateien liefert; fehlt = kein Übersetzungsbuch. Die Auflagen-Tags der Fassung tragen das Sprachkürzel als Suffix (`adria-en-auflage-1`), die Datei `library.json` führt je Buch `language` und `translation_of` und meldet Hinweise („Titel der Fassung noch nicht übersetzt“, „Original-Zweig … nicht gefunden“) |
 | `translation.language` | nur in einer Sprachfassung (eigener Buch-Branch, #75): Zielsprache als Sprachcode, z. B. `en` |
 | `translation.source_branch` | Original-Branch, aus dem übersetzt wird |
 | `translation.source_edition` | Ausgangsauflage des Originals (Zahl); Quelle ist ausschließlich eine Auflage |

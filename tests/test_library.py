@@ -745,3 +745,146 @@ class SecretCheckTest(unittest.TestCase):
         finally:
             if old is not None:
                 os.environ['SECRETS_PRESENT'] = old
+
+
+class TranslationTest(unittest.TestCase):
+    """Q55 (#845): Sprache, Original und getrennte Fassungen in library.json."""
+
+    def cfg(self, short='Adria', language='de', origin=None, title=None):
+        p = {'title': title or short + ' – das Buch', 'title_short': short, 'language': language}
+        if origin:
+            p['translation_of'] = origin
+        return {'project': p, 'structure': {'chapters': [{'id': 'ch-01'}]}}
+
+    def test_describe_fuehrt_sprache_und_original(self):
+        d = library.describe('buch/adria-en', self.cfg(language='en', origin='buch/adria'), MANIFEST)
+        self.assertEqual((d['language'], d['translation_of'], d['slug']), ('en', 'buch/adria', 'adria-en'))
+        o = library.describe('buch/adria', self.cfg(), MANIFEST)
+        self.assertEqual((o['language'], o['slug']), ('de', 'adria'))
+        self.assertNotIn('translation_of', o)
+
+    def test_buch_ohne_feld_bleibt_unveraendert(self):   # Regression
+        d = library.describe('buch/adhs', book('ADHS'), MANIFEST)
+        self.assertEqual(d['slug'], 'adhs')
+        self.assertEqual(d['language'], '')
+        self.assertNotIn('translation_of', d)
+
+    def test_zwei_zweige_gleicher_kurztitel_bleiben_getrennt(self):
+        found = library.books({'buch/adria': self.cfg(), 'buch/adria-en': self.cfg(language='en', origin='buch/adria')}, MANIFEST)
+        self.assertEqual([b['slug'] for b in found], ['adria', 'adria-en'])
+        self.assertEqual(library.duplicates(found), {})
+        self.assertEqual(library.name_check('Adria', found, MANIFEST)['taken'][0].split()[0], 'Branch')
+        # Regionscode: nur das Sprachkürzel zählt
+        self.assertEqual(library.tag_suffix({'language': 'en-GB', 'translation_of': 'x'}), '-en')
+        self.assertEqual(library.tag_suffix({'language': 'en-GB'}), '')
+
+    def test_hinweise(self):
+        found = library.books({'buch/adria': self.cfg(),
+                               'buch/adria-en': self.cfg(language='en', origin='buch/adria'),
+                               'buch/adria-fr': self.cfg(language='fr', origin='buch/fehlt', title='Adria fr'),
+                               'buch/adria-es': self.cfg(language='es', origin='buch/adria', title='Adria es')}, MANIFEST)
+        hints = library.translation_hints(found)
+        self.assertEqual(hints['buch/adria-en'], ['Titel der Fassung noch nicht übersetzt'])
+        self.assertEqual(hints['buch/adria-fr'], ['Original-Zweig buch/fehlt nicht gefunden'])
+        self.assertNotIn('buch/adria-es', hints)
+        self.assertNotIn('buch/adria', hints)
+
+    def test_auflagen_tag_traegt_sprachkuerzel(self):
+        import subprocess as sp
+        with tempfile.TemporaryDirectory() as d:
+            for name, cfg in (('de', self.cfg(language='de')), ('en', self.cfg(language='en', origin='buch/adria'))):
+                Path(d, name).mkdir()
+                Path(d, name, 'ghostwriter.yml').write_text(yaml.safe_dump(dict(cfg, project=dict(cfg['project'], current_edition=1))), encoding='utf-8')
+            tags = {}
+            for name in ('de', 'en'):
+                out = sp.run([sys.executable, str(ROOT / 'scripts/edition_info.py'), str(Path(d, name)), '--edition', '1'],
+                             capture_output=True, text=True).stdout
+                tags[name] = dict(line.split('=', 1) for line in out.splitlines() if '=' in line)['tag']
+            self.assertNotEqual(tags['de'], tags['en'])
+            self.assertTrue(tags['en'].startswith('adria-en-'), tags)
+            self.assertTrue(tags['de'].startswith('adria-') and not tags['de'].startswith('adria-en'), tags)
+
+
+class TranslatedCountTest(unittest.TestCase):
+    """Q56 (#845): sections_translated aus dem Textvergleich mit dem Original und Badge-Text."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = cls.d = Path(cls.tmp.name)
+
+        def g(*a):
+            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=d, check=True, capture_output=True)
+        cls.g = staticmethod(g)
+        g('init', '-q', '-b', 'main')
+        (d / 'ghostwriter.yml').write_text(STARTER_FILE.read_text(encoding='utf-8'), encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'Starter')
+        g('checkout', '-q', '-b', 'buch/adria')
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', d, dirs_exist_ok=True)
+        cfg = yaml.safe_load((d / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        cfg['project'].update({'title_short': 'Adria', 'language': 'de'})
+        (d / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'Original')
+        cls.sections = [s['path'] for ch in cfg['structure']['chapters'] for s in ch['sections']]
+        g('checkout', '-q', '-b', 'buch/adria-en')
+        cfg['project'].update({'language': 'en', 'translation_of': 'buch/adria', 'title': 'Adria – the book'})
+        (d / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        first = d / cls.sections[0]
+        first.write_text(first.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOnce upon a time.\n', 1), encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'Fassung')
+        g('checkout', '-q', 'buch/adria')
+        g('checkout', '-q', '-b', 'buch/adria-fr', 'buch/adria-en')   # Original fehlt
+        cfg['project'].update({'language': 'fr', 'translation_of': 'buch/fehlt'})
+        (d / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        g('add', '.')
+        g('commit', '-qm', 'fr')
+        g('checkout', '-q', 'main')
+        cls.data = library.build_library('refs/heads', str(d), MANIFEST)
+        cls.books = {b['branch']: b for b in cls.data['books']}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_getrennte_eintraege_mit_eigenen_zahlen(self):
+        self.assertEqual(sorted(self.books), ['buch/adria', 'buch/adria-en', 'buch/adria-fr'])
+        en = self.books['buch/adria-en']
+        self.assertEqual((en['language'], en['translation_of'], en['slug']), ('en', 'buch/adria', 'adria-en'))
+        self.assertEqual(en['sections_total'], self.books['buch/adria']['sections_total'])
+
+    def test_nur_geaenderter_abschnitt_zaehlt(self):
+        self.assertEqual(self.books['buch/adria-en']['sections_translated'], 1)
+
+    def test_original_und_fehlendes_original_ohne_zaehler(self):
+        self.assertNotIn('sections_translated', self.books['buch/adria'])
+        self.assertNotIn('sections_translated', self.books['buch/adria-fr'])   # kein Fehler, nur weggelassen
+        self.assertEqual(self.books['buch/adria-fr']['hints'], ['Original-Zweig buch/fehlt nicht gefunden'])
+
+    def test_titel_hinweis_nur_bei_gleichem_titel(self):
+        self.assertNotIn('hints', self.books['buch/adria-en'])   # Titel wurde übersetzt
+
+    def test_badge_text_de_en(self):
+        import render_view
+        n = self.books['buch/adria-en']['sections_total']
+        row = render_view.book_row(self.books['buch/adria-en'])
+        self.assertEqual(row['BOOK_TRANSLATED_TEXT'], f'1 von {n} übersetzt')
+        self.assertEqual(render_view.book_row(self.books['buch/adria'])['BOOK_TRANSLATED_TEXT'], '')
+        self.assertEqual(render_view.book_row(self.books['buch/adria-fr'])['BOOK_TRANSLATED_TEXT'], '')
+        old = dict(render_view.UI)
+        try:
+            render_view.UI['language'] = 'en'
+            self.assertEqual(render_view.book_row(self.books['buch/adria-en'])['BOOK_TRANSLATED_TEXT'], f'1 of {n} translated')
+        finally:
+            render_view.UI.clear()
+            render_view.UI.update(old)
+
+    def test_alle_uebersetzt_und_unveraendert(self):
+        # Zähler direkt: gleicher Stand = 0, Original selbst nie
+        cfg = yaml.safe_load(subprocess.run(['git', 'show', 'buch/adria-en:ghostwriter.yml'], cwd=self.d, capture_output=True, text=True).stdout)
+        same = library.translated_sections(cfg, 'buch/adria', 'buch/adria', str(self.d))
+        self.assertEqual(same[0], 0)
+        self.assertIsNone(library.translated_sections(cfg, 'buch/adria-en', 'buch/nirgends', str(self.d)))

@@ -1075,6 +1075,7 @@
   "import.keep_forever": "indefinitely",
   "import.original_notice": "Original notice",
   "update.behind_one": "{number} commit behind {upstream}",
+  "book.translated": "{done} of {total} translated",
   "book.pending_one": "{number} pending change",
   "book.section_one": "section",
   "book.sections": "sections",

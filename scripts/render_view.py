@@ -3301,10 +3301,12 @@ def book_row(b):
             'BOOK_PENDING_TEXT': f'{plural(b["pending"], "Änderung", "Änderungen")} offen' if b.get('pending') else '',
             'BOOK_UPDATED_TEXT': f'{"zuletzt geändert" if ready else "angelegt"} am {de_date(b.get("updated_at"))}' if b.get('updated_at') else '',
             'BOOK_JOBS_TEXT': jobs_text(b.get('jobs')),
+            'BOOK_TRANSLATED_TEXT': (f'{b["sections_translated"]} von {st} übersetzt' if st else '') if b.get('translation_of') and 'sections_translated' in b else '',
             'BOOK_CHECKOUT_TEXT': ' · '.join(c['text'] for c in b.get('checkouts') or [])}
 
     if UI.get('language') == 'en':
         result.update({
+            'BOOK_TRANSLATED_TEXT': (view_message('book.translated', done=b['sections_translated'], total=st) if st else '') if b.get('translation_of') and 'sections_translated' in b else '',
             'BOOK_TITLE': b['title'] or b['title_short'] or view_message('book.untitled'),
             'BOOK_STATE_TEXT': view_message('book.ready') if ready else view_message('book.setup'),
             'BOOK_PROGRESS_TEXT': view_message('book.progress', approved=sa, total=st,
@@ -3425,6 +3427,7 @@ def library_view(base, config, args):
                     out.append(f'| | {label} | | | | |')
                 vol = f'{r["BOOK_VOLUME_TEXT"]}: ' if r['BOOK_VOLUME_TEXT'] else ''
                 out.append(f'| {i} | {vol}**{r["BOOK_TITLE"]}** ({r["BOOK_TITLE_SHORT"]}){" · ⏳ " + r["BOOK_PENDING_TEXT"] if r["BOOK_PENDING_TEXT"] else ""}'
+                           f'{" · 🌐 " + r["BOOK_TRANSLATED_TEXT"] if r.get("BOOK_TRANSLATED_TEXT") else ""}'
                            f'{" · 📋 " + r["BOOK_JOBS_TEXT"] if r["BOOK_JOBS_TEXT"] else ""}'
                            f'{" · 🔒 " + r["BOOK_CHECKOUT_TEXT"] if r.get("BOOK_CHECKOUT_TEXT") else ""} | '
                            f'{"✅ eingerichtet" if r["BOOK_STATE"] == "ready" else "🚧 im Aufbau"} | {progress_bar(r["BOOK_APPROVED_SECTION_COUNT"], r["BOOK_SECTION_COUNT"])} {r["BOOK_PROGRESS_TEXT"]} | {r["BOOK_EDITION_TEXT"]} | {r["BOOK_COST"]} |')

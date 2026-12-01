@@ -90,6 +90,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assemble import (book_body, book_parts, chapter_selection, find_chapter, manuscript_overview,  # noqa: E402
                       matter_notes, matter_parts, metadata, problems, resolve_images, selection_text)
 from render_view import load, tag_slug  # noqa: E402
+from library import tag_suffix  # noqa: E402
 import ai_disclosure  # noqa: E402
 import blocks  # noqa: E402
 import build_cover  # noqa: E402
@@ -830,9 +831,10 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
     return results
 
 
-def preview_tag(short, n):
-    """Tag einer Vorabfassung (#348): <kurztitel-slug>-vorab-N; zählt nie als Auflage (-auflage-N)."""
-    return f'{tag_slug(short)}-vorab-{n}'
+def preview_tag(short, n, suffix=''):
+    """Tag einer Vorabfassung (#348): <kurztitel-slug>-vorab-N; zählt nie als Auflage (-auflage-N).
+    suffix: Sprachkürzel einer Übersetzung (render_view.tag_suffix, #845)."""
+    return f'{tag_slug(short)}{suffix}-vorab-{n}'
 
 
 def draft_note(body):
@@ -930,20 +932,21 @@ def main(argv):
     wf = yaml.safe_load((ROOT / 'workflow.yml').read_text(encoding='utf-8'))['book_releases']
     short = config['project'].get('title_short') or meta['title']
     release_name = wf['name_pattern'].format(title_short=short, edition=args.edition)
-    tag = wf['tag_pattern'].format(title_short_slug=tag_slug(short), edition=args.edition)
+    suffix = tag_suffix(config['project'])
+    tag = wf['tag_pattern'].format(title_short_slug=tag_slug(short) + suffix, edition=args.edition)
     proof_note = ''
     shown = f'{args.date[8:10]}.{args.date[5:7]}.{args.date[:4]}'
     if args.manuscript:
-        tag = f'{tag_slug(short)}-manuskript-{args.date}' + (f'-kapitel-{only}' if only else '')
+        tag = f'{tag_slug(short)}{suffix}-manuskript-{args.date}' + (f'-kapitel-{only}' if only else '')
         release_name = f'{short} – Manuskript vom {shown}' + (f' (Kapitel {only})' if only else '')
         proof_note = (f'Manuskript (Arbeitsstand) vom {shown} – nicht zur Veröffentlichung. '
                       'Abschnitte ohne Text erscheinen als „Geplant“ mit dem geplanten Inhalt in Stichworten.')
     elif args.preview:
-        tag = preview_tag(short, args.preview)
+        tag = preview_tag(short, args.preview, suffix)
         release_name = f'{short} – Vorabfassung {args.preview}'
         proof_note = f'Vorabfassung {args.preview} vom {shown} – nicht zur Veröffentlichung.'
     elif args.proof:
-        tag = f'{tag_slug(short)}-probedruck-{args.date}'
+        tag = f'{tag_slug(short)}{suffix}-probedruck-{args.date}'
         release_name = f'{short} – Probedruck vom {args.date[8:10]}.{args.date[5:7]}.{args.date[:4]}'
         proof_note = f'Probedruck vom {args.date[8:10]}.{args.date[5:7]}.{args.date[:4]} – nicht zur Veröffentlichung.'
     if chosen:   # Kapitelauswahl (#413): im Vermerk und im Release-Namen nennen

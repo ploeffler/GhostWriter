@@ -1092,6 +1092,7 @@
   "ui.origin": "Herkunft",
   "ui.setting": "Einstellung",
   "ui.value": "Wert",
+  "ui.translation_progress": "Übersetzungsfortschritt",
   "ui.background_queue": "Warteschlange",
   "ui.queue_sr": "Hintergrund-Warteschlange mit wartenden, fehlgeschlagenen und fertigen Aufträgen; wartende lassen sich vorziehen oder abbrechen.",
   "ui.queue_heading": "Hintergrund-Warteschlange",

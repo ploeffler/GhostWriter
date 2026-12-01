@@ -65,6 +65,16 @@ def slug(text):
     return re.sub(r'[^a-z0-9]+', '-', t.lower()).strip('-')
 
 
+def tag_suffix(project):
+    """Sprachkürzel als Suffix des Tag-Slugs einer Übersetzung (#845, Q55): `-en` bei `project.translation_of`,
+    sonst leer. Bestehende Bücher ohne `translation_of` behalten ihren Slug."""
+    project = project or {}
+    if not project.get('translation_of'):
+        return ''
+    lang = slug(str(project.get('language') or '').split('-')[0])
+    return f'-{lang}' if lang else ''
+
+
 def settings(manifest):
     s = dict(DEFAULTS)
     s.update((manifest or {}).get('library') or {})
@@ -116,9 +126,27 @@ def describe(name, config, manifest=None):
     p = (config or {}).get('project') or {}
     short = short_title(config)
     return {'branch': name, 'title': p.get('title') or p.get('working_title') or '', 'title_short': short,
-            'slug': slug(short), 'status': 'ready' if has_chapters(config) else 'setup',
+            'slug': slug(short) + tag_suffix(p), 'language': p.get('language') or '',
+            **({'translation_of': p['translation_of']} if p.get('translation_of') else {}), 'status': 'ready' if has_chapters(config) else 'setup',
             'current_edition': p.get('current_edition', 0) or 0,
             'work_branch': work_branch(name, manifest)}
+
+
+def translation_hints(book_list):
+    """{branch: [Hinweis]} für Übersetzungen (#845): Original fehlt, oder der Titel der Fassung ist noch der des Originals.
+    Hinweise, keine Fehler."""
+    by_branch = {b['branch']: b for b in book_list}
+    out = {}
+    for b in book_list:
+        origin = b.get('translation_of')
+        if not origin:
+            continue
+        orig = by_branch.get(origin)
+        if orig is None:
+            out[b['branch']] = [f'Original-Zweig {origin} nicht gefunden']
+        elif b['title'] and b['title'] == orig['title']:
+            out[b['branch']] = ['Titel der Fassung noch nicht übersetzt']
+    return out
 
 
 def books(branch_configs, manifest=None, default=None):
@@ -230,6 +258,35 @@ def book_stats(ref, cwd=ROOT):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _manuscript_body(text):
+    """Normalisierter Text unter „## Manuskript“ einer Abschnittsdatei (ohne Kopf), sonst der Textkörper nach dem Kopf."""
+    text = re.sub(r'\A---\n.*?\n---\n', '', text or '', count=1, flags=re.S)
+    if '\n## Manuskript\n' in '\n' + text:
+        text = ('\n' + text).split('\n## Manuskript\n', 1)[1]
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def translated_sections(config, ref, origin_ref, cwd=ROOT):
+    """(übersetzt, gesamt) für eine Übersetzung (#845, Q56): Abschnitte, deren Manuskript sich von der gleichnamigen Datei im
+    Original unterscheidet (nur Dateivergleich, keine KI). Unveränderte und leere Abschnitte zählen nicht; ein Abschnitt, den
+    das Original nicht hat, zählt, wenn er Text hat. None, wenn das Original fehlt."""
+    if not git('rev-parse', '-q', '--verify', origin_ref, cwd=cwd).strip():
+        return None
+    done = total = 0
+    for ch in ((config or {}).get('structure') or {}).get('chapters') or []:
+        for s in ch.get('sections') or []:
+            path = s.get('path')
+            if not path:
+                continue
+            total += 1
+            mine = subprocess.run(['git', 'show', f'{ref}:{path}'], cwd=cwd, capture_output=True, text=True)
+            theirs = subprocess.run(['git', 'show', f'{origin_ref}:{path}'], cwd=cwd, capture_output=True, text=True)
+            body = _manuscript_body(mine.stdout) if mine.returncode == 0 else ''
+            if body and (theirs.returncode != 0 or body != _manuscript_body(theirs.stdout)):
+                done += 1
+    return done, total
+
+
 AUTOMATIC_PENDING_ACTIONS = {'index.build', 'update'}
 
 
@@ -313,6 +370,10 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
         p = (configs[b['branch']] or {}).get('project') or {}
         entry = dict(b, author=p.get('author') or '')
         entry.update(book_stats(ref, cwd))
+        if b.get('translation_of'):   # Q56 (#845): „x von N übersetzt“ aus dem Textvergleich mit dem Original
+            tr = translated_sections(configs[b['branch']], ref, f'{namespace}/{b["translation_of"]}', cwd)
+            if tr is not None:
+                entry['sections_translated'] = tr[0]
         work = f'{namespace}/{b["work_branch"]}'
         entry['pending'] = pending_commits(ref, work, cwd)
         entry['updated_at'] = git('log', '-1', '--format=%cI', ref, cwd=cwd).strip()
@@ -320,6 +381,10 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
         entry['editions'] = merge_editions(editions(entry['slug'], cwd), edition_refs.get(b['branch'], []), namespace, cwd)
         entry['last_edition'] = last_edition(entry['slug'], cwd)
         out.append(entry)
+    hints = translation_hints(out)   # #845: Übersetzungen (Original fehlt, Titel noch nicht übersetzt)
+    for b in out:
+        if b['branch'] in hints:
+            b['hints'] = hints[b['branch']]
     names = sorted({'GHOSTWRITER_UPDATE_TOKEN'} | {n for b in out for n in b.pop('secret_names', [])})
     try:   # Hintergrund-Warteschlange je Buch (#484): nur aus Auftrags- und Laufdateien
         import jobs

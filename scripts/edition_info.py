@@ -28,6 +28,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_view import load, tag_slug  # noqa: E402
+from library import tag_suffix  # noqa: E402
 
 
 def edition_at(commit):
@@ -59,8 +60,9 @@ def main(argv):
     p = config['project']
     if args.preview:
         short = p.get('title_short') or p.get('title') or p.get('working_title') or 'Ohne Titel'
-        n = max(preview_tags(base, tag_slug(short)), default=0) + 1
-        for k, v in {'build': 'true', 'preview': n, 'tag': f'{tag_slug(short)}-vorab-{n}',
+        slug = tag_slug(short) + tag_suffix(p)
+        n = max(preview_tags(base, slug), default=0) + 1
+        for k, v in {'build': 'true', 'preview': n, 'tag': f'{slug}-vorab-{n}',
                      'name': f'{short} – Vorabfassung {n}'}.items():
             print(f'{k}={v}')
         return 0
@@ -76,7 +78,7 @@ def main(argv):
     br = yaml.safe_load((ROOT / 'workflow.yml').read_text(encoding='utf-8'))['book_releases']
     short = p.get('title_short') or p.get('title') or p.get('working_title') or 'Ohne Titel'
     out = {'build': 'true' if build and edition > 0 else 'false', 'edition': edition,
-           'tag': br['tag_pattern'].format(title_short_slug=tag_slug(short), edition=edition),
+           'tag': br['tag_pattern'].format(title_short_slug=tag_slug(short) + tag_suffix(p), edition=edition),
            'name': br['name_pattern'].format(title_short=short, edition=edition),
            'notes': f'editions/auflage-{edition}.md', 'reason': reason}
     for k, v in out.items():
