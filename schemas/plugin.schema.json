@@ -118,6 +118,8 @@
       }
     },
     "secrets": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}, "description": "Namen der Schlüssel, die die Skripte des Plugins sehen dürfen; alle anderen bleiben verborgen"},
+    "data_roots": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/path"}, "description": "Pfade im Buch (Ordner oder Datei, relativ zum Buch), in denen die Daten einer Kernfunktion an ihrem Platz bleiben, wenn das Plugin sie übernimmt (Q31, #812); sie werden nie verschoben. Nicht chapters, matter, editions, approvals.yml, ghostwriter.yml"},
+    "replaces": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}, "description": "Kernfunktionen, die das Plugin übernimmt (z. B. figuren, anekdoten, material): Plugin vor Kern; fehlt das Plugin, arbeitet der Kern wie bisher (Q31, #812)"},
     "data_levels": {"type": "array", "uniqueItems": true, "items": {"enum": ["book", "series", "library"]}, "description": "Ebenen der Plugin-Daten: plugins/<name>/ im Buch, series/<ser-id>/plugins/<name>/ und plugins/<name>/ auf dem Standard-Branch"},
     "settings": {"type": "object", "description": "JSON-Schema (Draft 2020-12) für plugins.<name> in ghostwriter.yml; use_library prüft der Kern selbst"},
     "templates": {
