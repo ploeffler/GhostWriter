@@ -25,6 +25,8 @@ Aufrufe:
       Buchvorlage nach plugins/<plugin>/ kopieren (nie überschreibend, kein Plugin-Code).
   python scripts/plugins.py data <plugin> [<buch>] [--json]
       Plugin-Daten auf Buch, Serie und Bibliothek (Rangfolge, wirksame Dateien; #812-b).
+  python scripts/plugins.py export <plugin>/<name> [<buch>] [--fields JSON]
+      Export eines Plugins ausführen (Art exports, Q29): Dateien nur nach exports/<plugin>/, nie ins Manuskript.
 
 Registry (B0, #812): `registry(buch)`, `for_kind(buch, art)`, `merge_findings(...)`, `export_dir(...)`: der eine lesende Weg
 zu den eingeschalteten, gültigen Plugins für alle Andockstellen; sie startet keinen Plugin-Code.
@@ -124,7 +126,7 @@ def check(folder, core=None):
     kinds = data.get('kinds') or []
     if (data.get('blocks') or data.get('hooks')) and 'blocks' not in kinds:
         errors.append('plugin.yml: blocks/hooks nur mit Art „blocks“ in kinds')
-    for key, kind, token in (('checks', 'checks', 'check'), ('jobs', 'jobs', 'job')):
+    for key, kind, token in (('checks', 'checks', 'check'), ('jobs', 'jobs', 'job'), ('exports', 'exports', 'export'), ('views', 'views', 'view')):
         if data.get(key) and kind not in kinds:
             errors.append(f'plugin.yml: {key} nur mit Art „{kind}“ in kinds')
         if data.get(key) and token not in ((data.get('capabilities') or {}).get('scripts') or []):
@@ -185,7 +187,7 @@ def _referenced_files(data):
     """[(Fundstelle, relativer Pfad)] der Dateien, auf die plugin.yml verweist (Darstellung der Bausteine, Skripte der Hooks)."""
     out = []
     blocks, hooks, templates = data.get('blocks'), data.get('hooks'), data.get('templates')
-    for key in ('checks', 'jobs'):
+    for key in ('checks', 'jobs', 'exports', 'views'):
         for name, item in (data.get(key).items() if isinstance(data.get(key), dict) else []):
             if isinstance(item, dict) and isinstance(item.get('script'), str):
                 out.append((f'{key}.{name}.script', item['script']))
@@ -417,6 +419,103 @@ def job_types(book):
                 out[f'{entry["name"]}/{name}'] = {'plugin': entry['name'], 'name': name, 'job': job, 'folder': entry['folder'],
                                                   'secrets': entry['secrets']}
     return out
+
+
+# ---------- Exporte und Ansichten (Q29, #815) ----------
+
+EXPORT_MAX_FILES = 50
+EXPORT_MAX_BYTES = 5_000_000
+VIEW_MAX_ITEMS = 30
+SAFE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$')
+
+
+def export_types(book):
+    """{'<plugin>/<export>': {plugin, name, export, folder, secrets}} der Exporte eingeschalteter Plugins (Art exports)."""
+    out = {}
+    for entry in for_kind(book, 'exports'):
+        exports = entry['data'].get('exports')
+        for name, item in exports.items() if isinstance(exports, dict) else []:
+            if isinstance(item, dict) and isinstance(item.get('script'), str):
+                out[f'{entry["name"]}/{name}'] = {'plugin': entry['name'], 'name': name, 'export': item, 'folder': entry['folder'],
+                                                  'secrets': entry['secrets']}
+    return out
+
+
+def run_export(book, ref, fields=None):
+    """Export `<plugin>/<name>` ausführen (Art exports): Das Skript liefert JSON {note, files: [{path, content}]}; der Kern schreibt die Dateien
+    nur nach `exports/<plugin>/` (relative Namen ohne `..`, nur Text, begrenzte Zahl und Größe), nie ins Manuskript, nie in andere Ordner.
+    Gibt {'note': …, 'written': [Pfade relativ zum Buch]} zurück; Fehler als ValueError (dann wurde nichts geschrieben)."""
+    book = Path(book)
+    entry = export_types(book).get(str(ref))
+    if not entry:
+        raise ValueError(f'Export „{ref}“ gibt es nicht (Plugin aus, nicht eingespielt oder ohne diesen Export)')
+    out, error = run_script(entry['folder'], entry['export']['script'],
+                            {'export': entry['name'], 'plugin': entry['plugin'], 'fields': fields or {}, 'book': str(book.resolve())},
+                            book, entry['plugin'], secrets=entry['secrets'])
+    if error:
+        raise ValueError(f'Plugin {entry["plugin"]}: {error}')
+    try:
+        result = json.loads(out or '{}')
+        files = result['files']
+        assert isinstance(result, dict) and isinstance(files, list)
+    except (ValueError, KeyError, AssertionError, TypeError):
+        raise ValueError(f'Plugin {entry["plugin"]}: Ausgabe ist kein JSON-Objekt {{note, files}}') from None
+    if len(files) > EXPORT_MAX_FILES:
+        raise ValueError(f'Plugin {entry["plugin"]}: zu viele Dateien ({len(files)}, erlaubt {EXPORT_MAX_FILES})')
+    target = export_dir(book, entry['plugin'])
+    planned, total = [], 0
+    for item in files:
+        rel, content = (item.get('path'), item.get('content')) if isinstance(item, dict) else (None, None)
+        if not isinstance(rel, str) or not SAFE_NAME.match(rel) or '..' in rel.split('/') or not isinstance(content, str):
+            raise ValueError(f'Plugin {entry["plugin"]}: ungültiger Dateiname oder Inhalt ({str(rel)[:40]!r}); es wurde nichts geschrieben')
+        total += len(content.encode('utf-8'))
+        planned.append((target / rel, content))
+    if total > EXPORT_MAX_BYTES:
+        raise ValueError(f'Plugin {entry["plugin"]}: Ausgabe zu groß ({total} Bytes, erlaubt {EXPORT_MAX_BYTES})')
+    written = []
+    for path, content in planned:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding='utf-8')
+        written.append(str(path.relative_to(book)))
+    return {'note': str(result.get('note') or ''), 'written': written}
+
+
+def section_view(book, section_id, language='de'):
+    """Plugin-Ansicht für einen Abschnitt (Art views): die erste Ansicht eingeschalteter Plugins, deren Datei (`data`, `{section}` = Abschnitts-ID)
+    unter plugins/<plugin>/ vorhanden ist. Gibt {plugin, view, title, layout, items: [{title, text}]} zurück, sonst None – dann gilt die normale
+    Ansicht. Ein Skript, das scheitert oder Ungültiges liefert, ergibt ebenfalls None (Rückfall, nie ein Abbruch der Ansicht)."""
+    book = Path(book)
+    for entry in for_kind(book, 'views'):
+        views = entry['data'].get('views')
+        for name, view in sorted(views.items()) if isinstance(views, dict) else []:
+            if not isinstance(view, dict) or not isinstance(view.get('script'), str) or not isinstance(view.get('data'), str):
+                continue
+            rel = view['data'].replace('{section}', str(section_id))
+            data_file = (book / 'plugins' / entry['name'] / rel).resolve()
+            try:
+                data_file.relative_to((book / 'plugins' / entry['name']).resolve())
+            except ValueError:
+                continue
+            if not data_file.is_file():
+                continue
+            out, error = run_script(entry['folder'], view['script'],
+                                    {'view': name, 'plugin': entry['name'], 'section': section_id, 'language': language,
+                                     'data': str(data_file), 'book': str(book.resolve())}, book, entry['name'], secrets=entry['secrets'])
+            try:
+                if error:
+                    raise ValueError(error)
+                result = json.loads(out or '{}')
+                items = result['items']
+                if not isinstance(items, list) or not 0 < len(items) <= VIEW_MAX_ITEMS or not all(
+                        isinstance(i, dict) and isinstance(i.get('title'), str) and isinstance(i.get('text'), str) for i in items):
+                    raise ValueError('items')
+            except (ValueError, KeyError, TypeError):
+                continue
+            title = result.get('title') if isinstance(result.get('title'), str) else _text(view.get('title'), language) or name
+            layout = view.get('layout') if view.get('layout') in ('tabs', 'tiles') else 'tabs'
+            return {'plugin': entry['name'], 'view': name, 'title': title, 'layout': layout,
+                    'items': [{'title': i['title'], 'text': i['text']} for i in items]}
+    return None
 
 
 # ---------- Befehle und Vorlagen der Plugins (#812-a) ----------
@@ -754,6 +853,10 @@ def main(argv=None):
     p.add_argument('--core-version', help='Kernversion für die Prüfung (Vorgabe: ghostwriter-manifest.yml)')
     p = sub.add_parser('skill')
     p.add_argument('folder')
+    p = sub.add_parser('export', help='Export <plugin>/<name> ausführen: Ausgabe nach exports/<plugin>/ (Art exports)')
+    p.add_argument('ref')
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--fields', help='Eingaben des Exports als JSON-Objekt')
     p = sub.add_parser('wrappers')
     p.add_argument('book', nargs='?', default='.')
     p.add_argument('--check', action='store_true')
@@ -837,6 +940,17 @@ def main(argv=None):
             else:
                 print(f'✓ {folder}')
         return 1 if failed else 0
+    if args.cmd == 'export':
+        try:
+            done = run_export(args.book, args.ref, json.loads(args.fields) if args.fields else None)
+        except ValueError as error:
+            print(f'✗ {error}', file=sys.stderr)
+            return 1
+        for path in done['written']:
+            print(f'✓ {path}')
+        if done['note']:
+            print(done['note'])
+        return 0
     if args.cmd == 'skill':
         errors = check(args.folder)
         if errors:

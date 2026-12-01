@@ -2046,6 +2046,16 @@ def research_queue_values(base):
     return {'RESEARCH_QUEUE_AVAILABLE': 'true', 'RESEARCH_QUEUE_TEXT': text}
 
 
+def plugin_section_view(base, config, section_id):
+    """Ansicht eines eingeschalteten Plugins für einen Abschnitt (Art views, Q29, #815) oder None (dann gilt die normale Ansicht).
+    Das Plugin ändert nichts an Freigaben und Aktionen; die Widget-Vorlage dafür liegt in ghostwriter-ui, bis dahin nur die Textfassung."""
+    try:
+        import plugins
+        return plugins.section_view(base, section_id, (config.get('project') or {}).get('language') or 'de')
+    except (ImportError, OSError, ValueError):
+        return None
+
+
 def section_view(base, config, args, cnum, snum):
     p = config['project']
     ch = config['structure']['chapters'][cnum - 1]
@@ -2109,6 +2119,13 @@ def section_view(base, config, args, cnum, snum):
         if hints:
             lines += [f'**Sprachliche Hinweise ({len(hints)})** – nur zur Durchsicht, der Text bleibt unverändert'] + \
                      [f'- {h["H_KIND_TEXT"]}: {h["H_TEXT"]}' + (f' („{h["H_QUOTE"]}“)' if h['H_QUOTE'] else '') for h in hints] + ['']
+        plugin_view = plugin_section_view(base, config, s['id'])   # Ansicht eines Plugins (Art views, Q29): nur wenn der Abschnitt dessen Daten trägt
+        if plugin_view:
+            lines += [f'**🧩 {plugin_view["title"]}** · Plugin {plugin_view["plugin"]}', '']
+            for item in plugin_view['items']:
+                lines += [f'- **{item["title"]}**: ' + item['text'].strip().replace('\n', '\n  ')] if plugin_view['layout'] == 'tiles' \
+                    else [f'#### {item["title"]}', '', item['text'].strip(), '']
+            lines += ['']
         if getattr(args, 'no_manuscript', False):   # Lesefassung kommt als Datei mit (#289)
             lines += ['Manuskript: in der Lesefassung ' + f'`Abschnitt-{cnum}.{snum}-…md`' + ' neben dieser Ansicht.', '']
         else:

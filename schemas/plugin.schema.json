@@ -54,6 +54,23 @@
         "scopes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["project", "edition"]}, "description": "project = bei der Projektprüfung (Vorgabe), edition = zusätzlich vor einer Auflage (Fehler sperren sie)"}
       }
     },
+    "export": {
+      "type": "object", "additionalProperties": false, "required": ["script"],
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "script": {"$ref": "#/$defs/path", "description": "Skript des Exports; JSON auf stdin, JSON {note, files: [{path, content}]} auf stdout; der Kern schreibt die Dateien nach exports/<plugin>/"}
+      }
+    },
+    "view": {
+      "type": "object", "additionalProperties": false, "required": ["script", "data"],
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "script": {"$ref": "#/$defs/path", "description": "Skript der Ansicht; JSON auf stdin, JSON {title, layout, items: [{title, text}]} auf stdout (nur Text)"},
+        "data": {"type": "string", "pattern": "^[A-Za-z0-9._{}/-]+$", "description": "Datei unter plugins/<plugin>/, die der Abschnitt tragen muss; {section} steht für die Abschnitts-ID (z. B. abschnitte/{section}.yml)"},
+        "layout": {"enum": ["tabs", "tiles"], "description": "Darstellung der Teile: Reiter (Vorgabe) oder Kacheln je Unterabschnitt"}
+      }
+    },
     "job": {
       "type": "object", "additionalProperties": false, "required": ["script"],
       "properties": {
@@ -118,6 +135,14 @@
     "jobs": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/job"},
       "description": "Auftragsarten für die Warteschlange (Art jobs, Q28, #813): Schlüssel = Name der Auftragsart (im Auftrag <plugin>/<name>); Budget, Kosten und Freigaben bleiben im Kern; capabilities.scripts braucht \"job\""
+    },
+    "exports": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/export"},
+      "description": "Ausgaben neben dem Buch (Art exports, Q29, #815): Schlüssel = Name des Exports; geschrieben wird nur nach exports/<plugin>/, nie ins Manuskript; capabilities.scripts braucht \"export\""
+    },
+    "views": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/view"},
+      "description": "Ansichten je Abschnitt (Art views, Q29, #815): erscheinen, wenn das Plugin eingeschaltet ist und der Abschnitt dessen Daten trägt; sonst gilt die normale Ansicht; capabilities.scripts braucht \"view\""
     },
     "hooks": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/hook"},
