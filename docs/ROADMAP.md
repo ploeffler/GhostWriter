@@ -34,7 +34,7 @@ Auf dem Hauptzweig liegt bereits, was die Grundlage für 1.8 bildet. Es ist **no
 - **Recherche:** Gratiskonto mit Kosten 0, Warten bei erreichtem Kontingent, Hinweis zur Datennutzung.
 - **Vorbereitung des Umzugs** von Figuren und Erinnerung (Material, Colorieren, Anekdoten) in Plugins: Testbücher und die Zusicherung, dass ein Update vorhandene Daten unverändert lässt.
 
-Noch offen für 1.8 laut Meilenstein: Zitate mit Fußnoten und Literaturverzeichnis, Sammlungen und Suche in den Quellen, Wissensquellen (eigene Dateien, andere Bücher und Serien, Suchquellen), Rest der Übersetzung, Plugin-Bausteine im Text, der Umzug von Figuren und Erinnerung selbst und danach das Plugin „Guide“.
+Noch offen für 1.8 laut Meilenstein: Zitate mit Fußnoten und Literaturverzeichnis, Sammlungen und Suche in den Quellen, Wissensquellen (eigene Dateien, andere Bücher und Serien, Suchquellen), Rest der Übersetzung, Plugin-Bausteine im Text und der Umzug von Figuren und Erinnerung selbst. Das Plugin „Guide“ ist nach 2.1 verschoben.
 
 ## Geplant (Planung, keine Zusage)
 
@@ -42,7 +42,7 @@ Noch offen für 1.8 laut Meilenstein: Zitate mit Fußnoten und Literaturverzeich
 |---|---|
 | **1.9 · Erzählen und Leser** | Sprachnotiz, Varianten, Schreibziele, Rechte-Prüfung, Spannungskurve; Plugin „Leserunde“ mit Gegenlesen, Testleser und Feedback aus E-Mails |
 | **2.0 · Assistenten und Anbieter** | Grundsatz für Assistenten, Stapelbetrieb der Anbieter, Chat-Anbieter mit Konto oder Schlüssel in der App, Austausch mit KI-Wissensbasen anderer Anbieter |
-| **2.1 · Veröffentlichen** | Plugin „Veröffentlichen“ mit Verlagspaket, Self-Publishing und Hörbuch; Trailer-Export im Plugin „Film“ |
+| **2.1 · Veröffentlichen** | Plugin „Guide“ (aus 1.8 verschoben), Plugin „Veröffentlichen“ mit Verlagspaket, Self-Publishing und Hörbuch; Trailer-Export im Plugin „Film“ |
 | **2.5 · Satz-Bausteine im Editor** | Baustein-Block im App-Editor, wie man ihn aus Blockeditoren kennt |
 
 Welche Funktion in welcher Version erscheint, entscheidet sich bei der Umsetzung. Verbindlich ist nur, was in den Release-Hinweisen einer veröffentlichten Version steht.
