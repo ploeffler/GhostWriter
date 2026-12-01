@@ -1092,6 +1092,7 @@
   "ui.origin": "Origin",
   "ui.setting": "Setting",
   "ui.value": "Value",
+  "ui.translation_progress": "Translation progress",
   "ui.background_queue": "Queue",
   "ui.queue_sr": "Background queue with waiting, failed and finished jobs; waiting jobs can be moved up or cancelled.",
   "ui.queue_heading": "Background queue",
