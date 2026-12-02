@@ -56,7 +56,7 @@ def _error_text(raw):
 def app_of(model):
     parts = str(model).strip('/').split('/')
     if len(parts) < 2 or not all(parts):
-        raise FalError(f'Ungültiges Modell {model!r} (erwartet wie fal-ai/wan/v2.2-a14b/image-to-video/turbo).')
+        raise FalError(f'Ungültiges Modell {model!r} (erwartet wie minimax/h3-max-turbo/image-to-video).')
     return '/'.join(parts[:2])
 
 

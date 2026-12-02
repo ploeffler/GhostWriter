@@ -80,7 +80,7 @@ class RequirementsDevTest(unittest.TestCase):
 
     def test_pdf_test_skips_without_pypdf_or_libreoffice(self):   # in validate fehlt soffice: sonst bräche der Test dort ab
         text = (ROOT / 'tests/test_checkin.py').read_text(encoding='utf-8')
-        found = re.search(r"skipIf\(pypdf is None or not shutil\.which\('soffice'\), '[^']*'\)[^\n]*\n\s+def test_pdf_comment", text)
+        found = re.search(r"skipIf\(pypdf is None[^\n]*not shutil\.which\('soffice'\)[^\n]*\)[^\n]*\n\s+def test_pdf_comment", text)
         self.assertTrue(found, 'test_pdf_comment… muss ohne pypdf oder soffice überspringen statt abbrechen')
 
     def test_dependency_list_triggers_the_full_suite(self):

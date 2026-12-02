@@ -47,9 +47,9 @@ model_defaults:
   openrouter:
     research: {model: openai/gpt-5.6-luna, checked_at: "2026-11-26"}
   fal:
-    # Medien-Aufträge (#701): Vorgabe, wenn der Auftrag kein Modell nennt. Modellseite: „This model will be removed on January 4, 2027“,
-    # Ersatz laut Anbieter „H3 Max Turbo Image to Video“ (Modell-ID dort nachlesen, nicht umgestellt).
-    media: {model: fal-ai/wan/v2.2-a14b/image-to-video/turbo, checked_at: "2026-11-28", retire_at: "2027-01-04", note: "Ersatz laut Anbieter H3 Max Turbo Image to Video"}
+    # Medien-Aufträge (#701): Vorgabe, wenn der Auftrag kein Modell nennt. Seit #879 (Entscheidung Peter 01.12.2026) H3 Max Turbo, Ersatz für das
+    # zum 04.01.2027 abgeschaltete Modell fal-ai/wan/v2.2-a14b/image-to-video/turbo.
+    media: {model: minimax/h3-max-turbo/image-to-video, checked_at: "2026-12-02"}
   google:
     research: {model: gemini-3.8-flash, checked_at: "2026-11-25"}   # öffentliche Abkündigungsseite: als Ersatz für 3.5 bis 3.7 genannt
     # Abschaltung frühestens 2027-03-15 (ältere Fassung der Seite nannte 2026-10-02); Ersatz laut Anbieter gemini-3.1-flash-lite-image.
@@ -79,11 +79,13 @@ prices:
   openrouter:
     openai/gpt-5.6-luna: {currency: USD, input_per_mtok: 0.2, output_per_mtok: 1.2, search_per_1k: 7, source: "https://openrouter.ai/docs/guides/features/server-tools/web-search", checked_at: "2026-11-26"}
 
-  # fal.ai (#701, 28.11.2026 auf der Modellseite gelesen): Preis je Video nach Auflösung (`params.resolution`, Vorgabe 720p), nicht je Sekunde.
-  # Medienmodelle tragen `per_output` (fester Betrag je Ausgabe) oder `per_output_by` (Betrag nach einem Parameter). `license` = Angabe der
-  # Modellseite; die allgemeinen Bedingungen von fal (Terms of Service 4(c)) sichern keine Rechte am Ergebnis zu.
+  # fal.ai (#701, #879; Modellseite und Testaufruf 01.12.2026): Preis je Sekunde der angefragten Dauer nach Auflösung (`params.resolution`, Vorgabe 768p).
+  # Medienmodelle tragen `per_output` (fester Betrag je Ausgabe), `per_output_by` (fester Betrag je Ausgabe nach einem Parameter) oder
+  # `per_second_by` (Betrag je Sekunde nach einem Parameter × `params.duration`; ohne Dauer bleibt der Preis unbekannt). `license` = Angabe der
+  # Modellseite; die allgemeinen Bedingungen von fal (Terms of Service 4(c)) sichern keine Rechte am Ergebnis zu. Die pauschalen 0,015 $/s der
+  # allgemeinen Preisseite von fal stimmen nicht (Testaufruf: 480p wurde mit 0,025 $/s abgerechnet).
   fal:
-    fal-ai/wan/v2.2-a14b/image-to-video/turbo: {currency: USD, unit: Video, per_output_by: {param: resolution, default: 720p, values: {480p: 0.05, 580p: 0.075, 720p: 0.10}}, license: "Commercial use (Label der Modellseite)", source: "https://fal.ai/models/fal-ai/wan/v2.2-a14b/image-to-video/turbo", checked_at: "2026-11-28"}
+    minimax/h3-max-turbo/image-to-video: {currency: USD, unit: Sekunde, per_second_by: {param: resolution, default: 768p, values: {480p: 0.025, 768p: 0.04, 1080p: 0.08}}, license: "Commercial use (Label der Modellseite)", source: "https://fal.ai/models/minimax/h3-max-turbo/image-to-video", checked_at: "2026-12-02"}
 
 # Sonderwert: der Assistent, mit dem gerade gechattet wird (egal welcher Anbieter).
 special:

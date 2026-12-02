@@ -2,7 +2,7 @@
 """Preistabelle und Währungsumrechnung für die automatische Kostenschätzung (#66).
 
 Preise stehen in `providers.yml` unter `prices` (je Anbieter und Modell, mit Quelle und Prüfdatum); Medienmodelle (#701)
-mit Preis je Ausgabe (`per_output` bzw. `per_output_by`, siehe `media_price`). Aus der Nutzung
+mit Preis je Ausgabe oder je Sekunde (`per_output`, `per_output_by` bzw. `per_second_by`, siehe `media_price`). Aus der Nutzung
 einer Antwort (Tokens, Suchanfragen) entsteht ein Eintrag „geschätzt“; ein Modell ohne Preis bleibt „unbekannt“,
 nie 0. Rechnungen bleiben „tatsächlich“ von Hand (`costs.py add`); Anbieterabrechnungen werden nicht abgeholt.
 
@@ -53,7 +53,8 @@ def lookup(provider, model, prices=None):
 
 def media_price(provider, model, params=None, prices=None):
     """Preis je Ausgabe für Medienmodelle (#701): `per_output` (fester Betrag) oder `per_output_by` mit Auswahlparameter
-    (z. B. `resolution`) und `default`. → {amount: Decimal, currency, source} oder None, wenn kein Preis feststeht."""
+    (z. B. `resolution`) und `default`, oder `per_second_by` (#879): Betrag je Sekunde nach Auswahlparameter × angefragte Dauer
+    (`params.duration`, Sekunden; fehlt oder ungültig → None, nie 0). → {amount: Decimal, currency, source} oder None."""
     entry = lookup(provider, model, prices)
     if not entry:
         return None
@@ -62,6 +63,17 @@ def media_price(provider, model, params=None, prices=None):
     if amount is None and isinstance(by, dict):
         choice = (params or {}).get(by.get('param')) or by.get('default')
         amount = (by.get('values') or {}).get(str(choice))
+    per_second = entry.get('per_second_by')
+    if amount is None and isinstance(per_second, dict):
+        choice = (params or {}).get(per_second.get('param')) or per_second.get('default')
+        rate = (per_second.get('values') or {}).get(str(choice))
+        try:
+            seconds = Decimal(str(re.sub(r'\s*s(ec)?$', '', str((params or {}).get('duration')).strip())))
+        except Exception:
+            seconds = None
+        if rate is None or seconds is None or not seconds.is_finite() or seconds <= 0:
+            return None
+        amount = Decimal(str(rate)) * seconds
     if amount is None:
         return None
     return {'amount': Decimal(str(amount)), 'currency': entry.get('currency') or 'USD', 'source': entry.get('source') or 'providers.yml'}
@@ -186,8 +198,8 @@ def main(argv=None):
     if a.cmd == 'show':
         for provider, models in sorted(table().items()):
             for model, p in sorted(models.items()):
-                if p.get('per_output') is not None or p.get('per_output_by'):
-                    by = p.get('per_output_by') or {}
+                if p.get('per_output') is not None or p.get('per_output_by') or p.get('per_second_by'):
+                    by = p.get('per_output_by') or p.get('per_second_by') or {}
                     values = ', '.join(f'{k}: {v}' for k, v in (by.get('values') or {}).items())
                     print(f'{provider}/{model}: ' + (f'{p["per_output"]}' if p.get('per_output') is not None else f'{values} (nach {by.get("param")})')
                           + f' {p.get("currency")} je {p.get("unit") or "Ausgabe"} (geprüft {p.get("checked_at")})')
