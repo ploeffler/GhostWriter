@@ -111,7 +111,7 @@ class AuthorityTest(unittest.TestCase):
 
     def test_explicit_owner_delegation_and_withdrawal(self):
         delegate = {'id': 2, 'login': 'editor', 'type': 'User'}
-        grant = {'id': 42, 'node_id':'REVIEW42', 'user': OWNER, 'state': 'COMMENTED', 'submitted_at': 'now',
+        grant = {'id': 42, 'node_id':'REVIEW42', 'user': OWNER, 'state': 'COMMENTED', 'submitted_at': '2026-11-23T10:00:00Z',
                  'commit_id': 'a'*40, 'pull_request_url': self.review['pull_request_url'],
                  'body': json.dumps({'ghostwriter_delegation':1,'repository_id':21,
                                     'delegate_id':2,'delegate_login':'editor','book_branch':'buch/a','permission':'approve'})}
@@ -437,3 +437,55 @@ class OpenWebUIAuthorityTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RestOnlyAuthorityTest(AuthorityTest):
+    """#918: Ohne GraphQL (nur REST, Cloud-Sitzung) bleibt die Prüfung streng."""
+
+    def api(self, path, data=None):
+        if path == '/graphql':
+            raise aa.AuthorityError('GraphQL nicht erreichbar')
+        value = self.data[path]
+        if '/reviews/' in path and not value.get('_no_update'):
+            value = {**value, 'updated_at': value.get('_edited') or value['submitted_at']}
+        return value
+
+    # Nur über GraphQL prüfbar; im REST-Ersatzweg gegenstandslos.
+    test_partial_graphql_error_cannot_confirm_even_matching_review = None
+    test_foreign_edit_even_at_submission_time_cannot_impersonate_owner = None
+
+    def test_rest_only_accepts_unchanged_review(self):
+        self.assertEqual(self.authority.confirmation(self.receipt, self.payload)['by'], 'ploeffler')
+
+    def test_rest_only_rejects_review_changed_after_submission(self):
+        self.review['_edited'] = '2026-11-23T12:00:00Z'
+        with self.assertRaises(ValueError):
+            self.authority.confirmation(self.receipt, self.payload)
+
+    def test_rest_only_without_update_time_fails_closed(self):
+        self.review['_no_update'] = True
+        with self.assertRaises(ValueError) as error:
+            self.authority.confirmation(self.receipt, self.payload)
+        self.assertIn('Änderungszeit', str(error.exception))
+
+    def test_delegation_without_receipt_names_the_reason(self):
+        with self.assertRaises(ValueError) as error:
+            self.authority.authorize({'id': 7, 'login': 'helper', 'type': 'User'}, None, 'buch/a')
+        self.assertIn('keine Bevollmächtigung', str(error.exception))
+
+    def test_delegate_target_found_without_users_endpoint(self):
+        helper = {'id': 7, 'login': 'Helper', 'type': 'User'}
+        def api(path, data=None):
+            if path.startswith('/users/'):
+                raise aa.AuthorityError('nicht erreichbar')
+            if '/collaborators' in path:
+                return [OWNER, helper]
+            return self.api(path, data)
+        authority = aa.ReviewAuthority(api, 'ploeffler/test-book')
+        self.assertEqual(aa.delegate_user(authority, 'helper')['id'], 7)
+        with self.assertRaises(aa.AuthorityError):
+            aa.delegate_user(authority, 'nobody')
+
+    def test_reason_never_echoes_foreign_content(self):
+        self.assertEqual(aa.reason(KeyError('geheim')), '')
+        self.assertIn('Grund', aa.reason(ValueError('fest')))
