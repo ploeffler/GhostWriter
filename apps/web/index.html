@@ -627,7 +627,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.2", APP_BUILD = "a9e0a12d2ce0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.2", APP_BUILD = "d23097577ec0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1338,7 +1338,7 @@ window.addEventListener("beforeunload", ev => { if (VOICE.rec){ ev.preventDefaul
    (huggingface.co) werden erst nach „Herunterladen“ geladen und bleiben im Cache dieses Browsers; Buchtext verlässt das Gerät nie. Die KI schlägt nur vor: Es wird nichts
    automatisch gespeichert, ein Vorschlag wird erst nach eigenem Klick übernommen (Kopieren). Die Liste steht in modelle.json (Format wie faehigkeiten.json). */
 const MDL = {list:null, rt:null, loaded:null, pipe:null, busy:false, progress:{}, abort:null, msg:null, probe:{}, timing:{}, lastGen:null, chat:[], back:null, force:false, startCheck:null, extraFiles:[]};
-const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.", MDL_PROBESHOW = "gw.model.probemodelle";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
+const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.", MDL_PROBESHOW = "gw.model.probemodelle", MDL_PHASEAT = "gw.model.phaseat", MDL_LASTFILE = "gw.model.lastfile", MDL_LASTFAIL = "gw.model.lastfail.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
 const MDL_TASKS = {
   lektorat: {de:"Lektorat", sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
   zusammenfassen: {de:"Zusammenfassen", sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."},
@@ -1431,7 +1431,13 @@ async function mdlWake(on){   // Bildschirm anlassen, solange der Download läuf
     if (navigator.wakeLock && !mdlLock){ mdlLock = await navigator.wakeLock.request("screen"); mdlLock.addEventListener && mdlLock.addEventListener("release", () => { mdlLock = null; }); }
   } catch (e) { mdlLock = null; }
 }
-const mdlPhase = v => { try { store.set(MDL_PHASE, v); } catch (e) {} };
+const mdlPhase = v => { try { store.set(MDL_PHASE, v); store.set(MDL_PHASEAT, v ? new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC" : ""); if (v === "start") store.set(MDL_LASTFILE, ""); } catch (e) {} };
+/* Volle Fehlermeldung samt Aufrufliste (#937): nicht kürzen, die Meldung allein nennt oft nicht, welche Bindung oder welcher Puffer gemeint ist. */
+function mdlErrText(e){ const msg = String((e && e.message) || e), st = e && e.stack ? String(e.stack) : ""; return st ? (st.includes(msg) ? st : msg + "\n" + st) : msg; }
+/* Letzter Fehler je Modell (#937): „Ausnahme“ hat einen Fehlertext, „Tab-Absturz“ (erst beim nächsten Seitenstart erkannt) nur Phase, Zeitmarke und letzte Datei. */
+function mdlLastFail(id, kind, phase, file, at, text){ try { store.set(MDL_LASTFAIL + id, JSON.stringify({kind, phase: phase || "", file: file || "", at: at || mdlStamp(), msg: String(text || "").slice(0, 4000)})); } catch (e) {} }
+function mdlLastFailRead(id){ try { const v = store.get(MDL_LASTFAIL + id); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function mdlLastFailLine(id, f){ return `${id}: ${f.kind}, Phase ${f.phase || "–"}, Zeit ${f.at || "–"}, letzte Datei ${f.file || "–"}` + (f.msg ? "\n" + f.msg : ""); }
 const mdlFileUrl = (m, path) => "https://huggingface.co/" + m.repo + "/resolve/main/" + path;
 /* Freier Platz vorab (#774): zu wenig Platz meldet sich vor dem Download, nicht erst als Absturz. Fragt außerdem dauerhaften Speicher an. */
 async function mdlPreflight(m){
@@ -1487,7 +1493,7 @@ async function mdlDownload(m){
   if (MDL.busy) return; MDL.busy = true; MDL.cancel = false; MDL.msg = null; S.msg = null; MDL.lastTick = Date.now();
   const fehl = await mdlPreflight(m);
   if (fehl){ MDL.msg = {kind:"err", html:esc(fehl)}; MDL.busy = false; if (S.view === "model") modelView(); return; }
-  MDL.progress = {pct:0, file:"", loaded:0, total:m.sizeBytes, m:m.id}; store.set(MDL_RUN, m.id); mdlPhase("start");
+  MDL.lastFile = ""; MDL.progress = {pct:0, file:"", loaded:0, total:m.sizeBytes, m:m.id}; store.set(MDL_RUN, m.id); mdlPhase("start");
   if (S.view === "model") modelView();   // Balken und „Abbrechen“ sofort zeigen (#758)
   mdlWake(true);
   let phase = "dateien", rt, files = {}, done = false, crashCounted = false, startMemory = false;
@@ -1511,18 +1517,19 @@ async function mdlDownload(m){
     const model = await rt[m.class].from_pretrained(m.repo, {dtype:m.dtype, device:"webgpu", progress_callback: p => {
       if (MDL.cancel) throw new Error("abgebrochen");   // beendet den Download an der nächsten Meldung; fertige Dateien bleiben im Cache
       MDL.lastTick = Date.now();
+      if (p.file && p.file !== MDL.lastFile){ MDL.lastFile = p.file; try { store.set(MDL_LASTFILE, p.file); } catch (e) {} }   // letzte Datei merken: bleibt nach einem Tab-Absturz erhalten (#937)
       if (p.status === "progress" && p.file){ files[p.file] = {l:p.loaded, t:p.total}; const extra = !(m.files || []).some(f => f.path === p.file); if (extra && !MDL.extraFiles.includes(p.file)) MDL.extraFiles.push(p.file); MDL.progress.file = extra ? p.file : ""; mdlTick(); }
     }});
     if (MDL.cancel) throw new Error("abgebrochen");
     phase = "prozessor"; mdlPhase("prozessor");
     let proc; try { proc = await rt.AutoProcessor.from_pretrained(m.repo); } catch (pe) { if (!rt.AutoTokenizer) throw pe; proc = await rt.AutoTokenizer.from_pretrained(m.repo); }   // reine Textmodelle (Probemodelle) haben keine preprocessor_config.json (#923): dann genügt der Tokenizer
     MDL.timing[m.id] = {loadSec:(performance.now() - tLoad) / 1000};
-    MDL.pipe = {model, proc, m}; MDL.loaded = m.id; store.set(MDL_KEY, m.id); store.set(MDL_DONE + m.id, "1"); store.set(MDL_CRASH + m.id, ""); store.set(MDL_STARTCRASH + m.id, ""); store.set(MDL_CRASH + "phase." + m.id, ""); store.set(MDL_CRASHAT + m.id, "");
+    MDL.pipe = {model, proc, m}; MDL.loaded = m.id; store.set(MDL_KEY, m.id); store.set(MDL_DONE + m.id, "1"); store.set(MDL_CRASH + m.id, ""); store.set(MDL_STARTCRASH + m.id, ""); store.set(MDL_CRASH + "phase." + m.id, ""); store.set(MDL_CRASHAT + m.id, ""); store.set(MDL_LASTFAIL + m.id, "");
     MDL.msg = {kind:"ok", html:`<b>${esc(m.name.de)}</b> ist geladen und liegt im Speicher dieses Browsers.`};
     }
   } catch (e) {
     if (MDL.cancel) MDL.msg = {kind:"info", html:done ? "Der Modellstart wurde abgebrochen. Die heruntergeladenen Dateien bleiben erhalten; du kannst den Start erneut versuchen." : "Der Download wurde abgebrochen. Fertig geladene Dateien bleiben erhalten; „Download fortsetzen“ lädt nur den Rest."};
-    else { MDL.msg = {kind:"err", startCrash:phase !== "dateien", startAction:phase !== "dateien", modelId:m.id, html:esc((phase === "dateien" ? "Der Modelldownload" : "Der Modellstart") + " ist fehlgeschlagen: " + (e && e.message || e)) + (done ? " Der vollständige Download bleibt gespeichert. Du kannst den Modellstart erneut versuchen." : " Fertig geladene Dateien bleiben erhalten; „Download fortsetzen“ lädt nur den Rest.")}; if (phase !== "dateien") { crashCounted = true; mdlMarkCrash(m.id); const n = Number(store.get(MDL_STARTCRASH + m.id) || 0) + 1; store.set(MDL_STARTCRASH + m.id, String(n)); store.set(MDL_CRASH + "phase." + m.id, phase); mdlPhase(phase); S.msg = {kind:"warn", html:mdlStartNotice(m.id, MDL.msg.html)}; } if (typeof errLog === "function") errLog(e, {schritt:"modell"}); }
+    else { MDL.msg = {kind:"err", startCrash:phase !== "dateien", startAction:phase !== "dateien", modelId:m.id, html:esc((phase === "dateien" ? "Der Modelldownload" : "Der Modellstart") + " ist fehlgeschlagen: " + (e && e.message || e)) + (done ? " Der vollständige Download bleibt gespeichert. Du kannst den Modellstart erneut versuchen." : " Fertig geladene Dateien bleiben erhalten; „Download fortsetzen“ lädt nur den Rest.")}; mdlLastFail(m.id, "Ausnahme", phase, MDL.lastFile, null, mdlErrText(e)); if (phase !== "dateien") { crashCounted = true; mdlMarkCrash(m.id); const n = Number(store.get(MDL_STARTCRASH + m.id) || 0) + 1; store.set(MDL_STARTCRASH + m.id, String(n)); store.set(MDL_CRASH + "phase." + m.id, phase); mdlPhase(phase); S.msg = {kind:"warn", html:mdlStartNotice(m.id, MDL.msg.html)}; } if (typeof errLog === "function") errLog(e, {schritt:"modell"}); }
   }
   MDL.busy = false; MDL.cancel = false; MDL.starting = false; MDL.force = false; MDL.fetchAbort = null; MDL.progress = {}; store.set(MDL_RUN, ""); if (!crashCounted) mdlPhase(""); mdlWake(false); if (S.view === "model" || startMemory) modelView();
 }
@@ -1537,7 +1544,10 @@ async function mdlGenerate(messages, onText, maxTokens, opts){   // opts.tools: 
   if (!MDL.pipe) throw new Error("Es ist kein Modell geladen.");
   const rt = await mdlRuntime(), {model, proc, m} = MDL.pipe, tok = proc.tokenizer || proc, o = opts || {};
   const tmpl = {add_generation_prompt:true}; if (o.tools) tmpl.tools = o.tools; if (m && m.thinking === false) tmpl.enable_thinking = false;   // Denkmodus aus, wo das Modell ihn kennt
-  const prompt = proc.apply_chat_template ? proc.apply_chat_template(messages, tmpl) : tok.apply_chat_template(messages, {...tmpl, tokenize:false});
+  try {
+  const tmplText = {...tmpl, tokenize:false};   // immer Text verlangen: ein Tokenizer liefert ohne dieses Flag Token-IDs, daraus wurde eine leere Eingabe (#936)
+  const prompt = (proc.tokenizer && proc.apply_chat_template ? proc : tok).apply_chat_template(messages, tmplText);
+  if (typeof prompt !== "string") throw new Error("Die Chat-Vorlage des Modells hat keinen Text geliefert (Typ " + (Array.isArray(prompt) ? "Liste" : typeof prompt) + ").");
   const inputs = proc.tokenizer ? await proc(prompt, null, null, {add_special_tokens:false}).catch(() => tok(prompt, {add_special_tokens:false})) : tok(prompt, {add_special_tokens:false});   // reiner Tokenizer: direkt aufrufen (#923)
   let out = "", first = null, chunks = 0; const t0 = performance.now(); MDL.abort = new rt.InterruptableStoppingCriteria();
   const streamer = new rt.TextStreamer(tok, {skip_prompt:true, skip_special_tokens:o.keepSpecial ? false : true, callback_function: t => { if (first == null) first = performance.now(); chunks++; out += t; if (onText) onText(out); }});
@@ -1545,6 +1555,7 @@ async function mdlGenerate(messages, onText, maxTokens, opts){   // opts.tools: 
   const t1 = performance.now(); let tokens = chunks; try { const ids = tok.encode ? tok.encode(out) : null; if (ids && ids.length) tokens = ids.length; } catch (e) {}
   MDL.lastGen = {ttftSec:first == null ? null : (first - t0) / 1000, totalSec:(t1 - t0) / 1000, tokens, tps:first != null && tokens > 1 && t1 > first ? (tokens - 1) / ((t1 - first) / 1000) : null};   // Zeit bis zum ersten Token, Token pro Sekunde danach
   return out.trim();
+  } catch (e) { if (m) mdlLastFail(m.id, "Ausnahme", "antworten", "", null, mdlErrText(e)); throw e; }
 }
 async function mdlProbe(m){   // Probelauf: kurzer Auftrag, Zeitmessung; das Ergebnis bleibt auf dem Gerät
   const t0 = performance.now(); let n = 0;
@@ -1563,7 +1574,8 @@ function mdlCheckCrash(){
   if (MDL.busy) return false;
   if (MDL.crashChecked) return false; MDL.crashChecked = true;
   const id = store.get(MDL_RUN); if (!id) return false;
-  const ph = store.get(MDL_PHASE); store.set(MDL_RUN, ""); mdlPhase("");
+  const ph = store.get(MDL_PHASE), phAt = store.get(MDL_PHASEAT), lastFile = store.get(MDL_LASTFILE); store.set(MDL_RUN, ""); mdlPhase("");
+  mdlLastFail(id, "Tab-Absturz", ph, lastFile, (phAt ? phAt + ", erkannt " : "erkannt ") + mdlStamp(), "keine Ausnahme: die Seite wurde beendet, bevor ein Fehler gemeldet wurde");
   if (ph === "sitzung" || ph === "prozessor"){
     const n = Number(store.get(MDL_STARTCRASH + id) || 0) + 1; store.set(MDL_STARTCRASH + id, String(n)); store.set(MDL_CRASH + "phase." + id, ph); mdlMarkCrash(id); MDL.msg = Object.assign(mdlCrashMsg(ph, n), {startAction:true, modelId:id}); S.msg = {kind:"warn", html:mdlStartNotice(id, MDL.msg.html)}; MDL.crashModel = id; return true;
   }
@@ -1574,7 +1586,7 @@ async function mdlDiagnose(){
   const dev = await setDevice(), l = await mdlList(), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => ({})) : {}, pm = (typeof performance !== "undefined" && performance.memory) || {};
   const cacheBytes = async m => { try { const c = await caches.open("transformers-cache"), keys = await c.keys(); let n = 0; for (const r of keys) if (r.url.includes("/" + m.repo + "/")){ const v = await c.match(r); if (!v) continue; const len = Number(v.headers.get("content-length")); if (len){ n += len; continue; } if (!v.body) continue; const reader = v.body.getReader(); while (true){ const part = await reader.read(); if (part.done) break; n += part.value.byteLength; } } return n; } catch (e) { return 0; } };
   const models = await Promise.all(l.models.map(async m => { const check = mdlStartCheck(m, dev); return `${m.id}: ${store.get(MDL_CRASH + m.id) || 0} Downloadabbrüche, ${store.get(MDL_STARTCRASH + m.id) || 0} Startabbrüche, letzte Phase ${store.get(MDL_CRASH + "phase." + m.id) || "–"}, letzter Abbruch ${store.get(MDL_CRASHAT + m.id) || "–"}, Startbedarf ${fmtBytes(check.required)}, verfügbar ${check.unknown ? "unbekannt" : fmtBytes(check.available)}, Cache ${fmtBytes(await cacheBytes(m))}`; }));
-  const rows = [["App-Version", (typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : "")], ["Modelle", models.join("; ")], ["Nachgeladene Dateien beim Modellstart", MDL.extraFiles.join(", ") || "keine bekannt"],
+  const rows = [["App-Version", (typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : "")], ["Modelle", models.join("; ")], ["Letzter Fehler je Modell", l.models.map(m => mdlLastFailRead(m.id) ? mdlLastFailLine(m.id, mdlLastFailRead(m.id)) : "").filter(Boolean).join("\n") || "keiner"], ["Nachgeladene Dateien beim Modellstart", MDL.extraFiles.join(", ") || "keine bekannt"],
     ["Speicher frei/Kontingent", `${fmtBytes((est.quota || 0) - (est.usage || 0))} / ${fmtBytes(est.quota || 0)}`], ["Arbeitsspeicher (deviceMemory)", String(navigator.deviceMemory || "unbekannt")], ["Kerne", String(navigator.hardwareConcurrency || "unbekannt")],
     ["WebGPU maxBufferSize", String(dev.maxBuffer || "–")], ["WebGPU maxStorageBufferBindingSize", String(dev.maxStorageBuffer || "–")], ["JS-Heap belegt", pm.usedJSHeapSize ? fmtBytes(pm.usedJSHeapSize) : "–"],
     ["Dauerhaft angefordert", String(dev.persisted)], ["Mobilgerät", String(!!dev.mobile)], ["Browser", typeof errBrowser === "function" ? errBrowser() : "–"]];
@@ -1684,7 +1696,9 @@ function plbSummary(r){
     "Zeit bis zum ersten Token (Median): " + plbNum(plbMedian(r.results.map(x => x.gen && x.gen.ttftSec)), 2) + " s", "Token pro Sekunde (Median): " + plbNum(plbMedian(r.results.map(x => x.gen && x.gen.tps))),
     "", "Aufgaben: " + n, "Gültiger Werkzeugaufruf: " + cnt("valid") + " von " + n, "Richtiges Werkzeug: " + cnt("toolOk") + " von " + n, "Richtige Parameter: " + cnt("paramsOk") + " von " + n,
     "Deutsch: " + ok(by("de")) + " ganz richtig; Englisch: " + ok(by("en")) + " ganz richtig", ""];
-  for (const x of r.results) lines.push(x.ev.id + ": " + (x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf") + (x.error ? " – Fehler: " + x.error : ""));
+  const first = r.results.find(x => x.error);   // volle erste Fehlermeldung samt Aufrufliste (#937), nicht gekürzt
+  for (const x of r.results) lines.push(x.ev.id + ": " + (x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf") + (x.error ? " – Fehler: " + (x === first || x.error !== first.error ? x.error : "wie bei " + first.ev.id) : ""));
+  if (first) lines.push("", "Erste Fehlermeldung (" + first.ev.id + ", vollständig):", first.errorFull || first.error);
   return lines.join("\n");
 }
 async function plbRun(m, onStep){
@@ -1695,7 +1709,7 @@ async function plbRun(m, onStep){
       if (PLB.stop) break;
       const task = set.tasks[i], row = {ev:null, gen:null, error:""};
       try { const out = await mdlGenerate(plbMessages(set, task), null, 160, {tools, keepSpecial:true}); row.gen = MDL.lastGen; row.ev = plbEvaluate(task, out, m.toolFormat); row.out = out.slice(0, 200); }
-      catch (e) { row.error = String(e && e.message || e).slice(0, 120); row.ev = {id:task.id, lang:task.lang, valid:false, toolOk:false, paramsOk:false, called:""}; }
+      catch (e) { row.error = String(e && e.message || e); row.errorFull = mdlErrText(e); row.ev = {id:task.id, lang:task.lang, valid:false, toolOk:false, paramsOk:false, called:""}; }
       results.push(row); if (onStep) onStep(i + 1, set.tasks.length);
     }
   } finally { PLB.running = false; }
