@@ -23,7 +23,7 @@ def urllib_host(url):
     return urllib.parse.urlparse(url).hostname
 
 
-MODEL = 'fal-ai/wan/v2.2-a14b/image-to-video/turbo'
+MODEL = 'minimax/h3-max-turbo/image-to-video'
 PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 20
 
 
@@ -260,7 +260,7 @@ class MediaJobTest(Base):
         self.assertEqual(len(posts), 1)                                              # genau ein bezahlter Aufruf
         self.assertEqual(posts[0][0], f'https://queue.fal.run/{MODEL}')
         self.assertTrue(all(c[2] == 'K' for c in fake.calls))                         # Schlüssel nur im Aufruf
-        self.assertTrue(any(c[0].endswith('fal-ai/wan/requests/req-123/status') for c in fake.calls))
+        self.assertTrue(any(c[0].endswith('minimax/h3-max-turbo/requests/req-123/status') for c in fake.calls))
         self.assertEqual(fake.downloads, ['https://v3.fal.media/files/x/out.mp4'])
         self.assertTrue((self.base / 'media/request-001/video-1.mp4').is_file())
         meta = yaml.safe_load((self.base / 'media/request-001/media.yml').read_text())
@@ -338,7 +338,7 @@ class MediaJobTest(Base):
         self.assertTrue(fal_media.host_ok('https://v3b.fal.media/a.mp4'))
         self.assertFalse(fal_media.host_ok('https://evil.example/a.mp4'))
         self.assertFalse(fal_media.host_ok('http://v3.fal.media/a.mp4'))
-        self.assertEqual(fal_media.app_of(MODEL), 'fal-ai/wan')
+        self.assertEqual(fal_media.app_of(MODEL), 'minimax/h3-max-turbo')
         with self.assertRaises(fal_media.FalError):
             fal_media.app_of('nur-eins')
 
@@ -362,8 +362,8 @@ class MediaJobTest(Base):
 
     def test_urls_from_submit_response_are_used_and_stored(self):   # fal-Doku: „Use the URLs from the submit response“
         path = self.enqueue()
-        urls = {'status_url': 'https://queue.fal.run/fal-ai/wan/requests/req-123/status',
-                'response_url': 'https://queue.fal.run/fal-ai/wan/requests/req-123'}
+        urls = {'status_url': 'https://queue.fal.run/minimax/h3-max-turbo/requests/req-123/status',
+                'response_url': 'https://queue.fal.run/minimax/h3-max-turbo/requests/req-123'}
         fake = FakeFal(states=('IN_QUEUE',), submit_extra=urls)
         with mock.patch.dict('os.environ', {'FAL_WAIT_SECONDS': '0'}):
             results, _ = self.run_jobs(fake)
@@ -381,7 +381,7 @@ class MediaJobTest(Base):
     def test_foreign_urls_in_submit_response_never_get_the_key(self):
         self.enqueue()
         fake = FakeFal(submit_extra={'status_url': 'https://evil.example/requests/req-123/status',
-                                     'response_url': 'http://queue.fal.run/fal-ai/wan/requests/req-123'})
+                                     'response_url': 'http://queue.fal.run/minimax/h3-max-turbo/requests/req-123'})
         results, _ = self.run_jobs(fake)
         self.assertTrue(results[0]['ok'], results)
         self.assertTrue(all(urllib_host(c[0]) == 'queue.fal.run' and c[0].startswith('https://') for c in fake.calls))
@@ -399,18 +399,20 @@ class MediaJobTest(Base):
         self.assertEqual(data['previous_request']['http_status'], 422)              # neues Senden nur über „Erneut versuchen“
         self.assertEqual(fake.downloads, [])
 
-    def test_price_from_table_by_resolution(self):
-        self.enqueue(price_usd='', params='{"resolution":"480p"}')
+    def test_price_from_table_per_second_by_resolution(self):
+        self.enqueue(price_usd='', params='{"resolution":"480p","duration":5}')
         self.run_jobs(FakeFal())
         cost = yaml.safe_load((self.base / 'costs/project.yml').read_text())['entries'][-1]
-        self.assertEqual((cost['cost_amount'], cost['cost_status']), (0.05, 'estimated'))
+        self.assertEqual((cost['cost_amount'], cost['cost_status']), (0.125, 'estimated'))        # 0,025 $/s × 5 s
         self.assertIn('fal.ai/models', cost['pricing_source'])
         import pricing
-        self.assertEqual(str(pricing.media_price('fal', MODEL, {})['amount']), '0.1')     # Vorgabe 720p
-        self.assertIsNone(pricing.media_price('fal', MODEL, {'resolution': '1080p'}))
-        self.assertIsNone(pricing.media_price('fal', 'fal-ai/unbekannt/x', {}))
+        self.assertEqual(str(pricing.media_price('fal', MODEL, {'duration': 5})['amount']), '0.20')   # Vorgabe 768p
+        self.assertEqual(str(pricing.media_price('fal', MODEL, {'resolution': '1080p', 'duration': '10'})['amount']), '0.80')
+        self.assertIsNone(pricing.media_price('fal', MODEL, {}))                                  # ohne Dauer unbekannt, nie 0
+        self.assertIsNone(pricing.media_price('fal', MODEL, {'resolution': '4k', 'duration': 5}))
+        self.assertIsNone(pricing.media_price('fal', 'fal-ai/unbekannt/x', {'duration': 5}))
 
-    def test_default_model_and_retirement_warning(self):
+    def test_default_model_without_retirement_warning(self):
         jobs.enqueue(self.base, 'media', fields={'prompt': 'Locked wide shot', 'confirm': True})
         fake = FakeFal()
         results, _ = self.run_jobs(fake)
@@ -418,8 +420,8 @@ class MediaJobTest(Base):
         self.assertEqual([c for c in fake.calls if c[1]][0][0], f'https://queue.fal.run/{MODEL}')
         import datetime
         import model_defaults
-        lines = model_defaults.retirement_lines(datetime.date(2026, 12, 1))
-        self.assertTrue(any(MODEL in line and 'Medien' in line and '2027-01-04' in line for line in lines), lines)
+        lines = model_defaults.retirement_lines(datetime.date(2027, 1, 10))
+        self.assertFalse(any('Medien' in line for line in lines), lines)
 
     def test_download_from_fal_bucket_only(self):
         self.assertTrue(fal_media.host_ok('https://storage.googleapis.com/falserverless/gallery/wan-i2v-turbo.mp4'))

@@ -43,12 +43,19 @@ class PriceTableTest(unittest.TestCase):
             for model, e in models.items():
                 self.assertTrue(str(e.get('source')).startswith('https://'), (provider, model))
                 self.assertGreaterEqual(str(e.get('checked_at')), '2026-11-26', (provider, model))
-                if 'per_output' in e or 'per_output_by' in e:   # Medienmodelle (#701): Preis je Ausgabe
-                    values = [e['per_output']] if 'per_output' in e else list(e['per_output_by']['values'].values())
+                if 'per_output' in e or 'per_output_by' in e or 'per_second_by' in e:   # Medienmodelle (#701, #879): Preis je Ausgabe bzw. je Sekunde
+                    values = [e['per_output']] if 'per_output' in e else list((e.get('per_output_by') or e['per_second_by'])['values'].values())
                     self.assertTrue(values and all(v > 0 for v in values), (provider, model))
                     continue
                 self.assertGreater(e['input_per_mtok'], 0)
                 self.assertGreater(e['output_per_mtok'], 0)
+
+    def test_media_price_per_second(self):
+        prices = {'fal': {'m/x': {'currency': 'USD', 'per_second_by': {'param': 'resolution', 'default': '768p', 'values': {'480p': 0.025, '768p': 0.04}}}}}
+        self.assertEqual(pricing.media_price('fal', 'm/x', {'duration': 5}, prices)['amount'], Decimal('0.20'))
+        self.assertEqual(pricing.media_price('fal', 'm/x', {'resolution': '480p', 'duration': '6 s'}, prices)['amount'], Decimal('0.150'))
+        for params in ({}, {'duration': 0}, {'duration': 'x'}, {'duration': -3}, {'duration': 5, 'resolution': '9k'}):
+            self.assertIsNone(pricing.media_price('fal', 'm/x', params, prices), params)
 
     def test_estimate_with_fixed_prices(self):
         est = pricing.estimate('anthropic', 'claude-test', 12000, 3000, 4, PRICES)
