@@ -586,6 +586,7 @@
       "properties": {
         "site": {"type": "boolean", "description": "Bibliothek: Website veröffentlichen (nur im öffentlichen Repository); fehlt = aus"},
         "search": {"type": "boolean", "description": "Bibliothek: Volltextsuche über alle angezeigten Bücher im Browser; fehlt = aus"},
+        "theme": {"enum": ["neutral", "klassisch", "revier", "modern", "nacht"], "description": "Bibliothek (#934): Aussehen der Website – neutral (Vorgabe), klassisch, revier, modern, nacht (hoher Kontrast); eigene Anpassung in site/theme.css; ein unbekannter Name fällt mit Meldung auf neutral zurück"},
         "feedback": {"enum": ["issue-form", "off"], "description": "Bibliothek: „Fehler melden“ je Abschnitt als GitHub-Issue (nur wenn Issues im Repository eingeschaltet sind); fehlt = off"},
         "show": {"type": "boolean", "description": "Buch: Pflicht, sonst erscheint das Buch nicht auf der Website"},
         "content": {"enum": ["approved", "edition", "excerpt", "listing"], "description": "Buch: approved = alle abgeschlossenen Abschnitte (Vorgabe), edition = Stand der letzten Auflage, excerpt = Leseprobe (erstes Kapitel mit abgeschlossenem Text), listing = nur Buchseite ohne Text"},

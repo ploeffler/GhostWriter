@@ -1,0 +1,8 @@
+/* Thema „Klassisch“ (#934): Buchdruck – cremefarbenes Papier, dunkelbraune Tinte, Weinrot, Serifenschrift überall, schmale Spalte. */
+:root { --bg:#fbf6e9; --fg:#2b1d14; --muted:#5e4b3c; --line:#d9ccb0; --accent:#7a1f2b; --soft:#f3ead3; --on-accent:#fbf6e9;
+  --font-body:Georgia, Palatino, "Palatino Linotype", "Book Antiqua", serif; --font-ui:Georgia, Palatino, "Palatino Linotype", "Book Antiqua", serif; --font-head:var(--font-body);
+  --size:18px; --leading:1.7; --page:46rem; --measure:34rem; --radius:2px;
+  --head-weight:400; --head-variant:small-caps; --head-spacing:.04em; --head-leading:1.3; --h1:2.2em; --h2:1.6em; --h3:1.25em; --mark:#f1d98a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1d1710; --fg:#eadfc8; --muted:#b9a88c; --line:#4a3d2b; --accent:#e0949f; --soft:#261e14; --on-accent:#1d1710; --mark:#6b5314; } }
+.top { border-bottom:1px solid var(--line); } .foot { border-top:1px solid var(--line); }
+.shelf a, .filter button, #gw-search input { border-width:1px; }

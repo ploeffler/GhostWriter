@@ -348,5 +348,119 @@ class TestSafety(BuildSiteCase):
         return repo
 
 
+def lum(hexcol):
+    h = hexcol.lstrip('#')
+    if len(h) == 3:
+        h = ''.join(c * 2 for c in h)
+    ch = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    ch = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in ch]
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+
+def contrast(a, b):
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def theme_blocks(css):
+    """Farbvariablen je :root-Block (hell, dunkel)."""
+    blocks = []
+    for body in re.findall(r':root \{([^}]*)\}', css):
+        blocks.append(dict(re.findall(r'--([a-z-]+):\s*(#[0-9a-fA-F]{3,6})\b', body)))
+    return [b for b in blocks if 'bg' in b]
+
+
+class TestThemes(BuildSiteCase):
+    def lib(self, **lib_public):
+        return self.library({'site': True, **lib_public}, {'eins': {'show': True}})
+
+    def test_vorgabe_ist_neutral(self):
+        self.assertEqual(self.build(self.lib()), 0)
+        self.assertEqual(self.status()['theme'], 'neutral')
+        self.assertEqual(self.page('thema.css'), (ROOT / 'templates/site/themes/neutral.css').read_text(encoding='utf-8'))
+        self.assertEqual(self.status()['notes'], [])
+
+    def test_jedes_thema_baut_und_ist_in_jeder_seite(self):
+        repo = self.lib()
+        for name in build_site.THEMES:
+            with self.subTest(name=name):
+                set_config(repo, site=True, theme=name)
+                self.assertEqual(self.build(repo), 0)
+                self.assertEqual(self.status()['theme'], name)
+                self.assertEqual(self.page('thema.css'), (ROOT / f'templates/site/themes/{name}.css').read_text(encoding='utf-8'))
+                for rel in ('index.html', 'buch/eins/index.html'):
+                    self.assertIn('thema.css', self.page(rel))
+
+    def test_unbekanntes_thema_faellt_auf_neutral_zurueck(self):
+        self.assertEqual(self.build(self.lib(theme='gibtsnicht')), 0)
+        st = self.status()
+        self.assertEqual(st['theme'], 'neutral')
+        self.assertTrue(any('gibtsnicht' in n and 'neutral' in n for n in st['notes']))
+
+    def test_theme_option_ueberschreibt_einstellung(self):
+        self.assertEqual(self.build(self.lib(theme='klassisch'), theme='nacht'), 0)
+        self.assertEqual(self.status()['theme'], 'nacht')
+
+    def test_reihenfolge_grundgeruest_thema_eigene_anpassung(self):
+        repo = self.lib(theme='revier')
+        (repo / 'site').mkdir()
+        (repo / 'site/theme.css').write_text(':root { --accent:#123456; }', encoding='utf-8')
+        self.build(repo)
+        html = self.page('index.html')
+        order = [html.index(x) for x in ('style.css', 'thema.css', 'theme.css"')]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(self.page('theme.css'), ':root { --accent:#123456; }')
+
+    def test_ohne_eigene_anpassung_keine_theme_css(self):
+        self.build(self.lib())
+        self.assertNotIn('theme.css"', self.page('index.html'))
+        self.assertFalse((self.out / 'theme.css').exists())
+
+    def test_eigene_stilvorlage_hat_vorrang_und_wird_gemeldet(self):
+        repo = self.lib(theme='modern')
+        (repo / 'site/templates').mkdir(parents=True)
+        (repo / 'site/templates/style.css').write_text('/*eigen*/', encoding='utf-8')
+        self.build(repo)
+        self.assertEqual(self.page('style.css'), '/*eigen*/')
+        self.assertEqual(self.status()['theme'], 'modern')
+        self.assertTrue((self.out / 'thema.css').is_file())
+        self.assertTrue(any('site/templates/style.css' in n for n in self.status()['notes']))
+
+    def test_themen_dateien_und_schema_stimmen_ueberein(self):
+        files = sorted(p.stem for p in (ROOT / 'templates/site/themes').glob('*.css'))
+        self.assertEqual(files, sorted(build_site.THEMES))
+        schema = json.loads((ROOT / 'schemas/ghostwriter.schema.json').read_text(encoding='utf-8'))
+        self.assertEqual(sorted(schema['properties']['public']['properties']['theme']['enum']), sorted(build_site.THEMES))
+        self.assertEqual(build_site.DEFAULT_THEME, 'neutral')
+
+    def test_keine_externen_adressen_in_den_themen(self):
+        for p in [ROOT / 'templates/site/style.css', *(ROOT / 'templates/site/themes').glob('*.css')]:
+            css = p.read_text(encoding='utf-8')
+            self.assertNotRegex(css, r'https?:|//[a-z]|@import|url\(', p.name)
+
+    def test_themen_ueberschreiben_nur_werte_grundgeruest_hat_kein_aussehen(self):
+        base = (ROOT / 'templates/site/style.css').read_text(encoding='utf-8')
+        self.assertNotIn('Georgia, "Times', base.split('\n', 7)[7])   # Schriftwerte stehen nur als Variablen im Kopf
+        for var in ('--bg', '--fg', '--muted', '--line', '--accent', '--soft'):
+            self.assertIn(var + ':', base)
+
+    def test_kontraste_wcag_aa(self):
+        for p in (ROOT / 'templates/site/themes').glob('*.css'):
+            blocks = theme_blocks(p.read_text(encoding='utf-8'))
+            self.assertTrue(blocks, p.name)
+            for b in blocks:
+                for fg in ('fg', 'muted', 'accent'):
+                    for bg in ('bg', 'soft'):
+                        self.assertGreaterEqual(contrast(b[fg], b[bg]), 4.5, f'{p.stem}: {fg} auf {bg}')
+                self.assertGreaterEqual(contrast(b.get('on-accent', '#ffffff'), b['accent']), 4.5, f'{p.stem}: Schrift auf Akzent')
+
+    def test_nacht_ist_immer_dunkel(self):
+        css = (ROOT / 'templates/site/themes/nacht.css').read_text(encoding='utf-8')
+        self.assertNotIn('prefers-color-scheme', css)
+        self.assertIn('--scheme:dark', css)
+        self.assertLess(lum(theme_blocks(css)[0]['bg']), 0.05)
+        self.assertGreaterEqual(contrast(theme_blocks(css)[0]['fg'], theme_blocks(css)[0]['bg']), 7)
+
+
 if __name__ == '__main__':
     unittest.main()
