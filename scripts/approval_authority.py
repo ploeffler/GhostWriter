@@ -89,40 +89,16 @@ class ReviewAuthority:
             query = """query($id:ID!){node(id:$id){... on PullRequestReview{
                 id state body lastEditedAt editor{login ... on User{databaseId}} author{login ... on User{databaseId}}
                 commit{oid} pullRequest{number repository{databaseId nameWithOwner}}}}}"""
-            response = self.api('/graphql', {'query': query, 'variables': {'id': node_id}})
-            if not isinstance(response, dict) or not isinstance(response.get('data'), dict):
-                raise ValueError('Originalreview-Metadaten fehlen oder sind nicht lesbar')
-            node = response['data'].get('node')
-            if not isinstance(node, dict):
-                raise ValueError('Originalreview nicht vorhanden')
-            pull = node.get('pullRequest') if isinstance(node.get('pullRequest'), dict) else {}
-            repository = pull.get('repository') if isinstance(pull.get('repository'), dict) else {}
-            author = node.get('author') if isinstance(node.get('author'), dict) else {}
-            edited = node.get('lastEditedAt')
-            editor = node.get('editor')
-            unchanged = 'lastEditedAt' in node and 'editor' in node and edited is None and editor is None
-            if edited is not None and isinstance(editor, dict):
-                try:
-                    edit_time = datetime.datetime.fromisoformat(edited.replace('Z', '+00:00'))
-                    submit_time = datetime.datetime.fromisoformat(review['submitted_at'].replace('Z', '+00:00'))
-                    # Eigene Entwurfskorrekturen vor dem ersten Absenden sind
-                    # zulässig. Nachträgliche oder fremde Bearbeitungen nicht.
-                    unchanged = (edit_time.tzinfo is not None and submit_time.tzinfo is not None
-                                 and edit_time <= submit_time
-                                 and editor.get('databaseId') == review['user']['id']
-                                 and editor.get('login') == review['user']['login'])
-                except (ValueError, TypeError, AttributeError):
-                    unchanged = False
-            if (response.get('errors') or node.get('id') != node_id
-                    or not unchanged
-                    or node.get('body') != review.get('body') or node.get('state') != review['state']
-                    or author.get('databaseId') != review['user']['id']
-                    or author.get('login') != review['user']['login']
-                    or (node.get('commit') or {}).get('oid') != review['commit_id']
-                    or pull.get('number') != key[0]
-                    or repository.get('databaseId') != self.info['id']
-                    or str(repository.get('nameWithOwner', '')).casefold() != self.repository.casefold()):
-                raise ValueError('Review bearbeitet oder Herkunft nicht eindeutig verifiziert; neuen Review abgeben')
+            try:
+                response = self.api('/graphql', {'query': query, 'variables': {'id': node_id}})
+            except Exception:
+                # GraphQL nicht erreichbar (z. B. Claude-Code-Cloud-Sitzung, nur REST).
+                # Ersatzweg ausschließlich über die REST-Daten des Reviews selbst.
+                response = None
+            if response is None:
+                self.rest_original(review, key)
+            else:
+                self.graphql_original(response, review, key, node_id)
             def unique(pairs):
                 value = dict(pairs)
                 if len(value) != len(pairs):
@@ -137,6 +113,62 @@ class ReviewAuthority:
             self.cache[key] = (review, body)
         return self.cache[key]
 
+    def graphql_original(self, response, review, key, node_id):
+        if not isinstance(response, dict) or not isinstance(response.get('data'), dict):
+            raise ValueError('Originalreview-Metadaten fehlen oder sind nicht lesbar')
+        node = response['data'].get('node')
+        if not isinstance(node, dict):
+            raise ValueError('Originalreview nicht vorhanden')
+        pull = node.get('pullRequest') if isinstance(node.get('pullRequest'), dict) else {}
+        repository = pull.get('repository') if isinstance(pull.get('repository'), dict) else {}
+        author = node.get('author') if isinstance(node.get('author'), dict) else {}
+        edited = node.get('lastEditedAt')
+        editor = node.get('editor')
+        unchanged = 'lastEditedAt' in node and 'editor' in node and edited is None and editor is None
+        if edited is not None and isinstance(editor, dict):
+            try:
+                edit_time = datetime.datetime.fromisoformat(edited.replace('Z', '+00:00'))
+                submit_time = datetime.datetime.fromisoformat(review['submitted_at'].replace('Z', '+00:00'))
+                # Eigene Entwurfskorrekturen vor dem ersten Absenden sind
+                # zulässig. Nachträgliche oder fremde Bearbeitungen nicht.
+                unchanged = (edit_time.tzinfo is not None and submit_time.tzinfo is not None
+                             and edit_time <= submit_time
+                             and editor.get('databaseId') == review['user']['id']
+                             and editor.get('login') == review['user']['login'])
+            except (ValueError, TypeError, AttributeError):
+                unchanged = False
+        if (response.get('errors') or node.get('id') != node_id
+                or not unchanged
+                or node.get('body') != review.get('body') or node.get('state') != review['state']
+                or author.get('databaseId') != review['user']['id']
+                or author.get('login') != review['user']['login']
+                or (node.get('commit') or {}).get('oid') != review['commit_id']
+                or pull.get('number') != key[0]
+                or repository.get('databaseId') != self.info['id']
+                or str(repository.get('nameWithOwner', '')).casefold() != self.repository.casefold()):
+            raise ValueError('Review bearbeitet oder Herkunft nicht eindeutig verifiziert; neuen Review abgeben')
+
+    def rest_original(self, review, key):
+        """Ersatzprüfung ohne GraphQL (nur REST, #918).
+
+        Die Herkunft (Repository, Pull Request, Verfasser, Commit) steckt schon in
+        den REST-Daten des Reviews. Dazu muss der Review nach dem Absenden
+        unverändert sein: updated_at ist vorhanden und nicht nach submitted_at.
+        Fehlt updated_at oder ist es neuer, bleibt die Prüfung gesperrt.
+        """
+        updated = review.get('updated_at')
+        if not isinstance(updated, str) or not updated:
+            raise ValueError('GraphQL nicht erreichbar und REST-Review ohne Änderungszeit; Originalreview nicht verifizierbar')
+        try:
+            edit_time = datetime.datetime.fromisoformat(updated.replace('Z', '+00:00'))
+            submit_time = datetime.datetime.fromisoformat(review['submitted_at'].replace('Z', '+00:00'))
+            unchanged = (edit_time.tzinfo is not None and submit_time.tzinfo is not None
+                         and edit_time <= submit_time)
+        except (ValueError, TypeError, AttributeError):
+            unchanged = False
+        if not unchanged:
+            raise ValueError('Review nach dem Absenden bearbeitet; neuen Review abgeben')
+
     def authorize(self, user, delegation=None, book_branch=None):
         if not self.person(user):
             raise ValueError('Persönliches GitHub-Konto erforderlich; Bot oder unbekanntes Konto gesperrt')
@@ -144,6 +176,8 @@ class ReviewAuthority:
             return user['login']
         if not isinstance(book_branch, str) or not book_branch:
             raise ValueError('Buchzuordnung der Bevollmächtigung fehlt')
+        if not delegation:
+            raise ValueError('Konto ist nicht Eigentümer und es ist keine Bevollmächtigung hinterlegt')
         review, body = self.review(delegation)
         expected = {'ghostwriter_delegation': 1, 'repository_id': self.info['id'],
                     'delegate_id': user['id'], 'delegate_login': user['login'], 'book_branch': book_branch, 'permission': 'approve'}
@@ -174,6 +208,31 @@ def api(path, data=None):
         return json.loads(result.stdout)
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
         raise AuthorityError('GitHub-Nachweis nicht abrufbar; keine Freigabe bestätigt') from None
+
+
+def delegate_user(authority, login):
+    """Zielkonto bevorzugt über /users, sonst nur REST über die Mitarbeitenden (#918)."""
+    try:
+        return authority.api('/users/' + login)
+    except AuthorityError:
+        pass
+    for page in range(1, 11):
+        people = authority.api(authority.root + '/collaborators?per_page=100&page=' + str(page))
+        if not isinstance(people, list):
+            break
+        for user in people:
+            if authority.person(user) and user['login'].casefold() == login.casefold():
+                return user
+        if len(people) < 100:
+            break
+    raise AuthorityError('Zielkonto weder über /users noch unter den Mitarbeitenden des Repositorys gefunden')
+
+
+def reason(error):
+    """Nur eigene, feste Meldungstexte weitergeben, nie fremde API-Inhalte."""
+    if (isinstance(error, AuthorityError) or type(error) is ValueError) and str(error):
+        return ' Grund: ' + str(error) + '.'
+    return ''
 
 
 def git(base, *args):
@@ -314,8 +373,8 @@ def require_actor(base, by=None, api_call=None):
         if by not in (None, '', 'chat') and str(by).casefold() != login.casefold():
             raise AuthorityError('Protokollname stimmt nicht mit dem verifizierten GitHub-Konto überein')
         return login
-    except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError):
-        raise AuthorityError('Freigabe gesperrt: persönliches Konto oder ausdrückliches Freigaberecht nicht verifiziert') from None
+    except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as error:
+        raise AuthorityError('Freigabe gesperrt: persönliches Konto oder ausdrückliches Freigaberecht nicht verifiziert.' + reason(error)) from None
 
 
 def verify(base, edition=None, config=None, receipt=None, api_call=None, purpose='edition'):
@@ -347,8 +406,8 @@ def verify(base, edition=None, config=None, receipt=None, api_call=None, purpose
         return result
     except AuthorityError:
         raise
-    except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError):
-        raise AuthorityError('Persönlicher Inhaltsnachweis ungültig, veraltet oder nicht abrufbar') from None
+    except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as error:
+        raise AuthorityError('Persönlicher Inhaltsnachweis ungültig, veraltet oder nicht abrufbar.' + reason(error)) from None
 
 
 def main(argv=None):
@@ -374,7 +433,7 @@ def main(argv=None):
                 raise AuthorityError('Automatisierter Job ist keine persönliche Freigabe')
             body = {'by': authority.authorize(api('/user'), (ledger(args.project).get('authority') or {}).get('delegation'), branch)}
         elif args.action == 'delegate':
-            user = api('/users/' + (args.delegate_login or ''))
+            user = delegate_user(authority, args.delegate_login or '')
             if not authority.person(user):
                 raise AuthorityError('Persönliches Zielkonto für die Bevollmächtigung fehlt')
             body = {'ghostwriter_delegation': 1, 'repository_id': authority.info['id'],
@@ -403,7 +462,7 @@ def main(argv=None):
         return 0
     except (AuthorityError, ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as error:
         # Fremde API-/Dateiinhalte niemals in Fehlermeldungen übernehmen.
-        print('✗ Persönliche Freigabe nicht bestätigt. Konto, Review und aktuellen Inhalt prüfen.', file=sys.stderr)
+        print('✗ Persönliche Freigabe nicht bestätigt. Konto, Review und aktuellen Inhalt prüfen.' + reason(error), file=sys.stderr)
         return 1
 
 
