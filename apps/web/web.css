@@ -5,7 +5,7 @@
 .updatebar[hidden]{display:none}
 .updatebar .btn,.netbar .btn{margin-left:8px;background:var(--surface-1);color:var(--text-primary)}
 .updatebar .link,.netbar .link{color:inherit}
-.unsavedbar{padding:10px 16px;font-size:13px;background:#fde4d3;color:#5a2200;border-bottom:1px solid #e8731c;position:sticky;top:0;z-index:5}
+.unsavedbar{padding:10px 16px;font-size:13px;background:light-dark(#fde4d3,#3d2210);color:light-dark(#5a2200,#ffd9bf);border-bottom:1px solid light-dark(#e8731c,#b4561a);position:sticky;top:0;z-index:5}
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
