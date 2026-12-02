@@ -26,6 +26,7 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8** | Wissen: Quellenverzeichnis, Belege, Zitate mit Fußnoten und Literaturverzeichnis, Wissensquellen mit Suchadaptern; Plugins erweitert (Prüfungen, Aufträge, Exporte, Ansichten, Vorgaben je Buchtyp, Bausteine im Text); Umzug von Figuren und Erinnerung in Plugins vorbereitet; Website der Bibliothek, Ortsverweise, Übersetzungsfassungen |
 | **1.8.1** | Zwischenrelease für die Web-App: kleine Handy-Modelle als Probemodelle (nur mit Schalter, nie vorgeschlagen), Messseite für Bedienbefehle, Werkzeugformate Hermes und Python-Stil, Fix der Speicherprüfung nach dem Download (#865) |
 | **1.8.2** | Fehlerkorrekturen: Leiste „Ungesicherte Änderungen“ im dunklen Design, Probemodelle ohne `preprocessor_config.json`, leeres Regal auf der öffentlichen Website, fal-Vorgabemodell H3 Max Turbo mit Preis je Sekunde |
+| **1.8.3** | Fehlerkorrektur für die Probemodelle in der Web-App: Chat-Vorlage im Tokenizer-Weg, volle Fehlermeldung in Messseite und Diagnose, Tab-Absturz von Ausnahme unterscheiden |
 
 ## In Entwicklung (1.9 „Erzählen und Leser“, noch nicht veröffentlicht)
 
