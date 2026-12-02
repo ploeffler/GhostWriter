@@ -180,7 +180,7 @@ async function mdlDownload(m){
     }});
     if (MDL.cancel) throw new Error("abgebrochen");
     phase = "prozessor"; mdlPhase("prozessor");
-    const proc = await rt.AutoProcessor.from_pretrained(m.repo);
+    let proc; try { proc = await rt.AutoProcessor.from_pretrained(m.repo); } catch (pe) { if (!rt.AutoTokenizer) throw pe; proc = await rt.AutoTokenizer.from_pretrained(m.repo); }   // reine Textmodelle (Probemodelle) haben keine preprocessor_config.json (#923): dann genügt der Tokenizer
     MDL.timing[m.id] = {loadSec:(performance.now() - tLoad) / 1000};
     MDL.pipe = {model, proc, m}; MDL.loaded = m.id; store.set(MDL_KEY, m.id); store.set(MDL_DONE + m.id, "1"); store.set(MDL_CRASH + m.id, ""); store.set(MDL_STARTCRASH + m.id, ""); store.set(MDL_CRASH + "phase." + m.id, ""); store.set(MDL_CRASHAT + m.id, "");
     MDL.msg = {kind:"ok", html:`<b>${esc(m.name.de)}</b> ist geladen und liegt im Speicher dieses Browsers.`};
@@ -203,7 +203,7 @@ async function mdlGenerate(messages, onText, maxTokens, opts){   // opts.tools: 
   const rt = await mdlRuntime(), {model, proc, m} = MDL.pipe, tok = proc.tokenizer || proc, o = opts || {};
   const tmpl = {add_generation_prompt:true}; if (o.tools) tmpl.tools = o.tools; if (m && m.thinking === false) tmpl.enable_thinking = false;   // Denkmodus aus, wo das Modell ihn kennt
   const prompt = proc.apply_chat_template ? proc.apply_chat_template(messages, tmpl) : tok.apply_chat_template(messages, {...tmpl, tokenize:false});
-  const inputs = await proc(prompt, null, null, {add_special_tokens:false}).catch(() => tok(prompt, {add_special_tokens:false}));
+  const inputs = proc.tokenizer ? await proc(prompt, null, null, {add_special_tokens:false}).catch(() => tok(prompt, {add_special_tokens:false})) : tok(prompt, {add_special_tokens:false});   // reiner Tokenizer: direkt aufrufen (#923)
   let out = "", first = null, chunks = 0; const t0 = performance.now(); MDL.abort = new rt.InterruptableStoppingCriteria();
   const streamer = new rt.TextStreamer(tok, {skip_prompt:true, skip_special_tokens:o.keepSpecial ? false : true, callback_function: t => { if (first == null) first = performance.now(); chunks++; out += t; if (onText) onText(out); }});
   try { await model.generate({...inputs, max_new_tokens:maxTokens || 700, do_sample:false, streamer, stopping_criteria:MDL.abort}); } finally { MDL.abort = null; }

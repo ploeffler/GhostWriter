@@ -106,6 +106,12 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.equal(views[0].busy, true, "Ansicht wird gleich nach dem Start gezeichnet, nicht erst am Ende");
   assert.equal(ctx.store.get("gw.model.done." + m.id), "1"); assert.equal(ctx.store.get("gw.model.run"), ""); assert.equal(api.MDL.loaded, m.id);
   assert.equal(locks, 1); assert.equal(released, 1);
+  // #923: Probemodell ohne preprocessor_config.json: AutoProcessor wirft, der Tokenizer-Weg übernimmt
+  ctx.store.set("gw.model.done." + m.id, ""); api.MDL.loaded = null; let tokCalls = 0;
+  const fakeTok = () => ({}); fakeTok.apply_chat_template = () => "x";
+  ctx.mdlRuntime = async () => ({ME: {from_pretrained: async () => ({})}, AutoProcessor: {from_pretrained: async () => { throw new Error("Could not locate file: preprocessor_config.json"); }}, AutoTokenizer: {from_pretrained: async () => { tokCalls++; return fakeTok; }}});
+  await api.mdlDownload(mm);
+  assert.equal(tokCalls, 1); assert.equal(api.MDL.loaded, m.id); assert.equal(api.MDL.pipe.proc, fakeTok); assert.notEqual(api.MDL.msg.kind, "err");
   // Abbrechen wirkt: der Download endet an der nächsten Fortschrittsmeldung, keine Marke, Meldung „abgebrochen“
   ctx.store.set("gw.model.done." + m.id, ""); api.MDL.loaded = null;
   ctx.mdlRuntime = async () => ({ME: {from_pretrained: async (repo, o) => { api.MDL.cancel = true; o.progress_callback({status:"progress", file:"a", loaded:1, total:2}); return {}; }}, AutoProcessor: {from_pretrained: async () => ({})}});
