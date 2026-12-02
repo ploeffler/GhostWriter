@@ -1,4 +1,4 @@
-// Update- und Netzleiste in hellem und dunklem Design lesbar (#858). Aufruf: node apps/web/tests/leisten.test.cjs
+// Update-, Netz- und Leiste „Ungesicherte Änderungen“ (#864) in hellem und dunklem Design lesbar (#858). Aufruf: node apps/web/tests/leisten.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
@@ -37,6 +37,7 @@ assert.equal(decl(rule(appCss, ".btn"), "color"), "var(--text-primary)");
 const bars = {
   "Update-Leiste": rule(webCss, ".updatebar"),
   "Netzleiste offline": rule(webCss, ".netbar.off"),
+  "Leiste Ungesicherte Änderungen": rule(webCss, ".unsavedbar"),
 };
 for (const [name, body] of Object.entries(bars)) {
   const bg = pair(decl(body, "background")), fg = pair(decl(body, "color"));
@@ -45,6 +46,8 @@ for (const [name, body] of Object.entries(bars)) {
   SCHEMES.forEach((s, i) => assert.ok(contrast(bg[i], fg[i]) >= 4.5, name + " (" + s + "): Kontrast " + contrast(bg[i], fg[i]).toFixed(2)));
 }
 { const border = pair(decl(rule(webCss, ".updatebar"), "border-bottom").match(/light-dark\([^)]*\)/)[0]); assert.notDeepEqual(border[0], border[1], "Rand der Update-Leiste folgt dem Schema nicht"); }
+
+{ const border = pair(decl(rule(webCss, ".unsavedbar"), "border-bottom").match(/light-dark\([^)]*\)/)[0]); assert.notDeepEqual(border[0], border[1], "Rand der Leiste Ungesicherte Änderungen folgt dem Schema nicht"); }
 
 // Normale Netzleiste (online) nutzt schon die Schemafarben
 {

@@ -86,7 +86,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .updatebar[hidden]{display:none}
 .updatebar .btn,.netbar .btn{margin-left:8px;background:var(--surface-1);color:var(--text-primary)}
 .updatebar .link,.netbar .link{color:inherit}
-.unsavedbar{padding:10px 16px;font-size:13px;background:#fde4d3;color:#5a2200;border-bottom:1px solid #e8731c;position:sticky;top:0;z-index:5}
+.unsavedbar{padding:10px 16px;font-size:13px;background:light-dark(#fde4d3,#3d2210);color:light-dark(#5a2200,#ffd9bf);border-bottom:1px solid light-dark(#e8731c,#b4561a);position:sticky;top:0;z-index:5}
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
@@ -627,7 +627,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.1", APP_BUILD = "a2d0d86f3fb6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.1", APP_BUILD = "e480d4493351", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
