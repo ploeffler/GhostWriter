@@ -127,9 +127,17 @@ class TestLibrary(BuildSiteCase):
         self.assertFalse(self.status()['publish'])
         self.assertIn('public.site', self.status()['reason'])
 
-    def test_kein_buch_keine_veroeffentlichung(self):
+    def test_kein_buch_veroeffentlicht_leeres_regal(self):
         repo = self.library({'site': True}, {'eins': {}})
         self.assertEqual(self.build(repo), 0)
+        st = self.status()
+        self.assertTrue(st['publish'])
+        self.assertIn('leere Bibliothek', st['reason'])
+        self.assertIn('Noch keine Bücher freigegeben', self.page('index.html'))
+
+    def test_kein_buch_aber_privat_oder_ohne_site_nichts(self):
+        repo = self.library({'site': True}, {'eins': {}})
+        self.build(repo, private=True)
         self.assertFalse(self.status()['publish'])
 
     def test_suche_findet_abgeschlossenen_aber_nicht_offenen_text(self):
@@ -249,7 +257,8 @@ class TestSingleBook(BuildSiteCase):
         make_book(book, 'solo', site=True)
         self.build(book)
         self.assertFalse((self.out / 'buch').exists())
-        self.assertFalse(self.status()['publish'])
+        self.assertTrue(self.status()['publish'])
+        self.assertIn('leere Bibliothek', self.status()['reason'])
 
 
 class TestSafety(BuildSiteCase):

@@ -73,7 +73,7 @@ TEXT = {
            'search_hint': 'Suchbegriff eingeben. Gesucht wird im Text der abgeschlossenen Abschnitte.',
            'none': 'Keine Treffer.', 'results': 'Treffer', 'report': 'Fehler melden', 'license': 'Lizenz',
            'all_rights': 'Alle Rechte vorbehalten', 'skip': 'Zum Inhalt', 'noscript': 'Die Suche benötigt JavaScript.',
-           'no_text': 'Noch kein Abschnitt dieses Buchs ist abgeschlossen.', 'listing': 'Der Text wird hier nicht gezeigt.',
+           'no_text': 'Noch kein Abschnitt dieses Buchs ist abgeschlossen.', 'no_books': 'Noch keine Bücher freigegeben.', 'listing': 'Der Text wird hier nicht gezeigt.',
            'volume': 'Band', 'chapter': 'Kapitel', 'built': 'Gebaut mit GhostWriter', 'notices': 'Hinweise',
            'excerpt': 'Leseprobe', 'cover': 'Umschlag von', 'type_none': 'Weitere'},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
@@ -82,7 +82,7 @@ TEXT = {
            'search_hint': 'Enter a search term. Searches the text of completed sections.',
            'none': 'No results.', 'results': 'Results', 'report': 'Report an error', 'license': 'License',
            'all_rights': 'All rights reserved', 'skip': 'Skip to content', 'noscript': 'Search requires JavaScript.',
-           'no_text': 'No section of this book is completed yet.', 'listing': 'The text is not shown here.',
+           'no_text': 'No section of this book is completed yet.', 'no_books': 'No books released yet.', 'listing': 'The text is not shown here.',
            'volume': 'Volume', 'chapter': 'Chapter', 'built': 'Built with GhostWriter', 'notices': 'Notices',
            'excerpt': 'Excerpt', 'cover': 'Cover of', 'type_none': 'Other'},
 }
@@ -347,7 +347,7 @@ class Site:
             body.append(f'<p class="lead">{esc(self.description)}</p>')
         body.append('</header>')
         if not shown:
-            body.append(f'<p>{esc(t["no_text"])}</p>')
+            body.append(f'<section><h2>{esc(t["shelf"])}</h2><p class="muted">{esc(t["no_books"])}</p></section>')
         else:
             types = sorted({b['type'] for b in shown if b['type']})
             body.append(f'<section><h2>{esc(t["shelf"])}</h2>')
@@ -513,7 +513,8 @@ def status(site, private, shown):
     if site.pub.get('site') is not True:
         return False, 'nicht veröffentlicht: public.site ist nicht eingeschaltet'
     if not shown:
-        return False, 'nicht veröffentlicht: kein Buch mit public.show: true'
+        # #915: leeres Regal veröffentlichen, damit keine alte Seite stehen bleibt
+        return True, 'leere Bibliothek veröffentlicht: kein Buch mit public.show: true'
     return True, 'veröffentlichbar'
 
 
