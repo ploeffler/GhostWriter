@@ -298,7 +298,6 @@ class CheckinFlowTest(unittest.TestCase):
         _, report = checkin.checkin(self.base, self.config, [self.docx], date='2026-11-25')
         self.assertEqual(report['aufbau'], [])
 
-    @unittest.skipUnless(cv2 is not None and shutil.which('soffice') and shutil.which('pdftotext'), 'OpenCV, LibreOffice, pdftotext nötig')
     # --- Programme (#209): Word, LibreOffice, Google Docs, Pages ---
 
     def variant(self, program, change=None, comment=None):
@@ -384,7 +383,7 @@ class CheckinFlowTest(unittest.TestCase):
         _, report = checkin.checkin(self.base, self.config, [back], date='2026-11-25')
         self.assertEqual(report['befunde'], 0)
 
-    @unittest.skipIf(pypdf is None or not shutil.which('soffice'), 'pypdf und LibreOffice nötig')   # #856: das PDF entsteht über soffice; ohne eines von beiden überspringen statt abbrechen
+    @unittest.skipIf(pypdf is None or cv2 is None or not shutil.which('soffice') or not shutil.which('pdftoppm'), 'pypdf, OpenCV, LibreOffice, pdftoppm nötig')   # #856/#863: das PDF entsteht über soffice, die Kennung liest checkin mit OpenCV und pdftoppm; ohne eines davon überspringen statt abbrechen
     def test_pdf_comment_is_assigned_to_section_and_note_makes_findings(self):
         from pypdf import PdfReader, PdfWriter
         try:
