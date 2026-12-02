@@ -25,6 +25,7 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.7.2** | Research without an AI provider (result list via Tavily), web app on phones, update protects a library's own files |
 | **1.8** | Knowledge: source list, evidence, quotations with footnotes and a bibliography, knowledge sources with search adapters; plugins extended (checks, jobs, exports, views, defaults per book type, blocks in the text); the move of characters and memory into plugins prepared; the library website, place references, translation versions |
 | **1.8.1** | Interim release for the web app: small phone models as trial models (only with a switch, never suggested), measuring page for commands, Hermes and Python-style tool formats, fix of the memory check after the download (#865) |
+| **1.8.2** | Fixes: "Unsaved changes" bar in the dark theme, trial models without `preprocessor_config.json`, empty shelf on the public website, fal default model H3 Max Turbo priced per second |
 
 ## In development (1.9 “Storytelling and readers”, not yet released)
 
