@@ -117,6 +117,11 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   ctx.mdlRuntime = async () => ({ME: {from_pretrained: async (repo, o) => { api.MDL.cancel = true; o.progress_callback({status:"progress", file:"a", loaded:1, total:2}); return {}; }}, AutoProcessor: {from_pretrained: async () => ({})}});
   await api.mdlDownload(mm);
   assert.equal(ctx.store.get("gw.model.done." + m.id), "1", "Modellstart-Abbruch behält den bereits vollständigen Download"); assert.equal(api.MDL.loaded, null); assert.match(api.MDL.msg.html, /abgebrochen/); assert.equal(api.MDL.busy, false);
+  // #937: Ausnahme beim Start wird mit Phase, letzter Datei und vollem Fehlertext für die Diagnose festgehalten
+  ctx.mdlRuntime = async () => ({ME: {from_pretrained: async (repo, o) => { o.progress_callback({status:"progress", file:"onnx/model_q4f16.onnx", loaded:1, total:2}); const e = new Error("createBindGroup " + "x".repeat(300)); e.stack = "Error: " + e.message + "\n    at A (b.js:1:1)"; throw e; }}});
+  await api.mdlDownload(mm);
+  { const lf = JSON.parse(ctx.store.get("gw.model.lastfail." + m.id)); assert.equal(lf.kind, "Ausnahme"); assert.equal(lf.phase, "sitzung"); assert.equal(lf.file, "onnx/model_q4f16.onnx"); assert.ok(lf.msg.includes("x".repeat(300)) && lf.msg.includes("at A (b.js:1:1)")); }
+  assert.match(await api.mdlDiagnose(), /Letzter Fehler je Modell: [\s\S]*Ausnahme, Phase sitzung, Zeit [^\n]*letzte Datei onnx\/model_q4f16\.onnx\n[^\n]*createBindGroup/);
   // Fehler: Meldung nennt das Fortsetzen
   ctx.mdlRuntime = async () => ({ME: {from_pretrained: async () => { throw new Error("Netz weg"); }}});
   await api.mdlDownload(mm);
@@ -130,6 +135,7 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   ctx.store.set("gw.model.run", m.id); ctx.store.set("gw.model.phase", "sitzung");
   assert.equal(api.mdlCheckCrash(), true); assert.equal(ctx.store.get("gw.model.startcrash." + m.id), "1");
   assert.equal(api.mdlCheckCrash(), false, "Crash wird nur einmal gezählt");
+  { const lf = JSON.parse(ctx.store.get("gw.model.lastfail." + m.id)); assert.equal(lf.kind, "Tab-Absturz", "ohne Ausnahme: Tab-Absturz (#937)"); assert.equal(lf.phase, "sitzung"); assert.match(lf.msg, /keine Ausnahme/); }
   assert.match(ctx.S.msg.html, /Diagnose kopieren[\s\S]*Zum Modell/);
   assert.equal(api.mdlCheckCrash(), false, "Modellansicht zählt den bereits beim Appstart erkannten Absturz nicht erneut");
   assert.equal(ctx.store.get("gw.model.crashes." + m.id), "");

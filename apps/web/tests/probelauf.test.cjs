@@ -66,6 +66,19 @@ api.MDL.pipe = {m:q, proc, model:{generate: async o => { const t = api.PLB.set.t
   // Fehler einer Aufgabe bricht die Messung nicht ab
   n = 0; api.MDL.pipe.model.generate = async () => { throw new Error("GPU verloren"); };
   const r2 = await api.plbRun(q, () => {}); assert.equal(r2.results.length, set.tasks.length); assert.match(api.plbSummary(r2), /Fehler: GPU verloren/);
+  // #936: reiner Tokenizer (Probemodelle): ohne tokenize:false liefert apply_chat_template Token-IDs; mdlGenerate muss Text verlangen
+  let tokFlag = "unset", tokIn = null;
+  const tokOnly = Object.assign(o => { tokIn = o; return {input_ids:[1, 2]}; }, {encode: s => [1], apply_chat_template: (msgs, o) => { tokFlag = o.tokenize; return o.tokenize === false ? "<|im_start|>text" : [101, 102, 103]; }});
+  api.MDL.pipe = {m:q, proc:tokOnly, model:{generate: async o => { o.streamer.cb("ok"); }}};
+  assert.equal(await api.mdlGenerate([{role:"user", content:"Hallo"}], null, 8), "ok"); assert.equal(tokFlag, false, "Tokenizer-Weg verlangt tokenize:false"); assert.equal(tokIn, "<|im_start|>text", "der Tokenizer bekommt Text, keine IDs");
+  tokOnly.apply_chat_template = () => [1, 2]; await assert.rejects(() => api.mdlGenerate([{role:"user", content:"x"}], null, 8), /keinen Text geliefert/);
+  // #937: volle erste Fehlermeldung samt Aufrufliste, nicht gekürzt; Folgeaufgaben mit gleicher Meldung verweisen darauf
+  const longMsg = "failed to call OrtRun(). " + "ERROR_MESSAGE: Shape mismatch attempting to re-use buffer. {1,0,1536} != {1,1,1536}. ".repeat(4);
+  n = 0; api.MDL.pipe = {m:q, proc, model:{generate: async () => { const e = new Error(longMsg); e.stack = "Error: " + longMsg + "\n    at Session.run (ort.js:1:2)"; throw e; }}};
+  const r3 = await api.plbRun(q, () => {}), t3 = api.plbSummary(r3);
+  assert.ok(longMsg.length > 150 && t3.includes("Fehler: " + longMsg), "Meldung länger als 150 Zeichen steht vollständig da");
+  assert.match(t3, /Erste Fehlermeldung \(de01, vollständig\):\nError: failed to call OrtRun[\s\S]*at Session\.run \(ort\.js:1:2\)/); assert.match(t3, /de02: kein gültiger Aufruf – Fehler: wie bei de01/);
+  const fl = JSON.parse(ctx.store.get("gw.model.lastfail." + q.id)); assert.deepEqual([fl.kind, fl.phase], ["Ausnahme", "antworten"]); assert.ok(fl.msg.includes("Shape mismatch"), "Diagnose behält den Fehlertext");
   // Ansicht ohne Modell: Hinweis statt Knopf; mit Modell: Start und Kopieren
   const el = {innerHTML:""}; ctx.$ = id => id === "app" ? el : null; ctx.crumbs = () => {}; ctx.msgBox = () => ""; ctx.window.scrollTo = () => {};
   api.MDL.pipe = null; api.MDL.loaded = null; await api.probelaufView(); assert.match(el.innerHTML, /Kein Modell geladen/); assert.ok(!el.innerHTML.includes('data-plb="run"'));

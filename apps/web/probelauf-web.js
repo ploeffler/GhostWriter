@@ -33,7 +33,9 @@ function plbSummary(r){
     "Zeit bis zum ersten Token (Median): " + plbNum(plbMedian(r.results.map(x => x.gen && x.gen.ttftSec)), 2) + " s", "Token pro Sekunde (Median): " + plbNum(plbMedian(r.results.map(x => x.gen && x.gen.tps))),
     "", "Aufgaben: " + n, "Gültiger Werkzeugaufruf: " + cnt("valid") + " von " + n, "Richtiges Werkzeug: " + cnt("toolOk") + " von " + n, "Richtige Parameter: " + cnt("paramsOk") + " von " + n,
     "Deutsch: " + ok(by("de")) + " ganz richtig; Englisch: " + ok(by("en")) + " ganz richtig", ""];
-  for (const x of r.results) lines.push(x.ev.id + ": " + (x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf") + (x.error ? " – Fehler: " + x.error : ""));
+  const first = r.results.find(x => x.error);   // volle erste Fehlermeldung samt Aufrufliste (#937), nicht gekürzt
+  for (const x of r.results) lines.push(x.ev.id + ": " + (x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf") + (x.error ? " – Fehler: " + (x === first || x.error !== first.error ? x.error : "wie bei " + first.ev.id) : ""));
+  if (first) lines.push("", "Erste Fehlermeldung (" + first.ev.id + ", vollständig):", first.errorFull || first.error);
   return lines.join("\n");
 }
 async function plbRun(m, onStep){
@@ -44,7 +46,7 @@ async function plbRun(m, onStep){
       if (PLB.stop) break;
       const task = set.tasks[i], row = {ev:null, gen:null, error:""};
       try { const out = await mdlGenerate(plbMessages(set, task), null, 160, {tools, keepSpecial:true}); row.gen = MDL.lastGen; row.ev = plbEvaluate(task, out, m.toolFormat); row.out = out.slice(0, 200); }
-      catch (e) { row.error = String(e && e.message || e).slice(0, 120); row.ev = {id:task.id, lang:task.lang, valid:false, toolOk:false, paramsOk:false, called:""}; }
+      catch (e) { row.error = String(e && e.message || e); row.errorFull = mdlErrText(e); row.ev = {id:task.id, lang:task.lang, valid:false, toolOk:false, paramsOk:false, called:""}; }
       results.push(row); if (onStep) onStep(i + 1, set.tasks.length);
     }
   } finally { PLB.running = false; }
