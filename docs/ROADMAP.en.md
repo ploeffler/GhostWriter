@@ -27,6 +27,7 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.1** | Interim release for the web app: small phone models as trial models (only with a switch, never suggested), measuring page for commands, Hermes and Python-style tool formats, fix of the memory check after the download (#865) |
 | **1.8.2** | Fixes: "Unsaved changes" bar in the dark theme, trial models without `preprocessor_config.json`, empty shelf on the public website, fal default model H3 Max Turbo priced per second |
 | **1.8.3** | Fix for the trial models in the web app: chat template on the tokenizer path, full error message in the measuring page and the diagnosis, tab crash told from exception |
+| **1.8.4** | Delegation checkable in cloud sessions (REST only, concrete reasons for a block) and selectable themes for the library website (`public.theme`, five themes) |
 
 ## In development (1.9 “Storytelling and readers”, not yet released)
 
