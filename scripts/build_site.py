@@ -30,7 +30,9 @@ Buch angezeigt wird. Sonst entsteht die Seite als Vorschau und die Meldung nennt
 Vor dem Abschluss prüft der Lauf die Ausgabe auf unerlaubte Pfade und Schlüsselmuster; ein Fund bricht ab (Exit 2).
 
 Vorlagen: templates/site/ (base.html, style.css, site.js, logo.svg); eigene Dateien gleichen Namens in site/templates/
-haben Vorrang, site/theme.css kommt als Thema dazu, site/logo.* ersetzt das Logo.
+haben Vorrang, site/logo.* ersetzt das Logo.
+Aussehen (#934): public.theme (neutral | klassisch | revier | modern | nacht, Vorgabe neutral) wählt templates/site/themes/<name>.css;
+Reihenfolge der Stile: style.css (Grundgerüst) → Thema → site/theme.css (eigene Anpassung). --theme <name> überschreibt für einen lokalen Bau.
 """
 import argparse
 import html
@@ -52,6 +54,8 @@ import library  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / 'templates' / 'site'
+THEMES = ('neutral', 'klassisch', 'revier', 'modern', 'nacht')   # #934: Dateien templates/site/themes/<name>.css, Schema-enum public.theme
+DEFAULT_THEME = 'neutral'
 EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'research', 'assistant.yml',
@@ -288,8 +292,20 @@ class Site:
         self.name = args.repo.split('/')[-1] if args.repo else ((lib_config.get('project') or {}).get('title') or 'GhostWriter')
         self.description = args.description or ''
         self.search = self.pub.get('search') is True
+        self.theme, self.notes = self.pick_theme()
         self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form'
         self.index = []
+
+    def pick_theme(self):
+        """Name des Themas und Meldungen; ein unbekannter Name fällt auf neutral zurück (#934)."""
+        wanted = getattr(self.args, 'theme', None) or self.pub.get('theme') or DEFAULT_THEME
+        notes = []
+        if not isinstance(wanted, str) or wanted not in THEMES:
+            notes.append(f'Thema „{wanted}“ ist unbekannt (möglich: {", ".join(THEMES)}); es gilt „{DEFAULT_THEME}“.')
+            wanted = DEFAULT_THEME
+        if (self.root / 'site' / 'templates' / 'style.css').is_file():
+            notes.append('site/templates/style.css ersetzt das Grundgerüst; das Thema und site/theme.css werden trotzdem geladen.')
+        return wanted, notes
 
     def template(self, name):
         own = self.root / 'site' / 'templates' / name
@@ -301,7 +317,9 @@ class Site:
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
         license_text = self.license_text()
-        theme = '<link rel="stylesheet" href="%stheme.css">' % base if (self.out / 'theme.css').is_file() else ''
+        theme = '<link rel="stylesheet" href="%sthema.css">' % base
+        if (self.out / 'theme.css').is_file():
+            theme += '\n<link rel="stylesheet" href="%stheme.css">' % base
         markup = Template(self.template('base.html')).safe_substitute(
             lang=self.lang, title=esc(f'{title} – {self.name}' if title != self.name else self.name),
             site_name=esc(self.name), base=base, nav=' '.join(nav), body=body, theme=theme,
@@ -327,6 +345,7 @@ class Site:
         self.out.mkdir(parents=True, exist_ok=True)
         for name in ('style.css', 'site.js'):
             (self.out / name).write_text(self.template(name), encoding='utf-8')
+        (self.out / 'thema.css').write_text((TEMPLATES / 'themes' / f'{self.theme}.css').read_text(encoding='utf-8'), encoding='utf-8')
         theme = self.root / 'site' / 'theme.css'
         if theme.is_file():
             shutil.copy2(theme, self.out / 'theme.css')
@@ -547,6 +566,8 @@ def build(args):
         site = Site(root, out, args, config, models)
         site.meta_series = series
         site.assets()
+        for note in site.notes:
+            print(f'ⓘ {note}', file=sys.stderr)
         site.home()
         for m in models:
             site.book(m)
@@ -562,7 +583,7 @@ def build(args):
         return 2
     publish, reason = status(site, args.private, models)
     (out / 'site-status.json').write_text(json.dumps(
-        {'publish': publish, 'reason': reason, 'books': [m['slug'] for m in models], 'search': site.search},
+        {'publish': publish, 'reason': reason, 'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'notes': site.notes},
         ensure_ascii=False, indent=2), encoding='utf-8')
     gh_out = os.environ.get('GITHUB_OUTPUT')
     if gh_out:
@@ -583,6 +604,7 @@ def main(argv):
                     help='Issues sind eingeschaltet („Fehler melden“)')
     ap.add_argument('--license-name', default=os.environ.get('GW_LICENSE_NAME', ''))
     ap.add_argument('--namespace', default='refs/remotes/origin', help='Git-Namensraum der Buch-Branches')
+    ap.add_argument('--theme', help='Thema für diesen Bau (überschreibt public.theme): ' + ', '.join(THEMES))
     ap.add_argument('--readme-out', help='README.md aus dem Regal hierher schreiben')
     return build(ap.parse_args(argv[1:]))
 
