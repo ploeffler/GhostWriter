@@ -29,6 +29,7 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.3** | Fix for the trial models in the web app: chat template on the tokenizer path, full error message in the measuring page and the diagnosis, tab crash told from exception |
 | **1.8.4** | Delegation checkable in cloud sessions (REST only, concrete reasons for a block) and selectable themes for the library website (`public.theme`, five themes) |
 | **1.8.5** | “Bevollmächtigungen” (delegations) view in the web app (several books in one run), approval authority through the team entry with origin check by the owner, core hint “plugin active” |
+| **1.8.6** | Web app: open conversation backups in the project overview and chat view, series view, “reload” on the bookshelf, inventory of the web app with buttons for backup, update and opening an edition, preview images for website themes |
 
 ## In development (1.9 “Storytelling and readers”, not yet released)
 
@@ -38,9 +39,14 @@ Work on 1.9 begins only after 1.8.0 is released. **None of it is in a release ye
 
 | Version | Intentions in the planning |
 |---|---|
+| **1.8.7 · Web app, more views** | Timeline, images of a section, front and back matter (read-only) and “create book” in the web app (Q99 to Q102) |
+| **1.8.8 · Web app, project** | Settings, rules, output, AI disclosure, providers and analysis (`project.*`) in the web app |
+| **1.8.9 · Web app, series and matter** | Buttons `series.*` and `matter.*` (without AI) |
+| **1.8.10 · App editor** | Typesetting block in the app editor (#792, moved up from 2.5) |
+| **1.8.11 · Section page** | Wide section page of the web app with three columns (#756, part 1) |
 | **2.0 · Assistants and providers** | Principle for assistants, batch operation of providers, chat providers with an account or key in the app, exchange with AI knowledge bases of other providers |
 | **2.1 · Publishing** | “Guide” plugin (moved from 1.8), “Publishing” plugin with publisher package, self-publishing and audiobook; trailer export in the “Film” plugin |
-| **2.5 · Typesetting blocks in the editor** | Block element in the app editor, as known from block editors |
+| **2.5 · Translation** | Translation of the book (#75); the block element in the app editor moved up to 1.8.10 |
 
 Which feature arrives in which version is decided during implementation. Only what the release notes of a published version say is binding.
 
