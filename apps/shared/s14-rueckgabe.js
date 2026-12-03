@@ -35,20 +35,48 @@ async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die P
   }
   return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
 }
-/* Offene Gesprächssicherungen (#968): offene PRs von `ghostwriter/chat/…` auf den Buch-Branch, wie der Hinweis auf offene Änderungen. Nur lesend; Übernehmen bleibt „Session übernehmen“ mit Bestätigung.
-   GitHub filtert `head` nicht nach Präfix: PRs mit `base=<Buch-Branch>` lesen und hier filtern. Ein Lesefehler (offline, Rate-Limit) blendet den Hinweis aus. */
-const CHAT_PREFIX = "ghostwriter/chat/";
-async function chatBackups(){
+/* Offene Pakete des Buchs außer dem eigenen Arbeits-Branch (#985, #968): Gesprächssicherungen, Claude-Threads, Sonstige, je mit Verfasser, Kopf-Branch und Link.
+   GitHub filtert `head` nicht nach Präfix: alle Pakete mit `base=<Buch-Branch>` lesen und hier einteilen. Eigentümer und Schreibberechtigte sehen alle, Leser nur die Anzahl.
+   Zusammenführen: nur Claude-Thread- und sonstige Pakete, nur wenn fehlerfrei (ohne Konflikte, Prüfungen grün); sonst Hinweis „auf KI warten“ ohne Knopf.
+   Gesprächssicherungen werden im Chat mit „Session übernehmen“ übernommen. Ein Lesefehler (offline, Rate-Limit) blendet den Hinweis aus. */
+const PR_GROUPS = [["chat", "Gesprächssicherung", "Gesprächssicherungen"], ["claude", "Paket aus einem Claude-Thread", "Pakete aus Claude-Threads"], ["other", "sonstiges Paket", "sonstige Pakete"]];
+async function otherPRs(){
   if (!S.book || !GW_PORTS.git || !GW_PORTS.git.listPRs) return [];
   try {
-    const l = await GW_PORTS.git.listPRs({base:S.book.branch, perPage:100});
-    return (Array.isArray(l) ? l : []).filter(p => p && p.head && String(p.head.ref || "").startsWith(CHAT_PREFIX) && (!p.base || !p.base.ref || p.base.ref === S.book.branch)).map(p => ({number:p.number, url:p.html_url || p.url || ""}));
+    const l = (await openPRs(S.book)).filter(p => prGroup(p, S.book) !== "own");
+    const st = GW_PORTS.git.prState ? await pool(l, 4, p => prGroup(p, S.book) === "chat" ? null : GW_PORTS.git.prState(p.number)) : [];
+    return l.map((p, i) => ({number:p.number, url:p.html_url || p.url || "", title:String(p.title || ""), author:(p.user && p.user.login) || "", ref:(p.head && (p.head.label || p.head.ref)) || "", group:prGroup(p, S.book), head:(p.head && p.head.sha) || "", state:st[i] || null}));
   } catch (e) { return []; }
 }
+const prMergeable = s => !!(s && s.mergeable === true && s.state === "clean");
 async function chatBackupHint(){
-  const l = await chatBackups(); if (!l.length) return "";
-  const links = l.slice(0, 5).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number)).join(", ") + (l.length > 5 ? " …" : "");
-  return `<div class="note warn" id="gw-chatbak" role="status"><b>${l.length === 1 ? "1 Gesprächssicherung" : l.length + " Gesprächssicherungen"} noch nicht übernommen</b> (${links}). Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung; hier passiert nichts von selbst.</div>`;
+  const l = await otherPRs(); if (!l.length) return "";
+  const r = S.role, seeAll = !r || r.write;
+  const blocks = PR_GROUPS.map(([g, one, many]) => {
+    const items = l.filter(p => p.group === g); if (!items.length) return "";
+    const head = `<b>${plural(items.length, one, many)} noch nicht übernommen</b>`;
+    if (!seeAll) return `<div>${head}</div>`;
+    const rows = items.slice(0, 20).map(p => {
+      const nr = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number);
+      const meta = [p.author, p.ref].filter(Boolean).map(esc).join(" · ");
+      const act = g === "chat" ? "" : prMergeable(p.state) && GW_PORTS.git.mergePR ? ` <button class="btn" data-act="prmerge" data-n="${esc(p.number)}" data-h="${esc(p.head)}">Übernehmen</button>` : ` <span class="dim">${p.state ? "auf KI warten" : "Stand unbekannt"}</span>`;
+      return `<li>${nr}${p.title ? " " + esc(p.title) : ""}${meta ? ` <span class="w">· ${meta}</span>` : ""}${act}</li>`;
+    }).join("") + (items.length > 20 ? "<li>…</li>" : "");
+    return `<div>${head}<ul>${rows}</ul>${g === "chat" ? `<div class="w">Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung.</div>` : ""}</div>`;
+  }).join("");
+  return `<div class="note warn" id="gw-chatbak" role="status">${blocks}</div>`;
+}
+async function mergeOther(t){
+  if (t.dataset.sure !== "1"){ t.dataset.sure = "1"; t.textContent = "Wirklich übernehmen?"; return; }
+  const n = Number(t.dataset.n); busy("Wird übernommen …");
+  try {
+    needWrite();
+    const s = await GW_PORTS.git.prState(n);   // frisch prüfen: nur fehlerfreie Pakete
+    if (!prMergeable(s)) throw {message:"Das Paket #" + n + " ist nicht mehr fehlerfrei (Konflikt oder Prüfung offen). Auf KI warten."};
+    await GW_PORTS.git.mergePR(n, {expectedHeadSha:s.head});
+    S.msg = {kind:"ok", html:`<b>Übernommen.</b> Paket #${esc(n)} ist jetzt im Buch.`};
+    return openBook(S.book.branch);
+  } catch (e) { S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> " + esc(errText(e))}; show("project"); }
 }
 /* Karte „Hinweisdurchsicht“ direkt unter den Hinweis auf offene Änderungen setzen, sonst unter den Projektkopf (#966); ohne Karte bleibt nichts zurück. */
 function placeReviewCard(html){
