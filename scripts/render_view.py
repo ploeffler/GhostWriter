@@ -1714,7 +1714,7 @@ def project_view(base, config, args):
     if changes:
         values.update({'PENDING_COUNT': len(changes['commits']), 'PENDING_TEXT': changes_text(changes),
                        'PENDING_PR': changes['pull_request']})
-    backups = load_chat_backups(args, current_branch(base, args))   # #968: offene Gesprächssicherungen
+    backups = load_chat_backups(args, base)   # #968: offene Gesprächssicherungen
     if backups:
         values.update({'CHATBACKUP_COUNT': backups['count'], 'CHATBACKUP_TEXT': chat_backups_text(backups),
                        'CHATBACKUP_URL': backups['url']})
@@ -2298,7 +2298,7 @@ def load_changes(args):
     return data if data['commits'] else None
 
 
-def load_chat_backups(args, book_branch=None):
+def load_chat_backups(args, base=None):
     """Offene Gesprächssicherungen aus --chat-backups (JSON, #968): {"book_branch": "main", "backups": [{"pull_request": 7,
     "head": "ghostwriter/chat/<id>", "base": "main", "url": "https://…"}]}. Der Assistent liest die offenen Pull Requests
     mit Ziel Buch-Branch aus GitHub; hier zählen nur Köpfe mit Präfix `ghostwriter/chat/` und Ziel = Buch-Branch.
@@ -2306,6 +2306,7 @@ def load_chat_backups(args, book_branch=None):
     if not getattr(args, 'chat_backups', None):
         return None
     try:
+        book_branch = current_branch(base, args) if base is not None else getattr(args, 'branch', None)
         data = json.loads(Path(args.chat_backups).read_text(encoding='utf-8'))
         rows = data if isinstance(data, list) else data.get('backups') or []
         target = (data.get('book_branch') if isinstance(data, dict) else None) or book_branch
