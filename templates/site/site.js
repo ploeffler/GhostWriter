@@ -3,13 +3,23 @@
   var filter = document.querySelector('[data-filter]');
   if (filter) {
     filter.hidden = false;
-    var tiles = document.querySelectorAll('.shelf li');
+    var tiles = document.querySelectorAll('.shelf li, .shelf-series > li');
     filter.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       filter.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-      tiles.forEach(function (li) { li.hidden = !!b.dataset.type && li.dataset.type !== b.dataset.type; });
+      tiles.forEach(function (li) {
+        var own = li.dataset.types !== undefined ? ('|' + li.dataset.types + '|').indexOf('|' + b.dataset.type + '|') >= 0 : li.dataset.type === b.dataset.type;
+        li.hidden = !!b.dataset.type && !own;
+      });
     });
   }
+  // Anker #reihe-<id> öffnet die Reihenkarte (Akkordeon, #971).
+  function openSeries() {
+    var el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el && el.tagName === 'DETAILS') { el.open = true; el.scrollIntoView(); }
+  }
+  openSeries();
+  window.addEventListener('hashchange', openSeries);
   var form = document.getElementById('gw-search');
   if (!form) return;
   var input = document.getElementById('q'), out = document.getElementById('results'), hint = document.getElementById('hint');

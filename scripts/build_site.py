@@ -79,7 +79,9 @@ TEXT = {
            'all_rights': 'Alle Rechte vorbehalten', 'skip': 'Zum Inhalt', 'noscript': 'Die Suche benötigt JavaScript.',
            'no_text': 'Noch kein Abschnitt dieses Buchs ist abgeschlossen.', 'no_books': 'Noch keine Bücher freigegeben.', 'listing': 'Der Text wird hier nicht gezeigt.',
            'volume': 'Band', 'chapter': 'Kapitel', 'built': 'Gebaut mit GhostWriter', 'notices': 'Hinweise',
-           'excerpt': 'Leseprobe', 'cover': 'Umschlag von', 'type_none': 'Weitere'},
+           'excerpt': 'Leseprobe', 'cover': 'Umschlag von', 'type_none': 'Weitere',
+           'series_badge': 'Reihe', 'volumes': 'Bände', 'volumes_one': 'Band', 'show_volumes': 'Bände zeigen',
+           'start_vol1': 'Mit Band 1 beginnen', 'new_in_series': 'Neu in der Reihe', 'series_vols': 'Bände der Reihe'},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
            'by': 'by', 'toc': 'Contents', 'read': 'Read', 'editions': 'Editions', 'edition': 'Edition',
            'downloads': 'Downloads', 'prev': 'Previous', 'next': 'Next', 'home': 'Home', 'search': 'Search',
@@ -88,7 +90,9 @@ TEXT = {
            'all_rights': 'All rights reserved', 'skip': 'Skip to content', 'noscript': 'Search requires JavaScript.',
            'no_text': 'No section of this book is completed yet.', 'no_books': 'No books released yet.', 'listing': 'The text is not shown here.',
            'volume': 'Volume', 'chapter': 'Chapter', 'built': 'Built with GhostWriter', 'notices': 'Notices',
-           'excerpt': 'Excerpt', 'cover': 'Cover of', 'type_none': 'Other'},
+           'excerpt': 'Excerpt', 'cover': 'Cover of', 'type_none': 'Other',
+           'series_badge': 'Series', 'volumes': 'volumes', 'volumes_one': 'volume', 'show_volumes': 'Show volumes',
+           'start_vol1': 'Start with volume 1', 'new_in_series': 'New in the series', 'series_vols': 'Volumes of the series'},
 }
 ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
                 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span'}
@@ -375,28 +379,90 @@ class Site:
                             f'<button type="button" data-type="" aria-pressed="true">{esc(t["all"])}</button>' +
                             ''.join(f'<button type="button" data-type="{esc(x)}" aria-pressed="false">{esc(x)}</button>' for x in types) +
                             '</p>')
-            body.append('<ul class="shelf">' + ''.join(self.tile(b) for b in shown) + '</ul></section>')
-            series = {}
+            groups = {}
             for b in shown:
                 if b['series']:
-                    series.setdefault(b['series'], []).append(b)
-            titles = {s['id']: s for s in (self.meta_series or [])}
-            if series:
-                body.append(f'<section><h2>{esc(t["series"])}</h2>')
-                for sid, items in sorted(series.items()):
-                    s = titles.get(sid, {})
-                    body.append(f'<h3>{esc(s.get("title") or sid)}</h3>')
-                    if s.get('description'):
-                        body.append(f'<p>{esc(s["description"])}</p>')
-                    body.append('<ol class="series">' + ''.join(
-                        f'<li><a href="buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a></li>' for b in items) + '</ol>')
-                body.append('</section>')
+                    groups.setdefault(b['series'], []).append(b)
+            singles = [b for b in shown if not b['series']]
+            if groups:
+                cards = sorted(groups.items(), key=lambda kv: self.series_title(kv[0]).lower())
+                body.append('<ul class="shelf-series">' + ''.join(self.series_tile(sid, items) for sid, items in cards) + '</ul>')
+            if singles:
+                body.append('<ul class="shelf">' + ''.join(self.tile(b) for b in singles) + '</ul>')
+            body.append('</section>')
             newest = sorted((b for b in shown if b['updated']), key=lambda b: b['updated'], reverse=True)[:5]
             if len(shown) > 1 and newest:
-                body.append(f'<section><h2>{esc(t["new"])}</h2><ul class="plain">' + ''.join(
-                    f'<li><a href="buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a>'
-                    f' <span class="muted">{esc(b["updated"][:10])}</span></li>' for b in newest) + '</ul></section>')
+                body.append(f'<section><h2>{esc(t["new"])}</h2><ul class="plain">' + ''.join(self.new_item(b) for b in newest) + '</ul></section>')
         self.page('index.html', self.name, '\n'.join(body))
+
+    def series_info(self, sid):
+        return next((x for x in (self.meta_series or []) if x.get('id') == sid), {})
+
+    def series_title(self, sid):
+        """Titel der Reihe aus library.json; ohne Eintrag ein lesbarer Ersatz statt der rohen ID."""
+        title = (self.series_info(sid).get('title') or '').strip()
+        if title:
+            return title
+        plain_id = re.sub(r'^(?:ser|series|reihe)[-_]', '', str(sid), flags=re.I)
+        plain_id = re.sub(r'[-_]+', ' ', plain_id).strip() or str(sid)
+        return plain_id[:1].upper() + plain_id[1:]
+
+    @staticmethod
+    def series_anchor(sid):
+        return 'reihe-' + (re.sub(r'[^a-z0-9]+', '-', str(sid).lower()).strip('-') or 'reihe')
+
+    def cover_mark(self, b, prefix='buch/'):
+        """Umschlag des Buchs oder, ohne Umschlag, eine Titelkarte mit Anfangsbuchstabe."""
+        if b['cover']:
+            return (f'<img src="{prefix}{esc(b["slug"])}/cover{b["cover"].suffix.lower()}" '
+                    f'alt="{esc(self.t["cover"])} {esc(b["title"])}" loading="lazy">')
+        letter = (b['title'].strip()[:1] or '?').upper()
+        return f'<span class="initial" aria-hidden="true">{esc(letter)}</span>'
+
+    def series_tile(self, sid, items):
+        t = self.t
+        items = sorted(items, key=lambda b: (b['volume'] or 10 ** 6, b['title'].lower()))
+        n = len(items)
+        info = self.series_info(sid)
+        anchor = self.series_anchor(sid)
+        title = self.series_title(sid)
+        authors = []
+        for b in items:
+            if b['author'] and b['author'] not in authors:
+                authors.append(b['author'])
+        by = ', '.join(authors)
+        count = f'{n} {t["volumes_one"] if n == 1 else t["volumes"]}'
+        types = '|'.join(sorted({b['type'] for b in items if b['type']}))
+        strip = ''.join(f'<span class="vol">{self.cover_mark(b)}</span>' for b in items[:4])
+        if n > 4:
+            strip += f'<span class="more">+{n - 4}</span>'
+        label = [f'<span class="badge">{esc(t["series_badge"])} · {esc(count)}</span>', f'<strong>{esc(title)}</strong>']
+        if by:
+            label.append(f'<span class="muted">{esc(t["by"])} {esc(by)}</span>')
+        label.append(f'<span class="open">{esc(t["show_volumes"])}</span>')
+        card = [f'<div class="series-card" role="region" aria-label="{esc(title)}"><h3>{esc(title)}</h3>',
+                f'<p class="muted">{esc(t["series_badge"])} · {esc(count)}' + (f' · {esc(t["by"])} {esc(by)}' if by else '') + '</p>']
+        if info.get('description'):
+            card.append(f'<p>{esc(info["description"])}</p>')
+        card.append(f'<p><a class="start" href="buch/{esc(items[0]["slug"])}/index.html">{esc(t["start_vol1"])}</a></p>')
+        card.append(f'<ol class="volumes" aria-label="{esc(t["series_vols"])}">' + ''.join(
+            f'<li><a href="buch/{esc(b["slug"])}/index.html">{self.cover_mark(b)}'
+            + (f'<span class="muted">{esc(t["volume"])} {b["volume"]}</span>' if b['volume'] else '')
+            + f'<strong>{esc(b["title"])}</strong></a></li>' for b in items) + '</ol></div>')
+        return (f'<li class="series-tile" data-types="{esc(types)}"><details id="{anchor}">'
+                f'<summary><span class="strip">{strip}</span><span class="label">{"".join(label)}</span></summary>'
+                + ''.join(card) + '</details></li>')
+
+    def new_item(self, b):
+        link = f'<a href="buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a>'
+        date = f' <span class="muted">{esc(b["updated"][:10])}</span>'
+        if not b['series']:
+            return f'<li>{link}{date}</li>'
+        t = self.t
+        vol = f'{esc(t["volume"])} {b["volume"]} – ' if b['volume'] else ''
+        ref = f'<a href="#{self.series_anchor(b["series"])}">{esc(self.series_title(b["series"]))}</a>'
+        return (f'<li><span class="muted">{esc(t["new_in_series"])}</span> {ref}: '
+                f'<a href="buch/{esc(b["slug"])}/index.html">{vol}{esc(b["title"])}</a>{date}</li>')
 
     def tile(self, b):
         cover = f'<img src="buch/{esc(b["slug"])}/cover{b["cover"].suffix.lower()}" alt="{esc(self.t["cover"])} {esc(b["title"])}" loading="lazy">' if b['cover'] else ''
@@ -421,7 +487,7 @@ class Site:
         if b['author']:
             body.append(f'<p class="muted">{esc(t["by"])} {esc(b["author"])}</p>')
         if b['series']:
-            body.append(f'<p class="muted">{esc(t["series"])}: {esc(b["series"])}' + (f', {esc(t["volume"])} {b["volume"]}' if b['volume'] else '') + '</p>')
+            body.append(f'<p class="muted">{esc(t["series_badge"])}: <a href="../../index.html#{self.series_anchor(b["series"])}">{esc(self.series_title(b["series"]))}</a>' + (f', {esc(t["volume"])} {b["volume"]}' if b['volume'] else '') + '</p>')
         if b['short'] or b['description']:
             body.append('<div class="description">' + render_markdown(b['description'] or b['short']) + '</div>')
         if b['notices']:
