@@ -109,6 +109,8 @@
   "form_hint": "Reply with the fields you want to change, one `Field: new value` per line. `X` cancels.",
   "one_change": "1 change",
   "many_changes": "{number} changes",
+  "one_chat_backup": "1 chat backup not yet applied",
+  "many_chat_backups": "{number} chat backups not yet applied",
   "continuous_story": "continuous story",
   "standalone_volumes": "standalone volumes",
   "dedication": "Dedication",

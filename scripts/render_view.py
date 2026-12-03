@@ -1714,6 +1714,10 @@ def project_view(base, config, args):
     if changes:
         values.update({'PENDING_COUNT': len(changes['commits']), 'PENDING_TEXT': changes_text(changes),
                        'PENDING_PR': changes['pull_request']})
+    backups = load_chat_backups(args, base)   # #968: offene Gesprächssicherungen
+    if backups:
+        values.update({'CHATBACKUP_COUNT': backups['count'], 'CHATBACKUP_TEXT': chat_backups_text(backups),
+                       'CHATBACKUP_URL': backups['url']})
     lib_count = len((json.loads(Path(args.library).read_text(encoding='utf-8')).get('books') or [])) if getattr(args, 'library', None) else 0
     if lib_count >= 2:
         values['LIBRARY_COUNT'] = lib_count
@@ -1763,6 +1767,8 @@ def project_view(base, config, args):
         lines += overview_summary(base, config)
         if changes:
             lines += [f'> ⏳ **{values["PENDING_TEXT"]} noch nicht übernommen** (Änderungspaket #{changes["pull_request"]}) · `M` übernehmen', '']
+        if backups:
+            lines += [f'> 💬 {values["CHATBACKUP_TEXT"]}' + (f' ([Liste]({backups["url"]}))' if backups['url'] else ''), '']
         if ser:
             lines += [f'📚 {values["SERIES_TEXT"]} · `S` Serie', '']
         for a in analyses:
@@ -2290,6 +2296,45 @@ def load_changes(args):
     auto = ('GhostWriter-Aktion: index.build', 'GhostWriter-Aktion: update')
     data['commits'] = [c for c in data.get('commits') or [] if not any(a in c.get('message', '') for a in auto)]
     return data if data['commits'] else None
+
+
+def load_chat_backups(args, base=None):
+    """Offene Gesprächssicherungen aus --chat-backups (JSON, #968): {"book_branch": "main", "backups": [{"pull_request": 7,
+    "head": "ghostwriter/chat/<id>", "base": "main", "url": "https://…"}]}. Der Assistent liest die offenen Pull Requests
+    mit Ziel Buch-Branch aus GitHub; hier zählen nur Köpfe mit Präfix `ghostwriter/chat/` und Ziel = Buch-Branch.
+    Fehlt die Datei oder ist sie unlesbar (offline, Rate-Limit), entfällt der Hinweis ohne Meldung."""
+    if not getattr(args, 'chat_backups', None):
+        return None
+    try:
+        book_branch = current_branch(base, args) if base is not None else getattr(args, 'branch', None)
+        data = json.loads(Path(args.chat_backups).read_text(encoding='utf-8'))
+        rows = data if isinstance(data, list) else data.get('backups') or []
+        target = (data.get('book_branch') if isinstance(data, dict) else None) or book_branch
+        prefix = 'ghostwriter/chat/'
+        seen, found = set(), []
+        for row in rows:
+            head, base_ref = str(row.get('head') or ''), row.get('base')
+            if not head.startswith(prefix) or (target and base_ref and base_ref != target):
+                continue
+            if row.get('pull_request') in seen:
+                continue
+            seen.add(row.get('pull_request'))
+            found.append(row)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    if not found:
+        return None
+    repo = getattr(args, 'repo', None)
+    url = found[0].get('url') if len(found) == 1 else None
+    if not url and repo:
+        url = (f'https://github.com/{repo}/pull/{found[0]["pull_request"]}' if len(found) == 1 and found[0].get('pull_request')
+               else f'https://github.com/{repo}/pulls?q=is%3Apr+is%3Aopen+head%3Aghostwriter%2Fchat%2F')
+    return {'count': len(found), 'backups': found, 'url': url or ''}
+
+
+def chat_backups_text(backups):
+    n = backups['count']
+    return view_message('one_chat_backup') if n == 1 else view_message('many_chat_backups', number=n)
 
 
 def changes_text(changes):
@@ -4726,6 +4771,7 @@ def main():
     ap.add_argument('--limits', help='JSON-Datei von limits.py check --json (Projektübersicht: Hinweis Vorwarnung bzw. Automatik pausiert); ohne Angabe nur das KI-Budget aus costs/')
     ap.add_argument('--timezone', help='Zeitzone für angezeigte Uhrzeiten (IANA, z. B. Europe/Vienna); ohne Angabe bei Deutsch Europe/Vienna, sonst UTC (#252)')
     ap.add_argument('--changes', help='JSON-Datei mit den offenen Änderungen (Pull Request, Branches, Commits) für Projektübersicht und changes-merge')
+    ap.add_argument('--chat-backups', help='JSON-Datei mit den offenen Gesprächssicherungen (Pull Requests von ghostwriter/chat/* auf den Buch-Branch, #968) für die Projektübersicht; ohne Angabe oder bei Lesefehler entfällt der Hinweis')
     ap.add_argument('--head-sha', help='Commit des gelesenen Stands (HEAD_SHA); ohne Angabe der HEAD des Projektordners, wenn er ein Git-Repository ist')
     ap.add_argument('--draft', help='bei chapter-research bzw. book-create: JSON mit noch nicht gespeicherten Werten (goal, summary, question, scope bzw. working_title, title_short, author, error)')
     ap.add_argument('--sessions', help='bei library: frische Liste offener Sitzungssicherungen (JSON von library.py sessions, #237) statt sessions aus library.json')
