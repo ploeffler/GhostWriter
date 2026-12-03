@@ -71,7 +71,7 @@ async function show(view, arg){
     if (view === "review"){ crumbs(); busy("Hinweisdurchsicht wird geladen …"); const rd = await reviewData(arg), ri = S.reviewInfo || {}, bar = [];
       if (ri.name === "gering-zu") bar.push(`<button class="btn" data-act="gering" data-f="${esc(arg)}">${ri.gering} geringe Hinweise lassen (nein)</button>`, `<button class="btn" data-act="gering-show" data-f="${esc(arg)}">Geringes einzeln ansehen</button>`);
       if (ri.staged || S.reviewAll) bar.push(`<button class="btn" data-act="all-show" data-f="${esc(arg)}">${S.reviewAll ? "Wieder in Stufen" : "Alle Einträge zeigen"}</button>`);
-      return widget("hinweisdurchsicht", rd, bar.length ? `<div class="row" style="margin-top:10px;gap:8px">${bar.join(" ")}</div>` : ""); }
+      return widget("hinweisdurchsicht", rd, (bar.length ? `<div class="row" style="margin-top:10px;gap:8px">${bar.join(" ")}</div>` : "") + answeredCard(arg)); }
     if (view === "characters"){ S.chap = null; S.sec = null; crumbs(); busy("Figuren werden geladen …"); return widget("figuren", await charListData()); }
     if (view === "data"){ S.book = null; S.chap = null; S.sec = null; crumbs(); busy("Daten werden gesammelt …"); const d = await dataData(); return widget("daten", d); }
     if (view === "section"){

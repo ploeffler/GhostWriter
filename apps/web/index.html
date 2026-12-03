@@ -631,7 +631,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.5", APP_BUILD = "e69c3c328705", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.5", APP_BUILD = "b46cc561a211", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2536,7 +2536,7 @@ async function show(view, arg){
     if (view === "review"){ crumbs(); busy("Hinweisdurchsicht wird geladen …"); const rd = await reviewData(arg), ri = S.reviewInfo || {}, bar = [];
       if (ri.name === "gering-zu") bar.push(`<button class="btn" data-act="gering" data-f="${esc(arg)}">${ri.gering} geringe Hinweise lassen (nein)</button>`, `<button class="btn" data-act="gering-show" data-f="${esc(arg)}">Geringes einzeln ansehen</button>`);
       if (ri.staged || S.reviewAll) bar.push(`<button class="btn" data-act="all-show" data-f="${esc(arg)}">${S.reviewAll ? "Wieder in Stufen" : "Alle Einträge zeigen"}</button>`);
-      return widget("hinweisdurchsicht", rd, bar.length ? `<div class="row" style="margin-top:10px;gap:8px">${bar.join(" ")}</div>` : ""); }
+      return widget("hinweisdurchsicht", rd, (bar.length ? `<div class="row" style="margin-top:10px;gap:8px">${bar.join(" ")}</div>` : "") + answeredCard(arg)); }
     if (view === "characters"){ S.chap = null; S.sec = null; crumbs(); busy("Figuren werden geladen …"); return widget("figuren", await charListData()); }
     if (view === "data"){ S.book = null; S.chap = null; S.sec = null; crumbs(); busy("Daten werden gesammelt …"); const d = await dataData(); return widget("daten", d); }
     if (view === "section"){
@@ -3762,9 +3762,11 @@ async function reviewData(file){
     author ? {E_PROPOSED:e.vorschlag_von === "assistent" ? "1" : "", E_VARIANTS_JSON:(e.varianten || []).length ? JSON.stringify(e.varianten.map(String)) : "", E_QUESTION:(e.frage || "") + (e.varianten || []).map((v, k) => ` · Variante ${k + 1}: ${v}`).join("") + (e.antwort ? ` · Antwort: ${e.antwort}` : "") + (notReplacement(e) ? ` · ⚠️ ${notReplacement(e)}: wird nicht automatisch umgesetzt` : "")} : {});
   const d = Object.assign(base(), {REVIEW_FILE:file, REVIEW_BOOK:data.buch || "", REVIEW_DATE_TEXT:dd ? `Stand ${dd}.${m}.${y}` : "", REVIEW_COUNT_TEXT:(data.gesperrt ? `⛔ Gesperrt: ${data.gesperrt} · ` : "") + `${all.length} Einträge · ${done} entschieden · ${all.length - done} offen`});
   const openCount = all.filter(([, e]) => rOpen(e)).length; S.reviewInfo = {file, staged:false, name:"", gering:0};
+  const answered = all.filter(([, e]) => reviewState(e) !== "offen").map(([, e]) => ({id:e.id, where:reviewWhere(e) || "", state:reviewState(e), umgesetzt:!!e.umgesetzt})), locked = String(data.gesperrt || "");   // #967: Übersicht zum Zurücknehmen
+  S.reviewInfo.answered = answered; S.reviewInfo.locked = locked;
   if (openCount >= R_STAGE_MIN && !S.reviewAll){   // #570: nur die aktuelle Stufe
     const cur = await reviewCurrent(data, S.reviewGering); d.REVIEW_COUNT_TEXT = cur.head;
-    S.reviewInfo = {file, staged:true, name:cur.name, gering:cur.st.gering.length};
+    S.reviewInfo = {file, staged:true, name:cur.name, gering:cur.st.gering.length}; S.reviewInfo.answered = answered; S.reviewInfo.locked = locked;
     const ids = new Set(cur.items.map(e => e.id)), authorRows = cur.name === "gruppen" ? cur.items.map(e => row(e, true)) : (data.autorenentscheidung || []).filter(e => ids.has(e.id)).map(e => row(e, true));
     const auto = (data.ohne_autor || []).filter(e => ids.has(e.id)).map(e => row(e, false));
     if (auto.length) d.AUTO = auto;
@@ -3824,6 +3826,46 @@ function placeReviewCard(html){
   if (anchor && anchor.parentElement) anchor.insertAdjacentHTML("afterend", html);
   else gw.insertAdjacentHTML("afterbegin", html);
 }
+/* Schlüssel samt Folgezeilen aus dem Block eines Eintrags entfernen; der Rest der Datei bleibt Zeichen für Zeichen (#967). */
+function entryDrop(text, id, keys){
+  const L = text.split("\n"), i = L.findIndex(l => l === "- id: " + id); if (i < 0) throw {message:`Eintrag ${id} nicht gefunden.`};
+  let j = i + 1; while (j < L.length && (L[j].startsWith("  ") || L[j] === "")) j++;
+  const blk = [L[i]]; let skip = false;
+  for (const l of L.slice(i + 1, j)){
+    if (l === ""){ blk.push(l); continue; }
+    const m = /^  ([\w-]+):/.exec(l); if (m) skip = keys.includes(m[1]);
+    if (!skip) blk.push(l);
+  }
+  return [...L.slice(0, i), ...blk, ...L.slice(j)].join("\n");
+}
+/* Antwort zurücknehmen: `entscheidung` wieder `offen`, `variante` und die eigene Fassung aus der Antwort weg (bei ja/nein bleibt der Vorschlag), sonst nichts (#967). */
+function reviewReopenText(text, id, e){
+  let out = entryPatch(text, id, {entscheidung:"offen"}); const drop = ["variante", "ersatz_bestaetigt"];
+  if (e.variante || e.entscheidung === "geändert"){ if (e.neu_befund){ out = entryPatch(out, id, {neu:e.neu_befund}); drop.push("neu_befund"); } else drop.push("neu"); }
+  out = entryDrop(out, id, drop);
+  const a = window.jsyaml.load(text), b = window.jsyaml.load(out), ea = reviewEntries(a), eb = reviewEntries(b), t = eb.find(([, x]) => x.id === id);
+  const same = ea.length === eb.length && ea.every(([g, x], k) => eb[k][0] === g && (x.id === id ? true : JSON.stringify(x) === JSON.stringify(eb[k][1])));
+  if (!same || !t || (t[1].entscheidung || "offen") !== "offen" || t[1].variante || JSON.stringify(Object.assign({}, a, {ohne_autor:0, autorenentscheidung:0})) !== JSON.stringify(Object.assign({}, b, {ohne_autor:0, autorenentscheidung:0}))) throw {message:"Die Durchsichtsdatei ließ sich nicht sicher ändern; bitte im Chat mit GhostWriter entscheiden."};
+  return out;
+}
+async function reviewReopen(file, id){
+  const {text, data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === id) || [])[1];
+  if (data.gesperrt) throw {message:`Die Durchsicht ist gesperrt (${data.gesperrt}); Antworten lassen sich nicht ändern.`};
+  if (!e) throw {message:`Eintrag ${id} nicht gefunden.`};
+  if (e.umgesetzt) throw {message:`${id} ist schon ins Manuskript umgesetzt; Zurücknehmen ist nicht mehr möglich.`};
+  if ((e.entscheidung || "offen") === "offen") throw {message:`${id} ist schon offen.`};
+  const out = reviewReopenText(text, id, e);
+  const r = await commit([{path:file, content:out}], `Hinweisdurchsicht: ${id} zurückgenommen`, {action:"notes_review.decide"});
+  setReview(file, out);
+  S.msg = {kind:r.pr || r.nothing ? "ok" : "warn", html:`<b>${esc(id)}: Antwort zurückgenommen</b> – gespeichert. Der Eintrag ist wieder offen und lässt sich neu beantworten.`};
+  return show("review", file);
+}
+/* Übersicht der beantworteten Einträge unter der Durchsicht, aus der sich eine Antwort zurücknehmen lässt (#967). */
+function answeredCard(file){
+  const ri = S.reviewInfo || {}, list = ri.file === file ? (ri.answered || []) : []; if (!list.length) return "";
+  const rows = list.map(a => `<li><div><b>${esc(a.id)}</b> <span class="w">· ${esc(a.where)} · ${esc(a.state)}</span></div>${a.umgesetzt ? `<span class="dim">schon ins Manuskript umgesetzt, Zurücknehmen nicht mehr möglich</span>` : ri.locked ? `<span class="dim">Durchsicht gesperrt</span>` : `<button class="btn" data-act="reopen" data-f="${esc(file)}" data-e="${esc(a.id)}">Antwort zurücknehmen</button>`}</li>`).join("");
+  return `<details class="card" style="margin-top:16px"><summary><b>Beantwortete Einträge (${list.length})</b></summary><p class="dim" style="margin:6px 0 4px">Eine Antwort lässt sich zurücknehmen, solange der Eintrag nicht ins Manuskript umgesetzt ist. Danach ist er wieder offen.</p><ul class="chk">${rows}</ul></details>`;
+}
 function entryPatch(text, id, pairs){
   // nur die Zeilen dieses Eintrags (`- id: <id>`) ändern, der Rest der Datei bleibt Zeichen für Zeichen
   const L = text.split("\n"), i = L.findIndex(l => l === "- id: " + id); if (i < 0) throw {message:`Eintrag ${id} nicht gefunden.`};
@@ -3868,7 +3910,8 @@ async function reviewDecide(d){
   S.reviewChain = (S.reviewChain || Promise.resolve()).then(async () => {
     try {
       const file = String(d.file || ""), decision = d.decision;
-      if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file) || !REVIEW_DECISIONS.includes(decision)) throw {message:"Ungültige Angabe."};
+      if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file) || !(decision === "offen" || REVIEW_DECISIONS.includes(decision))) throw {message:"Ungültige Angabe."};
+      if (decision === "offen"){ const work0 = await prepareWork(); S.readRef = work0; return await reviewReopen(file, String(d.entry || "")); }   // #967: Antwort zurücknehmen
       if (decision === "geändert" && d.variant == null && !String(d.new || "").trim()) throw {message:"Bei „geändert“ gehört die eigene Fassung dazu."};
       const work = await prepareWork(); S.readRef = work;
       const {text, data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === d.entry) || [])[1];
@@ -4472,6 +4515,7 @@ document.addEventListener("click", async ev => {
   else if (d.go === "back") show(S.report.from, S.report.arg);
   else if (d.report){ const from = S.view, arg = from === "section" ? S.sec.id : S.chap; busy("Bericht wird geladen …"); try { S.report = {path:d.report, text:(await getFile(d.report, S.readRef)).text, from, arg}; show("report"); } catch (e) { S.msg = {kind:"err", html:"Bericht nicht gefunden: " + esc(d.report)}; show(from, arg); } }
   else if (d.act === "reload") reloadShelf();
+  else if (d.act === "reopen") act({action:"notes_review.decide", data:{file:d.f, entry:d.e, decision:"offen"}, text:"Antwort zurücknehmen"});
   else if (d.act === "review"){ S.msg = null; show("review", d.f); }
   else if (d.act === "queue"){ S.msg = null; show("queue"); }
   else if (d.act === "checkin"){ S.msg = null; show("checkin", d.f); }
