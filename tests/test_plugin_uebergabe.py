@@ -22,7 +22,8 @@ class HandoverTest(unittest.TestCase):
         self.tmp = Path(tmp.name)
 
     def book(self, extra):
-        book = F.demo_book(self.tmp / 'b')
+        self.count = getattr(self, 'count', 0) + 1
+        book = F.demo_book(self.tmp / f'b{self.count}')
         path = book / F.INSTALL / 'demo/plugin.yml'
         data = yaml.safe_load(path.read_text(encoding='utf-8'))
         data.update(extra)
@@ -81,6 +82,84 @@ class HandoverTest(unittest.TestCase):
         cfg['plugins']['zweit'] = {}
         (book / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
         self.assertTrue(any('übernehmen die Plugins' in n for n in plugins.handover_problems(book)))
+
+
+    # Q76: Kernhinweis „Plugin aktiv“ ohne und mit Plugin; die Kernskripte zeigen ihn auf stderr, nie auf stdout.
+
+    def test_hint_with_plugin(self):
+        book = self.book({'replaces': ['figuren'], 'commands': [self.command('FB')]})
+        hint = plugins.handover_hint(book, 'figuren')
+        self.assertIn('„demo“', hint)
+        self.assertIn('.ghostwriter/plugins/demo/ANLEITUNG.md', hint)
+        self.assertIn('plugin-demo', hint)
+        self.assertIn('is active', plugins.handover_hint(book, 'figuren', 'en'))
+
+    def test_hint_other_function_is_empty(self):
+        book = self.book({'replaces': ['figuren'], 'commands': [self.command('FB')]})
+        self.assertEqual(plugins.handover_hint(book, 'anekdoten'), '')
+        self.assertEqual(plugins.handover_hint(book, 'material'), '')
+
+    def test_hint_without_plugin_or_short_is_empty(self):
+        book = self.book({'replaces': ['material'], 'commands': [self.command('XY')]})
+        self.assertEqual(plugins.handover_hint(book, 'material'), '')
+        book = self.book({'replaces': ['figuren'], 'commands': [self.command('FB')]})
+        shutil.rmtree(book / F.INSTALL / 'demo')
+        self.assertEqual(plugins.handover_hint(book, 'figuren'), '')
+
+    def test_hint_without_any_plugins(self):
+        book = self.tmp / 'plain'
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', book)
+        for function in plugins.HANDOVER:
+            self.assertEqual(plugins.handover_hint(book, function), '')
+
+    def test_cli_hint(self):
+        import contextlib
+        import io
+        book = self.book({'replaces': ['anekdoten'], 'commands': [self.command('AN')]})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(plugins.main(['hint', 'anekdoten', str(book)]), 0)
+        self.assertIn('aktiv', out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            plugins.main(['hint', 'figuren', str(book)])
+        self.assertEqual(out.getvalue(), '')
+
+    def run_script(self, module, argv, book):
+        import contextlib
+        import importlib
+        import io
+        mod = importlib.import_module(module)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            mod.main(argv)
+        return out.getvalue(), err.getvalue()
+
+    def test_core_scripts_show_hint_on_stderr_only(self):
+        cases = [('figurenbild', 'figuren', 'FB', ['liste']), ('anekdoten', 'anekdoten', 'AN', ['list']), ('material', 'material', 'ME', ['list'])]
+        for module, function, short, rest in cases:
+            with self.subTest(module=module):
+                book = self.book({'replaces': [function], 'commands': [self.command(short)]})
+                argv = [str(book)] + rest
+                out, err = self.run_script(module, argv, book)
+                self.assertIn('Hinweis: Plugin „demo“', err)
+                self.assertNotIn('Plugin „demo“', out)
+                shutil.rmtree(book / F.INSTALL / 'demo')
+                out, err = self.run_script(module, argv, book)
+                self.assertNotIn('Plugin', err)
+
+    def test_colorize_has_no_hint(self):
+        book = self.book({'replaces': ['material'], 'commands': [self.command('ME')]})
+        import contextlib
+        import io
+        import material
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            try:
+                material.main([str(book), 'colorize', 'quellen/x', '--check'])
+            except (SystemExit, OSError):
+                pass
+        self.assertNotIn('Plugin „demo“', err.getvalue())
 
 
 if __name__ == '__main__':
