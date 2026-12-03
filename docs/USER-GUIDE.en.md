@@ -165,6 +165,17 @@ Under **Settings › Version**, “Version dieser App” also shows the build id
 
 Under **Settings › Storage**, **App-Hülle neu laden** asks before refreshing only the app files and service worker. Your token, outbox, offline store and downloaded models remain. The first move from an older app version may still need one extra reload.
 
+## Web app: more views
+
+The web app has four views that only read and change nothing in the book:
+
+- **Timeline:** the events from `story/chronology.yml` ordered by date, with one track per character, the chapter band, narrative time and the places from `story/places.yml`. The check for overlaps, gaps and contradictions does not run here; ask for “check chronology” in the chat instead.
+- **Images of a section:** the image descriptions in the image folder of the section or part, with whether the image is in the text, plus characters and style. The view does not show the image files themselves.
+- **Front and back matter:** the list of parts in book order. A part shows goal, manuscript, markers, approvals, author and place, the glossary terms (sorted per DIN 5007-1) and an obsolete note.
+- **Open packages:** the project overview has a card with all open change packages on the book state: own ones, conversation backups, packages from Claude threads and others, with author, branch and link. Owners and users with write access see all of them, readers only the count. You take over a package from a Claude thread or from others with **Übernehmen** and a second click to confirm, and only if it merges cleanly; otherwise it says “auf KI warten”. The app still reads and edits only the book state and your own package.
+
+**Neues Buch** on the web app's bookshelf now creates a book too, including **Neues Buch in dieser Serie**. You need write access; the app refuses a single-book repository. Afterwards the book shows as *in setup* on the shelf until the “update bookshelf” action rewrites the book list, and the introductory dialogue runs in the chat. If only the series entry fails, the book stays and the app says the entry has to be added later.
+
 ## Manuscript editor in the web app
 
 The section page provides a Markdown editor with formatting buttons and a preview. Editing remains in Markdown source: headings use normal text size, syntax markers are visually subdued but remain visible, and GhostWriter markers stay readable. “Preview” shows the formatted text. GhostWriter still handles saving and editing locks. The preview shows no images and does not represent book typesetting. Add `?editor=text` to the app URL to use the plain text area. Save before switching sections. A real mobile keyboard and saving in a real book have not yet been practically validated.

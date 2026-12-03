@@ -30,6 +30,7 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.4** | Bevollmächtigung in Cloud-Sitzungen prüfbar (nur REST, konkrete Sperrgründe) und auswählbare Themen für die Website der Bibliothek (`public.theme`, fünf Themen) |
 | **1.8.5** | Ansicht „Bevollmächtigungen“ in der Web-App (mehrere Bücher in einem Lauf), Freigaberecht über den Team-Eintrag mit Herkunftsprüfung des Eigentümers, Kernhinweis „Plugin aktiv“ |
 | **1.8.6** | Web-App: offene Gesprächssicherungen in der Projektübersicht und Chat-Ansicht, Serienansicht, „Neu laden“ im Bücherregal, Inventar der Web-App mit Knöpfen für Sicherung, Update und Auflage öffnen, Vorschaubilder der Website-Themen |
+| **1.8.7** | Web-App: Zeitleiste, Bilder eines Abschnitts, Vor- und Nachspann (lesend), „Buch anlegen“ und alle offenen Pakete des Buchs; Reihenkachel im Regal der Website und neue Vorschaubilder der Themen |
 
 ## In Entwicklung (1.9 „Erzählen und Leser“, noch nicht veröffentlicht)
 
@@ -39,7 +40,6 @@ Die Arbeit an 1.9 beginnt erst nach dem veröffentlichten 1.8.0. **Noch nichts d
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.8.7 · Web-App, weitere Ansichten** | Zeitleiste, Bilder eines Abschnitts, Vor- und Nachspann lesend und „Buch anlegen“ in der Web-App (Q99 bis Q102) |
 | **1.8.8 · Web-App, Projekt** | Einstellungen, Regeln, Ausgabe, KI-Offenlegung, Anbieter und Analyse (`project.*`) in der Web-App |
 | **1.8.9 · Web-App, Serie und Vor-/Nachspann** | Knöpfe `series.*` und `matter.*` (ohne KI) |
 | **1.8.10 · App-Editor** | Baustein-Block im App-Editor (#792, vorgezogen aus 2.5) |

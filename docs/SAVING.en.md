@@ -40,6 +40,8 @@ After every evaluated section answer, upload and verify one small session record
 
 After confirmed upload, the session is **backed up, not yet merged**. **Merge session backup** authorises validation, diagnosis, a safe technical repair attempt and revalidation. The package is merged only after successful checks. Auto-merge does not apply to conversation backups. Neither manuscript nor content approvals change.
 
+**Open packages in the web app:** The web app's project overview shows all open change packages on the book state, not only your own: conversation backups, packages from Claude threads and others, each with author, branch and link (readers see only the count). You take over packages from others there only with **Übernehmen** and a second click, and only if they merge cleanly. They never flow into the version the app reads or writes. The chat view counts the same (`render_view.py --open-pulls`) as a hint; the widget template for it is still missing, so until then the hint appears only in the text view.
+
 **Load session** reads saved content to resume work, including from an open change package. Loading neither saves nor merges. Missing messages or attachments remain visible. See [session backup](SESSION-BACKUP.en.md) for commands, storage, privacy and practical limits.
 
 ## Distinguish the states
