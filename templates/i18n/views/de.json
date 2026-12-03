@@ -109,6 +109,8 @@
   "form_hint": "Antworte mit den Feldern, die sich ändern sollen, je Zeile `Feld: neuer Wert`. `X` bricht ab.",
   "one_change": "1 Änderung",
   "many_changes": "{number} Änderungen",
+  "one_chat_backup": "1 Gesprächssicherung noch nicht übernommen",
+  "many_chat_backups": "{number} Gesprächssicherungen noch nicht übernommen",
   "continuous_story": "durchgehende Handlung",
   "standalone_volumes": "eigenständige Bände",
   "dedication": "Widmung",

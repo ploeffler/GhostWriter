@@ -108,6 +108,16 @@ Offene Änderungen sind die Commits im Arbeits-Branch `ghostwriter/<buch-branch>
 
 Gibt es keinen offenen Pull Request, gibt es keine offenen Änderungen; die Ansichten lesen dann vom Buch-Branch.
 
+## Offene Gesprächssicherungen
+
+Gesprächssicherungen sind Branches `ghostwriter/chat/<kennung>` mit offenem Pull Request auf den Buch-Branch, bis „Session übernehmen“ läuft (`scripts/chat_backup.py`, #968). Der Assistent liest vor jeder Projektübersicht die offenen Pull Requests mit Ziel = Buch-Branch aus GitHub (GitHub filtert `head` nicht nach Präfix, deshalb alle offenen Pull Requests mit dieser Basis lesen) und gibt sie in einer JSON-Datei an `--chat-backups`:
+
+```json
+{"book_branch": "main", "backups": [{"pull_request": 7, "head": "ghostwriter/chat/2026-12-03-a1", "base": "main", "url": "https://github.com/owner/buch/pull/7"}]}
+```
+
+`render_view.py` zählt nur Einträge, deren `head` mit `ghostwriter/chat/` beginnt und deren `base` dem Buch-Branch entspricht (`book_branch` in der Datei, sonst `--branch` bzw. der ausgecheckte Branch); Doppelte (gleiche `pull_request`) zählen einmal. Fehlt die Option, ist die Datei unlesbar oder gibt es keinen Treffer (offline, Rate-Limit, nichts offen), entfällt der Hinweis ohne Meldung. Laufende Chats ohne Sicherung werden nicht erkannt. Der Hinweis löst nichts aus; übernommen wird nur über „Session übernehmen“ mit Bestätigung.
+
 ## Update-Stand
 
 Wie weit der Buch-Branch hinter dem Hauptrepository liegt (`START.md`, „Programmdateien und Updates“), ermittelt der Assistent vor jeder Projektübersicht:
@@ -135,6 +145,7 @@ Kann der Assistent den Stand nicht ermitteln (keine Leserechte auf das Hauptrepo
 | `PREVIEW_TEXT`, `PREVIEW_URL` | letzte Vorabfassung (#352): „Vorabfassung N vom TT.MM.JJJJ“ (Datum des Tags bzw. des markierten Stands) und Link `https://github.com/<repo>/releases/tag/<tag>`; aus den Tags `<kurztitel>-vorab-N` des Klons (Funktion `previews` in `scripts/render_view.py`). Ohne Vorabfassung bzw. ohne geholte Tags weglassen; dann entfällt die Anzeige. Ab UI 0.54.0 neben „Buchprojekt · Auflage …“, in der Textfassung in der Zeile mit der Auflage |
 | `CREDIT_TEXT`, `CREDIT_URL` | Hinweis und Link aus `templates/branding.yml` (`credit`), klein unter der Karte bzw. am Ende der Textfassung; nie im Buch |
 | `PENDING_COUNT`, `PENDING_TEXT`, `PENDING_PR` | nur bei offenen Änderungen (Arbeits-Branch mit offenem Pull Request, siehe „Offene Änderungen“): Anzahl der Commits, „1 Änderung“ bzw. „N Änderungen“, Nummer des Pull Requests. Ohne offene Änderungen weglassen; dann entfällt der Hinweis mit dem Knopf „Buchänderungen übernehmen“ |
+| `CHATBACKUP_COUNT`, `CHATBACKUP_TEXT`, `CHATBACKUP_URL` | nur bei offenen Gesprächssicherungen (#968, siehe „Offene Gesprächssicherungen“): Anzahl, fertig formulierter Hinweis „1 Gesprächssicherung noch nicht übernommen“ bzw. „N Gesprächssicherungen …“ (englisch „… chat backup(s) not yet applied“), Link auf den Pull Request (genau eine Sicherung) bzw. die Liste (mehrere), sonst leer. Reiner Hinweis ohne Knopf, direkt unter dem Hinweis auf offene Änderungen. Ohne offene Sicherung weglassen |
 | `IMPORT_TEXT` | Import (#124, `import_book.py status`): ab sieben Tage vor Ablauf einer früheren Aufbewahrungsfrist bzw. danach „Das Original des Imports (<datei>) bleibt erhalten, auch nach der früheren Frist (bis TT.MM.JJJJ bzw. „bis zur ersten Auflage“). Entfernt wird es nur auf ausdrücklichen Auftrag.“ (D21: Fristen löschen nichts); sonst weglassen |
 | Block `ANALYSES`: `A_KIND`, `A_TEXT`, `A_RUN`, `A_ICON` | je Art mit offenem Hintergrundlauf (#123, #124, `analyze.latest_all`): Art (`characters`, `summaries`, …), „Figurenvorschläge vom TT.MM.JJJJ liegen bereit (N)“ bzw. „Kurzbeschreibungen und Ziele vom …“, „Stilprofil vom …“, „Schauplätze vom …“, „Zeitleiste vom …“, „Mögliche Widersprüche vom …“, „Sprachliche Hinweise vom …“, Pfad der Vorschlagsdatei (`analysis/<art>/run-NNN.json`), Tabler-Symbol der Art; ohne offenen Lauf weglassen. Der Knopf „Ansehen“ schickt `analysis.open` |
 | `LIMIT_STATE`, `LIMIT_TEXT` | Limitwarnung (#62): `warn` (weniger als 20 % übrig) bzw. `pause` (weniger als 10 %, bei Actions-Minuten auch unter 100 Restminuten, Vorwarnung unter 300, #277; die Update-Automatik ist ausgesetzt) mit Text wie „Automatik pausiert: KI-Budget 8 % übrig (9,20 von 10,00 € verbraucht)“; Stand aus `scripts/limits.py check --json` (`render_view.py project --limits datei`), ohne Datei nur das KI-Budget aus den Kostendateien. Bei `ok` weglassen; dann entfällt der Hinweis |
