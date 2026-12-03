@@ -5,6 +5,7 @@ Nur lesende GitHub-Aufrufe. prepare erzeugt einen Reviewtext, attach prüft eine
 bereits ausdrücklich abgegebenen Review. Kein Review wird automatisch abgegeben.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import quote
 
 import yaml
 
@@ -169,28 +171,123 @@ class ReviewAuthority:
         if not unchanged:
             raise ValueError('Review nach dem Absenden bearbeitet; neuen Review abgeben')
 
-    def authorize(self, user, delegation=None, book_branch=None):
+    # Team-Eintrag mit approve: true (#949, Rest aus #918). Der Eintrag zählt nur, wenn
+    # die Änderung, die ihn gesetzt hat, nachweislich vom Repository-Eigentümer stammt.
+    TEAM_HISTORY_LIMIT = 100
+
+    @staticmethod
+    def team_text(text, login):
+        """True, wenn genau ein Team-Eintrag des Logins role: editor und approve: true trägt."""
+        data = yaml.safe_load(text)
+        entries = data.get('team') if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            return False
+        mine = [e for e in entries if isinstance(e, dict) and str(e.get('github', '')).casefold() == login.casefold()]
+        return len(mine) == 1 and mine[0].get('role') == 'editor' and mine[0].get('approve') is True
+
+    def team_file(self, ref):
+        data = self.api(self.root + '/contents/ghostwriter.yml?ref=' + quote(ref, safe='/'))
+        if (not isinstance(data, dict) or data.get('encoding') != 'base64'
+                or not isinstance(data.get('content'), str)):
+            raise ValueError('ghostwriter.yml nicht lesbar')
+        return base64.b64decode(data['content']).decode('utf-8')
+
+    def owner_change(self, commit):
+        """Änderung vom Eigentümer-Konto (GitHub-Konto des Commits, nicht Git-Autorname)
+        oder über einen vom Eigentümer gemergten Pull Request."""
+        if self.owner(commit.get('author')):
+            return True
+        pulls = self.api(self.root + '/commits/' + commit['sha'] + '/pulls')
+        if not isinstance(pulls, list):
+            raise ValueError('Pull Requests des Commits nicht lesbar')
+        for item in pulls:
+            number = item.get('number') if isinstance(item, dict) else None
+            if type(number) is not int:
+                continue
+            pull = self.api(self.root + '/pulls/' + str(number))
+            if (isinstance(pull, dict) and pull.get('merged_at')
+                    and ((pull.get('base') or {}).get('repo') or {}).get('id') == self.info['id']
+                    and self.owner(pull.get('merged_by'))):
+                return True
+        return False
+
+    def team_grant(self, user, book_branch):
+        """True: gültiger Team-Eintrag vom Eigentümer. False: kein Eintrag mit Freigaberecht.
+        ValueError: Eintrag vorhanden, aber nicht vom Eigentümer oder Herkunft nicht prüfbar."""
+        key = ('team', user['id'], book_branch)
+        if key in self.cache:
+            return self.cache[key]
+        try:
+            if not self.team_text(self.team_file(book_branch), user['login']):
+                self.cache[key] = False
+                return False
+        except Exception:
+            raise ValueError('Team-Liste des Buchs nicht abrufbar; Team-Eintrag zählt nicht') from None
+        try:
+            path = '&path=ghostwriter.yml&per_page=100&page=1'
+            commits = self.api(self.root + '/commits?sha=' + quote(book_branch, safe='/') + path)
+            if not isinstance(commits, list) or not commits:
+                raise ValueError('kein Verlauf')
+            setter = None
+            for index, commit in enumerate(commits[:self.TEAM_HISTORY_LIMIT]):
+                if not isinstance(commit, dict) or not re.fullmatch(r'[0-9a-f]{40}', str(commit.get('sha', ''))):
+                    raise ValueError('Commit unlesbar')
+                if self.team_text(self.team_file(commit['sha']), user['login']):
+                    setter = commit
+                    continue
+                if index == 0:
+                    raise ValueError('Spitze und Verlauf widersprechen sich')
+                break
+            else:
+                # Auch der älteste gelesene Commit trägt den Eintrag: nur eindeutig, wenn
+                # der Verlauf hier endet (Datei dort angelegt), sonst Herkunft unbekannt.
+                if len(commits) >= self.TEAM_HISTORY_LIMIT:
+                    raise ValueError('Verlauf zu lang')
+            result = setter is not None and self.owner_change(setter)
+        except Exception:
+            raise ValueError('Herkunft des Team-Eintrags nicht prüfbar; Freigabe gesperrt') from None
+        if not result:
+            raise ValueError('Team-Eintrag nicht vom Eigentümer, zählt nicht')
+        self.cache[key] = True
+        return True
+
+    def grant(self, user, delegation=None, book_branch=None):
+        """Berechtigung samt Grundlage: owner, team oder delegation."""
         if not self.person(user):
             raise ValueError('Persönliches GitHub-Konto erforderlich; Bot oder unbekanntes Konto gesperrt')
         if self.owner(user):
-            return user['login']
+            return {'login': user['login'], 'basis': 'owner'}
         if not isinstance(book_branch, str) or not book_branch:
             raise ValueError('Buchzuordnung der Bevollmächtigung fehlt')
+        team_error = None
+        try:
+            if self.team_grant(user, book_branch):
+                return {'login': user['login'], 'basis': 'team'}
+        except ValueError as error:
+            team_error = str(error)
+        prefix = team_error + '; ' if team_error else ''
         if not delegation:
-            raise ValueError('Konto ist nicht Eigentümer und es ist keine Bevollmächtigung hinterlegt')
-        review, body = self.review(delegation)
-        expected = {'ghostwriter_delegation': 1, 'repository_id': self.info['id'],
-                    'delegate_id': user['id'], 'delegate_login': user['login'], 'book_branch': book_branch, 'permission': 'approve'}
-        if json.dumps(body, sort_keys=True) != json.dumps(expected, sort_keys=True) or not self.owner(review['user']):
-            raise ValueError('Keine ausdrückliche, gültige Freigabeberechtigung des Eigentümers')
-        return user['login']
+            raise ValueError(prefix + 'Konto ist nicht Eigentümer und es ist keine Bevollmächtigung hinterlegt')
+        try:
+            review, body = self.review(delegation)
+            expected = {'ghostwriter_delegation': 1, 'repository_id': self.info['id'],
+                        'delegate_id': user['id'], 'delegate_login': user['login'], 'book_branch': book_branch, 'permission': 'approve'}
+            if json.dumps(body, sort_keys=True) != json.dumps(expected, sort_keys=True) or not self.owner(review['user']):
+                raise ValueError('Keine ausdrückliche, gültige Freigabeberechtigung des Eigentümers')
+        except ValueError as error:
+            raise ValueError(prefix + str(error)) from None
+        return {'login': user['login'], 'basis': 'delegation'}
+
+    def authorize(self, user, delegation=None, book_branch=None):
+        return self.grant(user, delegation, book_branch)['login']
 
     def confirmation(self, receipt, payload):
         review, body = self.review(receipt)
         if json.dumps(body, sort_keys=True) != json.dumps(payload, sort_keys=True):
             raise ValueError('Freigabenachweis passt nicht zu Buch, Inhalt oder Auflage')
-        login = self.authorize(review['user'], receipt.get('delegation'), payload['book_branch'])
-        return {'by': login, 'user_id': review['user']['id'], 'commit': review['commit_id'],
+        granted = self.grant(review['user'], receipt.get('delegation'), payload['book_branch'])
+        login = granted['login']
+        return {'by': login, 'basis': granted['basis'], 'user_id': review['user']['id'], 'commit': review['commit_id'],
                 'pull_request': receipt['pull_request'], 'review_id': receipt['review_id']}
 # END SHARED REVIEW AUTHORITY
 
@@ -361,7 +458,8 @@ def payload(base, authority, branch, edition, config=None, purpose='edition'):
             'book_branch': branch, 'edition': edition, 'purpose': purpose, 'content_sha256': snapshot(base, config)}
 
 
-def require_actor(base, by=None, api_call=None):
+def require_actor(base, by=None, api_call=None, with_basis=False):
+    """Verifiziertes Konto; mit with_basis zusätzlich die Grundlage (owner, team, delegation)."""
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         raise AuthorityError('Automatisierte Jobs dürfen keine neuen persönlichen Freigaben erteilen')
     repo, branch = context(base)
@@ -369,10 +467,11 @@ def require_actor(base, by=None, api_call=None):
         authority = ReviewAuthority(api_call or api, repo)
         user = authority.api('/user')
         receipt = ledger(base).get('authority') or {}
-        login = authority.authorize(user, receipt.get('delegation'), branch)
+        granted = authority.grant(user, receipt.get('delegation'), branch)
+        login = granted['login']
         if by not in (None, '', 'chat') and str(by).casefold() != login.casefold():
             raise AuthorityError('Protokollname stimmt nicht mit dem verifizierten GitHub-Konto überein')
-        return login
+        return granted if with_basis else login
     except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as error:
         raise AuthorityError('Freigabe gesperrt: persönliches Konto oder ausdrückliches Freigaberecht nicht verifiziert.' + reason(error)) from None
 
@@ -431,7 +530,8 @@ def main(argv=None):
         if args.action == 'actor':
             if os.environ.get('GITHUB_ACTIONS') == 'true':
                 raise AuthorityError('Automatisierter Job ist keine persönliche Freigabe')
-            body = {'by': authority.authorize(api('/user'), (ledger(args.project).get('authority') or {}).get('delegation'), branch)}
+            granted = authority.grant(api('/user'), (ledger(args.project).get('authority') or {}).get('delegation'), branch)
+            body = {'by': granted['login'], 'basis': granted['basis']}
         elif args.action == 'delegate':
             user = delegate_user(authority, args.delegate_login or '')
             if not authority.person(user):

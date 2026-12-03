@@ -175,6 +175,165 @@ class AuthorityTest(unittest.TestCase):
         self.assertTrue(build_openwebui_authority.build(check=True))
 
 
+BEN = {'id': 7, 'login': 'ben', 'type': 'User'}
+EVE = {'id': 8, 'login': 'eve', 'type': 'User'}
+
+
+class TeamApprovalTest(unittest.TestCase):
+    """#949: team approve: true zählt nur, wenn der Eigentümer den Eintrag gesetzt hat (nur REST)."""
+    REPO = '/repos/ploeffler/test-book'
+
+    def setUp(self):
+        self.calls = []
+        self.files = {}      # Ref (Branch oder Commit) -> ghostwriter.yml
+        self.commits = []    # neueste zuerst
+        self.pulls = {}      # Commit -> Pull-Request-Nummern
+        self.pull = {}       # Nummer -> Pull Request
+        self.broken = set()
+
+    @staticmethod
+    def text(*entries):
+        team = [{'github': 'ploeffler', 'role': 'owner'}] + list(entries)
+        return yaml.safe_dump({'team': team})
+
+    def history(self, *steps):
+        """steps: (Autor-Konto, Team-Einträge), ältester zuerst."""
+        for number, (author, entries) in enumerate(steps):
+            sha = format(number + 1, 'x').rjust(40, '0')
+            self.files[sha] = self.text(*entries)
+            self.commits.insert(0, {'sha': sha, 'author': author, 'commit': {'author': {'name': 'ploeffler'}}})
+        self.files['buch/a'] = self.files[self.commits[0]['sha']]
+
+    def api(self, path, data=None):
+        self.calls.append(path)
+        if path == '/graphql' or any(path.startswith(b) for b in self.broken):
+            raise aa.AuthorityError('nicht erreichbar')
+        if path == self.REPO:
+            return REPOSITORY
+        if path.startswith(self.REPO + '/contents/ghostwriter.yml?ref='):
+            ref = path.split('ref=', 1)[1]
+            import base64
+            return {'encoding': 'base64', 'content': base64.b64encode(self.files[ref].encode()).decode()}
+        if path.startswith(self.REPO + '/commits?'):
+            return self.commits
+        if path.startswith(self.REPO + '/commits/') and path.endswith('/pulls'):
+            sha = path.split('/')[-2]
+            return [{'number': n} for n in self.pulls.get(sha, [])]
+        if path.startswith(self.REPO + '/pulls/'):
+            return self.pull[int(path.rsplit('/', 1)[1])]
+        raise KeyError(path)
+
+    def grant(self, user=BEN):
+        return aa.ReviewAuthority(self.api, 'ploeffler/test-book').grant(user, None, 'buch/a')
+
+    @staticmethod
+    def ben(approve=True, role='editor'):
+        return {'github': 'ben', 'role': role, 'approve': approve}
+
+    def merged(self, by, sha='0' * 39 + '1', repo_id=21):
+        self.pulls[sha] = [5]
+        self.pull[5] = {'number': 5, 'merged_at': '2026-12-01T10:00:00Z', 'merged_by': by, 'base': {'repo': {'id': repo_id}}}
+
+    def test_entry_committed_by_owner_account_is_valid(self):
+        self.history((OWNER, [self.ben()]))
+        self.assertEqual(self.grant(), {'login': 'ben', 'basis': 'team'})
+        self.assertFalse([c for c in self.calls if 'graphql' in c])
+
+    def test_entry_committed_by_editor_is_ignored(self):
+        self.history((BEN, [self.ben()]))
+        with self.assertRaises(ValueError) as error:
+            self.grant()
+        self.assertIn('Team-Eintrag nicht vom Eigentümer, zählt nicht', str(error.exception))
+
+    def test_git_author_name_of_owner_does_not_count(self):
+        self.history((None, [self.ben()]))      # kein GitHub-Konto zum Commit, Autorname lautet ploeffler
+        with self.assertRaises(ValueError):
+            self.grant()
+
+    def test_entry_via_pull_request_merged_by_owner_is_valid(self):
+        self.history((BEN, [self.ben()]))
+        self.merged(OWNER)
+        self.assertEqual(self.grant()['basis'], 'team')
+
+    def test_entry_via_pull_request_merged_by_editor_is_ignored(self):
+        self.history((BEN, [self.ben()]))
+        self.merged(BEN)
+        with self.assertRaises(ValueError) as error:
+            self.grant()
+        self.assertIn('nicht vom Eigentümer', str(error.exception))
+
+    def test_unmerged_or_foreign_repository_pull_request_is_ignored(self):
+        self.history((BEN, [self.ben()]))
+        self.merged(OWNER, repo_id=99)
+        with self.assertRaises(ValueError):
+            self.grant()
+        self.merged(OWNER)
+        self.pull[5]['merged_at'] = None
+        with self.assertRaises(ValueError):
+            self.grant()
+
+    def test_unreadable_origin_blocks(self):
+        self.history((OWNER, [self.ben()]))
+        self.broken.add(self.REPO + '/commits?')
+        with self.assertRaises(ValueError) as error:
+            self.grant()
+        self.assertIn('nicht prüfbar', str(error.exception))
+
+    def test_unreadable_team_list_blocks(self):
+        self.history((OWNER, [self.ben()]))
+        self.broken.add(self.REPO + '/contents/')
+        with self.assertRaises(ValueError) as error:
+            self.grant()
+        self.assertIn('nicht abrufbar', str(error.exception))
+
+    def test_removed_and_readded_by_editor_does_not_inherit_owner_grant(self):
+        self.history((OWNER, [self.ben()]), (OWNER, []), (BEN, [self.ben()]))
+        with self.assertRaises(ValueError):
+            self.grant()
+
+    def test_later_owner_commit_does_not_launder_editor_entry(self):
+        self.history((BEN, [self.ben()]), (OWNER, [self.ben()]))
+        with self.assertRaises(ValueError):
+            self.grant()
+
+    def test_history_too_long_blocks(self):
+        steps = [(OWNER, [self.ben()])] * 100
+        self.history(*steps)
+        with self.assertRaises(ValueError) as error:
+            self.grant()
+        self.assertIn('nicht prüfbar', str(error.exception))
+
+    def test_no_grant_without_approve_or_for_other_roles_and_accounts(self):
+        for entries, user in (([self.ben(False)], BEN), ([self.ben(True, 'reader')], BEN), ([self.ben()], EVE)):
+            with self.subTest(entries=entries, user=user["login"]):
+                self.files, self.commits = {}, []
+                self.history((OWNER, entries))
+                with self.assertRaises(ValueError) as error:
+                    self.grant(user)
+                self.assertIn('keine Bevollmächtigung', str(error.exception))
+
+    def test_owner_basis_unchanged_and_blocked_team_falls_back_to_delegation_check(self):
+        self.history((OWNER, [self.ben()]))
+        self.assertEqual(aa.ReviewAuthority(self.api, 'ploeffler/test-book').grant(OWNER, None, 'buch/a'),
+                         {'login': 'ploeffler', 'basis': 'owner'})
+        self.files, self.commits = {}, []
+        self.history((BEN, [self.ben()]))
+        with self.assertRaises(ValueError) as error:
+            self.grant()
+        self.assertIn('keine Bevollmächtigung', str(error.exception))
+
+    def test_actor_names_the_basis_and_require_actor_returns_it(self):
+        self.history((OWNER, [self.ben()]))
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', '-C', tmp, 'init', '-q', '-b', 'buch/a'], check=True)
+            subprocess.run(['git', '-C', tmp, 'remote', 'add', 'origin', 'https://github.com/ploeffler/test-book.git'], check=True)
+            def api(path, data=None):
+                return BEN if path == '/user' else self.api(path, data)
+            with patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}):
+                self.assertEqual(aa.require_actor(tmp, api_call=api), 'ben')
+                self.assertEqual(aa.require_actor(tmp, api_call=api, with_basis=True)['basis'], 'team')
+
+
 class GateTest(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
