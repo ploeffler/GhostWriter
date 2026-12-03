@@ -63,3 +63,4 @@
 /* #838: Quelltext bleibt lesbar; Markdown-Syntax tritt optisch zurück. */
 .EasyMDEContainer .CodeMirror .cm-header-1,.EasyMDEContainer .CodeMirror .cm-header-2,.EasyMDEContainer .CodeMirror .cm-header-3,.EasyMDEContainer .CodeMirror .cm-header-4,.EasyMDEContainer .CodeMirror .cm-header-5,.EasyMDEContainer .CodeMirror .cm-header-6{font-size:inherit!important;line-height:inherit!important;margin:0}
 .EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary,#6b7378);opacity:.7}
+.gear[hidden]{display:none}
