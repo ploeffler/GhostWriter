@@ -561,6 +561,16 @@ class TestThemes(BuildSiteCase):
         self.assertEqual(sorted(p.stem for p in folder.glob('*.png')), sorted(build_site.THEMES))
         self.assertEqual(theme_previews.main(['theme_previews.py', '--check']), 0)
 
+    def test_vorschau_bibliothek_hat_reihe_und_einzelbuch(self):
+        """#971 R2: Beispiel-Bibliothek der Vorschaubilder enthält eine Reihe mit zwei Bänden und ein Einzelbuch."""
+        import theme_previews
+        repo = theme_previews.make_library(self.tmp)
+        theme_previews.build_theme(repo, self.out, 'neutral')
+        page = self.page('index.html')
+        self.assertEqual(page.count('class="series-tile"'), 1)
+        self.assertIn('Reihe · 2 Bände', page)
+        self.assertIn('Kleine Gartenkunde', page.split('<ul class="shelf">', 1)[1])
+
     def test_keine_externen_adressen_in_den_themen(self):
         for p in [ROOT / 'templates/site/style.css', *(ROOT / 'templates/site/themes').glob('*.css')]:
             css = p.read_text(encoding='utf-8')
