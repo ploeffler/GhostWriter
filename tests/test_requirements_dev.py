@@ -14,6 +14,7 @@ PIP_NAME = {'yaml': 'pyyaml', 'PIL': 'pillow', 'docx': 'python-docx', 'bs4': 'be
 # Mit einem anderen Paket mitgeliefert oder bewusst nicht in der Liste (mit Grund)
 OTHER = {
     'lxml': 'kommt mit python-docx',
+    'playwright': 'nur theme_previews.py von Hand (Vorschaubilder der Website-Themen, #969), kein Test; fehlt es, meldet das Skript es',
     'fontTools': 'nur die Grafikwerkzeuge von Hand (make_logo, build_readme_callouts), kein Test',
 }
 

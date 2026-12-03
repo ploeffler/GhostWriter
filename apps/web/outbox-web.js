@@ -34,6 +34,7 @@ function obPlace(path){   // verständlicher Ort einer Datei: „Abschnitt 2.1 �
 GW_PORTS.outbox = {
   offline: obNetDown,
   async pending(branch){ return (await OB.all()).some(e => e.repo === obRepo() && (!branch || e.book.branch === branch)); },
+  async count(){ return (await OB.all()).filter(e => e.repo === obRepo()).length; },
   async add(e){
     e.created = Date.now(); e.state = "wartet";
     await OB.put(e);

@@ -74,7 +74,8 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 #gw *:not(.spin){border-radius:0 !important}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:#e8731c;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px;margin-right:6px}
-@keyframes r{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.crumbs .reload{width:34px;padding:0;margin-left:4px;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}.crumbs .reload:disabled{opacity:.6;cursor:default}.spinning{animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin,.spinning{animation:none}}
 .gw-na{opacity:.5;cursor:not-allowed}
 </style>
 </head>
@@ -292,7 +293,7 @@ function jobsText(i, total){
 function bookRow(b){
   const ready = b.status === "ready", st = b.sections_total || 0, sa = b.sections_approved || 0, ed = b.current_edition || 0;
   return {BOOK_BRANCH:b.branch, BOOK_TITLE:b.title || b.title_short || "Ohne Titel", BOOK_TITLE_SHORT:b.title_short || b.branch.split("/").pop(),
-    BOOK_AUTHOR_TEXT:b.author ? "von " + b.author : "", BOOK_STATE:ready ? "ready" : "setup", BOOK_STATE_TEXT:ready ? "eingerichtet" : "im Aufbau",
+    BOOK_AUTHOR_TEXT:b.author ? "von " + b.author : "", BOOK_STATE:ready && !b.missing ? "ready" : "setup", BOOK_STATE_TEXT:b.missing ? "Buch nicht gefunden" : ready ? "eingerichtet" : "im Aufbau",
     BOOK_PROGRESS:st ? Math.round(100 * sa / st) : 0,
     BOOK_PROGRESS_TEXT:ready ? `${sa} von ${plural(st, "Abschnitt", "Abschnitten")} freigegeben · ${b.chapters_approved || 0} von ${plural(b.chapters_total || 0, "Kapitel", "Kapiteln")}` : "Gliederung noch offen",
     BOOK_EDITION_TEXT:ed ? "Auflage " + ed : "noch keine Auflage", BOOK_COST:(b.cost && b.cost.text) || "–",
@@ -419,6 +420,7 @@ function crumbs(){
   if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
   if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
   if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
+  if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
   $("crumbs").innerHTML = c.join(" ");
 }
 const msgBox = () => S.msg ? `<div class="note ${S.msg.kind}" role="status">${S.msg.html}${S.msg.kind === "err" && GW_PORTS.report ? GW_PORTS.report.button() : ""}</div>` : "";
@@ -476,7 +478,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); const d = await projectData(); return desk("projektuebersicht", d, roleNote() + checksCard() + queueCard() + await reviewCard() + await checkinCard(), "project"); }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); const d = await projectData(), rv = await reviewCard(true); const r = desk("projektuebersicht", d, roleNote() + checksCard() + queueCard() + await checkinCard(), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
@@ -528,11 +530,9 @@ async function loadRepo(spec){
   if (!m){ S.msg = {kind:"err", html:"Bitte als owner/repo eingeben."}; return show("connect"); }
   [S.owner, S.repo] = [m[1], m[2]]; store.set("gw.repo", S.owner + "/" + S.repo); S.files.clear(); S.lib = null; S.libCfg = undefined; S.webJobs = {}; S.stale = 0;
   busy("Bücherregal wird geladen …");
-  try { S.lib = JSON.parse((await getFile("library.json", "", false, true)).text); }
-  catch (e) {
-    try { await getFile("ghostwriter-index.json", "", false, true); S.lib = {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]}; }
-    catch (e2) { S.msg = {kind:"err", html:esc(gwNetErr(e) || gwNetErr(e2) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e))}; S.owner = ""; return show("connect"); }
-  }
+  try { S.lib = await readLibrary(); }
+  catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e.first) || gwNetErr(e.second) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e.first))}; S.owner = ""; return show("connect"); }
+  S.libAt = Date.now();
   S.msg = null;
   if ((S.lib.books || []).length === 1) return openBook(S.lib.books[0].branch);
   show("library");
@@ -592,6 +592,7 @@ function buildStruct(){
 }
 async function openBook(branch){
   S.book = (S.lib.books || []).find(b => b.branch === branch); if (!S.book) return;
+  if (S.book.missing){ S.msg = {kind:"err", html:esc("Dieses Buch wurde nicht gefunden: Der Branch „" + S.book.branch + "“ fehlt im Repository. Prüfe library.json oder lege den Branch wieder an.")}; S.book = null; return show("library"); }
   S.chap = null; S.sec = null; S.chat = []; S.msg = null; S.showAll = false; crumbs(); busy("Buch wird geöffnet …");
   try {
     let prErr = null; S.pr = await openPR(S.book).catch(e => { prErr = e; return null; });
@@ -607,6 +608,54 @@ async function openBook(branch){
   } catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e) ? "Dieses Buch ist noch nicht auf diesem Gerät. Öffne es einmal mit Netz, danach geht es auch offline." : errText(e))}; S.book = null; show("library"); }
 }
 
+
+/* library.json lesen (Rückfall: ein einzelnes Buch mit ghostwriter-index.json). Wirft {first, second} mit den beiden Fehlern. `fresh`: nie ein veralteter Stand als frisch (#954). */
+async function readLibrary(fresh){
+  try { return JSON.parse((await getFile("library.json", "", !!fresh, !fresh)).text); }
+  catch (e) {
+    if (e instanceof SyntaxError) throw {first:e, second:e, invalid:true};
+    try { await getFile("ghostwriter-index.json", "", !!fresh, !fresh); return {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]}; }
+    catch (e2) { throw {first:e, second:e2}; }
+  }
+}
+const hhmm = t => new Date(t).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"});
+const stamp = t => new Date(t).toLocaleString("de-DE", {day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit"}) + " Uhr";
+async function existingBranches(){   // Namen aller Branches des Repositorys; null, wenn die Liste nicht lesbar ist (dann nichts markieren)
+  try { const names = new Set(); for (let p = 1; p <= 5; p++){ const l = await GW_PORTS.git.listBranches(S.owner, S.repo, p); l.forEach(b => names.add(b.name)); if (l.length < 100) return names; } return null; }
+  catch (e) { return null; }
+}
+/* Neu laden (#954): Stand frisch von GitHub holen, nur lesend, ohne KI. Lokale Änderungen in der Outbox bleiben unberührt. */
+async function reloadShelf(){
+  if (S.reloading || !S.owner || !S.lib) return;
+  S.reloading = true; crumbs();
+  try {
+    const old = S.lib, oldBranches = new Set((old.books || []).map(b => b.branch));
+    let lib;
+    try { lib = await readLibrary(true); }
+    catch (e) {
+      const err = e.first || e;
+      if (e.invalid) S.msg = {kind:"err", html:"Die Datei library.json ist kein gültiges JSON. Das Bücherregal bleibt, wie es war. Das ist kein Fehler der App: Die Datei im Repository muss repariert werden."};
+      else if (gwNetErr(err) || gwNetErr(e.second)){
+        let t = S.stale || S.libAt || 0; if (!t){ try { await getFile("library.json", "", true, true); t = S.stale; } catch (x) {} }
+        S.msg = {kind:"err", html:"Kein Netz – du siehst den Stand vom " + (t ? stamp(t) : "letzten Öffnen") + "."};
+      } else if (err && err.code === "http_401") S.msg = {kind:"err", html:esc("Der Token ist abgelaufen oder ungültig. Melde dich mit einem neuen Token an.")};
+      else if (err && err.code === "http_403") S.msg = {kind:"err", html:esc("GitHub verweigert den Zugriff: Der Token hat für dieses Repository keine Berechtigung" + (S.login && S.login !== "chat" ? " (angemeldet als „" + S.login + "“; ist das das richtige Konto?)" : "") + ".")};
+      else S.msg = {kind:"err", html:esc(await repoMissingText(err))};
+      return show("library");
+    }
+    S.files.clear(); S.stale = 0; S.libCfg = undefined; S.webJobs = {}; S.lib = lib; S.libAt = Date.now(); if (typeof REL_ALL !== "undefined") REL_ALL.p = null;
+    const names = await existingBranches(), notes = [];
+    (lib.books || []).forEach(b => { b.missing = !!(names && names.size && !names.has(b.branch)); });
+    const gone = (lib.books || []).filter(b => b.missing), added = (lib.books || []).filter(b => !oldBranches.has(b.branch)).length, removed = [...oldBranches].filter(br => !(lib.books || []).some(b => b.branch === br)).length;
+    if (added) notes.push(added === 1 ? "1 Buch neu" : added + " Bücher neu");
+    if (removed) notes.push(removed === 1 ? "1 Buch nicht mehr im Regal" : removed + " Bücher nicht mehr im Regal");
+    if (gone.length) notes.push(gone.length === 1 ? "1 Buch nicht gefunden (Branch fehlt)" : gone.length + " Bücher nicht gefunden (Branch fehlt)");
+    let n = 0; try { n = GW_PORTS.outbox && GW_PORTS.outbox.count ? await GW_PORTS.outbox.count() : 0; } catch (x) {}
+    if (n) notes.push(n === 1 ? "1 Änderung noch nicht hochgeladen (bleibt auf diesem Gerät erhalten)" : n + " Änderungen noch nicht hochgeladen (bleiben auf diesem Gerät erhalten)");
+    S.msg = {kind:gone.length || n ? "warn" : "ok", html:"Stand von GitHub, eben geladen (" + hhmm(S.libAt) + ")." + (notes.length ? " " + esc(notes.join(" · ")) + "." : "")};
+    show("library");
+  } finally { S.reloading = false; crumbs(); }
+}
 /* ---------- Aktionen aus den Widgets ---------- */
 function parseAction(text){
   let m = /```gw\n([\s\S]*?)\n```/.exec(text);
@@ -1705,7 +1754,7 @@ async function checkinData(folder){
     NOTES:notes.map(N_TEXT => ({N_TEXT})), PAGES:(report.seiten || []).map(p => ({P_TEXT:`Seite ${p.seite}: ` + (p.zuordnung === "qr" ? `Kapitel ${p.kapitel || "?"} (QR)` : "unbekannt")})),
     QUESTIONS:(report.offene_fragen || []).map(Q_TEXT => ({Q_TEXT})), AUFBAU:aufbau.map(a => ({A_ID:a.id, A_TEXT:aufbauText(a), A_STATE:a.status || "offen"}))});
 }
-async function reviewCard(){
+async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die Projektübersicht gesetzt (#966)
   let files = []; try { files = await reviewFiles(); } catch (e) {}
   if (!files.length) return "";
   const rows = [];
@@ -1713,7 +1762,16 @@ async function reviewCard(){
     try { const {data} = await reviewLoad("editorial/" + f), all = reviewEntries(data), done = all.filter(([, e]) => (e.entscheidung || "offen") !== "offen").length;
       rows.push(`<li><div><b>${esc(f.replace(/^durchsicht-|\.yml$/g, ""))}</b> <span class="w">· ${done} von ${all.length} entschieden${all.length - done ? `, ${all.length - done} offen` : ""}</span></div><button class="btn" data-act="review" data-f="${esc("editorial/" + f)}">${all.length - done ? "Weitermachen" : "Ansehen"}</button></li>`); } catch (e) {}
   }
-  return rows.length ? `<div class="card" style="margin-top:16px"><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
+  return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
+}
+/* Karte „Hinweisdurchsicht“ direkt unter den Hinweis auf offene Änderungen setzen, sonst unter den Projektkopf (#966); ohne Karte bleibt nichts zurück. */
+function placeReviewCard(html){
+  const gw = $("gw"); if (!html || !gw) return;
+  const pend = gw.querySelector(".ti-git-pull-request"), head = gw.querySelector(".ti-coins");
+  let anchor = pend && pend.parentElement;
+  if (!anchor && head){ anchor = head.parentElement; for (let i = 0; i < 2 && anchor && anchor.parentElement && anchor.parentElement !== gw; i++) anchor = anchor.parentElement; }
+  if (anchor && anchor.parentElement) anchor.insertAdjacentHTML("afterend", html);
+  else gw.insertAdjacentHTML("afterbegin", html);
 }
 function entryPatch(text, id, pairs){
   // nur die Zeilen dieses Eintrags (`- id: <id>`) ändern, der Rest der Datei bleibt Zeichen für Zeichen
@@ -2362,6 +2420,7 @@ document.addEventListener("click", async ev => {
   else if (d.go === "chapter"){ S.msg = null; show("chapter", S.chap); }
   else if (d.go === "back") show(S.report.from, S.report.arg);
   else if (d.report){ const from = S.view, arg = from === "section" ? S.sec.id : S.chap; busy("Bericht wird geladen …"); try { S.report = {path:d.report, text:(await getFile(d.report, S.readRef)).text, from, arg}; show("report"); } catch (e) { S.msg = {kind:"err", html:"Bericht nicht gefunden: " + esc(d.report)}; show(from, arg); } }
+  else if (d.act === "reload") reloadShelf();
   else if (d.act === "review"){ S.msg = null; show("review", d.f); }
   else if (d.act === "queue"){ S.msg = null; show("queue"); }
   else if (d.act === "checkin"){ S.msg = null; show("checkin", d.f); }

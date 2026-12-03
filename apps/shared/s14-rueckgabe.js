@@ -25,7 +25,7 @@ async function checkinData(folder){
     NOTES:notes.map(N_TEXT => ({N_TEXT})), PAGES:(report.seiten || []).map(p => ({P_TEXT:`Seite ${p.seite}: ` + (p.zuordnung === "qr" ? `Kapitel ${p.kapitel || "?"} (QR)` : "unbekannt")})),
     QUESTIONS:(report.offene_fragen || []).map(Q_TEXT => ({Q_TEXT})), AUFBAU:aufbau.map(a => ({A_ID:a.id, A_TEXT:aufbauText(a), A_STATE:a.status || "offen"}))});
 }
-async function reviewCard(){
+async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die Projektübersicht gesetzt (#966)
   let files = []; try { files = await reviewFiles(); } catch (e) {}
   if (!files.length) return "";
   const rows = [];
@@ -33,7 +33,16 @@ async function reviewCard(){
     try { const {data} = await reviewLoad("editorial/" + f), all = reviewEntries(data), done = all.filter(([, e]) => (e.entscheidung || "offen") !== "offen").length;
       rows.push(`<li><div><b>${esc(f.replace(/^durchsicht-|\.yml$/g, ""))}</b> <span class="w">· ${done} von ${all.length} entschieden${all.length - done ? `, ${all.length - done} offen` : ""}</span></div><button class="btn" data-act="review" data-f="${esc("editorial/" + f)}">${all.length - done ? "Weitermachen" : "Ansehen"}</button></li>`); } catch (e) {}
   }
-  return rows.length ? `<div class="card" style="margin-top:16px"><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
+  return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
+}
+/* Karte „Hinweisdurchsicht“ direkt unter den Hinweis auf offene Änderungen setzen, sonst unter den Projektkopf (#966); ohne Karte bleibt nichts zurück. */
+function placeReviewCard(html){
+  const gw = $("gw"); if (!html || !gw) return;
+  const pend = gw.querySelector(".ti-git-pull-request"), head = gw.querySelector(".ti-coins");
+  let anchor = pend && pend.parentElement;
+  if (!anchor && head){ anchor = head.parentElement; for (let i = 0; i < 2 && anchor && anchor.parentElement && anchor.parentElement !== gw; i++) anchor = anchor.parentElement; }
+  if (anchor && anchor.parentElement) anchor.insertAdjacentHTML("afterend", html);
+  else gw.insertAdjacentHTML("afterbegin", html);
 }
 function entryPatch(text, id, pairs){
   // nur die Zeilen dieses Eintrags (`- id: <id>`) ändern, der Rest der Datei bleibt Zeichen für Zeichen
