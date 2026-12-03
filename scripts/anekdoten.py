@@ -312,6 +312,18 @@ def line(e):
             + (f' · Reihe {e["_series"]}' if e.get('_series') else ''))
 
 
+def plugin_hint(base, function):
+    """Kernhinweis „Plugin aktiv“ (Q76): auf stderr, nur wenn ein gültiges Plugin die Funktion übernommen hat; sonst still (Rückfall auf den Kern)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import plugins
+        text = plugins.handover_hint(base, function)
+    except Exception:   # der Hinweis darf nie einen Befehl verhindern
+        return
+    if text:
+        print(f'Hinweis: {text}', file=sys.stderr)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('base')
@@ -339,6 +351,7 @@ def main(argv=None):
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
     base = Path(a.base)
+    plugin_hint(base, 'anekdoten')
     try:
         if a.cmd == 'add':
             path, data = add(base, a.titel, a.text, a.kurzfassung, a.person, a.ort, a.zeit, a.thema, a.quelle, a.von, a.series, a.actor)

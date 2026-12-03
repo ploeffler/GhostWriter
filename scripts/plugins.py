@@ -613,6 +613,21 @@ def handovers(book, core=None):
     return sorted(out, key=lambda h: (h['function'], h['plugin']))
 
 
+def handover_hint(book, function, language='de', core=None):
+    """Kernhinweis „Plugin aktiv“ (Q76, P10 V2): ein Satz, wenn ein gültiges Plugin die Kernfunktion `function` übernommen hat und das Kernkürzel
+    anbietet; er verweist auf dessen Anleitung. Sonst '' (kein Plugin, Plugin aus, nicht eingespielt, ungültig, Kürzel nicht angeboten):
+    dann gilt der Kern wie bisher und es erscheint nichts. Der Kernskill bleibt (D8-4 a); der Hinweis ersetzt keine Regel."""
+    for h in handovers(book, core):
+        if h['function'] == function and h['covered']:
+            guide = f'{INSTALL_DIR.as_posix()}/{h["plugin"]}/ANLEITUNG.md'
+            if language == 'en':
+                return (f'Plugin "{h["plugin"]}" is active for {function} ({h["short"]}): follow its guide {guide} '
+                        f'(skill {SKILL_PREFIX}{h["plugin"]}); without the plugin the core instructions apply.')
+            return (f'Plugin „{h["plugin"]}“ ist für {function} ({h["short"]}) aktiv: dessen Anleitung {guide} '
+                    f'(Skill {SKILL_PREFIX}{h["plugin"]}) befolgen; ohne das Plugin gilt die Kernanleitung.')
+    return ''
+
+
 def handover_problems(book, core=None):
     """Hinweise zur Übergabe: Das Plugin übernimmt eine Funktion, bietet aber den Kernbefehl nicht an, oder zwei Plugins übernehmen dieselbe."""
     notes, seen = [], {}
@@ -1076,6 +1091,10 @@ def main(argv=None):
     p = sub.add_parser('handover', help='Kernfunktionen, die ein Plugin übernommen hat (sonst gilt der Kern)')
     p.add_argument('book', nargs='?', default='.')
     p.add_argument('--json', action='store_true')
+    p = sub.add_parser('hint', help='Kernhinweis „Plugin aktiv“ für eine Kernfunktion (figuren|anekdoten|material); leer ohne Plugin')
+    p.add_argument('function', choices=sorted(HANDOVER))
+    p.add_argument('book', nargs='?', default='.')
+    p.add_argument('--language', choices=('de', 'en'), default='de')
     p = sub.add_parser('enable-used', help='Plugins einschalten, deren Kernfunktion das Buch schon nutzt (einmal je Plugin; ändert nur ghostwriter.yml)')
     p.add_argument('book', nargs='?', default='.')
     p.add_argument('--dry-run', action='store_true')
@@ -1117,6 +1136,11 @@ def main(argv=None):
             print(f'{h["function"]}: Plugin {h["plugin"]} (Kernskill {h["skill"]}, Kürzel {h["short"]}{"" if h["covered"] else ", nicht angeboten"})')
         if not items:
             print('Keine Kernfunktion übernommen; es gilt der Kern.')
+        return 0
+    if args.cmd == 'hint':
+        text = handover_hint(args.book, args.function, args.language)
+        if text:
+            print(text)
         return 0
     if args.cmd == 'enable-used':
         done = enable_used(args.book, dry_run=args.dry_run)

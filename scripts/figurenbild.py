@@ -343,6 +343,18 @@ def cmd_pruefen(base, args):
     return 1 if problems else 0
 
 
+def plugin_hint(base, function):
+    """Kernhinweis „Plugin aktiv“ (Q76): auf stderr, nur wenn ein gültiges Plugin die Funktion übernommen hat; sonst still (Rückfall auf den Kern)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import plugins
+        text = plugins.handover_hint(base, function)
+    except Exception:   # der Hinweis darf nie einen Befehl verhindern
+        return
+    if text:
+        print(f'Hinweis: {text}', file=sys.stderr)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('project')
@@ -364,6 +376,7 @@ def main(argv=None):
     ap.add_argument('--referenz')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
+    plugin_hint(a.project, 'figuren')
     try:
         if a.cmd == 'variante':
             a.art = a.art or 'erzeugung'

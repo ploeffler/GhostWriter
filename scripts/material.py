@@ -244,6 +244,18 @@ def colorize_folder(base, args):
         return int(exc.code or 0)
 
 
+def plugin_hint(base, function):
+    """Kernhinweis „Plugin aktiv“ (Q76): auf stderr, nur wenn ein gültiges Plugin die Funktion übernommen hat; sonst still (Rückfall auf den Kern)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import plugins
+        text = plugins.handover_hint(base, function)
+    except Exception:   # der Hinweis darf nie einen Befehl verhindern
+        return
+    if text:
+        print(f'Hinweis: {text}', file=sys.stderr)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('project')
@@ -273,6 +285,8 @@ def main(argv=None):
     li.add_argument('--write', action='store_true')
     args = ap.parse_args(argv)
     base = Path(args.project)
+    if args.cmd != 'colorize':   # Colorieren bleibt im Kern
+        plugin_hint(base, 'material')
     try:
         if args.cmd == 'add':
             f = add(base, args.file, args.art, args.name, args.date, args.minors)
