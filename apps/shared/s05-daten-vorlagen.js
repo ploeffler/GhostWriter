@@ -11,7 +11,7 @@ function jobsText(i, total){
 function bookRow(b){
   const ready = b.status === "ready", st = b.sections_total || 0, sa = b.sections_approved || 0, ed = b.current_edition || 0;
   return {BOOK_BRANCH:b.branch, BOOK_TITLE:b.title || b.title_short || "Ohne Titel", BOOK_TITLE_SHORT:b.title_short || b.branch.split("/").pop(),
-    BOOK_AUTHOR_TEXT:b.author ? "von " + b.author : "", BOOK_STATE:ready ? "ready" : "setup", BOOK_STATE_TEXT:ready ? "eingerichtet" : "im Aufbau",
+    BOOK_AUTHOR_TEXT:b.author ? "von " + b.author : "", BOOK_STATE:ready && !b.missing ? "ready" : "setup", BOOK_STATE_TEXT:b.missing ? "Buch nicht gefunden" : ready ? "eingerichtet" : "im Aufbau",
     BOOK_PROGRESS:st ? Math.round(100 * sa / st) : 0,
     BOOK_PROGRESS_TEXT:ready ? `${sa} von ${plural(st, "Abschnitt", "Abschnitten")} freigegeben · ${b.chapters_approved || 0} von ${plural(b.chapters_total || 0, "Kapitel", "Kapiteln")}` : "Gliederung noch offen",
     BOOK_EDITION_TEXT:ed ? "Auflage " + ed : "noch keine Auflage", BOOK_COST:(b.cost && b.cost.text) || "–",
