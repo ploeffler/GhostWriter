@@ -35,6 +35,21 @@ async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die P
   }
   return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
 }
+/* Offene Gesprächssicherungen (#968): offene PRs von `ghostwriter/chat/…` auf den Buch-Branch, wie der Hinweis auf offene Änderungen. Nur lesend; Übernehmen bleibt „Session übernehmen“ mit Bestätigung.
+   GitHub filtert `head` nicht nach Präfix: PRs mit `base=<Buch-Branch>` lesen und hier filtern. Ein Lesefehler (offline, Rate-Limit) blendet den Hinweis aus. */
+const CHAT_PREFIX = "ghostwriter/chat/";
+async function chatBackups(){
+  if (!S.book || !GW_PORTS.git || !GW_PORTS.git.listPRs) return [];
+  try {
+    const l = await GW_PORTS.git.listPRs({base:S.book.branch, perPage:100});
+    return (Array.isArray(l) ? l : []).filter(p => p && p.head && String(p.head.ref || "").startsWith(CHAT_PREFIX) && (!p.base || !p.base.ref || p.base.ref === S.book.branch)).map(p => ({number:p.number, url:p.html_url || p.url || ""}));
+  } catch (e) { return []; }
+}
+async function chatBackupHint(){
+  const l = await chatBackups(); if (!l.length) return "";
+  const links = l.slice(0, 5).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number)).join(", ") + (l.length > 5 ? " …" : "");
+  return `<div class="note warn" id="gw-chatbak" role="status"><b>${l.length === 1 ? "1 Gesprächssicherung" : l.length + " Gesprächssicherungen"} noch nicht übernommen</b> (${links}). Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung; hier passiert nichts von selbst.</div>`;
+}
 /* Karte „Hinweisdurchsicht“ direkt unter den Hinweis auf offene Änderungen setzen, sonst unter den Projektkopf (#966); ohne Karte bleibt nichts zurück. */
 function placeReviewCard(html){
   const gw = $("gw"); if (!html || !gw) return;
