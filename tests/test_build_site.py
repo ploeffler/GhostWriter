@@ -433,6 +433,18 @@ class TestThemes(BuildSiteCase):
         self.assertEqual(sorted(schema['properties']['public']['properties']['theme']['enum']), sorted(build_site.THEMES))
         self.assertEqual(build_site.DEFAULT_THEME, 'neutral')
 
+    def test_jedes_thema_hat_ein_vorschaubild(self):
+        """#969: templates/site/themes/<name>.png in der vereinbarten Größe, kein Bild ohne Thema (Rendern nicht in der CI)."""
+        import theme_previews
+        folder = ROOT / 'templates/site/themes'
+        for name in build_site.THEMES:
+            image = folder / f'{name}.png'
+            self.assertTrue(image.is_file(), f'Vorschaubild fehlt: {name}')
+            self.assertEqual(theme_previews.png_size(image), theme_previews.SIZE, name)
+            self.assertLessEqual(image.stat().st_size, theme_previews.MAX_BYTES, name)
+        self.assertEqual(sorted(p.stem for p in folder.glob('*.png')), sorted(build_site.THEMES))
+        self.assertEqual(theme_previews.main(['theme_previews.py', '--check']), 0)
+
     def test_keine_externen_adressen_in_den_themen(self):
         for p in [ROOT / 'templates/site/style.css', *(ROOT / 'templates/site/themes').glob('*.css')]:
             css = p.read_text(encoding='utf-8')
