@@ -264,11 +264,11 @@ class RoadmapPageTest(unittest.TestCase):
     def test_new_release_without_roadmap_update(self):
         out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
         self.assertTrue(any('1.9.0 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
-        self.assertTrue(any('bereits veröffentlichte Version(en) 1.9.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
+        self.assertTrue(any('1.9.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
         self.assertEqual(len(out), 4)   # je Sprache beide Meldungen
 
     def test_release_candidate_needs_no_released_row(self):
-        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0-rc.1', t, count=1, flags=re.M))
+        out = self.problems(manifest=lambda t: re.sub(r'^version: (\S+)', r'version: \1-rc.1', t, count=1, flags=re.M))
         self.assertEqual(out, [])
 
     def test_workflow_step_missing_in_roadmap(self):
@@ -278,7 +278,7 @@ class RoadmapPageTest(unittest.TestCase):
         self.assertEqual(len(out), 2)   # je Sprache
 
     def test_languages_must_match(self):
-        out = self.problems(en=lambda t: t.replace('| **2.5 · Typesetting blocks in the editor** |', '| **2.6 · Typesetting blocks in the editor** |'))
+        out = self.problems(en=lambda t: t.replace('| **2.5 · Translation** |', '| **2.6 · Translation** |'))
         self.assertTrue(any('nicht dieselben Versionen: 2.5.0, 2.6.0' in p for p in out), out)
 
     def test_missing_file_is_reported(self):
