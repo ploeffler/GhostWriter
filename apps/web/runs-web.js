@@ -20,7 +20,7 @@ function runRelOfBook(r, book){   // Auflagen und Vorabfassungen tragen Kurztite
   return hay.includes(slug) || [b.title_short, b.title].some(t => t && hay.includes(String(t).toLowerCase()));
 }
 const RUN_FORMATS = [["pdf", "PDF"], ["pdf_print", "Druck-PDF"], ["booklet", "Booklet"], ["cover", "Umschlag"], ["docx", "DOCX"], ["epub", "EPUB"]];
-const RUN_FILES = {proof:"proof.yml", preview:"preview.yml", manuscript:"manuscript.yml", checkout:"checkout.yml"};
+const RUN_FILES = {proof:"proof.yml", preview:"preview.yml", manuscript:"manuscript.yml", checkout:"checkout.yml", backup:"sicherung.yml", update:"update.yml"};   // backup und update (#951): gelten für das ganze Repository, ref = Standard-Branch
 const RUN_STATE = r => r.status !== "completed" ? ["läuft", "⏳"] : r.conclusion === "success" ? ["fertig", "✓"] : r.conclusion === "cancelled" ? ["abgebrochen", "⏹"] : r.conclusion === "skipped" ? ["übersprungen", "–"] : ["fehlgeschlagen", "✗"];
 const runsActive = rs => rs.some(r => r.status !== "completed");
 function runErr(e){
@@ -38,7 +38,15 @@ async function runsView(){
   if (S.owner){ try { runs = await runsFetch(); } catch (e) { err = runErr(e); } try { rels = await GW_PORTS.git.listReleases(); if (runsScope() === "book") rels = rels.filter(runRelOfBook); } catch (e) {} }
   const book = S.book, lib = runsScope() === "lib", open = k => RUN.focus === k ? "open" : "";
   const none = !S.owner ? '<p class="dim">Zuerst ein Repository öffnen.</p>' : !book ? '<p class="dim">Zum Starten zuerst ein Buch öffnen (der Lauf gilt für den Stand dieses Buchs).</p>' : "";
-  const forms = !S.owner || !book ? none : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' : `
+  const repoForms = !S.owner ? "" : `
+    <details ${open("backup")}><summary><b>Gesamtsicherung</b> <span class="dim">· Sicherung der ganzen Bibliothek als privates Artefakt</span></summary><form data-run="backup" style="margin:8px 0">
+      <div class="dim" style="font-size:12px;margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
+      <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>
+    <details ${open("update")}><summary><b>GhostWriter im Buch-Repository aktualisieren</b> <span class="dim">· spielt die neue Programmfassung ein</span></summary><form data-run="update" style="margin:8px 0">
+      <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
+      <div class="dim" style="font-size:12px;margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
+      <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">GhostWriter aktualisieren</button></form></details>`;
+  const forms = !S.owner || !book ? none + repoForms : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' + repoForms : `
     <details ${open("proof")}><summary><b>Probedruck</b> <span class="dim">· PDF zum Prüfen des Satzes, nichts wird veröffentlicht</span></summary><form data-run="proof" style="margin:8px 0">${runFormats("proof", ["pdf"])}
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><button class="btn pri" data-run-start="proof">Probedruck starten</button></form></details>
     <details ${open("preview")}><summary><b>Vorabfassung</b> <span class="dim">· legt einen Tag und ein Pre-Release an</span></summary><form data-run="preview" style="margin:8px 0">${runFormats("preview", [])}
@@ -51,7 +59,7 @@ async function runsView(){
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:13px"><input type="checkbox" name="book"> ganzes Buch</label></div>
       <div style="margin:6px 0"><input class="in" name="reader" placeholder="Gegenleser (GitHub-Login oder Name) – Pflicht" style="max-width:340px"> <input class="in" name="until" placeholder="Frist JJJJ-MM-TT (optional)" style="max-width:200px"></div>
       <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
-      <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>`;
+      <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${repoForms}`;
   const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:12px">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
   const rel = rels.length ? `<table class="kv">${rels.map(r => `<tr><td>${esc(r.name)}${r.pre ? ' <span class="dim">(Vorabfassung)</span>' : ""}<div class="dim">${esc(fmtTime(Date.parse(r.date)))}</div></td><td>${r.assets.length ? r.assets.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a> <span class="dim">${fmtBytes(a.size)}</span>`).join("<br>") : `<a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a>`}</td></tr>`).join("")}</table>` : '<p class="dim">Noch keine Auflagen oder Vorabfassungen.</p>';
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:14px;font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
@@ -81,6 +89,7 @@ async function runDispatch(kind, form, confirmed){
   if (kind === "proof") inputs = {formats:fmts.join(",") || "pdf", chapters:(f.chapters || "").trim()};
   if (kind === "preview") inputs = {formats:fmts.join(","), chapters:(f.chapters || "").trim()};
   if (kind === "manuscript"){ inputs = {format:f.format || "pdf", chapter:(f.chapter || "").trim()}; if (inputs.format === "md" && !inputs.chapter) return "Für die Lesefassung bitte ein Kapitel oder einen Abschnitt angeben."; }
+  if (kind === "update") inputs = {dry_run:f.dry_run ? "true" : "false"};
   if (kind === "checkout"){
     inputs = {chapters:(f.chapters || "").trim(), book:f.book ? "true" : "false", reader:(f.reader || "").trim(), until:(f.until || "").trim(), dry_run:f.dry_run ? "true" : "false"};
     if (!inputs.reader) return "Bitte den Gegenleser angeben.";
@@ -88,15 +97,31 @@ async function runDispatch(kind, form, confirmed){
     if (inputs.until && !/^\d{4}-\d{2}-\d{2}$/.test(inputs.until)) return "Die Frist bitte als JJJJ-MM-TT angeben.";
   }
   if (/[^0-9,.\- ]/.test(inputs.chapters || "") || /[^0-9.]/.test(inputs.chapter || "")) return "Kapitel bitte nur als Zahlen angeben, z. B. 1-4 oder 1,3.";
-  await GW_PORTS.git.dispatch(RUN_FILES[kind], S.book.branch, inputs);
+  let ref = S.book && S.book.branch;
+  if (kind === "backup" || kind === "update"){ ref = ""; try { ref = ((await GW_PORTS.git.repoInfo(S.owner, S.repo)) || {}).default_branch || ""; } catch (e) {} if (!ref) return "Der Standard-Branch des Repositorys war nicht lesbar. Bitte noch einmal versuchen."; }
+  await GW_PORTS.git.dispatch(RUN_FILES[kind], ref, inputs);
   RUN.pending[kind] = Date.now(); RUN.until = Date.now() + 10 * 60 * 1000;
   return "";
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {runs:runsView});
 GW_PORTS.actions = {
   "edition.create.open": () => { RUN.focus = ""; return runsView(); }, "edition.proof": () => { RUN.focus = "proof"; return runsView(); }, "edition.preview": () => { RUN.focus = "preview"; return runsView(); },
-  "manuscript.export": () => { RUN.focus = "manuscript"; return runsView(); }, "checkout.start": () => { RUN.focus = "checkout"; return runsView(); }
+  "manuscript.export": () => { RUN.focus = "manuscript"; return runsView(); }, "checkout.start": () => { RUN.focus = "checkout"; return runsView(); },
+  "backup.create": () => { RUN.focus = "backup"; return runsView(); }, "update.apply": () => { RUN.focus = "update"; return runsView(); },
+  "library.edition.open": d => editionOpen(d || {})
 };
+/* Auflage aus dem Bücherregal öffnen (#235, #951): nur lesend. Mit Tag: Name, Datum und Link zur Release-Seite; nur ein Auflagen-Branch: Link zum Branch auf GitHub zum Nachlesen. */
+function editionOpen(d){
+  const b = ((S.lib && S.lib.books) || []).find(x => x.branch === d.branch), n = Number(d.edition);
+  const e = b && (b.editions || []).find(x => Number(x && typeof x === "object" ? (x.number || x.edition) : x) === n);
+  const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+  if (!b || !e){ S.msg = {kind:"err", html:esc("Diese Auflage steht nicht (mehr) im Bücherregal. Lade das Regal mit „Neu laden“ neu.")}; return show("library"); }
+  const date = deDate((typeof e === "object" && (e.date || e.published)) || ""), tag = typeof e === "object" ? e.tag || "" : "", eb = typeof e === "object" ? e.branch || "" : "";
+  const name = `<b>Auflage ${esc(n)}</b> von „${esc(b.title_short || b.title || b.branch)}“${date ? " · " + esc(date) : ""}`;
+  S.msg = {kind:"ok", html: tag ? `${name} · ${link(regalRelUrl(tag), "Release-Seite öffnen")}. Hier wird nichts geändert.`
+    : eb ? `${name} · nur als Branch vorhanden: ${link(`https://github.com/${S.owner}/${S.repo}/tree/${eb.split("/").map(encodeURIComponent).join("/")}`, "auf GitHub zum Nachlesen öffnen")}. Hier wird nichts geändert.` : `${name}.`};
+  return show("library");
+}
 document.addEventListener("click", async ev => {
   const g = ev.target.closest && ev.target.closest("#runsbtn"); if (g){ ev.preventDefault(); RUN.focus = ""; RUN.msg = ""; RUN.scope = ""; return runsView(); }
   const a = ev.target.closest && ev.target.closest("[data-act]");

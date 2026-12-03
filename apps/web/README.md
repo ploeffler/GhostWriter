@@ -27,7 +27,7 @@ Updates in Bibliotheken kopieren.
 - Anmelden mit Token, Repository wählen (`owner/repo`), Bücherregal bzw. Buch öffnen, Projektübersicht, Kapitel, Abschnitt, Figuren, Daten.
 - Abschnitt schreiben und speichern: ein Commit je Aufgabe auf den Arbeits-Branch `ghostwriter/<buch-branch>`, das Änderungspaket wird angelegt;
   Freigaben wie in der Claude-Web-App (mit Prüfliste und Eintrag in `approvals.yml`). Ins Buch kommt es erst über „Änderungen übernehmen“ mit Bestätigung.
-- Was die App nicht kann, ist vor dem Klick ausgegraut, mit Grund (`apps/claude/aktionen.json`, Knopf-Inventar). Fragen an eine KI gibt es hier noch
+- Was die App nicht kann, ist vor dem Klick ausgegraut, mit Grund (`apps/claude/aktionen.json`, Knopf-Inventar mit den Zuständen `web`, `spaeter` mit geplanter Version und `chat`; Gesamtsicherung, GhostWriter-Update und Auflage öffnen gehen seit 1.8.6 in `runs-web.js`). Fragen an eine KI gibt es hier noch
   nicht (`S.sample` ist leer, keine Chat-Seitenleiste).
 
 ## Bevollmächtigungen für den Eigentümer (#924)
