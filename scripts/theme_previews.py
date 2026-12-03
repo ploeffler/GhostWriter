@@ -9,12 +9,15 @@ mit Chromium (Playwright). Ergebnis: `templates/site/themes/<name>.png`, 960×60
   python scripts/theme_previews.py nacht      nur dieses Thema
   python scripts/theme_previews.py --check    nur prüfen, ob jedes Thema ein Bild hat (kein Browser nötig)
 
+Das Bild zeigt die Startseite der Beispiel-Bibliothek: eine Reihe mit zwei Bänden (Reihenkachel, #971) und ein Einzelbuch.
+
 Fehlt Playwright oder Chromium, endet das Erzeugen mit einer verständlichen Meldung und Rückgabewert 0, damit die CI
 nicht scheitert. Die Schriften kommen vom System (die Themen laden keine externen Schriften); für gleiche Bilder
 deshalb auf demselben Rechner bzw. mit denselben Systemschriften neu erzeugen.
 """
 import argparse
 import hashlib
+import json
 import shutil
 import struct
 import subprocess
@@ -34,17 +37,19 @@ VIEW = (1200, 750)      # Fenster; mit Skalierung 0,8 entstehen 960×600 Pixel
 SCALE = 0.8
 SIZE = (960, 600)
 MAX_BYTES = 80 * 1024
-PAGE = 'buch/{slug}/1-2.html'
+PAGE = 'index.html'
 DARK_THEMES = ('nacht',)
 
 BOOKS = {
     'hafen': dict(title='Das Haus am Hafen', author='Anna Beispiel', type='Roman', color=(176, 120, 84),
-                  description='Ein Sommer in einer kleinen Hafenstadt.'),
+                  description='Ein Sommer in einer kleinen Hafenstadt.', series='ser-kuestenchronik', volume=1),
+    'leuchtfeuer': dict(title='Leuchtfeuer im Nebel', author='Anna Beispiel', type='Roman', color=(88, 112, 140),
+                       description='Der zweite Sommer am Hafen.', series='ser-kuestenchronik', volume=2),
     'garten': dict(title='Kleine Gartenkunde', author='Anna Beispiel', type='Ratgeber', color=(104, 142, 96),
                    description='Was im Beet wann zu tun ist.'),
-    'moor': dict(title='Wege durchs Moor', author='Anna Beispiel', type='Sachbuch', color=(96, 120, 150),
-                 description='Ein Spaziergang durch Landschaft und Geschichte.'),
 }
+SERIES = [{'id': 'ser-kuestenchronik', 'title': 'Küstenchronik',
+           'description': 'Zwei Sommer in einer kleinen Hafenstadt.'}]
 
 CHAPTER_TITLE = 'Ankunft'
 SECTIONS = (
@@ -159,6 +164,10 @@ def make_library(base):
         git(repo, 'add', '-A')
         git(repo, 'commit', '-qm', slug)
     git(repo, 'checkout', '-q', 'main')
+    books = [{'branch': f'buch/{slug}', 'series': spec['series'], 'volume': spec['volume']}
+             for slug, spec in BOOKS.items() if spec.get('series')]
+    (repo / 'library.json').write_text(json.dumps({'books': books, 'series': SERIES}, ensure_ascii=False),
+                                       encoding='utf-8')
     return repo
 
 
@@ -216,7 +225,7 @@ def render(themes):
             for theme in themes:
                 out = base / f'site-{theme}'
                 build_theme(repo, out, theme)
-                page_file = out / PAGE.format(slug='hafen')
+                page_file = out / PAGE
                 context = browser.new_context(viewport={'width': VIEW[0], 'height': VIEW[1]}, device_scale_factor=SCALE,
                                               color_scheme='light', locale='de-DE')
                 page = context.new_page()
