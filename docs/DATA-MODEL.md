@@ -522,8 +522,8 @@ Seit v0.6 (#36) kann ein Repository mehrere Bücher enthalten. Jedes Buch liegt 
 
 | Begriff | Name | Beispiel |
 |---|---|---|
-| Buch-Branch | `buch/<slug>`, Slug aus dem Kurztitel wie der Tag-Slug der Auflagen | `buch/adhs-im-erwachsenenleben` |
-| Arbeits-Branch | `ghostwriter/<buch-branch>` | `ghostwriter/buch/adhs-im-erwachsenenleben` |
+| Buch-Branch | `buch/<slug>`, Slug aus dem Kurztitel wie der Tag-Slug der Auflagen | `buch/das-haus-am-hafen` |
+| Arbeits-Branch | `ghostwriter/<buch-branch>` | `ghostwriter/buch/das-haus-am-hafen` |
 | Standard-Branch | im Bibliotheksmodus nur Programm und Starter (keine Kapitel) | `main` |
 
 **Erkennungsregel** (gilt gleich für Bücherregal, Update-Action und Wiedereinstieg):

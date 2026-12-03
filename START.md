@@ -389,7 +389,7 @@ Für gebündelte Abschnitts-, Überarbeitungs-, Abgleich- und Übernahmedialoge 
 Nach dem Einrichten ändert der Assistent das Buch nie direkt. Jede Änderung aus einem Formular wird zuerst ein Commit in einem Arbeits-Branch; übernommen wird sie erst, wenn der Benutzer in der Projektübersicht „Buchänderungen übernehmen“ bestätigt.
 
 - **Buch-Branch:** der Branch aus dem Link des Benutzers, sonst `main`. In einer Bibliothek (mehrere Bücher in einem Repository, #36) heißt jedes Buch `buch/<slug>`, der Slug kommt aus dem Kurztitel. Ob ein Branch ein Buch ist, entscheidet die Erkennungsregel in `scripts/library.py`: jeder `buch/*`-Branch, auch ohne Kapitel (Wizard läuft noch), sonst jeder Branch mit Kapiteln, nie Branches aus `update.skip_branches`. Bücher werden nie in den Standard-Branch gemergt.
-- **Arbeits-Branch:** `ghostwriter/<buch-branch>`, etwa `ghostwriter/main`, `ghostwriter/buch/adhs` oder `ghostwriter/test/test-book`. Dazu gehört genau ein offener Pull Request „GhostWriter: offene Änderungen“ in den Buch-Branch. Er sammelt alle Änderungen bis zum Übernehmen.
+- **Arbeits-Branch:** `ghostwriter/<buch-branch>`, etwa `ghostwriter/main`, `ghostwriter/buch/das-haus-am-hafen` oder `ghostwriter/test/test-book`. Dazu gehört genau ein offener Pull Request „GhostWriter: offene Änderungen“ in den Buch-Branch. Er sammelt alle Änderungen bis zum Übernehmen.
 
 Ablauf beim Speichern:
 

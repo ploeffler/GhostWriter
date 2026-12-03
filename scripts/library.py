@@ -30,7 +30,7 @@ wenn sich ein Buch ändert.
 
 Benennung (ghostwriter-manifest.yml → library):
   Buch-Branch     buch/<slug>                 slug aus dem Kurztitel, wie der Tag-Slug der Auflagen
-  Arbeits-Branch  ghostwriter/<buch-branch>   z. B. ghostwriter/buch/adhs
+  Arbeits-Branch  ghostwriter/<buch-branch>   z. B. ghostwriter/buch/das-haus-am-hafen
 
 Erkennungsregel, einheitlich für Bücherregal, Update-Action und Wiedereinstieg:
   0. Der Standard-Branch ist ein Buch, wenn er Kapitel hat (Einzelbuch), sonst nicht
