@@ -189,9 +189,11 @@ async function reviewData(file){
     author ? {E_PROPOSED:e.vorschlag_von === "assistent" ? "1" : "", E_VARIANTS_JSON:(e.varianten || []).length ? JSON.stringify(e.varianten.map(String)) : "", E_QUESTION:(e.frage || "") + (e.varianten || []).map((v, k) => ` · Variante ${k + 1}: ${v}`).join("") + (e.antwort ? ` · Antwort: ${e.antwort}` : "") + (notReplacement(e) ? ` · ⚠️ ${notReplacement(e)}: wird nicht automatisch umgesetzt` : "")} : {});
   const d = Object.assign(base(), {REVIEW_FILE:file, REVIEW_BOOK:data.buch || "", REVIEW_DATE_TEXT:dd ? `Stand ${dd}.${m}.${y}` : "", REVIEW_COUNT_TEXT:(data.gesperrt ? `⛔ Gesperrt: ${data.gesperrt} · ` : "") + `${all.length} Einträge · ${done} entschieden · ${all.length - done} offen`});
   const openCount = all.filter(([, e]) => rOpen(e)).length; S.reviewInfo = {file, staged:false, name:"", gering:0};
+  const answered = all.filter(([, e]) => reviewState(e) !== "offen").map(([, e]) => ({id:e.id, where:reviewWhere(e) || "", state:reviewState(e), umgesetzt:!!e.umgesetzt})), locked = String(data.gesperrt || "");   // #967: Übersicht zum Zurücknehmen
+  S.reviewInfo.answered = answered; S.reviewInfo.locked = locked;
   if (openCount >= R_STAGE_MIN && !S.reviewAll){   // #570: nur die aktuelle Stufe
     const cur = await reviewCurrent(data, S.reviewGering); d.REVIEW_COUNT_TEXT = cur.head;
-    S.reviewInfo = {file, staged:true, name:cur.name, gering:cur.st.gering.length};
+    S.reviewInfo = {file, staged:true, name:cur.name, gering:cur.st.gering.length}; S.reviewInfo.answered = answered; S.reviewInfo.locked = locked;
     const ids = new Set(cur.items.map(e => e.id)), authorRows = cur.name === "gruppen" ? cur.items.map(e => row(e, true)) : (data.autorenentscheidung || []).filter(e => ids.has(e.id)).map(e => row(e, true));
     const auto = (data.ohne_autor || []).filter(e => ids.has(e.id)).map(e => row(e, false));
     if (auto.length) d.AUTO = auto;

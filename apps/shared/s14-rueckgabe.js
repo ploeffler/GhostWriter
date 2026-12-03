@@ -44,6 +44,46 @@ function placeReviewCard(html){
   if (anchor && anchor.parentElement) anchor.insertAdjacentHTML("afterend", html);
   else gw.insertAdjacentHTML("afterbegin", html);
 }
+/* Schlüssel samt Folgezeilen aus dem Block eines Eintrags entfernen; der Rest der Datei bleibt Zeichen für Zeichen (#967). */
+function entryDrop(text, id, keys){
+  const L = text.split("\n"), i = L.findIndex(l => l === "- id: " + id); if (i < 0) throw {message:`Eintrag ${id} nicht gefunden.`};
+  let j = i + 1; while (j < L.length && (L[j].startsWith("  ") || L[j] === "")) j++;
+  const blk = [L[i]]; let skip = false;
+  for (const l of L.slice(i + 1, j)){
+    if (l === ""){ blk.push(l); continue; }
+    const m = /^  ([\w-]+):/.exec(l); if (m) skip = keys.includes(m[1]);
+    if (!skip) blk.push(l);
+  }
+  return [...L.slice(0, i), ...blk, ...L.slice(j)].join("\n");
+}
+/* Antwort zurücknehmen: `entscheidung` wieder `offen`, `variante` und die eigene Fassung aus der Antwort weg (bei ja/nein bleibt der Vorschlag), sonst nichts (#967). */
+function reviewReopenText(text, id, e){
+  let out = entryPatch(text, id, {entscheidung:"offen"}); const drop = ["variante", "ersatz_bestaetigt"];
+  if (e.variante || e.entscheidung === "geändert"){ if (e.neu_befund){ out = entryPatch(out, id, {neu:e.neu_befund}); drop.push("neu_befund"); } else drop.push("neu"); }
+  out = entryDrop(out, id, drop);
+  const a = window.jsyaml.load(text), b = window.jsyaml.load(out), ea = reviewEntries(a), eb = reviewEntries(b), t = eb.find(([, x]) => x.id === id);
+  const same = ea.length === eb.length && ea.every(([g, x], k) => eb[k][0] === g && (x.id === id ? true : JSON.stringify(x) === JSON.stringify(eb[k][1])));
+  if (!same || !t || (t[1].entscheidung || "offen") !== "offen" || t[1].variante || JSON.stringify(Object.assign({}, a, {ohne_autor:0, autorenentscheidung:0})) !== JSON.stringify(Object.assign({}, b, {ohne_autor:0, autorenentscheidung:0}))) throw {message:"Die Durchsichtsdatei ließ sich nicht sicher ändern; bitte im Chat mit GhostWriter entscheiden."};
+  return out;
+}
+async function reviewReopen(file, id){
+  const {text, data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === id) || [])[1];
+  if (data.gesperrt) throw {message:`Die Durchsicht ist gesperrt (${data.gesperrt}); Antworten lassen sich nicht ändern.`};
+  if (!e) throw {message:`Eintrag ${id} nicht gefunden.`};
+  if (e.umgesetzt) throw {message:`${id} ist schon ins Manuskript umgesetzt; Zurücknehmen ist nicht mehr möglich.`};
+  if ((e.entscheidung || "offen") === "offen") throw {message:`${id} ist schon offen.`};
+  const out = reviewReopenText(text, id, e);
+  const r = await commit([{path:file, content:out}], `Hinweisdurchsicht: ${id} zurückgenommen`, {action:"notes_review.decide"});
+  setReview(file, out);
+  S.msg = {kind:r.pr || r.nothing ? "ok" : "warn", html:`<b>${esc(id)}: Antwort zurückgenommen</b> – gespeichert. Der Eintrag ist wieder offen und lässt sich neu beantworten.`};
+  return show("review", file);
+}
+/* Übersicht der beantworteten Einträge unter der Durchsicht, aus der sich eine Antwort zurücknehmen lässt (#967). */
+function answeredCard(file){
+  const ri = S.reviewInfo || {}, list = ri.file === file ? (ri.answered || []) : []; if (!list.length) return "";
+  const rows = list.map(a => `<li><div><b>${esc(a.id)}</b> <span class="w">· ${esc(a.where)} · ${esc(a.state)}</span></div>${a.umgesetzt ? `<span class="dim">schon ins Manuskript umgesetzt, Zurücknehmen nicht mehr möglich</span>` : ri.locked ? `<span class="dim">Durchsicht gesperrt</span>` : `<button class="btn" data-act="reopen" data-f="${esc(file)}" data-e="${esc(a.id)}">Antwort zurücknehmen</button>`}</li>`).join("");
+  return `<details class="card" style="margin-top:16px"><summary><b>Beantwortete Einträge (${list.length})</b></summary><p class="dim" style="margin:6px 0 4px">Eine Antwort lässt sich zurücknehmen, solange der Eintrag nicht ins Manuskript umgesetzt ist. Danach ist er wieder offen.</p><ul class="chk">${rows}</ul></details>`;
+}
 function entryPatch(text, id, pairs){
   // nur die Zeilen dieses Eintrags (`- id: <id>`) ändern, der Rest der Datei bleibt Zeichen für Zeichen
   const L = text.split("\n"), i = L.findIndex(l => l === "- id: " + id); if (i < 0) throw {message:`Eintrag ${id} nicht gefunden.`};
@@ -88,7 +128,8 @@ async function reviewDecide(d){
   S.reviewChain = (S.reviewChain || Promise.resolve()).then(async () => {
     try {
       const file = String(d.file || ""), decision = d.decision;
-      if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file) || !REVIEW_DECISIONS.includes(decision)) throw {message:"Ungültige Angabe."};
+      if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file) || !(decision === "offen" || REVIEW_DECISIONS.includes(decision))) throw {message:"Ungültige Angabe."};
+      if (decision === "offen"){ const work0 = await prepareWork(); S.readRef = work0; return await reviewReopen(file, String(d.entry || "")); }   // #967: Antwort zurücknehmen
       if (decision === "geändert" && d.variant == null && !String(d.new || "").trim()) throw {message:"Bei „geändert“ gehört die eigene Fassung dazu."};
       const work = await prepareWork(); S.readRef = work;
       const {text, data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === d.entry) || [])[1];
