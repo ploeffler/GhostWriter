@@ -283,12 +283,17 @@ const GW_PORTS = {
       await rest("PUT", `${repoBase()}/pulls/${nr}/merge`, body); forgetCommits();
     },
     async updatePRBranch(nr){ await rest("PUT", `${repoBase()}/pulls/${nr}/update-branch`, {}); forgetCommits(); },
-    async pushFiles(branch, files, message, action){
+    async pushFiles(branch, files, message, action, removes){   // removes: {prefixes:["series/"], paths:["assistant.yml"]} → diese Dateien im selben Commit entfernen (#951, Buch anlegen)
       const base = repoBase(), msg = message + "\n\n" + GW_PORTS.agent + (action ? `\nGhostWriter-Aktion: ${action}` : "");
       const ref = await rest("GET", `${base}/git/ref/heads/${encPath(branch)}`), head = ref.object.sha;
       const parent = await rest("GET", `${base}/git/commits/${head}`);
       const blobs = await Promise.all(files.map(f => rest("POST", `${base}/git/blobs`, {content:String(f.content), encoding:"utf-8"})));
-      const tree = await rest("POST", `${base}/git/trees`, {base_tree:parent.tree.sha, tree:files.map((f, i) => ({path:f.path, mode:"100644", type:"blob", sha:blobs[i].sha}))});
+      const entries = files.map((f, i) => ({path:f.path, mode:"100644", type:"blob", sha:blobs[i].sha}));
+      if (removes){
+        const t = await rest("GET", `${base}/git/trees/${parent.tree.sha}?recursive=1`), pre = removes.prefixes || [], one = removes.paths || [];
+        for (const e of (t && t.tree) || []) if (e.type === "blob" && (one.includes(e.path) || pre.some(p => e.path.startsWith(p))) && !files.some(f => f.path === e.path)) entries.push({path:e.path, mode:e.mode, type:"blob", sha:null});
+      }
+      const tree = await rest("POST", `${base}/git/trees`, {base_tree:parent.tree.sha, tree:entries});
       const gu = S.role && S.role.git, who = gu ? {name:gu.name, email:gu.email, date:new Date().toISOString()} : null;   // Git-Benutzer aus dem Team-Eintrag (#762); sonst der des Tokens
       const commit = await rest("POST", `${base}/git/commits`, Object.assign({message:msg, tree:tree.sha, parents:[head]}, who ? {author:who, committer:who} : {}));
       try { await rest("PATCH", `${base}/git/refs/heads/${encPath(branch)}`, {sha:commit.sha, force:false}); }
@@ -635,7 +640,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.6", APP_BUILD = "401702383d80", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.6", APP_BUILD = "0558db9d7704", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1907,6 +1912,110 @@ async function seriesView(id){
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {series:seriesView});
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.series": data => { S.msg = null; return show("series", data && data.series_id); }});
+/* ---------- Neues Buch anlegen (#951, library.book.create.open und library.book.create) ----------
+   „Neues Buch“ im Bücherregal (und „Neues Buch in dieser Serie“) zeigt das Formular mit dem Widget „buch-anlegen“; „Anlegen“ macht, was scripts/library.py create_book() macht
+   (START.md, „Neues Buch“): Branch <buch-prefix><kurztitel> vom Standard-Branch, darauf genau ein Commit „Neues Buch angelegt: <Arbeitstitel>“ mit project.working_title,
+   title_short und author in ghostwriter.yml (Kommentare und Format bleiben), ohne series/, sources/, plugins/ und assistant.yml (die gehören auf den Standard-Branch), und
+   .ghostwriter/update.yml mit dem Programmstand, falls es sie dort nicht gibt. Mit series_id ein zweiter Commit auf dem Standard-Branch: das Buch als nächster Band der Serie.
+   Schreibend: braucht Schreibrecht und prüft den Namen erneut (Kurztitel, Branch, Branches im Repository). Der Eintrag in library.json entsteht durch die Action „Bücherregal
+   aktualisieren“; bis dahin merkt sich das Regal das Buch als „im Aufbau“. Der Einstiegsdialog läuft im Chat (die App öffnet das Buch nicht). */
+function bookSlug(t){   // wie scripts/library.py slug(): Umlaute ausschreiben, Akzente weg, klein, Bindestriche
+  t = String(t || "").replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss").normalize("NFKD").replace(/[̀-ͯ]/g, "");
+  return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+/* Programmeinstellungen des Standard-Branchs: book_prefix, Programmstand für .ghostwriter/update.yml */
+async function bookManifest(def){
+  let m = {};
+  try { m = window.jsyaml.load((await getFile("ghostwriter-manifest.yml", def, true)).text) || {}; } catch (e) {}
+  const lib = m.library || {}, up = m.upstream || {};
+  return {prefix:lib.book_prefix || "buch/", upstream:`${up.repo || ""}:${up.ref || "main"}`, version:String(m.version || "")};
+}
+/* Prüfung wie library.py name_check(): Gründe, warum der Name vergeben ist; branches = Namen aller Branches des Repositorys (null = unbekannt) */
+function bookNameCheck(prefix, short, books, branches){
+  const s = bookSlug(short), branch = prefix + s, taken = [];
+  if (!s) taken.push("Kurztitel ergibt keinen Namen (nur Sonderzeichen)");
+  for (const b of books){
+    if (b.branch === branch) taken.push(`Branch ${branch} gibt es schon`);
+    else if (s && b.slug === s) taken.push(`Kurztitel wie bei ${b.branch} (Auflagen-Tags wären nicht eindeutig)`);
+  }
+  if (s && branches && branches.has(branch) && !taken.length) taken.push(`Branch ${branch} gibt es schon`);
+  return {branch, slug:s, taken};
+}
+/* Felder im Block project: von ghostwriter.yml setzen, ohne Kommentare und Format zu ändern (library.py set_project_fields) */
+function setProjectFields(text, fields){
+  const lines = text.split(/(?<=\n)/); let inside = false;
+  for (let i = 0; i < lines.length; i++){
+    const line = lines[i];
+    if (/^project:\s*(#.*)?\n?$/.test(line)){ inside = true; continue; }
+    if (inside && /^\S/.test(line)) break;
+    const m = inside ? /^(  )([a-z_]+):(\s*)("[^"]*"|\S*)(\s*#.*)?(\n?)$/.exec(line) : null;
+    if (m && Object.prototype.hasOwnProperty.call(fields, m[2])) lines[i] = `${m[1]}${m[2]}:${m[3] || " "}${JSON.stringify(fields[m[2]])}${m[5] || ""}${m[6]}`;
+  }
+  return lines.join("");
+}
+async function bookFormData(draft, soft){
+  draft = draft || {}; const books = (S.lib && S.lib.books) || [], def = await defaultBranch(), man = await bookManifest(def);
+  let ser = null, seriesText = "";
+  if (draft.series_id){   // Neues Buch in einer Serie (#116): nächste Bandnummer, Autor vom letzten Band
+    const sy = await serYaml(`series/${draft.series_id}/series.yml`);
+    if (!sy && !soft) throw {message:"Die Serie „" + draft.series_id + "“ ist nicht lesbar (series/" + draft.series_id + "/series.yml)."};
+    if (sy){ ser = {id:sy.id || draft.series_id, title:sy.title || draft.series_id, volumes:sy.volumes || []}; seriesText = `Band ${ser.volumes.length + 1} der Serie „${ser.title}“`; }
+  }
+  let latest = books.filter(b => b.author).sort((a, b) => String(a.updated_at || "").localeCompare(String(b.updated_at || "")));
+  if (ser) latest = latest.filter(b => ser.volumes.includes(b.branch)).length ? latest.filter(b => ser.volumes.includes(b.branch)) : latest;
+  let profAuthor = ""; try { profAuthor = String((window.jsyaml.load((await getFile("assistant.yml", def, true)).text) || {}).author || ""); } catch (e) {}
+  const author = draft.author !== undefined ? draft.author : (latest.length || profAuthor) ? (latest.length && (ser || !profAuthor) ? latest[latest.length - 1].author : profAuthor) : "";
+  return Object.assign(base(), {BRANCH_PREFIX:man.prefix, WORKING_TITLE:draft.working_title || "", TITLE_SHORT:draft.title_short || "", AUTHOR:author || "", ERROR_TEXT:draft.error || "",
+    SERIES_ID:ser ? ser.id : "", SERIES_TITLE:ser ? ser.title : "", SERIES_VOLUME_NUMBER:ser ? ser.volumes.length + 1 : 0, SERIES_TEXT:seriesText,
+    TAKEN:books.map(b => ({TAKEN_SLUG:b.slug || "", TAKEN_BRANCH:b.branch}))});
+}
+async function bookCreateOpen(data){
+  S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.view = "form";
+  try { form("buch-anlegen", await bookFormData(data)); }
+  catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; show("library"); }
+}
+async function bookCreate(d){
+  const title = String(d.working_title || "").trim(), short = String(d.title_short || "").trim() || title, author = String(d.author || "").trim(), sid = String(d.series_id || "").trim();
+  const again = msg => { S.msg = null; return bookFormData({working_title:title, title_short:String(d.title_short || "").trim(), author, series_id:sid, error:msg}, true).then(x => { S.view = "form"; form("buch-anlegen", x); }); };
+  busy("Buch wird angelegt …");
+  try {
+    needWrite();
+    const info = await GW_PORTS.git.repoInfo(S.owner, S.repo);
+    if (info && info.permissions && info.permissions.push === false) return again("Dein GitHub-Zugang hat kein Schreibrecht an diesem Repository. Ein Buch lässt sich hier nicht anlegen.");
+    if (!title) return again("Arbeitstitel fehlt");
+    const def = await defaultBranch(), man = await bookManifest(def);
+    const cfgFile = await getFile("ghostwriter.yml", def, true), cfg = window.jsyaml.load(cfgFile.text) || {};
+    if ((((cfg.structure || {}).chapters) || []).length) return again("Dieses Repository ist ein einzelnes Buch. Neue Bücher legt man in einer Bibliothek an (Standard-Branch ohne Kapitel).");
+    const check = bookNameCheck(man.prefix, short, (S.lib && S.lib.books) || [], await existingBranches());
+    let sy = null;
+    if (sid){
+      sy = await serYaml(`series/${sid}/series.yml`);
+      if (!sy) check.taken.push("Die Serie „" + sid + "“ ist nicht lesbar");
+      else if ((sy.volumes || []).includes(check.branch)) check.taken.push(`„${check.branch}“ ist schon Band dieser Serie`);
+    }
+    if (check.taken.length) return again(check.taken.join("; "));
+    const files = [{path:"ghostwriter.yml", content:setProjectFields(cfgFile.text, {working_title:title, title_short:short, author})}];
+    let hasState = true; try { await getFile(".ghostwriter/update.yml", def, true); } catch (e) { hasState = false; }
+    if (!hasState) files.push({path:".ghostwriter/update.yml", content:window.jsyaml.dump({upstream:man.upstream, version:man.version, commit:cfgFile.commit || "", updated_at:new Date().toISOString().replace(/\.\d+Z$/, "Z"), skipped_workflows:[]}, {lineWidth:-1})});
+    await GW_PORTS.git.createBranch(check.branch, def);
+    await GW_PORTS.git.pushFiles(check.branch, files, `Neues Buch angelegt: ${title}`, "library.book.create", {prefixes:["series/", "sources/", "plugins/"], paths:["assistant.yml"]});
+    let volume = 0;
+    if (sy){   // zweiter Commit auf dem Standard-Branch: nächster Band der Serie
+      const vols = (sy.volumes || []).concat([check.branch]); volume = vols.length;
+      try { await GW_PORTS.git.pushFiles(def, [{path:`series/${sid}/series.yml`, content:window.jsyaml.dump(Object.assign({}, sy, {volumes:vols}), {lineWidth:-1})}], `Band ${volume} zur Serie „${sy.title || sid}“ hinzugefügt`, "library.book.create"); S.seriesFor = null; }
+      catch (e) { volume = -1; S.seriesErr = errText(e); }
+    }
+    if (S.lib) S.lib.books = ((S.lib.books) || []).concat([{branch:check.branch, title, title_short:short, author, slug:check.slug, status:"setup", work_branch:"ghostwriter/" + check.branch, updated_at:new Date().toISOString()}]);
+    S.msg = {kind:volume === -1 ? "warn" : "ok", html:`<b>Neues Buch „${esc(title)}“ angelegt</b> (${esc(check.branch)}).` + (volume > 0 ? ` Es ist Band ${volume} der Serie „${esc(sy.title || sid)}“.` : "")
+      + (volume === -1 ? ` Der Eintrag in der Serie ist nicht gelungen: ${esc(S.seriesErr)} Trage das Buch in der Serie nach.` : "")
+      + " Der Einstiegsdialog (Gliederung, Stil) läuft im Chat auf diesem Buch. Im Bücherregal steht es als „im Aufbau“; „Neu laden“ holt es von GitHub, sobald die Action „Bücherregal aktualisieren“ gelaufen ist."};
+    S.from = null; return show("library");
+  } catch (e) {
+    if (e && e.status === 422 && /Reference already exists/i.test(e.message || "")) return again("Branch gibt es schon (inzwischen angelegt).");
+    S.msg = {kind:"err", html:"<b>Nicht angelegt.</b> " + esc(errText(e))}; S.from = {view:"library"}; return show("library");
+  }
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"library.book.create.open": data => bookCreateOpen(data), "library.book.create": data => bookCreate(data || {})});
 /* ---------- Vor- und Nachspann (#951, view.matter) ----------
    „Vor- und Nachspann“ in der Projektübersicht zeigt die Liste der möglichen Teile (Widget „vor-nachspann“), ein Teil öffnet sich mit dem Widget „teil-bearbeiten“.
    Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Speichern und Anlegen
@@ -2720,7 +2829,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in dieser App noch nicht.","library.book.create.open":"Das geht in dieser App noch nicht.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in dieser App noch nicht.","matter.glossary.from_series":"Das geht in dieser App noch nicht.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in dieser App noch nicht.","matter.glossary.update":"Das geht in dieser App noch nicht.","matter.update":"Das geht in dieser App noch nicht.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in dieser App noch nicht.","series.create.open":"Das geht in dieser App noch nicht.","series.edit.open":"Das geht in dieser App noch nicht.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht im Chat.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht im Chat.","series.reorder":"Das geht in dieser App noch nicht.","series.update":"Das geht in dieser App noch nicht.","series.volume.add":"Das geht in dieser App noch nicht.","series.volume.remove":"Das geht in dieser App noch nicht.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in dieser App noch nicht.","matter.glossary.from_series":"Das geht in dieser App noch nicht.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in dieser App noch nicht.","matter.glossary.update":"Das geht in dieser App noch nicht.","matter.update":"Das geht in dieser App noch nicht.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in dieser App noch nicht.","series.create.open":"Das geht in dieser App noch nicht.","series.edit.open":"Das geht in dieser App noch nicht.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht im Chat.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht im Chat.","series.reorder":"Das geht in dieser App noch nicht.","series.update":"Das geht in dieser App noch nicht.","series.volume.add":"Das geht in dieser App noch nicht.","series.volume.remove":"Das geht in dieser App noch nicht.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
