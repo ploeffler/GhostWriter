@@ -197,6 +197,8 @@ def render(template, data, config, renderer, base):
             lines += ['> ⏳ ' + native('pending', changes=data['PENDING_TEXT'], number=data['PENDING_PR']), '']
         if data.get('CHATBACKUP_COUNT'):
             lines += ['> 💬 ' + data['CHATBACKUP_TEXT'] + (f' ([list]({data["CHATBACKUP_URL"]}))' if data.get('CHATBACKUP_URL') else ''), '']
+        if data.get('OPENPULLS_COUNT'):
+            lines += ['> 🧩 ' + data['OPENPULLS_TEXT'] + (f' ([list]({data["OPENPULLS_URL"]}))' if data.get('OPENPULLS_URL') else ''), '']
         if data.get('SERIES_TEXT'):
             lines += ['📚 ' + data['SERIES_TEXT'] + ' · `S`', '']
         for analysis in data.get('ANALYSES', []):

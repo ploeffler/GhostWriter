@@ -297,6 +297,15 @@ class SessionShelfTest(unittest.TestCase):
         found = library.session_backups('refs/heads', self.d, self.pulls)
         self.assertEqual([x['session'] for x in found], ['s-b', 's-old'])
 
+    def test_book_counts_all_open_packages_of_its_branch(self):   # #985
+        pulls = self.pulls + [{'number': n, 'state': 'open', 'merged_at': None, 'head': {'ref': h}, 'base': {'ref': 'buch/garten'}}
+                              for n, h in ((11, 'claude/project-thread-a'), (12, 'claude/project-thread-b'), (13, 'ghostwriter/buch/garten'))]
+        data = library.build_library('refs/heads', self.d, MANIFEST, pulls)
+        book = next(b for b in data['books'] if b['branch'] == 'buch/garten')
+        self.assertEqual(book['open_pulls'], {'total': 3, 'changes': 1, 'chat': 0, 'claude': 2, 'other': 0})
+        self.assertNotIn('open_pulls', next(b for b in library.build_library('refs/heads', self.d, MANIFEST, self.pulls)['books']
+                                            if b['branch'] == 'buch/garten'))
+
     def test_shelf_shows_sessions_under_title(self):
         data = library.build_library('refs/heads', self.d, MANIFEST, self.pulls)
         lib = Path(self.d, 'library.json')

@@ -383,6 +383,56 @@ def pull_states(pulls):
     return out
 
 
+CLAUDE_PREFIX = 'claude/'
+PULL_GROUPS = ('changes', 'chat', 'claude', 'other')
+
+
+def pull_group(head, work_branch):
+    """Gruppe eines Änderungspakets nach Kopf-Branch (#985): changes (Arbeits-Branch des Buchs),
+    chat (`ghostwriter/chat/`), claude (Claude-Threads, `claude/`), other (alles übrige)."""
+    head = str(head or '')
+    if work_branch and head == work_branch:
+        return 'changes'
+    if head.startswith(CHAT_PREFIX):
+        return 'chat'
+    if head.startswith(CLAUDE_PREFIX):
+        return 'claude'
+    return 'other'
+
+
+def open_pull_groups(pulls, book_branch, work_branch):
+    """Alle offenen Änderungspakete mit Ziel = Buch-Branch nach Gruppen (#985, Eigentümer sieht alle).
+
+    `pulls`: REST-Liste (`head.ref`/`base.ref`) oder Zeilen mit flachem `head`/`base`; Doppelte (gleiche Nummer)
+    zählen einmal. Liefert {'total', 'changes', 'chat', 'claude', 'other', 'items': [{number, head, group,
+    author, url}]}; None ohne Pull-Daten."""
+    if pulls is None:
+        return None
+    out = {g: 0 for g in PULL_GROUPS}
+    items, seen = [], set()
+    for pr in pulls:
+        if not isinstance(pr, dict):
+            continue
+        head, base = pr.get('head'), pr.get('base')
+        head = head.get('ref') if isinstance(head, dict) else head
+        base = base.get('ref') if isinstance(base, dict) else base
+        number = pr.get('number', pr.get('pull_request'))
+        state = pr.get('state')
+        if (state and state != 'open') or pr.get('merged_at') or base != book_branch or not head:
+            continue
+        if number is not None:
+            if number in seen:
+                continue
+            seen.add(number)
+        group = pull_group(head, work_branch)
+        out[group] += 1
+        items.append({'number': number, 'head': head, 'group': group,
+                      'author': (pr.get('user') or {}).get('login') or '', 'url': pr.get('html_url') or pr.get('url') or ''})
+    out['total'] = len(items)
+    out['items'] = items
+    return out
+
+
 def session_backups(namespace='refs/remotes/origin', cwd=ROOT, pulls=None):
     """Offene Sitzungssicherungen (#237): nur Metadaten aus conversations/<id>/session.json.
 
@@ -444,6 +494,9 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
             # Kosten: book_stats zählt bei einer Fassung nur Einträge ab `translation.created_at`
         work = f'{namespace}/{b["work_branch"]}'
         entry['pending'] = pending_commits(ref, work, cwd)
+        groups = open_pull_groups(pulls, b['branch'], b['work_branch'])   # #985: alle offenen Pakete, nicht nur der Arbeits-Branch
+        if groups and groups['total']:
+            entry['open_pulls'] = {g: groups[g] for g in ('total',) + PULL_GROUPS}
         entry['updated_at'] = git('log', '-1', '--format=%cI', ref, cwd=cwd).strip()
         entry['last_commit'] = git('log', '-1', '--format=%s', ref, cwd=cwd).strip()
         entry['editions'] = merge_editions(editions(entry['slug'], cwd), edition_refs.get(b['branch'], []), namespace, cwd)

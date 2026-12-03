@@ -111,6 +111,8 @@
   "many_changes": "{number} Änderungen",
   "one_chat_backup": "1 Gesprächssicherung noch nicht übernommen",
   "many_chat_backups": "{number} Gesprächssicherungen noch nicht übernommen",
+  "one_open_pull": "1 weiteres Änderungspaket (Claude-Thread oder anderes Konto) noch nicht übernommen",
+  "many_open_pulls": "{number} weitere Änderungspakete (Claude-Threads oder andere Konten) noch nicht übernommen",
   "continuous_story": "durchgehende Handlung",
   "standalone_volumes": "eigenständige Bände",
   "dedication": "Widmung",
