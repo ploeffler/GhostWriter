@@ -111,6 +111,8 @@
   "many_changes": "{number} changes",
   "one_chat_backup": "1 chat backup not yet applied",
   "many_chat_backups": "{number} chat backups not yet applied",
+  "one_open_pull": "1 more pull request (Claude thread or other account) not yet applied",
+  "many_open_pulls": "{number} more pull requests (Claude threads or other accounts) not yet applied",
   "continuous_story": "continuous story",
   "standalone_volumes": "standalone volumes",
   "dedication": "Dedication",

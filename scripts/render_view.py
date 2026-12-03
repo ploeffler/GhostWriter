@@ -1718,6 +1718,10 @@ def project_view(base, config, args):
     if backups:
         values.update({'CHATBACKUP_COUNT': backups['count'], 'CHATBACKUP_TEXT': chat_backups_text(backups),
                        'CHATBACKUP_URL': backups['url']})
+    others = load_open_pulls(args, base, changes)   # #985: Pakete aus Claude-Threads und von anderen Konten
+    if others:
+        values.update({'OPENPULLS_COUNT': others['count'], 'OPENPULLS_TEXT': open_pulls_text(others),
+                       'OPENPULLS_URL': others['url']})
     lib_count = len((json.loads(Path(args.library).read_text(encoding='utf-8')).get('books') or [])) if getattr(args, 'library', None) else 0
     if lib_count >= 2:
         values['LIBRARY_COUNT'] = lib_count
@@ -1769,6 +1773,8 @@ def project_view(base, config, args):
             lines += [f'> ⏳ **{values["PENDING_TEXT"]} noch nicht übernommen** (Änderungspaket #{changes["pull_request"]}) · `M` übernehmen', '']
         if backups:
             lines += [f'> 💬 {values["CHATBACKUP_TEXT"]}' + (f' ([Liste]({backups["url"]}))' if backups['url'] else ''), '']
+        if others:
+            lines += [f'> 🧩 {values["OPENPULLS_TEXT"]}' + (f' ([Liste]({others["url"]}))' if others['url'] else ''), '']
         if ser:
             lines += [f'📚 {values["SERIES_TEXT"]} · `S` Serie', '']
         for a in analyses:
@@ -2330,6 +2336,44 @@ def load_chat_backups(args, base=None):
         url = (f'https://github.com/{repo}/pull/{found[0]["pull_request"]}' if len(found) == 1 and found[0].get('pull_request')
                else f'https://github.com/{repo}/pulls?q=is%3Apr+is%3Aopen+head%3Aghostwriter%2Fchat%2F')
     return {'count': len(found), 'backups': found, 'url': url or ''}
+
+
+def load_open_pulls(args, base=None, changes=None):
+    """Weitere offene Änderungspakete mit Ziel = Buch-Branch aus --open-pulls (JSON, #985): die REST-Liste
+    `GET /pulls?state=open&base=<buch>&per_page=100` (alle Seiten) oder {"book_branch": …, "work_branch": …, "pulls": [...]}.
+    Gezählt werden Pakete aus Claude-Threads (`claude/`) und von anderen Köpfen; das Paket des Arbeits-Branchs
+    (`--changes`) und die Gesprächssicherungen (`--chat-backups`) haben ihre eigenen Hinweise. Fehlt die Datei oder ist sie
+    unlesbar, entfällt der Hinweis ohne Meldung."""
+    if not getattr(args, 'open_pulls', None):
+        return None
+    try:
+        import library
+        data = json.loads(Path(args.open_pulls).read_text(encoding='utf-8'))
+        rows = data if isinstance(data, list) else data.get('pulls') or []
+        meta = data if isinstance(data, dict) else {}
+        book_branch = meta.get('book_branch') or ((changes or {}).get('book_branch')) or (
+            current_branch(base, args) if base is not None else getattr(args, 'branch', None))
+        work = meta.get('work_branch') or (changes or {}).get('work_branch') or (f'ghostwriter/{book_branch}' if book_branch else '')
+        groups = library.open_pull_groups(rows, book_branch, work)
+    except (OSError, ValueError, AttributeError, TypeError, ImportError):
+        return None
+    if not groups:
+        return None
+    items = [i for i in groups['items'] if i['group'] in ('claude', 'other')]
+    if not items:
+        return None
+    repo = getattr(args, 'repo', None)
+    url = items[0]['url'] if len(items) == 1 else ''
+    if not url and repo:
+        url = f'https://github.com/{repo}/pulls?q=is%3Apr+is%3Aopen+base%3A{book_branch}' if book_branch else f'https://github.com/{repo}/pulls'
+    authors = sorted({i['author'] for i in items if i['author']})
+    return {'count': len(items), 'claude': groups['claude'], 'other': groups['other'], 'authors': authors,
+            'items': items, 'url': url or ''}
+
+
+def open_pulls_text(others):
+    n = others['count']
+    return view_message('one_open_pull') if n == 1 else view_message('many_open_pulls', number=n)
 
 
 def chat_backups_text(backups):
@@ -4770,6 +4814,7 @@ def main():
     ap.add_argument('--upstream', help='JSON-Datei mit dem Update-Stand (behind, upstream, version, installed) für die Projektübersicht')
     ap.add_argument('--limits', help='JSON-Datei von limits.py check --json (Projektübersicht: Hinweis Vorwarnung bzw. Automatik pausiert); ohne Angabe nur das KI-Budget aus costs/')
     ap.add_argument('--timezone', help='Zeitzone für angezeigte Uhrzeiten (IANA, z. B. Europe/Vienna); ohne Angabe bei Deutsch Europe/Vienna, sonst UTC (#252)')
+    ap.add_argument('--open-pulls', dest='open_pulls', help='JSON-Datei mit allen offenen Änderungspaketen mit Ziel Buch-Branch (REST-Liste, #985): Hinweis auf Pakete aus Claude-Threads und von anderen Konten')
     ap.add_argument('--changes', help='JSON-Datei mit den offenen Änderungen (Pull Request, Branches, Commits) für Projektübersicht und changes-merge')
     ap.add_argument('--chat-backups', help='JSON-Datei mit den offenen Gesprächssicherungen (Pull Requests von ghostwriter/chat/* auf den Buch-Branch, #968) für die Projektübersicht; ohne Angabe oder bei Lesefehler entfällt der Hinweis')
     ap.add_argument('--head-sha', help='Commit des gelesenen Stands (HEAD_SHA); ohne Angabe der HEAD des Projektordners, wenn er ein Git-Repository ist')

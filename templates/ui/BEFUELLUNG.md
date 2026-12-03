@@ -118,6 +118,16 @@ Gesprächssicherungen sind Branches `ghostwriter/chat/<kennung>` mit offenem Pul
 
 `render_view.py` zählt nur Einträge, deren `head` mit `ghostwriter/chat/` beginnt und deren `base` dem Buch-Branch entspricht (`book_branch` in der Datei, sonst `--branch` bzw. der ausgecheckte Branch); Doppelte (gleiche `pull_request`) zählen einmal. Fehlt die Option, ist die Datei unlesbar oder gibt es keinen Treffer (offline, Rate-Limit, nichts offen), entfällt der Hinweis ohne Meldung. Laufende Chats ohne Sicherung werden nicht erkannt. Der Hinweis löst nichts aus; übernommen wird nur über „Session übernehmen“ mit Bestätigung.
 
+## Weitere offene Änderungspakete (Claude-Threads, andere Konten)
+
+Pakete aus Claude-Projekt-Threads (`claude/project-thread-<id>`, ein Paket je Auftrag) und von anderen berechtigten Konten haben nie den Kopf `ghostwriter/<buch>` und fielen deshalb durch die Abfrage des Arbeits-Branchs (#985). Der Eigentümer sieht sie trotzdem alle: Der Assistent liest vor jeder Projektübersicht **alle** offenen Pull Requests mit Ziel = Buch-Branch (`GET …/pulls?state=open&base=<buch-branch>&per_page=100`, alle Seiten) und gibt die REST-Liste unverändert an `--open-pulls`:
+
+```
+python scripts/render_view.py . project --repo <owner>/<repo> --changes changes.json --chat-backups chat.json --open-pulls pulls.json
+```
+
+Die Datei ist die REST-Liste oder `{"book_branch": "buch/x", "work_branch": "ghostwriter/buch/x", "pulls": [...]}`. Die Gruppen (`library.open_pull_groups`): Änderungen (Kopf = Arbeits-Branch, bleibt `--changes`), Gesprächssicherungen (`ghostwriter/chat/`, bleibt `--chat-backups`), Claude-Threads (`claude/`) und Sonstige. Der Hinweis (`OPENPULLS_COUNT`, `OPENPULLS_TEXT`, `OPENPULLS_URL`; im Text mit 🧩) zählt Claude-Threads und Sonstige, Pakete anderer Ziel-Branches und geschlossene bleiben draußen; Doppelte zählen einmal. Fehlt die Option oder die Datei, entfällt der Hinweis ohne Meldung. Er löst nichts aus; übernommen wird über GitHub bzw. die App nach Bestätigung. In `library.json` trägt jedes Buch mit offenen Paketen `open_pulls` (`total`, `changes`, `chat`, `claude`, `other`), wenn `library.py build --pulls` die Pull-Liste bekommt (der Lauf „Bücherregal aktualisieren“ tut das); `pending` zählt weiter nur Commits des Arbeits-Branchs. Das Widget zeigt `OPENPULLS_*` erst mit einer passenden UI-Vorlage (Folgearbeit); bis dahin steht der Hinweis in der Textansicht.
+
 ## Update-Stand
 
 Wie weit der Buch-Branch hinter dem Hauptrepository liegt (`START.md`, „Programmdateien und Updates“), ermittelt der Assistent vor jeder Projektübersicht:
