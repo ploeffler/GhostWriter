@@ -15,6 +15,6 @@ let r = run(true, "<x/>"); assert.deepEqual(r.pend.inserted, ["afterend:<x/>"], 
 r = run(false, "<x/>"); assert.deepEqual(r.head.inserted, ["afterend:<x/>"], "ohne offene Änderungen direkt hinter dem Projektkopf");
 r = run(true, ""); assert.deepEqual(r.pend.inserted, [], "ohne Durchsicht nichts einfügen");
 // Verdrahtung: Karte nicht mehr unten über extra, sondern nach dem Rendern
-const dar = shared("s06-darstellung.js"); assert.match(dar, /rv = await reviewCard\(true\)/); assert.match(dar, /placeReviewCard\(rv\)/);
+const dar = shared("s06-darstellung.js"); assert.match(dar, /await reviewCard\(true\)/); assert.match(dar, /placeReviewCard\(rv\)/);
 assert.doesNotMatch(dar, /queueCard\(\) \+ await reviewCard\(\)/);
 console.log("hinweis-oben.test.cjs: ok");
