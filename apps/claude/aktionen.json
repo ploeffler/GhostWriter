@@ -1,5 +1,5 @@
 {
- "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in dieser App noch nicht. Vorschlag der Einteilung, von Peter zu bestätigen. Test: tests/test_app_aktionen.py.",
+ "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in der Web-App noch nicht, geplant für `version` (Stand der Planung in #806); web = geht in der eigenen Web-App (apps/web, `GW_PORTS.actions`), in der Claude-Web-App nicht. Vorschlag der Einteilung, von Peter zu bestätigen. Test: tests/test_app_aktionen.py.",
  "actions": {
   "analysis.apply": {
    "state": "chat",
@@ -66,11 +66,11 @@
    }
   },
   "backup.create": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "chapter.research.open": {
@@ -114,107 +114,107 @@
    }
   },
   "character.talk.apply": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "2.0.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "character.talk.end": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "2.0.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "character.talk.start": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "2.0.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "character.talk.switch": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "2.0.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "character.talk.until": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "2.0.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "checkout.aufbau": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "checkout.end": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "checkout.return": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "checkout.start": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "edition.create": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "edition.create.open": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "edition.preview": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "edition.proof": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "figurenbild.change": {
@@ -242,35 +242,35 @@
    }
   },
   "image.add": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "image.layout": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "image.place": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "image.prompt": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "import.apply": {
@@ -314,211 +314,211 @@
    }
   },
   "library.book.create": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.7",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "library.book.create.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.7",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "library.edition.open": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "manuscript.export": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "material.add": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.9.0",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "matter.create": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "matter.glossary.from_series": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "matter.glossary.suggest": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "matter.glossary.to_series": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "matter.glossary.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "matter.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.ai_disclosure.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.ai_disclosure.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.analysis.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.analysis.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.output.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.output.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.providers.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.providers.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.rules.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.rules.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.settings.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "project.settings.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.8",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.create": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.create.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.edit.open": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.omnibus.approve": {
@@ -562,75 +562,75 @@
    }
   },
   "series.reorder": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.update": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.volume.add": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "series.volume.remove": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.9",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "update.apply": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "view.images": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.7",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "view.matter": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.7",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "view.series": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "view.timeline": {
-   "state": "chat",
-   "version": null,
+   "state": "spaeter",
+   "version": "1.8.7",
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in dieser App noch nicht.",
+    "en": "Not available in this app yet."
    }
   },
   "wizard.answer": {

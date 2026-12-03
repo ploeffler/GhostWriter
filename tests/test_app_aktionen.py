@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import check_docs  # noqa: E402
 
 APP = ROOT / 'apps' / 'claude'
+WEB = ROOT / 'apps' / 'web'
 
 
 class AppAktionen(unittest.TestCase):
@@ -18,6 +19,9 @@ class AppAktionen(unittest.TestCase):
         cls.table = set(check_docs.action_table(check_docs.read('templates/ui/BEFUELLUNG.md')))
         html = (APP / 'index.html').read_text(encoding='utf-8')
         cls.handled = set(re.findall(r'case "([a-z_]+(?:\.[a-z_]+)+)"', html))
+        # Aktionen, die die eigene Web-App über GW_PORTS.actions behandelt (#951): "<aktion>": () => … bzw. data => …
+        web = ''.join(p.read_text(encoding='utf-8') for p in sorted(WEB.glob('*-web.js')))
+        cls.web_handled = {a for a in cls.table if re.search(r'"' + re.escape(a) + r'"\s*:\s*(?:async\s*)?(?:\(|[A-Za-z_]+\s*=>)', web)}
         cls.inventory = json.loads((APP / 'aktionen.json').read_text(encoding='utf-8'))['actions']
 
     def test_jede_aktion_hat_behandlung_oder_eintrag(self):
@@ -27,6 +31,12 @@ class AppAktionen(unittest.TestCase):
     def test_eintrag_nur_fuer_unbehandelte_bekannte_aktionen(self):
         self.assertEqual(sorted(set(self.inventory) & self.handled), [], 'Aktion ist behandelt, Eintrag streichen')
         self.assertEqual(sorted(set(self.inventory) - self.table), [], 'Eintrag für unbekannte Aktion')
+
+    def test_web_zustand_stimmt_mit_der_web_app_ueberein(self):
+        """Zustand `web` genau dann, wenn apps/web die Aktion über GW_PORTS.actions behandelt (#951)."""
+        web_state = {k for k, v in self.inventory.items() if v['state'] == 'web'}
+        self.assertEqual(sorted(web_state - self.web_handled), [], 'Zustand web, aber in apps/web nicht behandelt')
+        self.assertEqual(sorted((self.web_handled & set(self.inventory)) - web_state), [], 'in apps/web behandelt: Zustand auf web setzen')
 
     def test_eingebettete_liste_entspricht_aktionen_json(self):
         html = (APP / 'index.html').read_text(encoding='utf-8')
@@ -38,7 +48,9 @@ class AppAktionen(unittest.TestCase):
 
     def test_eintraege_vollstaendig(self):
         for name, e in self.inventory.items():
-            self.assertIn(e['state'], ('chat', 'spaeter'), name)
+            self.assertIn(e['state'], ('chat', 'spaeter', 'web'), name)
+            if e['state'] == 'spaeter':
+                self.assertRegex(str(e['version']), r'^\d+\.\d+\.\d+$', name + ': geplante Version fehlt')
             self.assertTrue(e['reason']['de'] and e['reason']['en'], name)
 
 

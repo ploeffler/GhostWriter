@@ -35,6 +35,21 @@ async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die P
   }
   return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
 }
+/* Offene Gesprächssicherungen (#968): offene PRs von `ghostwriter/chat/…` auf den Buch-Branch, wie der Hinweis auf offene Änderungen. Nur lesend; Übernehmen bleibt „Session übernehmen“ mit Bestätigung.
+   GitHub filtert `head` nicht nach Präfix: PRs mit `base=<Buch-Branch>` lesen und hier filtern. Ein Lesefehler (offline, Rate-Limit) blendet den Hinweis aus. */
+const CHAT_PREFIX = "ghostwriter/chat/";
+async function chatBackups(){
+  if (!S.book || !GW_PORTS.git || !GW_PORTS.git.listPRs) return [];
+  try {
+    const l = await GW_PORTS.git.listPRs({base:S.book.branch, perPage:100});
+    return (Array.isArray(l) ? l : []).filter(p => p && p.head && String(p.head.ref || "").startsWith(CHAT_PREFIX) && (!p.base || !p.base.ref || p.base.ref === S.book.branch)).map(p => ({number:p.number, url:p.html_url || p.url || ""}));
+  } catch (e) { return []; }
+}
+async function chatBackupHint(){
+  const l = await chatBackups(); if (!l.length) return "";
+  const links = l.slice(0, 5).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number)).join(", ") + (l.length > 5 ? " …" : "");
+  return `<div class="note warn" id="gw-chatbak" role="status"><b>${l.length === 1 ? "1 Gesprächssicherung" : l.length + " Gesprächssicherungen"} noch nicht übernommen</b> (${links}). Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung; hier passiert nichts von selbst.</div>`;
+}
 /* Karte „Hinweisdurchsicht“ direkt unter den Hinweis auf offene Änderungen setzen, sonst unter den Projektkopf (#966); ohne Karte bleibt nichts zurück. */
 function placeReviewCard(html){
   const gw = $("gw"); if (!html || !gw) return;
@@ -43,6 +58,46 @@ function placeReviewCard(html){
   if (!anchor && head){ anchor = head.parentElement; for (let i = 0; i < 2 && anchor && anchor.parentElement && anchor.parentElement !== gw; i++) anchor = anchor.parentElement; }
   if (anchor && anchor.parentElement) anchor.insertAdjacentHTML("afterend", html);
   else gw.insertAdjacentHTML("afterbegin", html);
+}
+/* Schlüssel samt Folgezeilen aus dem Block eines Eintrags entfernen; der Rest der Datei bleibt Zeichen für Zeichen (#967). */
+function entryDrop(text, id, keys){
+  const L = text.split("\n"), i = L.findIndex(l => l === "- id: " + id); if (i < 0) throw {message:`Eintrag ${id} nicht gefunden.`};
+  let j = i + 1; while (j < L.length && (L[j].startsWith("  ") || L[j] === "")) j++;
+  const blk = [L[i]]; let skip = false;
+  for (const l of L.slice(i + 1, j)){
+    if (l === ""){ blk.push(l); continue; }
+    const m = /^  ([\w-]+):/.exec(l); if (m) skip = keys.includes(m[1]);
+    if (!skip) blk.push(l);
+  }
+  return [...L.slice(0, i), ...blk, ...L.slice(j)].join("\n");
+}
+/* Antwort zurücknehmen: `entscheidung` wieder `offen`, `variante` und die eigene Fassung aus der Antwort weg (bei ja/nein bleibt der Vorschlag), sonst nichts (#967). */
+function reviewReopenText(text, id, e){
+  let out = entryPatch(text, id, {entscheidung:"offen"}); const drop = ["variante", "ersatz_bestaetigt"];
+  if (e.variante || e.entscheidung === "geändert"){ if (e.neu_befund){ out = entryPatch(out, id, {neu:e.neu_befund}); drop.push("neu_befund"); } else drop.push("neu"); }
+  out = entryDrop(out, id, drop);
+  const a = window.jsyaml.load(text), b = window.jsyaml.load(out), ea = reviewEntries(a), eb = reviewEntries(b), t = eb.find(([, x]) => x.id === id);
+  const same = ea.length === eb.length && ea.every(([g, x], k) => eb[k][0] === g && (x.id === id ? true : JSON.stringify(x) === JSON.stringify(eb[k][1])));
+  if (!same || !t || (t[1].entscheidung || "offen") !== "offen" || t[1].variante || JSON.stringify(Object.assign({}, a, {ohne_autor:0, autorenentscheidung:0})) !== JSON.stringify(Object.assign({}, b, {ohne_autor:0, autorenentscheidung:0}))) throw {message:"Die Durchsichtsdatei ließ sich nicht sicher ändern; bitte im Chat mit GhostWriter entscheiden."};
+  return out;
+}
+async function reviewReopen(file, id){
+  const {text, data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === id) || [])[1];
+  if (data.gesperrt) throw {message:`Die Durchsicht ist gesperrt (${data.gesperrt}); Antworten lassen sich nicht ändern.`};
+  if (!e) throw {message:`Eintrag ${id} nicht gefunden.`};
+  if (e.umgesetzt) throw {message:`${id} ist schon ins Manuskript umgesetzt; Zurücknehmen ist nicht mehr möglich.`};
+  if ((e.entscheidung || "offen") === "offen") throw {message:`${id} ist schon offen.`};
+  const out = reviewReopenText(text, id, e);
+  const r = await commit([{path:file, content:out}], `Hinweisdurchsicht: ${id} zurückgenommen`, {action:"notes_review.decide"});
+  setReview(file, out);
+  S.msg = {kind:r.pr || r.nothing ? "ok" : "warn", html:`<b>${esc(id)}: Antwort zurückgenommen</b> – gespeichert. Der Eintrag ist wieder offen und lässt sich neu beantworten.`};
+  return show("review", file);
+}
+/* Übersicht der beantworteten Einträge unter der Durchsicht, aus der sich eine Antwort zurücknehmen lässt (#967). */
+function answeredCard(file){
+  const ri = S.reviewInfo || {}, list = ri.file === file ? (ri.answered || []) : []; if (!list.length) return "";
+  const rows = list.map(a => `<li><div><b>${esc(a.id)}</b> <span class="w">· ${esc(a.where)} · ${esc(a.state)}</span></div>${a.umgesetzt ? `<span class="dim">schon ins Manuskript umgesetzt, Zurücknehmen nicht mehr möglich</span>` : ri.locked ? `<span class="dim">Durchsicht gesperrt</span>` : `<button class="btn" data-act="reopen" data-f="${esc(file)}" data-e="${esc(a.id)}">Antwort zurücknehmen</button>`}</li>`).join("");
+  return `<details class="card" style="margin-top:16px"><summary><b>Beantwortete Einträge (${list.length})</b></summary><p class="dim" style="margin:6px 0 4px">Eine Antwort lässt sich zurücknehmen, solange der Eintrag nicht ins Manuskript umgesetzt ist. Danach ist er wieder offen.</p><ul class="chk">${rows}</ul></details>`;
 }
 function entryPatch(text, id, pairs){
   // nur die Zeilen dieses Eintrags (`- id: <id>`) ändern, der Rest der Datei bleibt Zeichen für Zeichen
@@ -88,7 +143,8 @@ async function reviewDecide(d){
   S.reviewChain = (S.reviewChain || Promise.resolve()).then(async () => {
     try {
       const file = String(d.file || ""), decision = d.decision;
-      if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file) || !REVIEW_DECISIONS.includes(decision)) throw {message:"Ungültige Angabe."};
+      if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file) || !(decision === "offen" || REVIEW_DECISIONS.includes(decision))) throw {message:"Ungültige Angabe."};
+      if (decision === "offen"){ const work0 = await prepareWork(); S.readRef = work0; return await reviewReopen(file, String(d.entry || "")); }   // #967: Antwort zurücknehmen
       if (decision === "geändert" && d.variant == null && !String(d.new || "").trim()) throw {message:"Bei „geändert“ gehört die eigene Fassung dazu."};
       const work = await prepareWork(); S.readRef = work;
       const {text, data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === d.entry) || [])[1];
