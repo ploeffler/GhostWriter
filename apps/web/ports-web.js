@@ -91,12 +91,17 @@ const GW_PORTS = {
       await rest("PUT", `${repoBase()}/pulls/${nr}/merge`, body); forgetCommits();
     },
     async updatePRBranch(nr){ await rest("PUT", `${repoBase()}/pulls/${nr}/update-branch`, {}); forgetCommits(); },
-    async pushFiles(branch, files, message, action){
+    async pushFiles(branch, files, message, action, removes){   // removes: {prefixes:["series/"], paths:["assistant.yml"]} → diese Dateien im selben Commit entfernen (#951, Buch anlegen)
       const base = repoBase(), msg = message + "\n\n" + GW_PORTS.agent + (action ? `\nGhostWriter-Aktion: ${action}` : "");
       const ref = await rest("GET", `${base}/git/ref/heads/${encPath(branch)}`), head = ref.object.sha;
       const parent = await rest("GET", `${base}/git/commits/${head}`);
       const blobs = await Promise.all(files.map(f => rest("POST", `${base}/git/blobs`, {content:String(f.content), encoding:"utf-8"})));
-      const tree = await rest("POST", `${base}/git/trees`, {base_tree:parent.tree.sha, tree:files.map((f, i) => ({path:f.path, mode:"100644", type:"blob", sha:blobs[i].sha}))});
+      const entries = files.map((f, i) => ({path:f.path, mode:"100644", type:"blob", sha:blobs[i].sha}));
+      if (removes){
+        const t = await rest("GET", `${base}/git/trees/${parent.tree.sha}?recursive=1`), pre = removes.prefixes || [], one = removes.paths || [];
+        for (const e of (t && t.tree) || []) if (e.type === "blob" && (one.includes(e.path) || pre.some(p => e.path.startsWith(p))) && !files.some(f => f.path === e.path)) entries.push({path:e.path, mode:e.mode, type:"blob", sha:null});
+      }
+      const tree = await rest("POST", `${base}/git/trees`, {base_tree:parent.tree.sha, tree:entries});
       const gu = S.role && S.role.git, who = gu ? {name:gu.name, email:gu.email, date:new Date().toISOString()} : null;   // Git-Benutzer aus dem Team-Eintrag (#762); sonst der des Tokens
       const commit = await rest("POST", `${base}/git/commits`, Object.assign({message:msg, tree:tree.sha, parents:[head]}, who ? {author:who, committer:who} : {}));
       try { await rest("PATCH", `${base}/git/refs/heads/${encPath(branch)}`, {sha:commit.sha, force:false}); }

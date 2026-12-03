@@ -75,6 +75,19 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   assert.equal(tree.base_tree, "t0"); assert.equal(tree.tree.length, 2); assert.equal(tree.tree[0].mode, "100644");
   assert.equal(commit.message, "Abschnitt gespeichert\n\nGhostWriter Web-App\nGhostWriter-Aktion: section.update"); assert.deepEqual(JSON.parse(JSON.stringify(commit.parents)), ["h0"]);
   assert.equal(patch.method, "PATCH"); assert(patch.url.endsWith("/git/refs/heads/ghostwriter/b")); assert.equal(patch.body.force, false); assert.equal(patch.body.sha, "c1");
+  // Dateien im selben Commit entfernen (#951, Buch anlegen): Ordner und Einzeldateien als sha:null, nur vorhandene Blobs
+  t = load((url, opt) => {
+    if (/git\/ref\/heads/.test(url)) return res(200, {object:{sha:"h0"}});
+    if (/git\/commits\/h0/.test(url)) return res(200, {tree:{sha:"t0"}});
+    if (/git\/trees\/t0\?recursive=1/.test(url)) return res(200, {tree:[{path:"series/ser-a/series.yml", type:"blob", mode:"100644"}, {path:"series", type:"tree", mode:"040000"}, {path:"sources/a.md", type:"blob", mode:"100644"}, {path:"assistant.yml", type:"blob", mode:"100644"}, {path:"seriesx.md", type:"blob", mode:"100644"}, {path:"ghostwriter.yml", type:"blob", mode:"100644"}]});
+    if (/git\/blobs/.test(url)) return res(201, {sha:"b1"});
+    if (/git\/trees/.test(url)) return res(201, {sha:"t1"});
+    if (/git\/commits/.test(url)) return res(201, {sha:"c1"});
+    return res(200, {});
+  });
+  await t.x.GW_PORTS.git.pushFiles("buch/n", [{path:"ghostwriter.yml", content:"x"}], "Neu", "library.book.create", {prefixes:["series/", "sources/"], paths:["assistant.yml"]});
+  const rt = t.calls.find(c => /git\/trees$/.test(c.url)).body.tree.map(e => e.path + ":" + e.sha).join();
+  assert.equal(rt, "ghostwriter.yml:b1,series/ser-a/series.yml:null,sources/a.md:null,assistant.yml:null");
   // Branch inzwischen geändert (422): verständliche Meldung, nichts überschrieben
   t = load((url, opt) => /git\/refs\//.test(url) && opt.method === "PATCH" ? res(422, {message:"Update is not a fast forward"})
          : /git\/ref\/heads/.test(url) ? res(200, {object:{sha:"h0"}}) : /git\/commits\/h0/.test(url) ? res(200, {tree:{sha:"t0"}}) : res(201, {sha:"x"}));
