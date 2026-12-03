@@ -30,6 +30,7 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.4** | Delegation checkable in cloud sessions (REST only, concrete reasons for a block) and selectable themes for the library website (`public.theme`, five themes) |
 | **1.8.5** | “Bevollmächtigungen” (delegations) view in the web app (several books in one run), approval authority through the team entry with origin check by the owner, core hint “plugin active” |
 | **1.8.6** | Web app: open conversation backups in the project overview and chat view, series view, “reload” on the bookshelf, inventory of the web app with buttons for backup, update and opening an edition, preview images for website themes |
+| **1.8.7** | Web app: timeline, images of a section, front and back matter (read-only), “create book” and all open packages of the book; series tile on the website shelf and new theme preview images |
 
 ## In development (1.9 “Storytelling and readers”, not yet released)
 
@@ -39,7 +40,6 @@ Work on 1.9 begins only after 1.8.0 is released. **None of it is in a release ye
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.7 · Web app, more views** | Timeline, images of a section, front and back matter (read-only) and “create book” in the web app (Q99 to Q102) |
 | **1.8.8 · Web app, project** | Settings, rules, output, AI disclosure, providers and analysis (`project.*`) in the web app |
 | **1.8.9 · Web app, series and matter** | Buttons `series.*` and `matter.*` (without AI) |
 | **1.8.10 · App editor** | Typesetting block in the app editor (#792, moved up from 2.5) |

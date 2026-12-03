@@ -40,6 +40,8 @@ Nach jeder ausgewerteten Abschnittsantwort wird ohne weitere Rückfrage ein klei
 
 Nach bestätigter Übertragung ist die Sitzung **gesichert, noch nicht übernommen**. **Session übernehmen** beauftragt Prüfung, Fehleranalyse, einen sicheren technischen Reparaturversuch und erneute Prüfung. Nur bei Erfolg wird das Paket übernommen. „Sofort übernehmen“ gilt für Gesprächssicherungen nicht. Manuskript und inhaltliche Freigaben bleiben bei diesem Vorgang unverändert.
 
+**Offene Pakete in der Web-App:** Die Projektübersicht der Web-App zeigt alle offenen Änderungspakete auf den Buchstand, nicht nur das eigene: Gesprächssicherungen, Pakete aus Claude-Threads und sonstige, jeweils mit Verfasser, Branch und Link (Leser sehen nur die Anzahl). Fremde Pakete übernimmst du dort nur mit **Übernehmen** und einem zweiten Klick, und nur wenn sie sauber zusammenführbar sind. Sie fließen nie in die Fassung ein, die die App liest oder schreibt. Dasselbe zählt die Chat-Ansicht (`render_view.py --open-pulls`) als Hinweis; die Widget-Vorlage dafür fehlt noch, bis dahin erscheint der Hinweis nur in der Textansicht.
+
 **Session laden** liest gesicherte Inhalte zum Weiterarbeiten, auch aus einem noch offenen Änderungspaket. Laden speichert nichts und übernimmt nichts. Fehlende Beiträge oder Anhänge bleiben sichtbar. Befehle, Ablage, Vertraulichkeit und technische Grenzen stehen in [Session sichern und übernehmen](SESSION-SICHERUNG.md).
 
 ## Die Zustände auseinanderhalten
