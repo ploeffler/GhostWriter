@@ -244,6 +244,122 @@ class TestLibrary(BuildSiteCase):
         self.assertIn('Buch eins', text)
 
 
+class TestSeriesShelf(BuildSiteCase):
+    """#971: Reihen als eine Kachel im Regal, Reihenkarte als Akkordeon."""
+
+    def lib(self, series_meta=True, books=None):
+        books = books or {'a': {'show': True}, 'b': {'show': True}, 'c': {'show': True}}
+        repo = self.library({'site': True}, books)
+        data = {'books': [{'branch': 'buch/a', 'series': 'ser-kuestenchronik', 'volume': 1, 'updated_at': '2026-01-02'},
+                          {'branch': 'buch/b', 'series': 'ser-kuestenchronik', 'volume': 2, 'updated_at': '2026-03-04'}],
+                'series': [{'id': 'ser-kuestenchronik', 'title': 'Küstenchronik', 'description': 'Zwei Bände an der Küste.'}] if series_meta else []}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        return repo
+
+    def home(self, repo):
+        self.assertEqual(self.build(repo), 0)
+        return self.page('index.html')
+
+    def test_baende_nicht_einzeln_im_regal(self):
+        page = self.home(self.lib())
+        shelf = page.split('<ul class="shelf">', 1)[1].split('</ul>', 1)[0]
+        self.assertIn('Buch c', shelf)
+        self.assertNotIn('Buch a', shelf)
+        self.assertNotIn('Buch b', shelf)
+
+    def test_reihenkachel_mit_bandzahl_karte_und_anker(self):
+        page = self.home(self.lib())
+        self.assertEqual(page.count('class="series-tile"'), 1)
+        self.assertIn('<details id="reihe-ser-kuestenchronik">', page)
+        self.assertIn('Reihe · 2 Bände', page)
+        self.assertIn('Küstenchronik', page)
+        self.assertIn('Zwei Bände an der Küste.', page)
+        self.assertIn('Mit Band 1 beginnen', page)
+        self.assertIn('href="buch/a/index.html">Mit Band 1', page)
+        self.assertIn('Band 2', page)
+        self.assertNotIn('+', page.split('class="strip"', 1)[1].split('</summary>', 1)[0])
+
+    def test_reihe_mit_einem_band_wie_jede_reihe(self):
+        repo = self.lib()
+        data = json.loads((repo / 'library.json').read_text(encoding='utf-8'))
+        data['books'] = data['books'][:1]
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.home(repo)
+        self.assertIn('Reihe · 1 Band<', page)
+        self.assertIn('Buch b', page)  # b ist jetzt ein Einzelbuch
+
+    def test_mehr_als_vier_baende_zeigen_rest_als_plus_n(self):
+        shorts = list('abcdefg')
+        repo = self.library({'site': True}, {x: {'show': True} for x in shorts})
+        data = {'books': [{'branch': f'buch/{x}', 'series': 's1', 'volume': i} for i, x in enumerate(shorts, 1)], 'series': []}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.home(repo)
+        self.assertIn('<span class="more">+3</span>', page)
+        self.assertEqual(page.count('class="vol"'), 4)
+        self.assertIn('Reihe · 7 Bände', page)
+
+    def test_ersatztitel_statt_roher_id(self):
+        page = self.home(self.lib(series_meta=False))
+        self.assertIn('<strong>Kuestenchronik</strong>', page)
+        self.assertNotIn('<strong>ser-kuestenchronik</strong>', page)
+
+    def test_ohne_umschlag_titelkarte_mit_anfangsbuchstabe(self):
+        page = self.home(self.lib())
+        self.assertIn('<span class="initial" aria-hidden="true">B</span>', page)
+
+    def test_filterarten_aller_baende(self):
+        repo = self.lib(books={'a': {'show': True}, 'b': {'show': True}, 'c': {'show': True}})
+        for short, kind in (('a', 'Roman'), ('b', 'Sachbuch'), ('c', 'Lyrik')):
+            git(repo, 'checkout', '-q', f'buch/{short}')
+            cfg = yaml.safe_load((repo / 'ghostwriter.yml').read_text(encoding='utf-8'))
+            cfg.setdefault('project', {})['book_type'] = kind
+            (repo / 'ghostwriter.yml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+            git(repo, 'commit', '-qam', kind)
+        git(repo, 'checkout', '-q', 'main')
+        data = {'books': [{'branch': 'buch/a', 'series': 's1', 'volume': 1}, {'branch': 'buch/b', 'series': 's1', 'volume': 2}], 'series': []}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.home(repo)
+        self.assertIn('data-types="Roman|Sachbuch"', page)
+        self.assertIn('data-type="Lyrik"', page)
+
+    def test_neu_nennt_baende_mit_reihenhinweis(self):
+        page = self.home(self.lib())
+        neu = page.split('<h2>Neu</h2>', 1)[1]
+        self.assertIn('Neu in der Reihe</span> <a href="#reihe-ser-kuestenchronik">Küstenchronik</a>: <a href="buch/b/index.html">Band 2 – Buch b</a>', neu)
+
+    def test_buchseite_verlinkt_die_reihe(self):
+        self.home(self.lib())
+        self.assertIn('href="../../index.html#reihe-ser-kuestenchronik">Küstenchronik</a>', self.page('buch/a/index.html'))
+
+    def test_kacheln_alphabetisch(self):
+        repo = self.lib()
+        data = json.loads((repo / 'library.json').read_text(encoding='utf-8'))
+        data['books'].append({'branch': 'buch/c', 'series': 'ser-aaa', 'volume': 1})
+        data['series'].append({'id': 'ser-aaa', 'title': 'Anfang'})
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.home(repo)
+        self.assertLess(page.index('<strong>Anfang</strong>'), page.index('<strong>Küstenchronik</strong>'))
+
+    def test_ohne_reihe_unveraendert_und_keine_externen_adressen(self):
+        repo = self.library({'site': True}, {'a': {'show': True}, 'b': {'show': True}})
+        page = self.home(repo)
+        self.assertNotIn('series-tile', page)
+        self.assertNotIn('shelf-series', page)
+        self.assertEqual(page.count('<li data-type='), 2)
+
+    def test_reihenseite_ohne_externe_adressen(self):
+        page = self.home(self.lib())
+        self.assertNotRegex(page, r'(?:src|href)="https?://')
+
+    def test_alle_themen_bauen_mit_reihe(self):
+        repo = self.lib()
+        for name in build_site.THEMES:
+            with self.subTest(name=name):
+                set_config(repo, site=True, theme=name)
+                self.assertEqual(self.build(repo), 0)
+                self.assertIn('series-tile', self.page('index.html'))
+
+
 class TestSingleBook(BuildSiteCase):
     def test_einzelbuch_wie_bibliothek(self):
         book = self.tmp / 'buch'
