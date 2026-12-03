@@ -64,5 +64,6 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 #gw *:not(.spin){border-radius:0 !important}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:#e8731c;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px;margin-right:6px}
-@keyframes r{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.crumbs .reload{width:34px;padding:0;margin-left:4px;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}.crumbs .reload:disabled{opacity:.6;cursor:default}.spinning{animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin,.spinning{animation:none}}
 .gw-na{opacity:.5;cursor:not-allowed}

@@ -4,11 +4,9 @@ async function loadRepo(spec){
   if (!m){ S.msg = {kind:"err", html:"Bitte als owner/repo eingeben."}; return show("connect"); }
   [S.owner, S.repo] = [m[1], m[2]]; store.set("gw.repo", S.owner + "/" + S.repo); S.files.clear(); S.lib = null; S.libCfg = undefined; S.webJobs = {}; S.stale = 0;
   busy("Bücherregal wird geladen …");
-  try { S.lib = JSON.parse((await getFile("library.json", "", false, true)).text); }
-  catch (e) {
-    try { await getFile("ghostwriter-index.json", "", false, true); S.lib = {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]}; }
-    catch (e2) { S.msg = {kind:"err", html:esc(gwNetErr(e) || gwNetErr(e2) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e))}; S.owner = ""; return show("connect"); }
-  }
+  try { S.lib = await readLibrary(); }
+  catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e.first) || gwNetErr(e.second) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e.first))}; S.owner = ""; return show("connect"); }
+  S.libAt = Date.now();
   S.msg = null;
   if ((S.lib.books || []).length === 1) return openBook(S.lib.books[0].branch);
   show("library");
@@ -68,6 +66,7 @@ function buildStruct(){
 }
 async function openBook(branch){
   S.book = (S.lib.books || []).find(b => b.branch === branch); if (!S.book) return;
+  if (S.book.missing){ S.msg = {kind:"err", html:esc("Dieses Buch wurde nicht gefunden: Der Branch „" + S.book.branch + "“ fehlt im Repository. Prüfe library.json oder lege den Branch wieder an.")}; S.book = null; return show("library"); }
   S.chap = null; S.sec = null; S.chat = []; S.msg = null; S.showAll = false; crumbs(); busy("Buch wird geöffnet …");
   try {
     let prErr = null; S.pr = await openPR(S.book).catch(e => { prErr = e; return null; });
@@ -83,3 +82,51 @@ async function openBook(branch){
   } catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e) ? "Dieses Buch ist noch nicht auf diesem Gerät. Öffne es einmal mit Netz, danach geht es auch offline." : errText(e))}; S.book = null; show("library"); }
 }
 
+
+/* library.json lesen (Rückfall: ein einzelnes Buch mit ghostwriter-index.json). Wirft {first, second} mit den beiden Fehlern. `fresh`: nie ein veralteter Stand als frisch (#954). */
+async function readLibrary(fresh){
+  try { return JSON.parse((await getFile("library.json", "", !!fresh, !fresh)).text); }
+  catch (e) {
+    if (e instanceof SyntaxError) throw {first:e, second:e, invalid:true};
+    try { await getFile("ghostwriter-index.json", "", !!fresh, !fresh); return {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]}; }
+    catch (e2) { throw {first:e, second:e2}; }
+  }
+}
+const hhmm = t => new Date(t).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"});
+const stamp = t => new Date(t).toLocaleString("de-DE", {day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit"}) + " Uhr";
+async function existingBranches(){   // Namen aller Branches des Repositorys; null, wenn die Liste nicht lesbar ist (dann nichts markieren)
+  try { const names = new Set(); for (let p = 1; p <= 5; p++){ const l = await GW_PORTS.git.listBranches(S.owner, S.repo, p); l.forEach(b => names.add(b.name)); if (l.length < 100) return names; } return null; }
+  catch (e) { return null; }
+}
+/* Neu laden (#954): Stand frisch von GitHub holen, nur lesend, ohne KI. Lokale Änderungen in der Outbox bleiben unberührt. */
+async function reloadShelf(){
+  if (S.reloading || !S.owner || !S.lib) return;
+  S.reloading = true; crumbs();
+  try {
+    const old = S.lib, oldBranches = new Set((old.books || []).map(b => b.branch));
+    let lib;
+    try { lib = await readLibrary(true); }
+    catch (e) {
+      const err = e.first || e;
+      if (e.invalid) S.msg = {kind:"err", html:"Die Datei library.json ist kein gültiges JSON. Das Bücherregal bleibt, wie es war. Das ist kein Fehler der App: Die Datei im Repository muss repariert werden."};
+      else if (gwNetErr(err) || gwNetErr(e.second)){
+        let t = S.stale || S.libAt || 0; if (!t){ try { await getFile("library.json", "", true, true); t = S.stale; } catch (x) {} }
+        S.msg = {kind:"err", html:"Kein Netz – du siehst den Stand vom " + (t ? stamp(t) : "letzten Öffnen") + "."};
+      } else if (err && err.code === "http_401") S.msg = {kind:"err", html:esc("Der Token ist abgelaufen oder ungültig. Melde dich mit einem neuen Token an.")};
+      else if (err && err.code === "http_403") S.msg = {kind:"err", html:esc("GitHub verweigert den Zugriff: Der Token hat für dieses Repository keine Berechtigung" + (S.login && S.login !== "chat" ? " (angemeldet als „" + S.login + "“; ist das das richtige Konto?)" : "") + ".")};
+      else S.msg = {kind:"err", html:esc(await repoMissingText(err))};
+      return show("library");
+    }
+    S.files.clear(); S.stale = 0; S.libCfg = undefined; S.webJobs = {}; S.lib = lib; S.libAt = Date.now(); if (typeof REL_ALL !== "undefined") REL_ALL.p = null;
+    const names = await existingBranches(), notes = [];
+    (lib.books || []).forEach(b => { b.missing = !!(names && names.size && !names.has(b.branch)); });
+    const gone = (lib.books || []).filter(b => b.missing), added = (lib.books || []).filter(b => !oldBranches.has(b.branch)).length, removed = [...oldBranches].filter(br => !(lib.books || []).some(b => b.branch === br)).length;
+    if (added) notes.push(added === 1 ? "1 Buch neu" : added + " Bücher neu");
+    if (removed) notes.push(removed === 1 ? "1 Buch nicht mehr im Regal" : removed + " Bücher nicht mehr im Regal");
+    if (gone.length) notes.push(gone.length === 1 ? "1 Buch nicht gefunden (Branch fehlt)" : gone.length + " Bücher nicht gefunden (Branch fehlt)");
+    let n = 0; try { n = GW_PORTS.outbox && GW_PORTS.outbox.count ? await GW_PORTS.outbox.count() : 0; } catch (x) {}
+    if (n) notes.push(n === 1 ? "1 Änderung noch nicht hochgeladen (bleibt auf diesem Gerät erhalten)" : n + " Änderungen noch nicht hochgeladen (bleiben auf diesem Gerät erhalten)");
+    S.msg = {kind:gone.length || n ? "warn" : "ok", html:"Stand von GitHub, eben geladen (" + hhmm(S.libAt) + ")." + (notes.length ? " " + esc(notes.join(" · ")) + "." : "")};
+    show("library");
+  } finally { S.reloading = false; crumbs(); }
+}
