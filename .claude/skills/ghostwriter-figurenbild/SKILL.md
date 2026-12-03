@@ -18,6 +18,15 @@ gilt die Fassung im Hauptrepo [GhostWriter](https://github.com/ploeffler/GhostWr
 - Der Wunsch, eine Figur zu bebildern oder ein vorhandenes Figurenbild gezielt zu
   ändern. Erst klären, welche Figur(en); dann `scripts/figurenbild.py stil`.
 
+## Plugin aktiv (Übergabe)
+
+Hat ein Plugin diese Kernfunktion übernommen, steht das in `python scripts/plugins.py hint figuren`
+(Ausgabe nicht leer) und als Hinweis auf stderr von `scripts/figurenbild.py`. Dann die
+Anleitung des Plugins befolgen (`.ghostwriter/plugins/<plugin>/ANLEITUNG.md` bzw. dessen Skill) statt
+dieses Skills, und beim Befehl **FB** den Hinweis nennen. Ist die Ausgabe leer (kein Plugin, Plugin aus,
+nicht eingespielt, ungültig), gilt dieser Skill unverändert. Er bleibt als Rückfall bestehen und ersetzt
+sich nie selbst; die Regeln und Grenzen des Kerns (Freigaben, Prüfung, Kosten) gelten auch mit Plugin.
+
 ## Ablauf in Kürze
 
 1. **Grundlagen lesen:** aktuelles Figurenprofil aus dem richtigen Stand
