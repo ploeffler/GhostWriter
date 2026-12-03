@@ -602,19 +602,19 @@
    }
   },
   "view.images": {
-   "state": "spaeter",
-   "version": "1.8.7",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "view.matter": {
-   "state": "spaeter",
-   "version": "1.8.7",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "view.series": {
@@ -626,11 +626,11 @@
    }
   },
   "view.timeline": {
-   "state": "spaeter",
-   "version": "1.8.7",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "wizard.answer": {
