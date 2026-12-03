@@ -10,16 +10,19 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
   const ctx = {S:{owner:"o", repo:"r", lib:{books:[{branch:"buch/eins", title:"Eins", status:"ready", sections_total:10, sections_approved:5}, {branch:"buch/zwei", title:"Zwei", status:"setup"}], series:[]}}, window:{jsyaml, scrollTo(){}}, document:{addEventListener(){}}, $: id => html[id], esc: String, plural: (n, a, b) => n + " " + (n === 1 ? a : b), pool: async (l, n, f) => Promise.all(l.map(f)), crumbs(){}, busy(){}, errText: e => e.message,
     getFile: async p => { if (!(p in Y)) throw {message:"nf"}; return {text:Y[p]}; }, listDefault: async d => d === "series/ser-a/characters" ? [{name:"char-x.md", path:d + "/char-x.md"}] : [], front: () => ({id:"char-x", name:"Xaver", role:"Held"}),
     bookRow: b => ({BOOK_TITLE:b.title, BOOK_TITLE_SHORT:b.title, BOOK_STATE:b.status === "ready" ? "ready" : "setup", BOOK_STATE_TEXT:b.status === "ready" ? "eingerichtet" : "im Aufbau", BOOK_PROGRESS:50, BOOK_PROGRESS_TEXT:"5 von 10 Abschnitten", BOOK_EDITION_TEXT:"noch keine Auflage"}),
-    msgBox: () => "", show: v => calls.push(v), openBook: b => calls.push("open:" + b), GW_PORTS:{}, console};
-  vm.createContext(ctx); vm.runInContext(read("web/serie-web.js") + "\nthis.api = {seriesData, seriesHtml, seriesView};", ctx);
+    msgBox: () => "", widget: (n, d) => calls.push("widget:" + n + ":" + d.SERIES_ID), show: (v, a) => calls.push(v + (a ? ":" + a : "")), openBook: b => calls.push("open:" + b), GW_PORTS:{}, console};
+  vm.createContext(ctx); vm.runInContext(read("web/serie-web.js") + "\nthis.api = {seriesData, seriesView};", ctx);
   const d = await ctx.api.seriesData("ser-a");
   assert.equal(d.VOLUMES.length, 3); assert.equal(d.VOLUMES[0].V_TITLE, "Eins"); assert.equal(d.VOLUMES[2].V_STATE_TEXT, "nicht gefunden");
-  assert.equal(d.SERIES_CHARACTERS[0].SC_NAME, "Xaver"); assert.equal(d.SERIES_TERMS[0].ST_TERM, "Nebel"); assert.equal(d.VOLUME_COUNT_TEXT, "3 Bände");
-  const h = ctx.api.seriesHtml(d);
-  assert.match(h, /Band öffnen/); assert.equal((h.match(/data-ser-open=/g) || []).length, 2, "kein Knopf für einen fehlenden Band"); assert.match(h, /nur angezeigt/);
+  assert.equal(d.SERIES_CHARACTERS[0].SC_NAME, "Xaver"); assert.equal(d.SERIES_TERMS[0].ST_TERM, "Nebel"); 
+  assert.match(d.VOLUME_COUNT_TEXT, /^3 Bände · 50 % geschrieben$/, "Gesamtfortschritt im Untertitel (#955), fehlender Band zählt nicht mit");
+  assert.equal(d.VOLUMES[2].V_TITLE_SHORT, "weg"); assert.equal(d.VOLUMES[2].V_PROGRESS_TEXT, "");
+  assert.equal(typeof ctx.seriesHtml, "undefined", "kein handgebautes Serien-HTML mehr");
+  assert.doesNotMatch(read("web/serie-web.js"), /var\(--accent|nur angezeigt|data-ser-/, "keine Inline-Farben mit Rückfall, keine Entwickler-Fußzeile");
+  await ctx.api.seriesView("ser-a"); assert.equal(calls.at(-1), "widget:serie:ser-a"); assert.equal(ctx.S.series.id, "ser-a"); assert.equal(ctx.S.series.title, "Die Reihe", "Brotkrumen kennen die Serie");
   await assert.rejects(ctx.api.seriesData("ser-gibts-nicht"), e => /nicht lesbar/.test(e.message));
-  await ctx.api.seriesView("ser-gibts-nicht"); assert.deepEqual(calls, ["library"]); assert.equal(ctx.S.msg.kind, "err");
-  assert.equal(typeof ctx.GW_PORTS.actions["view.series"], "function"); ctx.GW_PORTS.actions["view.series"]({series_id:"ser-a"}); assert.equal(calls.at(-1), "series");
+  await ctx.api.seriesView("ser-gibts-nicht"); assert.equal(calls.at(-1), "library"); assert.equal(ctx.S.series, null); assert.equal(ctx.S.msg.kind, "err");
+  assert.equal(typeof ctx.GW_PORTS.actions["view.series"], "function"); ctx.GW_PORTS.actions["view.series"]({series_id:"ser-a"}); assert.equal(calls.at(-1), "series:ser-a");
 
   // ---- Speichern: Netzfehler vor dem lokalen Sichern führt zur Outbox (#744)
   const out = [];
