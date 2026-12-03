@@ -6,11 +6,12 @@ const calls = [], rests = [];
 const ctx = {
   S: {owner:"o", repo:"r", book:{branch:"buch/x"}, view:"runs"}, esc: String, $: () => null, crumbs(){}, busy(){}, msgBox: () => "", show(){}, errText: e => "Fehler: " + e.message, fmtTime: () => "t", fmtBytes: n => n + " B",
   document: {addEventListener(){}, createElement: () => ({dataset:{}, style:{}})}, window: {scrollTo(){}}, FormData: class { constructor(f){ this.f = f; } forEach(fn){ Object.entries(this.f.values).forEach(([k, v]) => [].concat(v).forEach(x => fn(x, k))); } },
-  GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listRuns: async () => [], listReleases: async () => []}},
+  GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listRuns: async () => [], listReleases: async () => [], repoInfo: async () => ({default_branch:"main"})}},
+  deDate: d => d ? "D:" + d : "", regalRelUrl: t => "https://github.com/o/r/releases/tag/" + t,
   workOf: b => "ghostwriter/" + b.branch,
   setTimeout, clearTimeout, Date, JSON, Array, Object, String, Number, Math, Promise
 };
-vm.runInNewContext(src + "\n;this.__x = {runDispatch, RUN_STATE, runErr, RUN, GW_PORTS, cleanWhy, runsFetch, runsScope, runRelOfBook, runBookOf};", ctx);
+vm.runInNewContext(src + "\n;this.__x = {runDispatch, RUN_STATE, runErr, RUN, GW_PORTS, cleanWhy, runsFetch, runsScope, runRelOfBook, runBookOf, editionOpen};", ctx);
 const X = ctx.__x, form = (values, checked) => ({values, querySelectorAll: () => (checked || []).map(v => ({value:v})), closest(){}});
 (async () => {
   // Probedruck: Formate und Kapitel, Vorgabe pdf; Ref ist der Buch-Branch
@@ -34,6 +35,19 @@ const X = ctx.__x, form = (values, checked) => ({values, querySelectorAll: () =>
   const m = calls.length;
   assert.match(await X.runDispatch("proof", form({chapters:"1; rm -rf"}, ["pdf"])), /nur als Zahlen/); assert.match(await X.runDispatch("manuscript", form({format:"pdf", chapter:"a"})), /nur als Zahlen/);
   assert.equal(calls.length, m);
+  // Gesamtsicherung und GhostWriter-Update (#951): Workflow-Dateien, Ref = Standard-Branch des Repositorys, keine Buch-Eingaben
+  const k = calls.length;
+  assert.equal(await X.runDispatch("backup", form({})), ""); assert.deepEqual(JSON.parse(JSON.stringify(calls[k])), {file:"sicherung.yml", ref:"main", inputs:{}});
+  assert.equal(await X.runDispatch("update", form({})), ""); assert.deepEqual(JSON.parse(JSON.stringify(calls[k + 1])), {file:"update.yml", ref:"main", inputs:{dry_run:"false"}});
+  assert.equal(await X.runDispatch("update", form({dry_run:"on"})), ""); assert.equal(calls[k + 2].inputs.dry_run, "true");
+  ctx.GW_PORTS.git.repoInfo = async () => null; assert.match(await X.runDispatch("backup", form({})), /Standard-Branch/); assert.equal(calls.length, k + 3, "ohne Standard-Branch wird nichts gestartet");
+  for (const a of ["backup.create", "update.apply", "library.edition.open"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
+  // Auflage öffnen: nur lesend, mit Tag Link zur Release-Seite, nur Branch Link zum Branch, unbekannt: Hinweis
+  const shown = []; ctx.show = v => shown.push(v);
+  ctx.S.lib = {books:[{branch:"buch/x", title:"X", title_short:"X", editions:[{number:1, tag:"x-auflage-1", date:"2026-11-01", branch:""}, {number:2, tag:"", date:"2026-12-01", branch:"buch/x-auflage-2"}]}]};
+  X.editionOpen({branch:"buch/x", edition:1}); assert.match(ctx.S.msg.html, /Auflage 1.*D:2026-11-01.*releases\/tag\/x-auflage-1/s); assert.equal(ctx.S.msg.kind, "ok"); assert.equal(shown.at(-1), "library");
+  X.editionOpen({branch:"buch/x", edition:2}); assert.match(ctx.S.msg.html, /github\.com\/o\/r\/tree\/buch\/x-auflage-2/);
+  X.editionOpen({branch:"buch/x", edition:9}); assert.equal(ctx.S.msg.kind, "err");
   // Läufe: Stand
   assert.deepEqual(JSON.parse(JSON.stringify(X.RUN_STATE({status:"in_progress"}))), ["läuft", "⏳"]);
   assert.deepEqual(JSON.parse(JSON.stringify(X.RUN_STATE({status:"completed", conclusion:"success"}))), ["fertig", "✓"]);

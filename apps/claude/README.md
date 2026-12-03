@@ -136,9 +136,10 @@ Konnektor-Aufrufe außerhalb von `GW_PORTS`. Nächster Schritt: die eigene App `
 ## Knopf-Inventar (#662, #597)
 
 Jede Aktion der Widgets (Aktionstabelle in `templates/ui/BEFUELLUNG.md`) ist in genau einem Zustand: **geht** (in `index.html`
-behandelt, `case "<aktion>"`), **geht im Chat** oder **später**. Die beiden letzten stehen mit Grund (DE/EN) in
+behandelt, `case "<aktion>"`), **web** (nur die eigene Web-App `apps/web` behandelt sie über `GW_PORTS.actions`, #951), **geht im Chat** oder **später**
+(mit `version`: der Stufe aus der Planung in #806). Die drei letzten stehen mit Grund (DE/EN) in
 [`aktionen.json`](aktionen.json). Der Test `tests/test_app_aktionen.py` lässt eine neue Aktion ohne Behandlung und ohne Eintrag
-scheitern. Die Einteilung ist ein Vorschlag und von Peter zu bestätigen. Die App graut diese Knöpfe vor dem Klick aus (Grund als Tooltip); die Liste ist in `apps/shared/s06-darstellung.js` (und damit in `index.html`) zwischen `/*GW-NA*/` und `/*GW-NA-END*/` eingebettet und wird vom Test mit `aktionen.json` verglichen. Die UI-Laufzeit kann das seit 0.80.0 selbst (`GW.capabilities`, ghostwriter-ui); die App nutzt das, sobald ihre eingebaute Laufzeit (`vendor/gw-lite.js`, derzeit 0.70.0) angehoben ist. Das Anheben ist offen, weil frühere Versuche zwei App-Tests („Figur speichern“, „Übernehmen“) brechen ließen. Fehlt für eine Aktion ein Eintrag, meldet die App erst nach dem Klick „Das geht in dieser App noch nicht“.
+scheitern. Er prüft auch, dass der Zustand `web` genau den Aktionen entspricht, die `apps/web/*-web.js` behandelt. Die Einteilung ist ein Vorschlag und von Peter zu bestätigen. Die App graut diese Knöpfe vor dem Klick aus (Grund als Tooltip); die Liste ist in `apps/shared/s06-darstellung.js` (und damit in `index.html`) zwischen `/*GW-NA*/` und `/*GW-NA-END*/` eingebettet und wird vom Test mit `aktionen.json` verglichen. Die UI-Laufzeit kann das seit 0.80.0 selbst (`GW.capabilities`, ghostwriter-ui); die App nutzt das, sobald ihre eingebaute Laufzeit (`vendor/gw-lite.js`, derzeit 0.70.0) angehoben ist. Das Anheben ist offen, weil frühere Versuche zwei App-Tests („Figur speichern“, „Übernehmen“) brechen ließen. Fehlt für eine Aktion ein Eintrag, meldet die App erst nach dem Klick „Das geht in dieser App noch nicht“.
 
 ## Einrichtung pro Benutzer
 
