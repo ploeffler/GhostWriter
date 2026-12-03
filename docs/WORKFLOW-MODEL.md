@@ -75,10 +75,10 @@ Der Weg zu v0.5 ist in fünf Stufen geteilt. Jede endet mit einer Abnahme im Cha
 
 | Stufe | Ziel | Abnahme |
 |---|---|---|
-| v0.1 | Datenmodell steht und wird geprüft | Prüf-Action läuft ohne Fehler über das leere Projekt und das ADHS-Projekt |
+| v0.1 | Datenmodell steht und wird geprüft | Prüf-Action läuft ohne Fehler über das leere Projekt und das Testbuch-Projekt |
 | v0.2 | Testprojekt lesen und anzeigen | Link zum Test-Repo zeigt Übersicht, Kapitel und Abschnitt mit richtigen Summen und Markern |
 | v0.3 | Projekt und Kapitel einrichten und bearbeiten | Ersten Start auf einem kurzlebigen Branch vom Starter durchlaufen; im Testbuch anlegen, umordnen, speichern und mit Bestätigung freigeben; jede Änderung als Pull Request, Merge per Schaltfläche |
-| v0.4 | AI-Läufe „Sofort“ | Recherche und Ghostwriting für einen ADHS-Abschnitt mit Lauf-Datei und Statuswechsel; Chat-Läufe über Abos ohne Kosteneintrag (#13) |
+| v0.4 | AI-Läufe „Sofort“ | Recherche und Ghostwriting für einen Abschnitt des Testbuchs mit Lauf-Datei und Statuswechsel; Chat-Läufe über Abos ohne Kosteneintrag (#13) |
 | v0.5 | Auflage und Export | Auflage 2 mit PDF, DOCX und EPUB; Auflage 1 unverändert; Testplan bestanden ([TESTPLAN-v0.5.md](TESTPLAN-v0.5.md)) |
 
 ### Nach v0.5
@@ -252,8 +252,8 @@ Der ausführbare Git-/PR-Helfer `scripts/chat_backup.py` prüft konkurrierende �
 
 Jede veröffentlichte Ausgabe des Buches wird als eigener GitHub Release abgebildet. Ein Release ist ein unveränderlicher Snapshot eines konkreten Repository-Commits mit Release Notes und – soweit erzeugt – PDF-, EPUB- und DOCX-Dateien.
 
-- Ausgaben heißen **Auflagen** und werden mit ganzen Zahlen ab 1 gezählt. Der Release-Name verbindet Kurztitel und Auflage, z. B. „ADHS im Erwachsenenleben – Auflage 1“.
-- Der Tag ist daraus abgeleitet: Kurztitel in Kleinbuchstaben, Umlaute umgeschrieben, Leer- und Sonderzeichen als Bindestrich, z. B. `adhs-im-erwachsenenleben-auflage-1`.
+- Ausgaben heißen **Auflagen** und werden mit ganzen Zahlen ab 1 gezählt. Der Release-Name verbindet Kurztitel und Auflage, z. B. „Das Haus am Hafen – Auflage 1“.
+- Der Tag ist daraus abgeleitet: Kurztitel in Kleinbuchstaben, Umlaute umgeschrieben, Leer- und Sonderzeichen als Bindestrich, z. B. `das-haus-am-hafen-auflage-1`.
 - Eine neue Auflage entsteht nur auf ausdrücklichen Wunsch des Benutzers.
 - Nur ausdrücklich freigegebene Manuskriptinhalte dürfen veröffentlicht werden.
 - Release Notes dokumentieren Änderungen gegenüber der vorherigen Ausgabe.
