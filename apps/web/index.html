@@ -261,8 +261,12 @@ const GW_PORTS = {
     async listDir(path, ref){ const r = await rest("GET", `${repoBase()}/contents/${encPath(path)}${ref ? "?ref=" + encodeURIComponent(ref) : ""}`); return Array.isArray(r) ? r : []; },
     async listPRs(q){
       q = q || {}; const o = q.owner || S.owner;
-      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
+      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
       return Array.isArray(r) ? r : [];
+    },
+    async prState(nr){   // Zustand eines Pakets (#985): zusammenführbar nur bei mergeable === true und mergeable_state "clean" (keine Konflikte, Prüfungen grün)
+      const r = await rest("GET", `${repoBase()}/pulls/${nr}`);
+      return r ? {mergeable:r.mergeable, state:r.mergeable_state || "", head:(r.head || {}).sha || ""} : null;
     },
     async prCommits(nr){
       const r = await rest("GET", `${repoBase()}/pulls/${nr}/commits?per_page=100`);
@@ -631,7 +635,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.6", APP_BUILD = "966c650c634c", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.6", APP_BUILD = "cc4c75d6fef2", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2275,6 +2279,24 @@ async function openPR(b){
   const p = (await GW_PORTS.git.listPRs({head:workOf(b), base:b.branch}))[0] || null;
   return p ? {number:p.number, url:p.html_url, head:p.head && p.head.sha} : null;
 }
+/* Alle offenen Pakete mit Ziel = Buch-Branch (#985), alle Seiten; unabhängig vom Verfasser und vom Kopf-Branch. Gruppen: own (Arbeits-Branch des Buchs im selben
+   Repository, das einzige mit „Änderungen übernehmen“), chat (ghostwriter/chat/…, #968), claude (claude/…, Claude-Threads), other (alles übrige, auch Forks). */
+const CHAT_PREFIX = "ghostwriter/chat/", CLAUDE_PREFIX = "claude/";
+async function openPRs(b){
+  const out = [], seen = new Set();
+  for (let page = 1; page <= 10; page++){
+    const l = await GW_PORTS.git.listPRs({base:b.branch, perPage:100, page}), arr = Array.isArray(l) ? l : []; let fresh = 0;
+    for (const p of arr) if (p && !seen.has(p.number)){ seen.add(p.number); out.push(p); fresh++; }
+    if (!fresh || arr.length < 100) break;
+  }
+  return out.filter(p => !p.base || !p.base.ref || p.base.ref === b.branch);
+}
+function prGroup(p, b){
+  const h = p.head || {}, ref = String(h.ref || ""), fork = !!(h.repo && p.base && p.base.repo && h.repo.full_name !== p.base.repo.full_name);
+  if (fork) return "other";
+  if (ref === workOf(b)) return "own";
+  return ref.startsWith(CHAT_PREFIX) ? "chat" : ref.startsWith(CLAUDE_PREFIX) ? "claude" : "other";
+}
 async function prCommits(pr){
   try { pr.list = await GW_PORTS.git.prCommits(pr.number); pr.commits = pr.list.length || 1; } catch (e) { pr.list = []; pr.commits = 1; }
   return pr;
@@ -3842,20 +3864,48 @@ async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die P
   }
   return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
 }
-/* Offene Gesprächssicherungen (#968): offene PRs von `ghostwriter/chat/…` auf den Buch-Branch, wie der Hinweis auf offene Änderungen. Nur lesend; Übernehmen bleibt „Session übernehmen“ mit Bestätigung.
-   GitHub filtert `head` nicht nach Präfix: PRs mit `base=<Buch-Branch>` lesen und hier filtern. Ein Lesefehler (offline, Rate-Limit) blendet den Hinweis aus. */
-const CHAT_PREFIX = "ghostwriter/chat/";
-async function chatBackups(){
+/* Offene Pakete des Buchs außer dem eigenen Arbeits-Branch (#985, #968): Gesprächssicherungen, Claude-Threads, Sonstige, je mit Verfasser, Kopf-Branch und Link.
+   GitHub filtert `head` nicht nach Präfix: alle Pakete mit `base=<Buch-Branch>` lesen und hier einteilen. Eigentümer und Schreibberechtigte sehen alle, Leser nur die Anzahl.
+   Zusammenführen: nur Claude-Thread- und sonstige Pakete, nur wenn fehlerfrei (ohne Konflikte, Prüfungen grün); sonst Hinweis „auf KI warten“ ohne Knopf.
+   Gesprächssicherungen werden im Chat mit „Session übernehmen“ übernommen. Ein Lesefehler (offline, Rate-Limit) blendet den Hinweis aus. */
+const PR_GROUPS = [["chat", "Gesprächssicherung", "Gesprächssicherungen"], ["claude", "Paket aus einem Claude-Thread", "Pakete aus Claude-Threads"], ["other", "sonstiges Paket", "sonstige Pakete"]];
+async function otherPRs(){
   if (!S.book || !GW_PORTS.git || !GW_PORTS.git.listPRs) return [];
   try {
-    const l = await GW_PORTS.git.listPRs({base:S.book.branch, perPage:100});
-    return (Array.isArray(l) ? l : []).filter(p => p && p.head && String(p.head.ref || "").startsWith(CHAT_PREFIX) && (!p.base || !p.base.ref || p.base.ref === S.book.branch)).map(p => ({number:p.number, url:p.html_url || p.url || ""}));
+    const l = (await openPRs(S.book)).filter(p => prGroup(p, S.book) !== "own");
+    const st = GW_PORTS.git.prState ? await pool(l, 4, p => prGroup(p, S.book) === "chat" ? null : GW_PORTS.git.prState(p.number)) : [];
+    return l.map((p, i) => ({number:p.number, url:p.html_url || p.url || "", title:String(p.title || ""), author:(p.user && p.user.login) || "", ref:(p.head && (p.head.label || p.head.ref)) || "", group:prGroup(p, S.book), head:(p.head && p.head.sha) || "", state:st[i] || null}));
   } catch (e) { return []; }
 }
+const prMergeable = s => !!(s && s.mergeable === true && s.state === "clean");
 async function chatBackupHint(){
-  const l = await chatBackups(); if (!l.length) return "";
-  const links = l.slice(0, 5).map(p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number)).join(", ") + (l.length > 5 ? " …" : "");
-  return `<div class="note warn" id="gw-chatbak" role="status"><b>${l.length === 1 ? "1 Gesprächssicherung" : l.length + " Gesprächssicherungen"} noch nicht übernommen</b> (${links}). Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung; hier passiert nichts von selbst.</div>`;
+  const l = await otherPRs(); if (!l.length) return "";
+  const r = S.role, seeAll = !r || r.write;
+  const blocks = PR_GROUPS.map(([g, one, many]) => {
+    const items = l.filter(p => p.group === g); if (!items.length) return "";
+    const head = `<b>${plural(items.length, one, many)} noch nicht übernommen</b>`;
+    if (!seeAll) return `<div>${head}</div>`;
+    const rows = items.slice(0, 20).map(p => {
+      const nr = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number);
+      const meta = [p.author, p.ref].filter(Boolean).map(esc).join(" · ");
+      const act = g === "chat" ? "" : prMergeable(p.state) && GW_PORTS.git.mergePR ? ` <button class="btn" data-act="prmerge" data-n="${esc(p.number)}" data-h="${esc(p.head)}">Übernehmen</button>` : ` <span class="dim">${p.state ? "auf KI warten" : "Stand unbekannt"}</span>`;
+      return `<li>${nr}${p.title ? " " + esc(p.title) : ""}${meta ? ` <span class="w">· ${meta}</span>` : ""}${act}</li>`;
+    }).join("") + (items.length > 20 ? "<li>…</li>" : "");
+    return `<div>${head}<ul>${rows}</ul>${g === "chat" ? `<div class="w">Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung.</div>` : ""}</div>`;
+  }).join("");
+  return `<div class="note warn" id="gw-chatbak" role="status">${blocks}</div>`;
+}
+async function mergeOther(t){
+  if (t.dataset.sure !== "1"){ t.dataset.sure = "1"; t.textContent = "Wirklich übernehmen?"; return; }
+  const n = Number(t.dataset.n); busy("Wird übernommen …");
+  try {
+    needWrite();
+    const s = await GW_PORTS.git.prState(n);   // frisch prüfen: nur fehlerfreie Pakete
+    if (!prMergeable(s)) throw {message:"Das Paket #" + n + " ist nicht mehr fehlerfrei (Konflikt oder Prüfung offen). Auf KI warten."};
+    await GW_PORTS.git.mergePR(n, {expectedHeadSha:s.head});
+    S.msg = {kind:"ok", html:`<b>Übernommen.</b> Paket #${esc(n)} ist jetzt im Buch.`};
+    return openBook(S.book.branch);
+  } catch (e) { S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> " + esc(errText(e))}; show("project"); }
 }
 /* Karte „Hinweisdurchsicht“ direkt unter den Hinweis auf offene Änderungen setzen, sonst unter den Projektkopf (#966); ohne Karte bleibt nichts zurück. */
 function placeReviewCard(html){
@@ -4554,6 +4604,7 @@ document.addEventListener("click", async ev => {
   else if (d.go === "chapter"){ S.msg = null; show("chapter", S.chap); }
   else if (d.go === "back") show(S.report.from, S.report.arg);
   else if (d.report){ const from = S.view, arg = from === "section" ? S.sec.id : S.chap; busy("Bericht wird geladen …"); try { S.report = {path:d.report, text:(await getFile(d.report, S.readRef)).text, from, arg}; show("report"); } catch (e) { S.msg = {kind:"err", html:"Bericht nicht gefunden: " + esc(d.report)}; show(from, arg); } }
+  else if (d.act === "prmerge") mergeOther(t);
   else if (d.act === "reload") reloadShelf();
   else if (d.act === "reopen") act({action:"notes_review.decide", data:{file:d.f, entry:d.e, decision:"offen"}, text:"Antwort zurücknehmen"});
   else if (d.act === "review"){ S.msg = null; show("review", d.f); }

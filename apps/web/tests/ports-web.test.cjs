@@ -53,6 +53,11 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
                   : /\/pulls\?/.test(url) ? res(200, [{number:7}]) : res(200, {message:"Not Found"}));
   assert.equal((await t.x.GW_PORTS.git.listPRs({head:"ghostwriter/b", base:"b"}))[0].number, 7);
   assert(t.calls[0].url.endsWith("/pulls?state=open&per_page=5&head=o%3Aghostwriter%2Fb&base=b"));
+  await t.x.GW_PORTS.git.listPRs({base:"b", perPage:100, page:2});   // #985: alle offenen Pakete mit Ziel, seitenweise, ohne head-Filter
+  assert(t.calls[t.calls.length - 1].url.endsWith("/pulls?state=open&per_page=100&page=2&base=b"));
+  t = load(url => /\/pulls\/9$/.test(url) ? res(200, {mergeable:true, mergeable_state:"clean", head:{sha:"abc"}}) : res(200, {message:"Not Found"}));
+  assert.deepEqual(JSON.parse(JSON.stringify(await t.x.GW_PORTS.git.prState(9))), {mergeable:true, state:"clean", head:"abc"});
+  t = load(url => /\/pulls\/7\/commits/.test(url) ? res(200, [{sha:"s1", commit:{message:"M", author:{date:"2026-11-26T10:00:00Z", name:"N"}}}]) : res(200, []));
   assert.deepEqual(JSON.parse(JSON.stringify((await t.x.GW_PORTS.git.prCommits(7))[0])), {sha:"s1", message:"M", author:{date:"2026-11-26T10:00:00Z", name:"N"}});
   assert.deepEqual(JSON.parse(JSON.stringify(await t.x.GW_PORTS.git.listDir("d"))), []);   // kein Array → leer
 

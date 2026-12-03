@@ -69,8 +69,12 @@ const GW_PORTS = {
     async listDir(path, ref){ const r = await rest("GET", `${repoBase()}/contents/${encPath(path)}${ref ? "?ref=" + encodeURIComponent(ref) : ""}`); return Array.isArray(r) ? r : []; },
     async listPRs(q){
       q = q || {}; const o = q.owner || S.owner;
-      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
+      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
       return Array.isArray(r) ? r : [];
+    },
+    async prState(nr){   // Zustand eines Pakets (#985): zusammenführbar nur bei mergeable === true und mergeable_state "clean" (keine Konflikte, Prüfungen grün)
+      const r = await rest("GET", `${repoBase()}/pulls/${nr}`);
+      return r ? {mergeable:r.mergeable, state:r.mergeable_state || "", head:(r.head || {}).sha || ""} : null;
     },
     async prCommits(nr){
       const r = await rest("GET", `${repoBase()}/pulls/${nr}/commits?per_page=100`);
