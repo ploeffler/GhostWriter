@@ -19,6 +19,15 @@ Buchrepo, gilt die Fassung im Hauptrepo
   startet den Ablauf auch ohne Befehl. Erst die Art bestimmen und fragen, ob
   Kinder oder Jugendliche zu sehen sind (im Zweifel ja).
 
+## Plugin aktiv (Übergabe)
+
+Hat ein Plugin diese Kernfunktion übernommen, steht das in `python scripts/plugins.py hint material`
+(Ausgabe nicht leer) und als Hinweis auf stderr von `scripts/material.py`. Dann die
+Anleitung des Plugins befolgen (`.ghostwriter/plugins/<plugin>/ANLEITUNG.md` bzw. dessen Skill) statt
+dieses Skills, und beim Befehl **ME** den Hinweis nennen. Ist die Ausgabe leer (kein Plugin, Plugin aus,
+nicht eingespielt, ungültig), gilt dieser Skill unverändert. Er bleibt als Rückfall bestehen und ersetzt
+sich nie selbst; die Regeln und Grenzen des Kerns (Freigaben, Prüfung, Kosten) gelten auch mit Plugin.
+
 ## Regeln
 
 - Das Original bleibt unverändert unter `quellen/<datum>-<kurzname>/`; ein

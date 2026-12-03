@@ -19,6 +19,15 @@ gilt die Fassung im Hauptrepo [GhostWriter](https://github.com/ploeffler/GhostWr
 - Ein `[PLATZHALTER-ANEKDOTE: …]` im Abschnitt, bei Abschnittsplanung, Ghostwriting
   oder Ideensammlung: freie Anekdoten anbieten (`anekdoten.py . suggest`).
 
+## Plugin aktiv (Übergabe)
+
+Hat ein Plugin diese Kernfunktion übernommen, steht das in `python scripts/plugins.py hint anekdoten`
+(Ausgabe nicht leer) und als Hinweis auf stderr von `scripts/anekdoten.py`. Dann die
+Anleitung des Plugins befolgen (`.ghostwriter/plugins/<plugin>/ANLEITUNG.md` bzw. dessen Skill) statt
+dieses Skills, und beim Befehl **AN** den Hinweis nennen. Ist die Ausgabe leer (kein Plugin, Plugin aus,
+nicht eingespielt, ungültig), gilt dieser Skill unverändert. Er bleibt als Rückfall bestehen und ersetzt
+sich nie selbst; die Regeln und Grenzen des Kerns (Freigaben, Prüfung, Kosten) gelten auch mit Plugin.
+
 ## Regeln
 
 - **Nur Eigentümer und Bearbeiter.** Leser bekommen weder Liste noch Schreibaktionen
