@@ -28,6 +28,7 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.2** | Fehlerkorrekturen: Leiste „Ungesicherte Änderungen“ im dunklen Design, Probemodelle ohne `preprocessor_config.json`, leeres Regal auf der öffentlichen Website, fal-Vorgabemodell H3 Max Turbo mit Preis je Sekunde |
 | **1.8.3** | Fehlerkorrektur für die Probemodelle in der Web-App: Chat-Vorlage im Tokenizer-Weg, volle Fehlermeldung in Messseite und Diagnose, Tab-Absturz von Ausnahme unterscheiden |
 | **1.8.4** | Bevollmächtigung in Cloud-Sitzungen prüfbar (nur REST, konkrete Sperrgründe) und auswählbare Themen für die Website der Bibliothek (`public.theme`, fünf Themen) |
+| **1.8.5** | Ansicht „Bevollmächtigungen“ in der Web-App (mehrere Bücher in einem Lauf), Freigaberecht über den Team-Eintrag mit Herkunftsprüfung des Eigentümers, Kernhinweis „Plugin aktiv“ |
 
 ## In Entwicklung (1.9 „Erzählen und Leser“, noch nicht veröffentlicht)
 
