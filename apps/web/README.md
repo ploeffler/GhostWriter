@@ -30,6 +30,14 @@ Updates in Bibliotheken kopieren.
 - Was die App nicht kann, ist vor dem Klick ausgegraut, mit Grund (`apps/claude/aktionen.json`, Knopf-Inventar). Fragen an eine KI gibt es hier noch
   nicht (`S.sample` ist leer, keine Chat-Seitenleiste).
 
+## Bevollmächtigungen für den Eigentümer (#924)
+
+[`bevollmaechtigung-web.js`](bevollmaechtigung-web.js): Der Schlüssel-Knopf in der Kopfzeile erscheint nur für den Eigentümer (Benutzerkonto = Eigentümer, bei einer Organisation aktiver Inhaber). Die Ansicht „Bevollmächtigungen“ ersetzt `approval_authority.py delegate` und den Review von Hand je Buch:
+Bücher wählen (eins, mehrere, alle), Zielkonto prüfen (Login und Kennung zur Kontrolle; Kennung über `/users/<login>`, sonst über die Berechtigung des Mitarbeiters am Repository), „Bevollmächtigen“ mit Sicherheitsabfrage und Liste der Bücher.
+Dann entsteht **ein gemeinsamer Träger-PR je Lauf** (leerer Commit auf `ghostwriter/bevollmaechtigung-<login>-<Zeitstempel>`, Titel „GhostWriter: Bevollmächtigung …“, nichts am Buch; nicht mergen) und daran je Buch ein eingereichter `COMMENT`-Review mit dem JSON von `delegate`, abgegeben mit dem Token des angemeldeten Eigentümers auf ausdrücklichen Klick.
+Die Ergebnistabelle prüft jeden Review über REST wie `approval_authority.py` (Verfasser ist Eigentümer, Zustand, genauer Text, `updated_at` nicht nach `submitted_at`) und nennt die Angabe für `attach` (`--delegation-pull-request`, `--delegation-review-id`).
+Darunter stehen die bestehenden Bevollmächtigungen, gelesen aus den Träger-PRs des Repositorys; zurückgenommene oder bearbeitete Reviews zeigt die Ansicht als ungültig. Nicht enthalten: offene Anfragen über Issues (Stufe 2, Q89). Tests: `tests/bevollmaechtigung.test.cjs`. Nicht geprüft: echtes Konto und echtes Repository (Handprüfung an YAWA).
+
 ## Installieren und ohne Netz (PWA, #35)
 
 `manifest.webmanifest` und der Service Worker `sw.js` machen die Seite installierbar (Browser-Menü „App installieren“; nur über `https` oder `localhost`).
@@ -181,7 +189,7 @@ wird nur an `api.github.com` gesendet und mit „Abmelden“ gelöscht. Er steht
 
 ## Aufbau
 
-- `index.src.html`, `ports-web.js` (GitHub-REST, Formen wie `GW_PORTS` in [`apps/claude/ports-claude.js`](../claude/ports-claude.js)), `net-web.js` (online/offline), `merge3.js` (Dreiwege-Vergleich), `outbox-web.js` (lokal sichern, hochladen), `konflikt-web.js` (Konflikt lösen), `fehler-web.js` (Fehler melden), `einstellungen-web.js` (Einstellungen, Gerät), `antworten-web.js` (Antwortstil „Kurz und klar“), `runs-web.js` (Actions starten), `voice-web.js` (Sprachnotizen), `regal-web.js` (Serien als Akkordeon), `faehigkeiten.json`, `boot-web.js`, `web.css`, `manifest.webmanifest`, `sw.src.js` (wird zu `sw.js`), `icons/`.
+- `index.src.html`, `ports-web.js` (GitHub-REST, Formen wie `GW_PORTS` in [`apps/claude/ports-claude.js`](../claude/ports-claude.js)), `net-web.js` (online/offline), `merge3.js` (Dreiwege-Vergleich), `outbox-web.js` (lokal sichern, hochladen), `konflikt-web.js` (Konflikt lösen), `fehler-web.js` (Fehler melden), `einstellungen-web.js` (Einstellungen, Gerät), `antworten-web.js` (Antwortstil „Kurz und klar“), `runs-web.js` (Actions starten), `voice-web.js` (Sprachnotizen), `regal-web.js` (Serien als Akkordeon), `bevollmaechtigung-web.js` (Bevollmächtigungen), `faehigkeiten.json`, `boot-web.js`, `web.css`, `manifest.webmanifest`, `sw.src.js` (wird zu `sw.js`), `icons/`.
 - Ansichten und Abläufe kommen aus [`apps/shared/`](../shared). `python3 apps/web/build.py` baut `index.html` und kopiert die Widget-Laufzeit
   (`vendor/gw-lite.js`, `vendor/icons.css`) aus `apps/claude/vendor/`; `--check` prüft den Stand. `vendor/js-yaml.min.js` (MIT) liegt fest hier.
 - Tests: `tests/test_app_web.py`, `apps/web/tests/ports-web.test.cjs` (Anschluss gegen einen nachgestellten `fetch`) und `apps/web/tests/sw.test.cjs` (Service Worker) `apps/web/tests/outbox.test.cjs` (lokal sichern, hochladen, Konflikt) `apps/web/tests/merge3.test.cjs` (Zusammenführen) und `apps/web/tests/fehler.test.cjs` (Bereinigen, Meldungstext, Matrix) und `apps/web/tests/runs.test.cjs` (Starten, Eingaben, Stand) und `apps/web/tests/voice.test.cjs` (Aufnehmen, Verwalten, kein Netz), alle ohne Netz.
