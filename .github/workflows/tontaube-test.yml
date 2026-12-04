@@ -19,10 +19,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      RESULT: ${{ runner.temp }}/tontaube-result
       TTS_BACKEND: lite
       LITE_DEVICE: cpu
     steps:
+      - name: Ergebnisordner festlegen
+        run: echo "RESULT=$RUNNER_TEMP/tontaube-result" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
