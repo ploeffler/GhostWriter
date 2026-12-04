@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import yaml
+from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -304,9 +305,38 @@ class TestSeriesShelf(BuildSiteCase):
         self.assertIn('<strong>Kuestenchronik</strong>', page)
         self.assertNotIn('<strong>ser-kuestenchronik</strong>', page)
 
-    def test_ohne_umschlag_titelkarte_mit_anfangsbuchstabe(self):
+    def test_ohne_umschlag_kurztitel_und_kompakte_bandliste(self):
         page = self.home(self.lib())
-        self.assertIn('<span class="initial" aria-hidden="true">B</span>', page)
+        soup = BeautifulSoup(page, 'html.parser')
+        tile = soup.select_one('.series-tile')
+        self.assertEqual([x.get_text() for x in tile.select('summary .initial')], ['a', 'b'])
+        volumes = tile.select_one('.volumes-text')
+        self.assertIsNotNone(volumes)
+        self.assertEqual([a['href'] for a in volumes.select('a')],
+                         ['buch/a/index.html', 'buch/b/index.html'])
+        self.assertEqual([x.get_text() for x in volumes.select('strong')], ['Buch a', 'Buch b'])
+        self.assertEqual(len(volumes.select('.initial, img')), 0)
+
+    def test_gemischte_umschlaege_behalten_bildleiste_und_titelersatz(self):
+        repo = self.lib()
+        git(repo, 'checkout', '-q', 'buch/a')
+        (repo / 'cover').mkdir()
+        from PIL import Image
+        Image.new('RGB', (20, 30), 'blue').save(repo / 'cover/front.png')
+        git(repo, 'add', 'cover/front.png')
+        git(repo, 'commit', '-qm', 'Umschlag')
+        git(repo, 'checkout', '-q', 'main')
+        soup = BeautifulSoup(self.home(repo), 'html.parser')
+        tile = soup.select_one('.series-tile')
+        self.assertIsNone(tile.select_one('.volumes-text'))
+        self.assertEqual(tile.select_one('.volumes img')['src'], 'buch/a/cover.png')
+        self.assertEqual(tile.select_one('.volumes .initial').get_text(), 'b')
+
+    def test_titelersatz_ohne_kurztitel_ist_escaped(self):
+        # Auch manuell übergebene Modelle ohne Kurzform bleiben lesbar und sicher.
+        mark = build_site.Site.cover_mark(None, {'cover': None, 'title': 'Meer & <Land>'})
+        self.assertIn('Meer &amp; &lt;Land&gt;', mark)
+
 
     def test_filterarten_aller_baende(self):
         repo = self.lib(books={'a': {'show': True}, 'b': {'show': True}, 'c': {'show': True}})
