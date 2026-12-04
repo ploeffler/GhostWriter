@@ -1,0 +1,79 @@
+name: 'Versuch: Tontaube – Testkapitel 1'
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/tontaube-kapiteltest-20261204]
+    paths:
+      - .github/workflows/tontaube-test.yml
+      - experiments/tontaube/**
+permissions:
+  contents: read
+concurrency:
+  group: tontaube-test
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  chapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RESULT: ${{ runner.temp }}/tontaube-result
+      TTS_BACKEND: lite
+      LITE_DEVICE: cpu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Testtext vorbereiten
+        run: python experiments/tontaube/chapter_test.py --output "$RESULT"
+      - uses: actions/checkout@v4
+        with:
+          repository: craitech/tontaube
+          ref: 32e683d6b06ed81b0fcbb225eb2f19659da8476b # v1.4.0, geprüft
+          path: .tontaube-engine
+          persist-credentials: false
+      - name: Voraussetzungen installieren
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg libopus0 g++
+          python -m pip install uv
+      - name: Modell laden und Server starten
+        run: |
+          cd .tontaube-engine
+          uv run --python 3.12 --frozen --extra cpu tontaube serve --model turbo --device cpu > "$RESULT/server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/tontaube.pid"
+          for attempt in $(seq 1 180); do
+            if curl --silent --fail http://127.0.0.1:8080/readyz > /dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/tontaube.pid")" 2>/dev/null; then
+              tail -60 "$RESULT/server.log"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo '::error::Modell nach 15 Minuten nicht bereit'
+          exit 1
+      - name: Kapitel vertonen und Laufzeit messen
+        run: |
+          /usr/bin/time -v -o "$RESULT/client-ressourcen.txt" python experiments/tontaube/chapter_test.py --output "$RESULT" --generate
+          ffmpeg -y -i "$RESULT/kapitel-1.wav" -codec:a libmp3lame -b:a 128k "$RESULT/kapitel-1.mp3"
+      - name: Server stoppen
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/tontaube.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/tontaube.pid")" 2>/dev/null || true
+          fi
+      - name: Hörprobe und Diagnose herunterladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tontaube-test-kapitel-1
+          path: ${{ runner.temp }}/tontaube-result/
+          if-no-files-found: error
+          retention-days: 7
