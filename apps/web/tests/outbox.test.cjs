@@ -8,11 +8,15 @@ function load(opts){
   const els = {unsaved:{hidden:true, className:"", textContent:"", innerHTML:""}, net:{hidden:true, className:"", textContent:""}};
   const pushes = [], prs = [], remote = opts.remote || {}, listeners = {};
   const ctx = {
-    NET: {online:true, github:true}, S: {owner:"o", repo:"r", book:{branch:"b"}, view:"project"}, token: () => "tok", esc: s => String(s), $: id => els[id],
+    TOKEN:"tok-A", ACCOUNT:{login:"alice", user_id:11, key:"key-A"}, unknown:false, NET: {online:true, github:true}, S: {owner:"o", repo:"r", book:{branch:"b"}, view:"project"}, token: () => ctx.TOKEN, esc: s => String(s), $: id => els[id],
     chapters: () => [{sections:[{path:"chapters/01/a.md", title:"Eins"}]}], errText: e => "Fehler: " + e.message,
     document: {title:"GhostWriter"}, window: {addEventListener: (t, f) => { listeners[t] = f; }}, navigator: {}, setTimeout, Date, Promise, JSON, Array, Set, Map, Object, String, Int32Array, Error, Math,
-    GW_PORTS: {agent:"Web", git: {pushFiles: async (b, f, m, a) => { if (opts.pushError) throw opts.pushError; pushes.push({b, f, m, a}); }, createPR: async p => { prs.push(p); }}},
-    prepareWork: async b => "ghostwriter/" + b.branch, getFile: async (p, ref) => { if (remote[p] === undefined) throw {message:"404"}; return remote[p]; },
+    GW_PORTS: {agent:"Web", git: {
+      account:async () => { if (ctx.unknown) throw {code:"account_unknown", message:"Konto unbekannt"}; return {...ctx.ACCOUNT}; },
+      accountKey:async () => ctx.TOKEN === "tok-A" ? "key-A" : ctx.TOKEN === "tok-B" ? "key-B" : "",
+      withAccount:async (a, run) => { const t = ctx.TOKEN; const guard = () => { if (!t || ctx.TOKEN !== t) throw {code:"account_changed", message:"Konto geändert"}; }; guard(); return run(guard); },
+      pushFiles: async (b, f, m, a) => { if (opts.pushError) throw opts.pushError; pushes.push({b, f, m, a}); if (opts.onPush) await opts.onPush(ctx); }, createPR: async p => { prs.push(p); }}},
+    prepareWork: async b => { if (opts.onPrepare) await opts.onPrepare(ctx); return "ghostwriter/" + b.branch; }, getFile: async (p, ref) => { if (remote[p] === undefined) throw {message:"404"}; return remote[p]; },
     openPR: async () => opts.pr === undefined ? null : opts.pr, loadBookData: async () => {}, show: () => {}
   };
   vm.runInNewContext(src + "\n;this.__x = {OB, obFlush, obRender, obPlace};", ctx);
@@ -93,5 +97,46 @@ const entry = (o) => Object.assign({repo:"o/r", book:{branch:"b", work_branch:""
   assert.match(t.els.unsaved.innerHTML, /mehr als 24 Stunden/);
   // Ohne dauerhaften Speicher (Rückfall im Arbeitsspeicher) wird gewarnt
   assert.match(t.els.unsaved.innerHTML, /keinen dauerhaften Speicher/);
+  // Konto wird beim Anlegen festgehalten. Ein anderes Konto darf weder hochladen noch lokale Texte überlagern.
+  t = load({remote:{"chapters/01/a.md":{sha:"s1", text:"alt"}}});
+  await t.ctx.GW_PORTS.outbox.add(entry());
+  let own = (await t.x.OB.all())[0]; assert.equal(own.login, "alice"); assert.equal(own.user_id, 11);
+  t.ctx.TOKEN = "tok-B"; t.ctx.ACCOUNT = {login:"bob", user_id:22, key:"key-B"};
+  await t.ctx.GW_PORTS.outbox.flush();
+  assert.equal(t.pushes.length, 0); assert.equal((await t.x.OB.all()).length, 1);
+  assert.match(t.els.unsaved.innerHTML, /Wechsle zum Konto alice, um hochzuladen/);
+  assert.equal(await t.ctx.GW_PORTS.outbox.pending("b"), false); assert.equal(await t.ctx.GW_PORTS.outbox.count(), 0);
+  assert.equal((await t.ctx.GW_PORTS.outbox.overlay("b")).length, 0);
+  t.ctx.TOKEN = "tok-A"; t.ctx.ACCOUNT = {login:"alice-renamed", user_id:11, key:"key-A"};
+  await t.ctx.GW_PORTS.outbox.flush(); assert.equal(t.pushes.length, 1); assert.equal((await t.x.OB.all()).length, 0);
+  // Echte Alt-Einträge ohne Kontofelder gehören nach dem Update zum frisch bestätigten Konto.
+  t = load({remote:{"chapters/01/a.md":{sha:"s1", text:"alt"}}});
+  await t.x.OB.put(entry({created:Date.now(), state:"wartet"})); await t.ctx.GW_PORTS.outbox.flush();
+  assert.equal(t.pushes.length, 1); assert.equal((await t.x.OB.all()).length, 0);
+  // Neue unbekannte Einträge bleiben lokal erhalten; sie sind keine Alt-Einträge und werden nicht Bob zugeordnet.
+  t = load({remote:{"chapters/01/a.md":{sha:"s1", text:"alt"}}}); t.ctx.unknown = true;
+  await t.ctx.GW_PORTS.outbox.add(entry()); own = (await t.x.OB.all())[0];
+  assert.equal(own.account_version, 1); assert.equal(own.user_id, null); assert.equal(own.account_key, "key-A");
+  await t.ctx.GW_PORTS.outbox.flush(); assert.equal(t.pushes.length, 0); assert.match(t.els.unsaved.innerHTML, /Konto unbekannt/);
+  t.ctx.unknown = false; t.ctx.TOKEN = "tok-B"; t.ctx.ACCOUNT = {login:"bob", user_id:22, key:"key-B"};
+  await t.ctx.GW_PORTS.outbox.flush(); assert.equal(t.pushes.length, 0); assert.equal((await t.x.OB.all())[0].user_id, null);
+  t.ctx.TOKEN = "tok-A"; t.ctx.ACCOUNT = {login:"alice", user_id:11, key:"key-A"};
+  await t.ctx.GW_PORTS.outbox.flush(); assert.equal(t.pushes.length, 1);
+  // Ohne gesicherte Bindung (kein Token/Fingerabdruck) bleibt ein neuer unbekannter Eintrag auch später unzugeordnet.
+  t = load(); t.ctx.unknown = true; t.ctx.TOKEN = ""; await t.ctx.GW_PORTS.outbox.add(entry());
+  t.ctx.unknown = false; t.ctx.TOKEN = "tok-A"; await t.ctx.GW_PORTS.outbox.flush();
+  assert.equal(t.pushes.length, 0); assert.equal((await t.x.OB.all())[0].user_id, null);
+  // Abmelden/Kontowechsel während prepareWork: nicht schreiben, nicht löschen, kein Fehlerzustand am fremden Eintrag.
+  t = load({onPrepare:ctx => { ctx.TOKEN = "tok-B"; ctx.ACCOUNT = {login:"bob", user_id:22, key:"key-B"}; }});
+  await t.ctx.GW_PORTS.outbox.add(entry()); await t.ctx.GW_PORTS.outbox.flush();
+  assert.equal(t.pushes.length, 0); own = (await t.x.OB.all())[0]; assert.equal(own.user_id, 11); assert.equal(own.state, "wartet");
+  assert.match(t.els.unsaved.innerHTML, /Konto geändert/);
+  // Bei Logout während des Uploads bleibt der Eintrag für den sicheren Wiederanlauf erhalten.
+  t = load({onPush:ctx => { ctx.TOKEN = ""; }, remote:{"chapters/01/a.md":{sha:"s1", text:"alt"}}});
+  await t.ctx.GW_PORTS.outbox.add(entry()); await t.ctx.GW_PORTS.outbox.flush();
+  assert.equal(t.pushes.length, 1); assert.equal(t.prs.length, 0); assert.equal((await t.x.OB.all()).length, 1);
+  // Ein unbekanntes Konto ordnet auch echte Alt-Einträge nicht zu.
+  t = load(); await t.x.OB.put(entry()); t.ctx.unknown = true; await t.ctx.GW_PORTS.outbox.flush();
+  assert.equal(t.pushes.length, 0); assert.equal((await t.x.OB.all())[0].user_id, undefined);
   console.log("outbox ok");
 })().catch(e => { console.error(e); process.exit(1); });

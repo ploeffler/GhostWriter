@@ -3,6 +3,42 @@
    gilt für ein Repository und wird nie an etwas anderes als api.github.com gesendet. Fehler kommen als {code, status, message}. */
 const API = "https://api.github.com", TOKEN_KEY = "gw.token";
 const token = () => store.get(TOKEN_KEY) || "";
+// Konto-Metadaten dürfen offline genutzt werden, aber nur zum unveränderten Token (#964).
+// Gespeichert wird dessen SHA-256-Fingerabdruck, niemals ein zweites Exemplar des Tokens.
+let WEB_ACCOUNT = null, WEB_WRITE_GUARD = null, WEB_WRITE_LOGIN = "", WEB_AUTH_EPOCH = 0;
+function clearWebAccount(){ WEB_AUTH_EPOCH++; WEB_ACCOUNT = null; store.set("gw.account", ""); }
+const accountChanged = () => ({code:"account_changed", message:"Das angemeldete Konto hat sich geändert. Bitte erneut anmelden und hochladen."});
+async function webTokenKey(){
+  const t = token(); if (!t || typeof crypto === "undefined" || !crypto.subtle) return "";
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  if (token() !== t) throw accountChanged();
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function webAccount(opts){
+  opts = opts || {}; const t = token(); if (!t) throw {code:"no_token", message:"Nicht angemeldet."};
+  const key = await webTokenKey(); if (token() !== t) throw accountChanged();
+  if (!opts.fresh){
+    if (WEB_ACCOUNT && WEB_ACCOUNT.token === t) return {...WEB_ACCOUNT.account};
+    try { const a = JSON.parse(store.get("gw.account") || "null");
+      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; return {...a}; }
+    } catch (e) {}
+    if (opts.cached) return null;
+  }
+  const r = await rest("GET", "/user"); if (token() !== t) throw accountChanged();
+  if (!r || !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(r.login || "") || !Number.isSafeInteger(r.id) || r.id <= 0)
+    throw {code:"account_unknown", message:"Das GitHub-Konto konnte nicht sicher ermittelt werden. Bitte erneut anmelden."};
+  const account = {login:r.login, user_id:r.id, key}; WEB_ACCOUNT = {token:t, account};
+  if (key) store.set("gw.account", JSON.stringify(account));
+  return {...account};
+}
+async function withWebAccount(account, run){
+  const t = token(), epoch = WEB_AUTH_EPOCH;
+  if (!t || !WEB_ACCOUNT || WEB_ACCOUNT.token !== t || WEB_ACCOUNT.account.user_id !== account.user_id) throw accountChanged();
+  if (WEB_WRITE_GUARD) throw {code:"account_busy", message:"Es werden bereits Änderungen hochgeladen. Bitte kurz warten."};
+  const guard = () => { if (token() !== t || WEB_AUTH_EPOCH !== epoch) throw accountChanged(); };
+  WEB_WRITE_GUARD = guard; WEB_WRITE_LOGIN = account.login;
+  try { guard(); return await run(guard); } finally { WEB_WRITE_GUARD = null; WEB_WRITE_LOGIN = ""; }
+}
 const encPath = p => String(p).split("/").map(encodeURIComponent).join("/");
 const b64text = b64 => new TextDecoder().decode(Uint8Array.from(atob(String(b64).replace(/\s/g, "")), c => c.charCodeAt(0)));
 const MIME = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", gif:"image/gif", webp:"image/webp", svg:"image/svg+xml"};
@@ -21,6 +57,7 @@ function errText(e){
   return "Fehler: " + m.slice(0, 300);
 }
 async function rest(method, path, body, accept){
+  const guard = WEB_WRITE_GUARD; if (guard) guard();
   const t = token();
   if (!t) throw {code:"no_token", message:"Nicht angemeldet."};
   let res;
@@ -28,7 +65,7 @@ async function rest(method, path, body, accept){
     res = await fetch(API + path, {method, cache:"no-store", body:body ? JSON.stringify(body) : undefined,
       headers:Object.assign({Authorization:"Bearer " + t, Accept:accept || "application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"}, body ? {"Content-Type":"application/json"} : {})});
   } catch (e) { if (typeof netFailed === "function") netFailed(); throw {code:"offline", message:"Keine Verbindung zu GitHub."}; }
-  const text = await res.text();
+  const text = await res.text(); if (guard) guard();
   if (!res.ok){
     let msg = ""; try { msg = (JSON.parse(text) || {}).message || ""; } catch (e) {}
     throw {code:res.status >= 500 ? "server_unavailable" : "http_" + res.status, status:res.status, message:msg || res.statusText || ("HTTP " + res.status), endpoint:typeof errEndpoint === "function" ? errEndpoint(method, path) : ""};
@@ -102,13 +139,17 @@ const GW_PORTS = {
         for (const e of (t && t.tree) || []) if (e.type === "blob" && (one.includes(e.path) || pre.some(p => e.path.startsWith(p))) && !files.some(f => f.path === e.path)) entries.push({path:e.path, mode:e.mode, type:"blob", sha:null});
       }
       const tree = await rest("POST", `${base}/git/trees`, {base_tree:parent.tree.sha, tree:entries});
-      const gu = S.role && S.role.git, who = gu ? {name:gu.name, email:gu.email, date:new Date().toISOString()} : null;   // Git-Benutzer aus dem Team-Eintrag (#762); sonst der des Tokens
+      const gu = S.role && (!WEB_WRITE_LOGIN || String(S.role.login || "").toLowerCase() === WEB_WRITE_LOGIN.toLowerCase()) && S.role.git, who = gu ? {name:gu.name, email:gu.email, date:new Date().toISOString()} : null;   // Git-Benutzer aus dem Team-Eintrag (#762); sonst der des Tokens
       const commit = await rest("POST", `${base}/git/commits`, Object.assign({message:msg, tree:tree.sha, parents:[head]}, who ? {author:who, committer:who} : {}));
       try { await rest("PATCH", `${base}/git/refs/heads/${encPath(branch)}`, {sha:commit.sha, force:false}); }
       catch (e) { if (e && e.status === 422) throw {code:"http_422", status:422, message:"Der Branch wurde inzwischen geändert. Lade neu und speichere noch einmal."}; throw e; }
       forgetCommits();
     },
-    async me(){ const r = await rest("GET", "/user"); return (r && r.login) || ""; },
+    account: webAccount,
+    accountKey: webTokenKey,
+    clearAccount: clearWebAccount,
+    withAccount: withWebAccount,
+    async me(){ return (await webAccount({fresh:true})).login; },
     async repoInfo(owner, repo){ return rest("GET", `/repos/${owner}/${repo}`).catch(() => null); },
     async dispatch(file, ref, inputs){ await rest("POST", `${repoBase()}/actions/workflows/${encodeURIComponent(file)}/dispatches`, {ref, inputs:inputs || {}}); },
     async listRuns(file, q){
