@@ -156,6 +156,17 @@ class SectionsTest(unittest.TestCase):
         self.assertEqual(self.config()['structure']['retired'][0]['action'], 'removed')
         self.valid()
 
+    def test_remove_keeps_readme_text_after_table(self):
+        readme = self.base / CH1 / 'README.md'
+        rest = '\n## Kapitelstatus\n\nIn Arbeit.\n\n## Kapitelzusammenführung\n\nNoch offen.\n'
+        readme.write_text(readme.read_text(encoding='utf-8').rstrip('\n') + '\n' + rest, encoding='utf-8')
+        sections.cmd_remove(self.base, '1.3', confirm=True)
+        text = readme.read_text(encoding='utf-8')
+        self.assertIn('## Kapitelstatus\n\nIn Arbeit.', text)
+        self.assertIn('## Kapitelzusammenführung\n\nNoch offen.', text)
+        self.assertNotIn('| 1.9 |', text)
+        self.assertIn('## Prüfliste für den Autor', text)
+
     def test_move_to_other_chapter(self):
         cfg = self.config()
         ch2 = cfg['structure']['chapters'][1]

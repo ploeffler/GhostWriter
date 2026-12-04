@@ -231,11 +231,12 @@ def renumber(base, config):
             rows.append(f'| {num} | {sec["title"]} | `{head.get("status", "planned")}` |')
         readme = base / ch['path'] / 'README.md'
         if readme.is_file():
-            r = readme.read_text(encoding='utf-8')
-            r = re.sub(r'(?m)^# Kapitel \d+ ', f'# Kapitel {ci} ', r, count=1)
+            r0 = readme.read_text(encoding='utf-8')
+            r = re.sub(r'(?m)^# Kapitel \d+ ', f'# Kapitel {ci} ', r0, count=1)
             table = '| Nummer | Abschnitt | Status |\n|---|---|---|\n' + ''.join(x + '\n' for x in rows)
-            r2 = re.sub(r'(?ms)^\| Nummer \| Abschnitt \| Status \|\n\|---\|---\|---\|\n(?:\|.*\n)*', table, r, count=1)
-            readme.write_text(r2, encoding='utf-8')
+            r2 = re.sub(r'(?m)^\| Nummer \| Abschnitt \| Status \|\n\|---\|---\|---\|\n(?:\|[^\n]*\n)*', lambda _m: table, r, count=1)
+            if r2 != r0:
+                readme.write_text(r2, encoding='utf-8')
 
 
 def move_tree(src, dst):
