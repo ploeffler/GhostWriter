@@ -2,7 +2,7 @@
    Ohne Netz wird ein Abschnitt zuerst lokal gesichert (IndexedDB) und später hochgeladen. Nichts wird still überschrieben: Hat sich eine Datei auf GitHub
    inzwischen geändert, bleibt die lokale Fassung liegen und die Leiste meldet einen Konflikt (die Lösung folgt). Die Leiste oben ist nicht wegklickbar,
    solange etwas wartet; beim Verlassen der Seite fragt der Browser nach. Ein Eintrag: {id, repo, book:{branch, work_branch}, files:[{path, content}],
-   message, action, seen:{path: Blob-Kennung|null}, created, state:"wartet"|"konflikt"|"fehler", error}. */
+   message, action, seen:{path: Blob-Kennung|null}, login, user_id, account_version:1, account_key, created, state:"wartet"|"konflikt"|"fehler", error}. */
 const OUTBOX_DAY = 24 * 3600 * 1000;
 /* Gemeinsame Datenbank „gw-web“ (Version 2, #744): Speicher „outbox“ (wartende Änderungen) und „files“ (Offline-Bestand gelesener Dateien, snap-web.js). */
 function gwDb(){
@@ -26,16 +26,28 @@ function outboxStore(){
 const OB = outboxStore();
 const obNetDown = () => NET.online === false || NET.github === false;
 const obRepo = () => S.owner ? S.owner + "/" + S.repo : "";
-async function obMine(){ const r = obRepo(); return (await OB.all()).filter(e => !r || e.repo === r); }
+const obSameAccount = (e, a) => !!(a && e.user_id === a.user_id && a.user_id > 0);
+const obLocalAccount = (e, a) => obSameAccount(e, a) || !!(a && !e.user_id && e.account_key && e.account_key === a.key);
+const obAccount = () => GW_PORTS.git.account({cached:true}).catch(() => null);
+async function obMine(){ const r = obRepo(), a = await obAccount(); return (await OB.all()).filter(e => (!r || e.repo === r) && obLocalAccount(e, a)); }
+async function obEntryAccount(e){
+  const a = await GW_PORTS.git.account({fresh:true});
+  if (!obSameAccount(e, a)) throw {code:"account_changed", message:e.login ? `Wechsle zum Konto ${e.login}, um hochzuladen.` : "Das Konto dieser Änderung ist noch nicht ermittelt. Bitte erneut anmelden und hochladen."};
+  return a;
+}
 function obPlace(path){   // verständlicher Ort einer Datei: „Abschnitt 2.1 …“, sonst der Pfad
   let hit = ""; try { chapters().forEach((c, ci) => (c.sections || []).forEach((s, si) => { if (s.path === path) hit = `Abschnitt ${ci + 1}.${si + 1} „${s.title}“`; })); } catch (e) {}
   return hit || path;
 }
 GW_PORTS.outbox = {
   offline: obNetDown,
-  async pending(branch){ return (await OB.all()).some(e => e.repo === obRepo() && (!branch || e.book.branch === branch)); },
-  async count(){ return (await OB.all()).filter(e => e.repo === obRepo()).length; },
+  async pending(branch){ return (await obMine()).some(e => !branch || e.book.branch === branch); },
+  async count(){ return (await obMine()).length; },
   async add(e){
+    const sourceToken = token(), a = await GW_PORTS.git.account().catch(() => null);
+    const key = a ? a.key : await GW_PORTS.git.accountKey().catch(() => "");
+    // Auch ohne ermitteltes Konto lokal sichern; solche neuen Einträge sind keine Alt-Einträge.
+    e.login = a ? a.login : ""; e.user_id = a ? a.user_id : null; e.account_key = a || token() === sourceToken ? key : ""; e.account_version = 1;
     e.created = Date.now(); e.state = "wartet";
     await OB.put(e);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (x) {}   // Browser soll den Speicher nicht von selbst räumen
@@ -43,29 +55,38 @@ GW_PORTS.outbox = {
     return (await OB.all()).length;
   },
   async overlay(branch){   // lokale Dateien dieses Buchs, ältere zuerst, damit spätere gewinnen
-    const out = []; (await OB.all()).filter(e => e.repo === obRepo() && e.book.branch === branch).forEach(e => out.push(...e.files)); return out;
+    const out = []; (await obMine()).filter(e => e.book.branch === branch).forEach(e => out.push(...e.files)); return out;
   },
   list: () => OB.all(),
   flush: obFlush
 };
-let OB_BUSY = false;
+let OB_BUSY = false, OB_ACCOUNT_ERROR = "";
 async function obFlush(){
   if (OB_BUSY || obNetDown() || !token()) return;
   const run = async () => {
-    OB_BUSY = true;
-    const home = {owner:S.owner, repo:S.repo, book:S.book}, blocked = new Set(), upPaths = new Set(); let done = 0, bookDone = new Set();
+    OB_BUSY = true; OB_ACCOUNT_ERROR = "";
+    const home = {owner:S.owner, repo:S.repo, book:S.book}, runToken = token(), blocked = new Set(), upPaths = new Set(); let done = 0, bookDone = new Set();
     try {
+      const a = await GW_PORTS.git.account({fresh:true});
+      await GW_PORTS.git.withAccount(a, async guard => {
       for (const e of await OB.all()){
+        guard();
+        const legacy = !("login" in e) && !("user_id" in e) && !e.account_version;
+        if (legacy || (!e.user_id && e.account_key && e.account_key === a.key)){
+          e.login = a.login; e.user_id = a.user_id; e.account_version = 1; e.account_key = a.key; await OB.put(e); guard();
+        }
+        if (!obSameAccount(e, a)) continue;
         if (e.state === "spaeter") continue;                                                // zur Klärung auf eigenem Branch abgelegt: hält nichts auf
         const [o, r] = e.repo.split("/");
         if (home.owner && home.owner + "/" + home.repo !== e.repo) continue;               // anderes Repository ist geöffnet: später
         if (blocked.has(e.repo + "|" + e.book.branch)) continue;                           // ein Konflikt hält spätere Änderungen am selben Buch an
         if (!home.owner){ S.owner = o; S.repo = r; }
         try {
-          const b = {branch:e.book.branch, work_branch:e.book.work_branch || undefined}, work = await prepareWork(b);
+          const b = {branch:e.book.branch, work_branch:e.book.work_branch || undefined}, work = await prepareWork(b); guard();
           const todo = []; let conflict = "";
           for (const f of e.files){
             let remote = null; try { remote = await getFile(f.path, work, true); } catch (x) {}
+            guard();
             const was = e.seen[f.path];
             if (remote && remote.text === f.content) continue;                             // liegt schon so auf GitHub (etwa nach einem unklaren Fehler)
             if (was && remote && remote.sha !== was){
@@ -80,16 +101,23 @@ async function obFlush(){
             todo.push(f);
           }
           if (conflict){ e.state = "konflikt"; e.error = obPlace(conflict); await OB.put(e); blocked.add(e.repo + "|" + e.book.branch); continue; }
+          guard();
           if (todo.length) await GW_PORTS.git.pushFiles(work, todo, e.message + (e.merged ? " (mit dem Stand auf GitHub zusammengeführt)" : ""), e.action);
+          guard();
           if (todo.length && !(await openPR(b))) { try { await GW_PORTS.git.createPR({head:work, base:b.branch, title:`GhostWriter: Änderungen für ${b.branch}`, body:"Angelegt mit " + GW_PORTS.agent + ". Übernahme ins Buch nur nach ausdrücklicher Bestätigung."}); } catch (x) {} }
+          guard();
           await OB.del(e.id); done++; bookDone.add(e.repo + "|" + e.book.branch); e.files.forEach(f => upPaths.add(f.path));
         } catch (err) {
-          if (err && (err.code === "offline" || err.code === "server_unavailable" || err.code === "no_token")) break;   // später noch einmal
+          if (err && (err.code === "offline" || err.code === "server_unavailable" || err.code === "no_token" || err.code === "account_changed")){ if (err.code === "account_changed") OB_ACCOUNT_ERROR = errText(err); break; }   // später noch einmal
           e.state = "fehler"; e.error = errText(err); await OB.put(e); blocked.add(e.repo + "|" + e.book.branch);
         } finally { if (!home.owner){ S.owner = ""; S.repo = ""; } }
       }
+      });
+    } catch (err) {
+      OB_ACCOUNT_ERROR = errText(err);
+      // Nicht ermitteltes oder gewechseltes Konto: nichts zuordnen oder hochladen, lokal erhalten.
     } finally { OB_BUSY = false; }
-    if (done && home.book && bookDone.has(home.owner + "/" + home.repo + "|" + home.book.branch)){
+    if (done && token() === runToken && home.book && bookDone.has(home.owner + "/" + home.repo + "|" + home.book.branch)){
       try { S.pr = await openPR(home.book).catch(() => S.pr); await loadBookData(S.pr ? workOf(home.book) : home.book.branch);
         // der offene Abschnitt beruht jetzt auf dem hochgeladenen Stand: Ausgangsstand auffrischen (sonst sähe die nächste Prüfung die eigene Änderung als fremd), Eingaben im Formular bleiben
         if (S.secFile && S.sec && upPaths.has(S.sec.path)) S.secFile = await getFile(S.sec.path, S.readRef, true).catch(() => S.secFile);
@@ -102,18 +130,22 @@ async function obFlush(){
 }
 async function obRender(justUploaded){
   const el = $("unsaved"); if (!el) return;
-  const all = await OB.all(), n = all.length, v = typeof voiceCount === "function" ? await voiceCount() : 0;   // Sprachnotizen (voice-web.js): nur lokal, bis sie im Chat abgeschrieben sind
+  const all = await OB.all(), account = await obAccount(), n = all.length, v = typeof voiceCount === "function" ? await voiceCount() : 0;   // Sprachnotizen (voice-web.js): nur lokal, bis sie im Chat abgeschrieben sind
   try { document.title = (n ? `(${n}) ` : "") + "GhostWriter"; } catch (e) {}
   if (!n && !v){ el.hidden = true; el.textContent = ""; if (justUploaded){ const ok = $("net"); if (ok && ok.hidden){ ok.hidden = false; ok.className = "netbar"; ok.textContent = "Hochgeladen: alle Änderungen sind auf GitHub."; setTimeout(() => { if (ok.textContent.startsWith("Hochgeladen")){ ok.hidden = true; ok.textContent = ""; } }, 6000); } } return; }
-  const bad = all.filter(e => e.state === "konflikt").length, later = all.filter(e => e.state === "spaeter"), err = all.filter(e => e.state === "fehler").length, old = all.some(e => Date.now() - e.created > OUTBOX_DAY);
-  const places = [...new Set(all.flatMap(e => e.files.map(f => obPlace(f.path))))];
+  const mine = all.filter(e => obLocalAccount(e, account)), foreign = all.filter(e => e.login && !obSameAccount(e, account));
+  const bad = mine.filter(e => e.state === "konflikt").length, later = mine.filter(e => e.state === "spaeter"), err = mine.filter(e => e.state === "fehler").length, old = all.some(e => Date.now() - e.created > OUTBOX_DAY);
+  const places = [...new Set(mine.flatMap(e => e.files.map(f => obPlace(f.path))))];
   const voiceLine = v ? `🎙 ${v === 1 ? "1 Sprachnotiz wartet" : v + " Sprachnotizen warten"} auf Abschrift – nur auf diesem Gerät. <button class="link" data-act="voice-open">Öffnen</button>` : "";
   const head = n ? `⬆ ${n === 1 ? "1 Änderung" : n + " Änderungen"} nur auf diesem Gerät – noch nicht hochgeladen` : voiceLine;
   const act = !n ? "" : obNetDown() ? " · Hochladen, sobald wieder Netz da ist." : ' · <button class="link" data-act="outbox-flush">Jetzt hochladen</button>';
-  const fix = e => ` <button class="link" data-act="outbox-resolve" data-id="${e.id}">Konflikt lösen</button>`;
-  const notes = [n ? voiceLine : "", bad ? `⚠ ${bad} ungelöster Konflikt: auf GitHub wurde dieselbe Stelle inzwischen anders geändert; nichts wurde überschrieben.` + all.filter(e => e.state === "konflikt").map(fix).join("") : "",
+  const fix = e => !obLocalAccount(e, account) ? "" : ` <button class="link" data-act="outbox-resolve" data-id="${e.id}">Konflikt lösen</button>`;
+  const accounts = [...new Set(foreign.map(e => e.login))];
+  const unknown = all.some(e => !e.user_id);
+  const notes = [n ? voiceLine : "", OB_ACCOUNT_ERROR ? esc(OB_ACCOUNT_ERROR) : "", ...accounts.map(name => `Wechsle zum Konto ${esc(name)}, um hochzuladen.`),
+    unknown ? "Das Konto einzelner Änderungen ist noch nicht ermittelt. Bitte anmelden und erneut hochladen; die Änderungen bleiben hier erhalten." : "", bad ? `⚠ ${bad} ungelöster Konflikt: auf GitHub wurde dieselbe Stelle inzwischen anders geändert; nichts wurde überschrieben.` + mine.filter(e => e.state === "konflikt").map(fix).join("") : "",
     later.length ? `⏸ ${later.length} Konflikt später zu lösen (lokaler Stand liegt auf dem Branch ${esc(later[0].branch || "")}).` + later.map(fix).join("") : "",
-    err ? `⚠ ${err} nicht hochgeladen: ${esc(all.find(e => e.state === "fehler").error)}` : "",
+    err ? `⚠ ${err} nicht hochgeladen: ${esc(mine.find(e => e.state === "fehler").error)}` : "",
     old ? "Diese Änderungen liegen seit mehr als 24 Stunden nur lokal. Bitte bald hochladen." : "",
     OB.mem ? "Dieser Browser hat keinen dauerhaften Speicher: Die Änderungen gehen beim Neuladen verloren." : ""].filter(Boolean);
   el.hidden = false; el.className = "unsavedbar";

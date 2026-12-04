@@ -3,15 +3,15 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "ports-web.js"), "utf8");
 
-function load(handler, token){
-  const calls = [], mem = {"gw.token": token === undefined ? "tok" : token};
+function load(handler, token, saved){
+  const calls = [], mem = Object.assign({"gw.token": token === undefined ? "tok" : token}, saved || {});
   const ctx = {
     S: {owner:"o", repo:"r"}, store: {get:k => mem[k] || null, set:(k, v) => { mem[k] = v; }}, esc: s => String(s), $: () => null, msgBox: () => "",
-    atob: s => Buffer.from(s, "base64").toString("binary"), TextDecoder, Uint8Array, Date, Promise, Map, encodeURIComponent, JSON, Array, String, Object,
+    crypto:require("node:crypto").webcrypto, TextEncoder, atob: s => Buffer.from(s, "base64").toString("binary"), TextDecoder, Uint8Array, Date, Promise, Map, encodeURIComponent, JSON, Array, String, Object,
     fetch: async (url, opt) => { calls.push({url, method:opt.method, headers:opt.headers, body:opt.body ? JSON.parse(opt.body) : null}); return handler(url, opt, calls); }
   };
   vm.runInNewContext(src + "\n;this.__x = {GW_PORTS, errText, rest, token};", ctx);
-  return {x: ctx.__x, calls, mem};
+  return {x: ctx.__x, calls, mem, ctx};
 }
 const res = (status, body, text) => ({ok: status < 400, status, statusText: "S" + status, text: async () => text !== undefined ? text : JSON.stringify(body)});
 const b64 = s => Buffer.from(s, "utf8").toString("base64");
@@ -101,5 +101,56 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   assert.deepEqual(JSON.parse(JSON.stringify(t.calls[2].body)), {merge_method:"merge", commit_title:"T", sha:"h9"});
   await t.x.GW_PORTS.git.createPR({head:"h", base:"b", title:"t", body:"x"});
   assert.equal(t.calls[3].url, "https://api.github.com/repos/o/r/pulls");
+  // Konto-Metadaten gehören zum konkreten Token, nicht zu einem alten S.login.
+  t = load(() => res(200, {login:"alice", id:11}));
+  assert.equal(await t.x.GW_PORTS.git.me(), "alice");
+  const a = await t.x.GW_PORTS.git.account({cached:true}); assert.equal(a.user_id, 11); assert.match(a.key, /^[0-9a-f]{64}$/);
+  assert.doesNotMatch(t.mem["gw.account"], /"tok"/);
+  const reboot = load(() => { throw Error("offline"); }, "tok", {"gw.account":t.mem["gw.account"]});
+  assert.equal((await reboot.x.GW_PORTS.git.account({cached:true})).user_id, 11, "Offline-Neuladen behält nur die passende Bindung");
+  reboot.mem["gw.token"] = "tok-B"; assert.equal(await reboot.x.GW_PORTS.git.account({cached:true}), null);
+  // Nach Tokenwechsel zwingend erneut bestätigen, auch wenn der alte Login noch im App-Zustand steht.
+  t.mem["gw.token"] = "tok-B"; t.ctx.S.login = "alice";
+  assert.equal(await t.x.GW_PORTS.git.account({cached:true}), null);
+  t = load(() => res(200, {login:"alice"})); await assert.rejects(t.x.GW_PORTS.git.account({fresh:true}), e => e.code === "account_unknown");
+  // Eine verzögerte Antwort zum alten Token darf keinen Cache für den neuen Token erzeugen.
+  t = load(() => { t.mem["gw.token"] = "tok-B"; return res(200, {login:"alice", id:11}); });
+  await assert.rejects(t.x.GW_PORTS.git.account({fresh:true}), e => e.code === "account_changed"); assert.equal(t.mem["gw.account"], undefined);
+  // Der Schreibschutz gilt auch zwischen den REST-Teilschritten eines Uploads.
+  t = load((url, opt) => {
+    if (url.endsWith("/user")) return res(200, {login:"alice", id:11});
+    if (/git\/ref\/heads/.test(url)) return res(200, {object:{sha:"h0"}});
+    if (/git\/commits\/h0/.test(url)) return res(200, {tree:{sha:"t0"}});
+    if (/git\/blobs/.test(url)){ t.mem["gw.token"] = "tok-B"; return res(201, {sha:"blob"}); }
+    return res(200, {});
+  });
+  const actor = await t.x.GW_PORTS.git.account({fresh:true});
+  await assert.rejects(t.x.GW_PORTS.git.withAccount(actor, () => t.x.GW_PORTS.git.pushFiles("w", [{path:"a", content:"b"}], "m")), e => e.code === "account_changed");
+  assert(t.calls.every(c => c.headers.Authorization === "Bearer tok"), "kein Teilaufruf geht unter dem neuen Konto hinaus");
+  assert(!t.calls.some(c => /git\/trees$|git\/commits$|git\/refs\/heads/.test(c.url)), "nach Wechsel weder Baum noch Commit noch Ref schreiben");
+  // Wechsel nach dem Baum-Schreiben bzw. beim Branch-Anlegen stoppt ebenfalls vor dem nächsten Schreibaufruf.
+  for (const stage of ["tree", "branch"]) {
+    t = load((url, opt) => {
+      if (url.endsWith("/user")) return res(200, {login:"alice", id:11});
+      if (/git\/ref\/heads/.test(url)){ if (stage === "branch") t.mem["gw.token"] = "tok-B"; return res(200, {object:{sha:"h0"}}); }
+      if (/git\/commits\/h0/.test(url)) return res(200, {tree:{sha:"t0"}});
+      if (/git\/blobs/.test(url)) return res(201, {sha:"blob"});
+      if (/git\/trees$/.test(url)){ t.mem["gw.token"] = "tok-B"; return res(201, {sha:"tree"}); }
+      return res(200, {});
+    });
+    const who = await t.x.GW_PORTS.git.account({fresh:true});
+    await assert.rejects(t.x.GW_PORTS.git.withAccount(who, () => stage === "branch" ? t.x.GW_PORTS.git.createBranch("w", "main") : t.x.GW_PORTS.git.pushFiles("w", [{path:"a", content:"b"}], "m")), e => e.code === "account_changed");
+    assert(t.calls.every(c => c.headers.Authorization === "Bearer tok"));
+    assert(!t.calls.some(c => /git\/commits$|git\/refs(?:$|\/heads)/.test(c.url)));
+  }
+  // Ohne WebCrypto bleibt eine frisch bestätigte Identität nur in dieser Sitzung nutzbar.
+  t = load(() => res(200, {login:"alice", id:11})); t.ctx.crypto = undefined;
+  assert.equal((await t.x.GW_PORTS.git.account({fresh:true})).user_id, 11);
+  assert.equal((await t.x.GW_PORTS.git.account({cached:true})).user_id, 11);
+  assert.equal(t.mem["gw.account"], undefined);
+  // Logout beendet einen laufenden Auftrag auch dann, wenn derselbe Token danach wieder eingegeben wird.
+  t = load(() => res(200, {login:"alice", id:11})); const same = await t.x.GW_PORTS.git.account({fresh:true});
+  await assert.rejects(t.x.GW_PORTS.git.withAccount(same, async guard => { t.x.GW_PORTS.git.clearAccount(); guard(); }), e => e.code === "account_changed");
+  assert.equal(t.mem["gw.account"], "");
   console.log("ports-web ok");
 })().catch(e => { console.error(e); process.exit(1); });
