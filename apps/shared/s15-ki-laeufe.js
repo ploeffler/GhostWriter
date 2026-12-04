@@ -184,7 +184,8 @@ async function merge(data){
   if (!S.pr || Number(data.pull_request) !== S.pr.number) return;
   busy("Wird übernommen …");
   try {
-    await GW_PORTS.git.mergePR(S.pr.number, {expectedHeadSha:data.expected_head_sha});
+    const head = confirmedHead(data.expected_head_sha, S.pr.head);
+    await GW_PORTS.git.mergePR(S.pr.number, {expectedHeadSha:head});
     S.msg = {kind:"ok", html:`<b>Übernommen.</b> Änderungspaket #${S.pr.number} ist jetzt im Buch.`};
     S.pr = null; await loadBookData(S.book.branch);
   } catch (e) { S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> " + esc(errText(e))}; }
