@@ -243,7 +243,7 @@ function wordingNotFound(e, ms, secs){
   // Grund, warum der Wortlaut im genannten Abschnitt nicht eindeutig steht: mehrfach, woanders oder gar nicht (#522)
   const hits = ms.split(e.alt).length - 1;
   if (hits > 1) return ["⛔", `alter Wortlaut kommt ${hits}-mal in ${e.abschnitt} vor: die Stelle von Hand wählen`];
-  const places = secs.filter(v => v.s.id !== e.section_id).filter(v => { const f = cached(v.s.path); return f && wording(msOf(f.text), e.alt, e.neu) !== null; }).map(v => `${chapters().indexOf(v.c) + 1}.${v.c.sections.indexOf(v.s) + 1}`);
+  const places = secs.filter(v => v.s.id !== e.section_id).filter(v => { const f = cached(v.s.path); return f && typeof f.text === "string" && wording(msOf(f.text), e.alt, e.neu) !== null; }).map(v => `${chapters().indexOf(v.c) + 1}.${v.c.sections.indexOf(v.s) + 1}`);
   if (places.length === 1) return ["⚠️", `Wortlaut steht in ${places[0]} statt ${e.abschnitt}: Abschnitt im Befund prüfen, von Hand umsetzen`];
   if (places.length) return ["⚠️", `Wortlaut steht in mehreren anderen Abschnitten (${places.join(", ")}): von Hand umsetzen`];
   return ["⛔", "Wortlaut nicht gefunden: Text oder Befund prüfen"];
@@ -253,10 +253,11 @@ function reviewPlanItems(data, secs){
   const out = [];
   for (const [, e] of reviewEntries(data)){
     if (e.umgesetzt || !["ja", "geändert"].includes(e.entscheidung)) continue;
-    const x = secs.find(v => v.s.id === e.section_id), f = x && cached(x.s.path), ms = f ? msOf(f.text) : "";
+    const x = secs.find(v => v.s.id === e.section_id), f = x && cached(x.s.path), readable = f && typeof f.text === "string", ms = readable ? msOf(f.text) : "";
     let mark, why;
     if (e.section_id === "book"){ mark = "⚠️"; why = "buchweit: von Hand in den betroffenen Abschnitten umsetzen"; }
     else if (!x){ mark = "⛔"; why = "Abschnitt gibt es nicht mehr"; }
+    else if (!readable){ mark = "⛔"; why = "Abschnitt nicht lesbar: später erneut prüfen"; }
     else if (!e.alt || !e.neu){ mark = "⚠️"; why = e.antwort ? "Antwort des Autors ohne neuen Wortlaut: von Hand umsetzen" : "ohne alten Wortlaut oder Vorschlag: von Hand umsetzen"; }
     else if (x.c.status === "approved"){ mark = "⛔"; why = `Kapitel ${String(e.abschnitt).split(".")[0]} ist abgeschlossen: erst wieder öffnen`; }
     else if (front(f.text).status === "approved"){ mark = "⛔"; why = `Abschnitt ${e.abschnitt} ist abgeschlossen: erst wieder öffnen`; }

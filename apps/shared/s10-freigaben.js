@@ -80,13 +80,21 @@ async function approvalData(data){
   return Object.assign(base(), {APPROVAL_KIND:kind, APPROVAL_REVOKE:revoke ? "true" : "", APPROVAL_TITLE:v.title, APPROVAL_BUTTON:v.button, APPROVAL_EFFECT:v.effect,
     TARGET_ID:v.target, TARGET_LABEL:v.label, HEAD_SHORT:String(S.head || "").slice(0, 7), CHECKS:checks});
 }
+// Widget-Aktionen kürzen SHA-Werte; GitHub und das Freigabeprotokoll brauchen den vollen Stand (#994).
+function confirmedHead(expected, current){
+  const head = String(current || ""), seen = String(expected || "");
+  if (!/^[0-9a-f]{40}$/.test(head) || (seen && (!/^[0-9a-f]{7,40}$/.test(seen) || !head.startsWith(seen))))
+    throw {message:"Der Stand hat sich geändert. Bitte neu laden und erneut bestätigen."};
+  return head;
+}
 async function approve(data){
   busy("Wird festgehalten …");
   try {
     const work = await prepareWork(); await loadBookData(work);
+    const headSha = confirmedHead(data.expected_head_sha, S.head);
     const {v, checks, kind, revoke} = await approvalState(data);
     if (checks.some(c => c.CHECK_STATE === "block")) throw {message:"Die Freigabe ist nicht möglich: " + checks.filter(c => c.CHECK_STATE === "block").map(c => c.CHECK_TEXT).join(" ")};
-    const by = await login(), at = nowIso(), headSha = data.expected_head_sha || S.head;
+    const by = await login(), at = nowIso();
     const files = {}, orig = {}, entries = [];
     const entry = (k, id, action, note) => entries.push([`  - kind: ${k}`, `    id: ${id}`, `    action: ${action}`, `    at: ${yq(at)}`, `    by: ${by}`, `    commit: ${headSha}`, ...(note ? [`    note: ${yq(note)}`] : [])].join("\n"));
     const gyPath = "ghostwriter.yml";
