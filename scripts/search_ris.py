@@ -54,10 +54,12 @@ def _as_list(value):
 
 
 def _text(value):
-    """Felder sind Text oder `{"#text": …}`."""
+    """Felder sind Text oder `{"#text": …}`; HTML-Zeilenumbrüche werden zu Leerzeichen, übrige Tags entfallen (#957)."""
     if isinstance(value, dict):
         value = value.get('#text')
-    return ' '.join(str(value if value is not None else '').split())
+    text = re.sub(r'(?i)<br\s*/?>', ' ', str(value if value is not None else ''))
+    text = re.sub(r'</?[A-Za-z][^<>]*>', '', text)
+    return ' '.join(text.split())
 
 
 def _page_size(n):
