@@ -147,7 +147,7 @@ def discover(root, namespace, work):
         dest.mkdir(parents=True)
         export_dir(root, dest)
         return config, [{'branch': '', 'dir': dest, 'ref': None, 'slug': slugify(library.short_title(config))}]
-    found = library.books(library.branch_configs(namespace, root), None, library.default_branch(root))
+    found = library.books(library.branch_configs(namespace, root), library.load_manifest(), library.default_branch(root))
     found, _ = library.split_editions(found)
     out = []
     for n, b in enumerate(found):
@@ -619,15 +619,17 @@ def build(args):
                 series = data.get('series') or []
             except (ValueError, KeyError):
                 pass
-        models = []
+        models, branch_of = [], {}
         for e in entries:
             e['cwd'] = root
             m = book_model(e, config, meta)
             if m:
                 models.append(m)
+                branch_of.setdefault(m['slug'], []).append(e['branch'] or '(Standard-Branch)')
         slugs = [m['slug'] for m in models]
         if len(slugs) != len(set(slugs)):
-            print('✗ Zwei Bücher haben denselben Kurztitel-Slug; die Seite wird nicht gebaut.', file=sys.stderr)
+            dup = '; '.join(f'{slug}: {", ".join(b)}' for slug, b in sorted(branch_of.items()) if len(b) > 1)
+            print(f'✗ Zwei Bücher haben denselben Kurztitel-Slug ({dup}); die Seite wird nicht gebaut.', file=sys.stderr)
             return 1
         site = Site(root, out, args, config, models)
         site.meta_series = series

@@ -1,4 +1,5 @@
 """Q49 (#827): Website Stufe 1 – Regal, Buch, Lesen, Suche, Veröffentlichen nur öffentlich (scripts/build_site.py)."""
+import io
 import json
 import os
 import re
@@ -443,6 +444,20 @@ class TestSafety(BuildSiteCase):
     def test_doppelter_slug_bricht_ab(self):
         repo = self.library_dup()
         self.assertEqual(self.build(repo), 1)
+
+    def test_arbeits_branch_zaehlt_nicht_als_buch(self):
+        # #1000: ghostwriter/buch/<slug> (update.skip_branches) darf neben buch/<slug> keine Slug-Kollision auslösen
+        repo = self.library({'site': True}, {'eins': {'show': True}})
+        git(repo, 'branch', 'ghostwriter/buch/eins', 'buch/eins')
+        self.assertEqual(self.build(repo), 0)
+        self.assertTrue((self.out / 'buch/eins/index.html').is_file())
+
+    def test_doppelter_slug_nennt_die_branches(self):
+        repo = self.library_dup()
+        with mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+            self.assertEqual(self.build(repo), 1)
+        self.assertIn('buch/gleich', err.getvalue())
+        self.assertIn('buch/gleich-zwei', err.getvalue())
 
     def library_dup(self):
         a, b = self.tmp / 'a', self.tmp / 'b'
