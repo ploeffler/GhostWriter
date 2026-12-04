@@ -249,6 +249,7 @@ def book_model(entry, lib_config, meta, mode_override=None):
             mode = 'listing'
     model = {
         'slug': slug, 'title': project.get('title') or project.get('working_title') or slug,
+        'cover_title': project.get('title_short') or project.get('title') or project.get('working_title') or slug,
         'subtitle': project.get('subtitle') or '', 'author': project.get('author') or '',
         'language': project.get('language') or 'de', 'short': project.get('description_short') or '',
         'description': project.get('description') or '', 'type': (project.get('book_type') or '').strip(),
@@ -412,12 +413,12 @@ class Site:
         return 'reihe-' + (re.sub(r'[^a-z0-9]+', '-', str(sid).lower()).strip('-') or 'reihe')
 
     def cover_mark(self, b, prefix='buch/'):
-        """Umschlag des Buchs oder, ohne Umschlag, eine Titelkarte mit Anfangsbuchstabe."""
+        """Umschlag des Buchs oder, ohne Umschlag, eine lesbare Titelkarte."""
         if b['cover']:
             return (f'<img src="{prefix}{esc(b["slug"])}/cover{b["cover"].suffix.lower()}" '
                     f'alt="{esc(self.t["cover"])} {esc(b["title"])}" loading="lazy">')
-        letter = (b['title'].strip()[:1] or '?').upper()
-        return f'<span class="initial" aria-hidden="true">{esc(letter)}</span>'
+        title = b.get('cover_title') or b['title']
+        return f'<span class="initial" aria-hidden="true">{esc(title)}</span>'
 
     def series_tile(self, sid, items):
         t = self.t
@@ -445,8 +446,10 @@ class Site:
         if info.get('description'):
             card.append(f'<p>{esc(info["description"])}</p>')
         card.append(f'<p><a class="start" href="buch/{esc(items[0]["slug"])}/index.html">{esc(t["start_vol1"])}</a></p>')
-        card.append(f'<ol class="volumes" aria-label="{esc(t["series_vols"])}">' + ''.join(
-            f'<li><a href="buch/{esc(b["slug"])}/index.html">{self.cover_mark(b)}'
+        has_covers = any(b['cover'] for b in items)
+        volume_class = 'volumes' if has_covers else 'volumes volumes-text'
+        card.append(f'<ol class="{volume_class}" aria-label="{esc(t["series_vols"])}">' + ''.join(
+            f'<li><a href="buch/{esc(b["slug"])}/index.html">' + (self.cover_mark(b) if has_covers else '')
             + (f'<span class="muted">{esc(t["volume"])} {b["volume"]}</span>' if b['volume'] else '')
             + f'<strong>{esc(b["title"])}</strong></a></li>' for b in items) + '</ol></div>')
         return (f'<li class="series-tile" data-types="{esc(types)}"><details id="{anchor}">'
