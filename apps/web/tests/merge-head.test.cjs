@@ -36,5 +36,9 @@ vm.runInContext(read("s10-freigaben.js") + "\n" + read("s15-ki-laeufe.js") + `
   // Nach dem frischen Laden weicht der Stand ab: keine Freigabe speichern.
   ctx.nextHead = other; await ctx.api.approve({expected_head_sha:head.slice(0, 12)});
   assert.equal(commits.length, 1); assert.equal(S.msg.kind, "err"); assert.match(S.msg.html, /Stand hat sich geändert/);
+  for (const [current, seen] of [[head.slice(0, 12), head.slice(0, 12)], [null, head.slice(0, 12)], [head, "not-a-sha"]]) {
+    ctx.nextHead = current; await ctx.api.approve({expected_head_sha:seen});
+    assert.equal(commits.length, 1); assert.equal(S.msg.kind, "err");
+  }
   console.log("merge-head.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
