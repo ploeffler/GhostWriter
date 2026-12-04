@@ -76,6 +76,13 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(url, 'https://data.bka.gv.at/ris/api/v2.6/Bundesrecht')
         self.assertEqual((params['Applikation'], params['Suchworte'], params['DokumenteProSeite']), ('BrKons', 'Schadenersatz', 'Ten'))
 
+    def test_html_line_breaks_and_tags_are_removed_from_the_snippet(self):
+        title = 'Allgemeines bürgerliches Gesetzbuch<br/>StF: JGS Nr. 946/1811,<BR>BG <b>neu</b>'
+        res, _ = self.run_ris(answer(doc(title=title)))
+        snippet = res['hits'][0]['snippet']
+        self.assertNotIn('<', snippet)
+        self.assertIn('Gesetzbuch StF: JGS Nr. 946/1811, BG neu', snippet)
+
     def test_page_size_follows_the_requested_hits(self):
         for n, name in ((1, 'Ten'), (10, 'Ten'), (11, 'Twenty'), (50, 'Fifty'), (60, 'OneHundred'), (500, 'OneHundred')):
             _, fake = self.run_ris(answer(doc()), n=n)
