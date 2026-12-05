@@ -153,6 +153,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   <button class="brand" id="home"><svg viewBox="0 0 96 96" aria-hidden="true"><g transform="translate(4 2)"><path class="logo-a" d="M70 12 C 48 18, 32 36, 28 62 L 34 64 C 40 44, 52 30, 70 12 Z"/><path class="logo-b" d="M70 12 C 74 30, 64 48, 40 62 L 34 64 C 52 48, 62 32, 70 12 Z"/><path class="logo-c" d="M28 62 L 22 80 L 34 64 Z"/><path class="logo-w" d="M22 80 q 6 -6 12 0 t 12 0 t 12 0"/><circle class="logo-d" cx="52" cy="38" r="3"/><circle class="logo-d" cx="60" cy="30" r="3"/></g></svg>GhostWriter</button>
   <span class="vers" id="vers"></span>
   <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
+  <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
   <button class="gear" id="micbtn" aria-label="Sprachnotizen" title="Sprachnotizen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></button>
   <button class="gear" id="modelbtn" aria-label="Modell im Browser" title="Modell im Browser"><i class="ti ti-robot"></i></button>
@@ -213,7 +214,7 @@ async function webAccount(opts){
   if (!opts.fresh){
     if (WEB_ACCOUNT && WEB_ACCOUNT.token === t) return {...WEB_ACCOUNT.account};
     try { const a = JSON.parse(store.get("gw.account") || "null");
-      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; return {...a}; }
+      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; if (typeof accRemember === "function") accRemember(t, a); return {...a}; }
     } catch (e) {}
     if (opts.cached) return null;
   }
@@ -222,6 +223,7 @@ async function webAccount(opts){
     throw {code:"account_unknown", message:"Das GitHub-Konto konnte nicht sicher ermittelt werden. Bitte erneut anmelden."};
   const account = {login:r.login, user_id:r.id, key}; WEB_ACCOUNT = {token:t, account};
   if (key) store.set("gw.account", JSON.stringify(account));
+  if (typeof accRemember === "function") accRemember(t, account);   // Konto in die Liste dieses Geräts (konten-web.js, #964)
   return {...account};
 }
 async function withWebAccount(account, run){
@@ -605,7 +607,11 @@ window.addEventListener("beforeunload", ev => { if (document.title.startsWith("(
    Jede erfolgreich gelesene Textdatei eines Buchs wird auf diesem Gerät abgelegt (IndexedDB, Speicher „files“ der Datenbank „gw-web“). Nur bei einem Netzfehler
    liest getFile (s02-dateien.js) daraus; sonst bleibt alles wie bisher. Abgelegt wird nur Buchtext im Klartext mit Prüfsumme und Commit, nie der Token oder
    Antwort-Köpfe von GitHub. Bilder (Binärdaten) bleiben draußen. Beim Abmelden wird der Bestand gelöscht (clear), die Outbox nicht.
-   Schlüssel: „<owner>/<repo>|<ref>|<pfad>“; der zuletzt gelesene Branch je Repository steht unter „<owner>/<repo>|meta“. */
+   Schlüssel: „<owner>/<repo>|<ref>|<pfad>“; der zuletzt gelesene Branch je Repository steht unter „<owner>/<repo>|meta“. Mit mehreren Konten (#964) steht davor „u<Kennung>:“ des aktiven
+   Kontos: Jedes Konto sieht nur seinen eigenen Bestand. Ältere Einträge ohne Präfix gehören dem ersten Konto (gw.accLegacy) und werden nur für dieses gelesen; clear(id) löscht nur den
+   Bestand dieses Kontos. */
+const snapPre = () => typeof accSnapPrefix === "function" ? accSnapPrefix() : "";
+const snapOwn = (k, id) => id ? String(k).startsWith("u" + id + ":") : !/^u\d+:/.test(String(k));
 const SNAP_MAX = 4000;   // Dateien je Gerät; ist es mehr, werden die ältesten verworfen
 function snapStore(){
   if (typeof indexedDB === "undefined"){   // Rückfall (Tests, sehr alte Browser): nur im Arbeitsspeicher
@@ -624,12 +630,17 @@ async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus 
 GW_PORTS.snap = {
   async put(repo, ref, path, f){
     if (!f || typeof f.text !== "string") return;
-    try { await SB.put({key:repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
+    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
   },
-  async get(repo, ref, path){ try { return await SB.get(repo + "|" + (ref || "") + "|" + path); } catch (e) { return null; } },
-  async meta(repo){ try { return await SB.get(repo + "|meta"); } catch (e) { return null; } },
-  async setMeta(repo, m){ try { await SB.put({key:repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
-  async clear(){ try { await SB.clear(); } catch (e) {} }
+  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
+  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
+  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
+  async clear(id){   // ohne Angabe: der Bestand des aktiven Kontos (bzw. der ohne Konto); sonst der des genannten Kontos
+    try {
+      const who = id !== undefined ? id : (typeof accActiveId === "function" ? accActiveId() : 0), legacy = !!who && typeof accLegacyId === "function" && String(who) === String(accLegacyId());
+      for (const e of await SB.all()) if (snapOwn(e.key, who) || (legacy && snapOwn(e.key, 0))) await SB.del(e.key);
+    } catch (e) {}
+  }
 };
 /* ---------- Konflikt lösen (#662): lokale Fassung und GitHub-Fassung nebeneinander ----------
    Je Stelle (Absatz), an der beide Seiten verschieden geändert haben: „Meins behalten“, „GitHub übernehmen“, „Beides behalten“ (beide untereinander mit
@@ -725,7 +736,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.8", APP_BUILD = "051128c61fde", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.8", APP_BUILD = "af2c474d015f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -964,6 +975,96 @@ document.addEventListener("change", async ev => {
   catch (e) { el.checked = !on; if (out) out.textContent = "Nicht gespeichert: " + (e && e.code ? errText(e) : (e && e.message) || String(e)); }
   el.disabled = false;
 });
+/* ---------- Mehrere GitHub-Konten auf einem Gerät (#964, Q117) ----------
+   Die Konten liegen als Liste in localStorage („gw.accounts“: Login, Kennung, Token, Ablauf, hinzugefügt am). Der Token des aktiven Kontos steht weiterhin unter „gw.token“, damit der
+   übrige Code unverändert bleibt; der Wechsel setzt ihn um (ohne Abmelden, ohne Offline-Bestand zu löschen). Token werden nie angezeigt, nie protokolliert und nie in Fehlermeldungen
+   genannt: Ansicht und Prüfungen sehen nur accPublic() (Login, Kennung, Ablauf, aktiv). Eingetragen wird ein Konto, sobald GitHub es für den Token bestätigt hat (webAccount in ports-web.js
+   ruft accRemember). Ein vorhandenes „gw.token“ wird dabei als erstes Konto übernommen („gw.accLegacy“ merkt es sich: nur dessen Konto darf den älteren, noch nicht nach Konto
+   getrennten Offline-Bestand lesen, snap-web.js). Offline-Bestand (snap-web.js) und Outbox (outbox-web.js) sind je Konto getrennt; „Konto entfernen“ löscht nur dessen Token und Bestand.
+   „Konto hinzufügen“ läuft über die geführte Einrichtung (wizard-web.js, Schritt „Token“). */
+const ACC_KEY = "gw.accounts", ACC_LEGACY = "gw.accLegacy";
+function accRead(){
+  try { const a = JSON.parse(store.get(ACC_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => x && Number.isSafeInteger(x.user_id) && x.user_id > 0 && typeof x.token === "string" && x.token) : []; } catch (e) { return []; }
+}
+const accWrite = list => store.set(ACC_KEY, JSON.stringify(list));
+const accActiveEntry = () => { const t = token(); return t ? accRead().find(x => x.token === t) || null : null; };
+const accActiveId = () => { const a = accActiveEntry(); return a ? a.user_id : 0; };
+/* Was Ansichten, Prüfungen und Meldungen sehen dürfen: ohne Token */
+const accPublic = () => accRead().map(x => ({login:x.login, user_id:x.user_id, expires:x.expires || "", added:x.added || 0, active:x.token === token()}));
+/* Schlüsselpräfix des Offline-Bestands (snap-web.js): „u<Kennung>:“ des aktiven Kontos, ohne bekanntes Konto leer */
+const accSnapPrefix = () => { const id = accActiveId(); return id ? "u" + id + ":" : ""; };
+const accLegacyId = () => String(store.get(ACC_LEGACY) || "");
+const accLegacyActive = () => { const id = accActiveId(); return !!id && String(id) === accLegacyId(); };
+/* Von webAccount aufgerufen, wenn GitHub das Konto zum aktuellen Token bestätigt hat */
+function accRemember(t, account){
+  if (!t || !account || !Number.isSafeInteger(account.user_id) || account.user_id <= 0) return;
+  const list = accRead(), exp = (typeof LAST_HDR !== "undefined" && LAST_HDR.expires) || "";
+  const i = list.findIndex(x => x.user_id === account.user_id), old = i >= 0 ? list[i] : null;
+  const entry = {login:account.login, user_id:account.user_id, token:t, expires:exp || (old && old.expires) || "", added:(old && old.added) || Date.now()};
+  if (!list.length && !store.get(ACC_LEGACY)) store.set(ACC_LEGACY, String(account.user_id));   // das bisher einzige Konto: seinen Offline-Bestand übernehmen
+  if (old && old.token === t && old.login === account.login && (!exp || old.expires === exp)) return accSync();
+  if (i >= 0) list[i] = entry; else list.push(entry);
+  accWrite(list); accSync();
+}
+/* Kopfzeile: aktives Konto immer sichtbar */
+function accSync(){
+  const b = typeof $ === "function" ? $("accbtn") : null; if (!b) return;
+  const a = accActiveEntry(), n = accRead().length;
+  b.hidden = !n;   // auch ohne aktives Konto (nach „Entfernen“) bleibt der Weg zu den übrigen offen
+  b.title = a ? `Konto: ${a.login} (Konten wechseln)` : "Konten"; b.setAttribute("aria-label", b.title);
+  const s = b.querySelector && b.querySelector("span"); if (s) s.textContent = a ? a.login : "Konten";
+}
+async function accSwitch(id){
+  if (typeof WEB_WRITE_GUARD !== "undefined" && WEB_WRITE_GUARD) throw {message:"Es werden gerade Änderungen hochgeladen. Bitte kurz warten, dann wechseln."};
+  const a = accRead().find(x => x.user_id === id); if (!a) throw {message:"Dieses Konto ist auf diesem Gerät nicht gespeichert."};
+  store.set(TOKEN_KEY, a.token); clearWebAccount();
+  S.login = a.login; S.role = null; S.lib = null; S.book = null; S.series = null; S.files.clear(); S.idx = null; S.msg = {kind:"ok", html:`Konto gewechselt: <b>${esc(a.login)}</b>. Der Offline-Bestand und wartende Änderungen der anderen Konten bleiben erhalten.`};
+  accSync();
+  const repo = store.get("gw.repo"); return repo ? loadRepo(repo) : show("connect");
+}
+/* Konto entfernen: nur dessen Token und Offline-Bestand; wartende Änderungen (Outbox) bleiben liegen und werden nur unter diesem Konto hochgeladen */
+async function accRemove(id){
+  const list = accRead(), a = list.find(x => x.user_id === id); if (!a) return false;
+  const was = a.token === token();
+  if (GW_PORTS.snap && GW_PORTS.snap.clear) await GW_PORTS.snap.clear(id);
+  accWrite(list.filter(x => x.user_id !== id));
+  if (accLegacyId() === String(id)) store.set(ACC_LEGACY, "");
+  if (was){ if (typeof GW_PORTS.git.clearAccount === "function") GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.series = null; S.files.clear(); }
+  accSync(); return true;
+}
+const accDate = ms => ms ? new Date(ms).toLocaleDateString("de-DE") : "";
+const accExpiry = x => { const m = /(\d{4}-\d{2}-\d{2})/.exec(x || ""); return m ? deDate(m[1]) : ""; };
+async function accountsView(){
+  if (!ACC_VIEW.back || S.view !== "konten") ACC_VIEW.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
+  S.view = "konten"; crumbs();
+  const list = accPublic(), nOb = (await OB.all().catch(() => [])).length;
+  const rows = list.map(a => `<tr><td><b>${esc(a.login)}</b>${a.active ? ' <span class="dim">· aktiv</span>' : ""}<div class="dim">GitHub-Kennung ${a.user_id}${accExpiry(a.expires) ? " · Token läuft ab am " + esc(accExpiry(a.expires)) : ""}${a.added ? " · hinzugefügt " + esc(accDate(a.added)) : ""}</div></td>
+    <td style="text-align:right;white-space:nowrap">${a.active ? "" : `<button class="btn" data-act="acc-switch" data-id="${a.user_id}">Wechseln</button> `}<button class="btn" data-act="acc-remove" data-id="${a.user_id}">Entfernen</button></td></tr>`).join("");
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Konten auf diesem Gerät</b><button class="btn" data-act="acc-back">Zurück</button></div>${msgBox()}
+    <section class="card">${list.length ? `<table class="kv">${rows}</table>` : '<p class="dim">Noch kein Konto gespeichert. Melde dich an.</p>'}
+      <div style="margin-top:12px"><button class="btn pri" data-act="acc-add">Konto hinzufügen</button></div>
+      <p class="dim" style="font-size:12px;margin:10px 0 0">Der Wechsel geht ohne Abmelden. Der Offline-Bestand jedes Kontos bleibt erhalten; wartende Änderungen${nOb ? " (" + nOb + " auf diesem Gerät)" : ""} werden nur unter dem Konto hochgeladen, unter dem sie entstanden sind. „Entfernen“ löscht nur den Token und den Offline-Bestand dieses Kontos.</p></section>
+    <section class="card"><b>Sicherheit</b><p class="dim" style="font-size:13px;margin:6px 0 0">Jeder weitere Token liegt in diesem Browser auf diesem Gerät. Wer das Gerät oder den Browser nutzen kann, kann ihn verwenden. Wähle eine kurze Ablaufzeit (zum Beispiel 30 Tage) und gib nur die Repositories frei, die du brauchst. Ein klassischer Token ist nur für Repositories fremder Konten nötig, bei denen du Mitarbeiter bist. Entferne Konten, die du nicht mehr brauchst. Tokens werden nie angezeigt oder protokolliert.</p></section></div>`;
+  window.scrollTo(0, 0);
+}
+const ACC_VIEW = {back:null};
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {konten:accountsView});
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); accSync(); }; }
+document.addEventListener("click", async ev => {
+  const g = ev.target.closest && ev.target.closest("#accbtn"); if (g){ ev.preventDefault(); S.msg = null; return accountsView(); }
+  const b = ev.target.closest && ev.target.closest("[data-act^='acc-']"); if (!b) return;
+  const a = b.dataset.act, id = Number(b.dataset.id);
+  if (a === "acc-back"){ ev.preventDefault(); const k = ACC_VIEW.back || {view:"connect"}; ACC_VIEW.back = null; S.msg = null; return show(k.view, k.arg); }
+  if (a === "acc-switch"){ ev.preventDefault(); try { ACC_VIEW.back = null; return await accSwitch(id); } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return accountsView(); } }
+  if (a === "acc-remove"){
+    ev.preventDefault(); const x = accPublic().find(y => y.user_id === id); if (!x) return;
+    if (!confirm(`Konto „${x.login}“ von diesem Gerät entfernen? Sein Token und sein Offline-Bestand werden gelöscht. Wartende Änderungen bleiben liegen und werden nur unter diesem Konto hochgeladen.`)) return;
+    const was = x.active; await accRemove(id); S.msg = {kind:"ok", html:`Konto <b>${esc(x.login)}</b> entfernt.`};
+    return was ? (ACC_VIEW.back = null, show("connect")) : accountsView();
+  }
+  if (a === "acc-add"){ ev.preventDefault(); if (typeof wizStart !== "function") return; await wizStart({view:"konten"}); WIZ.retoken = true; WIZ.login = ""; WIZ.avatar = ""; return wizGo(2); }
+});
+accSync();
 /* ---------- Wizard für den ersten Start (#745) ----------
    Erscheint, wenn im Browser weder ein Token noch frühere Daten liegen (Repository, nicht hochgeladene Änderungen, früher beendeter Wizard).
    Sechs Schritte: Willkommen (Sprache), GitHub-Konto, Token, Bibliothek, Prüfen, Fertig. Jeder Schritt lässt sich überspringen; gespeichert wird nur auf Klick
@@ -1138,7 +1239,8 @@ document.addEventListener("submit", async ev => {
   try {
     const u = await wizCheckToken(t);
     if (wizWrongAccount(WIZ.expect, u.login)){ WIZ.err = wt("wrongText", {login:u.login, expect:WIZ.expect.trim().replace(/^@/, "")}); WIZ.step = 1; return wizardView(); }   // falsches Konto: nichts speichern, zurück zu Schritt 2
-    store.set(TOKEN_KEY, t); S.login = u.login; WIZ.retoken = false; WIZ.login = u.login; WIZ.avatar = u.avatar; WIZ.repos = null; return wizardView();
+    store.set(TOKEN_KEY, t); S.login = u.login; try { await GW_PORTS.git.account({fresh:true}); } catch (e) {} WIZ.retoken = false;   // Konto in die Liste dieses Geräts (konten-web.js, #964)
+    WIZ.login = u.login; WIZ.avatar = u.avatar; WIZ.repos = null; return wizardView();
   } catch (e) { WIZ.err = errText(e); return wizardView(); }
 });
 document.addEventListener("click", async ev => {
@@ -2669,6 +2771,11 @@ async function dlgSync(){
   const st = await dlgState(); b.hidden = !dlgPerson(st.me) || !st.info || (!st.owner && !(st.info.permissions || {}).push);
   b.title = st.owner ? "Bevollmächtigungen" : "Bevollmächtigung anfragen"; b.setAttribute("aria-label", b.title);
 }
+/* Q118 (#964): Ist das Konto des Eigentümers auf diesem Gerät gespeichert (konten-web.js) und nicht aktiv, bietet die Ansicht den Wechsel an. Nur Login und Kennung, nie der Token. */
+function dlgOwnerAccount(info){
+  const o = info && info.owner; if (!o || o.type !== "User" || !Number.isSafeInteger(o.id) || typeof accPublic !== "function") return null;
+  return accPublic().find(a => a.user_id === o.id && !a.active) || null;
+}
 async function dlgView(){
   if (!DLG.back || S.view !== "deleg") DLG.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "deleg"; crumbs(); busy("Bevollmächtigungen werden gelesen …");
@@ -2680,7 +2787,8 @@ async function dlgView(){
     : '<p class="dim">Diese Bibliothek hat keine Bücher in <code>library.json</code>.</p>';
   if (!st.owner){
     const may = dlgPerson(st.me) && st.info && (st.info.permissions || {}).push;
-    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
+    const ow = dlgOwnerAccount(st.info), sw = ow ? `<p><button class="btn pri" data-act="dlg-switch-owner" data-id="${ow.user_id}">Zum Eigentümer-Konto wechseln (${esc(ow.login)})</button> <span class="dim">Ohne Abmelden; die Ansicht lädt danach neu.</span></p>` : "";
+    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${sw}${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
   }
   if (DLG.requests === null){ try { DLG.requests = await dlgRequests(st.info); DLG.requestsError = ""; } catch (e) { DLG.requests = []; DLG.requestsError = dlgIssuesError(e); } }
   if (DLG.existing === null){ try { DLG.existing = await dlgExisting(st.info); } catch (e) { DLG.existing = []; DLG.existingErr = errText(e); } }
@@ -2714,6 +2822,13 @@ document.addEventListener("click", async ev => {
   if (a === "dlg-back"){ ev.preventDefault(); const k = DLG.back || {view:"connect"}; DLG.back = null; S.msg = null; return show(k.view, k.arg); }
   if (a === "dlg-book"){ if (b.checked) DLG.sel.add(b.dataset.b); else DLG.sel.delete(b.dataset.b); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
   if (a === "dlg-all" || a === "dlg-none"){ ev.preventDefault(); DLG.sel = new Set(a === "dlg-all" ? dlgBooks().map(x => x.branch) : []); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
+  if (a === "dlg-switch-owner"){
+    ev.preventDefault(); const id = Number(b.dataset.id), st = DLG.owner && DLG.owner.info; const ow = dlgOwnerAccount(st);
+    if (!ow || ow.user_id !== id) return;
+    DLG.owner = null; DLG.existing = null; DLG.requests = null; DLG.target = null; DLG.request = null; DLG.result = null; DLG.sel = new Set(); DLG.back = null;
+    try { await accSwitch(id); } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return dlgView(); }
+    S.msg = {kind:"ok", html:`Konto gewechselt: <b>${esc(ow.login)}</b>.`}; return dlgView();
+  }
   if (a === "dlg-refresh"){ ev.preventDefault(); DLG.existing = null; DLG.requests = null; return dlgView(); }
   if (a === "dlg-copy"){ try { await navigator.clipboard.writeText(b.dataset.text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
   if (a === "dlg-request" || a === "dlg-use-request"){
@@ -5366,8 +5481,12 @@ document.addEventListener("click", async ev => {
   if (!b) return;
   const n = (await OB.all()).length;
   if (n && !confirm(`Es ${n === 1 ? "wartet 1 Änderung" : "warten " + n + " Änderungen"}, die nur auf diesem Gerät liegen und noch nicht hochgeladen sind. Beim Abmelden bleiben sie hier gespeichert, werden aber nur mit dem Konto hochgeladen, unter dem sie entstanden sind. Trotzdem abmelden?`)) return;
-  else if (!n && !confirm("Beim Abmelden wird auch der Offline-Bestand (zuletzt gelesene Buchtexte) von diesem Gerät gelöscht. Abmelden?")) return;
-  ev.preventDefault(); GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); if (GW_PORTS.snap) await GW_PORTS.snap.clear(); S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.files.clear(); S.msg = null; show("connect");
+  else if (!n && !confirm("Beim Abmelden wird auch der Offline-Bestand (zuletzt gelesene Buchtexte) dieses Kontos von diesem Gerät gelöscht; weitere Konten auf diesem Gerät bleiben. Abmelden?")) return;
+  ev.preventDefault();
+  const cur = typeof accActiveId === "function" ? accActiveId() : 0;
+  if (cur) await accRemove(cur);   // Konto, Token und Offline-Bestand dieses Kontos entfernen; andere Konten (#964) bleiben
+  else { GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); if (GW_PORTS.snap) await GW_PORTS.snap.clear(); }
+  S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.files.clear(); S.msg = null; show("connect");
 });
 window.addEventListener("online", () => { NET.online = true; netProbe(); });
 window.addEventListener("offline", () => { NET.online = false; netProbe(); });

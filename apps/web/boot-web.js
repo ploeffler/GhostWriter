@@ -16,8 +16,12 @@ document.addEventListener("click", async ev => {
   if (!b) return;
   const n = (await OB.all()).length;
   if (n && !confirm(`Es ${n === 1 ? "wartet 1 Änderung" : "warten " + n + " Änderungen"}, die nur auf diesem Gerät liegen und noch nicht hochgeladen sind. Beim Abmelden bleiben sie hier gespeichert, werden aber nur mit dem Konto hochgeladen, unter dem sie entstanden sind. Trotzdem abmelden?`)) return;
-  else if (!n && !confirm("Beim Abmelden wird auch der Offline-Bestand (zuletzt gelesene Buchtexte) von diesem Gerät gelöscht. Abmelden?")) return;
-  ev.preventDefault(); GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); if (GW_PORTS.snap) await GW_PORTS.snap.clear(); S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.files.clear(); S.msg = null; show("connect");
+  else if (!n && !confirm("Beim Abmelden wird auch der Offline-Bestand (zuletzt gelesene Buchtexte) dieses Kontos von diesem Gerät gelöscht; weitere Konten auf diesem Gerät bleiben. Abmelden?")) return;
+  ev.preventDefault();
+  const cur = typeof accActiveId === "function" ? accActiveId() : 0;
+  if (cur) await accRemove(cur);   // Konto, Token und Offline-Bestand dieses Kontos entfernen; andere Konten (#964) bleiben
+  else { GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); if (GW_PORTS.snap) await GW_PORTS.snap.clear(); }
+  S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.files.clear(); S.msg = null; show("connect");
 });
 window.addEventListener("online", () => { NET.online = true; netProbe(); });
 window.addEventListener("offline", () => { NET.online = false; netProbe(); });

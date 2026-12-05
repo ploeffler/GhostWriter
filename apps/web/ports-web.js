@@ -20,7 +20,7 @@ async function webAccount(opts){
   if (!opts.fresh){
     if (WEB_ACCOUNT && WEB_ACCOUNT.token === t) return {...WEB_ACCOUNT.account};
     try { const a = JSON.parse(store.get("gw.account") || "null");
-      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; return {...a}; }
+      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; if (typeof accRemember === "function") accRemember(t, a); return {...a}; }
     } catch (e) {}
     if (opts.cached) return null;
   }
@@ -29,6 +29,7 @@ async function webAccount(opts){
     throw {code:"account_unknown", message:"Das GitHub-Konto konnte nicht sicher ermittelt werden. Bitte erneut anmelden."};
   const account = {login:r.login, user_id:r.id, key}; WEB_ACCOUNT = {token:t, account};
   if (key) store.set("gw.account", JSON.stringify(account));
+  if (typeof accRemember === "function") accRemember(t, account);   // Konto in die Liste dieses Geräts (konten-web.js, #964)
   return {...account};
 }
 async function withWebAccount(account, run){

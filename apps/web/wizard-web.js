@@ -172,7 +172,8 @@ document.addEventListener("submit", async ev => {
   try {
     const u = await wizCheckToken(t);
     if (wizWrongAccount(WIZ.expect, u.login)){ WIZ.err = wt("wrongText", {login:u.login, expect:WIZ.expect.trim().replace(/^@/, "")}); WIZ.step = 1; return wizardView(); }   // falsches Konto: nichts speichern, zurück zu Schritt 2
-    store.set(TOKEN_KEY, t); S.login = u.login; WIZ.retoken = false; WIZ.login = u.login; WIZ.avatar = u.avatar; WIZ.repos = null; return wizardView();
+    store.set(TOKEN_KEY, t); S.login = u.login; try { await GW_PORTS.git.account({fresh:true}); } catch (e) {} WIZ.retoken = false;   // Konto in die Liste dieses Geräts (konten-web.js, #964)
+    WIZ.login = u.login; WIZ.avatar = u.avatar; WIZ.repos = null; return wizardView();
   } catch (e) { WIZ.err = errText(e); return wizardView(); }
 });
 document.addEventListener("click", async ev => {

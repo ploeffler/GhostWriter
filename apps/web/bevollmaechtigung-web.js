@@ -243,6 +243,11 @@ async function dlgSync(){
   const st = await dlgState(); b.hidden = !dlgPerson(st.me) || !st.info || (!st.owner && !(st.info.permissions || {}).push);
   b.title = st.owner ? "Bevollmächtigungen" : "Bevollmächtigung anfragen"; b.setAttribute("aria-label", b.title);
 }
+/* Q118 (#964): Ist das Konto des Eigentümers auf diesem Gerät gespeichert (konten-web.js) und nicht aktiv, bietet die Ansicht den Wechsel an. Nur Login und Kennung, nie der Token. */
+function dlgOwnerAccount(info){
+  const o = info && info.owner; if (!o || o.type !== "User" || !Number.isSafeInteger(o.id) || typeof accPublic !== "function") return null;
+  return accPublic().find(a => a.user_id === o.id && !a.active) || null;
+}
 async function dlgView(){
   if (!DLG.back || S.view !== "deleg") DLG.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "deleg"; crumbs(); busy("Bevollmächtigungen werden gelesen …");
@@ -254,7 +259,8 @@ async function dlgView(){
     : '<p class="dim">Diese Bibliothek hat keine Bücher in <code>library.json</code>.</p>';
   if (!st.owner){
     const may = dlgPerson(st.me) && st.info && (st.info.permissions || {}).push;
-    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
+    const ow = dlgOwnerAccount(st.info), sw = ow ? `<p><button class="btn pri" data-act="dlg-switch-owner" data-id="${ow.user_id}">Zum Eigentümer-Konto wechseln (${esc(ow.login)})</button> <span class="dim">Ohne Abmelden; die Ansicht lädt danach neu.</span></p>` : "";
+    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${sw}${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
   }
   if (DLG.requests === null){ try { DLG.requests = await dlgRequests(st.info); DLG.requestsError = ""; } catch (e) { DLG.requests = []; DLG.requestsError = dlgIssuesError(e); } }
   if (DLG.existing === null){ try { DLG.existing = await dlgExisting(st.info); } catch (e) { DLG.existing = []; DLG.existingErr = errText(e); } }
@@ -288,6 +294,13 @@ document.addEventListener("click", async ev => {
   if (a === "dlg-back"){ ev.preventDefault(); const k = DLG.back || {view:"connect"}; DLG.back = null; S.msg = null; return show(k.view, k.arg); }
   if (a === "dlg-book"){ if (b.checked) DLG.sel.add(b.dataset.b); else DLG.sel.delete(b.dataset.b); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
   if (a === "dlg-all" || a === "dlg-none"){ ev.preventDefault(); DLG.sel = new Set(a === "dlg-all" ? dlgBooks().map(x => x.branch) : []); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
+  if (a === "dlg-switch-owner"){
+    ev.preventDefault(); const id = Number(b.dataset.id), st = DLG.owner && DLG.owner.info; const ow = dlgOwnerAccount(st);
+    if (!ow || ow.user_id !== id) return;
+    DLG.owner = null; DLG.existing = null; DLG.requests = null; DLG.target = null; DLG.request = null; DLG.result = null; DLG.sel = new Set(); DLG.back = null;
+    try { await accSwitch(id); } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return dlgView(); }
+    S.msg = {kind:"ok", html:`Konto gewechselt: <b>${esc(ow.login)}</b>.`}; return dlgView();
+  }
   if (a === "dlg-refresh"){ ev.preventDefault(); DLG.existing = null; DLG.requests = null; return dlgView(); }
   if (a === "dlg-copy"){ try { await navigator.clipboard.writeText(b.dataset.text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
   if (a === "dlg-request" || a === "dlg-use-request"){
