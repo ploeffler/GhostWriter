@@ -1,7 +1,7 @@
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.
-   Ändern (Titel, Reihenfolge, Bände, Sammelband, Glossar-Abgleich) bleibt vorerst im Chat: die Knöpfe series.* sind über das Knopf-Inventar (applyNa) ausgegraut (#951). */
+   Titel, Bände und Reihenfolge ändert serie-bearbeiten-web.js bzw. serie-baende-web.js (#951); Sammelband und Glossar-Abgleich bleiben vorerst im Chat (Knopf-Inventar, applyNa). */
 const SER_KIND = {continuous:"durchgehende Handlung", standalone:"eigenständige Bände"};
 async function serYaml(path){ try { return window.jsyaml.load((await getFile(path, null, true)).text) || {}; } catch (e) { return null; } }
 /* Gesamtfortschritt der Serie als Text hinter der Bandzahl (#955): Mittel der Bandfortschritte der gefundenen Bände */
@@ -18,6 +18,8 @@ async function seriesData(id){
   const om = await serYaml(`series/${id}/omnibus.yml`);
   const d = {LANGUAGE:"de", LIBRARY_NAME:S.owner + "/" + S.repo, SERIES_ID:sy.id || id, SERIES_TITLE:sy.title || (inLib && inLib.title) || id, SERIES_SUBTITLE:sy.subtitle || "", SERIES_DESCRIPTION:sy.description || "",
     SERIES_KIND_TEXT:SER_KIND[sy.kind] || SER_KIND.continuous, VOLUME_COUNT_TEXT:plural(rows.length, "Band", "Bände") + serProgress(rows), VOLUMES:rows};
+  const used = new Set(((S.lib && S.lib.series) || []).flatMap(x => x.volumes || []).concat(vols)), cands = ((S.lib && S.lib.books) || []).filter(b => b && b.branch && !used.has(b.branch));
+  if (cands.length) d.CANDIDATES = cands.map(b => ({C_BRANCH:b.branch, C_TITLE:b.title_short || b.title || b.branch}));   // Bücher ohne Serie: „Band hinzufügen“ (#951)
   if (chars.length) d.SERIES_CHARACTERS = chars;
   if (terms.length) d.SERIES_TERMS = terms;
   if (om && Object.keys(om).length) Object.assign(d, {OMNIBUS_STATE:om.status === "approved" ? "approved" : "draft", OMNIBUS_TITLE:om.title || "", OMNIBUS_TEXT:`${plural((om.volumes || []).length, "Band", "Bände")} · ${om.status === "approved" ? "freigegeben" : "Entwurf"}${om.current_edition ? " · Auflage " + om.current_edition : ""}`});
