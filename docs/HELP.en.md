@@ -39,6 +39,7 @@ Enter **Help** in the chat for a short list of commands and shortcuts for the cu
 | `Simple mode` | Short, plain answers |
 | `Extended answers on` | Include technical detail |
 | `Short and clear on` | Answer style: result first, few points, one question as a choice |
+| `Series without confirmation on` | Do not ask again when creating a series (`… off` restores the question) |
 
 ## Collect and merge changes
 

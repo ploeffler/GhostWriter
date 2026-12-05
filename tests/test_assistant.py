@@ -174,6 +174,21 @@ class ProfileTest(unittest.TestCase):
         _, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_style': 'einfach'})
         self.assertTrue(errs)
 
+    def test_confirm_series_create(self):   # #997
+        prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'confirm': {'series_create': False}})
+        self.assertEqual(errs, [])
+        self.assertEqual(prof['confirm'], {'series_create': False})
+        self.assertIn('Serien ohne Rückfrage', assistant.skill_path(self.d, prof).read_text(encoding='utf-8'))
+        # zusammengeführt wie voice und git; true = Vorgabe, im Skill keine Zeile
+        prof, errs, _ = assistant.set_profile(self.d, {'confirm': {'series_create': True}})
+        self.assertEqual(errs, [])
+        self.assertEqual(prof['confirm'], {'series_create': True})
+        self.assertNotIn('Serien ohne Rückfrage', assistant.skill_path(self.d, prof).read_text(encoding='utf-8'))
+        _, errs, _ = assistant.set_profile(self.d, {'confirm': {'series_create': 'nein'}})
+        self.assertTrue(errs)
+        _, errs, _ = assistant.set_profile(self.d, {'confirm': {'unbekannt': True}})
+        self.assertTrue(errs)
+
     def test_display_and_answers(self):   # #330
         prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'display': 'erweitert', 'answers': 'erweitert'})
         self.assertEqual(errs, [])

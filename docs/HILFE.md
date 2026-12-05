@@ -39,6 +39,7 @@ Schicke **Hilfe** im Chat. Du erhältst eine kurze Befehlsübersicht und die Kü
 | `Einfacher Modus` | Knappe, verständliche Antworten |
 | `Erweiterte Antworten an` | Technische Einzelheiten einschalten |
 | `Kurz und klar an` | Antwortstil: Ergebnis zuerst, wenige Punkte, eine Frage als Auswahl |
+| `Serien ohne Rückfrage an` | Beim Anlegen einer Serie nicht noch einmal nachfragen (`… aus` stellt die Rückfrage wieder her) |
 
 ## Änderungspakete schnüren und übernehmen
 
