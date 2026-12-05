@@ -210,6 +210,37 @@ class TestLibrary(BuildSiteCase):
         files = sorted(p.name for p in (self.out / 'buch/eins').glob('1-*.html'))
         self.assertNotIn('Fehler melden', self.page(f'buch/eins/{files[0]}'))
 
+    def test_draft_zeigt_offene_abschnitte_als_entwurf_ohne_freigabe(self):
+        """public.content: draft (#1005): Text offener Abschnitte erscheint mit Kennzeichnung, Standard bleibt streng."""
+        repo = self.library({'site': True, 'search': True}, {'eins': {'show': True, 'content': 'draft'}, 'zwei': {'show': True}})
+        git(repo, 'checkout', '-q', 'buch/eins')
+        cfg = yaml.safe_load((repo / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        opened = repo / cfg['structure']['chapters'][1]['sections'][0]['path']
+        opened.write_text(opened.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOffenwort Zitronenfalter.\n', 1), encoding='utf-8')
+        ledger_before = (repo / 'approvals.yml').read_text(encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'Offen')
+        git(repo, 'checkout', '-q', 'buch/zwei')
+        opened2 = repo / cfg['structure']['chapters'][1]['sections'][0]['path']
+        opened2.write_text(opened2.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOffenwort Zitronenfalter.\n', 1), encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'Offen')
+        git(repo, 'checkout', '-q', 'main')
+        self.assertEqual(self.build(repo), 0)
+        pages = {p.name: p.read_text(encoding='utf-8') for p in (self.out / 'buch/eins').glob('*.html')}
+        draft_pages = [n for n, t in pages.items() if 'Zitronenfalter' in t]
+        self.assertTrue(draft_pages)
+        for n in draft_pages:
+            self.assertIn('class="notice draft"', pages[n])
+        self.assertIn('Entwurf', pages['index.html'])
+        self.assertTrue(any(e['b'] == 'Buch eins' and 'Zitronenfalter' in e['x'] for e in json.loads(self.page('search-index.json'))))
+        for p in (self.out / 'buch/zwei').glob('*.html'):   # Standard: offener Text bleibt unsichtbar
+            self.assertNotIn('Zitronenfalter', p.read_text(encoding='utf-8'))
+        for p in (self.out / 'buch/eins').glob('1-*.html'):   # abgeschlossene Abschnitte ohne Kennzeichnung
+            self.assertNotIn('class="notice draft"', p.read_text(encoding='utf-8'))
+        git(repo, 'checkout', '-q', 'buch/eins')
+        self.assertEqual((repo / 'approvals.yml').read_text(encoding='utf-8'), ledger_before)
+
     def test_listing_zeigt_keinen_text(self):
         repo = self.library({'site': True}, {'eins': {'show': True, 'content': 'listing', 'notices': ['Nicht zur Navigation']}})
         self.build(repo)
