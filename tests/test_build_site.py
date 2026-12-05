@@ -105,6 +105,19 @@ class BuildSiteCase(unittest.TestCase):
 
 
 class TestLibrary(BuildSiteCase):
+    def test_buchlizenz_steht_in_der_fusszeile_des_buchs_und_der_leseseiten(self):
+        """public.license gilt im Buch und seinen Leseseiten, Regal und Suche behalten die Bibliothekslizenz (#1001)."""
+        repo = self.library({'site': True, 'search': True},
+                            {'eins': {'show': True, 'license': 'Buchlizenz-Test'}, 'zwei': {'show': True}})
+        self.assertEqual(self.build(repo, license_name='Bibliothekslizenz'), 0)
+        files = sorted(p.name for p in (self.out / 'buch/eins').glob('1-*.html'))
+        for rel in ['buch/eins/index.html'] + [f'buch/eins/{f}' for f in files]:
+            self.assertIn('Buchlizenz-Test', self.page(rel), rel)
+            self.assertNotIn('Bibliothekslizenz', self.page(rel), rel)
+        self.assertIn('Bibliothekslizenz', self.page('buch/zwei/index.html'))
+        self.assertIn('Bibliothekslizenz', self.page('index.html'))
+        self.assertNotIn('Buchlizenz-Test', self.page('index.html'))
+
     def test_nur_eingeschaltetes_buch_erscheint(self):
         repo = self.library({'site': True, 'search': True}, {'eins': {'show': True}, 'zwei': {}})
         self.assertEqual(self.build(repo), 0)
@@ -196,6 +209,37 @@ class TestLibrary(BuildSiteCase):
         self.build(repo, issues=False)
         files = sorted(p.name for p in (self.out / 'buch/eins').glob('1-*.html'))
         self.assertNotIn('Fehler melden', self.page(f'buch/eins/{files[0]}'))
+
+    def test_draft_zeigt_offene_abschnitte_als_entwurf_ohne_freigabe(self):
+        """public.content: draft (#1005): Text offener Abschnitte erscheint mit Kennzeichnung, Standard bleibt streng."""
+        repo = self.library({'site': True, 'search': True}, {'eins': {'show': True, 'content': 'draft'}, 'zwei': {'show': True}})
+        git(repo, 'checkout', '-q', 'buch/eins')
+        cfg = yaml.safe_load((repo / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        opened = repo / cfg['structure']['chapters'][1]['sections'][0]['path']
+        opened.write_text(opened.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOffenwort Zitronenfalter.\n', 1), encoding='utf-8')
+        ledger_before = (repo / 'approvals.yml').read_text(encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'Offen')
+        git(repo, 'checkout', '-q', 'buch/zwei')
+        opened2 = repo / cfg['structure']['chapters'][1]['sections'][0]['path']
+        opened2.write_text(opened2.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOffenwort Zitronenfalter.\n', 1), encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'Offen')
+        git(repo, 'checkout', '-q', 'main')
+        self.assertEqual(self.build(repo), 0)
+        pages = {p.name: p.read_text(encoding='utf-8') for p in (self.out / 'buch/eins').glob('*.html')}
+        draft_pages = [n for n, t in pages.items() if 'Zitronenfalter' in t]
+        self.assertTrue(draft_pages)
+        for n in draft_pages:
+            self.assertIn('class="notice draft"', pages[n])
+        self.assertIn('Entwurf', pages['index.html'])
+        self.assertTrue(any(e['b'] == 'Buch eins' and 'Zitronenfalter' in e['x'] for e in json.loads(self.page('search-index.json'))))
+        for p in (self.out / 'buch/zwei').glob('*.html'):   # Standard: offener Text bleibt unsichtbar
+            self.assertNotIn('Zitronenfalter', p.read_text(encoding='utf-8'))
+        for p in (self.out / 'buch/eins').glob('1-*.html'):   # abgeschlossene Abschnitte ohne Kennzeichnung
+            self.assertNotIn('class="notice draft"', p.read_text(encoding='utf-8'))
+        git(repo, 'checkout', '-q', 'buch/eins')
+        self.assertEqual((repo / 'approvals.yml').read_text(encoding='utf-8'), ledger_before)
 
     def test_listing_zeigt_keinen_text(self):
         repo = self.library({'site': True}, {'eins': {'show': True, 'content': 'listing', 'notices': ['Nicht zur Navigation']}})
