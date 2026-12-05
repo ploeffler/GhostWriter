@@ -165,6 +165,12 @@ Under **Settings › Version**, “Version dieser App” also shows the build id
 
 Under **Settings › Storage**, **App-Hülle neu laden** asks before refreshing only the app files and service worker. Your token, outbox, offline store and downloaded models remain. The first move from an older app version may still need one extra reload.
 
+### Pending changes and the GitHub account
+
+The outbox assigns each new change to the account under which it was created. It uploads only with that account and asks you to switch back for entries from another account. The local book preview also uses only the active account's changes. Pending changes stay on the device when signing out; the confirmation explains this. Entries from older versions without an account identifier are assigned to the account confirmed on their first successful upload. Check the signed-in account before that first upload. New entries whose account identifier is still unknown are not automatically assigned to another account. Switching accounts during upload stops the operation.
+
+This does not yet provide an account list with switching without sign-out: full multi-account support and separate offline stores per account remain planned.
+
 ## Web app: more views
 
 The web app has four views that only read and change nothing in the book:
@@ -175,6 +181,10 @@ The web app has four views that only read and change nothing in the book:
 - **Open packages:** the project overview has a card with all open change packages on the book state: own ones, conversation backups, packages from Claude threads and others, with author, branch and link. Owners and users with write access see all of them, readers only the count. You take over a package from a Claude thread or from others with **Übernehmen** and a second click to confirm, and only if it merges cleanly; otherwise it says “auf KI warten”. The app still reads and edits only the book state and your own package.
 
 **Neues Buch** on the web app's bookshelf now creates a book too, including **Neues Buch in dieser Serie**. You need write access; the app refuses a single-book repository. Afterwards the book shows as *in setup* on the shelf until the “update bookshelf” action rewrites the book list, and the introductory dialogue runs in the chat. If only the series entry fails, the book stays and the app says the entry has to be added later.
+
+The **Prüfberichte** (check reports) card shows the five newest checks first; “Alle Prüfungen” (all checks) keeps the same order. Date and time determine the order, with the later list entry first on a tie. Entries without a time follow timed checks on the same day. A YAML date without quotes is displayed too. This changes neither reports nor approvals.
+
+Under **Bevollmächtigungen** (delegations), personal editor accounts with GitHub write access can send the owner a request for selected books. A request grants no approval authority. Owners check open requests and confirm delegations themselves. This path additionally needs Issues read and write access; see [delegation requests](SAVING.en.md#delegation-requests-in-the-web-app).
 
 ## Manuscript editor in the web app
 

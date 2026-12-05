@@ -256,7 +256,20 @@ class RoadmapPageTest(unittest.TestCase):
         self.assertEqual(self.problems(), [])
 
     def test_parse_sections(self):
-        got = check_docs.parse_roadmap(real_text('docs/ROADMAP.md'), 'de')
+        # Den Parser an einem festen Beispiel prüfen; der reale Release-Stand wird separat geprüft.
+        text = """# Roadmap
+## Veröffentlicht
+| Version | Schwerpunkt |
+|---|---|
+| **1.8** | Vorhanden |
+## In Entwicklung (1.9, noch nicht veröffentlicht)
+Nächster Schritt.
+## Geplant
+| Version | Planung |
+|---|---|
+| **2.5 · Übersetzung** | Später |
+"""
+        got = check_docs.parse_roadmap(text, 'de')
         self.assertIn((1, 8, 0, 0), got['released'])
         self.assertEqual(got['dev'], {(1, 9, 0, 0)})
         self.assertIn((2, 5, 0, 0), got['planned'])
