@@ -101,3 +101,22 @@ class ValidateScopeTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LibraryStartsSiteAfterDeleteTest(unittest.TestCase):
+    """#927: Nach dem Löschen eines Buch-Branches baut site.yml die Seite neu (ein Commit mit GITHUB_TOKEN startet sie nicht)."""
+
+    def setUp(self):
+        self.data = yaml.safe_load((ROOT / '.github' / 'workflows' / 'library.yml').read_text(encoding='utf-8'))
+
+    def test_delete_event_triggers_library_run(self):
+        self.assertIn('delete', self.data.get('on', self.data.get(True)))
+
+    def test_step_dispatches_site_workflow_on_branch_delete_only(self):
+        step = next(s for s in self.data['jobs']['library']['steps'] if 'site.yml' in s.get('run', ''))
+        self.assertIn("github.event_name == 'delete'", step['if'])
+        self.assertIn('gh workflow run site.yml', step['run'])
+        self.assertTrue(step.get('continue-on-error'))
+
+    def test_token_may_start_workflows(self):
+        self.assertEqual(self.data['permissions'].get('actions'), 'write')
