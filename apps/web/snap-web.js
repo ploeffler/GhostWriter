@@ -2,7 +2,11 @@
    Jede erfolgreich gelesene Textdatei eines Buchs wird auf diesem Gerät abgelegt (IndexedDB, Speicher „files“ der Datenbank „gw-web“). Nur bei einem Netzfehler
    liest getFile (s02-dateien.js) daraus; sonst bleibt alles wie bisher. Abgelegt wird nur Buchtext im Klartext mit Prüfsumme und Commit, nie der Token oder
    Antwort-Köpfe von GitHub. Bilder (Binärdaten) bleiben draußen. Beim Abmelden wird der Bestand gelöscht (clear), die Outbox nicht.
-   Schlüssel: „<owner>/<repo>|<ref>|<pfad>“; der zuletzt gelesene Branch je Repository steht unter „<owner>/<repo>|meta“. */
+   Schlüssel: „<owner>/<repo>|<ref>|<pfad>“; der zuletzt gelesene Branch je Repository steht unter „<owner>/<repo>|meta“. Mit mehreren Konten (#964) steht davor „u<Kennung>:“ des aktiven
+   Kontos: Jedes Konto sieht nur seinen eigenen Bestand. Ältere Einträge ohne Präfix gehören dem ersten Konto (gw.accLegacy) und werden nur für dieses gelesen; clear(id) löscht nur den
+   Bestand dieses Kontos. */
+const snapPre = () => typeof accSnapPrefix === "function" ? accSnapPrefix() : "";
+const snapOwn = (k, id) => id ? String(k).startsWith("u" + id + ":") : !/^u\d+:/.test(String(k));
 const SNAP_MAX = 4000;   // Dateien je Gerät; ist es mehr, werden die ältesten verworfen
 function snapStore(){
   if (typeof indexedDB === "undefined"){   // Rückfall (Tests, sehr alte Browser): nur im Arbeitsspeicher
@@ -21,10 +25,15 @@ async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus 
 GW_PORTS.snap = {
   async put(repo, ref, path, f){
     if (!f || typeof f.text !== "string") return;
-    try { await SB.put({key:repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
+    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
   },
-  async get(repo, ref, path){ try { return await SB.get(repo + "|" + (ref || "") + "|" + path); } catch (e) { return null; } },
-  async meta(repo){ try { return await SB.get(repo + "|meta"); } catch (e) { return null; } },
-  async setMeta(repo, m){ try { await SB.put({key:repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
-  async clear(){ try { await SB.clear(); } catch (e) {} }
+  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
+  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
+  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
+  async clear(id){   // ohne Angabe: der Bestand des aktiven Kontos (bzw. der ohne Konto); sonst der des genannten Kontos
+    try {
+      const who = id !== undefined ? id : (typeof accActiveId === "function" ? accActiveId() : 0), legacy = !!who && typeof accLegacyId === "function" && String(who) === String(accLegacyId());
+      for (const e of await SB.all()) if (snapOwn(e.key, who) || (legacy && snapOwn(e.key, 0))) await SB.del(e.key);
+    } catch (e) {}
+  }
 };

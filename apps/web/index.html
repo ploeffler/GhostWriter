@@ -153,6 +153,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   <button class="brand" id="home"><svg viewBox="0 0 96 96" aria-hidden="true"><g transform="translate(4 2)"><path class="logo-a" d="M70 12 C 48 18, 32 36, 28 62 L 34 64 C 40 44, 52 30, 70 12 Z"/><path class="logo-b" d="M70 12 C 74 30, 64 48, 40 62 L 34 64 C 52 48, 62 32, 70 12 Z"/><path class="logo-c" d="M28 62 L 22 80 L 34 64 Z"/><path class="logo-w" d="M22 80 q 6 -6 12 0 t 12 0 t 12 0"/><circle class="logo-d" cx="52" cy="38" r="3"/><circle class="logo-d" cx="60" cy="30" r="3"/></g></svg>GhostWriter</button>
   <span class="vers" id="vers"></span>
   <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
+  <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
   <button class="gear" id="micbtn" aria-label="Sprachnotizen" title="Sprachnotizen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></button>
   <button class="gear" id="modelbtn" aria-label="Modell im Browser" title="Modell im Browser"><i class="ti ti-robot"></i></button>
@@ -213,7 +214,7 @@ async function webAccount(opts){
   if (!opts.fresh){
     if (WEB_ACCOUNT && WEB_ACCOUNT.token === t) return {...WEB_ACCOUNT.account};
     try { const a = JSON.parse(store.get("gw.account") || "null");
-      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; return {...a}; }
+      if (key && a && a.key === key && a.login && Number.isSafeInteger(a.user_id) && a.user_id > 0){ WEB_ACCOUNT = {token:t, account:a}; if (typeof accRemember === "function") accRemember(t, a); return {...a}; }
     } catch (e) {}
     if (opts.cached) return null;
   }
@@ -222,6 +223,7 @@ async function webAccount(opts){
     throw {code:"account_unknown", message:"Das GitHub-Konto konnte nicht sicher ermittelt werden. Bitte erneut anmelden."};
   const account = {login:r.login, user_id:r.id, key}; WEB_ACCOUNT = {token:t, account};
   if (key) store.set("gw.account", JSON.stringify(account));
+  if (typeof accRemember === "function") accRemember(t, account);   // Konto in die Liste dieses Geräts (konten-web.js, #964)
   return {...account};
 }
 async function withWebAccount(account, run){
@@ -605,7 +607,11 @@ window.addEventListener("beforeunload", ev => { if (document.title.startsWith("(
    Jede erfolgreich gelesene Textdatei eines Buchs wird auf diesem Gerät abgelegt (IndexedDB, Speicher „files“ der Datenbank „gw-web“). Nur bei einem Netzfehler
    liest getFile (s02-dateien.js) daraus; sonst bleibt alles wie bisher. Abgelegt wird nur Buchtext im Klartext mit Prüfsumme und Commit, nie der Token oder
    Antwort-Köpfe von GitHub. Bilder (Binärdaten) bleiben draußen. Beim Abmelden wird der Bestand gelöscht (clear), die Outbox nicht.
-   Schlüssel: „<owner>/<repo>|<ref>|<pfad>“; der zuletzt gelesene Branch je Repository steht unter „<owner>/<repo>|meta“. */
+   Schlüssel: „<owner>/<repo>|<ref>|<pfad>“; der zuletzt gelesene Branch je Repository steht unter „<owner>/<repo>|meta“. Mit mehreren Konten (#964) steht davor „u<Kennung>:“ des aktiven
+   Kontos: Jedes Konto sieht nur seinen eigenen Bestand. Ältere Einträge ohne Präfix gehören dem ersten Konto (gw.accLegacy) und werden nur für dieses gelesen; clear(id) löscht nur den
+   Bestand dieses Kontos. */
+const snapPre = () => typeof accSnapPrefix === "function" ? accSnapPrefix() : "";
+const snapOwn = (k, id) => id ? String(k).startsWith("u" + id + ":") : !/^u\d+:/.test(String(k));
 const SNAP_MAX = 4000;   // Dateien je Gerät; ist es mehr, werden die ältesten verworfen
 function snapStore(){
   if (typeof indexedDB === "undefined"){   // Rückfall (Tests, sehr alte Browser): nur im Arbeitsspeicher
@@ -624,12 +630,17 @@ async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus 
 GW_PORTS.snap = {
   async put(repo, ref, path, f){
     if (!f || typeof f.text !== "string") return;
-    try { await SB.put({key:repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
+    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
   },
-  async get(repo, ref, path){ try { return await SB.get(repo + "|" + (ref || "") + "|" + path); } catch (e) { return null; } },
-  async meta(repo){ try { return await SB.get(repo + "|meta"); } catch (e) { return null; } },
-  async setMeta(repo, m){ try { await SB.put({key:repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
-  async clear(){ try { await SB.clear(); } catch (e) {} }
+  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
+  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
+  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
+  async clear(id){   // ohne Angabe: der Bestand des aktiven Kontos (bzw. der ohne Konto); sonst der des genannten Kontos
+    try {
+      const who = id !== undefined ? id : (typeof accActiveId === "function" ? accActiveId() : 0), legacy = !!who && typeof accLegacyId === "function" && String(who) === String(accLegacyId());
+      for (const e of await SB.all()) if (snapOwn(e.key, who) || (legacy && snapOwn(e.key, 0))) await SB.del(e.key);
+    } catch (e) {}
+  }
 };
 /* ---------- Konflikt lösen (#662): lokale Fassung und GitHub-Fassung nebeneinander ----------
    Je Stelle (Absatz), an der beide Seiten verschieden geändert haben: „Meins behalten“, „GitHub übernehmen“, „Beides behalten“ (beide untereinander mit
@@ -725,7 +736,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.8", APP_BUILD = "7daa35869123", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.8", APP_BUILD = "af2c474d015f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -964,6 +975,96 @@ document.addEventListener("change", async ev => {
   catch (e) { el.checked = !on; if (out) out.textContent = "Nicht gespeichert: " + (e && e.code ? errText(e) : (e && e.message) || String(e)); }
   el.disabled = false;
 });
+/* ---------- Mehrere GitHub-Konten auf einem Gerät (#964, Q117) ----------
+   Die Konten liegen als Liste in localStorage („gw.accounts“: Login, Kennung, Token, Ablauf, hinzugefügt am). Der Token des aktiven Kontos steht weiterhin unter „gw.token“, damit der
+   übrige Code unverändert bleibt; der Wechsel setzt ihn um (ohne Abmelden, ohne Offline-Bestand zu löschen). Token werden nie angezeigt, nie protokolliert und nie in Fehlermeldungen
+   genannt: Ansicht und Prüfungen sehen nur accPublic() (Login, Kennung, Ablauf, aktiv). Eingetragen wird ein Konto, sobald GitHub es für den Token bestätigt hat (webAccount in ports-web.js
+   ruft accRemember). Ein vorhandenes „gw.token“ wird dabei als erstes Konto übernommen („gw.accLegacy“ merkt es sich: nur dessen Konto darf den älteren, noch nicht nach Konto
+   getrennten Offline-Bestand lesen, snap-web.js). Offline-Bestand (snap-web.js) und Outbox (outbox-web.js) sind je Konto getrennt; „Konto entfernen“ löscht nur dessen Token und Bestand.
+   „Konto hinzufügen“ läuft über die geführte Einrichtung (wizard-web.js, Schritt „Token“). */
+const ACC_KEY = "gw.accounts", ACC_LEGACY = "gw.accLegacy";
+function accRead(){
+  try { const a = JSON.parse(store.get(ACC_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => x && Number.isSafeInteger(x.user_id) && x.user_id > 0 && typeof x.token === "string" && x.token) : []; } catch (e) { return []; }
+}
+const accWrite = list => store.set(ACC_KEY, JSON.stringify(list));
+const accActiveEntry = () => { const t = token(); return t ? accRead().find(x => x.token === t) || null : null; };
+const accActiveId = () => { const a = accActiveEntry(); return a ? a.user_id : 0; };
+/* Was Ansichten, Prüfungen und Meldungen sehen dürfen: ohne Token */
+const accPublic = () => accRead().map(x => ({login:x.login, user_id:x.user_id, expires:x.expires || "", added:x.added || 0, active:x.token === token()}));
+/* Schlüsselpräfix des Offline-Bestands (snap-web.js): „u<Kennung>:“ des aktiven Kontos, ohne bekanntes Konto leer */
+const accSnapPrefix = () => { const id = accActiveId(); return id ? "u" + id + ":" : ""; };
+const accLegacyId = () => String(store.get(ACC_LEGACY) || "");
+const accLegacyActive = () => { const id = accActiveId(); return !!id && String(id) === accLegacyId(); };
+/* Von webAccount aufgerufen, wenn GitHub das Konto zum aktuellen Token bestätigt hat */
+function accRemember(t, account){
+  if (!t || !account || !Number.isSafeInteger(account.user_id) || account.user_id <= 0) return;
+  const list = accRead(), exp = (typeof LAST_HDR !== "undefined" && LAST_HDR.expires) || "";
+  const i = list.findIndex(x => x.user_id === account.user_id), old = i >= 0 ? list[i] : null;
+  const entry = {login:account.login, user_id:account.user_id, token:t, expires:exp || (old && old.expires) || "", added:(old && old.added) || Date.now()};
+  if (!list.length && !store.get(ACC_LEGACY)) store.set(ACC_LEGACY, String(account.user_id));   // das bisher einzige Konto: seinen Offline-Bestand übernehmen
+  if (old && old.token === t && old.login === account.login && (!exp || old.expires === exp)) return accSync();
+  if (i >= 0) list[i] = entry; else list.push(entry);
+  accWrite(list); accSync();
+}
+/* Kopfzeile: aktives Konto immer sichtbar */
+function accSync(){
+  const b = typeof $ === "function" ? $("accbtn") : null; if (!b) return;
+  const a = accActiveEntry(), n = accRead().length;
+  b.hidden = !n;   // auch ohne aktives Konto (nach „Entfernen“) bleibt der Weg zu den übrigen offen
+  b.title = a ? `Konto: ${a.login} (Konten wechseln)` : "Konten"; b.setAttribute("aria-label", b.title);
+  const s = b.querySelector && b.querySelector("span"); if (s) s.textContent = a ? a.login : "Konten";
+}
+async function accSwitch(id){
+  if (typeof WEB_WRITE_GUARD !== "undefined" && WEB_WRITE_GUARD) throw {message:"Es werden gerade Änderungen hochgeladen. Bitte kurz warten, dann wechseln."};
+  const a = accRead().find(x => x.user_id === id); if (!a) throw {message:"Dieses Konto ist auf diesem Gerät nicht gespeichert."};
+  store.set(TOKEN_KEY, a.token); clearWebAccount();
+  S.login = a.login; S.role = null; S.lib = null; S.book = null; S.series = null; S.files.clear(); S.idx = null; S.msg = {kind:"ok", html:`Konto gewechselt: <b>${esc(a.login)}</b>. Der Offline-Bestand und wartende Änderungen der anderen Konten bleiben erhalten.`};
+  accSync();
+  const repo = store.get("gw.repo"); return repo ? loadRepo(repo) : show("connect");
+}
+/* Konto entfernen: nur dessen Token und Offline-Bestand; wartende Änderungen (Outbox) bleiben liegen und werden nur unter diesem Konto hochgeladen */
+async function accRemove(id){
+  const list = accRead(), a = list.find(x => x.user_id === id); if (!a) return false;
+  const was = a.token === token();
+  if (GW_PORTS.snap && GW_PORTS.snap.clear) await GW_PORTS.snap.clear(id);
+  accWrite(list.filter(x => x.user_id !== id));
+  if (accLegacyId() === String(id)) store.set(ACC_LEGACY, "");
+  if (was){ if (typeof GW_PORTS.git.clearAccount === "function") GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.series = null; S.files.clear(); }
+  accSync(); return true;
+}
+const accDate = ms => ms ? new Date(ms).toLocaleDateString("de-DE") : "";
+const accExpiry = x => { const m = /(\d{4}-\d{2}-\d{2})/.exec(x || ""); return m ? deDate(m[1]) : ""; };
+async function accountsView(){
+  if (!ACC_VIEW.back || S.view !== "konten") ACC_VIEW.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
+  S.view = "konten"; crumbs();
+  const list = accPublic(), nOb = (await OB.all().catch(() => [])).length;
+  const rows = list.map(a => `<tr><td><b>${esc(a.login)}</b>${a.active ? ' <span class="dim">· aktiv</span>' : ""}<div class="dim">GitHub-Kennung ${a.user_id}${accExpiry(a.expires) ? " · Token läuft ab am " + esc(accExpiry(a.expires)) : ""}${a.added ? " · hinzugefügt " + esc(accDate(a.added)) : ""}</div></td>
+    <td style="text-align:right;white-space:nowrap">${a.active ? "" : `<button class="btn" data-act="acc-switch" data-id="${a.user_id}">Wechseln</button> `}<button class="btn" data-act="acc-remove" data-id="${a.user_id}">Entfernen</button></td></tr>`).join("");
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Konten auf diesem Gerät</b><button class="btn" data-act="acc-back">Zurück</button></div>${msgBox()}
+    <section class="card">${list.length ? `<table class="kv">${rows}</table>` : '<p class="dim">Noch kein Konto gespeichert. Melde dich an.</p>'}
+      <div style="margin-top:12px"><button class="btn pri" data-act="acc-add">Konto hinzufügen</button></div>
+      <p class="dim" style="font-size:12px;margin:10px 0 0">Der Wechsel geht ohne Abmelden. Der Offline-Bestand jedes Kontos bleibt erhalten; wartende Änderungen${nOb ? " (" + nOb + " auf diesem Gerät)" : ""} werden nur unter dem Konto hochgeladen, unter dem sie entstanden sind. „Entfernen“ löscht nur den Token und den Offline-Bestand dieses Kontos.</p></section>
+    <section class="card"><b>Sicherheit</b><p class="dim" style="font-size:13px;margin:6px 0 0">Jeder weitere Token liegt in diesem Browser auf diesem Gerät. Wer das Gerät oder den Browser nutzen kann, kann ihn verwenden. Wähle eine kurze Ablaufzeit (zum Beispiel 30 Tage) und gib nur die Repositories frei, die du brauchst. Ein klassischer Token ist nur für Repositories fremder Konten nötig, bei denen du Mitarbeiter bist. Entferne Konten, die du nicht mehr brauchst. Tokens werden nie angezeigt oder protokolliert.</p></section></div>`;
+  window.scrollTo(0, 0);
+}
+const ACC_VIEW = {back:null};
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {konten:accountsView});
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); accSync(); }; }
+document.addEventListener("click", async ev => {
+  const g = ev.target.closest && ev.target.closest("#accbtn"); if (g){ ev.preventDefault(); S.msg = null; return accountsView(); }
+  const b = ev.target.closest && ev.target.closest("[data-act^='acc-']"); if (!b) return;
+  const a = b.dataset.act, id = Number(b.dataset.id);
+  if (a === "acc-back"){ ev.preventDefault(); const k = ACC_VIEW.back || {view:"connect"}; ACC_VIEW.back = null; S.msg = null; return show(k.view, k.arg); }
+  if (a === "acc-switch"){ ev.preventDefault(); try { ACC_VIEW.back = null; return await accSwitch(id); } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return accountsView(); } }
+  if (a === "acc-remove"){
+    ev.preventDefault(); const x = accPublic().find(y => y.user_id === id); if (!x) return;
+    if (!confirm(`Konto „${x.login}“ von diesem Gerät entfernen? Sein Token und sein Offline-Bestand werden gelöscht. Wartende Änderungen bleiben liegen und werden nur unter diesem Konto hochgeladen.`)) return;
+    const was = x.active; await accRemove(id); S.msg = {kind:"ok", html:`Konto <b>${esc(x.login)}</b> entfernt.`};
+    return was ? (ACC_VIEW.back = null, show("connect")) : accountsView();
+  }
+  if (a === "acc-add"){ ev.preventDefault(); if (typeof wizStart !== "function") return; await wizStart({view:"konten"}); WIZ.retoken = true; WIZ.login = ""; WIZ.avatar = ""; return wizGo(2); }
+});
+accSync();
 /* ---------- Wizard für den ersten Start (#745) ----------
    Erscheint, wenn im Browser weder ein Token noch frühere Daten liegen (Repository, nicht hochgeladene Änderungen, früher beendeter Wizard).
    Sechs Schritte: Willkommen (Sprache), GitHub-Konto, Token, Bibliothek, Prüfen, Fertig. Jeder Schritt lässt sich überspringen; gespeichert wird nur auf Klick
@@ -1138,7 +1239,8 @@ document.addEventListener("submit", async ev => {
   try {
     const u = await wizCheckToken(t);
     if (wizWrongAccount(WIZ.expect, u.login)){ WIZ.err = wt("wrongText", {login:u.login, expect:WIZ.expect.trim().replace(/^@/, "")}); WIZ.step = 1; return wizardView(); }   // falsches Konto: nichts speichern, zurück zu Schritt 2
-    store.set(TOKEN_KEY, t); S.login = u.login; WIZ.retoken = false; WIZ.login = u.login; WIZ.avatar = u.avatar; WIZ.repos = null; return wizardView();
+    store.set(TOKEN_KEY, t); S.login = u.login; try { await GW_PORTS.git.account({fresh:true}); } catch (e) {} WIZ.retoken = false;   // Konto in die Liste dieses Geräts (konten-web.js, #964)
+    WIZ.login = u.login; WIZ.avatar = u.avatar; WIZ.repos = null; return wizardView();
   } catch (e) { WIZ.err = errText(e); return wizardView(); }
 });
 document.addEventListener("click", async ev => {
@@ -1968,7 +2070,7 @@ function regalPatch(root){
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.
-   Ändern (Titel, Reihenfolge, Bände, Sammelband, Glossar-Abgleich) bleibt vorerst im Chat: die Knöpfe series.* sind über das Knopf-Inventar (applyNa) ausgegraut (#951). */
+   Titel, Bände und Reihenfolge ändert serie-bearbeiten-web.js bzw. serie-baende-web.js (#951); Sammelband und Glossar-Abgleich bleiben vorerst im Chat (Knopf-Inventar, applyNa). */
 const SER_KIND = {continuous:"durchgehende Handlung", standalone:"eigenständige Bände"};
 async function serYaml(path){ try { return window.jsyaml.load((await getFile(path, null, true)).text) || {}; } catch (e) { return null; } }
 /* Gesamtfortschritt der Serie als Text hinter der Bandzahl (#955): Mittel der Bandfortschritte der gefundenen Bände */
@@ -1985,6 +2087,8 @@ async function seriesData(id){
   const om = await serYaml(`series/${id}/omnibus.yml`);
   const d = {LANGUAGE:"de", LIBRARY_NAME:S.owner + "/" + S.repo, SERIES_ID:sy.id || id, SERIES_TITLE:sy.title || (inLib && inLib.title) || id, SERIES_SUBTITLE:sy.subtitle || "", SERIES_DESCRIPTION:sy.description || "",
     SERIES_KIND_TEXT:SER_KIND[sy.kind] || SER_KIND.continuous, VOLUME_COUNT_TEXT:plural(rows.length, "Band", "Bände") + serProgress(rows), VOLUMES:rows};
+  const used = new Set(((S.lib && S.lib.series) || []).flatMap(x => x.volumes || []).concat(vols)), cands = ((S.lib && S.lib.books) || []).filter(b => b && b.branch && !used.has(b.branch));
+  if (cands.length) d.CANDIDATES = cands.map(b => ({C_BRANCH:b.branch, C_TITLE:b.title_short || b.title || b.branch}));   // Bücher ohne Serie: „Band hinzufügen“ (#951)
   if (chars.length) d.SERIES_CHARACTERS = chars;
   if (terms.length) d.SERIES_TERMS = terms;
   if (om && Object.keys(om).length) Object.assign(d, {OMNIBUS_STATE:om.status === "approved" ? "approved" : "draft", OMNIBUS_TITLE:om.title || "", OMNIBUS_TEXT:`${plural((om.volumes || []).length, "Band", "Bände")} · ${om.status === "approved" ? "freigegeben" : "Entwurf"}${om.current_edition ? " · Auflage " + om.current_edition : ""}`});
@@ -1997,6 +2101,140 @@ async function seriesView(id){
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {series:seriesView});
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.series": data => { S.msg = null; return show("series", data && data.series_id); }});
+/* ---------- Serie anlegen und bearbeiten (#951 1c, series.create.open, series.create, series.edit.open, series.update) ----------
+   „Neue Serie“ im Bücherregal und „Bearbeiten“ auf der Seite einer Serie zeigen das Formular „serie-bearbeiten“. Gespeichert wird wie mit scripts/series.py (START.md, „Serien“):
+   series/<ser-id>/series.yml auf dem Standard-Branch (kein Arbeits-Branch, kein Buchtext), ein Commit mit „Serie „Titel“ angelegt“ bzw. „… geändert“. Die ID entsteht aus dem Titel
+   („ser-“ + Kurzform, höchstens 40 Zeichen) und bleibt beim Bearbeiten. Serien gibt es nur in Bibliotheken: In einem Einzelbuch kommt statt des Formulars der Hinweis auf die Umwandlung.
+   Gemeinsam genutzt von den Bandaktionen (serSave, serLoad): Lesen frisch vom Standard-Branch, Schreiben mit einem Commit. */
+const SER_KINDS = ["continuous", "standalone"];
+const SER_KEYS = ["id", "title", "subtitle", "kind", "description", "issn", "also_in_series", "volumes"];
+/* ID aus dem Titel wie scripts/series.py create(): ser- + Slug (höchstens 40 Zeichen, ohne Randstriche) */
+function serIdFromTitle(title){ return "ser-" + (bookSlug(title).slice(0, 40).replace(/^-+|-+$/g, "") || "serie"); }
+/* Datei wie series.py save(): feste Schlüsselfolge, leere optionale Felder entfallen, Unbekanntes bleibt hinten */
+function serDump(s){
+  const out = {};
+  SER_KEYS.forEach(k => { if (k in s && (s[k] || ["id", "title", "kind", "volumes"].includes(k) || s[k] === false)) out[k] = s[k]; });
+  Object.keys(s).forEach(k => { if (!SER_KEYS.includes(k)) out[k] = s[k]; });
+  return window.jsyaml.dump(out, {lineWidth:-1});
+}
+async function serIsLibrary(def){
+  const cfg = window.jsyaml.load((await getFile("ghostwriter.yml", def, true)).text) || {};
+  return !(((cfg.structure || {}).chapters || []).length);
+}
+const SER_NOT_LIBRARY = "<b>Serien gibt es nur in einer Bibliothek.</b> Dieses Repository ist ein einzelnes Buch. Wandle es zuerst in eine Bibliothek um (Actions → „In Bibliothek umwandeln“, siehe docs/UPDATES.md).";
+/* Alle Serien des Standard-Branchs frisch gelesen: [{id, dir, title, data}] */
+async function serKnown(){
+  const dirs = (await listDefault("series")).filter(e => e.type === "dir" || (e.type == null && !String(e.name).includes(".")));
+  return (await pool(dirs, 6, async d => { const y = await serYaml(`series/${d.name}/series.yml`); return y ? {id:y.id || d.name, dir:d.name, title:y.title || d.name, data:y} : null; })).filter(Boolean);
+}
+/* Eine Serie für eine Änderung frisch lesen; Serien nur in Bibliotheken, Schreibrecht nötig */
+async function serLoad(sid){
+  needWrite();
+  const info = await GW_PORTS.git.repoInfo(S.owner, S.repo);
+  if (info && info.permissions && info.permissions.push === false) throw {message:"Dein GitHub-Zugang hat kein Schreibrecht an diesem Repository."};
+  const def = await defaultBranch();
+  if (!(await serIsLibrary(def))) throw {message:"Serien gibt es nur in einer Bibliothek. Dieses Repository ist ein einzelnes Buch."};
+  if (!sid) return {def};
+  const y = await serYaml(`series/${sid}/series.yml`); if (!y) throw {message:"Die Serie „" + sid + "“ ist nicht lesbar (series/" + sid + "/series.yml)."};
+  return {def, s:Object.assign({}, y, {id:y.id || sid})};
+}
+async function serSave(def, s, message, action){
+  await GW_PORTS.git.pushFiles(def, [{path:`series/${s.id}/series.yml`, content:serDump(s)}], message, action);
+  S.seriesFor = null;
+  if (S.lib){   // das Bücherregal zeigt die Änderung sofort; „Neu laden“ holt später library.json
+    const list = S.lib.series || (S.lib.series = []), row = list.find(x => x.id === s.id), nv = {id:s.id, title:s.title, volumes:s.volumes || []};
+    if (row) Object.assign(row, nv); else list.push(nv);
+  }
+}
+async function serFormData(sid, draft, soft){
+  draft = draft || {}; let cur = {};
+  if (sid){ const y = await serYaml(`series/${sid}/series.yml`); if (!y && !soft) throw {message:"Die Serie „" + sid + "“ ist nicht lesbar (series/" + sid + "/series.yml)."}; cur = y || {}; }
+  const pick = (k, d) => draft[k] !== undefined ? draft[k] : cur[k] !== undefined ? cur[k] : d;
+  const also = draft.also_in_series !== undefined ? draft.also_in_series : cur.also_in_series;
+  return Object.assign(base(), {SERIES_ID:sid || "", SERIES_TITLE:pick("title", ""), SERIES_SUBTITLE:pick("subtitle", ""), SERIES_KIND:SER_KINDS.includes(pick("kind", "")) ? pick("kind", "") : "continuous",
+    SERIES_DESCRIPTION:pick("description", ""), SERIES_ISSN:pick("issn", ""), SERIES_ALSO:also === false || also === "false" ? "false" : "true", ERROR_TEXT:draft.error || "",
+    TAKEN:(await serKnown()).filter(k => k.id !== sid).map(k => ({TAKEN_TITLE:k.title}))});
+}
+async function serEditOpen(sid, from){
+  S.from = from; S.msg = null; busy("Formular wird geladen …");
+  try {
+    if (!(await serIsLibrary(await defaultBranch()))){ S.msg = {kind:"info", html:SER_NOT_LIBRARY}; return back(); }
+    form("serie-bearbeiten", await serFormData(sid));
+  } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return back(); }
+}
+function serCreateOpen(){ return serEditOpen("", S.view === "library" || !S.book ? {view:"library"} : here()); }
+function serUpdateOpen(data){ return serEditOpen(String((data && data.series_id) || ""), {view:"series", arg:data && data.series_id}); }
+/* Eingaben prüfen wie series.py create()/update(); liefert {title, subtitle, kind, description, issn, also} oder wirft {message} */
+function serFields(d){
+  const f = {title:String(d.title || "").trim(), subtitle:String(d.subtitle || "").trim(), kind:String(d.kind || "continuous"), description:String(d.description || "").trim(), issn:String(d.issn || "").trim(),
+    also:!(d.also_in_series === false || d.also_in_series === "false" || d.also_in_series === "nein")};
+  if (!f.title) throw {message:"Titel der Serie fehlt"};
+  if (!SER_KINDS.includes(f.kind)) throw {message:"Art: " + SER_KINDS.join(", ")};
+  return f;
+}
+async function serSubmit(d, sid){
+  const again = msg => serFormData(sid, Object.assign({}, d, {error:msg}), true).then(x => { S.msg = null; form("serie-bearbeiten", x); });
+  busy(sid ? "Serie wird gespeichert …" : "Serie wird angelegt …");
+  let f; try { f = serFields(d); } catch (e) { return again(e.message); }
+  try {
+    const {def, s:old} = await serLoad(sid), known = await serKnown(), s = old ? Object.assign({}, old) : {id:serIdFromTitle(f.title), volumes:[]};
+    if (!sid){
+      const dup = known.find(k => k.id === s.id || k.title.toLowerCase() === f.title.toLowerCase());
+      if (dup) return again(`Es gibt schon eine Serie „${dup.title}“ (${dup.id})`);
+    } else if (known.some(k => k.id !== sid && k.title.toLowerCase() === f.title.toLowerCase())) return again("Es gibt schon eine Serie mit diesem Titel");
+    Object.assign(s, {title:f.title, subtitle:f.subtitle, kind:f.kind, description:f.description});
+    if (f.issn) s.issn = f.issn; else delete s.issn;
+    if (f.also) delete s.also_in_series; else s.also_in_series = false;   // Vorgabe: an
+    await serSave(def, s, sid ? `Serie „${s.title}“ geändert` : `Serie „${s.title}“ angelegt`, sid ? "series.update" : "series.create");
+    S.msg = {kind:"ok", html:`<b>Serie „${esc(s.title)}“ ${sid ? "gespeichert" : "angelegt"}.</b>` + (sid ? "" : " Füge Bände auf der Seite der Serie hinzu.")};
+    S.from = null; return show("series", s.id);
+  } catch (e) {
+    S.msg = {kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e))}; const f2 = S.from; S.from = null; return show((f2 && f2.view) || "library", f2 && f2.arg);
+  }
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"series.create.open": () => serCreateOpen(), "series.create": data => serSubmit(data || {}, ""),
+  "series.edit.open": data => serUpdateOpen(data), "series.update": data => serSubmit(data || {}, String((data && data.series_id) || ""))});
+/* ---------- Bände der Serie (#951 1c, series.volume.add, series.volume.remove, series.reorder) ----------
+   Auf der Seite einer Serie: „Band hinzufügen“ (Auswahl aus den Büchern ohne Serie), „Entfernen“ und „Reihenfolge speichern“. Wie scripts/series.py add | remove | reorder (START.md, „Serien“):
+   nur series/<ser-id>/series.yml auf dem Standard-Branch ändert sich, ein Commit je Aktion; das Buch selbst bleibt unverändert. Ein Buch gehört zu höchstens einer Serie
+   und muss ein Buch der Bibliothek sein; die Reihenfolge muss genau die Bände der Serie enthalten. Gelesen und geschrieben wird frisch (serLoad, serSave aus serie-bearbeiten-web.js). */
+async function serDone(sid, text){ S.msg = {kind:"ok", html:text}; return show("series", sid); }
+async function serFail(sid, e){ S.msg = {kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e))}; return show("series", sid); }
+async function serVolumeAdd(data){
+  const sid = String((data && data.series_id) || ""), branch = String((data && data.branch) || ""); busy("Band wird hinzugefügt …");
+  try {
+    if (!branch) throw {message:"Buch fehlt"};
+    const {def, s} = await serLoad(sid);
+    if (!((S.lib && S.lib.books) || []).some(b => b.branch === branch)) throw {message:`„${branch}“ ist kein Buch dieser Bibliothek`};
+    const vols = (s.volumes || []).slice(), other = (await serKnown()).find(k => (k.data.volumes || []).includes(branch));
+    if (other && (other.id || other.dir) === s.id) throw {message:`„${branch}“ ist schon Band ${vols.indexOf(branch) + 1} dieser Serie`};
+    if (other) throw {message:`„${branch}“ gehört schon zur Serie „${other.title}“; ein Buch gehört zu höchstens einer Serie.`};
+    vols.push(branch); s.volumes = vols;
+    await serSave(def, s, `Band ${vols.length} zur Serie „${s.title}“ hinzugefügt`, "series.volume.add");
+    return serDone(sid, `<b>Band ${vols.length} hinzugefügt.</b> „${esc(branch)}“ gehört jetzt zur Serie „${esc(s.title)}“.`);
+  } catch (e) { return serFail(sid, e); }
+}
+async function serVolumeRemove(data){
+  const sid = String((data && data.series_id) || ""), branch = String((data && data.branch) || ""); busy("Band wird entfernt …");
+  try {
+    const {def, s} = await serLoad(sid), vols = (s.volumes || []).slice(), i = vols.indexOf(branch);
+    if (i < 0) throw {message:`„${branch}“ ist kein Band dieser Serie`};
+    vols.splice(i, 1); s.volumes = vols;
+    await serSave(def, s, `Band aus der Serie „${s.title}“ entfernt`, "series.volume.remove");
+    return serDone(sid, `<b>Band entfernt.</b> „${esc(branch)}“ ist nicht mehr in der Serie „${esc(s.title)}“; das Buch selbst bleibt unverändert.`);
+  } catch (e) { return serFail(sid, e); }
+}
+async function serReorder(data){
+  const sid = String((data && data.series_id) || ""), order = Array.isArray(data && data.order) ? data.order.map(String) : []; busy("Reihenfolge wird gespeichert …");
+  try {
+    const {def, s} = await serLoad(sid), vols = s.volumes || [];
+    if (JSON.stringify(order.slice().sort()) !== JSON.stringify(vols.slice().sort())) throw {message:"Neue Reihenfolge muss genau die Bände der Serie enthalten. Lade die Serie neu."};
+    s.volumes = order;
+    await serSave(def, s, `Bandreihenfolge der Serie „${s.title}“ geändert`, "series.reorder");
+    return serDone(sid, `<b>Reihenfolge gespeichert.</b> Serie „${esc(s.title)}“.`);
+  } catch (e) { return serFail(sid, e); }
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"series.volume.add": data => serVolumeAdd(data), "series.volume.remove": data => serVolumeRemove(data), "series.reorder": data => serReorder(data)});
 /* ---------- Neues Buch anlegen (#951, library.book.create.open und library.book.create) ----------
    „Neues Buch“ im Bücherregal (und „Neues Buch in dieser Serie“) zeigt das Formular mit dem Widget „buch-anlegen“; „Anlegen“ macht, was scripts/library.py create_book() macht
    (START.md, „Neues Buch“): Branch <buch-prefix><kurztitel> vom Standard-Branch, darauf genau ein Commit „Neues Buch angelegt: <Arbeitstitel>“ mit project.working_title,
@@ -2341,7 +2579,7 @@ async function dlgCheck(info, pr, reviewId, expected){
   if (!r || r.id !== reviewId) return bad("Review nicht abgegeben oder nicht zuordenbar");
   if (r.state === "DISMISSED") return bad("Review zurückgenommen");
   if (!["COMMENTED", "APPROVED"].includes(r.state) || !r.submitted_at) return bad("Review nicht abgegeben");
-  if (!dlgPerson(r.user) || !/^[0-9a-f]{40}$/.test(String(r.commit_id || "")) || r.pull_request_url !== "https://api.github.com" + repoBase() + "/pulls/" + pr) return bad("Review nicht persönlich oder nicht diesem Träger-PR zuordenbar");
+  if (!dlgPerson(r.user) || !/^[0-9a-f]{40}$/.test(String(r.commit_id || "")) || String(r.pull_request_url || "").toLowerCase() !== ("https://api.github.com" + repoBase() + "/pulls/" + pr).toLowerCase()) return bad("Review nicht persönlich oder nicht diesem Träger-PR zuordenbar");
   const up = Date.parse(r.updated_at || ""), sub = Date.parse(r.submitted_at);
   if (!r.updated_at || !Number.isFinite(up) || !Number.isFinite(sub)) return bad("Änderungszeit des Reviews fehlt; nicht verifizierbar");
   if (up > sub) return bad("Review nach dem Absenden bearbeitet; neu bevollmächtigen");
@@ -2412,11 +2650,17 @@ function dlgRequestParse(info, issue){
 }
 async function dlgValidateBooks(info, branches){
   const f = await GW_PORTS.git.getFile("library.json", info.default_branch), lib = JSON.parse(f.text), known = new Set((lib.books || []).map(b => b.branch));
-  if (!branches.length || branches.length > 100 || new Set(branches).size !== branches.length || branches.some(b => !known.has(b))) throw {message:"Die Anfrage enthält kein vorhandenes Buch oder die Bibliothek hat sich geändert. Bitte neu laden."};
+  if (!branches.length || branches.length > 100 || new Set(branches).size !== branches.length) throw {message:"Die Anfrage enthält kein vorhandenes Buch. Bitte neu laden."};
+  // #1019: Ein neu angelegtes Buch steht erst nach „Bücherregal aktualisieren“ in library.json; ein vorhandener buch/-Branch genügt (Ref-Prüfung unten).
+  const missing = branches.filter(b => !known.has(b) && !/^buch\/[^\s]+$/.test(String(b)));
+  if (missing.length) throw {message:`Kein vorhandenes Buch: ${missing.join(", ")}. Die Bibliothek hat sich geändert; bitte neu laden.`};
+  const gone = [];
   for (const b of branches){
-    const r = await dlgRest("GET", `${repoBase()}/git/ref/heads/${encPath(b)}`);
-    if (!r || !r.object || !/^[0-9a-f]{40}$/.test(r.object.sha || "")) throw {message:`Buch-Branch ${b} ist nicht mehr vorhanden. Bitte neu laden.`};
+    let r = null;
+    try { r = await dlgRest("GET", `${repoBase()}/git/ref/heads/${encPath(b)}`); } catch (e) { if (!e || e.status !== 404) throw e; }
+    if (!r || !r.object || !/^[0-9a-f]{40}$/.test(r.object.sha || "")) gone.push(b);
   }
+  if (gone.length) throw {message:`Buch-Branch nicht mehr vorhanden: ${gone.join(", ")}. Bitte neu laden.`};
 }
 async function dlgWithActor(st, run){
   const a = await GW_PORTS.git.account({fresh:true});
@@ -2527,6 +2771,11 @@ async function dlgSync(){
   const st = await dlgState(); b.hidden = !dlgPerson(st.me) || !st.info || (!st.owner && !(st.info.permissions || {}).push);
   b.title = st.owner ? "Bevollmächtigungen" : "Bevollmächtigung anfragen"; b.setAttribute("aria-label", b.title);
 }
+/* Q118 (#964): Ist das Konto des Eigentümers auf diesem Gerät gespeichert (konten-web.js) und nicht aktiv, bietet die Ansicht den Wechsel an. Nur Login und Kennung, nie der Token. */
+function dlgOwnerAccount(info){
+  const o = info && info.owner; if (!o || o.type !== "User" || !Number.isSafeInteger(o.id) || typeof accPublic !== "function") return null;
+  return accPublic().find(a => a.user_id === o.id && !a.active) || null;
+}
 async function dlgView(){
   if (!DLG.back || S.view !== "deleg") DLG.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "deleg"; crumbs(); busy("Bevollmächtigungen werden gelesen …");
@@ -2538,7 +2787,8 @@ async function dlgView(){
     : '<p class="dim">Diese Bibliothek hat keine Bücher in <code>library.json</code>.</p>';
   if (!st.owner){
     const may = dlgPerson(st.me) && st.info && (st.info.permissions || {}).push;
-    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
+    const ow = dlgOwnerAccount(st.info), sw = ow ? `<p><button class="btn pri" data-act="dlg-switch-owner" data-id="${ow.user_id}">Zum Eigentümer-Konto wechseln (${esc(ow.login)})</button> <span class="dim">Ohne Abmelden; die Ansicht lädt danach neu.</span></p>` : "";
+    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${sw}${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
   }
   if (DLG.requests === null){ try { DLG.requests = await dlgRequests(st.info); DLG.requestsError = ""; } catch (e) { DLG.requests = []; DLG.requestsError = dlgIssuesError(e); } }
   if (DLG.existing === null){ try { DLG.existing = await dlgExisting(st.info); } catch (e) { DLG.existing = []; DLG.existingErr = errText(e); } }
@@ -2572,6 +2822,13 @@ document.addEventListener("click", async ev => {
   if (a === "dlg-back"){ ev.preventDefault(); const k = DLG.back || {view:"connect"}; DLG.back = null; S.msg = null; return show(k.view, k.arg); }
   if (a === "dlg-book"){ if (b.checked) DLG.sel.add(b.dataset.b); else DLG.sel.delete(b.dataset.b); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
   if (a === "dlg-all" || a === "dlg-none"){ ev.preventDefault(); DLG.sel = new Set(a === "dlg-all" ? dlgBooks().map(x => x.branch) : []); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
+  if (a === "dlg-switch-owner"){
+    ev.preventDefault(); const id = Number(b.dataset.id), st = DLG.owner && DLG.owner.info; const ow = dlgOwnerAccount(st);
+    if (!ow || ow.user_id !== id) return;
+    DLG.owner = null; DLG.existing = null; DLG.requests = null; DLG.target = null; DLG.request = null; DLG.result = null; DLG.sel = new Set(); DLG.back = null;
+    try { await accSwitch(id); } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return dlgView(); }
+    S.msg = {kind:"ok", html:`Konto gewechselt: <b>${esc(ow.login)}</b>.`}; return dlgView();
+  }
   if (a === "dlg-refresh"){ ev.preventDefault(); DLG.existing = null; DLG.requests = null; return dlgView(); }
   if (a === "dlg-copy"){ try { await navigator.clipboard.writeText(b.dataset.text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
   if (a === "dlg-request" || a === "dlg-use-request"){
@@ -3044,7 +3301,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in dieser App noch nicht.","matter.glossary.from_series":"Das geht in dieser App noch nicht.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in dieser App noch nicht.","matter.glossary.update":"Das geht in dieser App noch nicht.","matter.update":"Das geht in dieser App noch nicht.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in dieser App noch nicht.","series.create.open":"Das geht in dieser App noch nicht.","series.edit.open":"Das geht in dieser App noch nicht.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht im Chat.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht im Chat.","series.reorder":"Das geht in dieser App noch nicht.","series.update":"Das geht in dieser App noch nicht.","series.volume.add":"Das geht in dieser App noch nicht.","series.volume.remove":"Das geht in dieser App noch nicht.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in dieser App noch nicht.","matter.glossary.from_series":"Das geht in dieser App noch nicht.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in dieser App noch nicht.","matter.glossary.update":"Das geht in dieser App noch nicht.","matter.update":"Das geht in dieser App noch nicht.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht im Chat.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht im Chat.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
@@ -5224,8 +5481,12 @@ document.addEventListener("click", async ev => {
   if (!b) return;
   const n = (await OB.all()).length;
   if (n && !confirm(`Es ${n === 1 ? "wartet 1 Änderung" : "warten " + n + " Änderungen"}, die nur auf diesem Gerät liegen und noch nicht hochgeladen sind. Beim Abmelden bleiben sie hier gespeichert, werden aber nur mit dem Konto hochgeladen, unter dem sie entstanden sind. Trotzdem abmelden?`)) return;
-  else if (!n && !confirm("Beim Abmelden wird auch der Offline-Bestand (zuletzt gelesene Buchtexte) von diesem Gerät gelöscht. Abmelden?")) return;
-  ev.preventDefault(); GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); if (GW_PORTS.snap) await GW_PORTS.snap.clear(); S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.files.clear(); S.msg = null; show("connect");
+  else if (!n && !confirm("Beim Abmelden wird auch der Offline-Bestand (zuletzt gelesene Buchtexte) dieses Kontos von diesem Gerät gelöscht; weitere Konten auf diesem Gerät bleiben. Abmelden?")) return;
+  ev.preventDefault();
+  const cur = typeof accActiveId === "function" ? accActiveId() : 0;
+  if (cur) await accRemove(cur);   // Konto, Token und Offline-Bestand dieses Kontos entfernen; andere Konten (#964) bleiben
+  else { GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); if (GW_PORTS.snap) await GW_PORTS.snap.clear(); }
+  S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.files.clear(); S.msg = null; show("connect");
 });
 window.addEventListener("online", () => { NET.online = true; netProbe(); });
 window.addEventListener("offline", () => { NET.online = false; netProbe(); });

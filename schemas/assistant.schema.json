@@ -37,6 +37,14 @@
       "enum": ["vor_antwort", "hintergrund"],
       "description": "Sicherung jeder Abschnittsantwort (#487): vor_antwort = erst sichern, dann nächste Frage (Vorgabe); hintergrund = im Hintergrund sichern, nächste Frage sofort, Quittung bei der nächsten Antwort prüfen. Nur in Clients mit Shell."
     },
+    "confirm": {
+      "type": "object",
+      "description": "Rückfragen des Assistenten abschalten (#997); fehlt = Rückfragen wie bisher. Gilt nur für Speicheraufträge; Freigaben bleiben eigene Schritte.",
+      "properties": {
+        "series_create": {"type": "boolean", "description": "Serien (#997): false = nach dem abgeschickten Formular „Neue Serie“ bzw. „Serie bearbeiten“ sofort speichern (series.create, series.update), ohne zusätzliche Rückfrage; true oder fehlt = wie bisher. Freigaben des Sammelbands und alle Prüfungen von scripts/series.py bleiben."}
+      },
+      "additionalProperties": false
+    },
     "repo": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",

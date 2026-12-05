@@ -212,6 +212,10 @@ def display_line(profile):
     if profile.get('answer_backup') == 'hintergrund':
         parts.append('- Antwortsicherung im Abschnittsdialog: im Hintergrund (`chat_backup.py answer-checkpoint … --background`), '
                      'nächste Frage sofort; vor der nächsten Sicherung `chat_backup.py wait <session>` (START.md, #487).')
+    if (profile.get('confirm') or {}).get('series_create') is False:
+        parts.append('- Serien ohne Rückfrage (#997): Nach dem abgeschickten Formular „Neue Serie“ bzw. „Serie bearbeiten“ sofort speichern '
+                     '(`series.create`, `series.update`), ohne zusätzliche Bestätigung; Freigaben und die Prüfungen von `scripts/series.py` bleiben. '
+                     '„Serien ohne Rückfrage an/aus“ im Chat geht vor.')
     return '\n'.join(parts)
 
 
@@ -303,11 +307,11 @@ def set_profile(base, changes, force=False):
     old = load(base)
     prof = dict(old or {'format': 1})
     for k, v in changes.items():
-        if k in ('voice', 'git') and isinstance(v, dict) and isinstance(prof.get(k), dict):
+        if k in ('voice', 'git', 'confirm') and isinstance(v, dict) and isinstance(prof.get(k), dict):
             prof[k] = {**prof[k], **v}
         else:
             prof[k] = v
-    for k in ('voice', 'git'):
+    for k in ('voice', 'git', 'confirm'):
         if isinstance(prof.get(k), dict):
             prof[k] = {kk: vv for kk, vv in prof[k].items() if vv not in ('', None, [])}
             if not prof[k]:
@@ -323,7 +327,7 @@ def set_profile(base, changes, force=False):
     hand = handwritten(base, prof)
     if hand and not force:
         return None, [handwritten_error(hand.relative_to(base))], None
-    order = ['format', 'repo', 'skill', 'interface_language', 'work_modes', 'display', 'answers', 'answer_style', 'answer_backup', 'subagent_models', 'startup', 'git',
+    order = ['format', 'repo', 'skill', 'interface_language', 'work_modes', 'display', 'answers', 'answer_style', 'answer_backup', 'confirm', 'subagent_models', 'startup', 'git',
              'author', 'voice', 'upstream']
     prof = {k: prof[k] for k in order if k in prof}
     header = '# Assistenten-Profil (#136): gilt für alle Bücher dieses Repositorys; daraus entsteht\n' \

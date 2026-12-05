@@ -54,10 +54,10 @@ FILE_ONLY = {
 
 # Bibliothek (assistant.yml): Formular bzw. Chatbefehl je Feld
 PROFILE_FORM = {'git': 'profile', 'author': 'profile', 'voice': 'profile', 'display': 'display', 'answers': 'answers',
-                'answer_style': 'answer_style'}   # #698: Chatbefehl bzw. Web-App › Einstellungen › Antworten
+                'answer_style': 'answer_style', 'confirm': 'confirm'}   # #698, #997: Chatbefehl bzw. Web-App › Einstellungen › Antworten
 PROFILE_SKIP = {'format', 'repo', 'skill'}
 PROFILE_DEFAULTS = {'interface_language': 'de', 'work_modes': 'ask', 'display': 'uebersichtlich', 'answers': 'einfach',
-                    'answer_style': 'standard', 'answer_backup': 'vor_antwort'}
+                    'answer_style': 'standard', 'answer_backup': 'vor_antwort', 'confirm': {'series_create': True}}
 SERIES_FIELDS = ['title', 'subtitle', 'kind', 'description', 'issn', 'also_in_series']
 OMNIBUS_GROUPS = ['title', 'subtitle', 'keep_matter', 'foreword', 'afterword', 'formats', 'publication', 'typesetting']
 
@@ -76,7 +76,7 @@ TEXT = {
                   'providers-edit': 'KI-Dienste', 'ai-disclosure': 'KI-Angabe', 'output': 'Ausgabe',
                   'analysis-settings': 'Analyse-Einstellungen', 'profile': 'Profil', 'display': 'Darstellung: …',
                   'answers': 'Erweiterte Antworten an/aus',
-                  'answer_style': 'Kurz und klar an/aus (… dauerhaft); Web-App: Einstellungen › Antworten', 'series-edit': 'Serie bearbeiten',
+                  'answer_style': 'Kurz und klar an/aus (… dauerhaft); Web-App: Einstellungen › Antworten', 'confirm': 'Serien ohne Rückfrage an/aus', 'series-edit': 'Serie bearbeiten',
                   'omnibus-edit': 'Sammelband', 'section-edit': 'Abschnitt (Faktencheck)',
                   'subsections': 'Feingliederung an/aus'},
         'groups': {'project': 'Buch', 'interface': 'Bedienung', 'ai_settings': 'Grundregeln für die KI',
@@ -100,7 +100,7 @@ TEXT = {
                   'providers-edit': 'AI services', 'ai-disclosure': 'AI disclosure', 'output': 'Output',
                   'analysis-settings': 'Analysis settings', 'profile': 'Profile', 'display': 'Display: …',
                   'answers': 'Extended answers on/off',
-                  'answer_style': 'Short and clear on/off (… permanently); web app: Einstellungen › Antworten', 'series-edit': 'Edit series',
+                  'answer_style': 'Short and clear on/off (… permanently); web app: Einstellungen › Antworten', 'confirm': 'Series without confirmation on/off', 'series-edit': 'Edit series',
                   'omnibus-edit': 'Omnibus', 'section-edit': 'Section (fact check)',
                   'subsections': 'Detailed outline on/off'},
         'groups': {'project': 'Book', 'interface': 'Interface', 'ai_settings': 'AI ground rules',

@@ -54,6 +54,9 @@ class SettingsOverviewTest(unittest.TestCase):
         self.assertEqual(rows['answers']['origin'], 'default')
         self.assertIn('answer_backup', rows)
         self.assertNotIn('skill', rows)
+        rows = {r['key']: r for r in so.profile_rows({'confirm': {'series_create': False}})}   # #997
+        self.assertEqual((rows['confirm']['origin'], rows['confirm']['differs'], rows['confirm']['form']), ('own', True, 'confirm'))
+        self.assertEqual(so.profile_rows({})[[r['key'] for r in so.profile_rows({})].index('confirm')]['origin'], 'default')
         fake = types.SimpleNamespace(get=lambda base, sid: ({'id': 'ser-a', 'title': 'Reihe', 'issn': '1234-5678'}, None),
                                      omnibus=lambda base, sid: {'title': 'Sammelband A', 'typesetting': {'font_size': 10},
                                                                 'publication': {'publisher': 'V'}})
