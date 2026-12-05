@@ -1,12 +1,18 @@
 /* ---------- Bevollmächtigungen: weitere Konten zum Abschließen berechtigen, für mehrere Bücher in einem Lauf (#924) ----------
-   Nur für den Eigentümer. Ersetzt `approval_authority.py delegate` plus einen Review von Hand je Buch (docs/SPEICHERN.md, „Zusätzliche Freigabeberechtigte“).
+   Der Eigentümer erteilt Bevollmächtigungen; persönliche Bearbeiter können sie per Issue anfragen. Ersetzt `approval_authority.py delegate` plus einen Review von Hand je Buch (docs/SPEICHERN.md, „Zusätzliche Freigabeberechtigte“).
    Ablauf: Bücher wählen, Zielkonto prüfen (Login und Kennung zur Kontrolle), „Bevollmächtigen“, Sicherheitsabfrage mit der Liste der Bücher. Danach entsteht
    **ein gemeinsamer Träger-PR je Lauf** (leerer Commit auf einem eigenen Branch, nichts am Manuskript) und daran je Buch ein eingereichter COMMENT-Review mit
    genau dem JSON von `delegate`. Der Review wird nur auf den ausdrücklichen Klick des angemeldeten Eigentümers mit dessen Token abgegeben (kein Bot, kein Actions-Token).
    Die Prüfung läuft wie in scripts/approval_authority.py über REST (#918): Review lesen, Verfasser ist Eigentümer, Zustand COMMENTED, Text genau die Bevollmächtigung,
    `updated_at` nicht nach `submitted_at`. Bestehende Bevollmächtigungen stehen als Träger-PRs mit dem Titelanfang DLG_TITLE im Repository und werden daraus gelesen und geprüft.
    Der Träger-PR bleibt offen oder wird geschlossen, aber nie gemergt; die Reviews bleiben auch dann gültig. */
-const DLG = {back:null, login:"", target:null, books:null, sel:new Set(), busy:false, result:null, existing:null, owner:null, msg:null};
+const DLG = {back:null, login:"", target:null, books:null, sel:new Set(), busy:false, result:null, existing:null, owner:null, requests:null, request:null, msg:null};
+let DLG_CONTEXT = null;
+async function dlgRest(method, path, body){
+  const context = DLG_CONTEXT;
+  const check = () => { if (context && (context.key !== S.owner + "/" + S.repo || context.token !== token())) throw {message:"Konto oder Repository während des Auftrags geändert. Bitte neu laden."}; };
+  check(); const r = await rest(method, path, body); check(); return r;
+}
 const DLG_TITLE = "GhostWriter: Bevollmächtigung";
 const DLG_USER = /^[A-Za-z0-9-]{1,39}$/;
 const dlgPerson = u => !!u && typeof u === "object" && u.type === "User" && Number.isInteger(u.id) && u.id > 0 && typeof u.login === "string" && /^[A-Za-z0-9-]+$/.test(u.login);
@@ -18,7 +24,7 @@ async function dlgIsOwner(info, user){   // Eigentümer: persönliches Konto, be
   const o = info.owner || {};
   if (o.type === "User") return user.id === o.id;
   if (o.type === "Organization"){
-    try { const m = await rest("GET", `/orgs/${encodeURIComponent(o.login)}/memberships/${encodeURIComponent(user.login)}`); return !!m && m.state === "active" && m.role === "admin" && !!m.user && m.user.id === user.id; }
+    try { const m = await dlgRest("GET", `/orgs/${encodeURIComponent(o.login)}/memberships/${encodeURIComponent(user.login)}`); return !!m && m.state === "active" && m.role === "admin" && !!m.user && m.user.id === user.id; }
     catch (e) { return false; }
   }
   return false;
@@ -28,9 +34,9 @@ async function dlgResolve(login, info){
   login = String(login || "").trim().replace(/^@/, "");
   if (!DLG_USER.test(login)) throw {message:"Das ist kein gültiger GitHub-Login."};
   let u = null;
-  try { u = await rest("GET", "/users/" + encodeURIComponent(login)); } catch (e) { u = null; }
+  try { u = await dlgRest("GET", "/users/" + encodeURIComponent(login)); } catch (e) { u = null; }
   if (!dlgPerson(u)){
-    try { const p = await rest("GET", `${repoBase()}/collaborators/${encodeURIComponent(login)}/permission`); u = p && p.user; } catch (e) { u = null; }
+    try { const p = await dlgRest("GET", `${repoBase()}/collaborators/${encodeURIComponent(login)}/permission`); u = p && p.user; } catch (e) { u = null; }
   }
   if (!dlgPerson(u) || u.login.toLowerCase() !== login.toLowerCase()) throw {message:"Dieses Konto wurde weder über GitHub noch unter den Mitarbeitenden des Repositorys gefunden. Es muss ein persönliches Konto sein (kein Bot)."};
   if (info && info.owner && info.owner.type === "User" && info.owner.id === u.id) throw {message:"Das ist der Eigentümer; er braucht keine Bevollmächtigung."};
@@ -40,7 +46,7 @@ async function dlgResolve(login, info){
 async function dlgCheck(info, pr, reviewId, expected){
   const bad = grund => ({ok:false, grund});
   let r;
-  try { r = await rest("GET", `${repoBase()}/pulls/${pr}/reviews/${reviewId}`); }
+  try { r = await dlgRest("GET", `${repoBase()}/pulls/${pr}/reviews/${reviewId}`); }
   catch (e) { return bad(e && e.status === 404 ? "Review nicht mehr vorhanden (zurückgenommen oder gelöscht)" : "GitHub-Nachweis nicht abrufbar"); }
   if (!r || r.id !== reviewId) return bad("Review nicht abgegeben oder nicht zuordenbar");
   if (r.state === "DISMISSED") return bad("Review zurückgenommen");
@@ -59,20 +65,20 @@ async function dlgCheck(info, pr, reviewId, expected){
 /* Lauf: ein Träger-PR, je Buch ein Review. fn-Fortschritt wird in DLG.result gesammelt */
 async function dlgRun(info, user, branches){
   const base = repoBase(), def = info.default_branch;
-  const ref = await rest("GET", `${base}/git/ref/heads/${encPath(def)}`), head = ref.object.sha;
-  const parent = await rest("GET", `${base}/git/commits/${head}`);
-  const commit = await rest("POST", `${base}/git/commits`, {message:`Träger für Bevollmächtigung von ${user.login}\n\nLeerer Commit, nichts am Buch geändert. Nicht mergen.\n\n${GW_PORTS.agent}`, tree:parent.tree.sha, parents:[head]});
+  const ref = await dlgRest("GET", `${base}/git/ref/heads/${encPath(def)}`), head = ref.object.sha;
+  const parent = await dlgRest("GET", `${base}/git/commits/${head}`);
+  const commit = await dlgRest("POST", `${base}/git/commits`, {message:`Träger für Bevollmächtigung von ${user.login}\n\nLeerer Commit, nichts am Buch geändert. Nicht mergen.\n\n${GW_PORTS.agent}`, tree:parent.tree.sha, parents:[head]});
   const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14), branch = `ghostwriter/bevollmaechtigung-${user.login.toLowerCase()}-${stamp}`;
-  await rest("POST", `${base}/git/refs`, {ref:"refs/heads/" + branch, sha:commit.sha}); forgetCommits();
+  await dlgRest("POST", `${base}/git/refs`, {ref:"refs/heads/" + branch, sha:commit.sha}); forgetCommits();
   const prBody = `Träger für Bevollmächtigungen (#924). Die Reviews an diesem Pull Request erteilen dem Konto **${user.login}** das Recht, in den folgenden Büchern abzuschließen. **Nicht mergen**; er enthält keine Änderung am Buch. Schließen ist unschädlich, die Reviews bleiben gültig.\n\n${branches.map(b => "- `" + b + "`").join("\n")}`;
-  const mk = async draft => rest("POST", `${base}/pulls`, {title:`${DLG_TITLE} ${user.login} (${branches.length} ${branches.length === 1 ? "Buch" : "Bücher"})`, head:branch, base:def, body:prBody, draft});
+  const mk = async draft => dlgRest("POST", `${base}/pulls`, {title:`${DLG_TITLE} ${user.login} (${branches.length} ${branches.length === 1 ? "Buch" : "Bücher"})`, head:branch, base:def, body:prBody, draft});
   let pr; try { pr = await mk(true); } catch (e) { if (e && e.status === 422) pr = await mk(false); else throw e; }
   const rows = [];
   DLG.result = {user, pr:pr.number, url:pr.html_url, rows};
   for (const b of branches){
     const row = {branch:b, review:null, ok:false, grund:"wird abgegeben …"}; rows.push(row);
     try {
-      const rv = await rest("POST", `${base}/pulls/${pr.number}/reviews`, {commit_id:commit.sha, body:dlgBody(info.id, user, b), event:"COMMENT"});
+      const rv = await dlgRest("POST", `${base}/pulls/${pr.number}/reviews`, {commit_id:commit.sha, body:dlgBody(info.id, user, b), event:"COMMENT"});
       row.review = rv && rv.id;
       const c = await dlgCheck(info, pr.number, rv.id, JSON.parse(dlgBody(info.id, user, b)));
       row.ok = c.ok; row.grund = c.grund;
@@ -83,9 +89,9 @@ async function dlgRun(info, user, branches){
 /* Bestehende Bevollmächtigungen: aus den Träger-PRs des Repositorys (auch aus anderen Läufen und Geräten) lesen und prüfen */
 async function dlgExisting(info){
   const base = repoBase(), out = [];
-  const prs = ((await rest("GET", `${base}/pulls?state=all&per_page=50`)) || []).filter(p => String(p.title || "").startsWith(DLG_TITLE)).slice(0, 12);
+  const prs = ((await dlgRest("GET", `${base}/pulls?state=all&per_page=50`)) || []).filter(p => String(p.title || "").startsWith(DLG_TITLE)).slice(0, 12);
   for (const p of prs){
-    const list = (await rest("GET", `${base}/pulls/${p.number}/reviews?per_page=100`).catch(() => [])) || [];
+    const list = (await dlgRest("GET", `${base}/pulls/${p.number}/reviews?per_page=100`).catch(() => [])) || [];
     for (const rv of list){
       let body; try { body = JSON.parse(rv.body || ""); } catch (e) { continue; }
       if (!body || body.ghostwriter_delegation !== 1) continue;
@@ -98,31 +104,150 @@ async function dlgExisting(info){
 }
 const dlgAttach = r => `--delegation-pull-request ${r.pr} --delegation-review-id ${r.review}`;
 const dlgBooks = () => ((S.lib && S.lib.books) || []).filter(b => b && b.branch).map(b => ({branch:b.branch, title:b.title_short || b.title || b.branch}));
-async function dlgState(){   // Eigentümer? Wird je Repository einmal bestimmt und gemerkt
-  const key = S.owner + "/" + S.repo;
-  if (DLG.owner && DLG.owner.key === key) return DLG.owner;
-  const st = {key, info:null, me:null, owner:false};
-  if (S.owner && token()){
-    try { st.info = await GW_PORTS.git.repoInfo(S.owner, S.repo); st.me = await rest("GET", "/user"); st.owner = await dlgIsOwner(st.info, st.me); } catch (e) {}
+/* Offene Anfragen (#924, Stufe 2): ausschließlich persönliche Konten und Buch-Kennungen, kein Buchtext. */
+const DLG_REQUEST_LABEL = "ghostwriter:bevollmaechtigung";
+const DLG_REQUEST_TITLE = "GhostWriter: Bevollmächtigung anfragen";
+const dlgRequestBody = (info, me, branches) => "Bitte um das Recht zum Abschließen in den genannten Büchern. Diese Anfrage erteilt keine Bevollmächtigung.\n\n```json\n" + JSON.stringify({ghostwriter_delegation_request:1, repository_id:info.id, requester_id:me.id, requester_login:me.login, book_branches:branches, permission:"approve"}, null, 2) + "\n```\n";
+const dlgIssuesError = e => e && [401, 403, 404].includes(e.status) ? "Anfragen nicht verfügbar: Der GitHub-Zugang braucht Issues mit Lesen und Schreiben; Issues müssen im Repository eingeschaltet sein. " + (e.status === 403 ? "GitHub hat den Zugriff verweigert." : "Bitte Zugang und Repository prüfen.") : errText(e);
+function dlgRequestParse(info, issue){
+  if (!issue || issue.pull_request || issue.state !== "open" || !Number.isInteger(issue.number) || !dlgPerson(issue.user)
+      || !(issue.labels || []).some(l => (typeof l === "string" ? l : l.name) === DLG_REQUEST_LABEL)) throw {message:"Keine offene persönliche Bevollmächtigungsanfrage mit dem vorgesehenen Label."};
+  const match = /\n```json\n([\s\S]+)\n```\n$/.exec(issue.body || ""); let d;
+  try { d = match && JSON.parse(match[1]); } catch (e) {}
+  if (!d || d.ghostwriter_delegation_request !== 1 || d.repository_id !== info.id || d.requester_id !== issue.user.id
+      || d.requester_login !== issue.user.login || d.permission !== "approve" || !Array.isArray(d.book_branches) || !d.book_branches.length
+      || d.book_branches.length > 100 || d.book_branches.some(b => typeof b !== "string") || new Set(d.book_branches).size !== d.book_branches.length
+      || issue.body !== dlgRequestBody(info, issue.user, d.book_branches)) throw {message:"Anfrage entspricht nicht der festen Vorlage oder das Zielkonto stimmt nicht mit dem GitHub-Verfasser überein."};
+  return {number:issue.number, body:issue.body, user:issue.user, branches:d.book_branches, url:issue.html_url};
+}
+async function dlgValidateBooks(info, branches){
+  const f = await GW_PORTS.git.getFile("library.json", info.default_branch), lib = JSON.parse(f.text), known = new Set((lib.books || []).map(b => b.branch));
+  if (!branches.length || branches.length > 100 || new Set(branches).size !== branches.length || branches.some(b => !known.has(b))) throw {message:"Die Anfrage enthält kein vorhandenes Buch oder die Bibliothek hat sich geändert. Bitte neu laden."};
+  for (const b of branches){
+    const r = await dlgRest("GET", `${repoBase()}/git/ref/heads/${encPath(b)}`);
+    if (!r || !r.object || !/^[0-9a-f]{40}$/.test(r.object.sha || "")) throw {message:`Buch-Branch ${b} ist nicht mehr vorhanden. Bitte neu laden.`};
   }
+}
+async function dlgWithActor(st, run){
+  const a = await GW_PORTS.git.account({fresh:true});
+  if (!dlgPerson(st.me) || a.user_id !== st.me.id || st.token !== token() || st.key !== S.owner + "/" + S.repo) throw {message:"Das angemeldete Konto oder Repository hat sich geändert. Bitte neu laden."};
+  return GW_PORTS.git.withAccount(a, async guard => {
+    if (DLG_CONTEXT) throw {message:"Es wird bereits eine Bevollmächtigung bearbeitet. Bitte kurz warten."};
+    const check = () => { guard(); if (st.key !== S.owner + "/" + S.repo) throw {message:"Repository geändert. Bitte neu laden."}; };
+    DLG_CONTEXT = {key:st.key, token:st.token};
+    try { check(); return await run(check); } finally { DLG_CONTEXT = null; }
+  });
+}
+async function dlgCreateRequest(){
+  const st = await dlgState(true), branches = [...DLG.sel];
+  if (!dlgPerson(st.me) || st.owner || !st.info || !(st.info.permissions || {}).push) throw {message:"Nur ein angemeldetes persönliches Bearbeiter-Konto mit GitHub-Schreibrecht kann eine eigene Anfrage stellen."};
+  return dlgWithActor(st, async guard => {
+    await dlgValidateBooks(st.info, branches); guard();
+    try { await dlgRest("GET", `${repoBase()}/labels/${encodeURIComponent(DLG_REQUEST_LABEL)}`); }
+    catch (e){
+      if (!e || e.status !== 404) throw e;
+      try { await dlgRest("POST", `${repoBase()}/labels`, {name:DLG_REQUEST_LABEL, color:"5319e7", description:"GhostWriter: persönliche Anfrage zum Abschließen in Büchern"}); }
+      catch (x){ if (!x || x.status !== 422) throw x; await dlgRest("GET", `${repoBase()}/labels/${encodeURIComponent(DLG_REQUEST_LABEL)}`); }
+    }
+    const result = await dlgRest("POST", `${repoBase()}/issues`, {title:`${DLG_REQUEST_TITLE}: ${st.me.login}`, body:dlgRequestBody(st.info, st.me, branches), labels:[DLG_REQUEST_LABEL]});
+    guard(); return result;
+  });
+}
+async function dlgRequests(info){
+  const out = [];
+  for (let page = 1; ; page++){
+    const list = await dlgRest("GET", `${repoBase()}/issues?state=open&labels=${encodeURIComponent(DLG_REQUEST_LABEL)}&per_page=100&page=${page}`);
+    if (!Array.isArray(list)) throw {message:"Die offenen Anfragen konnten nicht gelesen werden."};
+    for (const issue of list){ if (issue.pull_request) continue;
+      try { out.push({...dlgRequestParse(info, issue), ok:true}); } catch (e) { out.push({number:issue.number, ok:false, why:e.message}); }
+    }
+    if (list.length < 100) return out;
+  }
+}
+async function dlgUseRequest(number){
+  const st = await dlgState(true); if (!st.owner) throw {message:"Nur der Eigentümer darf Anfragen in eine Bevollmächtigung übernehmen."};
+  return dlgWithActor(st, async guard => {
+    const req = dlgRequestParse(st.info, await dlgRest("GET", `${repoBase()}/issues/${number}`));
+    const person = await dlgResolve(req.user.login, st.info); if (person.id !== req.user.id) throw {message:"Die Kennung des anfragenden Kontos stimmt nicht mehr überein."};
+    await dlgValidateBooks(st.info, req.branches); guard();
+    DLG.request = req; DLG.target = person; DLG.login = person.login; DLG.sel = new Set(req.branches); DLG.result = null;
+    return req;
+  });
+}
+async function dlgFinishRequest(info, req, result, owner){
+  // Teilweise oder fehlerhafte Läufe bleiben offen; gültige Nachweise werden vor dem Abschluss erneut gelesen.
+  if (!result || result.user.id !== req.user.id || !result.rows.length || result.rows.some(r => !r.ok)
+      || req.branches.some(b => !result.rows.some(r => r.branch === b && r.ok))) return false;
+  const unchanged = async () => {
+    const now = dlgRequestParse(info, await dlgRest("GET", `${repoBase()}/issues/${req.number}`));
+    if (now.body !== req.body || now.user.id !== req.user.id) throw {message:"Die Anfrage wurde inzwischen geändert. Sie bleibt offen; bitte erneut prüfen."};
+  };
+  await unchanged(); await dlgValidateBooks(info, req.branches);
+  for (const b of req.branches){ const r = result.rows.find(r => r.branch === b); const c = await dlgCheck(info, result.pr, r.review, JSON.parse(dlgBody(info.id, result.user, b))); if (!c.ok) throw {message:"Anfrage bleibt offen: " + c.grund}; }
+  const body = `Bevollmächtigung für ${result.user.login} (GitHub-Kennung ${result.user.id}) geprüft.\n\n` + req.branches.map(b => { const r = result.rows.find(r => r.branch === b), ticks = "`".repeat(1 + Math.max(0, ...(b.match(/`+/g) || []).map(x => x.length))); return `- ${ticks} ${b} ${ticks}: [Review ${r.review}](https://github.com/${S.owner}/${S.repo}/pull/${result.pr}#pullrequestreview-${r.review})`; }).join("\n") + `\n\n<!-- ghostwriter-delegation-result:${result.pr} -->`;
+  let found = false;
+  for (let page = 1; ; page++){
+    const list = await dlgRest("GET", `${repoBase()}/issues/${req.number}/comments?per_page=100&page=${page}`);
+    if (!Array.isArray(list)) throw {message:"Ergebniskommentare nicht lesbar; die Anfrage bleibt offen."};
+    found = list.some(c => c.user && c.user.id === owner.id && c.body === body); if (found || list.length < 100) break;
+  }
+  if (!found) await dlgRest("POST", `${repoBase()}/issues/${req.number}/comments`, {body});
+  await unchanged(); await dlgRest("PATCH", `${repoBase()}/issues/${req.number}`, {state:"closed", state_reason:"completed"});
+  return true;
+}
+async function dlgGrant(){
+  const st = await dlgState(true), target = DLG.target, req = DLG.request, branches = [...DLG.sel];
+  if (!st.owner || !target || !branches.length) throw {message:"Nur der angemeldete Eigentümer darf ein geprüftes Zielkonto bevollmächtigen."};
+  const person = await dlgResolve(target.login, st.info); if (person.id !== target.id) throw {message:"Die Kennung des Zielkontos hat sich geändert. Bitte neu prüfen."};
+  await dlgValidateBooks(st.info, branches);
+  if (req){ const current = dlgRequestParse(st.info, await dlgRest("GET", `${repoBase()}/issues/${req.number}`)); if (current.body !== req.body || req.user.id !== target.id) throw {message:"Anfrage oder Zielkonto geändert. Bitte die Anfrage erneut übernehmen."}; }
+  if (!confirm(`Du bevollmächtigst ${person.login} (Kennung ${person.id}) zum Abschließen in ${branches.length === 1 ? "diesem Buch" : "diesen " + branches.length + " Büchern"}:\n\n${branches.join("\n")}\n\nFür jedes Buch gibst du jetzt einen Review mit deinem Token ab.${req ? " Die unveränderte Anfrage wird nach vollständig gültigen Nachweisen kommentiert und geschlossen; bei Fehlern oder einer Teilmenge bleibt sie offen." : ""} Fortfahren?`)) return;
+  DLG.busy = true; S.msg = null; busy("Bevollmächtigung wird erteilt …");
+  await dlgWithActor(st, async guard => {
+    if (req){ const current = dlgRequestParse(st.info, await dlgRest("GET", `${repoBase()}/issues/${req.number}`)); if (current.body !== req.body) throw {message:"Die Anfrage wurde inzwischen geändert. Bitte erneut prüfen."}; }
+    const result = await dlgRun(st.info, person, branches); guard();
+    const closed = req ? await dlgFinishRequest(st.info, req, result, st.me) : false;
+    DLG.sel = new Set(); DLG.requests = null;
+    const allOk = result.rows.every(r => r.ok);
+    S.msg = {kind:allOk && (!req || closed) ? "ok" : "warn", html:closed ? "Bevollmächtigungen geprüft; Anfrage kommentiert und geschlossen." : req ? "Anfrage bleibt offen: nicht alle angefragten Bücher sind in diesem Lauf gültig bevollmächtigt. Prüfe die Tabelle unten." : allOk ? "Fertig. Prüfe die Tabelle unten." : "Nicht alle Bevollmächtigungen sind gültig. Prüfe die Tabelle unten."};
+    if (closed) DLG.request = null;
+  });
+}
+async function dlgState(fresh){   // Eigentümer-Nachweis gilt nur für dieses Konto und dieses Repository.
+  const key = S.owner + "/" + S.repo, t = token();
+  if (DLG.owner && (DLG.owner.key !== key || DLG.owner.token !== t)){
+    DLG.target = null; DLG.login = ""; DLG.sel = new Set(); DLG.request = null; DLG.requests = null; DLG.result = null; DLG.existing = null;
+  }
+  if (!fresh && DLG.owner && DLG.owner.key === key && DLG.owner.token === t) return DLG.owner;
+  const st = {key, token:t, info:null, me:null, owner:false};
+  if (S.owner && t){
+    try { st.info = await GW_PORTS.git.repoInfo(S.owner, S.repo); st.me = await dlgRest("GET", "/user"); st.owner = await dlgIsOwner(st.info, st.me); } catch (e) { st.error = errText(e); }
+  }
+  if (token() !== t || key !== S.owner + "/" + S.repo) return {key, token:t, info:null, me:null, owner:false, error:"Konto oder Repository geändert; bitte neu laden."};
   DLG.owner = st; return st;
 }
-async function dlgSync(){   // Knopf in der Kopfzeile nur für den Eigentümer
+async function dlgSync(){
   const b = $("delegbtn"); if (!b) return;
   if (!S.owner || !token()){ b.hidden = true; return; }
-  const st = await dlgState(); b.hidden = !st.owner;
+  const st = await dlgState(); b.hidden = !dlgPerson(st.me) || !st.info || (!st.owner && !(st.info.permissions || {}).push);
+  b.title = st.owner ? "Bevollmächtigungen" : "Bevollmächtigung anfragen"; b.setAttribute("aria-label", b.title);
 }
 async function dlgView(){
   if (!DLG.back || S.view !== "deleg") DLG.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "deleg"; crumbs(); busy("Bevollmächtigungen werden gelesen …");
   const st = await dlgState(), head = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Bevollmächtigungen</b><button class="btn" data-act="dlg-back">Zurück</button></div>`;
   if (!S.owner || !token()){ $("app").innerHTML = `<div class="one">${head}<p class="dim">Zuerst anmelden und ein Repository öffnen.</p></div>`; return; }
-  if (!st.owner){ $("app").innerHTML = `<div class="one">${head}<section class="card"><p style="margin:0">Diese Ansicht ist nur für den <b>Eigentümer</b> der Bibliothek (bei einer Organisation: einen aktiven Inhaber). Du bist als <b>${esc((st.me && st.me.login) || S.login || "unbekannt")}</b> angemeldet. Wer abschließen soll, bittet den Eigentümer um eine Bevollmächtigung. Weitergeben dürfen Bevollmächtigte sie nicht.</p></section></div>`; return; }
   DLG.books = dlgBooks();
-  if (DLG.existing === null){ try { DLG.existing = await dlgExisting(st.info); } catch (e) { DLG.existing = []; DLG.existingErr = errText(e); } }
   const books = DLG.books.length ? `<div class="row" style="gap:8px;margin:6px 0"><button class="btn" data-act="dlg-all">Alle wählen</button><button class="btn" data-act="dlg-none">Keines</button></div>
       <div id="dlgBooks">${DLG.books.map(b => `<label style="display:block;margin:4px 0"><input type="checkbox" data-act="dlg-book" data-b="${esc(b.branch)}" ${DLG.sel.has(b.branch) ? "checked" : ""}> ${esc(b.title)} <span class="dim">${esc(b.branch)}</span></label>`).join("")}</div>`
     : '<p class="dim">Diese Bibliothek hat keine Bücher in <code>library.json</code>.</p>';
+  if (!st.owner){
+    const may = dlgPerson(st.me) && st.info && (st.info.permissions || {}).push;
+    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
+  }
+  if (DLG.requests === null){ try { DLG.requests = await dlgRequests(st.info); DLG.requestsError = ""; } catch (e) { DLG.requests = []; DLG.requestsError = dlgIssuesError(e); } }
+  if (DLG.existing === null){ try { DLG.existing = await dlgExisting(st.info); } catch (e) { DLG.existing = []; DLG.existingErr = errText(e); } }
+  const requests = `<section class="card"><b>Offene Anfragen</b>${DLG.requestsError ? `<p class="dim">${esc(DLG.requestsError)}</p>` : ""}${(DLG.requests || []).length ? (DLG.requests || []).map(r => `<div style="margin-top:8px">Anfrage #${r.number}: ${r.ok ? `<b>${esc(r.user.login)}</b> (Kennung ${r.user.id}), ${r.branches.length} ${r.branches.length === 1 ? "Buch" : "Bücher"} <button class="btn" data-act="dlg-use-request" data-n="${r.number}">Konto und Bücher übernehmen</button>` : `<span class="dim">Nicht verwendbar: ${esc(r.why)}</span>`}</div>`).join("") : '<p class="dim">Keine offenen Anfragen gefunden.</p>'}${DLG.request ? `<p class="note info">Anfrage #${DLG.request.number} zur Prüfung übernommen. Erst „Bevollmächtigen“ und die Sicherheitsabfrage geben Reviews ab. Nach vollständig gültigen Nachweisen wird die unveränderte Anfrage kommentiert und geschlossen.</p>` : ""}</section>`;
   const target = DLG.target ? `<div class="note ok" style="margin-top:8px">Zielkonto: <b>${esc(DLG.target.login)}</b>, GitHub-Kennung <code>${DLG.target.id}</code>. Bitte mit dem gewünschten Konto vergleichen.</div>` : "";
   const form = `<section class="card"><b>1. Bücher wählen</b>${books}<b style="display:block;margin-top:14px">2. Zielkonto</b>
     <form id="fDlgTarget" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" id="dlgLogin" style="flex:1 1 220px" placeholder="GitHub-Login des Bevollmächtigten" value="${esc(DLG.login)}" autocomplete="off"><button class="btn">Konto prüfen</button></form>${target}
@@ -133,7 +258,7 @@ async function dlgView(){
     <p class="dim" style="font-size:12px;margin:6px 0 0">Beim Freigabenachweis (<code>attach</code>) gibt der Bevollmächtigte die Zeile oben an. Der Review lässt sich wieder entziehen, indem man seinen Text auf GitHub ändert; die Prüfung erkennt das als ungültig.</p></section>` : "";
   const ex = DLG.existing || [], exist = `<section class="card"><div style="display:flex;justify-content:space-between"><b>Bestehende Bevollmächtigungen</b><button class="btn" data-act="dlg-refresh" title="Neu lesen"><i class="ti ti-refresh"></i></button></div>${DLG.existingErr ? `<p class="dim">${esc(DLG.existingErr)}</p>` : ""}
     ${ex.length ? `<table class="kv"><tr><th>Konto</th><th>Buch</th><th>Stand</th></tr>${ex.map(x => `<tr><td>${esc(x.login)}</td><td>${esc(x.branch)}<div class="dim">PR #${x.pr} · Review #${x.review}${x.date ? " · " + esc(deDate(x.date)) : ""}</div></td><td>${x.ok ? "✓ gültig" : "✗ ungültig"}${x.ok ? "" : `<div class="dim">${esc(x.grund)}</div>`}</td></tr>`).join("")}</table>` : '<p class="dim">Keine Bevollmächtigungen gefunden (gesucht in Pull Requests mit dem Titelanfang „' + esc(DLG_TITLE) + '“).</p>'}</section>`;
-  $("app").innerHTML = `<div class="one">${head}${msgBox()}${form}${res}${exist}</div>`;
+  $("app").innerHTML = `<div class="one">${head}${msgBox()}${requests}${form}${res}${exist}</div>`;
   window.scrollTo(0, 0);
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {deleg:dlgView});
@@ -141,27 +266,27 @@ GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {deleg:dlgView});
 document.addEventListener("submit", async ev => {
   if (ev.target.id !== "fDlgTarget") return;
   ev.preventDefault();
-  DLG.login = $("dlgLogin").value.trim(); DLG.target = null; S.msg = null;
+  DLG.login = $("dlgLogin").value.trim(); DLG.target = null; DLG.request = null; DLG.result = null; S.msg = null;
   try { DLG.target = await dlgResolve(DLG.login, (await dlgState()).info); } catch (e) { S.msg = {kind:"err", html:esc((e && e.code ? errText(e) : e && e.message) || "Konto nicht gefunden.")}; }
   return dlgView();
 });
 document.addEventListener("click", async ev => {
-  const g = ev.target.closest && ev.target.closest("#delegbtn"); if (g){ ev.preventDefault(); S.msg = null; DLG.existing = null; DLG.result = null; return dlgView(); }
+  const g = ev.target.closest && ev.target.closest("#delegbtn"); if (g){ ev.preventDefault(); S.msg = null; DLG.existing = null; DLG.requests = null; DLG.request = null; DLG.result = null; return dlgView(); }
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b || !String(b.dataset.act).startsWith("dlg-")) return;
   const a = b.dataset.act;
   if (a === "dlg-back"){ ev.preventDefault(); const k = DLG.back || {view:"connect"}; DLG.back = null; S.msg = null; return show(k.view, k.arg); }
   if (a === "dlg-book"){ if (b.checked) DLG.sel.add(b.dataset.b); else DLG.sel.delete(b.dataset.b); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
   if (a === "dlg-all" || a === "dlg-none"){ ev.preventDefault(); DLG.sel = new Set(a === "dlg-all" ? dlgBooks().map(x => x.branch) : []); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
-  if (a === "dlg-refresh"){ ev.preventDefault(); DLG.existing = null; return dlgView(); }
+  if (a === "dlg-refresh"){ ev.preventDefault(); DLG.existing = null; DLG.requests = null; return dlgView(); }
   if (a === "dlg-copy"){ try { await navigator.clipboard.writeText(b.dataset.text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
-  if (a === "dlg-go"){
-    ev.preventDefault(); if (DLG.busy || !DLG.target || !DLG.sel.size) return;
-    const st = await dlgState(), branches = dlgBooks().map(x => x.branch).filter(x => DLG.sel.has(x));
-    if (!st.owner || !branches.length) return;
-    if (!confirm(`Du bevollmächtigst ${DLG.target.login} (Kennung ${DLG.target.id}) zum Abschließen in ${branches.length === 1 ? "diesem Buch" : "diesen " + branches.length + " Büchern"}:\n\n${branches.join("\n")}\n\nFür jedes Buch gibst du jetzt einen Review mit deinem Token ab. Fortfahren?`)) return;
-    DLG.busy = true; S.msg = null; busy("Bevollmächtigung wird erteilt …");
-    try { await dlgRun(st.info, DLG.target, branches); DLG.sel = new Set(); S.msg = {kind:"ok", html:"Fertig. Prüfe die Tabelle unten."}; }
-    catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; }
-    DLG.busy = false; DLG.existing = null; return dlgView();
+  if (a === "dlg-request" || a === "dlg-use-request"){
+    ev.preventDefault(); if (DLG.busy) return; DLG.busy = true; S.msg = null;
+    try {
+      if (a === "dlg-request"){ const r = await dlgCreateRequest(); DLG.sel = new Set(); S.msg = {kind:"ok", html:`<b>Anfrage gesendet.</b> <a href="${esc(r.html_url)}" target="_blank" rel="noopener">Issue #${r.number}</a> liegt beim Eigentümer. Noch keine Bevollmächtigung.`}; }
+      else { await dlgUseRequest(Number(b.dataset.n)); S.msg = {kind:"info", html:"Konto und Bücher aus der geprüften Anfrage übernommen. Bitte prüfen und ausdrücklich bevollmächtigen."}; }
+    } catch (e) { S.msg = {kind:"err", html:esc(dlgIssuesError(e))}; }
+    DLG.busy = false; return dlgView();
   }
+  if (a === "dlg-go"){ ev.preventDefault(); if (DLG.busy) return; try { await dlgGrant(); } catch (e) { S.msg = {kind:"err", html:esc(dlgIssuesError(e))}; } DLG.busy = false; DLG.existing = null; return dlgView(); }
+
 });
