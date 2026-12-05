@@ -316,12 +316,12 @@ class Site:
         own = self.root / 'site' / 'templates' / name
         return (own if own.is_file() else TEMPLATES / name).read_text(encoding='utf-8')
 
-    def page(self, rel, title, body, depth=0, description=''):
+    def page(self, rel, title, body, depth=0, description='', book=None):
         base = '../' * depth
         nav = [f'<a href="{base}index.html">{esc(self.t["home"])}</a>']
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
-        license_text = self.license_text()
+        license_text = self.license_text(book)
         theme = '<link rel="stylesheet" href="%sthema.css">' % base
         if (self.out / 'theme.css').is_file():
             theme += '\n<link rel="stylesheet" href="%stheme.css">' % base
@@ -516,7 +516,7 @@ class Site:
             body.append(f'<p>{esc(t["downloads"])}: ' + ', '.join(
                 f'<a href="https://github.com/{esc(self.args.repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']) + '</p>')
         body.append('</article>')
-        self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'])
+        self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'], book=b)
         for c in b['chapters']:
             self.chapter(b, c, rel)
 
@@ -541,7 +541,7 @@ class Site:
                     f'<div class="reading"><aside><p><strong>{esc(t["chapter"])} {c["number"]}: {esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
                     f'<article><h1>{esc(s["number"])} {esc(s["title"])}</h1>{s["html"]}{report}</article></div>'
                     f'<nav class="pager">{" ".join(nav)}</nav>')
-            self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2)
+            self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2, book=b)
             self.index.append({'u': f'{rel}/{s["file"]}', 't': f'{s["number"]} {s["title"]}', 'b': b['title'],
                                'c': c['title'], 'x': s['text']})
 

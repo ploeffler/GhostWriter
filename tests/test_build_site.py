@@ -105,6 +105,19 @@ class BuildSiteCase(unittest.TestCase):
 
 
 class TestLibrary(BuildSiteCase):
+    def test_buchlizenz_steht_in_der_fusszeile_des_buchs_und_der_leseseiten(self):
+        """public.license gilt im Buch und seinen Leseseiten, Regal und Suche behalten die Bibliothekslizenz (#1001)."""
+        repo = self.library({'site': True, 'search': True},
+                            {'eins': {'show': True, 'license': 'Buchlizenz-Test'}, 'zwei': {'show': True}})
+        self.assertEqual(self.build(repo, license_name='Bibliothekslizenz'), 0)
+        files = sorted(p.name for p in (self.out / 'buch/eins').glob('1-*.html'))
+        for rel in ['buch/eins/index.html'] + [f'buch/eins/{f}' for f in files]:
+            self.assertIn('Buchlizenz-Test', self.page(rel), rel)
+            self.assertNotIn('Bibliothekslizenz', self.page(rel), rel)
+        self.assertIn('Bibliothekslizenz', self.page('buch/zwei/index.html'))
+        self.assertIn('Bibliothekslizenz', self.page('index.html'))
+        self.assertNotIn('Buchlizenz-Test', self.page('index.html'))
+
     def test_nur_eingeschaltetes_buch_erscheint(self):
         repo = self.library({'site': True, 'search': True}, {'eins': {'show': True}, 'zwei': {}})
         self.assertEqual(self.build(repo), 0)

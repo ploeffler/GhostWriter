@@ -37,6 +37,19 @@ class CheckDocsTest(unittest.TestCase):
         check_docs.check_data_model(problems)
         self.assertEqual(problems, [])
 
+    def test_plugin_names_under_plugins_are_not_data_model_fields(self):
+        """Pluginnamen unter `plugins` (z. B. plugins.erinnerung) sind keine Felder des Datenmodells (#1018)."""
+        real = check_docs.read
+
+        def fake(rel):
+            if rel == 'ghostwriter.yml':
+                return real(rel) + '\nplugins:\n  erinnerung: {}\n  film:\n    x: 1\n'
+            return real(rel)
+        problems = []
+        with patch.object(check_docs, 'read', fake):
+            check_docs.check_data_model(problems)
+        self.assertEqual(problems, [])
+
     def test_planning_links_work_in_managed_book_files(self):
         manifest = yaml.safe_load((ROOT / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'))
         planning_docs = [
