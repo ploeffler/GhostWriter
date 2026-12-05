@@ -30,7 +30,10 @@ async function loadBookData(ref, overlay){
   S.cfg = {}; try { S.cfg = window.jsyaml.load(gy.text) || {}; } catch (e) {}
   buildStruct();
   if (S.idxMissing) await costsFromFiles(ref);
-  S.checks = []; try { const d = window.jsyaml.load((await getFile("editorial/checks.yml", ref)).text); S.checks = ((d && d.checks) || []).filter(e => e && e.kind && e.result); } catch (e) {}
+  S.checks = []; try { const d = window.jsyaml.load((await getFile("editorial/checks.yml", ref)).text); S.checks = ((d && d.checks) || []).filter(e => e && e.kind && e.result).map(e => {
+    // js-yaml liest unquotierte Kalenderdaten als Date; wie scripts/checks.py nur das ISO-Datum behalten (#984).
+    return Object.prototype.toString.call(e.date) === "[object Date]" && Number.isFinite(e.date.getTime()) ? {...e, date:e.date.toISOString().slice(0, 10)} : e;
+  }); } catch (e) {}
   S.rules = await getFile("SCHREIBREGELN.md", ref).then(f => f.text.slice(0, 8000)).catch(() => "");
   // nur lokal gespeicherte Änderungen (Anschluss mit Outbox, #662) liegen über dem Stand von GitHub, bis sie hochgeladen sind
   const pend = GW_PORTS.outbox && S.book ? await GW_PORTS.outbox.overlay(S.book.branch).catch(() => []) : [];

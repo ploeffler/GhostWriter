@@ -188,7 +188,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const deDate = iso => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; };
-const rankOf = (e, i) => whenOf(e) + "|" + String(i).padStart(6, "0");
+// Ohne Uhrzeit am selben Tag nach den zeitlich bekannten Einträgen, untereinander nach Listenposition (#984).
+const rankOf = (e, i) => String(e.date || "") + "|" + String(e.time || "").padEnd(5, " ") + "|" + String(i).padStart(12, "0");
 
 /* ---------- Anschluss der eigenen Web-App (#662): GitHub-REST mit Fine-grained Token ----------
    Liefert dieselben Formen wie apps/claude/ports-claude.js (siehe dort der Kopfkommentar zu GW_PORTS). Der Token liegt nur in diesem Browser (localStorage),
@@ -724,7 +725,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.7", APP_BUILD = "1a244b1220d2", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.7", APP_BUILD = "283678b2006d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3034,7 +3035,10 @@ async function loadBookData(ref, overlay){
   S.cfg = {}; try { S.cfg = window.jsyaml.load(gy.text) || {}; } catch (e) {}
   buildStruct();
   if (S.idxMissing) await costsFromFiles(ref);
-  S.checks = []; try { const d = window.jsyaml.load((await getFile("editorial/checks.yml", ref)).text); S.checks = ((d && d.checks) || []).filter(e => e && e.kind && e.result); } catch (e) {}
+  S.checks = []; try { const d = window.jsyaml.load((await getFile("editorial/checks.yml", ref)).text); S.checks = ((d && d.checks) || []).filter(e => e && e.kind && e.result).map(e => {
+    // js-yaml liest unquotierte Kalenderdaten als Date; wie scripts/checks.py nur das ISO-Datum behalten (#984).
+    return Object.prototype.toString.call(e.date) === "[object Date]" && Number.isFinite(e.date.getTime()) ? {...e, date:e.date.toISOString().slice(0, 10)} : e;
+  }); } catch (e) {}
   S.rules = await getFile("SCHREIBREGELN.md", ref).then(f => f.text.slice(0, 8000)).catch(() => "");
   // nur lokal gespeicherte Änderungen (Anschluss mit Outbox, #662) liegen über dem Stand von GitHub, bis sie hochgeladen sind
   const pend = GW_PORTS.outbox && S.book ? await GW_PORTS.outbox.overlay(S.book.branch).catch(() => []) : [];
