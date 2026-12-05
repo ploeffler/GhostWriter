@@ -122,11 +122,17 @@ function dlgRequestParse(info, issue){
 }
 async function dlgValidateBooks(info, branches){
   const f = await GW_PORTS.git.getFile("library.json", info.default_branch), lib = JSON.parse(f.text), known = new Set((lib.books || []).map(b => b.branch));
-  if (!branches.length || branches.length > 100 || new Set(branches).size !== branches.length || branches.some(b => !known.has(b))) throw {message:"Die Anfrage enthält kein vorhandenes Buch oder die Bibliothek hat sich geändert. Bitte neu laden."};
+  if (!branches.length || branches.length > 100 || new Set(branches).size !== branches.length) throw {message:"Die Anfrage enthält kein vorhandenes Buch. Bitte neu laden."};
+  // #1019: Ein neu angelegtes Buch steht erst nach „Bücherregal aktualisieren“ in library.json; ein vorhandener buch/-Branch genügt (Ref-Prüfung unten).
+  const missing = branches.filter(b => !known.has(b) && !/^buch\/[^\s]+$/.test(String(b)));
+  if (missing.length) throw {message:`Kein vorhandenes Buch: ${missing.join(", ")}. Die Bibliothek hat sich geändert; bitte neu laden.`};
+  const gone = [];
   for (const b of branches){
-    const r = await dlgRest("GET", `${repoBase()}/git/ref/heads/${encPath(b)}`);
-    if (!r || !r.object || !/^[0-9a-f]{40}$/.test(r.object.sha || "")) throw {message:`Buch-Branch ${b} ist nicht mehr vorhanden. Bitte neu laden.`};
+    let r = null;
+    try { r = await dlgRest("GET", `${repoBase()}/git/ref/heads/${encPath(b)}`); } catch (e) { if (!e || e.status !== 404) throw e; }
+    if (!r || !r.object || !/^[0-9a-f]{40}$/.test(r.object.sha || "")) gone.push(b);
   }
+  if (gone.length) throw {message:`Buch-Branch nicht mehr vorhanden: ${gone.join(", ")}. Bitte neu laden.`};
 }
 async function dlgWithActor(st, run){
   const a = await GW_PORTS.git.account({fresh:true});
