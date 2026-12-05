@@ -51,7 +51,7 @@ async function dlgCheck(info, pr, reviewId, expected){
   if (!r || r.id !== reviewId) return bad("Review nicht abgegeben oder nicht zuordenbar");
   if (r.state === "DISMISSED") return bad("Review zurückgenommen");
   if (!["COMMENTED", "APPROVED"].includes(r.state) || !r.submitted_at) return bad("Review nicht abgegeben");
-  if (!dlgPerson(r.user) || !/^[0-9a-f]{40}$/.test(String(r.commit_id || "")) || r.pull_request_url !== "https://api.github.com" + repoBase() + "/pulls/" + pr) return bad("Review nicht persönlich oder nicht diesem Träger-PR zuordenbar");
+  if (!dlgPerson(r.user) || !/^[0-9a-f]{40}$/.test(String(r.commit_id || "")) || String(r.pull_request_url || "").toLowerCase() !== ("https://api.github.com" + repoBase() + "/pulls/" + pr).toLowerCase()) return bad("Review nicht persönlich oder nicht diesem Träger-PR zuordenbar");
   const up = Date.parse(r.updated_at || ""), sub = Date.parse(r.submitted_at);
   if (!r.updated_at || !Number.isFinite(up) || !Number.isFinite(sub)) return bad("Änderungszeit des Reviews fehlt; nicht verifizierbar");
   if (up > sub) return bad("Review nach dem Absenden bearbeitet; neu bevollmächtigen");

@@ -54,6 +54,8 @@ const mkReview = (over, body) => Object.assign({id:5, state:"COMMENTED", submitt
   assert.match((await get(mkReview({}, x.dlgBody(41, bea, "buch/malta")))).grund, /Text/);
   assert.match((await get(mkReview({user:bea}, body))).grund, /Eigentümer/);
   assert.match((await get(mkReview({pull_request_url:"https://api.github.com/repos/o/r/pulls/10"}, body))).grund, /Träger-PR/);
+  // #983: GitHub liefert die kanonische Schreibweise des Repositorys (Portolan statt portolan)
+  assert.equal((await get(mkReview({pull_request_url:"https://api.github.com/repos/O/R/pulls/9"}, body))).ok, true, "Schreibweise des Repository-Namens egal");
   assert.match((await get(mkReview({}, "kein json"))).grund, /Nachweis/);
   assert.match((await get(mkReview({}, body.replace('"approve"', '"approve", "x": 1')))).grund, /Text/);
   assert.match((await load([]).x.dlgCheck(info, 9, 5, exp)).grund, /nicht mehr vorhanden/);
