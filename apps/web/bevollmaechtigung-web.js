@@ -183,7 +183,10 @@ async function dlgFinishRequest(info, req, result, owner){
     if (now.body !== req.body || now.user.id !== req.user.id) throw {message:"Die Anfrage wurde inzwischen geändert. Sie bleibt offen; bitte erneut prüfen."};
   };
   await unchanged(); await dlgValidateBooks(info, req.branches);
-  for (const b of req.branches){ const r = result.rows.find(r => r.branch === b); const c = await dlgCheck(info, result.pr, r.review, JSON.parse(dlgBody(info.id, result.user, b))); if (!c.ok) throw {message:"Anfrage bleibt offen: " + c.grund}; }
+  const validReviews = async () => {
+    for (const b of req.branches){ const r = result.rows.find(r => r.branch === b); const c = await dlgCheck(info, result.pr, r.review, JSON.parse(dlgBody(info.id, result.user, b))); if (!c.ok) throw {message:"Anfrage bleibt offen: " + c.grund}; }
+  };
+  await validReviews();
   const body = `Bevollmächtigung für ${result.user.login} (GitHub-Kennung ${result.user.id}) geprüft.\n\n` + req.branches.map(b => { const r = result.rows.find(r => r.branch === b), ticks = "`".repeat(1 + Math.max(0, ...(b.match(/`+/g) || []).map(x => x.length))); return `- ${ticks} ${b} ${ticks}: [Review ${r.review}](https://github.com/${S.owner}/${S.repo}/pull/${result.pr}#pullrequestreview-${r.review})`; }).join("\n") + `\n\n<!-- ghostwriter-delegation-result:${result.pr} -->`;
   let found = false;
   for (let page = 1; ; page++){
@@ -192,7 +195,9 @@ async function dlgFinishRequest(info, req, result, owner){
     found = list.some(c => c.user && c.user.id === owner.id && c.body === body); if (found || list.length < 100) break;
   }
   if (!found) await dlgRest("POST", `${repoBase()}/issues/${req.number}/comments`, {body});
-  await unchanged(); await dlgRest("PATCH", `${repoBase()}/issues/${req.number}`, {state:"closed", state_reason:"completed"});
+  // Zwischen Ergebnis und Abschluss können Reviews zurückgezogen werden; dann bleibt die Anfrage offen.
+  await unchanged(); await validReviews(); await unchanged();
+  await dlgRest("PATCH", `${repoBase()}/issues/${req.number}`, {state:"closed", state_reason:"completed"});
   return true;
 }
 async function dlgGrant(){
