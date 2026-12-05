@@ -51,6 +51,8 @@ bleiben „aus dem Speicher, im Hintergrund auffrischen“.
 Die App prüft beim Start und beim Zurückkehren in den Vordergrund höchstens alle 30 Minuten auf einen neuen Stand. In Einstellungen › Version kannst du mit
 **Auf Updates prüfen** sofort nachsehen. Bei einem neuen Stand erscheint eine Leiste; **Jetzt aktualisieren** aktiviert den vorbereiteten Service Worker und lädt die
 Seite einmal neu. **Später** blendet den Hinweis bis zum nächsten Öffnen aus. Ein geänderter, noch nicht gespeicherter Abschnitt muss zuerst gespeichert werden.
+**Konten und Serien (1.8.9):** [`konten-web.js`](konten-web.js) hält die Konten als Liste unter `gw.accounts` (der Token des aktiven Kontos bleibt unter `gw.token`; Ansichten sehen nur `accPublic()` ohne Token), Offline-Bestand ([`snap-web.js`](snap-web.js)) und Outbox sind je Konto getrennt, der ältere Bestand gehört dem ersten Konto (`gw.accLegacy`). [`serie-bearbeiten-web.js`](serie-bearbeiten-web.js) (`series.create.open`, `series.create`, `series.edit.open`, `series.update`) und [`serie-baende-web.js`](serie-baende-web.js) (`series.volume.add`, `series.volume.remove`, `series.reorder`) schreiben `series/<ser-id>/series.yml` auf den Standard-Branch, ein Commit je Aktion.
+
 Die App versucht, nicht hochgeladene Einträge vor dem Neuladen hochzuladen; bleiben sie liegen, fragt sie nach und lässt sie in der Outbox auf diesem Gerät.
 
 Die erste Umstellung von der älteren App-Fassung kann noch ein zusätzliches Neuladen erfordern. Danach bringt ein bestätigter Neustart die neue Fassung sofort.

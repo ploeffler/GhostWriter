@@ -87,6 +87,10 @@ Enthalten ist der übernommene Buchstand. Noch offene Änderungen zuerst überne
 
 **Manuskript ausgeben:** Mit `Manuskript ausgeben` (oder `Manuskript ausgeben Kapitel 3` für ein Kapitel) entsteht ein PDF des Arbeitsstands, das du direkt im Chat herunterladen kannst. Abschnitte mit Text stehen darin wie im Probedruck. Abschnitte ohne Text erscheinen als Kasten „Geplant“: Ziel und Inhalt in Stichworten, was schon erledigt ist (Recherche, Brainstorming) und was noch offen ist. Die Stichworte kommen unverändert aus deinen Angaben; die KI schreibt nichts dazu. Vorn steht eine Übersicht, wie viele Abschnitte Text haben und wie viele noch geplant sind. Kann dein Chat keine Dateien übergeben, bekommst du stattdessen den Link zum Download auf GitHub (14 Tage).
 
+**Emoji im PDF:** Die Satzschriften des PDF haben keine Emoji. Seit 1.8.9 lässt der PDF-Satz Emoji und Symbole in Überschriften und Tabellenzeilen (Inhaltsverzeichnis, Arbeitsstand) aus und nennt sie in einer Meldung, statt leere Kästchen zu setzen. Im Fließtext sowie in EPUB und Word bleiben sie unverändert; wer sie im PDF braucht, schreibt sie als Wort.
+
+**Öffentliche Website, Entwurfsansicht und Lizenz:** Mit `public.content: draft` im Buch zeigt die Website der Bibliothek alle Abschnitte mit Text; nicht abgeschlossene tragen die Kennzeichnung „Entwurf“, es entstehen keine Freigabeeinträge, Downloads und Auflagen bleiben unverändert. Ohne Angabe bleibt es bei `approved` (nur abgeschlossene Abschnitte). Die Lizenz aus `public.license` des Buchs steht in der Fußzeile der Buchseite und der Leseseiten. Löschst du einen Buch-Branch, startet das Bücherregal die Website neu, damit das Buch verschwindet; ob veröffentlicht wird, entscheidet weiter `site.yml`. Details: [Datenmodell](DATA-MODEL.md).
+
 ## 9. Erste Auflage
 
 Sind die gewünschten Kapitel abgeschlossen, öffne **Neue Auflage**: Name, Erscheinungsdatum, Formate (PDF, Word, E-Book) und Release Notes. Mindestens ein Kapitel muss abgeschlossen sein; die enthaltenen Abschnitte müssen ebenfalls abgeschlossen und frei von offenen Markern sein. Offene Buchänderungen zuerst übernehmen.
@@ -177,7 +181,11 @@ In **Einstellungen › Speicher** zeigt **App-Hülle neu laden** eine Rückfrage
 
 Die Outbox ordnet jede neue Änderung dem Konto zu, unter dem sie entstand. Sie lädt nur mit diesem Konto hoch und zeigt fremde Einträge mit „Wechsle zum Konto …, um hochzuladen“ an. Auch die lokale Vorschau eines Buchs verwendet nur die Änderungen des aktiven Kontos. Beim Abmelden bleiben wartende Änderungen auf dem Gerät; die Rückfrage weist darauf hin. Einträge aus älteren Fassungen ohne Kontokennung werden beim ersten erfolgreichen Hochladen dem dann bestätigten Konto zugeordnet. Prüfe deshalb vor diesem ersten Hochladen das angemeldete Konto. Neue Einträge mit noch unbekannter Kennung werden nicht automatisch einem anderen Konto zugeordnet. Ein Kontowechsel während des Hochladens hält den Vorgang an.
 
-Das ist noch keine Kontenliste mit Wechsel ohne Abmelden: Mehrkontenbetrieb und getrennte Offline-Bestände je Konto sind weiterhin geplant.
+### Mehrere Konten auf einem Gerät
+
+Seit 1.8.9 merkt sich die Web-App mehrere GitHub-Konten. Die Kopfzeile zeigt das aktive Konto; ein Klick öffnet **Konten auf diesem Gerät**. Dort steht für jedes Konto der Login, die GitHub-Kennung und, wenn bekannt, der Ablauf des Tokens. **Wechseln** schaltet ohne Abmelden um, **Konto hinzufügen** startet die geführte Einrichtung beim Schritt „Token“, **Entfernen** löscht Token und Offline-Bestand dieses Kontos von diesem Gerät. Wartende Änderungen bleiben auch dann liegen und werden nur unter ihrem Konto hochgeladen. Während eines Uploads ist der Wechsel gesperrt.
+
+Der Offline-Bestand ist je Konto getrennt; der Bestand der älteren Fassung gehört dem ersten Konto. Jeder weitere Token liegt im Browser dieses Geräts: Wähle eine kurze Ablaufzeit und verwende das Gerät nicht gemeinsam mit anderen. Token werden nie angezeigt. In der Ansicht **Bevollmächtigungen** führt **Zum Eigentümer-Konto wechseln** ohne Abmelden zum Konto des Eigentümers, wenn dieser auf dem Gerät gespeichert ist.
 
 ## Web-App: weitere Ansichten
 
@@ -187,6 +195,8 @@ Die Web-App zeigt vier Ansichten, die nur lesen und nichts am Buch ändern:
 - **Bilder eines Abschnitts:** die Bildbeschreibungen im Bildordner des Abschnitts oder Teils, mit Angabe, ob das Bild im Text steht, dazu Figuren und Stil. Die Bilddateien selbst zeigt die Ansicht nicht.
 - **Vor- und Nachspann:** die Liste der Teile in Buchreihenfolge. Ein Teil zeigt Ziel, Manuskript, Marker, Freigaben, Verfasser und Ort, die Glossarbegriffe (nach DIN 5007-1 sortiert) und einen Veraltet-Vermerk.
 - **Offene Pakete:** In der Projektübersicht steht eine Karte mit allen offenen Änderungspaketen auf den Buchstand: eigene, Gesprächssicherungen, Pakete aus Claude-Threads und sonstige, mit Verfasser, Branch und Link. Eigentümer und Schreibberechtigte sehen alle, Leser nur die Anzahl. Ein Paket aus einem Claude-Thread oder von anderen übernimmst du mit **Übernehmen** und einem zweiten Klick zur Bestätigung, und nur wenn es sauber zusammenführbar ist; sonst steht dort „auf KI warten“. Die App liest und bearbeitet dabei weiter nur den Buchstand und dein eigenes Paket.
+
+**Serien in der Web-App:** In einer Bibliothek legt **Neue Serie** im Bücherregal eine Serie an (Titel, Untertitel, Art, Beschreibung, ISSN, Serienfiguren). **Bearbeiten** auf der Seite einer Serie ändert sie. **Band hinzufügen** wählt aus den Büchern ohne Serie, **Entfernen** nimmt einen Band heraus, **Reihenfolge speichern** ordnet die Bände neu. Jede Aktion ist ein Commit auf dem Standard-Branch (`series/<ser-id>/series.yml`); das Buch selbst bleibt unverändert, und ein Buch gehört zu höchstens einer Serie. Du brauchst Schreibrecht; ein Einzelbuch-Repository hat keine Serien. Im Chat fragt der Assistent vor dem Anlegen einer Serie noch einmal nach; mit `Serien ohne Rückfrage an` (Profil `assistant.yml`) entfällt das, `Serien ohne Rückfrage aus` stellt es wieder her.
 
 **Neues Buch** im Bücherregal der Web-App legt jetzt ebenfalls ein Buch an, auch **Neues Buch in dieser Serie**. Du brauchst Schreibrecht; ein Einzelbuch-Repository lehnt die App ab. Danach steht das Buch im Regal als *im Aufbau*, bis die Action „Bücherregal aktualisieren“ die Bücherliste neu schreibt, und der Einstiegsdialog läuft im Chat. Scheitert nur der Serieneintrag, bleibt das Buch bestehen und die App sagt, dass der Eintrag nachzutragen ist.
 
