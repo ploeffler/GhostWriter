@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 TEMPLATES = ['buecherregal', 'projektuebersicht', 'kapitelansicht', 'abschnitt-bearbeiten', 'aenderungen-uebernehmen',
              'freigabe-bestaetigen', 'kapitel-anlegen', 'kapitel-bearbeiten', 'abschnitt-anlegen', 'reihenfolge',
              'projektdaten-bearbeiten', 'daten', 'figuren', 'figur-bearbeiten', 'figuren-vorschlag', 'hinweisdurchsicht', 'warteschlange', 'rueckgabe', 'serie',
-             'bilder', 'zeitleiste', 'vor-nachspann', 'teil-bearbeiten', 'buch-anlegen']
+             'bilder', 'zeitleiste', 'vor-nachspann', 'teil-bearbeiten', 'buch-anlegen', 'serie-bearbeiten']
 KEY_RE = re.compile(r'(?:ui|status|runtime)\.[a-z0-9_]+')
 
 
