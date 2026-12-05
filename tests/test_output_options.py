@@ -291,3 +291,20 @@ class OutputWidgetTest(Base):
         self.assertEqual(data['publication']['publisher'], 'Selbstverlag')
         self.assertEqual(data['print'], {'profile': 'kdp'})
         self.assertEqual((data['cover'], data['blurb'], data['author_bio']), ({}, '', ''))
+
+
+class PdfEmojiTest(unittest.TestCase):
+    """#926: Emoji in Überschriften, Inhaltsverzeichnis und Arbeitsstand-Tabelle erscheinen im PDF nicht als Kästchen."""
+
+    def test_emoji_in_ueberschrift_und_tabelle_entfallen_fliesstext_bleibt(self):
+        text = '# 🌑 Ankommen in der Dunkelheit\n\nDer Mond 🌑 steht.\n\n| 🌑 Kapitel | Stand |\n|--|--|\n| 🌒️ Zwei | offen |\n'
+        out, dropped = build_edition.strip_pdf_emoji(text)
+        self.assertIn('# Ankommen in der Dunkelheit', out)
+        self.assertIn('| Kapitel | Stand |', out)
+        self.assertIn('| Zwei | offen |', out)
+        self.assertIn('Der Mond 🌑 steht.', out)
+        self.assertEqual(len(dropped), 3)
+
+    def test_text_ohne_emoji_bleibt_gleich(self):
+        text = '# Titel\n\n| a | b |\n'
+        self.assertEqual(build_edition.strip_pdf_emoji(text), (text, []))
