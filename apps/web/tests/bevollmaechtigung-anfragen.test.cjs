@@ -97,6 +97,17 @@ const writes = t => t.calls.filter(c => c.method !== "GET");
   t = load(); t.request(); t.own(); await t.X.dlgUseRequest(5);
   t.state.onCall = (m,p) => { if (m === "POST" && /\/comments$/.test(p)) t.state.issues[0].body += "geändert"; };
   await assert.rejects(t.X.dlgGrant()); assert.equal(t.state.comments.length, 1); assert.equal(t.state.issues[0].state, "open");
+  // Widerruf während Kommentarliste oder Kommentar-POST: direkt vor dem Schließen erneut prüfen.
+  for (const phase of ["read", "post"]){
+    t = load(); t.request(); t.own(); await t.X.dlgUseRequest(5);
+    t.state.onCall = (m,p) => {
+      if (phase === "read" ? m === "GET" && /\/comments\?/.test(p) : m === "POST" && /\/comments$/.test(p))
+        t.state.reviews[100].state = "DISMISSED";
+    };
+    await assert.rejects(t.X.dlgGrant(), e => /Anfrage bleibt offen.*zurückgenommen/.test(e.message));
+    assert.equal(t.state.issues[0].state, "open", "widerrufener Nachweis schließt die Anfrage nicht");
+    assert(!writes(t).some(c => c.method === "PATCH" && /\/issues\/5$/.test(c.p)));
+  }
   // Bibliotheksliste allein genügt nicht: ein inzwischen entfernter Branch wird frisch abgelehnt.
   t = load(); t.request(); t.own(); t.state.missingRef = "buch/b";
   await assert.rejects(t.X.dlgUseRequest(5)); assert.equal(writes(t).length, 0); assert.equal(t.X.DLG.target, null);
