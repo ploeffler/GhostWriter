@@ -67,6 +67,10 @@ These terms describe storage status; they are not additional section or chapter 
 
 In the notes review (#367, [editorial review](EDITORIAL-REVIEW.en.md#reviewing-notes-notes-review-367)) each answer is written to the dialogue file without further confirmation; it is **committed** per completed theme or round, with the command “Zwischenstand speichern” (save interim state) and when the review ends (also “later”): a round is one task, not every card (#609). Until then the answers exist only in the working copy and are lost if the chat breaks off, so the assistant reports the interim states. Only the dialogue file `editorial/durchsicht-<date>.yml` changes, not the manuscript. Applying (`hinweise.py apply`) is an ordinary book change with its own change step; finalized sections or chapters must be reopened explicitly first. Merging works as for other book changes; with “merge immediately” or “merge when green” only after the repository checks pass.
 
+Since 1.8.8 (prepared), “Umsetzen prüfen” (check implementation) reports “Abschnitt nicht lesbar: später erneut prüfen” (section unreadable: check again later) when a section file is missing or unreadable. That section remains blocked; reload and check again. Readable sections are still checked individually. The message grants neither writing nor finalization permission.
+
+When merging or finalizing, the web app checks the displayed state against the full current commit identifier. If the state changed, it must be reloaded and confirmed again; the earlier confirmation does not apply to the new state. A shortened identifier in the view is no longer sent as the complete GitHub identifier.
+
 ## If an operation fails
 
 If affected files have changed meanwhile, compare versions again before writing. Do not bypass conflicts, missing permissions or unclear decisions. Before retrying a merge after a connection error, check whether the first attempt already succeeded.
@@ -93,6 +97,12 @@ For an omnibus, add `--omnibus ser-id` to `prepare`, `attach` and `check`. Evide
 **Existing books:** Historical entries are not rewritten automatically. Before the next publishable output, an authorised person must explicitly confirm the current content with new evidence. This confirms today's state, not each old entry's historical identity. Draft work and proofs remain possible without access. Organisation permissions, real reviews and individual client flows still need practical acceptance.
 
 GitHub remains the existing storage and identity provider; no GhostWriter management service is introduced. Verification only reads GitHub's [review endpoints](https://docs.github.com/en/rest/pulls/reviews), additionally checks original-review metadata through the read-only [GitHub GraphQL query](https://docs.github.com/en/graphql/reference/pulls), and, where needed, reads [organisation membership](https://docs.github.com/en/rest/orgs/members). Personal accounts are required; shared credentials cannot distinguish the people using them. Anyone allowed to alter program files or publish directly outside GhostWriter can bypass local checks; this does not claim an additional GitHub access boundary.
+
+### Delegation requests in the web app
+
+A personally signed-in editor with GitHub write access selects books under “Bevollmächtigungen” and sends “Anfrage an den Eigentümer senden” (send request to the owner). The app creates an issue in the same repository with a fixed template and label `ghostwriter:bevollmaechtigung`: confirmed personal account, repository identifier and book branches, never book text. Issues must be enabled and the token additionally needs Issues read and write access. If access is missing, the app explains the obstacle; it does not pretend that authority was granted.
+
+The owner sees “Offene Anfragen” (open requests), checks the account and books, and can choose “Konto und Bücher übernehmen” (use account and books). This only fills the selection. Only “Bevollmächtigen” (authorize) followed by the owner's safety confirmation submits personal reviews. The author identifier, unchanged template and existing book branches are checked again; changing the account or repository stops the operation. Evidence is checked before the result comment and again before closing. Only when every requested book has valid evidence and the request is unchanged does the app comment on the issue with review references and close it. If evidence is withdrawn during commenting, the request remains open; an already written result comment may remain. A subset, failure or changed request leaves it open. A request alone never grants approval authority, changes a manuscript or replaces personal confirmation.
 
 ---
 

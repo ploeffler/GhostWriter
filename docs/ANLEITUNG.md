@@ -173,6 +173,12 @@ Unter **Einstellungen › Version** zeigt „Version dieser App“ auch die Bauk
 
 In **Einstellungen › Speicher** zeigt **App-Hülle neu laden** eine Rückfrage und lädt nur App-Dateien und Service Worker neu. Token, Outbox, Offline-Bestand und heruntergeladene Modelle bleiben erhalten. Beim ersten Wechsel von einer älteren Fassung kann einmalig noch ein zweites Neuladen nötig sein.
 
+### Wartende Änderungen und das GitHub-Konto
+
+Die Outbox ordnet jede neue Änderung dem Konto zu, unter dem sie entstand. Sie lädt nur mit diesem Konto hoch und zeigt fremde Einträge mit „Wechsle zum Konto …, um hochzuladen“ an. Auch die lokale Vorschau eines Buchs verwendet nur die Änderungen des aktiven Kontos. Beim Abmelden bleiben wartende Änderungen auf dem Gerät; die Rückfrage weist darauf hin. Einträge aus älteren Fassungen ohne Kontokennung werden beim ersten erfolgreichen Hochladen dem dann bestätigten Konto zugeordnet. Prüfe deshalb vor diesem ersten Hochladen das angemeldete Konto. Neue Einträge mit noch unbekannter Kennung werden nicht automatisch einem anderen Konto zugeordnet. Ein Kontowechsel während des Hochladens hält den Vorgang an.
+
+Das ist noch keine Kontenliste mit Wechsel ohne Abmelden: Mehrkontenbetrieb und getrennte Offline-Bestände je Konto sind weiterhin geplant.
+
 ## Web-App: weitere Ansichten
 
 Die Web-App zeigt vier Ansichten, die nur lesen und nichts am Buch ändern:
@@ -183,6 +189,10 @@ Die Web-App zeigt vier Ansichten, die nur lesen und nichts am Buch ändern:
 - **Offene Pakete:** In der Projektübersicht steht eine Karte mit allen offenen Änderungspaketen auf den Buchstand: eigene, Gesprächssicherungen, Pakete aus Claude-Threads und sonstige, mit Verfasser, Branch und Link. Eigentümer und Schreibberechtigte sehen alle, Leser nur die Anzahl. Ein Paket aus einem Claude-Thread oder von anderen übernimmst du mit **Übernehmen** und einem zweiten Klick zur Bestätigung, und nur wenn es sauber zusammenführbar ist; sonst steht dort „auf KI warten“. Die App liest und bearbeitet dabei weiter nur den Buchstand und dein eigenes Paket.
 
 **Neues Buch** im Bücherregal der Web-App legt jetzt ebenfalls ein Buch an, auch **Neues Buch in dieser Serie**. Du brauchst Schreibrecht; ein Einzelbuch-Repository lehnt die App ab. Danach steht das Buch im Regal als *im Aufbau*, bis die Action „Bücherregal aktualisieren“ die Bücherliste neu schreibt, und der Einstiegsdialog läuft im Chat. Scheitert nur der Serieneintrag, bleibt das Buch bestehen und die App sagt, dass der Eintrag nachzutragen ist.
+
+Die Karte **Prüfberichte** zeigt die jüngsten fünf Prüfungen zuerst; „Alle Prüfungen“ behält dieselbe Reihenfolge. Datum und Uhrzeit bestimmen die Reihenfolge, bei Gleichstand der spätere Listeneintrag. Einträge ohne Uhrzeit folgen am selben Tag den zeitlich bekannten Prüfungen. Auch ein YAML-Datum ohne Anführungszeichen wird angezeigt. Das ändert keine Berichte oder Freigaben.
+
+Unter **Bevollmächtigungen** können persönliche Bearbeiter-Konten mit GitHub-Schreibrecht eine Anfrage für ausgewählte Bücher an den Eigentümer senden. Eine Anfrage erteilt noch kein Freigaberecht. Eigentümer prüfen offene Anfragen und bestätigen die Bevollmächtigung selbst. Der Zugang benötigt für diesen Weg zusätzlich Issues mit Lesen und Schreiben; siehe [Anfragen zur Bevollmächtigung](SPEICHERN.md#anfragen-zur-bevollmächtigung-in-der-web-app).
 
 ## Manuskript-Editor in der Web-App
 

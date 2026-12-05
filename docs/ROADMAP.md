@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.0. Die Arbeit beginnt an 1.9. Dahinter steht eine Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.7. 1.8.8 ist vorbereitet, aber weder übernommen noch veröffentlicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -31,24 +31,39 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.5** | Ansicht „Bevollmächtigungen“ in der Web-App (mehrere Bücher in einem Lauf), Freigaberecht über den Team-Eintrag mit Herkunftsprüfung des Eigentümers, Kernhinweis „Plugin aktiv“ |
 | **1.8.6** | Web-App: offene Gesprächssicherungen in der Projektübersicht und Chat-Ansicht, Serienansicht, „Neu laden“ im Bücherregal, Inventar der Web-App mit Knöpfen für Sicherung, Update und Auflage öffnen, Vorschaubilder der Website-Themen |
 | **1.8.7** | Web-App: Zeitleiste, Bilder eines Abschnitts, Vor- und Nachspann (lesend), „Buch anlegen“ und alle offenen Pakete des Buchs; Reihenkachel im Regal der Website und neue Vorschaubilder der Themen |
+| **1.8.8 · vorbereitet, nicht veröffentlicht** | Fehlerbehebungen bei Übernehmen, Hinweisdurchsicht, Outbox-Konto und Prüfberichten; persönliche Bevollmächtigungsanfragen; lesbare Website-Reihen; Schutz des Kapitel-README und bereinigte RIS-Treffer. Release-PR und Quellversions-PRs bleiben offen. |
 
-## In Entwicklung (1.9 „Erzählen und Leser“, noch nicht veröffentlicht)
+Die letzte Tabellenzeile führt den vorbereiteten Versionsstand zur Zuordnung der Dokumentation auf, ausdrücklich ohne Veröffentlichungsstatus. 1.8.7 bleibt der neueste veröffentlichte Release; die Vorbereitung von 1.8.8 legt weder Tag noch Release an.
 
-Die Arbeit an 1.9 beginnt erst nach dem veröffentlichten 1.8.0. **Noch nichts davon ist in einem Release**; die Vorhaben stehen in der Tabelle unten und sind weder zugesagt noch terminiert.
+## In Entwicklung (1.8.9, Planung für den nächsten Schritt)
+
+1.8.8 befindet sich noch in der Release-Vorbereitung. Die Zuordnung für 1.8.9 ist bestätigt; sie behauptet keine bereits begonnene oder fertige Umsetzung. Vorgesehen sind Serien anlegen/bearbeiten und Bände ordnen, Kontenliste und Kontowechsel sowie die dazugehörigen Bevollmächtigungen und die abschaltbare Rückfrage beim Anlegen einer Serie.
 
 ## Geplant (Planung, keine Zusage)
 
+Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnungen vom 5. Dezember 2026. Ältere Meilensteinbeschreibungen nennen teilweise noch andere Inhalte; für die unten genannten Teilaufträge gilt die neuere Zuordnung. Daraus entstehen keine neuen Freigaben oder Umsetzungsgarantien.
+
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.8.8 · Web-App, Projekt** | Einstellungen, Regeln, Ausgabe, KI-Offenlegung, Anbieter und Analyse (`project.*`) in der Web-App |
-| **1.8.9 · Web-App, Serie und Vor-/Nachspann** | Knöpfe `series.*` und `matter.*` (ohne KI) |
-| **1.8.10 · App-Editor** | Baustein-Block im App-Editor (#792, vorgezogen aus 2.5) |
-| **1.8.11 · Abschnittsseite** | Breite Abschnittsseite der Web-App mit drei Spalten (#756, Teil 1) |
-| **2.0 · Assistenten und Anbieter** | Grundsatz für Assistenten, Stapelbetrieb der Anbieter, Chat-Anbieter mit Konto oder Schlüssel in der App, Austausch mit KI-Wissensbasen anderer Anbieter |
-| **2.1 · Veröffentlichen** | Plugin „Guide“ (aus 1.8 verschoben), Plugin „Veröffentlichen“ mit Verlagspaket, Self-Publishing und Hörbuch; Trailer-Export im Plugin „Film“ |
-| **2.5 · Übersetzung** | Übersetzung des Buchs (#75); der Baustein-Block im App-Editor ist nach 1.8.10 vorgezogen |
+| **1.8.10 · Web-App, Vor- und Nachspann** | Teile anlegen und speichern, Glossarbegriffe und Sammelband (Q121–Q123) |
+| **1.8.11 · App-Editor** | Baustein-Block im App-Editor (#792) |
+| **1.8.12 · Abschnittsseite** | Breite Abschnittsseite mit drei Spalten (#756, Teil 1) |
+| **1.9.0 · Erzählen und Leser** | Bestehende Erzähl-/Leserplanung und Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
+| **1.9.1 · KI-Grundgerüst und Website** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
+| **1.9.2 · Claude-KI** | Gruppe 3 der KI-Aktionen in der Claude-App |
+| **1.9.3 · Web-KI** | Gruppe 3 der KI-Aktionen in der eigenständigen Web-App, Import und Figurenbilder |
+| **1.9.4 · Grundsätze und Upload** | Assistenten-Grundsatz (#659), Upload-Architektur (#616), Self-Publishing-Prüfung (#655) |
+| **1.9.5 · Modelle und Meldungen** | Modelle/Preise (#661), Fehlermeldungen aus Forks (#660) |
+| **1.9.6 · Warteschlange** | Agenten und Startbedingungen (#65) |
+| **1.9.7 · Kontinuität und Prüfung** | Kontinuitäts-Wächter (#647), Bewertungsschleife (#339) |
+| **1.9.8 · Prompt-Profiler** | Prompt-Profiler (#204) |
+| **1.9.9 · Weitere Clients** | Ansichten für andere Clients (#555), Google AI Studio (#667) |
+| **2.0 · Figurengespräch** | Stufe 3 (#431) und zugehörige Gesprächsaktionen |
+| **2.1 · Veröffentlichen** | Plugins „Guide“ und „Veröffentlichen“, Trailer-Export im Plugin „Film“ |
+| **2.2 · Gestaltung** | Auswahl von Website-Themen in der Web-App (#972, spätestens für diese Version vorgemerkt) |
+| **2.5 · Übersetzung** | Übersetzung des Buchs (#75) |
 
-Welche Funktion in welcher Version erscheint, entscheidet sich bei der Umsetzung. Verbindlich ist nur, was in den Release-Hinweisen einer veröffentlichten Version steht.
+Die groben Schritte aus `workflow.yml` bleiben Planungsrahmen. Die feinere Queue-Zuordnung oben hat bei widersprechenden älteren Zielangaben Vorrang; sie ändert nicht von selbst die Roadmap-Beschlüsse. Verbindlich verfügbar ist nur, was ein veröffentlichter Release ausliefert.
 
 ---
 
