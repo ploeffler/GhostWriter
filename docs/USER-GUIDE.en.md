@@ -82,6 +82,10 @@ It uses the merged book version. Merge pending changes first if you want them in
 
 **Export manuscript:** `Export manuscript` (`Manuskript ausgeben`, or `Export manuscript chapter 3` for one chapter) creates a PDF of the working state that you can download directly in the chat. Sections with text appear as in the proof. Sections without text appear as a "Planned" box with the goal and content as bullet points, what has been done (research, brainstorming) and what is still open. The bullet points are taken unchanged from your entries; the AI adds nothing. An overview at the front shows how many sections have text and how many are still planned. If your chat cannot hand over files, you get the download link on GitHub instead (14 days).
 
+**Emoji in the PDF:** The PDF typesetting fonts have no emoji. Since 1.8.9 the PDF typesetting leaves out emoji and symbols in headings and table rows (table of contents, work status) and reports them in a message instead of setting empty boxes. In running text, and in EPUB and Word, they stay unchanged; if you need them in the PDF, write them as a word.
+
+**Public website, draft view and license:** With `public.content: draft` in the book, the library website shows every section with text; unfinished ones are marked “Entwurf” (draft), no approval entries are created, and downloads and editions stay unchanged. Without it the default `approved` applies (only finished sections). The license from the book’s `public.license` appears in the footer of the book page and the reading pages. If you delete a book branch, the bookshelf restarts the website so the book disappears; `site.yml` still decides whether anything is published. Details: [Data model](DATA-MODEL.md).
+
 ## 9. Create the first edition
 
 Once the desired chapters are finalized, open **New edition** (`Neue Auflage`) and provide the name, publication date, formats and release notes. At least one chapter must be finalized; included sections must also be finalized and free of unresolved markers. Merge pending book changes first.
@@ -169,7 +173,11 @@ Under **Settings › Storage**, **App-Hülle neu laden** asks before refreshing 
 
 The outbox assigns each new change to the account under which it was created. It uploads only with that account and asks you to switch back for entries from another account. The local book preview also uses only the active account's changes. Pending changes stay on the device when signing out; the confirmation explains this. Entries from older versions without an account identifier are assigned to the account confirmed on their first successful upload. Check the signed-in account before that first upload. New entries whose account identifier is still unknown are not automatically assigned to another account. Switching accounts during upload stops the operation.
 
-This does not yet provide an account list with switching without sign-out: full multi-account support and separate offline stores per account remain planned.
+### Several accounts on one device
+
+Since 1.8.9 the web app remembers several GitHub accounts. The header shows the active account; a click opens **Konten auf diesem Gerät** (accounts on this device). Each account lists its login, GitHub ID and, when known, the token expiry. **Wechseln** (switch) changes account without signing out, **Konto hinzufügen** (add account) starts the guided setup at the “Token” step, and **Entfernen** (remove) deletes that account’s token and offline store from this device. Pending changes stay even then and are uploaded only under their own account. Switching is blocked during an upload.
+
+The offline store is separate per account; the store of the older version belongs to the first account. Every additional token lives in this device’s browser: choose a short expiry and do not share the device. Tokens are never displayed. In the **Bevollmächtigungen** (delegations) view, **Zum Eigentümer-Konto wechseln** (switch to the owner account) goes to the owner’s account without signing out, if it is stored on the device.
 
 ## Web app: more views
 
@@ -179,6 +187,8 @@ The web app has four views that only read and change nothing in the book:
 - **Images of a section:** the image descriptions in the image folder of the section or part, with whether the image is in the text, plus characters and style. The view does not show the image files themselves.
 - **Front and back matter:** the list of parts in book order. A part shows goal, manuscript, markers, approvals, author and place, the glossary terms (sorted per DIN 5007-1) and an obsolete note.
 - **Open packages:** the project overview has a card with all open change packages on the book state: own ones, conversation backups, packages from Claude threads and others, with author, branch and link. Owners and users with write access see all of them, readers only the count. You take over a package from a Claude thread or from others with **Übernehmen** and a second click to confirm, and only if it merges cleanly; otherwise it says “auf KI warten”. The app still reads and edits only the book state and your own package.
+
+**Series in the web app:** In a library, **Neue Serie** (new series) in the bookshelf creates a series (title, subtitle, kind, description, ISSN, series characters). **Bearbeiten** on a series page edits it. **Band hinzufügen** (add volume) picks from books without a series, **Entfernen** removes a volume, **Reihenfolge speichern** saves a new order. Each action is one commit on the default branch (`series/<ser-id>/series.yml`); the book itself stays unchanged and a book belongs to at most one series. You need write access; a single-book repository has no series. In chat the assistant asks once more before creating a series; `Series without confirmation on` (profile `assistant.yml`) skips that, `… off` restores it.
 
 **Neues Buch** on the web app's bookshelf now creates a book too, including **Neues Buch in dieser Serie**. You need write access; the app refuses a single-book repository. Afterwards the book shows as *in setup* on the shelf until the “update bookshelf” action rewrites the book list, and the introductory dialogue runs in the chat. If only the series entry fails, the book stays and the app says the entry has to be added later.
 

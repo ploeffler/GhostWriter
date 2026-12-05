@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.7. 1.8.8 ist vorbereitet, aber weder übernommen noch veröffentlicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.8. 1.8.9 ist vorbereitet, aber noch nicht veröffentlicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -31,13 +31,14 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.5** | Ansicht „Bevollmächtigungen“ in der Web-App (mehrere Bücher in einem Lauf), Freigaberecht über den Team-Eintrag mit Herkunftsprüfung des Eigentümers, Kernhinweis „Plugin aktiv“ |
 | **1.8.6** | Web-App: offene Gesprächssicherungen in der Projektübersicht und Chat-Ansicht, Serienansicht, „Neu laden“ im Bücherregal, Inventar der Web-App mit Knöpfen für Sicherung, Update und Auflage öffnen, Vorschaubilder der Website-Themen |
 | **1.8.7** | Web-App: Zeitleiste, Bilder eines Abschnitts, Vor- und Nachspann (lesend), „Buch anlegen“ und alle offenen Pakete des Buchs; Reihenkachel im Regal der Website und neue Vorschaubilder der Themen |
-| **1.8.8 · vorbereitet, nicht veröffentlicht** | Fehlerbehebungen bei Übernehmen, Hinweisdurchsicht, Outbox-Konto und Prüfberichten; persönliche Bevollmächtigungsanfragen; lesbare Website-Reihen; Schutz des Kapitel-README und bereinigte RIS-Treffer. Release-PR und Quellversions-PRs bleiben offen. |
+| **1.8.8** | Fehlerbehebungen bei Übernehmen, Hinweisdurchsicht, Outbox-Konto und Prüfberichten; persönliche Bevollmächtigungsanfragen; lesbare Website-Reihen; Schutz des Kapitel-README und bereinigte RIS-Treffer |
+| **1.8.9 · vorbereitet, nicht veröffentlicht** | Web-App: mehrere Konten auf einem Gerät, Serien anlegen und Bände ordnen, Korrekturen bei Bevollmächtigungen; Website: Buchlizenz in der Fußzeile und `public.content: draft`; PDF ohne leere Emoji-Kästchen; Serien ohne Rückfrage im Chat |
 
-Die letzte Tabellenzeile führt den vorbereiteten Versionsstand zur Zuordnung der Dokumentation auf, ausdrücklich ohne Veröffentlichungsstatus. 1.8.7 bleibt der neueste veröffentlichte Release; die Vorbereitung von 1.8.8 legt weder Tag noch Release an.
+Die letzte Tabellenzeile führt den vorbereiteten Versionsstand zur Zuordnung der Dokumentation auf, ausdrücklich ohne Veröffentlichungsstatus. 1.8.8 bleibt der neueste veröffentlichte Release; die Vorbereitung von 1.8.9 legt weder Tag noch Release an.
 
-## In Entwicklung (1.8.9, Planung für den nächsten Schritt)
+## In Entwicklung (1.8.10, Planung für den nächsten Schritt)
 
-1.8.8 befindet sich noch in der Release-Vorbereitung. Die Zuordnung für 1.8.9 ist bestätigt; sie behauptet keine bereits begonnene oder fertige Umsetzung. Vorgesehen sind Serien anlegen/bearbeiten und Bände ordnen, Kontenliste und Kontowechsel sowie die dazugehörigen Bevollmächtigungen und die abschaltbare Rückfrage beim Anlegen einer Serie.
+1.8.9 ist vorbereitet, aber noch nicht veröffentlicht. Für 1.8.10 ist die Zuordnung bestätigt; sie behauptet keine bereits begonnene oder fertige Umsetzung. Vorgesehen sind Vor- und Nachspann in der Web-App (Teile anlegen und speichern, Glossarbegriffe, Sammelband) sowie weitere Aufträge der Queue.
 
 ## Geplant (Planung, keine Zusage)
 
