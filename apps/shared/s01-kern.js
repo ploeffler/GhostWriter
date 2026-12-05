@@ -20,5 +20,6 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const deDate = iso => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; };
-const rankOf = (e, i) => whenOf(e) + "|" + String(i).padStart(6, "0");
+// Ohne Uhrzeit am selben Tag nach den zeitlich bekannten Einträgen, untereinander nach Listenposition (#984).
+const rankOf = (e, i) => String(e.date || "") + "|" + String(e.time || "").padEnd(5, " ") + "|" + String(i).padStart(12, "0");
 
