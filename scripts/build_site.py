@@ -79,7 +79,7 @@ TEXT = {
            'all_rights': 'Alle Rechte vorbehalten', 'skip': 'Zum Inhalt', 'noscript': 'Die Suche benötigt JavaScript.',
            'no_text': 'Noch kein Abschnitt dieses Buchs ist abgeschlossen.', 'no_books': 'Noch keine Bücher freigegeben.', 'listing': 'Der Text wird hier nicht gezeigt.',
            'volume': 'Band', 'chapter': 'Kapitel', 'built': 'Gebaut mit GhostWriter', 'notices': 'Hinweise',
-           'excerpt': 'Leseprobe', 'cover': 'Umschlag von', 'type_none': 'Weitere',
+           'excerpt': 'Leseprobe', 'draft': 'Entwurf', 'draft_book': 'Dieses Buch ist ein Entwurf: Nicht abgeschlossene Abschnitte sind als „Entwurf“ gekennzeichnet.', 'cover': 'Umschlag von', 'type_none': 'Weitere',
            'series_badge': 'Reihe', 'volumes': 'Bände', 'volumes_one': 'Band', 'show_volumes': 'Bände zeigen',
            'start_vol1': 'Mit Band 1 beginnen', 'new_in_series': 'Neu in der Reihe', 'series_vols': 'Bände der Reihe'},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
@@ -90,13 +90,13 @@ TEXT = {
            'all_rights': 'All rights reserved', 'skip': 'Skip to content', 'noscript': 'Search requires JavaScript.',
            'no_text': 'No section of this book is completed yet.', 'no_books': 'No books released yet.', 'listing': 'The text is not shown here.',
            'volume': 'Volume', 'chapter': 'Chapter', 'built': 'Built with GhostWriter', 'notices': 'Notices',
-           'excerpt': 'Excerpt', 'cover': 'Cover of', 'type_none': 'Other',
+           'excerpt': 'Excerpt', 'draft': 'Draft', 'draft_book': 'This book is a draft: sections that are not finished are marked “Draft”.', 'cover': 'Cover of', 'type_none': 'Other',
            'series_badge': 'Series', 'volumes': 'volumes', 'volumes_one': 'volume', 'show_volumes': 'Show volumes',
            'start_vol1': 'Start with volume 1', 'new_in_series': 'New in the series', 'series_vols': 'Volumes of the series'},
 }
 ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
                 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span'}
-CONTENT_MODES = ('approved', 'edition', 'excerpt', 'listing')
+CONTENT_MODES = ('approved', 'draft', 'edition', 'excerpt', 'listing')
 
 
 def esc(text):
@@ -271,12 +271,15 @@ def book_model(entry, lib_config, meta, mode_override=None):
                 head, _, _, manuscript = assemble.section_file(base, section)
             except (OSError, yaml.YAMLError, AttributeError):
                 continue
-            if not assemble.section_approved(base, section, head, manuscript) or not manuscript.strip():
+            if not manuscript.strip():
+                continue
+            approved = assemble.section_approved(base, section, head, manuscript)
+            if not approved and mode != 'draft':   # draft (#1005): Text zeigen, Freigaben bleiben unberührt
                 continue
             body = assemble.shift_headings(manuscript.strip(), 3)
             markup = render_markdown(body)
             sections.append({'number': f'{ci}.{si}', 'file': f'{ci}-{si}.html', 'title': head.get('title') or section['title'],
-                             'html': markup, 'text': plain(markup)})
+                             'html': markup, 'text': plain(markup), 'draft': not approved})
         if sections:
             model['chapters'].append({'number': ci, 'title': chapter['title'], 'subtitle': subtitle, 'sections': sections})
         if mode == 'excerpt' and model['chapters']:
@@ -316,12 +319,12 @@ class Site:
         own = self.root / 'site' / 'templates' / name
         return (own if own.is_file() else TEMPLATES / name).read_text(encoding='utf-8')
 
-    def page(self, rel, title, body, depth=0, description=''):
+    def page(self, rel, title, body, depth=0, description='', book=None):
         base = '../' * depth
         nav = [f'<a href="{base}index.html">{esc(self.t["home"])}</a>']
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
-        license_text = self.license_text()
+        license_text = self.license_text(book)
         theme = '<link rel="stylesheet" href="%sthema.css">' % base
         if (self.out / 'theme.css').is_file():
             theme += '\n<link rel="stylesheet" href="%stheme.css">' % base
@@ -500,10 +503,11 @@ class Site:
         elif not b['chapters']:
             body.append(f'<p class="muted">{esc(t["no_text"])}</p>')
         else:
-            body.append(f'<h2>{esc(t["toc"])}</h2>' + (f'<p class="muted">{esc(t["excerpt"])}</p>' if b['mode'] == 'excerpt' else ''))
+            body.append(f'<h2>{esc(t["toc"])}</h2>' + (f'<p class="muted">{esc(t["excerpt"])}</p>' if b['mode'] == 'excerpt' else '')
+                        + (f'<p class="notice">{esc(t["draft_book"])}</p>' if b['mode'] == 'draft' else ''))
             body.append('<ol class="toc">' + ''.join(
                 f'<li><strong>{esc(c["title"])}</strong>' + (f'<br><span class="muted">{esc(c["subtitle"])}</span>' if c['subtitle'] else '') +
-                '<ul>' + ''.join(f'<li><a href="{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a></li>' for s in c['sections']) +
+                '<ul>' + ''.join(f'<li><a href="{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a>' + (f' <span class="muted">({esc(t["draft"])})</span>' if s.get('draft') else '') + '</li>' for s in c['sections']) +
                 '</ul></li>' for c in b['chapters']) + '</ol>')
         if b['editions']:
             body.append(f'<h2>{esc(t["editions"])}</h2><ul class="plain">' + ''.join(
@@ -516,7 +520,7 @@ class Site:
             body.append(f'<p>{esc(t["downloads"])}: ' + ', '.join(
                 f'<a href="https://github.com/{esc(self.args.repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']) + '</p>')
         body.append('</article>')
-        self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'])
+        self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'], book=b)
         for c in b['chapters']:
             self.chapter(b, c, rel)
 
@@ -537,11 +541,12 @@ class Site:
                 title = f'{b["title"]}, {s["number"]} {s["title"]}'
                 report = (f'<p class="report"><a href="https://github.com/{esc(self.args.repo)}/issues/new?title='
                           f'{esc(title.replace(" ", "+"))}">{esc(t["report"])}</a></p>')
+            draft = f'<p class="notice draft">{esc(t["draft"])}</p>' if s.get('draft') else ''
             body = (f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a> / <a href="index.html">{esc(b["title"])}</a></nav>'
                     f'<div class="reading"><aside><p><strong>{esc(t["chapter"])} {c["number"]}: {esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
-                    f'<article><h1>{esc(s["number"])} {esc(s["title"])}</h1>{s["html"]}{report}</article></div>'
+                    f'<article><h1>{esc(s["number"])} {esc(s["title"])}</h1>{draft}{s["html"]}{report}</article></div>'
                     f'<nav class="pager">{" ".join(nav)}</nav>')
-            self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2)
+            self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2, book=b)
             self.index.append({'u': f'{rel}/{s["file"]}', 't': f'{s["number"]} {s["title"]}', 'b': b['title'],
                                'c': c['title'], 'x': s['text']})
 

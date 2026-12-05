@@ -146,6 +146,24 @@ def latex_escape(text):
     return ''.join(replacements.get(char, char) for char in text)
 
 
+# Emoji und Symbole, die die Satzschriften (TeX Gyre) nicht haben (#926); sonst setzt xelatex leere Kästchen
+EMOJI_RE = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\uFE0E\uFE0F\u200D\u20E3]+')
+
+
+def strip_pdf_emoji(text):
+    """Emoji in Überschriften und Tabellenzeilen für den PDF-Satz auslassen (#926).
+
+    Gibt (Text, Liste der ausgelassenen Zeichen) zurück; Fließtext bleibt unverändert."""
+    found = []
+
+    def clean(line):
+        if not (line.startswith('#') or line.lstrip().startswith('|')) or not EMOJI_RE.search(line):
+            return line
+        found.extend(EMOJI_RE.findall(line))
+        return re.sub(r'(?<=\S) {2,}', ' ', EMOJI_RE.sub('', line)).replace('#  ', '# ').rstrip()
+    return '\n'.join(clean(l) for l in text.split('\n')), found
+
+
 def is_sans(font):
     return FONTS.get(font, FONTS['serif'])[2] == 'sans-serif'
 
@@ -968,6 +986,10 @@ def main(argv):
     dedication = ''.join(m[2] for m in matter if m[1]['kind'] == 'dedication' and m[2])
     body_pdf = resolve_images(base, config, overview + book_body(parts, [m for m in matter if m[1]['kind'] != 'dedication'],
                                                                  in_body, bib), args.proof)[0]
+    body_pdf, dropped = strip_pdf_emoji(body_pdf)
+    if dropped:
+        print('ⓘ PDF: Emoji/Symbole in Überschriften und Tabellen ausgelassen, weil die Satzschrift sie nicht hat: '
+              + ' '.join(sorted({c for d in dropped for c in d})) + ' (EPUB, DOCX und HTML behalten sie).')
     for note in image_notes(used_images, ts, [f.strip() for f in str(args.formats or "").split(",")]):
         print(f'ⓘ {note}')
     imprint = imprint_markdown(meta, release_name, args.commit, config.get('publication'))
