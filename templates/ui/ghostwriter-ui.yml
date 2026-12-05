@@ -8,5 +8,5 @@
 # ghostwriter-ui werden hier bewusst eingetragen.
 repo: ploeffler/ghostwriter-ui
 version: 1.8.8
-commit: e38f7f8e7dc2e2fe24b10f82472889c3b8150014
-script: https://cdn.jsdelivr.net/gh/ploeffler/ghostwriter-ui@e38f7f8e7dc2e2fe24b10f82472889c3b8150014/dist/gw.min.js
+commit: d85042eeb87c05e11cb2505c22e07d50a5b85bc2
+script: https://cdn.jsdelivr.net/gh/ploeffler/ghostwriter-ui@d85042eeb87c05e11cb2505c22e07d50a5b85bc2/dist/gw.min.js
