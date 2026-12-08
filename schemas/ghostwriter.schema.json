@@ -443,6 +443,8 @@
         "page_size": {"enum": ["a5", "12x19", "13.5x21.5", "a4"]},
         "font": {"enum": ["serif", "sans", "pagella", "termes", "bonum", "schola", "heros", "adventor"]},
         "font_size": {"enum": [10, 10.5, 11, 11.5, 12]},
+        "section_font_size": {"type": "number", "minimum": 12, "maximum": 40, "description": "Eigene Schriftgröße (pt) für den Abschnittstext, unabhängig von font_size (#998, z. B. Kinder-Ausmalbücher: 18 bis 28); fehlt = font_size. Gilt für PDF, DOCX und EPUB; Überschriften, Impressum, Fußnoten bleiben unverändert"},
+        "section_bold": {"type": "boolean", "description": "Abschnittstext fett setzen (#998); fehlt = nein"},
         "title_page": {"type": "boolean"},
         "title_style": {"enum": ["classic", "rules", "modern", "spaced", "band"], "description": "Gestaltung der Titelseite im PDF (#310); fehlt = classic"},
         "pdf_cover": {"enum": ["never", "proof", "always"], "description": "Vorderseite als Seite 1 im Bildschirm-PDF, danach eine Leerseite (#324): proof = nur im Probedruck, always = auch in Auflagen, never = nie; fehlt = proof"},

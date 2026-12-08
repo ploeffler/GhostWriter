@@ -77,6 +77,28 @@ class OutputOptionsTest(Base):
         self.assertIn('text-indent: 0', css)
         self.assertIn('line-height: 1.98', css)
 
+    def test_section_font_size_998(self):
+        """#998: eigene Schriftgröße (und fett) für den Abschnittstext in PDF und EPUB; ohne Einstellung unverändert."""
+        ts = dict(TYPESETTING_DEFAULT, section_font_size=24, section_bold=True)
+        tex = build_edition.layout_tex(ts, {'title': 'T'})
+        self.assertIn('\\fontsize{24pt}{30.0pt}', tex)
+        self.assertIn('\\seriesdefault{\\bfdefault}', tex)
+        css = build_edition.epub_css(ts)
+        self.assertIn('p { font-size: 24pt; }', css)
+        self.assertIn('p { font-weight: bold; }', css)
+        self.assertEqual(build_edition.layout_tex(dict(TYPESETTING_DEFAULT), {'title': 'T'}), '')
+        self.assertEqual(build_edition.epub_css(dict(TYPESETTING_DEFAULT, section_font_size=18.5)), 'p { font-size: 18.5pt; }')
+
+    def test_section_font_size_docx_998(self):
+        import tempfile
+        from docx import Document
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'ref.docx'
+            build_edition.make_reference_docx(out, dict(TYPESETTING_DEFAULT, section_font_size=22, section_bold=True))
+            st = Document(str(out)).styles
+        self.assertEqual(st['Body Text'].font.size.pt, 22)
+        self.assertTrue(st['Body Text'].font.bold)
+
     def test_latex_plain_text_special_characters(self):
         self.assertEqual(build_edition.latex_escape('OpenAI image_gen'), r'OpenAI image\_gen')
         self.assertEqual(build_edition.latex_escape('A & 50% #1 $2 {x} ~ ^ ' + chr(92)),
