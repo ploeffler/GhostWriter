@@ -344,6 +344,31 @@ class TestSeriesShelf(BuildSiteCase):
         self.assertEqual(page.count('class="vol"'), 4)
         self.assertIn('Reihe · 7 Bände', page)
 
+    def test_serienuntertitel_1015(self):
+        """#1015: subtitle der Serie als eigener Wert; Vorgabe-Vorlage zeigt ihn statt der Autorenliste, escaped; ohne bleibt wie bisher."""
+        repo = self.lib()
+        data = json.loads((repo / 'library.json').read_text(encoding='utf-8'))
+        data['series'][0]['subtitle'] = 'Von Wünschen & <Folgen>'
+        for b in data['books']:
+            b['author'] = 'Wilhelm Hauff'
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.home(repo)
+        self.assertEqual(page.count('Von Wünschen &amp; &lt;Folgen&gt;'), 2)   # Kachel und Kartenkopf
+        self.assertIn('<span class="muted subtitle">Von Wünschen &amp; &lt;Folgen&gt;</span>', page)
+        self.assertNotIn('<Folgen>', page)
+        # eigene Vorlage: freie Platzierung, kein „von“ erzwungen
+        (repo / 'site/templates').mkdir(parents=True)
+        (repo / 'site/templates/series-tile.html').write_text(
+            '<li class="series-tile" data-x="$subtitle|$authors"><h2>$title</h2></li>', encoding='utf-8')
+        page = self.home(repo)
+        self.assertIn('data-x="Von Wünschen &amp; &lt;Folgen&gt;|', page)
+        # ohne Untertitel keine leere Zusatzzeile
+        data['series'][0].pop('subtitle')
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        (repo / 'site/templates/series-tile.html').unlink()
+        page = self.home(repo)
+        self.assertNotIn('class="muted subtitle"', page)
+
     def test_ersatztitel_statt_roher_id(self):
         page = self.home(self.lib(series_meta=False))
         self.assertIn('<strong>Kuestenchronik</strong>', page)
