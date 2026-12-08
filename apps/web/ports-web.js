@@ -69,7 +69,8 @@ async function rest(method, path, body, accept){
   const text = await res.text(); if (guard) guard();
   if (!res.ok){
     let msg = ""; try { msg = (JSON.parse(text) || {}).message || ""; } catch (e) {}
-    throw {code:res.status >= 500 ? "server_unavailable" : "http_" + res.status, status:res.status, message:msg || res.statusText || ("HTTP " + res.status), endpoint:typeof errEndpoint === "function" ? errEndpoint(method, path) : ""};
+    let retryAfter = 0; try { retryAfter = Number(res.headers && res.headers.get && res.headers.get("retry-after")) || 0; } catch (e) {}   // Sekunden, nur bei Begrenzung (#1025)
+    throw Object.assign({code:res.status >= 500 ? "server_unavailable" : "http_" + res.status, status:res.status, message:msg || res.statusText || ("HTTP " + res.status), endpoint:typeof errEndpoint === "function" ? errEndpoint(method, path) : ""}, retryAfter ? {retryAfter} : {});
   }
   try { const x = res.headers && res.headers.get && res.headers.get("github-authentication-token-expiration"); if (x && typeof LAST_HDR !== "undefined") LAST_HDR.expires = x; } catch (e) {}
   if (accept && !/json/.test(accept)) return text;       // roher Text (Datei, Commit-Kennung)
@@ -127,6 +128,22 @@ const GW_PORTS = {
       o = o || {}; const body = {merge_method:"merge"};
       if (o.title) body.commit_title = o.title; if (o.expectedHeadSha) body.sha = o.expectedHeadSha;
       await rest("PUT", `${repoBase()}/pulls/${nr}/merge`, body); forgetCommits();
+    },
+    async markReady(nodeId){   // Entwurf → „fertig“ (#1038): nur über GraphQL; ohne passende Rechte wirft GitHub einen Fehler, den die Ansicht erklärt
+      const r = await rest("POST", "/graphql", {query:"mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}", variables:{id:nodeId}});
+      if (!r || typeof r !== "object" || (Array.isArray(r.errors) && r.errors.length) || !r.data || !r.data.markPullRequestReadyForReview) throw {code:"graphql", message:(r && r.errors && r.errors[0] && r.errors[0].message) || "GraphQL nicht verfügbar"};
+      forgetCommits();
+    },
+    async saveMergeNote(nr, body, marker){   // Bemerkung zur Übernahme (#1030): ein eigener Kommentar am Paket mit festem Kennzeichen; Wiederholen ersetzt ihn statt einen zweiten anzulegen
+      const me = await webAccount(); let found = null;
+      for (let page = 1; page <= 10 && !found; page++){
+        const l = await rest("GET", `${repoBase()}/issues/${nr}/comments?per_page=100&page=${page}`);
+        if (!Array.isArray(l)) throw {message:"Die Kommentare des Pakets konnten nicht gelesen werden."};
+        found = l.find(c => c && c.user && c.user.id === me.user_id && String(c.body || "").startsWith(marker)) || null;
+        if (l.length < 100) break;
+      }
+      if (found){ if (found.body !== body) await rest("PATCH", `${repoBase()}/issues/comments/${found.id}`, {body}); return {id:found.id, created:false}; }
+      const r = await rest("POST", `${repoBase()}/issues/${nr}/comments`, {body}); return {id:r && r.id, created:true};
     },
     async updatePRBranch(nr){ await rest("PUT", `${repoBase()}/pulls/${nr}/update-branch`, {}); forgetCommits(); },
     async pushFiles(branch, files, message, action, removes){   // removes: {prefixes:["series/"], paths:["assistant.yml"]} → diese Dateien im selben Commit entfernen (#951, Buch anlegen)
