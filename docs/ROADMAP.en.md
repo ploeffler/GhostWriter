@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.8.11 is published. 1.8.13 is prepared but not yet published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.8.13 is published. 1.8.14 is prepared but not yet published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -35,13 +35,14 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.9** | Web app: several accounts on one device, creating series and arranging volumes, delegation fixes; website: book license in the footer and `public.content: draft`; PDF without empty emoji boxes; series without confirmation in chat |
 | **1.8.10** | Web app: delegating for large libraries, fully read evidence, correct check states, merging with draft and changed head, note and keywords on the package; update action with a clear message when access is missing |
 | **1.8.11** | Web app: creating and saving front and back matter, glossary with series comparison, editing the omnibus, locked models hidden in the browser; chapter subtitle, own font size for section text, series subtitle in the website template, visibility per chapter and section |
-| **1.8.13 · prepared, not published** | Combined release of the steps 1.8.12 and 1.8.13. Web app: insert and edit blocks in the editor, wide section page with three columns, neighbouring paragraphs, marking text and “set marker”, remarks on passages (notes list per section), “remember for later” (reminder list); chat: read the notes list per section and the reminder queue |
+| **1.8.13** | Combined release of the steps 1.8.12 and 1.8.13. Web app: insert and edit blocks in the editor, wide section page with three columns, neighbouring paragraphs, marking text and “set marker”, remarks on passages (notes list per section), “remember for later” (reminder list); chat: read the notes list per section and the reminder queue |
+| **1.8.14 · prepared, not published** | Web app: characters in the section view, collapsible tab column and draggable column widths, full backup and update in the settings, book settings and output options, faster delegating with a book tree grouped by series |
 
-The last table row records the prepared documentation version and explicitly has no published status. 1.8.11 remains the latest published release; preparing 1.8.13 creates neither a tag nor a release. There is no separate 1.8.12 release; its orders belong to 1.8.13.
+The last table row records the prepared documentation version and explicitly has no published status. 1.8.13 remains the latest published release; preparing 1.8.14 creates neither a tag nor a release. There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-1.8.13 is prepared but not yet published. Nothing beyond it is committed; further steps are listed below as planning.
+1.8.14 is prepared but not yet published. Nothing beyond it is committed; further steps are listed below as planning.
 
 ## Planned (planning, no commitment)
 

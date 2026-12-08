@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.11. 1.8.13 ist vorbereitet, aber noch nicht veröffentlicht. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.13. 1.8.14 ist vorbereitet, aber noch nicht veröffentlicht. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -35,13 +35,14 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.9** | Web-App: mehrere Konten auf einem Gerät, Serien anlegen und Bände ordnen, Korrekturen bei Bevollmächtigungen; Website: Buchlizenz in der Fußzeile und `public.content: draft`; PDF ohne leere Emoji-Kästchen; Serien ohne Rückfrage im Chat |
 | **1.8.10** | Web-App: Bevollmächtigen für große Bibliotheken, vollständig gelesene Nachweise, richtige Prüfzustände, Übernehmen mit Entwurf und geändertem Kopf, Bemerkung und Schlagwörter am Paket; Update-Aktion mit verständlicher Meldung bei fehlendem Zugriff |
 | **1.8.11** | Web-App: Vor- und Nachspann anlegen und speichern, Glossar mit Serienabgleich, Sammelband bearbeiten, gesperrte Modelle im Browser ausgeblendet; Kapitel-Untertitel, eigene Schriftgröße für den Abschnittstext, Serienuntertitel in der Website-Vorlage, Sichtbarkeit je Kapitel und Abschnitt |
-| **1.8.13 · vorbereitet, nicht veröffentlicht** | Gemeinsames Release der Schritte 1.8.12 und 1.8.13. Web-App: Bausteine im Editor einfügen und bearbeiten, breite Abschnittsseite mit drei Spalten, Nachbarabsätze, Markieren und „Marker setzen“, Bemerkungen zu Textstellen (Hinweisliste je Abschnitt), „Für später merken“ (Merkliste); Chat: Hinweisliste je Abschnitt und Erinnerungs-Queue lesen |
+| **1.8.13** | Gemeinsames Release der Schritte 1.8.12 und 1.8.13. Web-App: Bausteine im Editor einfügen und bearbeiten, breite Abschnittsseite mit drei Spalten, Nachbarabsätze, Markieren und „Marker setzen“, Bemerkungen zu Textstellen (Hinweisliste je Abschnitt), „Für später merken“ (Merkliste); Chat: Hinweisliste je Abschnitt und Erinnerungs-Queue lesen |
+| **1.8.14 · vorbereitet, nicht veröffentlicht** | Web-App: Figuren in der Abschnittsansicht, einklappbare Reiterspalte und ziehbare Spaltenbreiten, Gesamtsicherung und Update in den Einstellungen, Bucheinstellungen und Ausgabeoptionen, schnelleres Bevollmächtigen mit Bücherbaum nach Serien |
 
-Die letzte Tabellenzeile führt den vorbereiteten Versionsstand zur Zuordnung der Dokumentation auf, ausdrücklich ohne Veröffentlichungsstatus. 1.8.11 bleibt der neueste veröffentlichte Release; die Vorbereitung von 1.8.13 legt weder Tag noch Release an. Einen eigenen Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
+Die letzte Tabellenzeile führt den vorbereiteten Versionsstand zur Zuordnung der Dokumentation auf, ausdrücklich ohne Veröffentlichungsstatus. 1.8.13 bleibt der neueste veröffentlichte Release; die Vorbereitung von 1.8.14 legt weder Tag noch Release an. Einen eigenen Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-1.8.13 ist vorbereitet, aber noch nicht veröffentlicht. Darüber hinaus ist nichts zugesagt; die weiteren Schritte stehen unten als Planung.
+1.8.14 ist vorbereitet, aber noch nicht veröffentlicht. Darüber hinaus ist nichts zugesagt; die weiteren Schritte stehen unten als Planung.
 
 ## Geplant (Planung, keine Zusage)
 
