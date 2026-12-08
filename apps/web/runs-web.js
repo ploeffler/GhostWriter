@@ -3,7 +3,7 @@
    Aktionstabelle). Die App zeigt die letzten Läufe mit Stand und Link (Ergebnisse stehen auf der Laufseite unter „Artifacts“, 14 Tage) und die letzten Releases mit Dateien.
    Der Token braucht dafür zusätzlich „Actions“: Lesen und Schreiben. Was Geld oder sichtbare Spuren kostet (Vorabfassung: Tag und Pre-Release; Auschecken sperrt einen Bereich),
    fragt vorher mit einem zweiten Klick nach; nie wird ohne Klick gestartet. Es gibt keinen Abruf im Takt: nur solange ein gestarteter Lauf läuft und die Ansicht offen ist. */
-const RUN = {back:null, timer:0, until:0, focus:"", pending:{}, msg:"", scope:""};
+const RUN = {repoMsg:null, back:null, timer:0, until:0, focus:"", pending:{}, msg:"", scope:""};
 /* Umfang (v1.6): im Buch nur dessen Läufe und Auflagen, ohne Buch (Bücherregal) oder auf Wunsch („Alle Läufe der Bibliothek“) alle Läufe des Repositorys */
 const runsScope = () => S.book && RUN.scope !== "lib" ? "book" : "lib";
 const runBookOf = r => (S.lib && S.lib.books || []).find(b => b.branch === r.branch || workOf(b) === r.branch);
@@ -23,22 +23,20 @@ const RUN_FORMATS = [["pdf", "PDF"], ["pdf_print", "Druck-PDF"], ["booklet", "Bo
 const RUN_FILES = {proof:"proof.yml", preview:"preview.yml", manuscript:"manuscript.yml", checkout:"checkout.yml", backup:"sicherung.yml", update:"update.yml"};   // backup und update (#951): gelten für das ganze Repository, ref = Standard-Branch
 const RUN_STATE = r => r.status !== "completed" ? ["läuft", "⏳"] : r.conclusion === "success" ? ["fertig", "✓"] : r.conclusion === "cancelled" ? ["abgebrochen", "⏹"] : r.conclusion === "skipped" ? ["übersprungen", "–"] : ["fehlgeschlagen", "✗"];
 const runsActive = rs => rs.some(r => r.status !== "completed");
-function runErr(e){
+function runErr(e, kind){
   const c = e && e.code;
-  if (c === "http_404") return "In diesem Buch fehlt die Action oder der Zweig. Zuerst GhostWriter aktualisieren (Actions → GhostWriter aktualisieren).";
+  if (c === "http_404") return kind === "update" ? "In diesem Repository fehlt die Action „GhostWriter aktualisieren“ oder der Standard-Branch. Das erste Update spielst du auf GitHub ein (Actions → GhostWriter aktualisieren)."
+    : "In diesem Buch fehlt die Action oder der Zweig. Zuerst GhostWriter aktualisieren (Einstellungen › Repository › GhostWriter aktualisieren oder Actions → GhostWriter aktualisieren).";
   if (c === "http_403") return "Der Token darf keine Läufe starten. Lege ihn mit dem Recht „Actions“ (Lesen und Schreiben) neu an.";
   if (c === "http_422") return "GitHub hat den Start nicht angenommen: " + String((e && e.message) || "").slice(0, 200);
   return errText(e);
 }
 function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:13px"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
-async function runsView(){
-  if (!RUN.back || S.view !== "runs") RUN.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
-  S.view = "runs"; crumbs(); busy("Läufe werden gelesen …");
-  let runs = [], rels = [], err = "";
-  if (S.owner){ try { runs = await runsFetch(); } catch (e) { err = runErr(e); } try { rels = await GW_PORTS.git.listReleases(); if (runsScope() === "book") rels = rels.filter(runRelOfBook); } catch (e) {} }
-  const book = S.book, lib = runsScope() === "lib", open = k => RUN.focus === k ? "open" : "";
-  const none = !S.owner ? '<p class="dim">Zuerst ein Repository öffnen.</p>' : !book ? '<p class="dim">Zum Starten zuerst ein Buch öffnen (der Lauf gilt für den Stand dieses Buchs).</p>' : "";
-  const repoForms = !S.owner ? "" : `
+/* Gesamtsicherung und „GhostWriter aktualisieren“ gelten für das ganze Repository, nicht für ein Buch: die Formulare stehen in Einstellungen › Repository (#1056);
+   Start, Rückfrage und Fehlerbehandlung bleiben hier (derselbe Klick-Handler unten), die Läufe stehen weiter unter „Alle Läufe der Bibliothek“. */
+function runRepoForms(open){
+  open = open || (() => "");
+  return `
     <details ${open("backup")}><summary><b>Gesamtsicherung</b> <span class="dim">· Sicherung der ganzen Bibliothek als privates Artefakt</span></summary><form data-run="backup" style="margin:8px 0">
       <div class="dim" style="font-size:12px;margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
       <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>
@@ -46,7 +44,16 @@ async function runsView(){
       <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
       <div class="dim" style="font-size:12px;margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
       <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">GhostWriter aktualisieren</button></form></details>`;
-  const forms = !S.owner || !book ? none + repoForms : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' + repoForms : `
+}
+async function runsView(){
+  if (!RUN.back || S.view !== "runs") RUN.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
+  S.view = "runs"; crumbs(); busy("Läufe werden gelesen …");
+  let runs = [], rels = [], err = "";
+  if (S.owner){ try { runs = await runsFetch(); } catch (e) { err = runErr(e); } try { rels = await GW_PORTS.git.listReleases(); if (runsScope() === "book") rels = rels.filter(runRelOfBook); } catch (e) {} }
+  const book = S.book, lib = runsScope() === "lib", open = k => RUN.focus === k ? "open" : "";
+  const none = !S.owner ? '<p class="dim">Zuerst ein Repository öffnen.</p>' : !book ? '<p class="dim">Zum Starten zuerst ein Buch öffnen (der Lauf gilt für den Stand dieses Buchs).</p>' : "";
+  const toSet = !S.owner ? "" : '<p class="dim" style="margin-top:8px">Gesamtsicherung und „GhostWriter aktualisieren“ gelten für das ganze Repository und stehen unter <button class="link" data-act="runs-to-settings">Einstellungen › Repository</button>.</p>';
+  const forms = !S.owner || !book ? none + toSet : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' + toSet : `
     <details ${open("proof")}><summary><b>Probedruck</b> <span class="dim">· PDF zum Prüfen des Satzes, nichts wird veröffentlicht</span></summary><form data-run="proof" style="margin:8px 0">${runFormats("proof", ["pdf"])}
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><button class="btn pri" data-run-start="proof">Probedruck starten</button></form></details>
     <details ${open("preview")}><summary><b>Vorabfassung</b> <span class="dim">· legt einen Tag und ein Pre-Release an</span></summary><form data-run="preview" style="margin:8px 0">${runFormats("preview", [])}
@@ -59,7 +66,7 @@ async function runsView(){
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:13px"><input type="checkbox" name="book"> ganzes Buch</label></div>
       <div style="margin:6px 0"><input class="in" name="reader" placeholder="Gegenleser (GitHub-Login oder Name) – Pflicht" style="max-width:340px"> <input class="in" name="until" placeholder="Frist JJJJ-MM-TT (optional)" style="max-width:200px"></div>
       <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
-      <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${repoForms}`;
+      <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${toSet}`;
   const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:12px">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
   const rel = rels.length ? `<table class="kv">${rels.map(r => `<tr><td>${esc(r.name)}${r.pre ? ' <span class="dim">(Vorabfassung)</span>' : ""}<div class="dim">${esc(fmtTime(Date.parse(r.date)))}</div></td><td>${r.assets.length ? r.assets.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a> <span class="dim">${fmtBytes(a.size)}</span>`).join("<br>") : `<a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a>`}</td></tr>`).join("")}</table>` : '<p class="dim">Noch keine Auflagen oder Vorabfassungen.</p>';
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:14px;font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
@@ -107,7 +114,7 @@ GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {runs:runsView});
 GW_PORTS.actions = {
   "edition.create.open": () => { RUN.focus = ""; return runsView(); }, "edition.proof": () => { RUN.focus = "proof"; return runsView(); }, "edition.preview": () => { RUN.focus = "preview"; return runsView(); },
   "manuscript.export": () => { RUN.focus = "manuscript"; return runsView(); }, "checkout.start": () => { RUN.focus = "checkout"; return runsView(); },
-  "backup.create": () => { RUN.focus = "backup"; return runsView(); }, "update.apply": () => { RUN.focus = "update"; return runsView(); },
+  "backup.create": () => { RUN.focus = "backup"; return settingsView(); }, "update.apply": () => { RUN.focus = "update"; return settingsView(); },
   "library.edition.open": d => editionOpen(d || {})
 };
 /* Auflage aus dem Bücherregal öffnen (#235, #951): nur lesend. Mit Tag: Name, Datum und Link zur Release-Seite; nur ein Auflagen-Branch: Link zum Branch auf GitHub zum Nachlesen. */
@@ -126,6 +133,8 @@ document.addEventListener("click", async ev => {
   const g = ev.target.closest && ev.target.closest("#runsbtn"); if (g){ ev.preventDefault(); RUN.focus = ""; RUN.msg = ""; RUN.scope = ""; return runsView(); }
   const a = ev.target.closest && ev.target.closest("[data-act]");
   if (a && a.dataset.act === "runs-back"){ ev.preventDefault(); clearTimeout(RUN.timer); const k = RUN.back || {view:"connect"}; RUN.back = null; return show(k.view, k.arg); }
+  if (a && a.dataset.act === "runs-to-settings"){ ev.preventDefault(); clearTimeout(RUN.timer); RUN.back = null; return settingsView(); }
+  if (a && a.dataset.act === "runs-lib"){ ev.preventDefault(); RUN.scope = "lib"; RUN.focus = ""; RUN.msg = ""; RUN.until = Date.now() + 2 * 60 * 1000; return runsView(); }
   if (a && a.dataset.act === "runs-scope"){ ev.preventDefault(); RUN.scope = runsScope() === "lib" ? "book" : "lib"; return runsView(); }
   if (a && a.dataset.act === "runs-refresh"){ ev.preventDefault(); RUN.until = Date.now() + 2 * 60 * 1000; return runsView(); }
   const b = ev.target.closest && ev.target.closest("[data-run-start]"); if (!b) return;
@@ -137,8 +146,14 @@ document.addEventListener("click", async ev => {
   }
   b.disabled = true; b.textContent = "Wird gestartet …";
   try { const problem = await runDispatch(kind, form); if (problem){ b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = ""; const h = form.querySelector("[data-run-hint]"); if (h) h.remove(); RUN.msg = ""; alert(problem); return; }
-    RUN.focus = ""; RUN.msg = "Gestartet. Warte auf den Lauf …"; await runsView();
-  } catch (e) { S.msg = {kind:"err", html:esc(runErr(e))}; b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = ""; await runsView(); }
+    RUN.focus = ""; RUN.msg = "Gestartet. Warte auf den Lauf …";
+    if (S.view === "settings"){ RUN.repoMsg = {kind:"ok", html:"Gestartet. Den Stand siehst du unter <button class=\"link\" data-act=\"runs-lib\">Alle Läufe der Bibliothek</button>."}; return settingsView(); }
+    await runsView();
+  } catch (e) {
+    b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = "";
+    if (S.view === "settings"){ RUN.repoMsg = {kind:"err", html:esc(runErr(e, kind))}; return settingsView(); }
+    S.msg = {kind:"err", html:esc(runErr(e))}; await runsView();
+  }
 });
 
 /* ---------- Seite „Daten“: „Branches aufräumen“ als Knopf (Action cleanup.yml) ----------
