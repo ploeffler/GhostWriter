@@ -1,0 +1,50 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Für später merken</title><base href="../"><link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css">
+<button id="memBtn" aria-label="Für später merken">Merken</button><div id="gw"></div><p id="result">Wartet</p>
+<script>
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
+// Ein kleines GitHub: genau die Aufrufe der Merkliste
+const gh={issues:[],fail:[],next:1,log:[]}; localStorage.clear();
+const NET={online:true,github:true}, token=()=>'t', errText=e=>(e&&e.message)||String(e), repoBase=(o,r)=>`/repos/${o||S.owner}/${r||S.repo}`, chapters=()=>[];
+async function rest(method,url,body){ gh.log.push(method+' '+url); if(gh.fail.length){const e=gh.fail.shift(); if(e) throw e;}
+  let m; if(method==='GET'&&url.includes('/issues?labels=')){ const page=Number(/[&?]page=(\d+)/.exec(url)[1]); return gh.issues.filter(i=>i.labels.includes('ghostwriter-merkliste')&&i.state==='open').slice((page-1)*100,page*100).map(i=>({...i})); }
+  if(method==='GET'&&(m=/\/issues\/(\d+)$/.exec(url))){const i=gh.issues.find(x=>x.number===Number(m[1])); if(!i) throw {status:404,message:'Not Found'}; return {...i};}
+  if(method==='PATCH'&&(m=/\/issues\/(\d+)$/.exec(url))){const i=gh.issues.find(x=>x.number===Number(m[1])); i.body=body.body; return {...i};}
+  if(method==='POST'&&url.endsWith('/labels')) return {};
+  if(method==='POST'&&url.endsWith('/issues')){const i={number:gh.next++,title:body.title,body:body.body,state:'open',labels:body.labels.slice()}; gh.issues.push(i); return {...i};}
+  throw Error('unerwartet '+method+' '+url); }
+</script>
+<script src="../shared/s01-kern.js"></script>
+<script src="merkliste-web.js"></script>
+<script>
+S.owner='ploeffler'; S.repo='lib'; S.login='autor'; S.book={branch:'buch/adria',title_short:'Adria'}; S.view='section'; S.sec={id:'sec-3-2'}; S.secNo='3.2';
+const q=s=>document.querySelector(s), qa=s=>[...document.querySelectorAll(s)], assert=(v,m)=>{if(!v)throw Error(m);}, tick=(n=80)=>new Promise(r=>setTimeout(r,n));
+const type=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};
+(async()=>{try{
+document.getElementById('result').textContent='stage';
+q('#memBtn').click(); await tick(); assert(q('.gw-mem'),'Panel öffnet nicht'); assert(/Noch keine Merkliste/.test(q('.gw-mem-s').textContent),'Status: '+q('.gw-mem-s').textContent);
+assert(q('#gw-mem-scope').selectedOptions[0].textContent.startsWith('Abschnitt 3.2'),'Vorgabe: schmalster Bezug: '+q('#gw-mem-scope').selectedOptions[0].textContent); assert([...q('#gw-mem-scope').options].map(o=>o.value).join()==='library,book,section','Bezüge');
+q('[data-mem=add]').click(); await tick(); assert(/Schreibe zuerst/.test(q('.gw-mem').textContent)&&!gh.issues.length,'leerer Eintrag angelegt');
+type(q('#gw-mem-text'),'Quelle für die Zahl suchen'); q('[data-mem=add]').click(); await tick(300);
+assert(gh.issues.length===1&&gh.issues[0].title==='Merkliste / Wiedereinstieg','genau ein Issue: '+gh.issues.length); assert(/Gemerkt in Issue #1/.test(q('.gw-hw-m').textContent),'Meldung: '+q('.gw-mem').textContent);
+assert(/- \[ \] \*\*Adria · Abschnitt 3\.2:\*\* Quelle für die Zahl suchen <!-- gw:q \{"id":"q-[0-9a-f]{8}","state":"open","created":"[^"]+","by":"autor","label":"Adria \\u00b7 Abschnitt 3\.2","ref":\{"book":"buch\/adria","section":"sec-3-2"\}\} -->/.test(gh.issues[0].body),'Zeile im Issue: '+gh.issues[0].body.split('\n').pop());
+assert(q('.gw-mem-i')&&/Quelle für die Zahl/.test(q('.gw-mem-g').textContent)&&/Diese Stelle/.test(q('.gw-mem-g').textContent)&&q('#gw-mem-text').value==='','Liste/Eingabe nach dem Merken: '+q('.gw-mem').textContent);
+// zweiter Eintrag für die Bibliothek: dasselbe Issue
+q('#gw-mem-scope').value='library'; q('#gw-mem-scope').dispatchEvent(new Event('change',{bubbles:true})); type(q('#gw-mem-text'),'Bibliothek: Backup prüfen'); q('[data-mem=add]').click(); await tick(300);
+assert(gh.issues.length===1&&gh.issues[0].body.split('\n').filter(l=>/^- \[/.test(l)).length===2,'zweiter Eintrag im selben Issue'); assert(qa('.gw-mem-g b').map(b=>b.textContent).join()==='Diese Stelle,Bibliothek','Gruppen: '+qa('.gw-mem-g b').map(b=>b.textContent));
+// abhaken = erledigt, erst nach Bestätigung; erledigte erst auf Wunsch
+q('.gw-mem-i [data-mem=tick]').click(); await tick(300); assert(/^- \[x\]/m.test(gh.issues[0].body),'Kästchen nicht gesetzt: '+gh.issues[0].body); assert(!qa('.gw-mem-i').some(l=>/Quelle für die Zahl/.test(l.textContent)),'Erledigtes bleibt in der offenen Liste');
+q('[data-mem=showall]').click(); await tick(); assert(q('.gw-mem-i.done'),'erledigte zeigen');
+q('.gw-mem-i:not(.done) [data-mem=later]').click(); await tick(300); assert(/⏸/.test(gh.issues[0].body),'Später nicht gespeichert'); assert(/zurückgestellt/.test(q('.gw-mem').textContent));
+// Hinweis verknüpfen
+q('[data-mem=close]').click(); assert(!q('.gw-mem'),'Schließen'); memOpen({text:'',scope:'section',note:'hw-1a2b3c4d'}); await tick(); assert(/Verweist auf den Hinweis hw-1a2b3c4d/.test(q('.gw-mem').textContent),'Verweis auf den Hinweis fehlt');
+type(q('#gw-mem-text'),'Hinweis später klären'); q('[data-mem=add]').click(); await tick(300); assert(/"note":"hw-1a2b3c4d"/.test(gh.issues[0].body)&&gh.issues.length===1,'ref.note fehlt');
+// offline: vorgemerkt, nicht als übertragen gemeldet, später ohne Doppelung nachgeholt
+NET.github=false; type(q('#gw-mem-text'),'Offline notiert'); q('[data-mem=add]').click(); await tick(300); assert(/noch nicht übertragen/.test(q('.gw-hw-m').textContent),'Offline-Meldung: '+q('.gw-hw-m').textContent); assert(!/Offline notiert/.test(gh.issues[0].body),'offline schon übertragen'); assert(/Noch nicht übertragen/.test(q('.gw-mem').textContent),'Kennzeichnung fehlt'); assert(q('#memBtn').classList.contains('has'),'Zähler am Knopf fehlt');
+NET.github=true; await memFlush(); await tick(300); assert(!memPend().length&&(gh.issues[0].body.match(/Offline notiert/g)||[]).length===1,'nachgeholt, nicht doppelt'); assert(!q('#memBtn').classList.contains('has'));
+// kein Lesezugriff: ungeprüft, keine leere Merkliste
+q('[data-mem=close]').click(); gh.fail.push({status:403,message:'Resource not accessible'}); q('#memBtn').click(); await tick(300); assert(/ungeprüft/.test(q('.gw-mem').textContent)&&/keine leere Merkliste/.test(q('.gw-mem').textContent)&&!/Nichts Offenes/.test(q('.gw-mem').textContent),'ungeprüft: '+q('.gw-mem').textContent);
+// Escape
+q('#gw-mem-text').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await tick(); assert(!q('.gw-mem'),'Escape schließt nicht');
+document.getElementById('result').textContent='PASS: ein Issue, Eintrag mit Bezug und Verweis auf den Hinweis, abhaken und zurückstellen, offline vorgemerkt und ohne Doppelung nachgeholt, ungeprüft ohne Lesezugriff.';
+}catch(e){document.getElementById('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
+</script></html>

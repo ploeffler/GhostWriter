@@ -11,6 +11,7 @@ async function netProbe(){
   finally { if (to) clearTimeout(to); }
   netRender(); netSchedule();
   if (NET.github && typeof GW_PORTS !== "undefined" && GW_PORTS.outbox) { obRender(); if (NET.wasDown) GW_PORTS.outbox.flush(); }   // wieder da: Wartendes von selbst hochladen
+  if (NET.github && NET.wasDown && typeof memFlush === "function") memFlush();   // vorgemerkte Einträge der Merkliste nachholen (#1032)
   NET.wasDown = !NET.github; return NET.github;
 }
 function netSchedule(){

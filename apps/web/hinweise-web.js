@@ -183,7 +183,8 @@ function hwItem(n, text, base, open){
     + (n.done_note ? `<p class="gw-hw-q dim">erledigt: ${esc(n.done_note)}</p>` : "")
     + `<div class="gw-hw-a">${jump ? `<button type="button" class="link" data-hw="jump">Zur Stelle</button>` : ""}`
     + (n.state === "open" ? `<button type="button" class="link" data-hw="done">Erledigt</button>` : `<button type="button" class="link" data-hw="reopen">Wieder öffnen</button>`)
-    + (a && r.status !== "found" ? `<button type="button" class="link" data-hw="reanchor" title="Markiere zuerst die richtige Stelle im Text">Stelle neu setzen</button>` : "") + `</div></li>`;
+    + (a && r.status !== "found" ? `<button type="button" class="link" data-hw="reanchor" title="Markiere zuerst die richtige Stelle im Text">Stelle neu setzen</button>` : "")
+    + (n.state === "open" && typeof memOpen === "function" ? `<button type="button" class="link" data-hw="remember" title="In die Merkliste für den nächsten Einstieg im Chat; der Hinweis wird nicht kopiert">Für später merken</button>` : "") + `</div></li>`;
 }
 async function hwDraw(){
   const el = HW.el; if (!el || !document.contains(el)) return;
@@ -205,6 +206,7 @@ function hwBind(el){
     if (act === "whole") return hwForm(null);
     if (!note || HW.busy) return;
     if (act === "jump"){ const r = hwResolve(note.anchor, hwText(), await hwBase(hwText())); if (r.from != null && typeof wideJump === "function" && hwEd()) wideJump(r.from, r.to); return; }
+    if (act === "remember") return memOpen({text:"", scope:"section", note:id});
     if (act === "done") return hwDo({type:"state", id, state:"done", at:hwStamp()}, `Hinweis ${id} erledigt`, "Als erledigt gespeichert.");
     if (act === "reopen") return hwDo({type:"state", id, state:"open", at:hwStamp()}, `Hinweis ${id} wieder geöffnet`, "Wieder geöffnet.");
     if (act === "reanchor"){
