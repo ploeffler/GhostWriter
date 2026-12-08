@@ -46,10 +46,9 @@ q('[data-hw=jump]').click(); await tick(); assert(window.JUMPED&&T.slice(window.
 cm().replaceRange('Zweiter Satz',{line:2,ch:0},{line:2,ch:12}); await tick(600); assert(/Umgebung geändert/.test(q('.gw-hw-w').textContent),'keine Warnung bei geänderter Umgebung: '+q('.gw-hw').textContent);
 cm().setValue(T.replace('eine Stelle','keine Ahnung')); await tick(600); assert(/nicht mehr vorhanden/.test(q('.gw-hw-w').textContent)&&q('.gw-hw-i'),'Hinweis nach gelöschter Stelle: '+q('.gw-hw').textContent); assert(!q('[data-hw=jump]'),'Sprung bei verlorener Stelle angeboten');
 // Stelle neu setzen: der gespeicherte Text hat die neue Stelle
-const T2=T.replace('eine Stelle','eine Stelle')+''; await draw(T2); sel(T2.indexOf('Dritter'),T2.indexOf('Dritter')+7); await tick(); 
+const T2=T; await draw(T2);
 FILES.work[PATH].text=FILES.work[PATH].text.replace('quote: eine Stelle','quote: gelöschte Stelle'); await draw(T2); await tick(100); assert(/nicht mehr vorhanden/.test(q('.gw-hw-w').textContent),'nicht mehr vorhanden erwartet: '+q('.gw-hw').textContent);
 sel(T2.indexOf('Dritter'),T2.indexOf('Dritter')+7); await tick(); q('[data-hw=reanchor]').click(); await tick(200); n=notes(); assert(n[0].anchor.quote==='Dritter'&&n[0].anchor.reviewed&&n[0].updated,'neu gesetzt: '+JSON.stringify(n[0])); assert(!q('.gw-hw-w'),'Warnung bleibt'); assert(n.length===1,'doppelter Hinweis');
-q('[data-hw=reanchor]')&&0; await draw(T2); 
 // Neu setzen ohne Auswahl
 FILES.work[PATH].text=FILES.work[PATH].text.replace('quote: Dritter','quote: Verschwunden'); await draw(T2); cm().setCursor({line:0,ch:0}); q('[data-hw=reanchor]').click(); await tick(); assert(/Markiere zuerst/.test(q('.gw-hw-m').textContent),'Hinweis ohne Auswahl fehlt');
 // Erledigt nur durch Klick; erledigte erst auf Wunsch

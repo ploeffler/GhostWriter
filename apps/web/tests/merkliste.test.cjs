@@ -62,8 +62,7 @@ assert.deepEqual(clone(X.memPick([q(9, X.memNewBody()), q(4, X.memNewBody()), q(
   res = await X.memRun({op:"state", id:"q-22222222", state:"done", at:"2026-12-09T09:00:00Z", repo}); assert.ok(X.memHas(res.body, "q-22222222", "done"));
   await assert.rejects(() => X.memRun({op:"state", id:"q-ffffffff", state:"done", at:"2026-12-09T09:00:00Z", repo}), e => /nicht mehr/.test(e.message));
   // 8. gleichzeitige Änderung überschreibt unseren Eintrag: erkannt, noch einmal geschrieben
-  gh.race = i => { /* ein anderes Gerät schreibt zwischen unser Lesen und Schreiben; unser PATCH ersetzt danach alles, also fehlt dessen Zeile */ };
-  gh.race = null; let patches = 0; const orig = rest; // Überschreiben simulieren: der Server verwirft den ersten PATCH still
+  let patches = 0; // Überschreiben simulieren: der Server verwirft den ersten PATCH still
   let drop = true; const keep = gh.issues[0]; const realPatch = ctx.rest; ctx.rest = async (m, u, bd) => { if (m === "PATCH" && drop){ drop = false; patches++; return {}; } return realPatch(m, u, bd); };
   res = await X.memRun(add("q-33333333", "Dritter")); ctx.rest = realPatch; assert.equal(patches, 1); assert.ok(X.memHas(keep.body, "q-33333333"), "nach erneutem Lesen geschrieben"); assert.equal(X.memParse(keep.body).filter(e => e.id === "q-33333333").length, 1, "nicht doppelt");
   // 9. zwei Merklisten (gleichzeitig angelegt): die niedrigste gilt, die andere bleibt unberührt, wird gemeldet
