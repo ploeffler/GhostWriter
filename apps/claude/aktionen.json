@@ -530,11 +530,11 @@
    }
   },
   "series.omnibus.edit.open": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "series.omnibus.publish": {
@@ -554,11 +554,11 @@
    }
   },
   "series.omnibus.update": {
-   "state": "chat",
+   "state": "web",
    "version": null,
    "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "series.reorder": {
