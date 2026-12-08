@@ -8,7 +8,7 @@ const APPROVAL_ACTIONS = ["approval.open", "approval.confirm", "edition.create.o
 const WRITE_ACTIONS = ["section.update", "project.edit", "project.update", "chapter.create.open", "chapter.create", "chapter.edit.open", "chapter.update", "section.create.open", "section.create",
   "chapter.reorder.open", "section.reorder.open", "chapter.reorder", "section.reorder", "changes.merge.open", "changes.merge", "queue.prioritize", "queue.cancel", "queue.retry",
   "section.mark_stale", "section.clear_stale", "notes_review.decide", "notes_review.ask", "notes_review.plan", "notes_review.apply", "character.suggest.apply", "character.series.update",
-  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "run.start"];
+  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start"];
 function teamRole(cfg, login, push){   // push: GitHub-Schreibrecht (true/false), null = unbekannt
   const entries = (cfg && cfg.team) || [], lc = String(login || "").toLowerCase();
   const entry = entries.find(e => String(e.github || "").toLowerCase() === lc) || null;

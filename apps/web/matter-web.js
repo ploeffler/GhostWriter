@@ -1,7 +1,7 @@
 /* ---------- Vor- und Nachspann (#951, view.matter) ----------
    „Vor- und Nachspann“ in der Projektübersicht zeigt die Liste der möglichen Teile (Widget „vor-nachspann“), ein Teil öffnet sich mit dem Widget „teil-bearbeiten“.
-   Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Speichern und Anlegen
-   gehören zu matter.* (spätere Stufe); die Knöpfe sind über das Knopf-Inventar ausgegraut. Der Vergleich der Glossarbegriffe mit der Serie (Block SERIES_TERMS) entfällt hier. */
+   Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Anlegen und Speichern
+   (matter.create, matter.update) macht matter-bearbeiten-web.js (#951). Der Vergleich der Glossarbegriffe mit der Serie (Block SERIES_TERMS) und das Speichern des Glossars stehen in matter-glossar-web.js. */
 /* Art → [Bereich, Vorgabetitel, Hinweis]; Reihenfolge = Reihenfolge im Buch (MATTER in scripts/render_view.py) */
 const MATTER_KINDS = {
   dedication:["front", "Widmung", "eigene Seite nach der Titelei, ohne Überschrift"], foreword:["front", "Vorwort", "vor dem Prolog bzw. Kapitel 1; optional von einer anderen Person"],
@@ -26,7 +26,9 @@ function glossaryEntries(text){   // [Einleitung, [[Begriff, Erklärung]]] aus `
   return [intro.join("\n").trim(), entries];
 }
 const germanKey = t => { const f = t.toLowerCase().replace(/ß/g, "ss"); return f.normalize("NFD").replace(/[̀-ͯ]/g, "") + "\u0000" + f; };
-async function matterText(item){ try { return (await getFile(item.path, S.readRef)).text; } catch (e) { return ""; } }
+async function matterText(item, seen){   // seen: Stand merken, auf dem das Formular beruht (matter.update prüft, ob der Teil inzwischen geändert wurde)
+  try { const f = await getFile(item.path, S.readRef); if (seen) S.matterSeen = {path:item.path, text:f.text, sha:f.sha || ""}; return f.text; } catch (e) { if (seen) S.matterSeen = null; return ""; }
+}
 async function matterListData(){
   const have = new Map(matterItems().map(i => [i.kind, i])), parts = [];
   for (const [kind, [area, title, hint]] of Object.entries(MATTER_KINDS)){
@@ -36,7 +38,7 @@ async function matterListData(){
   return {PROJECT_TITLE_SHORT:shortTitle(), PARTS:parts};
 }
 async function matterPartData(item){
-  const t = await matterText(item), h = front(t), ms = msOf(t), kind = item.kind, ap = h.approvals || {}, waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
+  const t = await matterText(item, true), h = front(t), ms = msOf(t), kind = item.kind, ap = h.approvals || {}, waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   const empty = !ms || EMPTY_MS.includes(ms.trim()), gm = /^## Ziel\n\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(t), goal0 = gm ? gm[1].trim() : "", goal = goal0.startsWith("<") ? "" : goal0;
   const markers = [...ms.matchAll(MARKER_RE)].map(m => ({MARKER_TYPE:MK[m[1]], MARKER_LABEL:MK_LABEL[MK[m[1]]], MARKER_TEXT:(m[2] || "").trim() || "–"}));
   const [intro, entries] = kind === "glossary" ? glossaryEntries(empty ? "" : ms) : ["", []], st = staleOf(t), n = markers.length;
@@ -47,7 +49,7 @@ async function matterPartData(item){
     RESEARCH:MATTER_RESEARCH_KINDS.includes(kind) ? "1" : "", GHOSTWRITING:MATTER_GHOST.includes(kind) ? "1" : "",
     PERSONAL_NOTE:["dedication", "acknowledgments"].includes(kind) ? "Persönlicher Teil: Du schreibst den Text selbst." : "",
     STALE_TEXT:st ? staleHint(st) : "", STALE_NONE:st ? "" : "1", STALE_ARGS:JSON.stringify({section_id:item.id}),
-    MARKERS:markers, GLOSSARY_ENTRIES:entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : 1).map(([a, b]) => ({G_TERM:a, G_TEXT:b}))});
+    MARKERS:markers, GLOSSARY_ENTRIES:entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : 1).map(([a, b]) => ({G_TERM:a, G_TEXT:b}))}, kind === "glossary" ? await matterSeriesTerms(entries) : {});   // Begriffe der Serie (#116, #951)
 }
 async function matterView(id){
   if (!S.book){ S.msg = {kind:"info", html:esc("Vor- und Nachspann gehören zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }

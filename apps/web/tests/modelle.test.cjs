@@ -9,7 +9,7 @@ const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; },
 vm.createContext(ctx); ctx.APP_VERSION = "1.7.1"; ctx.APP_BUILD = "abc123def456";
 // setEval aus den Einstellungen (gleiche Auswertung wie die Matrix) herauslösen
 const m = ev.match(/function setEval[\s\S]*?\n}\n/); assert.ok(m, "setEval gefunden");
-vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp, mdlIsProbe, mdlVisible, mdlGenerate};", ctx);
+vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp, mdlIsProbe, mdlVisible, mdlGenerate, mdlHideBlocked};", ctx);
 const api = ctx.api;
 
 // Liste: jedes Modell vollständig, Deutsch und Englisch, nur freie Lizenzen
@@ -208,12 +208,25 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   const appEl = {innerHTML:""}; ctx.$ = id => id === "app" ? appEl : null; ctx.crumbs = () => {}; ctx.msgBox = () => ""; ctx.window.scrollTo = () => {};
   ctx.window.caches = ctx.caches = {open: async () => ({keys: async () => []})}; api.MDL.list = list; api.MDL.msg = null; api.MDL.busy = false; ctx.S.view = "model";   // fetch ist weiter oben durch Attrappen ersetzt
   const render = async dev => { ctx.setDevice = async () => dev; await api.modelView(); return appEl.innerHTML; };
+  // Gesperrte Modelle ausblenden (#944): Standard ausgeblendet mit einer Zeile und Umschalter; „anzeigen“ stellt die Zeilen mit Grund und „Trotzdem herunterladen“ wieder her
   let html = await render(phone);
-  assert.match(html, /Modell im Browser geht auf diesem Gerät nicht/); assert.equal((html.match(/data-mdl="download-anyway"/g) || []).length, 1, "Qwen (Anforderung 4 GB erfüllt, Startprüfung nicht): „Trotzdem herunterladen“ bleibt erreichbar, aber kein Hauptknopf");
+  assert.match(html, /Modell im Browser geht auf diesem Gerät nicht/); assert.match(html, /mit „anzeigen“ erscheinen sie mit Grund/);
+  assert.match(html, /3 Modelle ausgeblendet \(zu wenig Speicher\)\.[^<]*<button class="btn" data-mdl="block-show">anzeigen<\/button>/, "Hinweiszeile mit Zahl und Umschalter");
+  assert.ok(!html.includes("download-anyway") && !html.includes("Zum Starten werden etwa") && !html.includes("geht auf diesem Gerät nicht</span>"), "Handy: keine gesperrte Zeile, keine inaktiven Schaltflächen");
+  assert.ok(!html.includes("Gemma 4 E2B") && !html.includes("Qwen3.5 2B"), "gesperrte Modelle nicht in der Liste");
+  ctx.store.set("gw.model.gesperrte", "1"); html = await render(phone);
+  assert.match(html, /3 Modelle brauchen mehr Arbeitsspeicher, als dieses Gerät hat\.[^<]*<button class="btn" data-mdl="block-show">ausblenden<\/button>/);
+  assert.equal((html.match(/data-mdl="download-anyway"/g) || []).length, 1, "Qwen (Anforderung 4 GB erfüllt, Startprüfung nicht): „Trotzdem herunterladen“ bleibt erreichbar, aber kein Hauptknopf");
   assert.equal((html.match(/geht auf diesem Gerät nicht<\/span>/g) || []).length, 2, "E2B und E4B sind wie bisher schon durch die Anforderung (6 bzw. 8 GB) als „geht nicht“ markiert, mit Grund");
   assert.ok(!/class="btn pri" data-mdl="download"/.test(html), "kein Hauptknopf zum Herunterladen"); assert.ok(!html.includes("Vorschlag für dieses Gerät"));
   assert.equal((html.match(/Zum Starten werden etwa/g) || []).length, 3, "Grund mit Zahlen je Modell");
   assert.ok(html.indexOf("Modell im Browser geht auf diesem Gerät nicht") < html.indexOf("Wie das funktioniert"), "Hinweis steht oben");
+  ctx.store.set("gw.model.gesperrte", ""); html = await render(phone); assert.ok(!html.includes("download-anyway"), "Zustand wirkt wie bei „Probemodelle zeigen“ (gleicher Speicher)");
+  // Ein Modell mit Dateien auf dem Gerät oder mit offener Meldung wird nie ausgeblendet; jede Gruppe zählt nur Modelle, die mdlGate sicher sperrt
+  const hb = api.mdlHideBlocked(std, phone, false, []); assert.equal(hb.hidden.length, 3); assert.equal(hb.shown.length + hb.hidden.length, std.length); assert.deepEqual(hb.blocked.map(x => x.id), hb.hidden.map(x => x.id));
+  assert.equal(api.mdlHideBlocked(std, phone, false, [hb.hidden[0].id]).hidden.length, 2, "keep bleibt sichtbar"); assert.equal(api.mdlHideBlocked(std, phone, true, []).shown.length, std.length, "mit Schalter vollständig"); assert.equal(api.mdlHideBlocked(std, phone, true, []).blocked.length, 3);
+  assert.equal(api.mdlHideBlocked(std, desk8, false, []).hidden.length, 0, "8 GB (Obergrenze): nichts ausgeblendet"); assert.equal(api.mdlHideBlocked(std, unknownMem, false, []).hidden.length, 0, "unbekannter Speicher: nichts ausgeblendet");
+  html = await render(desk8); assert.ok(!html.includes("block-show"), "ohne gesperrte Modelle keine Zeile");
   html = await render(desk8);
   assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig")); assert.ok(!html.includes("download-anyway")); assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 3);
   assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1); assert.ok(html.includes("Gemma 4 E4B (stark)</b> <span"), "Vorschlag am starken Rechner unverändert");

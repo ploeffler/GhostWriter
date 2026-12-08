@@ -5,16 +5,17 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
 const GLOS = "---\nid: mat-glossar\nstatus: draft\napprovals:\n  writing: true\n  section: false\n---\n\n## Ziel\n\n<Platzhalter>\n\n## Manuskript\n\nEinleitung.\n\n- **Zebra**: Gestreift\n  und schnell\n- Ärger: Streit\n- Apfel: Obst\n[QUELLE PRÜFEN: Apfel]\n";
 const FORE = "---\nid: mat-vorwort\nstatus: approved\nbyline: Dr. X\nplace_date: Wien, 1.1.2027\nstale:\n  since: 2026-12-01\n  reason: Kapitel geändert\napprovals:\n  writing: false\n  section: true\n---\n\n## Ziel\n\nEin Vorwort.\n\n## Manuskript\n\nNoch nicht begonnen.\n";
 const FILES = {"matter/glossar.md":GLOS, "matter/vorwort.md":FORE};
-function make(cfg){
+function make(cfg, opts){
   const calls = [], ctx = {S:{owner:"o", repo:"r", readRef:"buch/a", book:{branch:"buch/a"}, sec:null, chap:null, cfg}, window:{}, esc:String, shortTitle: () => "Kurz", crumbs(){}, busy(){}, errText: e => e.message,
     getFile: async p => { if (!(p in FILES)) throw {message:"nf"}; return {text:FILES[p]}; },
     EMPTY_MS:["", "Noch nicht begonnen.", "Offen."], MARKER_RE:/\[(PLATZHALTER-ANEKDOTE|QUELLE PRÜFEN|MEDIZIN PRÜFEN|RECHT PRÜFEN|KONTINUITÄT PRÜFEN)(?::\s*([^\]]*))?\]/g,
     MK:{"QUELLE PRÜFEN":"quelle"}, MK_LABEL:{quelle:"Quelle prüfen"}, staleOf: t => { const s = ctx.front(t).stale; return s ? {since:"2026-12-01", reason:s.reason} : null; }, staleHint: s => `Als veraltet markiert seit ${s.since}: ${s.reason}`,
     front: t => { const m = /^---\n([\s\S]*?)\n---/.exec(t); return m ? ctx.window.jsyaml.load(m[1]) : {}; },
     msOf: t => { const k = "\n## Manuskript\n", i = t.indexOf(k); return i < 0 ? "" : t.slice(i + k.length).trim(); },
-    widget: (n, d) => calls.push({n, d}), show: (v, a) => calls.push({show:v, a}), GW_PORTS:{}, console};
+    widget: (n, d) => calls.push({n, d}), show: (v, a) => calls.push({show:v, a}), GW_PORTS:{}, console,
+    serKnown: async () => (opts && opts.series) || [], serYaml: async () => (opts && opts.seriesGlossary) || null};
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/matter-web.js") + "\nthis.api = {matterListData, matterPartData, matterView, matterFind, glossaryEntries};", ctx);
+  vm.runInContext(read("web/matter-web.js") + "\n" + read("web/matter-glossar-web.js") + "\nthis.api = {matterListData, matterPartData, matterView, matterFind, glossaryEntries};", ctx);
   return {ctx, calls};
 }
 (async () => {
@@ -35,6 +36,15 @@ function make(cfg){
   assert.equal(g.GLOSSARY, "1"); assert.equal(g.GLOSSARY_INTRO, "Einleitung.\n\n[QUELLE PRÜFEN: Apfel]", "wie glossary_entries() in Python: Zeilen ohne Listenform zählen zur Einleitung"); assert.equal(g.MATTER_MANUSCRIPT, ""); assert.equal(g.MATTER_GOAL, ""); assert.equal(g.MATTER_AREA_TEXT, "Nachspann");
   assert.equal(g.GLOSSARY_ENTRIES.map(e => e.G_TERM).join(), "Apfel,Ärger,Zebra"); assert.equal(g.GLOSSARY_ENTRIES[2].G_TEXT, "Gestreift und schnell");
   assert.equal(g.APPROVAL_WRITING, "true"); assert.equal(g.MARKER_COUNT_TEXT, "1 offener Marker"); assert.equal(g.MARKERS[0].MARKER_TYPE, "quelle"); assert.equal(g.STALE_NONE, "1"); assert.equal(g.SIGNED, "");
+  assert.equal(g.SERIES_TERMS, undefined, "ohne Serie kein Vergleich"); assert.equal(g.SERIES_ID, undefined);
+  // Band einer Serie mit Begriffen (#116, #951): nur in der Serie, gleich, abweichend, nur im Buch; Texte der Serie, sonst des Buchs
+  const withSer = make(cfg, {series:[{id:"ser-a", dir:"ser-a", title:"Die Reihe", data:{volumes:["buch/a"]}}], seriesGlossary:{terms:[{term:"Nebel", text:"Dunst"}, {term:"apfel", text:"Obst"}, {term:"Ärger", text:"Anders"}]}});
+  const gs = await withSer.ctx.api.matterPartData(cfg.structure.back_matter[0]);
+  assert.equal(gs.SERIES_ID, "ser-a"); assert.equal(gs.SERIES_TITLE, "Die Reihe");
+  assert.deepEqual(JSON.parse(JSON.stringify(gs.SERIES_TERMS.map(x => [x.T_TERM, x.T_STATE, x.T_TEXT, x.T_BOOK_TEXT]))), [["Nebel", "missing", "Dunst", ""], ["apfel", "same", "Obst", "Obst"], ["Ärger", "differs", "Anders", "Streit"], ["Zebra", "own", "Gestreift und schnell", "Gestreift und schnell"]]);
+  assert.equal(gs.SERIES_TERMS[0].T_STATE_TEXT, "nur in der Serie (gilt per Verweis)"); assert.equal(gs.SERIES_TERMS[2].T_STATE_TEXT, "im Buch, weicht von der Serie ab");
+  const noTerms = make(cfg, {series:[{id:"ser-a", dir:"ser-a", title:"Die Reihe", data:{volumes:["buch/a"]}}], seriesGlossary:{terms:[]}}); assert.equal((await noTerms.ctx.api.matterPartData(cfg.structure.back_matter[0])).SERIES_TERMS, undefined, "Serie ohne Begriffe: kein Block");
+  const otherBook = make(cfg, {series:[{id:"ser-a", dir:"ser-a", title:"Die Reihe", data:{volumes:["buch/x"]}}], seriesGlossary:{terms:[{term:"Nebel", text:"Dunst"}]}}); assert.equal((await otherBook.ctx.api.matterPartData(cfg.structure.back_matter[0])).SERIES_TERMS, undefined, "Buch gehört nicht zur Serie");
   // Suche nach Art, ID, Dateiname, Titel
   for (const k of ["foreword", "mat-vorwort", "vorwort", "Vorwort"]) assert.equal(ctx.api.matterFind(k).id, "mat-vorwort");
   // Ansicht: Liste, Teil, unbekannter Teil → Liste mit Hinweis, ohne Buch → Regal

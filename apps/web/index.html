@@ -753,7 +753,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.10", APP_BUILD = "159ffcef2742", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.10", APP_BUILD = "ff3190a69ea3", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1580,7 +1580,7 @@ window.addEventListener("beforeunload", ev => { if (VOICE.rec){ ev.preventDefaul
    (huggingface.co) werden erst nach „Herunterladen“ geladen und bleiben im Cache dieses Browsers; Buchtext verlässt das Gerät nie. Die KI schlägt nur vor: Es wird nichts
    automatisch gespeichert, ein Vorschlag wird erst nach eigenem Klick übernommen (Kopieren). Die Liste steht in modelle.json (Format wie faehigkeiten.json). */
 const MDL = {list:null, rt:null, loaded:null, pipe:null, busy:false, progress:{}, abort:null, msg:null, probe:{}, timing:{}, lastGen:null, chat:[], back:null, force:false, startCheck:null, extraFiles:[]};
-const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.", MDL_PROBESHOW = "gw.model.probemodelle", MDL_PHASEAT = "gw.model.phaseat", MDL_LASTFILE = "gw.model.lastfile", MDL_LASTFAIL = "gw.model.lastfail.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
+const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.", MDL_PROBESHOW = "gw.model.probemodelle", MDL_BLOCKSHOW = "gw.model.gesperrte", MDL_PHASEAT = "gw.model.phaseat", MDL_LASTFILE = "gw.model.lastfile", MDL_LASTFAIL = "gw.model.lastfail.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
 const MDL_TASKS = {
   lektorat: {de:"Lektorat", sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
   zusammenfassen: {de:"Zusammenfassen", sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."},
@@ -1593,6 +1593,14 @@ function mdlFit(m, d){ return setEval({requires:m.requires, reason:m.reason}, d)
 /* Probemodelle (#878, Stufe „probe“): nie ein Vorschlag, in der Liste nur mit dem Schalter „Probemodelle zeigen“. */
 const mdlIsProbe = m => m.tier === "probe";
 const mdlVisible = (models, show) => show ? models : models.filter(m => !mdlIsProbe(m));
+/* Gesperrte Modelle (#944): ausgeblendet wird nur, was mdlGate sicher sperrt (deviceMemory unter 8 GB, Bedarf größer als verfügbar, #865); unbekannter oder an der Obergrenze gemeldeter
+   Speicher blendet nie etwas aus. Modelle, die schon (teilweise) auf dem Gerät liegen, geladen sind oder zu denen gerade eine Meldung gehört (keep), bleiben sichtbar.
+   Mit „show“ bleibt die Liste vollständig (Grund und „Trotzdem herunterladen“ wie vorher, #851). Ergebnis: shown = angezeigte Modelle, blocked = alle gesperrten (ohne keep), hidden = davon ausgeblendet. */
+function mdlHideBlocked(models, dev, show, keep){
+  const k = new Set(keep || []), blocked = models.filter(m => !k.has(m.id) && mdlGate(m, dev).blocked), hidden = show ? [] : blocked;
+  return {shown:models.filter(m => !hidden.includes(m)), blocked, hidden};
+}
+const mdlBlockLine = (n, show) => `<div class="dim" style="margin:6px 0">${show ? `${n} ${n === 1 ? "Modell braucht" : "Modelle brauchen"} mehr Arbeitsspeicher, als dieses Gerät hat.` : `${n} ${n === 1 ? "Modell" : "Modelle"} ausgeblendet (zu wenig Speicher).`} <button class="btn" data-mdl="block-show">${show ? "ausblenden" : "anzeigen"}</button></div>`;
 function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), sonst Standard, sonst Notbehelf; Probemodelle nie
   const ok = models.filter(m => !mdlIsProbe(m) && mdlFit(m, d).r !== "nein" && !mdlGate(m, d).blocked), by = t => ok.find(m => m.tier === t);   // #851: ein Modell, das sicher nicht startet, wird nicht vorgeschlagen
   return (d.memoryGB && d.memoryGB >= 8 && d.storageFreeGB >= 10 ? by("stark") : null) || by("standard") || by("notbehelf") || null;
@@ -1726,7 +1734,7 @@ function mdlNoModelHint(models, dev){   // kein Modell besteht die Startprüfung
   models = models.filter(m => !mdlIsProbe(m));   // Probemodelle werden nie vorgeschlagen, zählen hier also nicht
   const startable = models.filter(m => mdlFit(m, dev).r !== "nein" && !mdlGate(m, dev).blocked);
   if (startable.length || !models.some(m => mdlGate(m, dev).blocked)) return "";
-  return `<div class="note warn"><b>Modell im Browser geht auf diesem Gerät nicht</b> (zu wenig Arbeitsspeicher). Nutze den Chat mit GhostWriter oder einen Rechner. Die Modelle unten bleiben mit Grund sichtbar; „Trotzdem herunterladen“ ist möglich, der Start gelingt aber vermutlich nicht.</div>`;
+  return `<div class="note warn"><b>Modell im Browser geht auf diesem Gerät nicht</b> (zu wenig Arbeitsspeicher). Nutze den Chat mit GhostWriter oder einen Rechner. Die gesperrten Modelle sind ausgeblendet; mit „anzeigen“ erscheinen sie mit Grund, „Trotzdem herunterladen“ ist dann möglich, der Start gelingt aber vermutlich nicht.</div>`;
 }
 /* Zeitpunkt und App-Version eines Abbruchs (#851): die Zähler allein trennen alte von neuen Abbrüchen nicht. */
 function mdlStamp(){ return new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC · App " + (typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : ""); }
@@ -1839,9 +1847,11 @@ async function modelView(){
   S.view = "model"; crumbs();
   mdlCheckCrash();
   const [l, dev] = await Promise.all([mdlList(), setDevice()]), pick = mdlPick(l.models, dev), webgpu = dev.webgpu, showProbe = !!store.get(MDL_PROBESHOW);
-  const rows = [];
-  for (const m of mdlVisible(l.models, showProbe)){
-    const fit = mdlFit(m, dev), state = await mdlState(m), cached = state === "complete", partial = state === "partial", loaded = MDL.loaded === m.id, big = m.sizeBytes > 1.5e9, gate = mdlGate(m, dev);
+  const rows = [], vis = mdlVisible(l.models, showProbe), showBlocked = !!store.get(MDL_BLOCKSHOW), states = {};
+  for (const m of vis) states[m.id] = await mdlState(m);
+  const keep = vis.filter(m => states[m.id] !== "none" || MDL.loaded === m.id || (MDL.msg && MDL.msg.modelId === m.id)).map(m => m.id), hid = mdlHideBlocked(vis, dev, showBlocked, keep);   // #944
+  for (const m of hid.shown){
+    const fit = mdlFit(m, dev), state = states[m.id], cached = state === "complete", partial = state === "partial", loaded = MDL.loaded === m.id, big = m.sizeBytes > 1.5e9, gate = mdlGate(m, dev);
     const blocked = MDL.msg?.startAction && MDL.msg.modelId === m.id;
     const act = MDL.busy ? '<span class="dim">Download oder Modellstart läuft …</span>' : blocked ? `<button class="btn" data-mdl="try" data-id="${m.id}">Trotzdem versuchen</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen (Platz freigeben)</button>` : loaded ? `<button class="btn" data-mdl="probe" data-id="${m.id}">Probelauf</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
       : fit.r === "nein" ? `<span class="dim" title="${esc(fit.why)}">geht auf diesem Gerät nicht</span>` : cached ? `<button class="btn pri" data-mdl="load" data-id="${m.id}">Laden</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
@@ -1856,7 +1866,7 @@ async function modelView(){
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Modell im Browser</b><button class="btn" data-act="mdl-back">Zurück</button></div>${msgBox()}${mdlNoModelHint(l.models, dev)}${MDL.msg && !MDL.msg.startCrash && !MDL.msg.startMemory ? `<div class="note ${MDL.msg.kind}">${MDL.msg.html}</div>` : ""}
     <section class="card"><b>Wie das funktioniert</b><p class="dim" style="margin:6px 0">Das Modell läuft auf diesem Gerät. Dein Text wird <b>nicht ins Netz geschickt</b>. Heruntergeladen werden nur das Programm für das Modell (von ${esc((l.runtime && l.runtime.host) || "cdn.jsdelivr.net")}) und die Modelldatei (von huggingface.co), und zwar erst, wenn du auf „Herunterladen“ klickst. Das Modell schlägt nur vor; gespeichert wird nichts von allein.</p>
     ${webgpu ? "" : '<div class="note warn">Dieses Gerät meldet kein WebGPU. Ohne WebGPU läuft das Modell nicht oder sehr langsam; nutze dann den Chat mit GhostWriter.</div>'}${dev.shaderF16 ? "" : webgpu ? '<div class="note warn">WebGPU ohne „shader-f16“: die kleinen Modelle brauchen es.</div>' : ""}</section>
-    <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span>
+    <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}${hid.blocked.length ? mdlBlockLine(hid.blocked.length, showBlocked) : ""}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span>
     <div style="margin-top:10px"><button class="btn" data-mdl="probe-show" aria-pressed="${showProbe}">Probemodelle zeigen: ${showProbe ? "an" : "aus"}</button><div class="dim">Sehr kleine Modelle zum Ausprobieren: nur einfache Aufgaben, nie ein Vorschlag. Für die Messung am Handy und am Rechner.</div>${typeof plbOpenButton === "function" ? plbOpenButton() : ""}</div></section></div>`;
   window.scrollTo(0, 0);
 }
@@ -1893,6 +1903,7 @@ document.addEventListener("click", async ev => {
   if (k === "delete" && m){ if (confirm("Das Modell von diesem Gerät löschen?")){ MDL.crashModel = null; MDL.msg = null; S.msg = null; mdlDelete(m); } return; }
   if (k === "probe" && m){ MDL.msg = {kind:"info", html:"Probelauf läuft …"}; MDL.busy = true; modelView(); try { const r = await mdlProbe(m); MDL.msg = {kind:"ok", html:`Probelauf: ${r.tps.toFixed(1).replace(".", ",")} Token pro Sekunde.`}; } catch (e) { MDL.msg = {kind:"err", html:esc("Der Probelauf ist fehlgeschlagen: " + (e && e.message || e))}; } MDL.busy = false; return modelView(); }
   if (k === "cancel"){ if (MDL.abort){ try { MDL.abort.interrupt(); } catch (e) {} return; } MDL.cancel = true; MDL.msg = {kind:"info", html:"Wird abgebrochen …"}; const t = $("mdlproglabel"); if (t) t.textContent = "wird abgebrochen …"; return; }
+  if (k === "block-show"){ store.set(MDL_BLOCKSHOW, store.get(MDL_BLOCKSHOW) ? "" : "1"); return modelView(); }
   if (k === "probe-show"){ store.set(MDL_PROBESHOW, store.get(MDL_PROBESHOW) ? "" : "1"); return modelView(); }
   if (k === "probelauf"){ return typeof probelaufView === "function" ? probelaufView() : undefined; }
   if (k === "diag"){ try { await navigator.clipboard.writeText(await mdlDiagnose()); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
@@ -2087,7 +2098,7 @@ function regalPatch(root){
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.
-   Titel, Bände und Reihenfolge ändert serie-bearbeiten-web.js bzw. serie-baende-web.js (#951); Sammelband und Glossar-Abgleich bleiben vorerst im Chat (Knopf-Inventar, applyNa). */
+   Titel, Bände und Reihenfolge ändert serie-bearbeiten-web.js bzw. serie-baende-web.js, den Sammelband (Formular, Speichern) serie-sammelband-web.js (#951); Freigeben und Veröffentlichen des Sammelbands bleiben im Chat (Knopf-Inventar, applyNa). */
 const SER_KIND = {continuous:"durchgehende Handlung", standalone:"eigenständige Bände"};
 async function serYaml(path){ try { return window.jsyaml.load((await getFile(path, null, true)).text) || {}; } catch (e) { return null; } }
 /* Gesamtfortschritt der Serie als Text hinter der Bandzahl (#955): Mittel der Bandfortschritte der gefundenen Bände */
@@ -2252,6 +2263,73 @@ async function serReorder(data){
   } catch (e) { return serFail(sid, e); }
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"series.volume.add": data => serVolumeAdd(data), "series.volume.remove": data => serVolumeRemove(data), "series.reorder": data => serReorder(data)});
+/* ---------- Sammelband (#951 1c, series.omnibus.edit.open, series.omnibus.update) ----------
+   „Sammelband“ auf der Seite einer Serie zeigt das Formular „sammelband“ (Titel, Untertitel, Bände mit gewählter Auflage, Teile der Bände, Vor- und Nachwort, ISBN). Gespeichert wird wie mit
+   scripts/series.py omnibus-update (START.md, „Serien“): series/<ser-id>/omnibus.yml auf dem Standard-Branch, ein Commit, danach wieder das Formular. Jede inhaltliche Änderung setzt
+   die Freigabe zurück (status: draft). Freigeben, Freigabe zurücknehmen und Veröffentlichen (series.omnibus.approve, .revoke, .publish) gehören nicht dazu: Sie prüfen den Bau
+   (build_omnibus.py --check), brauchen die Freigabe-Berechtigung und lösen eine Action aus; sie bleiben im Chat (Knopf-Inventar, applyNa). Gelesen wird frisch vom Standard-Branch. */
+const OM_KEEP = {dedication:"Widmung", foreword:"Vorwort", prologue:"Prolog", epilogue:"Epilog", afterword:"Nachwort", acknowledgments:"Danksagung"};
+const OM_FIELDS = ["title", "subtitle", "status", "volumes", "keep_matter", "foreword", "afterword", "publication", "typesetting", "formats", "current_edition"];
+const omStable = v => JSON.stringify(v === undefined ? null : v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(n => [n, x[n]])) : x);
+const omEmpty = v => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+const omLast = b => { const e = b && b.last_edition && b.last_edition.number, all = ((b && b.editions) || []).map(x => Number(x && typeof x === "object" ? (x.number || x.edition) : x)).filter(Boolean); return Number(e) || (all.length ? Math.max(...all) : 0); };
+/* Datei wie series.py omnibus_save(): feste Schlüsselfolge, leere Felder entfallen (0 bleibt), Unbekanntes entfällt, status mindestens draft */
+function omDump(om){
+  const data = {}; OM_FIELDS.forEach(k => { if (k in om && !omEmpty(om[k])) data[k] = om[k]; }); if (!data.status) data.status = "draft";
+  const out = {}; OM_FIELDS.forEach(k => { if (k in data) out[k] = data[k]; });
+  return window.jsyaml.dump(out, {lineWidth:-1, noArrayIndent:true});
+}
+async function omFormData(sid){
+  const sy = await serYaml(`series/${sid}/series.yml`); if (!sy) throw {message:"Die Serie „" + sid + "“ ist nicht lesbar (series/" + sid + "/series.yml)."};
+  const om = (await serYaml(`series/${sid}/omnibus.yml`)) || {}, has = Object.keys(om).length > 0, title = sy.title || sid;
+  const picked = new Map((om.volumes || []).map(v => v && typeof v === "object" ? [v.branch, v.edition || ""] : [v, ""])), books = new Map(((S.lib && S.lib.books) || []).map(b => [b.branch, b]));
+  const keep = om.keep_matter !== undefined ? om.keep_matter || [] : ["prologue", "epilogue"], pub = om.publication || {}, edition = Number(om.current_edition) || 0;
+  const vols = (sy.volumes || []).map((br, n) => { const b = books.get(br) || {}, last = omLast(b);
+    return {OV_NUMBER:n + 1, OV_BRANCH:br, OV_TITLE:b.title || br, OV_LAST:last, OV_ON:picked.has(br) ? "1" : "", OV_EDITION:picked.get(br) || "", OV_TEXT:last ? `neueste Auflage ${last}` : "noch keine Auflage"}; });
+  return Object.assign(base(), {SERIES_ID:sy.id || sid, SERIES_TITLE:title, OMNIBUS_TITLE:om.title || `${title} – Sammelband`, OMNIBUS_SUBTITLE:om.subtitle || "", OMNIBUS_STATE:has ? om.status || "" : "",
+    OMNIBUS_FOREWORD:om.foreword || "", OMNIBUS_AFTERWORD:om.afterword || "", OMNIBUS_ISBN_PRINT:pub.isbn_print || "", OMNIBUS_ISBN_EBOOK:pub.isbn_ebook || "", OMNIBUS_EDITION:String(edition),
+    OMNIBUS_TAG:`${bookSlug(title)}-sammelband-auflage-${edition + 1}`, OVOLUMES:vols, KEEP:Object.keys(OM_KEEP).map(k => ({K_KIND:k, K_LABEL:OM_KEEP[k], K_ON:keep.includes(k) ? "1" : ""}))});
+}
+async function omEditOpen(data, keepMsg){
+  const sid = String((data && data.series_id) || ""); S.from = {view:"series", arg:sid}; if (!keepMsg) S.msg = null; busy("Formular wird geladen …");
+  try {
+    if (!(await serIsLibrary(await defaultBranch()))){ S.msg = {kind:"info", html:SER_NOT_LIBRARY}; return back(); }
+    form("sammelband", await omFormData(sid));
+  } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return back(); }
+}
+/* Eingaben anwenden wie series.py omnibus_update(); liefert die neue omnibus.yml als Objekt oder wirft {message} */
+function omApply(s, old, d){
+  const vols = (s.volumes || []).slice(), om = old && Object.keys(old).length ? Object.assign({}, old) : {title:`${s.title} – Sammelband`, status:"draft", current_edition:0};
+  const before = {}; OM_FIELDS.filter(k => k !== "status" && k !== "current_edition").forEach(k => { before[k] = omStable(om[k]); });
+  for (const k of ["title", "subtitle", "foreword", "afterword"]) if (d[k] != null) om[k] = String(d[k]).trim();
+  if (d.keep_matter != null) om.keep_matter = Array.from(d.keep_matter).map(String);
+  if (d.publication != null){ const p = {}; Object.keys(d.publication).forEach(k => { const v = String(d.publication[k] == null ? "" : d.publication[k]).trim(); if (v) p[k] = v; }); om.publication = p; }
+  if (d.volumes != null){
+    const out = [];
+    for (let v of d.volumes){
+      v = v && typeof v === "object" ? v : {branch:v};
+      if (!vols.includes(v.branch)) throw {message:`„${v.branch}“ ist kein Band der Serie`};
+      const e = v.edition ? Number(v.edition) : 0; if (v.edition && !Number.isInteger(e)) throw {message:`Auflage „${v.edition}“ ist keine ganze Zahl`};
+      out.push(e ? {branch:v.branch, edition:e} : {branch:v.branch});
+    }
+    om.volumes = out.sort((a, b) => vols.indexOf(a.branch) - vols.indexOf(b.branch));
+  }
+  if (!om.title) throw {message:"Titel des Sammelbands fehlt"};
+  if (!om.volumes || !om.volumes.length) throw {message:"Mindestens ein Band wählen"};
+  if (Object.keys(before).some(k => omStable(om[k]) !== before[k])) om.status = "draft";
+  return om;
+}
+async function omUpdate(d){
+  const sid = String((d && d.series_id) || ""); busy("Sammelband wird gespeichert …");
+  try {
+    const {def, s} = await serLoad(sid), old = await serYaml(`series/${s.id}/omnibus.yml`), om = omApply(s, old, d || {}), was = old && old.status === "approved";
+    await GW_PORTS.git.pushFiles(def, [{path:`series/${s.id}/omnibus.yml`, content:omDump(om)}], `Sammelband der Serie „${s.title}“ ${old && Object.keys(old).length ? "geändert" : "angelegt"}`, "series.omnibus.update");
+    S.seriesFor = null;
+    S.msg = {kind:"ok", html:`<b>Sammelband „${esc(om.title)}“ gespeichert.</b>` + (was && om.status === "draft" ? " Die Freigabe wurde zurückgesetzt; geprüft und freigegeben wird im Chat." : om.status === "draft" ? " Er ist ein Entwurf; geprüft und freigegeben wird im Chat." : "")};
+  } catch (e) { S.msg = {kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e))}; }
+  return omEditOpen({series_id:sid}, true);
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"series.omnibus.edit.open": data => omEditOpen(data), "series.omnibus.update": data => omUpdate(data)});
 /* ---------- Neues Buch anlegen (#951, library.book.create.open und library.book.create) ----------
    „Neues Buch“ im Bücherregal (und „Neues Buch in dieser Serie“) zeigt das Formular mit dem Widget „buch-anlegen“; „Anlegen“ macht, was scripts/library.py create_book() macht
    (START.md, „Neues Buch“): Branch <buch-prefix><kurztitel> vom Standard-Branch, darauf genau ein Commit „Neues Buch angelegt: <Arbeitstitel>“ mit project.working_title,
@@ -2358,8 +2436,8 @@ async function bookCreate(d){
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"library.book.create.open": data => bookCreateOpen(data), "library.book.create": data => bookCreate(data || {})});
 /* ---------- Vor- und Nachspann (#951, view.matter) ----------
    „Vor- und Nachspann“ in der Projektübersicht zeigt die Liste der möglichen Teile (Widget „vor-nachspann“), ein Teil öffnet sich mit dem Widget „teil-bearbeiten“.
-   Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Speichern und Anlegen
-   gehören zu matter.* (spätere Stufe); die Knöpfe sind über das Knopf-Inventar ausgegraut. Der Vergleich der Glossarbegriffe mit der Serie (Block SERIES_TERMS) entfällt hier. */
+   Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Anlegen und Speichern
+   (matter.create, matter.update) macht matter-bearbeiten-web.js (#951). Der Vergleich der Glossarbegriffe mit der Serie (Block SERIES_TERMS) und das Speichern des Glossars stehen in matter-glossar-web.js. */
 /* Art → [Bereich, Vorgabetitel, Hinweis]; Reihenfolge = Reihenfolge im Buch (MATTER in scripts/render_view.py) */
 const MATTER_KINDS = {
   dedication:["front", "Widmung", "eigene Seite nach der Titelei, ohne Überschrift"], foreword:["front", "Vorwort", "vor dem Prolog bzw. Kapitel 1; optional von einer anderen Person"],
@@ -2384,7 +2462,9 @@ function glossaryEntries(text){   // [Einleitung, [[Begriff, Erklärung]]] aus `
   return [intro.join("\n").trim(), entries];
 }
 const germanKey = t => { const f = t.toLowerCase().replace(/ß/g, "ss"); return f.normalize("NFD").replace(/[̀-ͯ]/g, "") + "\u0000" + f; };
-async function matterText(item){ try { return (await getFile(item.path, S.readRef)).text; } catch (e) { return ""; } }
+async function matterText(item, seen){   // seen: Stand merken, auf dem das Formular beruht (matter.update prüft, ob der Teil inzwischen geändert wurde)
+  try { const f = await getFile(item.path, S.readRef); if (seen) S.matterSeen = {path:item.path, text:f.text, sha:f.sha || ""}; return f.text; } catch (e) { if (seen) S.matterSeen = null; return ""; }
+}
 async function matterListData(){
   const have = new Map(matterItems().map(i => [i.kind, i])), parts = [];
   for (const [kind, [area, title, hint]] of Object.entries(MATTER_KINDS)){
@@ -2394,7 +2474,7 @@ async function matterListData(){
   return {PROJECT_TITLE_SHORT:shortTitle(), PARTS:parts};
 }
 async function matterPartData(item){
-  const t = await matterText(item), h = front(t), ms = msOf(t), kind = item.kind, ap = h.approvals || {}, waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
+  const t = await matterText(item, true), h = front(t), ms = msOf(t), kind = item.kind, ap = h.approvals || {}, waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   const empty = !ms || EMPTY_MS.includes(ms.trim()), gm = /^## Ziel\n\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(t), goal0 = gm ? gm[1].trim() : "", goal = goal0.startsWith("<") ? "" : goal0;
   const markers = [...ms.matchAll(MARKER_RE)].map(m => ({MARKER_TYPE:MK[m[1]], MARKER_LABEL:MK_LABEL[MK[m[1]]], MARKER_TEXT:(m[2] || "").trim() || "–"}));
   const [intro, entries] = kind === "glossary" ? glossaryEntries(empty ? "" : ms) : ["", []], st = staleOf(t), n = markers.length;
@@ -2405,7 +2485,7 @@ async function matterPartData(item){
     RESEARCH:MATTER_RESEARCH_KINDS.includes(kind) ? "1" : "", GHOSTWRITING:MATTER_GHOST.includes(kind) ? "1" : "",
     PERSONAL_NOTE:["dedication", "acknowledgments"].includes(kind) ? "Persönlicher Teil: Du schreibst den Text selbst." : "",
     STALE_TEXT:st ? staleHint(st) : "", STALE_NONE:st ? "" : "1", STALE_ARGS:JSON.stringify({section_id:item.id}),
-    MARKERS:markers, GLOSSARY_ENTRIES:entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : 1).map(([a, b]) => ({G_TERM:a, G_TEXT:b}))});
+    MARKERS:markers, GLOSSARY_ENTRIES:entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : 1).map(([a, b]) => ({G_TERM:a, G_TEXT:b}))}, kind === "glossary" ? await matterSeriesTerms(entries) : {});   // Begriffe der Serie (#116, #951)
 }
 async function matterView(id){
   if (!S.book){ S.msg = {kind:"info", html:esc("Vor- und Nachspann gehören zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
@@ -2419,6 +2499,239 @@ async function matterView(id){
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {matter:matterView});
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.matter": data => { S.msg = null; return show("matter", data && data.matter_id); }});
+/* ---------- Vor- und Nachspann anlegen und speichern (#951 1c, matter.create, matter.update) ----------
+   „Anlegen“ in der Liste „Vor- und Nachspann“ und „Speichern“ im Formular eines Teils (Widgets „vor-nachspann“, „teil-bearbeiten“). Wie scripts/matter.py add (START.md, „Vor- und Nachspann“):
+   matter/<datei>.md aus der Vorlage templates/matter.md plus der Eintrag in structure.front_matter bzw. back_matter von ghostwriter.yml, ein Commit auf dem Arbeits-Branch (Änderungspaket).
+   Speichern ändert Titel (Kopf der Datei, Überschrift und ghostwriter.yml im selben Commit; ID und Dateiname bleiben), Ziel, Manuskript sowie bei Vorwort und Nachwort Verfasser und
+   Ort/Datum (nur im Kopf, nie im Text). `approvals` bleibt immer unberührt; ein abgeschlossener Teil (approvals.section) behält seinen Text, bis er wieder geöffnet wird. Das Glossar
+   (matter.glossary.update, Abgleich mit der Serie) speichert matter-glossar-web.js über matterSave. Gelesen wird frisch vom Arbeits-Branch, ghostwriter.yml wird nur an der betroffenen Stelle geändert (der Rest bleibt Zeichen für Zeichen). */
+const MATTER_FILES = {dedication:"widmung", foreword:"vorwort", prologue:"prolog", epilogue:"epilog", afterword:"nachwort", glossary:"glossar", acknowledgments:"danksagung"};
+const MATTER_AREA_KEY = {front:"front_matter", back:"back_matter"};
+const MATTER_GOAL_TEXT = "<Was soll dieser Teil leisten? Bei Widmung und Danksagung: an wen?>", MATTER_GLOSSARY_GOAL = "Begriffe, die Leserinnen und Leser nachschlagen können.";
+const matterOne = t => String(t == null ? "" : t).replace(/\s+/g, " ").trim();
+const matterYaml = (k, v) => window.jsyaml.dump({[k]:v}, {lineWidth:-1}).replace(/\n+$/, "");
+/* Art aus „dedication“ oder dem deutschen Namen („Widmung“) wie kind_of() in scripts/matter.py */
+function matterKind(name){
+  const k = String(name || "").trim().toLowerCase(), hit = Object.keys(MATTER_KINDS).find(x => x === k || MATTER_KINDS[x][1].toLowerCase() === k);
+  if (!hit) throw {message:`Unbekannte Art „${name || ""}“; möglich: ` + Object.keys(MATTER_KINDS).map(x => `${x} (${MATTER_KINDS[x][1]})`).join(", ")};
+  return hit;
+}
+/* Datei eines neuen Teils aus templates/matter.md */
+function matterFile(kind, title){
+  const id = "mat-" + MATTER_FILES[kind], goal = kind === "glossary" ? MATTER_GLOSSARY_GOAL : MATTER_GOAL_TEXT;
+  return `---\nid: ${id}\nkind: ${kind}\n${matterYaml("title", title)}\nstatus: planned\napprovals:\n  writing: false\n  section: false\n---\n\n# ${title}\n\n## Ziel\n\n${goal}\n\n## Manuskript\n\nNoch nicht begonnen.\n`;
+}
+/* Block `  <key>:` mit den Einträgen wie area_block() in scripts/matter.py */
+function matterAreaBlock(key, items){
+  return `  ${key}:\n` + items.map(i => `  - id: ${i.id}\n    kind: ${i.kind}\n    ${matterYaml("title", i.title)}\n    path: ${i.path}\n`).join("");
+}
+/* structure.<key> ersetzen bzw. vor `  chapters:` einfügen (set_area() in scripts/matter.py); der Rest von ghostwriter.yml bleibt Zeichen für Zeichen */
+function matterSetArea(text, key, items){
+  const block = matterAreaBlock(key, items), m = new RegExp("^  " + key + ":.*\\n(?:(?:  [ -].*|\\s*)\\n)*", "m").exec(text);
+  if (m) return text.slice(0, m.index) + block + text.slice(m.index + m[0].length);
+  let c = /^  chapters:/m.exec(text);
+  if (!c || !/^structure:\s*$/m.test(text.slice(0, c.index))) throw {message:"ghostwriter.yml: structure.chapters nicht gefunden"};
+  if (key === "front_matter"){ const b = /^  back_matter:/m.exec(text); if (b && b.index < c.index) c = b; }   // Vorspann vor einem schon vorhandenen Nachspann
+  return text.slice(0, c.index) + block + text.slice(c.index);
+}
+const matterUnsafe = {message:"ghostwriter.yml ließ sich nicht sicher ändern; bitte im Chat mit GhostWriter anlegen."};
+const matterCore = i => ({id:i.id, kind:i.kind, title:i.title, path:i.path});
+const matterPlain = i => Object.keys(i).length === 4 && ["id", "kind", "title", "path"].every(k => i[k] != null);
+/* Titel eines Eintrags in ghostwriter.yml ändern, nur dessen Zeile; danach gegengeprüft: sonst bleibt alles unverändert (wirft) */
+function matterRetitle(gy, id, title){
+  const L = gy.split("\n"), i = L.findIndex(l => new RegExp("^\\s*- id:\\s*[\"']?" + id + "[\"']?\\s*$").test(l)); if (i < 0) throw matterUnsafe;
+  const dash = L[i].indexOf("-"); let j = i + 1;
+  while (j < L.length && (L[j].trim() === "" || ind(L[j]) > dash)) j++;
+  const t = L.findIndex((l, n) => n > i && n < j && /^\s+title:/.test(l)); if (t < 0) throw matterUnsafe;
+  L[t] = L[t].match(/^\s*/)[0] + matterYaml("title", title);
+  const out = L.join("\n"), before = window.jsyaml.load(gy) || {}, after = window.jsyaml.load(out) || {}, want = JSON.parse(JSON.stringify(before));
+  for (const k of ["front_matter", "back_matter"]) ((want.structure || {})[k] || []).forEach(x => { if (x && x.id === id) x.title = title; });
+  if (JSON.stringify(after) !== JSON.stringify(want)) throw matterUnsafe;
+  return out;
+}
+/* Kopffeld setzen bzw. (null) entfernen; neue Felder stehen vor `approvals`/`stale`, `approvals` bleibt unberührt */
+function matterHeadSet(text, key, value){
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(text); if (!m) throw {message:"Der Kopf der Datei ist nicht lesbar."};
+  const lines = m[1].split("\n"), i = lines.findIndex(l => l.startsWith(key + ":")), line = value == null ? null : matterYaml(key, value);
+  if (i >= 0){ let j = i + 1; while (j < lines.length && /^[ \t]/.test(lines[j])) j++; lines.splice(i, j - i, ...(line == null ? [] : [line])); }
+  else if (line != null){ const a = lines.findIndex(l => /^(approvals|stale):/.test(l)); lines.splice(a < 0 ? lines.length : a, 0, line); }
+  return "---\n" + lines.join("\n") + "\n---\n" + text.slice(m[0].length);
+}
+/* Ziel: Block `## Ziel` ersetzen (leer = Platzhalter der Vorlage, der als „kein Ziel“ gilt) */
+function matterSetGoal(md, goal, kind){
+  const b = block(md, "Ziel"); if (!b) return md;
+  const tail = md.slice(b.end); return md.slice(0, b.start) + "\n" + (goal.replace(/\s+$/, "") || (kind === "glossary" ? MATTER_GLOSSARY_GOAL : MATTER_GOAL_TEXT)) + "\n" + (tail ? "\n" : "") + tail;
+}
+/* Manuskript: alles nach `## Manuskript` ersetzen (es ist der letzte Block; Überschriften im Text bleiben heil) */
+function matterSetManuscript(md, text){
+  const k = "\n## Manuskript\n", i = md.indexOf(k); if (i < 0) throw {message:"Die Datei hat keinen Block „Manuskript“."};
+  return md.slice(0, i + k.length) + "\n" + (text.trim() || "Noch nicht begonnen.") + "\n";
+}
+const matterNorm = t => EMPTY_MS.includes(String(t || "").trim()) ? "" : String(t || "").trim();
+const matterGoalOf = md => { const m = /^## Ziel\n\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(md), g = m ? m[1].trim() : ""; return g.startsWith("<") ? "" : g; };
+const matterLabel = (kind, title) => MATTER_KINDS[kind][1] + (title === MATTER_KINDS[kind][1] ? "" : ` „${title}“`);
+
+async function matterCreate(d){
+  busy("Teil wird angelegt …");
+  let kind = null;
+  try {
+    kind = matterKind(d && d.kind); const [area, defTitle] = MATTER_KINDS[kind], title = matterOne(d.title) || defTitle;
+    const work = await prepareWork(); await loadBookData(work);
+    if (matterItems().some(i => i.kind === kind)) throw {message:`${defTitle} gibt es schon.`};
+    const path = `matter/${MATTER_FILES[kind]}.md`;
+    if (await getFile(path, work, true).then(() => true, () => false)) throw {message:`${path} gibt es schon, steht aber nicht in ghostwriter.yml; bitte prüfen.`};
+    const key = MATTER_AREA_KEY[area], order = Object.keys(MATTER_KINDS).filter(k => MATTER_KINDS[k][0] === area), have = ((S.cfg.structure || {})[key] || []).filter(Boolean);
+    if (!have.every(matterPlain)) throw matterUnsafe;
+    const items = have.map(matterCore).concat([{id:"mat-" + MATTER_FILES[kind], kind, title, path}]).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    const gy = (await getFile("ghostwriter.yml", work, true)).text, next = matterSetArea(gy, key, items);
+    const back = (((window.jsyaml.load(next) || {}).structure || {})[key] || []);
+    if (back.length !== items.length || back.some((b, n) => !matterPlain(b) || JSON.stringify(matterCore(b)) !== JSON.stringify(items[n]))) throw matterUnsafe;
+    const label = matterLabel(kind, title), files = {"ghostwriter.yml":next, [path]:matterFile(kind, title)}, orig = {"ghostwriter.yml":gy, [path]:null};
+    const r = await commit(changed(files, orig), `${label} angelegt`, {action:"matter.create"});
+    S.msg = savedMsg(`${label} angelegt.`, r);
+  } catch (e) { S.msg = failMsg(e); kind = null; }
+  S.from = null; show("matter", kind || undefined);
+}
+/* Teil speichern; fürs Glossar ersetzt opts.glossary(md, ap, h) den Textblock (matter-glossar-web.js), opts.what(kind, title) liefert die Commit-Nachricht (Vorgabe: „<Teil> gespeichert“) */
+async function matterSave(d, action, opts){
+  busy("Wird gespeichert …");
+  opts = opts || {}; let kind = null;
+  try {
+    const work = await prepareWork(); await loadBookData(work);
+    const item = matterFind(d && d.matter_id); if (!item) throw {message:"Der Teil ist nicht (mehr) im Buch."};
+    kind = item.kind;
+    const cur = await getFile(item.path, work, true), seen = S.matterSeen;
+    if (seen && seen.path === item.path && seen.sha && cur.sha && seen.sha !== cur.sha && seen.text !== cur.text) throw {message:"Der Teil wurde inzwischen an anderer Stelle geändert. Lade ihn neu (deine Eingaben vorher kopieren)."};
+    const h = front(cur.text), ap = h.approvals || {}, title = d.title == null ? item.title : matterOne(d.title); let md = cur.text;
+    if (!title) throw {message:"Der Titel darf nicht leer sein."};
+    if (title !== item.title || title !== h.title){
+      md = matterHeadSet(md, "title", title);
+      const hd = new RegExp("^# " + String(item.title).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[ \\t]*$", "m"); md = md.replace(hd, () => "# " + title);
+    }
+    if (d.goal != null && String(d.goal).trim() !== matterGoalOf(md)) md = matterSetGoal(md, String(d.goal).trim(), kind);
+    if (kind === "glossary" && opts.glossary) md = opts.glossary(md, ap, h);
+    else if (kind !== "glossary" && d.manuscript != null && matterNorm(d.manuscript) !== matterNorm(msOf(md))){
+      if (ap.section) throw {message:"Der Teil ist abgeschlossen. Den Text kannst du erst ändern, wenn du ihn wieder öffnest."};
+      md = matterSetManuscript(md, String(d.manuscript));
+    }
+    for (const k of ["byline", "place_date"]){
+      if (d[k] == null) continue; const v = matterOne(d[k]);
+      if (!MATTER_SIGNED_KINDS.includes(kind)){ if (v) throw {message:"Verfasser und Ort/Datum gibt es nur bei Vorwort und Nachwort."}; continue; }
+      if (v !== (h[k] || "")) md = matterHeadSet(md, k, v || null);
+    }
+    const files = {[item.path]:md}, orig = {[item.path]:cur.text};
+    if (title !== item.title){ const gy = (await getFile("ghostwriter.yml", work, true)).text; orig["ghostwriter.yml"] = gy; files["ghostwriter.yml"] = matterRetitle(gy, item.id, title); }
+    const what = opts.what ? opts.what(kind, title) : `${matterLabel(kind, title)} gespeichert`, r = await commit(changed(files, orig), what, {action});
+    S.msg = savedMsg(`${what}.`, r);
+  } catch (e) { S.msg = failMsg(e); }
+  S.from = null; show("matter", kind || undefined);
+}
+const matterUpdate = d => matterSave(d, "matter.update");
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.create": data => matterCreate(data), "matter.update": data => matterUpdate(data)});
+/* ---------- Glossar im Browser (#951 1c, matter.glossary.update, matter.glossary.from_series, matter.glossary.to_series) ----------
+   Das Glossar ist ein Teil von Vor- und Nachspann (matter/glossar.md, Einträge als `- Begriff: Erklärung` unter „## Manuskript“, alphabetisch nach DIN 5007-1, davor eine Einleitung). Wie scripts/matter.py
+   (START.md, „Vor- und Nachspann“):
+   - matter.glossary.update: Titel, Ziel, Einleitung, neue und geänderte Begriffe (set), entfernte (remove) in einem Commit auf dem Arbeits-Branch (Änderungspaket); umbenannte Begriffe stehen in
+     remove und set (glossary-remove, glossary-set). Ein Begriff darf keinen Doppelpunkt enthalten und braucht eine Erklärung; ein abgeschlossenes Glossar behält seinen Text.
+   - matter.glossary.from_series: Begriff der Serie (series/<ser-id>/glossary.yml, Standard-Branch) ins Glossar des Buchs übernehmen bzw. die Kopie angleichen (ein Commit im Buch).
+   - matter.glossary.to_series: Begriff des Buchs mit seiner Erklärung in die Serie übernehmen: ein Commit direkt auf dem Standard-Branch (kein Änderungspaket), wie bei den Figuren der Serie.
+   `matter.glossary.suggest` braucht eine KI und bleibt bei den KI-Aktionen. Der Vergleich der Begriffe mit der Serie (Block SERIES_TERMS) steht in matterSeriesTerms() (compare_terms in scripts/series.py). */
+const MATTER_TERM_STATE = {missing:"nur in der Serie (gilt per Verweis)", same:"im Buch, gleich wie Serie", differs:"im Buch, weicht von der Serie ab", own:"nur in diesem Buch"};
+const matterTermKey = t => String(t || "").trim().toLowerCase().replace(/ß/g, "ss");
+/* Begriffe der Serie gegen das Glossar des Bandes: [{term, text, state, book_text}] mit state missing | same | differs, dazu own (nur im Buch); entries: [[Begriff, Erklärung]] */
+function matterCompareTerms(entries, terms){
+  const book = new Map(entries.map(([t, x]) => [matterTermKey(t), [t, x]])), out = [];
+  for (const st of terms){
+    const k = matterTermKey(st.term), hit = book.get(k); book.delete(k);
+    out.push(hit ? {term:st.term, text:st.text, book_text:hit[1], state:String(hit[1]).trim() === String(st.text).trim() ? "same" : "differs"} : {term:st.term, text:st.text, state:"missing", book_text:""});
+  }
+  book.forEach(([t, x]) => out.push({term:t, text:"", book_text:x, state:"own"}));
+  return out;
+}
+/* Serie dieses Bandes (nur Bibliothek, Standard-Branch) mit ihren Begriffen: {id, title, terms} oder null */
+async function matterSeries(){
+  try {
+    const hit = (await serKnown()).find(k => ((k.data && k.data.volumes) || []).includes(S.book.branch)); if (!hit) return null;
+    const gl = await serYaml(`series/${hit.dir}/glossary.yml`);
+    return {id:hit.id, dir:hit.dir, title:hit.title, terms:((gl && gl.terms) || []).filter(x => x && x.term)};
+  } catch (e) { return null; }
+}
+/* Block SERIES_TERMS und Serienkopf für das Formular (leer, wenn der Band keiner Serie mit Begriffen angehört) */
+async function matterSeriesTerms(entries){
+  const ser = await matterSeries(); if (!ser || !ser.terms.length) return {};
+  return {SERIES_ID:ser.id, SERIES_TITLE:ser.title, SERIES_TERMS:matterCompareTerms(entries, ser.terms).map(x => ({T_TERM:x.term, T_TEXT:x.text || x.book_text, T_BOOK_TEXT:x.book_text, T_STATE:x.state, T_STATE_TEXT:MATTER_TERM_STATE[x.state]}))};
+}
+const matterSplit = md => { const ms = msOf(md); return glossaryEntries(EMPTY_MS.includes(ms) ? "" : ms); };   // [Einleitung, [[Begriff, Erklärung]]]
+/* Text des Glossars neu schreiben: Einleitung, dann die Einträge sortiert (wie glossary_write in scripts/matter.py) */
+function matterGlossaryText(md, intro, entries){
+  const sorted = entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : germanKey(a[0]) > germanKey(b[0]) ? 1 : 0);
+  return matterSetManuscript(md, [intro, sorted.map(([t, e]) => `- ${t}: ${e}`).join("\n")].filter(Boolean).join("\n\n"));
+}
+/* Eintrag aufnehmen bzw. die Erklärung ändern (glossary_set): Begriff ohne Doppelpunkt, Erklärung einzeilig */
+function matterTermSet(entries, term, explanation){
+  term = String(term || "").trim(); explanation = String(explanation || "").split(/\s+/).filter(Boolean).join(" ");
+  if (!term || !explanation || term.includes(":")) throw {message:"Begriff (ohne Doppelpunkt) und Erklärung angeben."};
+  const i = entries.findIndex(([t]) => matterTermKey(t) === matterTermKey(term)); if (i >= 0) entries[i] = [term, explanation]; else entries.push([term, explanation]);
+  return entries;
+}
+function matterTermRemove(entries, term){
+  const left = entries.filter(([t]) => matterTermKey(t) !== matterTermKey(term)); if (left.length === entries.length) throw {message:`„${String(term).trim()}“ steht nicht im Glossar.`};
+  return left;
+}
+const matterClosed = {message:"Das Glossar ist abgeschlossen. Den Text kannst du erst ändern, wenn du es wieder öffnest."};
+/* matter.glossary.update */
+function matterGlossaryUpdate(d){
+  const set = Array.isArray(d && d.set) ? d.set : [], remove = Array.isArray(d && d.remove) ? d.remove.map(String) : [];
+  const keys = new Set(set.map(x => matterTermKey(x && x.term)).concat(remove.map(matterTermKey))), n = keys.size;
+  const what = (kind, title) => !set.length && !remove.length ? `${matterLabel(kind, title)} gespeichert`
+    : n === 1 ? `Glossar: „${(set[0] ? String(set[0].term) : remove[0]).trim()}“ ${set.length ? "eingetragen" : "entfernt"}` : `Glossar: ${n} Begriffe geändert`;
+  const glossary = (md, ap) => {
+    let [intro, entries] = matterSplit(md); entries = entries.map(e => e.slice());
+    const before = JSON.stringify([intro, entries]);
+    remove.forEach(t => { entries = matterTermRemove(entries, t); });
+    set.forEach(x => { entries = matterTermSet(entries, x && x.term, x && x.explanation); });
+    if (d.intro != null) intro = String(d.intro).trim();
+    if (JSON.stringify([intro, entries]) === before) return md;
+    if (ap.section) throw matterClosed;
+    return matterGlossaryText(md, intro, entries);
+  };
+  return matterSave(d, "matter.glossary.update", {glossary, what});
+}
+/* Glossar-Datei des Buchs für from_series und to_series: frisch vom Arbeits-Branch */
+async function matterGlossaryItem(work){
+  await loadBookData(work);
+  const item = matterItems().find(i => i.kind === "glossary"); if (!item) throw {message:"Es gibt noch kein Glossar; zuerst anlegen."};
+  return {item, cur:await getFile(item.path, work, true)};
+}
+async function matterFromSeries(d){
+  busy("Begriff wird übernommen …");
+  try {
+    const term = String((d && d.term) || ""), ser = await matterSeries(); if (!ser) throw {message:"Dieses Buch gehört zu keiner Serie"};
+    const hit = ser.terms.find(x => matterTermKey(x.term) === matterTermKey(term)); if (!hit) throw {message:`„${term}“ gibt es in der Serie „${ser.title}“ nicht`};
+    const work = await prepareWork(), {item, cur} = await matterGlossaryItem(work);
+    if (front(cur.text).approvals && front(cur.text).approvals.section) throw matterClosed;
+    const [intro, entries] = matterSplit(cur.text), md = matterGlossaryText(cur.text, intro, matterTermSet(entries.map(e => e.slice()), hit.term, hit.text));
+    const what = `Glossar: „${String(hit.term).trim()}“ aus der Serie übernommen`;
+    S.msg = savedMsg(`${what}.`, await commit(changed({[item.path]:md}, {[item.path]:cur.text}), what, {action:"matter.glossary.from_series"}));
+  } catch (e) { S.msg = failMsg(e); }
+  S.from = null; show("matter", "glossary");
+}
+async function matterToSeries(d){
+  busy("Begriff wird in die Serie übernommen …");
+  try {
+    const term = String((d && d.term) || ""), ser = await matterSeries(); if (!ser) throw {message:"Dieses Buch gehört zu keiner Serie"};
+    const work = await prepareWork(), {cur} = await matterGlossaryItem(work), hit = matterSplit(cur.text)[1].find(([t]) => matterTermKey(t) === matterTermKey(term));
+    if (!hit) throw {message:`„${term}“ steht nicht im Glossar dieses Buchs`};
+    const path = `series/${ser.dir}/glossary.yml`, old = await serYaml(path), doc = Object.assign({}, old || {}), terms = ((old && old.terms) || []).filter(x => x && x.term);
+    const i = terms.findIndex(x => matterTermKey(x.term) === matterTermKey(hit[0])), row = {term:hit[0].trim(), text:hit[1].trim()}; if (i >= 0) terms[i] = row; else terms.push(row);
+    terms.sort((a, b) => germanKey(a.term) < germanKey(b.term) ? -1 : germanKey(a.term) > germanKey(b.term) ? 1 : 0); doc.terms = terms;
+    await commitDefault([{path, content:window.jsyaml.dump(doc, {lineWidth:-1, noArrayIndent:true})}], `Serie „${ser.title}“: Begriff „${row.term}“ eingetragen`, "matter.glossary.to_series");
+    S.msg = {kind:"ok", html:`<b>„${esc(row.term)}“ steht jetzt in der Serie „${esc(ser.title)}“.</b> Er gilt in allen Bänden ohne eigene Fassung. Gespeichert wurde direkt auf dem Standard-Branch (kein Änderungspaket).`};
+  } catch (e) { S.msg = failMsg(e); }
+  S.from = null; show("matter", "glossary");
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.glossary.update": data => matterGlossaryUpdate(data || {}), "matter.glossary.from_series": data => matterFromSeries(data),
+  "matter.glossary.to_series": data => matterToSeries(data)});
 /* ---------- Bilder eines Abschnitts (#951, view.images) ----------
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
@@ -3464,7 +3777,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in dieser App noch nicht.","matter.glossary.from_series":"Das geht in dieser App noch nicht.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in dieser App noch nicht.","matter.glossary.update":"Das geht in dieser App noch nicht.","matter.update":"Das geht in dieser App noch nicht.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht im Chat.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht im Chat.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
@@ -5646,7 +5959,7 @@ const APPROVAL_ACTIONS = ["approval.open", "approval.confirm", "edition.create.o
 const WRITE_ACTIONS = ["section.update", "project.edit", "project.update", "chapter.create.open", "chapter.create", "chapter.edit.open", "chapter.update", "section.create.open", "section.create",
   "chapter.reorder.open", "section.reorder.open", "chapter.reorder", "section.reorder", "changes.merge.open", "changes.merge", "queue.prioritize", "queue.cancel", "queue.retry",
   "section.mark_stale", "section.clear_stale", "notes_review.decide", "notes_review.ask", "notes_review.plan", "notes_review.apply", "character.suggest.apply", "character.series.update",
-  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "run.start"];
+  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start"];
 function teamRole(cfg, login, push){   // push: GitHub-Schreibrecht (true/false), null = unbekannt
   const entries = (cfg && cfg.team) || [], lc = String(login || "").toLowerCase();
   const entry = entries.find(e => String(e.github || "").toLowerCase() === lc) || null;
