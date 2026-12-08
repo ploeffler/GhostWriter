@@ -267,6 +267,9 @@ def book_model(entry, lib_config, meta, mode_override=None):
         subtitle, _ = assemble.readme_parts(base, chapter)
         sections = []
         for si, section in enumerate(chapter.get('sections') or [], start=1):
+            explicit = section.get('public') if isinstance(section.get('public'), bool) else chapter.get('public')
+            if explicit is False:   # Sichtbarkeit je Kapitel/Abschnitt (#1005): ausdrücklich verborgen, auch wenn abgeschlossen
+                continue
             try:
                 head, _, _, manuscript = assemble.section_file(base, section)
             except (OSError, yaml.YAMLError, AttributeError):
@@ -274,7 +277,9 @@ def book_model(entry, lib_config, meta, mode_override=None):
             if not manuscript.strip():
                 continue
             approved = assemble.section_approved(base, section, head, manuscript)
-            if not approved and mode != 'draft':   # draft (#1005): Text zeigen, Freigaben bleiben unberührt
+            # draft (#1005): Text zeigen, Freigaben bleiben unberührt; ebenso ein ausdrückliches public: true
+            # (nur dort, wo der Text vom Branch kommt, nicht bei Auflage und Leseprobe)
+            if not approved and mode != 'draft' and not (explicit is True and mode == 'approved'):
                 continue
             body = assemble.shift_headings(manuscript.strip(), 3)
             markup = render_markdown(body)

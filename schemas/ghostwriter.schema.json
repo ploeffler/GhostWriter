@@ -692,6 +692,7 @@
             "properties": {
               "id": {"type": "string", "pattern": "^ch-[a-z0-9][a-z0-9-]*$"},
               "title": {"type": "string", "minLength": 1},
+              "public": {"type": "boolean", "description": "Öffentliche Website (#1005): true = Kapitel mit seinen Abschnitten ausdrücklich zeigen (nicht abgeschlossene Abschnitte als „Entwurf“, ohne Freigabe zu erzeugen), false = verbergen; fehlt = erbt vom Buch (public.content). Ein Wert am Abschnitt geht dem des Kapitels vor"},
               "subtitle": {"type": "string", "description": "Optionaler Untertitel des Kapitels (#911); fehlt = die kursive Zeile der Kapitel-README, sonst keiner"},
               "path": {"type": "string", "pattern": "^chapters/[^/]+$"},
               "status": {"enum": ["planned", "in_progress", "ready_for_assembly", "assembly", "review", "ready_for_approval", "approved"]},
@@ -704,6 +705,7 @@
                   "properties": {
                     "id": {"type": "string", "pattern": "^sec-[a-z0-9][a-z0-9-]*$"},
                     "title": {"type": "string", "minLength": 1},
+                    "public": {"type": "boolean", "description": "Öffentliche Website (#1005): true = Abschnitt ausdrücklich zeigen (nicht abgeschlossen als „Entwurf“), false = verbergen; fehlt = erbt vom Kapitel, dann vom Buch"},
                     "path": {"type": "string", "pattern": "^chapters/[^/]+/sections/[^/]+\\.md$"}
                   },
                   "additionalProperties": false
