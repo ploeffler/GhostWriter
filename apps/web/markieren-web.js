@@ -9,6 +9,7 @@
    bei geändertem Text nur mit Bestätigung am Textanfang, bei mehreren oder keinem Treffer gar nicht. Nie still an ähnlichem Text befestigen.
    Gespeichert wird wie jede Textänderung über „Speichern“ des Abschnitts (Arbeits-Branch, Änderungspaket, offline die Outbox; Konflikte über merge3.js/konflikt-web.js). */
 const MARK_TYPES = Object.keys(MK).map(text => ({text, key: MK[text], label: MK_LABEL[MK[text]]}));
+const MARK_ON = [];        // Funktionen ed → Aufräumfunktion, beim Anhängen an den Editor aufgerufen (Hinweisliste: Stellen neu prüfen)
 const MARK_ACTIONS = [];   // {id, label, title, run(ed, sel)}; sel = {from, to, text}
 const markSpace = t => String(t).replace(/\s+/g, " ");
 const markEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -26,6 +27,12 @@ function anchorOf(text, from, to, base){
   const p = markParaAt(text, from), a = {quote, before: markSpace(text.slice(Math.max(p.start, from - MARK_CTX), from)), after: markSpace(text.slice(to, Math.min(markParaAt(text, to).end, to + MARK_CTX))), paragraph: p.n || 1};
   if (base) a.base = base; return a;
 }
+/* Umgebung stimmt: der Text davor endet mit `before`, der danach beginnt mit `after` (im selben Absatz, Leerraum zusammengefasst); fehlt eine Angabe, muss dort der Absatz enden bzw. beginnen.
+   Wie section_notes.py (`endswith`/`startswith`), damit auch Fundstellen von dort mit anderer Länge der Umgebung gelten. */
+function anchorCtx(text, h, a){
+  const left = markSpace(text.slice(markParaAt(text, h.from).start, h.from)), right = markSpace(text.slice(h.to, markParaAt(text, h.to).end));
+  return (a.before ? left.endsWith(a.before) : !left.trim()) && (a.after ? right.startsWith(a.after) : !right.trim());
+}
 const markRe = words => new RegExp(words.map(markEsc).join("\\s+"), "g");
 /* Fundstelle wiederfinden: {status, from, to, hits}. status: exact (gleiche Prüfsumme, eindeutig), moved (Text geändert, aber genau ein Treffer bzw. genau einer mit gleicher Umgebung),
    partial (Zitat selbst geändert, nur der Anfang kommt genau einmal vor; from/to = der Anfang), ambiguous (mehrere Treffer), gone (nichts gefunden) */
@@ -33,7 +40,7 @@ function anchorFind(text, a, baseNow){
   const words = String(a.quote || "").split(/\s+/).filter(Boolean); if (!words.length) return {status:"gone", hits:[]};
   const scan = ws => Array.from(text.matchAll(markRe(ws))).map(m => ({from: m.index, to: m.index + m[0].length}));
   const hits = scan(words), same = !!a.base && a.base === baseNow;
-  const ctxOk = h => { const p = markParaAt(text, h.from); return markSpace(text.slice(Math.max(p.start, h.from - MARK_CTX), h.from)) === (a.before || "") && markSpace(text.slice(h.to, Math.min(markParaAt(text, h.to).end, h.to + MARK_CTX))) === (a.after || ""); };
+  const ctxOk = h => anchorCtx(text, h, a);
   if (hits.length === 1) return Object.assign({status: same ? "exact" : "moved", hits}, hits[0]);
   if (hits.length > 1){
     const fit = hits.filter(ctxOk), byPara = fit.filter(h => markParaAt(text, h.from).n === a.paragraph), one = fit.length === 1 ? fit[0] : byPara.length === 1 ? byPara[0] : null;
@@ -99,9 +106,10 @@ function markAttach(ed){
   bar.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-sel]"); if (!b) return; const a = MARK_ACTIONS.find(x => x.id === b.dataset.sel), sel = markSelection(ed); if (a && sel.text.trim()) a.run(ed, sel); });
   cm.getWrapperElement().parentNode.before(bar); MARK_UI.bar = bar;
   const on = () => markBarUpdate(ed); cm.on("cursorActivity", on);
+  const hooks = MARK_ON.map(f => { try { return f(ed); } catch (e) { return null; } }).filter(f => typeof f === "function");
   // Marker im Text hervorheben (nur Darstellung, der Text bleibt unverändert)
   const MRE = /\[(?:PLATZHALTER-ANEKDOTE|QUELLE PRÜFEN|MEDIZIN PRÜFEN|RECHT PRÜFEN|KONTINUITÄT PRÜFEN)(?::[^\]]*)?\]/;
   const overlay = {token(stream){ if (stream.match(MRE)) return "gw-marker"; while (stream.next() != null && !stream.match(MRE, false)){} return null; }};
   cm.addOverlay(overlay); on();
-  return () => { cm.off("cursorActivity", on); cm.removeOverlay(overlay); bar.remove(); markClosePanel(false); if (MARK_UI.bar === bar) MARK_UI.bar = null; };
+  return () => { hooks.forEach(f => f()); cm.off("cursorActivity", on); cm.removeOverlay(overlay); bar.remove(); markClosePanel(false); if (MARK_UI.bar === bar) MARK_UI.bar = null; };
 }

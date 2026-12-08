@@ -89,6 +89,12 @@ async function obFlush(){
             guard();
             const was = e.seen[f.path];
             if (remote && remote.text === f.content) continue;                             // liegt schon so auf GitHub (etwa nach einem unklaren Fehler)
+            if (remote && typeof hwIs === "function" && hwIs(f.path)){                       // Hinweisliste (#1031): nach Kennung zusammenführen, nichts geht verloren, nichts wird doppelt
+              const m = hwMergeTexts(f.content, remote.text);
+              if (m === null){ conflict = f.path; e.conflict = {path:f.path, remote:{text:remote.text, sha:remote.sha}}; break; }
+              if (m === remote.text) continue;                                             // alle Hinweise stehen dort schon
+              f.content = m; e.seen[f.path] = remote.sha; e.merged = true; await OB.put(e); todo.push(f); continue;
+            }
             if (was && remote && remote.sha !== was){
               // GitHub hat sich geändert: ohne Überschneidung (andere Absätze) von selbst zusammenführen, sonst Konflikt zur Entscheidung
               const base = e.base && e.base[f.path];
