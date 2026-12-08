@@ -165,16 +165,17 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
-.gw-secnav,.gw-tabs,.gw-textbar,.gw-pane-empty,.gw-nb{display:none}
+.gw-secnav,.gw-tabs,.gw-textbar,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
 @media (min-width:1400px){
   .one.one-wide{max-width:1600px}
-  #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:250px minmax(0,1fr);column-gap:var(--gap-lg,20px);align-items:start}
+  #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
   #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
   #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
-  #gw-abschnitt.gw-wide>.gw-lockable{grid-column:2;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1fr) 360px;column-gap:var(--gap-lg,20px);align-items:start}
+  #gw-abschnitt.gw-wide>.gw-lockable{grid-column:3;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+  #gw-abschnitt.gw-wide.gw-side-off>.gw-lockable{grid-template-columns:minmax(0,1fr) 10px 48px}
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
-  .gw-col-main{width:100%;max-width:48rem;justify-self:center}
-  .gw-col-side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
+  .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
   .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
   .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
@@ -185,8 +186,24 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   .gw-textbar{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px);border-top:.5px solid var(--border)}
   .gw-textbar+*{border-top:0!important}
   #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
-  #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side{display:none}
+  #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side,#gw-abschnitt.gw-wide.gw-texton .gw-sep{display:none}
   #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
+  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Nur Text“: Lesebreite wie bisher */
+  /* Trenngriffe und einklappbare Reiterspalte (#1050) */
+  .gw-sep{display:block;grid-row:2;align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative;outline:none}
+  #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
+  .gw-lockable>.gw-sep{grid-column:2;grid-row:1}
+  .gw-sep::before{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:var(--border);border-radius:1px}
+  .gw-sep:hover::before,.gw-sep:focus-visible::before,.gw-sep.drag::before{background:var(--text-accent,#2563eb)}
+  .gw-sep:focus-visible{outline:2px solid var(--text-accent,#2563eb);outline-offset:-2px}
+  .gw-tab-i,.gw-fold{display:none}
+  .gw-tabs{align-items:center}
+  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:16px;cursor:pointer}
+  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:var(--pad-md,12px)}
+  .gw-side-off .gw-tab{flex:none;display:flex;justify-content:center;border:.5px solid var(--border);border-bottom:.5px solid var(--border);padding:0}
+  .gw-side-off .gw-tab-l,.gw-side-off .gw-pane,.gw-side-off .gw-pane.on{display:none}
+  .gw-side-off .gw-tab-i{display:inline-block}
+  .gw-side-off .gw-tab .gw-tab-i{font-size:18px}
 }
 .gw-sn-chap{display:block;margin:0 0 8px;text-align:left;font-size:14px;font-weight:600}
 .gw-sn-prog{height:5px;background:var(--border);overflow:hidden}.gw-sn-prog i{display:block;height:100%;background:var(--text-accent)}
@@ -859,7 +876,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.13", APP_BUILD = "188cf99b88e9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.13", APP_BUILD = "bdad99fa1658", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1004,10 +1021,13 @@ async function settingsView(){
   const mat = matrix ? matrix.functions.map(f => { const e = setEval(f, dev); const lamp = {ok:"✓ geht", eingeschraenkt:"? unklar", nein:"✗ geht nicht"}[e.r]; return `<tr><td>${name(f)}</td><td>${lamp}${e.why ? `<div class="dim">${esc(e.why)}${f.fallback && e.r === "nein" ? " · Ersatz: " + esc(f.fallback.de) : ""}</div>` : ""}</td></tr>`; }).join("") : `<tr><td colspan="2" class="dim">Die Fähigkeiten-Matrix konnte nicht geladen werden.</td></tr>`;
   const geraet = `<section class="card"><b>Gerät und Fähigkeiten</b><p class="dim" style="margin:6px 0">Die Werte bleiben auf diesem Gerät. Die Matrix legt fest, welche Funktion was braucht; was das Gerät nicht kann, bleibt ausgegraut mit Grund. Ein Probelauf für Modelle folgt mit #525.</p>
     <table class="kv">${devRows.map(r => row(r[0], r[1])).join("")}</table><table class="kv mat" style="margin-top:10px"><tr><th>Funktion</th><th>Dieses Gerät</th></tr>${mat}</table></section>`;
+  const rm = RUN.repoMsg; RUN.repoMsg = null;
+  const repoCard = !S.owner ? "" : `<section class="card" id="set-repo"><b>Repository</b><p class="dim" style="margin:6px 0">Gilt für das ganze Repository, nicht für ein Buch. Der Token braucht das Recht „Actions“ (Lesen und Schreiben). Die Läufe stehen unter <button class="link" data-act="runs-lib">Alle Läufe der Bibliothek</button>.</p>
+    ${rm ? `<div class="note ${rm.kind === "err" ? "err" : "ok"}" role="status" style="margin:6px 0">${rm.html}</div>` : ""}${runRepoForms(k => RUN.focus === k ? "open" : "")}</section>`;
   const errs = errList(), fehler = `<section class="card"><b>Fehlermeldungen</b><p class="dim" style="margin:6px 0">Fehler, die diese App zeigt, merkt sie sich hier (nur Technisches, ohne Repository-, Buch- und Textnamen). „Melden“ öffnet bei GitHub ein vorausgefülltes Issue; du schickst es selbst ab. Deine Arbeit geht dabei nie verloren.</p>
     ${errs.length ? `<table class="kv">${errs.map(r => `<tr><td>${esc(fmtTime(r.zuletzt))}<div class="dim">${esc(r.klasse)} · ${r.n}×</div></td><td>${esc(r.meldung || r.schritt)}<div class="dim"><code>${esc(r.fp)}</code></div></td><td><button class="btn" data-act="err-report" data-fp="${esc(r.fp)}">Melden</button></td></tr>`).join("")}</table>` : '<p class="dim">Keine Fehler gemerkt.</p>'}
     <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${github}${typeof ansCard === "function" ? ansCard(ans) : ""}${version}${origin}${speicher}${geraet}${fehler}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${github}${typeof ansCard === "function" ? ansCard(ans) : ""}${version}${repoCard}${origin}${speicher}${geraet}${fehler}
     <p class="dim">Weitere Verbindungen (KI-Anbieter, Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>
     <style>.kv{width:100%;border-collapse:collapse;margin:6px 0}.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border,#d6d3c8);vertical-align:top;font-size:13px;text-align:left}.kv td:first-child{width:38%}.card{margin-bottom:12px}</style>`;
   window.scrollTo(0, 0);
@@ -1389,7 +1409,7 @@ document.addEventListener("click", async ev => {
    Aktionstabelle). Die App zeigt die letzten Läufe mit Stand und Link (Ergebnisse stehen auf der Laufseite unter „Artifacts“, 14 Tage) und die letzten Releases mit Dateien.
    Der Token braucht dafür zusätzlich „Actions“: Lesen und Schreiben. Was Geld oder sichtbare Spuren kostet (Vorabfassung: Tag und Pre-Release; Auschecken sperrt einen Bereich),
    fragt vorher mit einem zweiten Klick nach; nie wird ohne Klick gestartet. Es gibt keinen Abruf im Takt: nur solange ein gestarteter Lauf läuft und die Ansicht offen ist. */
-const RUN = {back:null, timer:0, until:0, focus:"", pending:{}, msg:"", scope:""};
+const RUN = {repoMsg:null, back:null, timer:0, until:0, focus:"", pending:{}, msg:"", scope:""};
 /* Umfang (v1.6): im Buch nur dessen Läufe und Auflagen, ohne Buch (Bücherregal) oder auf Wunsch („Alle Läufe der Bibliothek“) alle Läufe des Repositorys */
 const runsScope = () => S.book && RUN.scope !== "lib" ? "book" : "lib";
 const runBookOf = r => (S.lib && S.lib.books || []).find(b => b.branch === r.branch || workOf(b) === r.branch);
@@ -1409,22 +1429,20 @@ const RUN_FORMATS = [["pdf", "PDF"], ["pdf_print", "Druck-PDF"], ["booklet", "Bo
 const RUN_FILES = {proof:"proof.yml", preview:"preview.yml", manuscript:"manuscript.yml", checkout:"checkout.yml", backup:"sicherung.yml", update:"update.yml"};   // backup und update (#951): gelten für das ganze Repository, ref = Standard-Branch
 const RUN_STATE = r => r.status !== "completed" ? ["läuft", "⏳"] : r.conclusion === "success" ? ["fertig", "✓"] : r.conclusion === "cancelled" ? ["abgebrochen", "⏹"] : r.conclusion === "skipped" ? ["übersprungen", "–"] : ["fehlgeschlagen", "✗"];
 const runsActive = rs => rs.some(r => r.status !== "completed");
-function runErr(e){
+function runErr(e, kind){
   const c = e && e.code;
-  if (c === "http_404") return "In diesem Buch fehlt die Action oder der Zweig. Zuerst GhostWriter aktualisieren (Actions → GhostWriter aktualisieren).";
+  if (c === "http_404") return kind === "update" ? "In diesem Repository fehlt die Action „GhostWriter aktualisieren“ oder der Standard-Branch. Das erste Update spielst du auf GitHub ein (Actions → GhostWriter aktualisieren)."
+    : "In diesem Buch fehlt die Action oder der Zweig. Zuerst GhostWriter aktualisieren (Einstellungen › Repository › GhostWriter aktualisieren oder Actions → GhostWriter aktualisieren).";
   if (c === "http_403") return "Der Token darf keine Läufe starten. Lege ihn mit dem Recht „Actions“ (Lesen und Schreiben) neu an.";
   if (c === "http_422") return "GitHub hat den Start nicht angenommen: " + String((e && e.message) || "").slice(0, 200);
   return errText(e);
 }
 function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:13px"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
-async function runsView(){
-  if (!RUN.back || S.view !== "runs") RUN.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
-  S.view = "runs"; crumbs(); busy("Läufe werden gelesen …");
-  let runs = [], rels = [], err = "";
-  if (S.owner){ try { runs = await runsFetch(); } catch (e) { err = runErr(e); } try { rels = await GW_PORTS.git.listReleases(); if (runsScope() === "book") rels = rels.filter(runRelOfBook); } catch (e) {} }
-  const book = S.book, lib = runsScope() === "lib", open = k => RUN.focus === k ? "open" : "";
-  const none = !S.owner ? '<p class="dim">Zuerst ein Repository öffnen.</p>' : !book ? '<p class="dim">Zum Starten zuerst ein Buch öffnen (der Lauf gilt für den Stand dieses Buchs).</p>' : "";
-  const repoForms = !S.owner ? "" : `
+/* Gesamtsicherung und „GhostWriter aktualisieren“ gelten für das ganze Repository, nicht für ein Buch: die Formulare stehen in Einstellungen › Repository (#1056);
+   Start, Rückfrage und Fehlerbehandlung bleiben hier (derselbe Klick-Handler unten), die Läufe stehen weiter unter „Alle Läufe der Bibliothek“. */
+function runRepoForms(open){
+  open = open || (() => "");
+  return `
     <details ${open("backup")}><summary><b>Gesamtsicherung</b> <span class="dim">· Sicherung der ganzen Bibliothek als privates Artefakt</span></summary><form data-run="backup" style="margin:8px 0">
       <div class="dim" style="font-size:12px;margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
       <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>
@@ -1432,7 +1450,16 @@ async function runsView(){
       <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
       <div class="dim" style="font-size:12px;margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
       <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">GhostWriter aktualisieren</button></form></details>`;
-  const forms = !S.owner || !book ? none + repoForms : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' + repoForms : `
+}
+async function runsView(){
+  if (!RUN.back || S.view !== "runs") RUN.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
+  S.view = "runs"; crumbs(); busy("Läufe werden gelesen …");
+  let runs = [], rels = [], err = "";
+  if (S.owner){ try { runs = await runsFetch(); } catch (e) { err = runErr(e); } try { rels = await GW_PORTS.git.listReleases(); if (runsScope() === "book") rels = rels.filter(runRelOfBook); } catch (e) {} }
+  const book = S.book, lib = runsScope() === "lib", open = k => RUN.focus === k ? "open" : "";
+  const none = !S.owner ? '<p class="dim">Zuerst ein Repository öffnen.</p>' : !book ? '<p class="dim">Zum Starten zuerst ein Buch öffnen (der Lauf gilt für den Stand dieses Buchs).</p>' : "";
+  const toSet = !S.owner ? "" : '<p class="dim" style="margin-top:8px">Gesamtsicherung und „GhostWriter aktualisieren“ gelten für das ganze Repository und stehen unter <button class="link" data-act="runs-to-settings">Einstellungen › Repository</button>.</p>';
+  const forms = !S.owner || !book ? none + toSet : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' + toSet : `
     <details ${open("proof")}><summary><b>Probedruck</b> <span class="dim">· PDF zum Prüfen des Satzes, nichts wird veröffentlicht</span></summary><form data-run="proof" style="margin:8px 0">${runFormats("proof", ["pdf"])}
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><button class="btn pri" data-run-start="proof">Probedruck starten</button></form></details>
     <details ${open("preview")}><summary><b>Vorabfassung</b> <span class="dim">· legt einen Tag und ein Pre-Release an</span></summary><form data-run="preview" style="margin:8px 0">${runFormats("preview", [])}
@@ -1445,7 +1472,7 @@ async function runsView(){
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:13px"><input type="checkbox" name="book"> ganzes Buch</label></div>
       <div style="margin:6px 0"><input class="in" name="reader" placeholder="Gegenleser (GitHub-Login oder Name) – Pflicht" style="max-width:340px"> <input class="in" name="until" placeholder="Frist JJJJ-MM-TT (optional)" style="max-width:200px"></div>
       <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
-      <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${repoForms}`;
+      <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${toSet}`;
   const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:12px">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
   const rel = rels.length ? `<table class="kv">${rels.map(r => `<tr><td>${esc(r.name)}${r.pre ? ' <span class="dim">(Vorabfassung)</span>' : ""}<div class="dim">${esc(fmtTime(Date.parse(r.date)))}</div></td><td>${r.assets.length ? r.assets.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a> <span class="dim">${fmtBytes(a.size)}</span>`).join("<br>") : `<a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a>`}</td></tr>`).join("")}</table>` : '<p class="dim">Noch keine Auflagen oder Vorabfassungen.</p>';
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:14px;font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
@@ -1493,7 +1520,7 @@ GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {runs:runsView});
 GW_PORTS.actions = {
   "edition.create.open": () => { RUN.focus = ""; return runsView(); }, "edition.proof": () => { RUN.focus = "proof"; return runsView(); }, "edition.preview": () => { RUN.focus = "preview"; return runsView(); },
   "manuscript.export": () => { RUN.focus = "manuscript"; return runsView(); }, "checkout.start": () => { RUN.focus = "checkout"; return runsView(); },
-  "backup.create": () => { RUN.focus = "backup"; return runsView(); }, "update.apply": () => { RUN.focus = "update"; return runsView(); },
+  "backup.create": () => { RUN.focus = "backup"; return settingsView(); }, "update.apply": () => { RUN.focus = "update"; return settingsView(); },
   "library.edition.open": d => editionOpen(d || {})
 };
 /* Auflage aus dem Bücherregal öffnen (#235, #951): nur lesend. Mit Tag: Name, Datum und Link zur Release-Seite; nur ein Auflagen-Branch: Link zum Branch auf GitHub zum Nachlesen. */
@@ -1512,6 +1539,8 @@ document.addEventListener("click", async ev => {
   const g = ev.target.closest && ev.target.closest("#runsbtn"); if (g){ ev.preventDefault(); RUN.focus = ""; RUN.msg = ""; RUN.scope = ""; return runsView(); }
   const a = ev.target.closest && ev.target.closest("[data-act]");
   if (a && a.dataset.act === "runs-back"){ ev.preventDefault(); clearTimeout(RUN.timer); const k = RUN.back || {view:"connect"}; RUN.back = null; return show(k.view, k.arg); }
+  if (a && a.dataset.act === "runs-to-settings"){ ev.preventDefault(); clearTimeout(RUN.timer); RUN.back = null; return settingsView(); }
+  if (a && a.dataset.act === "runs-lib"){ ev.preventDefault(); RUN.scope = "lib"; RUN.focus = ""; RUN.msg = ""; RUN.until = Date.now() + 2 * 60 * 1000; return runsView(); }
   if (a && a.dataset.act === "runs-scope"){ ev.preventDefault(); RUN.scope = runsScope() === "lib" ? "book" : "lib"; return runsView(); }
   if (a && a.dataset.act === "runs-refresh"){ ev.preventDefault(); RUN.until = Date.now() + 2 * 60 * 1000; return runsView(); }
   const b = ev.target.closest && ev.target.closest("[data-run-start]"); if (!b) return;
@@ -1523,8 +1552,14 @@ document.addEventListener("click", async ev => {
   }
   b.disabled = true; b.textContent = "Wird gestartet …";
   try { const problem = await runDispatch(kind, form); if (problem){ b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = ""; const h = form.querySelector("[data-run-hint]"); if (h) h.remove(); RUN.msg = ""; alert(problem); return; }
-    RUN.focus = ""; RUN.msg = "Gestartet. Warte auf den Lauf …"; await runsView();
-  } catch (e) { S.msg = {kind:"err", html:esc(runErr(e))}; b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = ""; await runsView(); }
+    RUN.focus = ""; RUN.msg = "Gestartet. Warte auf den Lauf …";
+    if (S.view === "settings"){ RUN.repoMsg = {kind:"ok", html:"Gestartet. Den Stand siehst du unter <button class=\"link\" data-act=\"runs-lib\">Alle Läufe der Bibliothek</button>."}; return settingsView(); }
+    await runsView();
+  } catch (e) {
+    b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = "";
+    if (S.view === "settings"){ RUN.repoMsg = {kind:"err", html:esc(runErr(e, kind))}; return settingsView(); }
+    S.msg = {kind:"err", html:esc(runErr(e))}; await runsView();
+  }
 });
 
 /* ---------- Seite „Daten“: „Branches aufräumen“ als Knopf (Action cleanup.yml) ----------
@@ -3136,6 +3171,207 @@ async function matterToSeries(d){
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.glossary.update": data => matterGlossaryUpdate(data || {}), "matter.glossary.from_series": data => matterFromSeries(data),
   "matter.glossary.to_series": data => matterToSeries(data)});
+/* ---------- Bucheinstellungen und Ausgabeoptionen (#1059, #951 Gruppe 1b: project.settings.open/update, project.output.open/update) ----------
+   Die Formulare sind die Widgets „projekteinstellungen“ und „ausgabeoptionen“ (ghostwriter-ui). Die Werte kommen aus ghostwriter.yml des Buchs (templates/ui/BEFUELLUNG.md, Aktionstabelle;
+   Vorbild für die Daten: scripts/render_view.py project_settings_view und output_view). Gespeichert wird ein Commit auf den Arbeits-Branch (Änderungspaket) wie bei den übrigen
+   Änderungen der App: nur die Felder, die sich gegenüber dem Buch wirklich ändern, und nur dort im Text, wo sie stehen (Kommentare und Reihenfolge der Datei bleiben). Stand der Datei,
+   auf dem das Formular beruht, wird mitgemerkt: wurde ghostwriter.yml inzwischen geändert, wird nichts überschrieben. Vor dem Schreiben prüft die App das Ergebnis gegen
+   schemas/ghostwriter.schema.json des Buchs (Aufzählungen, Bereiche, Muster, unbekannte Felder) und mit den Regeln aus scripts/validate_project.py (ISBN-Prüfziffer, Rückenbreite). */
+const PS_DEFAULT = {page_size:"a5", font:"serif", font_size:11, title_page:true, imprint:true, toc:true, toc_depth:1, heading_font:"same", margins:"standard", line_spacing:1.1, paragraph:"indent",
+  hyphenation:true, chapter_start:"any", running_heads:"sections", page_numbers:"header", initials:false, formats:["pdf", "docx", "epub"], glossary_marks:"arrow", title_style:"classic", proof_mark:"line", pdf_cover:"proof"};
+const PS_FIXED = [["ai_settings", "hallucination_policy", "Halluzinationen"], ["ai_settings", "source_policy", "Quellen"], ["ai_settings", "uncertainty_policy", "Unsicherheiten"], ["ai_settings", "creativity", "Kreativität"],
+  ["ai_settings", "web_research", "Internetrecherche"], ["workflow", "require_section_writing_approval", "Schreiben je Abschnitt erlauben"], ["workflow", "require_section_approval", "Abschluss je Abschnitt"],
+  ["workflow", "require_chapter_approval", "Abschluss je Kapitel"]];
+const PS_FIXED_TEXT = {strict:"strikt ausgeschlossen", required:"Pflicht", explicit:"ausdrücklich kennzeichnen", balanced:"ausgewogen", research:"bei Rechercheaufträgen", standard:"vermeiden", recommended:"empfohlen",
+  normal:"kennzeichnen, wo nötig", conservative:"zurückhaltend", creative:"frei", mandatory:"bei jedem Auftrag"};
+const PS_BACK_TEMPLATE = "# Rückseite des Umschlags\n\nTexte für die Rückseite (scripts/build_cover.py). Nur die beiden Abschnitte\nunten werden gesetzt; diese Einleitung nicht.\n\n## Klappentext\n\n<Worum geht es, für wen ist das Buch, was nimmt man mit? Etwa 80–150 Wörter.>\n\n## Über die Autorin\n\n<Zwei, drei Sätze zur Person. Die Überschrift darf auch „Über den Autor“ lauten.>\n";
+const psEq = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+const psNum = v => v == null || v === "" ? "" : String(v);
+const psBool = v => v ? "true" : "false";
+const psIsbnOk = v => {   // wie isbn_ok() in scripts/validate_project.py
+  const d = String(v || "").replace(/[ -]/g, "").toUpperCase(); let s = 0;
+  if (/^\d{13}$/.test(d)){ for (let i = 0; i < 13; i++) s += Number(d[i]) * (i % 2 ? 3 : 1); return s % 10 === 0; }
+  if (/^\d{9}[\dX]$/.test(d)){ for (let i = 0; i < 10; i++) s += (10 - i) * (d[i] === "X" ? 10 : Number(d[i])); return s % 11 === 0; }
+  return false;
+};
+const psIndent = l => l.length - l.trimStart().length;
+/* ghostwriter.yml frisch lesen (Stand merken, auf dem das Formular beruht) */
+async function psLoad(){
+  const f = await getFile("ghostwriter.yml", S.readRef, true), cfg = window.jsyaml.load(f.text) || {};
+  S.psSeen = {text:f.text, sha:f.sha || ""}; return cfg;
+}
+function psFixedRows(cfg){
+  const rows = [];
+  for (const [block, key, label] of PS_FIXED){
+    const v = (cfg[block] || {})[key]; if (v === undefined || v === null) continue;
+    const text = v === true ? "Pflicht" : v === false ? "aus" : (PS_FIXED_TEXT[v] || String(v));
+    rows.push({FIXED_LABEL:label, FIXED_VALUE:typeof v === "boolean" ? text : `${text} (${v})`});
+  }
+  return rows;
+}
+async function psUpdateHint(){
+  try { const st = window.jsyaml.load((await getFile(".ghostwriter/update.yml", S.readRef)).text) || {}, n = (st.skipped_workflows || []).length;
+    return n ? `${n} Workflow-Datei(en) wurden nicht aktualisiert; dafür braucht das Repository das Secret GHOSTWRITER_UPDATE_TOKEN (docs/UPDATES.md).` : ""; } catch (e) { return ""; }
+}
+async function psSettingsData(){
+  const cfg = await psLoad(), ts = Object.assign({}, PS_DEFAULT, cfg.typesetting || {}), lim = cfg.limits || {};
+  return Object.assign(base(), {FACT_CHECK_DEFAULT:(cfg.workflow || {}).fact_checking_default || "optional", PAGE_SIZE:ts.page_size, FONT:ts.font, FONT_SIZE:String(ts.font_size),
+    TITLE_PAGE:psBool(ts.title_page), IMPRINT:psBool(ts.imprint), TOC:psBool(ts.toc), TOC_DEPTH:String(ts.toc_depth), UPDATES_AUTO:psBool((cfg.updates || {}).auto !== false),
+    CHANGES_AUTO_MERGE:psBool((cfg.changes || {}).auto_merge === true), GW_UPDATE_HINT:await psUpdateHint(), LIMIT_BUDGET:psNum(lim.ai_budget_monthly), LIMIT_MINUTES:psNum(lim.actions_minutes_monthly),
+    ACTIONS_BUDGET_FIELD:"1", LIMIT_ACTIONS_BUDGET:psNum(lim.actions_budget_monthly), FIXED:psFixedRows(cfg)});
+}
+/* Rückseitentexte aus cover/rueckseite.md wie build_cover.back_texts() (Platzhalter der Vorlage zählen als leer) */
+function psBackTexts(text){
+  const part = re => { const m = new RegExp("^## " + re + "[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))", "m").exec(text || ""); const v = m ? m[1].trim() : ""; return v.startsWith("<") ? "" : v; };
+  return [part("Klappentext"), part("Über")];
+}
+async function psOutputData(){
+  const cfg = await psLoad(); let back = null;
+  try { const f = await getFile("cover/rueckseite.md", S.readRef, true); back = {text:f.text, sha:f.sha || ""}; } catch (e) {}
+  S.psSeenBack = back;
+  const [blurb, bio] = psBackTexts(back ? back.text : "");
+  return {OUTPUT_JSON:JSON.stringify({typesetting:Object.assign({}, PS_DEFAULT, cfg.typesetting || {}), publication:cfg.publication || {}, print:cfg.print || {}, cover:cfg.cover || {}, blurb, author_bio:bio})};
+}
+async function psOpen(widgetName, load, what, keepMsg){
+  if (!S.book){ S.msg = {kind:"info", html:esc(`${what} gehören zu einem Buch. Öffne zuerst ein Buch.`)}; return show("library"); }
+  S.from = here(); if (!keepMsg) S.msg = null; busy(`${what} werden geladen …`);
+  try { return form(widgetName, await load()); }
+  catch (e) { S.msg = {kind:"err", html:`<b>${esc(what)} ließen sich nicht laden.</b> ${esc(errText(e))}`}; S.from = null; return show("project"); }
+}
+
+/* ---- ein Feld in einem Block auf oberster Ebene von ghostwriter.yml setzen oder entfernen (value === undefined), alles andere bleibt Zeichen für Zeichen ---- */
+function psTopRange(L, top){
+  const re = new RegExp("^" + top + ":(\\s|$)"), s = L.findIndex(l => re.test(l)); if (s < 0) return null;
+  let e = s + 1; while (e < L.length && (L[e].trim() === "" || /^\s/.test(L[e]) || /^-(\s|$)/.test(L[e]) || /^#/.test(L[e]))) e++;
+  while (e - 1 > s && (L[e - 1].trim() === "" || /^#/.test(L[e - 1]))) e--;   // Leerzeilen und Kommentare vor dem nächsten Block gehören nicht dazu
+  return [s, e];
+}
+function psSet(gy, top, child, value){
+  const L = gy.split("\n"), r = psTopRange(L, top), dump = ind => window.jsyaml.dump({[child]:value}, {lineWidth:-1, indent:2}).replace(/\n$/, "").split("\n").map(l => " ".repeat(ind) + l);
+  if (!r){
+    if (value === undefined) return gy;
+    const add = [top + ":", ...dump(2)], at = L.findIndex(l => /^structure:/.test(l));
+    if (at >= 0) L.splice(at, 0, ...add, ""); else { while (L.length && L[L.length - 1].trim() === "") L.pop(); L.push(...add, ""); }
+    return L.join("\n");
+  }
+  if (!/^[^:]+:\s*(#.*)?$/.test(L[r[0]])){   // Block steht in einer Zeile ({…}): den ganzen Block neu schreiben
+    const obj = Object.assign({}, (window.jsyaml.load(L.slice(r[0], r[1]).join("\n")) || {})[top] || {}); if (value === undefined) delete obj[child]; else obj[child] = value;
+    L.splice(r[0], r[1] - r[0], ...(Object.keys(obj).length ? window.jsyaml.dump({[top]:obj}, {lineWidth:-1, indent:2}).replace(/\n$/, "").split("\n") : [])); return L.join("\n");
+  }
+  let ci = 2; for (let i = r[0] + 1; i < r[1]; i++){ if (L[i].trim() && !/^\s*#/.test(L[i]) && /^\s/.test(L[i])){ ci = psIndent(L[i]); break; } }
+  const key = new RegExp("^ {" + ci + "}" + child + ":(\\s|$)"); let i = -1; for (let k = r[0] + 1; k < r[1]; k++){ if (key.test(L[k])){ i = k; break; } }
+  if (i >= 0){
+    let j = i + 1; while (j < r[1] && (L[j].trim() === "" || psIndent(L[j]) > ci || (psIndent(L[j]) === ci && /^\s*-(\s|$)/.test(L[j])))) j++;
+    while (j - 1 > i && L[j - 1].trim() === "") j--;
+    L.splice(i, j - i, ...(value === undefined ? [] : dump(ci)));
+  } else if (value !== undefined){
+    let last = r[1]; while (last > r[0] + 1 && L[last - 1].trim() === "") last--; L.splice(last, 0, ...dump(ci));
+  }
+  const rr = psTopRange(L, top);   // Block ohne Inhalt entfernen (z. B. limits: nach dem Löschen des letzten Felds)
+  if (rr && value === undefined && L.slice(rr[0] + 1, rr[1]).every(l => l.trim() === "" || /^\s*#/.test(l))) L.splice(rr[0], rr[1] - rr[0]);
+  return L.join("\n");
+}
+/* ---- Prüfung gegen die Schema-Teilmenge, die ghostwriter.schema.json für diese Blöcke verwendet ---- */
+function psCheck(sc, v, path, out){
+  if (!sc) return;
+  const types = [].concat(sc.type || []), tOf = x => x === null ? "null" : Array.isArray(x) ? "array" : typeof x === "number" ? (Number.isInteger(x) ? "integer" : "number") : typeof x;
+  if (types.length && !types.some(t => t === tOf(v) || (t === "number" && tOf(v) === "integer"))){ out.push(`${path}: falscher Typ (erwartet ${types.join(" oder ")})`); return; }
+  if (sc.enum && !sc.enum.some(x => x === v)){ out.push(`${path}: „${v}“ ist nicht erlaubt (erlaubt: ${sc.enum.join(", ")})`); return; }
+  if (typeof v === "string" && sc.pattern && !new RegExp(sc.pattern).test(v)) out.push(`${path}: „${v}“ hat nicht das erwartete Format`);
+  if (typeof v === "number"){
+    if (sc.minimum != null && v < sc.minimum) out.push(`${path}: ${v} ist kleiner als ${sc.minimum}`);
+    if (sc.maximum != null && v > sc.maximum) out.push(`${path}: ${v} ist größer als ${sc.maximum}`);
+    if (sc.exclusiveMinimum != null && v <= sc.exclusiveMinimum) out.push(`${path}: ${v} muss größer als ${sc.exclusiveMinimum} sein`);
+  }
+  if (Array.isArray(v)){
+    if (sc.items) v.forEach((x, k) => psCheck(sc.items, x, `${path}[${k}]`, out));
+    if (sc.uniqueItems && new Set(v.map(x => JSON.stringify(x))).size !== v.length) out.push(`${path}: Einträge doppelt`);
+  }
+  if (v && typeof v === "object" && !Array.isArray(v)){
+    (sc.required || []).forEach(k => { if (!(k in v)) out.push(`${path}: ${k} fehlt`); });
+    for (const k of Object.keys(v)){ if (sc.properties && sc.properties[k]) psCheck(sc.properties[k], v[k], `${path}.${k}`, out); else if (sc.additionalProperties === false) out.push(`${path}: unbekanntes Feld „${k}“`); }
+  }
+}
+async function psValidate(cfg, work, touched){
+  const out = [];
+  let schema = null; try { schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", work, true)).text); } catch (e) {}
+  if (schema && schema.properties){
+    for (const top of ["typesetting", "publication", "print", "cover", "updates", "changes", "limits"]) if (cfg[top] !== undefined) psCheck(schema.properties[top], cfg[top], top, out);
+    if (cfg.workflow && cfg.workflow.fact_checking_default !== undefined) psCheck(((schema.properties.workflow || {}).properties || {}).fact_checking_default, cfg.workflow.fact_checking_default, "workflow.fact_checking_default", out);
+  }
+  const pub = cfg.publication || {}, pr = cfg.print || {}, ts = cfg.typesetting || {};
+  for (const f of ["isbn_print", "isbn_ebook"]) if (pub[f] && !psIsbnOk(pub[f])) out.push(`publication.${f}: ${pub[f]} ist keine gültige ISBN (Prüfziffer)`);
+  if (pr.profile && ["bod", "custom"].includes(pr.profile) && pr.spine_mm == null && pr.paper_mm_per_page == null) out.push(`print: bei ${pr.profile} die Rückenbreite angeben (spine_mm)`);
+  if (pr.paper && pr.profile !== "kdp") out.push("print.paper gilt nur für das Profil kdp");
+  if ((ts.formats || []).includes("cover") && !pr.profile) out.push("typesetting.formats enthält cover, aber print.profile fehlt (kdp, bod oder custom)");
+  for (const f of ["image", "author_image", "front"]) if (touched.cover && touched.cover.includes(f) && (cfg.cover || {})[f]){ try { await getFile(cfg.cover[f], work, true); } catch (e) { out.push(`cover.${f}: ${cfg.cover[f]} fehlt im Buch`); } }
+  return {errors:out, checked:!!schema};
+}
+/* Änderungen eines Blocks gegen den Stand des Buchs: [{top, key, value|undefined}] – nur wo sich der wirksame Wert ändert; Vorgaben werden nicht ausgeschrieben */
+function psDiff(cfg, group, fields, defaults){
+  const out = [], cur = cfg[group] || {};
+  for (const [k, v] of Object.entries(fields || {})){
+    const nv = v === null ? undefined : v, eff = k in cur ? cur[k] : defaults ? defaults[k] : undefined;
+    if (!psEq(eff, nv)) out.push({top:group, key:k, value:nv});
+  }
+  return out;
+}
+/* Abschnitt „## <Überschrift>“ in cover/rueckseite.md ersetzen (oder anhängen) */
+function psSection(md, headRe, headNew, value){
+  const re = new RegExp("(^## " + headRe + "[^\\n]*\\n)([\\s\\S]*?)(?=^## |(?![\\s\\S]))", "m");
+  if (re.test(md)) return md.replace(re, (m, h) => h + "\n" + value.trim() + "\n\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n");
+  return md.replace(/\n*$/, "\n\n") + "## " + headNew + "\n\n" + value.trim() + "\n";
+}
+async function psSave(kind, d){
+  const label = kind === "settings" ? "Projekteinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
+  busy("Wird gespeichert …");
+  let ok = false;
+  try {
+    const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), seen = S.psSeen;
+    if (seen && seen.sha && cur.sha && seen.sha !== cur.sha && seen.text !== cur.text) throw {message:`${label}: ghostwriter.yml wurde inzwischen an anderer Stelle geändert. Öffne das Formular neu (deine Eingaben vorher notieren).`};
+    const cfg0 = window.jsyaml.load(cur.text) || {}, ch = [];
+    d = d || {};
+    if (kind === "settings"){
+      if (d.fact_checking_default !== undefined && d.fact_checking_default !== ((cfg0.workflow || {}).fact_checking_default || "optional")) ch.push({top:"workflow", key:"fact_checking_default", value:d.fact_checking_default});
+      ch.push(...psDiff(cfg0, "typesetting", d.typesetting, PS_DEFAULT));
+      if (d.updates && "auto" in d.updates && (d.updates.auto !== false) !== ((cfg0.updates || {}).auto !== false)) ch.push({top:"updates", key:"auto", value:!!d.updates.auto});
+      if (d.changes && "auto_merge" in d.changes && !!d.changes.auto_merge !== ((cfg0.changes || {}).auto_merge === true)) ch.push({top:"changes", key:"auto_merge", value:!!d.changes.auto_merge});
+      ch.push(...psDiff(cfg0, "limits", d.limits, null));
+    } else {
+      for (const g of ["typesetting", "publication", "print", "cover"]) ch.push(...psDiff(cfg0, g, d[g], g === "typesetting" ? PS_DEFAULT : null));
+    }
+    let gy = cur.text;
+    for (const c of ch) gy = psSet(gy, c.top, c.key, c.value);
+    const cfg1 = window.jsyaml.load(gy) || {};
+    for (const c of ch){ const got = (cfg1[c.top] || {})[c.key]; if (!psEq(got, c.value)) throw {message:`${label}: das Feld ${c.top}.${c.key} ließ sich nicht sicher schreiben. Es wurde nichts gespeichert.`}; }
+    const files = {"ghostwriter.yml":gy}, orig = {"ghostwriter.yml":cur.text};
+    if (kind === "output" && (d.blurb !== undefined || d.author_bio !== undefined)){
+      const old = await getFile("cover/rueckseite.md", work, true).then(f => f, () => null), seenB = S.psSeenBack;
+      if (old && seenB && seenB.sha && old.sha && seenB.sha !== old.sha && seenB.text !== old.text) throw {message:"Ausgabeoptionen: cover/rueckseite.md wurde inzwischen an anderer Stelle geändert. Öffne das Formular neu."};
+      const [b0, a0] = psBackTexts(old ? old.text : ""); let md = old ? old.text : PS_BACK_TEMPLATE;
+      if (d.blurb !== undefined && String(d.blurb).trim() !== b0) md = psSection(md, "Klappentext", "Klappentext", String(d.blurb));
+      if (d.author_bio !== undefined && String(d.author_bio).trim() !== a0) md = psSection(md, "Über", "Über die Autorin", String(d.author_bio));
+      if (md !== (old ? old.text : PS_BACK_TEMPLATE) || (!old && (b0 || a0 || d.blurb || d.author_bio))){ files["cover/rueckseite.md"] = md; orig["cover/rueckseite.md"] = old ? old.text : null; }
+    }
+    if (!ch.length && Object.keys(files).length === 1){ S.msg = {kind:"info", html:esc("Keine Änderungen – nichts gespeichert.")}; }
+    else {
+      const touched = {}; ch.forEach(c => { (touched[c.top] = touched[c.top] || []).push(c.key); });
+      const v = await psValidate(cfg1, work, touched);
+      if (v.errors.length) throw {message:`${label} nicht gespeichert: ` + v.errors.join("; ")};
+      const r = await commit(changed(files, orig), `${label} geändert`, {action});
+      S.msg = savedMsg(`${label} gespeichert.` + (v.checked ? "" : " (Das Schema des Buchs war nicht lesbar; die Werte wurden nur mit den Regeln der App geprüft.)"), r); ok = true;
+    }
+  } catch (e) { S.msg = failMsg(e); }
+  S.psSeen = null; S.psSeenBack = null;
+  if (kind === "output" && ok) return psOpen("ausgabeoptionen", psOutputData, "Ausgabeoptionen", true);   // danach das Formular (BEFUELLUNG.md)
+  S.from = null; return show("project");
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Projekteinstellungen"),
+  "project.settings.update": data => psSave("settings", data),
+  "project.output.open": () => psOpen("ausgabeoptionen", psOutputData, "Ausgabeoptionen"),
+  "project.output.update": data => psSave("output", data)
+});
 /* ---------- Bilder eines Abschnitts (#951, view.images) ----------
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
@@ -4165,6 +4401,7 @@ function bsAttach(ed){
    nachdem der Block verschoben ist). */
 const WIDE_ORDER = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"];
 const WIDE_MAIN = ["ms", "steer", "save"];
+const WIDE_ICON = {info:"info-circle", hints:"message-exclamation", chars:"masks-theater"};
 const WIDE_TABS = [["info", "Infos", ["goal", "checks", "fc"]], ["hints", "Hinweise", ["marker", "hints"]], ["chars", "Figuren & Orte", ["chars"]]];
 const WIDE_EMPTY = {info: "Keine Angaben.", hints: "Keine offenen Marker und keine Hinweise.", chars: "Für diesen Abschnitt sind keine Figuren und Orte eingerichtet."};
 const WIDE = {tab: "info"};
@@ -4231,13 +4468,14 @@ function wideApply(root){
     roles.forEach(r => { if (byRole[r]) p.appendChild(byRole[r]); });
     if (!roles.some(r => byRole[r])){ const e = document.createElement("p"); e.className = "gw-pane-empty dim"; e.textContent = WIDE_EMPTY[id]; p.appendChild(e); }
     const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.id = "gw-tab-" + id; t.dataset.tab = id; t.setAttribute("role", "tab"); t.setAttribute("aria-controls", p.id);
-    t.textContent = label + (count[id] ? ` (${count[id]})` : ""); tabs.appendChild(t);
+    t.innerHTML = `<i class="ti ti-${WIDE_ICON[id]} gw-tab-i" aria-hidden="true"></i><span class="gw-tab-l"></span>`; t.lastChild.textContent = label + (count[id] ? ` (${count[id]})` : ""); t.title = label; tabs.appendChild(t);
   });
-  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t) wideTab(wrap, t.dataset.tab); });
+  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (wrap.classList.contains("gw-side-off")) wideFold(wrap, false); wideTab(wrap, t.dataset.tab); } });
   tabs.addEventListener("keydown", ev => {
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
+  const fold = document.createElement("button"); fold.type = "button"; fold.className = "gw-fold"; fold.dataset.wfold = "1"; fold.addEventListener("click", () => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); tabs.appendChild(fold);
   side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   bar.className = "gw-textbar"; bar.innerHTML = `<button type="button" class="gw-mini" data-wtext aria-pressed="false" title="Seitenspalten aus- und einblenden">Nur Text</button>`;
   main.appendChild(bar); WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
@@ -4247,8 +4485,47 @@ function wideApply(root){
   const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
   if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); }
   wideJumps(byRole);
+  const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
+  wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+}
+
+/* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
+const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
+const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
+function wideSet(wrap, kind, v, save){
+  const c = WIDE_COLS[kind], n = wideClamp(c, v); wrap.style.setProperty(c.cls, n + "px"); if (save) store.set(c.key, n === c.def ? "" : String(n));
+  const sep = wrap.querySelector(`.gw-sep[data-sep="${kind}"]`); if (sep) sep.setAttribute("aria-valuenow", String(n)); return n;
+}
+function wideFold(wrap, off){
+  wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
+  const b = wrap.querySelector("[data-wfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
+  const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+}
+function wideRestore(wrap){
+  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def, false);
+  wideFold(wrap, store.get("gw.wide.sideoff") === "1");
+}
+function wideSep(wrap, kind, label){
+  const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
+  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.setAttribute("aria-label", label + " (Pfeiltasten ändern, Doppelklick setzt zurück)");
+  el.setAttribute("aria-valuemin", String(c.min)); el.setAttribute("aria-valuemax", String(c.max)); el.setAttribute("aria-valuenow", String(c.def));
+  const cur = () => Number(el.getAttribute("aria-valuenow")) || c.def;
+  el.addEventListener("keydown", ev => {
+    const step = ev.shiftKey ? 48 : 16, dir = kind === "list" ? 1 : -1;   // rechts = Liste breiter, Reiter schmaler
+    const d = ev.key === "ArrowRight" ? step * dir : ev.key === "ArrowLeft" ? -step * dir : ev.key === "Home" ? null : ev.key === "End" ? null : undefined; if (d === undefined) return;
+    ev.preventDefault(); wideSet(wrap, kind, d === null ? (ev.key === "Home" ? c.min : c.max) : cur() + d, true);
+  });
+  el.addEventListener("dblclick", () => wideSet(wrap, kind, c.def, true));
+  el.addEventListener("pointerdown", ev => {
+    if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    const lock = wrap.querySelector(":scope > .gw-lockable"), nav = wrap.querySelector(":scope > .gw-secnav");
+    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (lock ? lock.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
+    const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(wrap, kind, cur(), true); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+  return el;
 }
 
 /* ----- B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle ----- */
@@ -4333,8 +4610,17 @@ function wideJumps(byRole){
     el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
   });
 }
+/* Figurenseite öffnen (#1049): neben jeder Figur der Auswahl ein kleiner Knopf, wie „Figur zeigen“ im Chat; die Auswahl selbst bleibt unberührt */
+function charLinks(root){
+  root.querySelectorAll("#gw-chars label").forEach(l => {
+    const i = l.querySelector("input"); if (!i || l.querySelector(".gw-charopen")) return;
+    const name = l.textContent.trim(), b = document.createElement("button"); b.type = "button"; b.className = "gw-charopen link"; b.title = `Figur „${name}“ öffnen`; b.setAttribute("aria-label", b.title); b.innerHTML = `<i class="ti ti-external-link" aria-hidden="true"></i>`;
+    b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); window.sendPrompt(GW.message(`Figur „${name}“ zeigen`, "view.character", {character_id:i.value})); });
+    l.appendChild(b);
+  });
+}
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
-  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") wideApply(root);
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
 }; }
 /* ---------- Markieren im Editor und „Marker setzen“ (#756 Teil 1, B3 = Q92) ----------
    Eine Auswahl im Editor zeigt eine kleine Leiste über dem Editor mit Aufträgen an die Markierung. Der erste Auftrag ist „Marker setzen“ (ohne KI): Art wählen
@@ -5146,6 +5432,8 @@ async function sectionData(id){
     FACT_CHECK:h.fact_check || "disabled", APPROVAL_WRITING:String(!!ap.writing || waived), APPROVAL_SECTION:String(!!ap.section),
     WRITING_NOW_AVAILABLE:S.sample ? "true" : "false", RESEARCH_NOW_AVAILABLE:S.sample ? "true" : "false",   // „Sofort“ braucht Chat oder Modell (#759)
     PREV_SECTION_ID:pid, PREV_SECTION_PROMPT:ptx, NEXT_SECTION_ID:nid, NEXT_SECTION_PROMPT:ntx, MARKERS:markers});
+  const chars = charItems();   // Figuren (#1049): Auswahl im Abschnittsformular wie scripts/render_view.py (CHARACTERS_ENABLED, ALL_CHARACTERS)
+  if (chars.length){ const on = h.characters || []; d.CHARACTERS_ENABLED = "1"; d.ALL_CHARACTERS = chars.map(c => ({C_ID:c.id, C_NAME:c.name || c.id, C_ON:on.includes(c.id) ? "1" : ""})); }
   const st = staleOf(t);
   Object.assign(d, {STALE_TEXT:st ? staleHint(st) : "", STALE_NONE:st ? "" : "1", STALE_ARGS:JSON.stringify({section_id:id})});
   if (tags.length) d.CHECKS_JSON = pick(tags, J_FULL);
@@ -5194,7 +5482,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in dieser App noch nicht.","project.output.update":"Das geht in dieser App noch nicht.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in dieser App noch nicht.","project.settings.update":"Das geht in dieser App noch nicht.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in dieser App noch nicht.","project.ai_disclosure.update":"Das geht in dieser App noch nicht.","project.analysis.open":"Das geht in dieser App noch nicht.","project.analysis.update":"Das geht in dieser App noch nicht.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in dieser App noch nicht.","project.providers.update":"Das geht in dieser App noch nicht.","project.rules.open":"Das geht in dieser App noch nicht.","project.rules.update":"Das geht in dieser App noch nicht.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
@@ -5670,6 +5958,10 @@ async function saveSection(data){
       md = setBlock(md, "Manuskript", data.manuscript);
     }
     if (data.fact_check) md = setFact(md, data.fact_check);
+    if (Array.isArray(data.characters)){   // Figuren (#1049): nur schreiben, wenn sich die Auswahl geändert hat; unbekannte Kennungen bleiben unberührt
+      const have = h.characters || [], known = new Set(charItems().map(c => c.id)), want = data.characters.filter(id => known.has(id));
+      if (want.length !== have.filter(id => known.has(id)).length || want.some(id => !have.includes(id))) md = setSecChars(md, [...have.filter(id => want.includes(id) || !known.has(id)), ...want.filter(id => !have.includes(id))]);
+    }
     const files = md === cur.text ? [] : [{path:x.s.path, content:md}], what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
     const r = local ? await localCommit(files, what, {action:"section.update", seen:{[x.s.path]: cur.sha || null}, base:{[x.s.path]: cur.text}}) : await commit(files, what, {action:"section.update"});
     S.msg = savedMsg("Gespeichert.", r);
@@ -6233,7 +6525,7 @@ async function characterSuggest(d){
 }
 function setSecChars(text, ids){
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text); if (!m) return text;
-  let head = (m[1] + "\n").replace(/^characters:.*\n?/m, "").replace(/\n+$/, "");
+  let head = (m[1] + "\n").replace(/^characters:.*\n(?:[ \t]*-.*\n)*/m, "").replace(/\n+$/, "");   // auch als Blockliste (- id)
   if (ids.length){ const line = "characters: [" + ids.join(", ") + "]"; head = /^approvals:/m.test(head) ? head.replace(/^approvals:/m, line + "\napprovals:") : head + "\n" + line; }
   return "---\n" + head + "\n---\n" + text.slice(m[0].length);
 }
@@ -7376,7 +7668,7 @@ const APPROVAL_ACTIONS = ["approval.open", "approval.confirm", "edition.create.o
 const WRITE_ACTIONS = ["section.update", "project.edit", "project.update", "chapter.create.open", "chapter.create", "chapter.edit.open", "chapter.update", "section.create.open", "section.create",
   "chapter.reorder.open", "section.reorder.open", "chapter.reorder", "section.reorder", "changes.merge.open", "changes.merge", "queue.prioritize", "queue.cancel", "queue.retry",
   "section.mark_stale", "section.clear_stale", "notes_review.decide", "notes_review.ask", "notes_review.plan", "notes_review.apply", "character.suggest.apply", "character.series.update",
-  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start"];
+  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "project.settings.open", "project.settings.update", "project.output.open", "project.output.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start"];
 function teamRole(cfg, login, push){   // push: GitHub-Schreibrecht (true/false), null = unbekannt
   const entries = (cfg && cfg.team) || [], lc = String(login || "").toLowerCase();
   const entry = entries.find(e => String(e.github || "").toLowerCase() === lc) || null;

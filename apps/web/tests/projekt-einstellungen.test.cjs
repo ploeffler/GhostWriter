@@ -1,0 +1,75 @@
+// Bucheinstellungen und Ausgabeoptionen in der Web-App (#1059, project.settings.*, project.output.*). Aufruf: node apps/web/tests/projekt-einstellungen.test.cjs
+"use strict";
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8"), ROOT = path.join(__dirname, "..", "..", "..");
+const SCHEMA = fs.readFileSync(path.join(ROOT, "schemas", "ghostwriter.schema.json"), "utf8");
+const GY0 = "# Kommentar bleibt\nproject:\n  title: \"Test\"\n  language: de\nworkflow:\n  current_phase: writing  # Phase\n  fact_checking_default: optional\ntypesetting:\n  page_size: a5\n  font_size: 11   # Größe\n  formats:\n  - pdf\n  - epub\nlimits:\n  ai_budget_monthly: 10\nstructure:\n  chapters: []\n";
+const RS = "# Rückseite des Umschlags\n\nEinleitung.\n\n## Klappentext\n\nAlter Klappentext.\n\n## Über den Autor\n\nAlte Biografie.\n";
+function make(o){
+  o = o || {}; const files = Object.assign({"ghostwriter.yml":GY0, "schemas/ghostwriter.schema.json":SCHEMA, "cover/rueckseite.md":RS}, o.files || {}), calls = [];
+  if (o.noSchema) delete files["schemas/ghostwriter.schema.json"];
+  const ctx = {S:{owner:"o", repo:"r", readRef:"buch/a", book:{branch:"buch/a"}, cfg:{}, view:"project"}, window:{}, esc:String, busy(){}, errText: e => e.message, console, base: () => ({}), here: () => ({view:"project"}),
+    getFile: async (p) => { if (!(p in files)) throw {message:"nf " + p}; return {text:files[p], sha:"sha-" + files[p].length}; }, prepareWork: async () => "ghostwriter/buch/a",
+    changed: (f, orig) => Object.entries(f).filter(([p, c]) => c != null && c !== orig[p]).map(([p, content]) => ({path:p, content})),
+    commit: async (fs_, message, opts) => { calls.push({files:fs_.map(f => f.path), message, action:opts.action}); fs_.forEach(f => { files[f.path] = f.content; }); return {}; },
+    savedMsg: w => ({kind:"ok", html:w}), failMsg: e => ({kind:"err", html:e.message}), show: (v, a) => calls.push({show:v}), form: (n, d) => calls.push({form:n, data:d}), GW_PORTS:{}};
+  vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
+  vm.runInContext(read("web/projekt-einstellungen-web.js") + "\nthis.api = {psSet, psSave, psSettingsData, psOutputData, psSection, psBackTexts, psDiff, psIsbnOk};", ctx);
+  return {ctx, files, calls};
+}
+const J = x => JSON.parse(JSON.stringify(x));
+(async () => {
+  let {ctx, files, calls} = make(); const A = () => ctx.api;
+  // Schreiben im Text: Feld ersetzen (Kommentar bleibt), einfügen, Liste ersetzen, entfernen, neuer Block vor structure, leerer Block entfällt
+  let t = A().psSet(GY0, "typesetting", "font_size", 11.5); assert.equal(t, GY0.replace("font_size: 11   # Größe", "font_size: 11.5"));   // Zeilenkommentar geht mit dem Feld (Wert ersetzt)
+  t = A().psSet(GY0, "typesetting", "font", "sans"); assert.match(t, /typesetting:\n  page_size: a5\n  font_size: 11   # Größe\n  formats:\n  - pdf\n  - epub\n  font: sans\nlimits:/);
+  t = A().psSet(GY0, "typesetting", "formats", ["pdf"]); assert.match(t, /  font_size: 11   # Größe\n  formats:\n    - pdf\nlimits:/);
+  t = A().psSet(GY0, "limits", "ai_budget_monthly", undefined); assert.doesNotMatch(t, /limits:/); assert.match(t, /epub\nstructure:/);
+  t = A().psSet(GY0, "changes", "auto_merge", true); assert.match(t, /\nchanges:\n  auto_merge: true\n\nstructure:/);
+  t = A().psSet(GY0, "workflow", "fact_checking_default", "requested"); assert.equal(t, GY0.replace("fact_checking_default: optional", "fact_checking_default: requested"));
+  t = A().psSet("a: 1\ntypesetting: {font: sans}\nb: 2\n", "typesetting", "page_size", "a4"); assert.equal(ctx.window.jsyaml.load(t).typesetting.page_size, "a4"); assert.equal(ctx.window.jsyaml.load(t).b, 2);
+  // Einstellungen: Formulardaten aus ghostwriter.yml, Vorgaben ergänzt
+  let d = await A().psSettingsData(); assert.equal(d.FACT_CHECK_DEFAULT, "optional"); assert.equal(d.PAGE_SIZE, "a5"); assert.equal(d.FONT, "serif"); assert.equal(d.FONT_SIZE, "11"); assert.equal(d.TOC, "true"); assert.equal(d.UPDATES_AUTO, "true"); assert.equal(d.CHANGES_AUTO_MERGE, "false");
+  assert.equal(d.LIMIT_BUDGET, "10"); assert.equal(d.LIMIT_MINUTES, ""); assert.equal(d.ACTIONS_BUDGET_FIELD, "1");
+  // Speichern: nur das geänderte Feld, ein Commit, Kommentare bleiben
+  const send = {fact_checking_default:"optional", typesetting:{page_size:"a5", font:"serif", font_size:11, title_page:true, imprint:true, toc:true, toc_depth:1}, updates:{auto:true}, changes:{auto_merge:false}, limits:{ai_budget_monthly:10, actions_minutes_monthly:null, actions_budget_monthly:null}};
+  await A().psSave("settings", Object.assign(J(send), {typesetting:Object.assign(J(send.typesetting), {toc_depth:2})}));
+  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Projekteinstellungen geändert", action:"project.settings.update"});
+  assert.equal(files["ghostwriter.yml"], GY0.replace("  formats:\n", "  toc_depth: 2\n  formats:\n").replace("  page_size: a5\n  font_size", "  page_size: a5\n  font_size") .replace("  toc_depth: 2\n  formats:\n  - pdf\n  - epub\n", "  formats:\n  - pdf\n  - epub\n  toc_depth: 2\n"));
+  assert.deepEqual(J(calls.at(-1)), {show:"project"}); assert.equal(ctx.S.msg.kind, "ok");
+  // Nichts geändert: kein Commit, Hinweis
+  ({ctx, files, calls} = make()); await A().psSave("settings", J(send)); assert.equal(calls.some(c => c.files), false); assert.match(ctx.S.msg.html, /Keine Änderungen/);
+  // Wert gleich Vorgabe und nicht in der Datei: nicht ausgeschrieben; Limit entfernen (null), Limit setzen, Schalter
+  await A().psSave("settings", {limits:{ai_budget_monthly:null, actions_minutes_monthly:2000}, updates:{auto:false}, changes:{auto_merge:true}, fact_checking_default:"requested", typesetting:{font:"serif", imprint:true}});
+  const cfg = ctx.window.jsyaml.load(files["ghostwriter.yml"]); assert.deepEqual(J(cfg.limits), {actions_minutes_monthly:2000}); assert.deepEqual(J(cfg.updates), {auto:false}); assert.deepEqual(J(cfg.changes), {auto_merge:true}); assert.equal(cfg.workflow.fact_checking_default, "requested"); assert.equal(cfg.typesetting.font, undefined); assert.equal(calls.filter(c => c.files).length, 1);
+  assert.match(files["ghostwriter.yml"], /^# Kommentar bleibt\n/); assert.match(files["ghostwriter.yml"], /current_phase: writing  # Phase/);
+  // Ungültige Werte werden abgewiesen, nichts geschrieben
+  for (const [bad, re] of [[{typesetting:{toc_depth:7}}, /toc_depth.*7.*nicht erlaubt/], [{typesetting:{page_size:"a3"}}, /page_size.*a3/], [{limits:{ai_budget_monthly:-1}}, /ai_budget_monthly.*kleiner als 0/], [{limits:{actions_minutes_monthly:1.5}}, /actions_minutes_monthly/]]){
+    ({ctx, files, calls} = make()); await A().psSave("settings", bad); assert.equal(ctx.S.msg.kind, "err", JSON.stringify(bad)); assert.match(ctx.S.msg.html, re); assert.equal(calls.some(c => c.files), false); assert.equal(files["ghostwriter.yml"], GY0);
+  }
+  // ghostwriter.yml inzwischen geändert (anderer Stand als beim Öffnen): nichts überschrieben
+  ({ctx, files, calls} = make()); await A().psSettingsData(); files["ghostwriter.yml"] += "# fremd\n"; await A().psSave("settings", {typesetting:{toc_depth:2}}); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /inzwischen an anderer Stelle geändert/); assert.equal(calls.some(c => c.files), false);
+  // Ausgabeoptionen: Formular mit Werten, Rückseitentexte aus der Datei
+  ({ctx, files, calls} = make()); const od = JSON.parse((await A().psOutputData()).OUTPUT_JSON); assert.equal(od.typesetting.page_size, "a5"); assert.deepEqual(od.typesetting.formats, ["pdf", "epub"]); assert.equal(od.blurb, "Alter Klappentext."); assert.equal(od.author_bio, "Alte Biografie."); assert.deepEqual(od.publication, {});
+  // Speichern: nur geänderte Felder (Gruppen), Rückseite im selben Commit, null = entfernen, danach wieder das Formular
+  await A().psSave("output", {typesetting:{font:"sans"}, publication:{publisher:"Selbstverlag", isbn_print:"978-3-16-148410-0"}, print:{profile:"kdp", paper:"cream"}, cover:{template:"modern", background:"#112233"}, blurb:"Neuer Klappentext.", author_bio:"Neue Biografie."});
+  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml", "cover/rueckseite.md"], message:"Ausgabeoptionen geändert", action:"project.output.update"});
+  const c2 = ctx.window.jsyaml.load(files["ghostwriter.yml"]); assert.equal(c2.typesetting.font, "sans"); assert.deepEqual(J(c2.publication), {publisher:"Selbstverlag", isbn_print:"978-3-16-148410-0"}); assert.deepEqual(J(c2.print), {profile:"kdp", paper:"cream"}); assert.deepEqual(J(c2.cover), {template:"modern", background:"#112233"});
+  assert.equal(files["cover/rueckseite.md"], "# Rückseite des Umschlags\n\nEinleitung.\n\n## Klappentext\n\nNeuer Klappentext.\n\n## Über den Autor\n\nNeue Biografie.\n");
+  assert.equal(calls.at(-1).form, "ausgabeoptionen"); assert.equal(ctx.S.msg.kind, "ok");
+  // Feld entfernen (null) und Rückseite aus der Vorlage anlegen, wenn es sie noch nicht gibt
+  const G2 = GY0.replace("structure:", "publication:\n  publisher: Alt\n  rights: Alle Rechte vorbehalten.\nstructure:"); ({ctx, files, calls} = make({files:{"ghostwriter.yml":G2}})); delete files["cover/rueckseite.md"];
+  await A().psSave("output", {publication:{publisher:null}, blurb:"Erster Klappentext."}); assert.deepEqual(J(ctx.window.jsyaml.load(files["ghostwriter.yml"]).publication), {rights:"Alle Rechte vorbehalten."});
+  assert.match(files["cover/rueckseite.md"], /## Klappentext\n\nErster Klappentext\.\n\n## Über die Autorin\n\n<Zwei, drei Sätze/);
+  // Prüfungen aus validate_project.py: ISBN-Prüfziffer, Rückenbreite bei bod/custom, Papier nur bei kdp, cover-Format braucht ein Profil, fehlendes Bild
+  assert.equal(A().psIsbnOk("978-3-16-148410-0"), true); assert.equal(A().psIsbnOk("978-3-16-148410-1"), false); assert.equal(A().psIsbnOk("0-306-40615-2"), true);
+  for (const [bad, re] of [[{publication:{isbn_print:"978-3-16-148410-1"}}, /keine gültige ISBN/], [{print:{profile:"bod"}}, /Rückenbreite/], [{print:{profile:"bod", spine_mm:12, paper:"cream"}}, /nur für das Profil kdp/], [{typesetting:{formats:["pdf", "cover"]}}, /print\.profile fehlt/], [{cover:{image:"cover/x.jpg"}}, /cover\.image: cover\/x\.jpg fehlt/], [{cover:{background:"rot"}}, /background/], [{typesetting:{unbekannt:1}}, /unbekanntes Feld/]]){
+    ({ctx, files, calls} = make()); await A().psSave("output", bad); assert.equal(ctx.S.msg.kind, "err", JSON.stringify(bad)); assert.match(ctx.S.msg.html, re, JSON.stringify(bad)); assert.equal(calls.some(c => c.files), false);
+  }
+  // Ohne lesbares Schema: Regeln der App gelten weiter, Hinweis in der Meldung
+  ({ctx, files, calls} = make({noSchema:true})); await A().psSave("settings", {typesetting:{toc_depth:2}}); assert.equal(ctx.S.msg.kind, "ok"); assert.match(ctx.S.msg.html, /Schema des Buchs war nicht lesbar/);
+  // Aktionen eingetragen, Öffnen zeigt die Widgets
+  ({ctx, calls} = make()); for (const a of ["project.settings.open", "project.settings.update", "project.output.open", "project.output.update"]) assert.equal(typeof ctx.GW_PORTS.actions[a], "function", a);
+  await ctx.GW_PORTS.actions["project.settings.open"](); assert.equal(calls.at(-1).form, "projekteinstellungen"); assert.equal(calls.at(-1).data.FIXED.length, 0); await ctx.GW_PORTS.actions["project.output.open"](); assert.equal(calls.at(-1).form, "ausgabeoptionen");
+  console.log("projekt-einstellungen.test.cjs: ok");
+})().catch(e => { console.error(e); process.exit(1); });
