@@ -34,6 +34,7 @@ repository/
 ├── plugins/               # Daten eingeschalteter Plugins, je Plugin plugins/<name>/ (ghostwriter-plugins#2); Programm unter .ghostwriter/plugins/
 ├── story/                 # Schauplätze (places.yml), Zeitleiste (timeline.yml), Hinweise (hints.yml), #124; Chronologie (chronology.yml), #354; nie im Buch
 ├── editorial/             # Prüfberichte und Prüfprotokoll checks.yml (#331); nie im Buch
+├── hinweisliste/          # Hinweise des Autors je Abschnitt (#1031), <abschnitts-id>.yml; nie im Buch
 ├── ghostwriter-index.json # Übersichtsdatei, erzeugt von scripts/build_index.py (nicht von Hand ändern)
 ├── chapters/
 │   ├── 01-einleitung/
@@ -367,6 +368,40 @@ Der Status beginnt immer mit `stored`. Nur eine ausdrückliche Freigabe setzt `a
 **Bildkandidaten (#218).** `research/images/candidates.yml` (`scripts/image_research.py`): Liste `candidates` mit `id` (`cand-NNN`), `status` (`candidate` | `adopted` | `rejected`), `title`, `url` (Bild), `page` (Fundseite), `author`, `license`, `license_url`, `found_by` (`chat` | `user`), `found_at`, `links` (Zuordnungen wie bei Referenzbildern), `note`, `rights` (`clear` nur mit Urheber und Lizenz, sonst `unclear`), nach Übernahme `adopted_as` (`ref-img-…`) und `adopted_at`, nach Verwerfen `rejected_at` und `reason`. Ein Kandidat enthält nie eine Bilddatei; die Übernahme legt nach ausdrücklicher Bestätigung ein Referenzbild mit Status `stored` an.
 
 Die aktuelle CLI verwaltet die Dateien und erzwingt Freigabe und Auswahl. Die Übergabe der Bildbytes an den Bilddienst und ein authentifizierter API-Upload sind noch nicht implementiert; ein Dateipfad oder eine Textbeschreibung ist keine tatsächliche Bildreferenzübergabe.
+
+## Hinweisliste je Abschnitt (#1031)
+
+Der Autor hält ohne KI Notizen, Fragen und Änderungsaufträge zu Textstellen fest. Eine Datei je Abschnitt bzw. Teil von Vor-/Nachspann: `hinweisliste/<abschnitts-id>.yml` (`sec-…`, `mat-…`), Schema [`schemas/section-notes.schema.json`](../schemas/section-notes.schema.json), Werkzeug `scripts/section_notes.py`. Die Datei ändert nie den Manuskripttext, kommt nie in Auflagen, Buchausgaben oder Websites und liegt im selben Arbeits-Branch und Pull Request wie Textänderungen. Sie ist von `story/hints.yml` (automatische Sprachanalyse, wird neu erzeugt) und `editorial/` (Prüfberichte und deren Durchsicht) getrennt; deren Strukturen gehören zu Berichten und taugen nicht für Einträge, die der Autor selbst anlegt und erledigt.
+
+```yaml
+format: 1
+section: sec-01-01-der-brief-der-sechs-monate
+notes:
+  - id: hw-1a2b3c4d            # beständig, auf dem Gerät erzeugt; gleiche Kennung = derselbe Hinweis
+    kind: question             # note (Notiz) | question (Frage) | change_request (Änderungsauftrag)
+    text: Stimmt die Zahl so?
+    state: open                # open | done
+    created: 2026-12-08T08:00:00Z
+    updated: 2026-12-08T08:00:00Z   # optional; beim Zusammenführen gewinnt der jüngere Stand
+    author: anna               # optional, GitHub-Login
+    anchor:                    # fehlt = Hinweis zum ganzen Abschnitt
+      quote: Der Brief lag dort sechs Monate.
+      before: ''               # bis zu 60 Zeichen im selben Absatz; leer am Absatzanfang
+      after: ' Er wanderte von links nach rechts, dann unter einen Stapel'
+      paragraph: 3             # nur Hinweis zum Wiederfinden
+      base: sha256:1f3a5c7e9b2d4f60   # Ausgangsfassung: Fingerabdruck des Manuskripts bei der Aufnahme
+      base_commit: 4c6628d     # optional
+      reviewed: 2026-12-09T09:00:00Z  # nur nach ausdrücklichem Neusetzen (reanchor)
+    done_at: 2026-12-09T10:00:00Z     # nur bei state: done
+    done_note: Satz gestrichen        # optional
+```
+
+- **Kennung:** `hw-` und acht Hexzeichen, vom aufnehmenden Gerät erzeugt. Wiederholt eine Outbox dieselbe Aufnahme, bleibt es bei einem Hinweis (Wiederholen ohne Doppelung); zwei Geräte vergeben nie dieselbe Kennung für Verschiedenes.
+- **Fundstelle:** Zitat im Wortlaut der Abschnittsdatei (Leerraum zusammengefasst, Absätze durch Leerzeilen getrennt), Umgebung davor und danach im selben Absatz, Absatznummer als Hinweis und Ausgangsfassung (`base`, wie der Fingerabdruck `dg` bzw. in `editorial/checks.yml`). Zeichenpositionen werden nicht gespeichert. `section_notes.resolve` ordnet die Stelle dem heutigen Text zu, nur lesend: `found` (Zitat genau einmal, oder genau einmal mit passender Umgebung, Umgebung stimmt), `check` (genau einmal, Umgebung geändert), `ambiguous` (mehrfach, Umgebung entscheidet nicht), `changed` (Zitat fort, Umgebung oder Textanfang führen zu genau einer Stelle; nur Vorschlag), `lost` (nicht mehr zu finden), `section` (kein Zitat). Außer `found` verlangt jeder Zustand die sichtbare Prüfung durch den Autor; neu gesetzt wird die Stelle nur ausdrücklich (`reanchor`, setzt `anchor.reviewed`). Ein Hinweis wird nie gelöscht, wenn seine Textstelle verschwindet.
+- **Zustand:** `open` oder `done`. Erledigt wird ein Hinweis erst, wenn der Punkt tatsächlich bearbeitet oder bewusst verworfen ist; Anzeigen, Lesen oder das Öffnen im Chat ändern nichts. Ein Änderungsauftrag ist keine Freigabe und verändert keinen abgeschlossenen Abschnitt.
+- **Zusammenführen:** Zwei Stände derselben Datei (Arbeits-Branch, Buch-Branch, lokale Outbox) vereint `section_notes.merge_notes` bzw. `section_notes.py merge`: Vereinigung nach Kennung, bei gleicher Kennung gilt der Stand mit dem jüngeren `updated` (sonst `created`), bei Gleichstand der erste. So gehen weder Hinweise verloren noch entstehen doppelte.
+- **Prüfung:** `validate_project.py` prüft Schema, Dateiname = `section`, bekannten Abschnitt (entfernte Abschnitte aus `structure.retired` bleiben gültig), eindeutige Kennungen im ganzen Buch und, dass offene Hinweise keine Erledigt-Angaben tragen. Eine verschobene oder verlorene Fundstelle ist kein Fehler.
+- **Chat-Wiedereinstieg:** `START.md`, Wiedereinstieg Schritt 5b und „Hinweisliste je Abschnitt“.
 
 ## Übersetzung (#75, Grundlagen)
 

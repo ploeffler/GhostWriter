@@ -34,6 +34,8 @@ Geprüft werden:
   falls vorhanden) gegen ihr Schema, IDs eindeutig, Abschnitte bekannt
 - Koordinaten der Orte (`position` in story/places.yml, #707): Herleitung nur bei source: derived, Bezugsort
   vorhanden und mit Position; deutliche Abweichung von der Herleitung als Hinweis (scripts/positions.py)
+- Hinweisliste je Abschnitt (hinweisliste/<abschnitts-id>.yml, #1031; falls vorhanden) gegen
+  schemas/section-notes.schema.json, Dateiname = Abschnitt, IDs eindeutig, Abschnitt bekannt
 - Prüfprotokoll (editorial/checks.yml, #331; falls vorhanden) gegen
   schemas/checks.schema.json, IDs eindeutig, Umfang bekannt, Bericht vorhanden
 - editorial/<bericht>.yml (Befunde) und editorial/durchsicht-*.yml (#367) gegen
@@ -574,6 +576,8 @@ def check_project(project_dir):
 
     errors += story_errors(base, config)
     errors += checks_errors(base, config)
+    import section_notes   # Hinweisliste je Abschnitt (#1031)
+    errors += section_notes.problems(base, config)
     import hinweise   # Befunde und Hinweisdurchsicht (#367)
     errors += hinweise.errors(base, config)
     import rules   # Grundregeln: Lockerung nur mit Bestätigung, Untergrenzen (#300)

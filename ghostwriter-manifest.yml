@@ -75,6 +75,7 @@ book:
   - analysis/               # Analysen im Hintergrund: Läufe, Vorschläge, Zwischenspeicher (#123)
   - import/                 # Manuskript-Import: Original, Umwandlung, Vorschlag (#124)
   - editorial/              # Prüfberichte und Prüfprotokoll checks.yml (#331)
+  - hinweisliste/           # Hinweise des Autors je Abschnitt: Notizen, Fragen, Änderungsaufträge (#1031); nie im Buch
   - checkouts.yml           # Bereiche zum Gegenlesen: ausgecheckt und gesperrt (#572)
   - checkouts/              # Rückgaben zu Checkouts: Originale, Seiten, Bericht (#573)
   - quellen/                # eingebrachtes Material: Originale, Aufbereitung, Markierungen (#574)
