@@ -68,7 +68,7 @@ def build(base, config):
         parts.append((a, e))
         readme = base / ch['path'] / 'README.md'
         sub = re.search(r'(?m)^\*([^*].*)\*$', readme.read_text(encoding='utf-8')) if readme.is_file() else None
-        chapters.append({'id': ch['id'], 'number': ci, 'title': ch['title'], 'subtitle': sub.group(1) if sub else '',
+        chapters.append({'id': ch['id'], 'number': ci, 'title': ch['title'], 'subtitle': str(ch.get('subtitle') or '').strip() or (sub.group(1) if sub else ''),
                          'path': ch['path'], 'status': ch['status'],
                          'sections_total': len(sections), 'sections_approved': approved,
                          'cost': cost(a, e), 'markers': ch_markers, 'sections': sections})

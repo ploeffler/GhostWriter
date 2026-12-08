@@ -124,6 +124,19 @@ async function sectionData(id){
   if (hist.length){ d.CHECKS_HISTORY_COUNT = hist.length; d.CHECKS_HISTORY_JSON = pick(hist, J_HIST); }
   return {d, x, f};
 }
+/* Hinweis unter der Übernahme-Karte, solange das Paket auf GitHub ein Entwurf ist (#1038): „Übernehmen“ geht erst nach „Als fertig markieren“ */
+function mergeNote(){
+  if (!S.pr) return "";
+  const link = S.pr.url ? ` <a href="${esc(S.pr.url)}" target="_blank" rel="noopener">Auf GitHub öffnen</a>` : "";
+  const draft = S.pr.draft ? `<div class="note warn" role="status" style="margin-top:12px"><b>Entwurf: erst als fertig markieren.</b> Dieses Änderungspaket ist auf GitHub ein Entwurf (Draft); GitHub lässt ihn nicht zusammenführen. `
+    + `<div style="margin-top:8px"><button class="btn pri" data-act="pr-ready">Als fertig markieren</button>${link}</div></div>` : "";
+  const n = S.mergeNote || {text:"", tags:[]};   // Bemerkung und Schlagwörter (#1030): freiwillig, als Kommentar am Paket
+  const form = GW_PORTS.git && GW_PORTS.git.saveMergeNote ? `<section class="card" style="margin-top:12px"><b>Bemerkung zur Übernahme</b> <span class="dim">(freiwillig)</span>
+    <p class="dim" style="margin:4px 0 8px;font-size:13px">Wird als Kommentar am Paket #${esc(S.pr.number)} gespeichert und bleibt auch nach der Übernahme lesbar, z. B. für die Fortsetzung im Chat. Sie ersetzt keine Prüfung.</p>
+    <textarea class="in" id="gwMergeNote" rows="3" maxlength="2000" style="width:100%" placeholder="z. B. Übergänge geändert, bitte im Chat prüfen.">${esc(n.text)}</textarea>
+    <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 16px">${MERGE_TAGS.map(t => `<label><input type="checkbox" data-gw-tag="${t[0]}" ${(n.tags || []).includes(t[0]) ? "checked" : ""}> ${esc(t[1])}</label>`).join("")}</div></section>` : "";
+  return draft + form;
+}
 function mergeData(){
   const list = S.pr.list || [];
   return Object.assign(base(), {HEAD_SHA:S.pr.head || S.head, PENDING_TEXT:plural(S.pr.commits || list.length || 1, "Änderung", "Änderungen"), PENDING_PR:S.pr.number, BOOK_BRANCH:S.book.branch, WORK_BRANCH:workOf(S.book),

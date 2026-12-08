@@ -29,7 +29,7 @@ Veröffentlicht wird nur, wenn das Repository öffentlich ist (nicht --private),
 Buch angezeigt wird. Sonst entsteht die Seite als Vorschau und die Meldung nennt den Grund.
 Vor dem Abschluss prüft der Lauf die Ausgabe auf unerlaubte Pfade und Schlüsselmuster; ein Fund bricht ab (Exit 2).
 
-Vorlagen: templates/site/ (base.html, style.css, site.js, logo.svg); eigene Dateien gleichen Namens in site/templates/
+Vorlagen: templates/site/ (base.html, series-tile.html, style.css, site.js, logo.svg); eigene Dateien gleichen Namens in site/templates/
 haben Vorrang, site/logo.* ersetzt das Logo.
 Aussehen (#934): public.theme (neutral | klassisch | revier | modern | nacht, Vorgabe neutral) wählt templates/site/themes/<name>.css;
 Reihenfolge der Stile: style.css (Grundgerüst) → Thema → site/theme.css (eigene Anpassung). --theme <name> überschreibt für einen lokalen Bau.
@@ -267,6 +267,9 @@ def book_model(entry, lib_config, meta, mode_override=None):
         subtitle, _ = assemble.readme_parts(base, chapter)
         sections = []
         for si, section in enumerate(chapter.get('sections') or [], start=1):
+            explicit = section.get('public') if isinstance(section.get('public'), bool) else chapter.get('public')
+            if explicit is False:   # Sichtbarkeit je Kapitel/Abschnitt (#1005): ausdrücklich verborgen, auch wenn abgeschlossen
+                continue
             try:
                 head, _, _, manuscript = assemble.section_file(base, section)
             except (OSError, yaml.YAMLError, AttributeError):
@@ -274,7 +277,9 @@ def book_model(entry, lib_config, meta, mode_override=None):
             if not manuscript.strip():
                 continue
             approved = assemble.section_approved(base, section, head, manuscript)
-            if not approved and mode != 'draft':   # draft (#1005): Text zeigen, Freigaben bleiben unberührt
+            # draft (#1005): Text zeigen, Freigaben bleiben unberührt; ebenso ein ausdrückliches public: true
+            # (nur dort, wo der Text vom Branch kommt, nicht bei Auflage und Leseprobe)
+            if not approved and mode != 'draft' and not (explicit is True and mode == 'approved'):
                 continue
             body = assemble.shift_headings(manuscript.strip(), 3)
             markup = render_markdown(body)
@@ -440,24 +445,25 @@ class Site:
         strip = ''.join(f'<span class="vol">{self.cover_mark(b)}</span>' for b in items[:4])
         if n > 4:
             strip += f'<span class="more">+{n - 4}</span>'
-        label = [f'<span class="badge">{esc(t["series_badge"])} · {esc(count)}</span>', f'<strong>{esc(title)}</strong>']
-        if by:
-            label.append(f'<span class="muted">{esc(t["by"])} {esc(by)}</span>')
-        label.append(f'<span class="open">{esc(t["show_volumes"])}</span>')
-        card = [f'<div class="series-card" role="region" aria-label="{esc(title)}"><h3>{esc(title)}</h3>',
-                f'<p class="muted">{esc(t["series_badge"])} · {esc(count)}' + (f' · {esc(t["by"])} {esc(by)}' if by else '') + '</p>']
-        if info.get('description'):
-            card.append(f'<p>{esc(info["description"])}</p>')
-        card.append(f'<p><a class="start" href="buch/{esc(items[0]["slug"])}/index.html">{esc(t["start_vol1"])}</a></p>')
+        subtitle = (info.get('subtitle') or '').strip()   # Serienuntertitel (#1015): eigener Wert für die Vorlage
+        by_text = f'{t["by"]} {by}' if by else ''
+        sub_line = f'<span class="muted subtitle">{esc(subtitle)}</span>' if subtitle else ''
+        # Vorgabe: Untertitel statt der aus den Bänden zusammengesetzten Autorenliste, sonst die Autorenliste wie bisher
+        byline = sub_line or (f'<span class="muted">{esc(by_text)}</span>' if by else '')
+        card_extra = subtitle or by_text
+        description = f'\n<p>{esc(info["description"])}</p>' if info.get('description') else ''
         has_covers = any(b['cover'] for b in items)
         volume_class = 'volumes' if has_covers else 'volumes volumes-text'
-        card.append(f'<ol class="{volume_class}" aria-label="{esc(t["series_vols"])}">' + ''.join(
+        volumes = ''.join(
             f'<li><a href="buch/{esc(b["slug"])}/index.html">' + (self.cover_mark(b) if has_covers else '')
             + (f'<span class="muted">{esc(t["volume"])} {b["volume"]}</span>' if b['volume'] else '')
-            + f'<strong>{esc(b["title"])}</strong></a></li>' for b in items) + '</ol></div>')
-        return (f'<li class="series-tile" data-types="{esc(types)}"><details id="{anchor}">'
-                f'<summary><span class="strip">{strip}</span><span class="label">{"".join(label)}</span></summary>'
-                + ''.join(card) + '</details></li>')
+            + f'<strong>{esc(b["title"])}</strong></a></li>' for b in items)
+        return Template(self.template('series-tile.html')).safe_substitute(
+            types=esc(types), anchor=anchor, strip=strip, badge=esc(t['series_badge']), count=esc(count), title=esc(title),
+            subtitle=esc(subtitle), subtitle_line=sub_line, authors=esc(by), by_line=(f'<span class="muted">{esc(by_text)}</span>' if by else ''),
+            byline=byline, card_by=(f' · {esc(card_extra)}' if card_extra else ''), description=description,
+            show_volumes=esc(t['show_volumes']), start_href=f'buch/{esc(items[0]["slug"])}/index.html',
+            start_label=esc(t['start_vol1']), volume_class=volume_class, vols_label=esc(t['series_vols']), volumes=volumes)
 
     def new_item(self, b):
         link = f'<a href="buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a>'

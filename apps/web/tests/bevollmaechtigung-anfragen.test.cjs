@@ -57,7 +57,7 @@ const writes = t => t.calls.filter(c => c.method !== "GET");
   // Bearbeiter-Einstieg und eigene Anfrage: Konto aus /user, Buchbranches frisch geprüft, nur Label und Issue schreiben.
   let t = load(); await t.X.dlgSync(); assert.equal(t.elements.delegbtn.hidden, false); assert.equal(t.elements.delegbtn.title, "Bevollmächtigung anfragen");
   await t.X.dlgView(); assert.match(t.elements.app.innerHTML, /Anfrage an den Eigentümer senden/); assert.doesNotMatch(t.elements.app.innerHTML, /data-act="dlg-go"/);
-  t.X.DLG.sel = new Set(books); const req = await t.X.dlgCreateRequest();
+  t.X.DLG.sel = new Set(books); const [req] = await t.X.dlgCreateRequest();
   assert.equal(req.user.id, editor.id); const post = writes(t).find(c => c.p.endsWith("/issues"));
   assert.equal(post.body.body, t.X.dlgRequestBody(t.info, editor, books)); assert.deepEqual(post.body.labels, [LABEL]);
   assert(writes(t).every(c => /\/issues$|\/labels$/.test(c.p)), "Anfrage erstellt keine Reviews, Branches oder Manuskripte");

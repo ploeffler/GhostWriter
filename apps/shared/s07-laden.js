@@ -70,7 +70,7 @@ function buildStruct(){
 async function openBook(branch){
   S.book = (S.lib.books || []).find(b => b.branch === branch); if (!S.book) return;
   if (S.book.missing){ S.msg = {kind:"err", html:esc("Dieses Buch wurde nicht gefunden: Der Branch „" + S.book.branch + "“ fehlt im Repository. Prüfe library.json oder lege den Branch wieder an.")}; S.book = null; return show("library"); }
-  S.chap = null; S.sec = null; S.chat = []; S.msg = null; S.showAll = false; crumbs(); busy("Buch wird geöffnet …");
+  S.chap = null; S.sec = null; S.chat = []; S.msg = null; S.mergeNote = null; S.showAll = false; crumbs(); busy("Buch wird geöffnet …");
   try {
     let prErr = null; S.pr = await openPR(S.book).catch(e => { prErr = e; return null; });
     if (S.pr) await prCommits(S.pr);

@@ -90,7 +90,8 @@ def readme_parts(base, chapter):
     text = path.read_text(encoding='utf-8') if path.is_file() else ''
     sub = re.search(r'(?m)^\*([^*].*)\*$', text)
     sources = re.search(r'(?ms)^## Quellen\n(.*?)(?=^## |\Z)', text)
-    return (sub.group(1).strip() if sub else ''), (sources.group(1).strip() if sources else '')
+    own = str(chapter.get('subtitle') or '').strip()   # structure.chapters[].subtitle (#911) geht der README-Zeile vor
+    return (own or (sub.group(1).strip() if sub else '')), (sources.group(1).strip() if sources else '')
 
 
 def shift_headings(text, top):

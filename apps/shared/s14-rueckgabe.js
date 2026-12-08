@@ -45,7 +45,7 @@ async function otherPRs(){
   try {
     const l = (await openPRs(S.book)).filter(p => prGroup(p, S.book) !== "own");
     const st = GW_PORTS.git.prState ? await pool(l, 4, p => prGroup(p, S.book) === "chat" ? null : GW_PORTS.git.prState(p.number)) : [];
-    return l.map((p, i) => ({number:p.number, url:p.html_url || p.url || "", title:String(p.title || ""), author:(p.user && p.user.login) || "", ref:(p.head && (p.head.label || p.head.ref)) || "", group:prGroup(p, S.book), head:(p.head && p.head.sha) || "", state:st[i] || null}));
+    return l.map((p, i) => ({number:p.number, url:p.html_url || p.url || "", title:String(p.title || ""), author:(p.user && p.user.login) || "", ref:(p.head && (p.head.label || p.head.ref)) || "", group:prGroup(p, S.book), head:(p.head && p.head.sha) || "", draft:!!p.draft, state:st[i] || null}));
   } catch (e) { return []; }
 }
 const prMergeable = s => !!(s && s.mergeable === true && s.state === "clean");
@@ -59,7 +59,7 @@ async function chatBackupHint(){
     const rows = items.slice(0, 20).map(p => {
       const nr = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(p.number)}</a>` : "#" + esc(p.number);
       const meta = [p.author, p.ref].filter(Boolean).map(esc).join(" · ");
-      const act = g === "chat" ? "" : prMergeable(p.state) && GW_PORTS.git.mergePR ? ` <button class="btn" data-act="prmerge" data-n="${esc(p.number)}" data-h="${esc(p.head)}">Übernehmen</button>` : ` <span class="dim">${p.state ? "auf KI warten" : "Stand unbekannt"}</span>`;
+      const act = g === "chat" ? "" : prMergeable(p.state) && GW_PORTS.git.mergePR ? ` <button class="btn" data-act="prmerge" data-n="${esc(p.number)}" data-h="${esc(p.head)}">Übernehmen</button>` : ` <span class="dim">${p.draft ? "Entwurf: auf GitHub erst als fertig markieren" : p.state ? "auf KI warten" : "Stand unbekannt"}</span>`;
       return `<li>${nr}${p.title ? " " + esc(p.title) : ""}${meta ? ` <span class="w">· ${meta}</span>` : ""}${act}</li>`;
     }).join("") + (items.length > 20 ? "<li>…</li>" : "");
     return `<div>${head}<ul>${rows}</ul>${g === "chat" ? `<div class="w">Übernommen wird im Chat mit „Session übernehmen“, nach deiner Bestätigung.</div>` : ""}</div>`;

@@ -4,15 +4,23 @@
    Nur lesend: Freigeben, Lage ändern, Bild erzeugen oder hochladen bleiben im Chat (die Knöpfe image.* sind über das Knopf-Inventar ausgegraut). */
 const IMG_REF = /!\[([^\]]*)\]\(bild:(img-[a-z0-9][a-z0-9-]*)\)(\{[^}]*\})?/g;
 const IMG_SOURCE = {chat:"im Chat erzeugt", copy:"Prompt kopiert", own:"eigenes Bild"};
-/* Abschnitt oder Teil nach ID: {item, folder} mit Bildordner relativ zum Projekt */
+/* Abschnitt oder Teil nach ID: {item, folder} mit Bildordner relativ zum Projekt.
+   Die Abschnittsansicht, die den Knopf „Bilder“ zeigt, kennt das Buch aus chapters() (S.struct: ghostwriter.yml, sonst der Index); dieselbe Quelle gilt hier,
+   zuerst. Nur auf cfg.structure zu schauen fand Abschnitte nicht, die allein im Index stehen (#1024). Vor- und Nachspann stehen in cfg.structure. */
 function imgTarget(id){
-  const st = S.cfg.structure || {};
-  for (const ch of st.chapters || []) for (const s of ch.sections || []) if (s.id === id) return {item:s, folder:`${ch.path}/images/${s.id}`};
+  const st = S.cfg.structure || {}, lists = [typeof chapters === "function" ? chapters() : [], st.chapters || []];
+  for (const list of lists) for (const ch of list || []) for (const s of ch.sections || []) if (s.id === id) return {item:s, folder:`${ch.path}/images/${s.id}`};
   for (const key of ["front_matter", "back_matter"]) for (const it of st[key] || []) if (it.id === id) return {item:it, folder:`matter/images/${it.id}`};
   return null;
 }
+/* Nur Zahlen und Art des Ziels, nie Kennungen oder Titel: genügt, um aus einer Fehlermeldung zu sehen, ob Struktur oder Übergabe fehlte (#1024) */
+function imgMissing(id){
+  const chs = typeof chapters === "function" ? chapters() : [], st = S.cfg.structure || {}, kind = !id ? "ohne Kennung" : /^mat-/.test(String(id)) ? "Vor-/Nachspann" : "Abschnitt";
+  const secs = chs.reduce((n, c) => n + (c.sections || []).length, 0), mat = ["front_matter", "back_matter"].reduce((n, k) => n + (st[k] || []).length, 0);
+  return {message:`Abschnitt bzw. Teil „${id || ""}“ nicht gefunden (Ziel: ${kind}; geladen: ${chs.length} Kapitel, ${secs} Abschnitte, ${mat} Teile). Bitte das Buch neu öffnen und „Bilder“ erneut antippen.`};
+}
 async function imagesData(id){
-  const tg = imgTarget(id); if (!tg) throw {message:"Abschnitt bzw. Teil „" + id + "“ nicht gefunden."};
+  const tg = imgTarget(id); if (!tg) throw imgMissing(id);
   const t = (await getFile(tg.item.path, S.readRef)).text, head = front(t), used = new Set([...msOf(t).matchAll(IMG_REF)].map(m => m[2]));
   const entries = (await listDir(tg.folder, S.readRef)).filter(e => /^img-.+\.yml$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name));
   const metas = (await pool(entries, 8, async e => { const m = window.jsyaml.load((await getFile(e.path || `${tg.folder}/${e.name}`, S.readRef)).text) || {}; return m.id ? m : Object.assign({id:e.name.replace(/\.yml$/, "")}, m); })).filter(Boolean);

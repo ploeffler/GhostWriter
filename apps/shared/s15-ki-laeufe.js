@@ -180,16 +180,75 @@ async function saveRun(i){
   show("section", run.section_id);
 }
 
+/* Übernehmen (#1038, #1029): Ein Entwurf (Draft) lässt sich nicht übernehmen (GitHub antwortet 405); „Als fertig markieren“ geht nur über GraphQL. Ändert sich der Kopf zwischen
+   Laden und Klick (409), lädt die App den neuen Stand und lässt ihn erneut bestätigen. Der bestätigte Kopf wird nie stillschweigend durch einen neueren ersetzt. */
+/* Bemerkung und Schlagwörter zur Übernahme (#1030): optional, als ein Kommentar am Paket (Kennzeichen MERGE_NOTE_MARK), geschrieben vor dem Übernehmen.
+   Aufbau (feste Vorlage, vom Chat lesbar): Kennzeichen, „**Schlagwörter:** a · b“, „**Bemerkung:**“ und die Bemerkung als Zitat (jede Zeile mit „> “). */
+const MERGE_NOTE_MARK = "<!-- gw-merge-note -->", MERGE_NOTE_MAX = 2000;
+const MERGE_TAGS = [["text", "Text geändert"], ["hinweise", "Hinweise eingefügt"], ["pruefen", "Bitte prüfen"], ["chat", "Im Chat weiterbearbeiten"]];
+function mergeNoteBody(note){
+  const text = String((note && note.text) || "").replace(/\r\n?/g, "\n").trim().slice(0, MERGE_NOTE_MAX), tags = MERGE_TAGS.filter(t => ((note && note.tags) || []).includes(t[0])).map(t => t[1]);
+  if (!text && !tags.length) return "";
+  return `${MERGE_NOTE_MARK}\n**Bemerkung zur Übernahme**\n\n` + (tags.length ? `**Schlagwörter:** ${tags.join(" · ")}\n\n` : "") + (text ? `**Bemerkung:**\n\n${text.split("\n").map(l => l ? "> " + l : ">").join("\n")}\n` : "");
+}
+function readMergeNote(){   // aktuelle Eingaben der Übernahme-Ansicht (S.mergeNote bleibt über Neuladen der Ansicht erhalten)
+  const ta = typeof $ === "function" ? $("gwMergeNote") : null; if (!ta) return S.mergeNote || {text:"", tags:[]};
+  const tags = []; document.querySelectorAll("[data-gw-tag]").forEach(c => { if (c.checked) tags.push(c.dataset.gwTag); });
+  return S.mergeNote = {text:ta.value || "", tags};
+}
+const isDraftError = e => !!e && e.status === 405 && /draft/i.test(String(e.message || ""));
+const isHeadChanged = e => !!e && e.status === 409 && /head branch was modified|try the merge again/i.test(String(e.message || ""));
+const draftMsg = () => ({kind:"warn", html:`<b>Noch ein Entwurf.</b> Das Änderungspaket #${esc(S.pr.number)} ist auf GitHub als Entwurf angelegt und lässt sich so nicht übernehmen. Markiere es zuerst als fertig, dann kannst du es übernehmen.`});
+async function reloadPR(){   // Paket und Buchstand frisch lesen; liefert die neuen Änderungen seit dem alten Kopf
+  const old = S.pr, before = old && old.head, fresh = await openPR(S.book);
+  if (fresh) await prCommits(fresh);
+  S.pr = fresh; if (fresh) await loadBookData(workOf(S.book)); else await loadBookData(S.book.branch);
+  const list = fresh ? (fresh.list || []) : [], i = before ? list.findIndex(c => c.sha === before) : -1;
+  return {fresh, added:i >= 0 ? list.slice(i + 1) : []};
+}
 async function merge(data){
   if (!S.pr || Number(data.pull_request) !== S.pr.number) return;
+  const note = readMergeNote();   // zuerst lesen: die Eingaben bleiben bei Entwurf, Fehler und Neuladen der Ansicht erhalten
+  if (S.pr.draft){ S.msg = draftMsg(); return show("merge"); }
+  const noteBody = GW_PORTS.git.saveMergeNote ? mergeNoteBody(note) : ""; let noted = false;
   busy("Wird übernommen …");
   try {
     const head = confirmedHead(data.expected_head_sha, S.pr.head);
+    if (noteBody){   // zuerst die Bemerkung: scheitert sie, wird nichts übernommen; eine schon vorhandene eigene Bemerkung wird ersetzt, nicht verdoppelt
+      try { await GW_PORTS.git.saveMergeNote(S.pr.number, noteBody, MERGE_NOTE_MARK); noted = true; }
+      catch (e) { S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> Die Bemerkung ließ sich nicht am Paket speichern: " + esc(errText(e)) + " Das Paket ist unverändert; deine Eingaben bleiben stehen."}; return show("merge"); }
+    }
     await GW_PORTS.git.mergePR(S.pr.number, {expectedHeadSha:head});
-    S.msg = {kind:"ok", html:`<b>Übernommen.</b> Änderungspaket #${S.pr.number} ist jetzt im Buch.`};
-    S.pr = null; await loadBookData(S.book.branch);
-  } catch (e) { S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> " + esc(errText(e))}; }
+    S.msg = {kind:"ok", html:`<b>Übernommen.</b> Änderungspaket #${S.pr.number} ist jetzt im Buch.${noted ? " Die Bemerkung steht als Kommentar am Paket." : ""}`};
+    S.pr = null; S.mergeNote = null; await loadBookData(S.book.branch);
+  } catch (e) {
+    const kept = noted ? " Die Bemerkung steht schon am Paket; beim erneuten Übernehmen wird sie ersetzt, nicht doppelt angelegt." : "";
+    if (isDraftError(e)){ S.pr.draft = true; S.msg = draftMsg(); S.msg.html += kept; return show("merge"); }
+    if (isHeadChanged(e)){
+      try {
+        const {fresh, added} = await reloadPR();
+        if (fresh){
+          const what = added.length ? `${added.length} neue ${added.length === 1 ? "Änderung" : "Änderungen"}: ${added.slice(0, 3).map(c => "„" + esc(String(c.message || "").split("\n")[0]) + "“").join(", ")}${added.length > 3 ? " …" : ""}.` : "Der Stand des Pakets hat sich geändert.";
+          S.msg = {kind:"warn", html:`<b>Neuer Stand geladen.</b> Auf dem Arbeits-Branch kam etwas dazu (${what}) Bitte prüfe das Paket und übernimm es erneut; bestätigt wird immer der aktuelle Stand.${kept}`};
+          return show("merge");
+        }
+        S.msg = {kind:"info", html:"Das Änderungspaket ist nicht mehr offen; der Stand wurde neu geladen."};
+      } catch (x) { S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> Der Stand hat sich geändert und ließ sich nicht neu laden: " + esc(errText(x))}; }
+    } else S.msg = {kind:"err", html:"<b>Nicht übernommen.</b> " + esc(errText(e)) + kept};
+  }
   S.from = null; show("project");
 }
-
-
+/* „Als fertig markieren“ (GraphQL markPullRequestReadyForReview); geht der Zugang nicht, führt die Meldung zum Paket auf GitHub */
+async function prReady(){
+  if (!S.pr || !S.pr.draft) return;
+  readMergeNote(); busy("Wird als fertig markiert …");
+  try {
+    if (!GW_PORTS.git.markReady || !S.pr.node_id) throw {message:"nicht unterstützt"};
+    await GW_PORTS.git.markReady(S.pr.node_id);
+    const {fresh} = await reloadPR();
+    S.msg = fresh && !fresh.draft ? {kind:"ok", html:`<b>Als fertig markiert.</b> Das Änderungspaket #${esc(fresh.number)} lässt sich jetzt übernehmen.`} : {kind:"warn", html:"Das Paket ist noch ein Entwurf. Bitte auf GitHub prüfen."};
+  } catch (e) {
+    S.msg = {kind:"warn", html:`<b>Das ging mit diesem Zugang nicht.</b> Öffne das Änderungspaket auf GitHub${S.pr && S.pr.url ? ` (<a href="${esc(S.pr.url)}" target="_blank" rel="noopener">#${esc(S.pr.number)}</a>)` : ""} und wähle dort „Ready for review“. Danach hier neu laden.`};
+  }
+  show("merge");
+}
