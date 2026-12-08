@@ -354,11 +354,11 @@
    }
   },
   "matter.create": {
-   "state": "spaeter",
-   "version": "1.8.9",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "matter.glossary.from_series": {
@@ -394,11 +394,11 @@
    }
   },
   "matter.update": {
-   "state": "spaeter",
-   "version": "1.8.9",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "project.ai_disclosure.open": {
