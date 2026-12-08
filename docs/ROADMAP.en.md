@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.8.8 is published. 1.8.9 is prepared but not yet published. Further version steps are planning without commitments.**
+**GhostWriter 1.8.9 is published. 1.8.10 is prepared but not yet published. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -32,13 +32,14 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.6** | Web app: open conversation backups in the project overview and chat view, series view, “reload” on the bookshelf, inventory of the web app with buttons for backup, update and opening an edition, preview images for website themes |
 | **1.8.7** | Web app: timeline, images of a section, front and back matter (read-only), “create book” and all open packages of the book; series tile on the website shelf and new theme preview images |
 | **1.8.8** | Fixes for merging, notes review, outbox accounts and check reports; personal delegation requests; readable website series; chapter README preservation and cleaned RIS results |
-| **1.8.9 · prepared, not published** | Web app: several accounts on one device, creating series and arranging volumes, delegation fixes; website: book license in the footer and `public.content: draft`; PDF without empty emoji boxes; series without confirmation in chat |
+| **1.8.9** | Web app: several accounts on one device, creating series and arranging volumes, delegation fixes; website: book license in the footer and `public.content: draft`; PDF without empty emoji boxes; series without confirmation in chat |
+| **1.8.10 · prepared, not published** | Web app: delegating for large libraries, fully read evidence, correct check states, merging with draft and changed head, note and keywords on the package; update action with a clear message when access is missing |
 
-The last table row records the prepared documentation version and explicitly has no published status. 1.8.8 remains the latest published release; preparing 1.8.9 creates neither a tag nor a release.
+The last table row records the prepared documentation version and explicitly has no published status. 1.8.9 remains the latest published release; preparing 1.8.10 creates neither a tag nor a release.
 
-## In development (1.8.10, planning for the next step)
+## In development (1.8.11, planning for the next step)
 
-1.8.9 is prepared but not yet published. The assignment for 1.8.10 is confirmed; it does not claim that implementation has started or finished. It covers front and back matter in the web app (creating and saving parts, glossary terms, omnibus) and further queue orders.
+1.8.10 is prepared but not yet published. The assignment for 1.8.11 is confirmed; it does not claim that implementation has started or finished. It covers front and back matter in the web app (creating and saving parts, glossary terms, omnibus) and further queue orders.
 
 ## Planned (planning, no commitment)
 
@@ -46,7 +47,6 @@ This sequence follows the latest coding queue and issue assignments checked on 5
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.10 · Web app, front and back matter** | Create/save parts, glossary entries and omnibus (Q121–Q123) |
 | **1.8.11 · App editor** | Typesetting block in the app editor (#792) |
 | **1.8.12 · Section page** | Wide three-column section page (#756, part 1) |
 | **1.9.0 · Storytelling and readers** | Existing storytelling/reader plans and workflow actions for editions, checkout, images and material |
