@@ -11,7 +11,7 @@ const ctx = {
   workOf: b => "ghostwriter/" + b.branch,
   setTimeout, clearTimeout, Date, JSON, Array, Object, String, Number, Math, Promise
 };
-vm.runInNewContext(src + "\n;this.__x = {runDispatch, RUN_STATE, runErr, RUN, GW_PORTS, cleanWhy, runsFetch, runsScope, runRelOfBook, runBookOf, editionOpen};", ctx);
+vm.runInNewContext(src + "\n;this.__x = {runDispatch, RUN_STATE, runErr, RUN, GW_PORTS, cleanWhy, runsFetch, runsScope, runRelOfBook, runBookOf, editionOpen, runRepoForms, runsView};", ctx);
 const X = ctx.__x, form = (values, checked) => ({values, querySelectorAll: () => (checked || []).map(v => ({value:v})), closest(){}});
 (async () => {
   // Probedruck: Formate und Kapitel, Vorgabe pdf; Ref ist der Buch-Branch
@@ -42,6 +42,12 @@ const X = ctx.__x, form = (values, checked) => ({values, querySelectorAll: () =>
   assert.equal(await X.runDispatch("update", form({dry_run:"on"})), ""); assert.equal(calls[k + 2].inputs.dry_run, "true");
   ctx.GW_PORTS.git.repoInfo = async () => null; assert.match(await X.runDispatch("backup", form({})), /Standard-Branch/); assert.equal(calls.length, k + 3, "ohne Standard-Branch wird nichts gestartet");
   for (const a of ["backup.create", "update.apply", "library.edition.open"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
+  // Gesamtsicherung und Aktualisieren stehen in Einstellungen › Repository (#1056): Formulare als Baustein, Aktionen öffnen die Einstellungen, „Ausgabe und Läufe“ zeigt sie nicht mehr
+  const rf = X.runRepoForms(k2 => k2 === "update" ? "open" : ""); assert.match(rf, /data-run="backup"[\s\S]*data-run-start="backup" data-run-confirm="Die Gesamtsicherung/); assert.match(rf, /<details open><summary><b>GhostWriter im Buch-Repository aktualisieren/); assert.match(rf, /<details ><summary><b>Gesamtsicherung/);
+  const opened = []; ctx.settingsView = () => { opened.push(X.RUN.focus); }; X.GW_PORTS.actions["backup.create"](); X.GW_PORTS.actions["update.apply"](); assert.deepEqual(opened, ["backup", "update"]);
+  assert.match(X.runErr({code:"http_404"}, "update"), /Repository fehlt die Action/); assert.match(X.runErr({code:"http_404"}), /Einstellungen › Repository/);
+  let page = ""; ctx.$ = () => ({set innerHTML(v){ page = v; }}); ctx.S.view = "runs"; await X.runsView(); X.RUN.until = 0;
+  assert.doesNotMatch(page, /data-run="backup"|data-run="update"|Gesamtsicherung erstellen/); assert.match(page, /data-run="proof"/); assert.match(page, /data-act="runs-to-settings">Einstellungen › Repository/);
   // Auflage öffnen: nur lesend, mit Tag Link zur Release-Seite, nur Branch Link zum Branch, unbekannt: Hinweis
   const shown = []; ctx.show = v => shown.push(v);
   ctx.S.lib = {books:[{branch:"buch/x", title:"X", title_short:"X", editions:[{number:1, tag:"x-auflage-1", date:"2026-11-01", branch:""}, {number:2, tag:"", date:"2026-12-01", branch:"buch/x-auflage-2"}]}]};

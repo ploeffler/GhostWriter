@@ -403,7 +403,7 @@
   },
   "project.ai_disclosure.open": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
@@ -411,7 +411,7 @@
   },
   "project.ai_disclosure.update": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
@@ -419,7 +419,7 @@
   },
   "project.analysis.open": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
@@ -427,31 +427,31 @@
   },
   "project.analysis.update": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
    }
   },
   "project.output.open": {
-   "state": "spaeter",
-   "version": "1.8.8",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "project.output.update": {
-   "state": "spaeter",
-   "version": "1.8.8",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "project.providers.open": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
@@ -459,7 +459,7 @@
   },
   "project.providers.update": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
@@ -467,7 +467,7 @@
   },
   "project.rules.open": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
@@ -475,26 +475,26 @@
   },
   "project.rules.update": {
    "state": "spaeter",
-   "version": "1.8.8",
+   "version": "1.8.15",
    "reason": {
     "de": "Das geht in dieser App noch nicht.",
     "en": "Not available in this app yet."
    }
   },
   "project.settings.open": {
-   "state": "spaeter",
-   "version": "1.8.8",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "project.settings.update": {
-   "state": "spaeter",
-   "version": "1.8.8",
+   "state": "web",
+   "version": null,
    "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
+    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+    "en": "Works in the standalone web app, not in the Claude web app."
    }
   },
   "series.create": {

@@ -10,6 +10,7 @@
    nachdem der Block verschoben ist). */
 const WIDE_ORDER = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"];
 const WIDE_MAIN = ["ms", "steer", "save"];
+const WIDE_ICON = {info:"info-circle", hints:"message-exclamation", chars:"masks-theater"};
 const WIDE_TABS = [["info", "Infos", ["goal", "checks", "fc"]], ["hints", "Hinweise", ["marker", "hints"]], ["chars", "Figuren & Orte", ["chars"]]];
 const WIDE_EMPTY = {info: "Keine Angaben.", hints: "Keine offenen Marker und keine Hinweise.", chars: "Für diesen Abschnitt sind keine Figuren und Orte eingerichtet."};
 const WIDE = {tab: "info"};
@@ -76,13 +77,14 @@ function wideApply(root){
     roles.forEach(r => { if (byRole[r]) p.appendChild(byRole[r]); });
     if (!roles.some(r => byRole[r])){ const e = document.createElement("p"); e.className = "gw-pane-empty dim"; e.textContent = WIDE_EMPTY[id]; p.appendChild(e); }
     const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.id = "gw-tab-" + id; t.dataset.tab = id; t.setAttribute("role", "tab"); t.setAttribute("aria-controls", p.id);
-    t.textContent = label + (count[id] ? ` (${count[id]})` : ""); tabs.appendChild(t);
+    t.innerHTML = `<i class="ti ti-${WIDE_ICON[id]} gw-tab-i" aria-hidden="true"></i><span class="gw-tab-l"></span>`; t.lastChild.textContent = label + (count[id] ? ` (${count[id]})` : ""); t.title = label; tabs.appendChild(t);
   });
-  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t) wideTab(wrap, t.dataset.tab); });
+  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (wrap.classList.contains("gw-side-off")) wideFold(wrap, false); wideTab(wrap, t.dataset.tab); } });
   tabs.addEventListener("keydown", ev => {
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
+  const fold = document.createElement("button"); fold.type = "button"; fold.className = "gw-fold"; fold.dataset.wfold = "1"; fold.addEventListener("click", () => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); tabs.appendChild(fold);
   side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   bar.className = "gw-textbar"; bar.innerHTML = `<button type="button" class="gw-mini" data-wtext aria-pressed="false" title="Seitenspalten aus- und einblenden">Nur Text</button>`;
   main.appendChild(bar); WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
@@ -92,8 +94,47 @@ function wideApply(root){
   const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
   if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); }
   wideJumps(byRole);
+  const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
+  wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+}
+
+/* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
+const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
+const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
+function wideSet(wrap, kind, v, save){
+  const c = WIDE_COLS[kind], n = wideClamp(c, v); wrap.style.setProperty(c.cls, n + "px"); if (save) store.set(c.key, n === c.def ? "" : String(n));
+  const sep = wrap.querySelector(`.gw-sep[data-sep="${kind}"]`); if (sep) sep.setAttribute("aria-valuenow", String(n)); return n;
+}
+function wideFold(wrap, off){
+  wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
+  const b = wrap.querySelector("[data-wfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
+  const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+}
+function wideRestore(wrap){
+  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def, false);
+  wideFold(wrap, store.get("gw.wide.sideoff") === "1");
+}
+function wideSep(wrap, kind, label){
+  const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
+  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.setAttribute("aria-label", label + " (Pfeiltasten ändern, Doppelklick setzt zurück)");
+  el.setAttribute("aria-valuemin", String(c.min)); el.setAttribute("aria-valuemax", String(c.max)); el.setAttribute("aria-valuenow", String(c.def));
+  const cur = () => Number(el.getAttribute("aria-valuenow")) || c.def;
+  el.addEventListener("keydown", ev => {
+    const step = ev.shiftKey ? 48 : 16, dir = kind === "list" ? 1 : -1;   // rechts = Liste breiter, Reiter schmaler
+    const d = ev.key === "ArrowRight" ? step * dir : ev.key === "ArrowLeft" ? -step * dir : ev.key === "Home" ? null : ev.key === "End" ? null : undefined; if (d === undefined) return;
+    ev.preventDefault(); wideSet(wrap, kind, d === null ? (ev.key === "Home" ? c.min : c.max) : cur() + d, true);
+  });
+  el.addEventListener("dblclick", () => wideSet(wrap, kind, c.def, true));
+  el.addEventListener("pointerdown", ev => {
+    if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    const lock = wrap.querySelector(":scope > .gw-lockable"), nav = wrap.querySelector(":scope > .gw-secnav");
+    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (lock ? lock.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
+    const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(wrap, kind, cur(), true); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+  return el;
 }
 
 /* ----- B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle ----- */
@@ -178,6 +219,15 @@ function wideJumps(byRole){
     el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
   });
 }
+/* Figurenseite öffnen (#1049): neben jeder Figur der Auswahl ein kleiner Knopf, wie „Figur zeigen“ im Chat; die Auswahl selbst bleibt unberührt */
+function charLinks(root){
+  root.querySelectorAll("#gw-chars label").forEach(l => {
+    const i = l.querySelector("input"); if (!i || l.querySelector(".gw-charopen")) return;
+    const name = l.textContent.trim(), b = document.createElement("button"); b.type = "button"; b.className = "gw-charopen link"; b.title = `Figur „${name}“ öffnen`; b.setAttribute("aria-label", b.title); b.innerHTML = `<i class="ti ti-external-link" aria-hidden="true"></i>`;
+    b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); window.sendPrompt(GW.message(`Figur „${name}“ zeigen`, "view.character", {character_id:i.value})); });
+    l.appendChild(b);
+  });
+}
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
-  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") wideApply(root);
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
 }; }

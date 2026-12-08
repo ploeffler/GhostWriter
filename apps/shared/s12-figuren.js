@@ -285,7 +285,7 @@ async function characterSuggest(d){
 }
 function setSecChars(text, ids){
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text); if (!m) return text;
-  let head = (m[1] + "\n").replace(/^characters:.*\n?/m, "").replace(/\n+$/, "");
+  let head = (m[1] + "\n").replace(/^characters:.*\n(?:[ \t]*-.*\n)*/m, "").replace(/\n+$/, "");   // auch als Blockliste (- id)
   if (ids.length){ const line = "characters: [" + ids.join(", ") + "]"; head = /^approvals:/m.test(head) ? head.replace(/^approvals:/m, line + "\napprovals:") : head + "\n" + line; }
   return "---\n" + head + "\n---\n" + text.slice(m[0].length);
 }
