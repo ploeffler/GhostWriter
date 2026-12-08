@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/section-notes.schema.json",
+  "title": "Hinweisliste je Abschnitt (hinweisliste/<abschnitts-id>.yml, #1031): Notizen, Fragen und Änderungsaufträge des Autors an Textstellen; der Manuskripttext bleibt unverändert",
+  "description": "Eine Datei je Abschnitt bzw. Teil von Vor-/Nachspann. Der Autor hält Stellen ohne KI fest; erledigt wird ein Hinweis erst, wenn der Punkt tatsächlich bearbeitet wurde. Unabhängig von story/hints.yml (automatische Sprachanalyse) und editorial/ (Prüfberichte).",
+  "type": "object",
+  "required": ["format", "section", "notes"],
+  "$defs": {
+    "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$", "description": "Datum JJJJ-MM-TT oder Zeitpunkt (ISO 8601)"},
+    "anchor": {
+      "type": "object",
+      "description": "Fundstelle im Manuskript: markiertes Zitat im Wortlaut der Abschnittsdatei, Umgebung im selben Absatz und Ausgangsfassung. Absatznummer und Zeichenpositionen sind nur Hinweise, nie der alleinige Nachweis.",
+      "required": ["quote"],
+      "properties": {
+        "quote": {"type": "string", "minLength": 1, "maxLength": 2000, "description": "markierter Text, Leerraum zusammengefasst"},
+        "before": {"type": "string", "maxLength": 200, "description": "bis zu 60 Zeichen vor dem Zitat im selben Absatz; leer am Absatzanfang"},
+        "after": {"type": "string", "maxLength": 200, "description": "bis zu 60 Zeichen nach dem Zitat im selben Absatz; leer am Absatzende"},
+        "paragraph": {"type": "integer", "minimum": 1, "description": "Absatznummer bei der Aufnahme (nur Hinweis zum Wiederfinden)"},
+        "base": {"type": "string", "pattern": "^sha256:[0-9a-f]{16}$", "description": "Ausgangsfassung: Fingerabdruck des Manuskripts bei der Aufnahme (wie `dg` bzw. editorial/checks.yml)"},
+        "base_commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "Commit der Ausgangsfassung, wenn bekannt; zum Nachlesen des früheren Wortlauts"},
+        "reviewed": {"$ref": "#/$defs/date", "description": "Zuordnung nach Textänderung vom Autor ausdrücklich bestätigt bzw. neu gesetzt (section_notes.py reanchor)"}
+      },
+      "additionalProperties": false
+    },
+    "note": {
+      "type": "object",
+      "required": ["id", "kind", "text", "state", "created"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^hw-[0-9a-f]{8}$", "description": "beständige Kennung, auf dem Gerät erzeugt: gleiche Kennung = derselbe Hinweis (Wiederholen ohne Doppelung)"},
+        "kind": {"enum": ["note", "question", "change_request"], "description": "note = Notiz, question = Frage, change_request = Änderungsauftrag"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "state": {"enum": ["open", "done"]},
+        "created": {"$ref": "#/$defs/date"},
+        "updated": {"$ref": "#/$defs/date", "description": "letzte Änderung des Hinweises; bei gleicher Kennung gilt beim Zusammenführen der jüngere Stand"},
+        "author": {"type": "string", "minLength": 1, "description": "GitHub-Login, falls bekannt"},
+        "anchor": {"$ref": "#/$defs/anchor", "description": "fehlt = Hinweis zum ganzen Abschnitt"},
+        "done_at": {"$ref": "#/$defs/date"},
+        "done_note": {"type": "string", "description": "wie der Punkt bearbeitet wurde"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "format": {"const": 1},
+    "section": {"type": "string", "pattern": "^(sec|mat)-[a-z0-9][a-z0-9-]*$", "description": "ID des Abschnitts bzw. Teils; entspricht dem Dateinamen"},
+    "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
+  },
+  "additionalProperties": false
+}

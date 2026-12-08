@@ -16,7 +16,7 @@ Was gebaut wird (immer, in jedem Repository; veröffentlicht wird nur durch .git
 
 Quellen: Einzelbuch (Standard-Branch hat Kapitel) = der Ordner selbst; sonst Bibliothek = alle Bücher aus den Branches
 (scripts/library.py, Erkennungsregel). Eingelesen wird nur eine feste Erlaubt-Liste (ghostwriter.yml, approvals.yml,
-chapters/, matter/, cover/); `conversations/`, `quellen/`, `checkouts/`, `costs/`, `analysis/`, `editorial/`, `research/`,
+chapters/, matter/, cover/); `conversations/`, `quellen/`, `checkouts/`, `costs/`, `analysis/`, `editorial/`, `hinweisliste/`, `research/`,
 `assistant.yml` und `approvals.yml` kommen nie in die Seite.
 
 Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Schema schemas/ghostwriter.schema.json):
@@ -58,7 +58,7 @@ THEMES = ('neutral', 'klassisch', 'revier', 'modern', 'nacht')   # #934: Dateien
 DEFAULT_THEME = 'neutral'
 EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
-DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'research', 'assistant.yml',
+DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
 OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'}
 SECRET_PATTERNS = {
