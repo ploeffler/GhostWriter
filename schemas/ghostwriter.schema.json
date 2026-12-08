@@ -692,6 +692,7 @@
             "properties": {
               "id": {"type": "string", "pattern": "^ch-[a-z0-9][a-z0-9-]*$"},
               "title": {"type": "string", "minLength": 1},
+              "subtitle": {"type": "string", "description": "Optionaler Untertitel des Kapitels (#911); fehlt = die kursive Zeile der Kapitel-README, sonst keiner"},
               "path": {"type": "string", "pattern": "^chapters/[^/]+$"},
               "status": {"enum": ["planned", "in_progress", "ready_for_assembly", "assembly", "review", "ready_for_approval", "approved"]},
               "sections": {
