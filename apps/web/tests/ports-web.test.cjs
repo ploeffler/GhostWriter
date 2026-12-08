@@ -101,6 +101,25 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   assert.deepEqual(JSON.parse(JSON.stringify(t.calls[2].body)), {merge_method:"merge", commit_title:"T", sha:"h9"});
   await t.x.GW_PORTS.git.createPR({head:"h", base:"b", title:"t", body:"x"});
   assert.equal(t.calls[3].url, "https://api.github.com/repos/o/r/pulls");
+  // #1038: Entwurf → fertig nur über GraphQL mit der Knotenkennung; GraphQL-Fehler werden zum Fehler, nicht still verschluckt
+  t = load(() => res(200, {data:{markPullRequestReadyForReview:{pullRequest:{isDraft:false}}}}));
+  await t.x.GW_PORTS.git.markReady("PR_node"); assert.equal(t.calls[0].url, "https://api.github.com/graphql"); assert.equal(t.calls[0].method, "POST");
+  assert.equal(t.calls[0].body.variables.id, "PR_node"); assert.match(t.calls[0].body.query, /markPullRequestReadyForReview/);
+  t = load(() => res(200, {errors:[{message:"Resource not accessible by personal access token"}], data:null}));
+  await assert.rejects(t.x.GW_PORTS.git.markReady("PR_node"), e => /not accessible/.test(e.message));
+  // #1030: Bemerkung als eigener Kommentar mit Kennzeichen; vorhanden → ersetzen (kein zweiter), fremder Kommentar mit gleichem Kennzeichen zählt nicht
+  const MK = "<!-- gw-merge-note -->", mine = {id:11, user:{id:5}, body:MK + "\nalt"}, foreign = {id:12, user:{id:6}, body:MK + "\nfremd"};
+  t = load((url, opt) => url.endsWith("/user") ? res(200, {login:"me", id:5}) : /issues\/3\/comments\?/.test(url) ? res(200, [foreign, mine]) : res(200, {id:99}));
+  let sv = await t.x.GW_PORTS.git.saveMergeNote(3, MK + "\nneu", MK); assert.deepEqual(JSON.parse(JSON.stringify(sv)), {id:11, created:false});
+  assert(t.calls.some(c => c.method === "PATCH" && c.url.endsWith("/issues/comments/11") && c.body.body === MK + "\nneu")); assert(!t.calls.some(c => c.method === "POST"));
+  t = load((url, opt) => url.endsWith("/user") ? res(200, {login:"me", id:5}) : /issues\/3\/comments\?/.test(url) ? res(200, [foreign]) : res(201, {id:99}));
+  sv = await t.x.GW_PORTS.git.saveMergeNote(3, MK + "\nneu", MK); assert.deepEqual(JSON.parse(JSON.stringify(sv)), {id:99, created:true}); assert(t.calls.some(c => c.method === "POST" && c.url.endsWith("/issues/3/comments")));
+  t = load((url, opt) => url.endsWith("/user") ? res(200, {login:"me", id:5}) : /comments\?/.test(url) ? res(200, [{id:11, user:{id:5}, body:MK + "\ngleich"}]) : res(200, {}));
+  await t.x.GW_PORTS.git.saveMergeNote(3, MK + "\ngleich", MK); assert(!t.calls.some(c => c.method !== "GET"), "unveränderte Bemerkung wird nicht erneut geschrieben");
+  // #1025: Retry-After einer begrenzten Antwort erreicht den Aufrufer (Sekunden), sonst bleibt die Fehlerform unverändert
+  t = load(() => Object.assign(res(403, {message:"You have exceeded a secondary rate limit"}), {headers:{get:k => k === "retry-after" ? "42" : null}}));
+  await assert.rejects(t.x.rest("POST", "/repos/o/r/issues", {a:1}), e => e.status === 403 && e.retryAfter === 42);
+  t = load(() => res(404, {message:"Not Found"})); await assert.rejects(t.x.rest("GET", "/x"), e => e.status === 404 && !("retryAfter" in e));
   // Konto-Metadaten gehören zum konkreten Token, nicht zu einem alten S.login.
   t = load(() => res(200, {login:"alice", id:11}));
   assert.equal(await t.x.GW_PORTS.git.me(), "alice");

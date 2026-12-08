@@ -22,7 +22,7 @@ async function pool(items, n, fn){ const out = new Array(items.length); let i = 
 const workOf = b => b.work_branch || "ghostwriter/" + b.branch;
 async function openPR(b){
   const p = (await GW_PORTS.git.listPRs({head:workOf(b), base:b.branch}))[0] || null;
-  return p ? {number:p.number, url:p.html_url, head:p.head && p.head.sha} : null;
+  return p ? {number:p.number, url:p.html_url, head:p.head && p.head.sha, draft:!!p.draft, node_id:p.node_id || ""} : null;   // Entwurf und GraphQL-Kennung merken: ein Entwurf lässt sich nicht übernehmen (#1038)
 }
 /* Alle offenen Pakete mit Ziel = Buch-Branch (#985), alle Seiten; unabhängig vom Verfasser und vom Kopf-Branch. Gruppen: own (Arbeits-Branch des Buchs im selben
    Repository, das einzige mit „Änderungen übernehmen“), chat (ghostwriter/chat/…, #968), claude (claude/…, Claude-Threads), other (alles übrige, auch Forks). */
