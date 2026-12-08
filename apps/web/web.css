@@ -118,3 +118,12 @@
 .gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
 .gw-dot-ok{background:#2e7d32}.gw-dot-ready{background:#b7791f}.gw-dot-work{background:#e8731c}.gw-dot-plan{background:var(--border-strong)}
 .gw-sn-step{display:flex;gap:8px}.gw-sn-step .btn{flex:1}
+/* B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle */
+.gw-jump{cursor:pointer}.gw-jump:hover{background:var(--surface-2)}
+.gw-info-l{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
+.gw-nb-t{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+.gw-nb-empty{font-style:italic}
+@media (min-width:1400px){
+  .gw-nb{display:block;padding:8px 12px;border-left:3px solid var(--border-strong);background:var(--surface-2);color:var(--text-secondary);font-size:13px}
+  .gw-nb-h .link{font-size:13px}
+}

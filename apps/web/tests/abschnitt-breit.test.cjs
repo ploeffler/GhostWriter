@@ -17,7 +17,7 @@ assert.match(html, /id="gw-chars">\s*\{\{#ALL_CHARACTERS\}\}\s*<label/);
 
 // Erkennung mit einfachen Knoten
 const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
-vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER};", ctx);
+vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows};", ctx);
 const node = (sels, attr) => ({getAttribute: a => a === "data-gw-if" ? (attr || null) : null, querySelector: s => sels.includes(s) ? {} : null});
 const R = {goal:node(["#gw-goal"]), marker:node([], "MARKERS"), markerOhneAttr:node([".gw-mk"]), checks:node([], "CHECKS_JSON"), checksInhalt:node(["[data-gw-checks]"]), hints:node([], "HINTS"), chars:node([], "CHARACTERS_ENABLED"), charsInhalt:node(["#gw-chars"]),
   ms:node(["#gw-ms"]), fc:node(["#gw-fc"]), steer:node(["[data-task]"]), save:node(["#gw-save"]), fremd:node([])};
@@ -45,4 +45,15 @@ assert.equal(nd.done, 2); assert.equal(nd.pct, 50); assert.equal(nd.prev.id, "s1
 ctx.S.sec = ctx.S.struct[1].sections[0]; ctx.S.secFile = {text:"status: approved"}; const first = JSON.parse(JSON.stringify(vmApi())); assert.equal(first.prev, null); assert.equal(first.next.id, "s2");
 ctx.S.chap = null; assert.equal(vmApi(), null, "ohne Kapitel keine Liste");
 assert.deepEqual(["approved", "ready_for_approval", "writing", "planned", "x"].map(ctx.api.wideDot), ["ok", "ready", "work", "plan", "plan"]);
+
+// B2 (Q91): Nachbarabsätze und Chronologie
+const P = ctx.api.widePara;
+assert.equal(P("Eins.\n\nZwei.\n\nDrei.", false), "Eins."); assert.equal(P("Eins.\n\nZwei.\n\nDrei.", true), "Drei."); assert.equal(P("A\nB\n  \nC", false), "A\nB", "Absatz = bis zur Leerzeile");
+assert.equal(P("", true), ""); assert.equal(P("Offen.", false), "", "leere Abschnittsdatei"); assert.equal(P("<!-- x -->\n\nText", false), "Text", "Kommentare zählen nicht"); assert.equal(P("<!-- nur -->", true), "");
+assert.equal(ctx.api.wideClip("kurz", true, 50), "kurz"); assert.equal(ctx.api.wideClip("eins zwei drei vier fünf", false, 12), "eins zwei …"); assert.equal(ctx.api.wideClip("eins zwei drei vier fünf", true, 12), "… drei vier fünf".replace("… drei vier fünf", "… vier fünf"));
+ctx.tlSort = (a, b) => String(a.date) < String(b.date) ? -1 : 1; ctx.tlLabel = e => String(e.date);
+const rows = ctx.api.wideChronRows([{id:"a", date:"1950", what:"A", chapter:"k2", characters:["c2"]}, {id:"b", date:"1940", what:"B", chapter:"k1", characters:["c1", "cx"], place:"p1"}, {id:"c", date:"1945", what:"C", chapter:"k9", characters:["c1"]}, {id:"d", date:"1946", what:"D", chapter:"k9", characters:["c2"]}, {what:"ohne ID"}, null],
+  "k1", new Set(["c1"]), new Map([["c1", "Anna"]]), new Map([["p1", "Wien"]]));
+assert.deepEqual(JSON.parse(JSON.stringify(rows)).map(r => [r.id, r.label, r.people, r.place, r.here]), [["b", "1940", "Anna, cx", "Wien", true], ["c", "1945", "Anna", "", false]], "Kapitel oder Figur, nach Zeit geordnet");
+assert.equal(ctx.api.wideChronRows(null, "k", new Set(), new Map(), new Map()).length, 0);
 console.log("abschnitt-breit.test.cjs: ok");

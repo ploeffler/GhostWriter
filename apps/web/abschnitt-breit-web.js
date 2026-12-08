@@ -60,7 +60,7 @@ function wideNav(d){
   return nav;
 }
 function wideTab(wrap, id){
-  WIDE.tab = id;
+  WIDE.tab = id; if (id === "chars") wideChronology(wrap);
   wrap.querySelectorAll(".gw-tab").forEach(t => { const on = t.dataset.tab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
   wrap.querySelectorAll(".gw-pane").forEach(p => p.classList.toggle("on", p.dataset.pane === id));
 }
@@ -69,7 +69,7 @@ function wideApply(root){
   const c = wideClassify(lock); if (!c.ok){ wrap.dataset.wide = "off"; return; }
   const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div"), bar = document.createElement("div");
   main.className = "gw-col gw-col-main"; side.className = "gw-col gw-col-side"; tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Abschnitt");
-  const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String(i + 1); byRole[c.roles[i]] = el; });
+  const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); byRole[c.roles[i]] = el; });
   const count = {info: 0, hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars label").length : 0};
   WIDE_TABS.forEach(([id, label, roles]) => {
     const p = document.createElement("div"); p.className = "gw-pane"; p.dataset.pane = id; p.id = "gw-pane-" + id; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "gw-tab-" + id); panes[id] = p;
@@ -90,8 +90,93 @@ function wideApply(root){
   const textOn = store.get("gw.wide.text") === "1"; wrap.classList.toggle("gw-texton", textOn); bar.firstChild.setAttribute("aria-pressed", String(textOn));
   bar.firstChild.addEventListener("click", () => { const on = !wrap.classList.contains("gw-texton"); wrap.classList.toggle("gw-texton", on); bar.firstChild.setAttribute("aria-pressed", String(on)); store.set("gw.wide.text", on ? "1" : ""); });
   const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
+  if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); }
+  wideJumps(byRole);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+}
+
+/* ----- B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle ----- */
+const wideIsWide = () => typeof matchMedia === "function" && matchMedia("(min-width:1400px)").matches;
+/* erster bzw. letzter Absatz eines Manuskripts (Kommentare zählen nicht); leer, wenn es keinen Text gibt */
+function widePara(text, last){
+  const ps = String(text || "").replace(/<!--[\s\S]*?-->/g, "").split(/\n[ \t]*\n/).map(p => p.trim()).filter(p => p && p !== "Offen.");   // „Offen.“ steht in leeren Abschnittsdateien
+  return ps.length ? ps[last ? ps.length - 1 : 0] : "";
+}
+const wideClip = (t, last, n) => t.length <= n ? t : last ? "… " + t.slice(-n).replace(/^\S*\s/, "") : t.slice(0, n).replace(/\s\S*$/, "") + " …";
+function wideNbBox(kind, s){
+  const el = document.createElement("aside"); el.className = "gw-nb gw-nb-" + kind; el.setAttribute("aria-label", kind === "prev" ? "Ende des vorigen Abschnitts" : "Anfang des nächsten Abschnitts");
+  el.innerHTML = `<div class="gw-nb-h dim">${kind === "prev" ? "Ende des vorigen Abschnitts" : "Anfang des nächsten Abschnitts"} · <button type="button" class="link" data-wnb="${esc(s.id)}">${esc(s.no)} ${esc(s.title)}</button></div><p class="gw-nb-t dim" data-wnb-t>…</p>`;
+  el.querySelector("[data-wnb]").addEventListener("click", () => wideOpen(s.id, s.no, s.title)); return el;
+}
+async function wideFillNb(el, s, kind){   // liest die Nachbardatei (auch aus dem Gerätespeicher) und setzt den Absatz; Fehler lassen „…“ stehen
+  const t = el.querySelector("[data-wnb-t]");
+  try {
+    const f = await getFile(s.path, S.readRef, false, true), p = widePara(msOf(f.text), kind === "prev");
+    t.textContent = p ? wideClip(p, kind === "prev", 600) : "Noch kein Text."; t.classList.toggle("gw-nb-empty", !p);
+  } catch (e) { t.textContent = "Nicht lesbar."; }
+}
+function wideNeighbors(main, msEl, nd){
+  const secs = (S.struct || [])[S.chap] ? S.struct[S.chap].sections : [], by = id => secs.find(x => x.id === id), pick = (n, k) => n ? Object.assign({path: (by(n.id) || {}).path}, n) : null;
+  const at = {prev:pick(nd.prev), next:pick(nd.next)}, order = Number(msEl.style.order) || 60, boxes = [];
+  for (const kind of ["prev", "next"]){
+    if (!at[kind] || !at[kind].path) continue;
+    const el = wideNbBox(kind, at[kind]); el.style.order = String(order + (kind === "prev" ? -5 : 5)); main.appendChild(el); boxes.push([el, at[kind], kind]);
+  }
+  const run = () => boxes.forEach(([el, s, kind]) => { if (!el.dataset.wnbDone){ el.dataset.wnbDone = "1"; wideFillNb(el, s, kind); } });
+  if (wideIsWide()) run(); else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ run(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }   // erst lesen, wenn die Seite breit wird
+}
+/* Karte oben im Reiter Infos: Wörter, Fortschritt des Kapitels, Änderungspaket */
+function wideInfo(nd, msEl){
+  const ta = msEl.querySelector("#gw-ms"), n = typeof words === "function" ? words(ta ? ta.value : "") : 0, pr = S.pr, el = document.createElement("div"); el.className = "gw-info";
+  el.innerHTML = `<div class="gw-lbl">Stand</div><ul class="gw-info-l"><li><b>${typeof fmtNum === "function" ? fmtNum(n) : n}</b> ${n === 1 ? "Wort" : "Wörter"} in diesem Abschnitt</li>`
+    + `<li>Kapitel ${nd.chapterNo}: <b>${nd.done} von ${nd.total}</b> Abschnitten abgeschlossen (${nd.pct} %)</li>`
+    + (pr ? `<li>Änderungspaket ${pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener">#${esc(pr.number)}</a>` : "#" + esc(pr.number)} offen${pr.commits ? ` (${plural(pr.commits, "Änderung", "Änderungen")})` : ""}</li>` : `<li class="dim">Kein offenes Änderungspaket</li>`) + `</ul>`;
+  return el;
+}
+/* Chronologie bei Figuren & Orte: Einträge von story/chronology.yml, die in diesem Kapitel erzählt werden oder eine Figur dieses Abschnitts betreffen (nur lesend, aus zeitleiste-web.js) */
+function wideChronRows(entries, chapterId, chars, names, places){
+  const sort = typeof tlSort === "function" ? tlSort : () => 0, lab = typeof tlLabel === "function" ? tlLabel : e => String(e.date || "");
+  return (entries || []).filter(e => e && e.id && (e.chapter === chapterId || (e.characters || []).some(c => chars.has(c)))).sort(sort)
+    .map(e => ({id:e.id, label:lab(e), what:e.what || "", people:(e.characters || []).map(c => names.get(c) || c).join(", "), place:places.get(e.place) || e.place || "", here:e.chapter === chapterId}));
+}
+async function wideChronology(wrap){
+  const pane = wrap.querySelector('.gw-pane[data-pane="chars"]'); if (!pane || pane.dataset.chron) return; pane.dataset.chron = "1";
+  const box = document.createElement("div"); box.className = "gw-chron"; box.style.order = "1000"; box.innerHTML = `<div class="gw-lbl">Chronologie</div><p class="dim">Wird gelesen …</p>`; pane.appendChild(box);
+  try {
+    const y = typeof tlYaml === "function" ? await tlYaml("story/chronology.yml") : null, pl = typeof tlYaml === "function" ? await tlYaml("story/places.yml") : null;
+    if (!box.isConnected) return;
+    const names = new Map(((S.cfg && S.cfg.characters) || []).filter(c => c && c.id).map(c => [c.id, c.name || c.id])), places = new Map((((pl && pl.places) || []).filter(x => x && x.id)).map(x => [x.id, x.name || x.id]));
+    const chars = new Set(Array.from(wrap.querySelectorAll("#gw-chars input:checked")).map(i => i.value)), cid = (((S.struct || [])[S.chap]) || {}).id;
+    const rows = wideChronRows((y && y.entries) || [], cid, chars, names, places);
+    box.innerHTML = `<div class="gw-lbl">Chronologie <span class="gw-hint">dieses Kapitels und der Figuren des Abschnitts</span></div>` + (rows.length
+      ? `<ul class="gw-info-l">${rows.slice(0, 12).map(r => `<li><b>${esc(r.label)}</b> · ${esc(r.what)}${r.people || r.place ? ` <span class="dim">(${esc([r.people, r.place].filter(Boolean).join(" · "))})</span>` : ""}</li>`).join("")}</ul>${rows.length > 12 ? `<p class="dim">und ${rows.length - 12} weitere</p>` : ""}`
+      : `<p class="dim">${y ? "Keine Einträge für dieses Kapitel oder diese Figuren." : "Noch keine Chronologie im Buch."}</p>`)
+      + `<button type="button" class="link" data-wtimeline>Ganze Zeitleiste</button>`;
+    const b = box.querySelector("[data-wtimeline]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Zeitleiste zeigen", "view.timeline", {})));
+  } catch (e) { box.innerHTML = `<div class="gw-lbl">Chronologie</div><p class="dim">Nicht lesbar.</p>`; }
+}
+/* Sprung zur Stelle: ein Klick auf einen Marker oder Hinweis markiert die Stelle im Editor (bzw. im Textfeld) */
+function wideJump(from, to){
+  const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null;
+  if (a && a.editor){ const cm = a.editor.codemirror; cm.focus(); cm.setSelection(cm.posFromIndex(from), cm.posFromIndex(to)); cm.scrollIntoView({from:cm.posFromIndex(from), to:cm.posFromIndex(to)}, 120); return true; }
+  const ta = document.getElementById("gw-ms"); if (!ta) return false; ta.focus(); ta.setSelectionRange(from, to); return true;
+}
+const wideText = () => { const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null; if (a && a.editor) return a.editor.value(); const ta = document.getElementById("gw-ms"); return ta ? ta.value : ""; };
+function wideJumps(byRole){
+  const rows = byRole.marker ? Array.from(byRole.marker.querySelectorAll(".gw-mk")) : [];
+  rows.forEach((el, i) => {
+    el.setAttribute("role", "button"); el.tabIndex = 0; el.title = "Zur Stelle im Text springen"; el.classList.add("gw-jump");
+    const go = () => { const ms = Array.from(wideText().matchAll(MARKER_RE))[i]; if (ms) wideJump(ms.index, ms.index + ms[0].length); };
+    el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
+  });
+  const hints = byRole.hints ? Array.from(byRole.hints.querySelectorAll(".ti-text-spellcheck")).map(i => i.parentElement) : [];
+  hints.forEach(el => {
+    const q = /„([\s\S]*)“\s*$/.exec(el.textContent.trim()); if (!q || !q[1]) return;
+    el.classList.add("gw-jump"); el.setAttribute("role", "button"); el.tabIndex = 0; el.title = "Zur Stelle im Text springen";
+    const go = () => { const at = wideText().indexOf(q[1]); if (at >= 0) wideJump(at, at + q[1].length); };
+    el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
+  });
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") wideApply(root);
