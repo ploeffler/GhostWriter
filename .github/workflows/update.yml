@@ -50,10 +50,36 @@ jobs:
       paused: ${{ steps.limits.outputs.paused }}
       applied: ${{ steps.apply.outcome }}
     steps:
+      - name: Zugang des Tokens prüfen
+        # #1023: nur lesend (GET auf das eigene Repository), nur mit gesetztem Secret. Abgelaufen, widerrufen oder
+        # ohne Schreibrecht: klare Meldung statt eines Folgefehlers. Rate-Limits und Serverfehler gelten nicht als Fehler.
+        env:
+          UPDATE_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN }}
+        run: |
+          [ -n "$UPDATE_TOKEN" ] || exit 0
+          out=$(mktemp)
+          code=$(curl -s -o "$out" -w '%{http_code}' -H "Authorization: Bearer $UPDATE_TOKEN" \
+            -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY" || true)
+          push=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('permissions',{}).get('push'))" "$out" 2>/dev/null || true)
+          if [ "$code" = "401" ] || [ "$code" = "404" ] || { [ "$code" = "200" ] && [ "$push" = "False" ]; }; then
+            msg="GHOSTWRITER_UPDATE_TOKEN ungültig, abgelaufen oder ohne Schreibrecht auf dieses Repository (HTTP $code): neu erzeugen (Contents und Workflows: Read and write, dieses Repository freigeben) und als Secret eintragen. Siehe docs/UPDATES.md."
+            echo "::error::$msg"
+            { echo '## GhostWriter-Update'; echo; echo "❌ $msg"; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
+        id: checkout
         with:
           fetch-depth: 0
           token: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN || github.token }}
+
+      - name: Checkout-Fehler erklären
+        if: failure() && steps.checkout.outcome == 'failure'
+        run: |
+          msg="Checkout fehlgeschlagen: GHOSTWRITER_UPDATE_TOKEN wurde nicht angenommen (abgelaufen oder widerrufen?). Neu erzeugen und als Secret eintragen. Siehe docs/UPDATES.md."
+          echo "::error::$msg"
+          { echo '## GhostWriter-Update'; echo; echo "❌ $msg"; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-python@v5
         with:
@@ -161,7 +187,8 @@ jobs:
           python scripts/jobs.py . remote "${args[@]}"
 
       - name: Tägliche GitHub-Übersicht ergänzen
-        if: always()
+        # #1023: nur nach erfolgreichem Checkout; sonst steht am Ende nur ein Python-Fehler statt der eigentlichen Ursache
+        if: always() && steps.checkout.outcome == 'success' && hashFiles('scripts/daily_summary.py') != ''
         continue-on-error: true
         timeout-minutes: 5
         env:
