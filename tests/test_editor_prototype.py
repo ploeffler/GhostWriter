@@ -45,3 +45,51 @@ class EditorPrototype(unittest.TestCase):
         result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_bausteine_einfuegen_und_bearbeiten(self):   # #792, Q162/Q163
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'editor-browser.cjs'
+        page = ROOT / 'apps' / 'web' / 'tests' / 'baustein-flow.html'
+        r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=45)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', r.stdout, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_markieren_und_marker_setzen(self):   # #756 B3, Q92
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'editor-browser.cjs'
+        page = ROOT / 'apps' / 'web' / 'tests' / 'markieren-flow.html'
+        r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=45)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', r.stdout, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_hinweisliste_bemerkungen(self):   # #1031, Q166
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'editor-browser.cjs'
+        page = ROOT / 'apps' / 'web' / 'tests' / 'hinweise-flow.html'
+        r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', r.stdout, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_merkliste_fuer_spaeter_merken(self):   # #1032, Q167
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'editor-browser.cjs'
+        page = ROOT / 'apps' / 'web' / 'tests' / 'merkliste-flow.html'
+        r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', r.stdout, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_breite_abschnittsseite(self):   # #756 B1, Q90: 390, 1100, 1399, 1400 und 1600 px
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'breit-browser.cjs'
+        page = ROOT / 'apps' / 'web' / 'tests' / 'abschnitt-breit-flow.html'
+        r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=90)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith('PASS:'), r.stdout)

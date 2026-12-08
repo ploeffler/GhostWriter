@@ -1,0 +1,78 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Baustein-Prüfung</title><base href="../"><link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css">
+<script src="vendor/js-yaml.min.js"></script><div id="gw"></div><p id="result">Wartet</p>
+<script>
+const PLUGIN=`name: guide
+version: 0.1.0
+kinds: [blocks]
+blocks:
+  steckbrief:
+    kind: block
+    title: {de: Hafen-Steckbrief}
+    attributes:
+      type: object
+      required: [ort]
+      properties:
+        ort: {type: string, pattern: "^pl-", description: Kennung des Orts}
+        art: {type: string, enum: [hafen, bucht]}
+      additionalProperties: false
+    render: {text: blocks/s.py}
+  koordinate:
+    kind: inline
+    title: {de: Koordinate}
+    render: {text: blocks/k.py}
+`;
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);$("result").textContent="ERROR: "+e.message;});
+const S={owner:'t',repo:'b',readRef:'buch/t',head:'h',cfg:{plugins:{guide:{}}},role:null};
+const $=id=>document.getElementById(id),esc=s=>String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const GW_PORTS={};
+function roleWhy(){return S.role==='reader'?'Nur lesen':'';}
+async function getFile(p){if(p===".ghostwriter/plugins/guide/plugin.yml")return {text:PLUGIN};throw {message:"nf"};}
+</script>
+<script src="baustein-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
+<script>
+function draw(text){GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Test',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:text,APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de');return editorAttach('abschnitt-bearbeiten',$('gw'));}
+const assert=(v,m)=>{if(!v)throw Error(m);};
+const q=(s)=>document.querySelector(s), btn=()=>q('.gw-bs-btn'), cm=()=>GW_EDITOR.active.editor.codemirror, val=()=>GW_EDITOR.active.editor.value();
+const type=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};
+const pick=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}));};
+const tick=()=>new Promise(r=>setTimeout(r,30));
+(async()=>{try{
+$("result").textContent="stage draw";
+await draw('Erster Absatz.\n\nZweiter Absatz.');
+assert(GW_EDITOR.active,'Editor fehlt'); assert(btn(),'Knopf „+ Baustein“ fehlt'); assert(btn().textContent==='+ Baustein','Beschriftung: '+btn().textContent);
+// Einfügen als Block hinter dem ersten Absatz
+cm().setCursor({line:0,ch:3}); btn().click(); await tick();
+assert(q('.gw-bs'),'Formular öffnet nicht'); assert(q('.gw-bs-head b').textContent==='Baustein einfügen','Titel');
+assert(q('#gw-bs-entry').options.length===2,'Katalog: '+q('#gw-bs-entry').options.length);
+assert(q('.gw-bs-fields input[data-bs-key=ort]') && q('.gw-bs-fields select[data-bs-key=art]'),'Felder aus dem Schema fehlen');
+assert(q('[data-bs=apply]').disabled,'Einfügen ohne Pflichtangabe sollte gesperrt sein'); assert(/„ort“ fehlt/.test(q('.gw-bs-err').textContent),'Pflichtfehler fehlt');
+type(q('input[data-bs-key=ort]'),'triest'); assert(/passt nicht zum Muster/.test(q('.gw-bs-err').textContent),'Musterfehler fehlt'); assert(q('[data-bs=apply]').disabled,'Fehler sperrt Einfügen');
+type(q('input[data-bs-key=ort]'),'pl-triest'); pick(q('select[data-bs-key=art]'),'hafen');
+assert(!q('.gw-bs-err'),'keine Fehler erwartet'); assert(!q('[data-bs=apply]').disabled,'Einfügen frei');
+assert(/Hafen-Steckbrief/.test(q('.gw-bs-card').textContent)&&/Platzhalter-Vorschau/.test(q('.gw-bs-card').textContent),'Platzhalter-Karte fehlt'); assert(/ort="pl-triest" art="hafen"/.test(q(".gw-bs-src").textContent),"Schreibweise fehlt: "+q(".gw-bs-src").textContent);
+q('[data-bs=apply]').click(); await tick();
+assert(!q('.gw-bs'),'Formular bleibt offen');
+const want='Erster Absatz.\n\n::: {.baustein name="guide/steckbrief" ort="pl-triest" art="hafen"}\n:::\n\nZweiter Absatz.';
+assert(val()===want,'Text nach dem Einfügen: '+JSON.stringify(val())); assert($('gw-ms').value===want,'Textfeld nicht synchron');
+// Cursor im Baustein → „Baustein bearbeiten“
+cm().setCursor({line:2,ch:5}); await tick(); assert(btn().textContent==='Baustein bearbeiten','Beschriftung im Baustein: '+btn().textContent);
+btn().click(); await tick(); assert(q('.gw-bs-head b').textContent==='Baustein bearbeiten','Bearbeiten-Titel'); assert(!q('#gw-bs-entry'),'beim Bearbeiten keine Auswahl');
+assert(q('input[data-bs-key=ort]').value==='pl-triest'&&q('select[data-bs-key=art]').value==='hafen','Formular nicht vorbefüllt');
+pick(q('select[data-bs-key=art]'),'bucht'); type(q('.gw-bs-content'),'Eine Zeile\n\nNoch eine'); q('[data-bs=apply]').click(); await tick();
+assert(val()==='Erster Absatz.\n\n::: {.baustein name="guide/steckbrief" ort="pl-triest" art="bucht"}\nEine Zeile\n\nNoch eine\n:::\n\nZweiter Absatz.','Text nach dem Bearbeiten: '+JSON.stringify(val()));
+// Fließtext mit Auswahl
+cm().setSelection({line:5,ch:0},{line:5,ch:4}); await tick(); assert(btn().textContent==='Baustein bearbeiten','Auswahl im Block: '+btn().textContent);
+cm().setSelection({line:8,ch:0},{line:8,ch:7}); await tick(); assert(btn().textContent==='+ Baustein','außerhalb: '+btn().textContent);
+btn().click(); await tick(); pick(q('#gw-bs-entry'),'1'); await tick();
+assert(q('.gw-bs-content-label').textContent==='Text im Fließtext','Fließtext-Beschriftung'); assert(q('.gw-bs-content').value==='Zweiter','Auswahl als Text: '+q('.gw-bs-content').value);
+q('[data-bs=apply]').click(); await tick();
+assert(/\[Zweiter\]\{\.baustein name="guide\/koordinate"\} Absatz\.$/.test(val()),'Inline: '+JSON.stringify(val()));
+// Escape schließt, Gesperrt: Knopf aus
+btn().click(); await tick(); assert(q('.gw-bs'),'öffnet erneut'); q('.gw-bs textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await tick(); assert(!q('.gw-bs'),'Escape schließt nicht');
+S.role='reader'; await draw('Text'); assert(btn()&&btn().disabled,'Gesperrt: Knopf muss aus sein');
+// Ohne Plugin kein Knopf
+S.role=null; S.cfg={}; await draw('Text'); assert(!btn(),'Ohne Plugin darf es keinen Knopf geben');
+S.cfg={plugins:{guide:{}}}; await draw('Text'); assert(btn(),'Knopf wieder da'); btn().click(); await tick(); await draw('Anderer Abschnitt'); assert(!q('.gw-bs'),'Formular bleibt beim Abschnittswechsel stehen');
+$('result').textContent='PASS: Baustein einfügen, Pflicht- und Musterprüfung, Platzhalter-Karte, bearbeiten, Auswahl im Fließtext, Sperre, ohne Plugin.';
+}catch(e){$('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
+</script></html>

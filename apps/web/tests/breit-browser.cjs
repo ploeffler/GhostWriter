@@ -1,0 +1,19 @@
+// Optionaler echter Browsertest der breiten Abschnittsseite (#756 B1): GW_TEST_PLAYWRIGHT=/pfad/zu/playwright-core, GW_TEST_BROWSER=/pfad/zu/chrome.
+// Prüft dieselbe Seite bei 390, 1100, 1399, 1400 und 1600 px; Seite = Argument 2 (Datei-URL).
+const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || 'playwright-core');
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.GW_TEST_BROWSER || undefined, headless:true, args:['--no-sandbox']});
+  try {
+    for (const width of [390, 1100, 1399, 1400, 1600]){
+      const page = await browser.newPage({viewport:{width, height:950}});
+      await page.route(/^https?:/, route => route.abort()); // nur lokale Dateien, nie GitHub
+      await page.goto(process.argv[2]);
+      await page.waitForFunction(() => /^(PASS:|FAIL:|ERROR:)/.test(document.getElementById('result')?.textContent || ''), null, {timeout:20000});
+      const result = await page.locator('#result').innerText();
+      if (!result.startsWith('PASS:')) throw Error(width + ' px: ' + result);
+      if (process.argv[3]) await page.screenshot({path:process.argv[3] + '-' + width + '.png', fullPage:true});
+      await page.close();
+    }
+    console.log('PASS: 390, 1100, 1399, 1400, 1600 px');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

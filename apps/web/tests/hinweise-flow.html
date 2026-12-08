@@ -1,0 +1,71 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hinweisliste</title><base href="../"><link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css">
+<script src="vendor/js-yaml.min.js"></script><div id="gw"></div><p id="result">Wartet</p>
+<script>
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
+const GW_PORTS={}, roleWhy=()=>S.role==='reader'?'Nur lesen':'';
+// Anschlüsse nachgebildet: Dateien je Zweig, Commit auf den Arbeits-Branch, Outbox ohne Netz
+const FILES={main:{},work:{}}, LOG=[]; let NET=true, FAIL=[], LOCAL=[], SHA=0;
+const workOf=()=>'work', needWrite=()=>{const w=roleWhy('section.update'); if(w) throw {message:w+' Änderungen werden nicht gespeichert.'};}, errText=e=>(e&&e.message)||String(e);
+async function prepareWork(){return 'work';}
+async function getFile(p,ref,fresh){ if(!NET&&fresh&&ref==='work') throw {code:'offline'}; const f=FILES.work[p]||FILES.main[p]; if(!f) throw {status:404,code:'http_404',message:'Not Found'}; return {text:f.text,sha:f.sha}; }
+async function commit(files,message,opts){ if(FAIL.length){const e=FAIL.shift(); if(e) throw e;} files.forEach(f=>{FILES.work[f.path]={text:f.content,sha:'s'+(++SHA)};}); LOG.push({files,message,action:opts&&opts.action}); S.readRef='work'; return {pr:{number:7,url:'https://example.test/7'}}; }
+async function localCommit(files,message,opts){ files.forEach(f=>{FILES.work[f.path]={text:f.content,sha:''}; LOCAL=LOCAL.filter(x=>x.path!==f.path).concat([f]);}); LOG.push({local:true,files,message,seen:opts.seen}); return {local:true,pending:1}; }
+GW_PORTS.outbox={offline:()=>!NET,pending:async()=>false,overlay:async()=>LOCAL};
+function wideJump(a,b){const c=GW_EDITOR.active.editor.codemirror; c.setSelection(c.posFromIndex(a),c.posFromIndex(b)); window.JUMPED=[a,b];}
+</script>
+<script src="../shared/s01-kern.js"></script><script src="../shared/s03-abschnittsdateien.js"></script>
+<script src="markieren-web.js"></script><script src="hinweise-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
+<script>
+S.cfg={}; S.role=null; S.book={branch:'main'}; S.readRef='main'; S.login='autor'; S.secNo='1.1';
+const q=s=>document.querySelector(s), qa=s=>[...document.querySelectorAll(s)], assert=(v,m)=>{if(!v)throw Error(m);}, cm=()=>GW_EDITOR.active.editor.codemirror, val=()=>GW_EDITOR.active.editor.value(), tick=(n=60)=>new Promise(r=>setTimeout(r,n));
+const PATH='hinweisliste/sec-1.yml', md=t=>'---\nid: sec-1\n---\n\n## Manuskript\n'+t;
+async function draw(text,saved){ S.sec={id:'sec-1',path:'chapters/k/sec-1.md'}; S.secFile={text:md(saved==null?text:saved),sha:'sx'};
+  GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Test',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:text,APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de');
+  GW_PORTS.afterRender('abschnitt-bearbeiten',$('gw')); for(let i=0;i<40&&!(GW_EDITOR.active&&GW_EDITOR.active.markOff);i++) await tick(25); await tick(80); }
+const sel=(from,to)=>{const c=cm();c.setSelection(c.posFromIndex(from),c.posFromIndex(to));};
+const type=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};
+const notes=()=>FILES.work[PATH]?window.jsyaml.load(FILES.work[PATH].text,{schema:window.jsyaml.JSON_SCHEMA}).notes:[];
+(async()=>{try{
+document.getElementById('result').textContent='stage draw';
+const T='Erster Absatz mit Text.\n\nZweiter Absatz hat eine Stelle im Satz.\n\nDritter Absatz.';
+await draw(T); assert(q('.gw-hw'),'Panel „Hinweise“ fehlt'); assert(/keine offen/.test(q('.gw-hw-head').textContent),'Kopf: '+q('.gw-hw-head').textContent); assert(/Noch keine Hinweise/.test(q('.gw-hw').textContent),'Leertext fehlt');
+// Bemerkung zu einer Stelle
+const a0=T.indexOf('eine Stelle'); sel(a0,a0+11); await tick(); assert(q('[data-sel=bemerkung]')&&q('[data-sel=bemerkung]').textContent==='Bemerkung','Auftrag „Bemerkung“ fehlt: '+q('.gw-selbar').textContent); q('[data-sel=bemerkung]').click(); await tick(); assert(q('.gw-hwp'),'Formular öffnet nicht');
+assert([...q('#gw-hw-kind').options].map(o=>o.textContent).join('|')==='Notiz|Frage|Änderungsauftrag','Arten');
+q('[data-hwf=save]').click(); await tick(); assert(/Schreibe zuerst/.test(q('.gw-hwp .gw-bs-check').textContent)&&!LOG.length,'leerer Text wurde gespeichert');
+q('#gw-hw-kind').value='question'; type(q('#gw-hw-text'),'Stimmt das Jahr?'); q('[data-hwf=save]').click(); await tick(200);
+assert(!q('.gw-hwp'),'Formular bleibt offen: '+(q('.gw-hwp .gw-bs-check')||{}).textContent); assert(LOG.length===1&&LOG[0].files[0].path===PATH&&LOG[0].action==='hinweis.update','Commit: '+JSON.stringify(LOG));
+let n=notes(); assert(n.length===1&&n[0].kind==='question'&&n[0].text==='Stimmt das Jahr?'&&n[0].state==='open'&&/^hw-[0-9a-f]{8}$/.test(n[0].id)&&n[0].author==='autor','Notiz: '+JSON.stringify(n));
+assert(n[0].anchor.quote==='eine Stelle'&&n[0].anchor.before==='Zweiter Absatz hat '&&n[0].anchor.after===' im Satz.'&&n[0].anchor.paragraph===2&&/^sha256:[0-9a-f]{16}$/.test(n[0].anchor.base),'Fundstelle: '+JSON.stringify(n[0].anchor));
+assert(val()===T&&$('gw-ms').value===T,'Der Text wurde verändert');
+assert(q('.gw-hw-i')&&/Frage/.test(q('.gw-hw-k').textContent)&&/Stimmt das Jahr/.test(q('.gw-hw-t').textContent)&&/„eine Stelle“ \(Absatz 2\)/.test(q('.gw-hw-q').textContent),'Eintrag: '+q('.gw-hw').textContent); assert(/Änderungspaket #7/.test(q('.gw-hw-m').textContent),'Meldung: '+q('.gw-hw-m').textContent); assert(/1 offen/.test(q('.gw-hw-head').textContent));
+assert(!q('.gw-hw-w'),'Warnung bei zugeordneter Stelle');
+// Zur Stelle
+q('[data-hw=jump]').click(); await tick(); assert(window.JUMPED&&T.slice(window.JUMPED[0],window.JUMPED[1])==='eine Stelle','Sprung: '+JSON.stringify(window.JUMPED));
+// Der Text ändert sich im Editor: Umgebung geändert, dann Stelle weg; der Hinweis bleibt
+cm().replaceRange('Zweiter Satz',{line:2,ch:0},{line:2,ch:12}); await tick(600); assert(/Umgebung geändert/.test(q('.gw-hw-w').textContent),'keine Warnung bei geänderter Umgebung: '+q('.gw-hw').textContent);
+cm().setValue(T.replace('eine Stelle','keine Ahnung')); await tick(600); assert(/nicht mehr vorhanden/.test(q('.gw-hw-w').textContent)&&q('.gw-hw-i'),'Hinweis nach gelöschter Stelle: '+q('.gw-hw').textContent); assert(!q('[data-hw=jump]'),'Sprung bei verlorener Stelle angeboten');
+// Stelle neu setzen: der gespeicherte Text hat die neue Stelle
+const T2=T; await draw(T2);
+FILES.work[PATH].text=FILES.work[PATH].text.replace('quote: eine Stelle','quote: gelöschte Stelle'); await draw(T2); await tick(100); assert(/nicht mehr vorhanden/.test(q('.gw-hw-w').textContent),'nicht mehr vorhanden erwartet: '+q('.gw-hw').textContent);
+sel(T2.indexOf('Dritter'),T2.indexOf('Dritter')+7); await tick(); q('[data-hw=reanchor]').click(); await tick(200); n=notes(); assert(n[0].anchor.quote==='Dritter'&&n[0].anchor.reviewed&&n[0].updated,'neu gesetzt: '+JSON.stringify(n[0])); assert(!q('.gw-hw-w'),'Warnung bleibt'); assert(n.length===1,'doppelter Hinweis');
+// Neu setzen ohne Auswahl
+FILES.work[PATH].text=FILES.work[PATH].text.replace('quote: Dritter','quote: Verschwunden'); await draw(T2); cm().setCursor({line:0,ch:0}); q('[data-hw=reanchor]').click(); await tick(); assert(/Markiere zuerst/.test(q('.gw-hw-m').textContent),'Hinweis ohne Auswahl fehlt');
+// Erledigt nur durch Klick; erledigte erst auf Wunsch
+await draw(T2); q('[data-hw=done]').click(); await tick(200); n=notes(); assert(n[0].state==='done'&&n[0].done_at&&n[0].updated,'erledigt: '+JSON.stringify(n[0])); assert(!q('.gw-hw-i'),'erledigter Hinweis bleibt in der Liste'); q('[data-hw=showdone]').click(); await tick(); assert(q('.gw-hw-i.done'),'erledigte zeigen');
+q('[data-hw=reopen]').click(); await tick(200); n=notes(); assert(n[0].state==='open'&&!n[0].done_at,'wieder geöffnet');
+// Hinweis zum ganzen Abschnitt, ohne Auswahl
+const before=notes().length; q('[data-hw=whole]').click(); await tick(); assert(q('.gw-hwp')&&/ganzen Abschnitt/.test(q('.gw-hwp').textContent),'Formular für den Abschnitt'); type(q('#gw-hw-text'),'Kapitelende straffen'); q('#gw-hw-kind').value='change_request'; q('[data-hwf=save]').click(); await tick(200); n=notes(); assert(n.length===before+1&&!n[1].anchor&&n[1].kind==='change_request','Hinweis zum Abschnitt: '+JSON.stringify(n[1]));
+// Ohne Netz: lokal vorgemerkt, nicht als übertragen gemeldet; die Liste zeigt es
+NET=false; await draw(T2); sel(T2.indexOf('Erster'),T2.indexOf('Erster')+6); await tick(); q('[data-sel=bemerkung]').click(); await tick(); type(q('#gw-hw-text'),'Offline notiert'); q('[data-hwf=save]').click(); await tick(250);
+assert(LOG[LOG.length-1].local&&/Nur auf diesem Gerät gespeichert/.test(q('.gw-hw-m').textContent)&&!/Änderungspaket/.test(q('.gw-hw-m').textContent),'Offline-Meldung: '+q('.gw-hw-m').textContent); assert(/Nur auf diesem Gerät gespeichert, noch nicht hochgeladen/.test(q('.gw-hw-head').parentNode.textContent)&&q('.gw-hw-w'),'Markierung „lokal“ fehlt'); assert(notes().length===before+2,'lokale Liste');
+NET=true; LOCAL=[];
+// Ohne Schreibrecht: nichts wird gespeichert, die Meldung sagt warum
+S.role='reader'; await draw(T2); const cnt=LOG.length; q('[data-hw=whole]').click(); await tick(); type(q('#gw-hw-text'),'Nicht erlaubt'); q('[data-hwf=save]').click(); await tick(200); assert(LOG.length===cnt&&/Nur lesen/.test(q('.gw-hwp .gw-bs-check').textContent),'Schreibschutz: '+(q('.gw-hwp .gw-bs-check')||{}).textContent); S.role=null;
+// Unlesbare Datei: Hinweis, nichts wird überschrieben
+FILES.work[PATH].text='notes: ['; await draw(T2); assert(/nicht lesbar|kein gültiges/.test(q('.gw-hw').textContent)&&q('[data-hw=whole]').disabled,'unlesbare Datei: '+q('.gw-hw').textContent); assert(FILES.work[PATH].text==='notes: [','Datei überschrieben');
+// Abschnittswechsel
+await draw(T2); sel(0,6); await tick(); q('[data-sel=bemerkung]').click(); await tick(); S.sec=null; GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-2',SECTION_NUMBER:'1.2',SECTION_TITLE:'Anderer',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:'x',APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de'); await tick(); assert(!q('.gw-hwp'),'Formular bleibt beim Abschnittswechsel');
+document.getElementById('result').textContent='PASS: Bemerkung zu Stelle und Abschnitt, Fundstelle im Schema-Format, Zuordnung bei geändertem Text, Stelle neu setzen nur auf Klick, Erledigt/Wieder öffnen, offline lokal vorgemerkt, Schreibschutz, unlesbare Datei.';
+}catch(e){document.getElementById('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
+</script></html>

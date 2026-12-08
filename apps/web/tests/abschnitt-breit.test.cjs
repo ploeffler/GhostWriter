@@ -1,0 +1,59 @@
+// Breite Abschnittsseite (#756 B1, Q90): Blockfolge des Widgets „abschnitt-bearbeiten“ in der mitgelieferten UI-Laufzeit und Erkennung der Blöcke.
+// Aufruf: node apps/web/tests/abschnitt-breit.test.cjs. Ändert ghostwriter-ui die Blockfolge, bricht dieser Test (die Seite fällt dann einspaltig zurück).
+"use strict";
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+// Vorlage aus der Laufzeit holen (ein JS-Zeichenfolgenliteral)
+const lite = read("vendor/gw-lite.js"), m = /\["abschnitt-bearbeiten"\]\s*=\s*\{html:("(?:[^"\\]|\\.)*")/.exec(lite);
+assert.ok(m, "Vorlage abschnitt-bearbeiten nicht in vendor/gw-lite.js gefunden");
+const html = JSON.parse(m[1]), at = s => { const i = html.indexOf(s); assert.ok(i >= 0, "fehlt im Widget: " + s); return i; };
+// Blockfolge: Ziel → Marker → Prüfungen → Hinweise → Figuren → Manuskript → Faktenprüfung/Freigaben → Steuerung → Speichern, alle in .gw-lockable
+const folge = ['class="gw-lockable"', 'id="gw-goal"', 'data-gw-if="MARKERS"', 'data-gw-if="CHECKS_JSON"', 'data-gw-if="HINTS"', 'data-gw-if="CHARACTERS_ENABLED"', 'id="gw-ms"', 'id="gw-fc"', 'data-task="Recherche"', 'id="gw-save"'].map(at);
+assert.deepEqual(folge.slice().sort((a, b) => a - b), folge, "Blockfolge des Widgets hat sich geändert: apps/web/abschnitt-breit-web.js und WIDE_ORDER anpassen");
+for (const s of ['id="gw-abschnitt"', 'id="gw-chars"', 'data-gw-checks=', 'class="gw-mk gw-mk-', 'id="gw-lock"', 'ti-text-spellcheck']) at(s);
+assert.equal((html.match(/class="gw-lockable"/g) || []).length, 1, "genau eine .gw-lockable erwartet");
+// der Block der Hinweise zählt seine Zeilen über .ti-text-spellcheck, der Block der Figuren über #gw-chars label
+assert.match(html, /id="gw-chars">\s*\{\{#ALL_CHARACTERS\}\}\s*<label/);
+
+// Erkennung mit einfachen Knoten
+const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
+vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows};", ctx);
+const node = (sels, attr) => ({getAttribute: a => a === "data-gw-if" ? (attr || null) : null, querySelector: s => sels.includes(s) ? {} : null});
+const R = {goal:node(["#gw-goal"]), marker:node([], "MARKERS"), markerOhneAttr:node([".gw-mk"]), checks:node([], "CHECKS_JSON"), checksInhalt:node(["[data-gw-checks]"]), hints:node([], "HINTS"), chars:node([], "CHARACTERS_ENABLED"), charsInhalt:node(["#gw-chars"]),
+  ms:node(["#gw-ms"]), fc:node(["#gw-fc"]), steer:node(["[data-task]"]), save:node(["#gw-save"]), fremd:node([])};
+const role = k => ctx.api.wideRole(R[k]);
+assert.deepEqual(["goal", "marker", "marker", "checks", "checks", "hints", "chars", "chars", "ms", "fc", "steer", "save", "other"].join(), Object.keys(R).map(role).join());
+const lock = kids => ({children:kids}), full = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"].map(k => R[k]);
+assert.equal(ctx.api.wideClassify(lock(full)).ok, true, "vollständige Folge");
+assert.equal(ctx.api.wideClassify(lock([R.goal, R.ms, R.fc, R.steer, R.save])).ok, true, "optionale Blöcke dürfen fehlen");
+assert.equal(ctx.api.wideClassify(lock([R.goal, R.ms, R.steer, R.save])).ok, false, "Faktenprüfung/Freigaben sind Pflicht");
+assert.equal(ctx.api.wideClassify(lock([R.ms, R.goal, R.fc, R.steer, R.save])).ok, false, "vertauschte Folge");
+assert.equal(ctx.api.wideClassify(lock(full.concat([R.fremd]))).ok, false, "unbekannter Block");
+assert.equal(ctx.api.wideClassify(lock(full.concat([R.save]))).ok, false, "doppelter Block");
+assert.equal(ctx.api.wideClassify(lock([])).ok, false, "leer");
+
+// Daten der Abschnittsliste: Status aus der Datei, sonst aus dem Index
+ctx.chapters = () => ctx.S.struct; ctx.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]}); ctx.cached = p => ctx.S.files[p] || null; ctx.S.files = {p3:{text:"status: approved"}};
+vm.runInContext("S.files = this.S.files", ctx);
+ctx.S.struct = [{id:"c0", title:"Null", sections:[{id:"a", title:"X", path:"p0", status:"planned"}]}, {id:"c1", title:"Eins", sections:[{id:"s1", title:"A", path:"p1", status:"approved"}, {id:"s2", title:"B", path:"p2", status:"planned"}, {id:"s3", title:"C", path:"p3", status:"writing"}, {id:"s4", title:"D", path:"p4", status:"ready_for_approval"}]}];
+ctx.S.chap = 1; ctx.S.sec = ctx.S.struct[1].sections[1]; ctx.S.secFile = {text:"status: writing"};
+const vmApi = vm.runInContext("({wideNavData})", Object.assign(ctx, {cached:p => ctx.S.files[p] || null})).wideNavData;
+const nd = JSON.parse(JSON.stringify(vmApi()));
+assert.equal(nd.chapterNo, 2); assert.equal(nd.chapterTitle, "Eins"); assert.equal(nd.total, 4);
+assert.deepEqual(nd.secs.map(s => [s.no, s.status, s.current]), [["2.1", "approved", false], ["2.2", "writing", true], ["2.3", "approved", false], ["2.4", "ready_for_approval", false]], "aktueller Abschnitt: Status der geladenen Datei, andere: gelesene Datei oder Index");
+assert.equal(nd.done, 2); assert.equal(nd.pct, 50); assert.equal(nd.prev.id, "s1"); assert.equal(nd.next.id, "s3");
+ctx.S.sec = ctx.S.struct[1].sections[0]; ctx.S.secFile = {text:"status: approved"}; const first = JSON.parse(JSON.stringify(vmApi())); assert.equal(first.prev, null); assert.equal(first.next.id, "s2");
+ctx.S.chap = null; assert.equal(vmApi(), null, "ohne Kapitel keine Liste");
+assert.deepEqual(["approved", "ready_for_approval", "writing", "planned", "x"].map(ctx.api.wideDot), ["ok", "ready", "work", "plan", "plan"]);
+
+// B2 (Q91): Nachbarabsätze und Chronologie
+const P = ctx.api.widePara;
+assert.equal(P("Eins.\n\nZwei.\n\nDrei.", false), "Eins."); assert.equal(P("Eins.\n\nZwei.\n\nDrei.", true), "Drei."); assert.equal(P("A\nB\n  \nC", false), "A\nB", "Absatz = bis zur Leerzeile");
+assert.equal(P("", true), ""); assert.equal(P("Offen.", false), "", "leere Abschnittsdatei"); assert.equal(P("<!-- x -->\n\nText", false), "Text", "Kommentare zählen nicht"); assert.equal(P("<!-- nur -->", true), "");
+assert.equal(ctx.api.wideClip("kurz", true, 50), "kurz"); assert.equal(ctx.api.wideClip("eins zwei drei vier fünf", false, 12), "eins zwei …"); assert.equal(ctx.api.wideClip("eins zwei drei vier fünf", true, 12), "… drei vier fünf".replace("… drei vier fünf", "… vier fünf"));
+ctx.tlSort = (a, b) => String(a.date) < String(b.date) ? -1 : 1; ctx.tlLabel = e => String(e.date);
+const rows = ctx.api.wideChronRows([{id:"a", date:"1950", what:"A", chapter:"k2", characters:["c2"]}, {id:"b", date:"1940", what:"B", chapter:"k1", characters:["c1", "cx"], place:"p1"}, {id:"c", date:"1945", what:"C", chapter:"k9", characters:["c1"]}, {id:"d", date:"1946", what:"D", chapter:"k9", characters:["c2"]}, {what:"ohne ID"}, null],
+  "k1", new Set(["c1"]), new Map([["c1", "Anna"]]), new Map([["p1", "Wien"]]));
+assert.deepEqual(JSON.parse(JSON.stringify(rows)).map(r => [r.id, r.label, r.people, r.place, r.here]), [["b", "1940", "Anna, cx", "Wien", true], ["c", "1945", "Anna", "", false]], "Kapitel oder Figur, nach Zeit geordnet");
+assert.equal(ctx.api.wideChronRows(null, "k", new Set(), new Map(), new Map()).length, 0);
+console.log("abschnitt-breit.test.cjs: ok");

@@ -22,6 +22,7 @@
   <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
   <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
+  <button class="gear" id="memBtn" aria-label="Für später merken" title="Für später merken"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
   <button class="gear" id="micbtn" aria-label="Sprachnotizen" title="Sprachnotizen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></button>
   <button class="gear" id="modelbtn" aria-label="Modell im Browser" title="Modell im Browser"><i class="ti ti-robot"></i></button>
   <button class="gear" id="runsbtn" aria-label="Ausgabe und Läufe" title="Ausgabe und Läufe"><i class="ti ti-printer"></i></button>
@@ -48,6 +49,7 @@
 @@include wizard-web.js@@
 @@include runs-web.js@@
 @@include voice-web.js@@
+@@include merkliste-web.js@@
 @@include modelle-web.js@@
 @@include probelauf-web.js@@
 @@include version-web.js@@
@@ -63,6 +65,10 @@
 @@include bilder-web.js@@
 @@include zeitleiste-web.js@@
 @@include bevollmaechtigung-web.js@@
+@@include baustein-web.js@@
+@@include abschnitt-breit-web.js@@
+@@include markieren-web.js@@
+@@include hinweise-web.js@@
 @@include editor-web.js@@
 @@include update-web.js@@
 @@include ../shared/s02-dateien.js@@

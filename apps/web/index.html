@@ -146,6 +146,104 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .EasyMDEContainer .CodeMirror .cm-header-1,.EasyMDEContainer .CodeMirror .cm-header-2,.EasyMDEContainer .CodeMirror .cm-header-3,.EasyMDEContainer .CodeMirror .cm-header-4,.EasyMDEContainer .CodeMirror .cm-header-5,.EasyMDEContainer .CodeMirror .cm-header-6{font-size:inherit!important;line-height:inherit!important;margin:0}
 .EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary,#6b7378);opacity:.7}
 .gear[hidden]{display:none}
+/* Bausteine (#792): Formular unter der Editorleiste, Platzhalter-Karte; keine runden Ecken */
+.gw-bs{margin:0 0 12px;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3);color:var(--text-primary,#263238)}
+.gw-bs-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.gw-bs-row{display:block;margin:0 0 10px}
+.gw-bs-row>span:first-child{display:block;margin-bottom:3px;font-size:13px;font-weight:600}
+.gw-bs-hint{display:block;margin-top:2px;font-size:12px}
+.gw-bs select.in,.gw-bs input.in,.gw-bs textarea.in{width:100%;box-sizing:border-box}
+.gw-bs-err{margin:0 0 10px;padding-left:18px;color:var(--text-danger,#9b1c1c);font-size:13px}
+.gw-bs-warn{margin:0 0 10px;padding:8px 10px;font-size:13px;background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00);border:.5px solid var(--border-warning,#e0b24a)}
+.gw-bs-card{margin:0 0 8px;padding:10px 12px;border:.5px dashed var(--border-strong,#b9bfc2);background:var(--surface-1,#fff)}
+.gw-bs-card table{border-collapse:collapse;margin:6px 0;font-size:13px}
+.gw-bs-card th{text-align:left;padding:2px 12px 2px 0;font-weight:600;vertical-align:top}
+.gw-bs-card td{padding:2px 0;overflow-wrap:anywhere}
+.gw-bs-card-content{margin:6px 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.gw-bs-card-note{margin:6px 0 0;font-size:12px}
+.gw-bs-src{margin:0 0 10px;padding:8px;font:12px/1.45 var(--font-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1,#fff);border:.5px solid var(--border,#d6d3c8)}
+.gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
+/* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
+.gw-col,.gw-pane{display:contents}
+.gw-secnav,.gw-tabs,.gw-textbar,.gw-pane-empty,.gw-nb{display:none}
+@media (min-width:1400px){
+  .one.one-wide{max-width:1600px}
+  #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:250px minmax(0,1fr);column-gap:var(--gap-lg,20px);align-items:start}
+  #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
+  #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  #gw-abschnitt.gw-wide>.gw-lockable{grid-column:2;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1fr) 360px;column-gap:var(--gap-lg,20px);align-items:start}
+  .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
+  .gw-col-main{width:100%;max-width:48rem;justify-self:center}
+  .gw-col-side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;cursor:pointer}
+  .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
+  .gw-pane{display:none;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
+  .gw-pane.on{display:flex}
+  .gw-pane-empty{display:block;margin:6px 0}
+  .gw-col-side .gw-two{grid-template-columns:1fr!important}
+  .gw-textbar{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px);border-top:.5px solid var(--border)}
+  .gw-textbar+*{border-top:0!important}
+  #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side{display:none}
+  #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
+}
+.gw-sn-chap{display:block;margin:0 0 8px;text-align:left;font-size:14px;font-weight:600}
+.gw-sn-prog{height:5px;background:var(--border);overflow:hidden}.gw-sn-prog i{display:block;height:100%;background:var(--text-accent)}
+.gw-sn-count{margin:4px 0 10px;font-size:12px}
+.gw-sn-list{list-style:none;margin:0 0 10px;padding:0}
+.gw-sn-item{display:flex;align-items:baseline;gap:8px;width:100%;min-height:36px;padding:6px 8px;border:0;border-left:3px solid transparent;background:transparent;color:var(--text-primary);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.gw-sn-item:hover{background:var(--surface-2)}
+.gw-sn-item.cur{background:var(--bg-accent);border-left-color:var(--text-accent);font-weight:600;cursor:default}
+.gw-sn-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.gw-sn-t{min-width:0;overflow-wrap:anywhere}
+.gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
+.gw-dot-ok{background:#2e7d32}.gw-dot-ready{background:#b7791f}.gw-dot-work{background:#e8731c}.gw-dot-plan{background:var(--border-strong)}
+.gw-sn-step{display:flex;gap:8px}.gw-sn-step .btn{flex:1}
+/* B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle */
+.gw-jump{cursor:pointer}.gw-jump:hover{background:var(--surface-2)}
+.gw-info-l{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
+.gw-nb-t{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+.gw-nb-empty{font-style:italic}
+@media (min-width:1400px){
+  .gw-nb{display:block;padding:8px 12px;border-left:3px solid var(--border-strong);background:var(--surface-2);color:var(--text-secondary);font-size:13px}
+  .gw-nb-h .link{font-size:13px}
+}
+/* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
+.gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
+.gw-selbar[hidden]{display:none}
+.gw-selbar-q{flex:1 1 160px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.gw-selbar .btn{min-height:36px}
+.gw-mkp-q{margin:0 0 8px;font-size:13px;overflow-wrap:anywhere}
+.gw-mkp-prev{min-height:1.4em}
+.EasyMDEContainer .CodeMirror .cm-gw-marker{background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00)}
+/* Hinweisliste je Abschnitt (#1031, Q166) */
+.gw-hw{margin:12px 0;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-1,#fff)}
+.gw-hw-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-bottom:8px}
+.gw-hw-l{list-style:none;margin:0 0 10px;padding:0}
+.gw-hw-i{margin:0 0 10px;padding:8px 10px;border:.5px solid var(--border,#d6d9db);background:var(--surface-2,#f7f6f3)}
+.gw-hw-i.done{opacity:.75}
+.gw-hw-top{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:13px}
+.gw-hw-t{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.gw-hw-q{margin:2px 0;font-size:12px;overflow-wrap:anywhere}
+.gw-hw-w{margin:4px 0;padding:4px 8px;font-size:13px;background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00);border:.5px solid var(--border-warning,#e2c36e)}
+.gw-hw-a{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
+.gw-hw-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.gw-hw-dn{font-size:13px}
+.gw-hw-m{margin:8px 0 0;font-size:13px}
+.gw-hw-m.err{color:var(--text-danger,#9b1c1c)}
+.gw-hw-m.warn{color:var(--text-warning,#5c3d00)}
+/* Für später merken (#1032, Q167) */
+.gw-mem{position:fixed;top:56px;right:12px;z-index:60;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-1,#fff);box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.gw-mem textarea.in,.gw-mem select.in{width:100%;box-sizing:border-box}
+.gw-mem-s{margin:0 0 8px;font-size:12px}
+.gw-mem-g{margin:10px 0 0}
+.gw-mem-i{margin:0 0 8px;padding:6px 8px;border:.5px solid var(--border,#d6d9db);background:var(--surface-2,#f7f6f3)}
+.gw-mem-i.done .gw-mem-t{text-decoration:line-through}
+.gw-mem-c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.gw-mem-m{margin:2px 0 0 24px;font-size:12px}
+.gw-mem-pr{display:block;margin:0 0 10px;font-size:13px}
+#memBtn.has{color:var(--text-warning,#c25a00)}
 </style>
 </head>
 <body>
@@ -155,6 +253,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
   <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
+  <button class="gear" id="memBtn" aria-label="Für später merken" title="Für später merken"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
   <button class="gear" id="micbtn" aria-label="Sprachnotizen" title="Sprachnotizen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></button>
   <button class="gear" id="modelbtn" aria-label="Modell im Browser" title="Modell im Browser"><i class="ti ti-robot"></i></button>
   <button class="gear" id="runsbtn" aria-label="Ausgabe und Läufe" title="Ausgabe und Läufe"><i class="ti ti-printer"></i></button>
@@ -408,6 +507,7 @@ async function netProbe(){
   finally { if (to) clearTimeout(to); }
   netRender(); netSchedule();
   if (NET.github && typeof GW_PORTS !== "undefined" && GW_PORTS.outbox) { obRender(); if (NET.wasDown) GW_PORTS.outbox.flush(); }   // wieder da: Wartendes von selbst hochladen
+  if (NET.github && NET.wasDown && typeof memFlush === "function") memFlush();   // vorgemerkte Einträge der Merkliste nachholen (#1032)
   NET.wasDown = !NET.github; return NET.github;
 }
 function netSchedule(){
@@ -557,6 +657,12 @@ async function obFlush(){
             guard();
             const was = e.seen[f.path];
             if (remote && remote.text === f.content) continue;                             // liegt schon so auf GitHub (etwa nach einem unklaren Fehler)
+            if (remote && typeof hwIs === "function" && hwIs(f.path)){                       // Hinweisliste (#1031): nach Kennung zusammenführen, nichts geht verloren, nichts wird doppelt
+              const m = hwMergeTexts(f.content, remote.text);
+              if (m === null){ conflict = f.path; e.conflict = {path:f.path, remote:{text:remote.text, sha:remote.sha}}; break; }
+              if (m === remote.text) continue;                                             // alle Hinweise stehen dort schon
+              f.content = m; e.seen[f.path] = remote.sha; e.merged = true; await OB.put(e); todo.push(f); continue;
+            }
             if (was && remote && remote.sha !== was){
               // GitHub hat sich geändert: ohne Überschneidung (andere Absätze) von selbst zusammenführen, sonst Konflikt zur Entscheidung
               const base = e.base && e.base[f.path];
@@ -753,7 +859,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.11", APP_BUILD = "ad11c8745128", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.11", APP_BUILD = "20ed6656621c", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1575,6 +1681,304 @@ document.addEventListener("click", async ev => {
   }
 });
 window.addEventListener("beforeunload", ev => { if (VOICE.rec){ ev.preventDefault(); ev.returnValue = ""; } });
+/* ---------- Erinnerungs-Queue „Für später merken“ (#1032, Q167) ----------
+   Ein Autor ohne verfügbare KI hält in der Web-App fest, was beim nächsten Einstieg im Chat nicht verloren gehen soll. Genau ein dauerhaftes Issue „Merkliste / Wiedereinstieg“ je
+   Bibliotheks-Repository, nicht eines je Erinnerung; es liegt nur im Bibliotheks-Repository (nie im Programm-Repository). Format, Kennzeichnung und Regeln stehen in
+   scripts/erinnerungen.py (#1032) und werden hier gleich umgesetzt; die Zeilen sind byte-gleich lesbar für das Skript.
+
+   Finden: offenes Issue (kein Pull Request) mit der ersten Zeile `<!-- ghostwriter:merkliste v1 -->`; das Label `ghostwriter-merkliste` dient nur dem Auffinden, nie der Titel.
+   Mehrere → die niedrigste Nummer gilt, die übrigen bleiben unangetastet und werden gemeldet. Die Nummer wird nur im Browser zwischengespeichert und vor jedem Schreiben
+   gegen die Markierung geprüft. Einträge sind Aufgabenpunkte `- [ ] **Buch · Abschnitt:** Text <!-- gw:q {…} -->`; das Kästchen gewinnt, alles andere im Text bleibt zeichengenau erhalten.
+
+   Schreiben: Issue frisch lesen, nur diese Änderung berechnen, speichern, danach neu lesen und prüfen, ob der Eintrag dasteht. Erst dann gilt er als übertragen. Ohne Netz bleibt er
+   mit derselben Kennung auf diesem Gerät vorgemerkt („noch nicht übertragen“) und wird beim nächsten Mal ohne Doppelung nachgeholt. Ein Eintrag verweist mit `ref.note` auf einen Hinweis
+   der Hinweisliste (#1031), er kopiert ihn nicht. Anzeigen erledigt nie einen Eintrag: erledigt/zurückgestellt nur durch ausdrückliches Klicken. */
+const MEM_TITLE = "Merkliste / Wiedereinstieg", MEM_LABEL = "ghostwriter-merkliste", MEM_LABEL_DESC = "GhostWriter: gemeinsame Erinnerungs-Queue dieser Bibliothek", MEM_LABEL_COLOR = "0e8a16";
+const MEM_MARKER = "<!-- ghostwriter:merkliste v1 -->", MEM_HEADING = "## Einträge", MEM_TEXT_MAX = 1000, MEM_BODY_MAX = 60000, MEM_LATER = "⏸ ";
+const MEM_STATES = ["open", "done", "later"], MEM_STATE_DE = {open:"offen", done:"erledigt", later:"zurückgestellt"};
+const MEM_ENTRY = /^( {0,3})[-*] \[([ xX])\](?: (.*))?$/, MEM_META = /\s*<!--\s*gw:q\s+(\{.*\})\s*-->\s*$/, MEM_ID = /^q-[0-9a-f]{8}$/;
+const MEM_REF = {book:/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, chapter:/^ch-[a-z0-9][a-z0-9-]*$/, section:/^(?:sec|mat)-[a-z0-9][a-z0-9-]*$/, note:/^hw-[0-9a-f]{8}$/};
+const MEM_INTRO = "Gemeinsame Erinnerungs-Queue dieser Bibliothek: Web-App und Chat tragen hier ein, was beim nächsten Einstieg nicht verloren gehen soll. Ein Eintrag ist eine Zeile `- [ ] …`; abhaken im Browser genügt. Das Issue bleibt dauerhaft offen. Ausführliche Hinweise zu Textstellen stehen in `hinweisliste/`, nicht hier. Eigene Zeilen und Texte dürfen ergänzt werden; sie bleiben erhalten. Bitte nur diese Queue verwenden, nicht je Erinnerung ein neues Issue.";
+
+/* ----- Text (rein) ----- */
+function memSha8(text){   // SHA-256 des UTF-8-Texts, erste 8 Hex-Zeichen (für von Hand ergänzte Zeilen ohne Kennung, wie in erinnerungen.py)
+  const bytes = []; for (const ch of unescape(encodeURIComponent(String(text)))) bytes.push(ch.charCodeAt(0));
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19], len = bytes.length;
+  bytes.push(0x80); while (bytes.length % 64 !== 56) bytes.push(0);
+  const hi = Math.floor(len * 8 / 0x100000000), lo = (len * 8) >>> 0; for (const v of [hi, lo]) for (let s = 24; s >= 0; s -= 8) bytes.push((v >>> s) & 255);
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < bytes.length; o += 64){
+    const w = new Array(64); for (let i = 0; i < 16; i++) w[i] = (bytes[o + 4 * i] << 24) | (bytes[o + 4 * i + 1] << 16) | (bytes[o + 4 * i + 2] << 8) | bytes[o + 4 * i + 3];
+    for (let i = 16; i < 64; i++){ const a = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), b = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + a + w[i - 7] + b) | 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++){
+      const t1 = (h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0, t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+  }
+  return H.map(v => (v >>> 0).toString(16).padStart(8, "0")).join("").slice(0, 8);
+}
+const memStamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+const memClean = t => String(t == null ? "" : t).split(/\s+/).filter(Boolean).join(" ").replace(/<!--/g, "&lt;!--").replace(/-->/g, "--&gt;");
+function memMetaJson(meta){   // wie json.dumps(ensure_ascii=True, separators=(',', ':')), danach < und > als \u003c / \u003e
+  return JSON.stringify(meta).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+function memLabelOf(meta){
+  if (meta.label) return meta.label;
+  const ref = meta.ref || {}, parts = []; if (ref.book) parts.push(ref.book);
+  if (ref.section) parts.push(ref.section); else if (ref.chapter) parts.push(ref.chapter);
+  return parts.join(" · ");
+}
+function memLine(e){
+  const meta = {id:e.id, state:e.state, created:e.created}; for (const k of ["updated", "by", "label"]) if (e[k]) meta[k] = e[k];
+  if (e.ref && Object.keys(e.ref).length) meta.ref = e.ref;
+  const label = memLabelOf(meta), head = (e.state === "later" ? MEM_LATER : "") + (label ? `**${label}:** ` : "");
+  return `- [${e.state === "done" ? "x" : " "}] ${head}${e.text} <!-- gw:q ${memMetaJson(meta)} -->`;
+}
+function memParseLine(line, number){
+  const m = MEM_ENTRY.exec(line); if (!m) return null;
+  const rest = m[3] || ""; let meta = {}, text = rest; const mm = MEM_META.exec(rest);
+  if (mm){ try { const p = JSON.parse(mm[1]); meta = p && typeof p === "object" && !Array.isArray(p) ? p : {}; } catch (e) { meta = {}; } text = rest.slice(0, mm.index); }
+  const done = m[2] !== " ", state = done ? "done" : meta.state === "later" ? "later" : "open";
+  if (state === "later" && text.startsWith(MEM_LATER)) text = text.slice(MEM_LATER.length);
+  const label = memLabelOf(meta); if (label && text.startsWith(`**${label}:** `)) text = text.slice(label.length + 6);
+  text = text.trim();
+  const manual = !(typeof meta.id === "string" && MEM_ID.test(meta.id));
+  return {id:manual ? "q-" + memSha8(text) : meta.id, text, state, created:meta.created || "", updated:meta.updated || "", by:meta.by || "", label:meta.label || "", ref:meta.ref && typeof meta.ref === "object" && !Array.isArray(meta.ref) ? meta.ref : {}, manual, line:number};
+}
+const memParse = body => String(body || "").split("\n").map(memParseLine).filter(Boolean);
+const memHas = (body, id, state) => memParse(body).some(e => e.id === id && (!state || e.state === state));
+const memNewBody = () => `${MEM_MARKER}\n# ${MEM_TITLE}\n\n${MEM_INTRO}\n\n${MEM_HEADING}\n`;
+const memIsQueue = i => !!i && !i.pull_request && (i.state || "open") === "open" && String(i.body || "").split("\n").slice(0, 3).includes(MEM_MARKER);
+/* Welches Issue ist die Queue? found/none; bei mehreren gilt die niedrigste Nummer, die übrigen stehen unter duplicates */
+function memPick(issues){
+  const nr = issues.filter(memIsQueue).map(i => i.number).sort((a, b) => a - b);
+  return nr.length ? {status:"found", issue:nr[0], duplicates:nr.slice(1)} : {status:"none", issue:null, duplicates:[]};
+}
+function memCheckRef(ref){
+  const out = {};
+  for (const k of ["book", "chapter", "section", "note"]){ const v = (ref || {})[k]; if (v == null || v === "") continue; if (typeof v !== "string" || !MEM_REF[k].test(v)) throw {message:`Der Bezug „${k}“ hat ein ungültiges Format.`}; out[k] = v; }
+  const pr = (ref || {}).pr; if (pr != null && pr !== ""){ if (!Number.isInteger(pr) || pr < 1) throw {message:"Der Bezug „pr“ muss eine Nummer sein."}; out.pr = pr; }
+  return out;
+}
+/* Neuer Text mit einem Eintrag mehr; vorhandene Kennung ändert nichts. {body, entry, created} */
+function memAdd(body, p){
+  const text = memClean(p.text); if (!text) throw {message:"Der Text der Erinnerung fehlt."};
+  if (text.length > MEM_TEXT_MAX) throw {message:`Die Erinnerung ist zu lang (höchstens ${MEM_TEXT_MAX} Zeichen); ausführliche Hinweise gehören in die Hinweisliste.`};
+  body = String(body || ""); if (!body.split("\n").slice(0, 3).includes(MEM_MARKER)) throw {message:"Das ist nicht der Text einer Merkliste (Markierung fehlt)."};
+  const entries = memParse(body); if (p.id && !MEM_ID.test(p.id)) throw {message:"Kennung muss die Form q-1a2b3c4d haben."};
+  const same = p.id && entries.find(e => e.id === p.id); if (same) return {body, entry:same, created:false};
+  const taken = new Set(entries.map(e => e.id)); let id = p.id; while (!id){ const b = new Uint8Array(4); (typeof crypto !== "undefined" ? crypto : window.crypto).getRandomValues(b); const c = "q-" + [...b].map(x => x.toString(16).padStart(2, "0")).join(""); if (!taken.has(c)) id = c; }
+  const entry = {id, text, state:"open", created:p.created || memStamp(), ref:memCheckRef(p.ref)}; if (p.by) entry.by = p.by; if (p.label) entry.label = memClean(p.label);
+  const lines = body.split("\n"); let at;
+  if (entries.length) at = entries[entries.length - 1].line + 1;
+  else { const pos = lines.findIndex(l => l.trim() === MEM_HEADING); if (pos >= 0) at = pos + 1; else { if (lines.length && lines[lines.length - 1] !== "") lines.push(""); lines.push(MEM_HEADING); at = lines.length; } }
+  lines.splice(at, 0, memLine(entry)); let out = lines.join("\n"); if (!out.endsWith("\n")) out += "\n";
+  if (out.length > MEM_BODY_MAX) throw {message:"Die Merkliste ist voll; erledigte Einträge zuerst aus dem Text entfernen (auf Wunsch des Autors)."};
+  return {body:out, entry:memParse(out).find(e => e.id === id), created:true};
+}
+/* Neuer Text mit geändertem Zustand eines Eintrags; nur dessen Zeile ändert sich */
+function memSetState(body, id, state, when){
+  if (!MEM_STATES.includes(state)) throw {message:"Zustand muss open, done oder later sein."};
+  const lines = String(body || "").split("\n"), e = memParse(body).find(x => x.id === id); if (!e) throw {message:"Den Eintrag gibt es in der Merkliste nicht mehr."};
+  const at = when || memStamp(); lines[e.line] = memLine(Object.assign({}, e, {state, updated:at, created:e.created || at})); return {body:lines.join("\n"), entry:Object.assign({}, e, {state})};
+}
+
+/* ----- Zwischenspeicher: noch nicht übertragene Einträge auf diesem Gerät ----- */
+const MEM_PEND_KEY = "gw.mem.pending";
+const memPend = () => { try { const a = JSON.parse(store.get(MEM_PEND_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const memPendSet = a => { store.set(MEM_PEND_KEY, JSON.stringify(a)); memBadge(); };
+const memKey = o => [o.repo, o.op, o.id, o.at || o.created].join("|");
+const memRepo = () => S.owner && S.repo ? S.owner + "/" + S.repo : "";
+function memPendPush(op){   // gleiche Kennung = derselbe Eintrag: ein Eintrag nie doppelt, bei Zustandswechseln gilt der letzte
+  const all = memPend().filter(o => !(o.repo === op.repo && o.id === op.id && (op.op === "state" ? o.op === "state" : o.op === "add"))); all.push(op); memPendSet(all);
+}
+
+/* ----- Zugriff auf das Issue ----- */
+const MEM = {open:false, el:null, issue:null, dups:[], entries:[], status:"idle", err:"", busy:false, showAll:false, msg:null, draft:{text:"", scope:"", note:"", pr:false}, loaded:0};
+const memNetDown = () => typeof NET !== "undefined" && (NET.online === false || NET.github === false);
+const memNet = e => !!(e && (e.code === "offline" || e.code === "server_unavailable"));
+const memErr = e => e && (e.status === 403 || e.status === 404) ? "Auf die Issues dieses Repositorys kann der Token nicht zugreifen. Er braucht dafür „Issues“ mit Lesen und Schreiben." : (e && e.message && !e.code ? e.message : errText(e));
+const memCache = repo => { const v = Number(store.get("gw.mem.issue." + repo)); return Number.isInteger(v) && v > 0 ? v : 0; };
+async function memList(repo){   // alle offenen Issues mit dem Label (alle Seiten), Pull Requests ausgenommen
+  const [o, r] = repo.split("/"), out = [];
+  for (let page = 1; page <= 10; page++){
+    const l = await rest("GET", `${repoBase(o, r)}/issues?labels=${MEM_LABEL}&state=open&per_page=100&page=${page}`);
+    if (!Array.isArray(l)) throw {message:"Die Issues konnten nicht gelesen werden."};
+    out.push(...l.filter(i => i && !i.pull_request)); if (l.length < 100) break;
+  }
+  return out;
+}
+/* {issue:{number, body}|null, duplicates:[nr]}; ohne Treffer über das Label wird das zwischengespeicherte Issue gegen die Markierung geprüft */
+async function memFind(repo){
+  const [o, r] = repo.split("/"), issues = await memList(repo); let p = memPick(issues);
+  if (p.status === "found"){ const i = issues.find(x => x.number === p.issue); store.set("gw.mem.issue." + repo, String(i.number)); return {issue:{number:i.number, body:i.body || ""}, duplicates:p.duplicates}; }
+  const c = memCache(repo);
+  if (c){ try { const i = await rest("GET", `${repoBase(o, r)}/issues/${c}`); if (memIsQueue(i)) return {issue:{number:i.number, body:i.body || ""}, duplicates:[]}; } catch (e) { if (e && e.status !== 404 && e.status !== 410) throw e; } }
+  return {issue:null, duplicates:[]};
+}
+async function memCreate(repo){
+  const [o, r] = repo.split("/");
+  try { await rest("POST", `${repoBase(o, r)}/labels`, {name:MEM_LABEL, color:MEM_LABEL_COLOR, description:MEM_LABEL_DESC}); } catch (e) { if (!e || e.status !== 422) throw e; }   // gibt es schon
+  const i = await rest("POST", `${repoBase(o, r)}/issues`, {title:MEM_TITLE, body:memNewBody(), labels:[MEM_LABEL]});
+  if (!i || !i.number) throw {message:"Die Merkliste konnte nicht angelegt werden."};
+  store.set("gw.mem.issue." + repo, String(i.number)); return i.number;
+}
+/* Änderung durchführen: finden (oder genau ein Issue anlegen), frisch lesen, nur diese Änderung anwenden, speichern, neu lesen und prüfen. Erst danach gilt sie als übertragen. */
+async function memWrite(repo, mutate, verify){
+  const [o, r] = repo.split("/"); let created = false, lastBody = null;
+  for (let attempt = 0; attempt < 4; attempt++){
+    let f = await memFind(repo);
+    if (!f.issue){
+      if (created) throw {message:"Die neu angelegte Merkliste wurde nicht gefunden. Bitte noch einmal versuchen."};
+      await memCreate(repo); created = true; continue;   // danach erneut suchen: bei gleichzeitigem Anlegen gilt die niedrigste Nummer
+    }
+    const fresh = await rest("GET", `${repoBase(o, r)}/issues/${f.issue.number}`);
+    if (!memIsQueue(fresh)) continue;                                      // inzwischen geschlossen oder ohne Markierung: neu suchen
+    const body = fresh.body || "", res = mutate(body); lastBody = body;
+    if (res.body !== body) await rest("PATCH", `${repoBase(o, r)}/issues/${f.issue.number}`, {body:res.body});
+    const back = await rest("GET", `${repoBase(o, r)}/issues/${f.issue.number}`);
+    if (back && verify(back.body || "")) return {number:f.issue.number, body:back.body || "", duplicates:f.duplicates, created:res.created !== false};
+    // nicht übernommen (gleichzeitige Änderung überschrieben?): neu lesen und noch einmal
+  }
+  throw {message:"Die Änderung konnte nicht bestätigt werden (die Merkliste wurde gleichzeitig geändert). Bitte noch einmal versuchen."};
+}
+const memDo = {
+  add: (repo, op) => memWrite(repo, body => memAdd(body, op), body => memHas(body, op.id)),
+  state: (repo, op) => memWrite(repo, body => memSetState(body, op.id, op.state, op.at), body => memHas(body, op.id, op.state))
+};
+async function memLoad(){
+  const repo = memRepo(), my = ++MEM.loaded; if (!repo || !token()){ MEM.status = "unchecked"; MEM.entries = []; MEM.err = !repo ? "Öffne zuerst eine Bibliothek." : "Du bist nicht angemeldet."; return memDraw(); }
+  MEM.status = "loading"; MEM.err = ""; memDraw();
+  try {
+    const f = await memFind(repo); if (my !== MEM.loaded) return;
+    MEM.dups = f.duplicates; MEM.issue = f.issue ? f.issue.number : null; MEM.entries = f.issue ? memParse(f.issue.body) : []; MEM.status = f.issue ? "ok" : "none";
+  } catch (e) { if (my !== MEM.loaded) return; MEM.status = "unchecked"; MEM.err = memNet(e) ? "Keine Verbindung zu GitHub. Angezeigt wird nur, was auf diesem Gerät vorgemerkt ist." : memErr(e); }
+  memDraw();
+}
+/* Wartendes nachholen (gleiche Kennung: nichts wird doppelt) */
+let MEM_FLUSH = false;
+async function memFlush(){
+  const repo = memRepo(); if (MEM_FLUSH || !repo || !token() || memNetDown() || !memPend().some(o => o.repo === repo)) return;
+  MEM_FLUSH = true; let moved = 0;
+  try {
+    for (const op of memPend().filter(o => o.repo === repo)){
+      try { await memDo[op.op](repo, op); memPendSet(memPend().filter(o => memKey(o) !== memKey(op))); moved++; }
+      catch (e) { if (memNet(e) || (e && e.code === "no_token")) break; const msg = memErr(e); memPendSet(memPend().map(o => memKey(o) === memKey(op) ? Object.assign(o, {error:msg}) : o)); }
+    }
+  } finally { MEM_FLUSH = false; }
+  if (moved){ MEM.msg = {kind:"ok", text:moved === 1 ? "1 vorgemerkter Eintrag wurde übertragen." : moved + " vorgemerkte Einträge wurden übertragen."}; if (MEM.open) memLoad(); }
+}
+/* Eine Änderung ausführen: online sofort und bestätigt, sonst auf diesem Gerät vorgemerkt */
+async function memRun(op){
+  const repo = memRepo(); op.repo = repo; if (!repo) throw {message:"Öffne zuerst eine Bibliothek."};
+  if (!token() || memNetDown()){ memPendPush(op); return {pending:true}; }
+  try { const r = await memDo[op.op](repo, op); memPendSet(memPend().filter(o => !(o.repo === repo && o.id === op.id && o.op === op.op))); return r; }
+  catch (e) { if (memNet(e)){ memPendPush(op); return {pending:true}; } throw e; }
+}
+
+/* ----- Bezug: wo bin ich? ----- */
+function memContext(){
+  const book = S.book || null, label = book ? (book.title_short || book.title || book.branch) : "", opts = [{key:"library", label:"Bibliothek (alle Bücher)", ref:{}, tag:""}];
+  if (book) opts.push({key:"book", label:"Dieses Buch", ref:{book:book.branch}, tag:label});
+  let chap = null; try { chap = S.chap != null && S.chap >= 0 ? chapters()[S.chap] : null; } catch (e) {}
+  if (book && chap && chap.id) opts.push({key:"chapter", label:`Kapitel ${S.chap + 1}`, ref:{book:book.branch, chapter:chap.id}, tag:`${label} · Kapitel ${S.chap + 1}`});
+  if (book && S.sec && S.sec.id && S.view === "section") opts.push({key:"section", label:`Abschnitt ${S.secNo || ""}`.trim(), ref:{book:book.branch, section:S.sec.id}, tag:`${label} · Abschnitt ${S.secNo || ""}`.trim()});
+  return opts;
+}
+const memShort = (t, n) => { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + " …" : t; };
+
+/* ----- Oberfläche ----- */
+function memBadge(){
+  const b = $("memBtn"); if (!b) return; const n = memPend().filter(o => o.repo === memRepo()).length;
+  b.title = n ? `Für später merken (${n} noch nicht übertragen)` : "Für später merken"; b.classList.toggle("has", n > 0);
+}
+function memItem(e, pend){
+  const where = e.label || memLabelOf({ref:e.ref}), mine = pend && pend.has(e.id), err = pend && pend.get(e.id);
+  return `<li class="gw-mem-i${e.state === "done" ? " done" : ""}" data-id="${esc(e.id)}"><label class="gw-mem-c"><input type="checkbox" data-mem="tick"${e.state === "done" ? " checked" : ""}${MEM.busy ? " disabled" : ""}> <span class="gw-mem-t">${esc(e.text)}</span></label>`
+    + `<div class="gw-mem-m dim">${[where ? esc(where) : "", e.ref.note ? "→ Hinweis " + esc(e.ref.note) : "", e.ref.pr ? "Änderungspaket #" + e.ref.pr : "", e.state === "later" ? "zurückgestellt" : "", e.manual ? "von Hand ergänzt" : ""].filter(Boolean).join(" · ")}</div>`
+    + (mine ? `<div class="gw-hw-w" role="status">⬆ Noch nicht übertragen – nur auf diesem Gerät${err && err !== true ? " (" + esc(err) + ")" : ""}.</div>` : "")
+    + `<div class="gw-hw-a">${e.state === "open" ? `<button type="button" class="link" data-mem="later"${MEM.busy ? " disabled" : ""}>Später</button>` : e.state === "later" ? `<button type="button" class="link" data-mem="reopen"${MEM.busy ? " disabled" : ""}>Wieder offen</button>` : ""}</div></li>`;
+}
+function memVisible(){   // Anzeige = Stand im Issue + noch nicht übertragene Einträge und Zustandswechsel dieses Geräts
+  const repo = memRepo(), pend = new Map(), list = MEM.entries.map(e => Object.assign({}, e));
+  for (const op of memPend().filter(o => o.repo === repo)){
+    if (op.op === "add"){ if (!list.some(e => e.id === op.id)) list.push({id:op.id, text:memClean(op.text), state:"open", created:op.created, updated:"", by:op.by || "", label:op.label || "", ref:op.ref || {}, manual:false, line:-1}); pend.set(op.id, op.error || true); }
+    else { const e = list.find(x => x.id === op.id); if (e){ e.state = op.state; pend.set(op.id, op.error || true); } }
+  }
+  return {list, pend};
+}
+function memDraw(){
+  const el = MEM.el; if (!el || !document.contains(el)) return;
+  const {list, pend} = memVisible(), repo = memRepo(), ctx = memContext(), d = MEM.draft, book = S.book ? S.book.branch : "", sec = S.sec && S.view === "section" ? S.sec.id : "";
+  const open = list.filter(e => e.state === "open"), rest = list.filter(e => e.state !== "open");
+  const groups = [["Diese Stelle", open.filter(e => sec && e.ref.section === sec)], ["Dieses Buch", open.filter(e => book && e.ref.book === book && !(sec && e.ref.section === sec))], ["Bibliothek", open.filter(e => !e.ref.book)]];
+  const others = open.filter(e => e.ref.book && e.ref.book !== book);
+  const status = MEM.status === "loading" ? "wird gelesen …" : MEM.status === "none" ? "Noch keine Merkliste – sie wird beim ersten Eintrag angelegt." : MEM.status === "ok" ? `Issue #${MEM.issue}` : "ungeprüft";
+  const scope = d.scope && ctx.some(o => o.key === d.scope) ? d.scope : ctx[ctx.length - 1].key;
+  el.innerHTML = `<div class="gw-bs-head"><b>Für später merken</b> <button type="button" class="link" data-mem="close">Schließen</button></div>`
+    + `<p class="dim gw-mem-s">${esc(status)}${MEM.dups.length ? ` · weitere Merklisten ${MEM.dups.map(n => "#" + n).join(", ")} gefunden; es gilt die niedrigste Nummer, die anderen bleiben unberührt` : ""}</p>`
+    + (MEM.status === "unchecked" ? `<p class="gw-hw-w" role="alert">${esc(MEM.err || "ungeprüft")} Das ist keine leere Merkliste.</p>` : "")
+    + `<label class="gw-bs-row" for="gw-mem-text"><span>Was soll nicht verloren gehen?</span><textarea class="in" id="gw-mem-text" rows="3" maxlength="${MEM_TEXT_MAX}" placeholder="z. B. Quelle für die Zahl suchen">${esc(d.text)}</textarea></label>`
+    + (d.note ? `<p class="dim">Verweist auf den Hinweis ${esc(d.note)} dieses Abschnitts; der Hinweis selbst bleibt in der Hinweisliste.</p>` : "")
+    + `<label class="gw-bs-row" for="gw-mem-scope"><span>Gilt für</span><select class="in" id="gw-mem-scope">${ctx.map(o => `<option value="${o.key}"${o.key === scope ? " selected" : ""}>${esc(o.label + (o.tag && o.key !== "section" && o.key !== "chapter" ? " (" + o.tag + ")" : ""))}</option>`).join("")}</select></label>`
+    + (S.pr && S.pr.number ? `<label class="gw-mem-pr"><input type="checkbox" id="gw-mem-pr"${d.pr ? " checked" : ""}> Änderungspaket #${S.pr.number} verknüpfen</label>` : "")
+    + `<div class="gw-bs-actions"><button type="button" class="btn pri" data-mem="add"${MEM.busy || !repo ? " disabled" : ""}>Merken</button></div>`
+    + (MEM.msg ? `<p class="gw-hw-m ${esc(MEM.msg.kind)}" role="status">${MEM.msg.html || esc(MEM.msg.text)}</p>` : "")
+    + groups.filter(g => g[1].length).map(g => `<div class="gw-mem-g"><b>${g[0]}</b><ul class="gw-hw-l">${g[1].map(e => memItem(e, pend)).join("")}</ul></div>`).join("")
+    + (others.length ? `<details class="gw-mem-g"><summary>${others.length} offen in anderen Büchern</summary><ul class="gw-hw-l">${others.map(e => memItem(e, pend)).join("")}</ul></details>` : "")
+    + (!open.length && MEM.status !== "unchecked" && MEM.status !== "loading" ? `<p class="dim">Nichts Offenes.</p>` : "")
+    + (rest.length ? `<label class="gw-hw-dn"><input type="checkbox" data-mem="showall"${MEM.showAll ? " checked" : ""}> Erledigte und zurückgestellte zeigen (${rest.length})</label>` : "")
+    + (MEM.showAll && rest.length ? `<ul class="gw-hw-l">${rest.map(e => memItem(e, pend)).join("")}</ul>` : "");
+  const t = el.querySelector("#gw-mem-text"); if (t && MEM.focusText){ MEM.focusText = false; t.focus(); }
+}
+function memDraft(){ const el = MEM.el; if (!el) return; const t = el.querySelector("#gw-mem-text"), s = el.querySelector("#gw-mem-scope"), p = el.querySelector("#gw-mem-pr"); if (t) MEM.draft.text = t.value; if (s) MEM.draft.scope = s.value; if (p) MEM.draft.pr = p.checked; }
+async function memSubmit(){
+  memDraft(); const d = MEM.draft, text = memClean(d.text); if (!text){ MEM.msg = {kind:"warn", text:"Schreibe zuerst, was du festhalten möchtest."}; return memDraw(); }
+  const ctx = memContext(), o = ctx.find(x => x.key === d.scope) || ctx[ctx.length - 1], ref = Object.assign({}, o.ref); if (d.note) ref.note = d.note; if (d.pr && S.pr && S.pr.number) ref.pr = S.pr.number;
+  const by = S.login && S.login !== "chat" && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(S.login) ? S.login : "", id = "q-" + [...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, "0")).join("");
+  const op = {op:"add", id, text, ref, label:o.tag || "", by, created:memStamp()}; try { memCheckRef(ref); if (text.length > MEM_TEXT_MAX) throw {message:"Die Erinnerung ist zu lang."}; } catch (e) { MEM.msg = {kind:"err", text:memErr(e)}; return memDraw(); }
+  MEM.busy = true; MEM.msg = {kind:"info", text:"Wird übertragen …"}; memDraw();
+  try {
+    const r = await memRun(op);
+    MEM.draft = {text:"", scope:d.scope, note:"", pr:false};
+    if (r.pending) MEM.msg = {kind:"warn", text:"Vorgemerkt – nur auf diesem Gerät, noch nicht übertragen. Es wird nachgeholt, sobald GitHub erreichbar ist."};
+    else { MEM.msg = {kind:"ok", text:`Gemerkt in Issue #${r.number}.`}; MEM.issue = r.number; MEM.entries = memParse(r.body); MEM.dups = r.duplicates; MEM.status = "ok"; }
+  } catch (e) { MEM.msg = {kind:"err", text:"Nicht gemerkt. " + memErr(e)}; }
+  MEM.busy = false; memBadge(); memDraw();
+}
+async function memChange(id, state){
+  if (MEM.busy) return; MEM.busy = true; MEM.msg = {kind:"info", text:"Wird übertragen …"}; memDraw();
+  try {
+    const r = await memRun({op:"state", id, state, at:memStamp()});
+    if (r.pending) MEM.msg = {kind:"warn", text:"Vorgemerkt – nur auf diesem Gerät, noch nicht übertragen."};
+    else { MEM.msg = {kind:"ok", text:`${MEM_STATE_DE[state][0].toUpperCase() + MEM_STATE_DE[state].slice(1)} gespeichert (Issue #${r.number}).`}; MEM.entries = memParse(r.body); MEM.dups = r.duplicates; MEM.issue = r.number; MEM.status = "ok"; }
+  } catch (e) { MEM.msg = {kind:"err", text:"Nicht gespeichert. " + memErr(e)}; }
+  MEM.busy = false; memBadge(); memDraw();
+}
+function memClose(){ if (MEM.el){ MEM.el.remove(); MEM.el = null; } MEM.open = false; }
+/* Panel öffnen (über der Seite, ohne die Ansicht zu wechseln: ein offener Abschnitt mit ungespeichertem Text bleibt unberührt). Optional mit Vorgabe {text, note} */
+function memOpen(pre){
+  if (MEM.el) memClose();
+  if (pre) MEM.draft = Object.assign({text:"", scope:"", note:"", pr:false}, pre);
+  const el = document.createElement("section"); el.className = "gw-mem"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Für später merken"); document.body.appendChild(el); MEM.el = el; MEM.open = true; MEM.focusText = true; MEM.msg = null;
+  el.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("[data-mem]"); if (!b) return; const k = b.dataset.mem, li = b.closest("[data-id]"), id = li && li.dataset.id;
+    if (k === "close") return memClose(); if (k === "add") return memSubmit();
+    if (k === "showall"){ MEM.showAll = b.checked; return memDraw(); }
+    if (k === "later") return memChange(id, "later"); if (k === "reopen") return memChange(id, "open");
+    if (k === "tick") return memChange(id, b.checked ? "done" : "open");
+  });
+  el.addEventListener("change", ev => { if (ev.target.id === "gw-mem-scope" || ev.target.id === "gw-mem-pr") memDraft(); });
+  el.addEventListener("input", ev => { if (ev.target.id === "gw-mem-text") MEM.draft.text = ev.target.value; });
+  el.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); memClose(); } });
+  memDraw(); memLoad(); memFlush();
+}
+document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("#memBtn"); if (b){ ev.preventDefault(); if (MEM.open) memClose(); else memOpen(); } });
+window.addEventListener("online", () => { memFlush(); });
+setTimeout(memBadge, 0);
 /* ---------- Modell im Browser (#525, #662) ----------
    Ein Sprachmodell läuft auf diesem Gerät (WebGPU, Transformers.js). Nichts davon läuft ohne ausdrücklichen Klick: Laufzeit (Skript von cdn.jsdelivr.net) und Gewichte
    (huggingface.co) werden erst nach „Herunterladen“ geladen und bleiben im Cache dieses Browsers; Buchtext verlässt das Gerät nie. Die KI schlägt nur vor: Es wird nichts
@@ -3305,6 +3709,835 @@ document.addEventListener("click", async ev => {
   if (a === "dlg-go"){ ev.preventDefault(); if (DLG.busy) return; try { await dlgGrant(); } catch (e) { S.msg = {kind:"err", html:esc(dlgIssuesError(e))}; } DLG.busy = false; DLG.existing = null; return dlgView(); }
 
 });
+/* ---------- Bausteine im Texteditor (#792, Q162 und Q163) ----------
+   „+ Baustein“ in der Leiste des Abschnitts-Editors (EasyMDE, editor-web.js): Katalog der Bausteine der eingeschalteten Plugins aus dem Buch lesen
+   (`.ghostwriter/plugins/<name>/plugin.yml` → `blocks`, nur Plugins mit der Art `blocks`), ein Formular nach dem JSON-Schema `attributes` des Bausteins und die
+   Schreibweise aus scripts/blocks.py (#791) in den Text setzen:
+
+     ::: {.baustein name="<plugin>/<baustein>" attr="wert"}      Block (kind: block), Inhalt bis zur schließenden :::
+     :::
+     [Text]{.baustein name="<plugin>/<baustein>" attr="wert"}    im Fließtext (kind: inline)
+
+   Steht der Cursor in einem vorhandenen Baustein, öffnet derselbe Knopf („Baustein bearbeiten“) das Formular mit den Werten des Texts. Die Attribute prüft die
+   App vorab im Browser (Teilmenge von JSON-Schema, Werte immer als Text wie in blocks._attrs); verbindlich prüft weiterhin der Kern (`validate_project.py`).
+   Die Vorschau ist eine Platzhalter-Karte: Die Darstellung (`render.*`) sind Python-Skripte der Plugins und laufen erst beim Buchbau, nie im Browser.
+   Die Erkennung im Text ist eine Übertragung von blocks.find_uses (Code und Kommentare zählen nicht). Ohne eingeschaltetes Plugin mit Bausteinen erscheint kein Knopf. */
+const BS_DIR = ".ghostwriter/plugins/", BS_TOKEN = /^[a-z][a-z0-9-]*$/;
+const BS_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`|<!--[\s\S]*?-->/g;
+const BS_OPEN_RE = /^(:{3,})\s*\{([^}]*)\}\s*$/, BS_FENCE_OPEN_RE = /^:{3,}\s*\S/, BS_FENCE_CLOSE_RE = /^:{3,}\s*$/;
+const BS_ATTR_RE = /([A-Za-z_][\w-]*)=(?:"([^"]*)"|'([^']*)'|(\S+))/g;
+const BS_KIND_TEXT = {block:"Block (eigener Platz)", inline:"im Fließtext"};
+const BS_UNCHECKED = ["anyOf", "oneOf", "allOf", "not", "if", "then", "else", "$ref", "dependentRequired", "dependentSchemas", "patternProperties", "propertyNames", "minProperties", "maxProperties", "contains"];
+
+/* ----- Erkennen im Text (wie blocks.find_uses) ----- */
+const bsIsBaustein = attr => /(?:^|\s)\.baustein(?:\s|$)/.test(attr);
+function bsAttrs(attr){   // [[Schlüssel, Wert]] in Textreihenfolge; „name“ steht hier noch dabei
+  const out = []; BS_ATTR_RE.lastIndex = 0;
+  for (let m = BS_ATTR_RE.exec(attr); m; m = BS_ATTR_RE.exec(attr)) out.push([m[1], m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]]);
+  return out;
+}
+function bsUse(kind, attr, content, start, end, line){
+  const pairs = bsAttrs(attr), n = pairs.find(p => p[0] === "name");
+  return {kind, name:n ? n[1] : "", attrs:pairs.filter(p => p[0] !== "name"), content, start, end, line};
+}
+function bsFind(text){
+  text = String(text || "");
+  if (text.indexOf(".baustein") < 0) return [];
+  const masked = text.replace(BS_CODE_RE, m => m.replace(/[^\n]/g, " ")), lines = masked.split("\n"), raw = text.split("\n"), offsets = [], uses = [], covered = [];
+  let pos = 0; for (const ln of lines){ offsets.push(pos); pos += ln.length + 1; }
+  for (let i = 0; i < lines.length;){
+    const m = BS_OPEN_RE.exec(lines[i]);
+    if (m && bsIsBaustein(m[2])){
+      let depth = 1, j = i + 1;
+      while (j < lines.length && depth){ if (BS_FENCE_CLOSE_RE.test(lines[j])) depth--; else if (BS_FENCE_OPEN_RE.test(lines[j])) depth++; j++; }
+      const endLine = depth === 0 ? j - 1 : lines.length - 1, innerEnd = depth === 0 ? endLine : lines.length;
+      const content = raw.slice(i + 1, innerEnd).join("\n").replace(/^\n+|\n+$/g, "");
+      const end = Math.min(endLine < lines.length ? offsets[endLine] + lines[endLine].length : text.length, text.length);
+      const u = bsUse("block", m[2], content, offsets[i], end, i + 1); u.closed = depth === 0; uses.push(u); covered.push([offsets[i], end]);
+      i = j; continue;
+    }
+    i++;
+  }
+  const re = /\[([^\]\n]*)\]\{([^}\n]*)\}/g;
+  for (let m = re.exec(masked); m; m = re.exec(masked)){
+    if (!bsIsBaustein(m[2]) || covered.some(([a, b]) => a <= m.index && m.index < b)) continue;
+    uses.push(bsUse("inline", m[2], text.slice(m.index + 1, m.index + 1 + m[1].length), m.index, m.index + m[0].length, text.slice(0, m.index).split("\n").length));
+  }
+  return uses.sort((a, b) => a.start - b.start);
+}
+/* Der Baustein, in dem die Textstelle [from, to] beginnt; Block: auch jede Stelle in den Zeilen davon */
+const bsAt = (text, from) => bsFind(text).find(u => u.start <= from && from <= u.end) || null;
+
+/* ----- Schreiben (Gegenstück zur Erkennung) ----- */
+function bsQuote(v){   // Werte stehen in { } auf einer Zeile: weder „}“ noch Zeilenumbruch; Anführungszeichen wie in blocks._attrs
+  v = String(v);
+  if (/[}\n]/.test(v)) return null;
+  return v.indexOf('"') < 0 ? '"' + v + '"' : v.indexOf("'") < 0 ? "'" + v + "'" : null;
+}
+function bsFormat(kind, name, attrs, content){   // attrs: [[Schlüssel, Wert]]; Ergebnis oder null, wenn ein Wert nicht schreibbar ist
+  const parts = [".baustein", 'name="' + name + '"'];
+  for (const [k, v] of attrs){ const q = bsQuote(v); if (q === null || !/^[A-Za-z_][\w-]*$/.test(k)) return null; parts.push(k + "=" + q); }
+  content = String(content || "");
+  if (kind === "block") return "::: {" + parts.join(" ") + "}\n" + (content.replace(/^\n+|\n+$/g, "") ? content.replace(/^\n+|\n+$/g, "") + "\n" : "") + ":::";
+  if (/[\]\n]/.test(content)) return null;
+  return "[" + content + "]{" + parts.join(" ") + "}";
+}
+/* Zeilen einer Textstelle [from, to]: [Zeilenanfang, Zeilenende]; eine Auswahl, die am Anfang einer Zeile endet (Dreifachklick), schließt diese Zeile nicht ein */
+function bsSpan(text, from, to){
+  if (to > from && text[to - 1] === "\n") to--;
+  const ls = from <= 0 ? 0 : text.lastIndexOf("\n", from - 1) + 1; let le = text.indexOf("\n", to); if (le < 0) le = text.length;
+  return [ls, le];
+}
+const bsLinesOf = (text, from, to) => { const [a, b] = bsSpan(text, from, to); return text.slice(a, b); };
+/* Einsetzstelle: {from, to, text} für die Ersetzung im Markdown. Block: leere Zeile wird ersetzt, eine Auswahl umschlossen, sonst hinter die Zeile; immer mit Leerzeile davor und danach. */
+function bsPlace(text, from, to, kind, snippet){
+  if (kind !== "block") return {from, to, text:snippet};
+  const [ls, le] = bsSpan(text, from, to), replace = from !== to || !text.slice(ls, le).trim(), a = replace ? ls : le, b = le;
+  const before = text.slice(0, a), after = text.slice(b);
+  const pre = a === 0 ? "" : /\n\n$/.test(before) ? "" : /\n$/.test(before) ? "\n" : "\n\n";
+  const post = after === "" ? "" : after.startsWith("\n\n") ? "" : "\n";
+  return {from:a, to:b, text:pre + snippet + post};
+}
+
+/* ----- Formular und Vorabprüfung nach dem JSON-Schema `attributes` ----- */
+function bsFields(schema, existing){
+  const props = schema && typeof schema === "object" && schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+  const req = new Set(Array.isArray(schema && schema.required) ? schema.required : []), out = [];
+  for (const key of Object.keys(props)){
+    if (key === "name" || !/^[A-Za-z_][\w-]*$/.test(key)) continue;
+    const p = props[key] && typeof props[key] === "object" ? props[key] : {};
+    const type = Array.isArray(p.type) ? p.type.join("|") : String(p.type || "string");
+    out.push({key, type, required:req.has(key), label:String(p.title || key), hint:String(p.description || ""), enums:Array.isArray(p.enum) ? p.enum.map(String) : (p.const !== undefined ? [String(p.const)] : null),
+      pattern:typeof p.pattern === "string" ? p.pattern : "", min:Number.isInteger(p.minLength) ? p.minLength : null, max:Number.isInteger(p.maxLength) ? p.maxLength : null,
+      value:p.default !== undefined && typeof p.default !== "object" ? String(p.default) : "", extra:false});
+  }
+  for (const [k] of existing || []) if (k !== "name" && !out.some(f => f.key === k)) out.push({key:k, type:"string", required:false, label:k, hint:"Nicht im Schema des Bausteins", enums:null, pattern:"", min:null, max:null, value:"", extra:true});
+  return out;
+}
+function bsRegex(p){ try { return new RegExp(p, "u"); } catch (e) { try { return new RegExp(p); } catch (e2) { return null; } } }
+/* Werte sind Text (wie im Manuskript); {fehler:[…], teilweise:bool}: teilweise = das Schema nutzt Schlüsselwörter, die der Browser nicht prüft */
+function bsValidate(schema, values){
+  const errors = []; let partial = false;
+  if (!schema || typeof schema !== "object") return {fehler:errors, teilweise:false};
+  if (BS_UNCHECKED.some(k => k in schema)) partial = true;
+  const props = schema.properties && typeof schema.properties === "object" ? schema.properties : {}, keys = Object.keys(values || {});
+  for (const k of Array.isArray(schema.required) ? schema.required : []) if (!(k in values) || values[k] === "") errors.push(`„${k}“ fehlt (Pflichtangabe)`);
+  if (schema.additionalProperties === false) for (const k of keys) if (!(k in props)) errors.push(`„${k}“ ist kein Attribut dieses Bausteins`);
+  for (const k of keys){
+    const p = props[k], v = String(values[k]); if (!p || typeof p !== "object") continue;
+    if (BS_UNCHECKED.some(x => x in p)) partial = true;
+    if (p.type !== undefined){
+      const types = Array.isArray(p.type) ? p.type : [p.type];
+      if (!types.includes("string")){ errors.push(`„${k}“: Attribute stehen im Text als Zeichenfolge, das Schema verlangt „${types.join("“ oder „")}“`); continue; }
+    }
+    if (Array.isArray(p.enum) && !p.enum.map(String).includes(v)) errors.push(`„${k}“: erlaubt sind ${p.enum.map(x => "„" + x + "“").join(", ")}`);
+    if (p.const !== undefined && String(p.const) !== v) errors.push(`„${k}“ muss „${p.const}“ sein`);
+    if (typeof p.pattern === "string"){ const re = bsRegex(p.pattern); if (re && !re.test(v)) errors.push(`„${k}“: „${v}“ passt nicht zum Muster ${p.pattern}`); else if (!re) partial = true; }
+    if (Number.isInteger(p.minLength) && Array.from(v).length < p.minLength) errors.push(`„${k}“ ist zu kurz (mindestens ${p.minLength} Zeichen)`);
+    if (Number.isInteger(p.maxLength) && Array.from(v).length > p.maxLength) errors.push(`„${k}“ ist zu lang (höchstens ${p.maxLength} Zeichen)`);
+  }
+  return {fehler:errors, teilweise:partial};
+}
+
+/* ----- Katalog: Bausteine der eingeschalteten, eingespielten Plugins ----- */
+const BS_CATALOG = {key:"", promise:null};
+function bsEnabled(){ const p = S.cfg && S.cfg.plugins; return p && typeof p === "object" && !Array.isArray(p) ? Object.keys(p).filter(n => BS_TOKEN.test(n)).sort() : []; }
+async function bsLoad(){
+  const names = bsEnabled(), entries = [], notes = [];
+  for (const name of names){
+    let f; try { f = await getFile(BS_DIR + name + "/plugin.yml", S.readRef, false, true); } catch (e) { notes.push(`Plugin „${name}“ ist eingeschaltet, aber nicht eingespielt.`); continue; }
+    let data; try { data = window.jsyaml.load(f.text); } catch (e) { notes.push(`Plugin „${name}“: plugin.yml ist kein gültiges YAML.`); continue; }
+    if (!data || typeof data !== "object" || (data.name && data.name !== name) || !Array.isArray(data.kinds) || !data.kinds.includes("blocks") || !data.blocks || typeof data.blocks !== "object") continue;
+    for (const [b, def] of Object.entries(data.blocks)){
+      if (!BS_TOKEN.test(b) || !def || typeof def !== "object" || (def.kind !== "block" && def.kind !== "inline")) continue;
+      const t = def.title && typeof def.title === "object" ? def.title : {};
+      entries.push({name:name + "/" + b, plugin:name, key:b, kind:def.kind, title:String(t.de || t.en || b), schema:def.attributes && typeof def.attributes === "object" ? def.attributes : null, required:def.required_for_edition === true});
+    }
+  }
+  return {entries, notes};
+}
+function bsCatalog(){   // gemerkt je Stand und Pluginliste; ein Fehler wird nicht gemerkt
+  const key = (S.readRef || "") + "|" + (S.head || "") + "|" + bsEnabled().join(",");
+  if (BS_CATALOG.key !== key || !BS_CATALOG.promise){
+    BS_CATALOG.key = key; BS_CATALOG.promise = bsLoad().catch(e => { BS_CATALOG.promise = null; return {entries:[], notes:[]}; });
+  }
+  return BS_CATALOG.promise;
+}
+
+/* ----- Oberfläche: Formular unter der Leiste ----- */
+const BS_UI = {panel:null, ed:null, st:null, cat:null};
+function bsClose(){
+  if (BS_UI.panel){ BS_UI.panel.remove(); }
+  const ed = BS_UI.ed; BS_UI.panel = null; BS_UI.ed = null; BS_UI.st = null;
+  if (ed && ed.codemirror) ed.codemirror.focus();
+}
+function bsField(f, i, v){
+  const id = "gw-bs-f" + i, req = f.required ? ' <span class="dim">(Pflicht)</span>' : "", hint = f.hint ? `<span class="dim gw-bs-hint">${esc(f.hint)}</span>` : (f.pattern ? `<span class="dim gw-bs-hint">Muster: ${esc(f.pattern)}</span>` : "");
+  if (f.enums) return `<label class="gw-bs-row" for="${id}"><span>${esc(f.label)}${req}</span><select class="in" id="${id}" data-bs-key="${esc(f.key)}">${(f.required ? "" : '<option value=""></option>') + f.enums.map(o => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>${hint}</label>`;
+  return `<label class="gw-bs-row" for="${id}"><span>${esc(f.label)}${f.label !== f.key ? ` <span class="dim">(${esc(f.key)})</span>` : ""}${req}</span><input class="in" id="${id}" data-bs-key="${esc(f.key)}" value="${esc(v)}" autocomplete="off">${hint}</label>`;
+}
+function bsRenderFields(){
+  const st = BS_UI.st, p = BS_UI.panel, e = st.entry;
+  st.fields = bsFields(e && e.schema, st.extra);
+  p.querySelector(".gw-bs-fields").innerHTML = st.fields.map((f, i) => bsField(f, i, st.values[f.key] !== undefined ? st.values[f.key] : f.value)).join("");
+  st.fields.forEach(f => { if (st.values[f.key] === undefined) st.values[f.key] = f.value; });
+  const kind = e ? e.kind : st.kind, lab = p.querySelector(".gw-bs-content-label"), inp = p.querySelector(".gw-bs-content");
+  lab.firstChild.nodeValue = kind === "block" ? "Inhalt (Text zwischen den Zeilen mit :::, freiwillig)" : "Text im Fließtext";
+  inp.value = st.content;
+}
+/* Werte aus den Feldern → {pairs, fehler, text, vorschau}; leere freiwillige Attribute entfallen */
+function bsCompute(){
+  const st = BS_UI.st, e = st.entry, kind = e ? e.kind : st.kind, pairs = [], values = Object.create(null);
+  for (const f of st.fields){ const v = st.values[f.key] || ""; if (v !== "" || f.required){ pairs.push([f.key, v]); values[f.key] = v; } }
+  const res = e ? bsValidate(e.schema, values) : {fehler:[], teilweise:false}, errors = res.fehler.slice();
+  const name = e ? e.name : st.name, text = bsFormat(kind, name, pairs, st.content);
+  if (text === null) errors.push('Ein Wert oder der Text enthält ein Zeichen, das in dieser Schreibweise nicht geht („}“, Zeilenumbruch in Attributen, „]“ im Fließtext-Text).');
+  else { const back = bsFind(text); if (back.length !== 1 || back[0].name !== name || back[0].attrs.length !== pairs.length) errors.push("Der Inhalt passt nicht in die Schreibweise (etwa eine Zeile nur mit :::)."); }
+  return {pairs, errors, text:text || "", partial:res.teilweise, kind, name, entry:e};
+}
+function bsCard(c){
+  const t = c.entry ? c.entry.title : c.name, rows = c.pairs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+  return `<div class="gw-bs-card" role="group" aria-label="Vorschau des Bausteins"><div class="gw-bs-card-head"><b>${esc(t)}</b> <span class="dim">${esc(c.name)} · ${esc(BS_KIND_TEXT[c.kind] || c.kind)}</span></div>`
+    + (rows ? `<table>${rows}</table>` : `<p class="dim">Keine Attribute.</p>`)
+    + (BS_UI.st.content ? `<p class="gw-bs-card-content">${esc(BS_UI.st.content.length > 160 ? BS_UI.st.content.slice(0, 160) + " …" : BS_UI.st.content)}</p>` : "")
+    + `<p class="dim gw-bs-card-note">Platzhalter-Vorschau: So sieht der Baustein erst beim Buchbau aus (PDF, E-Book, Word). Die Darstellung rechnet das Plugin im Buch, nicht diese App.</p></div>`;
+}
+function bsRefresh(){
+  const p = BS_UI.panel; if (!p) return;
+  const c = bsCompute(), st = BS_UI.st, known = !!c.entry;
+  p.querySelector(".gw-bs-check").innerHTML = (c.errors.length ? `<ul class="gw-bs-err" role="alert">${c.errors.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : "")
+    + (c.partial ? `<p class="dim">Das Schema nutzt Angaben, die nur der Buchbau vollständig prüft.</p>` : "")
+    + (!known ? `<p class="gw-bs-warn">Baustein „${esc(c.name)}“ ist in den eingeschalteten Plugins nicht zu finden (Plugin nicht eingespielt oder ausgeschaltet). Die Attribute werden ohne Prüfung übernommen.</p>` : "");
+  p.querySelector(".gw-bs-preview").innerHTML = c.text ? bsCard(c) + `<pre class="gw-bs-src" aria-label="Schreibweise im Text">${esc(c.text)}</pre>` : "";
+  const apply = p.querySelector('[data-bs="apply"]'), cm = BS_UI.ed.codemirror, locked = !!cm.getOption("readOnly");
+  apply.disabled = !!c.errors.length || !c.text || locked; apply.title = locked ? "Der Text ist gesperrt." : "";
+  st.last = c;
+}
+function bsApply(){
+  const st = BS_UI.st, ed = BS_UI.ed, cm = ed.codemirror; if (!st) return;
+  bsRefresh(); const c = st.last;
+  if (!c || c.errors.length || !c.text || cm.getOption("readOnly")) return;
+  const value = cm.getValue(), at = p => cm.posFromIndex(p);
+  const r = st.use ? {from:st.use.start, to:st.use.end, text:c.text} : bsPlace(value, st.from, st.to, c.kind, c.text);
+  cm.replaceRange(r.text, at(r.from), at(r.to));
+  bsClose();
+}
+/* Vorbelegung des Inhalts aus der Auswahl: Block = die Zeilen der Auswahl (sie werden umschlossen), Fließtext = der markierte Text */
+const bsStart = (value, from, to, kind) => kind === "block" ? (from !== to ? bsLinesOf(value, from, to) : "") : value.slice(from, to).replace(/[\]\n]/g, " ");
+/* Knopf der Leiste: Cursor in einem Baustein → bearbeiten, sonst einfügen. */
+async function bsOpen(ed){
+  const cm = ed.codemirror, ctx = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null; if (!ctx || ctx.editor !== ed) return;
+  if (BS_UI.panel){ bsClose(); return; }   // zweiter Klick schließt
+  if (cm.getOption("readOnly")) return;
+  const cat = await bsCatalog(); if (!ctx.editor || GW_EDITOR.active !== ctx) return;
+  const value = cm.getValue(), from = cm.indexFromPos(cm.getCursor("from")), to = cm.indexFromPos(cm.getCursor("to")), use = bsAt(value, from);
+  const entry = use ? cat.entries.find(e => e.name === use.name) || null : cat.entries[0] || null;
+  const st = {entry, use, from, to, cat, value, touched:false, values:Object.create(null), extra:use ? use.attrs : [], content:"", name:use ? use.name : "", kind:use ? use.kind : (entry ? entry.kind : "block"), fields:[]};
+  if (use){ use.attrs.forEach(([k, v]) => { st.values[k] = v; }); st.content = use.content; }
+  else if (entry) st.content = bsStart(value, from, to, entry.kind);
+  const p = document.createElement("section"); p.className = "gw-bs"; p.setAttribute("aria-label", use ? "Baustein bearbeiten" : "Baustein einfügen");
+  const choices = use ? "" : `<label class="gw-bs-row" for="gw-bs-entry"><span>Baustein</span><select class="in" id="gw-bs-entry">${cat.entries.map((e, i) => `<option value="${i}">${esc(e.title)} (${esc(e.name)}) · ${esc(BS_KIND_TEXT[e.kind])}</option>`).join("")}</select></label>`;
+  p.innerHTML = `<div class="gw-bs-head"><b>${use ? "Baustein bearbeiten" : "Baustein einfügen"}</b> <button type="button" class="link" data-bs="close">Schließen</button></div>`
+    + (cat.notes.length ? `<p class="dim">${cat.notes.map(esc).join(" ")}</p>` : "")
+    + (!use && !cat.entries.length ? `<p class="dim">Kein eingeschaltetes Plugin dieses Buchs bringt Bausteine mit.</p>` : choices
+    + `<div class="gw-bs-fields"></div><label class="gw-bs-row" for="gw-bs-content"><span class="gw-bs-content-label">Inhalt</span><textarea class="in gw-bs-content" id="gw-bs-content" rows="2"></textarea></label>`
+    + `<div class="gw-bs-check" aria-live="polite"></div><div class="gw-bs-preview"></div>`
+    + `<div class="gw-bs-actions"><button type="button" class="btn pri" data-bs="apply">${use ? "Übernehmen" : "Einfügen"}</button> <button type="button" class="btn" data-bs="close">Abbrechen</button></div>`);
+  const host = cm.getWrapperElement().parentNode; host.before(p);
+  BS_UI.panel = p; BS_UI.ed = ed; BS_UI.st = st; ctx.baustein = p;
+  if (p.querySelector(".gw-bs-fields")){
+    bsRenderFields(); bsRefresh();
+    const sync = ev => { const t = ev.target; if (t.dataset && t.dataset.bsKey !== undefined) st.values[t.dataset.bsKey] = t.value; else if (t.id === "gw-bs-content"){ st.content = t.value; st.touched = true; } else return; bsRefresh(); };
+    p.addEventListener("input", sync); p.addEventListener("change", sync);   // Auswahlfelder melden je nach Gerät nur „change“
+    p.addEventListener("change", ev => { const t = ev.target; if (t.id === "gw-bs-entry"){ st.entry = cat.entries[Number(t.value)]; st.kind = st.entry.kind; st.values = Object.create(null); if (!st.touched) st.content = bsStart(st.value, st.from, st.to, st.kind); bsRenderFields(); bsRefresh(); } });
+    p.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-bs]"); if (!b) return; if (b.dataset.bs === "close") bsClose(); else if (b.dataset.bs === "apply") bsApply(); });
+    p.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); bsClose(); } });
+    const first = p.querySelector("input,select"); if (first) first.focus();
+  } else p.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest('[data-bs="close"]')) bsClose(); });
+}
+/* Zustand des Knopfs: „+ Baustein“ oder „Baustein bearbeiten“, je nach Cursor */
+function bsLabel(ed){
+  const cm = ed.codemirror, btn = ed.gui && ed.gui.toolbar && ed.gui.toolbar.querySelector(".gw-bs-btn"); if (!btn) return;
+  const value = cm.getValue(), in_ = value.indexOf(".baustein") >= 0 && !!bsAt(value, cm.indexFromPos(cm.getCursor("from")));
+  btn.textContent = in_ ? "Baustein bearbeiten" : "+ Baustein"; btn.title = in_ ? "Baustein an der Cursorstelle bearbeiten" : "Baustein aus den eingeschalteten Plugins einfügen";
+}
+/* Aufruf aus editor-web.js: Knopf nur, wenn Bausteine da sind; ohne Plugins keine Anfrage ans Netz */
+async function bsTool(){
+  if (!bsEnabled().length) return null;
+  const cat = await bsCatalog();
+  return cat.entries.length ? {name:"baustein", action:ed => { bsOpen(ed); }, className:"gw-editor-tool gw-bs-btn", title:"Baustein aus den eingeschalteten Plugins einfügen", icon:"+ Baustein"} : null;
+}
+function bsAttach(ed){
+  ed.codemirror.on("cursorActivity", () => bsLabel(ed)); bsLabel(ed);
+  return () => { if (BS_UI.panel) BS_UI.panel.remove(); BS_UI.panel = null; BS_UI.ed = null; BS_UI.st = null; };
+}
+/* ---------- Breite Abschnittsseite (#756 Teil 1: B1 = Q90, B2 = Q91, B3 = Q92) ----------
+   Ab 1400 px bekommt die Abschnittsseite drei Spalten: links die Abschnitte des Kapitels (Status-Punkt, Fortschritt, Vor/Zurück), in der Mitte der Text in Lesebreite,
+   rechts Reiter (Infos, Hinweise, Figuren & Orte). „Nur Text“ blendet die Seitenspalten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
+
+   Umsetzung ohne Änderung am Widget „abschnitt-bearbeiten“ (ghostwriter-ui): afterRender ordnet die vorhandenen Blöcke von `.gw-lockable` nur um. Die Blöcke tragen keine
+   Kennungen, deshalb erkennt wideRole sie an ihren Inhalten (#gw-goal, #gw-ms, #gw-chars, #gw-fc, data-gw-checks, .gw-mk, data-gw-if, data-task, #gw-save). Stimmen Blockfolge
+   oder Anzahl nicht (ändert ghostwriter-ui das Widget), bleibt die Seite einspaltig wie bisher (data-wide="off"); die Blockfolge prüft tests/abschnitt-breit.test.cjs gegen die
+   mitgelieferte Laufzeit. Unter 1400 px stehen die Hüllen auf display:contents und die Blöcke behalten per `order` ihre alte Reihenfolge. Die Knoten werden nur verschoben,
+   nie ersetzt: Ereignisbehandler des Widgets (Speichern, Sperren, Freigaben) bleiben erhalten. Muss vor editor-web.js geladen werden (der Editor setzt sich auf #gw-ms,
+   nachdem der Block verschoben ist). */
+const WIDE_ORDER = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"];
+const WIDE_MAIN = ["ms", "steer", "save"];
+const WIDE_TABS = [["info", "Infos", ["goal", "checks", "fc"]], ["hints", "Hinweise", ["marker", "hints"]], ["chars", "Figuren & Orte", ["chars"]]];
+const WIDE_EMPTY = {info: "Keine Angaben.", hints: "Keine offenen Marker und keine Hinweise.", chars: "Für diesen Abschnitt sind keine Figuren und Orte eingerichtet."};
+const WIDE = {tab: "info"};
+const wideHas = (el, sel) => !!el.querySelector(sel);
+function wideRole(el){
+  const a = (el.getAttribute && el.getAttribute("data-gw-if")) || "";
+  if (wideHas(el, "#gw-ms")) return "ms";
+  if (wideHas(el, "#gw-goal")) return "goal";
+  if (wideHas(el, "#gw-fc")) return "fc";
+  if (a === "CHARACTERS_ENABLED" || wideHas(el, "#gw-chars")) return "chars";
+  if (a === "CHECKS_JSON" || wideHas(el, "[data-gw-checks]")) return "checks";
+  if (a === "MARKERS" || wideHas(el, ".gw-mk")) return "marker";
+  if (a === "HINTS") return "hints";
+  if (wideHas(el, "[data-task]")) return "steer";
+  if (wideHas(el, "#gw-save")) return "save";
+  return "other";
+}
+/* {kids, roles, ok}: ok nur, wenn jeder Block erkannt ist, keiner doppelt vorkommt, die Pflichtblöcke da sind und die Folge der erwarteten entspricht */
+function wideClassify(lockable){
+  const kids = Array.from(lockable.children), roles = kids.map(wideRole);
+  const ok = roles.length > 0 && roles.every(r => r !== "other") && new Set(roles).size === roles.length && ["goal", "ms", "fc", "save"].every(r => roles.includes(r))
+    && roles.every((r, i) => i === 0 || WIDE_ORDER.indexOf(roles[i - 1]) < WIDE_ORDER.indexOf(r));
+  return {kids, roles, ok};
+}
+const wideDot = st => ({approved: "ok", ready_for_approval: "ready", writing: "work", in_progress: "work", revision: "work", research: "work"}[st] || "plan");
+/* Daten der linken Spalte: Abschnitte des Kapitels mit Status (aus der gelesenen Abschnittsdatei, sonst aus dem Index) und Fortschritt */
+function wideNavData(){
+  const ci = S.chap, c = ci != null && ci >= 0 ? chapters()[ci] : null; if (!c || !S.sec) return null;
+  const statusOf = s => { const f = s.id === S.sec.id ? S.secFile : (typeof cached === "function" ? cached(s.path) : null); try { const h = f && f.text ? front(f.text) : null; if (h && h.status) return h.status; } catch (e) {} return s.status || "planned"; };
+  const secs = (c.sections || []).map((s, i) => ({id: s.id, no: `${ci + 1}.${i + 1}`, title: s.title, status: statusOf(s), current: s.id === S.sec.id}));
+  const done = secs.filter(s => s.status === "approved").length, at = secs.findIndex(s => s.current);
+  return {chapterId: c.id, chapterNo: ci + 1, chapterTitle: c.title, secs, done, total: secs.length, pct: secs.length ? Math.round(100 * done / secs.length) : 0, prev: at > 0 ? secs[at - 1] : null, next: at >= 0 && at < secs.length - 1 ? secs[at + 1] : null};
+}
+function wideOpen(id, no, title){ window.sendPrompt(GW.message(`Abschnitt ${no} „${title}“ bearbeiten`, "view.section", {section_id: id})); }
+function wideNav(d){
+  const st = s => typeof ST === "function" ? ST(s) : s, nav = document.createElement("nav"); nav.className = "gw-secnav"; nav.setAttribute("aria-label", "Abschnitte des Kapitels");
+  nav.innerHTML = `<button type="button" class="link gw-sn-chap" data-wsec-chapter="${esc(d.chapterId)}">Kapitel ${d.chapterNo}: ${esc(d.chapterTitle)}</button>`
+    + `<div class="gw-sn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}" aria-label="Abgeschlossene Abschnitte"><i style="width:${d.pct}%"></i></div>`
+    + `<div class="gw-sn-count dim">${d.done} von ${d.total} abgeschlossen</div>`
+    + `<ul class="gw-sn-list">${d.secs.map(s => `<li><button type="button" class="gw-sn-item${s.current ? " cur" : ""}" data-wsec="${esc(s.id)}" data-no="${esc(s.no)}"${s.current ? ' aria-current="page"' : ""} title="${esc(st(s.status))}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-sn-no">${esc(s.no)}</span><span class="gw-sn-t">${esc(s.title)}</span><span class="sr-only"> (${esc(st(s.status))})</span></button></li>`).join("")}</ul>`
+    + `<div class="gw-sn-step"><button type="button" class="btn" data-wsec="${d.prev ? esc(d.prev.id) : ""}" data-no="${d.prev ? esc(d.prev.no) : ""}"${d.prev ? "" : " disabled"}>‹ Zurück</button><button type="button" class="btn" data-wsec="${d.next ? esc(d.next.id) : ""}" data-no="${d.next ? esc(d.next.no) : ""}"${d.next ? "" : " disabled"}>Weiter ›</button></div>`;
+  const byId = new Map(d.secs.map(s => [s.id, s]));
+  nav.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("button"); if (!b || b.disabled) return;
+    if (b.dataset.wsecChapter) return window.sendPrompt(GW.message(`Kapitel ${d.chapterNo} „${d.chapterTitle}“ öffnen`, "view.chapter", {chapter_id: b.dataset.wsecChapter}));
+    const s = byId.get(b.dataset.wsec); if (s && !s.current) wideOpen(s.id, s.no, s.title);
+  });
+  return nav;
+}
+function wideTab(wrap, id){
+  WIDE.tab = id; if (id === "chars") wideChronology(wrap);
+  wrap.querySelectorAll(".gw-tab").forEach(t => { const on = t.dataset.tab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
+  wrap.querySelectorAll(".gw-pane").forEach(p => p.classList.toggle("on", p.dataset.pane === id));
+}
+function wideApply(root){
+  const wrap = root.querySelector("#gw-abschnitt"), lock = wrap && wrap.querySelector(":scope > .gw-lockable"); if (!wrap || !lock) return;
+  const c = wideClassify(lock); if (!c.ok){ wrap.dataset.wide = "off"; return; }
+  const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div"), bar = document.createElement("div");
+  main.className = "gw-col gw-col-main"; side.className = "gw-col gw-col-side"; tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Abschnitt");
+  const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); byRole[c.roles[i]] = el; });
+  const count = {info: 0, hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars label").length : 0};
+  WIDE_TABS.forEach(([id, label, roles]) => {
+    const p = document.createElement("div"); p.className = "gw-pane"; p.dataset.pane = id; p.id = "gw-pane-" + id; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "gw-tab-" + id); panes[id] = p;
+    roles.forEach(r => { if (byRole[r]) p.appendChild(byRole[r]); });
+    if (!roles.some(r => byRole[r])){ const e = document.createElement("p"); e.className = "gw-pane-empty dim"; e.textContent = WIDE_EMPTY[id]; p.appendChild(e); }
+    const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.id = "gw-tab-" + id; t.dataset.tab = id; t.setAttribute("role", "tab"); t.setAttribute("aria-controls", p.id);
+    t.textContent = label + (count[id] ? ` (${count[id]})` : ""); tabs.appendChild(t);
+  });
+  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t) wideTab(wrap, t.dataset.tab); });
+  tabs.addEventListener("keydown", ev => {
+    const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
+    ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
+  });
+  side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
+  bar.className = "gw-textbar"; bar.innerHTML = `<button type="button" class="gw-mini" data-wtext aria-pressed="false" title="Seitenspalten aus- und einblenden">Nur Text</button>`;
+  main.appendChild(bar); WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
+  lock.appendChild(main); lock.appendChild(side);
+  const textOn = store.get("gw.wide.text") === "1"; wrap.classList.toggle("gw-texton", textOn); bar.firstChild.setAttribute("aria-pressed", String(textOn));
+  bar.firstChild.addEventListener("click", () => { const on = !wrap.classList.contains("gw-texton"); wrap.classList.toggle("gw-texton", on); bar.firstChild.setAttribute("aria-pressed", String(on)); store.set("gw.wide.text", on ? "1" : ""); });
+  const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
+  if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); }
+  wideJumps(byRole);
+  wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
+  const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+}
+
+/* ----- B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle ----- */
+const wideIsWide = () => typeof matchMedia === "function" && matchMedia("(min-width:1400px)").matches;
+/* erster bzw. letzter Absatz eines Manuskripts (Kommentare zählen nicht); leer, wenn es keinen Text gibt */
+function widePara(text, last){
+  const ps = String(text || "").replace(/<!--[\s\S]*?-->/g, "").split(/\n[ \t]*\n/).map(p => p.trim()).filter(p => p && p !== "Offen.");   // „Offen.“ steht in leeren Abschnittsdateien
+  return ps.length ? ps[last ? ps.length - 1 : 0] : "";
+}
+const wideClip = (t, last, n) => t.length <= n ? t : last ? "… " + t.slice(-n).replace(/^\S*\s/, "") : t.slice(0, n).replace(/\s\S*$/, "") + " …";
+function wideNbBox(kind, s){
+  const el = document.createElement("aside"); el.className = "gw-nb gw-nb-" + kind; el.setAttribute("aria-label", kind === "prev" ? "Ende des vorigen Abschnitts" : "Anfang des nächsten Abschnitts");
+  el.innerHTML = `<div class="gw-nb-h dim">${kind === "prev" ? "Ende des vorigen Abschnitts" : "Anfang des nächsten Abschnitts"} · <button type="button" class="link" data-wnb="${esc(s.id)}">${esc(s.no)} ${esc(s.title)}</button></div><p class="gw-nb-t dim" data-wnb-t>…</p>`;
+  el.querySelector("[data-wnb]").addEventListener("click", () => wideOpen(s.id, s.no, s.title)); return el;
+}
+async function wideFillNb(el, s, kind){   // liest die Nachbardatei (auch aus dem Gerätespeicher) und setzt den Absatz; Fehler lassen „…“ stehen
+  const t = el.querySelector("[data-wnb-t]");
+  try {
+    const f = await getFile(s.path, S.readRef, false, true), p = widePara(msOf(f.text), kind === "prev");
+    t.textContent = p ? wideClip(p, kind === "prev", 600) : "Noch kein Text."; t.classList.toggle("gw-nb-empty", !p);
+  } catch (e) { t.textContent = "Nicht lesbar."; }
+}
+function wideNeighbors(main, msEl, nd){
+  const secs = (S.struct || [])[S.chap] ? S.struct[S.chap].sections : [], by = id => secs.find(x => x.id === id), pick = (n, k) => n ? Object.assign({path: (by(n.id) || {}).path}, n) : null;
+  const at = {prev:pick(nd.prev), next:pick(nd.next)}, order = Number(msEl.style.order) || 60, boxes = [];
+  for (const kind of ["prev", "next"]){
+    if (!at[kind] || !at[kind].path) continue;
+    const el = wideNbBox(kind, at[kind]); el.style.order = String(order + (kind === "prev" ? -5 : 5)); main.appendChild(el); boxes.push([el, at[kind], kind]);
+  }
+  const run = () => boxes.forEach(([el, s, kind]) => { if (!el.dataset.wnbDone){ el.dataset.wnbDone = "1"; wideFillNb(el, s, kind); } });
+  if (wideIsWide()) run(); else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ run(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }   // erst lesen, wenn die Seite breit wird
+}
+/* Karte oben im Reiter Infos: Wörter, Fortschritt des Kapitels, Änderungspaket */
+function wideInfo(nd, msEl){
+  const ta = msEl.querySelector("#gw-ms"), n = typeof words === "function" ? words(ta ? ta.value : "") : 0, pr = S.pr, el = document.createElement("div"); el.className = "gw-info";
+  el.innerHTML = `<div class="gw-lbl">Stand</div><ul class="gw-info-l"><li><b>${typeof fmtNum === "function" ? fmtNum(n) : n}</b> ${n === 1 ? "Wort" : "Wörter"} in diesem Abschnitt</li>`
+    + `<li>Kapitel ${nd.chapterNo}: <b>${nd.done} von ${nd.total}</b> Abschnitten abgeschlossen (${nd.pct} %)</li>`
+    + (pr ? `<li>Änderungspaket ${pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener">#${esc(pr.number)}</a>` : "#" + esc(pr.number)} offen${pr.commits ? ` (${plural(pr.commits, "Änderung", "Änderungen")})` : ""}</li>` : `<li class="dim">Kein offenes Änderungspaket</li>`) + `</ul>`;
+  return el;
+}
+/* Chronologie bei Figuren & Orte: Einträge von story/chronology.yml, die in diesem Kapitel erzählt werden oder eine Figur dieses Abschnitts betreffen (nur lesend, aus zeitleiste-web.js) */
+function wideChronRows(entries, chapterId, chars, names, places){
+  const sort = typeof tlSort === "function" ? tlSort : () => 0, lab = typeof tlLabel === "function" ? tlLabel : e => String(e.date || "");
+  return (entries || []).filter(e => e && e.id && (e.chapter === chapterId || (e.characters || []).some(c => chars.has(c)))).sort(sort)
+    .map(e => ({id:e.id, label:lab(e), what:e.what || "", people:(e.characters || []).map(c => names.get(c) || c).join(", "), place:places.get(e.place) || e.place || "", here:e.chapter === chapterId}));
+}
+async function wideChronology(wrap){
+  const pane = wrap.querySelector('.gw-pane[data-pane="chars"]'); if (!pane || pane.dataset.chron) return; pane.dataset.chron = "1";
+  const box = document.createElement("div"); box.className = "gw-chron"; box.style.order = "1000"; box.innerHTML = `<div class="gw-lbl">Chronologie</div><p class="dim">Wird gelesen …</p>`; pane.appendChild(box);
+  try {
+    const y = typeof tlYaml === "function" ? await tlYaml("story/chronology.yml") : null, pl = typeof tlYaml === "function" ? await tlYaml("story/places.yml") : null;
+    if (!box.isConnected) return;
+    const names = new Map(((S.cfg && S.cfg.characters) || []).filter(c => c && c.id).map(c => [c.id, c.name || c.id])), places = new Map((((pl && pl.places) || []).filter(x => x && x.id)).map(x => [x.id, x.name || x.id]));
+    const chars = new Set(Array.from(wrap.querySelectorAll("#gw-chars input:checked")).map(i => i.value)), cid = (((S.struct || [])[S.chap]) || {}).id;
+    const rows = wideChronRows((y && y.entries) || [], cid, chars, names, places);
+    box.innerHTML = `<div class="gw-lbl">Chronologie <span class="gw-hint">dieses Kapitels und der Figuren des Abschnitts</span></div>` + (rows.length
+      ? `<ul class="gw-info-l">${rows.slice(0, 12).map(r => `<li><b>${esc(r.label)}</b> · ${esc(r.what)}${r.people || r.place ? ` <span class="dim">(${esc([r.people, r.place].filter(Boolean).join(" · "))})</span>` : ""}</li>`).join("")}</ul>${rows.length > 12 ? `<p class="dim">und ${rows.length - 12} weitere</p>` : ""}`
+      : `<p class="dim">${y ? "Keine Einträge für dieses Kapitel oder diese Figuren." : "Noch keine Chronologie im Buch."}</p>`)
+      + `<button type="button" class="link" data-wtimeline>Ganze Zeitleiste</button>`;
+    const b = box.querySelector("[data-wtimeline]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Zeitleiste zeigen", "view.timeline", {})));
+  } catch (e) { box.innerHTML = `<div class="gw-lbl">Chronologie</div><p class="dim">Nicht lesbar.</p>`; }
+}
+/* Sprung zur Stelle: ein Klick auf einen Marker oder Hinweis markiert die Stelle im Editor (bzw. im Textfeld) */
+function wideJump(from, to){
+  const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null;
+  if (a && a.editor){ const cm = a.editor.codemirror; cm.focus(); cm.setSelection(cm.posFromIndex(from), cm.posFromIndex(to)); cm.scrollIntoView({from:cm.posFromIndex(from), to:cm.posFromIndex(to)}, 120); return true; }
+  const ta = document.getElementById("gw-ms"); if (!ta) return false; ta.focus(); ta.setSelectionRange(from, to); return true;
+}
+const wideText = () => { const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null; if (a && a.editor) return a.editor.value(); const ta = document.getElementById("gw-ms"); return ta ? ta.value : ""; };
+function wideJumps(byRole){
+  const rows = byRole.marker ? Array.from(byRole.marker.querySelectorAll(".gw-mk")) : [];
+  rows.forEach((el, i) => {
+    el.setAttribute("role", "button"); el.tabIndex = 0; el.title = "Zur Stelle im Text springen"; el.classList.add("gw-jump");
+    const go = () => { const ms = Array.from(wideText().matchAll(MARKER_RE))[i]; if (ms) wideJump(ms.index, ms.index + ms[0].length); };
+    el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
+  });
+  const hints = byRole.hints ? Array.from(byRole.hints.querySelectorAll(".ti-text-spellcheck")).map(i => i.parentElement) : [];
+  hints.forEach(el => {
+    const q = /„([\s\S]*)“\s*$/.exec(el.textContent.trim()); if (!q || !q[1]) return;
+    el.classList.add("gw-jump"); el.setAttribute("role", "button"); el.tabIndex = 0; el.title = "Zur Stelle im Text springen";
+    const go = () => { const at = wideText().indexOf(q[1]); if (at >= 0) wideJump(at, at + q[1].length); };
+    el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
+  });
+}
+{ const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") wideApply(root);
+}; }
+/* ---------- Markieren im Editor und „Marker setzen“ (#756 Teil 1, B3 = Q92) ----------
+   Eine Auswahl im Editor zeigt eine kleine Leiste über dem Editor mit Aufträgen an die Markierung. Der erste Auftrag ist „Marker setzen“ (ohne KI): Art wählen
+   (Quelle, Medizin, Recht, Kontinuität prüfen, Platzhalter-Anekdote), freiwillige Notiz, der Marker `[QUELLE PRÜFEN: Notiz]` steht danach hinter der Markierung. Weitere
+   Aufträge hängen sich über MARK_ACTIONS an (Q166: „Bemerkung“); es gibt nur diesen einen Auswahl-Mechanismus.
+
+   Stabile Fundstelle (Grundlage für Marker, Bemerkungen und die späteren KI-Aufträge): Die Markierung wird beim Öffnen des Formulars als Fundstelle festgehalten – markierter Text
+   (Leerraum zusammengefasst), bis 60 Zeichen davor und danach im selben Absatz, Absatznummer und die Prüfsumme des Texts (`base`, wie `dg` einer Abschnittsdatei). Das Format ist
+   das `anchor` aus schemas/section-notes.schema.json (#1031). Gesetzt wird nur, wo die Stelle sicher wiedergefunden wird (anchorFind): gleiche Prüfsumme oder genau ein Treffer;
+   bei geändertem Text nur mit Bestätigung am Textanfang, bei mehreren oder keinem Treffer gar nicht. Nie still an ähnlichem Text befestigen.
+   Gespeichert wird wie jede Textänderung über „Speichern“ des Abschnitts (Arbeits-Branch, Änderungspaket, offline die Outbox; Konflikte über merge3.js/konflikt-web.js). */
+const MARK_TYPES = Object.keys(MK).map(text => ({text, key: MK[text], label: MK_LABEL[MK[text]]}));
+const MARK_ON = [];        // Funktionen ed → Aufräumfunktion, beim Anhängen an den Editor aufgerufen (Hinweisliste: Stellen neu prüfen)
+const MARK_ACTIONS = [];   // {id, label, title, run(ed, sel)}; sel = {from, to, text}
+const markSpace = t => String(t).replace(/\s+/g, " ");
+const markEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const MARK_CTX = 60, MARK_HEAD = 40;
+/* Absätze (durch Leerzeilen getrennt) als [Anfang, Ende]; Nummern zählen nur Absätze mit Text */
+function markParas(text){
+  const out = [], re = /\n[ \t]*\n/g; let last = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)){ out.push([last, m.index]); last = m.index + m[0].length; }
+  out.push([last, text.length]); return out;
+}
+const markParaAt = (text, pos) => { const ps = markParas(text); let n = 0, hit = ps[ps.length - 1]; for (const p of ps){ if (text.slice(p[0], p[1]).trim()) n++; if (pos <= p[1]){ hit = p; break; } } return {start: hit[0], end: hit[1], n}; };
+/* Fundstelle einer Auswahl [from, to] im Text; base = Prüfsumme des Texts (z. B. sha16), null ohne Angabe */
+function anchorOf(text, from, to, base){
+  const quote = markSpace(text.slice(from, to)).trim().slice(0, 2000); if (!quote) return null;
+  const p = markParaAt(text, from), a = {quote, before: markSpace(text.slice(Math.max(p.start, from - MARK_CTX), from)), after: markSpace(text.slice(to, Math.min(markParaAt(text, to).end, to + MARK_CTX))), paragraph: p.n || 1};
+  if (base) a.base = base; return a;
+}
+/* Umgebung stimmt: der Text davor endet mit `before`, der danach beginnt mit `after` (im selben Absatz, Leerraum zusammengefasst); fehlt eine Angabe, muss dort der Absatz enden bzw. beginnen.
+   Wie section_notes.py (`endswith`/`startswith`), damit auch Fundstellen von dort mit anderer Länge der Umgebung gelten. */
+function anchorCtx(text, h, a){
+  const left = markSpace(text.slice(markParaAt(text, h.from).start, h.from)), right = markSpace(text.slice(h.to, markParaAt(text, h.to).end));
+  return (a.before ? left.endsWith(a.before) : !left.trim()) && (a.after ? right.startsWith(a.after) : !right.trim());
+}
+const markRe = words => new RegExp(words.map(markEsc).join("\\s+"), "g");
+/* Fundstelle wiederfinden: {status, from, to, hits}. status: exact (gleiche Prüfsumme, eindeutig), moved (Text geändert, aber genau ein Treffer bzw. genau einer mit gleicher Umgebung),
+   partial (Zitat selbst geändert, nur der Anfang kommt genau einmal vor; from/to = der Anfang), ambiguous (mehrere Treffer), gone (nichts gefunden) */
+function anchorFind(text, a, baseNow){
+  const words = String(a.quote || "").split(/\s+/).filter(Boolean); if (!words.length) return {status:"gone", hits:[]};
+  const scan = ws => Array.from(text.matchAll(markRe(ws))).map(m => ({from: m.index, to: m.index + m[0].length}));
+  const hits = scan(words), same = !!a.base && a.base === baseNow;
+  const ctxOk = h => anchorCtx(text, h, a);
+  if (hits.length === 1) return Object.assign({status: same ? "exact" : "moved", hits}, hits[0]);
+  if (hits.length > 1){
+    const fit = hits.filter(ctxOk), byPara = fit.filter(h => markParaAt(text, h.from).n === a.paragraph), one = fit.length === 1 ? fit[0] : byPara.length === 1 ? byPara[0] : null;
+    return one ? Object.assign({status: same ? "exact" : "moved", hits}, one) : {status:"ambiguous", hits};
+  }
+  const head = words.join(" ").slice(0, MARK_HEAD).split(" ").filter(Boolean); if (head.length && head.join(" ") !== words.join(" ")){ head.pop(); }
+  const hh = head.length ? scan(head) : [];
+  return hh.length === 1 ? Object.assign({status:"partial", hits:hh}, hh[0]) : {status: hh.length > 1 ? "ambiguous" : "gone", hits:hh};
+}
+/* Marker-Text: `[QUELLE PRÜFEN: Notiz]`; die Notiz darf weder „]“ noch einen Zeilenumbruch enthalten */
+function markText(type, note){
+  const t = MARK_TYPES.find(x => x.key === type || x.text === type); if (!t) return null;
+  const n = String(note || "").replace(/\]/g, ")").replace(/\s+/g, " ").trim();
+  return "[" + t.text + (n ? ": " + n : "") + "]";
+}
+/* Text mit Marker hinter der Stelle [to]: genau ein Leerzeichen davor, wenn dort kein Leerraum steht, und eines danach, wenn ein Wort folgt */
+function markInsert(text, to, marker){
+  const prev = text[to - 1], next = text[to], pre = to > 0 && prev !== undefined && !/\s/.test(prev) ? " " : "", post = next !== undefined && !/[\s.,;:!?)\]»“"']/.test(next) ? " " : "";
+  return {from: to, to, text: pre + marker + post};
+}
+/* ----- Oberfläche ----- */
+const MARK_UI = {bar: null, panel: null, ed: null, sel: null};
+function markClosePanel(focus){ if (MARK_UI.panel) MARK_UI.panel.remove(); const ed = MARK_UI.ed; MARK_UI.panel = null; MARK_UI.sel = null; if (focus && ed) ed.codemirror.focus(); }
+function markSelection(ed){ const cm = ed.codemirror, v = cm.getValue(), from = cm.indexFromPos(cm.getCursor("from")), to = cm.indexFromPos(cm.getCursor("to")); return {from, to, text: v.slice(from, to), value: v}; }
+async function markOpenMarker(ed, sel){
+  if (typeof bsClose === "function") bsClose();
+  markClosePanel(false); const cm = ed.codemirror;
+  const a = anchorOf(sel.value, sel.from, sel.to, typeof sha16 === "function" ? await sha16(sel.value) : null); if (!a) return;
+  const p = document.createElement("section"); p.className = "gw-bs gw-mkp"; p.setAttribute("aria-label", "Marker setzen");
+  p.innerHTML = `<div class="gw-bs-head"><b>Marker setzen</b> <button type="button" class="link" data-mk="close">Schließen</button></div>`
+    + `<p class="dim gw-mkp-q">Markiert: „${esc(a.quote.length > 120 ? a.quote.slice(0, 120) + " …" : a.quote)}“</p>`
+    + `<label class="gw-bs-row" for="gw-mk-type"><span>Art</span><select class="in" id="gw-mk-type">${MARK_TYPES.map(t => `<option value="${esc(t.key)}">${esc(t.label)}</option>`).join("")}</select></label>`
+    + `<label class="gw-bs-row" for="gw-mk-note"><span>Notiz <span class="dim">(freiwillig)</span></span><input class="in" id="gw-mk-note" maxlength="300" autocomplete="off" placeholder="z. B. Jahr nachprüfen"></label>`
+    + `<div class="gw-bs-src gw-mkp-prev" aria-label="So steht der Marker im Text"></div><div class="gw-bs-check" role="status" aria-live="polite"></div>`
+    + `<div class="gw-bs-actions"><button type="button" class="btn pri" data-mk="apply">Marker setzen</button> <button type="button" class="btn" data-mk="close">Abbrechen</button></div>`;
+  cm.getWrapperElement().parentNode.before(p); MARK_UI.panel = p; MARK_UI.ed = ed; MARK_UI.sel = a;
+  const type = p.querySelector("#gw-mk-type"), note = p.querySelector("#gw-mk-note"), prev = p.querySelector(".gw-mkp-prev"), msg = p.querySelector(".gw-bs-check"), apply = p.querySelector('[data-mk="apply"]');
+  let partial = false;
+  const refresh = () => { prev.textContent = markText(type.value, note.value) || ""; partial = false; apply.textContent = "Marker setzen"; msg.textContent = ""; };
+  refresh(); type.addEventListener("change", refresh); type.addEventListener("input", refresh); note.addEventListener("input", refresh);
+  const go = async () => {
+    if (cm.getOption("readOnly")){ msg.textContent = "Der Text ist gesperrt."; return; }
+    const v = cm.getValue(), f = anchorFind(v, a, typeof sha16 === "function" ? await sha16(v) : null), m = markText(type.value, note.value); if (!m) return;
+    if (f.status === "ambiguous" || f.status === "gone"){ msg.textContent = f.status === "gone" ? "Die markierte Stelle ist im Text nicht mehr vorhanden. Markiere sie neu." : "Die markierte Stelle kommt jetzt mehrfach vor. Markiere sie neu, damit der Marker an die richtige Stelle kommt."; return; }
+    if (f.status === "partial" && !partial){ partial = true; apply.textContent = "Trotzdem setzen"; msg.textContent = "Der markierte Text wurde inzwischen geändert; nur sein Anfang kommt genau einmal vor. Der Marker käme hinter diesen Anfang."; return; }
+    const r = markInsert(v, f.to, m); cm.replaceRange(r.text, cm.posFromIndex(r.from), cm.posFromIndex(r.to)); markClosePanel(true);
+  };
+  p.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-mk]"); if (!b) return; if (b.dataset.mk === "close") markClosePanel(true); else go(); });
+  p.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); markClosePanel(true); } else if (ev.key === "Enter" && ev.target === note){ ev.preventDefault(); go(); } });
+  type.focus();
+}
+MARK_ACTIONS.push({id: "marker", label: "Marker setzen", title: "Marker an der markierten Stelle setzen (ohne KI)", run: (ed, sel) => markOpenMarker(ed, sel)});
+function markBarUpdate(ed){
+  const bar = MARK_UI.bar; if (!bar) return;
+  const cm = ed.codemirror, sel = markSelection(ed), show = !!sel.text.trim() && !cm.getOption("readOnly");
+  bar.hidden = !show; if (!show) return;
+  bar.querySelector(".gw-selbar-q").textContent = "Markiert: „" + (markSpace(sel.text).trim().length > 40 ? markSpace(sel.text).trim().slice(0, 40) + " …" : markSpace(sel.text).trim()) + "“";
+}
+function markAttach(ed){
+  const cm = ed.codemirror, bar = document.createElement("div"); bar.className = "gw-selbar"; bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Aufträge an die Markierung");
+  bar.innerHTML = `<span class="gw-selbar-q dim"></span>` + MARK_ACTIONS.map(a => `<button type="button" class="btn" data-sel="${esc(a.id)}" title="${esc(a.title || a.label)}">${esc(a.label)}</button>`).join("");
+  bar.addEventListener("mousedown", ev => ev.preventDefault());   // die Auswahl bleibt beim Klick auf die Leiste erhalten
+  bar.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-sel]"); if (!b) return; const a = MARK_ACTIONS.find(x => x.id === b.dataset.sel), sel = markSelection(ed); if (a && sel.text.trim()) a.run(ed, sel); });
+  cm.getWrapperElement().parentNode.before(bar); MARK_UI.bar = bar;
+  const on = () => markBarUpdate(ed); cm.on("cursorActivity", on);
+  const hooks = MARK_ON.map(f => { try { return f(ed); } catch (e) { return null; } }).filter(f => typeof f === "function");
+  // Marker im Text hervorheben (nur Darstellung, der Text bleibt unverändert)
+  const MRE = /\[(?:PLATZHALTER-ANEKDOTE|QUELLE PRÜFEN|MEDIZIN PRÜFEN|RECHT PRÜFEN|KONTINUITÄT PRÜFEN)(?::[^\]]*)?\]/;
+  const overlay = {token(stream){ if (stream.match(MRE)) return "gw-marker"; while (stream.next() != null && !stream.match(MRE, false)){} return null; }};
+  cm.addOverlay(overlay); on();
+  return () => { hooks.forEach(f => f()); cm.off("cursorActivity", on); cm.removeOverlay(overlay); bar.remove(); markClosePanel(false); if (MARK_UI.bar === bar) MARK_UI.bar = null; };
+}
+/* ---------- Hinweisliste je Abschnitt (#1031, Q166): Bemerkungen zu Textstellen ohne KI ----------
+   Der Autor markiert eine Stelle im Editor, wählt „Bemerkung“ und hält fest, was ihm dazu einfällt: Notiz, Frage oder Änderungsauftrag. Die Hinweise stehen
+   versioniert in `hinweisliste/<abschnitts-id>.yml` (Schema `schemas/section-notes.schema.json`, Format wie `scripts/section_notes.py`), eine Datei je Abschnitt. Das Erfassen
+   ändert den Manuskripttext nie und ruft keine KI auf. Die Dateien sind privater Buchinhalt: sie liegen im Arbeits-Branch bzw. Änderungspaket des Buchs, nie im Programm-Repository.
+
+   Speichern: jede Änderung der Liste (neuer Hinweis, erledigt, wieder öffnen, Stelle neu setzen) liest die Datei frisch vom Arbeits-Branch, wendet nur diese eine Änderung darauf an
+   und schreibt sie in einem eigenen Commit (wie jede Änderung über `commit`, mit Änderungspaket). Gleiche Kennung = derselbe Hinweis (`hw-xxxxxxxx`, auf dem Gerät erzeugt):
+   Wiederholen legt nichts doppelt an. Ohne Netz geht die Datei in die Outbox (`localCommit`); beim Hochladen führt `hwMergeTexts` beide Stände ohne Verlust und ohne Doppelung nach
+   Kennung zusammen (jüngeres `updated` gewinnt, wie `section_notes.merge_notes`). Eine unlesbare Datei wird nie überschrieben.
+
+   Fundstelle: wie in markieren-web.js (`anchorOf`/`anchorFind`), bezogen auf den gespeicherten Text. Beim Anzeigen wird sie dem heutigen Text zugeordnet, nur lesend (`hwResolve`):
+   found, check (Zitat steht einmal, Umgebung geändert), ambiguous, changed (nur der Anfang führt zu einer Stelle: Vorschlag), lost. Nur `found` gilt als zugeordnet; alles andere wird gezeigt
+   und braucht „Stelle neu setzen“ durch den Autor. Ein Hinweis verschwindet nie, auch nicht bei gelöschter Textstelle. Erledigt wird nur durch ausdrückliches Klicken. */
+const HW_FOLDER = "hinweisliste", HW_KINDS = ["note", "question", "change_request"];
+const HW_KIND_DE = {note:"Notiz", question:"Frage", change_request:"Änderungsauftrag"}, HW_STATE_DE = {open:"offen", done:"erledigt"};
+const HW_RES_DE = {found:"", section:"", check:"Umgebung geändert – Stelle prüfen", ambiguous:"mehrdeutig – Stelle wählen", changed:"Wortlaut geändert – Stelle prüfen", lost:"Textstelle nicht mehr vorhanden – Hinweis bleibt erhalten"};
+const HW_ID = /^hw-[0-9a-f]{8}$/, HW_SEC = /^(sec|mat)-[a-z0-9][a-z0-9-]*$/, HW_TEXT_MAX = 4000;
+const hwPath = sid => HW_FOLDER + "/" + sid + ".yml";
+const hwIs = p => /^hinweisliste\/(sec|mat)-[a-z0-9][a-z0-9-]*\.yml$/.test(String(p));
+const hwStamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+const hwYaml = () => window.jsyaml;
+
+/* ----- Datei lesen und schreiben (rein) ----- */
+const HW_NOTE_KEYS = ["id", "kind", "text", "state", "created", "updated", "author", "anchor", "done_at", "done_note"];
+const HW_ANCHOR_KEYS = ["quote", "before", "after", "paragraph", "base", "base_commit", "reviewed"];
+const hwStr = v => v == null ? "" : v instanceof Date ? v.toISOString().replace(/\.\d+Z$/, "Z") : String(v);
+/* Ein Hinweis in fester Schlüsselfolge; null, wenn er nicht dem Schema entspricht (dann wird die Datei nicht angefasst) */
+function hwClean(n){
+  if (!n || typeof n !== "object" || !HW_ID.test(n.id) || !HW_KINDS.includes(n.kind) || typeof n.text !== "string" || !n.text.trim() || n.text.length > HW_TEXT_MAX || !["open", "done"].includes(n.state) || !n.created) return null;
+  const out = {};
+  for (const k of HW_NOTE_KEYS){
+    if (n[k] == null || n[k] === "") continue;
+    if (k === "anchor"){
+      const a = n.anchor; if (!a || typeof a !== "object" || typeof a.quote !== "string" || !a.quote) return null;
+      const c = {}; for (const j of HW_ANCHOR_KEYS) if (a[j] != null && (a[j] !== "" || j === "before" || j === "after")) c[j] = j === "paragraph" ? Number(a[j]) : j === "reviewed" ? hwStr(a[j]) : a[j];
+      out.anchor = c;
+    } else out[k] = k === "created" || k === "updated" || k === "done_at" ? hwStr(n[k]) : n[k];
+  }
+  return out;
+}
+/* {notes, section} oder {error}; ein leerer Text ist eine leere Liste */
+function hwParse(text){
+  if (!String(text || "").trim()) return {notes:[], section:""};
+  let d; try { const y = hwYaml(); d = y.load(String(text), {schema:y.JSON_SCHEMA}); } catch (e) { return {error:"Die Datei ist kein gültiges YAML."}; }
+  if (!d || typeof d !== "object" || !Array.isArray(d.notes)) return {error:"Die Datei ist keine Hinweisliste."};
+  const notes = []; for (const n of d.notes){ const c = hwClean(n); if (!c) return {error:"Ein Hinweis in der Datei entspricht nicht dem Format."}; notes.push(c); }
+  return {notes, section:typeof d.section === "string" ? d.section : ""};
+}
+function hwDump(sid, notes){
+  return hwYaml().dump({format:1, section:sid, notes:notes.map(n => hwClean(n) || n)}, {lineWidth:-1, noRefs:true, sortKeys:false});
+}
+const hwMoment = v => { const t = Date.parse(hwStr(v)); return Number.isNaN(t) ? -Infinity : t; };
+/* Zwei Stände derselben Liste vereinen (wie section_notes.merge_notes): gleiche Kennung = derselbe Hinweis, der Stand mit dem jüngeren `updated` (sonst `created`) gilt, bei Gleichstand `ours`;
+   die Reihenfolge von `ours` bleibt, neue Hinweise von `theirs` folgen */
+function hwMerge(ours, theirs){
+  const out = ours.map(n => Object.assign({}, n)), at = new Map(out.map((n, i) => [n.id, i]));
+  for (const o of theirs){
+    const i = at.get(o.id);
+    if (i == null){ at.set(o.id, out.length); out.push(Object.assign({}, o)); }
+    else if (hwMoment(o.updated || o.created) > hwMoment(out[i].updated || out[i].created)) out[i] = Object.assign({}, o);
+  }
+  return out;
+}
+/* Lokale Datei und Stand auf GitHub zusammenführen (Outbox): Text der vereinten Liste; der Text auf GitHub unverändert, wenn dort schon alles steht; null, wenn eine Seite nicht lesbar ist */
+function hwMergeTexts(localText, remoteText){
+  const l = hwParse(localText), r = hwParse(remoteText); if (l.error || r.error) return null;
+  const merged = hwMerge(r.notes, l.notes);
+  return JSON.stringify(merged) === JSON.stringify(r.notes) ? remoteText : hwDump(l.section || r.section, merged);
+}
+/* Eine Änderung auf eine frisch gelesene Liste anwenden; nie mehr als diese eine Änderung (add, state, anchor) */
+function hwApply(notes, op){
+  const list = notes.map(n => Object.assign({}, n)), at = list.findIndex(n => n.id === op.id || (op.note && n.id === op.note.id));
+  if (op.type === "add"){ if (at < 0) list.push(op.note); return list; }
+  if (at < 0) throw {message:"Den Hinweis gibt es in der gespeicherten Liste nicht mehr. Lade den Abschnitt neu."};
+  const n = list[at];
+  if (op.type === "state"){
+    n.state = op.state; n.updated = op.at; delete n.done_at; delete n.done_note;
+    if (op.state === "done"){ n.done_at = op.at; if (op.note) n.done_note = op.note; }
+  } else if (op.type === "anchor"){ n.anchor = Object.assign({}, op.anchor, {reviewed:op.at.slice(0, 10)}); n.updated = op.at; }
+  return list;
+}
+function hwId(taken){
+  for (;;){
+    const b = new Uint8Array(4); (typeof crypto !== "undefined" ? crypto : window.crypto).getRandomValues(b);
+    const id = "hw-" + [...b].map(x => x.toString(16).padStart(2, "0")).join(""); if (!taken || !taken.has(id)) return id;
+  }
+}
+function hwNew(kind, text, anchor, author, taken, when){
+  const n = {id:hwId(taken), kind, text:String(text || "").trim(), state:"open", created:when || hwStamp()};
+  if (author) n.author = author;
+  if (anchor) n.anchor = anchor;
+  return n;
+}
+/* Fundstelle dem heutigen Text zuordnen (nur lesend); nur `found` gilt als zugeordnet */
+function hwResolve(a, text, baseNow){
+  if (!a) return {status:"section"};
+  const f = anchorFind(text, a, baseNow), para = h => markParaAt(text, h.from).n;
+  if (f.status === "exact") return {status:"found", from:f.from, to:f.to, paragraph:para(f)};
+  if (f.status === "moved") return {status:anchorCtx(text, f, a) ? "found" : "check", from:f.from, to:f.to, paragraph:para(f)};
+  if (f.status === "partial") return {status:"changed", from:f.from, to:f.to, paragraph:para(f)};
+  if (f.status === "ambiguous" && f.hits.length > 1) return {status:"ambiguous", candidates:[...new Set(f.hits.map(para))]};
+  return {status:"lost"};
+}
+function hwDescribe(r){
+  let t = HW_RES_DE[r.status] || "";
+  if (r.status === "ambiguous" && r.candidates && r.candidates.length) t += " (Absätze " + r.candidates.join(", ") + ")";
+  else if ((r.status === "changed" || r.status === "check") && r.paragraph) t += " (Absatz " + r.paragraph + ")";
+  return t;
+}
+/* Fundstelle für einen neuen Hinweis: bezogen auf den gespeicherten Text `saved` (die Datei wird beim Speichern des Abschnitts so geschrieben). {anchor} oder {error} */
+function hwAnchorFor(saved, a, baseSaved){
+  const f = anchorFind(saved, a, baseSaved);
+  if (f.status !== "exact" && f.status !== "moved") return {error:f.status === "ambiguous" ? "Die Stelle kommt im gespeicherten Text mehrfach vor. Markiere ein längeres Stück." : "Diese Stelle steht noch nicht im gespeicherten Text. Speichere den Abschnitt zuerst und setze die Bemerkung dann."};
+  if (f.hits.length !== 1 && !anchorCtx(saved, f, a)) return {error:"Die Stelle ist im gespeicherten Text nicht eindeutig. Speichere den Abschnitt zuerst und markiere sie noch einmal."};
+  return {anchor:anchorOf(saved, f.from, f.to, baseSaved)};
+}
+
+/* ----- Zugriff auf die Datei im Buch ----- */
+const HW = {sid:"", path:"", notes:[], error:"", ready:false, local:false, showDone:false, busy:false, msg:null, el:null, token:0};
+const hwNoFile = e => !!(e && (e.status === 404 || e.code === "http_404"));
+const hwNet = e => !!(e && (e.code === "offline" || e.code === "server_unavailable"));
+async function hwRead(path, ref, fresh, allowStale){   // {text, sha} oder null, wenn es die Datei (noch) nicht gibt
+  try { const f = await getFile(path, ref, fresh, allowStale); return {text:f.text, sha:f.sha || null}; }
+  catch (e) { if (hwNoFile(e)) return null; throw e; }
+}
+async function hwLoad(){
+  const sid = HW.sid, path = HW.path, my = ++HW.token;
+  try {
+    const f = await hwRead(path, S.readRef, false, true), p = f ? hwParse(f.text) : {notes:[]};
+    if (my !== HW.token) return;
+    if (p.error){ HW.error = p.error; HW.notes = []; } else { HW.error = ""; HW.notes = p.notes; }
+  } catch (e) { if (my !== HW.token) return; HW.error = "Die Hinweisliste kann gerade nicht gelesen werden (" + String(errText(e)).replace(/\.$/, "") + ")."; HW.notes = []; }
+  try { const o = GW_PORTS.outbox && S.book ? await GW_PORTS.outbox.overlay(S.book.branch) : []; HW.local = o.some(f => f.path === path); } catch (e) { HW.local = false; }
+  HW.ready = true; if (sid === HW.sid) hwDraw();
+}
+/* Eine Änderung speichern. Frisch lesen, nur diese Änderung anwenden, schreiben; bei „Branch inzwischen geändert“ erneut. Ohne Netz in die Outbox (wie saveSection). */
+async function hwSave(op, what){
+  if (HW.error) throw {message:"Die Hinweisliste ist nicht lesbar und bleibt unverändert."};
+  const sid = HW.sid, path = HW.path, netErr = hwNet;
+  const attempt = async local => {
+    const work = local ? workOf(S.book) : await prepareWork();
+    let cur = null;
+    try { cur = await hwRead(path, local ? S.readRef : work, !local, local); } catch (e) { if (!local) throw e; }   // offline unbekannt: die Outbox führt beim Hochladen nach Kennung zusammen
+    const p = cur ? hwParse(cur.text) : {notes:[]};
+    if (p.error) throw {message:"Die Hinweisliste auf GitHub ist nicht lesbar (" + p.error + ") und bleibt unverändert."};
+    const text = hwDump(sid, hwApply(p.notes, op));
+    if (cur && JSON.stringify(hwParse(text).notes) === JSON.stringify(p.notes)) return {nothing:true};
+    const files = [{path, content:text}];
+    return local ? await localCommit(files, what, {action:"hinweis.update", seen:{[path]:cur ? cur.sha : null}, base:{[path]:cur ? cur.text : ""}}) : await commit(files, what, {action:"hinweis.update"});
+  };
+  const canLocal = !!GW_PORTS.outbox, local = canLocal && (GW_PORTS.outbox.offline() || await GW_PORTS.outbox.pending(S.book.branch));
+  for (let i = 0; ; i++){
+    try { try { return await attempt(!!local); } catch (e) { if (local || !canLocal || !netErr(e)) throw e; return await attempt(true); } }
+    catch (e) { if (i < 2 && e && e.status === 422) continue; throw e; }
+  }
+}
+async function hwDo(op, what, done){
+  if (HW.busy) return; HW.busy = true; HW.msg = {kind:"info", text:"Wird gespeichert …"}; hwDraw();
+  try {
+    needWrite();
+    const r = await hwSave(op, what);
+    HW.msg = r.nothing ? {kind:"info", text:"Keine Änderung – nichts gespeichert."}
+      : r.local ? {kind:"warn", text:done + " Nur auf diesem Gerät gespeichert, noch nicht hochgeladen. Es wird hochgeladen, sobald GitHub wieder erreichbar ist."}
+      : r.pr ? {kind:"ok", html:`${esc(done)} Änderungspaket <a href="${esc(r.pr.url)}" target="_blank" rel="noopener">#${r.pr.number}</a> ist offen.`}
+      : {kind:"warn", text:done + " Gespeichert auf dem Arbeits-Branch; das Änderungspaket konnte nicht angelegt werden: " + (r.note || "")};
+    HW.busy = false; await hwLoad(); return true;
+  } catch (e) { HW.msg = {kind:"err", text:"Nicht gespeichert. " + (e && e.message && !e.code ? e.message : errText(e))}; HW.busy = false; hwDraw(); return false; }
+}
+
+/* ----- Anzeige ----- */
+const hwEd = () => GW_EDITOR && GW_EDITOR.active && GW_EDITOR.active.editor && document.contains(GW_EDITOR.active.editor.codemirror.getWrapperElement()) ? GW_EDITOR.active.editor : null;
+const hwSaved = () => (S.secFile && typeof S.secFile.text === "string") ? msOf(S.secFile.text) : "";
+const hwText = () => { const ed = hwEd(); return ed ? ed.value() : hwSaved(); };
+let hwBaseMemo = {t:null, b:null};
+async function hwBase(t){ if (hwBaseMemo.t === t) return hwBaseMemo.b; const b = typeof sha16 === "function" ? await sha16(t) : null; hwBaseMemo = {t, b}; return b; }
+const hwShort = (t, n) => { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + " …" : t; };
+function hwItem(n, text, base, open){
+  const r = hwResolve(n.anchor, text, base), warn = hwDescribe(r), a = n.anchor, jump = a && (r.status === "found" || r.status === "check" || r.status === "changed");
+  return `<li class="gw-hw-i${n.state === "done" ? " done" : ""}" data-id="${esc(n.id)}"><div class="gw-hw-top"><b class="gw-hw-k">${esc(HW_KIND_DE[n.kind])}</b> <span class="dim">${esc(HW_STATE_DE[n.state])}${n.created ? " · " + esc(String(n.created).slice(0, 10)) : ""}${n.author ? " · " + esc(n.author) : ""}</span></div>`
+    + `<p class="gw-hw-t">${esc(n.text)}</p>`
+    + (a ? `<p class="gw-hw-q dim">Stelle: „${esc(hwShort(a.quote, 90))}“${r.status === "found" && r.paragraph ? ` (Absatz ${r.paragraph})` : ""}</p>` : `<p class="gw-hw-q dim">zum ganzen Abschnitt</p>`)
+    + (warn ? `<p class="gw-hw-w" role="note">⚠ ${esc(warn)}</p>` : "")
+    + (n.done_note ? `<p class="gw-hw-q dim">erledigt: ${esc(n.done_note)}</p>` : "")
+    + `<div class="gw-hw-a">${jump ? `<button type="button" class="link" data-hw="jump">Zur Stelle</button>` : ""}`
+    + (n.state === "open" ? `<button type="button" class="link" data-hw="done">Erledigt</button>` : `<button type="button" class="link" data-hw="reopen">Wieder öffnen</button>`)
+    + (a && r.status !== "found" ? `<button type="button" class="link" data-hw="reanchor" title="Markiere zuerst die richtige Stelle im Text">Stelle neu setzen</button>` : "")
+    + (n.state === "open" && typeof memOpen === "function" ? `<button type="button" class="link" data-hw="remember" title="In die Merkliste für den nächsten Einstieg im Chat; der Hinweis wird nicht kopiert">Für später merken</button>` : "") + `</div></li>`;
+}
+async function hwDraw(){
+  const el = HW.el; if (!el || !document.contains(el)) return;
+  const text = hwText(), base = await hwBase(text), shown = HW.notes.filter(n => HW.showDone || n.state === "open"), open = HW.notes.filter(n => n.state === "open").length, done = HW.notes.length - open;
+  if (HW.el !== el) return;
+  const m = HW.msg;
+  el.innerHTML = `<div class="gw-hw-head"><b>Hinweise zu diesem Abschnitt</b> <span class="dim">${HW.ready ? (open ? open + " offen" : "keine offen") : "wird gelesen …"}</span></div>`
+    + (HW.local ? `<p class="gw-hw-w" role="status">⬆ Nur auf diesem Gerät gespeichert, noch nicht hochgeladen.</p>` : "")
+    + (HW.error ? `<p class="gw-hw-w" role="alert">${esc(HW.error)} Es wird nichts gespeichert, damit nichts verloren geht.</p>` : "")
+    + (shown.length ? `<ul class="gw-hw-l">${shown.map(n => hwItem(n, text, base)).join("")}</ul>` : HW.ready && !HW.error ? `<p class="dim">Noch keine Hinweise. Markiere im Text eine Stelle und wähle „Bemerkung“, oder halte etwas zum ganzen Abschnitt fest.</p>` : "")
+    + `<div class="gw-hw-foot">${done ? `<label class="gw-hw-dn"><input type="checkbox" data-hw="showdone"${HW.showDone ? " checked" : ""}> Erledigte zeigen (${done})</label>` : ""}<button type="button" class="btn" data-hw="whole"${HW.error || HW.busy ? " disabled" : ""}>Hinweis zum ganzen Abschnitt</button></div>`
+    + (m ? `<p class="gw-hw-m ${esc(m.kind)}" role="status">${m.html || esc(m.text)}</p>` : "");
+}
+function hwBind(el){
+  el.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-hw]"); if (!b || b.disabled) return;
+    const act = b.dataset.hw, li = b.closest("[data-id]"), id = li && li.dataset.id, note = id && HW.notes.find(n => n.id === id);
+    if (act === "showdone"){ HW.showDone = b.checked; return hwDraw(); }
+    if (act === "whole") return hwForm(null);
+    if (!note || HW.busy) return;
+    if (act === "jump"){ const r = hwResolve(note.anchor, hwText(), await hwBase(hwText())); if (r.from != null && typeof wideJump === "function" && hwEd()) wideJump(r.from, r.to); return; }
+    if (act === "remember") return memOpen({text:"", scope:"section", note:id});
+    if (act === "done") return hwDo({type:"state", id, state:"done", at:hwStamp()}, `Hinweis ${id} erledigt`, "Als erledigt gespeichert.");
+    if (act === "reopen") return hwDo({type:"state", id, state:"open", at:hwStamp()}, `Hinweis ${id} wieder geöffnet`, "Wieder geöffnet.");
+    if (act === "reanchor"){
+      const ed = hwEd(), sel = ed && markSelection(ed);
+      if (!sel || !sel.text.trim()){ HW.msg = {kind:"warn", text:"Markiere zuerst im Text die richtige Stelle und wähle dann „Stelle neu setzen“."}; return hwDraw(); }
+      const saved = hwSaved(), got = hwAnchorFor(saved, anchorOf(sel.value, sel.from, sel.to, await hwBase(sel.value)), await hwBase(saved));
+      if (got.error){ HW.msg = {kind:"warn", text:got.error}; return hwDraw(); }
+      return hwDo({type:"anchor", id, anchor:got.anchor, at:hwStamp()}, `Hinweis ${id}: Stelle neu gesetzt`, `Stelle neu gesetzt auf „${hwShort(got.anchor.quote, 60)}“.`);
+    }
+  });
+}
+/* Formular für einen neuen Hinweis; mit Auswahl `sel` an die Stelle gebunden, ohne zum ganzen Abschnitt */
+async function hwForm(sel){
+  if (HW.error || HW.busy) return;
+  const ed = hwEd(); if (typeof bsClose === "function") bsClose(); markClosePanel(false);
+  const a = sel ? anchorOf(sel.value, sel.from, sel.to, await hwBase(sel.value)) : null; if (sel && !a) return;
+  const p = document.createElement("section"); p.className = "gw-bs gw-hwp"; p.setAttribute("aria-label", "Neuer Hinweis");
+  p.innerHTML = `<div class="gw-bs-head"><b>Neuer Hinweis</b> <button type="button" class="link" data-hwf="close">Schließen</button></div>`
+    + (a ? `<p class="dim gw-mkp-q">Stelle: „${esc(hwShort(a.quote, 120))}“</p>` : `<p class="dim gw-mkp-q">Gilt für den ganzen Abschnitt.</p>`)
+    + `<label class="gw-bs-row" for="gw-hw-kind"><span>Art</span><select class="in" id="gw-hw-kind">${HW_KINDS.map(k => `<option value="${k}">${HW_KIND_DE[k]}</option>`).join("")}</select></label>`
+    + `<label class="gw-bs-row" for="gw-hw-text"><span>Text</span><textarea class="in" id="gw-hw-text" rows="3" maxlength="${HW_TEXT_MAX}" placeholder="Was fällt dir dazu ein?"></textarea></label>`
+    + `<div class="gw-bs-check" role="status" aria-live="polite"></div>`
+    + `<div class="gw-bs-actions"><button type="button" class="btn pri" data-hwf="save">Hinweis speichern</button> <button type="button" class="btn" data-hwf="close">Abbrechen</button></div>`;
+  const host = ed ? ed.codemirror.getWrapperElement().parentNode : HW.el; if (ed) host.before(p); else HW.el.before(p);
+  MARK_UI.panel = p; MARK_UI.ed = ed;
+  const kind = p.querySelector("#gw-hw-kind"), txt = p.querySelector("#gw-hw-text"), msg = p.querySelector(".gw-bs-check");
+  const close = focus => { markClosePanel(focus); };
+  const go = async () => {
+    const text = txt.value.trim(); if (!text){ msg.textContent = "Schreibe zuerst, was du festhalten möchtest."; txt.focus(); return; }
+    let anchor = null;
+    if (a){
+      const saved = hwSaved(), got = hwAnchorFor(saved, a, await hwBase(saved)); if (got.error){ msg.textContent = got.error; return; }
+      anchor = got.anchor;
+    }
+    const note = hwNew(kind.value, text, anchor, S.login && S.login !== "chat" && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(S.login) ? S.login : "", new Set(HW.notes.map(n => n.id)));
+    const ok = await hwDo({type:"add", note}, `Hinweis ${note.id} zu Abschnitt ${S.secNo || ""}`.trim(), "Hinweis gespeichert.");
+    if (ok) close(true); else msg.textContent = HW.msg && HW.msg.text || "Nicht gespeichert.";
+  };
+  p.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-hwf]"); if (!b) return; if (b.dataset.hwf === "close") close(true); else go(); });
+  p.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); close(true); } });
+  txt.focus();
+}
+MARK_ACTIONS.push({id:"bemerkung", label:"Bemerkung", title:"Bemerkung zur markierten Stelle festhalten (ohne KI)", run:(ed, sel) => hwForm(sel)});
+MARK_ON.push(ed => {   // Stellen neu zuordnen, wenn sich der Text ändert
+  let t = null; const on = () => { clearTimeout(t); t = setTimeout(hwDraw, 400); };
+  ed.codemirror.on("change", on); hwDraw();
+  return () => { clearTimeout(t); ed.codemirror.off("change", on); };
+});
+function hwMount(root){
+  const sec = S.sec; HW.token++; HW.el = null;
+  if (!sec || !HW_SEC.test(String(sec.id)) || !sec.path) return;
+  const wrap = root.querySelector("#gw-abschnitt") || root, host = wrap.querySelector('.gw-pane[data-pane="hints"]') || wrap.querySelector(".gw-lockable") || wrap;
+  if (HW.sid !== sec.id){ HW.sid = sec.id; HW.notes = []; HW.error = ""; HW.ready = false; HW.msg = null; HW.showDone = false; }
+  HW.path = hwPath(sec.id); HW.busy = false;
+  const el = document.createElement("section"); el.className = "gw-hw"; el.setAttribute("aria-label", "Hinweisliste dieses Abschnitts"); hwBind(el); host.appendChild(el); HW.el = el;
+  hwDraw(); hwLoad();
+}
+{ const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") hwMount(root);
+}; }
 /* EasyMDE für das Manuskriptfeld; ?editor=text verwendet das einfache Textfeld.
    Speichern und Freigaben bleiben bei GhostWriter. Keine eigenen Entwürfe im localStorage. */
 const GW_EDITOR = {enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
@@ -3319,7 +4552,7 @@ function editorAssets(){
 }
 function editorRelease(){
   const a = GW_EDITOR.active;
-  if (a){ if (a.observer) a.observer.disconnect(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
+  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
 }
 function editorPreview(markdown){
@@ -3343,6 +4576,7 @@ async function editorAttach(name, root){
     if (area.isConnected){ const n = document.createElement("p"); n.textContent = "Editor nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n); }
     return;
   }
+  const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;   // „+ Baustein“ (#792): nur mit eingeschalteten Plugins, die Bausteine mitbringen
   if (!area.isConnected || GW_EDITOR.active) return; // inzwischen in einen anderen Abschnitt gewechselt
   const E = window.EasyMDE;
   const tools = [["bold", E.toggleBold, "Fett"], ["italic", E.toggleItalic, "Kursiv"],
@@ -3350,7 +4584,7 @@ async function editorAttach(name, root){
     ["fullscreen", E.toggleFullScreen, "Vollbild"]];
   const editor = new E({element:area, forceSync:true, autoDownloadFontAwesome:false, spellChecker:false,
     autosave:{enabled:false}, status:false, uploadImage:false, minHeight:"320px", tabSize:2,
-    toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
+    toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})).concat(bs ? [bs] : []),
     previewRender:editorPreview});
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
   note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
@@ -3368,9 +4602,10 @@ async function editorAttach(name, root){
       (typeof roleWhy === "function" && !!roleWhy("section.update"));
     if (next === locked) return; locked = next; editor.codemirror.setOption("readOnly", next ? "nocursor" : false);
     editor.gui.toolbar.querySelectorAll("button").forEach(b => { b.disabled = next; });
+    if (typeof markBarUpdate === "function") markBarUpdate(editor);   // Leiste für die Auswahl (#756)
   };
   const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-  GW_EDITOR.active = {area, initial, editor, observer, note}; syncLock();
+  GW_EDITOR.active = {area, initial, editor, observer, note, bsOff:bs ? bsAttach(editor) : null, markOff:typeof markAttach === "function" ? markAttach(editor) : null}; syncLock();
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); editorAttach(name, root);
