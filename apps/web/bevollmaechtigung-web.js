@@ -6,7 +6,7 @@
    Die Prüfung läuft wie in scripts/approval_authority.py über REST (#918): Review lesen, Verfasser ist Eigentümer, Zustand COMMENTED, Text genau die Bevollmächtigung,
    `updated_at` nicht nach `submitted_at`. Bestehende Bevollmächtigungen stehen als Träger-PRs mit dem Titelanfang DLG_TITLE im Repository und werden daraus gelesen und geprüft.
    Der Träger-PR bleibt offen oder wird geschlossen, aber nie gemergt; die Reviews bleiben auch dann gültig. */
-const DLG = {back:null, login:"", target:null, books:null, sel:new Set(), busy:false, result:null, existing:null, scan:null, owner:null, requests:null, request:null, msg:null};
+const DLG = {back:null, login:"", target:null, books:null, sel:new Set(), busy:false, result:null, existing:null, scan:null, owner:null, requests:null, request:null, msg:null, groups:new Map(), filter:"", openMem:{}};
 const DLG_REQUEST_MAX = 100;   // Bücher je persönlicher Anfrage (ein Issue, fester Vertrag); größere Auswahlen teilt dlgSplit in Gruppen (#1025)
 const DLG_WRITE_PAUSE = 1000;  // mindestens 1 s zwischen schreibenden GitHub-Aufrufen (Sekundärlimit)
 const DLG_RETRY_MAX = 120;     // längste Wartezeit (Sekunden) bei „Retry-After“, danach Abbruch mit klarer Meldung
@@ -39,13 +39,37 @@ const dlgPerson = u => !!u && typeof u === "object" && u.type === "User" && Numb
 /* Der JSON-Text einer Bevollmächtigung, Schlüsselfolge und Einrückung wie `approval_authority.py delegate` */
 const dlgBody = (repoId, user, branch) => JSON.stringify({ghostwriter_delegation:1, repository_id:repoId, delegate_id:user.id, delegate_login:user.login, book_branch:branch, permission:"approve"}, null, 2);
 const dlgSame = (a, b) => JSON.stringify(Object.keys(a).sort().map(k => [k, a[k]])) === JSON.stringify(Object.keys(b).sort().map(k => [k, b[k]]));
+/* Zwischenspeicher je Lauf (#1055): die Mitgliedschaft eines Verfassers wird einmal je Lauf gelesen, nicht je Buch. Nur Treffer werden gemerkt, ein Lesefehler nie
+   (er würde sonst auf alle Bücher durchschlagen). `dlgScope` startet einen frischen Speicher. */
+let DLG_OWN = null;
+const dlgScope = () => { DLG_OWN = new Map(); };
+/* Begrenzte Parallelität (#1055): höchstens `limit` Aufgaben gleichzeitig, Ergebnisse in Eingabereihenfolge; `guard` läuft vor jeder Aufgabe, der erste Abbruch beendet den Lauf. */
+const DLG_PARALLEL = 6;
+async function dlgPool(items, limit, task, guard){
+  const out = new Array(items.length); let next = 0, fail = null;
+  const worker = async () => {
+    while (!fail && next < items.length){
+      const i = next++;
+      try { if (guard) guard(); out[i] = await task(items[i], i); } catch (e) { fail = fail || {e}; }
+    }
+  };
+  await Promise.all(Array.from({length:Math.max(1, Math.min(limit, items.length))}, worker));
+  if (fail) throw fail.e;
+  return out;
+}
 async function dlgIsOwner(info, user){   // Eigentümer: persönliches Konto, bei Organisationen nur aktiver Inhaber (admin) mit belegbarer Mitgliedschaft
   if (!info || !dlgPerson(user)) return false;
   const o = info.owner || {};
   if (o.type === "User") return user.id === o.id;
   if (o.type === "Organization"){
-    try { const m = await dlgRest("GET", `/orgs/${encodeURIComponent(o.login)}/memberships/${encodeURIComponent(user.login)}`); return !!m && m.state === "active" && m.role === "admin" && !!m.user && m.user.id === user.id; }
-    catch (e) { return false; }
+    const key = o.login + "/" + user.id, own = DLG_OWN;
+    if (own && own.has(key)) return own.get(key);
+    const p = (async () => {
+      try { const m = await dlgRest("GET", `/orgs/${encodeURIComponent(o.login)}/memberships/${encodeURIComponent(user.login)}`); return !!m && m.state === "active" && m.role === "admin" && !!m.user && m.user.id === user.id; }
+      catch (e) { if (own) own.delete(key); return false; }
+    })();
+    if (own) own.set(key, p);
+    return p;
   }
   return false;
 }
@@ -90,14 +114,18 @@ function dlgGraphqlOriginal(info, r, pr, nodeId, response){
       || String(repo.nameWithOwner || "").toLowerCase() !== (S.owner + "/" + S.repo).toLowerCase()) return {state:"invalid", grund:"Originalreview weicht vom abgerufenen Review ab (Herkunft nicht eindeutig); neu bevollmächtigen"};
   return null;
 }
-async function dlgCheck(info, pr, reviewId, expected){
+/* `pre` (#1055, nur Lesen): {review} = schon gelesenes Review aus der Liste (kein GET je Review), {node} = Originalreview aus einer gebündelten GraphQL-Abfrage
+   (fehlt es, fragt dlgCheck einzeln). Die Prüfregeln bleiben dieselben. */
+async function dlgCheck(info, pr, reviewId, expected, pre){
   const bad = grund => ({state:"invalid", ok:false, grund}), loose = grund => ({state:"unverifiable", ok:false, grund});
-  let r;
-  try { r = await dlgRest("GET", `${repoBase()}/pulls/${pr}/reviews/${reviewId}`); }
-  catch (e) {
-    if (e && e.status === 404) return bad("Review nicht mehr vorhanden (zurückgenommen oder gelöscht)");
-    if (!e || !e.status && !e.code) throw e;   // Konto-/Repository-Wechsel bricht ab, ist kein Prüfergebnis
-    return loose("GitHub-Nachweis nicht abrufbar");
+  let r = pre && pre.review;
+  if (!r){
+    try { r = await dlgRest("GET", `${repoBase()}/pulls/${pr}/reviews/${reviewId}`); }
+    catch (e) {
+      if (e && e.status === 404) return bad("Review nicht mehr vorhanden (zurückgenommen oder gelöscht)");
+      if (!e || !e.status && !e.code) throw e;   // Konto-/Repository-Wechsel bricht ab, ist kein Prüfergebnis
+      return loose("GitHub-Nachweis nicht abrufbar");
+    }
   }
   if (!r || r.id !== reviewId) return bad("Review nicht abgegeben oder nicht zuordenbar");
   if (r.state === "DISMISSED") return bad("Review zurückgenommen");
@@ -107,7 +135,8 @@ async function dlgCheck(info, pr, reviewId, expected){
   if (!Number.isFinite(sub)) return loose("Absendezeit des Reviews fehlt oder ist unlesbar; nicht verifizierbar");
   // Originalprüfung: GraphQL über die node_id (wie ReviewAuthority); nur ohne erreichbares GraphQL ersatzweise REST mit `updated_at`
   let response = null;
-  if (typeof r.node_id === "string" && r.node_id){
+  if (pre && pre.node && typeof r.node_id === "string" && pre.node.id === r.node_id) response = {data:{node:pre.node}};
+  else if (typeof r.node_id === "string" && r.node_id){
     try { response = await dlgRest("POST", "/graphql", {query:dlgGraphqlQuery, variables:{id:r.node_id}}); }
     catch (e) { if (!e || !e.status && !e.code) throw e; response = null; }
   }
@@ -125,10 +154,12 @@ async function dlgCheck(info, pr, reviewId, expected){
   if (!(await dlgIsOwner(info, r.user))) return bad("Verfasser des Reviews ist nicht der Eigentümer");
   return {state:"valid", ok:true, grund:"", body, review:r};
 }
-/* Lauf: ein Träger-PR, je Buch ein Review, strikt seriell mit Pause zwischen den Schreibaufrufen (#1025). Fortschritt und Teilfehler stehen in DLG.result.rows;
-   `guard` (Konto-/Repository-Prüfung) läuft vor jedem Buch: bricht sie ab, bleiben die schon abgegebenen Reviews in DLG.result sichtbar und nichts wird doppelt geschrieben. */
+/* Lauf (#1025, #1055): ein Träger-PR, zuerst alle Reviews schreiben (strikt seriell, Pause zwischen den Schreibaufrufen), danach alle abgegebenen Reviews gesammelt prüfen
+   (nur Lesen, höchstens DLG_PARALLEL gleichzeitig, Mitgliedschaft einmal je Lauf). Fortschritt und Teilfehler stehen in DLG.result (`rows`, `written`, `checked`, `phase`);
+   `guard` (Konto-/Repository-Prüfung) läuft vor jedem Schreib- und jedem Prüfschritt: bricht sie ab, bleiben die schon abgegebenen Reviews in DLG.result sichtbar,
+   nichts wird doppelt geschrieben und die Meldung nennt, wie viele abgegeben und wie viele geprüft sind. */
 async function dlgRun(info, user, branches, guard){
-  const base = repoBase(), def = info.default_branch; DLG_WROTE = false;
+  const base = repoBase(), def = info.default_branch; DLG_WROTE = false; dlgScope();
   const ref = await dlgRest("GET", `${base}/git/ref/heads/${encPath(def)}`), head = ref.object.sha;
   const parent = await dlgRest("GET", `${base}/git/commits/${head}`);
   const commit = await dlgWrite("POST", `${base}/git/commits`, {message:`Träger für Bevollmächtigung von ${user.login}\n\nLeerer Commit, nichts am Buch geändert. Nicht mergen.\n\n${GW_PORTS.agent}`, tree:parent.tree.sha, parents:[head]});
@@ -137,41 +168,109 @@ async function dlgRun(info, user, branches, guard){
   const prBody = `Träger für Bevollmächtigungen (#924). Die Reviews an diesem Pull Request erteilen dem Konto **${user.login}** das Recht, in den folgenden Büchern abzuschließen. **Nicht mergen**; er enthält keine Änderung am Buch. Schließen ist unschädlich, die Reviews bleiben gültig.\n\n${branches.map(b => "- `" + b + "`").join("\n")}`;
   const mk = async draft => dlgWrite("POST", `${base}/pulls`, {title:`${DLG_TITLE} ${user.login} (${branches.length} ${branches.length === 1 ? "Buch" : "Bücher"})`, head:branch, base:def, body:prBody, draft});
   let pr; try { pr = await mk(true); } catch (e) { if (e && e.status === 422) pr = await mk(false); else throw e; }
-  const rows = [];
-  DLG.result = {user, pr:pr.number, url:pr.html_url, rows, total:branches.length};
-  for (const b of branches){
-    if (guard){ try { guard(); } catch (e) { throw {message:`${(e && e.message) || "Abgebrochen"} Es wurden ${rows.length} von ${branches.length} Büchern bearbeitet; die übrigen ${branches.length - rows.length} wurden nicht begonnen.`}; } }
-    if (typeof busy === "function") busy(`Bevollmächtigung ${rows.length + 1} von ${branches.length} …`);
-    const row = {branch:b, review:null, ok:false, state:"unverifiable", grund:"wird abgegeben …"}; rows.push(row);
+  dlgKnownCarrier(pr.number);
+  const rows = [], total = branches.length;
+  DLG.result = {user, pr:pr.number, url:pr.html_url, rows, total, written:0, checked:0, phase:"write"};
+  const where = () => `Es wurden ${DLG.result.written} von ${total} Bevollmächtigungen abgegeben, geprüft sind ${DLG.result.checked}`;
+  const stop = e => ({message:`${(e && e.message) || "Abgebrochen"} ${where()}${DLG.result.written < total ? `; die übrigen ${total - DLG.result.written} wurden nicht begonnen` : ""}.`});
+  let limited = null;
+  for (const b of branches){   // Phase 1: schreiben
+    if (guard){ try { guard(); } catch (e) { throw stop(e); } }
+    if (typeof busy === "function") busy(`Bevollmächtigung ${rows.length + 1} von ${total} abgegeben …`);
+    const row = {branch:b, review:null, ok:false, state:"unverifiable", grund:"Prüfung steht noch aus"}; rows.push(row);
     try {
       const rv = await dlgWrite("POST", `${base}/pulls/${pr.number}/reviews`, {commit_id:commit.sha, body:dlgBody(info.id, user, b), event:"COMMENT"});
-      row.review = rv && rv.id;
-      const c = await dlgCheck(info, pr.number, rv.id, JSON.parse(dlgBody(info.id, user, b)));
-      row.ok = c.ok; row.state = c.state; row.grund = c.grund;
-    } catch (e) { row.ok = false; row.state = row.review ? "unverifiable" : "invalid"; row.grund = row.review ? "Review abgegeben, Prüfung gescheitert: " + errText(e) : "Review nicht abgegeben: " + errText(e); }
+      row.review = rv && rv.id; if (!row.review) throw {message:"GitHub hat keine Review-Kennung geliefert"};
+      DLG.result.written++;
+    } catch (e) {
+      row.ok = false; row.state = "invalid"; row.grund = "Review nicht abgegeben: " + errText(e);
+      if (e && e.code === "rate_limit"){ limited = e; break; }   // weitere Versuche würden nur erneut warten; schon Geschriebenes bleibt erhalten und wird geprüft
+    }
   }
+  DLG.result.phase = "check"; dlgScope();
+  const written = rows.filter(r => r.review);   // Phase 2: gesammelt prüfen
+  try {
+    await dlgPool(written, DLG_PARALLEL, async row => {
+      if (typeof busy === "function") busy(`Prüfung ${DLG.result.checked + 1} von ${written.length} …`);
+      try {
+        const c = await dlgCheck(info, pr.number, row.review, JSON.parse(dlgBody(info.id, user, row.branch)));
+        row.ok = c.ok; row.state = c.state; row.grund = c.grund;
+      } catch (e) {
+        if (e && !e.status && !e.code) throw e;   // Konto-/Repository-Wechsel
+        row.ok = false; row.state = "unverifiable"; row.grund = "Review abgegeben, Prüfung gescheitert: " + errText(e);
+      }
+      DLG.result.checked++;
+    }, guard);
+  } catch (e) { throw stop(e); }
+  DLG.result.phase = "done";
+  if (limited) throw {code:"rate_limit", status:limited.status, message:`${limited.message} ${where()}; die übrigen ${total - DLG.result.written} wurden nicht abgegeben.`};
   return DLG.result;
 }
-/* Bestehende Bevollmächtigungen (#1026): aus den Träger-PRs des Repositorys (auch aus anderen Läufen und Geräten) lesen und prüfen.
-   Seitenweise bis zum Ende; ein Arbeitsschritt liest höchstens DLG_PR_PAGES PR-Seiten, danach „Weiterladen“ (kein stilles Limit). Abruffehler stoppen den Schritt
-   (Ergebnis bleibt sichtbar, `complete` falsch, `error` gesetzt); „keine vorhanden“ gilt nur bei vollständigem Lauf ohne Fehler. */
+/* Träger-PRs dieses Geräts (#1055): ein frisch angelegter PR steht in der GitHub-Suche oft erst nach einigen Sekunden; er wird deshalb beim Lesen mit aufgenommen. */
+const DLG_KNOWN = new Map();
+function dlgKnownCarrier(n){ if (Number.isInteger(n)) DLG_KNOWN.set(S.owner + "/" + S.repo, new Set([...(DLG_KNOWN.get(S.owner + "/" + S.repo) || []), n])); }
+/* Bestehende Bevollmächtigungen (#1026, #1055): aus den Träger-PRs des Repositorys (auch aus anderen Läufen und Geräten) lesen und prüfen.
+   Träger-PRs findet die Suche über den Titelanfang DLG_TITLE (ein bis wenige Aufrufe, Ergebnis gegen den Titel nachgeprüft). Ist die Suche nicht verfügbar, unvollständig,
+   größer als 1000 Treffer oder findet sie nichts, fällt das Lesen auf das Blättern durch alle Pull Requests zurück: seitenweise bis zum Ende, ein Arbeitsschritt liest höchstens
+   DLG_PR_PAGES Seiten, danach „Weiterladen“ (kein stilles Limit). Die Prüfung nutzt die Reviews aus der Liste (kein GET je Review), die Originalreviews gebündelt über
+   GraphQL `nodes(ids:)` (bis 100 je Abfrage) und höchstens DLG_PARALLEL gleichzeitige Prüfungen. Abruffehler stoppen den Schritt (Ergebnis bleibt sichtbar, `complete` falsch,
+   `error` gesetzt); „keine vorhanden“ gilt nur bei vollständigem Lauf ohne Fehler. */
 const DLG_PR_PAGES = 5;
-const dlgScanNew = () => ({prPage:1, queue:[], items:[], complete:false, error:"", prsRead:0, carriers:0});
-async function dlgScanStep(info, sc, maxPages){
-  const base = repoBase(); let pages = 0; sc.error = "";
+const DLG_SEARCH_PAGES = 10;   // die Suche liefert höchstens 1000 Treffer
+const dlgScanNew = () => ({prPage:1, queue:[], items:[], complete:false, error:"", prsRead:0, carriers:0, mode:""});
+const dlgAbort = e => !!e && !e.status && !e.code && /geändert/.test(String(e.message || ""));   // Konto-/Repository-Wechsel
+const dlgGraphqlNodesQuery = dlgGraphqlQuery.replace("query($id:ID!){node(id:$id){", "query($ids:[ID!]!){nodes(ids:$ids){");
+/* Träger-PRs per Suche; liefert false, wenn der Rückfall aufs Blättern nötig ist (sc bleibt dann unverändert) */
+async function dlgSearchCarriers(sc){
+  const found = new Map(); let total = Infinity;
   try {
+    for (let page = 1; page <= DLG_SEARCH_PAGES && found.size < total; page++){
+      const q = `repo:${S.owner}/${S.repo} is:pr in:title "${DLG_TITLE}"`;
+      const r = await dlgRest("GET", `/search/issues?q=${encodeURIComponent(q)}&sort=created&order=desc&per_page=100&page=${page}`);
+      if (!r || !Array.isArray(r.items) || r.incomplete_results === true || !Number.isInteger(r.total_count) || r.total_count > 1000) return false;
+      total = r.total_count;
+      for (const it of r.items) if (it && it.pull_request && Number.isInteger(it.number) && String(it.title || "").startsWith(DLG_TITLE)) found.set(it.number, it);
+      if (r.items.length < 100) break;
+    }
+  } catch (e) { if (dlgAbort(e)) throw e; return false; }
+  for (const n of DLG_KNOWN.get(S.owner + "/" + S.repo) || []) if (!found.has(n)) found.set(n, {number:n});
+  if (!found.size) return false;   // nichts gefunden: der Suchindex kann hinterherhinken, deshalb einmal gründlich blättern
+  sc.mode = "search"; sc.queue.push(...[...found.keys()].sort((x, y) => y - x).map(number => ({number}))); sc.carriers = found.size; sc.prsEnd = true;
+  return true;
+}
+/* Originalreviews gebündelt lesen; liefert Map node_id → Knoten nur für vollständig und fehlerfrei gelesene Knoten (alles andere prüft dlgCheck einzeln wie bisher) */
+async function dlgNodes(ids){
+  const out = new Map(), uniq = [...new Set(ids)];
+  for (let i = 0; i < uniq.length; i += 100){
+    const part = uniq.slice(i, i + 100);
+    let r; try { r = await dlgRest("POST", "/graphql", {query:dlgGraphqlNodesQuery, variables:{ids:part}}); } catch (e) { if (!e || !e.status && !e.code) throw e; continue; }
+    if (!r || typeof r !== "object" || !r.data || !Array.isArray(r.data.nodes) || r.errors) continue;   // Teilantwort oder Fehler: einzeln nachprüfen
+    r.data.nodes.forEach((n, k) => { if (n && typeof n === "object" && n.id === part[k]) out.set(n.id, n); });
+  }
+  return out;
+}
+async function dlgScanStep(info, sc, maxPages){
+  const base = repoBase(); let pages = 0; sc.error = ""; dlgScope();
+  try {
+    if (!sc.mode && !(await dlgSearchCarriers(sc))) sc.mode = "paging";
     for (;;){
       while (sc.queue.length){   // Träger-PR vollständig lesen: alle Review-Seiten
         const p = sc.queue[0]; sc.reviewPage = sc.reviewPage || 1;
         for (;;){
           const list = await dlgRest("GET", `${base}/pulls/${p.number}/reviews?per_page=100&page=${sc.reviewPage}`);
           if (!Array.isArray(list)) throw {message:`Die Reviews von Pull Request #${p.number} konnten nicht gelesen werden.`};
+          const cand = [];
           for (const rv of list){
             let body; try { body = JSON.parse(rv.body || ""); } catch (e) { continue; }
             if (!body || body.ghostwriter_delegation !== 1) continue;
-            const c = rv.state === "DISMISSED" ? {state:"invalid", ok:false, grund:"Review zurückgenommen"} : await dlgCheck(info, p.number, rv.id, null);
-            sc.items.push({pr:p.number, review:rv.id, login:String(body.delegate_login || ""), branch:String(body.book_branch || ""), ok:c.ok, state:c.state, grund:c.grund, date:String(rv.submitted_at || "").slice(0, 10)});
+            cand.push({rv, body});
           }
+          const nodes = await dlgNodes(cand.filter(c => c.rv.state !== "DISMISSED" && typeof c.rv.node_id === "string").map(c => c.rv.node_id));
+          const checked = await dlgPool(cand, DLG_PARALLEL, async ({rv, body}) => {
+            const c = rv.state === "DISMISSED" ? {state:"invalid", ok:false, grund:"Review zurückgenommen"} : await dlgCheck(info, p.number, rv.id, null, {review:rv, node:nodes.get(rv.node_id)});
+            return {pr:p.number, review:rv.id, login:String(body.delegate_login || ""), branch:String(body.book_branch || ""), ok:c.ok, state:c.state, grund:c.grund, date:String(rv.submitted_at || "").slice(0, 10)};
+          });
+          sc.items.push(...checked);
           if (list.length < 100) break;
           sc.reviewPage++;
         }
@@ -186,7 +285,7 @@ async function dlgScanStep(info, sc, maxPages){
       if (prs.length < 100) sc.prsEnd = true;
     }
   } catch (e) {
-    if (e && !e.status && !e.code && /geändert/.test(String(e.message || ""))) throw e;   // Konto-/Repository-Wechsel: abbrechen, nichts anzeigen
+    if (dlgAbort(e)) throw e;   // Konto-/Repository-Wechsel: abbrechen, nichts anzeigen
     sc.error = errText(e); sc.complete = false; return sc;
   }
 }
@@ -194,8 +293,82 @@ async function dlgExisting(info, sc){
   sc = sc || dlgScanNew(); await dlgScanStep(info, sc);
   const out = sc.items.slice(); out.complete = sc.complete; out.error = sc.error; out.scan = sc; return out;
 }
+function dlgLogins(items){   // Konten in der Reihenfolge ihres ersten Auftretens
+  const map = new Map(); items.forEach(x => { const k = String(x.login || "?").toLowerCase(); if (!map.has(k)) map.set(k, {login:x.login || "?", items:[]}); map.get(k).items.push(x); });
+  return [...map.values()];
+}
 const dlgAttach = r => `--delegation-pull-request ${r.pr} --delegation-review-id ${r.review}`;
 const dlgBooks = () => ((S.lib && S.lib.books) || []).filter(b => b && b.branch).map(b => ({branch:b.branch, title:b.title_short || b.title || b.branch}));
+/* ---------- Baum nach Serien (#1058): Auswahl, Ergebnis des Laufs und bestehende Bevollmächtigungen ----------
+   Ordner je Serie (Titel und Reihenfolge der Bände aus library.json), Bücher ohne Serie in „Einzelne Bücher“, Branches außerhalb des Regals in „Nicht mehr im Regal“.
+   Auf-/Zu-Zustand wie im Bücherregal gemerkt (`gw.dlg.<Bereich>.<Ordner>`); die Auswahl wird an Ort und Stelle aktualisiert, die Ansicht dabei nicht neu gebaut. */
+function dlgSeriesIndex(){
+  const lib = S.lib || {}, list = lib.series || [], map = new Map();
+  list.forEach(s => (s.volumes || []).forEach((b, i) => { if (!map.has(b)) map.set(b, {id:s.id, title:s.title || s.id, pos:i}); }));
+  (lib.books || []).forEach(b => { if (b && b.branch && b.series && !map.has(b.branch)){ const s = list.find(x => x.id === b.series); map.set(b.branch, {id:b.series, title:(s && s.title) || b.series, pos:9999}); } });
+  return map;
+}
+const DLG_SINGLE = "_einzeln", DLG_GONE = "_alt";
+function dlgGroups(items){   // items mit `branch`; liefert [{id, title, items}] in der Reihenfolge der Serien, dann Einzelne, dann Nicht mehr im Regal
+  const idx = dlgSeriesIndex(), shelf = new Set(((S.lib && S.lib.books) || []).filter(b => b && b.branch).map(b => b.branch)), order = ((S.lib && S.lib.series) || []).map(s => s.id), map = new Map();
+  items.forEach((it, n) => {
+    const s = idx.get(it.branch), id = s ? s.id : (!shelf.size || shelf.has(it.branch) ? DLG_SINGLE : DLG_GONE);
+    if (!map.has(id)) map.set(id, {id, title:s ? s.title : id === DLG_SINGLE ? "Einzelne Bücher" : "Nicht mehr im Regal", items:[]});
+    map.get(id).items.push({it, pos:s ? s.pos : 0, n});
+  });
+  const rank = id => id === DLG_SINGLE ? 1e6 : id === DLG_GONE ? 1e6 + 1 : (order.indexOf(id) < 0 ? 1e5 : order.indexOf(id));
+  return [...map.values()].sort((a, b) => rank(a.id) - rank(b.id)).map(g => ({id:g.id, title:g.title, items:g.items.sort((a, b) => a.pos - b.pos || a.n - b.n).map(x => x.it)}));
+}
+function dlgOpenState(key, dflt){
+  const v = typeof store !== "undefined" && store && typeof store.get === "function" ? store.get("gw.dlg." + key) : DLG.openMem[key];
+  return v == null ? dflt : v === "1";
+}
+function dlgOpenSet(key, open){ DLG.openMem[key] = open ? "1" : "0"; if (typeof store !== "undefined" && store && typeof store.set === "function") store.set("gw.dlg." + key, open ? "1" : "0"); }
+const dlgFolder = (key, dflt, summary, inner, extra, pad) => `<details data-dlg-f="${esc(key)}" ${extra || ""} ${dlgOpenState(key, dflt) ? "open" : ""} style="margin:6px 0 6px ${pad || 0}px"><summary style="cursor:pointer">${summary}</summary><div style="margin:4px 0 4px 18px">${inner}</div></details>`;
+const dlgBookCount = n => n + (n === 1 ? " Buch" : " Bücher");
+/* Bücher, für die das gewählte Zielkonto schon gültig bevollmächtigt ist (aus dem bisher gelesenen Bestand) */
+function dlgDoneSet(){
+  const t = DLG.target && String(DLG.target.login || "").toLowerCase();
+  return new Set(t ? (DLG.existing || []).filter(x => x.ok && String(x.login).toLowerCase() === t).map(x => x.branch) : []);
+}
+function dlgSelTree(){
+  const done = dlgDoneSet(), groups = dlgGroups(DLG.books); DLG.groups = new Map(groups.map(g => [g.id, g.items.map(b => b.branch)]));
+  const row = (b, g) => `<label data-dlg-row="1" data-t="${esc((b.title + " " + b.branch + " " + g.title).toLowerCase())}" style="display:block;margin:4px 0"><input type="checkbox" data-act="dlg-book" data-b="${esc(b.branch)}" ${DLG.sel.has(b.branch) ? "checked" : ""}> ${esc(b.title)} <span class="dim">${esc(b.branch)}</span>${done.has(b.branch) ? ' <span class="dim">· ✓ schon bevollmächtigt</span>' : ""}</label>`;
+  return `<div class="row" style="gap:8px;margin:6px 0;flex-wrap:wrap"><button class="btn" data-act="dlg-all">Alle wählen</button><button class="btn" data-act="dlg-none">Keines</button><input class="in" id="dlgFilter" style="flex:1 1 200px" placeholder="Bücher nach Titel filtern" value="${esc(DLG.filter)}" autocomplete="off" aria-label="Bücher filtern"></div>
+    <div id="dlgBooks">${groups.map(g => { const n = g.items.filter(b => DLG.sel.has(b.branch)).length;
+      return dlgFolder("sel." + g.id, false, `<input type="checkbox" data-act="dlg-folder" data-f="${esc(g.id)}" ${n && n === g.items.length ? "checked" : ""} aria-label="Alle Bände von ${esc(g.title)} wählen"> <b>${esc(g.title)}</b> <span class="dim" data-dlg-n="${esc(g.id)}">${n} / ${g.items.length} gewählt</span>`, g.items.map(b => row(b, g)).join(""), 'data-dlg-sel="1"'); }).join("")}</div>`;
+}
+const dlgReqNote = () => DLG.sel.size > DLG_REQUEST_MAX ? `<p class="note info">${DLG.sel.size} Bücher gewählt: Das sind ${dlgSplit([...DLG.sel]).length} getrennte Anfragen (${dlgSizes(DLG.sel.size)} Bücher), die nacheinander angelegt werden.</p>` : "";
+/* Auswahl an Ort und Stelle nachführen (Haken, Ordner-Haken keins/einige/alle, Zähler, Knöpfe): kein Neuaufbau, Scrollposition und Auf-/Zu-Zustand bleiben. Liefert false ohne DOM. */
+function dlgSelRefresh(){
+  const app = $("app"); if (!app || typeof app.querySelectorAll !== "function") return false;
+  app.querySelectorAll('input[data-act="dlg-book"]').forEach(i => { i.checked = DLG.sel.has(i.dataset.b); });
+  app.querySelectorAll('input[data-act="dlg-folder"]').forEach(i => { const bs = DLG.groups.get(i.dataset.f) || [], n = bs.filter(b => DLG.sel.has(b)).length; i.checked = n > 0 && n === bs.length; i.indeterminate = n > 0 && n < bs.length; });
+  app.querySelectorAll("[data-dlg-n]").forEach(e => { const bs = DLG.groups.get(e.dataset.dlgN) || []; e.textContent = `${bs.filter(b => DLG.sel.has(b)).length} / ${bs.length} gewählt`; });
+  app.querySelectorAll("[data-dlg-count]").forEach(e => { e.textContent = DLG.sel.size ? dlgBookCount(DLG.sel.size) + " gewählt" : "Kein Buch gewählt"; });
+  app.querySelectorAll('[data-act="dlg-go"]').forEach(e => { e.disabled = !(DLG.target && DLG.sel.size && !DLG.busy); });
+  app.querySelectorAll('[data-act="dlg-request"]').forEach(e => { e.disabled = !(DLG.sel.size && !DLG.busy); });
+  app.querySelectorAll("[data-dlg-reqnote]").forEach(e => { e.innerHTML = dlgReqNote(); });
+  return true;
+}
+function dlgFilterApply(){
+  const app = $("app"); if (!app || typeof app.querySelectorAll !== "function") return;
+  const q = String(DLG.filter || "").trim().toLowerCase();
+  app.querySelectorAll("[data-dlg-row]").forEach(r => { r.hidden = !!q && !String(r.dataset.t || "").includes(q); });
+  app.querySelectorAll("details[data-dlg-sel]").forEach(d => {
+    const any = [...d.querySelectorAll("[data-dlg-row]")].some(r => !r.hidden);
+    d.hidden = !!q && !any;
+    if (q && any){ if (!d.open){ d.dataset.dlgForced = "1"; d.open = true; } }
+    else if (d.dataset.dlgForced){ delete d.dataset.dlgForced; d.open = dlgOpenState(d.dataset.dlgF, false); }
+  });
+}
+const dlgVisible = branches => {   // bei aktivem Filter nur die sichtbaren Bücher
+  const app = $("app"), q = String(DLG.filter || "").trim();
+  if (!q || !app || typeof app.querySelectorAll !== "function") return branches;
+  const hidden = new Set([...app.querySelectorAll("[data-dlg-row][hidden] input[data-b]")].map(i => i.dataset.b));
+  return branches.filter(b => !hidden.has(b));
+};
+function dlgSelect(branches, on){ branches.forEach(b => on ? DLG.sel.add(b) : DLG.sel.delete(b)); DLG.login = ($("dlgLogin") || {}).value || DLG.login; if (!dlgSelRefresh()) return dlgView(); }
 /* Offene Anfragen (#924, Stufe 2): ausschließlich persönliche Konten und Buch-Kennungen, kein Buchtext. */
 const DLG_REQUEST_LABEL = "ghostwriter:bevollmaechtigung";
 const DLG_REQUEST_TITLE = "GhostWriter: Bevollmächtigung anfragen";
@@ -222,12 +395,12 @@ async function dlgValidateBooks(info, branches){
   // #1019: Ein neu angelegtes Buch steht erst nach „Bücherregal aktualisieren“ in library.json; ein vorhandener buch/-Branch genügt (Ref-Prüfung unten).
   const missing = branches.filter(b => !known.has(b) && !/^buch\/[^\s]+$/.test(String(b)));
   if (missing.length) throw {message:`Kein vorhandenes Buch: ${missing.join(", ")}. Die Bibliothek hat sich geändert; bitte neu laden.`};
-  const gone = [];
-  for (const b of branches){
+  const alive = await dlgPool(branches, DLG_PARALLEL, async b => {   // nur Lesen: begrenzt parallel (#1055), Reihenfolge der Meldung bleibt die der Auswahl
     let r = null;
     try { r = await dlgRest("GET", `${repoBase()}/git/ref/heads/${encPath(b)}`); } catch (e) { if (!e || e.status !== 404) throw e; }
-    if (!r || !r.object || !/^[0-9a-f]{40}$/.test(r.object.sha || "")) gone.push(b);
-  }
+    return !!r && !!r.object && /^[0-9a-f]{40}$/.test(r.object.sha || "");
+  });
+  const gone = branches.filter((_, i) => !alive[i]);
   if (gone.length) throw {message:`Buch-Branch nicht mehr vorhanden: ${gone.join(", ")}. Bitte neu laden.`};
 }
 /* Auswahl in disjunkte Gruppen für einzelne persönliche Anfragen teilen (100 + 40 bei 140 Büchern) */
@@ -302,6 +475,7 @@ async function dlgFinishRequest(info, req, result, owner){
   };
   await unchanged(); await dlgValidateBooks(info, req.branches);
   const validReviews = async () => {
+    dlgScope();
     for (const b of req.branches){ const r = result.rows.find(r => r.branch === b); const c = await dlgCheck(info, result.pr, r.review, JSON.parse(dlgBody(info.id, result.user, b))); if (!c.ok) throw {message:"Anfrage bleibt offen" + (c.state === "unverifiable" ? " (nicht prüfbar, kein Nachweis für ungültig)" : "") + ": " + c.grund}; }
   };
   await validReviews();
@@ -366,13 +540,12 @@ async function dlgView(){
   const st = await dlgState(), head = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Bevollmächtigungen</b><button class="btn" data-act="dlg-back">Zurück</button></div>`;
   if (!S.owner || !token()){ $("app").innerHTML = `<div class="one">${head}<p class="dim">Zuerst anmelden und ein Repository öffnen.</p></div>`; return; }
   DLG.books = dlgBooks();
-  const books = DLG.books.length ? `<div class="row" style="gap:8px;margin:6px 0"><button class="btn" data-act="dlg-all">Alle wählen</button><button class="btn" data-act="dlg-none">Keines</button></div>
-      <div id="dlgBooks">${DLG.books.map(b => `<label style="display:block;margin:4px 0"><input type="checkbox" data-act="dlg-book" data-b="${esc(b.branch)}" ${DLG.sel.has(b.branch) ? "checked" : ""}> ${esc(b.title)} <span class="dim">${esc(b.branch)}</span></label>`).join("")}</div>`
+  const books = DLG.books.length ? dlgSelTree()
     : '<p class="dim">Diese Bibliothek hat keine Bücher in <code>library.json</code>.</p>';
   if (!st.owner){
     const may = dlgPerson(st.me) && st.info && (st.info.permissions || {}).push;
     const ow = dlgOwnerAccount(st.info), sw = ow ? `<p><button class="btn pri" data-act="dlg-switch-owner" data-id="${ow.user_id}">Zum Eigentümer-Konto wechseln (${esc(ow.login)})</button> <span class="dim">Ohne Abmelden; die Ansicht lädt danach neu.</span></p>` : "";
-    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${sw}${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button>${DLG.sel.size > DLG_REQUEST_MAX ? `<p class="note info">${DLG.sel.size} Bücher gewählt: Das sind ${dlgSplit([...DLG.sel]).length} getrennte Anfragen (${dlgSizes(DLG.sel.size)} Bücher), die nacheinander angelegt werden.</p>` : ""}<p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
+    $("app").innerHTML = `<div class="one">${head}${msgBox()}<section class="card"><p>Du bist als <b>${esc((st.me && st.me.login) || "unbekannt")}</b>${dlgPerson(st.me) ? ` (GitHub-Kennung ${st.me.id})` : ""} angemeldet. Nur der Eigentümer darf bevollmächtigen; Weiterdelegation ist nicht möglich.</p>${sw}${may ? `<b>Bücher für deine eigene Anfrage wählen</b>${books}<button class="btn pri" data-act="dlg-request" ${DLG.sel.size && !DLG.busy ? "" : "disabled"}>Anfrage an den Eigentümer senden</button><div data-dlg-reqnote="1">${dlgReqNote()}</div><p class="dim">Legt ein Issue mit deiner bestätigten GitHub-Kennung und den gewählten Buchbranches an. Kein Buchtext, keine Bevollmächtigung. Der Zugang braucht zusätzlich Issues mit Lesen und Schreiben.</p>` : `<p class="dim">${esc(st.error || "Ein persönliches GitHub-Konto mit Schreibrecht am Repository ist erforderlich. Bitte Anmeldung und Zugriff prüfen.")}</p>`}</section></div>`; return;
   }
   if (DLG.requests === null){ try { DLG.requests = await dlgRequests(st.info); DLG.requestsError = ""; } catch (e) { DLG.requests = []; DLG.requestsError = dlgIssuesError(e); } }
   if (DLG.existing === null){ DLG.existingErr = ""; DLG.scan = dlgScanNew(); try { DLG.existing = await dlgExisting(st.info, DLG.scan); } catch (e) { DLG.existing = []; DLG.existingErr = errText(e); } }
@@ -380,10 +553,12 @@ async function dlgView(){
   const target = DLG.target ? `<div class="note ok" style="margin-top:8px">Zielkonto: <b>${esc(DLG.target.login)}</b>, GitHub-Kennung <code>${DLG.target.id}</code>. Bitte mit dem gewünschten Konto vergleichen.</div>` : "";
   const form = `<section class="card"><b>1. Bücher wählen</b>${books}<b style="display:block;margin-top:14px">2. Zielkonto</b>
     <form id="fDlgTarget" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" id="dlgLogin" style="flex:1 1 220px" placeholder="GitHub-Login des Bevollmächtigten" value="${esc(DLG.login)}" autocomplete="off"><button class="btn">Konto prüfen</button></form>${target}
-    <div style="margin-top:14px"><button class="btn pri" data-act="dlg-go" ${DLG.target && DLG.sel.size && !DLG.busy ? "" : "disabled"}>Bevollmächtigen</button> <span class="dim">${DLG.sel.size ? DLG.sel.size + (DLG.sel.size === 1 ? " Buch" : " Bücher") + " gewählt" : "Kein Buch gewählt"}</span></div>
+    <div style="margin-top:14px"><button class="btn pri" data-act="dlg-go" ${DLG.target && DLG.sel.size && !DLG.busy ? "" : "disabled"}>Bevollmächtigen</button> <span class="dim" data-dlg-count="1">${DLG.sel.size ? dlgBookCount(DLG.sel.size) + " gewählt" : "Kein Buch gewählt"}</span></div>
     <p class="dim" style="margin:8px 0 0;font-size:12px">Beim Klick gibst du für jedes gewählte Buch einen Review mit deinem Token ab. Er erteilt dem Konto das Recht, in genau diesem Buch abzuschließen (weiterdelegieren geht nicht). Dazu entsteht ein Träger-PR ohne Änderung am Buch; bitte nicht mergen.</p></section>`;
   const res = DLG.result ? `<section class="card"><b>Ergebnis für ${esc(DLG.result.user.login)}</b> <span class="dim">· Träger-PR <a href="${esc(DLG.result.url || "#")}" target="_blank" rel="noopener">#${DLG.result.pr}</a></span>
-    <table class="kv"><tr><th>Buch</th><th>Review</th><th>Prüfung</th></tr>${DLG.result.rows.map(r => `<tr><td>${esc(r.branch)}</td><td>${r.review ? "#" + r.review : "–"}</td><td>${r.ok ? DLG_STATE.valid : (DLG_STATE[r.state] || DLG_STATE.invalid) + " " + esc(r.grund)}${r.ok ? `<div class="dim">Beim Nachweis: <code>${esc(dlgAttach({pr:DLG.result.pr, review:r.review}))}</code> <button class="btn" data-act="dlg-copy" data-text="${esc(dlgAttach({pr:DLG.result.pr, review:r.review}))}">Kopieren</button></div>` : ""}</td></tr>`).join("")}</table>
+    <p class="dim" style="margin:6px 0">${DLG.result.written === undefined ? "" : `${DLG.result.written} von ${DLG.result.total} abgegeben · ${DLG.result.checked} von ${DLG.result.written} geprüft${DLG.result.phase === "done" ? "" : " (läuft oder abgebrochen)"}`}</p>
+    ${dlgGroups(DLG.result.rows).map(g => { const bad = g.items.filter(r => !r.ok).length;
+      return dlgFolder("res." + g.id, bad > 0, `<b>${esc(g.title)}</b> <span class="dim">${dlgBookCount(g.items.length)}${bad ? ` · ${bad} mit Problem` : " · alle gültig"}</span>${bad ? ' <span title="Probleme">⚠</span>' : ""}`, `<table class="kv"><tr><th>Buch</th><th>Review</th><th>Prüfung</th></tr>${g.items.map(r => `<tr><td>${esc(r.branch)}</td><td>${r.review ? "#" + r.review : "–"}</td><td>${r.ok ? DLG_STATE.valid : (DLG_STATE[r.state] || DLG_STATE.invalid) + " " + esc(r.grund)}${r.ok ? `<div class="dim">Beim Nachweis: <code>${esc(dlgAttach({pr:DLG.result.pr, review:r.review}))}</code> <button class="btn" data-act="dlg-copy" data-text="${esc(dlgAttach({pr:DLG.result.pr, review:r.review}))}">Kopieren</button></div>` : ""}</td></tr>`).join("")}</table>`); }).join("")}
     <p class="dim" style="font-size:12px;margin:6px 0 0">Beim Freigabenachweis (<code>attach</code>) gibt der Bevollmächtigte die Zeile oben an. Der Review lässt sich wieder entziehen, indem man seinen Text auf GitHub ändert; die Prüfung erkennt das als ungültig.</p></section>` : "";
   const ex = DLG.existing || [], sc = DLG.scan, shelf = new Set(dlgBooks().map(b => b.branch));
   const done = !!sc && sc.complete && !sc.error && !DLG.existingErr, partial = !done;
@@ -391,12 +566,18 @@ async function dlgView(){
   const more = sc && !done ? `<p><button class="btn" data-act="dlg-more">Weiterladen</button></p>` : "";
   const hist = x => x.branch && shelf.size && !shelf.has(x.branch) ? `<div class="dim">Historischer Buchbranch, nicht im aktuellen Regal: gilt nicht für heutige Bücher.</div>` : "";
   const exist = `<section class="card"><div style="display:flex;justify-content:space-between"><b>Bestehende Bevollmächtigungen</b><button class="btn" data-act="dlg-refresh" title="Neu lesen"><i class="ti ti-refresh"></i></button></div>${note}
-    ${ex.length ? `<table class="kv"><tr><th>Konto</th><th>Buch</th><th>Stand</th></tr>${ex.map(x => `<tr><td>${esc(x.login)}</td><td>${esc(x.branch)}${hist(x)}<div class="dim">PR #${x.pr} · Review #${x.review}${x.date ? " · " + esc(deDate(x.date)) : ""}</div></td><td>${DLG_STATE[x.state] || (x.ok ? DLG_STATE.valid : DLG_STATE.invalid)}${x.ok ? "" : `<div class="dim">${esc(x.grund)}</div>`}</td></tr>`).join("")}</table>` : done ? '<p class="dim">Keine Bevollmächtigungen gefunden (alle ' + sc.prsRead + ' Pull Requests gelesen, gesucht mit dem Titelanfang „' + esc(DLG_TITLE) + '“).</p>' : '<p class="dim">Noch keine Bevollmächtigung gefunden; der Bestand ist nicht vollständig gelesen. „Keine vorhanden“ lässt sich daraus nicht schließen.</p>'}${more}${ex.length ? '<p class="dim" style="font-size:12px;margin:6px 0 0">Ein Nachweis gilt nur für das genannte Buch. Alte Nachweise für Branches, die es nicht mehr gibt, übertragen sich nicht auf neue Bücher.</p>' : ""}</section>`;
+    ${ex.length ? dlgLogins(ex).map(l => { const bad = l.items.filter(x => !x.ok).length;
+      return dlgFolder("ex." + l.login, bad > 0, `<b>${esc(l.login)}</b> <span class="dim">${dlgBookCount(l.items.length)}${bad ? ` · ${bad} mit Problem` : " · alle gültig"}</span>${bad ? ' <span title="Probleme">⚠</span>' : ""}`,
+        dlgGroups(l.items).map(g => { const gb = g.items.filter(x => !x.ok).length;
+          return dlgFolder("ex." + l.login + "." + g.id, gb > 0, `<b>${esc(g.title)}</b> <span class="dim">${dlgBookCount(g.items.length)}${gb ? ` · ${gb} mit Problem` : ""}</span>`, `<table class="kv"><tr><th>Buch</th><th>Stand</th></tr>${g.items.map(x => `<tr><td>${esc(x.branch)}${hist(x)}<div class="dim">PR #${x.pr} · Review #${x.review}${x.date ? " · " + esc(deDate(x.date)) : ""}</div></td><td>${DLG_STATE[x.state] || (x.ok ? DLG_STATE.valid : DLG_STATE.invalid)}${x.ok ? "" : `<div class="dim">${esc(x.grund)}</div>`}</td></tr>`).join("")}</table>`, "", 0); }).join(""), "", 0); }).join("") : done ? '<p class="dim">Keine Bevollmächtigungen gefunden (' + (sc.mode === "search" ? sc.carriers + ' Träger-PRs durchsucht' : 'alle ' + sc.prsRead + ' Pull Requests gelesen') + ', gesucht mit dem Titelanfang „' + esc(DLG_TITLE) + '“).</p>' : '<p class="dim">Noch keine Bevollmächtigung gefunden; der Bestand ist nicht vollständig gelesen. „Keine vorhanden“ lässt sich daraus nicht schließen.</p>'}${more}${ex.length ? '<p class="dim" style="font-size:12px;margin:6px 0 0">Ein Nachweis gilt nur für das genannte Buch. Alte Nachweise für Branches, die es nicht mehr gibt, übertragen sich nicht auf neue Bücher.</p>' : ""}</section>`;
   $("app").innerHTML = `<div class="one">${head}${msgBox()}${requests}${form}${res}${exist}</div>`;
   window.scrollTo(0, 0);
+  dlgSelRefresh(); dlgFilterApply();
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {deleg:dlgView});
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") dlgSync(); }; }
+document.addEventListener("toggle", ev => { const d = ev.target; if (d && d.dataset && d.dataset.dlgF && !d.dataset.dlgForced) dlgOpenSet(d.dataset.dlgF, d.open); }, true);
+document.addEventListener("input", ev => { if (ev.target && ev.target.id === "dlgFilter"){ DLG.filter = ev.target.value; dlgFilterApply(); } });
 document.addEventListener("submit", async ev => {
   if (ev.target.id !== "fDlgTarget") return;
   ev.preventDefault();
@@ -409,8 +590,9 @@ document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b || !String(b.dataset.act).startsWith("dlg-")) return;
   const a = b.dataset.act;
   if (a === "dlg-back"){ ev.preventDefault(); const k = DLG.back || {view:"connect"}; DLG.back = null; S.msg = null; return show(k.view, k.arg); }
-  if (a === "dlg-book"){ if (b.checked) DLG.sel.add(b.dataset.b); else DLG.sel.delete(b.dataset.b); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
-  if (a === "dlg-all" || a === "dlg-none"){ ev.preventDefault(); DLG.sel = new Set(a === "dlg-all" ? dlgBooks().map(x => x.branch) : []); DLG.login = ($("dlgLogin") || {}).value || DLG.login; return dlgView(); }
+  if (a === "dlg-book"){ return dlgSelect([b.dataset.b], b.checked); }
+  if (a === "dlg-folder"){ return dlgSelect(dlgVisible(DLG.groups.get(b.dataset.f) || []), b.checked); }
+  if (a === "dlg-all" || a === "dlg-none"){ ev.preventDefault(); if (a === "dlg-none" && !String(DLG.filter || "").trim()) DLG.sel = new Set(); return dlgSelect(dlgVisible(dlgBooks().map(x => x.branch)), a === "dlg-all"); }
   if (a === "dlg-switch-owner"){
     ev.preventDefault(); const id = Number(b.dataset.id), st = DLG.owner && DLG.owner.info; const ow = dlgOwnerAccount(st);
     if (!ow || ow.user_id !== id) return;

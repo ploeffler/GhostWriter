@@ -77,7 +77,7 @@ function server(all, extra){
   // Kontowechsel mitten im Lauf: kein weiterer Schreibaufruf, schon Erledigtes bleibt sichtbar
   const srv = server(all); srv.t.ctx.GW_PORTS.git.withAccount = async (a, run) => run(() => { if (srv.st.reviewCalls >= 60) throw {message:"Konto geändert."}; });
   srv.t.X.DLG.target = bea; srv.t.X.DLG.sel = new Set(all);
-  await assert.rejects(srv.t.X.dlgGrant(), e => /Konto geändert\. Es wurden 60 von 140 Büchern bearbeitet; die übrigen 80 wurden nicht begonnen/.test(e.message));
+  await assert.rejects(srv.t.X.dlgGrant(), e => /Konto geändert\. Es wurden 60 von 140 Bevollmächtigungen abgegeben, geprüft sind 0; die übrigen 80 wurden nicht begonnen/.test(e.message));
   assert.equal(srv.st.reviewCalls, 60); assert.equal(srv.t.X.DLG.result.rows.length, 60);
   console.log("bevollmaechtigung-gross.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
