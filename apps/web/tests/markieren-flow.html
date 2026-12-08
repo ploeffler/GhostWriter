@@ -1,0 +1,48 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Markieren und Marker setzen</title><base href="../"><link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css">
+<script src="vendor/js-yaml.min.js"></script><div id="gw"></div><p id="result">Wartet</p>
+<script>
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
+const GW_PORTS={}, roleWhy=()=>S.role==='reader'?'Nur lesen':'';
+</script>
+<script src="../shared/s01-kern.js"></script><script src="../shared/s03-abschnittsdateien.js"></script>
+<script src="markieren-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
+<script>
+S.cfg={}; S.role=null;
+const q=s=>document.querySelector(s), assert=(v,m)=>{if(!v)throw Error(m);}, cm=()=>GW_EDITOR.active.editor.codemirror, val=()=>GW_EDITOR.active.editor.value(), tick=()=>new Promise(r=>setTimeout(r,40));
+function draw(text){GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Test',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:text,APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de');return editorAttach('abschnitt-bearbeiten',$('gw'));}
+const sel=(from,to)=>{const c=cm();c.setSelection(c.posFromIndex(from),c.posFromIndex(to));};
+const type=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};
+(async()=>{try{
+document.getElementById('result').textContent='stage draw';
+const T='Erster Absatz mit Text.\n\nZweiter Absatz hat eine Stelle.';
+await draw(T); assert(GW_EDITOR.active,'Editor fehlt'); assert(q('.gw-selbar')&&q('.gw-selbar').hidden,'Leiste ohne Auswahl sichtbar');
+// Auswahl zeigt die Leiste
+const a0=T.indexOf('eine Stelle'); sel(a0,a0+11); await tick(); assert(!q('.gw-selbar').hidden,'Leiste fehlt bei Auswahl'); assert(/Markiert: „eine Stelle“/.test(q('.gw-selbar-q').textContent),'Leiste: '+q('.gw-selbar-q').textContent);
+assert(q('[data-sel=marker]').textContent==='Marker setzen','Auftrag „Marker setzen“ fehlt'); const ev=new MouseEvent('mousedown',{bubbles:true,cancelable:true}); q('[data-sel=marker]').dispatchEvent(ev); assert(ev.defaultPrevented,'Auswahl geht beim Klick auf die Leiste verloren');
+q('[data-sel=marker]').click(); await tick(); assert(q('.gw-mkp'),'Formular „Marker setzen“ öffnet nicht');
+assert([...q('#gw-mk-type').options].map(o=>o.textContent).join('|')==='Platzhalter-Anekdote|Quelle prüfen|Medizin prüfen|Recht prüfen|Kontinuität prüfen','Arten: '+[...q('#gw-mk-type').options].map(o=>o.textContent));
+q('#gw-mk-type').value='quelle'; type(q('#gw-mk-note'),'Jahr prüfen]'); assert(q('.gw-mkp-prev').textContent==='[QUELLE PRÜFEN: Jahr prüfen)]','Vorschau: '+q('.gw-mkp-prev').textContent);
+q('[data-mk=apply]').click(); await tick(); assert(!q('.gw-mkp'),'Formular bleibt offen');
+assert(val()==='Erster Absatz mit Text.\n\nZweiter Absatz hat eine Stelle [QUELLE PRÜFEN: Jahr prüfen)].','Text nach dem Setzen: '+JSON.stringify(val())); assert($('gw-ms').value===val(),'Textfeld nicht synchron');
+await new Promise(r=>setTimeout(r,300)); assert([...document.querySelectorAll('.cm-gw-marker')].some(e=>/QUELLE PRÜFEN/.test(e.textContent)),'Marker nicht hervorgehoben: '+q('.CodeMirror-code').innerHTML.slice(0,600));
+// Der Text ändert sich zwischen Auswahl und Setzen: die Fundstelle wird wiedergefunden
+await draw(T); const b0=T.indexOf('Absatz mit'); sel(b0,b0+10); await tick(); q('[data-sel=marker]').click(); await tick();
+cm().replaceRange('Vorspann. ',{line:0,ch:0}); q('#gw-mk-type').value='recht'; q('[data-mk=apply]').click(); await tick();
+assert(val()==='Vorspann. Erster Absatz mit Text [RECHT PRÜFEN].\n\nZweiter Absatz hat eine Stelle.'.replace('Text [RECHT PRÜFEN].','Text.').replace('Absatz mit Text.','Absatz mit [RECHT PRÜFEN] Text.'),'verschobene Stelle: '+JSON.stringify(val()));
+// Stelle verschwunden: nichts wird gesetzt
+await draw(T); const c0=T.indexOf('Zweiter'); sel(c0,c0+7); await tick(); q('[data-sel=marker]').click(); await tick();
+cm().setValue(T.replace('Zweiter','Dritter')); q('[data-mk=apply]').click(); await tick(); assert(q('.gw-mkp')&&/nicht mehr vorhanden/.test(q('.gw-bs-check').textContent),'Meldung bei verschwundener Stelle: '+q('.gw-bs-check').textContent); assert(val()===T.replace('Zweiter','Dritter'),'Text darf sich nicht ändern');
+// Stelle mehrdeutig: dasselbe Wort kommt jetzt zweimal vor, die Umgebung ist weg
+await draw('a Wort b\n\nc Wort d'); let t=val(); const d0=t.lastIndexOf('Wort'); sel(d0,d0+4); await tick(); q('[data-sel=marker]').click(); await tick();
+cm().setValue('x Wort y\n\nz Wort w'); q('[data-mk=apply]').click(); await tick(); assert(/mehrfach/.test(q('.gw-bs-check').textContent)&&val()==='x Wort y\n\nz Wort w','mehrdeutige Stelle wurde nicht abgewiesen: '+q('.gw-bs-check').textContent);
+// Zitat selbst geändert: nur mit Bestätigung hinter den Anfang
+const L='Der Hafen von Triest liegt am Ende der langen Adria und war damals ein wichtiger Ort für den Handel.'; await draw(L); sel(0,L.length-1); await tick(); q('[data-sel=marker]').click(); await tick();
+cm().setValue(L.replace('wichtiger Ort','kleiner Ort')); q('[data-mk=apply]').click(); await tick(); assert(q('.gw-mkp')&&/nur sein Anfang/.test(q('.gw-bs-check').textContent)&&q('[data-mk=apply]').textContent==='Trotzdem setzen','keine Bestätigung bei geänderter Stelle: '+q('.gw-bs-check').textContent);
+q('[data-mk=apply]').click(); await tick(); assert(!q('.gw-mkp')&&/^Der Hafen von Triest liegt am Ende der \[PLATZHALTER-ANEKDOTE\] langen Adria/.test(val()),'Marker nicht hinter dem Anfang: '+val());
+// Escape, Sperre, Ende
+await draw(T); sel(0,6); await tick(); q('[data-sel=marker]').click(); await tick(); q('#gw-mk-note').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await tick(); assert(!q('.gw-mkp'),'Escape schließt nicht');
+S.role='reader'; await draw(T); sel(0,6); await tick(); assert(q('.gw-selbar').hidden,'Leiste bei gesperrtem Text sichtbar'); S.role=null;
+await draw(T); sel(0,6); await tick(); q('[data-sel=marker]').click(); await tick(); await draw('Anderer Abschnitt'); assert(!q('.gw-mkp')&&q('.gw-selbar').hidden,'Formular oder Leiste bleibt beim Abschnittswechsel stehen');
+document.getElementById('result').textContent='PASS: Leiste bei Auswahl, Marker setzen, Fundstelle bei geändertem Text, verschwundene und mehrdeutige Stelle, Bestätigung bei geändertem Zitat, Hervorhebung, Sperre.';
+}catch(e){document.getElementById('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
+</script></html>

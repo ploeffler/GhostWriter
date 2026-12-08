@@ -12,7 +12,7 @@ function editorAssets(){
 }
 function editorRelease(){
   const a = GW_EDITOR.active;
-  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
+  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
 }
 function editorPreview(markdown){
@@ -62,9 +62,10 @@ async function editorAttach(name, root){
       (typeof roleWhy === "function" && !!roleWhy("section.update"));
     if (next === locked) return; locked = next; editor.codemirror.setOption("readOnly", next ? "nocursor" : false);
     editor.gui.toolbar.querySelectorAll("button").forEach(b => { b.disabled = next; });
+    if (typeof markBarUpdate === "function") markBarUpdate(editor);   // Leiste für die Auswahl (#756)
   };
   const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-  GW_EDITOR.active = {area, initial, editor, observer, note, bsOff:bs ? bsAttach(editor) : null}; syncLock();
+  GW_EDITOR.active = {area, initial, editor, observer, note, bsOff:bs ? bsAttach(editor) : null, markOff:typeof markAttach === "function" ? markAttach(editor) : null}; syncLock();
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); editorAttach(name, root);

@@ -127,3 +127,11 @@
   .gw-nb{display:block;padding:8px 12px;border-left:3px solid var(--border-strong);background:var(--surface-2);color:var(--text-secondary);font-size:13px}
   .gw-nb-h .link{font-size:13px}
 }
+/* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
+.gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
+.gw-selbar[hidden]{display:none}
+.gw-selbar-q{flex:1 1 160px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.gw-selbar .btn{min-height:36px}
+.gw-mkp-q{margin:0 0 8px;font-size:13px;overflow-wrap:anywhere}
+.gw-mkp-prev{min-height:1.4em}
+.EasyMDEContainer .CodeMirror .cm-gw-marker{background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00)}
