@@ -1,7 +1,7 @@
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.
-   Titel, Bände und Reihenfolge ändert serie-bearbeiten-web.js bzw. serie-baende-web.js (#951); Sammelband und Glossar-Abgleich bleiben vorerst im Chat (Knopf-Inventar, applyNa). */
+   Titel, Bände und Reihenfolge ändert serie-bearbeiten-web.js bzw. serie-baende-web.js, den Sammelband (Formular, Speichern) serie-sammelband-web.js (#951); Freigeben und Veröffentlichen des Sammelbands bleiben im Chat (Knopf-Inventar, applyNa). */
 const SER_KIND = {continuous:"durchgehende Handlung", standalone:"eigenständige Bände"};
 async function serYaml(path){ try { return window.jsyaml.load((await getFile(path, null, true)).text) || {}; } catch (e) { return null; } }
 /* Gesamtfortschritt der Serie als Text hinter der Bandzahl (#955): Mittel der Bandfortschritte der gefundenen Bände */

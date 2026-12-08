@@ -176,6 +176,12 @@ def layout_tex(ts, meta):
         out.append('\\setkomafont{disposition}{\\sffamily\\bfseries}\\setkomafont{chapter}{\\sffamily\\Large\\bfseries}')
     elif hf == 'serif' and is_sans(ts['font']):
         out.append('\\setkomafont{disposition}{\\rmfamily\\bfseries}\\setkomafont{chapter}{\\rmfamily\\Large\\bfseries}')
+    size = ts.get('section_font_size')
+    if size:   # Schriftgröße des Abschnittstexts (#998): \normalsize neu festlegen, Überschriften bleiben relativ zur Klassengröße
+        size = float(size)
+        out.append(f'\\renewcommand\\normalsize{{\\fontsize{{{size:g}pt}}{{{size * 1.25:.1f}pt}}\\selectfont}}\\AtBeginDocument{{\\normalsize}}')
+    if ts.get('section_bold'):
+        out.append('\\renewcommand\\seriesdefault{\\bfdefault}')
     if not ts.get('hyphenation', True):
         out.append('\\hyphenpenalty=10000\\exhyphenpenalty=10000\\emergencystretch=3em')
     if ts.get('initials'):
@@ -293,6 +299,10 @@ def epub_css(ts):
         out.append('p { text-indent: 0; margin-bottom: 0.7em; }')
     if not ts.get('hyphenation', True):
         out.append('body { hyphens: manual; -epub-hyphens: manual; }')
+    if ts.get('section_font_size'):   # Abschnittstext (#998)
+        out.append(f'p {{ font-size: {float(ts["section_font_size"]):g}pt; }}')
+    if ts.get('section_bold'):
+        out.append('p { font-weight: bold; }')
     if ts.get('line_spacing', 1.1) != 1.1:
         out.append(f'body {{ line-height: {round(1.45 * float(ts["line_spacing"]) / 1.1, 2)}; }}')
     return '\n'.join(out)
@@ -586,7 +596,9 @@ def make_reference_docx(path, ts):
         except KeyError:
             continue
         st.font.name = font
-        st.font.size = Pt(float(ts['font_size']))
+        st.font.size = Pt(float(ts.get('section_font_size') or ts['font_size']))
+        if ts.get('section_bold') and name in ('Body Text', 'First Paragraph'):
+            st.font.bold = True
         if 'line_spacing' in explicit:
             st.paragraph_format.line_spacing = float(ts['line_spacing'])
         if 'paragraph' in explicit and name in ('Body Text', 'First Paragraph'):

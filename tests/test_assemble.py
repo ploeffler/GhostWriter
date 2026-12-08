@@ -70,6 +70,18 @@ class AssembleTests(unittest.TestCase):
         md, _, _ = assemble.chapter_markdown(self.base, ch, 1, numbered=True)
         self.assertEqual(len(re.findall(r'(?m)^## 1\.1 ', md)), 1)
 
+    def test_structure_subtitle_911(self):
+        """#911: structure.chapters[].subtitle steht unter der Kapitelüberschrift und geht der README-Zeile vor."""
+        self.approve(1, sections={1})
+        _, config = load(self.base)
+        ch = dict(config['structure']['chapters'][0])
+        ch['subtitle'] = 'Nachtschattengewächse'
+        md, _, _ = assemble.chapter_markdown(self.base, ch, 1)
+        self.assertIn(f'# {ch["title"]}\n\n*Nachtschattengewächse*\n', md)
+        self.assertEqual(assemble.readme_parts(self.base, ch)[0], 'Nachtschattengewächse')
+        ch['subtitle'] = '  '
+        self.assertNotIn('*Nachtschattengewächse*', assemble.chapter_markdown(self.base, ch, 1)[0])
+
     def test_chapter_selection(self):
         """#413: Kapitelauswahl für Probedruck und Vorabfassung."""
         _, config = load(self.base)

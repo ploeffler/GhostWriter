@@ -3,7 +3,7 @@
    (huggingface.co) werden erst nach „Herunterladen“ geladen und bleiben im Cache dieses Browsers; Buchtext verlässt das Gerät nie. Die KI schlägt nur vor: Es wird nichts
    automatisch gespeichert, ein Vorschlag wird erst nach eigenem Klick übernommen (Kopieren). Die Liste steht in modelle.json (Format wie faehigkeiten.json). */
 const MDL = {list:null, rt:null, loaded:null, pipe:null, busy:false, progress:{}, abort:null, msg:null, probe:{}, timing:{}, lastGen:null, chat:[], back:null, force:false, startCheck:null, extraFiles:[]};
-const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.", MDL_PROBESHOW = "gw.model.probemodelle", MDL_PHASEAT = "gw.model.phaseat", MDL_LASTFILE = "gw.model.lastfile", MDL_LASTFAIL = "gw.model.lastfail.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
+const MDL_KEY = "gw.model", MDL_DONE = "gw.model.done.", MDL_RUN = "gw.model.run", MDL_PHASE = "gw.model.phase", MDL_CRASH = "gw.model.crashes.", MDL_STARTCRASH = "gw.model.startcrash.", MDL_CRASHAT = "gw.model.crashat.", MDL_PROBESHOW = "gw.model.probemodelle", MDL_BLOCKSHOW = "gw.model.gesperrte", MDL_PHASEAT = "gw.model.phaseat", MDL_LASTFILE = "gw.model.lastfile", MDL_LASTFAIL = "gw.model.lastfail.";   // Downloadabschluss, Laufzeitphase und Absturzmarker (#774, #840)
 const MDL_TASKS = {
   lektorat: {de:"Lektorat", sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
   zusammenfassen: {de:"Zusammenfassen", sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."},
@@ -16,6 +16,14 @@ function mdlFit(m, d){ return setEval({requires:m.requires, reason:m.reason}, d)
 /* Probemodelle (#878, Stufe „probe“): nie ein Vorschlag, in der Liste nur mit dem Schalter „Probemodelle zeigen“. */
 const mdlIsProbe = m => m.tier === "probe";
 const mdlVisible = (models, show) => show ? models : models.filter(m => !mdlIsProbe(m));
+/* Gesperrte Modelle (#944): ausgeblendet wird nur, was mdlGate sicher sperrt (deviceMemory unter 8 GB, Bedarf größer als verfügbar, #865); unbekannter oder an der Obergrenze gemeldeter
+   Speicher blendet nie etwas aus. Modelle, die schon (teilweise) auf dem Gerät liegen, geladen sind oder zu denen gerade eine Meldung gehört (keep), bleiben sichtbar.
+   Mit „show“ bleibt die Liste vollständig (Grund und „Trotzdem herunterladen“ wie vorher, #851). Ergebnis: shown = angezeigte Modelle, blocked = alle gesperrten (ohne keep), hidden = davon ausgeblendet. */
+function mdlHideBlocked(models, dev, show, keep){
+  const k = new Set(keep || []), blocked = models.filter(m => !k.has(m.id) && mdlGate(m, dev).blocked), hidden = show ? [] : blocked;
+  return {shown:models.filter(m => !hidden.includes(m)), blocked, hidden};
+}
+const mdlBlockLine = (n, show) => `<div class="dim" style="margin:6px 0">${show ? `${n} ${n === 1 ? "Modell braucht" : "Modelle brauchen"} mehr Arbeitsspeicher, als dieses Gerät hat.` : `${n} ${n === 1 ? "Modell" : "Modelle"} ausgeblendet (zu wenig Speicher).`} <button class="btn" data-mdl="block-show">${show ? "ausblenden" : "anzeigen"}</button></div>`;
 function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), sonst Standard, sonst Notbehelf; Probemodelle nie
   const ok = models.filter(m => !mdlIsProbe(m) && mdlFit(m, d).r !== "nein" && !mdlGate(m, d).blocked), by = t => ok.find(m => m.tier === t);   // #851: ein Modell, das sicher nicht startet, wird nicht vorgeschlagen
   return (d.memoryGB && d.memoryGB >= 8 && d.storageFreeGB >= 10 ? by("stark") : null) || by("standard") || by("notbehelf") || null;
@@ -149,7 +157,7 @@ function mdlNoModelHint(models, dev){   // kein Modell besteht die Startprüfung
   models = models.filter(m => !mdlIsProbe(m));   // Probemodelle werden nie vorgeschlagen, zählen hier also nicht
   const startable = models.filter(m => mdlFit(m, dev).r !== "nein" && !mdlGate(m, dev).blocked);
   if (startable.length || !models.some(m => mdlGate(m, dev).blocked)) return "";
-  return `<div class="note warn"><b>Modell im Browser geht auf diesem Gerät nicht</b> (zu wenig Arbeitsspeicher). Nutze den Chat mit GhostWriter oder einen Rechner. Die Modelle unten bleiben mit Grund sichtbar; „Trotzdem herunterladen“ ist möglich, der Start gelingt aber vermutlich nicht.</div>`;
+  return `<div class="note warn"><b>Modell im Browser geht auf diesem Gerät nicht</b> (zu wenig Arbeitsspeicher). Nutze den Chat mit GhostWriter oder einen Rechner. Die gesperrten Modelle sind ausgeblendet; mit „anzeigen“ erscheinen sie mit Grund, „Trotzdem herunterladen“ ist dann möglich, der Start gelingt aber vermutlich nicht.</div>`;
 }
 /* Zeitpunkt und App-Version eines Abbruchs (#851): die Zähler allein trennen alte von neuen Abbrüchen nicht. */
 function mdlStamp(){ return new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC · App " + (typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : ""); }
@@ -262,9 +270,11 @@ async function modelView(){
   S.view = "model"; crumbs();
   mdlCheckCrash();
   const [l, dev] = await Promise.all([mdlList(), setDevice()]), pick = mdlPick(l.models, dev), webgpu = dev.webgpu, showProbe = !!store.get(MDL_PROBESHOW);
-  const rows = [];
-  for (const m of mdlVisible(l.models, showProbe)){
-    const fit = mdlFit(m, dev), state = await mdlState(m), cached = state === "complete", partial = state === "partial", loaded = MDL.loaded === m.id, big = m.sizeBytes > 1.5e9, gate = mdlGate(m, dev);
+  const rows = [], vis = mdlVisible(l.models, showProbe), showBlocked = !!store.get(MDL_BLOCKSHOW), states = {};
+  for (const m of vis) states[m.id] = await mdlState(m);
+  const keep = vis.filter(m => states[m.id] !== "none" || MDL.loaded === m.id || (MDL.msg && MDL.msg.modelId === m.id)).map(m => m.id), hid = mdlHideBlocked(vis, dev, showBlocked, keep);   // #944
+  for (const m of hid.shown){
+    const fit = mdlFit(m, dev), state = states[m.id], cached = state === "complete", partial = state === "partial", loaded = MDL.loaded === m.id, big = m.sizeBytes > 1.5e9, gate = mdlGate(m, dev);
     const blocked = MDL.msg?.startAction && MDL.msg.modelId === m.id;
     const act = MDL.busy ? '<span class="dim">Download oder Modellstart läuft …</span>' : blocked ? `<button class="btn" data-mdl="try" data-id="${m.id}">Trotzdem versuchen</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen (Platz freigeben)</button>` : loaded ? `<button class="btn" data-mdl="probe" data-id="${m.id}">Probelauf</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
       : fit.r === "nein" ? `<span class="dim" title="${esc(fit.why)}">geht auf diesem Gerät nicht</span>` : cached ? `<button class="btn pri" data-mdl="load" data-id="${m.id}">Laden</button> <button class="btn" data-mdl="delete" data-id="${m.id}">Löschen</button>`
@@ -279,7 +289,7 @@ async function modelView(){
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Modell im Browser</b><button class="btn" data-act="mdl-back">Zurück</button></div>${msgBox()}${mdlNoModelHint(l.models, dev)}${MDL.msg && !MDL.msg.startCrash && !MDL.msg.startMemory ? `<div class="note ${MDL.msg.kind}">${MDL.msg.html}</div>` : ""}
     <section class="card"><b>Wie das funktioniert</b><p class="dim" style="margin:6px 0">Das Modell läuft auf diesem Gerät. Dein Text wird <b>nicht ins Netz geschickt</b>. Heruntergeladen werden nur das Programm für das Modell (von ${esc((l.runtime && l.runtime.host) || "cdn.jsdelivr.net")}) und die Modelldatei (von huggingface.co), und zwar erst, wenn du auf „Herunterladen“ klickst. Das Modell schlägt nur vor; gespeichert wird nichts von allein.</p>
     ${webgpu ? "" : '<div class="note warn">Dieses Gerät meldet kein WebGPU. Ohne WebGPU läuft das Modell nicht oder sehr langsam; nutze dann den Chat mit GhostWriter.</div>'}${dev.shaderF16 ? "" : webgpu ? '<div class="note warn">WebGPU ohne „shader-f16“: die kleinen Modelle brauchen es.</div>' : ""}</section>
-    <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span>
+    <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}${hid.blocked.length ? mdlBlockLine(hid.blocked.length, showBlocked) : ""}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span>
     <div style="margin-top:10px"><button class="btn" data-mdl="probe-show" aria-pressed="${showProbe}">Probemodelle zeigen: ${showProbe ? "an" : "aus"}</button><div class="dim">Sehr kleine Modelle zum Ausprobieren: nur einfache Aufgaben, nie ein Vorschlag. Für die Messung am Handy und am Rechner.</div>${typeof plbOpenButton === "function" ? plbOpenButton() : ""}</div></section></div>`;
   window.scrollTo(0, 0);
 }
@@ -316,6 +326,7 @@ document.addEventListener("click", async ev => {
   if (k === "delete" && m){ if (confirm("Das Modell von diesem Gerät löschen?")){ MDL.crashModel = null; MDL.msg = null; S.msg = null; mdlDelete(m); } return; }
   if (k === "probe" && m){ MDL.msg = {kind:"info", html:"Probelauf läuft …"}; MDL.busy = true; modelView(); try { const r = await mdlProbe(m); MDL.msg = {kind:"ok", html:`Probelauf: ${r.tps.toFixed(1).replace(".", ",")} Token pro Sekunde.`}; } catch (e) { MDL.msg = {kind:"err", html:esc("Der Probelauf ist fehlgeschlagen: " + (e && e.message || e))}; } MDL.busy = false; return modelView(); }
   if (k === "cancel"){ if (MDL.abort){ try { MDL.abort.interrupt(); } catch (e) {} return; } MDL.cancel = true; MDL.msg = {kind:"info", html:"Wird abgebrochen …"}; const t = $("mdlproglabel"); if (t) t.textContent = "wird abgebrochen …"; return; }
+  if (k === "block-show"){ store.set(MDL_BLOCKSHOW, store.get(MDL_BLOCKSHOW) ? "" : "1"); return modelView(); }
   if (k === "probe-show"){ store.set(MDL_PROBESHOW, store.get(MDL_PROBESHOW) ? "" : "1"); return modelView(); }
   if (k === "probelauf"){ return typeof probelaufView === "function" ? probelaufView() : undefined; }
   if (k === "diag"){ try { await navigator.clipboard.writeText(await mdlDiagnose()); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }

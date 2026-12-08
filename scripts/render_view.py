@@ -1928,7 +1928,7 @@ def chapter_view(base, config, args, cnum):
     revision_ready = readiness(base, ch)['ready']
     values = {'PROJECT_TITLE_SHORT': p['title_short'] or p['title'], 'CHAPTER_ID': ch['id'], 'CHAPTER_NUMBER': cnum,
               'CHAPTER_GOAL': ch_goal, 'CHAPTER_SUMMARY': ch_summary,
-              'CHAPTER_TITLE': ch['title'], 'CHAPTER_SUBTITLE': sub.group(1) if sub else '',
+              'CHAPTER_TITLE': ch['title'], 'CHAPTER_SUBTITLE': str(ch.get('subtitle') or '').strip() or (sub.group(1) if sub else ''),
               'SECTION_COUNT_TEXT': f'{n} Abschnitt' + ('' if n == 1 else 'e'),
               'MARKER_COUNT_TEXT': 'keine offenen Marker' if not counts_total else f'{counts_total} offene{"r" if counts_total == 1 else ""} Marker',
               'CHAPTER_COST': cost_text(amount, est, project_only_costs(base)), 'CHAPTER_COST_HINT': cost_hint('Summe der Abschnittskosten', amount, est, project_only_costs(base)),
@@ -2874,7 +2874,8 @@ def chapter_readme(base, ch):
         m = re.search(rf'(?m)^## {re.escape(name)}\n\n(.*?)(?=^## |\Z)', text, re.S)
         v = m.group(1).strip() if m else ''
         return '' if v == 'Offen.' else v
-    return (sub.group(1) if sub else ''), part('Kurzbeschreibung'), part('Ziel des Kapitels')
+    own = str(ch.get('subtitle') or '').strip()   # structure.chapters[].subtitle (#911)
+    return (own or (sub.group(1) if sub else '')), part('Kurzbeschreibung'), part('Ziel des Kapitels')
 
 
 def positions(labels):
