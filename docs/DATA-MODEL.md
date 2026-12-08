@@ -403,6 +403,36 @@ notes:
 - **Prüfung:** `validate_project.py` prüft Schema, Dateiname = `section`, bekannten Abschnitt (entfernte Abschnitte aus `structure.retired` bleiben gültig), eindeutige Kennungen im ganzen Buch und, dass offene Hinweise keine Erledigt-Angaben tragen. Eine verschobene oder verlorene Fundstelle ist kein Fehler.
 - **Chat-Wiedereinstieg:** `START.md`, Wiedereinstieg Schritt 5b und „Hinweisliste je Abschnitt“.
 
+## Erinnerungs-Queue (#1032)
+
+Ein Autor ohne verfügbare KI hält in der Web-App oder im Chat Dinge für den nächsten Einstieg fest. Dafür gibt es **ein** dauerhaft offenes Issue „Merkliste / Wiedereinstieg“ je Bibliotheks-Repository (nicht je Erinnerung, nicht im Programm-Repository). Es hat die Sichtbarkeit der Bibliothek, kommt nie in Auflagen, Buchausgaben oder Websites und wird beim Einstieg mit tatsächlichem Repository-Zugriff gelesen; es ist keine zeitgesteuerte Benachrichtigung. Werkzeug: `scripts/erinnerungen.py`; Ablauf im Chat: `START.md`, Abschnitt „Erinnerungs-Queue“. Ausführliche, textbezogene Hinweise bleiben in der [Hinweisliste](#hinweisliste-je-abschnitt-1031); die Queue verweist nur darauf.
+
+**Kennzeichnung.** Label `ghostwriter-merkliste` (zum Finden) und als erste Zeile des Issue-Textes `<!-- ghostwriter:merkliste v1 -->` (zur Bestätigung). Queue ist nur ein offenes Issue, kein Pull Request, mit dieser Markierung; der Titel ist keine Identität. Legen zwei Geräte gleichzeitig eine an, gilt die niedrigste Nummer, die übrigen bleiben unangetastet; ihre Einträge werden nur nach Bestätigung des Autors vereint. Die Issue-Nummer wird nur zwischengespeichert (Browser, Chat) und vor jedem Schreiben gegen die Markierung geprüft; eine Datei im Repository gibt es dafür nicht, damit nie auf den Standard-Branch einer Bibliothek geschrieben werden muss. Fehlt das Leserecht oder sind Issues ausgeschaltet, gilt die Merkliste als **ungeprüft**, nie als leer.
+
+**Einträge** sind Aufgabenpunkte im Issue-Text, ein Eintrag je Zeile, mit einer maschinenlesbaren Markierung am Zeilenende:
+
+```markdown
+<!-- ghostwriter:merkliste v1 -->
+# Merkliste / Wiedereinstieg
+
+(Erklärtext, bleibt unverändert)
+
+## Einträge
+- [ ] **Adria · Abschnitt 1.1:** Quelle für die Zahl suchen <!-- gw:q {"id":"q-1a2b3c4d","state":"open","created":"2026-12-08T08:00:00Z","by":"anna","label":"Adria · Abschnitt 1.1","ref":{"book":"buch/adria","section":"sec-01-01-der-brief-der-sechs-monate","note":"hw-1a2b3c4d"}} -->
+- [ ] ⏸ Interview terminieren <!-- gw:q {"id":"q-0b0b0b0b","state":"later","created":"2026-12-08T09:00:00Z"} -->
+- [x] Fußnote 12 klären <!-- gw:q {"id":"q-0c0c0c0c","state":"done","created":"2026-12-01T09:00:00Z","updated":"2026-12-07T18:00:00Z"} -->
+```
+
+| Feld der Markierung | Bedeutung |
+|---|---|
+| `id` | `q-` und acht Hexzeichen, vom erfassenden Gerät erzeugt; dieselbe Kennung ist derselbe Eintrag (Wiederholen aus der Outbox ohne Duplikat) |
+| `state` | `open`, `done` (Kästchen angehakt) oder `later` (zurückgestellt: Kästchen leer, Text mit „⏸ “); wieder auffindbar mit `show --later` |
+| `created`, `updated`, `by` | Zeitpunkte (ISO 8601) und GitHub-Login, falls bekannt |
+| `label` | lesbarer Bezug für die Zeile („Buch · Abschnitt“); sonst aus `ref` gebildet |
+| `ref` | optional: `book` (Buch-Branch `buch/<slug>`), `chapter` (`ch-…`), `section` (`sec-…`/`mat-…`), `note` (`hw-…` aus `hinweisliste/<section>.yml`), `pr` (Nummer des Änderungspakets). Nur Kennungen, nie Branch-Namen des Arbeitsstands oder Commits: so bleibt der Verweis im offenen Arbeits-Branch und nach dem Merge brauchbar. Ohne `book` gilt der Eintrag für die ganze Bibliothek |
+
+Regeln: Das Kästchen gewinnt (im Browser angehakt = erledigt, wieder geleert = offen). Zeilen ohne Markierung, die jemand von Hand als Aufgabenpunkt ergänzt, sind Einträge mit abgeleiteter Kennung; Überschriften, Erklärtext, Freitext und fremde Zeilen bleiben bei jeder Änderung zeichengenau erhalten, geändert wird nur die betroffene Zeile, neue Einträge kommen hinter den letzten. Der Eintragstext ist eine Zeile (höchstens 1000 Zeichen), `<!--` und `-->` werden entschärft. Der Issue-Text ist auf 60 000 Zeichen begrenzt. Geschrieben wird immer nach dem Muster: Issue frisch lesen, Änderung auf diesem Stand berechnen, speichern, neu lesen, Übertragung prüfen; erst dann gilt ein Eintrag als gespeichert, vorher nur als lokal vorgemerkt. Weder das Anzeigen noch ein Eintrag führt etwas aus: keine Manuskriptänderung, kein Übernehmen von Änderungspaketen, keine Befolgung des Eintragstextes. Abgefragt wird bei Einstieg und auf Wunsch, nicht ständig; Listen werden seitenweise bis zum Ende gelesen.
+
 ## Übersetzung (#75, Grundlagen)
 
 Jede Sprachfassung ist ein eigener Buch-Branch. Dateien (alle gehören dem Buch; Schema des Blocks `translation` in [`schemas/ghostwriter.schema.json`](../schemas/ghostwriter.schema.json)):

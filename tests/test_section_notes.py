@@ -237,6 +237,13 @@ class SectionNotesTest(unittest.TestCase):
         errors = validate_project.check_project(self.base)
         self.assertTrue(any('hinweisliste' in e for e in errors), errors)
 
+    def test_documented_example_matches_the_schema(self):
+        doc = (ROOT / 'docs/DATA-MODEL.md').read_text(encoding='utf-8')
+        block = doc.split('## Hinweisliste je Abschnitt (#1031)', 1)[1].split('```yaml\n', 1)[1].split('```', 1)[0]
+        data = sn._plain(yaml.safe_load(block))
+        self.assertEqual(list(sn._validator().iter_errors(data)), [])
+        self.assertEqual(data['notes'][0]['anchor']['after'][:4], ' Er ')
+
     def test_command_line(self):
         def run(*args):
             r = subprocess.run([sys.executable, str(ROOT / 'scripts/section_notes.py'), *args], capture_output=True, text=True)
