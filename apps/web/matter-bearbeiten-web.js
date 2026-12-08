@@ -3,7 +3,7 @@
    matter/<datei>.md aus der Vorlage templates/matter.md plus der Eintrag in structure.front_matter bzw. back_matter von ghostwriter.yml, ein Commit auf dem Arbeits-Branch (Änderungspaket).
    Speichern ändert Titel (Kopf der Datei, Überschrift und ghostwriter.yml im selben Commit; ID und Dateiname bleiben), Ziel, Manuskript sowie bei Vorwort und Nachwort Verfasser und
    Ort/Datum (nur im Kopf, nie im Text). `approvals` bleibt immer unberührt; ein abgeschlossener Teil (approvals.section) behält seinen Text, bis er wieder geöffnet wird. Das Glossar
-   speichert matter-glossar-web.js. Gelesen wird frisch vom Arbeits-Branch, ghostwriter.yml wird nur an der betroffenen Stelle geändert (der Rest bleibt Zeichen für Zeichen). */
+   (matter.glossary.update, Abgleich mit der Serie) speichert matter-glossar-web.js über matterSave. Gelesen wird frisch vom Arbeits-Branch, ghostwriter.yml wird nur an der betroffenen Stelle geändert (der Rest bleibt Zeichen für Zeichen). */
 const MATTER_FILES = {dedication:"widmung", foreword:"vorwort", prologue:"prolog", epilogue:"epilog", afterword:"nachwort", glossary:"glossar", acknowledgments:"danksagung"};
 const MATTER_AREA_KEY = {front:"front_matter", back:"back_matter"};
 const MATTER_GOAL_TEXT = "<Was soll dieser Teil leisten? Bei Widmung und Danksagung: an wen?>", MATTER_GLOSSARY_GOAL = "Begriffe, die Leserinnen und Leser nachschlagen können.";
@@ -91,9 +91,10 @@ async function matterCreate(d){
   } catch (e) { S.msg = failMsg(e); kind = null; }
   S.from = null; show("matter", kind || undefined);
 }
-async function matterUpdate(d){
+/* Teil speichern; fürs Glossar ersetzt opts.glossary(md, ap, h) den Textblock (matter-glossar-web.js), opts.what(kind, title) liefert die Commit-Nachricht (Vorgabe: „<Teil> gespeichert“) */
+async function matterSave(d, action, opts){
   busy("Wird gespeichert …");
-  let kind = null;
+  opts = opts || {}; let kind = null;
   try {
     const work = await prepareWork(); await loadBookData(work);
     const item = matterFind(d && d.matter_id); if (!item) throw {message:"Der Teil ist nicht (mehr) im Buch."};
@@ -107,7 +108,8 @@ async function matterUpdate(d){
       const hd = new RegExp("^# " + String(item.title).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[ \\t]*$", "m"); md = md.replace(hd, () => "# " + title);
     }
     if (d.goal != null && String(d.goal).trim() !== matterGoalOf(md)) md = matterSetGoal(md, String(d.goal).trim(), kind);
-    if (kind !== "glossary" && d.manuscript != null && matterNorm(d.manuscript) !== matterNorm(msOf(md))){
+    if (kind === "glossary" && opts.glossary) md = opts.glossary(md, ap, h);
+    else if (kind !== "glossary" && d.manuscript != null && matterNorm(d.manuscript) !== matterNorm(msOf(md))){
       if (ap.section) throw {message:"Der Teil ist abgeschlossen. Den Text kannst du erst ändern, wenn du ihn wieder öffnest."};
       md = matterSetManuscript(md, String(d.manuscript));
     }
@@ -118,9 +120,10 @@ async function matterUpdate(d){
     }
     const files = {[item.path]:md}, orig = {[item.path]:cur.text};
     if (title !== item.title){ const gy = (await getFile("ghostwriter.yml", work, true)).text; orig["ghostwriter.yml"] = gy; files["ghostwriter.yml"] = matterRetitle(gy, item.id, title); }
-    const r = await commit(changed(files, orig), `${matterLabel(kind, title)} gespeichert`, {action:"matter.update"});
-    S.msg = savedMsg(`${title} gespeichert.`, r);
+    const what = opts.what ? opts.what(kind, title) : `${matterLabel(kind, title)} gespeichert`, r = await commit(changed(files, orig), what, {action});
+    S.msg = savedMsg(`${what}.`, r);
   } catch (e) { S.msg = failMsg(e); }
   S.from = null; show("matter", kind || undefined);
 }
+const matterUpdate = d => matterSave(d, "matter.update");
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.create": data => matterCreate(data), "matter.update": data => matterUpdate(data)});

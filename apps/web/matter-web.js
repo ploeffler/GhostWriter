@@ -1,7 +1,7 @@
 /* ---------- Vor- und Nachspann (#951, view.matter) ----------
    „Vor- und Nachspann“ in der Projektübersicht zeigt die Liste der möglichen Teile (Widget „vor-nachspann“), ein Teil öffnet sich mit dem Widget „teil-bearbeiten“.
    Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Anlegen und Speichern
-   (matter.create, matter.update) macht matter-bearbeiten-web.js (#951). Der Vergleich der Glossarbegriffe mit der Serie (Block SERIES_TERMS) entfällt hier. */
+   (matter.create, matter.update) macht matter-bearbeiten-web.js (#951). Der Vergleich der Glossarbegriffe mit der Serie (Block SERIES_TERMS) und das Speichern des Glossars stehen in matter-glossar-web.js. */
 /* Art → [Bereich, Vorgabetitel, Hinweis]; Reihenfolge = Reihenfolge im Buch (MATTER in scripts/render_view.py) */
 const MATTER_KINDS = {
   dedication:["front", "Widmung", "eigene Seite nach der Titelei, ohne Überschrift"], foreword:["front", "Vorwort", "vor dem Prolog bzw. Kapitel 1; optional von einer anderen Person"],
@@ -49,7 +49,7 @@ async function matterPartData(item){
     RESEARCH:MATTER_RESEARCH_KINDS.includes(kind) ? "1" : "", GHOSTWRITING:MATTER_GHOST.includes(kind) ? "1" : "",
     PERSONAL_NOTE:["dedication", "acknowledgments"].includes(kind) ? "Persönlicher Teil: Du schreibst den Text selbst." : "",
     STALE_TEXT:st ? staleHint(st) : "", STALE_NONE:st ? "" : "1", STALE_ARGS:JSON.stringify({section_id:item.id}),
-    MARKERS:markers, GLOSSARY_ENTRIES:entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : 1).map(([a, b]) => ({G_TERM:a, G_TEXT:b}))});
+    MARKERS:markers, GLOSSARY_ENTRIES:entries.slice().sort((a, b) => germanKey(a[0]) < germanKey(b[0]) ? -1 : 1).map(([a, b]) => ({G_TERM:a, G_TEXT:b}))}, kind === "glossary" ? await matterSeriesTerms(entries) : {});   // Begriffe der Serie (#116, #951)
 }
 async function matterView(id){
   if (!S.book){ S.msg = {kind:"info", html:esc("Vor- und Nachspann gehören zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
