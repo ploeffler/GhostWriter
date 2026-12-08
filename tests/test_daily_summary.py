@@ -112,7 +112,8 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(trigger['schedule'], [{'cron': '0 6 * * *'}])
         step = workflow['jobs']['update']['steps'][-1]
         self.assertTrue(step['continue-on-error'])
-        self.assertEqual(step['if'], 'always()')
+        self.assertTrue(step['if'].startswith('always()'))   # #1023: zusätzlich nur nach erfolgreichem Checkout
+        self.assertIn("steps.checkout.outcome == 'success'", step['if'])
         self.assertEqual(step['env']['UPDATE_OUTCOME'], '${{ steps.apply.outcome }}')
 
 

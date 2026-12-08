@@ -17,6 +17,13 @@ const info = {default_branch:"main"};
   await x.dlgValidateBooks(info, ["buch/alt", "buch/neu"]); // neu angelegt, library.json noch nicht aktualisiert
   await assert.rejects(x.dlgValidateBooks(info, ["buch/alt", "buch/weg"]), e => /nicht mehr vorhanden: buch\/weg/.test(e.message)); // gelöscht
   await assert.rejects(x.dlgValidateBooks(info, ["main"]), e => /Kein vorhandenes Buch: main/.test(e.message));
-  await assert.rejects(x.dlgValidateBooks(info, []), e => /kein vorhandenes Buch/.test(e.message));
+  await assert.rejects(x.dlgValidateBooks(info, []), e => /kein Buch gewählt/.test(e.message));
+  await assert.rejects(x.dlgValidateBooks(info, ["buch/alt", "buch/alt"]), e => /mehrfach: buch\/alt/.test(e.message));   // eigene Meldung, nicht „kein vorhandenes Buch“
+  // #1025: keine versteckte Obergrenze 100; 100/101/140 vorhandene Bücher werden geprüft, ein fehlender Branch bleibt einzeln benannt
+  for (const n of [100, 101, 140]){
+    const many = Array.from({length:n}, (_, i) => "buch/b" + i), big = load(many, many);
+    await big.dlgValidateBooks(info, many);
+    const gone = load(many, many.slice(1)); await assert.rejects(gone.dlgValidateBooks(info, many), e => /nicht mehr vorhanden: buch\/b0(\.|$)/.test(e.message));
+  }
   console.log("bevollmaechtigung-buecher ok");
 })().catch(e => { console.error(e); process.exit(1); });

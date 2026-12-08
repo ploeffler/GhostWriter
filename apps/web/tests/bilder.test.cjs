@@ -10,7 +10,7 @@ function make(files, cfg){
     getFile: async p => { if (!(p in files)) throw {message:"nf"}; return {text:files[p]}; }, listDir: async d => Object.keys(files).filter(k => k.startsWith(d + "/")).map(k => ({name:k.slice(d.length + 1), path:k})),
     pool: async (items, n, fn) => Promise.all(items.map(fn)), charItems: () => (cfg.characters || []), front: t => { const m = /^---\n([\s\S]*?)\n---/.exec(t); return m ? ctx.window.jsyaml.load(m[1]) : {}; },
     msOf: t => { const k = "\n## Manuskript\n", i = t.indexOf(k); return i < 0 ? "" : t.slice(i + k.length).trim(); },
-    widget: (n, d) => calls.push({n, d}), show: (v, a) => calls.push({show:v, a}), GW_PORTS:{}, console};
+    widget: (n, d) => calls.push({n, d}), show: (v, a) => calls.push({show:v, a}), GW_PORTS:{}, console, chapters: () => ctx.S.struct || []};
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
   vm.runInContext(read("web/bilder-web.js") + "\nthis.api = {imagesData, imagesView};", ctx);
   return {ctx, calls};
@@ -26,6 +26,16 @@ function make(files, cfg){
   // Teil von Vor- und Nachspann: Ordner unter matter/images, leer ohne Bilder
   const m = await ctx.api.imagesData("mat-widmung"); assert.equal(m.TARGET_TITLE, "Widmung"); assert.equal(m.IMAGES.length, 0);
   await assert.rejects(ctx.api.imagesData("sec-9"), e => /nicht gefunden/.test(e.message));
+  // #1024: Abschnitt, den die Abschnittsansicht aus dem Index (S.struct) kennt, obwohl ghostwriter.yml keine structure.chapters enthält
+  const idxOnly = make(FILES, Object.assign({}, cfg, {structure:{front_matter:cfg.structure.front_matter}}));
+  idxOnly.ctx.S.struct = [{id:"ch-1", path:"chapters/01", sections:[{id:"sec-1", title:"Anfang", path:"chapters/01/sections/01.md"}]}];
+  const di = await idxOnly.ctx.api.imagesData("sec-1"); assert.equal(di.TARGET_ID, "sec-1"); assert.equal(di.IMAGES.length, 2);
+  assert.equal((await idxOnly.ctx.api.imagesData("mat-widmung")).TARGET_TITLE, "Widmung", "Vor-/Nachspann weiter aus cfg.structure");
+  // falsches oder veraltetes Ziel: keine Ratekennung, anonymisierte Diagnose (Art und Mengen), Rückkehr statt Fehlerschleife
+  for (const bad of ["sec-9", "mat-fehlt", "", undefined]) await assert.rejects(ctx.api.imagesData(bad), e => /nicht gefunden \(Ziel: (Abschnitt|Vor-\/Nachspann|ohne Kennung); geladen: 0 Kapitel, 0 Abschnitte, 1 Teile\)/.test(e.message) && !/sec-9|mat-fehlt/.test(e.message.replace(/„[^“]*“/, "")));
+  // Buchwechsel: der neue Stand zeigt nie Abschnitte des vorherigen Buchs
+  const other = make({}, {structure:{chapters:[{id:"ch-9", path:"chapters/09", sections:[{id:"sec-9", title:"Neu", path:"chapters/09/sections/01.md"}]}]}});
+  await assert.rejects(other.ctx.api.imagesData("sec-1"), e => /nicht gefunden/.test(e.message));
   await ctx.api.imagesView("sec-1"); assert.equal(calls.at(-1).n, "bilder");
   await ctx.api.imagesView("sec-9"); assert.equal(calls.at(-1).show, "project"); assert.equal(ctx.S.msg.kind, "err");
   ctx.S.book = null; await ctx.api.imagesView("sec-1"); assert.equal(calls.at(-1).show, "library");

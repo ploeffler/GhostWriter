@@ -86,6 +86,7 @@ OWN_WORKFLOW = 'own-*.yml'   # eigene Workflows einer Bibliothek (#825): das Upd
 OWN_ONLY = ('LICENSE', 'site')
 TRAILER = 'GhostWriter-Aktion: update'
 ISSUE_TITLE = 'GhostWriter-Update fehlgeschlagen ({branch})'
+ACCESS_ISSUE_TITLE = 'GhostWriter-Update fehlgeschlagen (Zugang zum Repository)'   # #1023: ein Sammel-Issue statt eines je Branch
 BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com']
 
 
@@ -208,6 +209,22 @@ def report_failure(branch, text):
         api('POST', f'/issues/{issue["number"]}/comments', {'body': text})
     else:
         api('POST', '/issues', {'title': title, 'body': text})
+
+
+def report_access_failure(text):
+    """#1023: ein einziges Sammel-Issue je Repository für den Zugangsfehler; ein vorhandenes wird ergänzt, nicht neu angelegt."""
+    issue = find_issue(ACCESS_ISSUE_TITLE)
+    if issue:
+        api('POST', f'/issues/{issue["number"]}/comments', {'body': text})
+    else:
+        api('POST', '/issues', {'title': ACCESS_ISSUE_TITLE, 'body': text})
+
+
+def close_access_issue(text):
+    issue = find_issue(ACCESS_ISSUE_TITLE)   # nur das eigene Sammel-Issue, nie fremde Tickets
+    if issue:
+        api('POST', f'/issues/{issue["number"]}/comments', {'body': text})
+        api('PATCH', f'/issues/{issue["number"]}', {'state': 'closed'})
 
 
 def report_success(branch, text):
@@ -741,11 +758,25 @@ TRANSIENT = re.compile(r'Internal Server Error|HTTP 5\d\d|\b50[0-4]\b|remote end
 STALE = re.compile(r'non-fast-forward|fetch first|\(stale info\)|cannot lock ref', re.I)
 
 
+# #1023: eindeutig fehlender Schreibzugang (Token ohne Recht, abgelaufen, Repository nicht freigegeben). Ein 403 allein
+# genügt nicht: Rate-Limits (secondary rate limit, abuse) bleiben im Warte- und Wiederholungsweg.
+DENIED = re.compile(r'Permission to \S+ denied|Write access to repository not granted|'
+                    r'remote: Invalid username or (password|token)|Authentication failed|Bad credentials', re.I)
+RATE_LIMIT = re.compile(r'rate limit|abuse detection|too many requests|\b429\b', re.I)
+DENIED_HEAD = 'Zugang zum Repository fehlt'
+DENIED_HINT = ('Das Secret `GHOSTWRITER_UPDATE_TOKEN` prüfen: abgelaufen oder widerrufen? Dieses Repository in der '
+               'Repository-Liste des Tokens freigegeben? Berechtigungen „Contents“ und „Workflows“ auf „Read and write“? '
+               'Danach das Secret neu setzen und das Update von Hand starten. Das kann nur der Eigentümer beheben '
+               '(docs/UPDATES.md).')
+
+
 def push_kind(stderr):
     """Art eines abgelehnten Pushs: 'transient' (Serverfehler, nochmal versuchen), 'stale' (Branch ist inzwischen
-    weiter, neu einspielen) oder 'other' (z. B. fehlendes Workflow-Recht)."""
+    weiter, neu einspielen), 'denied' (Zugang ohne Schreibrecht, #1023) oder 'other' (z. B. fehlendes Workflow-Recht)."""
     if STALE.search(stderr or ''):
         return 'stale'
+    if DENIED.search(stderr or '') and not RATE_LIMIT.search(stderr or ''):
+        return 'denied'
     if TRANSIENT.search(stderr or ''):
         return 'transient'
     return 'other'
@@ -767,6 +798,8 @@ def push_error(branch, stderr):
     tail = f'\n\n```\n{stderr.strip()[-2000:]}\n```'
     if 'without `workflow` scope' in stderr or 'without workflow scope' in stderr:
         return f'Push nach {branch} abgelehnt: Token ohne Workflow-Recht. {WORKFLOW_SCOPE_HINT}' + tail
+    if push_kind(stderr) == 'denied':
+        return f'{DENIED_HEAD}: Push nach {branch} abgelehnt. {DENIED_HINT}' + tail
     if push_kind(stderr) == 'transient':
         return (f'Push nach {branch} abgelehnt: GitHub-Serverfehler, auch nach mehreren Versuchen; '
                 'der nächste Lauf versucht es erneut (oder von Hand neu starten).' + tail)
@@ -848,7 +881,13 @@ def main(argv):
              '| Branch | hinter | Ergebnis |', '|---|--:|---|']
     icon = {'updated': '✅', 'current': '✔️', 'skipped': '⏭️', 'failed': '❌', 'conflict': '⚠️'}
     results, failed = [], False
+    denied = None   # #1023: Text des ersten Zugangsfehlers; danach keine Pushes mehr
     for branch in branches(manifest, same_repo, ref, args.branch):
+        if denied:
+            res = {'branch': branch, 'status': 'skipped', 'text': 'übersprungen: Token ohne Schreibrecht (siehe Sammelmeldung)'}
+            results.append(res)
+            lines.append(f'| `{branch}` | – | {icon["skipped"]} {res["text"]} |')
+            continue
         up_rev, up_label = counterpart(branch)
         up_manifest = yaml.safe_load(show(up_rev, MANIFEST) or '{}') or {}
         try:
@@ -865,10 +904,14 @@ def main(argv):
         lines.append(f'| `{branch}` | {res.get("behind", "?")} | {icon[res["status"]]} {res["text"].splitlines()[0]} |')
         if res['status'] == 'failed':
             failed = True
-            if not args.dry_run:
+            if res['text'].startswith(DENIED_HEAD):
+                denied = res['text']
+            elif not args.dry_run:
                 report_failure(branch, res['text'])
         elif res['status'] == 'updated' and not args.dry_run:
             report_success(branch, f'Behoben: {res["text"]}')
+        if denied:
+            continue
         if res['status'] in ('updated', 'current') and not same_repo and not branch.startswith(WORK_PREFIX):
             # Plugins des Buchs einspielen (ghostwriter-plugins#2); ein Fehler dort lässt das Kern-Update gelten.
             if res['status'] == 'updated' and not args.dry_run:
@@ -882,7 +925,9 @@ def main(argv):
                 lines.append(f'| `{branch}` (Plugins) | – | {icon[plug["status"]]} {plug["text"].splitlines()[0]} |')
                 if plug['status'] == 'failed':
                     failed = True
-                    if not args.dry_run:
+                    if plug['text'].startswith(DENIED_HEAD):
+                        denied = plug['text']
+                    elif not args.dry_run:
                         report_failure(branch, plug['text'])
                 elif plug['status'] == 'updated' and not args.dry_run:
                     report_success(branch, f'Behoben: {plug["text"]}')
@@ -895,6 +940,18 @@ def main(argv):
             if work:
                 results.append(work)
                 lines.append(f'| `{work["branch"]}` | {work.get("behind", "?")} | {icon[work["status"]]} {work["text"].splitlines()[0]} |')
+                if work['status'] == 'failed' and work['text'].startswith(DENIED_HEAD):
+                    failed, denied = True, work['text']
+    if denied:
+        skipped = sum(1 for r in results if r['status'] == 'skipped' and 'Token ohne Schreibrecht' in r['text'])
+        ok = sum(1 for r in results if r['status'] in ('updated', 'current'))
+        lines += ['', f'❌ {denied.split(chr(10))[0]}', '',
+                  f'{ok} Branches vor dem Fehler erfolgreich, {skipped} übersprungen. Die Pushes wurden nach dem ersten '
+                  'Zugangsfehler abgebrochen.']
+        if not args.dry_run:
+            report_access_failure(denied)
+    elif not failed and not args.dry_run and args.branch is None:
+        close_access_issue('Der Zugang funktioniert wieder; das Update ist ohne Zugangsfehler durchgelaufen.')
     summary(lines)
     if args.status:
         Path(args.status).write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')

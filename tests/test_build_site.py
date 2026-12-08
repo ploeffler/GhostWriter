@@ -241,6 +241,35 @@ class TestLibrary(BuildSiteCase):
         git(repo, 'checkout', '-q', 'buch/eins')
         self.assertEqual((repo / 'approvals.yml').read_text(encoding='utf-8'), ledger_before)
 
+    def test_sichtbarkeit_je_kapitel_und_abschnitt_1005(self):
+        """#1005: public am Kapitel/Abschnitt: true zeigt einen offenen Abschnitt als Entwurf (ohne Freigabe), false verbirgt einen
+        abgeschlossenen; ohne Angabe bleibt alles wie bisher; der Abschnittswert geht dem des Kapitels vor."""
+        repo = self.library({'site': True, 'search': True}, {'eins': {'show': True}, 'zwei': {'show': True}})
+        for short in ('eins', 'zwei'):
+            git(repo, 'checkout', '-q', f'buch/{short}')
+            cfg_path = repo / 'ghostwriter.yml'
+            cfg = yaml.safe_load(cfg_path.read_text(encoding='utf-8'))
+            opened = repo / cfg['structure']['chapters'][1]['sections'][0]['path']
+            opened.write_text(opened.read_text(encoding='utf-8').replace('## Manuskript\n', '## Manuskript\n\nOffenwort Zitronenfalter.\n', 1), encoding='utf-8')
+            if short == 'eins':
+                cfg['structure']['chapters'][1]['public'] = True            # Kapitel erbt auf Abschnitte
+                cfg['structure']['chapters'][0]['sections'][0]['public'] = False   # abgeschlossen, aber verborgen
+                cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+            git(repo, 'add', '-A')
+            git(repo, 'commit', '-qm', 'Sichtbarkeit')
+        git(repo, 'checkout', '-q', 'main')
+        self.assertEqual(self.build(repo), 0)
+        eins = {p.name: p.read_text(encoding='utf-8') for p in (self.out / 'buch/eins').glob('*.html')}
+        shown = [n for n, t in eins.items() if 'Zitronenfalter' in t]
+        self.assertTrue(shown)
+        for n in shown:
+            self.assertIn('class="notice draft"', eins[n])
+        self.assertNotIn('1-1.html', eins)   # verborgener, abgeschlossener Abschnitt
+        self.assertTrue(any(e['b'] == 'Buch eins' and 'Zitronenfalter' in e['x'] for e in json.loads(self.page('search-index.json'))))
+        for p in (self.out / 'buch/zwei').glob('*.html'):
+            self.assertNotIn('Zitronenfalter', p.read_text(encoding='utf-8'))
+        self.assertIn('1-1.html', {p.name for p in (self.out / 'buch/zwei').glob('*.html')})
+
     def test_listing_zeigt_keinen_text(self):
         repo = self.library({'site': True}, {'eins': {'show': True, 'content': 'listing', 'notices': ['Nicht zur Navigation']}})
         self.build(repo)
@@ -343,6 +372,31 @@ class TestSeriesShelf(BuildSiteCase):
         self.assertIn('<span class="more">+3</span>', page)
         self.assertEqual(page.count('class="vol"'), 4)
         self.assertIn('Reihe · 7 Bände', page)
+
+    def test_serienuntertitel_1015(self):
+        """#1015: subtitle der Serie als eigener Wert; Vorgabe-Vorlage zeigt ihn statt der Autorenliste, escaped; ohne bleibt wie bisher."""
+        repo = self.lib()
+        data = json.loads((repo / 'library.json').read_text(encoding='utf-8'))
+        data['series'][0]['subtitle'] = 'Von Wünschen & <Folgen>'
+        for b in data['books']:
+            b['author'] = 'Wilhelm Hauff'
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.home(repo)
+        self.assertEqual(page.count('Von Wünschen &amp; &lt;Folgen&gt;'), 2)   # Kachel und Kartenkopf
+        self.assertIn('<span class="muted subtitle">Von Wünschen &amp; &lt;Folgen&gt;</span>', page)
+        self.assertNotIn('<Folgen>', page)
+        # eigene Vorlage: freie Platzierung, kein „von“ erzwungen
+        (repo / 'site/templates').mkdir(parents=True)
+        (repo / 'site/templates/series-tile.html').write_text(
+            '<li class="series-tile" data-x="$subtitle|$authors"><h2>$title</h2></li>', encoding='utf-8')
+        page = self.home(repo)
+        self.assertIn('data-x="Von Wünschen &amp; &lt;Folgen&gt;|', page)
+        # ohne Untertitel keine leere Zusatzzeile
+        data['series'][0].pop('subtitle')
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        (repo / 'site/templates/series-tile.html').unlink()
+        page = self.home(repo)
+        self.assertNotIn('class="muted subtitle"', page)
 
     def test_ersatztitel_statt_roher_id(self):
         page = self.home(self.lib(series_meta=False))
