@@ -147,6 +147,10 @@ async function saveSection(data){
       md = setBlock(md, "Manuskript", data.manuscript);
     }
     if (data.fact_check) md = setFact(md, data.fact_check);
+    if (Array.isArray(data.characters)){   // Figuren (#1049): nur schreiben, wenn sich die Auswahl geändert hat; unbekannte Kennungen bleiben unberührt
+      const have = h.characters || [], known = new Set(charItems().map(c => c.id)), want = data.characters.filter(id => known.has(id));
+      if (want.length !== have.filter(id => known.has(id)).length || want.some(id => !have.includes(id))) md = setSecChars(md, [...have.filter(id => want.includes(id) || !known.has(id)), ...want.filter(id => !have.includes(id))]);
+    }
     const files = md === cur.text ? [] : [{path:x.s.path, content:md}], what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
     const r = local ? await localCommit(files, what, {action:"section.update", seen:{[x.s.path]: cur.sha || null}, base:{[x.s.path]: cur.text}}) : await commit(files, what, {action:"section.update"});
     S.msg = savedMsg("Gespeichert.", r);

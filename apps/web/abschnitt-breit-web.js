@@ -178,6 +178,15 @@ function wideJumps(byRole){
     el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
   });
 }
+/* Figurenseite öffnen (#1049): neben jeder Figur der Auswahl ein kleiner Knopf, wie „Figur zeigen“ im Chat; die Auswahl selbst bleibt unberührt */
+function charLinks(root){
+  root.querySelectorAll("#gw-chars label").forEach(l => {
+    const i = l.querySelector("input"); if (!i || l.querySelector(".gw-charopen")) return;
+    const name = l.textContent.trim(), b = document.createElement("button"); b.type = "button"; b.className = "gw-charopen link"; b.title = `Figur „${name}“ öffnen`; b.setAttribute("aria-label", b.title); b.innerHTML = `<i class="ti ti-external-link" aria-hidden="true"></i>`;
+    b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); window.sendPrompt(GW.message(`Figur „${name}“ zeigen`, "view.character", {character_id:i.value})); });
+    l.appendChild(b);
+  });
+}
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
-  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") wideApply(root);
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
 }; }
