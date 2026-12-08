@@ -1,0 +1,66 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Breite Abschnittsseite</title><base href="../"><link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css">
+<script src="vendor/js-yaml.min.js"></script><header></header><div id="crumbs"></div><main id="app"><div class="one"><div id="gw"></div></div></main><p id="result">Wartet</p>
+<script>
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
+const GW_PORTS={};
+const roleWhy=()=>"", ST=s=>({planned:"geplant",writing:"Schreiben",approved:"abgeschlossen",ready_for_approval:"bereit zum Abschluss"}[s]||s);
+</script>
+<script src="../shared/s01-kern.js"></script><script src="../shared/s03-abschnittsdateien.js"></script>
+<script src="abschnitt-breit-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
+<script>
+const sent=[]; window.sendPrompt=t=>{sent.push(t);};
+S.struct=[{id:'ch-1',title:'Anfang',sections:[{id:'s1',title:'Ankunft',path:'p1',status:'approved'},{id:'s2',title:'Der Hafen',path:'p2',status:'writing'},{id:'s3',title:'Abend',path:'p3',status:'planned'},{id:'s4',title:'Nacht',path:'p4',status:'ready_for_approval'}]}];
+S.chap=0;S.sec=S.struct[0].sections[1];S.secFile={text:'---\nstatus: writing\n---\n'};S.readRef='r';
+const DATA={HEAD_SHA:'a'.repeat(40),SECTION_ID:'s2',SECTION_NUMBER:'1.2',SECTION_TITLE:'Der Hafen',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:'Der Text des Abschnitts.',APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',
+  CHAPTER_ID:'ch-1',CHARACTERS_ENABLED:'1',ALL_CHARACTERS:[{C_ID:'c1',C_NAME:'Anna',C_ON:'1'},{C_ID:'c2',C_NAME:'Bernd',C_ON:'0'}],MARKER_COUNT_TEXT:'1 offener Marker',MARKERS:[{MARKER_TYPE:'quelle',MARKER_LABEL:'Quelle prüfen',MARKER_TEXT:'Beleg'}],
+  HINTS:[{H_KIND_TEXT:'Stil',H_TEXT:'zu lang',H_QUOTE:'ein Satz'}],PREV_SECTION_ID:'s1',NEXT_SECTION_ID:'s3',PREV_SECTION_PROMPT:'p',NEXT_SECTION_PROMPT:'n',SECTION_GOAL:'Das Ziel.',SECTION_SUMMARY:'Kurz.',SECTION_COST:'–',STALE_NONE:'1',
+  CHECKS_JSON:'[{"kind":"structure","result":"passed","state":"current","label":"S"}]'};
+const q=s=>document.querySelector(s), qa=s=>[...document.querySelectorAll(s)];
+const assert=(v,m)=>{if(!v)throw Error(m);};
+const W=window.innerWidth, wide=W>=1400, tick=()=>new Promise(r=>setTimeout(r,30));
+const rect=s=>{const e=typeof s==='string'?q(s):s;return e.getBoundingClientRect();}, shown=s=>{const e=typeof s==='string'?q(s):s;return !!e&&getComputedStyle(e).display!=='none'&&e.getClientRects().length>0;};
+async function draw(data,after){ $('app').innerHTML='<div class="one"><div id="gw"></div></div>'; GW.render('abschnitt-bearbeiten',data||DATA,$('gw'),'de'); if(after)after(); GW_PORTS.afterRender('abschnitt-bearbeiten',$('gw')); await editorAttach('abschnitt-bearbeiten',$('gw')); await tick(); }
+(async()=>{try{
+document.getElementById('result').textContent='stage draw'; store.set('gw.wide.text','');
+await draw();
+const wrap=q('#gw-abschnitt'); assert(wrap.dataset.wide==='on','Blöcke nicht erkannt: '+wrap.dataset.wide);
+// Blockfolge wie bisher von oben nach unten
+const ids=['#gw-goal','[data-gw-if=MARKERS]','[data-gw-if=CHECKS_JSON]','[data-gw-if=HINTS]','#gw-chars','.EasyMDEContainer','#gw-fc','[data-task=Recherche]','#gw-save'];
+if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) assert(tops[i]>tops[i-1],'Reihenfolge unter 1400 px verändert: '+ids[i]+' '+JSON.stringify(tops));
+  assert(!shown('.gw-secnav'),'Abschnittsliste unter 1400 px sichtbar'); assert(!shown('.gw-tabs'),'Reiter unter 1400 px sichtbar'); assert(!shown('.gw-textbar'),'„Nur Text“ unter 1400 px sichtbar');
+  assert(getComputedStyle(q('.gw-col-side')).display==='contents','Seitenhülle nicht unsichtbar'); assert(!q('.one').classList.contains('one-wide')||rect('.one').width<=W,'');
+  assert(rect('.EasyMDEContainer').width<=900,'Text breiter als vorher'); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft über (waagrecht)');
+  assert(q('.CodeMirror'),'Editor fehlt');
+} else {
+  const nav=rect('.gw-secnav'), main=rect('.gw-col-main'), side=rect('.gw-col-side');
+  assert(shown('.gw-secnav')&&shown('.gw-tabs'),'Spalten fehlen'); assert(nav.right<=main.left+1&&main.right<=side.left+1,'keine drei Spalten nebeneinander: '+JSON.stringify([nav,main,side].map(r=>[Math.round(r.left),Math.round(r.right)])));
+  assert(main.width<=48*16+1,'Text breiter als die Lesebreite: '+main.width); assert(rect('.EasyMDEContainer').width>=500,'Text zu schmal: '+rect('.EasyMDEContainer').width); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft über');
+  assert(q('.one').classList.contains('one-wide'),'breite Seite ohne Klasse');
+  // Liste: Status, Fortschritt, aktueller Abschnitt
+  const items=qa('.gw-sn-item'); assert(items.length===4,'Abschnitte: '+items.length); assert(items[1].getAttribute('aria-current')==='page','aktueller Abschnitt nicht markiert'); assert(items[0].querySelector('.gw-dot-ok')&&items[1].querySelector('.gw-dot-work')&&items[2].querySelector('.gw-dot-plan')&&items[3].querySelector('.gw-dot-ready'),'Status-Punkte');
+  assert(/1 von 4 abgeschlossen/.test(q('.gw-sn-count').textContent),'Fortschritt: '+q('.gw-sn-count').textContent); assert(q('.gw-sn-prog').getAttribute('aria-valuenow')==='1','Fortschrittsbalken');
+  items[2].click(); assert(/view\.section/.test(sent[sent.length-1])&&/section_id=s3/.test(sent[sent.length-1]),'Sprung: '+sent[sent.length-1]); const n0=sent.length; items[1].click(); assert(sent.length===n0,'aktueller Abschnitt darf nicht springen');
+  const step=qa('.gw-sn-step button'); assert(step.length===2&&!step[0].disabled&&!step[1].disabled,'Zurück/Weiter'); step[1].click(); assert(/section_id=s3/.test(sent[sent.length-1]),'Weiter springt nicht'); step[0].click(); assert(/section_id=s1/.test(sent[sent.length-1]),'Zurück springt nicht');
+  // Reiter
+  const tabs=qa('.gw-tab'); assert(tabs.map(t=>t.textContent).join('|')==='Infos|Hinweise (2)|Figuren & Orte (2)','Reiter: '+tabs.map(t=>t.textContent)); assert(tabs[0].getAttribute('aria-selected')==='true','erster Reiter nicht aktiv');
+  assert(shown('#gw-goal')&&shown('#gw-fc')&&!shown('[data-gw-if=MARKERS]')&&!shown('#gw-chars'),'Reiter Infos zeigt Falsches');
+  tabs[1].click(); assert(shown('[data-gw-if=MARKERS]')&&shown('[data-gw-if=HINTS]')&&!shown('#gw-goal'),'Reiter Hinweise'); tabs[2].click(); assert(shown('#gw-chars')&&!shown('[data-gw-if=MARKERS]'),'Reiter Figuren');
+  tabs[2].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); assert(q('.gw-tab[aria-selected=true]').dataset.tab==='info','Pfeiltaste springt nicht weiter (Umlauf)'); tabs[0].click();
+  // Nur Text
+  const mw=rect('.gw-col-main').width; q('[data-wtext]').click(); assert(wrap.classList.contains('gw-texton')&&!shown('.gw-secnav')&&!shown('.gw-col-side'),'„Nur Text“ blendet nicht aus'); assert(store.get('gw.wide.text')==='1','„Nur Text“ nicht gemerkt'); assert(rect('.gw-col-main').width<=48*16+1&&rect('.gw-col-main').width>=Math.min(mw,500),'Text in „Nur Text“ nicht in Lesebreite');
+  await draw(); assert(q('#gw-abschnitt').classList.contains('gw-texton'),'„Nur Text“ geht beim Neuzeichnen verloren'); q('[data-wtext]').click(); assert(!q('#gw-abschnitt').classList.contains('gw-texton')&&shown('.gw-secnav'),'„Nur Text“ lässt sich nicht beenden'); assert(store.get('gw.wide.text')==='','„Nur Text“ nicht gelöscht');
+}
+// Verschobene Blöcke behalten ihre Ereignisbehandler: Speichern liefert Ziel, Text und Figuren
+sent.length=0; q('#gw-goal').value='Neues Ziel'; q('#gw-chars input[value=c2]').checked=true; const msg=q('.CodeMirror').CodeMirror; msg.setValue('Neuer Text.');
+q('#gw-save').click(); const s=sent[sent.length-1]||''; assert(/section\.update/.test(s)&&/goal: Neues Ziel/.test(s)&&/manuscript: Neuer Text\./.test(s)&&/c2/.test(s),'Speichern nach dem Umordnen: '+s);
+await draw(); q('#gw-lock').click(); assert(q('#gw-abschnitt').classList.contains('locked')&&getComputedStyle(q('.gw-lockable')).pointerEvents==='none','Sperren wirkt nicht'); q('#gw-lock').click();
+// Rückfall: abweichende Blockfolge oder unbekannter Block lässt die Seite einspaltig
+await draw(DATA,()=>{const l=q('.gw-lockable'); l.insertBefore(document.createElement('div'),l.firstElementChild).textContent='unbekannter Block';});
+assert(q('#gw-abschnitt').dataset.wide==='off'&&!q('.gw-col-main')&&!q('.gw-secnav')&&!q('.one').classList.contains('one-wide'),'Rückfall auf einspaltig fehlt');
+await draw(DATA,()=>{const l=q('.gw-lockable'); l.appendChild(l.firstElementChild);}); assert(q('#gw-abschnitt').dataset.wide==='off','vertauschte Blockfolge nicht erkannt');
+// Ohne Marker, Hinweise, Figuren: Reiter zeigen Leertext
+await draw(Object.assign({},DATA,{MARKERS:[],HINTS:[],CHARACTERS_ENABLED:'',ALL_CHARACTERS:[],CHECKS_JSON:''})); assert(q('#gw-abschnitt').dataset.wide==='on','ohne optionale Blöcke nicht erkannt');
+assert(qa('.gw-pane-empty').length===2,'Leertexte: '+qa('.gw-pane-empty').length); if(wide){assert(qa('.gw-tab').map(t=>t.textContent).join('|')==='Infos|Hinweise|Figuren & Orte','Reiter ohne Zahl');}
+document.getElementById('result').textContent='PASS: '+W+' px';
+}catch(e){document.getElementById('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
+</script></html>

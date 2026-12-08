@@ -55,3 +55,11 @@ class EditorPrototype(unittest.TestCase):
         result = re.search(r'<p id="result"[^>]*>(.*?)</p>', r.stdout, re.S)
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_breite_abschnittsseite(self):   # #756 B1, Q90: 390, 1100, 1399, 1400 und 1600 px
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'breit-browser.cjs'
+        page = ROOT / 'apps' / 'web' / 'tests' / 'abschnitt-breit-flow.html'
+        r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=90)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith('PASS:'), r.stdout)
