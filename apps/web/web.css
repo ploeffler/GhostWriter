@@ -64,3 +64,20 @@
 .EasyMDEContainer .CodeMirror .cm-header-1,.EasyMDEContainer .CodeMirror .cm-header-2,.EasyMDEContainer .CodeMirror .cm-header-3,.EasyMDEContainer .CodeMirror .cm-header-4,.EasyMDEContainer .CodeMirror .cm-header-5,.EasyMDEContainer .CodeMirror .cm-header-6{font-size:inherit!important;line-height:inherit!important;margin:0}
 .EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary,#6b7378);opacity:.7}
 .gear[hidden]{display:none}
+/* Bausteine (#792): Formular unter der Editorleiste, Platzhalter-Karte; keine runden Ecken */
+.gw-bs{margin:0 0 12px;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3);color:var(--text-primary,#263238)}
+.gw-bs-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.gw-bs-row{display:block;margin:0 0 10px}
+.gw-bs-row>span:first-child{display:block;margin-bottom:3px;font-size:13px;font-weight:600}
+.gw-bs-hint{display:block;margin-top:2px;font-size:12px}
+.gw-bs select.in,.gw-bs input.in,.gw-bs textarea.in{width:100%;box-sizing:border-box}
+.gw-bs-err{margin:0 0 10px;padding-left:18px;color:var(--text-danger,#9b1c1c);font-size:13px}
+.gw-bs-warn{margin:0 0 10px;padding:8px 10px;font-size:13px;background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00);border:.5px solid var(--border-warning,#e0b24a)}
+.gw-bs-card{margin:0 0 8px;padding:10px 12px;border:.5px dashed var(--border-strong,#b9bfc2);background:var(--surface-1,#fff)}
+.gw-bs-card table{border-collapse:collapse;margin:6px 0;font-size:13px}
+.gw-bs-card th{text-align:left;padding:2px 12px 2px 0;font-weight:600;vertical-align:top}
+.gw-bs-card td{padding:2px 0;overflow-wrap:anywhere}
+.gw-bs-card-content{margin:6px 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.gw-bs-card-note{margin:6px 0 0;font-size:12px}
+.gw-bs-src{margin:0 0 10px;padding:8px;font:12px/1.45 var(--font-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1,#fff);border:.5px solid var(--border,#d6d3c8)}
+.gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
