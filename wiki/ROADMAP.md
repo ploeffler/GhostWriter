@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.7.2. Die Arbeit läuft an 1.8. Dahinter steht eine Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.14. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -23,29 +23,49 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.6** | Eigene Web-App (installierbar, offline schreiben), Modell im Browser als Gerüst, Medien über eine Warteschlange (mit 1.6.2 und 1.6.3) |
 | **1.7** | Plugins, Feingliederung und Karte der Schauplätze, Verbesserungen der Web-App (mit 1.7.1) |
 | **1.7.2** | Recherche ohne KI-Anbieter (Fundliste über Tavily), Web-App am Handy, Update schützt eigene Dateien der Bibliothek |
+| **1.8** | Wissen: Quellenverzeichnis, Belege, Zitate mit Fußnoten und Literaturverzeichnis, Wissensquellen mit Suchadaptern; Plugins erweitert (Prüfungen, Aufträge, Exporte, Ansichten, Vorgaben je Buchtyp, Bausteine im Text); Umzug von Figuren und Erinnerung in Plugins vorbereitet; Website der Bibliothek, Ortsverweise, Übersetzungsfassungen |
+| **1.8.1** | Zwischenrelease für die Web-App: kleine Handy-Modelle als Probemodelle (nur mit Schalter, nie vorgeschlagen), Messseite für Bedienbefehle, Werkzeugformate Hermes und Python-Stil, Fix der Speicherprüfung nach dem Download (#865) |
+| **1.8.2** | Fehlerkorrekturen: Leiste „Ungesicherte Änderungen“ im dunklen Design, Probemodelle ohne `preprocessor_config.json`, leeres Regal auf der öffentlichen Website, fal-Vorgabemodell H3 Max Turbo mit Preis je Sekunde |
+| **1.8.3** | Fehlerkorrektur für die Probemodelle in der Web-App: Chat-Vorlage im Tokenizer-Weg, volle Fehlermeldung in Messseite und Diagnose, Tab-Absturz von Ausnahme unterscheiden |
+| **1.8.4** | Bevollmächtigung in Cloud-Sitzungen prüfbar (nur REST, konkrete Sperrgründe) und auswählbare Themen für die Website der Bibliothek (`public.theme`, fünf Themen) |
+| **1.8.5** | Ansicht „Bevollmächtigungen“ in der Web-App (mehrere Bücher in einem Lauf), Freigaberecht über den Team-Eintrag mit Herkunftsprüfung des Eigentümers, Kernhinweis „Plugin aktiv“ |
+| **1.8.6** | Web-App: offene Gesprächssicherungen in der Projektübersicht und Chat-Ansicht, Serienansicht, „Neu laden“ im Bücherregal, Inventar der Web-App mit Knöpfen für Sicherung, Update und Auflage öffnen, Vorschaubilder der Website-Themen |
+| **1.8.7** | Web-App: Zeitleiste, Bilder eines Abschnitts, Vor- und Nachspann (lesend), „Buch anlegen“ und alle offenen Pakete des Buchs; Reihenkachel im Regal der Website und neue Vorschaubilder der Themen |
+| **1.8.8** | Fehlerbehebungen bei Übernehmen, Hinweisdurchsicht, Outbox-Konto und Prüfberichten; persönliche Bevollmächtigungsanfragen; lesbare Website-Reihen; Schutz des Kapitel-README und bereinigte RIS-Treffer |
+| **1.8.9** | Web-App: mehrere Konten auf einem Gerät, Serien anlegen und Bände ordnen, Korrekturen bei Bevollmächtigungen; Website: Buchlizenz in der Fußzeile und `public.content: draft`; PDF ohne leere Emoji-Kästchen; Serien ohne Rückfrage im Chat |
+| **1.8.10** | Web-App: Bevollmächtigen für große Bibliotheken, vollständig gelesene Nachweise, richtige Prüfzustände, Übernehmen mit Entwurf und geändertem Kopf, Bemerkung und Schlagwörter am Paket; Update-Aktion mit verständlicher Meldung bei fehlendem Zugriff |
+| **1.8.11** | Web-App: Vor- und Nachspann anlegen und speichern, Glossar mit Serienabgleich, Sammelband bearbeiten, gesperrte Modelle im Browser ausgeblendet; Kapitel-Untertitel, eigene Schriftgröße für den Abschnittstext, Serienuntertitel in der Website-Vorlage, Sichtbarkeit je Kapitel und Abschnitt |
+| **1.8.13** | Gemeinsames Release der Schritte 1.8.12 und 1.8.13. Web-App: Bausteine im Editor einfügen und bearbeiten, breite Abschnittsseite mit drei Spalten, Nachbarabsätze, Markieren und „Marker setzen“, Bemerkungen zu Textstellen (Hinweisliste je Abschnitt), „Für später merken“ (Merkliste); Chat: Hinweisliste je Abschnitt und Erinnerungs-Queue lesen |
+| **1.8.14** | Web-App: Figuren in der Abschnittsansicht, einklappbare Reiterspalte und ziehbare Spaltenbreiten, Gesamtsicherung und Update in den Einstellungen, Bucheinstellungen und Ausgabeoptionen, schnelleres Bevollmächtigen mit Bücherbaum nach Serien |
 
-## In Entwicklung (1.8 „Wissen“, noch nicht veröffentlicht)
+Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
-Auf dem Hauptzweig liegt bereits, was die Grundlage für 1.8 bildet. Es ist **noch in keinem Release** und deshalb in deinem Buch nicht verfügbar:
+## In Entwicklung
 
-- **Gemeinsame Versionierung:** Widgets und allgemeine Skills folgen der GhostWriter-Version.
-- **Plugin-Grundlagen:** Registry für Plugins, ihre Befehle und Vorlagen, ein Testplugin für die Schnittstellen, Plugin-Daten auf den Ebenen Buch, Serie und Bibliothek mit Rangfolge und Schutz vor Pfaden außerhalb des Buchs.
-- **Quellenverzeichnis und Belege (Grundlage):** Schemas, Import mit Verlustmeldung und Prüffunktionen; Quellen können auf Buch-, Serien- und Bibliotheksebene liegen.
-- **Recherche:** Gratiskonto mit Kosten 0, Warten bei erreichtem Kontingent, Hinweis zur Datennutzung.
-- **Vorbereitung des Umzugs** von Figuren und Erinnerung (Material, Colorieren, Anekdoten) in Plugins: Testbücher und die Zusicherung, dass ein Update vorhandene Daten unverändert lässt.
-
-Noch offen für 1.8 laut Meilenstein: Zitate mit Fußnoten und Literaturverzeichnis, Sammlungen und Suche in den Quellen, Wissensquellen (eigene Dateien, andere Bücher und Serien, Suchquellen), Rest der Übersetzung, Plugin-Bausteine im Text, der Umzug von Figuren und Erinnerung selbst und danach das Plugin „Guide“.
+Nach 1.8.14 ist nichts zugesagt und kein weiterer Versionsschritt gestartet; die weiteren Schritte stehen unten als Planung.
 
 ## Geplant (Planung, keine Zusage)
 
+Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnungen vom 5. Dezember 2026. Ältere Meilensteinbeschreibungen nennen teilweise noch andere Inhalte; für die unten genannten Teilaufträge gilt die neuere Zuordnung. Daraus entstehen keine neuen Freigaben oder Umsetzungsgarantien.
+
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.9 · Erzählen und Leser** | Sprachnotiz, Varianten, Schreibziele, Rechte-Prüfung, Spannungskurve; Plugin „Leserunde“ mit Gegenlesen, Testleser und Feedback aus E-Mails |
-| **2.0 · Assistenten und Anbieter** | Grundsatz für Assistenten, Stapelbetrieb der Anbieter, Chat-Anbieter mit Konto oder Schlüssel in der App, Austausch mit KI-Wissensbasen anderer Anbieter |
-| **2.1 · Veröffentlichen** | Plugin „Veröffentlichen“ mit Verlagspaket, Self-Publishing und Hörbuch; Trailer-Export im Plugin „Film“ |
-| **2.5 · Satz-Bausteine im Editor** | Baustein-Block im App-Editor, wie man ihn aus Blockeditoren kennt |
+| **1.9.0 · Erzählen und Leser** | Bestehende Erzähl-/Leserplanung und Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
+| **1.9.1 · KI-Grundgerüst und Website** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
+| **1.9.2 · Claude-KI** | Gruppe 3 der KI-Aktionen in der Claude-App |
+| **1.9.3 · Web-KI** | Gruppe 3 der KI-Aktionen in der eigenständigen Web-App, Import und Figurenbilder |
+| **1.9.4 · Grundsätze und Upload** | Assistenten-Grundsatz (#659), Upload-Architektur (#616), Self-Publishing-Prüfung (#655) |
+| **1.9.5 · Modelle und Meldungen** | Modelle/Preise (#661), Fehlermeldungen aus Forks (#660) |
+| **1.9.6 · Warteschlange** | Agenten und Startbedingungen (#65) |
+| **1.9.7 · Kontinuität und Prüfung** | Kontinuitäts-Wächter (#647), Bewertungsschleife (#339) |
+| **1.9.8 · Prompt-Profiler** | Prompt-Profiler (#204) |
+| **1.9.9 · Weitere Clients** | Ansichten für andere Clients (#555), Google AI Studio (#667) |
+| **2.0 · Figurengespräch** | Stufe 3 (#431) und zugehörige Gesprächsaktionen |
+| **2.1 · Veröffentlichen** | Plugins „Guide“ und „Veröffentlichen“, Trailer-Export im Plugin „Film“ |
+| **2.2 · Gestaltung** | Auswahl von Website-Themen in der Web-App (#972, spätestens für diese Version vorgemerkt) |
+| **2.5 · Übersetzung** | Übersetzung des Buchs (#75) |
 
-Welche Funktion in welcher Version erscheint, entscheidet sich bei der Umsetzung. Verbindlich ist nur, was in den Release-Hinweisen einer veröffentlichten Version steht.
+Die groben Schritte aus `workflow.yml` bleiben Planungsrahmen. Die feinere Queue-Zuordnung oben hat bei widersprechenden älteren Zielangaben Vorrang; sie ändert nicht von selbst die Roadmap-Beschlüsse. Verbindlich verfügbar ist nur, was ein veröffentlichter Release ausliefert.
 
 ---
 
