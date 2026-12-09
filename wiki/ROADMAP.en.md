@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.7.2 is released. Work is under way on 1.8. Beyond that there is a plan without commitments.**
+**GhostWriter 1.8.14 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -23,29 +23,49 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.6** | Own web app (installable, write offline), model in the browser as a first scaffold, media through a queue (with 1.6.2 and 1.6.3) |
 | **1.7** | Plugins, fine-grained outline and map of locations, web app improvements (with 1.7.1) |
 | **1.7.2** | Research without an AI provider (result list via Tavily), web app on phones, update protects a library's own files |
+| **1.8** | Knowledge: source list, evidence, quotations with footnotes and a bibliography, knowledge sources with search adapters; plugins extended (checks, jobs, exports, views, defaults per book type, blocks in the text); the move of characters and memory into plugins prepared; the library website, place references, translation versions |
+| **1.8.1** | Interim release for the web app: small phone models as trial models (only with a switch, never suggested), measuring page for commands, Hermes and Python-style tool formats, fix of the memory check after the download (#865) |
+| **1.8.2** | Fixes: "Unsaved changes" bar in the dark theme, trial models without `preprocessor_config.json`, empty shelf on the public website, fal default model H3 Max Turbo priced per second |
+| **1.8.3** | Fix for the trial models in the web app: chat template on the tokenizer path, full error message in the measuring page and the diagnosis, tab crash told from exception |
+| **1.8.4** | Delegation checkable in cloud sessions (REST only, concrete reasons for a block) and selectable themes for the library website (`public.theme`, five themes) |
+| **1.8.5** | “Bevollmächtigungen” (delegations) view in the web app (several books in one run), approval authority through the team entry with origin check by the owner, core hint “plugin active” |
+| **1.8.6** | Web app: open conversation backups in the project overview and chat view, series view, “reload” on the bookshelf, inventory of the web app with buttons for backup, update and opening an edition, preview images for website themes |
+| **1.8.7** | Web app: timeline, images of a section, front and back matter (read-only), “create book” and all open packages of the book; series tile on the website shelf and new theme preview images |
+| **1.8.8** | Fixes for merging, notes review, outbox accounts and check reports; personal delegation requests; readable website series; chapter README preservation and cleaned RIS results |
+| **1.8.9** | Web app: several accounts on one device, creating series and arranging volumes, delegation fixes; website: book license in the footer and `public.content: draft`; PDF without empty emoji boxes; series without confirmation in chat |
+| **1.8.10** | Web app: delegating for large libraries, fully read evidence, correct check states, merging with draft and changed head, note and keywords on the package; update action with a clear message when access is missing |
+| **1.8.11** | Web app: creating and saving front and back matter, glossary with series comparison, editing the omnibus, locked models hidden in the browser; chapter subtitle, own font size for section text, series subtitle in the website template, visibility per chapter and section |
+| **1.8.13** | Combined release of the steps 1.8.12 and 1.8.13. Web app: insert and edit blocks in the editor, wide section page with three columns, neighbouring paragraphs, marking text and “set marker”, remarks on passages (notes list per section), “remember for later” (reminder list); chat: read the notes list per section and the reminder queue |
+| **1.8.14** | Web app: characters in the section view, collapsible tab column and draggable column widths, full backup and update in the settings, book settings and output options, faster delegating with a book tree grouped by series |
 
-## In development (1.8 “Knowledge”, not yet released)
+There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
-The main branch already holds the groundwork for 1.8. It is **in no release yet** and therefore not available in your book:
+## In development
 
-- **Shared versioning:** widgets and general skills follow the GhostWriter version.
-- **Plugin groundwork:** a registry for plugins, their commands and templates, a test plugin for the interfaces, plugin data on the levels book, series and library with an order of precedence and protection against paths outside the book.
-- **Source list and evidence (groundwork):** schemas, import with a loss report and checking functions; sources can live on book, series and library level.
-- **Research:** free accounts with cost 0, waiting when a quota is reached, a note on data use.
-- **Preparing the move** of characters and memory (material, colorizing, anecdotes) into plugins: test books and the guarantee that an update leaves existing data unchanged.
-
-Still open for 1.8 according to the milestone: quotations with footnotes and a bibliography, collections and search in the sources, knowledge sources (own files, other books and series, search sources), the rest of the translation, plugin blocks in the text, the move of characters and memory itself, and then the “Guide” plugin.
+Nothing beyond 1.8.14 is committed and no further version step has been started; further steps are listed below as planning.
 
 ## Planned (planning, no commitment)
 
+This sequence follows the latest coding queue and issue assignments checked on 5 December 2026. Older milestone descriptions still name different contents in places; the newer assignment applies to the partial tasks listed below. This creates no new approvals or implementation guarantees.
+
 | Version | Intentions in the planning |
 |---|---|
-| **1.9 · Storytelling and readers** | Voice note, variants, writing goals, rights check, tension curve; “Reading circle” plugin with proofreading, test readers and feedback from e-mails |
-| **2.0 · Assistants and providers** | Principle for assistants, batch operation of providers, chat providers with an account or key in the app, exchange with AI knowledge bases of other providers |
-| **2.1 · Publishing** | “Publishing” plugin with publisher package, self-publishing and audiobook; trailer export in the “Film” plugin |
-| **2.5 · Typesetting blocks in the editor** | Block element in the app editor, as known from block editors |
+| **1.9.0 · Storytelling and readers** | Existing storytelling/reader plans and workflow actions for editions, checkout, images and material |
+| **1.9.1 · AI foundation and website** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
+| **1.9.2 · Claude AI** | Group 3 AI actions in the Claude app |
+| **1.9.3 · Web AI** | Group 3 AI actions in the standalone web app, import and character images |
+| **1.9.4 · Principles and upload** | Assistant principles (#659), upload architecture (#616), self-publishing check (#655) |
+| **1.9.5 · Models and reports** | Models/prices (#661), error reports from forks (#660) |
+| **1.9.6 · Queue** | Agents and start conditions (#65) |
+| **1.9.7 · Continuity and checks** | Continuity watcher (#647), evaluation loop (#339) |
+| **1.9.8 · Prompt profiler** | Prompt profiler (#204) |
+| **1.9.9 · More clients** | Views for other clients (#555), Google AI Studio (#667) |
+| **2.0 · Character conversation** | Stage 3 (#431) and related conversation actions |
+| **2.1 · Publishing** | “Guide” and “Publishing” plugins, trailer export in the “Film” plugin |
+| **2.2 · Appearance** | Website-theme selection in the web app (#972, planned no later than this version) |
+| **2.5 · Translation** | Translation of the book (#75) |
 
-Which feature arrives in which version is decided during implementation. Only what the release notes of a published version say is binding.
+The broad steps in `workflow.yml` remain the planning framework. The more specific queue assignments above take precedence over contradictory older targets; they do not themselves create new roadmap decisions. Only what a published release delivers is available.
 
 ---
 
