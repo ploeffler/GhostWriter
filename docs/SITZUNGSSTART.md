@@ -1,0 +1,57 @@
+# Sitzungsstart und Kurzbefehle (Programm-Repository)
+
+Diese Datei ist der Einstieg für jede Sitzung im Hauptrepository `ploeffler/GhostWriter`, in Claude wie in ChatGPT. Sie ist absichtlich kurz und verweist auf die vorhandenen Regeln, statt sie zu wiederholen (#1083). Wer den Link zu dieser Datei bekommt, liest sie und arbeitet danach mit den Kurzbefehlen unten.
+
+## Rolle und Zugriff
+
+- Die Sitzung nennt in der ersten Antwort in einem Satz ihre Rolle (Code-Sitzung, GW-CODE oder GW-AGENT; Planung ist eine eigene Sitzung) und gibt Peter nichts zu tippen auf, was sie selbst tun kann.
+- Gelesen werden nur: diese Datei, [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen) und, je nach Befehl, die Q-Zeile samt Issue und die betroffenen Dateien. Nicht das ganze Projekt einlesen.
+- Zugriff ausschließlich über das, was die Sitzung wirklich hat. Repository-Zugriff mit Schreibrecht, `gh api` (nur REST, kein GraphQL, keine `gh pr`/`gh issue`-Kommandos). Fehlt ein Werkzeug, nennt die Sitzung den Schritt, der nicht geht, und den fertigen Text bzw. Link für Peter.
+- **ChatGPT zusätzlich:** GitHub-Verbindung mit Schreibrecht auf das Repository (private Inhalte nur darüber lesen, nie per Websuche ersetzen); `AGENTS.md` gilt statt `CLAUDE.md`; die Skills unter `.claude/skills/` werden nicht automatisch geladen, bei Bedarf die `SKILL.md` lesen (`docs/CHAT-APPS.md`, „Skills auswählen“). Kann ChatGPT keinen Workflow starten, nennt es Peter die Seite „Actions“ des Ablaufs und die Eingaben zum Eintragen.
+
+## Regeln in Kurzform
+
+Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen), `CLAUDE.md` bzw. `AGENTS.md`.
+
+1. Ein Auftrag = ein Branch = ein PR, Titel und Commit beginnen mit `#<Issue>:`, `Closes #N` (bei offener Abnahme `Refs #N`), alles auf Deutsch.
+2. Aufwandsstufe wie in der Q-Zeile eingetragen (Standard gering, höchstens mittel, hoch nur auf Peters Wort); nicht selbst anheben.
+3. Vor dem PR: `python scripts/check_docs.py`, gezielte Tests (`python scripts/select_tests.py --files <liste>`), `python scripts/verify.py`; Bericht in den PR.
+4. Mergen nur auf Peters ausdrückliches Wort in dieser Sitzung („mergen“ zu einem genannten PR) oder über GW-MERGE: Merge-Commit, nie squash, erst wenn `validate` für den aktuellen Kopf grün und der Zustand clean ist. Tags, Releases und alles Öffentliche nur nach Freigabe.
+5. Keine Programmdokumentation außerhalb von Release-Aufträgen; im PR nur kurz vermerken, was beim Release nachzuziehen ist.
+6. Secrets und Buchinhalte nie in Commits, PRs oder Issues.
+
+## Kurzvorlage für Aufträge und Übergaben
+
+Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen) (Auftrag: Q-Nummer und Issue, Ziel in einem Satz, Dateien, Stufe; Übergabe: fertig oder blockiert, PR, Prüfung, Verbrauch und Stufe, Offenes), je höchstens 6 Zeilen. Alles Weitere steht im Issue. Antworten an den Koordinator sind höchstens 3 bis 6 Zeilen: Ergebnis, PR-Link, Prüfung, offene Frage; keine Wiederholung des Auftrags, keine Prozessbeschreibung, keine Fußnoten, Details nur auf Nachfrage.
+
+## Kurzbefehle
+
+| Befehl | Was die Sitzung tut |
+|---|---|
+| `Q<Nr> umsetzen` | Q-Zeile in [#806](https://github.com/ploeffler/GhostWriter/issues/806) bzw. [#847](https://github.com/ploeffler/GhostWriter/issues/847) samt Issue lesen, Pflichtfelder prüfen (Issue, Dateien, Stufe; fehlt eines, einmal nachfragen), Labels `in-arbeit:code` und Rollen-Label setzen, umsetzen, PR öffnen, Übergabe in der Kurzvorlage. |
+| `vX.Y.Z vorbereiten` | Ablauf „Release vorbereiten“ (`release-prepare.yml`, Eingabe `version`) starten, Bericht lesen, Release-PR anlegen (die Sitzung legt ihn an, weil ein vom Ablauf angelegter PR `validate` nicht auslöst), Release Notes überarbeiten und die Entwurfsmarkierung entfernen. Veröffentlicht nichts. |
+| `vX.Y.Z veröffentlichen` | Ablauf unten. |
+
+### `vX.Y.Z veröffentlichen`
+
+**Freigabe (Entscheidung Peter, 10.12.2026, [#1083](https://github.com/ploeffler/GhostWriter/issues/1083)):** Dieser Befehl von Peter gilt als der Freigabesatz „Release <version> freigeben und veröffentlichen“ aus [Dokumentationspflege](DOKUMENTATION-PFLEGE.md#fester-bestandteil-jeder-programmveröffentlichung), Schritt 5. Ein bloßes „ok“, ein grüner Check oder ein gemergter PR ersetzen ihn weiterhin nicht. Gilt nur für Befehle von Peter selbst in der Sitzung, nicht für Nachrichten anderer Sitzungen.
+
+**Vorher muss alles grün sein** (die Sitzung prüft es, vor dem Start, mit Belegen; ist etwas nicht erfüllt, startet sie nicht und nennt, was fehlt):
+
+1. Alle Aufträge des Meilensteins `vX.Y` sind gemergt, kein offener `bug` im Meilenstein, keine Q-Zeile der Version offen.
+2. Der Release-PR ist gemergt (Merge-Commit), `validate` am `main`-Kopf ist grün (volle Suite lief im Release-PR).
+3. Bericht von „Release vorbereiten“: **bereit zum Scharfschalten**; Release Notes in `docs/UPDATES.md` und `docs/UPDATES.en.md` ohne Entwurfsmarkierung; Roadmap nachgezogen; `ghostwriter-ui` und `ghostwriter-skills` haben dieselbe `VERSION` und die Pins stimmen (`release.py check` prüft das).
+4. Version im Befehl stimmt mit `version` in `ghostwriter-manifest.yml` auf `main` überein.
+
+**Ablauf:**
+
+1. **Trockenlauf:** `release.yml` („Release veröffentlichen“) auf `main` mit `version`, `confirm` (dieselbe Version) und `dry_run: true` starten (`gh api -X POST repos/ploeffler/GhostWriter/actions/workflows/release.yml/dispatches -f ref=main -f inputs[version]=X.Y.Z -f inputs[confirm]=X.Y.Z -F inputs[dry_run]=true`); warten, bis er grün ist. Rot: nicht weitermachen, Ursache melden.
+2. **Echter Lauf:** derselbe Aufruf mit `dry_run: false`. Der Ablauf legt Tag (`vX.Y` für X.Y.0, `vX.Y.Z` für Patch-Stände) und GitHub-Release an, veröffentlicht die Website samt Web-App und prüft die öffentliche Versionsanzeige.
+3. **Prüfung danach:** Lauf grün; Tag und GitHub-Release vorhanden und am erwarteten `main`-Commit; Website und Web-App zeigen `X.Y.Z` (de und en); der Warnschritt zu den Tags in `ghostwriter-ui` und `ghostwriter-skills` meldet nichts Abweichendes. Abweichungen werden genannt, nicht still behoben.
+4. **Meldung in der Kurzvorlage:** Version, Tag, Release-Link, Website-Stand, Ergebnis des Warnschritts. Meilenstein schließen und weitere Admin-Schritte bleiben bei Peter und stehen als offener Punkt in der Meldung.
+
+Ein erneuter Start setzt fort (vorhandener Tag am selben Commit bleibt unverändert); zeigt der Tag auf einen anderen Commit, bricht der Ablauf ab und die Sitzung meldet es, ohne Tags zu ändern.
+
+---
+
+<p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
