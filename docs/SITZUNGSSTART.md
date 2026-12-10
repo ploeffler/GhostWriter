@@ -22,7 +22,7 @@ Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.
 
 ## Kurzvorlage für Aufträge und Übergaben
 
-Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen) (Auftrag: Q-Nummer und Issue, Ziel in einem Satz, Dateien, Stufe; Übergabe: fertig oder blockiert, PR, Prüfung, Verbrauch und Stufe, Offenes), je höchstens 6 Zeilen. Alles Weitere steht im Issue.
+Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen) (Auftrag: Q-Nummer und Issue, Ziel in einem Satz, Dateien, Stufe; Übergabe: fertig oder blockiert, PR, Prüfung, Verbrauch und Stufe, Offenes), je höchstens 6 Zeilen. Alles Weitere steht im Issue. Antworten an den Koordinator sind höchstens 3 bis 6 Zeilen: Ergebnis, PR-Link, Prüfung, offene Frage; keine Wiederholung des Auftrags, keine Prozessbeschreibung, keine Fußnoten, Details nur auf Nachfrage.
 
 ## Kurzbefehle
 

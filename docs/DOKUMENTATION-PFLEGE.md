@@ -87,6 +87,7 @@ Die Sitzung handelt als Code-Sitzung (GW-CODE oder GW-AGENT, siehe [Rollen](#pla
 - **Auftrag** (höchstens 6 Zeilen, rund 600 Zeichen): `Q<Nr> · #<Issue>`, `Ziel:` ein Satz, `Dateien:` betroffene Dateien bzw. Bereich, `Stufe:` gering oder mittel (hoch nur auf Peters Wort), bei Bedarf `Nicht gleichzeitig mit:` Q-Nummern.
 - **Übergabe bzw. Antwort** (höchstens 6 Zeilen, rund 500 Zeichen): `Q<Nr>: fertig` oder `blockiert`, `PR:` Link, `Prüfung:` Ergebnis in einem Satz, `Verbrauch/Stufe:` Werte oder „nicht verfügbar“ und verwendete Stufe, `Offen:` nur wenn etwas offen ist. Ausführliche Messwerte und Begründungen stehen im Issue, nicht in der Antwort.
 - Was nicht in die Vorlage passt, steht im Issue; der Auftrag verweist darauf. Fehlt ein Pflichtfeld, fragt die Sitzung einmal nach (siehe Gezielter Einstieg).
+- **Antworten der Threads an den Koordinator (#1083):** höchstens 3 bis 6 Zeilen mit Ergebnis, PR-Link, Prüfung und, falls nötig, einer offenen Frage. Keine Wiederholung des Auftrags, keine Prozessbeschreibung, keine Fußnoten; Details nur auf Nachfrage. Das spart Ausgabe-Tokens.
 
 ### Auftrag übernehmen und Branch vorbereiten
 
