@@ -76,6 +76,8 @@ Diese Regeln gelten für Programmarbeit im Hauptrepository `ploeffler/GhostWrite
 
 Die Sitzung handelt als Code-Sitzung (GW-CODE oder GW-AGENT, siehe [Rollen](#planung-umsetzungsvorlagen-und-allgemeine-skills)): klare Aufträge ohne Rückfrage umsetzen, offene Einzelheiten mit einer naheliegenden Lösung entscheiden und diese im PR als „Entscheidung“ nennen. Nur bei teurem, mehrdeutigem Umfang nachfragen. Meilensteine, Roadmap und Umsetzungsvorlagen sind Planung und werden nicht eigenständig geändert; offene Planungsfragen kommen als Kommentar ins Issue.
 
+**Aufwandsstufe (Effort, #1075):** GW-PLAN trägt je Q- bzw. A-Zeile die empfohlene Stufe (gering, mittel, hoch) mit kurzer Begründung ein. Standard ist gering, höchstens mittel; hoch nur auf ausdrückliches Wort von Peter, für diese eine Aufgabe. Die Code-Sitzung arbeitet mit der eingetragenen Stufe und hebt sie nicht selbst an. Zeigt sich eine unklare Ursache oder eine versteckte Wechselwirkung, meldet sie das in der Übergabe und fragt Peter. Die Stufe steht in der Übergabe neben dem Verbrauch.
+
 ### Auftrag übernehmen und Branch vorbereiten
 
 - Pro Auftrag einen eigenen Branch und Pull Request anlegen. Vorher offene PRs und Branches zur Issue-Nummer prüfen und den Dateivergleich mit laufenden Arbeiten beachten. `auto-ok`-Issues nicht bearbeiten.
