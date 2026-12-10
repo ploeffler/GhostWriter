@@ -78,6 +78,8 @@ Die Sitzung handelt als Code-Sitzung (GW-CODE oder GW-AGENT, siehe [Rollen](#pla
 
 **Aufwandsstufe (Effort, #1075):** GW-PLAN trägt je Q- bzw. A-Zeile die empfohlene Stufe (gering, mittel, hoch) mit kurzer Begründung ein. Standard ist gering, höchstens mittel; hoch nur auf ausdrückliches Wort von Peter, für diese eine Aufgabe. Die Code-Sitzung arbeitet mit der eingetragenen Stufe und hebt sie nicht selbst an. Zeigt sich eine unklare Ursache oder eine versteckte Wechselwirkung, meldet sie das in der Übergabe und fragt Peter. Die Stufe steht in der Übergabe neben dem Verbrauch.
 
+**Feinplanung vor dem Coden (#1077):** Bevor für ein neues Release gecodet wird, sieht sich die Planung (GW-PLAN, bei Queue-Aufträgen auch GW-AGENT) die Feinplanung nochmals an und prüft, dass offene Fehler und Fixes einem Release zugeordnet sind, so früh wie möglich. Zurückstellen auf ein späteres Release ist nur in Ordnung, wenn Warten inhaltlich Sinn macht; die Begründung steht kurz bei der Zeile bzw. im Issue. Erst danach startet die Umsetzung.
+
 ### Auftrag übernehmen und Branch vorbereiten
 
 - Pro Auftrag einen eigenen Branch und Pull Request anlegen. Vorher offene PRs und Branches zur Issue-Nummer prüfen und den Dateivergleich mit laufenden Arbeiten beachten. `auto-ok`-Issues nicht bearbeiten.
