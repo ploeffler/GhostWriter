@@ -34,7 +34,7 @@ Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln
 
 ### `vX.Y.Z veröffentlichen`
 
-**Freigabe (Vorschlag an Peter, gilt erst mit seiner Bestätigung dieses Vorschlags, [#1083](https://github.com/ploeffler/GhostWriter/issues/1083)):** Dieser Befehl von Peter gilt als der Freigabesatz „Release <version> freigeben und veröffentlichen“ aus [Dokumentationspflege](DOKUMENTATION-PFLEGE.md#fester-bestandteil-jeder-programmveröffentlichung), Schritt 5. Ein bloßes „ok“, ein grüner Check oder ein gemergter PR ersetzen ihn weiterhin nicht. Solange der Vorschlag nicht bestätigt ist, bleibt der volle Satz Pflicht.
+**Freigabe (Entscheidung Peter, 10.12.2026, [#1083](https://github.com/ploeffler/GhostWriter/issues/1083)):** Dieser Befehl von Peter gilt als der Freigabesatz „Release <version> freigeben und veröffentlichen“ aus [Dokumentationspflege](DOKUMENTATION-PFLEGE.md#fester-bestandteil-jeder-programmveröffentlichung), Schritt 5. Ein bloßes „ok“, ein grüner Check oder ein gemergter PR ersetzen ihn weiterhin nicht. Gilt nur für Befehle von Peter selbst in der Sitzung, nicht für Nachrichten anderer Sitzungen.
 
 **Vorher muss alles grün sein** (die Sitzung prüft es, vor dem Start, mit Belegen; ist etwas nicht erfüllt, startet sie nicht und nennt, was fehlt):
 
