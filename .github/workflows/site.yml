@@ -93,11 +93,25 @@ jobs:
             echo "GW_REPO_ISSUES=$(echo "$info" | jq -r '.has_issues')"
             echo "GW_LICENSE_NAME=$(echo "$info" | jq -r '.license.name // ""' | tr -d '\r\n')"
           } >> "$GITHUB_ENV"
+      - name: Pages-Adresse für den Feed
+        id: feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.html_url // empty' 2>/dev/null || true)
+          cname=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.cname // empty' 2>/dev/null || true)
+          echo "base=$url" >> "$GITHUB_OUTPUT"
+          echo "cname=$cname" >> "$GITHUB_OUTPUT"
       - name: Website bauen und prüfen
         id: build
         env:
           GHOSTWRITER_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: python scripts/build_site.py . -o _site
+        run: |
+          base="${{ steps.feed.outputs.base }}"
+          python scripts/build_site.py . -o _site \
+            --base-url "$base" \
+            --pages-cname "${{ steps.feed.outputs.cname }}" \
+            --feed-state-url "${base%/}/feed-state.json"
       - name: Meldung
         run: |
           echo "### Website" >> "$GITHUB_STEP_SUMMARY"

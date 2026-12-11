@@ -43,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 from string import Template
 
@@ -60,7 +61,7 @@ EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
-OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'}
+OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.xml', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'}
 SECRET_PATTERNS = {
     'GitHub-Token': r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|github_pat_[A-Za-z0-9_]{20,}',
     'API-Schlüssel (sk-)': r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}',
@@ -308,6 +309,8 @@ class Site:
         self.theme, self.notes = self.pick_theme()
         self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form'
         self.index = []
+        self.feed = ''   # Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028)
+        self.feed_label = 'Änderungen'
 
     def pick_theme(self):
         """Name des Themas und Meldungen; ein unbekannter Name fällt auf neutral zurück (#934)."""
@@ -336,7 +339,7 @@ class Site:
         markup = Template(self.template('base.html')).safe_substitute(
             lang=self.lang, title=esc(f'{title} – {self.name}' if title != self.name else self.name),
             site_name=esc(self.name), base=base, nav=' '.join(nav), body=body, theme=theme,
-            logo=self.logo_name, skip=esc(self.t['skip']), built=esc(self.t['built']),
+            logo=self.logo_name, skip=esc(self.t['skip']), built=esc(self.t['built']), feed=self.feed,
             footer=esc(license_text), description=esc(description or self.description))
         target = self.out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -402,6 +405,8 @@ class Site:
             newest = sorted((b for b in shown if b['updated']), key=lambda b: b['updated'], reverse=True)[:5]
             if len(shown) > 1 and newest:
                 body.append(f'<section><h2>{esc(t["new"])}</h2><ul class="plain">' + ''.join(self.new_item(b) for b in newest) + '</ul></section>')
+        if self.feed:   # Feed und Änderungsverlauf (#1028): Link nur, wenn beides gebaut wurde
+            body.append(f'<p class="feed"><a href="rss.xml">RSS</a> · <a href="aenderungen.html">{esc(self.feed_label)}</a></p>')
         self.page('index.html', self.name, '\n'.join(body))
 
     def series_info(self, sid):
@@ -592,6 +597,31 @@ def readme_text(site):
 
 # ---------------------------------------------------------------- Prüfung
 
+def build_feed(site, models, args):
+    """RSS-Feed und Änderungsverlauf (#1028, Q153): nur mit Basis-URL, sonst ohne absolute Links nichts."""
+    import site_feeds
+    base = site_feeds.absolute_base(getattr(args, 'base_url', ''), getattr(args, 'pages_cname', '') or '')
+    if not base:
+        print('ⓘ Ohne --base-url (oder Pages-Adresse) wird kein RSS-Feed gebaut.', file=sys.stderr)
+        return
+    raw = site_feeds.read_state_file(args.feed_state) if getattr(args, 'feed_state', '') else None
+    if raw is None and getattr(args, 'feed_state_url', ''):
+        try:
+            with urllib.request.urlopen(args.feed_state_url, timeout=20) as fh:
+                raw = fh.read().decode('utf-8')
+        except (OSError, ValueError) as error:
+            print(f'ⓘ Vorheriger Feed-Zustand nicht lesbar ({error}); es gilt der Erstlauf.', file=sys.stderr)
+    events, state = site_feeds.events_for(models, site_feeds.load_state(raw))
+    site.out.mkdir(parents=True, exist_ok=True)
+    (site.out / 'rss.xml').write_text(site_feeds.rss(site.name, base, site.lang, events), encoding='utf-8')
+    (site.out / 'feed-state.json').write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
+    text = site_feeds.TEXT.get(site.lang, site_feeds.TEXT['de'])
+    site.page('aenderungen.html', text['history'], site_feeds.history_html(site.name, base, site.lang, events))
+    site.feed_label = text['history']
+    site.feed = f'<link rel="alternate" type="application/rss+xml" title="{esc(text["feed_link"])}" href="${{base}}rss.xml">'
+    print(f'✓ Feed: {len(events)} Meldungen, höchstens {site_feeds.MAX}', file=sys.stderr)
+
+
 def scan_output(out):
     """Unerlaubte Pfade, Dateiarten und Schlüsselmuster in der fertigen Seite; nie die Werte nennen."""
     problems = []
@@ -658,6 +688,7 @@ def build(args):
         site = Site(root, out, args, config, models)
         site.meta_series = series
         site.assets()
+        build_feed(site, models, args)
         for note in site.notes:
             print(f'ⓘ {note}', file=sys.stderr)
         site.home()
@@ -696,6 +727,10 @@ def main(argv):
                     help='Issues sind eingeschaltet („Fehler melden“)')
     ap.add_argument('--license-name', default=os.environ.get('GW_LICENSE_NAME', ''))
     ap.add_argument('--namespace', default='refs/remotes/origin', help='Git-Namensraum der Buch-Branches')
+    ap.add_argument('--base-url', default=os.environ.get('GW_BASE_URL', ''), help='öffentliche Adresse der Seite für absolute Links im Feed (#1028)')
+    ap.add_argument('--pages-cname', default=os.environ.get('GW_PAGES_CNAME', ''), help='eigene Domain aus den Pages-Einstellungen')
+    ap.add_argument('--feed-state', default=os.environ.get('GW_FEED_STATE', ''), help='vorheriger Feed-Zustand als Datei (lokaler Lauf)')
+    ap.add_argument('--feed-state-url', default=os.environ.get('GW_FEED_STATE_URL', ''), help='vorheriger Feed-Zustand als URL der veröffentlichten Seite')
     ap.add_argument('--theme', help='Thema für diesen Bau (überschreibt public.theme): ' + ', '.join(THEMES))
     ap.add_argument('--readme-out', help='README.md aus dem Regal hierher schreiben')
     return build(ap.parse_args(argv[1:]))
