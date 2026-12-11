@@ -27,6 +27,9 @@ Geprüft wird:
    der Roadmap von docs/WORKFLOW-MODEL.md; mit --milestones (JSON-Liste der
    GitHub-Meilensteine, z. B. aus `gh api …/milestones?state=all`) steht auch
    jeder Meilenstein `vX.Y` in workflow.yml.
+10. Versionsangaben (#1068): Die Roadmap-Kachel in README.md und README.en.md sowie
+   die Hinweisbox in website/index.html und website/index.en.html nennen die Version aus
+   ghostwriter-manifest.yml. Auf release/* ist eine Abweichung ein Fehler, sonst ein Hinweis.
 9. Öffentliche Roadmap (#877): docs/ROADMAP.md und docs/ROADMAP.en.md führen die
    Version aus ghostwriter-manifest.yml unter „Veröffentlicht“ (außer bei einer
    Vorabversion), jeder Schritt aus workflow.yml oberhalb dieser Version steht unter
@@ -38,7 +41,9 @@ Ohne --ui entfallen 1 und 2 (Hinweis). Exit-Code 1, wenn etwas fehlt.
 """
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -259,6 +264,47 @@ def check_roadmap_page(problems):
                 problems.append(f'Roadmap Deutsch und Englisch nennen unter „{name}“ nicht dieselben Versionen: {diff}')
 
 
+VERSION_NOTES = {
+    'README.md': r'Veröffentlicht ist Version (\d+(?:\.\d+)*)',
+    'README.en.md': r'Version (\d+(?:\.\d+)*) is released',
+    'website/index.html': r'Veröffentlicht ist Version (\d+(?:\.\d+)*)',
+    'website/index.en.html': r'Version (\d+(?:\.\d+)*) is released',
+}
+
+
+def on_release_branch():
+    """Vor dem Release zählt eine veraltete Versionsangabe als Fehler (#1068)."""
+    for name in ('GITHUB_HEAD_REF', 'GITHUB_REF_NAME'):
+        if os.environ.get(name, '').startswith('release/'):
+            return True
+    try:
+        out = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], capture_output=True, text=True, check=False)
+    except OSError:
+        return False
+    return out.stdout.strip().startswith('release/')
+
+
+def check_version_notes(problems, hints, strict):
+    """Prüfung 10 (#1068): README-Kachel und Startseite nennen die Manifest-Version."""
+    manifest = str(yaml.safe_load(read('ghostwriter-manifest.yml'))['version'])
+    for rel, pattern in VERSION_NOTES.items():
+        try:
+            text = read(rel)
+        except OSError:
+            problems.append(f'{rel} fehlt (Versionsangabe, #1068)')
+            continue
+        found = re.findall(pattern, text)
+        if not found:
+            problems.append(f'{rel}: Versionsangabe fehlt; erwartet „{manifest}“ (#1068)')
+            continue
+        for got in found:
+            if got == manifest:
+                continue
+            message = (f'{rel}: Version {got} genannt, ghostwriter-manifest.yml hat {manifest}; README und Webseite nachziehen '
+                       '(docs/DOKUMENTATION-PFLEGE.md, Programmveröffentlichung, Schritt 2)')
+            (problems if strict else hints).append(message)
+
+
 def check_credit(problems):
     path = ROOT / 'templates' / 'branding.yml'
     if not path.is_file():
@@ -312,7 +358,7 @@ def main(argv):
     ap.add_argument('--ui', help='Ordner mit ghostwriter-ui (Vorlagen unter templates/)')
     ap.add_argument('--milestones', help='JSON-Datei mit den GitHub-Meilensteinen (Prüfung 6)')
     args = ap.parse_args(argv[1:])
-    problems = []
+    problems, hints = [], []
     if args.ui:
         check_actions(args.ui, problems)
         check_placeholders(args.ui, problems)
@@ -326,6 +372,7 @@ def main(argv):
     check_roadmap_page(problems)
     check_credit(problems)
     check_migration(problems)
+    check_version_notes(problems, hints, on_release_branch())
     from sync_skills import check as check_skills
     try:
         check_skills(ROOT)
@@ -347,6 +394,8 @@ def main(argv):
                 matching = False
             if not matching:
                 problems.append('Geteilte UI-Sprachressourcen fehlen, sind ungültig oder weichen ab: ' + name)
+    for h in hints:
+        print(f'Hinweis: {h}')
     for p in problems:
         print(f'✗ {p}')
     if not problems:

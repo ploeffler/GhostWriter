@@ -321,5 +321,50 @@ def real_text(rel):
     return (ROOT / rel).read_text(encoding='utf-8')
 
 
+class VersionNotesTest(unittest.TestCase):
+    """Prüfung 10 (#1068): README-Kachel und Startseite nennen die Manifest-Version."""
+
+    def problems(self, strict=False, manifest=None, page=None):
+        real = check_docs.read
+
+        def fake(rel):
+            text = real(rel)
+            if manifest and rel == 'ghostwriter-manifest.yml':
+                return manifest(text)
+            if page and rel in page:
+                return page[rel](text)
+            return text
+        problems, hints = [], []
+        with patch.object(check_docs, 'read', fake):
+            check_docs.check_version_notes(problems, hints, strict)
+        return problems, hints
+
+    def test_current_pages_match(self):
+        self.assertEqual(self.problems(), ([], []))
+
+    def test_stale_version_is_hint_outside_release(self):
+        problems, hints = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
+        self.assertEqual(problems, [])
+        self.assertEqual(len(hints), 4)
+        self.assertTrue(all('Version 1.8.14 genannt' in h for h in hints), hints)
+
+    def test_stale_version_is_error_on_release(self):
+        problems, hints = self.problems(strict=True, manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
+        self.assertEqual(hints, [])
+        self.assertEqual(len(problems), 4)
+
+    def test_missing_note_is_always_error(self):
+        problems, hints = self.problems(page={'README.md': lambda t: t.replace('Veröffentlicht ist Version 1.8.14.', '')})
+        self.assertEqual(hints, [])
+        self.assertTrue(any(p.startswith('README.md: Versionsangabe fehlt') for p in problems), problems)
+
+    def test_release_branch_detected(self):
+        with patch.dict('os.environ', {'GITHUB_HEAD_REF': 'release/1.8.15'}, clear=False):
+            self.assertTrue(check_docs.on_release_branch())
+        with patch.dict('os.environ', {'GITHUB_HEAD_REF': 'feat/x', 'GITHUB_REF_NAME': 'feat/x'}, clear=False):
+            with patch.object(check_docs.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'feat/x\n', '')):
+                self.assertFalse(check_docs.on_release_branch())
+
+
 if __name__ == '__main__':
     unittest.main()
