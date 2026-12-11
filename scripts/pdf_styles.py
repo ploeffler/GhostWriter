@@ -123,6 +123,139 @@ def native_typesetting(ts, output='pdf'):
     return result
 
 
+SCALARS = ('font', 'font_size', 'heading_font', 'line_spacing', 'page_numbers', 'running_heads',
+           'hyphenation', 'section_bold', 'section_font_size', 'margins', 'paragraph', 'chapter_start')
+COLORS = {'text': 'gwtext', 'heading': 'gwheading', 'accent': 'gwaccent',
+          'frame': 'gwframe', 'background': 'gwbackground'}
+
+
+def _tex(text):
+    for raw, safe in (('\\', r'\textbackslash{}'), ('&', r'\&'), ('%', r'\%'), ('$', r'\$'),
+                      ('#', r'\#'), ('_', r'\_'), ('{', r'\{'), ('}', r'\}'),
+                      ('~', r'\textasciitilde{}'), ('^', r'\textasciicircum{}')):
+        text = text.replace(raw, safe)
+    return text
+
+
+def _tokens(text, title):
+    """Klartext mit erlaubten Platzhaltern als LaTeX; {chapter}/{section} aus den Marken."""
+    parts = re.split(r'(\{(?:book|chapter|section|page)\})', text)
+    return ''.join({'book': _tex(title or ''), 'chapter': r'\leftmark', 'section': r'\rightmark',
+                    'page': r'\thepage'}.get(part[1:-1], _tex(part))
+                   if part.startswith('{') and part.endswith('}') else _tex(part) for part in parts)
+
+
+def _colors(colors):
+    out = [f'\\definecolor{{{COLORS[name]}}}{{HTML}}{{{hex[1:].upper()}}}'
+           for name, hex in colors.items() if name in COLORS]
+    if 'text' in colors:
+        out.append(r'\AtBeginDocument{\color{gwtext}}')
+    if 'heading' in colors:
+        out.append(r'\addtokomafont{disposition}{\color{gwheading}}\addtokomafont{chapter}{\color{gwheading}}')
+    return out
+
+
+def _header(value, title):
+    if value is False or value == 'none':
+        return [r'\clearpairofpagestyles']
+    if not isinstance(value, dict):
+        return []
+    mode = value.get('mode', 'sections')
+    out = [r'\usepackage[automark]{scrlayer-scrpage}', r'\clearpairofpagestyles']
+    if mode == 'sections':
+        out.append(r'\automark[section]{chapter}')
+    elif mode == 'chapter':
+        out.append(r'\automark[chapter]{chapter}')
+    if value.get('text'):
+        out.append(r'\ihead{' + _tokens(value['text'], title) + '}')
+    out.append(r'\pagestyle{scrheadings}')
+    return out
+
+
+def _page_filter(pages, body):
+    if pages == 'odd':
+        return r'\ifodd\value{page}' + body + r'\fi'
+    if pages == 'even':
+        return r'\ifodd\value{page}\else' + body + r'\fi'
+    if pages == 'chapter_start':
+        return r'\ifgwstylechapterstart' + body + r'\fi'
+    return body
+
+
+def _background(value, image_path):
+    if value in (False, 'none', None) or not isinstance(value, dict):
+        return []
+    if not value.get('color') and not image_path:
+        return []
+    out = [r'\usepackage{eso-pic}']
+    if image_path:
+        out.append(r'\usepackage{transparent}')
+    if value.get('pages') == 'chapter_start':
+        out += [r'\newif\ifgwstylechapterstart',
+                r'\AddToHook{cmd/chapter/after}{\global\gwstylechapterstarttrue}',
+                r'\AddToHook{shipout/after}{\global\gwstylechapterstartfalse}']
+    parts = []
+    if value.get('color'):
+        parts.append(r'\color{gwbackground}\rule{\paperwidth}{\paperheight}')
+    if image_path:
+        options = r'width=\paperwidth,height=\paperheight'
+        if value.get('fit', 'contain') == 'contain':
+            options += ',keepaspectratio'
+        picture = r'\includegraphics[' + options + ']{' + image_path + '}'
+        if value.get('opacity') is not None:
+            picture = r'\transparent{' + f'{float(value["opacity"]):g}' + '}' + picture
+        parts.append(r'\AtPageCenter{\makebox[0pt]{' + picture + '}}')
+    body = r'\AtPageLowerLeft{' + ''.join(parts) + '}' if len(parts) == 1 else ''.join(parts)
+    out.append(r'\AddToShipoutPictureBG{' + _page_filter(value.get('pages', 'all'), body) + '}')
+    return out
+
+
+def _frame(value):
+    if value in (False, 'none', None) or not isinstance(value, dict):
+        return []
+    width = value.get('width', '0.4pt')
+    return [r'\usepackage{eso-pic}',
+            r'\AddToShipoutPictureFG{\AtPageLowerLeft{\put(\LenToUnit{10mm},\LenToUnit{10mm})'
+            r'{\color{gwframe}\setlength{\fboxrule}{' + width + r'}\framebox('
+            r'\dimexpr\paperwidth-20mm\relax,\dimexpr\paperheight-20mm\relax){}}}}']
+
+
+def style_tex(values, title=None, image_path=None):
+    """LaTeX-Zusätze aus aufgelösten Stilwerten (Q147); leere Liste ohne Stilwerte."""
+    colors = dict(values.get('colors') or {})
+    background = values.get('background')
+    if isinstance(background, dict) and background.get('color'):
+        colors.setdefault('background', background['color'])
+    if isinstance(values.get('frame'), dict):
+        colors.setdefault('frame', '#000000')
+    out = _colors(colors)
+    if 'header' in values:
+        out += _header(values['header'], title)
+    out += _background(background, image_path)
+    out += _frame(values.get('frame'))
+    return out
+
+
+def apply(book, config=None, output='pdf', ts=None, title=None):
+    """Q147: Stilwerte auf den Satz anwenden. Liefert (typesetting, LaTeX-Zusätze, Herkunft)."""
+    result = resolve(book, config, output)
+    values = result['values']
+    merged = copy.deepcopy(ts or {})
+    for key in SCALARS:
+        if key in values:
+            merged[key] = values[key]
+    if 'footer' in values:
+        merged['footer'] = copy.deepcopy(values['footer'])
+    image_path = None
+    image = (values.get('background') or {}).get('image') if isinstance(values.get('background'), dict) else None
+    if image:
+        import plugins
+        entry = next((e for e in plugins.registry(Path(book)) if e['name'] == result['selected']['plugin']), None)
+        image_path = safe_file(entry['folder'], image).as_posix()
+    merged['_style'] = style_tex(values, title, image_path)
+    return merged, result
+
+
 def resolve(book, config=None, output='pdf'):
     """Plugin → Bibliothek → Serie → Buch → explizite Kernwerte → Buchformat.
 
@@ -186,7 +319,7 @@ def resolve(book, config=None, output='pdf'):
         style = load_style(entry['folder'], relative)
         _merge(values, style['values'], sources, 'plugin')
         _merge(values, (style.get('formats') or {}).get(output, {}), sources, 'plugin.' + output)
-        result['notes'].append('Stilvertrag geprüft; vollständige PDF-Stildarstellung folgt mit Q147.')
+        result['notes'].append('Stilvertrag geprüft; die Stilwerte werden auf das PDF angewandt.')
     for level, data in layers:
         _merge(values, data.get('values', {}), sources, level)
         _merge(values, (data.get('formats') or {}).get(output, {}), sources, level + '.' + output)
