@@ -86,6 +86,22 @@ It uses the merged book version. Merge pending changes first if you want them in
 
 **Public website, draft view and license:** With `public.content: draft` in the book, the library website shows every section with text; unfinished ones are marked “Entwurf” (draft), no approval entries are created, and downloads and editions stay unchanged. Without it the default `approved` applies (only finished sections). The license from the book’s `public.license` appears in the footer of the book page and the reading pages. If you delete a book branch, the bookshelf restarts the website so the book disappears; `site.yml` still decides whether anything is published. Details: [Data model](DATA-MODEL.md).
 
+## Choose a PDF style
+
+A PDF style bundles font, margins, header and footer, colours, background and frame. The `pdf-gestaltung` plugin ships two styles: `klassisch` and `modern`.
+
+In the chat:
+
+```
+python3 scripts/pdf_styles.py <book> --list          # available styles and the current choice
+python3 scripts/pdf_styles.py <book> --style modern  # choose a style for the book
+python3 scripts/pdf_styles.py <book> --off           # drop the choice and inherit again
+```
+
+In the web app the project overview shows a **PDF style** card with the current choice, where it comes from and a button to change it; "Inherit again" removes only the book's own choice.
+
+The choice lives in the book's `plugins/pdf-gestaltung/style.yml`; the library and a series may keep the same file as a preset, and the book overrides only what it sets explicitly. Your own values in that file survive a style change. The next proof shows the style. Screen backgrounds do not reach the print PDF without an explicit print variant.
+
 ## 9. Create the first edition
 
 Once the desired chapters are finalized, open **New edition** (`Neue Auflage`) and provide the name, publication date, formats and release notes. At least one chapter must be finalized; included sections must also be finalized and free of unresolved markers. Merge pending book changes first.

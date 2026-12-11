@@ -347,13 +347,100 @@ def resolve(book, config=None, output='pdf'):
     return result
 
 
+def catalog(book):
+    """Installierte Stile des eingeschalteten Plugins pdf-gestaltung (Name → Pin-Bausteine)."""
+    import plugins
+    import plugin_sync
+    book = Path(book)
+    entry = next((e for e in plugins.registry(book) if e['name'] == 'pdf-gestaltung' and 'data' in e['kinds']), None)
+    if not entry:
+        raise ValueError('PDF-Stil: Plugin pdf-gestaltung ist nicht eingeschaltet')
+    try:
+        state = yaml.safe_load(safe_file(book, plugin_sync.STATE).read_text(encoding='utf-8')) or {}
+    except (ValueError, OSError) as error:
+        raise ValueError('PDF-Stil: Plugin-Zustand fehlt; zuerst die Plugins aktualisieren') from error
+    installed = (state.get('plugins') or {}).get('pdf-gestaltung') or {}
+    commit = str(installed.get('commit') or '')
+    if not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('PDF-Stil: Quellcommit des Plugins fehlt im Plugin-Zustand')
+    names = sorted(entry['data'].get('pdf_styles') or {})
+    if not names:
+        raise ValueError('PDF-Stil: Plugin bietet keine Stile an')
+    return {name: {'version': entry['version'], 'commit': commit} for name in names}
+
+
+def selection(book, config=None):
+    """Woher die Wahl im Buch kommt: typesetting.styles, Buchstildatei oder Vererbung."""
+    book = Path(book)
+    if config is None:
+        config = yaml.safe_load((book / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
+    pin = ((config.get('typesetting') or {}).get('styles'))
+    if pin:
+        return {'pin': pin, 'source': 'typesetting.styles'}
+    path = book / 'plugins/pdf-gestaltung/style.yml'
+    if path.exists():
+        data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        if isinstance(data, dict) and data.get('style'):
+            return {'pin': data['style'], 'source': 'book'}
+    return {'pin': None, 'source': 'inherited'}
+
+
+def _book_style_path(book):
+    return Path(book) / 'plugins/pdf-gestaltung/style.yml'
+
+
+def select(book, name):
+    """Stil im Buch wählen: schreibt den Pin in die Buchstildatei, eigene Werte bleiben."""
+    book = Path(book)
+    available = catalog(book)
+    if name not in available:
+        raise ValueError('PDF-Stil: unbekannter Stil ' + name + ' (verfügbar: ' + ', '.join(available) + ')')
+    path = _book_style_path(book)
+    data = {}
+    if path.exists():
+        data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        if not isinstance(data, dict) or set(data) - {'style', 'values', 'formats'}:
+            raise ValueError('PDF-Stil: unbekannte Schlüssel in style.yml')
+    data['style'] = {'plugin': 'pdf-gestaltung', 'style': name, **available[name]}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding='utf-8')
+    return data['style']
+
+
+def unselect(book):
+    """Wahl im Buch aufheben (Werte erben wieder von Bibliothek und Serie)."""
+    path = _book_style_path(book)
+    if not path.exists():
+        return False
+    data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    if not isinstance(data, dict) or set(data) - {'style', 'values', 'formats'}:
+        raise ValueError('PDF-Stil: unbekannte Schlüssel in style.yml')
+    data.pop('style', None)
+    if data:
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding='utf-8')
+    else:
+        path.unlink()
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('book', nargs='?', default='.')
     ap.add_argument('--format', choices=FORMATS, default='pdf')
+    ap.add_argument('--list', action='store_true', help='verfügbare Stile und aktuelle Wahl zeigen')
+    ap.add_argument('--style', metavar='NAME', help='Stil im Buch wählen')
+    ap.add_argument('--off', action='store_true', help='Wahl im Buch aufheben (Werte erben)')
     args = ap.parse_args()
     try:
-        print(json.dumps(resolve(args.book, output=args.format), ensure_ascii=False, indent=2, sort_keys=True))
+        if args.list:
+            print(json.dumps({'styles': catalog(args.book), 'selection': selection(args.book)},
+                             ensure_ascii=False, indent=2, sort_keys=True))
+        elif args.style:
+            print(json.dumps(select(args.book, args.style), ensure_ascii=False, indent=2, sort_keys=True))
+        elif args.off:
+            print('Wahl aufgehoben' if unselect(args.book) else 'Keine Wahl im Buch')
+        else:
+            print(json.dumps(resolve(args.book, output=args.format), ensure_ascii=False, indent=2, sort_keys=True))
     except (ValueError, OSError) as error:
         ap.exit(1, str(error) + '\n')
 

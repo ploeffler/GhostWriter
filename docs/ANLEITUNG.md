@@ -91,6 +91,22 @@ Enthalten ist der übernommene Buchstand. Noch offene Änderungen zuerst überne
 
 **Öffentliche Website, Entwurfsansicht und Lizenz:** Mit `public.content: draft` im Buch zeigt die Website der Bibliothek alle Abschnitte mit Text; nicht abgeschlossene tragen die Kennzeichnung „Entwurf“, es entstehen keine Freigabeeinträge, Downloads und Auflagen bleiben unverändert. Ohne Angabe bleibt es bei `approved` (nur abgeschlossene Abschnitte). Die Lizenz aus `public.license` des Buchs steht in der Fußzeile der Buchseite und der Leseseiten. Löschst du einen Buch-Branch, startet das Bücherregal die Website neu, damit das Buch verschwindet; ob veröffentlicht wird, entscheidet weiter `site.yml`. Details: [Datenmodell](DATA-MODEL.md).
 
+## PDF-Stil wählen
+
+Ein PDF-Stil bündelt Schrift, Ränder, Kopf- und Fußzeile, Farben, Hintergrund und Rahmen. Das Plugin `pdf-gestaltung` liefert zwei Stile: `klassisch` und `modern`.
+
+Im Chat:
+
+```
+python3 scripts/pdf_styles.py <buch> --list          # verfügbare Stile und aktuelle Wahl
+python3 scripts/pdf_styles.py <buch> --style modern  # Stil im Buch wählen
+python3 scripts/pdf_styles.py <buch> --off           # Wahl aufheben, wieder erben
+```
+
+In der Web-App steht auf der Projektübersicht die Karte **PDF-Stil** mit der aktuellen Wahl, ihrer Herkunft und einem Knopf zum Wechseln; „Wieder erben“ nimmt nur die Wahl im Buch zurück.
+
+Die Wahl steht in `plugins/pdf-gestaltung/style.yml` im Buch; Bibliothek und Serie können dieselbe Datei als Vorgabe führen, das Buch überstimmt nur, was es ausdrücklich setzt. Eigene Werte in dieser Datei bleiben beim Wechsel erhalten. Der nächste Probedruck zeigt den Stil. Bildschirmhintergründe gehen ohne ausdrückliche Druckvariante nicht ins Druck-PDF.
+
 ## 9. Erste Auflage
 
 Sind die gewünschten Kapitel abgeschlossen, öffne **Neue Auflage**: Name, Erscheinungsdatum, Formate (PDF, Word, E-Book) und Release Notes. Mindestens ein Kapitel muss abgeschlossen sein; die enthaltenen Abschnitte müssen ebenfalls abgeschlossen und frei von offenen Markern sein. Offene Buchänderungen zuerst übernehmen.
