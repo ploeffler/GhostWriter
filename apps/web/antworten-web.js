@@ -4,7 +4,7 @@
    daraus erzeugten persönlichen Skill. Die Zeile im Skill ist dieselbe wie in scripts/assistant.py (display_line); test_app_web prüft das gegen das Skript.
    Nur in einer Bibliothek (Commit direkt auf den Standard-Branch); im Einzelbuch und bei einem von Hand geschriebenen Skill bleibt der Schalter aus, mit Grund. */
 const ANS_MARKER = "python scripts/assistant.py . skill", ANS_OWN = "<!-- Eigene Ergänzungen:";
-const ANS_LINE = "- Antwortstil „Kurz und klar“ (#698) ist der Standard dieses Repositorys: den Skill `ghostwriter-kurz-und-klar` laden und befolgen; „Kurz und klar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; Fehler, Risiken, Kosten und Freigaben fallen nie weg.";
+const ANS_LINE = "- Antwortstil „Kurz und klar“ (#698, #921) ist der Standard dieses Repositorys: den Skill `ghostwriter-kurz-und-klar` vor der ersten Antwort laden und jede Chat-Antwort vor dem Senden daran messen (Ergebnis zuerst, höchstens fünf Punkte, eine Frage); „Kurz und klar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; Fehler, Risiken, Kosten und Freigaben fallen nie weg.";
 const ANS_HELP = "Chat-Antworten mit dem Ergebnis zuerst, wenigen Punkten und einer Frage als Auswahl; Fehler, Risiken, Kosten und Freigaben fallen nie weg. Gilt für jeden neuen Chat mit GhostWriter, „Kurz und klar an/aus“ im Chat geht vor.";
 
 /* assistant.yml: Feld answer_style setzen (Text bleibt sonst unverändert) */
