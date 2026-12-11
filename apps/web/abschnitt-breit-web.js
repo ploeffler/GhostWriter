@@ -42,7 +42,7 @@ function wideNavData(){
   const statusOf = s => { const f = s.id === S.sec.id ? S.secFile : (typeof cached === "function" ? cached(s.path) : null); try { const h = f && f.text ? front(f.text) : null; if (h && h.status) return h.status; } catch (e) {} return s.status || "planned"; };
   const secs = (c.sections || []).map((s, i) => ({id: s.id, no: `${ci + 1}.${i + 1}`, title: s.title, status: statusOf(s), current: s.id === S.sec.id}));
   const done = secs.filter(s => s.status === "approved").length, at = secs.findIndex(s => s.current);
-  return {chapterId: c.id, chapterNo: ci + 1, chapterTitle: c.title, secs, done, total: secs.length, pct: secs.length ? Math.round(100 * done / secs.length) : 0, prev: at > 0 ? secs[at - 1] : null, next: at >= 0 && at < secs.length - 1 ? secs[at + 1] : null};
+  return {chapterId: c.id, chapterNo: ci + 1, chapterTitle: c.title, secs, subs: wideSubs(), done, total: secs.length, pct: secs.length ? Math.round(100 * done / secs.length) : 0, prev: at > 0 ? secs[at - 1] : null, next: at >= 0 && at < secs.length - 1 ? secs[at + 1] : null};
 }
 function wideOpen(id, no, title){ window.sendPrompt(GW.message(`Abschnitt ${no} „${title}“ bearbeiten`, "view.section", {section_id: id})); }
 function wideNav(d){
@@ -50,13 +50,20 @@ function wideNav(d){
   nav.innerHTML = `<button type="button" class="link gw-sn-chap" data-wsec-chapter="${esc(d.chapterId)}">Kapitel ${d.chapterNo}: ${esc(d.chapterTitle)}</button>`
     + `<div class="gw-sn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}" aria-label="Abgeschlossene Abschnitte"><i style="width:${d.pct}%"></i></div>`
     + `<div class="gw-sn-count dim">${d.done} von ${d.total} abgeschlossen</div>`
-    + `<ul class="gw-sn-list">${d.secs.map(s => `<li><button type="button" class="gw-sn-item${s.current ? " cur" : ""}" data-wsec="${esc(s.id)}" data-no="${esc(s.no)}"${s.current ? ' aria-current="page"' : ""} title="${esc(st(s.status))}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-sn-no">${esc(s.no)}</span><span class="gw-sn-t">${esc(s.title)}</span><span class="sr-only"> (${esc(st(s.status))})</span></button></li>`).join("")}</ul>`
+    + `<ul class="gw-sn-list">${d.secs.map(s => `<li><button type="button" class="gw-sn-item${s.current ? " cur" : ""}" data-wsec="${esc(s.id)}" data-no="${esc(s.no)}"${s.current ? ' aria-current="page"' : ""} title="${esc(st(s.status))}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-sn-no">${esc(s.no)}</span><span class="gw-sn-t">${esc(s.title)}</span><span class="sr-only"> (${esc(st(s.status))})</span></button>${s.current && d.subs && d.subs.length ? `<ul class="gw-sn-sub" data-wsubbox aria-label="Unterabschnitte">${wsubList(d.subs)}</ul>` : ""}</li>`).join("")}</ul>`
+    + (WSUB_ON() ? `<div class="gw-sn-add"><button type="button" class="link" data-wsub-add>Unterabschnitt einfügen</button></div>` : "")
     + `<div class="gw-sn-step"><button type="button" class="btn" data-wsec="${d.prev ? esc(d.prev.id) : ""}" data-no="${d.prev ? esc(d.prev.no) : ""}"${d.prev ? "" : " disabled"}>‹ Zurück</button><button type="button" class="btn" data-wsec="${d.next ? esc(d.next.id) : ""}" data-no="${d.next ? esc(d.next.no) : ""}"${d.next ? "" : " disabled"}>Weiter ›</button></div>`;
   const byId = new Map(d.secs.map(s => [s.id, s]));
   nav.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("button"); if (!b || b.disabled) return;
     if (b.dataset.wsecChapter) return window.sendPrompt(GW.message(`Kapitel ${d.chapterNo} „${d.chapterTitle}“ öffnen`, "view.chapter", {chapter_id: b.dataset.wsecChapter}));
     const s = byId.get(b.dataset.wsec); if (s && !s.current) wideOpen(s.id, s.no, s.title);
+  });
+  nav.addEventListener("click", ev => {
+    const sub = ev.target.closest && ev.target.closest("[data-wsub]");
+    if (sub){ wideJump(Number(sub.dataset.wsub) || 0, Number(sub.dataset.wsubend) || 0); return; }
+    const add = ev.target.closest && ev.target.closest("[data-wsub-add]");
+    if (add) wsubForm(nav, add);
   });
   return nav;
 }
@@ -93,7 +100,7 @@ function wideApply(root){
   bar.firstChild.addEventListener("click", () => { const on = !wrap.classList.contains("gw-texton"); wrap.classList.toggle("gw-texton", on); bar.firstChild.setAttribute("aria-pressed", String(on)); store.set("gw.wide.text", on ? "1" : ""); });
   const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
   if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); }
-  wideJumps(byRole);
+  wideJumps(byRole); wideSubWatch(wrap, byRole);
   const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
   wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
@@ -227,6 +234,91 @@ function charLinks(root){
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); window.sendPrompt(GW.message(`Figur „${name}“ zeigen`, "view.character", {character_id:i.value})); });
     l.appendChild(b);
   });
+}
+/* ---------- Feingliederung in der linken Spalte und im Editor (#1086, Q180) ----------
+   Nur wenn `structure.subsections` eingeschaltet ist (#707); sonst bleibt die Seite unverändert. Unterabschnitte (`###`)
+   und ihre Bildzähler kommen aus dem Editortext, nicht aus der Datei, und folgen beim Tippen (entprellt). Die Einheiten
+   bildet wsubUnits() wie images.subsection_units(): Überschriften 1–2 beenden einen Unterabschnitt, der Text vor der
+   ersten `###`-Überschrift ist eine eigene Einheit. Gezählt wird wie in images.IMAGE_REF nur der Verweis im Text. */
+const WSUB_ON = () => !!(S.cfg && S.cfg.structure && S.cfg.structure.subsections);
+const WSUB_REF = /!\[[^\]]*\]\(bild:(img-[a-z0-9][a-z0-9-]*)\)(?:\{[^}]*\})?/g;
+function wsubUnits(text){
+  const t = String(text || ""), re = /^(#{1,3})[ \t]+(.*?)[ \t#]*$/gm, out = [];
+  let title = null, start = 0, head = -1, m;
+  while ((m = re.exec(t))){
+    out.push({title, from: start, to: m.index, head});
+    title = m[1].length === 3 ? (m[2].trim() || null) : null;
+    head = m[1].length === 3 ? m.index : -1;
+    start = m.index + m[0].length;
+  }
+  out.push({title, from: start, to: t.length, head});
+  return out;
+}
+const wsubMedia = (text, u) => (String(text || "").slice(u.from, u.to).match(WSUB_REF) || []).length;
+const wsubLabel = n => n > 1 ? String(n) : n === 0 ? "0/1" : "1";
+function wideSubs(text){
+  if (!WSUB_ON()) return [];
+  let t = text;
+  if (t == null){ try { t = wideText(); } catch (e) { return []; } }
+  return wsubUnits(t).filter(u => u.title).map(u => { const nl = t.indexOf("\n", u.head); return {title:u.title, head:u.head, end:nl < 0 ? t.length : nl, media:wsubMedia(t, u)}; });
+}
+function wsubList(subs){
+  return subs.map(s => `<li><button type="button" class="gw-sn-subitem${s.media > 1 ? " warn" : ""}" data-wsub="${s.head}" data-wsubend="${s.end}" title="Zum Unterabschnitt springen"><span class="gw-sn-subt">${esc(s.title)}</span><span class="gw-sn-subm${s.media > 1 ? " warn" : ""}"${s.media > 1 ? ' title="mehr als ein Medium (erlaubt ist eines)"' : ""}>${esc(wsubLabel(s.media))}</span></button></li>`).join("");
+}
+/* Medienwarnung je Unterabschnitt, gleiche Regel wie images.placement_problems() */
+function wsubWarnings(text){
+  const t = String(text || "");
+  return wsubUnits(t).map(u => ({title:u.title, n:wsubMedia(t, u)})).filter(u => u.n > 1)
+    .map(u => `${u.title ? `Unterabschnitt „${u.title}“` : "Vor dem ersten Unterabschnitt"}: ${u.n} Medien, erlaubt ist eines.`);
+}
+function wsubCursor(text){
+  const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null;
+  if (a && a.editor){ const cm = a.editor.codemirror; return cm.indexFromPos(cm.getCursor()); }
+  const ta = document.getElementById("gw-ms"); return ta ? ta.selectionStart : String(text || "").length;
+}
+/* Text und Cursor setzen, gleich ob der Markdown-Editor oder das einfache Textfeld aktiv ist */
+function wsubWrite(text, caret){
+  const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null;
+  if (a && a.editor){ a.editor.value(text); const cm = a.editor.codemirror; cm.setCursor(cm.posFromIndex(caret)); cm.focus(); return; }
+  const ta = document.getElementById("gw-ms"); if (!ta) return;
+  ta.value = text; ta.focus(); ta.setSelectionRange(caret, caret); ta.dispatchEvent(new Event("input", {bubbles:true}));
+}
+/* „Unterabschnitt einfügen“: `### Titel` an der Cursorstelle (ohne Bildplatzhalter, Entscheidung Peter), danach dorthin springen */
+function wsubInsert(title){
+  const name = String(title || "").trim().replace(/\s+/g, " "); if (!name) return false;
+  const text = typeof wideText === "function" ? wideText() : "", at = wsubCursor(text), line = "### " + name;
+  const before = text.slice(0, at), after = text.slice(at);
+  const lead = before && !/\n$/.test(before) ? "\n" : "", tail = after && !/^\n/.test(after) ? "\n" : "";
+  wsubWrite(before + lead + line + tail + after, (before + lead + line).length);
+  return true;
+}
+/* kleiner Dialog unter dem Knopf: Titel eingeben, Enter oder „Einfügen“; Escape bricht ab */
+function wsubForm(_nav, button){
+  const box = button.parentElement, old = box.querySelector(".gw-sn-form");
+  if (old){ old.querySelector("input").focus(); return; }
+  const f = document.createElement("form");
+  f.className = "gw-sn-form";
+  f.innerHTML = `<label class="sr-only" for="gw-wsub-title">Titel des Unterabschnitts</label><input id="gw-wsub-title" name="title" type="text" maxlength="120" placeholder="Titel des Unterabschnitts" autocomplete="off"><button type="submit" class="btn">Einfügen</button><button type="button" class="btn" data-wsub-cancel>Abbrechen</button>`;
+  f.addEventListener("submit", ev => { ev.preventDefault(); const field = f.querySelector("input"); if (wsubInsert(field.value)) f.remove(); else field.focus(); });
+  f.querySelector("[data-wsub-cancel]").addEventListener("click", () => f.remove());
+  f.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.preventDefault(); f.remove(); button.focus(); } });
+  box.appendChild(f); f.querySelector("input").focus();
+}
+/* Zähler und Warnung folgen dem Tippen (entprellt); der Markdown-Editor meldet jede Änderung als input am Textfeld */
+function wideSubWatch(wrap, byRole){
+  if (!WSUB_ON()) return;
+  const ta = document.getElementById("gw-ms"); if (!ta) return;
+  const box = wrap.querySelector("[data-wsubbox]"), ms = byRole && byRole.ms, warn = ms ? document.createElement("p") : null;
+  if (warn){ warn.className = "gw-wsub-warn"; warn.setAttribute("role", "status"); warn.hidden = true; ms.appendChild(warn); }
+  const update = () => {
+    let t = ""; try { t = wideText(); } catch (e) { return; }
+    const subs = wideSubs(t), w = wsubWarnings(t);
+    if (box && box.isConnected && subs.length) box.innerHTML = wsubList(subs);
+    if (warn){ warn.textContent = w.join(" "); warn.hidden = !w.length; }
+  };
+  let timer = 0;
+  ta.addEventListener("input", () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = 0; update(); }, 300); });
+  update();
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
