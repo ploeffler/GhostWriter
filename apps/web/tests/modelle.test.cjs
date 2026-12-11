@@ -31,6 +31,17 @@ assert.equal(api.mdlFit(by("gemma4-e2b"), {...good, shaderF16:false}).r, "nein")
 assert.equal(api.mdlFit(by("gemma4-e2b"), {...good, storageFreeGB:1}).r, "nein");
 assert.match(api.mdlFit(by("gemma4-e2b"), {...good, webgpu:false}).why, /6 GB/);
 assert.equal(api.mdlFit(by("gemma4-e2b"), {...good, memoryGB:null}).r, "eingeschraenkt");
+// #937: Qwen2.5 0.5B stürzt auf Geräten mit höchstens 512 MiB Puffergröße beim Start ab – dort sperren, nicht ausblenden
+const q05 = by("qwen25-05b");
+assert.equal(q05.requires.maxStorageBufferMiB, 512);
+const klein = {...good, maxStorageBuffer:512 * 1048576};
+assert.equal(api.mdlFit(q05, klein).r, "nein"); assert.match(api.mdlFit(q05, klein).why, /512 MiB.*#937/);
+assert.equal(api.mdlFit(q05, {...good, maxStorageBuffer:1024 * 1048576}).r, "ok", "größerer Puffer: passt");
+assert.equal(api.mdlFit(q05, {...good, maxStorageBuffer:null}).r, "ok", "unbekannte Puffergröße sperrt nicht");
+assert.equal(api.mdlStartCheck(q05, klein).bufShort, true);
+assert.equal(api.mdlGate(q05, klein).blocked, true); assert.match(api.mdlGateText(api.mdlGate(q05, klein)), /Puffergröße von 512 MiB/);
+assert.equal(api.mdlGate(q05, {...klein, maxStorageBuffer:1024 * 1048576}).blocked, false);
+assert.equal(api.mdlGate(by("qwen35-08b"), klein).blocked, false, "andere Modelle bleiben unberührt");
 
 // Auswahl: viel Rechner → stark; mittel → Standard; klein → Notbehelf; nichts → null
 assert.equal(api.mdlPick(list.models, good).id, "gemma4-e4b");
@@ -211,11 +222,11 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   // Gesperrte Modelle ausblenden (#944): Standard ausgeblendet mit einer Zeile und Umschalter; „anzeigen“ stellt die Zeilen mit Grund und „Trotzdem herunterladen“ wieder her
   let html = await render(phone);
   assert.match(html, /Modell im Browser geht auf diesem Gerät nicht/); assert.match(html, /mit „anzeigen“ erscheinen sie mit Grund/);
-  assert.match(html, /3 Modelle ausgeblendet \(zu wenig Speicher\)\.[^<]*<button class="btn" data-mdl="block-show">anzeigen<\/button>/, "Hinweiszeile mit Zahl und Umschalter");
+  assert.match(html, /3 Modelle ausgeblendet \(zu wenig Speicher oder zu kleine Puffergröße\)\.[^<]*<button class="btn" data-mdl="block-show">anzeigen<\/button>/, "Hinweiszeile mit Zahl und Umschalter");
   assert.ok(!html.includes("download-anyway") && !html.includes("Zum Starten werden etwa") && !html.includes("geht auf diesem Gerät nicht</span>"), "Handy: keine gesperrte Zeile, keine inaktiven Schaltflächen");
   assert.ok(!html.includes("Gemma 4 E2B") && !html.includes("Qwen3.5 2B"), "gesperrte Modelle nicht in der Liste");
   ctx.store.set("gw.model.gesperrte", "1"); html = await render(phone);
-  assert.match(html, /3 Modelle brauchen mehr Arbeitsspeicher, als dieses Gerät hat\.[^<]*<button class="btn" data-mdl="block-show">ausblenden<\/button>/);
+  assert.match(html, /3 Modelle brauchen mehr Speicher, als dieses Gerät hat\.[^<]*<button class="btn" data-mdl="block-show">ausblenden<\/button>/);
   assert.equal((html.match(/data-mdl="download-anyway"/g) || []).length, 1, "Qwen (Anforderung 4 GB erfüllt, Startprüfung nicht): „Trotzdem herunterladen“ bleibt erreichbar, aber kein Hauptknopf");
   assert.equal((html.match(/geht auf diesem Gerät nicht<\/span>/g) || []).length, 2, "E2B und E4B sind wie bisher schon durch die Anforderung (6 bzw. 8 GB) als „geht nicht“ markiert, mit Grund");
   assert.ok(!/class="btn pri" data-mdl="download"/.test(html), "kein Hauptknopf zum Herunterladen"); assert.ok(!html.includes("Vorschlag für dieses Gerät"));
