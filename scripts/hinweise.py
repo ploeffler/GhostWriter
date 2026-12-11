@@ -167,7 +167,11 @@ def dialog_files(base):
 def merge_dialog(old, new):
     """Vorhandene Einträge bleiben samt `entscheidung`, `neu` und `umgesetzt` unverändert; neue Befunde
     (nach `befund`) kommen mit fortlaufenden IDs dazu (#438)."""
-    seen = {e.get('befund') for _, e in entries(old)}
+    # #1071: auch Befunde zählen, die in einem vorhandenen Eintrag schon zusammengeführt sind
+    seen = set()
+    for _, e in entries(old):
+        seen.add(e.get('befund'))
+        seen.update(e.get('weitere_befunde') or [])
     used = [int(e['id'][2:]) for _, e in entries(old) if re.fullmatch(r'e-\d+', str(e.get('id', '')))]
     n = max(used, default=0)
     added = 0
@@ -478,6 +482,7 @@ def collect(base, config, chapters=None, date=None, commit=None, mode=None):
     import checks
     base = Path(base)
     index = section_index(config)
+    retired = {r['id'] for r in (config['structure'].get('retired') or [])}
     chapters = set(chapters or [])
     unknown = chapters - {ch['id'] for ch in config['structure']['chapters']}
     if unknown:
@@ -493,7 +498,8 @@ def collect(base, config, chapters=None, date=None, commit=None, mode=None):
             ref = f'{rel}#{f.get("id")}'
             sid = f.get('abschnitt')
             if sid not in index:
-                skipped.append({'befund': ref, 'grund': f'Abschnitt {sid} unbekannt'})
+                reason = 'entfernt oder zusammengelegt (historisch)' if sid in retired else 'unbekannt'
+                skipped.append({'befund': ref, 'grund': f'Abschnitt {sid} {reason}'})
                 continue
             number, ch, s = index[sid]
             if chapters and (not ch or ch['id'] not in chapters):
@@ -1311,6 +1317,8 @@ def errors(base, config):
     fv = Draft202012Validator(json.loads((schemas / 'findings.schema.json').read_text(encoding='utf-8')))
     dv = Draft202012Validator(json.loads((schemas / 'notes-review.schema.json').read_text(encoding='utf-8')))
     index = section_index(config)
+    # Historische Befunde/Entscheidungen bleiben wie Freigabeprotokolle gültig (#1053).
+    known_sections = set(index) | {r['id'] for r in (config['structure'].get('retired') or [])}
     out = []
     for path, v, kind in [(p, fv, 'f') for p in findings_files(base)] + [(p, dv, 'd') for p in dialog_files(base)]:
         try:
@@ -1328,7 +1336,7 @@ def errors(base, config):
         ids = [e['id'] for e in items]
         out += [f'{path}: ID doppelt: {i}' for i in sorted({i for i in ids if ids.count(i) > 1})]
         key = 'abschnitt' if kind == 'f' else 'section_id'
-        out += [f'{path}: {e["id"]}: Abschnitt {e[key]} unbekannt' for e in items if e[key] not in index]
+        out += [f'{path}: {e["id"]}: Abschnitt {e[key]} unbekannt' for e in items if e[key] not in known_sections]
     return out
 
 

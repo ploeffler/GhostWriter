@@ -460,6 +460,27 @@ class TestSeriesShelf(BuildSiteCase):
         self.home(self.lib())
         self.assertIn('href="../../index.html#reihe-ser-kuestenchronik">Küstenchronik</a>', self.page('buch/a/index.html'))
 
+    def test_pfadleiste_nennt_die_reihe(self):
+        """#1064: Buchseite zeigt Bibliothek / Reihe, die Abschnittsseite Bibliothek / Reihe / Buch."""
+        self.home(self.lib())
+        book = self.page('buch/a/index.html').split('<nav class="crumbs">', 1)[1].split('</nav>', 1)[0]
+        self.assertIn('#reihe-ser-kuestenchronik">Küstenchronik</a>', book)
+        self.assertNotIn('Buch a</a>', book)   # die Buchseite wiederholt ihren eigenen Titel nicht
+        files = sorted(p.name for p in (self.out / 'buch/a').glob('1-*.html'))
+        section = self.page(f'buch/a/{files[0]}').split('<nav class="crumbs">', 1)[1].split('</nav>', 1)[0]
+        self.assertIn('#reihe-ser-kuestenchronik">Küstenchronik</a> / <a href="index.html">Buch a</a>', section)
+
+    def test_pfadleiste_ohne_reihe_unveraendert(self):
+        """#1064: Bücher ohne Reihe behalten Bibliothek bzw. Bibliothek / Buch."""
+        repo = self.library({'site': True}, {'solo': {'show': True}})
+        self.assertEqual(self.build(repo), 0)
+        book = self.page('buch/solo/index.html').split('<nav class="crumbs">', 1)[1].split('</nav>', 1)[0]
+        self.assertEqual(book.count('<a '), 1)
+        self.assertNotIn('#reihe-', book)
+        files = sorted(p.name for p in (self.out / 'buch/solo').glob('1-*.html'))
+        section = self.page(f'buch/solo/{files[0]}').split('<nav class="crumbs">', 1)[1].split('</nav>', 1)[0]
+        self.assertIn(' / <a href="index.html">Buch solo</a>', section)
+
     def test_kacheln_alphabetisch(self):
         repo = self.lib()
         data = json.loads((repo / 'library.json').read_text(encoding='utf-8'))

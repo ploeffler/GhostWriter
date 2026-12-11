@@ -4,7 +4,7 @@ document.addEventListener("click", async ev => {
   if (t.id === "home"){ S.owner = ""; S.lib = null; S.series = null; S.book = null; S.sec = null; S.chap = null; S.msg = null; return show("connect"); }
   const d = t.dataset;
   if (d.go === "library"){ S.msg = null; show("library"); }
-  else if (d.go === "series" && S.series){ S.msg = null; show("series", S.series.id); }
+  else if (d.go === "series" && (d.series || S.series)){ S.msg = null; show("series", d.series || S.series.id); }   // #1064: Serie aus der Pfadleiste, auch wenn sie nur im Buch steht
   else if (d.go === "project"){ S.msg = null; show("project"); }
   else if (d.go === "chapter"){ S.msg = null; show("chapter", S.chap); }
   else if (d.go === "back") show(S.report.from, S.report.arg);

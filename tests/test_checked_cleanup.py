@@ -27,6 +27,13 @@ import json,os,subprocess,sys
 from pathlib import Path
 p=Path(os.environ['FAKE_STATE']);state=json.loads(p.read_text());args=sys.argv[1:]
 path=args[1] if len(args)>1 else ''
+state.setdefault('queries', []).append(path)
+failure=state.get('failure')
+if failure and failure['match'] == path:
+ state['failures']=state.get('failures',0)+1
+ if state['failures'] <= failure.get('count',99):
+  p.write_text(json.dumps(state));print(failure.get('message','invalid character u looking for beginning of value'),file=sys.stderr);sys.exit(1)
+p.write_text(json.dumps(state))
 def git(*a, **kw):
  return subprocess.run(['git','--git-dir',state['remote'],*a],capture_output=True,text=True,**kw)
 if args[:2]==['api','graphql']:
@@ -49,7 +56,7 @@ if args[:2]==['api','graphql']:
  p.write_text(json.dumps(state));sys.exit(0)
 if path.endswith('/branches'): print('codex/merged')
 elif '/branches/' in path: print(state['old'])
-elif '/pulls?' in path: print('7' if 'state=closed' in path else '0')
+elif '/pulls?' in path: print(('' if state.get('closed_empty') else '7') if 'state=closed' in path else '0')
 elif '/compare/' in path: print('0')
 elif path=='repos/owner/test': print('R_test')
 else: raise SystemExit('Unexpected gh call: '+repr(args))
@@ -85,6 +92,8 @@ class CheckedCleanupTest(unittest.TestCase):
         bin_dir = self.root / 'bin';bin_dir.mkdir()
         (bin_dir / 'gh').write_text(GH_STUB.replace('#!/usr/bin/env python3', '#!' + sys.executable, 1))
         (bin_dir / 'gh').chmod(0o755)
+        (bin_dir / 'sleep').write_text('#!/bin/sh\nexit 0\n')
+        (bin_dir / 'sleep').chmod(0o755)
         self.state = self.root / 'state.json'
         self.env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'],
                     'FAKE_STATE': str(self.state), 'GITHUB_REPOSITORY': 'owner/test',
@@ -134,9 +143,10 @@ class CheckedCleanupTest(unittest.TestCase):
         self.assertEqual(state['mutations'], 0)
         self.assertEqual(self.remote_head('codex/merged'), self.old)
 
-    def action(self, version=False, race=False, tag_race=False, dry=False):
+    def action(self, version=False, race=False, tag_race=False, dry=False, failure=None, closed_empty=False):
         self.state.write_text(json.dumps({'remote': str(self.remote), 'old': self.old, 'new': self.new,
-                                         'race': race, 'tag_race': tag_race, 'mutations': 0}))
+                                         'race': race, 'tag_race': tag_race, 'mutations': 0,
+                                         'failure': failure, 'closed_empty': closed_empty}))
         workflow = yaml.safe_load((ROOT / '.github/workflows/cleanup.yml').read_text())
         steps = workflow['jobs']['cleanup']['steps']
         script = next(s['run'] for s in steps if s.get('name') == ('Versions-Branches zu Tags' if version else 'Erledigte Branches löschen'))
@@ -144,6 +154,35 @@ class CheckedCleanupTest(unittest.TestCase):
         r = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.repo, env=env,capture_output=True,text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return json.loads(self.state.read_text())
+
+    def test_api_read_failure_skips_candidate_and_keeps_update_green(self):
+        for endpoint in ('repos/owner/test', 'repos/owner/test/branches',
+                         'repos/owner/test/branches/codex/merged',
+                         'repos/owner/test/pulls?state=closed&head=owner:codex/merged&per_page=100',
+                         'repos/owner/test/pulls?state=open&head=owner:codex/merged',
+                         'repos/owner/test/compare/main...codex/merged'):
+            with self.subTest(endpoint=endpoint):
+                state = self.action(failure={'match': endpoint}, closed_empty=True)
+                self.assertEqual(state['mutations'], 0)
+                self.assertEqual(state['failures'], 3)
+                self.assertEqual(self.remote_head('codex/merged'), self.old)
+                summary = (self.root / 'summary').read_text()
+                self.assertIn('Aufräumen unvollständig', summary)
+                self.assertIn('nicht geprüft', summary)
+
+    def test_transient_api_read_failure_recovers_without_partial_output(self):
+        state = self.action(failure={'match': 'repos/owner/test/branches/codex/merged', 'count': 1})
+        self.assertEqual(state['failures'], 2)
+        self.assertEqual(state['mutations'], 1)
+        self.assertIsNone(self.remote_head('codex/merged'))
+
+    def test_api_rate_limit_stops_further_requests_without_retry(self):
+        endpoint = 'repos/owner/test/branches/codex/merged'
+        state = self.action(failure={'match': endpoint, 'message': 'HTTP 429 secondary rate limit'})
+        self.assertEqual(state['mutations'], 0)
+        self.assertEqual(state['failures'], 1)
+        self.assertEqual(state['queries'][-1], endpoint)
+        self.assertIn('Aufräumen unvollständig', (self.root / 'summary').read_text())
 
     def remote_head(self, branch):
         r = subprocess.run(['git', '--git-dir', str(self.remote), 'rev-parse', '--verify', 'refs/heads/' + branch], capture_output=True,text=True)

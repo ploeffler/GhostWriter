@@ -65,6 +65,26 @@ class HinweiseTest(unittest.TestCase):
         self.assertEqual([s['befund'].split('#')[1] for s in data['ausgelassen']], ['b-003'])
         self.assertFalse(validate_project.check_project(self.base))
 
+    def test_collect_merge_ignoriert_zusammengefuehrte_befunde(self):
+        """#1071: steht eine Quelle schon in `weitere_befunde`, hängt --merge sie nicht erneut an."""
+        path, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef1')
+        f = self.base / 'editorial/sprache-kap-01.yml'
+        data = yaml.safe_load(f.read_text(encoding='utf-8'))
+        data['befunde'].append({'id': 'b-007', 'abschnitt': self.s11['id'], 'art': 'ton', 'befund': 'Doppelter Punkt',
+                                'status': 'offen'})
+        f.write_text(yaml.safe_dump(data, allow_unicode=True), encoding='utf-8')
+        _, merged = hinweise.collect(self.base, self.config, date='2026-11-22', mode='merge')
+        ref = next(e['befund'] for _, e in hinweise.entries(merged) if e['befund'].endswith('#b-007'))
+        doc = yaml.safe_load(path.read_text(encoding='utf-8'))
+        for group in ('ohne_autor', 'autorenentscheidung'):
+            doc[group] = [e for e in doc[group] if e['befund'] != ref]
+        doc['ohne_autor'][0]['weitere_befunde'] = [ref]
+        path.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        _, again = hinweise.collect(self.base, self.config, date='2026-11-22', mode='merge')
+        self.assertEqual([e['befund'] for _, e in hinweise.entries(again)].count(ref), 0)
+        self.assertEqual(again['ohne_autor'][0]['weitere_befunde'], [ref])
+        self.assertFalse(validate_project.check_project(self.base))
+
     def test_collect_twice_same_day_keeps_decisions(self):
         """#438: zweite Durchsicht am selben Tag überschreibt nichts."""
         path, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
@@ -198,6 +218,39 @@ class HinweiseTest(unittest.TestCase):
         errs = hinweise.errors(self.base, self.config)
         self.assertTrue(any('ID doppelt: b-001' in e for e in errs), errs)
         self.assertTrue(any('sec-gibtsnicht unbekannt' in e for e in errs), errs)
+
+    def test_retired_sections_keep_findings_and_dialogs_valid(self):
+        """#1053: Frühere Befunde bleiben nach Entfernen/Zusammenlegen historisch gültig."""
+        path, _ = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        sid = self.s11['id']
+        original_findings = (self.base / 'editorial/sprache-kap-01.yml').read_bytes()
+        original_dialog = path.read_bytes()
+        self.ch1['sections'].remove(self.s11)
+        for action in ('removed', 'merged'):
+            with self.subTest(action=action):
+                self.config['structure']['retired'] = [
+                    {'id': sid, 'title': self.s11['title'], 'action': action, 'at': '2026-11-20'}]
+                self.assertNotIn(sid, hinweise.section_index(self.config))
+                self.assertEqual(hinweise.errors(self.base, self.config), [])
+        self.assertEqual((self.base / 'editorial/sprache-kap-01.yml').read_bytes(), original_findings)
+        self.assertEqual(path.read_bytes(), original_dialog)
+        # Historische IDs dürfen wirklich unbekannte Referenzen nicht verdecken.
+        data = hinweise.read_yaml(path)
+        data['ohne_autor'][0]['section_id'] = 'sec-gibtsnicht'
+        hinweise.write_yaml(path, data)
+        self.assertTrue(any('sec-gibtsnicht unbekannt' in e
+                            for e in hinweise.errors(self.base, self.config)))
+
+    def test_collect_marks_retired_findings_as_historical(self):
+        sid = self.s11['id']
+        self.ch1['sections'].remove(self.s11)
+        self.config['structure']['retired'] = [
+            {'id': sid, 'title': self.s11['title'], 'action': 'removed', 'at': '2026-11-20'}]
+        _, data = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        self.assertEqual(data['ohne_autor'] + data['autorenentscheidung'], [])
+        self.assertTrue(data['ausgelassen'])
+        self.assertTrue(all('historisch' in e['grund'] and 'entfernt' in e['grund']
+                            for e in data['ausgelassen']))
 
     def test_schema_author_reason_further_places_and_note(self):
         """YAWA #357: Begründung, weitere Stellen und Umsetzungsvermerk sind erlaubt; „so belassen“ nicht."""
