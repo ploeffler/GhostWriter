@@ -19,7 +19,7 @@ async function commit(files, message, opts){
   const b = S.book, work = workOf(b);
   files = files.filter(f => f && typeof f.content === "string");
   if (!files.length) return {nothing:true};
-  try { await GW_PORTS.git.pushFiles(work, files, message, opts && opts.action); }
+  try { await GW_PORTS.git.pushFiles(work, files, message, opts && opts.action, undefined, opts && opts.expected_head_sha); }
   catch (e) { if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts); throw e; }
   let pr = await openPR(b), note = "";
   if (!pr){ try { await GW_PORTS.git.createPR({head:work, base:b.branch, title:`GhostWriter: Änderungen für ${b.branch}`, body:"Angelegt mit " + GW_PORTS.agent + ". Übernahme ins Buch nur nach ausdrücklicher Bestätigung."}); pr = await openPR(b); } catch (e) { note = errText(e); } }
