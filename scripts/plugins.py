@@ -145,6 +145,15 @@ def check(folder, core=None):
     for function in data.get('replaces') or []:
         if isinstance(function, str) and not FUNCTION_RE.fullmatch(function):
             errors.append(f'plugin.yml: replaces: ungültiger Funktionsname „{function}“')
+    if data.get('pdf_styles') and 'data' not in kinds:
+        errors.append('plugin.yml: pdf_styles nur mit Art „data“ in kinds')
+    if isinstance(data.get('pdf_styles'), dict):
+        import pdf_styles
+        for name, rel in data['pdf_styles'].items():
+            try:
+                pdf_styles.load_style(folder, rel)
+            except (ValueError, OSError) as error:
+                errors.append(f'plugin.yml: pdf_styles.{name}: {error}')
     if data.get('data_levels') and 'data' not in kinds:
         errors.append('plugin.yml: data_levels nur mit Art „data“ in kinds')
     for where, rel in _referenced_files(data):

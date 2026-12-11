@@ -146,6 +146,16 @@
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/view"},
       "description": "Ansichten je Abschnitt (Art views, Q29, #815): erscheinen, wenn das Plugin eingeschaltet ist und der Abschnitt dessen Daten trägt; sonst gilt die normale Ansicht; capabilities.scripts braucht \"view\""
     },
+    "pdf_styles": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/token"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/path"
+      },
+      "description": "Versionierte deklarative PDF-Stile; nur Art data, keine ausführbaren Vorlagen."
+    },
     "hooks": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/hook"},
       "description": "Satz-Hooks an festen Stellen des Buchbaus, Schlüssel = Name der Stelle (z. B. back_matter); nur mit Art blocks, Auswertung ab v1.8 (#791)"
