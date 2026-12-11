@@ -311,6 +311,7 @@ class Site:
         self.index = []
         self.feed = ''   # Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028)
         self.feed_label = 'Änderungen'
+        self.series_feed_links = []
 
     def pick_theme(self):
         """Name des Themas und Meldungen; ein unbekannter Name fällt auf neutral zurück (#934)."""
@@ -407,6 +408,10 @@ class Site:
                 body.append(f'<section><h2>{esc(t["new"])}</h2><ul class="plain">' + ''.join(self.new_item(b) for b in newest) + '</ul></section>')
         if self.feed:   # Feed und Änderungsverlauf (#1028): Link nur, wenn beides gebaut wurde
             body.append(f'<p class="feed"><a href="rss.xml">RSS</a> · <a href="aenderungen.html">{esc(self.feed_label)}</a></p>')
+            if self.series_feed_links:
+                links = ' · '.join(f'<a href="{esc(rel)}">RSS</a> {esc(title)}'
+                                   for title, rel in self.series_feed_links)
+                body.append(f'<p class="feed series-feeds">{links}</p>')
         self.page('index.html', self.name, '\n'.join(body))
 
     def series_info(self, sid):
@@ -615,6 +620,15 @@ def build_feed(site, models, args):
     site.out.mkdir(parents=True, exist_ok=True)
     (site.out / 'rss.xml').write_text(site_feeds.rss(site.name, base, site.lang, events), encoding='utf-8')
     (site.out / 'feed-state.json').write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
+    titles = {}
+    for b in models:
+        if b.get('series'):
+            titles.setdefault(b['series'], site.series_title(b['series']))
+    for rel, xml, title in site_feeds.series_feeds(site.name, base, site.lang, state.get('series') or {}, titles):
+        target = site.out / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(xml, encoding='utf-8')
+        site.series_feed_links.append((title, rel))
     text = site_feeds.TEXT.get(site.lang, site_feeds.TEXT['de'])
     site.page('aenderungen.html', text['history'], site_feeds.history_html(site.name, base, site.lang, events))
     site.feed_label = text['history']
