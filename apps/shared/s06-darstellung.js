@@ -1,8 +1,16 @@
 /* ---------- Darstellung ---------- */
+/* Serie des offenen Buchs (#1064): Beim Öffnen aus dem Regal setzt nur openBook() S.book. Die Serie steht
+   bereits in library.json (Buch: series = ID, oben series[] mit id und title), also ohne zusätzlichen Netzaufruf. */
+function bookSeries(){
+  if (!S.book || !S.book.series) return null;
+  const s = ((S.lib && S.lib.series) || []).find(x => x.id === S.book.series);
+  return {id:S.book.series, title:(s && s.title) || S.book.series};
+}
 function crumbs(){
   const c = [];
   if (S.owner && S.lib) c.push(`<button data-go="library">${esc(S.owner + "/" + S.repo)}</button>`);
-  if (S.series && (S.view === "series" || S.book)) c.push(`›<button data-go="series">${esc(S.series.title || S.series.id)}</button>`);
+  const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
+  if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
   if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
   if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
   if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
