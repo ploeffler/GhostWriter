@@ -295,7 +295,11 @@ def check_version_notes(problems, hints, strict):
             continue
         found = re.findall(pattern, text)
         if not found:
-            problems.append(f'{rel}: Versionsangabe fehlt; erwartet „{manifest}“ (#1068)')
+            # Starter aus älteren Programmständen haben die Zeile nie bekommen (#1109):
+            # außerhalb des Release-Branchs ist das ein Hinweis, kein Fehler im Buch.
+            message = (f'{rel}: Versionsangabe fehlt; erwartet „{manifest}“ – Altlast aus einem älteren Starter, '
+                       'das Update zieht sie nach (#1068, #1109)')
+            (problems if strict else hints).append(message)
             continue
         for got in found:
             if got == manifest:

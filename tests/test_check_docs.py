@@ -353,10 +353,26 @@ class VersionNotesTest(unittest.TestCase):
         self.assertEqual(hints, [])
         self.assertEqual(len(problems), 4)
 
-    def test_missing_note_is_always_error(self):
+    def test_missing_note_is_hint_outside_release(self):
+        """Starter aus älteren Programmständen haben die Versionszeile nie bekommen (#1109)."""
         problems, hints = self.problems(page={'README.md': lambda t: re.sub(r'Veröffentlicht ist Version [\d.]+\.', '', t)})
+        self.assertEqual(problems, [])
+        self.assertEqual(len(hints), 1)
+        self.assertTrue(hints[0].startswith('README.md: Versionsangabe fehlt'), hints)
+        self.assertIn('älteren Starter', hints[0])
+
+    def test_missing_note_is_error_on_release(self):
+        problems, hints = self.problems(strict=True, page={'README.md': lambda t: re.sub(r'Veröffentlicht ist Version [\d.]+\.', '', t)})
         self.assertEqual(hints, [])
         self.assertTrue(any(p.startswith('README.md: Versionsangabe fehlt') for p in problems), problems)
+
+    def test_starter_page_without_note_is_skipped_with_hint(self):
+        """Buchbranches aus einem älteren Starter: die Startseite ohne Versionszeile blockiert validate nicht (#1109)."""
+        strip = lambda t: re.sub(r'Veröffentlicht ist Version [\d.]+\.', '', t)
+        problems, hints = self.problems(page={'website/index.html': strip})
+        self.assertEqual(problems, [])
+        self.assertEqual(len(hints), 1)
+        self.assertTrue(hints[0].startswith('website/index.html: Versionsangabe fehlt'), hints)
 
     def test_release_branch_detected(self):
         with patch.dict('os.environ', {'GITHUB_HEAD_REF': 'release/1.8.15'}, clear=False):

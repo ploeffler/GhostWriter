@@ -44,6 +44,7 @@ managed:
   - .gitattributes
   - .gitignore
   - docs/
+  - website/                 # Startseiten mit Versionszeile und Beispielseiten; das Update zieht sie mit (#1109)
   - schemas/
   - scripts/
   - integrations/             # offizielle Chat-Anbindungen; Installation im Client bleibt ausdrücklich
