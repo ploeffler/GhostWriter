@@ -11,6 +11,7 @@
       "properties": {
         "id": {"type": "string", "pattern": "^e-[0-9]{3,}$"},
         "befund": {"type": "string", "description": "Quelle: <befunddatei>#<befund-id>"},
+        "weitere_befunde": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "weitere Quellen (<befunddatei>#<befund-id>) desselben Punktes; collect --merge hängt sie nicht erneut an (#1071)"},
         "abschnitt": {"type": "string", "minLength": 1, "description": "Kapitel.Abschnitt (1.2), Titel eines Teils von Vor-/Nachspann oder „Buch“ (#423)"},
         "section_id": {"type": "string"},
         "chapter_id": {"type": "string"},

@@ -167,7 +167,11 @@ def dialog_files(base):
 def merge_dialog(old, new):
     """Vorhandene Einträge bleiben samt `entscheidung`, `neu` und `umgesetzt` unverändert; neue Befunde
     (nach `befund`) kommen mit fortlaufenden IDs dazu (#438)."""
-    seen = {e.get('befund') for _, e in entries(old)}
+    # #1071: auch Befunde zählen, die in einem vorhandenen Eintrag schon zusammengeführt sind
+    seen = set()
+    for _, e in entries(old):
+        seen.add(e.get('befund'))
+        seen.update(e.get('weitere_befunde') or [])
     used = [int(e['id'][2:]) for _, e in entries(old) if re.fullmatch(r'e-\d+', str(e.get('id', '')))]
     n = max(used, default=0)
     added = 0
