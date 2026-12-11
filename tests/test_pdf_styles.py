@@ -81,7 +81,7 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(one['values']['font'], 'termes')
         self.assertEqual(one['sources']['colors.text'], 'plugin')
         self.assertEqual(one['selected'], self.pin)
-        self.assertIn('Q147', one['notes'][0])
+        self.assertIn('angewandt', one['notes'][0])
 
     def test_precedence_per_key_explicit_core_and_format(self):
         data = [
@@ -231,3 +231,73 @@ class FooterTest(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+class RenderTest(StyleTest):
+    """Q147: Stilwerte werden auf Satz und LaTeX angewandt."""
+
+    def test_apply_merges_values_into_typesetting(self):
+        ts, result = pdf_styles.apply(self.book, self.cfg, 'pdf', {'page_size': 'a5'})
+        self.assertEqual(ts['font'], 'termes')
+        self.assertEqual(ts['page_size'], 'a5')
+        self.assertNotIn('_style', result)
+        tex = '\n'.join(ts['_style'])
+        self.assertIn('\\definecolor{gwtext}{HTML}{123456}', tex)
+        self.assertIn('\\definecolor{gwbackground}{HTML}{ABCDEF}', tex)
+        self.assertIn('\\rule{\\paperwidth}{\\paperheight}', tex)
+
+    def test_print_drops_screen_background(self):
+        ts, _ = pdf_styles.apply(self.book, self.cfg, 'pdf_print', {})
+        tex = '\n'.join(ts['_style'])
+        self.assertNotIn('gwbackground', tex)
+        self.assertEqual(ts['font'], 'termes')
+
+    def test_apply_without_style_keeps_typesetting(self):
+        self.cfg['typesetting'].pop('styles')
+        self.cfg['plugins'] = {}
+        self.save()
+        before = {'font': 'serif', 'page_size': 'a5'}
+        ts, result = pdf_styles.apply(self.book, self.cfg, 'pdf', dict(before))
+        self.assertEqual({k: ts[k] for k in before}, before)
+        self.assertEqual(ts['_style'], [])
+        self.assertEqual(result['values'], {})
+
+    def test_header_text_is_escaped_and_uses_marks(self):
+        values = {'header': {'text': 'A & B – {book} · {chapter} · {page}', 'mode': 'chapter'}}
+        tex = '\n'.join(pdf_styles.style_tex(values, 'Mein Buch'))
+        self.assertIn('A \\& B', tex)
+        self.assertIn('Mein Buch · \\leftmark · \\thepage', tex)
+        self.assertIn('\\automark[chapter]{chapter}', tex)
+
+    def test_header_off_clears_page_style(self):
+        tex = pdf_styles.style_tex({'header': False})
+        self.assertEqual(tex, ['\\clearpairofpagestyles'])
+
+    def test_frame_defaults_to_black(self):
+        tex = '\n'.join(pdf_styles.style_tex({'frame': {'width': '1pt'}}))
+        self.assertIn('\\definecolor{gwframe}{HTML}{000000}', tex)
+        self.assertIn('\\fboxrule}{1pt}', tex)
+
+    def test_background_pages_and_image(self):
+        (self.folder / 'bild.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        values = {'background': {'image': 'bild.png', 'fit': 'contain', 'opacity': 0.25, 'pages': 'chapter_start'}}
+        path = pdf_styles.safe_file(self.folder, 'bild.png').as_posix()
+        tex = '\n'.join(pdf_styles.style_tex(values, None, path))
+        self.assertIn('\\newif\\ifgwstylechapterstart', tex)
+        self.assertIn('keepaspectratio', tex)
+        self.assertIn('\\transparent{0.25}', tex)
+        self.assertIn('\\ifgwstylechapterstart', tex)
+
+    @unittest.skipUnless(shutil.which('xelatex'), 'XeLaTeX fehlt')
+    def test_real_pdf_with_style(self):
+        doc = ('\\documentclass{article}\n\\usepackage{xcolor}\n'
+               + '\n'.join(pdf_styles.style_tex({'colors': {'text': '#112233'},
+                                                 'background': {'color': '#eeeeee'}})) +
+               '\n\\begin{document}\nText\n\\end{document}\n')
+        root = Path(self.tmp.name) / 'tex'
+        root.mkdir()
+        (root / 'stil.tex').write_text(doc, encoding='utf-8')
+        run = subprocess.run(['xelatex', '-interaction=nonstopmode', '-halt-on-error', 'stil.tex'],
+                             cwd=root, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout[-800:])
+        self.assertTrue((root / 'stil.pdf').is_file())

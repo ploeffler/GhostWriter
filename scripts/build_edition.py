@@ -190,7 +190,7 @@ def layout_tex(ts, meta):
     heads, numbers = ts.get('running_heads', 'sections'), ts.get('page_numbers', 'header')
     footer = ts.get('footer') or {}
     pdf_styles.validate(footer, 'footer')
-    if (heads, numbers) != ('sections', 'header'):
+    if (heads, numbers) != ('sections', 'header') or footer:
         title = latex_escape(meta['title'])
         cfg = ['\\usepackage[automark]{scrlayer-scrpage}', '\\clearpairofpagestyles']
         if heads == 'sections':
@@ -719,12 +719,13 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
             fmts.insert(0, '_pdf')   # Innenteil nur zum Zählen der Seiten (Rückenbreite), nicht ausgeliefert
         interior = print_interior = None
         for fmt in fmts:
-            ts = original_ts
+            ts, style_header = original_ts, ''
             if fmt in ('pdf', '_pdf', 'pdf_print', '_print'):
                 output = 'pdf_print' if fmt in ('pdf_print', '_print') else 'pdf'
-                for note in pdf_styles.resolve(base, config, output)['notes']:
+                ts, style = pdf_styles.apply(base, config, output, original_ts, title=meta['title'])
+                style_header = '\n'.join(ts.pop('_style', []))
+                for note in style['notes']:
                     print('ⓘ ' + note)
-                ts = pdf_styles.native_typesetting(original_ts, output)
             if fmt == 'booklet':   # Broschüre: Innenteil ohne Schnittmarken, je zwei Seiten pro Bogen
                 src_pdf = print_interior or interior
                 pages = pdf_pages(src_pdf)
@@ -799,6 +800,8 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                 layout = layout_tex(ts, meta)
                 if layout:
                     extra_header.append(str(write('layout.tex', layout)))
+                if style_header:   # Stilwerte (Q147) zuletzt: sie überstimmen die Vorgaben
+                    extra_header.append(str(write('stil.tex', style_header + '\n')))
                 if series_line and ts.get('title_page'):   # Reihe über dem Titel (KOMA \subject)
                     extra_header.append(str(write('series.tex', '\\subject{' + latex_escape(series_line) + '}\n')))
                 extra_header += [str(f) for f in title_tex(ts)]   # gewählte Titelseite (#310)
