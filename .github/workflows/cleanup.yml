@@ -98,19 +98,65 @@ jobs:
           KEEP: '^(test/test-book)$'   # bleiben immer, auch wenn sie dem Muster entsprechen
           BASE: ${{ github.event.repository.default_branch }}
         run: |
-          repository_id=$(gh api "repos/$R" --jq .node_id)
-          deleted=0; kept=0; unconfirmed=0
+          # Nur lesende Abfragen wiederholen; Teilantworten niemals als Ergebnis benutzen.
+          gh_read() {
+            local answer err attempt
+            err=$(mktemp)
+            for attempt in 1 2 3; do
+              if answer=$(gh api "$@" 2>"$err"); then
+                rm -f "$err"
+                printf '%s\n' "$answer"
+                return 0
+              fi
+              # Bei Begrenzung ganz stoppen: keine Wiederholung oder Folgeabfrage.
+              # So werden retry-after/reset auch bei unbekannten Headern nicht unterlaufen.
+              if grep -Eiq 'rate.?limit|abuse detection|HTTP (403|429)' "$err"; then
+                rm -f "$err"
+                return 75
+              fi
+              if [ "$attempt" -lt 3 ]; then sleep "$attempt"; fi
+            done
+            rm -f "$err"
+            return 1
+          }
+          incomplete() {
+            echo "- ⏸️ $1: nicht geprüft; Aufräumen unvollständig" >> "$GITHUB_STEP_SUMMARY"
+          }
+          deleted=0; kept=0; unconfirmed=0; unchecked=0
           echo "## Branches aufräumen" >> "$GITHUB_STEP_SUMMARY"
           [ "$DRY" = "true" ] && echo "_Nur anzeigen – nichts gelöscht._" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          for b in $(gh api "repos/$R/branches" --paginate --jq '.[].name' | grep -E "$PATTERN" | grep -vE "$KEEP" || true); do
-            sha=$(gh api "repos/$R/branches/$b" --jq .commit.sha)
-            pr=$(gh api "repos/$R/pulls?state=closed&head=$OWNER:$b&per_page=100" \
-                 --jq "[.[] | select(.merged_at != null and .head.sha == \"$sha\")][0].number // empty")
+          if repository_id=$(gh_read "repos/$R" --jq .node_id); then :; else
+            incomplete "Repository-Zugriff fehlgeschlagen (keine weiteren Anfragen)"; exit 0
+          fi
+          if branches=$(gh_read "repos/$R/branches" --paginate --jq '.[].name'); then :; else
+            incomplete "Branchliste unvollständig (keine weiteren Anfragen)"; exit 0
+          fi
+          candidates=$(printf '%s\n' "$branches" | grep -E "$PATTERN" | grep -vE "$KEEP" || true)
+          for b in $candidates; do
+            if sha=$(gh_read "repos/$R/branches/$b" --jq .commit.sha); then :; else
+              status=$?; incomplete "\`$b\` (Branchstand nicht lesbar)"; unchecked=$((unchecked+1))
+              if [ "$status" = 75 ]; then break; fi
+              continue
+            fi
+            if pr=$(gh_read "repos/$R/pulls?state=closed&head=$OWNER:$b&per_page=100" \
+                 --jq "[.[] | select(.merged_at != null and .head.sha == \"$sha\")][0].number // empty"); then :; else
+              status=$?; incomplete "\`$b\` (geschlossene Pull Requests nicht lesbar)"; unchecked=$((unchecked+1))
+              if [ "$status" = 75 ]; then break; fi
+              continue
+            fi
             why="Pull Request #$pr gemergt"
             if [ -z "$pr" ]; then
-              open=$(gh api "repos/$R/pulls?state=open&head=$OWNER:$b" --jq 'length')
-              ahead=$(gh api "repos/$R/compare/$BASE...$b" --jq .ahead_by 2>/dev/null || echo 1)
+              if open=$(gh_read "repos/$R/pulls?state=open&head=$OWNER:$b" --jq 'length'); then :; else
+                status=$?; incomplete "\`$b\` (offene Pull Requests nicht lesbar)"; unchecked=$((unchecked+1))
+                if [ "$status" = 75 ]; then break; fi
+                continue
+              fi
+              if ahead=$(gh_read "repos/$R/compare/$BASE...$b" --jq .ahead_by); then :; else
+                status=$?; incomplete "\`$b\` (Vergleich nicht lesbar)"; unchecked=$((unchecked+1))
+                if [ "$status" = 75 ]; then break; fi
+                continue
+              fi
               if [ "$open" = "0" ] && [ "$ahead" = "0" ]; then pr=x; why="vollständig in $BASE enthalten"; fi
             fi
             if [ -n "$pr" ]; then
@@ -132,10 +178,13 @@ jobs:
             fi
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$unchecked" -gt 0 ]; then
+            echo "Aufräumen unvollständig: $unchecked Kandidaten nicht geprüft; bei GitHub-Begrenzung verbleibende Kandidaten ebenfalls ungeprüft." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$DRY" = "true" ]; then
-            echo "Würden gelöscht: $deleted · behalten: $kept" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Würden gelöscht: $deleted · behalten: $kept · nicht geprüft: $unchecked" | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "Gelöscht: $deleted · behalten: $kept · Löschung unbestätigt: $unconfirmed" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Gelöscht: $deleted · behalten: $kept · Löschung unbestätigt: $unconfirmed · nicht geprüft: $unchecked" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Genannte Branches löschen
