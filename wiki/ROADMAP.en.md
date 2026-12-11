@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.8.14 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.8.15 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -37,12 +37,13 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.11** | Web app: creating and saving front and back matter, glossary with series comparison, editing the omnibus, locked models hidden in the browser; chapter subtitle, own font size for section text, series subtitle in the website template, visibility per chapter and section |
 | **1.8.13** | Combined release of the steps 1.8.12 and 1.8.13. Web app: insert and edit blocks in the editor, wide section page with three columns, neighbouring paragraphs, marking text and “set marker”, remarks on passages (notes list per section), “remember for later” (reminder list); chat: read the notes list per section and the reminder queue |
 | **1.8.14** | Web app: characters in the section view, collapsible tab column and draggable column widths, full backup and update in the settings, book settings and output options, faster delegating with a book tree grouped by series |
+| **1.8.15** | Web app: the remaining book forms (AI statement, ground rules, analysis, AI services), subsections on the wide section page, series in the breadcrumb; findings of removed sections no longer block an update; `collect --merge` without repetition; declarative PDF styles stage 1; website with feature overview and web app entry, roadmap up to 1.9.10 |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.14 is committed and no further version step has been started; further steps are listed below as planning.
+Nothing beyond 1.8.15 is committed and no further version step has been started; the next step 1.8.16 (PDF styles stage 3) and further steps are listed below as planning.
 
 ## Planned (planning, no commitment)
 
@@ -50,7 +51,6 @@ This sequence follows the latest coding queue and issue assignments checked on 5
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.15 · PDF styles stage 1 and reader feedback** | Declarative core contract for PDF styles with catalogue, resolver, inheritance and core footers (#1027), reader feedback part A, web settings, subsections and series breadcrumb in the web app, documentation revision |
 | **1.8.16 · PDF styles stage 3** | Style selection and preview in chat and web (Q147, Q148), completion of #1027 |
 | **1.8.17 · RSS stage 1** | Library feed and public change history with at most 30 entries, volume reference and stable IDs (#1028) |
 | **1.8.18 · RSS stage 2** | Series feeds with volume reference and shared history, after stage 1 is released (#1028) |

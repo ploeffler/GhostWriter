@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.14. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.15. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -37,12 +37,13 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.11** | Web-App: Vor- und Nachspann anlegen und speichern, Glossar mit Serienabgleich, Sammelband bearbeiten, gesperrte Modelle im Browser ausgeblendet; Kapitel-Untertitel, eigene Schriftgröße für den Abschnittstext, Serienuntertitel in der Website-Vorlage, Sichtbarkeit je Kapitel und Abschnitt |
 | **1.8.13** | Gemeinsames Release der Schritte 1.8.12 und 1.8.13. Web-App: Bausteine im Editor einfügen und bearbeiten, breite Abschnittsseite mit drei Spalten, Nachbarabsätze, Markieren und „Marker setzen“, Bemerkungen zu Textstellen (Hinweisliste je Abschnitt), „Für später merken“ (Merkliste); Chat: Hinweisliste je Abschnitt und Erinnerungs-Queue lesen |
 | **1.8.14** | Web-App: Figuren in der Abschnittsansicht, einklappbare Reiterspalte und ziehbare Spaltenbreiten, Gesamtsicherung und Update in den Einstellungen, Bucheinstellungen und Ausgabeoptionen, schnelleres Bevollmächtigen mit Bücherbaum nach Serien |
+| **1.8.15** | Web-App: die übrigen Buchformulare (KI-Angabe, Grundregeln, Analyse, KI-Dienste), Unterabschnitte in der breiten Abschnittsseite, Serie in der Pfadleiste; Befunde entfernter Abschnitte blockieren kein Update mehr; `collect --merge` ohne Wiederholung; deklarative PDF-Stile Stufe 1; Website mit Funktionsübersicht und Web-App-Einstieg, Roadmap bis 1.9.10 |
 
 Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.14 ist nichts zugesagt und kein weiterer Versionsschritt gestartet; die weiteren Schritte stehen unten als Planung.
+Nach 1.8.15 ist nichts zugesagt und kein weiterer Versionsschritt gestartet; der nächste Schritt 1.8.16 (PDF-Stile Stufe 3) und die weiteren Schritte stehen unten als Planung.
 
 ## Geplant (Planung, keine Zusage)
 
@@ -50,7 +51,6 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.8.15 · PDF-Stile Stufe 1 und Leserfeedback** | Deklarativer Kernvertrag der PDF-Stile mit Katalog, Resolver, Vererbung und Kern-Fußzeilen (#1027), Leserfeedback Teil A, Web-Einstellungen, Unterabschnitte und Serien-Pfadleiste in der Web-App, Doku-Überarbeitung |
 | **1.8.16 · PDF-Stile Stufe 3** | Auswahl und Vorschau der Stile in Chat und Web (Q147, Q148), Abschluss von #1027 |
 | **1.8.17 · RSS Stufe 1** | Bibliotheksfeed und öffentlicher Änderungsverlauf mit höchstens 30 Meldungen, Bandbezug und stabilen Kennungen (#1028) |
 | **1.8.18 · RSS Stufe 2** | Serienfeeds mit Bandbezug und gemeinsamer Historie, nach veröffentlichter Stufe 1 (#1028) |
