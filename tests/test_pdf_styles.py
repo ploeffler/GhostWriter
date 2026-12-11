@@ -301,3 +301,66 @@ class RenderTest(StyleTest):
                              cwd=root, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout[-800:])
         self.assertTrue((root / 'stil.pdf').is_file())
+
+
+class ChoiceTest(StyleTest):
+    """Q148: Stilwahl im Buch (Chat und Web schreiben dieselbe Datei)."""
+
+    def test_catalog_lists_installed_styles(self):
+        self.assertEqual(pdf_styles.catalog(self.book),
+                         {'beispiel': {'version': '1.0.0', 'commit': 'a' * 40}})
+
+    def test_select_writes_pin_and_keeps_own_values(self):
+        self.cfg['typesetting'].pop('styles')
+        self.save()
+        path = self.book / 'plugins/pdf-gestaltung/style.yml'
+        path.parent.mkdir(parents=True)
+        path.write_text('values:\n  font: sans\n', encoding='utf-8')
+        pin = pdf_styles.select(self.book, 'beispiel')
+        self.assertEqual(pin, {'plugin': 'pdf-gestaltung', 'style': 'beispiel',
+                               'version': '1.0.0', 'commit': 'a' * 40})
+        data = yaml.safe_load(path.read_text(encoding='utf-8'))
+        self.assertEqual(data['values'], {'font': 'sans'})
+        self.assertEqual(pdf_styles.selection(self.book)['source'], 'book')
+        self.assertEqual(pdf_styles.resolve(self.book, self.cfg)['selected'], pin)
+
+    def test_unselect_inherits_again(self):
+        self.cfg['typesetting'].pop('styles')
+        self.save()
+        pdf_styles.select(self.book, 'beispiel')
+        path = self.book / 'plugins/pdf-gestaltung/style.yml'
+        self.assertTrue(path.exists())
+        self.assertTrue(pdf_styles.unselect(self.book))
+        self.assertFalse(path.exists())
+        self.assertEqual(pdf_styles.selection(self.book)['source'], 'inherited')
+
+    def test_unselect_keeps_values_only_file(self):
+        self.cfg['typesetting'].pop('styles')
+        self.save()
+        path = self.book / 'plugins/pdf-gestaltung/style.yml'
+        path.parent.mkdir(parents=True)
+        path.write_text('values:\n  font: sans\n', encoding='utf-8')
+        pdf_styles.select(self.book, 'beispiel')
+        pdf_styles.unselect(self.book)
+        self.assertEqual(yaml.safe_load(path.read_text(encoding='utf-8')), {'values': {'font': 'sans'}})
+
+    def test_unknown_style_is_an_error(self):
+        with self.assertRaises(ValueError):
+            pdf_styles.select(self.book, 'gibtsnicht')
+
+    def test_explicit_typesetting_pin_wins(self):
+        self.assertEqual(pdf_styles.selection(self.book)['source'], 'typesetting.styles')
+
+    def test_catalog_without_plugin(self):
+        self.cfg['plugins'] = {}
+        self.cfg['typesetting'].pop('styles')
+        self.save()
+        with self.assertRaises(ValueError):
+            pdf_styles.catalog(self.book)
+
+    def test_broken_state_commit_is_reported(self):
+        state = {'plugins': {'pdf-gestaltung': {'version': '1.0.0', 'commit': 'kurz',
+                                                'sha256': plugin_sync.tree_digest(self.folder)}}}
+        (self.book / plugin_sync.STATE).write_text(yaml.safe_dump(state), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            pdf_styles.catalog(self.book)
