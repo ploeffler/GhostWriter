@@ -420,6 +420,16 @@ class Site:
     def series_anchor(sid):
         return 'reihe-' + (re.sub(r'[^a-z0-9]+', '-', str(sid).lower()).strip('-') or 'reihe')
 
+    def crumbs(self, b, with_book=False):
+        """Pfadleiste (#1064): Bibliothek / Serie / Buch. Die Serie verlinkt ihren Anker auf der Startseite,
+        eine eigene Serienseite gibt es nicht; Bücher ohne Serie behalten die bisherige Leiste."""
+        parts = [f'<a href="../../index.html">{esc(self.name)}</a>']
+        if b['series']:
+            parts.append(f'<a href="../../index.html#{self.series_anchor(b["series"])}">{esc(self.series_title(b["series"]))}</a>')
+        if with_book:
+            parts.append(f'<a href="index.html">{esc(b["title"])}</a>')
+        return '<nav class="crumbs">' + ' / '.join(parts) + '</nav>'
+
     def cover_mark(self, b, prefix='buch/'):
         """Umschlag des Buchs oder, ohne Umschlag, eine lesbare Titelkarte."""
         if b['cover']:
@@ -490,7 +500,7 @@ class Site:
         out_dir.mkdir(parents=True, exist_ok=True)
         if b['cover']:
             shutil.copy2(b['cover'], out_dir / f'cover{b["cover"].suffix.lower()}')
-        body = [f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a></nav>', '<article class="book">']
+        body = [self.crumbs(b), '<article class="book">']
         if b['cover']:
             body.append(f'<img class="cover" src="cover{b["cover"].suffix.lower()}" alt="{esc(t["cover"])} {esc(b["title"])}">')
         body.append(f'<h1>{esc(b["title"])}</h1>')
@@ -548,7 +558,7 @@ class Site:
                 report = (f'<p class="report"><a href="https://github.com/{esc(self.args.repo)}/issues/new?title='
                           f'{esc(title.replace(" ", "+"))}">{esc(t["report"])}</a></p>')
             draft = f'<p class="notice draft">{esc(t["draft"])}</p>' if s.get('draft') else ''
-            body = (f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a> / <a href="index.html">{esc(b["title"])}</a></nav>'
+            body = (f'{self.crumbs(b, True)}'
                     f'<div class="reading"><aside><p><strong>{esc(t["chapter"])} {c["number"]}: {esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
                     f'<article><h1>{esc(s["number"])} {esc(s["title"])}</h1>{draft}{s["html"]}{report}</article></div>'
                     f'<nav class="pager">{" ".join(nav)}</nav>')
