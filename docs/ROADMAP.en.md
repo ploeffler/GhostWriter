@@ -40,12 +40,13 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.15** | Web app: the remaining book forms (AI statement, ground rules, analysis, AI services), subsections on the wide section page, series in the breadcrumb; findings of removed sections no longer block an update; `collect --merge` without repetition; declarative PDF styles stage 1; website with feature overview and web app entry, roadmap up to 1.9.10 |
 
 | **1.8.16** | Web app: saving merges non-overlapping section changes, Qwen2.5 0.5B is blocked with a small GPU buffer; the “Short and clear” answer style checks every answer before sending; roadmap and wiki output brought to 1.8.15 |
+| **1.8.17** | PDF styles: style values reach the PDF, `pdf-gestaltung` plugin with two styles, style choice in chat and web app; completes #1027 |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.16 is committed and no further version step has been started. PDF styles stage 3 (Q147, Q148, completion of #1027) and the mini tier for weak phones (#1110, only after a trial run) are planned for 1.8.17; further steps are listed below as planning.
+Nothing beyond 1.8.17 is committed and no further version step has been started. RSS stage 1 (#1028) is planned for 1.8.18; the mini tier for weak phones (#1110) waits for the trial run, further steps are listed below as planning.
 
 ## Planned (planning, no commitment)
 
@@ -53,7 +54,6 @@ This sequence follows the latest coding queue and issue assignments checked on 5
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.17 · PDF styles stage 3 and mini tier** | Style selection and preview in chat and web (Q147, Q148), completion of #1027; plus the mini tier for weak phones (#1110, after a trial run) |
 | **1.8.18 · RSS stage 1** | Library feed and public change history with at most 30 entries, volume reference and stable IDs (#1028) |
 | **1.8.19 · RSS stage 2** | Series feeds with volume reference and shared history, after stage 1 is released (#1028) |
 | **1.9.0 · Storytelling and readers, part 1** | Voice note (#644), family tree and relationship network of the characters (#645), network approvals (#958), reader circle plugin with proofreading; workflow actions for editions, checkout, images and material |
