@@ -65,6 +65,26 @@ class HinweiseTest(unittest.TestCase):
         self.assertEqual([s['befund'].split('#')[1] for s in data['ausgelassen']], ['b-003'])
         self.assertFalse(validate_project.check_project(self.base))
 
+    def test_collect_merge_ignoriert_zusammengefuehrte_befunde(self):
+        """#1071: steht eine Quelle schon in `weitere_befunde`, hängt --merge sie nicht erneut an."""
+        path, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef1')
+        f = self.base / 'editorial/sprache-kap-01.yml'
+        data = yaml.safe_load(f.read_text(encoding='utf-8'))
+        data['befunde'].append({'id': 'b-007', 'abschnitt': self.s11['id'], 'art': 'ton', 'befund': 'Doppelter Punkt',
+                                'status': 'offen'})
+        f.write_text(yaml.safe_dump(data, allow_unicode=True), encoding='utf-8')
+        _, merged = hinweise.collect(self.base, self.config, date='2026-11-22', mode='merge')
+        ref = next(e['befund'] for _, e in hinweise.entries(merged) if e['befund'].endswith('#b-007'))
+        doc = yaml.safe_load(path.read_text(encoding='utf-8'))
+        for group in ('ohne_autor', 'autorenentscheidung'):
+            doc[group] = [e for e in doc[group] if e['befund'] != ref]
+        doc['ohne_autor'][0]['weitere_befunde'] = [ref]
+        path.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        _, again = hinweise.collect(self.base, self.config, date='2026-11-22', mode='merge')
+        self.assertEqual([e['befund'] for _, e in hinweise.entries(again)].count(ref), 0)
+        self.assertEqual(again['ohne_autor'][0]['weitere_befunde'], [ref])
+        self.assertFalse(validate_project.check_project(self.base))
+
     def test_collect_twice_same_day_keeps_decisions(self):
         """#438: zweite Durchsicht am selben Tag überschreibt nichts."""
         path, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
