@@ -169,6 +169,7 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(errs, [])
         skill = assistant.skill_path(self.d, prof).read_text(encoding='utf-8')
         self.assertIn('ghostwriter-kurz-und-klar', skill)
+        self.assertIn('vor dem Senden', skill)   # #921
         prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_style': 'standard'})
         self.assertNotIn('ghostwriter-kurz-und-klar', assistant.skill_path(self.d, prof).read_text(encoding='utf-8'))
         _, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_style': 'einfach'})
@@ -298,6 +299,14 @@ class EntryFilesTest(unittest.TestCase):
             self.assertIn('--repo', t)
             self.assertIn('assistant.yml', t)
             self.assertNotIn('.claude/skills/ghostwriter/SKILL.md', t)
+
+    def test_answer_style_rule_in_entry_files(self):   # #921
+        """Der Antwortstil „Kurz und klar“ steht als eigene Regel in beiden Einstiegsdateien, mit „vor dem Senden“."""
+        for f in ('CLAUDE.md', 'AGENTS.md'):
+            t = (ROOT / f).read_text(encoding='utf-8')
+            self.assertIn('**Antwortstil „Kurz und klar“', t)
+            self.assertIn('`ghostwriter-kurz-und-klar` vor der ersten Antwort', t)
+            self.assertIn('vor dem Senden daran messen', t)
 
     def test_update_keeps_personal_skill(self):
         import update_from_upstream as up

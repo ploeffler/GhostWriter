@@ -12,7 +12,14 @@ const MDL_TASKS = {
 };
 async function mdlList(){ if (!MDL.list){ MDL.list = await fetch("modelle.json").then(r => r.json()).catch(() => ({models:[], runtime:{}})); } return MDL.list; }
 /* Passt ein Modell auf das Gerät? Gleiche Auswertung wie die Matrix in den Einstellungen (setEval). */
-function mdlFit(m, d){ return setEval({requires:m.requires, reason:m.reason}, d); }
+function mdlFit(m, d){
+  const need = m.requires && m.requires.maxStorageBufferMiB;
+  // Puffergröße der GPU (#937): Geräte mit höchstens diesem Wert stürzen beim Start dieses Modells ab – als „geht nicht“ sperren, nicht ausblenden
+  if (need != null && d && d.maxStorageBuffer != null && d.maxStorageBuffer <= need * 1048576)
+    return {r:"nein", why:`Die Puffergröße dieses Geräts (${Math.round(d.maxStorageBuffer / 1048576)} MiB) reicht für dieses Modell nicht; der Start stürzt dort ab (#937).`};
+  const req = Object.assign({}, m.requires); delete req.maxStorageBufferMiB;   // oben geprüft; setEval kennt nur Felder des Geräts
+  return setEval({requires:req, reason:m.reason}, d);
+}
 /* Probemodelle (#878, Stufe „probe“): nie ein Vorschlag, in der Liste nur mit dem Schalter „Probemodelle zeigen“. */
 const mdlIsProbe = m => m.tier === "probe";
 const mdlVisible = (models, show) => show ? models : models.filter(m => !mdlIsProbe(m));
@@ -23,7 +30,7 @@ function mdlHideBlocked(models, dev, show, keep){
   const k = new Set(keep || []), blocked = models.filter(m => !k.has(m.id) && mdlGate(m, dev).blocked), hidden = show ? [] : blocked;
   return {shown:models.filter(m => !hidden.includes(m)), blocked, hidden};
 }
-const mdlBlockLine = (n, show) => `<div class="dim" style="margin:6px 0">${show ? `${n} ${n === 1 ? "Modell braucht" : "Modelle brauchen"} mehr Arbeitsspeicher, als dieses Gerät hat.` : `${n} ${n === 1 ? "Modell" : "Modelle"} ausgeblendet (zu wenig Speicher).`} <button class="btn" data-mdl="block-show">${show ? "ausblenden" : "anzeigen"}</button></div>`;
+const mdlBlockLine = (n, show) => `<div class="dim" style="margin:6px 0">${show ? `${n} ${n === 1 ? "Modell braucht" : "Modelle brauchen"} mehr Speicher, als dieses Gerät hat.` : `${n} ${n === 1 ? "Modell" : "Modelle"} ausgeblendet (zu wenig Speicher oder zu kleine Puffergröße).`} <button class="btn" data-mdl="block-show">${show ? "ausblenden" : "anzeigen"}</button></div>`;
 function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), sonst Standard, sonst Notbehelf; Probemodelle nie
   const ok = models.filter(m => !mdlIsProbe(m) && mdlFit(m, d).r !== "nein" && !mdlGate(m, d).blocked), by = t => ok.find(m => m.tier === t);   // #851: ein Modell, das sicher nicht startet, wird nicht vorgeschlagen
   return (d.memoryGB && d.memoryGB >= 8 && d.storageFreeGB >= 10 ? by("stark") : null) || by("standard") || by("notbehelf") || null;
@@ -148,11 +155,15 @@ function mdlStartCheck(m, dev){
   const onnx = (m.files || []).filter(f => /\.onnx(?:_data(?:_\d+)?)?$/.test(f.path)).reduce((n, f) => n + f.size, 0), bytes = onnx || m.sizeBytes || 0, required = bytes * 2.5;   // ohne Dateiliste (Probemodelle) zählt die Gesamtgröße
   const available = dev.memoryGB == null ? null : dev.memoryGB * 1e9 * (dev.mobile ? 0.35 : 0.6);
   // deviceMemory meldet der Browser nur bis 8 (Obergrenze): 8 heißt „8 oder mehr“, dann sagt die Prüfung nichts Sicheres (#851)
-  return {bytes, required, available, unknown:available == null, insufficient:available != null && required > available, conclusive:available != null && dev.memoryGB < 8};
+  const need = m.requires && m.requires.maxStorageBufferMiB, bufShort = need != null && dev.maxStorageBuffer != null && dev.maxStorageBuffer <= need * 1048576;   // #937: Start stürzt auf solchen GPUs ab
+  return {bytes, required, available, unknown:available == null, insufficient:available != null && required > available, conclusive:available != null && dev.memoryGB < 8, bufShort, bufAvailable:dev.maxStorageBuffer};
 }
 /* Startprüfung schon in der Modellliste (#851): gesperrt nur bei bekannter und sicherer Unterdeckung; unbekannter oder an der Obergrenze gemeldeter Speicher sperrt nie. */
-function mdlGate(m, dev){ const c = mdlStartCheck(m, dev); c.blocked = c.insufficient && c.conclusive; return c; }
-function mdlGateText(g){ return `Zum Starten werden etwa ${mdlGB(g.required)} Arbeitsspeicher gebraucht, auf diesem Gerät sind höchstens etwa ${mdlGB(g.available)} verfügbar.`; }
+function mdlGate(m, dev){ const c = mdlStartCheck(m, dev); c.blocked = (c.insufficient && c.conclusive) || c.bufShort; return c; }
+function mdlGateText(g){
+  if (g.bufShort) return `Dieses Gerät meldet eine Puffergröße von ${Math.round(g.bufAvailable / 1048576)} MiB; der Start dieses Modells stürzt dort ab (#937).`;
+  return `Zum Starten werden etwa ${mdlGB(g.required)} Arbeitsspeicher gebraucht, auf diesem Gerät sind höchstens etwa ${mdlGB(g.available)} verfügbar.`;
+}
 function mdlNoModelHint(models, dev){   // kein Modell besteht die Startprüfung: klar sagen, bevor etwas heruntergeladen wird
   models = models.filter(m => !mdlIsProbe(m));   // Probemodelle werden nie vorgeschlagen, zählen hier also nicht
   const startable = models.filter(m => mdlFit(m, dev).r !== "nein" && !mdlGate(m, dev).blocked);
@@ -178,9 +189,11 @@ async function mdlDownload(m){
     store.set(MDL_DONE + m.id, "1"); done = true; mdlPhase("sitzung");
     MDL.starting = false; if (S.view === "model") await modelView();
     MDL.startCheck = mdlStartCheck(m, await setDevice());
-    if (MDL.startCheck.insufficient && MDL.startCheck.conclusive && !MDL.force){   // #865: deviceMemory 8 heißt „8 oder mehr“, daraus folgt keine sichere Unterdeckung (gleiche Logik wie mdlGate)
-      const f = mdlGB;
-      MDL.msg = {kind:"warn", startMemory:true, startAction:true, modelId:m.id, html:`Der Download ist vollständig. Für den Modellstart werden schätzungsweise ${f(MDL.startCheck.required)} Arbeitsspeicher benötigt; verfügbar sind höchstens ${f(MDL.startCheck.available)}. Der Start wurde noch nicht versucht.`};
+    if ((MDL.startCheck.insufficient && MDL.startCheck.conclusive || MDL.startCheck.bufShort) && !MDL.force){   // #865/#937: nur sichere Unterdeckung oder zu kleine Puffergröße sperren
+      const f = mdlGB, sc = MDL.startCheck;
+      const why = sc.bufShort ? `Dieses Gerät meldet eine Puffergröße von ${Math.round(sc.bufAvailable / 1048576)} MiB; der Start dieses Modells stürzt dort ab (#937).`
+        : `Für den Modellstart werden schätzungsweise ${f(sc.required)} Arbeitsspeicher benötigt; verfügbar sind höchstens ${f(sc.available)}.`;
+      MDL.msg = {kind:"warn", startMemory:true, startAction:true, modelId:m.id, html:`Der Download ist vollständig. ${why} Der Start wurde noch nicht versucht.`};
       S.msg = {kind:"warn", html:MDL.msg.html};
       startMemory = true;
       mdlPhase("");

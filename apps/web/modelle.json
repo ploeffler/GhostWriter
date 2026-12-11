@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-11-27",
+  "updated": "2026-12-11",
   "hinweis": "Modellliste der Web-App (#525): Modelle, die im Browser laufen. Gleiche Struktur wie faehigkeiten.json (requires/reason). Gewichte kommen erst nach ausdrücklichem Klick von huggingface.co und bleiben im Cache dieses Browsers; Text verlässt das Gerät nie. Messwerte: siehe Kommentar #525 (CPU-Lauf, q4).",
   "runtime": {
     "name": "Transformers.js",
@@ -286,7 +286,8 @@
         "webgpu": true,
         "shaderF16": true,
         "memoryGB": 3,
-        "storageFreeGB": 1
+        "storageFreeGB": 1,
+        "maxStorageBufferMiB": 512
       },
       "toolFormat": "hermes",
       "audio": false,
@@ -295,8 +296,8 @@
         "en": "Trial model for weak phones: simple tasks only, short commands; German untested. Never suggested, only for measuring."
       },
       "reason": {
-        "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher und {storageFreeGB} GB freien Speicher (kein Rückfall auf q4)",
-        "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory and {storageFreeGB} GB free space (no fallback to q4)"
+        "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher, {storageFreeGB} GB freien Speicher und eine Puffergröße über {maxStorageBufferMiB} MiB (auf Geräten mit 512 MiB stürzt der Start ab, #937; kein Rückfall auf q4)",
+        "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory, {storageFreeGB} GB free space and a buffer size above {maxStorageBufferMiB} MiB (on devices with 512 MiB the start crashes, #937; no fallback to q4)"
       }
     },
     {

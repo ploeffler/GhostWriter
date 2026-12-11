@@ -1,0 +1,80 @@
+// Einstellungen als Akkordeon (#1057). Aufruf: node apps/web/tests/einstellungen.test.cjs
+"use strict";
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const src = fs.readFileSync(path.join(__dirname, "..", "einstellungen-web.js"), "utf8");
+const mem = {}, app = {innerHTML:""}, listeners = {};
+const ctx = {
+  S:{view:"connect"}, esc:s => String(s), $:id => id === "app" ? app : null,
+  store:{get:k => k in mem ? mem[k] : null, set:(k, v) => { mem[k] = v; }},
+  crumbs(){}, busy(){}, msgBox:() => "", errList:() => [], token:() => "t",
+  setConn:async() => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""}),
+  setDevice:async() => ({storageUsed:1048576, storageQuota:10485760, persisted:true}),
+  setStore:async() => ({unsaved:0, bytes:0, hull:0}),
+  fetch:async() => ({json:async() => ({functions:[]})}),
+  ansData:async() => ({state:"ok", on:false}), ansCard:() => '<section class="card">Antworten</section>',
+  verText:() => ({warn:false, text:"App 1.0"}), VER:{ver:null, repo:""}, APP_VERSION:"1.0",
+  RUN:{repoMsg:null, focus:null}, runRepoForms:() => '<section class="card">Repo</section>',
+  errBrowser:() => "X · Y", NET:{online:true, github:true}, location:{origin:"https://x"},
+  window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null},
+  GW_PORTS:{}
+};
+vm.createContext(ctx);
+vm.runInContext(src + "\nthis.api = {SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY};", ctx);
+const A = ctx.api;
+// Die Datei definiert setConn/setDevice/setStore selbst; für die Ansicht ersetzen.
+ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
+ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
+ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
+const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
+
+// Reihenfolge nach Zweck
+assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "geraet", "fachleute", "fehler"]);
+// Zustand der offenen Gruppen: lesen, schreiben in fester Reihenfolge
+assert.deepEqual([...A.setOpenParse("konto, fehler")], ["konto", "fehler"]);
+assert.deepEqual([...A.setOpenParse(null)], []);
+assert.equal(A.setOpenJoin(new Set(["fehler", "konto"])), "konto,fehler");
+// Kurzstatus je Gruppe
+assert.equal(A.setStatus(base).konto.state, "ok");
+assert.match(A.setStatus(base).konto.text, /angemeldet als p · Lesen, Schreiben/);
+const soon = {...base, conn:{...base.conn, expires:new Date(Date.now() + 3 * 86400000).toISOString()}};
+assert.equal(A.setStatus(soon).konto.state, "warn");
+assert.match(A.setStatus(soon).konto.text, /Token läuft am/);
+assert.equal(A.setStatus({...base, st:{unsaved:2, storageUsed:0}}).geraet.state, "warn");
+assert.match(A.setStatus({...base, st:{unsaved:2, storageUsed:0}}).geraet.text, /2 nicht hochgeladen/);
+assert.equal(A.setStatus({...base, errs:[{fp:"a"}, {fp:"b"}]}).fehler.state, "err");
+assert.equal(A.setStatus({...base, ans:{state:"ok", on:true}}).antworten.text, "Kurz und klar: an");
+assert.equal(A.setStatus({...base, ans:{state:"none"}}).antworten.state, "none");
+assert.equal(A.setStatus({...base, ver:{warn:true, text:""}}).aktualisieren.state, "warn");
+// Kopfzeile: Kurzstatus, Symbol, Zustandsklasse
+const acc = A.setAcc({key:"fehler", icon:"⚠", title:"Fehlermeldungen", state:"err", text:"3 gemerkt", body:"<p>x</p>"}, true);
+assert.match(acc, /<details class="gw-acc set-acc" id="set-fehler" data-set="fehler" open>/);
+assert.match(acc, /<span class="set-st err"><span class="set-dot"><\/span>3 gemerkt<\/span>/);
+assert.match(acc, /<span class="set-ic" aria-hidden="true">⚠<\/span>/);
+
+(async () => {
+  // alle Gruppen erscheinen, nichts klappt ohne Handlungsbedarf auf
+  await A.settingsView();
+  const keys = [...app.innerHTML.matchAll(/data-set="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "geraet", "fachleute", "fehler"]);
+  assert.equal((app.innerHTML.match(/ open>/g) || []).length, 0);
+  // gemerkter Zustand gilt
+  mem["gw.set.open"] = "fehler";
+  await A.settingsView();
+  assert.match(app.innerHTML, /id="set-fehler"[^>]* open>/);
+  assert.doesNotMatch(app.innerHTML, /id="set-konto"[^>]* open>/);
+  // Sprung in eine Gruppe klappt sie auf und merkt sie
+  await A.settingsView("geraet");
+  assert.match(app.innerHTML, /id="set-geraet"[^>]* open>/);
+  assert.match(mem["gw.set.open"], /geraet/);
+  // Handlungsbedarf klappt beim ersten Besuch von selbst auf
+  delete mem["gw.set.open"];
+  ctx.setStore = async () => ({unsaved:1, bytes:10, hull:0});
+  await A.settingsView();
+  assert.match(app.innerHTML, /id="set-geraet"[^>]* open>/);
+  // Auf- und Zuklappen wird gemerkt
+  listeners.toggle({target:{classList:{contains:c => c === "set-acc"}, dataset:{set:"konto"}, open:true}});
+  assert.match(mem["gw.set.open"], /konto/);
+  listeners.toggle({target:{classList:{contains:c => c === "set-acc"}, dataset:{set:"konto"}, open:false}});
+  assert.doesNotMatch(mem["gw.set.open"], /konto/);
+  console.log("einstellungen.test.cjs: ok");
+})();
