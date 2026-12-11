@@ -31,12 +31,14 @@ TEXT = {
            'one': 'Im Band „{title}“ wurde ein Abschnitt aktualisiert.', 'many': 'Im Band „{title}“ wurden {n} Abschnitte aktualisiert.',
            'first': 'Der Band „{title}“ ist neu in der Bibliothek.', 'history': 'Änderungen',
            'empty': 'Noch keine Änderungen veröffentlicht.', 'back': 'Zurück zur Bibliothek',
-           'series': 'Reihe {name}', 'feed_link': 'Änderungen als RSS'},
+           'series': 'Reihe {name}', 'feed_link': 'Änderungen als RSS',
+           'series_feed': 'Änderungen der Reihe {name} als RSS', 'volume': 'Band {n}: '},
     'en': {'feed_title': '{name} – Changes', 'feed_desc': 'What changed in the library’s books.',
            'one': 'One section was updated in “{title}”.', 'many': '{n} sections were updated in “{title}”.',
            'first': '“{title}” is new in the library.', 'history': 'Changes',
            'empty': 'No changes published yet.', 'back': 'Back to the library',
-           'series': 'Series {name}', 'feed_link': 'Changes as RSS'},
+           'series': 'Series {name}', 'feed_link': 'Changes as RSS',
+           'series_feed': 'Changes in the {name} series as RSS', 'volume': 'Volume {n}: '},
 }
 
 
@@ -55,7 +57,8 @@ def snapshot(models):
         if not parts:
             continue
         out[b['slug']] = {'title': b.get('title') or b['slug'], 'series': b.get('series') or '',
-                          'sections': len(parts), 'digest': digest('\n'.join(parts))}
+                          'volume': b.get('volume') or 0, 'sections': len(parts),
+                          'digest': digest('\n'.join(parts))}
     return out
 
 
@@ -95,10 +98,21 @@ def events_for(models, state, now=None):
         if any(e.get('id') == eid for e in state.get('events') or []):
             continue   # A→B→A: dieselbe Kennung wie früher, keine neue Meldung
         fresh.append({'id': eid, 'guid': eid, 'slug': slug, 'title': cur['title'], 'series': cur['series'],
-                      'sections': cur['sections'], 'first': not old, 'date': books[slug]['date']})
-    events = fresh + list(state.get('events') or [])
-    events.sort(key=lambda e: e['date'], reverse=True)
-    return events[:MAX], {'version': VERSION, 'books': books, 'events': events[:MAX]}
+                      'volume': cur.get('volume') or 0, 'sections': cur['sections'], 'first': not old,
+                      'date': books[slug]['date']})
+    pool = fresh + list(state.get('events') or [])
+    seen, unique = set(), []
+    for e in sorted(pool, key=lambda x: x['date'], reverse=True):
+        if e['id'] not in seen:
+            seen.add(e['id'])
+            unique.append(e)
+    series = {}
+    for e in unique:
+        if e.get('series'):
+            series.setdefault(e['series'], [])
+            if len(series[e['series']]) < MAX:
+                series[e['series']].append(e)
+    return unique[:MAX], {'version': VERSION, 'books': books, 'events': unique[:MAX], 'series': series}
 
 
 def title_of(event, lang='de'):
@@ -118,7 +132,7 @@ def _date(iso):
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def rss(name, base_url, lang, events, now=None):
+def rss(name, base_url, lang, events, now=None, series_name=''):
     """RSS 2.0 mit absoluten Links, RFC-822-Datum und stabilen Kennungen."""
     now = now or datetime.now(timezone.utc)
     t = TEXT.get(lang, TEXT['de'])
@@ -131,9 +145,12 @@ def rss(name, base_url, lang, events, now=None):
            f'<atom:link href="{escape(base)}rss.xml" rel="self" type="application/rss+xml"/>']
     for e in events[:MAX]:
         link = f'{base}buch/{e["slug"]}/'
-        out += ['<item>', f'<title>{escape(title_of(e, lang))}</title>', f'<link>{escape(link)}</link>',
+        headline = title_of(e, lang)
+        if series_name and e.get('volume'):
+            headline = t['volume'].format(n=e['volume']) + headline
+        out += ['<item>', f'<title>{escape(headline)}</title>', f'<link>{escape(link)}</link>',
                 f'<guid isPermaLink="false">{escape(e["guid"])}</guid>', f'<pubDate>{format_datetime(_date(e["date"]))}</pubDate>',
-                f'<description>{escape(title_of(e, lang))}</description>',
+                f'<description>{escape(headline)}</description>',
                 *( [f'<category>{escape(e["series"])}</category>'] if e.get('series') else [] ), '</item>']
     out += ['</channel>', '</rss>', '']
     return '\n'.join(out)
@@ -147,6 +164,21 @@ def history_html(name, base_url, lang, events):
     body = f'<h1>{escape(t["history"])}</h1>' + (f'<ul>{"".join(rows)}</ul>' if rows else f'<p>{escape(t["empty"])}</p>')
     body += f'<p><a href="index.html">{escape(t["back"])}</a> · <a href="rss.xml">RSS</a></p>'
     return body
+
+
+def series_slug(sid):
+    return 'reihe-' + (re.sub(r'[^a-z0-9]+', '-', str(sid).lower()).strip('-') or 'reihe')
+
+
+def series_feeds(name, base_url, lang, events, series):
+    """Je Serie ein eigener Feed mit Bandbezug; die Historie kommt aus demselben Zustand (#1028, Stufe 2)."""
+    base = base_url.rstrip('/') + '/'
+    out = []
+    for sid, title in sorted((series or {}).items()):
+        own = [e for e in (events or {}).get(sid) or [] if e.get('series') == sid][:MAX]
+        rel = f'reihe/{series_slug(sid)}/rss.xml'
+        out.append((rel, rss(title, f'{base}reihe/{series_slug(sid)}/', lang, own, series_name=title), title))
+    return out
 
 
 def read_state_file(path):

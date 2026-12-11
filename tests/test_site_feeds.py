@@ -155,3 +155,56 @@ class BuildFeedTest(BuildSiteCase):
         repo = self.library({'site': True}, {'a': {'show': True, 'content': 'approved'}})
         self.assertEqual(self.build(repo, base_url=BASE), 0)
         self.assertNotIn('sk-', self.page('rss.xml'))
+
+
+class SeriesFeedTest(unittest.TestCase):
+    def events(self):
+        return [{'id': 'a1', 'guid': 'a1', 'slug': 'a', 'title': 'Band A', 'series': 's1', 'volume': 1,
+                 'sections': 2, 'date': '2026-12-10T10:00:00+00:00'},
+                {'id': 'b1', 'guid': 'b1', 'slug': 'b', 'title': 'Band B', 'series': 's1', 'volume': 2,
+                 'sections': 3, 'date': '2026-12-11T10:00:00+00:00'},
+                {'id': 'c1', 'guid': 'c1', 'slug': 'c', 'title': 'Einzelband', 'series': '', 'volume': 0,
+                 'sections': 1, 'date': '2026-12-09T10:00:00+00:00'}]
+
+    def test_one_feed_per_series_with_volume_reference(self):
+        out = site_feeds.series_feeds('Bibliothek', BASE, 'de', {'s1': self.events()}, {'s1': 'Reihe Eins'})
+        self.assertEqual([rel for rel, _, _ in out], ['reihe/reihe-s1/rss.xml'])
+        rel, xml, title = out[0]
+        self.assertEqual(title, 'Reihe Eins')
+        self.assertEqual(xml.count('<item>'), 2)
+        self.assertIn('Band 2: ', xml)
+        self.assertIn('https://owner.github.io/repo/reihe/reihe-s1/rss.xml', xml)
+        self.assertNotIn('Einzelband', xml)
+
+    def test_series_without_events_gets_empty_feed(self):
+        out = site_feeds.series_feeds('B', BASE, 'de', {}, {'s2': 'Leer'})
+        self.assertEqual(out[0][1].count('<item>'), 0)
+
+    def test_state_keeps_events_per_series(self):
+        models = [book('a', series='s1'), book('b', series='s2')]
+        _, state = site_feeds.events_for(models, site_feeds.load_state(None), NOW)
+        self.assertEqual(sorted(state['series']), ['s1', 's2'])
+        self.assertEqual(state['series']['s1'][0]['slug'], 'a')
+        self.assertEqual(state['series']['s1'][0]['volume'], 0)
+
+    def test_series_lists_stay_at_thirty(self):
+        events = [{'id': f'e{i}', 'guid': f'e{i}', 'slug': 'a', 'title': 'A', 'series': 's1', 'volume': 1,
+                   'sections': 1, 'date': f'2026-12-{(i % 28) + 1:02d}T00:00:00+00:00'} for i in range(40)]
+        _, state = site_feeds.events_for([book('a', series='s1')], {'version': 1, 'books': {}, 'events': events}, NOW)
+        self.assertEqual(len(state['events']), site_feeds.MAX)
+        self.assertEqual(len(state['series']['s1']), site_feeds.MAX)
+
+    def test_series_slug_is_readable(self):
+        self.assertEqual(site_feeds.series_slug('Serie Nord-Ost'), 'reihe-serie-nord-ost')
+
+
+class BuildSeriesFeedTest(BuildSiteCase):
+    def test_series_feed_and_link_on_home(self):
+        repo = self.library({'site': True}, {'a': {'show': True, 'content': 'approved'}})
+        cfg = repo / 'library.json'
+        cfg.write_text(json.dumps({'books': [{'branch': 'buch/a', 'series': 's1', 'volume': 2}],
+                                   'series': [{'id': 's1', 'title': 'Reihe Eins'}]}), encoding='utf-8')
+        self.assertEqual(self.build(repo, base_url=BASE), 0)
+        self.assertTrue((self.out / 'reihe' / 'reihe-s1' / 'rss.xml').is_file())
+        self.assertIn('reihe/reihe-s1/rss.xml', self.page('index.html'))
+        self.assertIn('Band 2: ', (self.out / 'reihe' / 'reihe-s1' / 'rss.xml').read_text(encoding='utf-8'))
