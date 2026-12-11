@@ -106,6 +106,23 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-accbar i{display:block;height:100%;background:var(--text-accent,#b45309)}
 .gw-accopen{margin-left:auto}
 .gw-acc>.gw-shelf{padding:0 14px 14px}
+/* Einstellungen als Akkordeon (#1057): eine Gruppe je Zweck, Kurzstatus in der Kopfzeile */
+.set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.set-head b{font-size:20px}
+.set-acc{margin:0 0 10px}
+.set-ic{font-size:16px;line-height:1}
+.set-st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary,#666);max-width:62%;text-align:right}
+.set-dot{width:8px;height:8px;border-radius:50%;background:var(--text-secondary,#999);flex:none}
+.set-st.ok .set-dot{background:#2e7d32}
+.set-st.warn .set-dot{background:#e0a100}
+.set-st.err .set-dot{background:#c62828}
+.set-body>.card{margin:0 0 10px}
+.set-body>.card:last-child{margin-bottom:0}
+.kv{width:100%;border-collapse:collapse;margin:6px 0}
+.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border,#d6d3c8);vertical-align:top;font-size:13px;text-align:left}
+.kv td:first-child{width:38%}
+.card{margin-bottom:12px}
+@media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
 .vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
@@ -889,7 +906,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.8.15", APP_BUILD = "6f74bd46dbd0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.8.15", APP_BUILD = "1d5f862dda2e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -965,8 +982,9 @@ document.addEventListener("click", ev => {
   if (a === "err-close"){ const el = $("errtoast"); if (el) el.hidden = true; return; }
   if (a === "err-report" || a === "err-report-last"){ ev.preventDefault(); errReport(errList().find(x => x.fp === b.dataset.fp) || errList()[0]); }
 });
-/* ---------- Einstellungen › Verbindungen, Antworten, Gerät, Fehlermeldungen (#662) ----------
-   Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf): heute GitHub, Antworten (antworten-web.js, #698), Herkunft dieser App, Speicher, Gerät und Fähigkeiten, Fehlermeldungen.
+/* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662) ----------
+   Sechs Gruppen nach Zweck (Konto und Repository, Aktualisieren, Antworten, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
+   Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf).
    Schlüssel und Token werden nie mit Wert angezeigt. Messwerte des Geräts werden nur hier angezeigt und nicht übertragen. */
 const SET = {back:null};
 let DEVICE_COARSE = "", LAST_HDR = {};
@@ -1017,7 +1035,48 @@ async function setStore(){
   try { for (const k of await caches.keys()){ if (k.startsWith("gw-web-")) o.hull += (await (await caches.open(k)).keys()).length; } } catch (e) {}
   return o;
 }
-async function settingsView(){
+/* Einstellungen: Gruppen als Akkordeon mit Kurzstatus (#1057).
+   Reihenfolge nach Zweck statt Technik. Aufgeklappte Gruppen merkt sich das Gerät (gw.set.open);
+   beim ersten Besuch klappen Gruppen mit Handlungsbedarf von selbst auf. */
+const SET_GROUPS = [
+  {key:"konto", icon:"🔑", title:"Konto und Repository"},
+  {key:"aktualisieren", icon:"🔄", title:"Aktualisieren"},
+  {key:"antworten", icon:"💬", title:"Antworten"},
+  {key:"geraet", icon:"📱", title:"Dieses Gerät"},
+  {key:"fachleute", icon:"🛠", title:"Für Fachleute"},
+  {key:"fehler", icon:"⚠", title:"Fehlermeldungen"}
+];
+const SET_OPEN_KEY = "gw.set.open";
+function setOpenParse(v){ return String(v == null ? "" : v).split(",").map(s => s.trim()).filter(Boolean); }
+function setOpenJoin(set){ return SET_GROUPS.map(g => g.key).filter(k => set.has(k)).join(","); }
+function setStatus(o){
+  const out = {};
+  const perm = o.conn.perms ? [o.conn.perms.pull ? "Lesen" : "", o.conn.perms.push ? "Schreiben" : "", o.conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "";
+  if (!token()) out.konto = {state:"err", text:"nicht angemeldet"};
+  else if (o.conn.error) out.konto = {state:"err", text:o.conn.error};
+  else {
+    const exp = o.conn.expires ? String(o.conn.expires).slice(0, 10) : "";
+    const days = exp ? Math.ceil((new Date(exp) - Date.now()) / 86400000) : null;
+    const who = "angemeldet als " + (o.conn.login || "?");
+    out.konto = days != null && days <= 14 ? {state:"warn", text:`${who} · Token läuft am ${exp} ab`} : {state:"ok", text: who + (perm && perm !== "keine" ? " · " + perm : "")};
+  }
+  const ver = o.ver || {warn:false, text:""};
+  if (typeof UPD !== "undefined" && UPD.ready) out.aktualisieren = {state:"warn", text:"neue Fassung bereit"};
+  else if (ver.warn) out.aktualisieren = {state:"warn", text:"Repository weicht ab"};
+  else out.aktualisieren = {state:"ok", text: ver.text || ("App " + APP_VERSION)};
+  if (!o.ans) out.antworten = {state:"none", text:"nicht verfügbar"};
+  else if (o.ans.state === "ok") out.antworten = {state: o.ans.on ? "ok" : "none", text:"Kurz und klar: " + (o.ans.on ? "an" : "aus")};
+  else if (o.ans.state === "single") out.antworten = {state:"none", text:"Einzelbuch – kein Profil"};
+  else out.antworten = {state:"none", text:"kein Profil"};
+  out.geraet = o.st.unsaved ? {state:"warn", text:`${o.st.unsaved} nicht hochgeladen`} : {state:"ok", text:`${fmtBytes(o.st.storageUsed)} belegt`};
+  out.fachleute = {state:"none", text:"Adresse für lokale Server"};
+  out.fehler = o.errs.length ? {state:"err", text:`${o.errs.length} gemerkt`} : {state:"ok", text:"keine"};
+  return out;
+}
+function setAcc(g, open){
+  return `<details class="gw-acc set-acc" id="set-${g.key}" data-set="${g.key}"${open ? " open" : ""}><summary><span class="set-ic" aria-hidden="true">${g.icon}</span><span class="gw-acct">${g.title}</span><span class="set-st ${g.state}"><span class="set-dot"></span>${esc(g.text)}</span></summary><div class="gw-shelf set-body">${g.body}</div></details>`;
+}
+async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …");
   const [conn, dev, st, matrix, ans] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null]);
@@ -1040,14 +1099,21 @@ async function settingsView(){
   const errs = errList(), fehler = `<section class="card"><b>Fehlermeldungen</b><p class="dim" style="margin:6px 0">Fehler, die diese App zeigt, merkt sie sich hier (nur Technisches, ohne Repository-, Buch- und Textnamen). „Melden“ öffnet bei GitHub ein vorausgefülltes Issue; du schickst es selbst ab. Deine Arbeit geht dabei nie verloren.</p>
     ${errs.length ? `<table class="kv">${errs.map(r => `<tr><td>${esc(fmtTime(r.zuletzt))}<div class="dim">${esc(r.klasse)} · ${r.n}×</div></td><td>${esc(r.meldung || r.schritt)}<div class="dim"><code>${esc(r.fp)}</code></div></td><td><button class="btn" data-act="err-report" data-fp="${esc(r.fp)}">Melden</button></td></tr>`).join("")}</table>` : '<p class="dim">Keine Fehler gemerkt.</p>'}
     <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${github}${typeof ansCard === "function" ? ansCard(ans) : ""}${version}${repoCard}${origin}${speicher}${geraet}${fehler}
-    <p class="dim">Weitere Verbindungen (KI-Anbieter, Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>
-    <style>.kv{width:100%;border-collapse:collapse;margin:6px 0}.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border,#d6d3c8);vertical-align:top;font-size:13px;text-align:left}.kv td:first-child{width:38%}.card{margin-bottom:12px}</style>`;
-  window.scrollTo(0, 0);
+  const ver = typeof verText === "function" ? verText(APP_VERSION, VER.ver, VER.repo) : null;
+  const status = setStatus({conn, st, errs, ans, ver});
+  const stored = store.get(SET_OPEN_KEY);
+  const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
+  if (openGroup && status[openGroup]) open.add(openGroup);
+  if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", geraet: speicher + geraet, fachleute: origin, fehler};
+  $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
+    <p class="dim">Weitere Verbindungen (KI-Anbieter, Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
+  if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
+  else window.scrollTo(0, 0);
 }
 GW_PORTS.views = {settings:settingsView};
 document.addEventListener("click", async ev => {
-  const g = ev.target.closest && ev.target.closest("#gear"); if (g){ ev.preventDefault(); return settingsView(); }
+  const g = ev.target.closest && ev.target.closest("#gear"); if (g){ ev.preventDefault(); return settingsView(g.classList.contains("warn") ? "aktualisieren" : null); }
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "set-back"){ ev.preventDefault(); const k = SET.back || {view:"connect"}; SET.back = null; return show(k.view, k.arg); }
@@ -1061,6 +1127,13 @@ document.addEventListener("click", async ev => {
   if (a === "set-clear-errors"){ errStore([]); settingsView(); }
 });
 document.addEventListener("change", ev => { if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0"); });
+/* Aufgeklappte Gruppen merken (toggle steigt nicht auf, darum capture) */
+document.addEventListener("toggle", ev => {
+  const d = ev.target; if (!d || !d.classList || !d.classList.contains("set-acc") || !d.dataset.set) return;
+  const open = new Set(setOpenParse(store.get(SET_OPEN_KEY)));
+  if (d.open) open.add(d.dataset.set); else open.delete(d.dataset.set);
+  store.set(SET_OPEN_KEY, setOpenJoin(open));
+}, true);
 /* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
    Schalter für `answer_style` im Assistenten-Profil (assistant.yml auf dem Standard-Branch). Die App selbst antwortet nicht; die Einstellung gilt für jeden
    neuen Chat mit GhostWriter. Wie im Chat („Kurz und klar dauerhaft“, START.md „Assistenten-Profil“) ändert ein Commit beide Dateien: assistant.yml und den
