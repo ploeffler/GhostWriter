@@ -37,6 +37,7 @@ async function act({action, data, text}){
       case "view.chapter": S.msg = null; return show("chapter", chIndex(data.chapter_id));
       case "view.section": S.msg = null; return show("section", data.section_id);
       case "section.update": return saveSection(data);
+      case "sec-reload": S.msg = null; return show("section", data.id);
       case "view.data": S.msg = null; return show("data");
       case "changes.merge.open": S.msg = null; return S.pr ? show("merge") : show("project");
       case "changes.merge": return merge(data);

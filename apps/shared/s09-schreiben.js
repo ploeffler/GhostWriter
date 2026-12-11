@@ -138,7 +138,6 @@ async function saveSection(data){
   const attempt = async local => {
     const work = local ? workOf(S.book) : await prepareWork();
     const cur = local ? {text:seen.text, sha:seen.sha} : await getFile(x.s.path, work, true);
-    if (seen && seen.sha && cur.sha && seen.sha !== cur.sha && seen.text !== cur.text) throw {message:"Der Abschnitt wurde inzwischen an anderer Stelle geändert. Lade ihn neu (deine Eingaben vorher kopieren)."};
     const h = front(cur.text), ap = h.approvals || {};
     let md = cur.text;
     md = setBlock(md, "Ziel des Abschnitts", data.goal || ""); md = setBlock(md, "Kurzbeschreibung", data.summary || "");
@@ -151,8 +150,17 @@ async function saveSection(data){
       const have = h.characters || [], known = new Set(charItems().map(c => c.id)), want = data.characters.filter(id => known.has(id));
       if (want.length !== have.filter(id => known.has(id)).length || want.some(id => !have.includes(id))) md = setSecChars(md, [...have.filter(id => want.includes(id) || !known.has(id)), ...want.filter(id => !have.includes(id))]);
     }
+    // Seit dem Laden anderswo geändert: überschneidungsfreie Stellen dreiseitig zusammenführen, nur echte Überschneidungen abbrechen (#932)
+    if (seen && seen.sha && cur.sha && seen.sha !== cur.sha && seen.text !== cur.text){
+      if (typeof merge3 !== "function" || typeof seen.text !== "string") throw {code:"conflict", message:"Der Abschnitt wurde inzwischen an anderer Stelle geändert. Deine Eingaben bleiben stehen; lade ihn neu, wenn du fertig kopiert hast."};
+      const chunks = merge3(seen.text, md, cur.text);
+      if (m3Conflicts(chunks)) throw {code:"conflict", message:"Der Abschnitt wurde an derselben Stelle geändert. Deine Eingaben bleiben stehen; bitte kopieren und neu laden."};
+      md = m3Join(chunks, []);
+    }
     const files = md === cur.text ? [] : [{path:x.s.path, content:md}], what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
     const r = local ? await localCommit(files, what, {action:"section.update", seen:{[x.s.path]: cur.sha || null}, base:{[x.s.path]: cur.text}}) : await commit(files, what, {action:"section.update"});
+    // Stand nach dem Speichern neu merken, sonst hält der nächste Speichervorgang den eigenen Stand für fremd (#932)
+    if (files.length){ try { const nf = await getFile(x.s.path, S.readRef, true); if (nf && nf.text === md) S.secFile = nf; else S.secFile = {text:md, sha:""}; } catch (e) { S.secFile = {text:md, sha:""}; } }
     S.msg = savedMsg("Gespeichert.", r);
   };
   try {
@@ -161,7 +169,21 @@ async function saveSection(data){
     const local = canLocal && (GW_PORTS.outbox.offline() || await GW_PORTS.outbox.pending(S.book.branch));
     // Die App weiß erst nach dem ersten Fehlschlag, dass das Netz weg ist (WLAN ohne Internet, Funkloch): dann in jeder Vorstufe (Arbeits-Branch, frisches Lesen) auf die lokale Sicherung ausweichen (#744)
     try { await attempt(!!local); } catch (e) { if (local || !canLocal || !netErr(e)) throw e; await attempt(true); }
-  } catch (e) { S.msg = failMsg(e); }
+  } catch (e) {
+    if (e && e.code === "conflict") return secConflict(x.s.id, e.message, data);   // Eingaben behalten (#932)
+    S.msg = failMsg(e);
+  }
   show("section", x.s.id);
+}
+/* Echter Konflikt (#932): Formular mit den Eingaben wieder aufbauen und „Neu laden“ anbieten, statt sie zu verlieren */
+async function secConflict(id, message, data){
+  await show("section", id);
+  const set = (k, v) => { const el = $(k); if (el && v != null) el.value = v; };
+  set("gw-goal", data.goal); set("gw-summary", data.summary); set("gw-ms", data.manuscript);
+  const host = $("app"), box = document.createElement("div");
+  box.className = "note err"; box.setAttribute("role", "alert"); box.style.margin = "0 0 10px";
+  box.innerHTML = `<b>${esc(message)}</b> <button class="btn" data-act="sec-reload" data-id="${esc(id)}">Neu laden</button>`;
+  const one = host && (host.querySelector ? host.querySelector(".one") || host.firstElementChild : null);
+  if (one && one.prepend) one.prepend(box);
 }
 
