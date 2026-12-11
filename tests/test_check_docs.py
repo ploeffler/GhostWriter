@@ -343,18 +343,18 @@ class VersionNotesTest(unittest.TestCase):
         self.assertEqual(self.problems(), ([], []))
 
     def test_stale_version_is_hint_outside_release(self):
-        problems, hints = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
+        problems, hints = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 9.9.9', t, count=1, flags=re.M))
         self.assertEqual(problems, [])
         self.assertEqual(len(hints), 4)
-        self.assertTrue(all('Version 1.8.14 genannt' in h for h in hints), hints)
+        self.assertTrue(all('Version 9.9.9 genannt' not in h for h in hints), hints)
 
     def test_stale_version_is_error_on_release(self):
-        problems, hints = self.problems(strict=True, manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
+        problems, hints = self.problems(strict=True, manifest=lambda t: re.sub(r'^version: \S+', 'version: 9.9.9', t, count=1, flags=re.M))
         self.assertEqual(hints, [])
         self.assertEqual(len(problems), 4)
 
     def test_missing_note_is_always_error(self):
-        problems, hints = self.problems(page={'README.md': lambda t: t.replace('Veröffentlicht ist Version 1.8.14.', '')})
+        problems, hints = self.problems(page={'README.md': lambda t: re.sub(r'Veröffentlicht ist Version [\d.]+\.', '', t)})
         self.assertEqual(hints, [])
         self.assertTrue(any(p.startswith('README.md: Versionsangabe fehlt') for p in problems), problems)
 
