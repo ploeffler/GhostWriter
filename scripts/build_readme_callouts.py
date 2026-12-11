@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HTML-Hinweisboxen als verlinkte README-Grafiken lokal erzeugen; kein Upload.
 
-Quelle: die beiden aside.outlook-Boxen in website/index[.en].html.
+Quelle: die drei aside.outlook-Boxen in website/index[.en].html.
 Pillow, fontconfig und fontTools dienen Textumbruch und festen Schriftkonturen. SVGs bleiben ohne externe Ressourcen.
 """
 from pathlib import Path
@@ -84,9 +84,9 @@ def build():
     for suffix in ('','.en'):
         soup = BeautifulSoup((ROOT/'website'/f'index{suffix}.html').read_text(), 'html.parser')
         boxes = soup.select('aside.outlook')
-        assert len(boxes)==2
+        assert len(boxes)==3   # #1066: Funktionsübersicht, Schreibpraxis, Roadmap
         cards=[]
-        for name,box in zip(('schreibpraxis','ausblick'),boxes):
+        for name,box in zip(('funktionen','schreibpraxis','ausblick'),boxes):
             title=box.h2.get_text(' ',strip=True)
             description=box.p.get_text(' ',strip=True)
             note=box.small.get_text(' ',strip=True)
