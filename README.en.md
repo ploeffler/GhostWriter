@@ -13,11 +13,13 @@
   </tr>
 </table>
 
+<p align="center"><a href="https://ploeffler.github.io/GhostWriter/was-ghostwriter-kann.en.html"><img src="assets/readme/funktionen.en.svg" alt="What GhostWriter can do. Eight areas, one sentence each with a way into the guide: book work in chat, web app, library and series, characters and images, research with sources, proofreading, plugins and the library website. In the program today; what is planned is in the roadmap" width="696"></a></p>
+
 <p align="center"><a href="https://ploeffler.github.io/GhostWriter/schreibpraxis.en.html"><img src="assets/readme/schreibpraxis.en.svg" alt="Writing practice. Five walkthroughs show how conversations become your own texts – from developing a book to research and clear references. Real writing processes and clearly labelled simulations" width="696"></a></p>
 
 <p align="center"><a href="https://ploeffler.github.io/GhostWriter/roadmap.en.html"><img src="assets/readme/ausblick.en.svg" alt="Roadmap. Version 1.8.14 is released. The page keeps released, in development and planned apart. Planned items are no commitment and carry no dates" width="696"></a></p>
 
-<p align="center"><a href="README.md">Deutsch</a> · <a href="docs/GETTING-STARTED.en.md">Getting started</a> · <a href="docs/USER-GUIDE.en.md">User guide</a> · <a href="docs/USER-GLOSSARY.en.md">User glossary</a></p>
+<p align="center"><a href="README.md">Deutsch</a> · <a href="docs/GETTING-STARTED.en.md">Getting started</a> · <a href="docs/USER-GUIDE.en.md">User guide</a> · <a href="docs/USER-GLOSSARY.en.md">User glossary</a> · <a href="https://ploeffler.github.io/GhostWriter/app/">Web app</a></p>
 
 ---
 
