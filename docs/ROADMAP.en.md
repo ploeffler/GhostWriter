@@ -42,12 +42,13 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.16** | Web app: saving merges non-overlapping section changes, Qwen2.5 0.5B is blocked with a small GPU buffer; the “Short and clear” answer style checks every answer before sending; roadmap and wiki output brought to 1.8.15 |
 | **1.8.17** | PDF styles: style values reach the PDF, `pdf-gestaltung` plugin with two styles, style choice in chat and web app; completes #1027 |
 | **1.8.18** | Library website: RSS feed and public change history, at most 30 messages, stable IDs, state only from the published site (stage 1 of #1028) |
+| **1.8.19** | Library website: one feed per series with volume reference and shared history, up to 30 events per series (stage 2 of #1028) |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.18 is committed and no further version step has been started. RSS stage 2 (#1028, series feeds) is planned for 1.8.19; the mini tier for weak phones (#1110) waits for the trial run, further steps are listed below as planning.
+Nothing beyond 1.8.19 is committed and no further version step has been started. The mini tier for weak phones (#1110) waits for the trial run; further steps are listed below as planning.
 
 ## Planned (planning, no commitment)
 
@@ -55,7 +56,6 @@ This sequence follows the latest coding queue and issue assignments checked on 5
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.19 · RSS stage 2** | Series feeds with volume reference and shared history, after stage 1 is released (#1028) |
 | **1.9.0 · Storytelling and readers, part 1** | Voice note (#644), family tree and relationship network of the characters (#645), network approvals (#958), reader circle plugin with proofreading; workflow actions for editions, checkout, images and material |
 | **1.9.1 · AI foundation and website** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
 | **1.9.2 · Claude AI** | Group 3 AI actions in the Claude app |

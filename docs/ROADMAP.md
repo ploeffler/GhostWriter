@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.18. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.19. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -42,12 +42,13 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.16** | Web-App: Abschnitt speichern führt überschneidungsfreie Änderungen zusammen, Qwen2.5 0.5B ist bei kleiner GPU-Puffergröße gesperrt; Antwortstil „Kurz und klar“ prüft jede Antwort vor dem Senden; Roadmap und Wiki-Ausgabe auf 1.8.15 nachgezogen |
 | **1.8.17** | PDF-Stile: Stilwerte wirken im PDF, Plugin `pdf-gestaltung` mit zwei Stilen, Stilwahl in Chat und Web; Abschluss von #1027 |
 | **1.8.18** | Bibliothekswebsite: RSS-Feed und öffentlicher Änderungsverlauf, höchstens 30 Meldungen, stabile Kennungen, Zustand nur vom veröffentlichten Stand (Stufe 1 von #1028) |
+| **1.8.19** | Bibliothekswebsite: je Reihe ein Feed mit Bandbezug und gemeinsamer Historie, bis zu 30 Ereignisse je Reihe (Stufe 2 von #1028) |
 
 Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.18 ist nichts zugesagt und kein weiterer Versionsschritt gestartet. RSS Stufe 2 (#1028, Serienfeeds) ist für 1.8.19 eingeplant; die Mini-Stufe für schwache Handys (#1110) wartet auf den Probelauf, die weiteren Schritte stehen unten als Planung.
+Nach 1.8.19 ist nichts zugesagt und kein weiterer Versionsschritt gestartet. Die Mini-Stufe für schwache Handys (#1110) wartet auf den Probelauf; die weiteren Schritte stehen unten als Planung.
 
 ## Geplant (Planung, keine Zusage)
 
@@ -55,7 +56,6 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.8.19 · RSS Stufe 2** | Serienfeeds mit Bandbezug und gemeinsamer Historie, nach veröffentlichter Stufe 1 (#1028) |
 | **1.9.0 · Erzählen und Leser, Teil 1** | Sprachnotiz (#644), Stammbaum und Beziehungsnetz der Figuren (#645), Netzfreigaben (#958), Plugin Leserunde mit Gegenlesen; Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
 | **1.9.1 · KI-Grundgerüst und Website** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
 | **1.9.2 · Claude-KI** | Gruppe 3 der KI-Aktionen in der Claude-App |
