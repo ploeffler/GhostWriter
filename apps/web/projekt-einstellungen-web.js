@@ -104,8 +104,10 @@ function psCheck(sc, v, path, out){
   const types = [].concat(sc.type || []), tOf = x => x === null ? "null" : Array.isArray(x) ? "array" : typeof x === "number" ? (Number.isInteger(x) ? "integer" : "number") : typeof x;
   if (types.length && !types.some(t => t === tOf(v) || (t === "number" && tOf(v) === "integer"))){ out.push(`${path}: falscher Typ (erwartet ${types.join(" oder ")})`); return; }
   if (sc.enum && !sc.enum.some(x => x === v)){ out.push(`${path}: „${v}“ ist nicht erlaubt (erlaubt: ${sc.enum.join(", ")})`); return; }
+  if (typeof v === "string" && sc.minLength && v.length < sc.minLength) out.push(`${path}: Text zu kurz`);
   if (typeof v === "string" && sc.pattern && !new RegExp(sc.pattern).test(v)) out.push(`${path}: „${v}“ hat nicht das erwartete Format`);
   if (typeof v === "number"){
+    if (!Number.isFinite(v)){ out.push(`${path}: endliche Zahl erforderlich`); return; }
     if (sc.minimum != null && v < sc.minimum) out.push(`${path}: ${v} ist kleiner als ${sc.minimum}`);
     if (sc.maximum != null && v > sc.maximum) out.push(`${path}: ${v} ist größer als ${sc.maximum}`);
     if (sc.exclusiveMinimum != null && v <= sc.exclusiveMinimum) out.push(`${path}: ${v} muss größer als ${sc.exclusiveMinimum} sein`);
@@ -116,7 +118,7 @@ function psCheck(sc, v, path, out){
   }
   if (v && typeof v === "object" && !Array.isArray(v)){
     (sc.required || []).forEach(k => { if (!(k in v)) out.push(`${path}: ${k} fehlt`); });
-    for (const k of Object.keys(v)){ if (sc.properties && sc.properties[k]) psCheck(sc.properties[k], v[k], `${path}.${k}`, out); else if (sc.additionalProperties === false) out.push(`${path}: unbekanntes Feld „${k}“`); }
+    for (const k of Object.keys(v)){ if (sc.properties && sc.properties[k]) psCheck(sc.properties[k], v[k], `${path}.${k}`, out); else if (sc.additionalProperties === false) out.push(`${path}: unbekanntes Feld „${k}“`); else if (sc.additionalProperties && typeof sc.additionalProperties === "object") psCheck(sc.additionalProperties, v[k], `${path}.${k}`, out); }
   }
 }
 async function psValidate(cfg, work, touched){
@@ -199,3 +201,313 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "project.output.open": () => psOpen("ausgabeoptionen", psOutputData, "Ausgabeoptionen"),
   "project.output.update": data => psSave("output", data)
 });
+
+/* Vier weitere Buchformulare (#1060). Native Web-Formulare verwenden denselben
+   Datenvertrag wie die Chat-Widgets; keine Zugangsschlüssel im Browserformular. */
+const PS_EXTRA = {ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Dienste des Buchs"};
+const PS_RULES = {
+  facts:{nonfiction:{ai_settings:{hallucination_policy:"strict", source_policy:"required", uncertainty_policy:"explicit"}}, fiction:{ai_settings:{hallucination_policy:"standard", source_policy:"recommended", uncertainty_policy:"normal"}}},
+  creativity:{careful:{ai_settings:{creativity:"conservative", web_research:"mandatory"}}, balanced:{ai_settings:{creativity:"balanced", web_research:"research"}}, free:{ai_settings:{creativity:"creative", web_research:"research"}}},
+  approvals:{strict:{workflow:{require_section_writing_approval:true, require_section_approval:true, require_chapter_approval:true}}, quick:{workflow:{require_section_writing_approval:false, require_section_approval:true, require_chapter_approval:true}}}
+};
+const PS_LEVELS = {facts:{nonfiction:"Sachbuch – Quellen Pflicht, nichts erfinden", fiction:"Erzählung – Handlung darf erfunden sein, echte Tatsachen bleiben belegt"}, creativity:{careful:"Zurückhaltend – Recherche bei jedem Auftrag", balanced:"Ausgewogen – Recherche bei Rechercheaufträgen", free:"Frei – mehr eigene Ideen, Recherche bleibt"}, approvals:{strict:"Streng – Schreiben je Abschnitt erlauben", quick:"Zügig – ohne Schreibfreigabe; Abschnitt und Kapitel abschließen bleibt Pflicht"}};
+const PS_RANK = {hallucination_policy:["off", "standard", "strict"], source_policy:["optional", "recommended", "required"], uncertainty_policy:["off", "normal", "explicit"], creativity:["creative", "balanced", "conservative"], web_research:["none", "research", "mandatory"], require_section_writing_approval:[false,true], require_section_approval:[false,true], require_chapter_approval:[false,true]};
+const psClone = v => JSON.parse(JSON.stringify(v));
+const psScope = () => [S.owner, S.repo, S.book && S.book.branch].join("/");
+const psLines = v => [...new Set((Array.isArray(v) ? v : String(v || "").split(/\n/)).map(x => String(x).trim()).filter(Boolean))];
+const psSelect = (name, label, values, value) => `<label>${esc(label)}<select class="in" name="${esc(name)}">${Object.entries(values).map(([v,t]) => `<option value="${esc(v)}"${String(value) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+const psInput = (name, label, value, type, attrs) => `<label>${esc(label)}<input class="in" name="${esc(name)}" type="${type || "text"}" value="${esc(psNum(value))}" ${attrs || ""}></label>`;
+const psArea = (name, label, value) => `<label>${esc(label)}<textarea class="in" rows="4" name="${esc(name)}">${esc(value || "")}</textarea></label>`;
+const psCheckBox = (name, label, value) => `<label><input type="checkbox" name="${esc(name)}"${value ? " checked" : ""}> ${esc(label)}</label>`;
+function psRuleLevel(cfg, group){
+  for (const [level, spec] of Object.entries(PS_RULES[group])) if (Object.entries(spec).every(([top, fields]) => Object.entries(fields).every(([k,v]) => ((cfg[top] || {})[k] === undefined && top === "workflow" ? true : (cfg[top] || {})[k]) === v))) return level;
+  return "";
+}
+function psRulePlan(cfg, answers, policy){
+  const ch = [], groups = [];
+  for (const [g, level] of Object.entries(answers || {})){
+    if (!Object.hasOwn(PS_RULES, g) || !Object.hasOwn(PS_RULES[g], level)) throw {message:"Unbekannte Stufe der Grundregeln."};
+    const changes = [], relaxes = [];
+    for (const [top, fields] of Object.entries(PS_RULES[g][level])) for (const [key, value] of Object.entries(fields)){
+      const old = (cfg[top] || {})[key] === undefined && top === "workflow" ? true : (cfg[top] || {})[key];
+      if (!psEq(old, value)) changes.push({top,key,value});
+      const ref = top === "workflow" ? true : policy[key], rank = PS_RANK[key];
+      if (!rank || !rank.includes(ref)) throw {message:`Programmvorgabe für ${key} fehlt. Grundregeln nicht gespeichert.`};
+      if (rank.indexOf(value) < rank.indexOf(ref)) relaxes.push(`${top}.${key}`);
+    }
+    if (changes.length || (cfg.rules || {})[g] !== level){ ch.push(...changes, {top:"rules",key:g,value:level}); groups.push({group:g,level,relaxes,changes}); }
+  }
+  return {changes:ch, groups};
+}
+function psDisclosureSettings(cfg){
+  const s = Object.assign({mode:"functions",placement:((cfg.typesetting || {}).imprint === false ? "page" : "imprint"),name_services:false,text:""},cfg.ai_disclosure || {});
+  if (s.mode === "none") s.mode = "functions"; return s;
+}
+function psMinimum(cfg, functions){
+  const en = String((cfg.project || {}).language || "de").toLowerCase().startsWith("en"), author = String((cfg.project || {}).author || "").trim();
+  const fs = functions && functions.length ? functions : en ? ["spelling","grammar","punctuation","source research"] : ["Rechtschreibung","Grammatik","Zeichensetzung","Quellenrecherche"];
+  const join = fs.length === 1 ? fs[0] : fs.slice(0,-1).join(", ") + (en ? " and " : " und ") + fs.at(-1);
+  return en ? `Functions of an AI were used in creating this book, for example for ${join}. ` + (author ? `${author} has reviewed all content and is responsible for the text.` : "All content has been reviewed; the author is responsible for the text.")
+    : `Bei der Entstehung dieses Buchs wurden Funktionen einer KI genutzt, etwa für ${join}. ` + (author ? `${author} hat alle Inhalte geprüft und trägt die Verantwortung für den Text.` : "Alle Inhalte wurden geprüft; die Verantwortung für den Text trägt der Autor bzw. die Autorin.");
+}
+async function psUsage(cfg){
+  const used = {}, kinds = {research:"Recherche",brainstorming:"Ideensammlung",writing:"Textentwürfe","fact-check":"Faktenprüfung"};
+  const paths = [...((cfg.structure || {}).chapters || []).map(c => c.path), "matter"];
+  const scan = async (dir, task, depth) => {
+    let rows; try { rows = await GW_PORTS.git.listDir(dir, S.readRef); } catch (e) { if (e && (e.status === 404 || e.code === "http_404")) return; throw e; }
+    for (const f of rows){
+      if (f.type === "dir" && depth) await scan(f.path, task, depth - 1);
+      if (f.type !== "file" || !/^run-.*\.md$/.test(f.name)) continue;
+      const text = (await getFile(f.path,S.readRef,true)).text, m = /^---\n([\s\S]*?)\n---\n/.exec(text), h = m ? window.jsyaml.load(m[1]) || {} : {};
+      if ((h.status || "completed") !== "completed" || !String(h.provider || "").trim() || String(h.provider).startsWith("<")) continue;
+      const t = ({research:"Recherche",chapter_research:"Recherche",brainstorming:"Ideensammlung",writing:"Textentwürfe",fact_check:"Faktenprüfung"})[h.type] || task;
+      (used[t] = used[t] || new Set()).add(String(h.provider).trim());
+    }
+  };
+  for (const path of paths) for (const [dir, task] of Object.entries(kinds)) await scan(`${path}/${dir}`,task,dir === "research" ? 1 : 0);
+  return Object.fromEntries(Object.entries(used).map(([k,v]) => [k,[...v].sort()]));
+}
+function psSuggest(used, mode, named, catalog){
+  if (!["short","detailed"].includes(mode) || !Object.keys(used).length) return "";
+  const order = ["Recherche","Ideensammlung","Textentwürfe","Faktenprüfung"].filter(t => used[t]);
+  const names = Object.fromEntries([...(catalog.providers || []),...(catalog.special || []),...(catalog.search_tools || [])].map(p => {
+    const name = String(p.name || p.id), m = /([^(]+?)\s*\(([^/)]+)/.exec(name), product = m ? m[2].trim() : "";
+    return [p.id,m ? [m[1],...["App","lokal","offene Modelle","App / Website"].includes(product) ? [] : [product]].join(" ") : name];
+  }));
+  const join = xs => xs.length === 1 ? xs[0] : xs.slice(0,-1).join(", ") + " und " + xs.at(-1);
+  const who = (ids, dat) => join([...new Set(ids.filter(i => i !== "chat").map(i => names[i] || i))].sort().concat(ids.includes("chat") ? [dat ? "einem Chat-Assistenten" : "ein Chat-Assistent"] : []));
+  if (mode === "detailed") return "Darüber hinaus wurden KI-Werkzeuge eingesetzt:\n\n" + order.map(t => `- ${t}` + (named ? ` (mit ${who(used[t],true)})` : "")).join("\n");
+  return `Darüber hinaus wurden KI-Werkzeuge für ${join(order)} eingesetzt` + (named ? ` (${who([...new Set(order.flatMap(t => used[t]))],false)})` : "") + ".";
+}
+function psAnalysisFields(d){
+  const out = {}, allowed = ["provider","model","merge_model","price_input_per_mtok","price_output_per_mtok","parallel","languagetool","expected_head_sha"];
+  if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some(k => !allowed.includes(k))) throw {message:"Unbekannte Analyse-Einstellung."};
+  for (const k of ["provider","model","merge_model"]) if (k in d) out[k] = String(d[k] || "").trim() || null;
+  for (const k of ["price_input_per_mtok","price_output_per_mtok","parallel"]) if (k in d){ const v = d[k]; out[k] = v === "" || v == null ? null : typeof v === "boolean" ? NaN : Number(String(v).replace(",",".")); if (out[k] !== null && !Number.isFinite(out[k])) throw {message:`${k}: ungültige Zahl`}; }
+  if (d.languagetool !== undefined){
+    if (!d.languagetool || typeof d.languagetool !== "object" || Array.isArray(d.languagetool) || Object.keys(d.languagetool).some(k => !["language","words","disabled_rules"].includes(k))) throw {message:"Unbekannte LanguageTool-Einstellung."};
+    out.languagetool = {};
+    if ("language" in d.languagetool) out.languagetool.language = String(d.languagetool.language || "").trim() || null;
+    for (const k of ["words","disabled_rules"]) if (k in d.languagetool) out.languagetool[k] = psLines(d.languagetool[k]);
+  }
+  return out;
+}
+function psAnalysisChanges(cfg, d){
+  const fields = psAnalysisFields(d), lt = fields.languagetool;
+  if (lt){ const old = Object.assign({},(cfg.analysis || {}).languagetool || {}); for (const [k,v] of Object.entries(lt)) if (v === null || Array.isArray(v) && !v.length) delete old[k]; else old[k] = v; fields.languagetool = Object.keys(old).length ? old : null; }
+  return psDiff(cfg,"analysis",fields,null);
+}
+function psProviderChanges(cfg,d){
+  const ap = cfg.ai_providers || {}, allowed = ["available","services","roles","queue_agent","search_tools","expected_head_sha"];
+  if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some(k => !allowed.includes(k))) throw {message:"Unbekannte KI-Dienste-Einstellung."};
+  const fields = {};
+  if (d.available !== undefined){ if (!Array.isArray(d.available)) throw {message:"Verfügbare Dienste müssen eine Liste sein."}; fields.available = [...new Set(d.available.map(String))]; }
+  if (d.services !== undefined){
+    if (!d.services || typeof d.services !== "object" || Array.isArray(d.services)) throw {message:"Dienste müssen ein Objekt sein."};
+    const services = psClone(ap.services || {}), keys = ["access","model","github_connected","plan","tier","monthly_cost","note","api_key_secret","price_input_per_mtok","price_output_per_mtok","price_per_1k_searches"];
+    for (const [id, input] of Object.entries(d.services)){
+      if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id) || !input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(k => !keys.includes(k))) throw {message:"Unbekanntes Feld eines KI-Dienstes. Nur Secret-Namen angeben, keine Schlüssel."};
+      const s = Object.assign({},services[id] || {});
+      for (const [k,v] of Object.entries(input)){ if (v === null || v === "") delete s[k]; else s[k] = v; }
+      if (s.api_key_secret && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(s.api_key_secret)) throw {message:"Nur den Namen des GitHub-Secrets angeben, niemals den API-Schlüssel."};
+      if (Object.keys(s).length) services[id] = s; else delete services[id];
+    }
+    fields.services = services;
+  }
+  for (const [role,provider] of Object.entries(d.roles || {})){
+    if (!["default","research","brainstorming","writing","revision","fact_check"].includes(role)) throw {message:"Unbekannte Dienst-Aufgabe."};
+    const row = Object.assign({},ap[role] || {});
+    row.provider = String(provider || "");
+    if (!row.model) row.model = role === "default" ? "native" : "";
+    fields[role] = row;
+  }
+  if (d.queue_agent !== undefined) fields.queue_processing = Object.assign({},ap.queue_processing || {},{agent:String(d.queue_agent || "manual")});
+  if (d.search_tools !== undefined){ if (!Array.isArray(d.search_tools)) throw {message:"Suchwerkzeuge müssen eine Liste sein."}; fields.research = Object.assign({},ap.research || {},fields.research || {},{search_tools:psLines(d.search_tools)}); }
+  return psDiff(cfg,"ai_providers",fields,{available:[],services:{}});
+}
+async function psExtraOpen(kind){
+  if (!S.book){ S.msg = {kind:"info",html:esc("Öffne zuerst ein Buch.")}; return show("library"); }
+  S.from = here(); S.msg = null; busy(`${PS_EXTRA[kind]} werden geladen …`);
+  try {
+    const scope = psScope(), cfg = await psLoad(), a = await GW_PORTS.git.account({fresh:true});
+    const st = {kind,cfg,scope,account:a,seen:S.psSeen,readRef:S.readRef,head:S.head || "",used:{},catalog:{}};
+    if (kind === "rules") st.policy = (window.jsyaml.load((await getFile("workflow.yml",S.readRef,true)).text) || {}).global_ai_policy || {};
+    if (kind === "providers" || kind === "ai_disclosure") st.catalog = window.jsyaml.load((await getFile("providers.yml",S.readRef,true)).text) || {};
+    if (kind === "ai_disclosure") st.used = await psUsage(cfg);
+    if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
+    S.psExtra = st; return psExtraRender(st);
+  } catch (e){ S.msg = failMsg(e); return show("project"); }
+}
+function psExtraRender(st){
+  const cfg = st.cfg, kind = st.kind; let html = "";
+  if (kind === "analysis"){
+    const a = cfg.analysis || {}, lt = a.languagetool || {};
+    html = psSelect("provider","Anbieter",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
+      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Projektwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Projektwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
+      + psInput("parallel","Parallele Aufträge (1–16, leer = Vorgabe)",a.parallel,"number",'min="1" max="16" step="1"') + psInput("lt_language","LanguageTool-Sprache (leer = Buchsprache)",lt.language) + psArea("lt_words","Eigene Wörter (eines je Zeile)",(lt.words || []).join("\n")) + psArea("lt_rules","Ausgeschaltete LanguageTool-Regeln (eine je Zeile)",(lt.disabled_rules || []).join("\n"));
+  } else if (kind === "rules"){
+    html = '<p>Jede Stufe setzt die Regeln ihrer Gruppe gemeinsam. Lockern braucht einen zweiten, ausdrücklichen Klick. Abschnitt und Kapitel abschließen bleibt immer Pflicht.</p>';
+    for (const g of Object.keys(PS_RULES)) html += psSelect(g,({facts:"Faktentreue",creativity:"Kreativität und Recherche",approvals:"Freigaben"})[g],Object.assign({"":"Eigene Werte beibehalten"},PS_LEVELS[g]),psRuleLevel(cfg,g));
+  } else if (kind === "ai_disclosure"){
+    const a = psDisclosureSettings(cfg);
+    html = `<p>Die Mindestangabe und das Kennzeichen „KI-unterstützt“ bleiben immer im Buch.</p><blockquote id="psMinimum">${esc(psMinimum(cfg,a.functions))}</blockquote>` + psSelect("mode","Angabe",{functions:"Nur Mindestangabe",short:"Mindestangabe und ein Satz",detailed:"Mindestangabe und je Aufgabe",custom:"Mindestangabe und eigener Text"},a.mode)
+      + psSelect("placement","Ort",{imprint:"Impressum",foreword:"Vorwort",afterword:"Nachwort",page:"Eigene Seite am Ende"},a.placement) + psCheckBox("name_services","Dienste im Zusatz namentlich nennen",a.name_services) + psArea("functions","Funktionen im Mustersatz (eine je Zeile, leer = Vorgabe)",(a.functions || []).join("\n"))
+      + `<p class="dim">Protokollierte Aufgaben: ${esc(Object.keys(st.used).join(", ") || "keine abgeschlossenen KI-Läufe")}</p><button class="btn" type="button" id="psSuggest">Zusatz aus den Läufen vorschlagen</button>` + psArea("text","Zusatz (Speichern bestätigt diesen Wortlaut)",a.text) + '<p class="dim">Vorgaben von Verlagen und Plattformen sowie gesetzliche Kennzeichnungspflichten bitte selbst prüfen.</p>';
+  } else {
+    const ap = cfg.ai_providers || {}, rows = [...(st.catalog.providers || []),...(st.catalog.search_tools || []),...(st.catalog.queue_agents || [])].filter(p => p.id !== "manual"); st.services = rows;
+    html = '<p>Hier stehen die Dienste des Buchs. Nur den Namen eines GitHub-Secrets eintragen, niemals seinen Schlüssel. <a target="_blank" rel="noopener" href="https://github.com/' + esc(S.owner + "/" + S.repo) + '/settings/secrets/actions">GitHub-Secrets öffnen</a></p>';
+    rows.forEach((p,i) => { const s = (ap.services || {})[p.id] || {}; html += `<details class="card"><summary>${esc(p.name || p.id)}</summary>` + psCheckBox(`available_${i}`,"Für dieses Buch verfügbar",(ap.available || []).includes(p.id))
+      + psSelect(`access_${i}`,"Zugang",Object.fromEntries((p.access && p.access.length ? p.access : ["api","app","local","cli","web","github"]).map(v => [v,v])),s.access || (p.access || ["api"])[0])
+      + psInput(`model_${i}`,"Modell",s.model) + psInput(`secret_${i}`,"Name des GitHub-Secrets",s.api_key_secret,"text",'autocomplete="off" pattern="[A-Za-z_][A-Za-z0-9_]*"') + psCheckBox(`github_${i}`,"App mit GitHub verbunden",s.github_connected)
+      + psInput(`plan_${i}`,"Plan",s.plan) + psCheckBox(`free_${i}`,"Gratiskonto",s.tier === "free") + psInput(`cost_${i}`,"Monatliche Kosten",s.monthly_cost,"number",'min="0" step="any"') + psArea(`note_${i}`,"Bemerkung",s.note) + '</details>'; });
+    const opts = Object.assign({"":"Wie Vorgabe",chat:"Aktueller Chat"},Object.fromEntries(rows.map(p => [p.id,p.name || p.id])));
+    for (const role of ["default","research","brainstorming","writing","revision","fact_check"]) html += psSelect(`role_${role}`,({default:"Vorgabe",research:"Recherche",brainstorming:"Ideensammlung",writing:"Schreiben",revision:"Überarbeitung",fact_check:"Faktencheck"})[role],opts,(ap[role] || {}).provider || "");
+    html += psSelect("queue_agent","Agent für die Warteschlange",Object.assign({manual:"von Hand"},Object.fromEntries((st.catalog.queue_agents || []).map(p => [p.id,p.name || p.id]))),(ap.queue_processing || {}).agent || "manual") + psArea("search_tools","Suchwerkzeuge (Dienst-IDs, eine je Zeile)",((ap.research || {}).search_tools || []).join("\n"));
+  }
+  S.view = "project-settings-extra";
+  $("app").innerHTML = `<div class="one">${msgBox()}<form id="psExtraForm" class="card" style="display:grid;gap:14px"><h2>${esc(PS_EXTRA[kind])}</h2>${html}<div id="psExtraError" role="alert"></div><div class="row"><button class="btn" type="button" id="psExtraCancel">Abbrechen</button><button class="btn pri" type="submit">Speichern</button></div></form></div>`;
+  crumbs(); window.scrollTo(0,0);
+  $("psExtraCancel").onclick = () => { S.psExtra = null; return show("project"); };
+  if (kind === "ai_disclosure"){
+    const f = $("psExtraForm"), refresh = clear => {
+      if (clear) f.elements.text.value = "";
+      f.elements.text.disabled = f.elements.mode.value === "functions";
+      $("psSuggest").disabled = !["short","detailed"].includes(f.elements.mode.value);
+      $("psMinimum").textContent = psMinimum(cfg,psLines(f.elements.functions.value));
+    };
+    f.elements.mode.onchange = () => refresh(true); f.elements.name_services.onchange = () => refresh(true); f.elements.functions.oninput = () => refresh(false); refresh(false);
+    $("psSuggest").onclick = () => { const text = psSuggest(st.used,f.elements.mode.value,f.elements.name_services.checked,st.catalog); if (text) f.elements.text.value = text; else $("psExtraError").textContent = "Für diesen Modus und die protokollierten Läufe gibt es keinen Zusatz vorzuschlagen."; };
+  }
+  $("psExtraForm").onsubmit = async e => { e.preventDefault(); const f = e.currentTarget; if (!f.reportValidity()) return; try { const d = psExtraInput(st,f); return psExtraSave(kind,d); } catch (x){ $("psExtraError").textContent = errText(x); } };
+}
+function psExtraInput(st,f){
+  const val = k => f.elements[k].value, ck = k => f.elements[k].checked, kind = st.kind;
+  if (kind === "rules") return {step:"rules",answers:Object.fromEntries(Object.keys(PS_RULES).filter(g => val(g)).map(g => [g,val(g)]))};
+  if (kind === "analysis") return {provider:val("provider"),model:val("model"),merge_model:val("merge_model"),price_input_per_mtok:val("price_input_per_mtok"),price_output_per_mtok:val("price_output_per_mtok"),parallel:val("parallel"),languagetool:{language:val("lt_language"),words:val("lt_words"),disabled_rules:val("lt_rules")}};
+  if (kind === "ai_disclosure") return {mode:val("mode"),placement:val("placement"),name_services:ck("name_services"),functions:psLines(val("functions")),text:val("text")};
+  const old = st.cfg.ai_providers || {}, known = new Set(st.services.map(p => p.id)), available = (old.available || []).filter(id => !known.has(id)), services = {};
+  st.services.forEach((p,i) => {
+    if (!ck(`available_${i}`)) return; available.push(p.id);
+    const before = (old.services || {})[p.id] || {}, input = {access:val(`access_${i}`),model:val(`model_${i}`),api_key_secret:val(`secret_${i}`),github_connected:ck(`github_${i}`),plan:val(`plan_${i}`),tier:ck(`free_${i}`) ? "free" : null,monthly_cost:val(`cost_${i}`) === "" ? null : Number(val(`cost_${i}`)),note:val(`note_${i}`)}, changed = {};
+    for (const [k,v] of Object.entries(input)){
+      const fallback = k === "access" ? (p.access || ["api"])[0] : k === "github_connected" ? false : k === "monthly_cost" || k === "tier" ? null : "";
+      if (!psEq(v,before[k] === undefined ? fallback : before[k]) || k === "access" && !(old.available || []).includes(p.id)) changed[k] = v;
+    }
+    if (Object.keys(changed).length) services[p.id] = changed;
+  });
+  const roles = {};
+  for (const r of ["default","research","brainstorming","writing","revision","fact_check"]) if (val(`role_${r}`) !== ((old[r] || {}).provider || "")) roles[r] = val(`role_${r}`);
+  const data = {available,services,roles};
+  if (val("queue_agent") !== ((old.queue_processing || {}).agent || "manual")) data.queue_agent = val("queue_agent");
+  const search = psLines(val("search_tools")); if (!psEq(search,(old.research || {}).search_tools || [])) data.search_tools = search;
+  return data;
+}
+/* Persönliches Freigaberecht: dieselbe Herkunftsprüfung wie approval_authority.py,
+   Eigentümer oder nachweisbarer Team-Eintrag, sonst geprüfte Bevollmächtigung. */
+async function psRulesActor(cfg,ledger){
+  const me = await rest("GET","/user"), info = await GW_PORTS.git.repoInfo(S.owner,S.repo);
+  if (!dlgPerson(me) || !((info || {}).permissions || {}).push) throw {message:"Persönliches Konto mit Schreibrecht erforderlich."};
+  if (await dlgIsOwner(info,me)) return me.login;
+  const validTeam = c => { const mine = (c.team || []).filter(e => String(e.github || "").toLowerCase() === me.login.toLowerCase()); return mine.length === 1 && mine[0].role === "editor" && mine[0].approve === true; };
+  if (validTeam(cfg)){
+    const branch = S.book.branch, list = await rest("GET",`${repoBase()}/commits?sha=${encodeURIComponent(branch)}&path=ghostwriter.yml&per_page=100&page=1`); let setter = null, ended = false;
+    if (!Array.isArray(list) || !list.length) throw {message:"Herkunft des Team-Eintrags nicht prüfbar."};
+    for (const c of list){ const y = window.jsyaml.load((await getFile("ghostwriter.yml",c.sha,true)).text) || {}; if (!validTeam(y)){ ended = true; break; } setter = c; }
+    if (setter && (ended || list.length < 100)){
+      if (await dlgIsOwner(info,setter.author)) return me.login;
+      const prs = await rest("GET",`${repoBase()}/commits/${setter.sha}/pulls`);
+      for (const p of prs || []){ const pr = await rest("GET",`${repoBase()}/pulls/${p.number}`); if (pr.merged_at && ((pr.base || {}).repo || {}).id === info.id && await dlgIsOwner(info,pr.merged_by)) return me.login; }
+    }
+  }
+  const d = (ledger.authority || {}).delegation;
+  if (d && Number.isInteger(d.pull_request) && Number.isInteger(d.review_id)){
+    const expected = {ghostwriter_delegation:1,repository_id:info.id,delegate_id:me.id,delegate_login:me.login,book_branch:S.book.branch,permission:"approve"};
+    const v = await dlgCheck(info,d.pull_request,d.review_id,expected); if (v.ok) return me.login;
+  }
+  throw {message:"Persönliches Freigaberecht konnte nicht verifiziert werden. Eigentümer oder gültige Bevollmächtigung erforderlich."};
+}
+async function psExtraSave(kind,d){
+  const st = S.psExtra;
+  try {
+    needWrite(); const denied = roleWhy(`project.${kind}.update`); if (denied) throw {message:denied};
+    if (!st || st.kind !== kind || st.scope !== psScope()) throw {message:"Buch gewechselt. Formular neu öffnen."};
+    const a = await GW_PORTS.git.account({fresh:true});
+    if (a.user_id !== st.account.user_id || a.key !== st.account.key) throw {message:"Konto gewechselt. Formular neu öffnen."};
+    return await GW_PORTS.git.withAccount(a,async guard => {
+      const work = await prepareWork(), cur = await getFile("ghostwriter.yml",work,true); guard();
+      if (st.scope !== psScope() || cur.text !== st.seen.text) throw {message:"Buch oder ghostwriter.yml wurde inzwischen geändert. Formular neu öffnen; Eingaben vorher notieren."};
+      const head = cur.commit || S.head || "", expected = d.expected_head_sha || (st.readRef === work ? st.seen.commit || st.head : "");
+      if (expected && (!/^[a-f0-9]{7,40}$/.test(String(expected)) || !String(head).startsWith(String(expected)))) throw {message:"Der bestätigte Stand wurde inzwischen geändert. Formular neu öffnen."};
+      const cfg = window.jsyaml.load(cur.text) || {}, files = {}, orig = {"ghostwriter.yml":cur.text}; let changes = [];
+      if (kind === "analysis") changes = psAnalysisChanges(cfg,d);
+      else if (kind === "providers") changes = psProviderChanges(cfg,d);
+      else if (kind === "ai_disclosure"){
+        const allowed = ["mode","placement","name_services","functions","text","use_suggestion","expected_head_sha"];
+        if (Object.keys(d).some(k => !allowed.includes(k))) throw {message:"Unbekannte KI-Angabe."};
+        const old = psDisclosureSettings(cfg), fields = {};
+        for (const k of ["mode","placement","name_services","functions","text"]) if (d[k] !== undefined) fields[k] = d[k];
+        if (fields.mode === "none") fields.mode = "functions";
+        if (fields.functions !== undefined){ fields.functions = psLines(fields.functions); if (!fields.functions.length) fields.functions = null; }
+        const mode = fields.mode || old.mode, named = fields.name_services === undefined ? old.name_services : fields.name_services;
+        if (d.text === undefined && (mode !== old.mode || named !== old.name_services)) fields.text = "";
+        if (d.use_suggestion){ const suggestion = psSuggest(st.used,mode,named,st.catalog); if (!suggestion) throw {message:"Keine KI-Läufe protokolliert; kein Zusatz vorzuschlagen."}; fields.text = suggestion; }
+        if (mode === "functions") fields.text = "";
+        if (fields.text !== undefined) fields.text = String(fields.text).trim();
+        changes = psDiff(cfg,"ai_disclosure",fields,{mode:"functions",placement:old.placement,name_services:false,text:""});
+      } else {
+        if (d.step !== undefined && d.step !== "rules" || Object.keys(d).some(k => !["step","answers","expected_head_sha"].includes(k))) throw {message:"Unbekannte Grundregeln-Eingabe."};
+        const policy = (window.jsyaml.load((await getFile("workflow.yml",work,true)).text) || {}).global_ai_policy || {}, plan = psRulePlan(cfg,d.answers,policy);
+        changes = plan.changes;
+        if (plan.groups.length){
+          const old = await getFile("approvals.yml",work,true).catch(e => { if (e.status === 404 || e.code === "http_404") return {text:"entries: []\n"}; throw e; }), ledger = window.jsyaml.load(old.text) || {}, entries = psClone(ledger.entries || []);
+          if (!Array.isArray(entries)) throw {message:"Freigabeprotokoll ungültig."};
+          const relaxed = plan.groups.filter(g => g.relaxes.length);
+          if (relaxed.length){
+            // Keine vom Aktionsaufrufer gelieferte confirmed-Flag akzeptieren: zweiter Klick bindet exakt diese Änderung.
+            if (!confirm("Grundregeln lockern?\n\n" + relaxed.map(g => `${g.group}: ${PS_LEVELS[g.group][g.level]}\n${g.relaxes.join(", ")}`).join("\n\n") + "\n\nDiese Änderung wird als deine ausdrückliche Bestätigung protokolliert.")) return;
+          }
+          let by = null;
+          for (const g of plan.groups){
+            const previous = entries.filter(e => e.kind === "rules" && e.id === "rules-" + g.group).at(-1);
+            const action = g.relaxes.length ? "granted" : previous && previous.action === "granted" ? "revoked" : null;
+            if (action){
+              if (!/^[a-f0-9]{40}$/.test(head)) throw {message:"Bestätigter Commit fehlt."};
+              if (g.relaxes.length && !by) by = await psRulesActor(cfg,ledger);
+              entries.push({kind:"rules",id:"rules-" + g.group,action,at:new Date().toISOString(),by:by || a.login,commit:head,note:`Stufe ${g.level}: ` + g.changes.map(c => `${c.top}.${c.key}→${c.value}`).join(", ")});
+            }
+          }
+          if (!psEq(entries,ledger.entries || [])){ ledger.entries = entries; files["approvals.yml"] = window.jsyaml.dump(ledger,{lineWidth:-1}); orig["approvals.yml"] = old.text; }
+        }
+      }
+      let text = cur.text; changes.forEach(c => { text = psSet(text,c.top,c.key,c.value); });
+      const out = window.jsyaml.load(text) || {}, errors = [], schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json",work,true)).text);
+      for (const top of [...new Set(changes.map(c => c.top))]) if (out[top] !== undefined) psCheck(schema.properties[top],out[top],top,errors);
+      if (errors.length) throw {message:PS_EXTRA[kind] + " nicht gespeichert: " + errors.join("; ")};
+      for (const c of changes) if (!psEq((out[c.top] || {})[c.key],c.value)) throw {message:"Änderung ließ sich nicht sicher schreiben."};
+      files["ghostwriter.yml"] = text; guard(); if (st.scope !== psScope()) throw {message:"Buch gewechselt."};
+      const diff = changed(files,orig);
+      if (!diff.length) S.msg = {kind:"info",html:"Keine Änderungen – nichts gespeichert."};
+      else S.msg = savedMsg(`${PS_EXTRA[kind]} gespeichert.`,await commit(diff,`${PS_EXTRA[kind]} geändert`,{action:`project.${kind}.update`,expected_head_sha:head}));
+      S.psExtra = null; return show("project");
+    });
+  } catch (e){ S.msg = failMsg(e); if (typeof $ === "function" && $("psExtraError")) $("psExtraError").textContent = errText(e); else return show("project"); }
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "project.ai_disclosure.open": () => psExtraOpen("ai_disclosure"),
+  "project.ai_disclosure.update": data => psExtraSave("ai_disclosure",data || {}),
+  "project.rules.open": () => psExtraOpen("rules"),
+  "project.rules.update": data => psExtraSave("rules",data || {}),
+  "project.analysis.open": () => psExtraOpen("analysis"),
+  "project.analysis.update": data => psExtraSave("analysis",data || {}),
+  "project.providers.open": () => psExtraOpen("providers"),
+  "project.providers.update": data => psExtraSave("providers",data || {})
+});
+
+const psPreviousRender = GW_PORTS.afterRender;
+GW_PORTS.afterRender = function(name, root){
+  if (psPreviousRender) psPreviousRender(name, root);
+  if (name !== "projekteinstellungen") return;
+  const bar = document.createElement("div"); bar.className = "row"; bar.style.marginTop = "12px";
+  for (const [kind,label] of Object.entries(PS_EXTRA)){ const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = label; b.addEventListener("click",() => psExtraOpen(kind)); bar.appendChild(b); }
+  root.appendChild(bar);
+};

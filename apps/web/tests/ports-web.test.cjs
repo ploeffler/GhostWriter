@@ -93,6 +93,11 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
          : /git\/ref\/heads/.test(url) ? res(200, {object:{sha:"h0"}}) : /git\/commits\/h0/.test(url) ? res(200, {tree:{sha:"t0"}}) : res(201, {sha:"x"}));
   await assert.rejects(t.x.GW_PORTS.git.pushFiles("w", [{path:"a", content:"b"}], "m"), e => /inzwischen geändert/.test(e.message));
 
+  // Formular-Stand (#1060): vor dem ersten Schreibaufruf auf unveränderten Kopf bestehen.
+  t = load(url => /git\/ref\/heads/.test(url) ? res(200, {object:{sha:"new-head"}}) : res(200, {}));
+  await assert.rejects(t.x.GW_PORTS.git.pushFiles("w", [{path:"ghostwriter.yml", content:"x"}], "m", "project.analysis.update", undefined, "old-head"), e => e.code === "http_409");
+  assert.equal(t.calls.length, 1); assert.equal(t.calls[0].method, "GET");
+
   // 6. Merge, Arbeits-Branch, Änderungspaket
   t = load(url => /git\/ref\/heads/.test(url) ? res(200, {object:{sha:"h0"}}) : res(200, {}));
   await t.x.GW_PORTS.git.createBranch("ghostwriter/b", "b");
