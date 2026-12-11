@@ -199,6 +199,39 @@ class HinweiseTest(unittest.TestCase):
         self.assertTrue(any('ID doppelt: b-001' in e for e in errs), errs)
         self.assertTrue(any('sec-gibtsnicht unbekannt' in e for e in errs), errs)
 
+    def test_retired_sections_keep_findings_and_dialogs_valid(self):
+        """#1053: Frühere Befunde bleiben nach Entfernen/Zusammenlegen historisch gültig."""
+        path, _ = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        sid = self.s11['id']
+        original_findings = (self.base / 'editorial/sprache-kap-01.yml').read_bytes()
+        original_dialog = path.read_bytes()
+        self.ch1['sections'].remove(self.s11)
+        for action in ('removed', 'merged'):
+            with self.subTest(action=action):
+                self.config['structure']['retired'] = [
+                    {'id': sid, 'title': self.s11['title'], 'action': action, 'at': '2026-11-20'}]
+                self.assertNotIn(sid, hinweise.section_index(self.config))
+                self.assertEqual(hinweise.errors(self.base, self.config), [])
+        self.assertEqual((self.base / 'editorial/sprache-kap-01.yml').read_bytes(), original_findings)
+        self.assertEqual(path.read_bytes(), original_dialog)
+        # Historische IDs dürfen wirklich unbekannte Referenzen nicht verdecken.
+        data = hinweise.read_yaml(path)
+        data['ohne_autor'][0]['section_id'] = 'sec-gibtsnicht'
+        hinweise.write_yaml(path, data)
+        self.assertTrue(any('sec-gibtsnicht unbekannt' in e
+                            for e in hinweise.errors(self.base, self.config)))
+
+    def test_collect_marks_retired_findings_as_historical(self):
+        sid = self.s11['id']
+        self.ch1['sections'].remove(self.s11)
+        self.config['structure']['retired'] = [
+            {'id': sid, 'title': self.s11['title'], 'action': 'removed', 'at': '2026-11-20'}]
+        _, data = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        self.assertEqual(data['ohne_autor'] + data['autorenentscheidung'], [])
+        self.assertTrue(data['ausgelassen'])
+        self.assertTrue(all('historisch' in e['grund'] and 'entfernt' in e['grund']
+                            for e in data['ausgelassen']))
+
     def test_schema_author_reason_further_places_and_note(self):
         """YAWA #357: Begründung, weitere Stellen und Umsetzungsvermerk sind erlaubt; „so belassen“ nicht."""
         import json
