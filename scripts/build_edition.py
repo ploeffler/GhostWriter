@@ -95,6 +95,7 @@ import ai_disclosure  # noqa: E402
 import blocks  # noqa: E402
 import build_cover  # noqa: E402
 import citations  # noqa: E402
+import pdf_styles  # noqa: E402
 
 PAGE = {  # Breite, Höhe in mm
     'a5': (148, 210), '12x19': (120, 190), '13.5x21.5': (135, 215), 'a4': (210, 297)}
@@ -187,6 +188,8 @@ def layout_tex(ts, meta):
     if ts.get('initials'):
         out.append('\\usepackage{lettrine}\\setcounter{DefaultLines}{2}')
     heads, numbers = ts.get('running_heads', 'sections'), ts.get('page_numbers', 'header')
+    footer = ts.get('footer') or {}
+    pdf_styles.validate(footer, 'footer')
     if (heads, numbers) != ('sections', 'header'):
         title = latex_escape(meta['title'])
         cfg = ['\\usepackage[automark]{scrlayer-scrpage}', '\\clearpairofpagestyles']
@@ -198,6 +201,19 @@ def layout_tex(ts, meta):
             cfg.append('\\automark[chapter]{chapter}\\lehead{' + title + '}\\rohead{\\leftmark}')
         cfg.append({'header': '\\ohead*{\\pagemark}', 'footer_center': '\\cfoot*{\\pagemark}',
                     'footer_outer': '\\ofoot*{\\pagemark}'}[numbers])
+        if numbers != 'header' and footer:
+            if footer.get('rule'):
+                width = footer.get('rule_width', '0.4pt')
+                cfg.append('\\KOMAoptions{footsepline=' + width + ',plainfootsepline=true}')
+            if footer.get('page_format', '{page}') != '{page}':
+                page = r'{\usekomafont{pagenumber}\thepage}'
+                parts = footer['page_format'].split('{page}')
+                cfg.append(r'\renewcommand*{\pagemark}{' + page.join(latex_escape(p) for p in parts) + '}')
+            if footer.get('code', 'none') != 'none':
+                cfg += [r'\setlength{\footheight}{3\baselineskip}',
+                        r'\DeclareNewLayer[foot,addvoffset=.6\baselineskip,contents={\parbox[b]{\layerwidth}{\strut}}]{gwfeedbackreserve}',
+                        r'\AddLayersToPageStyle{scrheadings}{gwfeedbackreserve}',
+                        r'\AddLayersToPageStyle{plain.scrheadings}{gwfeedbackreserve}']
         cfg.append('\\pagestyle{scrheadings}')
         out += cfg
     return '\n'.join(out) + ('\n' if out else '')
@@ -679,6 +695,7 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
     cite_refs (#789): Quellen für Zitate und Fußnoten (scripts/citations.py) oder None = Quellenfunktion aus; dann bleibt die
     pandoc-Befehlszeile unverändert. blocks_ctx (Q27, #791): blocks.context(...) – Plugin-Bausteine und Satz-Hooks vor pandoc (und damit vor
     --citeproc); ohne Bausteine und Hooks bleibt der Text unverändert. cite_bib: Einstellungen des Literaturverzeichnisses (citations.bibliography_settings)."""
+    original_ts = ts
     fonts = FONTS.get(ts['font'], FONTS['serif'])
     w, h = PAGE.get(ts['page_size'], PAGE['a5'])
     results = []
@@ -702,6 +719,12 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
             fmts.insert(0, '_pdf')   # Innenteil nur zum Zählen der Seiten (Rückenbreite), nicht ausgeliefert
         interior = print_interior = None
         for fmt in fmts:
+            ts = original_ts
+            if fmt in ('pdf', '_pdf', 'pdf_print', '_print'):
+                output = 'pdf_print' if fmt in ('pdf_print', '_print') else 'pdf'
+                for note in pdf_styles.resolve(base, config, output)['notes']:
+                    print('ⓘ ' + note)
+                ts = pdf_styles.native_typesetting(original_ts, output)
             if fmt == 'booklet':   # Broschüre: Innenteil ohne Schnittmarken, je zwei Seiten pro Bogen
                 src_pdf = print_interior or interior
                 pages = pdf_pages(src_pdf)

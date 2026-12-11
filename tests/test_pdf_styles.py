@@ -1,0 +1,233 @@
+"""Q146: Stilauflösung ohne Renderer und sichere native PDF-Fußzeilen."""
+import copy
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import pdf_styles
+import plugins
+import plugin_sync
+import build_edition
+from render_view import TYPESETTING_DEFAULT
+
+
+class StyleTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.book = Path(self.tmp.name)
+        self.folder = self.book / '.ghostwriter/plugins/pdf-gestaltung'
+        self.folder.mkdir(parents=True)
+        self.style = {'format': 1, 'values': {'font': 'termes', 'colors': {'text': '#123456'},
+                                            'background': {'color': '#abcdef', 'page_types': ['text']}},
+                      'formats': {'pdf_print': {'background': False}}}
+        self.pin = {'plugin': 'pdf-gestaltung', 'style': 'beispiel', 'version': '1.0.0', 'commit': 'a' * 40}
+        for name in plugins.REQUIRED_FILES:
+            (self.folder / name).write_text('Beispiel\n')
+        self.manifest = {'name': 'pdf-gestaltung', 'title': {'de': 'PDF', 'en': 'PDF'}, 'version': '1.0.0',
+                         'ghostwriter': '>=1.8', 'kinds': ['data'], 'data_levels': ['book','series','library'],
+                         'pdf_styles': {'beispiel': 'stil.yml'}}
+        self.cfg = {'project': {'title': 'Beispiel'}, 'plugins': {'pdf-gestaltung': {'use_library': True}},
+                    'typesetting': {'styles': self.pin}}
+        self.save()
+
+    def save(self):
+        (self.folder / 'plugin.yml').write_text(yaml.safe_dump(self.manifest))
+        (self.folder / 'stil.yml').write_text(yaml.safe_dump(self.style))
+        (self.book / 'ghostwriter.yml').write_text(yaml.safe_dump(self.cfg))
+        state = {'plugins': {'pdf-gestaltung': {**{k:self.pin[k] for k in ('version','commit')},
+                                              'sha256': plugin_sync.tree_digest(self.folder)}}}
+        (self.book / plugin_sync.STATE).write_text(yaml.safe_dump(state))
+
+    def resolve(self, output='pdf'):
+        return pdf_styles.resolve(self.book, self.cfg, output)
+
+    def test_old_book_and_unfilled_defaults(self):
+        cfg = {'typesetting': {'page_numbers': 'footer_outer'}}
+        self.assertEqual(pdf_styles.resolve(self.book, cfg)['values'], {'page_numbers': 'footer_outer'})
+        self.assertEqual(build_edition.layout_tex(dict(TYPESETTING_DEFAULT), {'title':'Buch'}), '')
+
+    def test_real_load_does_not_promote_metadata_defaults(self):
+        from render_view import load
+        from assemble import metadata
+        _, cfg = load(self.book)
+        self.assertNotIn('font', cfg['typesetting'])
+        meta = metadata(cfg, 1, '2026-12-11')
+        self.assertEqual(meta['typesetting']['font'], 'serif')
+        result = pdf_styles.resolve(self.book, cfg)
+        self.assertEqual(result['values']['font'], 'termes')
+        self.assertEqual(result['sources']['font'], 'plugin')
+
+    def test_screen_background_is_not_printed_by_default(self):
+        self.style.pop('formats')
+        self.save()
+        self.assertEqual(self.resolve()['values']['background']['color'], '#abcdef')
+        self.assertIs(self.resolve('pdf_print')['values']['background'], False)
+        self.assertEqual(self.resolve('pdf_print')['sources']['background'], 'print-default')
+
+    def test_plugin_pin_and_deterministic_sources(self):
+        one = self.resolve()
+        self.assertEqual(one, self.resolve())
+        self.assertEqual(one['values']['font'], 'termes')
+        self.assertEqual(one['sources']['colors.text'], 'plugin')
+        self.assertEqual(one['selected'], self.pin)
+        self.assertIn('Q147', one['notes'][0])
+
+    def test_precedence_per_key_explicit_core_and_format(self):
+        data = [
+            ('book', {'values': {'colors': {'heading':'#333333'},'footer':{'rule':False}},
+                      'formats':{'pdf_print':{'colors':{'text':'#555555'}}}}),
+            ('series', {'values': {'colors': {'text':'#222222','heading':'#222222'},'footer':{'rule':True}}}),
+            ('library', {'values': {'colors': {'text':'#111111'},'font':'sans'}})]
+        layers = [{'level': level, 'read': lambda rel,d=d: yaml.safe_dump(d)} for level,d in data]
+        self.cfg['typesetting'].update({'font':'schola','footer':{'page_format':'– {page} –'},
+                                        'pdf_formats':{'pdf_print':{'footer':{'rule':True}}}})
+        with patch.object(plugins, 'data_layers', return_value=layers):
+            value = self.resolve('pdf_print')
+        self.assertEqual(value['values']['font'], 'schola')
+        self.assertEqual(value['values']['colors'], {'text':'#555555','heading':'#333333'})
+        self.assertEqual(value['values']['footer'], {'rule':True,'page_format':'– {page} –'})
+        self.assertEqual(value['sources']['footer.rule'], 'typesetting.pdf_print')
+        self.assertEqual(value['sources']['colors.heading'], 'book')
+
+    def test_real_library_and_book_layer(self):
+        lib = self.book / 'bibliothek/plugins'
+        (lib / 'pdf-gestaltung').mkdir(parents=True)
+        (lib / 'pdf-gestaltung/style.yml').write_text('values:\n  font: sans\n  footer:\n    rule: true\n')
+        local = self.book / 'plugins/pdf-gestaltung'
+        local.mkdir(parents=True)
+        (local / 'style.yml').write_text('values:\n  footer:\n    rule: false\n')
+        with patch.dict('os.environ', {'GHOSTWRITER_PLUGINS_DIR':str(lib)}):
+            result = self.resolve()
+        self.assertEqual(result['values']['font'],'sans')
+        self.assertFalse(result['values']['footer']['rule'])
+        self.assertEqual(result['sources']['font'],'library')
+        self.assertEqual(result['sources']['footer.rule'],'book')
+
+    def test_format_separation_and_off(self):
+        self.assertIs(self.resolve('pdf_print')['values']['background'], False)
+        self.assertEqual(self.resolve()['values']['background']['color'],'#abcdef')
+        self.cfg['typesetting']['footer']={'rule':True,'code':'qr'}
+        self.cfg['typesetting']['pdf_formats']={'pdf_print':{'footer':{'rule':False,'code':'none'}}}
+        screen=pdf_styles.native_typesetting(self.cfg['typesetting'])
+        paper=pdf_styles.native_typesetting(self.cfg['typesetting'],'pdf_print')
+        self.assertTrue(screen['footer']['rule']);self.assertFalse(paper['footer']['rule'])
+        self.assertEqual(paper['footer']['code'],'none')
+
+    def test_unknown_values_fonts_and_placeholders_fail(self):
+        for value in ({'font':'RemoteFont'}, {'surprise':1}, {'header':{'text':'{secret}'}},
+                      {'footer':{'page_format':'{chapter}'}}, {'footer':{'code_format':'{page}'}},
+                      {'footer':{'page_format':'{page'}}, {'header':{'text':r'\input{file}'}},
+                      {'footer':{'rule_width':'10cm'}}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                pdf_styles.validate(value,'values')
+        pdf_styles.validate({'header':{'text':'{book} {chapter} {section} {page}'},
+                             'footer':{'code_format':'{chapter_id}'}},'values')
+
+    def test_missing_plugin_or_pin_or_modified_content_fails(self):
+        self.cfg['typesetting']['styles']['version']='9.0.0'
+        with self.assertRaisesRegex(ValueError,'Version'):
+            self.resolve()
+        self.cfg['typesetting']['styles']['version']='1.0.0'
+        self.cfg['typesetting']['styles']['commit']='b'*40
+        with self.assertRaisesRegex(ValueError,'Quellpin'):
+            self.resolve()
+        self.cfg['typesetting']['styles']['commit']='a'*40
+        (self.folder/'README.md').write_text('verändert')
+        with self.assertRaisesRegex(ValueError,'Quellpin'):
+            self.resolve()
+
+    def test_missing_style_or_bad_data_is_not_fallback(self):
+        self.cfg['typesetting']['styles']['style']='unbekannt'
+        with self.assertRaisesRegex(ValueError,'Katalog'):
+            self.resolve()
+        self.cfg['typesetting']['styles']['style']='beispiel'
+        self.manifest['kinds']=[]
+        self.save()
+        self.assertTrue(plugins.check(self.folder))
+        with self.assertRaises(ValueError):
+            self.resolve()
+
+    def test_resource_paths_symlinks_missing_and_invalid_yaml(self):
+        outside=self.book/'outside';outside.write_text('nicht im Plugin')
+        for name in ('../outside','/etc/passwd','https://example.com/image.png','missing.png'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                pdf_styles.safe_file(self.folder,name)
+        (self.folder/'verweis').symlink_to(outside)
+        with self.assertRaisesRegex(ValueError,'Symlink'):
+            pdf_styles.safe_file(self.folder,'verweis')
+        (self.folder/'verweis').unlink()
+        (self.folder/'stil.yml').write_text('format: [\n')
+        with self.assertRaisesRegex(ValueError,'Stildatei'):
+            pdf_styles.load_style(self.folder,'stil.yml')
+
+    def test_missing_asset_and_unknown_schema_keys_rejected_by_registry(self):
+        self.style['values']['background']={'image':'fehlt.png'}
+        self.save()
+        self.assertTrue(any('Ressource fehlt' in e for e in plugins.check(self.folder)))
+        self.style['values']['background']=False
+        self.style['values']['evil']='x'
+        self.save()
+        self.assertTrue(plugins.check(self.folder))
+
+    def test_schema_optional_fields_and_separation(self):
+        schema=json.loads((ROOT/'schemas/ghostwriter.schema.json').read_text())['properties']['typesetting']
+        validator=Draft202012Validator(schema)
+        self.assertFalse(list(validator.iter_errors({'footer':{'rule':True,'code':'text','code_format':'{chapter_id}'},
+                                                    'styles':self.pin,'pdf_formats':{'pdf_print':{'footer':{'rule':False}}}})))
+        self.assertTrue(list(validator.iter_errors({'footer':{'rule_width':r'\input'}})))
+        self.assertTrue(list(validator.iter_errors({'pdf_formats':{'epub':{}}})))
+
+
+class FooterTest(unittest.TestCase):
+    def tex(self, footer, numbers='footer_center'):
+        return build_edition.layout_tex(dict(TYPESETTING_DEFAULT,page_numbers=numbers,footer=footer),{'title':'T'})
+
+    def test_rule_format_and_reservation_without_rendering_codes(self):
+        tex=self.tex({'rule':True,'rule_width':'0.6pt','page_format':'– {page} – & 50%',
+                      'code':'qr','code_format':'{chapter_id}'})
+        self.assertIn('footsepline=0.6pt',tex)
+        self.assertIn(r'\thepage',tex)
+        self.assertIn(r'\& 50\%',tex)
+        self.assertIn('gwfeedbackreserve',tex)
+        self.assertNotIn('qrcode',tex)
+        self.assertNotIn('chapter_id',tex)
+        proof=build_edition.proof_tex(TYPESETTING_DEFAULT,'Probedruck','2026-12-11')
+        self.assertIn('gwproof',proof)
+        self.assertNotIn('gwfeedbackreserve',proof)
+        self.assertNotIn('footsepline',self.tex({'rule':False}))
+        self.assertNotIn('gwfeedbackreserve',self.tex({'code':'none'}))
+        self.assertNotIn('footsepline',self.tex({'rule':True},'header'))
+
+    @unittest.skipUnless(shutil.which('xelatex') and shutil.which('pdftotext'),'XeLaTeX/Poppler fehlt')
+    def test_real_pdf_keeps_text_page_mark_and_proof(self):
+        """Echter Satz mit reservierter Code-Zeile und unabhängigem Probedruckvermerk."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            layout=self.tex({'rule':True,'page_format':'– {page} –','code':'qr'})
+            tex=('\\documentclass{scrbook}\n\\usepackage{fontspec}\n\\setmainfont{TeX Gyre Pagella}\n'
+                 +layout+build_edition.proof_tex(TYPESETTING_DEFAULT,'Probedruck','2026-12-11')
+                 +'\n\\begin{document}\\chapter{Beispiel}Erster Absatz.\\newpage Zweiter Absatz.\\end{document}\n')
+            (root/'test.tex').write_text(tex)
+            run=subprocess.run(['xelatex','-interaction=nonstopmode','-halt-on-error','test.tex'],cwd=root,capture_output=True,text=True)
+            self.assertEqual(run.returncode,0,run.stdout[-3500:])
+            text=subprocess.check_output(['pdftotext','-layout',str(root/'test.pdf'),'-'],text=True)
+            self.assertIn('Erster Absatz.',text)
+            self.assertIn('Zweiter Absatz.',text)
+            self.assertIn('Probedruck',text)
+            self.assertRegex(text, r'–\s*1\s*–')
+            self.assertRegex(text, r'–\s*2\s*–')
+
+
+if __name__=='__main__':
+    unittest.main()

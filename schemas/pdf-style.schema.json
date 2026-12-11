@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/pdf-style.schema.json",
+  "title": "Deklarativer PDF-Stil, Version 1 (Q146)",
+  "$defs": {
+    "values": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "font": {
+          "enum": [
+            "serif",
+            "sans",
+            "pagella",
+            "termes",
+            "bonum",
+            "schola",
+            "heros",
+            "adventor"
+          ]
+        },
+        "font_size": {
+          "enum": [
+            10,
+            10.5,
+            11,
+            11.5,
+            12
+          ]
+        },
+        "section_font_size": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 40,
+          "description": "Eigene Schriftgröße (pt) für den Abschnittstext, unabhängig von font_size (#998, z. B. Kinder-Ausmalbücher: 18 bis 28); fehlt = font_size. Gilt für PDF, DOCX und EPUB; Überschriften, Impressum, Fußnoten bleiben unverändert"
+        },
+        "heading_font": {
+          "enum": [
+            "same",
+            "serif",
+            "sans"
+          ]
+        },
+        "line_spacing": {
+          "enum": [
+            1.0,
+            1.1,
+            1.2,
+            1.3,
+            1.5
+          ]
+        },
+        "page_numbers": {
+          "enum": [
+            "header",
+            "footer_center",
+            "footer_outer"
+          ]
+        },
+        "running_heads": {
+          "enum": [
+            "sections",
+            "chapter",
+            "book",
+            "none"
+          ]
+        },
+        "hyphenation": {
+          "type": "boolean"
+        },
+        "section_bold": {
+          "type": "boolean",
+          "description": "Abschnittstext fett setzen (#998); fehlt = nein"
+        },
+        "margins": {
+          "enum": [
+            "standard",
+            "classic",
+            "modern"
+          ]
+        },
+        "paragraph": {
+          "enum": [
+            "indent",
+            "spacing"
+          ]
+        },
+        "chapter_start": {
+          "enum": [
+            "any",
+            "right"
+          ]
+        },
+        "footer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rule": {
+              "type": "boolean"
+            },
+            "rule_width": {
+              "enum": [
+                "0.2pt",
+                "0.4pt",
+                "0.6pt",
+                "0.8pt",
+                "1pt"
+              ]
+            },
+            "page_format": {
+              "type": "string",
+              "maxLength": 180,
+              "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+              "description": "Nur Klartext und {page}; Standard {page}."
+            },
+            "code": {
+              "enum": [
+                "none",
+                "qr",
+                "text"
+              ]
+            },
+            "code_format": {
+              "type": "string",
+              "maxLength": 180,
+              "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+              "description": "Reservierter Klartext-Platzhalter {chapter_id}; noch kein ID- oder Code-Rendering."
+            }
+          }
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "heading": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "accent": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "frame": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "background": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            }
+          }
+        },
+        "header": {
+          "oneOf": [
+            {
+              "const": false
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 180,
+                  "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$"
+                },
+                "mode": {
+                  "enum": [
+                    "sections",
+                    "chapter",
+                    "book",
+                    "none"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "background": {
+          "oneOf": [
+            {
+              "enum": [
+                false,
+                "none"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "image": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "fit": {
+                  "enum": [
+                    "contain",
+                    "cover"
+                  ]
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "pages": {
+                  "enum": [
+                    "all",
+                    "odd",
+                    "even",
+                    "chapter_start"
+                  ]
+                },
+                "page_types": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "text"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "frame": {
+          "oneOf": [
+            {
+              "enum": [
+                false,
+                "none"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "width": {
+                  "enum": [
+                    "0.2pt",
+                    "0.4pt",
+                    "0.6pt",
+                    "0.8pt",
+                    "1pt"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "formats": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pdf": {
+          "$ref": "#/$defs/values"
+        },
+        "pdf_print": {
+          "$ref": "#/$defs/values"
+        }
+      }
+    },
+    "pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plugin",
+        "style",
+        "version",
+        "commit"
+      ],
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "style": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      }
+    },
+    "footer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "boolean"
+        },
+        "rule_width": {
+          "enum": [
+            "0.2pt",
+            "0.4pt",
+            "0.6pt",
+            "0.8pt",
+            "1pt"
+          ]
+        },
+        "page_format": {
+          "type": "string",
+          "maxLength": 180,
+          "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+          "description": "Nur Klartext und {page}; Standard {page}."
+        },
+        "code": {
+          "enum": [
+            "none",
+            "qr",
+            "text"
+          ]
+        },
+        "code_format": {
+          "type": "string",
+          "maxLength": 180,
+          "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+          "description": "Reservierter Klartext-Platzhalter {chapter_id}; noch kein ID- oder Code-Rendering."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "values"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "values": {
+      "$ref": "#/$defs/values"
+    },
+    "formats": {
+      "$ref": "#/$defs/formats"
+    }
+  }
+}

@@ -459,6 +459,163 @@
         "hyphenation": {"type": "boolean"},
         "chapter_start": {"enum": ["any", "right"]},
         "running_heads": {"enum": ["sections", "chapter", "book", "none"]},
+        "footer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rule": {
+              "type": "boolean"
+            },
+            "rule_width": {
+              "enum": [
+                "0.2pt",
+                "0.4pt",
+                "0.6pt",
+                "0.8pt",
+                "1pt"
+              ]
+            },
+            "page_format": {
+              "type": "string",
+              "maxLength": 180,
+              "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+              "description": "Nur Klartext und {page}; Standard {page}."
+            },
+            "code": {
+              "enum": [
+                "none",
+                "qr",
+                "text"
+              ]
+            },
+            "code_format": {
+              "type": "string",
+              "maxLength": 180,
+              "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+              "description": "Reservierter Klartext-Platzhalter {chapter_id}; noch kein ID- oder Code-Rendering."
+            }
+          }
+        },
+        "styles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "plugin",
+            "style",
+            "version",
+            "commit"
+          ],
+          "properties": {
+            "plugin": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "style": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*$"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          }
+        },
+        "pdf_formats": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pdf": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "footer": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "rule": {
+                      "type": "boolean"
+                    },
+                    "rule_width": {
+                      "enum": [
+                        "0.2pt",
+                        "0.4pt",
+                        "0.6pt",
+                        "0.8pt",
+                        "1pt"
+                      ]
+                    },
+                    "page_format": {
+                      "type": "string",
+                      "maxLength": 180,
+                      "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+                      "description": "Nur Klartext und {page}; Standard {page}."
+                    },
+                    "code": {
+                      "enum": [
+                        "none",
+                        "qr",
+                        "text"
+                      ]
+                    },
+                    "code_format": {
+                      "type": "string",
+                      "maxLength": 180,
+                      "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+                      "description": "Reservierter Klartext-Platzhalter {chapter_id}; noch kein ID- oder Code-Rendering."
+                    }
+                  }
+                }
+              }
+            },
+            "pdf_print": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "footer": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "rule": {
+                      "type": "boolean"
+                    },
+                    "rule_width": {
+                      "enum": [
+                        "0.2pt",
+                        "0.4pt",
+                        "0.6pt",
+                        "0.8pt",
+                        "1pt"
+                      ]
+                    },
+                    "page_format": {
+                      "type": "string",
+                      "maxLength": 180,
+                      "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+                      "description": "Nur Klartext und {page}; Standard {page}."
+                    },
+                    "code": {
+                      "enum": [
+                        "none",
+                        "qr",
+                        "text"
+                      ]
+                    },
+                    "code_format": {
+                      "type": "string",
+                      "maxLength": 180,
+                      "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+                      "description": "Reservierter Klartext-Platzhalter {chapter_id}; noch kein ID- oder Code-Rendering."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "page_numbers": {"enum": ["header", "footer_center", "footer_outer"]},
         "initials": {"type": "boolean"},
         "glossary_marks": {"enum": ["arrow", "italic", "none"]},
