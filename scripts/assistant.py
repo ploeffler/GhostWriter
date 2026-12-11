@@ -206,8 +206,9 @@ def display_line(profile):
     if ans:
         parts.append(f'- Antwortmodus: {ANSWERS[ans]} als Standard dieses Repositorys; „Erweiterte Antworten an/aus“ im Chat geht vor.')
     if profile.get('answer_style') == 'kurz-und-klar':
-        parts.append('- Antwortstil „Kurz und klar“ (#698) ist der Standard dieses Repositorys: den Skill `ghostwriter-kurz-und-klar` '
-                     'laden und befolgen; „Kurz und klar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; '
+        parts.append('- Antwortstil „Kurz und klar“ (#698, #921) ist der Standard dieses Repositorys: den Skill `ghostwriter-kurz-und-klar` '
+                     'vor der ersten Antwort laden und jede Chat-Antwort vor dem Senden daran messen (Ergebnis zuerst, höchstens fünf Punkte, eine Frage); '
+                     '„Kurz und klar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; '
                      'Fehler, Risiken, Kosten und Freigaben fallen nie weg.')
     if profile.get('answer_backup') == 'hintergrund':
         parts.append('- Antwortsicherung im Abschnittsdialog: im Hintergrund (`chat_backup.py answer-checkpoint … --background`), '

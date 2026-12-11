@@ -42,11 +42,27 @@ Debugger); beide lassen sich kombinieren.
     („notiert in …“), statt sie sofort auszubauen.
 11. **Ankerpunkt:** nach einem Nebenthema oder alle paar Runden zwei Zeilen
     „Wo wir stehen“.
+12. **Vor dem Senden prüfen.** Jede Antwort vor dem Absenden an den Regeln 1 bis 11
+    messen: erste Zeile das Ergebnis, höchstens fünf Punkte, eine Frage, Fett nur für
+    das Eine, „👉 Du: …“, wenn etwas beim Benutzer liegt, Fachwörter übersetzt. Passt
+    sie nicht, kürzen statt abschicken.
 
 ## Was nie wegfällt
 
 Fehler, Risiken, Kosten und ausstehende Freigaben werden immer genannt, auch wenn die
 Antwort dadurch länger wird. Freigaben bleiben eigene Schritte nach `START.md`.
+
+## Werkzeug- und Skriptergebnisse, Sammelaufträge
+
+- **Werkzeugausgaben nicht durchreichen.** Nach Skript- oder Werkzeugläufen nennt die
+  Antwort das Ergebnis in einem Satz („13 Tests grün“, „PR grün“) und nur die Zeile,
+  die eine Entscheidung braucht (Fehlertext, offene Frage). Rohe Ausgaben, Tabellen
+  und Dateilisten gehören in die Datei, das Issue oder den PR.
+- **Sammelaufträge:** je Vorgang eine Zeile (Nummer, Ergebnis; Links gesammelt am
+  Ende), höchstens fünf Zeilen. Den Rest als kurze Liste in einer Datei oder einem
+  Kommentar festhalten und darauf verweisen.
+- **Nachfragen statt raten:** Fehlt für eine Aussage ein Beleg (Test, Messwert), das
+  offen sagen und den nächsten Prüfschritt nennen, statt eine Zahl zu schätzen.
 
 ## Grenzen
 
