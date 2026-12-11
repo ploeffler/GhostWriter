@@ -50,7 +50,11 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.9.0 · Erzählen und Leser** | Bestehende Erzähl-/Leserplanung und Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
+| **1.8.15 · PDF-Stile Stufe 1 und Leserfeedback** | Deklarativer Kernvertrag der PDF-Stile mit Katalog, Resolver, Vererbung und Kern-Fußzeilen (#1027), Leserfeedback Teil A, Web-Einstellungen, Unterabschnitte und Serien-Pfadleiste in der Web-App, Doku-Überarbeitung |
+| **1.8.16 · PDF-Stile Stufe 3** | Auswahl und Vorschau der Stile in Chat und Web (Q147, Q148), Abschluss von #1027 |
+| **1.8.17 · RSS Stufe 1** | Bibliotheksfeed und öffentlicher Änderungsverlauf mit höchstens 30 Meldungen, Bandbezug und stabilen Kennungen (#1028) |
+| **1.8.18 · RSS Stufe 2** | Serienfeeds mit Bandbezug und gemeinsamer Historie, nach veröffentlichter Stufe 1 (#1028) |
+| **1.9.0 · Erzählen und Leser, Teil 1** | Sprachnotiz (#644), Stammbaum und Beziehungsnetz der Figuren (#645), Netzfreigaben (#958), Plugin Leserunde mit Gegenlesen; Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
 | **1.9.1 · KI-Grundgerüst und Website** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
 | **1.9.2 · Claude-KI** | Gruppe 3 der KI-Aktionen in der Claude-App |
 | **1.9.3 · Web-KI** | Gruppe 3 der KI-Aktionen in der eigenständigen Web-App, Import und Figurenbilder |
@@ -60,6 +64,7 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 | **1.9.7 · Kontinuität und Prüfung** | Kontinuitäts-Wächter (#647), Bewertungsschleife (#339) |
 | **1.9.8 · Prompt-Profiler** | Prompt-Profiler (#204) |
 | **1.9.9 · Weitere Clients** | Ansichten für andere Clients (#555), Google AI Studio (#667) |
+| **1.9.10 · Erzählen und Leser, Teil 2** | Varianten (#646), Schauplätze-Karte (#648), Testleser (#649), Rechte-Prüfung (#650), Spannungskurve (#652), Schreibziele (#656), Feedback aus E-Mails (#657), Feingliederung (#707), Auszug als Teil-Auflage (#713), Web-App offline (#61) |
 | **2.0 · Figurengespräch** | Stufe 3 (#431) und zugehörige Gesprächsaktionen |
 | **2.1 · Veröffentlichen** | Plugins „Guide“ und „Veröffentlichen“, Trailer-Export im Plugin „Film“ |
 | **2.2 · Gestaltung** | Auswahl von Website-Themen in der Web-App (#972, spätestens für diese Version vorgemerkt) |
