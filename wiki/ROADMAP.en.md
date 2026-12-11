@@ -43,7 +43,7 @@ There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.15 is committed and no further version step has been started; the next step 1.8.16 (PDF styles stage 3) and further steps are listed below as planning.
+Nothing beyond 1.8.15 is committed and no further version step has been started. For 1.8.16 the open bug reports #851, #921, #932, #937 and #1024 are planned alongside PDF styles stage 3; further steps are listed below as planning.
 
 ## Planned (planning, no commitment)
 
@@ -51,7 +51,7 @@ This sequence follows the latest coding queue and issue assignments checked on 5
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.16 · PDF styles stage 3** | Style selection and preview in chat and web (Q147, Q148), completion of #1027 |
+| **1.8.16 · PDF styles stage 3 and open bug reports** | Style selection and preview in chat and web (Q147, Q148), completion of #1027; plus the open bug reports #851, #921, #932, #937 and #1024 |
 | **1.8.17 · RSS stage 1** | Library feed and public change history with at most 30 entries, volume reference and stable IDs (#1028) |
 | **1.8.18 · RSS stage 2** | Series feeds with volume reference and shared history, after stage 1 is released (#1028) |
 | **1.9.0 · Storytelling and readers, part 1** | Voice note (#644), family tree and relationship network of the characters (#645), network approvals (#958), reader circle plugin with proofreading; workflow actions for editions, checkout, images and material |

@@ -43,7 +43,7 @@ Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.15 ist nichts zugesagt und kein weiterer Versionsschritt gestartet; der nächste Schritt 1.8.16 (PDF-Stile Stufe 3) und die weiteren Schritte stehen unten als Planung.
+Nach 1.8.15 ist nichts zugesagt und kein weiterer Versionsschritt gestartet. Für 1.8.16 sind neben den PDF-Stilen Stufe 3 die offenen Fehlermeldungen #851, #921, #932, #937 und #1024 eingeplant; die weiteren Schritte stehen unten als Planung.
 
 ## Geplant (Planung, keine Zusage)
 
@@ -51,7 +51,7 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.8.16 · PDF-Stile Stufe 3** | Auswahl und Vorschau der Stile in Chat und Web (Q147, Q148), Abschluss von #1027 |
+| **1.8.16 · PDF-Stile Stufe 3 und offene Fehlermeldungen** | Auswahl und Vorschau der Stile in Chat und Web (Q147, Q148), Abschluss von #1027; dazu die offenen Fehlermeldungen #851, #921, #932, #937 und #1024 |
 | **1.8.17 · RSS Stufe 1** | Bibliotheksfeed und öffentlicher Änderungsverlauf mit höchstens 30 Meldungen, Bandbezug und stabilen Kennungen (#1028) |
 | **1.8.18 · RSS Stufe 2** | Serienfeeds mit Bandbezug und gemeinsamer Historie, nach veröffentlichter Stufe 1 (#1028) |
 | **1.9.0 · Erzählen und Leser, Teil 1** | Sprachnotiz (#644), Stammbaum und Beziehungsnetz der Figuren (#645), Netzfreigaben (#958), Plugin Leserunde mit Gegenlesen; Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
