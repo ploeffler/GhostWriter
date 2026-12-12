@@ -43,13 +43,13 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.18** | Bibliothekswebsite: RSS-Feed und öffentlicher Änderungsverlauf, höchstens 30 Meldungen, stabile Kennungen, Zustand nur vom veröffentlichten Stand (Stufe 1 von #1028) |
 | **1.8.19** | Bibliothekswebsite: je Reihe ein Feed mit Bandbezug und gemeinsamer Historie, bis zu 30 Ereignisse je Reihe (Stufe 2 von #1028) |
 | **1.8.20** | Quellen: Zitierstil wählbar (Fußnoten oder `[1]`, `[2]` mit nummeriertem Verzeichnis) und Verzeichnis ohne Verweise im Fließtext; Web-App: eigene Gruppe KI in den Einstellungen (Modell, lokaler Server, KI-Anbieter mit Freigabefrage, Schlüssel im Browser) |
-| **1.8.21** | Suchadapter Wikipedia, Wikidata und RIS live abgenommen; KI-Standard der Bibliothek in `ai.yml` (Rangfolge Buch vor Bibliothek vor Programm, Gruppe KI ohne offenes Buch bedienbar); OpenHands Cloud in der Gruppe KI (Schlüssel im Browser, Auftrag starten, Status und letzte Nachrichten, Zustimmung je Buch) |
+| **1.8.21** | Suchadapter Wikipedia, Wikidata und RIS live abgenommen; KI-Standard der Bibliothek in `ai.yml` (Rangfolge Buch vor Bibliothek vor Programm, Gruppe KI ohne offenes Buch bedienbar); OpenHands Cloud in der Gruppe KI (Schlüssel im Browser, Auftrag starten, Status und letzte Nachrichten, Zustimmung je Buch); Gruppe „Plugins“ in den Einstellungen und Chronologie in der Projektübersicht |
 
 Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.21 ist kein weiterer Versionsschritt gestartet. Suchadapter-Abnahme, Bibliotheks-KI und OpenHands Cloud sind mit 1.8.21 veröffentlicht; Plugins in den Einstellungen und die Chronologie in der Buchansicht (Q213) stehen noch aus. Aus dem früheren Zuschnitt offen geblieben ist die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten); sie steht unten als Planung. Als nächste Stufe ist 1.9.0 vorgesehen (Sprachnotiz #644, Stammbaum #645, Netzfreigaben #958, Plugin Leserunde).
+Nach 1.8.21 ist kein weiterer Versionsschritt gestartet. Suchadapter-Abnahme, Bibliotheks-KI, OpenHands Cloud, die Plugin-Gruppe und die Chronologie sind mit 1.8.21 veröffentlicht. Aus dem früheren Zuschnitt offen geblieben ist die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten); sie steht unten als Planung. Als nächste Stufe ist 1.9.0 vorgesehen (Sprachnotiz #644, Stammbaum #645, Netzfreigaben #958, Plugin Leserunde).
 
 ## Geplant (Planung, keine Zusage)
 

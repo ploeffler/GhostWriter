@@ -197,6 +197,10 @@ Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bi
 
 In **Einstellungen › KI** findest du den Abschnitt **OpenHands (Cloud)**. Trag den Schlüssel ein (er bleibt im Browser), prüfe die Verbindung und öffne das Buch, für das der Auftrag gilt. Beim ersten Start bestätigst du, dass Buchinhalte und Auftrag an OpenHands Cloud gehen; ohne diese Zustimmung startet nichts. Nach dem Start zeigt der Abschnitt den Status und die letzten Nachrichten, „Neu laden“ holt den neuen Stand, und der Verweis öffnet die Sitzung in der Oberfläche. Jede Sitzung startet einen eigenen Sandkasten und verbraucht Guthaben (#1126).
 
+## Plugins im Buch ein- und ausschalten
+
+In **Einstellungen › Plugins** – zwischen **Dieses Gerät** und **Für Fachleute** – siehst du die Plugins, die im geöffneten Buch zur Wahl stehen, mit Beschreibung und Stand (eingeschaltet oder nicht). Ein Klick schaltet um; vor dem Speichern fragt die App nach und nennt, was sich ändert. Gespeichert wird als Commit in `ghostwriter.yml`; dafür brauchst du das Recht „Plugins ändern“. Ausgeschaltete Plugins verlieren nur ihren Eintrag samt Einstellungen – die Daten unter `plugins/<name>/` bleiben im Buch. Ein neu eingeschaltetes Plugin holt der nächste Update-Lauf.
+
 ## Web-App aktualisieren
 
 Unter **Einstellungen › Version** zeigt „Version dieser App“ auch die Baukennung. **Auf Updates prüfen** fragt sofort nach einer neuen Fassung. Beim Start und wenn du zur App zurückkehrst, geschieht das automatisch, höchstens alle 30 Minuten. Ist ein Update bereit, erscheint eine Leiste mit **Jetzt aktualisieren** und **Später**. Die App startet nur nach deinem Klick neu; ein geänderter Abschnitt muss vorher gespeichert werden. Nicht hochgeladene Einträge versucht sie zuerst hochzuladen. Bleiben Einträge offline in der Outbox, fragt die App vor dem Neuladen; sie bleiben auf dem Gerät erhalten.
@@ -217,7 +221,7 @@ Der Offline-Bestand ist je Konto getrennt; der Bestand der älteren Fassung geh�
 
 Die Web-App zeigt vier Ansichten, die nur lesen und nichts am Buch ändern:
 
-- **Zeitleiste:** die Ereignisse aus `story/chronology.yml` nach Datum, mit einer Spur je Figur, dem Kapitelband, der Erzählzeit und den Orten aus `story/places.yml`. Die Prüfung auf Überschneidungen, Lücken und Widersprüche läuft hier nicht; dafür bittest du im Chat um „Chronologie prüfen“.
+- **Zeitleiste:** die Ereignisse aus `story/chronology.yml` nach Datum, mit einer Spur je Figur, dem Kapitelband, der Erzählzeit und den Orten aus `story/places.yml`. Die Projektübersicht nennt vorher, wie viele Einträge erfasst sind („Chronologie: N Einträge“); ist noch keiner da, sagt die Ansicht, dass sie den Buch-Branch liest und ein offenes Änderungspaket zuerst übernommen werden muss. Die Prüfung auf Überschneidungen, Lücken und Widersprüche läuft hier nicht; dafür bittest du im Chat um „Chronologie prüfen“.
 - **Bilder eines Abschnitts:** die Bildbeschreibungen im Bildordner des Abschnitts oder Teils, mit Angabe, ob das Bild im Text steht, dazu Figuren und Stil. Die Bilddateien selbst zeigt die Ansicht nicht.
 - **Vor- und Nachspann:** die Liste der Teile in Buchreihenfolge. Ein Teil zeigt Ziel, Manuskript, Marker, Freigaben, Verfasser und Ort, die Glossarbegriffe (nach DIN 5007-1 sortiert) und einen Veraltet-Vermerk.
 - **Offene Pakete:** In der Projektübersicht steht eine Karte mit allen offenen Änderungspaketen auf den Buchstand: eigene, Gesprächssicherungen, Pakete aus Claude-Threads und sonstige, mit Verfasser, Branch und Link. Eigentümer und Schreibberechtigte sehen alle, Leser nur die Anzahl. Ein Paket aus einem Claude-Thread oder von anderen übernimmst du mit **Übernehmen** und einem zweiten Klick zur Bestätigung, und nur wenn es sauber zusammenführbar ist; sonst steht dort „auf KI warten“. Die App liest und bearbeitet dabei weiter nur den Buchstand und dein eigenes Paket.
