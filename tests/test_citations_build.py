@@ -52,9 +52,13 @@ def make_book(case, enabled=True, language='de', extra='', dated=False, belege=N
     return base
 
 
-def set_bibliography(base, text):
+def set_sources(base, text):
     cfg = base / 'ghostwriter.yml'
     cfg.write_text(cfg.read_text(encoding='utf-8').replace('sources:\n  enabled: true\n', 'sources:\n  enabled: true\n' + text), encoding='utf-8')
+
+
+def set_bibliography(base, text):
+    set_sources(base, text)
 
 
 def build(case, base, formats, edition=1):
@@ -281,6 +285,28 @@ class BibliographyTest(unittest.TestCase):
 
     def test_off_without_sources(self):
         self.assertEqual(citations.bibliography_markdown(base_tests.CONFIG, 'Text [@src-book-muster-2020].', 'de'), '')
+
+    def test_notes_none_without_footnotes(self):
+        """Q202 (#946): keine Verweise im Fließtext, das Verzeichnis bleibt."""
+        base = make_book(self)
+        set_sources(base, '  notes: none\n')
+        approve_chapter_1(base)
+        html = self.epub(base)
+        self.assertNotIn('noteref', html)
+        self.assertNotIn('Abs. 2 Z 3', html)   # Fundstelle der Norm sonst in der Fußnote
+        self.assertIn('Die Regel steht in der Verordnung.', html)
+        self.assertIn('Literaturverzeichnis', html)
+        self.assertEqual(html.count('class="csl-entry"'), 3)
+
+    def test_notes_none_keeps_uncited_out(self):
+        base = make_book(self)
+        set_sources(base, '  notes: none\n')
+        sources.save_sources(base, [BOOK, NORM, WEB, {'id': 'src-book-unzitiert', 'type': 'book', 'title': 'Nie zitiert',
+                                                      'gw': {'kind': 'book'}}])
+        approve_chapter_1(base)
+        html = self.epub(base)
+        self.assertNotIn('Nie zitiert', html)
+        self.assertEqual(html.count('class="csl-entry"'), 3)
 
 
 class OmnibusTest(unittest.TestCase):
