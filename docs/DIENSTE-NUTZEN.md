@@ -156,6 +156,35 @@ Wenn du einen Agenten schon nutzt (zum Beispiel über ein GitHub-Copilot-Abo):
 
 Einen Dienst nicht mehr nutzen: Haken entfernen und speichern. Aufgaben, die er hatte, fallen auf **wie Standard** zurück.
 
+## Netzfreigaben (Allowed domains, #958)
+
+Arbeitest du in einer Sitzung mit eingeschränktem Netz (Claude-Cloud-Umgebung, Code-Sitzung, Agent), gib die Hosts des Dienstes frei. Ein Eintrag ohne `*.` gilt nur für genau diese Adresse; Unteradressen brauchen das Wildcard. „Allow package managers“ bleibt angehakt, sonst schlagen Installationen fehl. GitHub-Actions-Läufe haben offenes Netz und brauchen das nicht.
+
+| Dienst | Hosts |
+|---|---|
+| Wikipedia | `*.wikipedia.org` |
+| Wikidata | `www.wikidata.org` |
+| RIS (Österreich) | `*.bka.gv.at` |
+| fal.ai | `fal.run`, `fal.ai` |
+| OpenAI | `api.openai.com` |
+| Anthropic | `api.anthropic.com` |
+| Google Gemini | `generativelanguage.googleapis.com` |
+| Mistral | `api.mistral.ai` |
+| xAI | `api.x.ai` |
+| Perplexity | `api.perplexity.ai` |
+| Cohere | `api.cohere.com` |
+| DeepSeek | `api.deepseek.com` |
+| OpenRouter | `openrouter.ai` |
+| Tavily | `api.tavily.com` |
+| Exa | `api.exa.ai` |
+| Brave Search | `api.search.brave.com` |
+| SerpAPI | `serpapi.com` |
+| Semantic Scholar | `api.semanticscholar.org` |
+| OpenAlex | `api.openalex.org` |
+| Ollama, LM Studio (lokal) | `localhost` |
+
+Ort der Einstellung: Claude → Projekteinstellungen → Cloud-Umgebung → Zahnrad → Allowed domains; ChatGPT/Codex sinngemäß. Eine gesperrte Quelle meldet Dienst, Hosts und diesen Ort, statt nur „nicht erreichbar“. Die Liste steht auch in `providers.yml` unter `hosts`.
+
 ---
 
 <p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>

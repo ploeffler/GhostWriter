@@ -195,6 +195,10 @@ Without a local runtime, use only authenticated GitHub tools actually available 
 Open WebUI needs GitHub tool 1.8.0 with personal UserValves for writing. The Claude web app must adopt the new verification and evidence workflow in Claude; an older app must not describe a stored technical status as personally verified approval. Practical acceptance remains necessary for each client separately.
 
 
+## Network access for sources and services (#958)
+
+In a cloud environment with restricted network access, allow the service's hosts: Claude → project settings → cloud environment → gear → allowed domains; ChatGPT/Codex likewise. Subdomains need `*.`; keep "Allow package managers" checked. The table is in [AI services](AI-SERVICES.en.md).
+
 ---
 
 <p align="right"><sub>Developed with support from Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Developed with support from Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>

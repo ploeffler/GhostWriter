@@ -1,8 +1,10 @@
 """#709/#836 K1 (A16): Adapter-Schnittstelle für Wissensquellen und Suchwerkzeuge – Vertrag, Register, einheitlicher Treffer,
 mehrere Werkzeuge je Lauf mit Fehler- und Wartestatus, Kosten je Werkzeug, Schutz vor Manuskripttext (nur Attrappen, kein Netz)."""
+import io
 import os
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -32,6 +34,7 @@ def fake(items=None, searches=1, exc=None, request_id=None):
 
 def adapter(aid='wiki', fn=None, **kw):
     kw.setdefault('requires_key', False)
+    kw.setdefault('hosts', ('example.org',))
     return st.Adapter(id=aid, label=kw.pop('label', aid.title()), fn=fn or fake([]), **kw)
 
 
@@ -57,6 +60,41 @@ class RegistryTest(unittest.TestCase):
                 st.register(bad)
         with self.assertRaises(st.AdapterError):
             st.register(st.Adapter(id='bad', label='x', fn='nicht aufrufbar', requires_key=False))
+
+    def test_jeder_adapter_nennt_hosts(self):
+        """#958: die Hostliste steht am Adapter und ist Pflicht."""
+        for aid in st.ids():
+            self.assertTrue(st.get(aid).hosts, aid)
+
+    def test_hosts_werden_geprueft(self):
+        with self.assertRaises(st.AdapterError):
+            st.register(st.Adapter(id='bad', label='x', fn=fake(), requires_key=False))
+        with self.assertRaises(st.AdapterError):
+            st.register(st.Adapter(id='bad', label='x', fn=fake(), requires_key=False, hosts=('https://x.example',)))
+
+    def test_providers_nennen_die_hosts(self):
+        catalog = yaml.safe_load((ROOT / 'providers.yml').read_text(encoding='utf-8'))
+        hosts = catalog.get('hosts') or {}
+        for aid in st.ids():
+            self.assertIn(aid, hosts, aid)
+            self.assertTrue(hosts[aid], aid)
+
+
+class NetzfreigabeTest(unittest.TestCase):
+    def test_meldung_nennt_hosts_und_ort(self):
+        import search_http
+        text = search_http.blocked_message('Wikipedia', ('*.wikipedia.org',))
+        self.assertIn('*.wikipedia.org', text)
+        self.assertIn('Allowed domains', text)
+        self.assertIn('Allow package managers', text)
+
+    def test_proxy_denied(self):
+        import search_http
+        tunnel = urllib.error.HTTPError('https://de.wikipedia.org', 403, 'Forbidden', {},
+                                        io.BytesIO(b'Tunnel connection failed: 403'))
+        self.assertTrue(search_http.proxy_denied(tunnel))
+        self.assertFalse(search_http.proxy_denied(urllib.error.HTTPError('https://x.example', 404, 'Not Found', {},
+                                                                        io.BytesIO(b''))))
 
 
 class HitTest(unittest.TestCase):

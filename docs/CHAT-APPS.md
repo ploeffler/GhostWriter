@@ -215,6 +215,10 @@ Ohne lokale Laufzeit die tatsächlich verfügbaren authentifizierten GitHub-Werk
 Open WebUI benötigt GitHub-Werkzeug 1.8.0 mit persönlichen Benutzer-Valves für Schreibaktionen. Die Claude-Web-App muss den neuen Prüf- und Nachweisablauf in Claude übernehmen; eine ältere App darf einen gespeicherten technischen Status nicht als persönlich verifizierte Freigabe ausgeben. Die praktische Abnahme bleibt für jeden Client separat erforderlich.
 
 
+## Netzfreigaben für Quellen und Dienste (#958)
+
+In einer Cloud-Umgebung mit eingeschränktem Netz die Hosts des Dienstes eintragen: Claude → Projekteinstellungen → Cloud-Umgebung → Zahnrad → Allowed domains; ChatGPT/Codex sinngemäß. Unteradressen brauchen `*.`, „Allow package managers“ bleibt angehakt. Die Tabelle steht in [Dienste nutzen](DIENSTE-NUTZEN.md).
+
 ---
 
 <p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>

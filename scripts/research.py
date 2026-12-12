@@ -559,7 +559,8 @@ def _tavily_adapter(key, query, max_results, options):
 
 # Tavily als erster Adapter über den Vertrag (#709, K1); `search_tavily()` und `SEARCH_TOOLS` bleiben unverändert nutzbar.
 search_tools.register(search_tools.Adapter(
-    id='tavily', label=SEARCH_TOOLS['tavily']['label'], fn=_tavily_adapter, requires_key=True, secret=SEARCH_TOOLS['tavily']['secret'],
+    id='tavily', label=SEARCH_TOOLS['tavily']['label'], fn=_tavily_adapter, hosts=('api.tavily.com',),
+    requires_key=True, secret=SEARCH_TOOLS['tavily']['secret'],
     keyless=True, monthly_codes=SEARCH_TOOLS['tavily']['monthly_codes'],
     terms={'source': 'https://docs.tavily.com', 'checked_at': '2026-11-29'}), replace=True)
 import search_ris  # noqa: E402,F401  – trägt den Adapter `ris` ein (#709, K3)
