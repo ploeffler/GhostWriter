@@ -38,8 +38,7 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.13** | Gemeinsames Release der Schritte 1.8.12 und 1.8.13. Web-App: Bausteine im Editor einfügen und bearbeiten, breite Abschnittsseite mit drei Spalten, Nachbarabsätze, Markieren und „Marker setzen“, Bemerkungen zu Textstellen (Hinweisliste je Abschnitt), „Für später merken“ (Merkliste); Chat: Hinweisliste je Abschnitt und Erinnerungs-Queue lesen |
 | **1.8.14** | Web-App: Figuren in der Abschnittsansicht, einklappbare Reiterspalte und ziehbare Spaltenbreiten, Gesamtsicherung und Update in den Einstellungen, Bucheinstellungen und Ausgabeoptionen, schnelleres Bevollmächtigen mit Bücherbaum nach Serien |
 | **1.8.15** | Web-App: die übrigen Buchformulare (KI-Angabe, Grundregeln, Analyse, KI-Dienste), Unterabschnitte in der breiten Abschnittsseite, Serie in der Pfadleiste; Befunde entfernter Abschnitte blockieren kein Update mehr; `collect --merge` ohne Wiederholung; deklarative PDF-Stile Stufe 1; Website mit Funktionsübersicht und Web-App-Einstieg, Roadmap bis 1.9.10 |
-
-| **1.8.16** | Web-App: Abschnitt speichern führt überschneidungsfreie Änderungen zusammen, Qwen2.5 0.5B ist bei kleiner GPU-Puffergröße gesperrt; Antwortstil „Kurz und klar“ prüft jede Antwort vor dem Senden; Roadmap und Wiki-Ausgabe auf 1.8.15 nachgezogen |
+| **1.8.16** | Offene Fehlermeldungen: Web-App speichert überschneidungsfreie Abschnittsänderungen zusammen, Qwen2.5 0.5B ist bei kleiner GPU-Puffergröße gesperrt; Antwortstil „Kurz und klar“ prüft jede Antwort vor dem Senden; Roadmap und Wiki-Ausgabe auf 1.8.15 nachgezogen |
 | **1.8.17** | PDF-Stile: Stilwerte wirken im PDF, Plugin `pdf-gestaltung` mit zwei Stilen, Stilwahl in Chat und Web; Abschluss von #1027 |
 | **1.8.18** | Bibliothekswebsite: RSS-Feed und öffentlicher Änderungsverlauf, höchstens 30 Meldungen, stabile Kennungen, Zustand nur vom veröffentlichten Stand (Stufe 1 von #1028) |
 | **1.8.19** | Bibliothekswebsite: je Reihe ein Feed mit Bandbezug und gemeinsamer Historie, bis zu 30 Ereignisse je Reihe (Stufe 2 von #1028) |
@@ -48,11 +47,11 @@ Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.19 ist nichts zugesagt und kein weiterer Versionsschritt gestartet. Die Mini-Stufe für schwache Handys (#1110) wartet auf den Probelauf; die weiteren Schritte stehen unten als Planung.
+Nach 1.8.19 ist kein weiterer Versionsschritt gestartet. RSS-Feed und Serienfeeds sind mit 1.8.18 und 1.8.19 veröffentlicht. Aus dem früheren Zuschnitt für 1.8.18 sind die KI-Gruppe (#1112) und die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten) offen geblieben; sie stehen unten als Planung. Als nächste Stufe ist 1.9.0 vorgesehen (Sprachnotiz #644, Stammbaum #645, Netzfreigaben #958, Plugin Leserunde).
 
 ## Geplant (Planung, keine Zusage)
 
-Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnungen vom 5. Dezember 2026. Ältere Meilensteinbeschreibungen nennen teilweise noch andere Inhalte; für die unten genannten Teilaufträge gilt die neuere Zuordnung. Daraus entstehen keine neuen Freigaben oder Umsetzungsgarantien.
+Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnungen vom 11. Dezember 2026. Ältere Meilensteinbeschreibungen nennen teilweise noch andere Inhalte; für die unten genannten Teilaufträge gilt die neuere Zuordnung. Daraus entstehen keine neuen Freigaben oder Umsetzungsgarantien.
 
 | Version | Vorhaben in der Planung |
 |---|---|

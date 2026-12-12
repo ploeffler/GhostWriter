@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.8.15 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.8.19 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -38,22 +38,23 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.13** | Combined release of the steps 1.8.12 and 1.8.13. Web app: insert and edit blocks in the editor, wide section page with three columns, neighbouring paragraphs, marking text and “set marker”, remarks on passages (notes list per section), “remember for later” (reminder list); chat: read the notes list per section and the reminder queue |
 | **1.8.14** | Web app: characters in the section view, collapsible tab column and draggable column widths, full backup and update in the settings, book settings and output options, faster delegating with a book tree grouped by series |
 | **1.8.15** | Web app: the remaining book forms (AI statement, ground rules, analysis, AI services), subsections on the wide section page, series in the breadcrumb; findings of removed sections no longer block an update; `collect --merge` without repetition; declarative PDF styles stage 1; website with feature overview and web app entry, roadmap up to 1.9.10 |
+| **1.8.16** | Open bug reports: the web app merges non-overlapping section changes when saving, Qwen2.5 0.5B is blocked with a small GPU buffer; the “Short and clear” answer style checks every answer before sending; roadmap and wiki output brought to 1.8.15 |
+| **1.8.17** | PDF styles: style values reach the PDF, `pdf-gestaltung` plugin with two styles, style choice in chat and web app; completes #1027 |
+| **1.8.18** | Library website: RSS feed and public change history, at most 30 messages, stable IDs, state only from the published site (stage 1 of #1028) |
+| **1.8.19** | Library website: one feed per series with volume reference and shared history, up to 30 events per series (stage 2 of #1028) |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.15 is committed and no further version step has been started. For 1.8.16 the open bug reports #851, #921, #932, #937 and #1024 are planned alongside PDF styles stage 3; further steps are listed below as planning.
+Nothing beyond 1.8.19 is committed and no further version step has been started. The RSS feed and the series feeds were published with 1.8.18 and 1.8.19. From the earlier 1.8.18 scope, the AI group (#1112) and the mini tier for weak phones (#1110, only after measurements) remain open; they are listed below as planning. The next stage is 1.9.0 (voice note #644, family tree #645, network approvals #958, reader circle plugin).
 
 ## Planned (planning, no commitment)
 
-This sequence follows the latest coding queue and issue assignments checked on 5 December 2026. Older milestone descriptions still name different contents in places; the newer assignment applies to the partial tasks listed below. This creates no new approvals or implementation guarantees.
+This sequence follows the latest coding queue and issue assignments checked on 11 December 2026. Older milestone descriptions still name different contents in places; the newer assignment applies to the partial tasks listed below. This creates no new approvals or implementation guarantees.
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.8.16 · PDF styles stage 3 and open bug reports** | Style selection and preview in chat and web (Q147, Q148), completion of #1027; plus the open bug reports #851, #921, #932, #937 and #1024 |
-| **1.8.17 · RSS stage 1** | Library feed and public change history with at most 30 entries, volume reference and stable IDs (#1028) |
-| **1.8.18 · RSS stage 2** | Series feeds with volume reference and shared history, after stage 1 is released (#1028) |
 | **1.9.0 · Storytelling and readers, part 1** | Voice note (#644), family tree and relationship network of the characters (#645), network approvals (#958), reader circle plugin with proofreading; workflow actions for editions, checkout, images and material |
 | **1.9.1 · AI foundation and website** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
 | **1.9.2 · Claude AI** | Group 3 AI actions in the Claude app |
