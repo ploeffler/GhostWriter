@@ -298,6 +298,17 @@ class BibliographyTest(unittest.TestCase):
         self.assertIn('Literaturverzeichnis', html)
         self.assertEqual(html.count('class="csl-entry"'), 3)
 
+    def test_numeric_style_numbers_citations(self):
+        """Q203 (#1036): Zitate als [1], [2] mit nummeriertem Verzeichnis, keine Fußnoten."""
+        base = make_book(self)
+        set_sources(base, '  style: numeric\n')
+        approve_chapter_1(base)
+        html = self.epub(base)
+        self.assertIn('[1]', html)
+        self.assertNotIn('noteref', html)                     # keine Fußnoten
+        self.assertIn('Literaturverzeichnis', html)
+        self.assertEqual(html.count('class="csl-entry"'), 3)
+
     def test_notes_none_keeps_uncited_out(self):
         base = make_book(self)
         set_sources(base, '  notes: none\n')
