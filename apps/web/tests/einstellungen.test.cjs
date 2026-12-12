@@ -28,7 +28,7 @@ ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
 const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
 
 // Reihenfolge nach Zweck
-assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "geraet", "fachleute", "fehler"]);
+assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "ki", "geraet", "fachleute", "fehler"]);
 // Zustand der offenen Gruppen: lesen, schreiben in fester Reihenfolge
 assert.deepEqual([...A.setOpenParse("konto, fehler")], ["konto", "fehler"]);
 assert.deepEqual([...A.setOpenParse(null)], []);
@@ -55,7 +55,7 @@ assert.match(acc, /<span class="set-ic" aria-hidden="true">⚠<\/span>/);
   // alle Gruppen erscheinen, nichts klappt ohne Handlungsbedarf auf
   await A.settingsView();
   const keys = [...app.innerHTML.matchAll(/data-set="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "geraet", "fachleute", "fehler"]);
+  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "ki", "geraet", "fachleute", "fehler"]);
   assert.equal((app.innerHTML.match(/ open>/g) || []).length, 0);
   // gemerkter Zustand gilt
   mem["gw.set.open"] = "fehler";
