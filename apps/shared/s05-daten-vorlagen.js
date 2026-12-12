@@ -39,6 +39,13 @@ const projectOnlyCosts = () => { const c = (S.idx.project || {}).cost; return !!
 const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Projektübersicht";
 const costShown = (k, only) => (k && k.text && k.text !== "–") ? k.text : only ? "– (nur Buch)" : "–";
 const costTip = (k, base, only) => (k && k.text && k.text !== "–") || !only ? base : COST_ONLY_HINT;
+async function chronologyText(){
+  try {
+    const ch = window.jsyaml.load((await getFile("story/chronology.yml", S.readRef, false)).text) || {};
+    const n = Array.isArray(ch.entries) ? ch.entries.length : 0;
+    return n ? "Chronologie: " + plural(n, "Eintrag", "Einträge") : "";
+  } catch (e) { return ""; }
+}
 async function projectData(){
   await loadSecFiles(allSecs(), "Projektübersicht wird geladen");
   const p = S.cfg.project || {}, ix = S.idx.project || {};
@@ -60,6 +67,7 @@ async function projectData(){
     PROJECT_AUTHOR:p.author || ix.author || "", PROJECT_DESCRIPTION_SHORT:p.description_short || "", PROJECT_DESCRIPTION:p.description || "",
     PROJECT_COST:(ix.cost && ix.cost.text) || "–", PROJECT_COST_HINT:"Zusätzliche KI-API-Kosten über das GhostWriter-Backend",
     PROJECT_EDITION_TEXT:ed ? "Auflage " + ed : "noch keine Auflage", CREDIT_TEXT:"Entwickelt mit Unterstützung von Claude (Anthropic)", CREDIT_URL:"https://claude.ai", CHAPTERS:rows});
+  const ct = await chronologyText(); if (ct) d.CHRONOLOGY_TEXT = ct;
   if (S.checks.length){ d.CHECKS_RECENT_TEXT = recentText(); d.CHECKS_LEGEND = LEGEND_LATEST; }
   if (S.pr){ const n = S.pr.commits || 1; Object.assign(d, {PENDING_COUNT:n, PENDING_TEXT:plural(n, "Änderung", "Änderungen"), PENDING_PR:S.pr.number}); }
   if ((S.lib.books || []).length >= 2) d.LIBRARY_COUNT = S.lib.books.length;

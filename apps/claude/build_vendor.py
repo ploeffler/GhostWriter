@@ -91,7 +91,12 @@ def main():
     args = ap.parse_args()
     runtime, version = build_runtime(Path(args.gw).read_text(encoding='utf-8'))
     (HERE / 'vendor' / 'gw-lite.js').write_text(runtime, encoding='utf-8')
-    css, missing = build_icons([runtime, (HERE / 'index.html').read_text(encoding='utf-8')], args.tabler)
+    texts = [runtime, (HERE / 'index.html').read_text(encoding='utf-8')]
+    # apps/web kopiert denselben Symbol-Auszug; dort benutzte Symbole müssen erhalten bleiben.
+    web_index = HERE.parent / 'web' / 'index.html'
+    if web_index.is_file():
+        texts.append(web_index.read_text(encoding='utf-8'))
+    css, missing = build_icons(texts, args.tabler)
     (HERE / 'vendor' / 'icons.css').write_text(css, encoding='utf-8')
     print(f'gw-lite.js aus ghostwriter-ui {version}: {len(TEMPLATES)} Vorlagen; icons.css: {css.count(".ti-")} Symbole')
     if missing:

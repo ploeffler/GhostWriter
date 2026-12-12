@@ -85,7 +85,11 @@ async function timelineData(){
 async function timelineView(){
   if (!S.book){ S.msg = {kind:"info", html:esc("Die Zeitleiste gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
   S.chap = null; S.sec = null; crumbs(); busy("Zeitleiste wird geladen …");
-  try { return widget("zeitleiste", await timelineData(), `<p class="dim" style="margin-top:10px">Hinweise zur Chronologie (Überschneidungen, Lücken, Widersprüche) gibt es im Chat mit „Chronologie prüfen“.</p>`); }
+  try {
+    const d = await timelineData();
+    const hint = d.EMPTY_TEXT ? `<p class="dim" style="margin-top:10px">Gerade im Chat erstellt? Die Zeitleiste liest den Buch-Branch. Ein offenes Änderungspaket musst du zuerst übernehmen: in der Projektübersicht unter „Offene Pakete“, Gesprächssicherungen im Chat mit „Session übernehmen“.</p>` : "";
+    return widget("zeitleiste", d, hint + `<p class="dim" style="margin-top:10px">Hinweise zur Chronologie (Überschneidungen, Lücken, Widersprüche) gibt es im Chat mit „Chronologie prüfen“.</p>`);
+  }
   catch (e) { S.msg = {kind:"err", html:"<b>Die Zeitleiste ließ sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {timeline:timelineView});
