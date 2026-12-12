@@ -89,6 +89,19 @@ Absatz-/Szenenmarkierungen und nach Überarbeitungen verbliebene Textreste.
 Deutsch, Österreichisch, Schweizer Schreibweisen und andere Sprachvarianten
 nach Projektvorgabe behandeln; englische Konventionen nicht ungeprüft übertragen.
 
+**Feuerkennungen (#1102):** Kennung, Farbe und Takt bandweit in einer Form
+schreiben: Punkt nach der Kennungsgruppe, Leerzeichen vor der Einheit, keine
+Leerzeichen in Gruppen und Mischfarben. Zielform ist `Fl.W 4 s`; ebenso
+`Fl.R 3 s`, `Fl(2)R 10 s`, `Fl.WRG 5 s`, `F.R`, `Q(9) 15 s`, `Oc.WRG 12 s`.
+Höhe und Tragweite bleiben wie bisher: `Fl.W 4 s, 9 m, 5 sm`. Fehlt die Farbe
+in der Vorlage, bleibt sie offen und wird als Hinweis geführt, nicht geraten.
+Abweichungen wie `Fl R 3s` oder `Fl(2)R 10s` als Hinweis melden, nicht als
+Fehler blockieren; die Prüfliste steht in
+[`templates/qa/feuerkennungen.yml`](../templates/qa/feuerkennungen.yml).
+Freigegebene Abschnitte nicht still angleichen: die Angleichung beim nächsten
+Lektoratsdurchgang oder als eigener Schritt mit ausdrücklicher Freigabe bündeln
+und die betroffenen Abschnitte gemeinsam neu abschließen.
+
 Einzelne Fehler auffindbar nennen. Wiederkehrende Fehler bündeln, den Umfang
 kenntlich machen. Größere Struktur- oder Stimmprobleme gesondert melden, ohne
 sie still zu überarbeiten. Diese können ein positives Gesamtergebnis weiterhin
