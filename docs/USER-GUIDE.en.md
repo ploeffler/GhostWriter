@@ -181,6 +181,10 @@ When you open the web app (`https://ploeffler.github.io/GhostWriter/app/`) in a 
 
 Every step can be skipped; “End setup” goes to the previous start page. Only what you click is saved (language, checked token, chosen library). Restart: **Settings › Connections › Einrichtung erneut starten** or **Geführte Einrichtung starten** on the start page. Not yet validated on a real device.
 
+## Switching plugins on and off
+
+Under **Settings › Plugins** - between **This device** and **For professionals** - you see the plugins the open book can use, with a description and their state (on or off). A click switches them; the app asks before saving and names what changes. Saving commits `ghostwriter.yml` and needs the right to change plugins. A plugin you switch off only loses its entry and settings - the data under `plugins/<name>/` stays in the book. The next update run fetches a plugin you switch on.
+
 ## Updating the web app
 
 Under **Settings › Version**, “Version dieser App” also shows the build identifier. **Auf Updates prüfen** checks immediately. The app also checks at startup and when you return to it, at most every 30 minutes. When an update is ready, a bar offers **Jetzt aktualisieren** and **Später**. The app reloads only after you click; save a changed section first. It tries to upload pending changes first. If entries remain offline in the outbox, the app asks before reloading; they stay on this device.
@@ -201,7 +205,7 @@ The offline store is separate per account; the store of the older version belong
 
 The web app has four views that only read and change nothing in the book:
 
-- **Timeline:** the events from `story/chronology.yml` ordered by date, with one track per character, the chapter band, narrative time and the places from `story/places.yml`. The check for overlaps, gaps and contradictions does not run here; ask for “check chronology” in the chat instead.
+- **Timeline:** the events from `story/chronology.yml` ordered by date, with one track per character, the chapter band, narrative time and the places from `story/places.yml`. The project overview first states how many entries are recorded ("Chronology: N entries"); when there are none yet, the view explains that it reads the book branch and that an open change package must be taken over first. The check for overlaps, gaps and contradictions does not run here; ask for “check chronology” in the chat instead.
 - **Images of a section:** the image descriptions in the image folder of the section or part, with whether the image is in the text, plus characters and style. The view does not show the image files themselves.
 - **Front and back matter:** the list of parts in book order. A part shows goal, manuscript, markers, approvals, author and place, the glossary terms (sorted per DIN 5007-1) and an obsolete note.
 - **Open packages:** the project overview has a card with all open change packages on the book state: own ones, conversation backups, packages from Claude threads and others, with author, branch and link. Owners and users with write access see all of them, readers only the count. You take over a package from a Claude thread or from others with **Übernehmen** and a second click to confirm, and only if it merges cleanly; otherwise it says “auf KI warten”. The app still reads and edits only the book state and your own package.
