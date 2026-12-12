@@ -189,6 +189,10 @@ cover:
 
 Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bisherigen Startseite. Gespeichert wird nur, was du anklickst (Sprache, geprüfter Token, gewählte Bibliothek). Erneut starten: **Einstellungen › Verbindungen › Einrichtung erneut starten** oder auf der Startseite **Geführte Einrichtung starten**. Noch nicht am echten Gerät abgenommen.
 
+## KI-Standard für die ganze Bibliothek
+
+Öffne **Einstellungen › KI**, ohne ein Buch zu öffnen. Anbieter, Modell und der lokale Server gelten dann für alle Bücher der Bibliothek; gespeichert wird nach der Freigabefrage als Commit in `ai.yml` auf dem Standard-Branch. Die Seite nennt, woher die geltende Angabe kommt („aus Buch“ oder „aus Bibliothek“). Ein Buch mit eigener Angabe unter **KI-Anbieter** behält seine Wahl. Schlüssel bleiben im Browser und stehen nie in der Datei (#1125).
+
 ## Web-App aktualisieren
 
 Unter **Einstellungen › Version** zeigt „Version dieser App“ auch die Baukennung. **Auf Updates prüfen** fragt sofort nach einer neuen Fassung. Beim Start und wenn du zur App zurückkehrst, geschieht das automatisch, höchstens alle 30 Minuten. Ist ein Update bereit, erscheint eine Leiste mit **Jetzt aktualisieren** und **Später**. Die App startet nur nach deinem Klick neu; ein geänderter Abschnitt muss vorher gespeichert werden. Nicht hochgeladene Einträge versucht sie zuerst hochzuladen. Bleiben Einträge offline in der Outbox, fragt die App vor dem Neuladen; sie bleiben auf dem Gerät erhalten.
