@@ -36,5 +36,13 @@ läuft über `scripts/hinweise.py` (Abschnitt „Hinweise durchsehen“ in der o
 
 **Eigener Thread je Lauf (#799):** In einem Claude-Projekt mit Threads läuft jeder Prüf- und Rechercheauftrag in einem eigenen Thread („<Buchtitel>: Rundumprüfung Kapitel 4“), auch parallel über dieselben Kapitel, weil er nur liest. Am Ende ein Kurzbericht an den Projekt-Chat (Funde je Stufe, wichtigste Punkte, Ablage in `editorial/`); das Beheben ist ein eigener Schreibauftrag. Ablauf: Abschnitt „Prüfläufe in eigenen Threads“ der Anleitung.
 
+**Feuerkennungen (#1102):** Kennung, Farbe und Takt bandweit in einer Form
+schreiben: `Fl.W 4 s`, `Fl.R 3 s`, `Fl(2)R 10 s`, `Fl.WRG 5 s`, `F.R`,
+`Q(9) 15 s`. Abweichungen wie `Fl R 3s` als Hinweis melden, nicht blockieren;
+fehlt die Farbe, offen lassen und nachfragen. Freigegebene Abschnitte nicht
+still angleichen; beim nächsten Lektoratsdurchgang oder als eigener Schritt mit
+Freigabe bündeln und gemeinsam neu abschließen. Prüfliste:
+`templates/qa/feuerkennungen.yml` im Buchrepo.
+
 ---
 <p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/ploeffler/GhostWriter/raw/refs/heads/main/assets/logo-dark.svg"><img src="https://github.com/ploeffler/GhostWriter/raw/refs/heads/main/assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
