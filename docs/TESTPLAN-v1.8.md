@@ -25,7 +25,7 @@ Legende: ✅ bestanden · ❌ fehlgeschlagen · ⏳ offen · — nicht anwendbar
 
 | Prüfung | Ergebnis |
 |---|---|
-| Suchadapter Wikipedia, Wikidata und RIS mit Netz: Treffer, Lizenzhinweis, `checked_at` wird gesetzt (in den Sitzungen nicht erreichbar) | ⏳ |
+| Suchadapter Wikipedia, Wikidata und RIS mit Netz: Treffer, Lizenzhinweis, `checked_at` wird gesetzt | ✅ 12.12.2026, je zwei Treffer (#916) |
 | Treffer als Quelle vorschlagen, annehmen und ablehnen im Chat | ⏳ |
 | Verknüpftes Buch als Wissen: Treffer aus dem anderen Buch, kein fremder Text im eigenen Manuskript | ⏳ |
 
