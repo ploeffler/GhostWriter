@@ -1,6 +1,7 @@
 """#664: Der tägliche Update-Lauf räumt am Ende Branches auf, nur in Forks und nur nach fehlerfreiem Update."""
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import update_from_upstream as up  # noqa: E402
 
 
 def load(name):
@@ -63,6 +66,41 @@ class UpdateCleanupTest(unittest.TestCase):
     def test_where_step_runs_after_dependencies(self):
         names = [s.get('name') for s in self.update['jobs']['update']['steps']]
         self.assertLess(names.index('Abhängigkeiten installieren'), names.index('Programm-Repository erkennen'))
+
+
+class WebsiteManagedTest(unittest.TestCase):
+    """#1109: `website/` gehört zum Programm; das Update zieht die Startseiten samt Versionszeile mit."""
+
+    def test_manifest_manages_website(self):
+        manifest = yaml.safe_load((ROOT / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'))
+        self.assertIn('website/', manifest['managed'])
+        self.assertNotIn('website/', manifest['book'])
+        for name in ('website/index.html', 'website/index.en.html'):
+            self.assertTrue((ROOT / name).is_file(), name)
+
+    def test_update_replaces_starter_page_with_upstream_state(self):
+        def git(cwd, *args):
+            return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=cwd, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        with tempfile.TemporaryDirectory() as d:
+            wt = Path(d)
+            git(wt, 'init', '-q', '-b', 'main')
+            (wt / 'website').mkdir()
+            (wt / 'website/index.html').write_text('<p>Starter ohne Versionsangabe</p>\n', encoding='utf-8')
+            git(wt, 'add', '-A')
+            git(wt, 'commit', '-qm', 'Alter Starter')
+            git(wt, 'checkout', '-q', '-b', 'up')
+            (wt / 'website/index.html').write_text('<p>Veröffentlicht ist Version 9.9.9.</p>\n', encoding='utf-8')
+            git(wt, 'add', '-A')
+            git(wt, 'commit', '-qm', 'Neuer Programmstand')
+            up_rev = git(wt, 'rev-parse', 'up')
+            git(wt, 'checkout', '-q', 'main')
+
+            conflicts, skipped = up.resolve_paths(str(wt), up_rev, {'managed': ['website/'], 'book': []}, True)
+
+            self.assertEqual((conflicts, skipped), ([], []))
+            self.assertIn('Version 9.9.9', (wt / 'website/index.html').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':
