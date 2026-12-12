@@ -1,9 +1,61 @@
-/* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662) ----------
-   Sechs Gruppen nach Zweck (Konto und Repository, Aktualisieren, Antworten, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
+/* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112) ----------
+   Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
    Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf).
    Schlüssel und Token werden nie mit Wert angezeigt. Messwerte des Geräts werden nur hier angezeigt und nicht übertragen. */
 const SET = {back:null};
 let DEVICE_COARSE = "", LAST_HDR = {};
+/* ---------- KI (#1112, Q199): Modell auf diesem Gerät, lokaler Server, Anbieter, Schlüssel im Browser ----------
+   Schlüssel liegen nur in diesem Browser (localStorage, wie der GitHub-Token), werden nie angezeigt und nie protokolliert.
+   Anbieter und Modell zu ändern schreibt einen Commit in ghostwriter.yml – erst nach Freigabefrage, mit derselben Rechteprüfung
+   wie bei den Projekteinstellungen. */
+const KI_KEYS_KEY = "gw.ki.keys", KI_SRV_KEY = "gw.ki.server";
+const KI_PROVIDERS = {
+  anthropic: {name:"Anthropic (Claude)", url:"https://api.anthropic.com/v1/models",
+    headers:k => ({"x-api-key":k, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true"})},
+  openai: {name:"OpenAI", url:"https://api.openai.com/v1/models", headers:k => ({"Authorization":"Bearer " + k})},
+  google: {name:"Google (Gemini)", url:"https://generativelanguage.googleapis.com/v1beta/models", headers:k => ({"x-goog-api-key":k})}
+};
+const KI_SRV_DEFAULT = "http://127.0.0.1:1234";
+function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+function kiKeySet(id){ const v = kiKeys()[id]; return typeof v === "string" && v.length > 0; }
+function kiKeyWrite(id, value){ const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
+function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || ""}; } catch (e) { return {url:KI_SRV_DEFAULT, model:""}; } }
+function kiProvider(){ const p = ((S.cfg || {}).ai_providers || {}).default || {}; return {provider:String(p.provider || ""), model:String(p.model || "")}; }
+function kiStatus(){
+  const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet);
+  if (!S.book) return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
+  if (!p.provider || p.provider === "chat") return {state:"none", text:"nur auf diesem Gerät"};
+  if (!kiKeySet(p.provider)) return {state:"warn", text:p.provider + " · kein Schlüssel"};
+  return {state:"ok", text:p.provider + (p.model ? " · " + p.model : "")};
+}
+function kiProviderIds(){
+  const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
+  return [...new Set(ids.filter(Boolean))];
+}
+function kiBody(){
+  const p = kiProvider(), srv = kiServer(), model = store.get("gw.model") || "";
+  const models = `<section class="card"><b>Modell auf diesem Gerät</b><p class="dim" style="margin:6px 0">Läuft im Browser, ohne Netz; Buchtext verlässt das Gerät nicht.</p>
+    <table class="kv"><tr><td>Gewähltes Modell</td><td>${model ? esc(model) : '<span class="dim">keines gewählt</span>'}</td></tr></table>
+    <button class="btn" data-act="set-ki-models">Modelle öffnen</button></section>`;
+  const local = `<section class="card"><b>Lokaler Server</b><p class="dim" style="margin:6px 0">Adresse und Modell bleiben auf diesem Gerät. Der Test ruft nur <code>/v1/models</code> auf und zeigt keine Antwortinhalte.</p>
+    <label style="display:block;margin:6px 0;font-size:13px">Adresse <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"></label>
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
+    <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const ids = kiProviderIds(), opts = ids.map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc((KI_PROVIDERS[id] || {}).name || id)}</option>`).join("");
+  const provider = !S.book ? '<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Anbieter und Modell gehören zu einem Buch. Öffne zuerst ein Buch.</p></section>'
+    : `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code>; gespeichert wird erst nach der Freigabefrage als Commit.</p>
+      <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
+      <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
+      <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
+      <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const keys = Object.entries(KI_PROVIDERS).map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}</div></td>
+      <td><input type="password" id="ki-key-${id}" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
+  const schluessel = `<section class="card"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
+    <table class="kv">${keys}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  return models + local + provider + schluessel;
+}
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
 async function setConn(){
@@ -58,6 +110,7 @@ const SET_GROUPS = [
   {key:"konto", icon:"🔑", title:"Konto und Repository"},
   {key:"aktualisieren", icon:"🔄", title:"Aktualisieren"},
   {key:"antworten", icon:"💬", title:"Antworten"},
+  {key:"ki", icon:"🤖", title:"KI"},
   {key:"geraet", icon:"📱", title:"Dieses Gerät"},
   {key:"fachleute", icon:"🛠", title:"Für Fachleute"},
   {key:"fehler", icon:"⚠", title:"Fehlermeldungen"}
@@ -85,12 +138,58 @@ function setStatus(o){
   else if (o.ans.state === "single") out.antworten = {state:"none", text:"Einzelbuch – kein Profil"};
   else out.antworten = {state:"none", text:"kein Profil"};
   out.geraet = o.st.unsaved ? {state:"warn", text:`${o.st.unsaved} nicht hochgeladen`} : {state:"ok", text:`${fmtBytes(o.st.storageUsed)} belegt`};
+  out.ki = kiStatus();
   out.fachleute = {state:"none", text:"Adresse für lokale Server"};
   out.fehler = o.errs.length ? {state:"err", text:`${o.errs.length} gemerkt`} : {state:"ok", text:"keine"};
   return out;
 }
 function setAcc(g, open){
   return `<details class="gw-acc set-acc" id="set-${g.key}" data-set="${g.key}"${open ? " open" : ""}><summary><span class="set-ic" aria-hidden="true">${g.icon}</span><span class="gw-acct">${g.title}</span><span class="set-st ${g.state}"><span class="set-dot"></span>${esc(g.text)}</span></summary><div class="gw-shelf set-body">${g.body}</div></details>`;
+}
+/* Verbindungstest je Anbieter: meldet nur Status und Anzahl der Modelle, nie den Schlüssel oder Antwortinhalte. */
+async function kiTest(id){
+  const p = KI_PROVIDERS[id]; if (!p) return "Unbekannter Anbieter.";
+  const key = kiKeys()[id]; if (!key) return "Kein Schlüssel gespeichert.";
+  try {
+    const r = await fetch(p.url, {headers:p.headers(key), cache:"no-store"});
+    if (r.status === 401 || r.status === 403) return "Der Anbieter hat den Schlüssel abgelehnt (HTTP " + r.status + ").";
+    if (!r.ok) return "Der Anbieter antwortet mit HTTP " + r.status + ".";
+    const j = await r.json().catch(() => null), n = j && (Array.isArray(j.data) ? j.data.length : Array.isArray(j.models) ? j.models.length : null);
+    return "Verbindung in Ordnung" + (n != null ? " (" + n + " Modelle sichtbar)." : ".");
+  } catch (e) { return "Keine Verbindung: Netzwerk oder Freigabe (CORS) verhindert den Aufruf."; }
+}
+async function kiTestServer(){
+  const srv = kiServer(), url = String(srv.url || "").replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(url)) return "Bitte eine Adresse mit http:// oder https:// eintragen.";
+  try {
+    const r = await fetch(url + "/v1/models", {cache:"no-store"});
+    if (!r.ok) return "Der Server antwortet mit HTTP " + r.status + ".";
+    const j = await r.json().catch(() => null), n = j && Array.isArray(j.data) ? j.data.length : null;
+    return "Verbindung in Ordnung" + (n != null ? " (" + n + " Modelle)." : ".");
+  } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
+}
+/* Anbieter und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
+async function kiSaveProvider(){
+  if (!S.book) throw {message:"Anbieter und Modell gehören zu einem Buch. Öffne zuerst ein Buch."};
+  const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
+  if (!prov) throw {message:"Bitte einen Anbieter wählen."};
+  needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
+  const old = kiProvider();
+  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  if (!confirm("KI-Anbieter ändern?\n\nAnbieter: " + ((KI_PROVIDERS[prov] || {}).name || prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
+  const a = await GW_PORTS.git.account({fresh:true});
+  return GW_PORTS.git.withAccount(a, async guard => {
+    const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true); guard();
+    const text = psSet(cur.text, "ai_providers", "default", {provider:prov, model});
+    const out = window.jsyaml.load(text) || {}, errors = [], schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", work, true)).text);
+    psCheck(schema.properties.ai_providers.properties.default, out.ai_providers.default, "ai_providers.default", errors);
+    if (errors.length) throw {message:"KI-Anbieter nicht gespeichert: " + errors.join("; ")};
+    guard();
+    const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
+    if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+    S.msg = savedMsg("KI-Anbieter gespeichert.", await commit(diff, "KI-Anbieter geändert", {action:"project.providers.update"}));
+    return settingsView("ki");
+  });
 }
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
@@ -121,9 +220,9 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", geraet: speicher + geraet, fachleute: origin, fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", ki: kiBody(), geraet: speicher + geraet, fachleute: origin, fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
-    <p class="dim">Weitere Verbindungen (KI-Anbieter, Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
+    <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
   else window.scrollTo(0, 0);
 }
@@ -141,6 +240,18 @@ document.addEventListener("click", async ev => {
   if (a === "set-update-apply"){ ev.preventDefault(); const r = await updApply(); if (r.state === "ungespeichert"){ const el = $("setupd"); if (el) el.textContent = "Bitte speichere den geänderten Abschnitt, bevor du aktualisierst."; } }
   if (a === "set-shell-reset"){ ev.preventDefault(); if (!confirm("Nur die Dateien der GhostWriter-App-Hülle und ihr Service Worker werden neu geladen. Token, nicht hochgeladene Änderungen, Offline-Bestand und heruntergeladene Modelle bleiben erhalten. Fortfahren?")) return; await updResetShell(); }
   if (a === "set-clear-errors"){ errStore([]); settingsView(); }
+  if (a === "set-ki-models"){ ev.preventDefault(); return show("model"); }
+  if (a === "set-ki-srv-save"){ ev.preventDefault(); const el = $("setkisrv");
+    store.set(KI_SRV_KEY, JSON.stringify({url:(($("ki-srv-url") || {}).value || "").trim(), model:(($("ki-srv-model") || {}).value || "").trim()}));
+    if (el) el.textContent = "Gespeichert. Adresse und Modell bleiben auf diesem Gerät."; }
+  if (a === "set-ki-srv-test"){ ev.preventDefault(); const el = $("setkisrv"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTestServer(); } }
+  if (a === "set-ki-key-save"){ ev.preventDefault(); const id = b.dataset.id, inp = $("ki-key-" + id), v = ((inp || {}).value || "").trim();
+    if (!v){ const el = $("setkikey"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
+    kiKeyWrite(id, v); if (inp) inp.value = ""; return settingsView("ki"); }
+  if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return settingsView("ki"); }
+  if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
+  if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
+    try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
 });
 document.addEventListener("change", ev => { if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0"); });
 /* Aufgeklappte Gruppen merken (toggle steigt nicht auf, darum capture) */

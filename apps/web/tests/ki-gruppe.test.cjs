@@ -1,0 +1,146 @@
+// KI-Gruppe in den Einstellungen (#1112, Q199): Modell, lokaler Server, Anbieter, Schlüssel im Browser.
+// Aufruf: node apps/web/tests/ki-gruppe.test.cjs
+"use strict";
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
+const KEY = "sk-test-geheim-123456";
+function make(o){
+  o = o || {};
+  const mem = new Map(Object.entries(o.store || {})), calls = [];
+  const ctx = {
+    S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
+    esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: () => null,
+    document: {addEventListener(){}, getElementById(){ return null; }}, window: {scrollTo(){}},
+    GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
+  };
+  vm.createContext(ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, KI_PROVIDERS, SET_GROUPS};", ctx);
+  return {ctx, api: ctx.api, mem, calls};
+}
+(async () => {
+  // Vorgaben: kein Schlüssel, Standardadresse für den lokalen Server
+  let {api, mem} = make();
+  assert.equal(api.kiKeySet("anthropic"), false);
+  assert.deepEqual({url:api.kiServer().url, model:api.kiServer().model}, {url:"http://127.0.0.1:1234", model:""});
+  assert.equal(api.kiStatus().state, "none");
+
+  // Schlüssel speichern, ersetzen, löschen – liegt nur im Speicher des Browsers
+  api.kiKeyWrite("anthropic", KEY);
+  assert.equal(api.kiKeySet("anthropic"), true);
+  assert.equal(api.kiKeys().anthropic, KEY);
+  assert.match(mem.get("gw.ki.keys"), /anthropic/);
+  api.kiKeyWrite("anthropic", "");
+  assert.equal(api.kiKeySet("anthropic"), false);
+  assert.equal(JSON.parse(mem.get("gw.ki.keys")).anthropic, undefined);
+
+  // Ohne Buch: Status und Gruppe zeigen Modell, Server und Schlüssel; Anbieter braucht ein Buch
+  ({api} = make({store:{"gw.ki.keys":JSON.stringify({google:KEY})}}));
+  assert.equal(api.kiStatus().state, "ok");
+  assert.match(api.kiStatus().text, /1 Schlüssel/);
+  const ohne = api.kiBody();
+  assert.match(ohne, /Modell auf diesem Gerät/);
+  assert.match(ohne, /Lokaler Server/);
+  assert.match(ohne, /Schlüssel im Browser/);
+  assert.match(ohne, /Anbieter und Modell gehören zu einem Buch/);
+  assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
+
+  // Mit Buch: Anbieter und Modell aus ghostwriter.yml, Warnung ohne Schlüssel
+  const S = {book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic"], default:{provider:"anthropic", model:"claude-x"}}}};
+  ({api} = make({S}));
+  assert.equal(api.kiStatus().state, "warn");
+  assert.match(api.kiStatus().text, /kein Schlüssel/);
+  let html = api.kiBody();
+  assert.match(html, /<option value="anthropic" selected>Anthropic \(Claude\)<\/option>/);
+  assert.match(html, /value="claude-x"/);
+  assert.match(html, /data-act="set-ki-prov-save"/);
+  assert.match(html, /type="password" id="ki-key-anthropic"/);
+
+  // Mit Schlüssel: Status ok; Schlüssel erscheint nirgends im HTML, auch nicht als Wert eines Eingabefelds
+  ({api} = make({S, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));
+  assert.equal(api.kiStatus().state, "ok");
+  assert.match(api.kiStatus().text, /anthropic · claude-x/);
+  html = api.kiBody();
+  assert.equal(html.includes(KEY), false);
+  assert.equal(/value="sk-/.test(html), false);
+
+  // KI-Gruppe sitzt zwischen Antworten und Dieses Gerät
+  const keys = api.SET_GROUPS.map(g => g.key);
+  assert.equal(keys.indexOf("ki"), keys.indexOf("antworten") + 1);
+  assert.equal(keys.indexOf("geraet"), keys.indexOf("ki") + 1);
+
+  // Verbindungstest: Ablehnung und Erfolg nennen nie den Schlüssel
+  const seen = [];
+  ({api} = make({store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}, fetch: async (url, opts) => { seen.push({url, opts}); return {status:401, ok:false, json: async () => ({})}; }}));
+  let msg = await api.kiTest("anthropic");
+  assert.match(msg, /abgelehnt \(HTTP 401\)/);
+  assert.equal(msg.includes(KEY), false);
+  assert.equal(seen[0].opts.headers["x-api-key"], KEY);
+  assert.equal(seen[0].opts.headers["anthropic-version"], "2023-06-01");
+  ({api} = make({store:{"gw.ki.keys":JSON.stringify({google:KEY})}, fetch: async () => ({status:200, ok:true, json: async () => ({models:[{},{},{}]})})}));
+  msg = await api.kiTest("google");
+  assert.match(msg, /Verbindung in Ordnung \(3 Modelle sichtbar\)/);
+  assert.equal(msg.includes(KEY), false);
+  ({api} = make({store:{"gw.ki.keys":JSON.stringify({openai:KEY})}, fetch: async () => { throw new TypeError("blocked"); }}));
+  msg = await api.kiTest("openai");
+  assert.match(msg, /Keine Verbindung/);
+  assert.equal(msg.includes(KEY), false);
+  ({api} = make());
+  assert.match(await api.kiTest("openai"), /Kein Schlüssel gespeichert/);
+
+  // Lokaler Server: Adresse prüfen, Fehler und Erfolg verständlich
+  ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"kein-link"})}}));
+  assert.match(await api.kiTestServer(), /http:\/\/ oder https:\/\//);
+  const asked = [];
+  ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234/"})}, fetch: async url => { asked.push(url); return {status:200, ok:true, json: async () => ({data:[{},{}]})}; }}));
+  assert.match(await api.kiTestServer(), /Verbindung in Ordnung \(2 Modelle\)/);
+  assert.equal(asked[0], "http://127.0.0.1:1234/v1/models");
+  ({api} = make({fetch: async () => { throw new TypeError("cors"); }}));
+  assert.match(await api.kiTestServer(), /Keine Verbindung/);
+
+  // Anbieterliste enthält die bekannten Anbieter und die des Buchs, ohne Doppelte
+  ({api} = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic", "eigener"], default:{provider:"anthropic", model:""}}}}}));
+  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "eigener"]));
+
+  // Anbieter ändern: Freigabefrage, Rechteprüfung, genau ein Commit mit project.providers.update
+  const GY = "ai_providers:\n  available: [anthropic]\n  default:\n    provider: anthropic\n    model: claude-x\n";
+  function makeSave(o){
+    o = o || {};
+    const calls = [], made = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}, confirm:o.confirm});
+    const ctx = made.ctx;
+    ctx.$ = id => ({value:(o.inputs || {})[id] || ""});
+    ctx.window.jsyaml = {load: () => ({ai_providers:{default:{provider:"google", model:"gemini-y"}}})};
+    ctx.psSet = (text, top, child, value) => { calls.push({psSet:[top, child, value]}); return text + "# geändert\n"; };
+    ctx.psCheck = (sc, v, path, errors) => { calls.push({psCheck:path}); };
+    ctx.prepareWork = async () => "ghostwriter/buch/a";
+    ctx.getFile = async p => ({text:p === "ghostwriter.yml" ? GY : JSON.stringify({properties:{ai_providers:{properties:{default:{type:"object"}}}}})});
+    ctx.changed = (files, orig) => Object.entries(files).filter(([p, c]) => c !== orig[p]).map(([p, content]) => ({path:p, content}));
+    ctx.commit = async (files, message, opts) => { calls.push({files:files.map(f => f.path), message, action:opts.action}); return {}; };
+    ctx.savedMsg = w => ({kind:"ok", html:w});
+    ctx.needWrite = () => { if (o.noWrite) throw {message:"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}; };
+    ctx.roleWhy = () => o.roleWhy || "";
+    ctx.GW_PORTS.git = {account: async () => ({user_id:1, key:"k"}), withAccount: async (a, fn) => fn(() => {})};
+    ctx.settingsView = () => {};
+    return {ctx, calls, api: made.api};
+  }
+  // keine Änderung: kein Commit, Hinweis
+  let s = makeSave({inputs:{"ki-prov":"anthropic", "ki-model":"claude-x"}});
+  await s.api.kiSaveProvider(); assert.equal(s.calls.some(c => c.files), false); assert.match(s.ctx.S.msg.html, /Keine Änderung/);
+  // Freigabefrage abgelehnt: kein Commit
+  s = makeSave({confirm:false, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
+  await s.api.kiSaveProvider(); assert.equal(s.calls.some(c => c.files), false);
+  // Leser: kein Commit, verständlicher Grund
+  s = makeSave({noWrite:true, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
+  await assert.rejects(() => s.api.kiSaveProvider(), e => /nur Leserechte/.test(e.message)); assert.equal(s.calls.some(c => c.files), false);
+  // Rolle ohne Schreibrecht für project.providers.update: kein Commit
+  s = makeSave({roleWhy:"Dein GitHub-Zugang hat kein Schreibrecht an diesem Repository.", inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
+  await assert.rejects(() => s.api.kiSaveProvider(), e => /kein Schreibrecht/.test(e.message)); assert.equal(s.calls.some(c => c.files), false);
+  // Änderung: ein Commit, nur ghostwriter.yml, Anbieter und Modell im Block default
+  s = makeSave({inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
+  await s.api.kiSaveProvider();
+  assert.equal(JSON.stringify(s.calls.find(c => c.psSet).psSet), JSON.stringify(["ai_providers", "default", {provider:"google", model:"gemini-y"}]));
+  assert.equal(JSON.stringify(s.calls.find(c => c.files)), JSON.stringify({files:["ghostwriter.yml"], message:"KI-Anbieter geändert", action:"project.providers.update"}));
+  assert.equal(s.calls.find(c => c.psCheck).psCheck, "ai_providers.default");
+  assert.equal(s.ctx.S.msg.kind, "ok");
+
+  console.log("ki-gruppe.test.cjs: ok");
+})().catch(e => { console.error(e); process.exit(1); });
