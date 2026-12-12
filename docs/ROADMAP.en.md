@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.8.21 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.9.0 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -44,12 +44,13 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.19** | Library website: one feed per series with volume reference and shared history, up to 30 events per series (stage 2 of #1028) |
 | **1.8.20** | Sources: selectable citation style (footnotes or `[1]`, `[2]` with a numbered bibliography) and a bibliography without in-text markers; web app: its own AI group in the settings (model, local server, AI provider with approval prompt, keys in the browser) |
 | **1.8.21** | Search adapters Wikipedia, Wikidata and RIS accepted live; library AI default in `ai.yml` (order book before library before programme, AI group usable without an open book); OpenHands cloud in the AI group (key in the browser, start a task, status and latest messages, consent per book); a "Plugins" group in the settings and the chronology in the project overview |
+| **1.9.0** | Storytelling and readers, part 1: voice note as a skill with shortcut SN; family tree of the characters as SVG (stage 1, no relationship network); network allowlists with hosts per service and a clear block message; fire-signal notation in band-width style in editorial review; ECB rate once per day; UI and skills 1.9.0 |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.21 is committed and no further version step has been started. The adapter acceptance, the library AI default, OpenHands cloud, the plugin group and the chronology were published with 1.8.21. From the earlier scope the mini tier for weak phones (#1110, only after measurements) remains open; it is listed below as planning. The next stage is 1.9.0 (voice note #644, family tree #645, network approvals #958, reader circle plugin).
+Nothing beyond 1.9.0 is committed and no further version step has been started. The voice note, the family tree (stage 1), the network allowlists, the fire-signal notation and the ECB rate were published with 1.9.0. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), section renumbering (#1135), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.
 
 ## Planned (planning, no commitment)
 
@@ -57,7 +58,6 @@ This sequence follows the latest coding queue and issue assignments checked on 1
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.9.0 · Storytelling and readers, part 1** | Voice note (#644), family tree and relationship network of the characters (#645), network approvals (#958), reader circle plugin with proofreading; workflow actions for editions, checkout, images and material |
 | **1.9.1 · AI foundation and website** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
 | **1.9.2 · Claude AI** | Group 3 AI actions in the Claude app |
 | **1.9.3 · Web AI** | Group 3 AI actions in the standalone web app, import and character images |

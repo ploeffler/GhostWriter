@@ -288,9 +288,9 @@ Nächster Schritt.
         self.assertIn((2, 5, 0, 0), got['planned'])
 
     def test_new_release_without_roadmap_update(self):
-        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.0', t, count=1, flags=re.M))
-        self.assertTrue(any('1.9.0 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
-        self.assertTrue(any('1.9.0 stehen noch unter „In Entwicklung“' in p for p in out), out)
+        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 1.9.1', t, count=1, flags=re.M))
+        self.assertTrue(any('1.9.1 aus ghostwriter-manifest.yml fehlt unter „Veröffentlicht“' in p for p in out), out)
+        self.assertTrue(any('1.9.1 stehen noch unter „In Entwicklung“' in p for p in out), out)
         self.assertEqual(len(out), 4)   # je Sprache beide Meldungen
 
     def test_release_candidate_needs_no_released_row(self):
