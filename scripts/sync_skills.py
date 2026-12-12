@@ -18,7 +18,7 @@ LOCK = 'ghostwriter-skills.yml'
 # Version von ghostwriter-skills und ghostwriter-ui (#837): die Version von GhostWriter, dazwischen -dev.N; kein -rc.N (Entscheidung Eigentümer 29.11.2026).
 VERSION_RE = re.compile(r'^\d+\.\d+\.\d+(-dev\.\d+)?$')
 REPOSITORY = 'ploeffler/ghostwriter-skills'
-NAMES = ('ghostwriter-anekdoten', 'ghostwriter-buchgedaechtnis', 'ghostwriter-figurenbild', 'ghostwriter-gegenlesen', 'ghostwriter-kurz-und-klar', 'ghostwriter-lektorat', 'ghostwriter-material')   # `ghostwriter` entfällt (#569)
+NAMES = ('ghostwriter-anekdoten', 'ghostwriter-buchgedaechtnis', 'ghostwriter-figurenbild', 'ghostwriter-gegenlesen', 'ghostwriter-kurz-und-klar', 'ghostwriter-lektorat', 'ghostwriter-material', 'ghostwriter-sprachnotiz')   # `ghostwriter` entfällt (#569)
 
 
 def digest(data):
