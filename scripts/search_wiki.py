@@ -30,10 +30,10 @@ EXTRACT_CHARS = 600     # Auszug je Treffer (Einleitung, Klartext)
 LANG_RE = re.compile(r'^[a-z]{2,3}(-[a-z0-9]+)?$')
 WIKIDATA_ID_RE = re.compile(r'^[QPL]\d+$')
 WIKIDATA_API = 'https://www.wikidata.org/w/api.php'
-TERMS = {'source': 'https://foundation.wikimedia.org/wiki/Policy:User-Agent_policy', 'checked_at': ''}
-# OFFEN: Die Agent-Sitzung erreicht Wikimedia nicht (Proxy sperrt de.wikipedia.org, www.wikidata.org, www.mediawiki.org). Felder und
-# Bedingungen sind aus der Kenntnis der MediaWiki-Schnittstelle gesetzt, nicht gegen die Seiten gelesen: `checked_at` bleibt leer,
-# bis jemand mit Netz sie geprüft hat (api.php, API:Etiquette, Policy:User-Agent_policy, Terms of Use).
+TERMS = {'source': 'https://foundation.wikimedia.org/wiki/Policy:User-Agent_policy', 'checked_at': '2026-12-12'}
+# Geprüft am 12.12.2026 mit Netz (#916, Q214): `action=query` mit `generator=search` und `action=wbsearchentities` liefern die hier
+# gelesenen Felder (Titel, Auszug, Revisions-ID und -Datum, `wikibase_item`, Bezeichnung und Beschreibung) unverändert; die Anfragen ohne
+# User-Agent-Kontakt werden nicht gedrosselt, ein aussagekräftiger User-Agent bleibt Pflicht (Policy:User-Agent_policy, API:Etiquette).
 
 
 user_agent = search_http.user_agent
