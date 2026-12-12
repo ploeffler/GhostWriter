@@ -340,6 +340,13 @@ const projectOnlyCosts = () => { const c = (S.idx.project || {}).cost; return !!
 const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Projektübersicht";
 const costShown = (k, only) => (k && k.text && k.text !== "–") ? k.text : only ? "– (nur Buch)" : "–";
 const costTip = (k, base, only) => (k && k.text && k.text !== "–") || !only ? base : COST_ONLY_HINT;
+async function chronologyText(){
+  try {
+    const ch = window.jsyaml.load((await getFile("story/chronology.yml", S.readRef, false)).text) || {};
+    const n = Array.isArray(ch.entries) ? ch.entries.length : 0;
+    return n ? "Chronologie: " + plural(n, "Eintrag", "Einträge") : "";
+  } catch (e) { return ""; }
+}
 async function projectData(){
   await loadSecFiles(allSecs(), "Projektübersicht wird geladen");
   const p = S.cfg.project || {}, ix = S.idx.project || {};
@@ -361,6 +368,7 @@ async function projectData(){
     PROJECT_AUTHOR:p.author || ix.author || "", PROJECT_DESCRIPTION_SHORT:p.description_short || "", PROJECT_DESCRIPTION:p.description || "",
     PROJECT_COST:(ix.cost && ix.cost.text) || "–", PROJECT_COST_HINT:"Zusätzliche KI-API-Kosten über das GhostWriter-Backend",
     PROJECT_EDITION_TEXT:ed ? "Auflage " + ed : "noch keine Auflage", CREDIT_TEXT:"Entwickelt mit Unterstützung von Claude (Anthropic)", CREDIT_URL:"https://claude.ai", CHAPTERS:rows});
+  const ct = await chronologyText(); if (ct) d.CHRONOLOGY_TEXT = ct;
   if (S.checks.length){ d.CHECKS_RECENT_TEXT = recentText(); d.CHECKS_LEGEND = LEGEND_LATEST; }
   if (S.pr){ const n = S.pr.commits || 1; Object.assign(d, {PENDING_COUNT:n, PENDING_TEXT:plural(n, "Änderung", "Änderungen"), PENDING_PR:S.pr.number}); }
   if ((S.lib.books || []).length >= 2) d.LIBRARY_COUNT = S.lib.books.length;
@@ -2686,7 +2694,7 @@ const APPROVAL_ACTIONS = ["approval.open", "approval.confirm", "edition.create.o
 const WRITE_ACTIONS = ["section.update", "project.edit", "project.update", "chapter.create.open", "chapter.create", "chapter.edit.open", "chapter.update", "section.create.open", "section.create",
   "chapter.reorder.open", "section.reorder.open", "chapter.reorder", "section.reorder", "changes.merge.open", "changes.merge", "queue.prioritize", "queue.cancel", "queue.retry",
   "section.mark_stale", "section.clear_stale", "notes_review.decide", "notes_review.ask", "notes_review.plan", "notes_review.apply", "character.suggest.apply", "character.series.update",
-  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "project.ai_disclosure.open", "project.ai_disclosure.update", "project.analysis.open", "project.analysis.update", "project.providers.open", "project.providers.update", "project.rules.open", "project.rules.update", "project.settings.open", "project.settings.update", "project.output.open", "project.output.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start"];
+  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "project.ai_disclosure.open", "project.ai_disclosure.update", "project.analysis.open", "project.analysis.update", "project.providers.open", "project.providers.update", "project.rules.open", "project.rules.update", "project.settings.open", "project.settings.update", "project.output.open", "project.output.update", "project.plugins.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start"];
 function teamRole(cfg, login, push){   // push: GitHub-Schreibrecht (true/false), null = unbekannt
   const entries = (cfg && cfg.team) || [], lc = String(login || "").toLowerCase();
   const entry = entries.find(e => String(e.github || "").toLowerCase() === lc) || null;

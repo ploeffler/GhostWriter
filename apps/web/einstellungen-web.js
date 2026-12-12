@@ -107,17 +107,102 @@ async function setStore(){
    Reihenfolge nach Zweck statt Technik. Aufgeklappte Gruppen merkt sich das Gerät (gw.set.open);
    beim ersten Besuch klappen Gruppen mit Handlungsbedarf von selbst auf. */
 const SET_GROUPS = [
-  {key:"konto", icon:"🔑", title:"Konto und Repository"},
-  {key:"aktualisieren", icon:"🔄", title:"Aktualisieren"},
-  {key:"antworten", icon:"💬", title:"Antworten"},
-  {key:"ki", icon:"🤖", title:"KI"},
-  {key:"geraet", icon:"📱", title:"Dieses Gerät"},
-  {key:"fachleute", icon:"🛠", title:"Für Fachleute"},
-  {key:"fehler", icon:"⚠", title:"Fehlermeldungen"}
+  {key:"konto", icon:"ti-user", title:"Konto und Repository"},
+  {key:"aktualisieren", icon:"ti-refresh", title:"Aktualisieren"},
+  {key:"antworten", icon:"ti-message-circle", title:"Antworten"},
+  {key:"ki", icon:"ti-robot", title:"KI"},
+  {key:"geraet", icon:"ti-device-mobile", title:"Dieses Gerät"},
+  {key:"plugins", icon:"ti-package", title:"Plugins"},
+  {key:"fachleute", icon:"ti-adjustments", title:"Für Fachleute"},
+  {key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen"}
 ];
 const SET_OPEN_KEY = "gw.set.open";
 function setOpenParse(v){ return String(v == null ? "" : v).split(",").map(s => s.trim()).filter(Boolean); }
 function setOpenJoin(set){ return SET_GROUPS.map(g => g.key).filter(k => set.has(k)).join(","); }
+/* Plugins (#816, Q30): je Buch in ghostwriter.yml unter plugins.<name>; nicht eingetragen = aus.
+   Angezeigt werden eingeschaltete, eingespielte, vorgeschlagene und Plugins mit eigenen Daten. */
+const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
+function pluginCfg(){ const p = S.cfg && S.cfg.plugins; return p && typeof p === "object" && !Array.isArray(p) ? p : {}; }
+function pluginNames(){ return new Set(Object.keys(pluginCfg()).filter(n => PLUGIN_NAME.test(n))); }
+function pluginStatus(){
+  if (!S.book) return {state:"none", text:"nur im Buch"};
+  const n = pluginNames().size;
+  return n ? {state:"ok", text:n + " eingeschaltet"} : {state:"none", text:"keine eingeschaltet"};
+}
+function pluginSuggestions(cfg, manifest){
+  const d = ((manifest || {}).plugins || {}).defaults || {}, base = Array.isArray(d.base) ? d.base : [];
+  const types = d.book_types && typeof d.book_types === "object" ? d.book_types : {};
+  const kind = String(((cfg || {}).project || {}).book_type || "").toLocaleLowerCase("de").split(/\s+/).filter(Boolean).join(" ");
+  const out = new Map(base.filter(n => PLUGIN_NAME.test(n)).map(n => [n, "base"]));
+  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => kind.includes(String(k).toLocaleLowerCase("de"))) && !out.has(name)) out.set(name, "book_type");
+  return out;
+}
+async function pluginDirNames(dir){
+  try { const rows = await GW_PORTS.git.listDir(dir, S.readRef); return new Set((rows || []).filter(f => f && f.type === "dir" && PLUGIN_NAME.test(f.name)).map(f => f.name)); }
+  catch (e) { return new Set(); }
+}
+async function pluginData(){
+  if (!S.book) return {book:false, rows:[]};
+  const cfg = S.cfg || {}, on = pluginCfg();
+  const gy = await getFile("ghostwriter.yml", S.readRef, false).catch(() => null);
+  if (gy) S.pluginsSeen = {text:gy.text, sha:gy.sha || ""};
+  let manifest = {};
+  try { manifest = window.jsyaml.load((await getFile("ghostwriter-manifest.yml", S.readRef, false)).text) || {}; } catch (e) {}
+  const [installed, data] = await Promise.all([pluginDirNames(".ghostwriter/plugins"), pluginDirNames("plugins")]);
+  const sug = pluginSuggestions(cfg, manifest), names = [...new Set([...Object.keys(on), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
+  await Promise.all([...installed].map(async n => { try { metas[n] = window.jsyaml.load((await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, S.readRef, false)).text) || {}; } catch (e) { metas[n] = null; } }));
+  const rows = names.map(n => {
+    const m = metas[n], t = m && m.title;
+    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : "unset", reason:sug.get(n) || "",
+      installed:installed.has(n), data:data.has(n), title:t ? String(t.de || t.en || n) : n, version:m ? String(m.version || "") : "",
+      description:m && m.description ? String(m.description.de || m.description.en || "") : "",
+      own:on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? Object.keys(on[n]) : []};
+  });
+  return {book:true, rows};
+}
+function pluginBody(pd){
+  if (!pd || !pd.book) return `<section class="card"><b>Plugins</b><p class="dim" style="margin:6px 0">Plugins gehören zu einem Buch. Öffne zuerst ein Buch, dann kannst du sie hier ein- und ausschalten.</p></section>`;
+  const rows = pd.rows || [];
+  if (!rows.length) return `<section class="card"><b>Plugins</b><p class="dim" style="margin:6px 0">Keine Plugins gefunden. Ein Plugin wird beim Anlegen eines Buchs vorgeschlagen oder in <code>ghostwriter.yml</code> unter <code>plugins</code> eingetragen.</p></section>`;
+  const tr = rows.map(r => {
+    const bits = [];
+    if (r.version) bits.push("Version " + r.version);
+    if (r.origin === "default") bits.push(r.reason === "base" ? "Vorschlag Grundpaket" : "Vorschlag Buchtyp");
+    else if (r.enabled) bits.push("eingeschaltet");
+    else if (r.installed) bits.push("eingespielt, aus");
+    if (r.enabled && !r.installed) bits.push("noch nicht eingespielt");
+    if (r.data) bits.push("Daten vorhanden");
+    if (r.own.length) bits.push("eigene Einstellungen: " + r.own.join(", "));
+    return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code>${r.description ? " · " + esc(r.description) : ""}</div></td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
+  }).join("");
+  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Weitere Einstellungen je Plugin stehen in <code>ghostwriter.yml</code>.</p>
+    <table class="kv"><tr><th>Plugin</th><th>Stand</th></tr>${tr}</table>
+    <button class="btn" data-act="set-plugins-save">Auswahl speichern</button><div id="setplugins" class="dim" role="status" style="margin-top:6px"></div>
+    <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>`;
+}
+async function savePlugins(){
+  if (!S.book) throw {message:"Plugins gehören zu einem Buch. Öffne zuerst ein Buch."};
+  const boxes = [...document.querySelectorAll("[data-plugin]")];
+  const want = new Set(boxes.filter(b => b.checked).map(b => b.dataset.plugin).filter(n => PLUGIN_NAME.test(n)));
+  const cur = pluginNames(), add = [...want].filter(n => !cur.has(n)).sort(), del = [...cur].filter(n => !want.has(n)).sort();
+  if (!add.length && !del.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("plugins"); }
+  const denied = roleWhy("project.plugins.update"); if (denied) throw {message:denied};
+  const lines = []; if (add.length) lines.push("Einschalten: " + add.join(", ")); if (del.length) lines.push("Ausschalten: " + del.join(", "));
+  if (!confirm("Plugins ändern?\n\n" + lines.join("\n") + "\n\nEingeschaltete Plugins werden beim nächsten Update-Lauf eingespielt. Beim Ausschalten wird der Eintrag samt Einstellungen aus ghostwriter.yml entfernt; die Daten unter plugins/<name>/ bleiben erhalten.")) return;
+  busy("Plugins werden gespeichert …");
+  const work = await prepareWork(), curFile = await getFile("ghostwriter.yml", work, true), seen = S.pluginsSeen;
+  if (seen && seen.sha && curFile.sha && seen.sha !== curFile.sha && seen.text !== curFile.text) throw {message:"Plugins: ghostwriter.yml wurde inzwischen an anderer Stelle geändert. Öffne die Einstellungen neu."};
+  const cfg0 = window.jsyaml.load(curFile.text) || {}, old = cfg0.plugins && typeof cfg0.plugins === "object" && !Array.isArray(cfg0.plugins) ? cfg0.plugins : {};
+  let gy = curFile.text;
+  for (const n of add) gy = psSet(gy, "plugins", n, Object.hasOwn(old, n) ? old[n] : {});
+  for (const n of del) gy = psSet(gy, "plugins", n, undefined);
+  const cfg1 = window.jsyaml.load(gy) || {}, got = new Set(Object.keys(cfg1.plugins && typeof cfg1.plugins === "object" && !Array.isArray(cfg1.plugins) ? cfg1.plugins : {}));
+  for (const n of want) if (!got.has(n)) throw {message:`Plugin „${n}“ ließ sich nicht sicher einschalten. Es wurde nichts gespeichert.`};
+  for (const n of cur) if (!want.has(n) && got.has(n)) throw {message:`Plugin „${n}“ ließ sich nicht sicher ausschalten. Es wurde nichts gespeichert.`};
+  S.msg = savedMsg("Plugins gespeichert.", await commit(changed({"ghostwriter.yml":gy}, {"ghostwriter.yml":curFile.text}), "Plugins geändert", {action:"project.plugins.update"}));
+  S.pluginsSeen = null;
+  return settingsView("plugins");
+}
 function setStatus(o){
   const out = {};
   const perm = o.conn.perms ? [o.conn.perms.pull ? "Lesen" : "", o.conn.perms.push ? "Schreiben" : "", o.conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "";
@@ -139,12 +224,13 @@ function setStatus(o){
   else out.antworten = {state:"none", text:"kein Profil"};
   out.geraet = o.st.unsaved ? {state:"warn", text:`${o.st.unsaved} nicht hochgeladen`} : {state:"ok", text:`${fmtBytes(o.st.storageUsed)} belegt`};
   out.ki = kiStatus();
+  out.plugins = pluginStatus();
   out.fachleute = {state:"none", text:"Adresse für lokale Server"};
   out.fehler = o.errs.length ? {state:"err", text:`${o.errs.length} gemerkt`} : {state:"ok", text:"keine"};
   return out;
 }
 function setAcc(g, open){
-  return `<details class="gw-acc set-acc" id="set-${g.key}" data-set="${g.key}"${open ? " open" : ""}><summary><span class="set-ic" aria-hidden="true">${g.icon}</span><span class="gw-acct">${g.title}</span><span class="set-st ${g.state}"><span class="set-dot"></span>${esc(g.text)}</span></summary><div class="gw-shelf set-body">${g.body}</div></details>`;
+  return `<details class="gw-acc set-acc" id="set-${g.key}" data-set="${g.key}"${open ? " open" : ""}><summary><i class="ti ${g.icon} set-ic" aria-hidden="true"></i><span class="gw-acct">${g.title}</span><span class="set-st ${g.state}"><span class="set-dot"></span>${esc(g.text)}</span></summary><div class="gw-shelf set-body">${g.body}</div></details>`;
 }
 /* Verbindungstest je Anbieter: meldet nur Status und Anzahl der Modelle, nie den Schlüssel oder Antwortinhalte. */
 async function kiTest(id){
@@ -194,7 +280,7 @@ async function kiSaveProvider(){
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …");
-  const [conn, dev, st, matrix, ans] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null]);
+  const [conn, dev, st, matrix, ans, plugins] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData()]);
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
@@ -220,7 +306,7 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", ki: kiBody(), geraet: speicher + geraet, fachleute: origin, fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", ki: kiBody(), geraet: speicher + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
@@ -252,6 +338,8 @@ document.addEventListener("click", async ev => {
   if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
   if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
     try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
+  if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";
+    try { await savePlugins(); } catch (e) { S.msg = failMsg(e); return settingsView("plugins"); } }
 });
 document.addEventListener("change", ev => { if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0"); });
 /* Aufgeklappte Gruppen merken (toggle steigt nicht auf, darum capture) */

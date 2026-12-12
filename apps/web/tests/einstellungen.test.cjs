@@ -28,7 +28,7 @@ ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
 const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
 
 // Reihenfolge nach Zweck
-assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "ki", "geraet", "fachleute", "fehler"]);
+assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "ki", "geraet", "plugins", "fachleute", "fehler"]);
 // Zustand der offenen Gruppen: lesen, schreiben in fester Reihenfolge
 assert.deepEqual([...A.setOpenParse("konto, fehler")], ["konto", "fehler"]);
 assert.deepEqual([...A.setOpenParse(null)], []);
@@ -46,16 +46,22 @@ assert.equal(A.setStatus({...base, ans:{state:"ok", on:true}}).antworten.text, "
 assert.equal(A.setStatus({...base, ans:{state:"none"}}).antworten.state, "none");
 assert.equal(A.setStatus({...base, ver:{warn:true, text:""}}).aktualisieren.state, "warn");
 // Kopfzeile: Kurzstatus, Symbol, Zustandsklasse
-const acc = A.setAcc({key:"fehler", icon:"⚠", title:"Fehlermeldungen", state:"err", text:"3 gemerkt", body:"<p>x</p>"}, true);
+const acc = A.setAcc({key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen", state:"err", text:"3 gemerkt", body:"<p>x</p>"}, true);
 assert.match(acc, /<details class="gw-acc set-acc" id="set-fehler" data-set="fehler" open>/);
 assert.match(acc, /<span class="set-st err"><span class="set-dot"><\/span>3 gemerkt<\/span>/);
-assert.match(acc, /<span class="set-ic" aria-hidden="true">⚠<\/span>/);
+assert.match(acc, /<i class="ti ti-alert-triangle set-ic" aria-hidden="true"><\/i>/);
+// Gruppen-Symbole kommen aus dem geprüften App-Satz, nicht als Emoji
+const iconCss = fs.readFileSync(path.join(__dirname, "..", "vendor", "icons.css"), "utf8");
+for (const g of A.SET_GROUPS){
+  assert.match(g.icon, /^ti-[a-z0-9-]+$/);
+  assert.match(iconCss, new RegExp("\\." + g.icon + "\\{"));
+}
 
 (async () => {
   // alle Gruppen erscheinen, nichts klappt ohne Handlungsbedarf auf
   await A.settingsView();
   const keys = [...app.innerHTML.matchAll(/data-set="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "ki", "geraet", "fachleute", "fehler"]);
+  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "ki", "geraet", "plugins", "fachleute", "fehler"]);
   assert.equal((app.innerHTML.match(/ open>/g) || []).length, 0);
   // gemerkter Zustand gilt
   mem["gw.set.open"] = "fehler";
