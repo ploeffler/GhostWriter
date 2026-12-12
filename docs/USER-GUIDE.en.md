@@ -223,6 +223,10 @@ Under **Bevollmächtigungen** (delegations), personal editor accounts with GitHu
 The section page provides a Markdown editor with formatting buttons and a preview. Editing remains in Markdown source: headings use normal text size, syntax markers are visually subdued but remain visible, and GhostWriter markers stay readable. “Preview” shows the formatted text. GhostWriter still handles saving and editing locks. The preview shows no images and does not represent book typesetting. Add `?editor=text` to the app URL to use the plain text area. Save before switching sections. A real mobile keyboard and saving in a real book have not yet been practically validated.
 
 
+## Voice notes (#644)
+
+Dictate a note with your chat or device, then hand the transcript to GhostWriter. GhostWriter does not listen itself and calls no speech service; without a transcript, it names the route (device, chat dictation, your own service) and never uploads the recording. Clean the transcript only (punctuation, paragraphs, obvious mishearings), never rewrite it; mark unclear places as `[unverständlich: …]`. Check names against `characters/`, `places.yml` and `glossary.yml` and report deviations. Store it as `notizen/sprachnotiz-<YYYY-MM-DD>-<topic>.md` with a header (`datum`, `quelle`, `dauer`, `ziel`), the transcript and `## Auswertung` with suggestions (anecdote, character, section, research). Nothing is applied automatically, no audio file is committed, and no approval is given. Skill `ghostwriter-sprachnotiz` (command “Sprachnotiz”, short SN).
+
 ---
 
 <p align="right"><sub>Developed with support from Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Developed with support from Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
