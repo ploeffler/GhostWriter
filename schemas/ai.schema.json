@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/ai.schema.json",
+  "title": "ai.yml – KI-Dienste der Bibliothek",
+  "description": "Standard-Anbieter, Standard-Modell, Anbieterangaben und lokaler Server für alle Bücher einer Bibliothek (#1125). Rangfolge: Buch (ghostwriter.yml) vor Bibliothek (ai.yml) vor Programm (providers.yml). Schlüssel stehen nie in dieser Datei.",
+  "type": "object",
+  "required": ["ai"],
+  "additionalProperties": false,
+  "properties": {
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default_provider": {
+          "type": "string",
+          "description": "Anbieter-Kennung aus providers.yml (z. B. anthropic, openai, google) oder der Sonderwert chat."
+        },
+        "default_model": {
+          "type": "string",
+          "description": "Standard-Modell; leer heißt: Vorgabe aus providers.yml (model_defaults)."
+        },
+        "providers": {
+          "type": "object",
+          "description": "Anbieterangaben der Bibliothek; ein Buch kann sie in ghostwriter.yml überschreiben.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "model": {"type": "string"},
+              "base_url": {"type": "string", "format": "uri"},
+              "note": {"type": "string"}
+            }
+          }
+        },
+        "local_server": {
+          "type": "object",
+          "description": "Lokaler Server (OpenAI-kompatible Schnittstelle) für alle Bücher; Adresse und Modellname, kein Schlüssel.",
+          "additionalProperties": false,
+          "properties": {
+            "url": {"type": "string", "format": "uri"},
+            "model": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}

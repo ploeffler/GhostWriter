@@ -176,7 +176,7 @@ def migrate(base):
 def schema_hash():
     h = hashlib.sha256()
     for p in sorted((ROOT / 'schemas').glob('*.schema.json')):
-        if p.name in {'workflow.schema.json', 'reference-image.schema.json'}:  # keine Buchstruktur-Schemas
+        if p.name in {'workflow.schema.json', 'reference-image.schema.json', 'ai.schema.json'}:  # keine Buchstruktur-Schemas (#1125: Bibliothekseinstellungen)
             continue
         h.update(p.name.encode())
         h.update(p.read_bytes())

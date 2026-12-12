@@ -14,7 +14,7 @@ function make(o){
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, KI_PROVIDERS, SET_GROUPS};", ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, KI_PROVIDERS, SET_GROUPS, SET, S};", ctx);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -33,7 +33,7 @@ function make(o){
   assert.equal(api.kiKeySet("anthropic"), false);
   assert.equal(JSON.parse(mem.get("gw.ki.keys")).anthropic, undefined);
 
-  // Ohne Buch: Status und Gruppe zeigen Modell, Server und Schlüssel; Anbieter braucht ein Buch
+  // Ohne Buch und ohne Bibliotheks-Standard: Status zeigt die Schlüssel, die Gruppe den Bibliotheks-Abschnitt (#1125)
   ({api} = make({store:{"gw.ki.keys":JSON.stringify({google:KEY})}}));
   assert.equal(api.kiStatus().state, "ok");
   assert.match(api.kiStatus().text, /1 Schlüssel/);
@@ -41,8 +41,22 @@ function make(o){
   assert.match(ohne, /Modell auf diesem Gerät/);
   assert.match(ohne, /Lokaler Server/);
   assert.match(ohne, /Schlüssel im Browser/);
-  assert.match(ohne, /Anbieter und Modell gehören zu einem Buch/);
+  assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch schreibt die Seite ai.yml (#1125)");
+  assert.match(ohne, /data-act="set-ki-prov-save"/);
   assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
+
+  // Bibliotheks-Standard aus ai.yml: Herkunft „aus Bibliothek“, Buch überschreibt ihn
+  ({api} = make({S:{cfg:{ai_providers:{}}}, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));
+  api.SET.aiLib = {default_provider:"anthropic", default_model:"claude-bib", local_server:{url:"http://127.0.0.1:1234", model:"qwen"}};
+  assert.deepEqual({p:api.kiProvider().provider, m:api.kiProvider().model, o:api.kiProvider().origin}, {p:"anthropic", m:"claude-bib", o:"library"});
+  assert.match(api.kiStatus().text, /anthropic · claude-bib \(Bibliothek\)/);
+  assert.match(api.kiBody(), /value="claude-bib"/);
+  assert.match(api.kiBody(), /value="http:\/\/127\.0\.0\.1:1234"/, "lokaler Server der Bibliothek ist vorbelegt");
+  assert.equal(api.kiOriginText("library"), "aus Bibliothek");
+  api.S.cfg = {ai_providers:{default:{provider:"google", model:"gemini-buch"}}};
+  api.S.book = {branch:"buch/a"};
+  assert.deepEqual({p:api.kiProvider().provider, m:api.kiProvider().model, o:api.kiProvider().origin}, {p:"google", m:"gemini-buch", o:"book"});
+  assert.match(api.kiBody(), /Herkunft: aus Buch/);
 
   // Mit Buch: Anbieter und Modell aus ghostwriter.yml, Warnung ohne Schlüssel
   const S = {book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic"], default:{provider:"anthropic", model:"claude-x"}}}};
@@ -141,6 +155,47 @@ function make(o){
   assert.equal(JSON.stringify(s.calls.find(c => c.files)), JSON.stringify({files:["ghostwriter.yml"], message:"KI-Anbieter geändert", action:"project.providers.update"}));
   assert.equal(s.calls.find(c => c.psCheck).psCheck, "ai_providers.default");
   assert.equal(s.ctx.S.msg.kind, "ok");
+
+  // Bibliotheks-Standard (#1125): ai.yml auf dem Standard-Branch, Freigabefrage, Rechteprüfung, genau ein Commit
+  function makeLib(o){
+    o = o || {};
+    const calls = [], made = make({S:{cfg:{ai_providers:{}}}, confirm:o.confirm});
+    const ctx = made.ctx;
+    ctx.$ = id => ({value:(o.inputs || {})[id] || ""});
+    ctx.window.jsyaml = {load: () => (o.file || {}), dump: (d) => "ai:\n  default_provider: " + d.ai.default_provider + "\n"};
+    ctx.defaultBranch = async () => "main";
+    ctx.getFile = async (p) => p === "ai.yml" ? {text:o.raw || ""} : {text:JSON.stringify({type:"object"})};
+    ctx.psCheck = (sc, v, path, errors) => { calls.push({psCheck:path}); };
+    ctx.changed = (files, orig) => Object.entries(files).filter(([p, c]) => c !== orig[p]).map(([p, content]) => ({path:p, content}));
+    ctx.commitDefault = async (files, message, action) => { calls.push({files:files.map(f => f.path), message, action, content:files[0].content}); };
+    ctx.needWrite = () => { if (o.noWrite) throw {message:"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}; };
+    ctx.roleWhy = () => o.roleWhy || "";
+    ctx.settingsView = () => {};
+    return {ctx, calls, api: made.api};
+  }
+  // Freigabefrage abgelehnt: kein Commit
+  let lib = makeLib({confirm:false, inputs:{"ki-prov":"google", "ki-model":"gemini-bib"}});
+  await lib.api.kiSaveLibrary(); assert.equal(lib.calls.some(c => c.files), false);
+  // Leser: kein Commit, verständlicher Grund
+  lib = makeLib({noWrite:true, inputs:{"ki-prov":"google", "ki-model":"gemini-bib"}});
+  await assert.rejects(() => lib.api.kiSaveLibrary(), e => /nur Leserechte/.test(e.message)); assert.equal(lib.calls.some(c => c.files), false);
+  // Rolle ohne Schreibrecht: kein Commit
+  lib = makeLib({roleWhy:"Dein GitHub-Zugang hat kein Schreibrecht an diesem Repository.", inputs:{"ki-prov":"google", "ki-model":"gemini-bib"}});
+  await assert.rejects(() => lib.api.kiSaveLibrary(), e => /kein Schreibrecht/.test(e.message)); assert.equal(lib.calls.some(c => c.files), false);
+  // Adresse ohne http(s): kein Commit
+  lib = makeLib({inputs:{"ki-prov":"google", "ki-model":"m", "ki-lib-srv-url":"127.0.0.1:1234"}});
+  await assert.rejects(() => lib.api.kiSaveLibrary(), e => /http:\/\/ oder https:\/\//.test(e.message)); assert.equal(lib.calls.some(c => c.files), false);
+  // Änderung: ein Commit, nur ai.yml, Aktion project.providers.update, lokaler Server mitgeschrieben
+  lib = makeLib({inputs:{"ki-prov":"google", "ki-model":"gemini-bib", "ki-lib-srv-url":"http://127.0.0.1:1234", "ki-lib-srv-model":"qwen"},
+                 raw:"ai:\n  default_provider: anthropic\n"});
+  await lib.api.kiSaveLibrary();
+  const saved = lib.calls.find(c => c.files);
+  assert.equal(JSON.stringify({files:saved.files, message:saved.message, action:saved.action}),
+    JSON.stringify({files:["ai.yml"], message:"KI-Standard der Bibliothek geändert", action:"project.providers.update"}));
+  assert.equal(lib.calls.find(c => c.psCheck).psCheck, "ai");
+  assert.match(saved.content, /default_provider: google/);
+  assert.equal(lib.api.SET.aiLib.default_provider, "google", "der neue Stand gilt sofort für die Anzeige");
+  assert.match(lib.ctx.S.msg.html, /KI-Standard der Bibliothek gespeichert/);
 
   console.log("ki-gruppe.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
