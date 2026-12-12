@@ -117,11 +117,24 @@ class CslTest(unittest.TestCase):
         self.assertEqual(ref['gw'], {'kind': 'norm', 'license': 'CC BY 4.0', 'attribution': hit['attribution'], 'version_date': '2026-12-01',
                                      'eli': 'https://www.ris.bka.gv.at/eli/justiz/jgs/1811/946/P1295/NOR40012345'})
 
+    def test_whole_law_without_paragraph_gets_the_short_title_only(self):
+        # #916: RIS nennt die Kundmachung des ganzen Gesetzes „§ 0“ (Paragraphnummer 0); der Titel bleibt dann beim Kurztitel
+        hit = st.normalize_hit(sr.hit_from(doc(short='Bauträgervertragsgesetz', part='§ 0'), '2026-12-12'), st.get('ris'))
+        self.assertEqual(hit['title'], 'Bauträgervertragsgesetz')
+        self.assertEqual(sr.to_csl(hit)['title'], 'Bauträgervertragsgesetz')
+
     def test_csl_entry_passes_the_sources_schema(self):
         hit = st.normalize_hit(sr.hit_from(doc(), '2026-12-01'), st.get('ris'))
         schema = json.loads((ROOT / 'schemas' / 'sources.schema.json').read_text(encoding='utf-8'))
         data = {'references': [dict(sr.to_csl(hit), id='src-norm-abgb-2026')]}
         self.assertEqual([e.message for e in Draft202012Validator(schema).iter_errors(data)], [])
+
+
+class TermsTest(unittest.TestCase):
+    def test_checked_at_is_a_date_after_the_live_acceptance(self):
+        # #916/Q214: geprüft am 12.12.2026 mit Netz
+        self.assertRegex(sr.TERMS['checked_at'], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertGreaterEqual(sr.TERMS['checked_at'], '2026-12-12')
 
 
 class HttpTest(unittest.TestCase):
