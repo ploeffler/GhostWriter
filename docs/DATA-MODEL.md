@@ -477,7 +477,11 @@ relations:
 ---
 ```
 
-Darunter `## Beschreibung` und `## Notizen`. Abschnitte und Teile von Vor- und Nachspann nennen ihre Figuren im Kopf: `characters: [char-strolchi, char-opi]`. Die Prüfung kontrolliert Dateien, IDs, Namen, Beziehungen und diese Verweise. `scripts/characters.py` legt Figuren an (`add`), ordnet sie zu (`assign`), speichert das Formular (`update`) und gibt den Kontext für KI-Läufe aus (`context <abschnitt>`). Figuren kommen nicht ins Buch. Figurenliste und Figurenansicht zeigen ein Profilbild (#417) als verkleinerte Ableitung des Referenzbilds; das Original wird nicht in den Chat geladen.
+Darunter `## Beschreibung` und `## Notizen`. Abschnitte und Teile von Vor- und Nachspann nennen ihre Figuren im Kopf: `characters: [char-strolchi, char-opi]`. Die Prüfung kontrolliert Dateien, IDs, Namen, Beziehungen und diese Verweise. `scripts/characters.py` legt Figuren an (`add`), ordnet sie zu (`assign`), speichert das Formular (`update`) und gibt den Kontext für KI-Läufe aus (`context <abschnitt>`). Figuren kommen nicht ins Buch.
+
+**Stammbaum (Stufe 1, #645):** `python3 scripts/family_tree.py <buch> [--out stammbaum.svg]` liest nur `characters/` und `story/chronology.yml` und zeichnet Eltern-Kind-, Ehe- und Geschwisterlinien über Generationen. Unbekannte Beziehungsarten werden nicht gedeutet; unsichere oder berichtete Geburts- und Todesangaben tragen „(unsicher)“ bzw. „(Angabe)“, unsichere Beziehungen eine gestrichelte Linie. Nichts wird ergänzt. Die Ausgabe ist eine erzeugte Datei, kein Buchinhalt; Widget und Abbildung im Buch folgen später.
+
+Figurenliste und Figurenansicht zeigen ein Profilbild (#417) als verkleinerte Ableitung des Referenzbilds; das Original wird nicht in den Chat geladen.
 
 
 ### Figurenbilder (#540)
