@@ -114,11 +114,18 @@ def parse_ecb(xml_text):
     return out
 
 
+_RATE_CACHE = {}
+
+
 def rates_for(day, fetch=None):
     """(Kursdatum, {Währung: Kurs}) für den Tag: der Tag selbst oder der letzte Handelstag davor; None ohne Kurse.
-    Für heute/gestern die Tagesdatei, sonst die 90-Tage-Datei. Netzfehler und kaputte Dateien ergeben None."""
+    Für heute/gestern die Tagesdatei, sonst die 90-Tage-Datei. Netzfehler und kaputte Dateien ergeben None.
+    Je Tag und Abrufweg einmal geholt; auch ein Fehlschlag bleibt für den Lauf gemerkt (#1134)."""
     fetch = fetch or fetch_url
     day = str(day)[:10]
+    key = (day, fetch)
+    if key in _RATE_CACHE:
+        return _RATE_CACHE[key]
     today = datetime.date.today().isoformat()
     for url in ((ECB_DAILY, ECB_HIST) if day >= today else (ECB_HIST, ECB_DAILY)):
         try:
@@ -127,7 +134,9 @@ def rates_for(day, fetch=None):
             continue
         days = sorted(d for d in data if d <= day)
         if days:
-            return days[-1], data[days[-1]]
+            _RATE_CACHE[key] = (days[-1], data[days[-1]])
+            return _RATE_CACHE[key]
+    _RATE_CACHE[key] = None
     return None
 
 

@@ -85,6 +85,28 @@ class RateTest(unittest.TestCase):
         day, rates = pricing.rates_for('2026-11-22', fetcher())   # Wochenende: letzter Kurs davor
         self.assertEqual((day, rates['USD']), ('2026-11-20', Decimal('1.1000')))
 
+    def test_kurs_wird_je_tag_einmal_geholt(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            return DAILY if 'daily' in url else HIST
+
+        pricing.rates_for('2026-11-26', fetch)
+        pricing.rates_for('2026-11-26', fetch)
+        self.assertEqual(len(calls), 1)
+
+    def test_fehlschlag_wird_fuer_den_lauf_gemerkt(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            raise OSError('offline')
+
+        self.assertIsNone(pricing.rates_for('2026-11-26', fetch))
+        self.assertIsNone(pricing.rates_for('2026-11-26', fetch))
+        self.assertEqual(len(calls), 2)
+
     def test_convert_via_eur(self):
         rates = {'USD': Decimal('1.25'), 'GBP': Decimal('0.8')}
         self.assertEqual(pricing.convert(10, 'USD', 'EUR', rates)[0], Decimal(8))
