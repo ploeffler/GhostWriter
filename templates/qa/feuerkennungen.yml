@@ -1,0 +1,54 @@
+# Feuerkennungen (#1102): bandweite Schreibweise für Kennung, Farbe und Takt.
+# Gilt beim Schreiben, in der Schlusskorrektur (docs/LEKTORAT.md) und als Prüfliste
+# der Rundumprüfung. Abweichungen sind Hinweise, keine Blocker; ältere Bücher dürfen
+# die alte Form behalten, bis sie beim nächsten Lektorat angeglichen werden.
+#
+# Zielform: Punkt nach der Kennungsgruppe, Leerzeichen vor der Einheit, keine
+# Leerzeichen in Gruppen und Mischfarben. Höhe und Tragweite wie bisher.
+version: 1
+rule: >-
+  Kennung, Farbe und Takt in einer festen Form schreiben: Fl.W 4 s, Fl.R 3 s,
+  Fl.G 2 s; Gruppen und Mischfarben ohne Leerzeichen: Fl(2)R 10 s, Fl(3)W 15 s,
+  Fl.WRG 5 s, Fl(2)WR 8 s; stehende Feuer F.R, F.G; Kardinalzeichen Q.W,
+  Q(9) 15 s, VQ.W, Oc.WRG 12 s. Höhe und Tragweite wie bisher:
+  Fl.W 4 s, 9 m, 5 sm. Fehlt die Farbe in der Vorlage, bleibt sie offen und wird
+  als Hinweis geführt, nicht geraten.
+canonical:
+  - 'Fl.W 4 s'
+  - 'Fl.R 3 s'
+  - 'Fl.G 2 s'
+  - 'Fl(2)R 10 s'
+  - 'Fl(3)W 15 s'
+  - 'Fl.WRG 5 s'
+  - 'Fl(2)WR 8 s'
+  - 'F.R'
+  - 'F.G'
+  - 'Q.W'
+  - 'Q(9) 15 s'
+  - 'VQ.W'
+  - 'Oc.WRG 12 s'
+deviations:
+  - id: missing_dot
+    bad: 'Fl R 3s'
+    good: 'Fl.R 3 s'
+    note: Punkt nach der Kennungsgruppe fehlt; Leerzeichen vor der Einheit fehlt.
+  - id: missing_space_before_unit
+    bad: 'Fl.W 4s'
+    good: 'Fl.W 4 s'
+    note: Zwischen Zahl und Einheit gehört ein Leerzeichen.
+  - id: space_in_group
+    bad: 'Fl(2) R 10 s'
+    good: 'Fl(2)R 10 s'
+    note: Gruppe und Farbe stehen ohne Leerzeichen zusammen.
+  - id: space_in_mixed_colour
+    bad: 'Fl.WR G 5 s'
+    good: 'Fl.WRG 5 s'
+    note: Mischfarben stehen ohne Leerzeichen zusammen.
+  - id: missing_colour
+    bad: 'Fl 4 s'
+    good: 'Fl.<Farbe> 4 s'
+    note: Farbe offen lassen und als Hinweis führen; nicht raten.
+migration: >-
+  Freigegebene Abschnitte nicht still ändern: die Angleichung beim nächsten
+  Lektoratsdurchgang oder als eigener Schritt mit ausdrücklicher Freigabe bündeln
+  und die betroffenen Abschnitte gemeinsam neu abschließen.

@@ -280,6 +280,7 @@
     "START.md",
     "templates/ui/BEFUELLUNG.md",
     "templates/qa/ki-muster.yml",
+    "templates/qa/feuerkennungen.yml",
     "docs/WORKFLOW-MODEL.md",
     "docs/BUCH-WORKFLOW.md",
     "docs/NACHZIEHEN.md",
