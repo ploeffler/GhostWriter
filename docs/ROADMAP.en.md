@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.8.19 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.8.20 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -42,12 +42,13 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.17** | PDF styles: style values reach the PDF, `pdf-gestaltung` plugin with two styles, style choice in chat and web app; completes #1027 |
 | **1.8.18** | Library website: RSS feed and public change history, at most 30 messages, stable IDs, state only from the published site (stage 1 of #1028) |
 | **1.8.19** | Library website: one feed per series with volume reference and shared history, up to 30 events per series (stage 2 of #1028) |
+| **1.8.20** | Sources: selectable citation style (footnotes or `[1]`, `[2]` with a numbered bibliography) and a bibliography without in-text markers; web app: its own AI group in the settings (model, local server, AI provider with approval prompt, keys in the browser) |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.8.19 is committed and no further version step has been started. The RSS feed and the series feeds were published with 1.8.18 and 1.8.19. From the earlier 1.8.18 scope, the AI group (#1112) and the mini tier for weak phones (#1110, only after measurements) remain open; they are listed below as planning. The next stage is 1.9.0 (voice note #644, family tree #645, network approvals #958, reader circle plugin).
+Nothing beyond 1.8.20 is committed and no further version step has been started. The RSS feed and the series feeds were published with 1.8.18 and 1.8.19, the AI group (#1112) and the source settings with 1.8.20. From the earlier scope the mini tier for weak phones (#1110, only after measurements) remains open; it is listed below as planning. The next stage is 1.9.0 (voice note #644, family tree #645, network approvals #958, reader circle plugin).
 
 ## Planned (planning, no commitment)
 

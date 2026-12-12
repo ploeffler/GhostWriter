@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.19. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.8.20. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -42,12 +42,13 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.17** | PDF-Stile: Stilwerte wirken im PDF, Plugin `pdf-gestaltung` mit zwei Stilen, Stilwahl in Chat und Web; Abschluss von #1027 |
 | **1.8.18** | Bibliothekswebsite: RSS-Feed und öffentlicher Änderungsverlauf, höchstens 30 Meldungen, stabile Kennungen, Zustand nur vom veröffentlichten Stand (Stufe 1 von #1028) |
 | **1.8.19** | Bibliothekswebsite: je Reihe ein Feed mit Bandbezug und gemeinsamer Historie, bis zu 30 Ereignisse je Reihe (Stufe 2 von #1028) |
+| **1.8.20** | Quellen: Zitierstil wählbar (Fußnoten oder `[1]`, `[2]` mit nummeriertem Verzeichnis) und Verzeichnis ohne Verweise im Fließtext; Web-App: eigene Gruppe KI in den Einstellungen (Modell, lokaler Server, KI-Anbieter mit Freigabefrage, Schlüssel im Browser) |
 
 Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.19 ist kein weiterer Versionsschritt gestartet. RSS-Feed und Serienfeeds sind mit 1.8.18 und 1.8.19 veröffentlicht. Aus dem früheren Zuschnitt für 1.8.18 sind die KI-Gruppe (#1112) und die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten) offen geblieben; sie stehen unten als Planung. Als nächste Stufe ist 1.9.0 vorgesehen (Sprachnotiz #644, Stammbaum #645, Netzfreigaben #958, Plugin Leserunde).
+Nach 1.8.20 ist kein weiterer Versionsschritt gestartet. RSS-Feed und Serienfeeds sind mit 1.8.18 und 1.8.19 veröffentlicht, die KI-Gruppe (#1112) und die Quellen-Einstellungen mit 1.8.20. Aus dem früheren Zuschnitt offen geblieben ist die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten); sie steht unten als Planung. Als nächste Stufe ist 1.9.0 vorgesehen (Sprachnotiz #644, Stammbaum #645, Netzfreigaben #958, Plugin Leserunde).
 
 ## Geplant (Planung, keine Zusage)
 

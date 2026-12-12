@@ -17,7 +17,7 @@
 
 <p align="center"><a href="https://ploeffler.github.io/GhostWriter/schreibpraxis.html"><img src="assets/readme/schreibpraxis.svg" alt="Schreibpraxis. Fünf Seitenstrecken zeigen, wie aus Gesprächen eigene Texte werden – von der Buchentwicklung bis zur Recherche und zum nachvollziehbaren Belegen. Tatsächliche Schreibprozesse und klar gekennzeichnete Simulationen" width="696"></a></p>
 
-<p align="center"><a href="https://ploeffler.github.io/GhostWriter/roadmap.html"><img src="assets/readme/ausblick.svg" alt="Roadmap. Veröffentlicht ist Version 1.8.19. Die Seite trennt Veröffentlichtes, Entwicklung und Planung. Geplantes ist keine Zusage und nennt keine Termine" width="696"></a></p>
+<p align="center"><a href="https://ploeffler.github.io/GhostWriter/roadmap.html"><img src="assets/readme/ausblick.svg" alt="Roadmap. Veröffentlicht ist Version 1.8.20. Die Seite trennt Veröffentlichtes, Entwicklung und Planung. Geplantes ist keine Zusage und nennt keine Termine" width="696"></a></p>
 
 <p align="center"><a href="README.en.md">English</a> · <a href="docs/ANLEITUNG.md">Anleitung</a> · <a href="docs/HILFE.md">Hilfe</a> · <a href="docs/BEDIENGLOSSAR.md">Bedienglossar</a> · <a href="https://ploeffler.github.io/GhostWriter/app/">Web-App</a></p>
 
