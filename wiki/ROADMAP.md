@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.8.19. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.9.0. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -42,12 +42,15 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.8.17** | PDF-Stile: Stilwerte wirken im PDF, Plugin `pdf-gestaltung` mit zwei Stilen, Stilwahl in Chat und Web; Abschluss von #1027 |
 | **1.8.18** | Bibliothekswebsite: RSS-Feed und öffentlicher Änderungsverlauf, höchstens 30 Meldungen, stabile Kennungen, Zustand nur vom veröffentlichten Stand (Stufe 1 von #1028) |
 | **1.8.19** | Bibliothekswebsite: je Reihe ein Feed mit Bandbezug und gemeinsamer Historie, bis zu 30 Ereignisse je Reihe (Stufe 2 von #1028) |
+| **1.8.20** | Quellen: Zitierstil wählbar (Fußnoten oder `[1]`, `[2]` mit nummeriertem Verzeichnis) und Verzeichnis ohne Verweise im Fließtext; Web-App: eigene Gruppe KI in den Einstellungen (Modell, lokaler Server, KI-Anbieter mit Freigabefrage, Schlüssel im Browser) |
+| **1.8.21** | Suchadapter Wikipedia, Wikidata und RIS live abgenommen; KI-Standard der Bibliothek in `ai.yml` (Rangfolge Buch vor Bibliothek vor Programm, Gruppe KI ohne offenes Buch bedienbar); OpenHands Cloud in der Gruppe KI (Schlüssel im Browser, Auftrag starten, Status und letzte Nachrichten, Zustimmung je Buch); Gruppe „Plugins“ in den Einstellungen und Chronologie in der Projektübersicht |
+| **1.9.0** | Erzählen und Leser, Teil 1: Sprachnotiz als Skill mit Kürzel SN; Stammbaum der Figuren als SVG (Stufe 1, ohne Beziehungsnetz); Netzfreigaben mit Hosts je Dienst und verständlicher Sperrmeldung; Feuerkennungen in bandweiter Schreibweise im Lektorat; EZB-Kurs je Tag einmal; UI und Skills 1.9.0 |
 
 Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.8.19 ist kein weiterer Versionsschritt gestartet. RSS-Feed und Serienfeeds sind mit 1.8.18 und 1.8.19 veröffentlicht. Aus dem früheren Zuschnitt für 1.8.18 sind die KI-Gruppe (#1112) und die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten) offen geblieben; sie stehen unten als Planung. Als nächste Stufe ist 1.9.0 vorgesehen (Sprachnotiz #644, Stammbaum #645, Netzfreigaben #958, Plugin Leserunde).
+Nach 1.9.0 ist kein weiterer Versionsschritt gestartet. Sprachnotiz, Stammbaum (Stufe 1), Netzfreigaben, Feuerkennungen und der EZB-Kurs sind mit 1.9.0 veröffentlicht. Aus dem Meilenstein v1.9.0 bleiben das Quellenformular (#1145), der Editor-Spike (#1144), der OpenHands-Chat in der PWA (#1143), die Abschnittsnummerierung (#1135), das Leser-Feedback (#1073, #1074), die Erinnerungs-Queue (#1032), Kommentare ohne KI (#1031) und das Plugin Leserunde offen; die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten) bleibt ebenfalls offen.
 
 ## Geplant (Planung, keine Zusage)
 
@@ -55,7 +58,6 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.9.0 · Erzählen und Leser, Teil 1** | Sprachnotiz (#644), Stammbaum und Beziehungsnetz der Figuren (#645), Netzfreigaben (#958), Plugin Leserunde mit Gegenlesen; Aktionen über Workflows für Auflagen, Checkout, Bilder und Material |
 | **1.9.1 · KI-Grundgerüst und Website** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
 | **1.9.2 · Claude-KI** | Gruppe 3 der KI-Aktionen in der Claude-App |
 | **1.9.3 · Web-KI** | Gruppe 3 der KI-Aktionen in der eigenständigen Web-App, Import und Figurenbilder |
