@@ -32,10 +32,10 @@ MAX_QUERY = 300
 # Seitengrößen laut Schnittstelle: Ten, Twenty, Fifty, OneHundred
 PAGE_SIZES = ((10, 'Ten'), (20, 'Twenty'), (50, 'Fifty'), (100, 'OneHundred'))
 DOC_NUMBER_RE = re.compile(r'^[A-Z]{3,}\d+[A-Z0-9_-]*$')
-TERMS = {'source': 'https://data.bka.gv.at/ris/ogd/v2.6/Documents/Dokumentation_OGD-RIS_API.pdf', 'checked_at': ''}
-# OFFEN: Die Agent-Sitzung erreicht data.bka.gv.at und www.ris.bka.gv.at nicht (Proxy). Parameter, Antwortfelder und Lizenz sind aus der Kenntnis der
-# Schnittstelle gesetzt, nicht gegen die Seiten gelesen: `checked_at` bleibt leer, bis jemand mit Netz sie geprüft hat
-# (Dokumentation OGD-RIS API, Nutzungsbedingungen, ris.bka.gv.at/UI/Ogd.aspx).
+TERMS = {'source': 'https://data.bka.gv.at/ris/ogd/v2.6/Documents/Dokumentation_OGD-RIS_API.pdf', 'checked_at': '2026-12-12'}
+# Geprüft am 12.12.2026 mit Netz (#916, Q214): `GET /ris/api/v2.6/Bundesrecht?Applikation=BrKons&Suchworte=…` liefert
+# `OgdSearchResult.OgdDocumentResults.OgdDocumentReference` mit Kennung, Kurztitel, Titel, `BrKons`-Angaben, ELI und HTML-Adresse wie hier
+# gelesen; die Daten stehen unter CC BY 4.0 (Nutzungsbedingungen, ris.bka.gv.at/UI/Ogd.aspx).
 
 
 def today():
@@ -85,6 +85,8 @@ def hit_from(doc, version_date):
     law = ((data.get('Metadaten') or {}).get('Bundesrecht')) or {}
     cons = law.get('BrKons') or {}
     short, title, part = _text(law.get('Kurztitel')), _text(law.get('Titel')), _text(cons.get('ArtikelParagraphAnlage'))
+    if re.fullmatch(r'§\s*0+', part):   # RIS nennt die Kundmachung des ganzen Gesetzes „§ 0“; das gehört nicht in den Titel
+        part = ''
     heading = ' '.join(x for x in (short or title, part) if x) or doc_number
     details = ', '.join(x for x in (title if short else '', _text(cons.get('Typ')), _text(cons.get('Kundmachungsorgan')),
                                     f'in Kraft seit {_text(cons.get("Inkrafttretensdatum"))}' if _text(cons.get('Inkrafttretensdatum')) else '',

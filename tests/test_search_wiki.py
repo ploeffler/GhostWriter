@@ -166,6 +166,12 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(st.statuses(out['runs']), {'wikipedia': 'failed', 'wikidata': 'failed'})
 
 
+class TermsTest(unittest.TestCase):
+    def test_checked_at_is_a_date_after_the_live_acceptance(self):
+        # #916/Q214: geprüft am 12.12.2026 mit Netz
+        self.assertRegex(sw.TERMS['checked_at'], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertGreaterEqual(sw.TERMS['checked_at'], '2026-12-12')
+
 class RunTest(unittest.TestCase):
     """Zusammenspiel mit `research.run`: Reihenfolge, Lizenz in der Fundliste, Kosten 0, Buchsprache, kein Manuskripttext."""
 

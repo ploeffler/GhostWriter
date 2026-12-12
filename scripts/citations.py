@@ -8,7 +8,8 @@ Aufruf (Prüfung, ohne Bau):
 
 Ablauf beim Bau (scripts/build_edition.py, scripts/build_omnibus.py):
   1. `refs_for_book(base, config)` liest die Quellen der eingeschalteten Ebenen (Buch, Serie, Bibliothek; scripts/sources.py).
-  2. `pandoc_args(refs, lang, tmp)` schreibt im Temp-Ordner die Anzeige-Quellen und eine Kopie des Stils mit der Buchsprache
+  2. `pandoc_args(refs, lang, tmp, …, style)` schreibt im Temp-Ordner die Anzeige-Quellen und eine Kopie des Stils mit der Buchsprache
+     (`sources.style`: `notes` = Chicago-Notes mit Fußnoten, `numeric` = IEEE mit [1], [2] und nummeriertem Verzeichnis, #1036)
      und gibt die Argumente zurück: `--lua-filter zitat-schutz.lua --citeproc --bibliography … --csl …`.
      Reihenfolge der Filter: Bausteine, Zitat-Schutz, citeproc (ein Baustein, der ein Zitat erzeugt, muss vor citeproc laufen).
   3. `text_without_notes(config, text)` entfernt bei `sources.notes: none` (Q202, #946) die Zitatmarken aus dem Fließtext; die
@@ -27,6 +28,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 STYLE = ROOT / 'templates' / 'csl' / 'chicago-notes-bibliography.csl'
+# Numerischer Stil (Q203, #1036): Zitate als [1], [2] und ein nummeriertes Verzeichnis am Buchende. Die Stildatei „vancouver.csl“
+# führt der CSL-Bestand seit 2026 nicht mehr; IEEE ist derselbe Zählstil mit eckigen Klammern (Entscheidung im PR zu Q203).
+NUMERIC_STYLE = ROOT / 'templates' / 'csl' / 'ieee.csl'
 FILTER = ROOT / 'templates' / 'book' / 'zitat-schutz.lua'
 LOCALES = {'de': 'de-DE', 'en': 'en-US'}
 # Anzeigeregel: bei diesen Arten stehen URL und Abrufdatum nicht in Fußnote und Verzeichnis (citeproc setzt sonst die Fundstelle
@@ -65,9 +69,10 @@ def display_refs(refs):
     return out
 
 
-def styled_copy(dest, lang):
-    """Schreibt eine Kopie des Stils nach `dest`, mit `default-locale` der Buchsprache (ohne bekannte Sprache unverändert)."""
-    text = STYLE.read_text(encoding='utf-8')
+def styled_copy(dest, lang, style=None):
+    """Schreibt eine Kopie des Stils nach `dest`, mit `default-locale` der Buchsprache (ohne bekannte Sprache unverändert).
+    `style`: Pfad der Stildatei (Vorgabe: Chicago-Notes, `STYLE`)."""
+    text = Path(style or STYLE).read_text(encoding='utf-8')
     locale = locale_of(lang)
     if locale:
         def tag(m):
@@ -97,6 +102,22 @@ def notes_setting(config):
     return 'none' if (((config or {}).get('sources') or {}).get('notes') == 'none') else 'footnotes'
 
 
+def style_setting(config):
+    """Zitierstil (#1036, Q203): `numeric` zählt die Zitate als [1], [2] mit nummeriertem Verzeichnis; `notes` (Vorgabe) setzt
+    Fußnoten und ein Verzeichnis wie bisher."""
+    return 'numeric' if (((config or {}).get('sources') or {}).get('style') == 'numeric') else 'notes'
+
+
+def style_file(style):
+    """Stildatei zu einem Stilnamen (`notes` oder `numeric`)."""
+    return NUMERIC_STYLE if style == 'numeric' else STYLE
+
+
+def style_path(config):
+    """Stildatei zum Buchprofil (`sources.style`)."""
+    return style_file(style_setting(config))
+
+
 def cited_keys(text):
     """Kennungen der zitierten Quellen im Text, in Reihenfolge des ersten Vorkommens (ohne Code und Kommentare)."""
     import sources
@@ -104,10 +125,11 @@ def cited_keys(text):
 
 
 def text_without_notes(config, text):
-    """Entfernt bei `sources.notes: none` die Zitatmarken aus dem Fließtext (Q202); sonst unverändert. Code und Kommentare
-    bleiben unangetastet, damit ein Beispiel im Buchtext nicht verändert wird."""
-    if notes_setting(config) != 'none' or not text:
-        return text
+    """Entfernt bei `sources.notes: none` die Zitatmarken aus dem Fließtext (Q202); sonst unverändert. Im Stil `numeric` bleiben die
+    Marken stehen, weil sie zu `[1]`, `[2]` werden (#1036). Code und Kommentare bleiben unangetastet, damit ein Beispiel im Buchtext
+    nicht verändert wird."""
+    if notes_setting(config) != 'none' or style_setting(config) == 'numeric' or not text:
+        return text   # im numerischen Stil bleiben die Marken stehen: sie werden zu [1], [2]
     import sources
     hidden = []
 
@@ -136,15 +158,16 @@ def bibliography_markdown(config, text, lang):
     return f'# {bibliography_title(config, lang)} {{.unnumbered .bibliography epub:type=bibliography}}\n\n::: {{#refs}}\n:::\n'
 
 
-def pandoc_args(refs, lang, tmp, bibliography=None, text=None, notes='footnotes'):
+def pandoc_args(refs, lang, tmp, bibliography=None, text=None, notes='footnotes', style='notes'):
     """pandoc-Argumente für Zitate; schreibt `quellen.yml` und `stil.csl` in den Temp-Ordner `tmp`. `bibliography`: Ergebnis von
     `bibliography_settings` (None = Vorgabe: nur zitierte Werke, Platz am Textende, wenn kein `::: {#refs}` steht). `notes: none`
-    (#946, Q202): die Marken sind aus `text` entfernt, die zitierten Werke kommen über `nocite` ins Verzeichnis."""
+    (#946, Q202): die Marken sind aus `text` entfernt, die zitierten Werke kommen über `nocite` ins Verzeichnis. `style`: `notes`
+    (Vorgabe) oder `numeric` (#1036) und damit die Stildatei für `--csl`."""
     tmp = Path(tmp)
     bib = tmp / 'quellen.yml'
     bib.write_text(yaml.safe_dump({'references': display_refs(refs)}, allow_unicode=True, sort_keys=False), encoding='utf-8')
-    style = styled_copy(tmp / 'stil.csl', lang)
-    args = ['--lua-filter', str(FILTER), '--citeproc', '--bibliography', str(bib), '--csl', str(style)]
+    csl = styled_copy(tmp / 'stil.csl', lang, style_file(style))
+    args = ['--lua-filter', str(FILTER), '--citeproc', '--bibliography', str(bib), '--csl', str(csl)]
     meta = {}
     if bibliography and not bibliography.get('enabled', True):
         meta['suppress-bibliography'] = True   # abgeschaltet: Fußnoten bleiben, kein Verzeichnis
@@ -191,8 +214,9 @@ def problems(base, config, texts=()):
         return [], []
     import sources
     errors, hints = [], []
-    if not STYLE.is_file():
-        errors.append(f'Zitierstil fehlt: templates/csl/{STYLE.name}')
+    style = style_path(config)
+    if not style.is_file():
+        errors.append(f'Zitierstil fehlt: templates/csl/{style.name}')
     if not ((config.get('project') or {}).get('language')):
         hints.append('project.language ist nicht gesetzt: Zitate erscheinen in der Sprache des Stils (Vorgabe Deutsch beim Buchbau)')
     try:

@@ -859,7 +859,7 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                     print(f'ⓘ {note}')
             if cite_refs is not None:   # Zitate (#789): nach den Bausteinen, Zitat-Schutz vor citeproc
                 cmd += citations.pandoc_args(cite_refs, common_meta.get('lang'), tmp, cite_bib, text=src,
-                                             notes=citations.notes_setting(config))
+                                             notes=citations.notes_setting(config), style=citations.style_setting(config))
             src = citations.text_without_notes(config, src)   # #946: ohne Marken im Fließtext, wenn sources.notes none
             src_path = write(f'book-{fmt}.md', '---\n' + yaml.safe_dump(m, allow_unicode=True, sort_keys=False) + '---\n\n' + src)
             run(cmd + [str(src_path)], cwd=tmp)

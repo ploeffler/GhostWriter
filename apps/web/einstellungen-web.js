@@ -4,10 +4,11 @@
    Schlüssel und Token werden nie mit Wert angezeigt. Messwerte des Geräts werden nur hier angezeigt und nicht übertragen. */
 const SET = {back:null};
 let DEVICE_COARSE = "", LAST_HDR = {};
-/* ---------- KI (#1112, Q199): Modell auf diesem Gerät, lokaler Server, Anbieter, Schlüssel im Browser ----------
+/* ---------- KI (#1112, Q199; #1125, Q211): Modell auf diesem Gerät, lokaler Server, Anbieter, Schlüssel im Browser ----------
    Schlüssel liegen nur in diesem Browser (localStorage, wie der GitHub-Token), werden nie angezeigt und nie protokolliert.
-   Anbieter und Modell zu ändern schreibt einen Commit in ghostwriter.yml – erst nach Freigabefrage, mit derselben Rechteprüfung
-   wie bei den Projekteinstellungen. */
+   Anbieter und Modell: mit offenem Buch ein Commit in ghostwriter.yml, ohne Buch ein Commit in ai.yml auf dem Standard-Branch
+   (Standard der Bibliothek). Rangfolge Buch vor Bibliothek vor Programm (scripts/ai_services.py). Gespeichert wird erst nach
+   Freigabefrage, mit derselben Rechteprüfung wie bei den Projekteinstellungen. */
 const KI_KEYS_KEY = "gw.ki.keys", KI_SRV_KEY = "gw.ki.server";
 const KI_PROVIDERS = {
   anthropic: {name:"Anthropic (Claude)", url:"https://api.anthropic.com/v1/models",
@@ -20,14 +21,109 @@ function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); r
 function kiKeySet(id){ const v = kiKeys()[id]; return typeof v === "string" && v.length > 0; }
 function kiKeyWrite(id, value){ const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
 function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || ""}; } catch (e) { return {url:KI_SRV_DEFAULT, model:""}; } }
-function kiProvider(){ const p = ((S.cfg || {}).ai_providers || {}).default || {}; return {provider:String(p.provider || ""), model:String(p.model || "")}; }
-function kiStatus(){
-  const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet);
-  if (!S.book) return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
-  if (!p.provider || p.provider === "chat") return {state:"none", text:"nur auf diesem Gerät"};
-  if (!kiKeySet(p.provider)) return {state:"warn", text:p.provider + " · kein Schlüssel"};
-  return {state:"ok", text:p.provider + (p.model ? " · " + p.model : "")};
+function kiLibAi(){ return (SET.aiLib || {}); }
+/* Rangfolge wie scripts/ai_services.py: Buch (ghostwriter.yml) vor Bibliothek (ai.yml). `origin` sagt, woher die Angabe kommt. */
+function kiProvider(){
+  const p = ((S.cfg || {}).ai_providers || {}).default || {}, lib = kiLibAi();
+  const prov = String(p.provider || ""), libProv = String(lib.default_provider || "");
+  const model = String(p.model || ""), libModel = String(lib.default_model || "");
+  if (prov || model) return {provider:prov || libProv, model:model || libModel, origin:prov || model ? "book" : "none"};
+  return {provider:libProv, model:libModel, origin:libProv || libModel ? "library" : "none"};
 }
+function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "library" ? "aus Bibliothek" : "keine Angabe"; }
+function kiLibServer(){ const s = kiLibAi().local_server || {}; return {url:String(s.url || ""), model:String(s.model || "")}; }
+function kiStatus(){
+  const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet), oh = ohConv();
+  if (oh && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
+  if (!p.provider || p.provider === "chat") return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
+  if (!kiKeySet(p.provider)) return {state:"warn", text:p.provider + " · kein Schlüssel" + (p.origin === "library" ? " (Bibliothek)" : "")};
+  return {state:"ok", text:p.provider + (p.model ? " · " + p.model : "") + (p.origin === "library" ? " (Bibliothek)" : "")};
+}
+/* ---------- OpenHands Cloud (#1126, Q212): Sitzung starten und Verlauf ansehen ----------
+   Kein Modell-Anbieter, sondern ein Agenten-Lauf in einem eigenen Sandkasten: eigener Abschnitt, nicht in KI_PROVIDERS.
+   Schlüssel im Browser (wie die übrigen), nie angezeigt. Buchinhalte gehen an eine Fremd-Cloud: je Buch einmal zustimmen. */
+const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent";
+function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
+function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); }
+function ohConv(){ try { const o = JSON.parse(store.get(OH_CONV_KEY) || "null"); return o && typeof o === "object" ? o : null; } catch (e) { return null; } }
+function ohConvWrite(o){ store.set(OH_CONV_KEY, o ? JSON.stringify(o) : ""); }
+function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.branch : ""; }
+function ohConsentOk(){ try { return (JSON.parse(store.get(OH_YES_KEY) || "[]") || []).includes(ohConsentBook()); } catch (e) { return false; } }
+function ohConsentSet(){ let a = []; try { a = JSON.parse(store.get(OH_YES_KEY) || "[]") || []; } catch (e) { a = []; } const k = ohConsentBook(); if (!a.includes(k)) a.push(k); store.set(OH_YES_KEY, JSON.stringify(a)); }
+async function ohFetch(path, opts){
+  const key = ohKey(); if (!key) throw {message:"Kein OpenHands-Schlüssel gespeichert."};
+  const o = Object.assign({cache:"no-store"}, opts || {}), h = {"Authorization":"Bearer " + key, "Content-Type":"application/json"};
+  o.headers = Object.assign(h, o.headers || {});
+  const r = await fetch(OH_BASE + path, o);
+  if (r.status === 401 || r.status === 403) throw {message:"OpenHands hat den Schlüssel abgelehnt (HTTP " + r.status + ")."};
+  if (!r.ok) throw {message:"OpenHands antwortet mit HTTP " + r.status + "."};
+  return r.json().catch(() => null);
+}
+/* Verbindungstest: zeigt Konto und Guthinde-Hinweis, nie den Schlüssel. */
+async function ohTest(){
+  try {
+    const me = await ohFetch("/api/v1/users/me");
+    const who = (me && (me.email || me.name || me.username)) || "Konto";
+    return "Verbindung in Ordnung: " + who + ". Jede Sitzung startet einen Sandkasten und verbraucht Guthaben.";
+  } catch (e) { return e && e.message ? e.message : "Keine Verbindung zu OpenHands."; }
+}
+/* Auftrag starten: Zustimmung je Buch, Repository und Branch aus dem geöffneten Buch, start-task nachpollieren. */
+async function ohStart(text){
+  const msg = String(text || "").trim();
+  if (!msg) throw {message:"Bitte den Auftrag eintragen."};
+  if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
+  const body = {initial_message:msg, selected_repository:S.owner + "/" + S.repo};
+  if (S.book.branch) body.selected_branch = S.book.branch;
+  const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
+  // Antwort ist entweder die Sitzung selbst oder eine start-task, deren Kennung erst die Sitzung nachliefert
+  let id = started && started.app_conversation_id, task = started && (started.app_conversation_id ? null : started.id);
+  for (let i = 0; i < 20 && !id && task; i++){   // oft kommt zuerst eine start-task
+    const r = await ohFetch("/api/v1/app-conversations/start-tasks?ids=" + encodeURIComponent(task));
+    const t = Array.isArray(r) ? r[0] : (r && (r.items || r.start_tasks) || [])[0];
+    if (t){ if (t.app_conversation_id) id = t.app_conversation_id; if (t.status === "ERROR" || t.status === "FAILED") throw {message:"OpenHands konnte die Sitzung nicht starten (" + t.status + ")."}; }
+    if (!id) await new Promise(done => setTimeout(done, 1500));
+  }
+  if (!id) throw {message:"Die Sitzung wurde gestartet, aber ihre Kennung kam nicht zurück. Später erneut prüfen."};
+  ohConvWrite({id, book:ohConsentBook(), at:Date.now()});
+  return id;
+}
+/* Beobachten: Ausführungsstatus und die letzten Nachrichten; Link nur über conversation_ui_url. */
+async function ohStatus(){
+  const c = ohConv(); if (!c) return {state:"none", text:"keine Sitzung", messages:[]};
+  try {
+    const list = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(c.id));
+    const item = (Array.isArray(list) ? list : (list && (list.items || [])) || [])[0] || {};
+    const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(c.id) + "/events/search?limit=20").catch(() => null);
+    const events = (Array.isArray(ev) ? ev : (ev && (ev.items || ev.events)) || []);
+    const messages = events.filter(e => e && (e.kind === "MessageEvent" || e.type === "message")).map(e => {
+      const m = e.llm_message || e.message || {}, c0 = Array.isArray(m.content) ? m.content[0] : m.content;
+      return {from:(e.source || m.role) === "user" ? "du" : "Agent", text:String((c0 && (c0.text || c0)) || "")};
+    }).filter(m => m.text);
+    return {state:item.execution_status === "error" ? "err" : "ok", text:item.execution_status || "unbekannt", ui_url:item.conversation_ui_url || "", messages:messages.slice(-8)};
+  } catch (e) { return {state:"err", text:(e && e.message) || "nicht erreichbar", messages:[]}; }
+}
+function ohBody(){
+  const key = ohKey(), conv = ohConv(), yes = ohConsentOk();
+  const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Nur mit ausdrücklicher Zustimmung je Buch.</p>
+    <table class="kv"><tr><td>Schlüssel<div class="dim">${key ? "gespeichert" : "kein Schlüssel"}</div></td><td><input type="password" id="oh-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
+    <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-oh-key-save">Speichern</button><button class="btn" data-act="set-oh-key-del">Löschen</button><button class="btn" data-act="set-oh-test">Verbindung testen</button></div></td></tr></table>
+    <div id="setoh" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
+    : `<p class="dim" style="margin:6px 0">Zustimmung für dieses Buch: ${yes ? "erteilt" : "noch nicht erteilt"}. Ohne Zustimmung startet nichts.</p>
+      <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${yes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen</label>`;
+  const start = `<section class="card"><b>Auftrag starten</b>${consent}
+    <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
+    <button class="btn" data-act="set-oh-start">Sitzung starten</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const msgs = (conv ? (OH_LAST.messages || []) : []).map(m => `<tr><td class="dim">${esc(m.from)}</td><td>${esc(m.text.slice(0, 400))}</td></tr>`).join("");
+  const watch = `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${conv ? "Gestartet am " + esc(fmtTime(conv.at)) + (conv.book ? " für " + esc(conv.book) : "") : "Noch keine Sitzung gestartet."}</p>
+    <table class="kv"><tr><td>Status</td><td id="oh-status">${esc(OH_LAST.text || "–")}</td></tr>${msgs}</table>
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-refresh">Neu laden</button>${conv && OH_LAST.ui_url ? `<a class="btn" href="${esc(OH_LAST.ui_url)}" target="_blank" rel="noopener">Sitzung öffnen</a>` : ""}</div>
+    <p class="dim" style="margin:6px 0">Geteilt wird nur der Verweis auf die Oberfläche (<code>conversation_ui_url</code>), nie der Zugang zur Sitzung.</p></section>`;
+  return head + start + watch;
+}
+const OH_LAST = {text:"", messages:[], ui_url:""};
+
 function kiProviderIds(){
   const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
   return [...new Set(ids.filter(Boolean))];
@@ -43,8 +139,17 @@ function kiBody(){
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const ids = kiProviderIds(), opts = ids.map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc((KI_PROVIDERS[id] || {}).name || id)}</option>`).join("");
-  const provider = !S.book ? '<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Anbieter und Modell gehören zu einem Buch. Öffne zuerst ein Buch.</p></section>'
-    : `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code>; gespeichert wird erst nach der Freigabefrage als Commit.</p>
+  const srvLib = kiLibServer();
+  const provider = !S.book
+    ? `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
+      <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
+      <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
+      <label style="display:block;margin:6px 0;font-size:13px">Lokaler Server für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+      <label style="display:block;margin:6px 0;font-size:13px">Modell am lokalen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
+      <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
+      <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
+      <p class="dim" style="margin:6px 0">Herkunft der geltenden Angabe: ${esc(kiOriginText(p.origin))}.</p></section>`
+    : `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}); gespeichert wird erst nach der Freigabefrage als Commit.</p>
       <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
       <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
       <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
@@ -54,7 +159,7 @@ function kiBody(){
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
   const schluessel = `<section class="card"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
     <table class="kv">${keys}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  return models + local + provider + schluessel;
+  return models + local + provider + schluessel + ohBody();
 }
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
@@ -256,7 +361,7 @@ async function kiTestServer(){
 }
 /* Anbieter und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
 async function kiSaveProvider(){
-  if (!S.book) throw {message:"Anbieter und Modell gehören zu einem Buch. Öffne zuerst ein Buch."};
+  if (!S.book) return kiSaveLibrary();
   const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
   if (!prov) throw {message:"Bitte einen Anbieter wählen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
@@ -277,10 +382,43 @@ async function kiSaveProvider(){
     return settingsView("ki");
   });
 }
+/* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
+async function kiSaveLibrary(){
+  const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
+  const url = (($("ki-lib-srv-url") || {}).value || "").trim(), srvModel = (($("ki-lib-srv-model") || {}).value || "").trim();
+  if (!prov) throw {message:"Bitte einen Anbieter wählen."};
+  if (url && !/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
+  needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
+  const old = kiLibAi(), oldSrv = kiLibServer();
+  if (String(old.default_provider || "") === prov && String(old.default_model || "") === model && oldSrv.url === url && oldSrv.model === srvModel){
+    S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki");
+  }
+  const name = (KI_PROVIDERS[prov] || {}).name || prov;
+  if (!confirm("KI-Standard der Bibliothek ändern?\n\nAnbieter: " + name + (model ? "\nModell: " + model : "") + (url ? "\nLokaler Server: " + url : "") +
+    "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Alle Bücher ohne eigene Angabe erben sie.")) return;
+  const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {}, ai = data.ai || {};
+  ai.default_provider = prov;
+  if (model) ai.default_model = model; else delete ai.default_model;
+  if (url) ai.local_server = {url, model:srvModel}; else delete ai.local_server;
+  data.ai = ai;
+  const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
+  const errors = [], schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
+  psCheck(schema, data, "ai", errors);
+  if (errors.length) throw {message:"KI-Standard nicht gespeichert: " + errors.join("; ")};
+  const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  await commitDefault(diff, "KI-Standard der Bibliothek geändert", "project.providers.update");
+  SET.aiLib = ai;
+  S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
+  return settingsView("ki");
+}
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …");
-  const [conn, dev, st, matrix, ans, plugins] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData()]);
+  const aiLib = (async () => { try { const f = await getFile("ai.yml", "", true); return ((window.jsyaml.load(f.text || "") || {}).ai) || {}; } catch (e) { return {}; } })();
+  const [conn, dev, st, matrix, ans, plugins, aiFile] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData(), aiLib]);
+  SET.aiLib = aiFile || {};
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
@@ -336,6 +474,16 @@ document.addEventListener("click", async ev => {
     kiKeyWrite(id, v); if (inp) inp.value = ""; return settingsView("ki"); }
   if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return settingsView("ki"); }
   if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
+  if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
+    if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
+    ohKeyWrite(v); return settingsView("ki"); }
+  if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
+  if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
+  if (a === "set-oh-consent"){ ev.preventDefault(); if (ev.target.checked) ohConsentSet(); else store.set(OH_YES_KEY, JSON.stringify((JSON.parse(store.get(OH_YES_KEY) || "[]") || []).filter(k => k !== ohConsentBook()))); return settingsView("ki"); }
+  if (a === "set-oh-start"){ ev.preventDefault(); const el = $("setohstart"); if (el) el.textContent = "Wird gestartet …";
+    try { const id = await ohStart((($("oh-task") || {}).value || "")); if (el) el.textContent = "Sitzung gestartet: " + id; return settingsView("ki"); }
+    catch (e) { if (el) el.textContent = errText(e); } }
+  if (a === "set-oh-refresh"){ ev.preventDefault(); const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, state:st.state}); return settingsView("ki"); }
   if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
     try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";

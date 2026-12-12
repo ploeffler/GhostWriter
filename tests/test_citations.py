@@ -102,6 +102,42 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(yaml.safe_load((self.tmp / 'quellen.yml').read_text(encoding='utf-8')), {'references': []})
 
 
+class StyleTest(unittest.TestCase):
+    """Q203 (#1036): Zitierstil `numeric` mit [1], [2] und nummeriertem Verzeichnis."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def test_default_is_notes(self):
+        self.assertEqual(citations.style_setting({}), 'notes')
+        self.assertEqual(citations.style_setting({'sources': {'enabled': True}}), 'notes')
+        self.assertEqual(citations.style_setting({'sources': {'style': 'notes'}}), 'notes')
+
+    def test_numeric_setting_and_style_file(self):
+        cfg = {'sources': {'enabled': True, 'style': 'numeric'}}
+        self.assertEqual(citations.style_setting(cfg), 'numeric')
+        self.assertEqual(citations.style_path(cfg), citations.NUMERIC_STYLE)
+        self.assertEqual(citations.style_path({}), citations.STYLE)
+        self.assertTrue(citations.NUMERIC_STYLE.is_file(), 'templates/csl/ieee.csl fehlt')
+
+    def test_pandoc_args_use_numeric_style(self):
+        args = citations.pandoc_args([BOOK], 'de', self.tmp, style='numeric')
+        csl = Path(args[args.index('--csl') + 1])
+        text = csl.read_text(encoding='utf-8')
+        self.assertEqual(csl.name, 'stil.csl')
+        self.assertIn('default-locale="de-DE"', text)          # Stilkopie mit Buchsprache
+        self.assertIn('ieee', text.lower())
+        self.assertNotIn('chicago', text.lower())
+
+    def test_notes_none_keeps_markers_in_numeric(self):
+        """Im numerischen Stil bleiben die Marken stehen: sie werden zu [1], [2]."""
+        cfg = {'sources': {'enabled': True, 'style': 'numeric', 'notes': 'none'}}
+        text = 'Text [@src-book-muster-2020].'
+        self.assertEqual(citations.text_without_notes(cfg, text), text)
+
+
 class NotesTest(unittest.TestCase):
     """Q202 (#946): Verweise im Fließtext abschalten, Verzeichnis bleibt."""
 

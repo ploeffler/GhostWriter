@@ -770,6 +770,7 @@
           },
           "additionalProperties": false
         },
+        "style": {"enum": ["notes", "numeric"], "description": "Zitierstil im Satz (#1036, Q203): notes = Fußnoten und Verzeichnis wie bisher (Vorgabe), numeric = Zitate als [1], [2] mit nummeriertem Verzeichnis; die Stildatei steht in templates/csl/ (sources.notes wirkt nur im Stil notes)"},
         "notes": {"enum": ["footnotes", "none"], "description": "Verweise im Fließtext (#946, Q202): footnotes = Zitate [@src-…] werden zu Fußnoten (Vorgabe, Verhalten wie bisher), none = keine Verweise im Text, die zitierten Werke stehen trotzdem im Literaturverzeichnis (sources.bibliography)"},
         "enabled": {"type": "boolean", "description": "Quellenfunktion im Buchsatz (#789): Zitate [@src-…] werden zu Fußnoten und Literaturverzeichnis (pandoc --citeproc, scripts/citations.py); fehlt = aus, die pandoc-Befehlszeile bleibt unverändert"}
       },
