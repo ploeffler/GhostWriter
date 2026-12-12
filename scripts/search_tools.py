@@ -47,6 +47,9 @@ OK, WAITING, FAILED = 'ok', 'waiting', 'failed'
 RESTRICTED_NOTE = 'nur als Wissen; wörtliche Übernahme nur als gekennzeichnetes Zitat mit Quelle'
 
 
+HOST_RE = re.compile(r'^(\*\.)?[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$')
+
+
 class AdapterError(Exception):
     """Ungültige Registrierung eines Adapters."""
 
@@ -56,6 +59,7 @@ class Adapter:
     id: str
     label: str
     fn: Callable
+    hosts: tuple = ()          # Hosts für die Netzfreigabe (#958), z. B. ('*.wikipedia.org',)
     requires_key: bool = True
     secret: str = ''
     keyless: bool = False
@@ -77,6 +81,11 @@ def register(adapter, replace=False):
         raise AdapterError(f'Ungültige Adapter-Kennung {adapter.id!r}: Kleinbuchstaben, Ziffern, _ und -.')
     if not callable(adapter.fn):
         raise AdapterError(f'Adapter {adapter.id}: fn muss aufrufbar sein.')
+    if not adapter.hosts:
+        raise AdapterError(f'Adapter {adapter.id}: hosts muss die Hosts nennen, die der Dienst braucht (#958).')
+    for host in adapter.hosts:
+        if not HOST_RE.match(str(host)):
+            raise AdapterError(f'Adapter {adapter.id}: ungültiger Host {host!r} (z. B. *.wikipedia.org).')
     if adapter.requires_key and not SECRET_RE.match(adapter.secret or ''):
         raise AdapterError(f'Adapter {adapter.id}: secret muss ein Name wie TAVILY_API_KEY sein (endet auf _API_KEY).')
     if not adapter.requires_key and (adapter.secret or adapter.keyless):

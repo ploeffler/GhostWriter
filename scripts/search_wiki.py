@@ -39,10 +39,15 @@ TERMS = {'source': 'https://foundation.wikimedia.org/wiki/Policy:User-Agent_poli
 user_agent = search_http.user_agent
 
 
+HOSTS = ('*.wikipedia.org',)      # Wikipedia in der Buchsprache; Unteradressen brauchen das Wildcard (#958)
+WIKIDATA_HOSTS = ('www.wikidata.org',)
+
+
 def get_json(url, params, headers=None):
     """GET mit Parametern → JSON (gemeinsamer Zugriff `search_http`). Ein Fehler im Antwortrumpf der MediaWiki-Schnittstelle
     (`{"error": …}`, auch bei HTTP 200) wird zum `ResearchError`."""
-    data = search_http.get_json(url, params, headers, service='Wikimedia')
+    hosts = WIKIDATA_HOSTS if 'wikidata.org' in url else HOSTS
+    data = search_http.get_json(url, params, headers, service='Wikimedia', hosts=hosts)
     if data.get('error'):
         err = data['error'] if isinstance(data['error'], dict) else {}
         raise search_http._research().ResearchError(f'Wikimedia meldet einen Fehler: {err.get("code") or ""} {err.get("info") or ""}'.strip())
@@ -113,10 +118,11 @@ def search_wikidata(key, query, max_results, options):
 
 def register_all():
     search_tools.register(search_tools.Adapter(
-        id='wikipedia', label='Wikipedia', fn=search_wikipedia, requires_key=False, license='CC BY-SA 4.0',
+        id='wikipedia', label='Wikipedia', fn=search_wikipedia, hosts=HOSTS, requires_key=False, license='CC BY-SA 4.0',
         attribution='Wikipedia-Autoren', terms=dict(TERMS)), replace=True)
     search_tools.register(search_tools.Adapter(
-        id='wikidata', label='Wikidata', fn=search_wikidata, requires_key=False, license='CC0 1.0', terms=dict(TERMS)), replace=True)
+        id='wikidata', label='Wikidata', fn=search_wikidata, hosts=WIKIDATA_HOSTS, requires_key=False, license='CC0 1.0',
+        terms=dict(TERMS)), replace=True)
 
 
 register_all()

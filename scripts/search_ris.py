@@ -42,8 +42,11 @@ def today():
     return datetime.date.today().isoformat()
 
 
+HOSTS = ('*.bka.gv.at',)      # data.bka.gv.at; Unteradressen brauchen das Wildcard (#958)
+
+
 def get_json(url, params, headers=None):
-    return search_http.get_json(url, params, headers, service='RIS')
+    return search_http.get_json(url, params, headers, service='RIS', hosts=HOSTS)
 
 
 def _as_list(value):
@@ -132,7 +135,8 @@ def to_csl(hit):
 
 def register_all():
     search_tools.register(search_tools.Adapter(
-        id='ris', label='RIS (Österreich)', fn=search_ris, requires_key=False, license=LICENSE, attribution=ATTRIBUTION, terms=dict(TERMS)),
+        id='ris', label='RIS (Österreich)', fn=search_ris, hosts=HOSTS, requires_key=False, license=LICENSE,
+        attribution=ATTRIBUTION, terms=dict(TERMS)),
         replace=True)
 
 

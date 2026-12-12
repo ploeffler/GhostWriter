@@ -93,6 +93,34 @@ special:
     name: Aktueller Chat-Assistent
     note: Verwendet den Assistenten der laufenden Sitzung. Standard für die In-Chat-Version.
 
+# Netzfreigaben (#958): Hosts je Dienst in der Schreibweise für „Allowed domains“ in Cloud-Umgebungen.
+# Ein Eintrag ohne `*.` gilt nur für genau diese Adresse; Unteradressen brauchen das Wildcard. GitHub-Actions-Läufe
+# haben offenes Netz und brauchen die Liste nicht. Die Tabelle steht auch in docs/DIENSTE-NUTZEN.md.
+hosts:
+  wikipedia: ['*.wikipedia.org']
+  wikidata: ['www.wikidata.org']
+  ris: ['*.bka.gv.at']
+  tavily: ['api.tavily.com']
+  exa: ['api.exa.ai']
+  parallel: ['api.parallel.ai']
+  serpapi: ['serpapi.com']
+  semantic_scholar: ['api.semanticscholar.org']
+  openalex: ['api.openalex.org']
+  brave_search: ['api.search.brave.com']
+  openai: ['api.openai.com']
+  anthropic: ['api.anthropic.com']
+  google: ['generativelanguage.googleapis.com']
+  mistral: ['api.mistral.ai']
+  xai: ['api.x.ai']
+  perplexity: ['api.perplexity.ai']
+  perplexity_sonar: ['api.perplexity.ai']
+  cohere: ['api.cohere.com']
+  deepseek: ['api.deepseek.com']
+  openrouter: ['openrouter.ai']
+  fal: ['fal.run', 'fal.ai']
+  local_ollama: ['localhost']
+  local_lmstudio: ['localhost']
+
 # Bilddienste für die Übergabe von Referenzbildern (#143, Punkte 5 und 6; scripts/image_service.py).
 # `via_action`: GhostWriter spricht den Dienst selbst an (Action „Bild erzeugen“) und kann die Bildbytes übergeben;
 # sonst bleibt die Übergabe beim Chat-Programm und GhostWriter meldet das ausdrücklich. `references`: Fähigkeit des Dienstes

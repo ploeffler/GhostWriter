@@ -102,6 +102,35 @@ Prices and the default model are in `providers.yml` (`prices.fal`, `model_defaul
 
 Open **AI services** from the project overview, expand the list of additional services and select the one you use. Configure access method, optional model, GitHub connection, plan, monthly subscription cost and non-secret notes. Assign its tasks and save. The change follows the normal apply-changes workflow. To stop using a service, deselect it and save; its tasks revert to the default.
 
+## Network access (allowed domains, #958)
+
+If you work in a session with restricted network access (Claude cloud environment, code session, agent), allow the service's hosts. An entry without `*.` covers exactly that address; subdomains need the wildcard. Keep "Allow package managers" checked, otherwise installations fail. GitHub Actions runs have open network access and do not need this.
+
+| Service | Hosts |
+|---|---|
+| Wikipedia | `*.wikipedia.org` |
+| Wikidata | `www.wikidata.org` |
+| RIS (Austria) | `*.bka.gv.at` |
+| fal.ai | `fal.run`, `fal.ai` |
+| OpenAI | `api.openai.com` |
+| Anthropic | `api.anthropic.com` |
+| Google Gemini | `generativelanguage.googleapis.com` |
+| Mistral | `api.mistral.ai` |
+| xAI | `api.x.ai` |
+| Perplexity | `api.perplexity.ai` |
+| Cohere | `api.cohere.com` |
+| DeepSeek | `api.deepseek.com` |
+| OpenRouter | `openrouter.ai` |
+| Tavily | `api.tavily.com` |
+| Exa | `api.exa.ai` |
+| Brave Search | `api.search.brave.com` |
+| SerpAPI | `serpapi.com` |
+| Semantic Scholar | `api.semanticscholar.org` |
+| OpenAlex | `api.openalex.org` |
+| Ollama, LM Studio (local) | `localhost` |
+
+Where to set it: Claude → project settings → cloud environment → gear → allowed domains; ChatGPT/Codex likewise. A blocked source reports the service, the hosts and this location instead of just "not reachable". The list is also in `providers.yml` under `hosts`.
+
 ---
 
 <p align="right"><sub>Developed with support from Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Developed with support from Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
