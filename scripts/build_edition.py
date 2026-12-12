@@ -757,8 +757,6 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                 target = tmp / 'innenteil-bildschirm.pdf'
             cmd = ['pandoc', '--from', 'markdown+smart', '--lua-filter', str(BOOK / 'merkkasten.lua'),
                    f'--top-level-division={top_level}', '-o', str(target)]
-            if cite_refs is not None:   # Zitate (#789): nach den Bausteinen, Zitat-Schutz vor citeproc
-                cmd += citations.pandoc_args(cite_refs, common_meta.get('lang'), tmp, cite_bib)
             if ts.get('toc'):
                 cmd += ['--toc', f'--toc-depth={int(ts.get("toc_depth", 1))}']
             # Glossar-Verweise (#107): Kennzeichnung; im Druck-PDF ohne Link
@@ -859,6 +857,10 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                 src, block_notes = blocks.expand(src, fmt, blocks_ctx)
                 for note in block_notes:
                     print(f'ⓘ {note}')
+            if cite_refs is not None:   # Zitate (#789): nach den Bausteinen, Zitat-Schutz vor citeproc
+                cmd += citations.pandoc_args(cite_refs, common_meta.get('lang'), tmp, cite_bib, text=src,
+                                             notes=citations.notes_setting(config))
+            src = citations.text_without_notes(config, src)   # #946: ohne Marken im Fließtext, wenn sources.notes none
             src_path = write(f'book-{fmt}.md', '---\n' + yaml.safe_dump(m, allow_unicode=True, sort_keys=False) + '---\n\n' + src)
             run(cmd + [str(src_path)], cwd=tmp)
             if fmt == 'docx':   # Medienplatzierung (#54): Lage und Textumfluss im DOCX nachsetzen

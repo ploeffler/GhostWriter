@@ -102,6 +102,65 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(yaml.safe_load((self.tmp / 'quellen.yml').read_text(encoding='utf-8')), {'references': []})
 
 
+class NotesTest(unittest.TestCase):
+    """Q202 (#946): Verweise im Fließtext abschalten, Verzeichnis bleibt."""
+
+    CFG = {'sources': {'enabled': True, 'notes': 'none'}}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def test_default_is_footnotes(self):
+        self.assertEqual(citations.notes_setting({}), 'footnotes')
+        self.assertEqual(citations.notes_setting({'sources': {'enabled': True}}), 'footnotes')
+
+    def test_none_setting(self):
+        self.assertEqual(citations.notes_setting(self.CFG), 'none')
+
+    def test_marker_removed_with_punctuation(self):
+        out = citations.text_without_notes(self.CFG, 'Die Regel steht in der Verordnung [@src-norm-stvo-1960, § 20]. Danach.')
+        self.assertEqual(out, 'Die Regel steht in der Verordnung. Danach.')
+
+    def test_marker_at_line_start(self):
+        self.assertEqual(citations.text_without_notes(self.CFG, '[@src-book-muster-2020]\nText.'), 'Text.')
+
+    def test_several_markers(self):
+        out = citations.text_without_notes(self.CFG, 'Text [@src-a, S. 5] und mehr [@src-b].')
+        self.assertEqual(out, 'Text und mehr.')
+
+    def test_footnotes_setting_keeps_markers(self):
+        text = 'Text [@src-book-muster-2020].'
+        self.assertEqual(citations.text_without_notes({'sources': {'enabled': True}}, text), text)
+
+    def test_code_and_plain_words_untouched(self):
+        text = 'Beispiel `[@src-a]` und @peter und [@wort] bleiben.'
+        self.assertEqual(citations.text_without_notes(self.CFG, text), text)
+
+    def test_cited_keys_in_order(self):
+        self.assertEqual(citations.cited_keys('A [@src-b]. B [@src-a, S. 2]. C [@src-b].'),
+                         ['src-b', 'src-a'])
+
+    def test_nocite_lists_cited_works(self):
+        args = citations.pandoc_args([BOOK, NORM], 'de', self.tmp, {'enabled': True, 'scope': 'cited'},
+                                     text='A [@src-book-muster-2020]. B [@src-unbekannt].', notes='none')
+        self.assertIn('--metadata-file', args)
+        meta = yaml.safe_load((self.tmp / 'zitate-meta.yml').read_text(encoding='utf-8'))
+        self.assertEqual(meta['nocite'], ['@src-book-muster-2020'])
+
+    def test_footnotes_writes_no_nocite(self):
+        citations.pandoc_args([BOOK, NORM], 'de', self.tmp, {'enabled': True, 'scope': 'cited'},
+                              text='A [@src-book-muster-2020].')
+        self.assertFalse((self.tmp / 'zitate-meta.yml').exists())
+
+    def test_scope_all_wins(self):
+        citations.pandoc_args([BOOK, NORM], 'de', self.tmp, {'enabled': True, 'scope': 'all'},
+                              text='A [@src-book-muster-2020].', notes='none')
+        meta = yaml.safe_load((self.tmp / 'zitate-meta.yml').read_text(encoding='utf-8'))
+        self.assertEqual(meta['nocite'], '@*')
+
+
 class SwitchTest(unittest.TestCase):
     def test_enabled(self):
         self.assertFalse(citations.enabled({}))

@@ -11,6 +11,8 @@ Ablauf beim Bau (scripts/build_edition.py, scripts/build_omnibus.py):
   2. `pandoc_args(refs, lang, tmp)` schreibt im Temp-Ordner die Anzeige-Quellen und eine Kopie des Stils mit der Buchsprache
      und gibt die Argumente zurück: `--lua-filter zitat-schutz.lua --citeproc --bibliography … --csl …`.
      Reihenfolge der Filter: Bausteine, Zitat-Schutz, citeproc (ein Baustein, der ein Zitat erzeugt, muss vor citeproc laufen).
+  3. `text_without_notes(config, text)` entfernt bei `sources.notes: none` (Q202, #946) die Zitatmarken aus dem Fließtext; die
+     zitierten Werke kommen dann über `nocite` ins Literaturverzeichnis.
 
 Entscheidungen (Peter, 01.12.2026): offizielle Chicago-Notes-Stildatei unverändert (templates/csl/, CC BY-SA 3.0); Normen in der
 Anzeige-Kopie ohne URL und Abrufdatum (je Eintrag mit `gw.show_url: true` anders); Stilkopie mit `default-locale` der Buchsprache.
@@ -33,6 +35,7 @@ HIDE_URL_KINDS = ('norm', 'decision', 'decree')
 HIDE_FIELDS = ('URL', 'accessed')
 BIB_TITLES = {'de': 'Literaturverzeichnis', 'en': 'Bibliography'}   # Vorgabetitel des Nachspanns (Q26), je Buchsprache
 REFS_RE = re.compile(r'(?m)^:::\s*\{[^}]*#refs\b')
+NOTE_MARK_RE = re.compile(r'\[[^\[\]]*@src-[^\[\]]*\]')   # Zitatmarke im Fließtext, z. B. [@src-norm-stvo-1960, § 20]
 
 
 def enabled(config):
@@ -89,6 +92,37 @@ def bibliography_title(config, lang):
     return bibliography_settings(config)['title'] or BIB_TITLES.get((lang or 'de')[:2].lower(), BIB_TITLES['de'])
 
 
+def notes_setting(config):
+    """Verweise im Fließtext (#946, Q202): `none` entfernt die Zitatmarken, `footnotes` (Vorgabe) setzt wie bisher Fußnoten."""
+    return 'none' if (((config or {}).get('sources') or {}).get('notes') == 'none') else 'footnotes'
+
+
+def cited_keys(text):
+    """Kennungen der zitierten Quellen im Text, in Reihenfolge des ersten Vorkommens (ohne Code und Kommentare)."""
+    import sources
+    return list(dict.fromkeys(key for key, _ in sources.citations(text or '') if key.startswith('src-')))
+
+
+def text_without_notes(config, text):
+    """Entfernt bei `sources.notes: none` die Zitatmarken aus dem Fließtext (Q202); sonst unverändert. Code und Kommentare
+    bleiben unangetastet, damit ein Beispiel im Buchtext nicht verändert wird."""
+    if notes_setting(config) != 'none' or not text:
+        return text
+    import sources
+    hidden = []
+
+    def hide(m):
+        hidden.append(m.group(0))
+        return f'\x00{len(hidden) - 1}\x00'
+
+    work = sources.CODE_RE.sub(hide, text)
+    work = re.sub(r'(?m)^[ \t]*' + NOTE_MARK_RE.pattern + r'[ \t]*\n', '', work)   # Zeile nur mit Marke entfällt ganz
+    work = re.sub(r'(?<=\S)[ \t]*' + NOTE_MARK_RE.pattern, '', work)   # Marke nach Text: davor stehende Leerzeichen mitnehmen
+    work = re.sub(NOTE_MARK_RE.pattern + r'[ \t]*', '', work)          # Marke am Zeilenanfang bzw. nach Leerraum
+    work = re.sub(r'[ \t]+([.,;:!?])', r'\1', work)
+    return re.sub(r'\x00(\d+)\x00', lambda m: hidden[int(m.group(1))], work)
+
+
 def bibliography_markdown(config, text, lang):
     """Nachspann „Literaturverzeichnis“ (Q26, D6-4 a): erzeugt, ohne eigene Datei und ohne Freigabe; steht nach dem Glossar und vor der
     Danksagung (`assemble.book_body`). Leer, wenn die Quellenfunktion oder das Verzeichnis aus ist, der Text kein Zitat `@src-…` enthält
@@ -102,9 +136,10 @@ def bibliography_markdown(config, text, lang):
     return f'# {bibliography_title(config, lang)} {{.unnumbered .bibliography epub:type=bibliography}}\n\n::: {{#refs}}\n:::\n'
 
 
-def pandoc_args(refs, lang, tmp, bibliography=None):
+def pandoc_args(refs, lang, tmp, bibliography=None, text=None, notes='footnotes'):
     """pandoc-Argumente für Zitate; schreibt `quellen.yml` und `stil.csl` in den Temp-Ordner `tmp`. `bibliography`: Ergebnis von
-    `bibliography_settings` (None = Vorgabe: nur zitierte Werke, Platz am Textende, wenn kein `::: {#refs}` steht)."""
+    `bibliography_settings` (None = Vorgabe: nur zitierte Werke, Platz am Textende, wenn kein `::: {#refs}` steht). `notes: none`
+    (#946, Q202): die Marken sind aus `text` entfernt, die zitierten Werke kommen über `nocite` ins Verzeichnis."""
     tmp = Path(tmp)
     bib = tmp / 'quellen.yml'
     bib.write_text(yaml.safe_dump({'references': display_refs(refs)}, allow_unicode=True, sort_keys=False), encoding='utf-8')
@@ -115,6 +150,11 @@ def pandoc_args(refs, lang, tmp, bibliography=None):
         meta['suppress-bibliography'] = True   # abgeschaltet: Fußnoten bleiben, kein Verzeichnis
     elif bibliography and bibliography.get('scope') == 'all':
         meta['nocite'] = '@*'
+    elif notes == 'none' and text is not None:   # ohne Marken im Text: die zitierten Werke ausdrücklich ins Verzeichnis
+        known = {ref.get('id') for ref in refs}
+        keys = [f'@{key}' for key in cited_keys(text) if key in known]
+        if keys:
+            meta['nocite'] = keys
     if meta:
         mfile = tmp / 'zitate-meta.yml'
         mfile.write_text(yaml.safe_dump(meta, allow_unicode=True), encoding='utf-8')
