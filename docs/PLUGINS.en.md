@@ -4,7 +4,7 @@
 
 Plugins extend GhostWriter with workflows for particular book types or tasks, such as an area guide or a film package. They live in their own repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), each plugin in its own folder with its own version (tag `<name>-v<version>`). A book uses a plugin only once it is enabled.
 
-**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). The first real plugin is `film` (teaser and short film, ghostwriter-plugins#3, version 0.1.0, successor of the `buchteaser` skill). Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
+**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). Available plugins are `film` (teaser and short film, version 0.1.0), `erinnerung` (anecdotes and material, version 0.2.0), `figuren` (character images and character conversation, version 0.1.0) and `pdf-gestaltung` (two declarative PDF styles, version 0.1.0, tag `pdf-gestaltung-v0.1.0`); `hello` is the example for the format. Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
 
 ## Terms
 
@@ -85,6 +85,10 @@ python scripts/plugins.py skill <plugin-folder>      # preview the wrapper
 - **Show status:** `python scripts/plugins.py list` (installed, missing, faulty).
 - **Book check:** `validate_project.py` checks `plugins.<name>` against the settings schema of the installed plugin. Hints (not errors): enabled but not yet installed; data of a disabled plugin.
 - The program repository itself has neither `plugins/` nor `.ghostwriter/plugins/` (`library.py check-program`).
+
+## Choosing a PDF style
+
+`pdf-gestaltung` provides the `klassisch` and `modern` styles. The choice lives in `plugins/pdf-gestaltung/style.yml`; library and series may keep the same file, and the book overrides individual values. Precedence is library → series → book; explicitly set `typesetting` values in the book win. Check with `python3 scripts/pdf_styles.py <book> --format pdf`; the report names each value and its origin.
 
 ## Limits
 
