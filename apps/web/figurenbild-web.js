@@ -1,4 +1,4 @@
-/* ---------- Figurenbilder in der eigenen Web-App (#951 Gruppe 3, 1.9.3) ----------
+/* ---------- Figurenbilder in der eigenen Web-App (#951 Gruppe 3, 1.9.4) ----------
    Zeigt die abgelegten Varianten je Figur, wählt eine Variante (nur Idee oder gewählt, nie Referenzfreigabe) und
    speichert den Bildstil. Neue Bilder entstehen weiterhin im Chat; die App startet keinen Bilddienst. */
 const KI_FIG_STATUS = ["idee", "gewaehlt"];

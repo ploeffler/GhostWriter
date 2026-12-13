@@ -1,4 +1,4 @@
-/* ---------- Manuskriptimport in der eigenen Web-App (#951 Gruppe 3, 1.9.3) ----------
+/* ---------- Manuskriptimport in der eigenen Web-App (#951 Gruppe 3, 1.9.4) ----------
    Die App legt das Original im Arbeits-Branch ab und startet die Action „Manuskript importieren“ (`import.yml`).
    Umwandeln, Gliederung vorschlagen, Änderungen anwenden und Kapitel anlegen laufen im Repository; die Vorschau
    bleibt lesbar, bis der Benutzer sie übernimmt. */
