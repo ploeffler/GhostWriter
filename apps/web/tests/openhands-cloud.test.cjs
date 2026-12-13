@@ -34,6 +34,7 @@ const json = (body, status) => ({status: status || 200, ok: (status || 200) < 40
   assert.match(html, /OpenHands \(Cloud\)/);
   assert.match(html, /type="password" id="oh-key"/);
   assert.match(html, /noch keine Sitzung|Noch keine Sitzung/);
+  assert.equal(html.includes('data-act="set-oh-start"'), false, "ohne Buch kein Startknopf");
   api.ohKeyWrite("");
   assert.equal(api.ohKey(), "");
 
@@ -81,7 +82,7 @@ const json = (body, status) => ({status: status || 200, ok: (status || 200) < 40
   assert.equal(post.url, "https://app.all-hands.dev/api/v1/app-conversations");
   assert.equal(post.opts.headers.Authorization, "Bearer " + KEY);
   const sent = JSON.parse(post.opts.body);
-  assert.deepEqual(sent, {initial_message:"Prüfe die Gliederung", selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a"});
+  assert.deepEqual(sent, {initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a"});
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).id, "conv-42", "Kennung wird gemerkt");
 
   // Start-task mit Fehler: klare Meldung, keine Sitzung gemerkt
@@ -106,6 +107,7 @@ const json = (body, status) => ({status: status || 200, ok: (status || 200) < 40
   api.OH_LAST.text = st.text; api.OH_LAST.messages = st.messages; api.OH_LAST.ui_url = st.ui_url;
   const watch = api.ohBody();
   assert.match(watch, /Sitzung öffnen/);
+  assert.match(watch, /data-act="set-oh-start"/, "mit Buch gibt es den Startknopf");
   assert.match(watch, /href="https:\/\/app\.all-hands\.dev\/conversations\/conv-42"/);
   assert.equal(watch.includes(KEY), false);
 
