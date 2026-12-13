@@ -31,8 +31,27 @@ function kiAnalysisInputs(form){
 async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
   await GW_PORTS.git.dispatch(KI_ANALYSIS_WORKFLOW, S.book.branch, inputs);
-  KI.msg = "Analyse gestartet. Der Lauf erscheint unten und unter „Ausgabe und Läufe“.";
+  if (inputs.scope === "book" && typeof wholeBookStarted === "function") wholeBookStarted(inputs);
+  KI.msg = inputs.scope === "book" ? "Ganze-Buch-Lauf gestartet. Fortschritt und Abbruch stehen unten." : "Analyse gestartet. Der Lauf erscheint unten und unter „Ausgabe und Läufe“.";
   return "";
+}
+function wholeBookPanel(){
+  if (typeof WB === "undefined" || !WB.started) return "";
+  const p = WB.progress || {done:0,total:0}, pct = p.total ? Math.min(100, Math.round(100 * p.done / p.total)) : 0;
+  const elapsed = wbDuration(Date.now() - WB.started);
+  const steps = (WB.steps || []).map(j => {
+    const icon = j.status !== "completed" ? "ti-loader-2" : j.conclusion === "success" ? "ti-check" : j.conclusion === "skipped" ? "ti-minus" : "ti-x";
+    return `<div style="display:flex;gap:6px;align-items:flex-start;font-size:13px"><i class="ti ${icon}" aria-hidden="true"></i><span><b style="font-weight:500">${esc(j.name)}</b> <span class="dim">${esc(j.status === "completed" ? (j.conclusion || "fertig") : j.status)}</span></span></div>`;
+  }).join("");
+  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:12px">${WB.active ? "läuft" : "beendet"}</span></div>
+    <p class="dim" style="margin:6px 0">Ein Lauf über alle Abschnitte. Die App muss offen bleiben; es gibt keinen dauerhaften Hintergrundlauf. Für große Bücher bleibt die Warteschlange der robuste Weg.</p>
+    <progress max="100" value="${pct}" style="width:100%"></progress>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin:4px 0 8px"><span>${p.done} von ${p.total || "?"} Einheiten (geschätzt aus dem Zwischenspeicher)</span><span>Dauer ${esc(elapsed)}</span></div>
+    <div style="font-size:13px;margin-bottom:6px">Kosten: ${esc(WB.cost || "werden nach dem Lauf aus den Kostendateien gelesen")}</div>
+    ${WB.msg ? `<div class="note ${WB.error ? "err" : WB.active ? "info" : "ok"}" role="status">${esc(WB.msg)}</div>` : ""}
+    ${steps ? `<div style="display:flex;flex-direction:column;gap:4px;margin:8px 0">${steps}</div>` : ""}
+    ${WB.active ? `<button class="btn" data-act="wb-cancel"${WB.canceled ? " disabled" : ""}>${WB.canceled ? "Abbruch angefordert …" : "Abbrechen"}</button>` : `<button class="btn" data-act="wb-restart">Erneut starten</button>`}
+    <p class="dim" style="font-size:12px;margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
 }
 function kiResearchInputs(form){
   const section = ((form.querySelector('[name="section"]') || {}).value || "").trim();
@@ -129,6 +148,7 @@ async function kiView(){
   if (typeof kiAnekdotenPanel === "function") tabs.push(["anekdoten", "Anekdoten"]);
   if (!tabs.some(t => t[0] === KI.tab)) KI.tab = "analysis";
   const tabBody = KI.tab === "analysis" ? `<section class="card"><b>Analyse starten</b><p class="dim" style="margin:6px 0">Liest das Buch oder ein Kapitel mit der eingestellten KI und legt Vorschläge unter <code>analysis/</code> ab. Nichts am Buch wird geändert; übernommen wird im Chat.</p>${analysisForm}</section>
+      ${wholeBookPanel()}
       <section class="card"><b>Letzte Ergebnisse</b>${resultHtml}</section>`
     : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Die Action sucht mit dem eingestellten Anbieter im Netz und legt die Recherche mit Quellen ins Änderungspaket. Übernommen wird erst mit deiner Bestätigung.</p>${researchForm}</section>`
     : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
@@ -155,6 +175,8 @@ document.addEventListener("click", async ev => {
   const t = ev.target.closest && ev.target.closest("[data-act]");
   if (t && t.dataset.act === "ki-back"){ ev.preventDefault(); const k = KI.back || {view:"project"}; return show(k.view, k.arg); }
   if (t && t.dataset.act === "ki-tab"){ ev.preventDefault(); KI.tab = t.dataset.tab; KI.msg = ""; return kiView(); }
+  if (t && t.dataset.act === "wb-cancel"){ ev.preventDefault(); if (typeof wholeBookCancel === "function") return wholeBookCancel(); }
+  if (t && t.dataset.act === "wb-restart"){ ev.preventDefault(); if (typeof wholeBookRestart === "function") return wholeBookRestart(); }
   const b = ev.target.closest && ev.target.closest("[data-ki-start]"); if (!b) return;
   ev.preventDefault();
   const kind = b.dataset.kiStart, form = b.closest("form");
