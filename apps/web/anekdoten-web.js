@@ -1,4 +1,4 @@
-/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.3) ----------
+/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.4) ----------
    Erfasst eigene Erlebnisse im Original unter `anekdoten/`, merkt sie für einen Abschnitt vor und zeigt offene
    Platzhalter. Der Einbau in den Manuskripttext bleibt im Chat: Dort werden Fassung, Wahrheit und Einverständnis
    ausdrücklich gewählt. */

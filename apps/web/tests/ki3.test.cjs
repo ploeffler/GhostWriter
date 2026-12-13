@@ -1,4 +1,4 @@
-// KI-Aktionen Teil 2 (#951 Gruppe 3, 1.9.3): Import, Figurenbilder und Anekdoten prüfen.
+// KI-Aktionen Teil 2 (#951 Gruppe 3, 1.9.4): Import, Figurenbilder und Anekdoten prüfen.
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const dir = path.join(__dirname, "..");

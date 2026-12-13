@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.9.0 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.9.4 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -45,12 +45,15 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.8.20** | Sources: selectable citation style (footnotes or `[1]`, `[2]` with a numbered bibliography) and a bibliography without in-text markers; web app: its own AI group in the settings (model, local server, AI provider with approval prompt, keys in the browser) |
 | **1.8.21** | Search adapters Wikipedia, Wikidata and RIS accepted live; library AI default in `ai.yml` (order book before library before programme, AI group usable without an open book); OpenHands cloud in the AI group (key in the browser, start a task, status and latest messages, consent per book); a "Plugins" group in the settings and the chronology in the project overview |
 | **1.9.0** | Storytelling and readers, part 1: voice note as a skill with shortcut SN; family tree of the characters as SVG (stage 1, no relationship network); network allowlists with hosts per service and a clear block message; fire-signal notation in band-width style in editorial review; ECB rate once per day; UI and skills 1.9.0 |
+| **1.9.1** | Checks as a shared table with a scope selector for book, chapter and section; check tags open the matching row; "Right now" disabled with a reason; short descriptions for a chapter or the whole book queued; writing-practice walkthrough "Writing with the web app" (simulated); UI and skills 1.9.1 |
+| **1.9.2** | AI actions in the standalone web app, part 1: analysis (characters, short descriptions, style, places, timeline, contradictions, language, chronology, character images) for the book or a chapter via the action; "Right now" in the checks table; research for a section via the action; chapter revision checks the requirements and queues the editorial review; UI and skills 1.9.2 |
+| **1.9.4** | AI actions in the standalone web app, part 2: import (store an original, convert, propose an outline, change the proposal, create chapters), character images (variants as idea or selected, save the image style) and anecdotes (capture, plan for a section, open placeholders); UI and skills 1.9.4 |
 
 There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Nothing beyond 1.9.0 is committed and no further version step has been started. The voice note, the family tree (stage 1), the network allowlists, the fire-signal notation and the ECB rate were published with 1.9.0. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), section renumbering (#1135), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.
+Nothing beyond 1.9.4 is committed and no further version step has been started. 1.9.4 takes over the version prepared as 1.9.3; 1.9.3 did not appear as a separate release. The checks table and the writing-practice walkthrough were published with 1.9.1; analysis, research and the preparation of chapter revision with 1.9.2; import, character images and anecdotes in the standalone web app with 1.9.4. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), section renumbering (#1135), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.
 
 ## Planned (planning, no commitment)
 
@@ -58,20 +61,19 @@ This sequence follows the latest coding queue and issue assignments checked on 1
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.9.1 · AI foundation and website** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
-| **1.9.2 · Claude AI** | Group 3 AI actions in the Claude app |
-| **1.9.3 · Web AI** | Group 3 AI actions in the standalone web app, import and character images |
-| **1.9.4 · Principles and upload** | Assistant principles (#659), upload architecture (#616), self-publishing check (#655) |
 | **1.9.5 · Models and reports** | Models/prices (#661), error reports from forks (#660) |
 | **1.9.6 · Queue** | Agents and start conditions (#65) |
 | **1.9.7 · Continuity and checks** | Continuity watcher (#647), evaluation loop (#339) |
 | **1.9.8 · Prompt profiler** | Prompt profiler (#204) |
 | **1.9.9 · More clients** | Views for other clients (#555), Google AI Studio (#667) |
 | **1.9.10 · Storytelling and readers, part 2** | Variants (#646), locations map (#648), test readers (#649), rights check (#650), tension curve (#652), writing goals (#656), feedback from emails (#657), fine outline (#707), excerpt as partial edition (#713), web app offline (#61) |
+| **Later** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
 | **2.0 · Character conversation** | Stage 3 (#431) and related conversation actions |
 | **2.1 · Publishing** | “Guide” and “Publishing” plugins, trailer export in the “Film” plugin |
 | **2.2 · Appearance** | Website-theme selection in the web app (#972, planned no later than this version) |
 | **2.5 · Translation** | Translation of the book (#75) |
+
+Open from the earlier 1.9.4 planning: assistant principles (#659) and the self-publishing check (#655). The upload architecture (#616) is decided: no separate API and no separate storage.
 
 The broad steps in `workflow.yml` remain the planning framework. The more specific queue assignments above take precedence over contradictory older targets; they do not themselves create new roadmap decisions. Only what a published release delivers is available.
 
