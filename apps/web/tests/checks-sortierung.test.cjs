@@ -20,7 +20,6 @@ ctx.window.jsyaml = ctx.jsyaml;
 vm.runInContext(["s01-kern.js", "s04-pruefprotokoll.js", "s06-darstellung.js", "s07-laden.js"].map(f => read("shared/" + f)).join("\n") +
   "\nthis.X = {S, loadBookData, checksCard, recentText, historyFor, rankOf};", ctx);
 const X = ctx.X;
-const ids = html => Array.from(html.matchAll(/data-report="([^\"]+)"/g), m => m[1]);
 (async () => {
   const parsed = ctx.window.jsyaml.load(yaml);
   assert.equal(Object.prototype.toString.call(parsed.checks[0].date), "[object Date]", "reale YAML-Datumserkennung im Test");
@@ -29,12 +28,12 @@ const ids = html => Array.from(html.matchAll(/data-report="([^\"]+)"/g), m => m[
   assert.ok(X.S.checks.every(e => typeof e.date === "string"));
   X.S.checks.forEach(e => { e.report = e.id; });
   const expected = ["neu", "spaet2", "spaet1", "frueh", "ohne2", "ohne1", "alt"];
-  assert.deepEqual(ids(X.checksCard()), expected.slice(0, 5), "erste fünf: Datum, Uhrzeit und zuletzt eingetragen zuerst");
-  X.S.showAll = true;
-  const all = X.checksCard();
-  assert.deepEqual(ids(all), expected, "Alle Prüfungen behält dieselbe Reihenfolge");
-  assert.equal((all.match(/03\.12\.2026/g) || []).length, 5, "Datum jedes gemischten Eintrags sichtbar");
-  assert.match(all, /30\.11\.2026/); assert.match(all, /04\.12\.2026/);
+  const card = await X.checksCard();
+  assert.match(card, /chk-table/, "Prüfungen stehen in der Tabelle");
+  assert.match(card, /data-report="neu"/, "neueste Prüfung je Art steht in der Tabelle");
+  assert.doesNotMatch(card, /data-report="alt"/, "ältere Prüfungen derselben Art stehen nicht in der Tabelle");
+  assert.match(card, /04\.12\.2026/, "Datum der neuesten Prüfung sichtbar");
+  assert.match(card, /Sprachlektorat/);
   assert.match(X.recentText(), /2026-12-04/);
   assert.deepEqual(Array.from(X.historyFor(["s1"]), e => e.CK_ID), expected.slice(1), "Abschnittsverlauf nutzt dieselbe Reihenfolge");
   // Gleiches Datum ohne Uhrzeiten: Liste gibt die Reihenfolge vor, jüngster Eintrag oben.

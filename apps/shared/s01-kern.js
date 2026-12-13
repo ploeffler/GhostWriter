@@ -14,7 +14,7 @@ const MK = {"PLATZHALTER-ANEKDOTE":"anekdote","QUELLE PRÜFEN":"quelle","MEDIZIN
 const MK_LABEL = {anekdote:"Platzhalter-Anekdote",quelle:"Quelle prüfen",medizin:"Medizin prüfen",recht:"Recht prüfen",kontinuitaet:"Kontinuität prüfen"};
 const MARKER_RE = /\[(PLATZHALTER-ANEKDOTE|QUELLE PRÜFEN|MEDIZIN PRÜFEN|RECHT PRÜFEN|KONTINUITÄT PRÜFEN)(?::\s*([^\]]*))?\]/g;
 
-const S = {mcp:null, sample:null, ready:false, owner:"", repo:"", lib:null, book:null, idx:null, cfg:{}, readRef:"", head:"", pr:null, checks:[], files:new Map(), view:"", sec:null, secNo:"", secFile:null, chap:null, msg:null, chat:[], busy:false, report:null, showAll:false, rules:"", webJobs:{}};
+const S = {mcp:null, sample:null, ready:false, owner:"", repo:"", lib:null, book:null, idx:null, cfg:{}, readRef:"", head:"", pr:null, checks:[], files:new Map(), view:"", sec:null, secNo:"", secFile:null, chap:null, msg:null, chat:[], busy:false, report:null, showAll:false, rules:"", webJobs:{}, checkScope:"book"};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};

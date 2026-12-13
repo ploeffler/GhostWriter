@@ -82,6 +82,7 @@ async function act({action, data, text}){
       case "character.create": return characterCreate(data);
       case "character.update": return characterUpdate(data);
       case "run.start": return runStart(data);
+      case "analysis.queue": return analysisQueue(data.kind, data.scope);
       default: if (GW_PORTS.actions && GW_PORTS.actions[action]) return GW_PORTS.actions[action](data);   // Aktionen, die nur ein Anschluss kann (eigene Web-App: Actions starten)
         return unsupported(text, action, data);
     }
