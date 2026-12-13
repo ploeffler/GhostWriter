@@ -82,6 +82,7 @@ async function openBook(branch){
     await loadRole();
     S.skills = null; S.skillsFor = ""; loadSkills().then(() => { if (S.view === "project" || S.view === "chapter" || S.view === "section") { const h = document.querySelector(".claude .ch-head p"); if (h) h.innerHTML = skillLine(h.dataset.base || h.textContent); } }).catch(() => {});
     show("project");
+    if (typeof ohBookCheck === "function") ohBookCheck({quiet:true}).catch(() => {});
   } catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e) ? "Dieses Buch ist noch nicht auf diesem Gerät. Öffne es einmal mit Netz, danach geht es auch offline." : errText(e))}; S.book = null; show("library"); }
 }
 
