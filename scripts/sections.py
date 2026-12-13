@@ -224,17 +224,20 @@ def renumber(base, config):
             path = base / sec['path']
             head, text = read_section(base, sec)
             num = f'{ci}.{si}'
+            new = text
             if str(head.get('number')) != num:
-                text = re.sub(r'(?m)^number: .*$', f'number: "{num}"', text, count=1)
-                text = re.sub(rf'(?m)^# {re.escape(str(head.get("number")))} ', f'# {num} ', text, count=1)
-                path.write_text(text, encoding='utf-8')
+                new = re.sub(r'(?m)^number: .*$', f'number: "{num}"', new, count=1)
+            # Die Überschrift folgt der Nummer unabhängig von der Frontmatter (#1135).
+            new = re.sub(r'(?m)^# \d+(?:\.\d+)*(?= |$)', f'# {num}', new, count=1)
+            if new != text:
+                path.write_text(new, encoding='utf-8')
             rows.append(f'| {num} | {sec["title"]} | `{head.get("status", "planned")}` |')
         readme = base / ch['path'] / 'README.md'
         if readme.is_file():
             r0 = readme.read_text(encoding='utf-8')
             r = re.sub(r'(?m)^# Kapitel \d+ ', f'# Kapitel {ci} ', r0, count=1)
             table = '| Nummer | Abschnitt | Status |\n|---|---|---|\n' + ''.join(x + '\n' for x in rows)
-            r2 = re.sub(r'(?m)^\| Nummer \| Abschnitt \| Status \|\n\|---\|---\|---\|\n(?:\|[^\n]*\n)*', lambda _m: table, r, count=1)
+            r2 = re.sub(r'(?m)^\| Nummer \| Abschnitt \| Status \|\n\|---\|---\|---\|\n(?:\|[^\n]*(?:\n|\Z))*', lambda _m: table, r, count=1)
             if r2 != r0:
                 readme.write_text(r2, encoding='utf-8')
 
