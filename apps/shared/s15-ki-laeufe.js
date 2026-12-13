@@ -150,6 +150,97 @@ async function webCheck(id){
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};
   show("section", id);
 }
+/* Ganze-Buch-Läufe (Q238, #1160): ein Analyse-Lauf über das ganze Buch, mit Fortschritt, Abbruch und Dauer/Kosten.
+   Die KI läuft in der Action, nicht im Browser. Die App beobachtet nur den gestarteten Lauf; sie schreibt nichts
+   und übernimmt nichts. Ein Abbruch beendet den Lauf, bevor Vorschläge übernommen werden. Für große Bücher bleibt
+   die Warteschlange der robuste Weg. */
+const WB = {active:false, pending:0, runId:null, started:0, until:0, timer:0, status:"", conclusion:"", msg:"", canceled:false,
+            cancelRequested:false, inputs:null, kinds:"", progress:{done:0, total:0}, steps:[], cost:"", error:""};
+function wbDuration(ms){
+  const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h} h ${m} min` : m ? `${m} min ${r} s` : `${r} s`;
+}
+async function wbProgress(kinds){
+  const units = Math.max(1, allSecs().length), list = String(kinds || "").split(",").filter(Boolean);
+  let done = 0, total = 0;
+  for (const kind of list){
+    let files = [];
+    try { files = await GW_PORTS.git.listDir(`analysis/cache/${kind}`, S.readRef); } catch (e) {}
+    done += files.filter(e => /\.json$/.test(e.name)).length;
+    total += units;
+  }
+  WB.progress = {done, total};
+}
+async function wbCost(started){
+  try {
+    const text = (await getFile("costs/project.yml", S.readRef, true)).text, data = window.jsyaml.load(text) || {};
+    const sums = {};
+    for (const e of data.entries || []){
+      if (!e || !e.occurred_at || Date.parse(e.occurred_at) < started - 60000) continue;
+      if (e.cost_amount == null) continue;
+      const cur = e.currency || "EUR";
+      sums[cur] = (sums[cur] || 0) + Number(e.cost_amount);
+    }
+    const parts = Object.entries(sums).map(([cur, n]) => `${n.toFixed(2).replace(".", ",")} ${cur}`);
+    WB.cost = parts.length ? parts.join(" · ") : "keine Kosten erfasst";
+  } catch (e) { WB.cost = "Kosten noch nicht abrufbar"; }
+}
+function wholeBookStarted(inputs){
+  const data = typeof inputs === "string" ? {kind:inputs, scope:"book"} : Object.assign({scope:"book"}, inputs || {});
+  WB.active = true; WB.pending = Date.now(); WB.started = Date.now(); WB.until = Date.now() + 60 * 60 * 1000;
+  WB.runId = null; WB.status = "queued"; WB.conclusion = ""; WB.msg = "Der Lauf ist eingereiht."; WB.canceled = false;
+  WB.cancelRequested = false; WB.inputs = data; WB.kinds = String(data.kind || ""); WB.progress = {done:0, total:0}; WB.steps = []; WB.cost = "";
+  WB.error = ""; clearTimeout(WB.timer); wbWatch();
+}
+async function wbWatch(){
+  clearTimeout(WB.timer);
+  if (!WB.active || S.view !== "ki" || KI.tab !== "analysis" || Date.now() > WB.until) return;
+  WB.timer = setTimeout(async () => {
+    if (!WB.active || S.view !== "ki" || KI.tab !== "analysis") return;
+    try {
+      const runs = await GW_PORTS.git.listRuns("analyse.yml", {perPage:10, branch:S.book.branch});
+      const run = runs.find(r => Date.parse(r.created) >= WB.pending - 15000) || (WB.runId && runs.find(r => r.id === WB.runId));
+      if (run){
+        WB.runId = run.id; WB.status = run.status; WB.conclusion = run.conclusion || "";
+        if (WB.cancelRequested && run.status !== "completed"){
+          try { await GW_PORTS.git.cancelRun(run.id); WB.msg = "Abbruch angefordert. Der Lauf endet, bevor etwas übernommen wird."; }
+          catch (e) { WB.msg = "Abbruch konnte nicht angefordert werden: " + errText(e); }
+          WB.cancelRequested = false;
+        }
+        try { WB.steps = await GW_PORTS.git.runJobs(run.id); } catch (e) {}
+        await wbProgress(WB.kinds);
+        if (run.status === "completed"){
+          WB.active = false;
+          if (run.conclusion === "cancelled") WB.msg = "Abgebrochen – der Lauf wurde beendet. Es wird nichts übernommen.";
+          else if (run.conclusion === "success") WB.msg = "Fertig. Die Vorschläge stehen unter den letzten Ergebnissen; übernommen wird im Chat.";
+          else WB.msg = "Der Lauf ist beendet (" + (run.conclusion || "ohne Ergebnis") + ").";
+          await wbCost(WB.started);
+        } else {
+          WB.msg = WB.canceled ? "Wird abgebrochen …" : "Der Lauf läuft.";
+        }
+      } else {
+        WB.msg = "Warte auf den Lauf …";
+      }
+    } catch (e) { WB.error = errText(e); WB.msg = "Fortschritt nicht lesbar: " + WB.error; }
+    if (S.view === "ki" && KI.tab === "analysis") await kiView();
+    else wbWatch();
+  }, 6000);
+}
+async function wholeBookCancel(){
+  if (!WB.active) return;
+  WB.canceled = true;
+  if (WB.runId){
+    try { await GW_PORTS.git.cancelRun(WB.runId); WB.msg = "Abbruch angefordert. Der Lauf endet, bevor etwas übernommen wird."; }
+    catch (e) { WB.msg = "Abbruch konnte nicht angefordert werden: " + errText(e); }
+  } else { WB.cancelRequested = true; WB.msg = "Abbruch angefordert; er wirkt, sobald der Lauf sichtbar ist."; }
+  if (S.view === "ki") await kiView();
+}
+async function wholeBookRestart(){
+  if (!WB.inputs) return;
+  await GW_PORTS.git.dispatch("analyse.yml", S.book.branch, WB.inputs);
+  wholeBookStarted(WB.inputs);
+  if (S.view === "ki") await kiView();
+}
 async function saveRun(i){
   const m = S.chat[i], run = m.run, x0 = allSecs().find(v => v.s.id === run.section_id); if (!x0) return;
   const RES_RE = /<<<RECHERCHE\n?([\s\S]*?)RECHERCHE>>>/, body = run.task === "research" ? (RES_RE.exec(m.content) || [])[1] : (PROPOSAL.exec(m.content) || [])[1];
