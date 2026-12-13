@@ -1,4 +1,5 @@
 """Abschnitte zusammenlegen, entfernen, verschieben (#293, scripts/sections.py)."""
+import re
 import shutil
 import sys
 import tempfile
@@ -50,6 +51,31 @@ class SectionsTest(unittest.TestCase):
         text = text.replace('## Ziel des Abschnitts\n\nOffen.', f'## Ziel des Abschnitts\n\n{goal}', 1)
         path.write_text(text, encoding='utf-8')
         return path
+
+    def test_renumber_setzt_veraltete_ueberschrift_gerade(self):
+        """#1135: Die Überschrift folgt der Nummer, auch wenn die Frontmatter stimmt."""
+        cfg = self.config()
+        sec = cfg['structure']['chapters'][0]['sections'][0]
+        path = self.base / sec['path']
+        text = re.sub(r'(?m)^# .*$', '# 9.9 Alter Titel', path.read_text(encoding='utf-8'), count=1)
+        path.write_text(text, encoding='utf-8')
+        sections.renumber(self.base, cfg)
+        text = path.read_text(encoding='utf-8')
+        self.assertIn('\n# 1.1 Alter Titel\n', text)
+        self.assertNotIn('# 9.9', text)
+
+    def test_renumber_erneuert_tabelle_ohne_abschliessenden_umbruch(self):
+        """#1135: Eine Tabelle am Dateiende ohne Zeilenumbruch wird ersetzt."""
+        cfg = self.config()
+        readme = self.base / cfg['structure']['chapters'][0]['path'] / 'README.md'
+        text = readme.read_text(encoding='utf-8')
+        start = text.index('| Nummer | Abschnitt | Status |')
+        rows = [line for line in text[start:].split('\n') if line.startswith('|')]
+        rows[-1] = '| 1.9 | ALT | `planned` |'
+        readme.write_text(text[:start] + '\n'.join(rows), encoding='utf-8')
+        sections.renumber(self.base, cfg)
+        last = readme.read_text(encoding='utf-8').rstrip('\n').split('\n')[-1]
+        self.assertEqual(last, '| 1.9 | Ausblick | `writing` |')
 
     def test_merge_without_manuscript(self):
         self.blank(S3, goal='Etiketten einordnen.')
