@@ -64,7 +64,7 @@ function patchRun(){
 function desk(name, data, extra, key){
   if (S.chatKey !== key){ S.chat = []; S.chatKey = key; }
   $("app").innerHTML = GW_PORTS.noChat ? `<div class="one">${msgBox()}<div id="gw"></div>${extra || ""}</div>` : `<div class="desk"><div>${msgBox()}<div id="gw"></div>${extra || ""}</div>${claudePanel()}</div>`;
-  gwRender(name, data); patchRun(); crumbs(); renderChat(); window.scrollTo(0, 0);
+  gwRender(name, data); patchRun(); crumbs(); renderChat(); wireCheckTags($("app")); wireCheckTable($("app")); window.scrollTo(0, 0);
 }
 async function show(view, arg){
   S.view = view;
@@ -72,7 +72,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
@@ -92,14 +92,138 @@ async function show(view, arg){
     if (view === "report"){ $("app").innerHTML = `<div class="one"><div class="card report"><button class="btn" data-go="back" style="margin-bottom:16px">‹ Zurück</button><p class="dim">${esc(S.report.path)}</p>${mdDoc(S.report.text)}</div></div>`; window.scrollTo(0, 0); return; }
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; $("app").innerHTML = `<div class="one">${msgBox()}</div>`; }
 }
-function checksCard(){
-  if (!S.checks.length) return "";
-  const scopeName = sc => (Array.isArray(sc) ? sc : [sc]).map(id => { if (id === "book") return "ganzes Buch"; let r = id; chapters().forEach((c, ci) => { if (c.id === id) r = "Kapitel " + (ci + 1); (c.sections || []).forEach((s, si) => { if (s.id === id) r = `Abschnitt ${ci + 1}.${si + 1}`; }); }); return r; }).join(", ");
-  const kn = k => k.startsWith("analysis:") ? "Analyse: " + (ANA[k.slice(9)] || k.slice(9)) : (KIND_LONG[k] || k);
-  const fd = e => deDate(String(e.date || "")) + (e.time ? ", " + e.time : "");
-  const list = S.checks.map((e, i) => [i, e]).sort((a, b) => rankOf(b[1], b[0]).localeCompare(rankOf(a[1], a[0]))).map(v => v[1]);
-  const items = (S.showAll ? list : list.slice(0, 5)).map(e => `<li><div><b>${esc(kn(e.kind))}</b> <span class="w">· ${esc(scopeName(e.scope || []))} · ${esc(fd(e))}</span></div><span class="res ${esc(e.result)}">${esc(RES[e.result] || e.result)}</span>${e.note ? `<div class="nt">${esc(e.note)}</div>` : ""}${e.report ? `<div class="nt"><button class="link" data-report="${esc(e.report)}">Bericht öffnen</button></div>` : ""}</li>`).join("");
-  return `<div class="card" style="margin-top:16px"><b>Prüfberichte</b><ul class="chk" style="margin-top:6px">${items}</ul>${list.length > 5 ? `<button class="link" data-act="allchecks" style="margin-top:6px">${S.showAll ? "Weniger anzeigen" : "Alle " + list.length + " Prüfungen"}</button>` : ""}</div>`;
+function chkScopes(){
+  const out = [{id:"book", label:"Ganzes Buch"}];
+  chapters().forEach((c, ci) => {
+    out.push({id:c.id, label:`Kapitel ${ci + 1}`});
+    (c.sections || []).forEach((s, si) => out.push({id:s.id, label:`Abschnitt ${ci + 1}.${si + 1}`}));
+  });
+  const ser = bookSeries();
+  if (ser) out.push({id:"series", label:`Serie „${ser.title}“`, off:"Prüfungen für die ganze Serie gibt es noch nicht."});
+  return out;
+}
+function chkUnit(scope){
+  if (scope === "book") return new Set(allSecs().map(v => v.s.id));
+  if (scope === "series") return new Set();
+  return new Set(resolve([scope]));
+}
+function chkLatest(kind, unit){
+  const hits = S.checks.map((e, i) => {
+    if (e.kind !== kind) return null;
+    const hit = resolve(e.scope || []).filter(x => unit.has(x));
+    return hit.length ? {e, hit, rank:rankOf(e, i)} : null;
+  }).filter(Boolean).sort((a, b) => b.rank.localeCompare(a.rank));
+  return hits[0] || null;
+}
+function chkKinds(unit){
+  const out = EDITORIAL.slice();
+  Object.keys(ANA).forEach(k => {
+    const kind = "analysis:" + k;
+    if (kind === "analysis:summaries" || chkLatest(kind, unit)) out.push(kind);
+  });
+  return out;
+}
+async function chkQueued(){
+  const out = new Set();
+  try {
+    const {jobs} = await queueJobs();
+    jobs.forEach(j => {
+      const a = j.data && j.data.analysis;
+      if (j.type === "analysis" && a && a.kind === "summaries" && j.state !== "failed") out.add(String(a.scope || "book"));
+    });
+  } catch (e) {}
+  return out;
+}
+function chkScopeNumber(scope){
+  const i = chapters().findIndex(c => c.id === scope);
+  return i >= 0 ? String(i + 1) : "";
+}
+function chkRow(kind, unit, scope, queued){
+  const isAna = kind.startsWith("analysis:"), ana = isAna ? kind.slice(9) : "";
+  const name = isAna ? (ANA[ana] || ana) : (KIND_LONG[kind] || kind), short = isAna ? (ANA_SHORT[ana] || "A") : (LABEL[kind] || [kind, kind[0]])[1];
+  const hit = chkLatest(kind, unit), t = hit ? mkTag(hit.e, hit.hit, unit) : null;
+  const result = t ? t.CK_RESULT : "unknown", resultText = t ? (RES[result] || result) : "noch nicht geprüft";
+  const stateText = t ? (STATE[t.CK_STATE] || t.CK_STATE) : "–";
+  const when = hit ? (deDate(String(hit.e.date || "")) + (hit.e.time ? ", " + hit.e.time : "")) : "";
+  const report = hit && hit.e.report ? hit.e.report : "";
+  const id = "chk-row-" + kind.replace(/[^a-z0-9]+/gi, "-"), isSum = kind === "analysis:summaries", num = chkScopeNumber(scope);
+  const canQueue = isSum && (scope === "book" || num), key = scope === "book" ? "book" : num;
+  let queue;
+  if (canQueue && queued.has(key)) queue = `<span class="res passed">eingereiht</span><button class="btn" disabled title="Der Auftrag steht schon in der Warteschlange." aria-disabled="true">In der Warteschlange</button>`;
+  else if (canQueue) queue = `<button class="btn" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.queue", kind:"summaries", scope, label:"Kurzbeschreibungen in die Warteschlange"}))}' title="Kurzbeschreibungen für ${esc(scope === "book" ? "das ganze Buch" : "Kapitel " + num)} als Hintergrundauftrag einreihen.">In die Warteschlange</button>`;
+  else if (isSum) queue = `<button class="btn" disabled title="Kurzbeschreibungen gibt es je Kapitel und fürs ganze Buch, nicht je Abschnitt." aria-disabled="true">In die Warteschlange</button>`;
+  else queue = `<button class="btn" disabled title="Für diese Prüfung gibt es noch keinen Warteschlangen-Auftrag." aria-disabled="true">In die Warteschlange</button>`;
+  const nowWhy = isSum ? "Sofort startet in 1.9.1 noch nicht in der App. Nutze die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
+  return `<tr id="${id}" data-kind="${esc(kind)}"${isSum && queued.has(key) ? ' class="is-queued"' : ""}>
+<td data-label="Prüfung"><b>${esc(name)}</b> <span class="w">${esc(short)}</span>${when ? `<div class="nt">${esc(when)}</div>` : ""}</td>
+<td data-label="Ergebnis"><span class="res ${esc(result)}">${esc(resultText)}</span>${report ? ` <button class="link" data-report="${esc(report)}">Bericht</button>` : ""}</td>
+<td data-label="Status">${esc(stateText)}</td>
+<td data-label="Gleich jetzt"><button class="btn chk-now" disabled title="${esc(nowWhy)}" aria-disabled="true">Gleich jetzt</button></td>
+<td data-label="In der Warteschlange">${queue}</td></tr>`;
+}
+async function checksCard(){
+  const scopes = chkScopes();
+  if (!scopes.some(s => s.id === S.checkScope && !s.off)) S.checkScope = "book";
+  const scope = scopes.find(s => s.id === S.checkScope) || scopes[0];
+  const unit = chkUnit(scope.id), kinds = chkKinds(unit), queued = await chkQueued();
+  const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
+  const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
+  return `<div class="card chk-card" style="margin-top:16px">
+<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select></div>
+<p class="dim chk-hint">Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in 1.9.1 noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.</p>
+<div class="chk-wrap"><table class="kv chk-table"><caption class="sr-only">Prüfungen und Aufträge</caption><thead><tr><th>Prüfung</th><th>Ergebnis</th><th>Status</th><th>Gleich jetzt</th><th>In der Warteschlange</th></tr></thead><tbody>${rows}</tbody></table></div>
+</div>`;
+}
+function chkKindFromTag(el){
+  const txt = String(el.textContent || "").trim(), title = String(el.getAttribute("title") || "").trim(), pairs = [];
+  EDITORIAL.forEach(k => { pairs.push([LABEL[k][0], k], [LABEL[k][1], k]); });
+  Object.keys(ANA).forEach(k => { pairs.push([ANA[k], "analysis:" + k], [ANA_SHORT[k], "analysis:" + k]); });
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  const hit = pairs.find(([s]) => txt.startsWith(s) || title.startsWith(s));
+  return hit ? hit[1] : "";
+}
+function chkScroll(kind){
+  const row = document.getElementById("chk-row-" + kind.replace(/[^a-z0-9]+/gi, "-"));
+  if (!row) return;
+  row.scrollIntoView({block:"center", behavior:"smooth"});
+  row.classList.add("chk-flash");
+  setTimeout(() => row.classList.remove("chk-flash"), 1800);
+}
+function wireCheckTags(root){
+  root.querySelectorAll(".gw-check").forEach(el => {
+    if (el.dataset.chkWired) return;
+    const kind = chkKindFromTag(el); if (!kind) return;
+    el.dataset.chkWired = "1"; el.tabIndex = 0; el.setAttribute("role", "button");
+    const open = ev => {
+      if (ev){ ev.preventDefault(); ev.stopPropagation(); }
+      const holder = el.closest("[data-id]"), scope = holder ? holder.getAttribute("data-id") : "book";
+      S.checkScope = scope;
+      if (!document.getElementById("chk-row-" + kind.replace(/[^a-z0-9]+/gi, "-"))) show("project").then(() => chkScroll(kind));
+      else chkScroll(kind);
+    };
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") open(ev); });
+  });
+}
+function wireCheckTable(root){
+  const sel = root.querySelector("#chk-scope");
+  if (sel && !sel.dataset.chkWired){ sel.dataset.chkWired = "1"; sel.addEventListener("change", () => { S.checkScope = sel.value; show("project"); }); }
+}
+async function analysisQueue(kind, scope){
+  busy("Auftrag wird in die Warteschlange gelegt …");
+  try {
+    if (kind !== "summaries") throw {message:"In dieser Version lässt sich nur „Kurzbeschreibungen“ einreihen."};
+    const sc = String(scope || "book"), ci = chapters().findIndex(c => c.id === sc);
+    if (sc !== "book" && ci < 0) throw {message:"Bereich nicht gefunden."};
+    const work = await prepareWork(); await loadBookData(work);
+    const list = await listDir("jobs", work);
+    const n = Math.max(0, ...list.map(e => Number((/^request-(\d+)\.yml$/.exec(e.name) || [])[1] || 0))) + 1;
+    const name = `request-${String(n).padStart(3, "0")}.yml`, num = sc === "book" ? "book" : String(ci + 1);
+    const content = `type: analysis\nrequested_at: "${nowIso()}"\nrequested_by: web-app\nanalysis:\n  kind: summaries\n  scope: ${yq(num)}\n`;
+    const r = await commit([{path:`jobs/${name}`, content}], `Kurzbeschreibungen für ${sc === "book" ? "das ganze Buch" : "Kapitel " + num} in die Warteschlange`, {action:"analysis.queue"});
+    S.msg = savedMsg("Kurzbeschreibungen eingereiht.", r);
+  } catch (e) { S.msg = failMsg(e); }
+  return show("project");
 }
 function mdDoc(t){
   const L = esc(t.replace(/^---\n[\s\S]*?\n---\n/, "")).split("\n"), out = []; let list = null;

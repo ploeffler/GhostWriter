@@ -48,6 +48,27 @@ input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);backgroun
 .chk .w{font-size:13px;color:var(--text-muted)}.chk .nt{grid-column:1/-1;font-size:13px;color:var(--text-muted)}
 .res{font-size:12px;font-weight:600;white-space:nowrap;padding:1px 7px;border:.5px solid currentColor;align-self:start}
 .res.passed{color:var(--text-success)}.res.passed_with_notes{color:var(--text-accent)}.res.failed{color:var(--text-danger)}.res.incomplete,.res.unknown{color:var(--text-muted)}
+.chk-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chk-scope{font:inherit;font-size:13px;padding:4px 8px;border:.5px solid var(--border);background:var(--surface-2);color:var(--text-primary);max-width:100%}
+.chk-hint{font-size:12px;line-height:1.45;margin:4px 0 8px}
+.chk-wrap{overflow-x:auto}
+.chk-table{width:100%;border-collapse:collapse;margin:0}
+.chk-table th,.chk-table td{padding:7px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:13px;text-align:left}
+.chk-table th{font-size:11px;letter-spacing:.04em;color:var(--text-muted);font-weight:600;white-space:nowrap}
+.chk-table td:first-child{min-width:130px}.chk-table td:last-child{min-width:150px}
+.chk-table .nt{font-size:12px;color:var(--text-muted);margin-top:2px}
+.chk-table .btn{font-size:12px;padding:4px 8px;white-space:nowrap}
+.chk-table .btn[disabled]{opacity:.55;cursor:not-allowed}
+.chk-table tr.is-queued td{background:var(--bg-accent)}
+.chk-table tr.chk-flash td{background:var(--bg-warning);transition:background .3s}
+@media(max-width:700px){
+  .chk-table thead{display:none}
+  .chk-table,.chk-table tbody,.chk-table tr,.chk-table td{display:block;width:100%}
+  .chk-table tr{border-top:.5px solid var(--border);padding:6px 0}
+  .chk-table td{border:0;padding:3px 0;display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
+  .chk-table td::before{content:attr(data-label);flex:0 0 40%;font-size:11px;font-weight:600;color:var(--text-muted)}
+  .chk-table td:first-child{min-width:0}.chk-table td:last-child{min-width:0}
+}
 .report h1{font-size:26px;line-height:1.15;margin:0 0 12px}.report h2{font-size:19px;margin:20px 0 6px}.report h3{font-size:16px;margin:14px 0 4px}
 .report p,.report li{max-width:76ch}.report blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid #e8731c}
 aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-height:calc(100vh - 90px);background:var(--surface-1);border:.5px solid var(--border)}
