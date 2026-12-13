@@ -2,7 +2,7 @@
    Analyse und Recherche starten die Actions des Buch-Repositorys; die Kapitelüberarbeitung prüft die Voraussetzungen
    und reiht die Rundumprüfung ein. Die KI selbst läuft nicht im Browser: die Action nutzt den eingestellten Anbieter
    und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
-const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", back:null};
+const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
   ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
 const KI_READY = new Set(["writing", "revision", "fact_check", "ready_for_approval", "approved"]);
@@ -123,14 +123,22 @@ async function kiView(){
     <button class="btn pri" data-ki-start="revision">Rundumprüfung einreihen</button></form>`;
   const resultHtml = results.length ? results.map(r => `<details style="margin:6px 0"><summary><b>${esc(r.label)}</b> <span class="dim">· ${esc(r.name)}</span></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc((r.text || "").slice(0, 6000))}</pre><p class="dim" style="font-size:12px"><a href="${esc(kiGhUrl(r.path))}" target="_blank" rel="noopener">Auf GitHub öffnen</a></p></details>`).join("")
     : '<p class="dim">Noch keine Analyse in diesem Buch. Starte oben eine Analyse; das Ergebnis erscheint nach dem Lauf.</p>';
+  const tabs = [["analysis", "Analyse"], ["research", "Recherche"], ["revision", "Kapitelüberarbeitung"]];
+  if (typeof kiImportPanel === "function") tabs.push(["import", "Import"]);
+  if (typeof kiFigurenPanel === "function") tabs.push(["figurenbild", "Figurenbilder"]);
+  if (typeof kiAnekdotenPanel === "function") tabs.push(["anekdoten", "Anekdoten"]);
+  if (!tabs.some(t => t[0] === KI.tab)) KI.tab = "analysis";
   const tabBody = KI.tab === "analysis" ? `<section class="card"><b>Analyse starten</b><p class="dim" style="margin:6px 0">Liest das Buch oder ein Kapitel mit der eingestellten KI und legt Vorschläge unter <code>analysis/</code> ab. Nichts am Buch wird geändert; übernommen wird im Chat.</p>${analysisForm}</section>
       <section class="card"><b>Letzte Ergebnisse</b>${resultHtml}</section>`
     : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Die Action sucht mit dem eingestellten Anbieter im Netz und legt die Recherche mit Quellen ins Änderungspaket. Übernommen wird erst mit deiner Bestätigung.</p>${researchForm}</section>`
-    : `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
-       <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`;
+    : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
+       <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`
+    : KI.tab === "import" ? await kiImportPanel()
+    : KI.tab === "figurenbild" ? await kiFigurenPanel()
+    : await kiAnekdotenPanel();
   $("app").innerHTML = `<div class="one">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">KI-Aktionen<span class="dim" style="font-size:14px;font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-act="ki-back">Zurück</button></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">${kiTabButton("analysis", "Analyse")}${kiTabButton("research", "Recherche")}${kiTabButton("revision", "Kapitelüberarbeitung")}</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">${tabs.map(([id, label]) => kiTabButton(id, label)).join("")}</div>
     ${KI.msg ? `<div class="note info" role="status">${esc(KI.msg)}</div>` : ""}${msgBox()}
     ${tabBody}</div>`;
   window.scrollTo(0, 0);

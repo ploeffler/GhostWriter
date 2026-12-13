@@ -927,7 +927,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.2", APP_BUILD = "950b71f17bb7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.3", APP_BUILD = "6797b37fc150", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2063,7 +2063,7 @@ document.addEventListener("click", ev => {
    Analyse und Recherche starten die Actions des Buch-Repositorys; die Kapitelüberarbeitung prüft die Voraussetzungen
    und reiht die Rundumprüfung ein. Die KI selbst läuft nicht im Browser: die Action nutzt den eingestellten Anbieter
    und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
-const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", back:null};
+const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
   ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
 const KI_READY = new Set(["writing", "revision", "fact_check", "ready_for_approval", "approved"]);
@@ -2184,14 +2184,22 @@ async function kiView(){
     <button class="btn pri" data-ki-start="revision">Rundumprüfung einreihen</button></form>`;
   const resultHtml = results.length ? results.map(r => `<details style="margin:6px 0"><summary><b>${esc(r.label)}</b> <span class="dim">· ${esc(r.name)}</span></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc((r.text || "").slice(0, 6000))}</pre><p class="dim" style="font-size:12px"><a href="${esc(kiGhUrl(r.path))}" target="_blank" rel="noopener">Auf GitHub öffnen</a></p></details>`).join("")
     : '<p class="dim">Noch keine Analyse in diesem Buch. Starte oben eine Analyse; das Ergebnis erscheint nach dem Lauf.</p>';
+  const tabs = [["analysis", "Analyse"], ["research", "Recherche"], ["revision", "Kapitelüberarbeitung"]];
+  if (typeof kiImportPanel === "function") tabs.push(["import", "Import"]);
+  if (typeof kiFigurenPanel === "function") tabs.push(["figurenbild", "Figurenbilder"]);
+  if (typeof kiAnekdotenPanel === "function") tabs.push(["anekdoten", "Anekdoten"]);
+  if (!tabs.some(t => t[0] === KI.tab)) KI.tab = "analysis";
   const tabBody = KI.tab === "analysis" ? `<section class="card"><b>Analyse starten</b><p class="dim" style="margin:6px 0">Liest das Buch oder ein Kapitel mit der eingestellten KI und legt Vorschläge unter <code>analysis/</code> ab. Nichts am Buch wird geändert; übernommen wird im Chat.</p>${analysisForm}</section>
       <section class="card"><b>Letzte Ergebnisse</b>${resultHtml}</section>`
     : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Die Action sucht mit dem eingestellten Anbieter im Netz und legt die Recherche mit Quellen ins Änderungspaket. Übernommen wird erst mit deiner Bestätigung.</p>${researchForm}</section>`
-    : `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
-       <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`;
+    : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
+       <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`
+    : KI.tab === "import" ? await kiImportPanel()
+    : KI.tab === "figurenbild" ? await kiFigurenPanel()
+    : await kiAnekdotenPanel();
   $("app").innerHTML = `<div class="one">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">KI-Aktionen<span class="dim" style="font-size:14px;font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-act="ki-back">Zurück</button></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px">${kiTabButton("analysis", "Analyse")}${kiTabButton("research", "Recherche")}${kiTabButton("revision", "Kapitelüberarbeitung")}</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">${tabs.map(([id, label]) => kiTabButton(id, label)).join("")}</div>
     ${KI.msg ? `<div class="note info" role="status">${esc(KI.msg)}</div>` : ""}${msgBox()}
     ${tabBody}</div>`;
   window.scrollTo(0, 0);
@@ -2220,6 +2228,276 @@ document.addEventListener("click", async ev => {
     b.disabled = false; b.textContent = "Starten";
     S.msg = {kind:"err", html:esc(errText(e))}; await kiView();
   }
+});
+/* ---------- Manuskriptimport in der eigenen Web-App (#951 Gruppe 3, 1.9.3) ----------
+   Die App legt das Original im Arbeits-Branch ab und startet die Action „Manuskript importieren“ (`import.yml`).
+   Umwandeln, Gliederung vorschlagen, Änderungen anwenden und Kapitel anlegen laufen im Repository; die Vorschau
+   bleibt lesbar, bis der Benutzer sie übernimmt. */
+const KI_IMPORT_WORKFLOW = "import.yml";
+async function kiImportData(){
+  const read = async path => { try { return (await getFile(path, S.readRef, true)).text; } catch (e) { return ""; } };
+  const yaml = text => { try { return window.jsyaml.load(text || "") || {}; } catch (e) { return {}; } };
+  const json = text => { try { return JSON.parse(text || "null"); } catch (e) { return null; } };
+  let originals = [];
+  try { originals = (await listDir("import/original", S.readRef)).filter(e => !e.dir).map(e => e.name).sort(); } catch (e) {}
+  return {source:yaml(await read("import/import.yml")), proposal:json(await read("import/proposal.json")),
+    outline:json(await read("import/outline.json")), originals};
+}
+function kiImportName(value){
+  const name = String(value || "").trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return name ? (/\.[A-Za-z0-9]+$/.test(name) ? name : name + ".md") : "";
+}
+function kiImportStepInputs(step, form){
+  const val = name => ((form.querySelector(`[name="${name}"]`) || {}).value || "").trim();
+  const checked = name => !!(form.querySelector(`[name="${name}"]`) || {}).checked;
+  const inputs = {step, file:"", ops:"[]", writing_approval:"false", by:"", prompt_profile:checked("prompt_profile") ? "true" : "false", confirm_low_budget:checked("confirm_low_budget") ? "true" : "false"};
+  if (step === "convert"){
+    inputs.file = val("file");
+    if (!/^import\/original\/[^/]+$/.test(inputs.file)) return {problem:"Bitte ein Original unter import/original/ wählen."};
+  }
+  if (step === "edit"){
+    inputs.ops = val("ops") || "[]";
+    try { const ops = JSON.parse(inputs.ops); if (!Array.isArray(ops)) throw new Error(); } catch (e) { return {problem:"Die Änderungen müssen eine JSON-Liste sein."}; }
+  }
+  if (step === "apply"){
+    inputs.writing_approval = checked("writing_approval") ? "true" : "false";
+    inputs.by = inputs.writing_approval ? (S.login || "") : "";
+    if (inputs.writing_approval && !inputs.by) return {problem:"Für die Schreibfreigabe fehlt die GitHub-Anmeldung."};
+  }
+  return {inputs};
+}
+async function kiImportStep(step, form){
+  const {inputs, problem} = kiImportStepInputs(step, form); if (problem) return problem;
+  await GW_PORTS.git.dispatch(KI_IMPORT_WORKFLOW, workOf(S.book), inputs);
+  KI.msg = step === "convert" ? "Umwandlung gestartet. Danach den Vorschlag prüfen." : step === "outline" ? "Gliederungsvorschlag wird erstellt." : step === "apply" ? "Kapitel werden angelegt." : "Änderungen werden angewendet.";
+  return "";
+}
+async function kiImportSave(form){
+  const name = kiImportName((form.querySelector('[name="name"]') || {}).value);
+  const text = (form.querySelector('[name="text"]') || {}).value || "";
+  if (!name) return "Bitte einen Dateinamen angeben (z. B. roman.md).";
+  if (!text.trim()) return "Bitte den Manuskripttext einfügen.";
+  await commit([{path:`import/original/${name}`, content:text}], `Manuskriptoriginal ${name} abgelegt`, {action:"import.edit"});
+  KI.msg = `Original ${name} abgelegt. Jetzt „Umwandeln“ starten.`;
+  return "";
+}
+async function kiImportPanel(){
+  const d = await kiImportData(), prop = d.proposal || {}, chapters = prop.chapters || [];
+  const source = d.source || {}, originals = d.originals || [];
+  const count = chapters.reduce((n, c) => n + 1 + ((c.sections || []).length), 0);
+  const fileOpts = originals.map(n => `<option value="import/original/${esc(n)}"></option>`).join("");
+  const status = `<p class="dim" style="margin:6px 0">${source.datei ? `Original: <code>${esc(source.datei)}</code>` : "Noch kein Original abgelegt."}${chapters.length ? ` · Vorschlag: ${chapters.length} Kapitel, ${count} Teile` : ""}${d.outline ? " · Gliederungsvorschlag vorhanden" : ""}</p>`;
+  const original = `<section class="card"><b>1. Original ablegen</b><p class="dim" style="margin:6px 0">Der Text bleibt unverändert unter <code>import/original/</code>. DOCX, ODT, EPUB, HTML, Markdown und Text wandelt die Action um; für PDF braucht sie <code>pdftotext</code>.</p>
+    <form data-ki-import="save"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="name" placeholder="roman.md" style="max-width:220px"><button class="btn" data-ki-import-save>Text als Original ablegen</button></div>
+    <textarea class="in" name="text" rows="6" placeholder="Manuskripttext hier einfügen (Markdown oder reiner Text)" style="width:100%;max-width:760px"></textarea></form>
+    ${originals.length ? `<p class="dim" style="font-size:12px;margin-top:8px">Vorhanden: ${originals.map(n => `<code>${esc(n)}</code>`).join(", ")}</p>` : ""}</section>`;
+  const convert = `<section class="card"><b>2. Umwandeln und Gliederung prüfen</b><p class="dim" style="margin:6px 0">„Umwandeln“ liest das Original und legt einen Vorschlag unter <code>import/proposal.json</code> ab. Hat der Text keine Gliederung, schlägt die Action mit KI eine vor.</p>
+    <form data-ki-import="convert"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="file" list="ki-import-files" placeholder="import/original/roman.md" style="max-width:360px"><datalist id="ki-import-files">${fileOpts}</datalist><button class="btn pri" data-ki-import-step="convert">Umwandeln</button><button class="btn" data-ki-import-step="outline">Gliederung vorschlagen</button></div></form>
+    ${chapters.length ? `<details style="margin-top:8px"><summary><b>Vorschlag ansehen</b> <span class="dim">· ${chapters.length} Kapitel</span></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc(JSON.stringify(prop, null, 2).slice(0, 12000))}</pre></details>` : ""}
+    ${d.outline ? `<details style="margin-top:8px"><summary><b>Gliederungsvorschlag ansehen</b></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc(JSON.stringify(d.outline, null, 2).slice(0, 12000))}</pre></details><button class="btn" data-ki-import-outline-apply style="margin-top:6px">Gliederungsvorschlag übernehmen</button>` : ""}</section>`;
+  const edit = `<section class="card"><b>3. Vorschlag ändern</b><p class="dim" style="margin:6px 0">Änderungen als JSON-Liste, z. B. <code>[{"op":"rename_chapter","chapter":1,"title":"Ankunft"}]</code>. Erlaubt sind <code>rename_chapter</code>, <code>rename_section</code>, <code>split_scenes</code>, <code>merge_sections</code>, <code>merge_chapters</code>, <code>split_chapter</code>, <code>to_matter</code>, <code>to_chapter</code>, <code>outline</code>, <code>discard_outline</code>.</p>
+    <form data-ki-import="edit"><textarea class="in" name="ops" rows="3" style="width:100%;max-width:760px" placeholder='[{"op":"rename_chapter","chapter":1,"title":"Ankunft"}]'>[]</textarea><button class="btn" data-ki-import-step="edit" style="margin-top:6px">Änderungen anwenden</button></form></section>`;
+  const apply = `<section class="card"><b>4. Kapitel anlegen</b><p class="dim" style="margin:6px 0">Legt Kapitel und Abschnitte im Status „Überarbeitung“ an. Die Schreibfreigabe ist ein eigener, ausdrücklicher Schritt.</p>
+    <form data-ki-import="apply"><label style="display:block;font-size:13px"><input type="checkbox" name="writing_approval"> Schreibfreigabe für alle importierten Abschnitte erteilen (als <b>${esc(S.login || "angemeldetes Konto")}</b>)</label><button class="btn pri" data-ki-import-step="apply" style="margin-top:8px">Kapitel anlegen</button></form></section>`;
+  return `<section class="card"><b>Manuskript importieren</b>${status}</section>${original}${convert}${edit}${apply}`;
+}
+async function kiImportOutlineApply(){
+  const d = await kiImportData(), outline = d.outline;
+  if (!outline || !Array.isArray(outline.chapters)) return "Kein Gliederungsvorschlag vorhanden.";
+  await GW_PORTS.git.dispatch(KI_IMPORT_WORKFLOW, workOf(S.book), {step:"edit", ops:JSON.stringify([{op:"outline", chapters:outline.chapters}]), writing_approval:"false", by:"", prompt_profile:"false", confirm_low_budget:"false"});
+  KI.msg = "Gliederungsvorschlag übernommen. Jetzt prüfen und Kapitel anlegen.";
+  return "";
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "import.outline.open": () => { KI.tab = "import"; KI.msg = ""; return kiView(); },
+  "import.outline.start": d => { KI.tab = "import"; KI.msg = ""; return kiView(); },
+  "import.edit": () => { KI.tab = "import"; KI.msg = ""; return kiView(); },
+  "import.apply": () => { KI.tab = "import"; KI.msg = ""; return kiView(); },
+  "import.outline.apply": () => { KI.tab = "import"; KI.msg = ""; return kiView(); }
+});
+document.addEventListener("click", async ev => {
+  const save = ev.target.closest && ev.target.closest("[data-ki-import-save]");
+  const step = ev.target.closest && ev.target.closest("[data-ki-import-step]");
+  const outline = ev.target.closest && ev.target.closest("[data-ki-import-outline-apply]");
+  if (!save && !step && !outline) return;
+  ev.preventDefault();
+  const form = (save || step || outline).closest("form") || document;
+  try {
+    let problem = "";
+    if (save) problem = await kiImportSave(form);
+    else if (step) problem = await kiImportStep(step.dataset.kiImportStep, form);
+    else problem = await kiImportOutlineApply();
+    if (problem){ S.msg = {kind:"warn", html:esc(problem)}; }
+    await kiView();
+  } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
+});
+/* ---------- Figurenbilder in der eigenen Web-App (#951 Gruppe 3, 1.9.3) ----------
+   Zeigt die abgelegten Varianten je Figur, wählt eine Variante (nur Idee oder gewählt, nie Referenzfreigabe) und
+   speichert den Bildstil. Neue Bilder entstehen weiterhin im Chat; die App startet keinen Bilddienst. */
+const KI_FIG_STATUS = ["idee", "gewaehlt"];
+const KI_FIG_MEDIA = [["", "nicht festgelegt"], ["foto", "fotorealistisch"], ["comic", "Comic"], ["illustration", "Illustration"], ["aquarell", "Aquarell"], ["frei", "frei beschrieben"]];
+async function kiFigurenData(){
+  const out = [];
+  for (const c of charItems()){
+    let data = {figur:c.id, bilder:[]};
+    try { data = window.jsyaml.load((await getFile(`characters/${c.id}/bilder.yml`, S.readRef, true)).text) || data; } catch (e) {}
+    out.push({id:c.id, name:c.name || c.id, path:c.path, bilder:Array.isArray(data.bilder) ? data.bilder : []});
+  }
+  return out;
+}
+async function kiFigurenStyle(){
+  try { return window.jsyaml.load((await getFile("images/stil.yml", S.readRef, true)).text) || {}; } catch (e) { return {}; }
+}
+function kiFigurenPickInputs(figure, image, status){
+  if (!figure || !image) return {problem:"Figur und Bild fehlen."};
+  if (!KI_FIG_STATUS.includes(status)) return {problem:"Nur „Idee“ oder „Gewählt“ ist in der App möglich; die Referenzfreigabe bleibt ein eigener Schritt."};
+  return {figure, image, status};
+}
+async function kiFigurenPick(figure, image, status){
+  const {problem} = kiFigurenPickInputs(figure, image, status); if (problem) return problem;
+  const path = `characters/${figure}/bilder.yml`;
+  let data = {};
+  try { data = window.jsyaml.load((await getFile(path, S.readRef, true)).text) || {}; } catch (e) {}
+  const hit = (data.bilder || []).find(i => i.id === image);
+  if (!hit) return "Bild nicht gefunden. Bitte die Figurenbilder neu laden.";
+  hit.status = status;
+  await commit([{path, content:window.jsyaml.dump(data, {lineWidth:-1})}], `Figurenbild ${image} für „${figure}“ auf ${status} gesetzt`, {action:"figurenbild.pick"});
+  KI.msg = `${image} ist jetzt „${status}“. Eine Referenzfreigabe ist damit nicht erteilt.`;
+  return "";
+}
+function kiFigurenStyleInputs(form){
+  const val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  const style = {};
+  const medium = val("medium"); if (medium) style.medium = medium;
+  for (const k of ["realismus", "farbigkeit", "licht", "ausschnitt", "hintergrund", "freitext"]){ const v = val(k); if (v) style[k] = v; }
+  for (const k of ["merkmale", "ausschluesse"]){ const v = val(k); if (v) style[k] = v.split(/[,;]/).map(x => x.trim()).filter(Boolean); }
+  if (!Object.keys(style).length) return {problem:"Mindestens ein Stilfeld ausfüllen."};
+  return {style};
+}
+async function kiFigurenStyleSave(form){
+  const {style, problem} = kiFigurenStyleInputs(form); if (problem) return problem;
+  let old = {}; try { old = window.jsyaml.load((await getFile("images/stil.yml", S.readRef, true)).text) || {}; } catch (e) {}
+  const merged = Object.assign({}, old, style);
+  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Projekts gespeichert", {action:"figurenbild.stil.save"});
+  KI.msg = "Bildstil gespeichert. Er gilt für neue Figurenbilder.";
+  return "";
+}
+async function kiFigurenPanel(){
+  const items = await kiFigurenData(), style = await kiFigurenStyle();
+  const rows = items.map(c => {
+    const variants = c.bilder.length ? c.bilder.map(b => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:13px"><code>${esc(b.id)}</code> <span class="res ${b.status === "gewaehlt" ? "passed" : ""}">${esc(b.status || "idee")}</span><span class="dim">${esc((b.prompt || "").slice(0, 90))}${(b.prompt || "").length > 90 ? " …" : ""}</span>${b.status !== "gewaehlt" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="gewaehlt">Als gewählt</button>` : ""}${b.status !== "idee" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="idee">Als Idee</button>` : ""}</div>`).join("")
+      : '<p class="dim" style="font-size:13px;margin:4px 0">Noch keine Variante. Neue Bilder entstehen im Chat.</p>';
+    return `<details style="margin:8px 0"><summary><b>${esc(c.name)}</b> <span class="dim">· ${c.bilder.length} Variante${c.bilder.length === 1 ? "" : "n"}</span></summary>${variants}</details>`;
+  }).join("");
+  const styleForm = `<form data-ki-fig-style><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><label class="dim">Medium</label><select class="in" name="medium" style="max-width:200px">${kiOptions(KI_FIG_MEDIA, style.medium || "")}</select></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${[["realismus", "Realismus"], ["farbigkeit", "Farbigkeit"], ["licht", "Licht"], ["ausschnitt", "Ausschnitt"], ["hintergrund", "Hintergrund"]].map(([k, label]) => `<input class="in" name="${k}" value="${esc(style[k] || "")}" placeholder="${label}" style="max-width:220px">`).join("")}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" name="merkmale" value="${esc((style.merkmale || []).join(", "))}" placeholder="Merkmale (Komma)" style="max-width:320px"><input class="in" name="ausschluesse" value="${esc((style.ausschluesse || []).join(", "))}" placeholder="Ausschlüsse (Komma)" style="max-width:320px"></div>
+    <textarea class="in" name="freitext" rows="2" placeholder="Freitext" style="width:100%;max-width:760px;margin-top:6px">${esc(style.freitext || "")}</textarea>
+    <button class="btn" data-ki-fig-style-save style="margin-top:6px">Bildstil speichern</button></form>`;
+  return `<section class="card"><b>Figurenbilder</b><p class="dim" style="margin:6px 0">Varianten je Figur. „Gewählt“ ist nur eine Auswahl, keine Referenzfreigabe; neue Bilder und Änderungen entstehen im Chat.</p>${rows || '<p class="dim">Keine Figuren im Buch.</p>'}</section>
+    <section class="card"><b>Bildstil</b><p class="dim" style="margin:6px 0">Gilt für neue Figurenbilder. Leere Felder bleiben unverändert.</p>${styleForm}</section>`;
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "figurenbild.pick": d => { KI.tab = "figurenbild"; KI.msg = ""; if (d && d.figure && d.image_id) return kiFigurenPick(d.figure, d.image_id, d.status || "gewaehlt").then(p => { if (p) S.msg = {kind:"warn", html:esc(p)}; return kiView(); }); return kiView(); },
+  "figurenbild.stil.save": () => { KI.tab = "figurenbild"; KI.msg = ""; return kiView(); }
+});
+document.addEventListener("click", async ev => {
+  const pick = ev.target.closest && ev.target.closest("[data-ki-fig-pick]");
+  const save = ev.target.closest && ev.target.closest("[data-ki-fig-style-save]");
+  if (!pick && !save) return;
+  ev.preventDefault();
+  try {
+    const problem = pick ? await kiFigurenPick(pick.dataset.figure, pick.dataset.image, pick.dataset.status) : await kiFigurenStyleSave(pick ? null : (save.closest("form") || document));
+    if (problem) S.msg = {kind:"warn", html:esc(problem)};
+    await kiView();
+  } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
+});
+/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.3) ----------
+   Erfasst eigene Erlebnisse im Original unter `anekdoten/`, merkt sie für einen Abschnitt vor und zeigt offene
+   Platzhalter. Der Einbau in den Manuskripttext bleibt im Chat: Dort werden Fassung, Wahrheit und Einverständnis
+   ausdrücklich gewählt. */
+async function kiAnekdotenData(){
+  let files = [];
+  try { files = (await listDir("anekdoten", S.readRef)).filter(e => /^anek-[0-9]{3,}(-[a-z0-9-]+)?\.yml$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) {}
+  const out = [];
+  for (const e of files){
+    try { const d = window.jsyaml.load((await getFile(e.path || `anekdoten/${e.name}`, S.readRef, true)).text) || {}; out.push(Object.assign({file:e.name}, d)); } catch (err) {}
+  }
+  return out;
+}
+function kiAnekdotenNextId(items){
+  const max = Math.max(0, ...(items || []).map(a => Number((/^anek-(\d+)/.exec(a.id || "") || [])[1]) || 0));
+  return "anek-" + String(max + 1).padStart(3, "0");
+}
+function kiAnekdotenInputs(form, id){
+  const val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  const titel = val("titel"), text = val("text");
+  if (!titel) return {problem:"Bitte einen Titel angeben."};
+  if (!text) return {problem:"Bitte das Erlebnis im Originaltext angeben."};
+  const personen = val("personen").split(/\n/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^([^:]+):\s*(.*)$/.exec(x); return m ? {name:m[1].trim(), rolle:m[2].trim()} : {name:x}; });
+  const data = {id, titel, text, erfasst_am:new Date().toISOString().slice(0, 10), von:S.login || ""};
+  if (val("kurzfassung")) data.kurzfassung = val("kurzfassung");
+  if (personen.length) data.personen = personen;
+  if (val("ort")) data.ort = val("ort");
+  if (val("zeit")) data.zeit = val("zeit");
+  const themen = val("themen").split(/[,;]/).map(x => x.trim()).filter(Boolean); if (themen.length) data.themen = themen;
+  if (val("quelle")) data.quelle = val("quelle");
+  return {data};
+}
+async function kiAnekdoteCapture(form, id){
+  const {data, problem} = kiAnekdotenInputs(form, id); if (problem) return problem;
+  await commit([{path:`anekdoten/${id}.yml`, content:window.jsyaml.dump(data, {lineWidth:-1})}], `Anekdote „${data.titel}“ erfasst`, {action:"anecdote.capture"});
+  KI.msg = `Anekdote ${id} erfasst. Sie steht nur im Buch, nicht in Leser-Ansichten oder Auflagen.`;
+  return "";
+}
+async function kiAnekdotePlan(id, section){
+  if (!id || !section) return "Anekdote und Abschnitt fehlen.";
+  const path = `anekdoten/${id}.yml`;
+  let data = {}; try { data = window.jsyaml.load((await getFile(path, S.readRef, true)).text) || {}; } catch (e) {}
+  if (!data.id) return "Anekdote nicht gefunden.";
+  data.eingeplant_fuer = section;
+  await commit([{path, content:window.jsyaml.dump(data, {lineWidth:-1})}], `Anekdote ${id} für Abschnitt ${section} vorgemerkt`, {action:"anecdote.plan"});
+  KI.msg = `${id} ist für ${section} vorgemerkt.`;
+  return "";
+}
+async function kiAnekdotenMarkers(){
+  await loadSecFiles(allSecs(), "Abschnitte werden geprüft");
+  const out = [];
+  for (const {c, s} of allSecs()){
+    const t = (cached(s.path) || {}).text || "", ms = msOf(t);
+    for (const m of ms.matchAll(/\[PLATZHALTER-ANEKDOTE(?::\s*([^\]]+))?\]/g)) out.push({section:s.id, title:s.title, hint:(m[1] || "").trim()});
+  }
+  return out;
+}
+async function kiAnekdotenPanel(){
+  const items = await kiAnekdotenData(), markers = await kiAnekdotenMarkers(), next = kiAnekdotenNextId(items);
+  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:13px">${esc(a.text || "")}</p><p class="dim" style="font-size:12px">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p></details>`).join("")
+    : '<p class="dim">Noch keine Anekdote erfasst.</p>';
+  const capture = `<section class="card"><b>Anekdote erfassen</b><p class="dim" style="margin:6px 0">Im Original mit echten Namen, Orten und Zeit. Anonymisiert oder abgewandelt wird erst beim Einbau im Chat.</p>
+    <form data-ki-anek="capture"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="titel" placeholder="Titel" style="max-width:320px"><input class="in" name="ort" placeholder="Ort" style="max-width:180px"><input class="in" name="zeit" placeholder="Zeit (ungenau erlaubt)" style="max-width:200px"></div>
+    <textarea class="in" name="text" rows="5" placeholder="Das Erlebnis im Originaltext" style="width:100%;max-width:760px"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" name="kurzfassung" placeholder="Kurzfassung (optional)" style="max-width:320px"><input class="in" name="themen" placeholder="Themen (Komma)" style="max-width:260px"><input class="in" name="quelle" placeholder="Quelle (optional)" style="max-width:220px"></div>
+    <textarea class="in" name="personen" rows="2" placeholder="Personen, je Zeile Name: Rolle" style="width:100%;max-width:760px;margin-top:6px"></textarea>
+    <button class="btn pri" data-ki-anek-save style="margin-top:6px">Anekdote ${esc(next)} erfassen</button></form></section>`;
+  const markerRows = markers.length ? markers.map(m => `<tr><td><code>${esc(m.section)}</code></td><td>${esc(m.title)}</td><td class="dim">${esc(m.hint || "ohne Hinweis")}</td></tr>`).join("") : '<tr><td colspan="3" class="dim">Keine offenen Anekdoten-Platzhalter.</td></tr>';
+  return `<section class="card"><b>Anekdoten</b>${list}</section>${capture}
+    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:12px;margin-top:6px">Der Einbau mit Fassung, Wahrheit und Einverständnis bleibt im Chat.</p></section>`;
+}
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "anecdote.capture": d => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
+  "anecdote.show": () => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
+  "anecdote.suggest": () => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
+  "anecdote.plan": d => { KI.tab = "anekdoten"; KI.msg = ""; if (d && d.id && (d.section || d.section_id)) return kiAnekdotePlan(d.id, d.section || d.section_id).then(p => { if (p) S.msg = {kind:"warn", html:esc(p)}; return kiView(); }); return kiView(); }
+});
+document.addEventListener("click", async ev => {
+  const save = ev.target.closest && ev.target.closest("[data-ki-anek-save]");
+  if (!save) return;
+  ev.preventDefault();
+  try {
+    const items = await kiAnekdotenData(), problem = await kiAnekdoteCapture(save.closest("form") || document, kiAnekdotenNextId(items));
+    if (problem) S.msg = {kind:"warn", html:esc(problem)};
+    await kiView();
+  } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
 });
 /* ---------- Sprachnotizen (#644, #662) ----------
    Aufnahme im Browser (MediaRecorder), lokal gespeichert (IndexedDB), nie hochgeladen: Audio kommt nie ins Repository und nie in einen Actions-Lauf; Spracherkennung läuft nie
@@ -6614,7 +6892,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
