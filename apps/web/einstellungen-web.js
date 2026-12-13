@@ -35,7 +35,8 @@ function kiLibServer(){ const s = kiLibAi().local_server || {}; return {url:Stri
 function kiStatus(){
   const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet), oh = ohConv();
   if (oh && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
-  if (OH_CHECK.state === "err") return {state:"warn", text:"OpenHands-Prüfung: " + (OH_CHECK.text || "Fehler")};
+  const chk = ohCheckGet() || OH_CHECK;
+  if (chk.state === "err") return {state:"warn", text:"OpenHands-Prüfung: " + (chk.text || "Fehler")};
   if (!p.provider || p.provider === "chat") return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
   if (!kiKeySet(p.provider)) return {state:"warn", text:p.provider + " · kein Schlüssel" + (p.origin === "library" ? " (Bibliothek)" : "")};
   return {state:"ok", text:p.provider + (p.model ? " · " + p.model : "") + (p.origin === "library" ? " (Bibliothek)" : "")};
@@ -45,7 +46,7 @@ function kiStatus(){
    Schlüssel im Browser (wie die übrigen), nie angezeigt. Buchinhalte gehen an eine Fremd-Cloud: je Buch einmal zustimmen. */
 const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor";
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
-function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckWrite(null); }
+function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckClear(); }
 function ohAnchors(){ try { const o = JSON.parse(store.get(OH_ANCHOR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function ohAnchorGet(book){ return ohAnchors()[book] || null; }
 function ohAnchorSet(book, a){ if (!book || !a || !a.conversation_id) return; const o = ohAnchors(); o[book] = a; store.set(OH_ANCHOR_KEY, JSON.stringify(o)); }
@@ -64,6 +65,10 @@ async function ohFetch(path, opts){
   o.headers = Object.assign(h, o.headers || {});
   const r = await fetch(OH_BASE + path, o);
   if (r.status === 401 || r.status === 403) throw {message:"OpenHands hat den Schlüssel abgelehnt (HTTP " + r.status + ").", status:r.status};
+  if (r.status === 429){
+    const b = await r.json().catch(() => null), at = b && (b.reset_at || b.reset || (b.detail && (b.detail.reset_at || b.detail.reset)));
+    throw {message:"OpenHands: Tageslimit erreicht" + (at ? ", frei ab " + at : "") + ". Nichts geht verloren – später erneut versuchen.", status:429};
+  }
   if (!r.ok) throw {message:"OpenHands antwortet mit HTTP " + r.status + ".", status:r.status};
   return r.json().catch(() => null);
 }
@@ -77,28 +82,54 @@ async function ohTest(){
 }
 /* Verbindungscheck (#1173, Abschnitt 9): Anker lesen, Zustand holen, pausierte Sandbox fortsetzen.
    Ohne Anker wird nichts angelegt; „Sandbox anlegen“ fragt vorher. Läuft beim Öffnen eines Buchs und auf Knopfdruck. */
-function ohCheckGet(){ try { const o = JSON.parse(store.get(OH_CHECK_KEY) || "null"); return o && typeof o === "object" ? o : null; } catch (e) { return null; } }
-function ohCheckWrite(o){ store.set(OH_CHECK_KEY, o ? JSON.stringify(o) : ""); }
-function ohCheckShow(){ const el = $("setohcheck"); if (el && "textContent" in el) el.textContent = OH_CHECK.text || ""; }
+function ohCheckAll(){ try { const o = JSON.parse(store.get(OH_CHECK_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+function ohCheckGet(){ return ohCheckAll()[ohSandboxKey()] || null; }
+function ohCheckWrite(o){ const all = ohCheckAll(), k = ohSandboxKey(); if (o) all[k] = o; else delete all[k]; store.set(OH_CHECK_KEY, Object.keys(all).length ? JSON.stringify(all) : ""); }
+function ohCheckClear(){ store.set(OH_CHECK_KEY, ""); }
+function ohCheckShow(){ const el = $("setohcheck"), chk = ohCheckGet() || OH_CHECK; if (el && "textContent" in el) el.textContent = chk.text || ""; }
 function ohSandboxText(st){ return st === "running" ? "läuft" : st === "paused" ? "pausiert" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt"; }
 function ohSandboxCounts(items){
   const n = s => items.filter(x => x && x.status === s).length;
   return items.length ? items.length + " Sandboxes (" + n("RUNNING") + " laufen, " + n("PAUSED") + " pausiert" + (n("ERROR") ? ", " + n("ERROR") + " Fehler" : "") + ")" : "keine Sandbox im Konto";
 }
+function ohStateName(st){ return st === "RUNNING" ? "running" : st === "PAUSED" ? "paused" : st === "STARTING" ? "starting" : st === "ERROR" ? "error" : st === "MISSING" ? "missing" : "unknown"; }
+/* Der Zustand kommt von der Sandbox, nicht von der Anker-Sitzung: sonst gilt eine Sandbox
+   als verschwunden, sobald nur die Sitzung aufgeräumt wurde (#1183). */
 async function ohSandboxState(anchor){
-  if (!anchor || !anchor.conversation_id) return {state:"none"};
+  if (!anchor) return {state:"none"};
+  const sb = anchor.sandbox_id || "";
+  if (sb){
+    let info;
+    try { info = await ohFetch("/api/v1/sandboxes/" + encodeURIComponent(sb)); info = Array.isArray(info) ? (info[0] || null) : info; }
+    catch (e){
+      if (e && (e.status === 404 || e.status === 410)) return {state:"missing", sandbox_id:sb, conversation_id:anchor.conversation_id || "", since:anchor.at || 0};
+      throw e;
+    }
+    let st = (info && info.status) || "unknown";
+    if (st === "PAUSED"){
+      await ohFetch("/api/v1/sandboxes/" + encodeURIComponent(sb) + "/resume", {method:"POST"}).catch(() => null);
+      const again = await ohFetch("/api/v1/sandboxes/" + encodeURIComponent(sb)).catch(() => null);
+      st = ((Array.isArray(again) ? again[0] : again) || {}).status || "RUNNING";
+    }
+    return {state:ohStateName(st), sandbox_id:sb, conversation_id:anchor.conversation_id || "", since:(info && info.created_at) || anchor.at || 0};
+  }
+  if (!anchor.conversation_id) return {state:"none"};
   const read = async () => { const l = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(anchor.conversation_id)); return (Array.isArray(l) ? l : (l && (l.items || [])) || [])[0] || null; };
   const c = await read();
   if (!c) return {state:"none"};
-  let st = c.sandbox_status || "unknown", sb = c.sandbox_id || anchor.sandbox_id || "";
-  if (st === "PAUSED" && sb){
-    await ohFetch("/api/v1/sandboxes/" + encodeURIComponent(sb) + "/resume", {method:"POST"}).catch(() => null);
+  let st = c.sandbox_status || "unknown";
+  if (st === "PAUSED" && c.sandbox_id){
+    await ohFetch("/api/v1/sandboxes/" + encodeURIComponent(c.sandbox_id) + "/resume", {method:"POST"}).catch(() => null);
     const again = await read().catch(() => null); st = (again && again.sandbox_status) || "RUNNING";
   }
-  const state = st === "RUNNING" ? "running" : st === "PAUSED" ? "paused" : st === "STARTING" ? "starting" : st === "ERROR" ? "error" : st === "MISSING" ? "missing" : "unknown";
-  return {state, sandbox_id:sb, conversation_id:anchor.conversation_id, since:c.created_at || anchor.at || 0};
+  return {state:ohStateName(st), sandbox_id:c.sandbox_id || "", conversation_id:anchor.conversation_id, since:c.created_at || anchor.at || 0};
 }
-async function ohBookCheck(){
+async function ohBookCheck(opts){
+  opts = opts || {};
+  if (!opts.force){
+    const prev = ohCheckGet();
+    if (prev && prev.at && Date.now() - prev.at < 60000){ OH_CHECK = prev; ohCheckShow(); return prev; }
+  }
   if (!ohKey()){ OH_CHECK = {state:"none", text:"kein Schlüssel", at:Date.now(), book:"", sandbox:"none"}; ohCheckWrite(OH_CHECK); ohCheckShow(); return OH_CHECK; }
   const key = ohSandboxKey();
   OH_CHECK = {state:"busy", text:"Verbindung wird geprüft …", at:Date.now(), book:key, sandbox:"unknown"}; ohCheckWrite(OH_CHECK); ohCheckShow();
@@ -153,7 +184,7 @@ async function ohSandboxCreate(){
   const sandbox_id = info && info.id;
   if (!sandbox_id) throw {message:"OpenHands hat keine Sandbox-Kennung zurückgegeben."};
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify({
-    sandbox_id, selected_repository:S.owner + "/" + S.repo, selected_branch:S.book.branch,
+    sandbox_id, selected_repository:S.owner + "/" + S.repo,
     title:"Anker: " + S.owner + "/" + S.repo,
     initial_message:{content:[{type:"text", text:"Anker für diese Bibliothek."}], run:false}
   })});
@@ -223,11 +254,10 @@ function ohBody(){
   const start = `<section class="card"><b>Auftrag starten</b>${consent}${S.book ? `
     <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
     <button class="btn" data-act="set-oh-start">Sitzung starten</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
-  const anchor = ohAnchorGet(ohSandboxKey()), sbState = OH_CHECK.sandbox || (anchor ? "unknown" : "none");
-  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (OH_CHECK.since ? ", seit " + esc(fmtTime(OH_CHECK.since)) : "");
+  const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
+  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   const sbButtons = !S.book || !yes ? "" : !anchor ? '<button class="btn" data-act="set-oh-sandbox-new">Sandbox anlegen</button>'
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button><button class="btn" data-act="set-oh-sandbox-rebuild">Neu aufbauen</button>`;
-  const chk = OH_CHECK;
   const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen, eine pausierte Sandbox fortsetzen. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jeder Auftrag bekommt einen eigenen Ordner. Ohne Zustimmung für dieses Buch passiert nichts.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
