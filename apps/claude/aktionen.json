@@ -1,653 +1,653 @@
 {
- "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in der Web-App noch nicht, geplant für `version` (Stand der Planung in #806); web = geht in der eigenen Web-App (apps/web, `GW_PORTS.actions`), in der Claude-Web-App nicht. Vorschlag der Einteilung, von Peter zu bestätigen. Test: tests/test_app_aktionen.py.",
- "actions": {
-  "analysis.apply": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "analysis.open": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "analysis.start": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "anecdote.capture": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "anecdote.plan": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "anecdote.show": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "anecdote.suggest": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "anecdote.use": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "backup.create": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "chapter.research.open": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "chapter.research.start": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "chapter.revision.start": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "chapter.sections.add": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "chapter.texts.update": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "character.talk.apply": {
-   "state": "spaeter",
-   "version": "2.0.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "character.talk.end": {
-   "state": "spaeter",
-   "version": "2.0.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "character.talk.start": {
-   "state": "spaeter",
-   "version": "2.0.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "character.talk.switch": {
-   "state": "spaeter",
-   "version": "2.0.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "character.talk.until": {
-   "state": "spaeter",
-   "version": "2.0.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "checkout.aufbau": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "checkout.end": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "checkout.return": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "checkout.start": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "edition.create": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "edition.create.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "edition.preview": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "edition.proof": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "figurenbild.change": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "figurenbild.pick": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "figurenbild.stil.save": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "image.add": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "image.layout": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "image.place": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "image.prompt": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "import.apply": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "import.edit": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "import.outline.apply": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "import.outline.open": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "import.outline.start": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "library.book.create": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "library.book.create.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "library.edition.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "manuscript.export": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "material.add": {
-   "state": "spaeter",
-   "version": "1.9.0",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "matter.create": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "matter.glossary.from_series": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "matter.glossary.suggest": {
-   "state": "spaeter",
-   "version": "1.8.9",
-   "reason": {
-    "de": "Das geht in dieser App noch nicht.",
-    "en": "Not available in this app yet."
-   }
-  },
-  "matter.glossary.to_series": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "matter.glossary.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "matter.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.ai_disclosure.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.ai_disclosure.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.analysis.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.analysis.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.output.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.output.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.providers.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.providers.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.rules.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.rules.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.settings.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "project.settings.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.create": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.create.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.edit.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.omnibus.approve": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "series.omnibus.edit.open": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.omnibus.publish": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "series.omnibus.revoke": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "series.omnibus.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.reorder": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.update": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.volume.add": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "series.volume.remove": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "update.apply": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "view.images": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "view.matter": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "view.series": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "view.timeline": {
-   "state": "web",
-   "version": null,
-   "reason": {
-    "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-    "en": "Works in the standalone web app, not in the Claude web app."
-   }
-  },
-  "wizard.answer": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
-  },
-  "wizard.skip": {
-   "state": "chat",
-   "version": null,
-   "reason": {
-    "de": "Das geht im Chat.",
-    "en": "Available in the chat."
-   }
+  "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in der Web-App noch nicht, geplant für `version` (Stand der Planung in #806); web = geht in der eigenen Web-App (apps/web, `GW_PORTS.actions`), in der Claude-Web-App nicht. Vorschlag der Einteilung, von Peter zu bestätigen. Test: tests/test_app_aktionen.py.",
+  "actions": {
+    "analysis.apply": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "analysis.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "analysis.start": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "anecdote.capture": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "anecdote.plan": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "anecdote.show": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "anecdote.suggest": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "anecdote.use": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "backup.create": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "chapter.research.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "chapter.research.start": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "chapter.revision.start": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "chapter.sections.add": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "chapter.texts.update": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "character.talk.apply": {
+      "state": "spaeter",
+      "version": "2.0.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "character.talk.end": {
+      "state": "spaeter",
+      "version": "2.0.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "character.talk.start": {
+      "state": "spaeter",
+      "version": "2.0.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "character.talk.switch": {
+      "state": "spaeter",
+      "version": "2.0.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "character.talk.until": {
+      "state": "spaeter",
+      "version": "2.0.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "checkout.aufbau": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "checkout.end": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "checkout.return": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "checkout.start": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "edition.create": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "edition.create.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "edition.preview": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "edition.proof": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "figurenbild.change": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "figurenbild.pick": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "figurenbild.stil.save": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "image.add": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "image.layout": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "image.place": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "image.prompt": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "import.apply": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "import.edit": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "import.outline.apply": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "import.outline.open": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "import.outline.start": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "library.book.create": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "library.book.create.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "library.edition.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "manuscript.export": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "material.add": {
+      "state": "spaeter",
+      "version": "1.9.0",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "matter.create": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "matter.glossary.from_series": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "matter.glossary.suggest": {
+      "state": "spaeter",
+      "version": "1.8.9",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "Not available in this app yet."
+      }
+    },
+    "matter.glossary.to_series": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "matter.glossary.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "matter.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.ai_disclosure.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.ai_disclosure.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.analysis.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.analysis.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.output.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.output.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.providers.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.providers.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.rules.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.rules.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.settings.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "project.settings.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.create": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.create.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.edit.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.omnibus.approve": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "series.omnibus.edit.open": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.omnibus.publish": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "series.omnibus.revoke": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "series.omnibus.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.reorder": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.update": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.volume.add": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "series.volume.remove": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "update.apply": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "view.images": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "view.matter": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "view.series": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "view.timeline": {
+      "state": "web",
+      "version": null,
+      "reason": {
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
+      }
+    },
+    "wizard.answer": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    },
+    "wizard.skip": {
+      "state": "chat",
+      "version": null,
+      "reason": {
+        "de": "Das geht im Chat.",
+        "en": "Available in the chat."
+      }
+    }
   }
- }
 }

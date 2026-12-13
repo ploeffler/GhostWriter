@@ -1,0 +1,62 @@
+// KI-Aktionen der Web-App (#951 Gruppe 3, 1.9.2): Eingaben prüfen, richtige Actions starten. Aufruf: node apps/web/tests/ki.test.cjs
+"use strict";
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const src = fs.readFileSync(path.join(__dirname, "..", "ki-web.js"), "utf8");
+const calls = [], chapters = [
+  {id:"ch-01", title:"Ankunft", sections:[{id:"sec-01", title:"Hafen", path:"chapters/ch-01/sections/sec-01.md", status:"writing"}, {id:"sec-02", title:"Sturm", path:"chapters/ch-01/sections/sec-02.md", status:"planned"}]},
+  {id:"ch-02", title:"Abfahrt", sections:[{id:"sec-03", title:"Segel", path:"chapters/ch-02/sections/sec-03.md", status:"approved"}]}
+];
+const files = {
+  "chapters/ch-01/sections/sec-01.md":"---\nstatus: writing\n---\n\nText.",
+  "chapters/ch-01/sections/sec-02.md":"---\nstatus: planned\n---\n\nNoch nicht begonnen.",
+  "chapters/ch-02/sections/sec-03.md":"---\nstatus: approved\n---\n\nFertig."
+};
+const ctx = {
+  S: {owner:"o", repo:"r", book:{branch:"buch/x"}, cfg:{}, readRef:"buch/x"}, esc: String, chapters: () => chapters,
+  allSecs: () => chapters.flatMap(c => c.sections.map(s => ({c, s}))),
+  cached: p => files[p] ? {text:files[p]} : null,
+  front: t => { const m = /^---\n([\s\S]*?)\n---/.exec(t || ""); const h = {}; (m ? m[1] : "").split("\n").forEach(l => { const x = /^(\w+):\s*(.*)$/.exec(l); if (x) h[x[1]] = x[2]; }); return h; },
+  msOf: t => String(t || "").replace(/^---\n[\s\S]*?\n---\n/, ""),
+  chkScopeNumber: id => (chapters.findIndex(c => c.id === id) + 1) || "",
+  show: () => {}, loadBookData: async () => {}, loadSecFiles: async () => {}, busy: () => {}, crumbs: () => {},
+  $: () => null, msgBox: () => "", window: {scrollTo(){}}, errText: e => "Fehler: " + e.message,
+  getFile: async () => ({text:""}), webResearch: async () => {},
+  document: {addEventListener(){}},
+  GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listDir: async () => []}, views:{}, actions:{}},
+  setTimeout, clearTimeout, Date, JSON, Array, Object, String, Number, Math, Promise, Set
+};
+vm.runInNewContext(src + "\n;this.__x = {kiAnalysisInputs,kiResearchInputs,kiRevisionInputs,kiRevisionIssues,kiStartAnalysis,kiStartResearch,kiStartRevision,GW_PORTS,KI};", ctx);
+const X = ctx.__x;
+const form = (values, checked) => ({
+  values, checked,
+  querySelector: sel => {
+    const m = /^\[name="([^"]+)"\]$/.exec(sel); const k = m && m[1];
+    if (!k) return null;
+    if (sel.includes(":checked")) return checked.includes(k) ? {checked:true, value:k} : null;
+    return {value:values[k] === undefined ? "" : values[k], checked:!!values[k]};
+  },
+  querySelectorAll: sel => /:checked/.test(sel) ? checked.map(v => ({value:v})) : []
+});
+(async () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiAnalysisInputs(form({scope:"2"}, ["characters", "style"])))), {inputs:{kind:"characters,style", scope:"2", prompt_profile:"false", confirm_low_budget:"false"}});
+  assert.match(X.kiAnalysisInputs(form({scope:"book"}, [])).problem, /mindestens eine Analyse/);
+  assert.equal(await X.kiStartAnalysis(form({scope:"book", prompt_profile:"on", confirm_low_budget:"on"}, ["summaries"])), "");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {file:"analyse.yml", ref:"buch/x", inputs:{kind:"summaries", scope:"book", prompt_profile:"true", confirm_low_budget:"true"}});
+
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiResearchInputs(form({section:"sec-01", question:" Was ist ein Hafen? ", provider:"openai", model:"gpt-x"})))), {inputs:{section:"sec-01", question:"Was ist ein Hafen?", provider:"openai", model:"gpt-x", confirm_low_budget:"false"}});
+  assert.match(X.kiResearchInputs(form({})).problem, /Abschnitt/);
+  assert.equal(await X.kiStartResearch(form({section:"sec-01", provider:"anthropic"})), "");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), {file:"research.yml", ref:"buch/x", inputs:{section:"sec-01", question:"", provider:"anthropic", model:"", confirm_low_budget:"false"}});
+
+  const issues = X.kiRevisionIssues(chapters[0]);
+  assert.equal(issues.length, 2); assert.match(issues[0], /Status „planned“/); assert.match(issues[1], /Manuskript fehlt/);
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiRevisionIssues(chapters[1]))), []);
+  assert.match(X.kiRevisionInputs(form({chapter:"x"})).problem, /Kapitel/);
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiRevisionInputs(form({chapter:"2"})))), {inputs:{review:"2"}});
+  assert.equal(await X.kiStartRevision(form({chapter:"2"})), "");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), {file:"analyse.yml", ref:"buch/x", inputs:{review:"2"}});
+
+  for (const a of ["analysis.open", "analysis.start", "chapter.research.open", "chapter.research.start", "chapter.revision.start"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
+  assert.equal(typeof X.GW_PORTS.views.ki, "function");
+  console.log("ki.test.cjs: ok");
+})();

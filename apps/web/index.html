@@ -927,7 +927,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.1", APP_BUILD = "e662f1350867", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.2", APP_BUILD = "950b71f17bb7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2058,6 +2058,168 @@ document.addEventListener("click", ev => {
     box.appendChild(n); return;
   }
   cleanStart(box, false);
+});
+/* ---------- KI-Aktionen in der eigenen Web-App (#951 Gruppe 3, 1.9.2) ----------
+   Analyse und Recherche starten die Actions des Buch-Repositorys; die Kapitelüberarbeitung prüft die Voraussetzungen
+   und reiht die Rundumprüfung ein. Die KI selbst läuft nicht im Browser: die Action nutzt den eingestellten Anbieter
+   und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
+const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", back:null};
+const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
+  ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
+const KI_READY = new Set(["writing", "revision", "fact_check", "ready_for_approval", "approved"]);
+const KI_ANALYSIS_WORKFLOW = "analyse.yml", KI_RESEARCH_WORKFLOW = "research.yml";
+
+function kiOptions(items, selected){
+  return items.map(([value, label]) => `<option value="${esc(value)}"${String(value) === String(selected) ? " selected" : ""}>${esc(label)}</option>`).join("");
+}
+function kiChapterOptions(){
+  return chapters().map((c, i) => [String(i + 1), `${i + 1}. ${c.title}`]);
+}
+function kiSectionOptions(){
+  return allSecs().map(({c, s}) => {
+    const ci = chapters().indexOf(c), si = (c.sections || []).indexOf(s);
+    return [s.id, `${ci + 1}.${si + 1} ${s.title}`];
+  });
+}
+function kiAnalysisInputs(form){
+  const kinds = [...form.querySelectorAll('input[name="kind"]:checked')].map(x => x.value);
+  if (!kinds.length) return {problem:"Bitte mindestens eine Analyse wählen."};
+  const scope = ((form.querySelector('[name="scope"]') || {}).value || "book").trim() || "book";
+  const profile = !!(form.querySelector('[name="prompt_profile"]') || {}).checked;
+  const low = !!(form.querySelector('[name="confirm_low_budget"]') || {}).checked;
+  return {inputs:{kind:kinds.join(","), scope, prompt_profile:profile ? "true" : "false", confirm_low_budget:low ? "true" : "false"}};
+}
+async function kiStartAnalysis(form){
+  const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
+  await GW_PORTS.git.dispatch(KI_ANALYSIS_WORKFLOW, S.book.branch, inputs);
+  KI.msg = "Analyse gestartet. Der Lauf erscheint unten und unter „Ausgabe und Läufe“.";
+  return "";
+}
+function kiResearchInputs(form){
+  const section = ((form.querySelector('[name="section"]') || {}).value || "").trim();
+  if (!section) return {problem:"Bitte einen Abschnitt wählen."};
+  const question = ((form.querySelector('[name="question"]') || {}).value || "").trim();
+  const provider = ((form.querySelector('[name="provider"]') || {}).value || "").trim();
+  const model = ((form.querySelector('[name="model"]') || {}).value || "").trim();
+  const low = !!(form.querySelector('[name="confirm_low_budget"]') || {}).checked;
+  return {inputs:{section, question, provider, model, confirm_low_budget:low ? "true" : "false"}};
+}
+async function kiStartResearch(form){
+  const {inputs, problem} = kiResearchInputs(form); if (problem) return problem;
+  await GW_PORTS.git.dispatch(KI_RESEARCH_WORKFLOW, S.book.branch, inputs);
+  KI.msg = "Recherche gestartet. Das Ergebnis kommt ins Änderungspaket.";
+  return "";
+}
+function kiRevisionIssues(chapter){
+  const secs = (chapter && chapter.sections) || [];
+  if (!secs.length) return ["Das Kapitel hat keine Abschnitte."];
+  const issues = [];
+  secs.forEach((s, si) => {
+    const f = cached(s.path), t = f ? f.text : "", st = f ? (front(t).status || s.status) : s.status;
+    if (!KI_READY.has(st)) issues.push(`${si + 1}. ${s.title}: Status „${st || "unbekannt"}“ ist vor dem Schreiben.`);
+    const ms = msOf(t).trim();
+    if (!ms || ms === "Noch nicht begonnen.") issues.push(`${si + 1}. ${s.title}: Manuskript fehlt.`);
+  });
+  return issues;
+}
+function kiRevisionInputs(form){
+  const chapter = ((form.querySelector('[name="chapter"]') || {}).value || "").trim();
+  if (!/^\d+$/.test(chapter)) return {problem:"Bitte ein Kapitel wählen."};
+  return {inputs:{review:chapter}};
+}
+async function kiStartRevision(form){
+  const {inputs, problem} = kiRevisionInputs(form); if (problem) return problem;
+  await GW_PORTS.git.dispatch(KI_ANALYSIS_WORKFLOW, S.book.branch, inputs);
+  KI.msg = "Rundumprüfung eingereiht. Die KI-Überarbeitung selbst bleibt im Chat.";
+  return "";
+}
+function kiGhUrl(path, ref){
+  const enc = s => String(s).split("/").map(encodeURIComponent).join("/");
+  return `https://github.com/${S.owner}/${S.repo}/blob/${enc(ref || S.readRef || S.book.branch)}/${enc(path)}`;
+}
+async function kiAnalysisResults(){
+  const out = [];
+  for (const [kind, label] of KI_KINDS){
+    let files = [];
+    try { files = (await GW_PORTS.git.listDir(`analysis/${kind}`, S.readRef)).filter(e => /^run-\d+\.md$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) {}
+    if (!files.length) continue;
+    const last = files[files.length - 1];
+    let text = "";
+    try { text = (await getFile(`analysis/${kind}/${last.name}`, S.readRef, true)).text; } catch (e) {}
+    out.push({kind, label, name:last.name, text, path:`analysis/${kind}/${last.name}`});
+  }
+  return out;
+}
+function kiTabButton(tab, text){
+  return `<button class="btn${KI.tab === tab ? " pri" : ""}" data-act="ki-tab" data-tab="${tab}">${text}</button>`;
+}
+async function kiView(){
+  if (!S.book){ S.msg = {kind:"info", html:"Zuerst ein Buch öffnen."}; return show("project"); }
+  S.view = "ki"; crumbs(); busy("KI-Aktionen werden vorbereitet …");
+  if (!S.cfg) await loadBookData();
+  if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
+  const results = KI.tab === "analysis" ? await kiAnalysisResults() : [];
+  const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:13px"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
+  const scope = KI.scope === "book" ? "book" : (chkScopeNumber(KI.scope) || "book");
+  const analysisForm = `<form data-ki="analysis">
+    <div>${kindBoxes}</div>
+    <div style="margin:8px 0"><label class="dim" for="ki-scope">Bereich</label> <select id="ki-scope" class="in" name="scope" style="max-width:320px">${kiOptions([["book", "Ganzes Buch"], ...kiChapterOptions()], scope)}</select></div>
+    <label style="display:block;font-size:13px"><input type="checkbox" name="prompt_profile"> Prompt-Profil erstellen (nur Metadaten im Laufprotokoll)</label>
+    <label style="display:block;font-size:13px"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
+    <button class="btn pri" data-ki-start="analysis" style="margin-top:8px">Analyse starten</button></form>`;
+  const researchForm = `<form data-ki="research">
+    <div style="margin:6px 0"><label class="dim" for="ki-section">Abschnitt</label> <select id="ki-section" class="in" name="section" style="max-width:420px">${kiOptions(kiSectionOptions(), KI.section)}</select></div>
+    <div style="margin:6px 0"><textarea class="in" name="question" rows="2" placeholder="Fragestellung (leer = aus Ziel und Kurzbeschreibung des Abschnitts)" style="width:100%;max-width:720px"></textarea></div>
+    <div style="margin:6px 0"><label class="dim">Anbieter</label> <select class="in" name="provider" style="max-width:220px">${kiOptions([["", "Einstellung des Buchs"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google", "Google Gemini"]], "")}</select>
+      <input class="in" name="model" placeholder="Modell (leer = Einstellung)" style="max-width:280px;margin-left:8px"></div>
+    <label style="display:block;font-size:13px"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
+    <button class="btn pri" data-ki-start="research" style="margin-top:8px">Recherche starten</button></form>`;
+  const revRows = chapters().map((c, i) => {
+    const issues = kiRevisionIssues(c);
+    return `<tr><td><b>${i + 1}. ${esc(c.title)}</b></td><td>${issues.length ? `<span class="res failed">${issues.length} Hinweis${issues.length === 1 ? "" : "e"}</span>` : '<span class="res passed">bereit</span>'}</td><td class="dim">${issues.length ? esc(issues.slice(0, 3).join(" · ")) + (issues.length > 3 ? " …" : "") : "Alle Abschnitte haben Text."}</td></tr>`;
+  }).join("");
+  const revForm = `<form data-ki="revision">
+    <div style="margin:6px 0"><label class="dim" for="ki-chapter">Kapitel</label> <select id="ki-chapter" class="in" name="chapter" style="max-width:360px">${kiOptions(kiChapterOptions(), KI.chapter)}</select></div>
+    <div class="dim" style="font-size:12px;margin:6px 0">Die Rundumprüfung prüft Verfügbarkeit, Freigaben, Veraltet-Markierungen und Sprache ohne KI. Die eigentliche Überarbeitung mit KI bleibt im Chat.</div>
+    <button class="btn pri" data-ki-start="revision">Rundumprüfung einreihen</button></form>`;
+  const resultHtml = results.length ? results.map(r => `<details style="margin:6px 0"><summary><b>${esc(r.label)}</b> <span class="dim">· ${esc(r.name)}</span></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc((r.text || "").slice(0, 6000))}</pre><p class="dim" style="font-size:12px"><a href="${esc(kiGhUrl(r.path))}" target="_blank" rel="noopener">Auf GitHub öffnen</a></p></details>`).join("")
+    : '<p class="dim">Noch keine Analyse in diesem Buch. Starte oben eine Analyse; das Ergebnis erscheint nach dem Lauf.</p>';
+  const tabBody = KI.tab === "analysis" ? `<section class="card"><b>Analyse starten</b><p class="dim" style="margin:6px 0">Liest das Buch oder ein Kapitel mit der eingestellten KI und legt Vorschläge unter <code>analysis/</code> ab. Nichts am Buch wird geändert; übernommen wird im Chat.</p>${analysisForm}</section>
+      <section class="card"><b>Letzte Ergebnisse</b>${resultHtml}</section>`
+    : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Die Action sucht mit dem eingestellten Anbieter im Netz und legt die Recherche mit Quellen ins Änderungspaket. Übernommen wird erst mit deiner Bestätigung.</p>${researchForm}</section>`
+    : `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
+       <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`;
+  $("app").innerHTML = `<div class="one">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">KI-Aktionen<span class="dim" style="font-size:14px;font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-act="ki-back">Zurück</button></div>
+    <div style="display:flex;gap:8px;margin-bottom:10px">${kiTabButton("analysis", "Analyse")}${kiTabButton("research", "Recherche")}${kiTabButton("revision", "Kapitelüberarbeitung")}</div>
+    ${KI.msg ? `<div class="note info" role="status">${esc(KI.msg)}</div>` : ""}${msgBox()}
+    ${tabBody}</div>`;
+  window.scrollTo(0, 0);
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {ki:kiView});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "analysis.open": d => { KI.tab = "analysis"; KI.kind = (d && d.kind) || ""; KI.scope = (d && d.scope) || "book"; KI.msg = ""; return kiView(); },
+  "analysis.start": d => { KI.tab = "analysis"; KI.kind = (d && d.kind) || ""; KI.scope = (d && d.scope) || "book"; KI.msg = ""; return kiView(); },
+  "chapter.research.open": d => { KI.tab = "research"; KI.section = (d && (d.section_id || d.section)) || ""; KI.msg = ""; return kiView(); },
+  "chapter.research.start": d => { const id = d && (d.section_id || d.section); if (id) return webResearch(id, !!(d && d.confirm_low_budget)); KI.tab = "research"; return kiView(); },
+  "chapter.revision.start": d => { KI.tab = "revision"; const c = String((d && (d.chapter_id || d.chapter)) || ""); KI.chapter = /^\d+$/.test(c) ? c : String(chkScopeNumber(c) || ""); KI.msg = ""; return kiView(); }
+});
+document.addEventListener("click", async ev => {
+  const t = ev.target.closest && ev.target.closest("[data-act]");
+  if (t && t.dataset.act === "ki-back"){ ev.preventDefault(); const k = KI.back || {view:"project"}; return show(k.view, k.arg); }
+  if (t && t.dataset.act === "ki-tab"){ ev.preventDefault(); KI.tab = t.dataset.tab; KI.msg = ""; return kiView(); }
+  const b = ev.target.closest && ev.target.closest("[data-ki-start]"); if (!b) return;
+  ev.preventDefault();
+  const kind = b.dataset.kiStart, form = b.closest("form");
+  b.disabled = true; b.textContent = "Wird gestartet …";
+  try {
+    const problem = kind === "analysis" ? await kiStartAnalysis(form) : kind === "research" ? await kiStartResearch(form) : await kiStartRevision(form);
+    if (problem){ b.disabled = false; b.textContent = "Starten"; S.msg = {kind:"warn", html:esc(problem)}; return kiView(); }
+    await kiView();
+  } catch (e) {
+    b.disabled = false; b.textContent = "Starten";
+    S.msg = {kind:"err", html:esc(errText(e))}; await kiView();
+  }
 });
 /* ---------- Sprachnotizen (#644, #662) ----------
    Aufnahme im Browser (MediaRecorder), lokal gespeichert (IndexedDB), nie hochgeladen: Audio kommt nie ins Repository und nie in einen Actions-Lauf; Spracherkennung läuft nie
@@ -6434,6 +6596,7 @@ function crumbs(){
   const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
   if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
   if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
+  if (S.book && S.view === "ki") c.push(`›<span style="padding:0 6px">KI-Aktionen</span>`);
   if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
   if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
   if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
@@ -6451,7 +6614,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht im Chat.","analysis.start":"Das geht im Chat.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht im Chat.","chapter.research.start":"Das geht im Chat.","chapter.revision.start":"Das geht im Chat.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht im Chat.","anecdote.plan":"Das geht im Chat.","anecdote.show":"Das geht im Chat.","anecdote.suggest":"Das geht im Chat.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht im Chat.","figurenbild.stil.save":"Das geht im Chat.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht im Chat.","import.edit":"Das geht im Chat.","import.outline.apply":"Das geht im Chat.","import.outline.open":"Das geht im Chat.","import.outline.start":"Das geht im Chat.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
@@ -6575,12 +6738,15 @@ function chkRow(kind, unit, scope, queued){
   else if (canQueue) queue = `<button class="btn" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.queue", kind:"summaries", scope, label:"Kurzbeschreibungen in die Warteschlange"}))}' title="Kurzbeschreibungen für ${esc(scope === "book" ? "das ganze Buch" : "Kapitel " + num)} als Hintergrundauftrag einreihen.">In die Warteschlange</button>`;
   else if (isSum) queue = `<button class="btn" disabled title="Kurzbeschreibungen gibt es je Kapitel und fürs ganze Buch, nicht je Abschnitt." aria-disabled="true">In die Warteschlange</button>`;
   else queue = `<button class="btn" disabled title="Für diese Prüfung gibt es noch keinen Warteschlangen-Auftrag." aria-disabled="true">In die Warteschlange</button>`;
-  const nowWhy = isSum ? "Sofort startet in 1.9.1 noch nicht in der App. Nutze die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
+  const canNow = isAna && ana !== "summaries" && (scope === "book" || num) && GW_PORTS.actions && GW_PORTS.actions["analysis.start"];
+  const nowWhy = isSum ? "Kurzbeschreibungen laufen über die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
+  const nowBtn = canNow ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.start", kind:ana, scope}))}' title="Analyse jetzt über die Action starten.">Gleich jetzt</button>`
+    : `<button class="btn chk-now" disabled title="${esc(nowWhy)}" aria-disabled="true">Gleich jetzt</button>`;
   return `<tr id="${id}" data-kind="${esc(kind)}"${isSum && queued.has(key) ? ' class="is-queued"' : ""}>
 <td data-label="Prüfung"><b>${esc(name)}</b> <span class="w">${esc(short)}</span>${when ? `<div class="nt">${esc(when)}</div>` : ""}</td>
 <td data-label="Ergebnis"><span class="res ${esc(result)}">${esc(resultText)}</span>${report ? ` <button class="link" data-report="${esc(report)}">Bericht</button>` : ""}</td>
 <td data-label="Status">${esc(stateText)}</td>
-<td data-label="Gleich jetzt"><button class="btn chk-now" disabled title="${esc(nowWhy)}" aria-disabled="true">Gleich jetzt</button></td>
+<td data-label="Gleich jetzt">${nowBtn}</td>
 <td data-label="In der Warteschlange">${queue}</td></tr>`;
 }
 async function checksCard(){
@@ -6590,9 +6756,13 @@ async function checksCard(){
   const unit = chkUnit(scope.id), kinds = chkKinds(unit), queued = await chkQueued();
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
+  const kiBtn = GW_PORTS.actions && GW_PORTS.actions["analysis.open"] ? `<button class="btn" data-act="run" data-a='{"action":"analysis.open"}'>KI-Aktionen</button>` : "";
+  const hint = GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
+    ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
+    : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
   return `<div class="card chk-card" style="margin-top:16px">
-<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select></div>
-<p class="dim chk-hint">Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in 1.9.1 noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.</p>
+<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select>${kiBtn}</div>
+<p class="dim chk-hint">${esc(hint)}</p>
 <div class="chk-wrap"><table class="kv chk-table"><caption class="sr-only">Prüfungen und Aufträge</caption><thead><tr><th>Prüfung</th><th>Ergebnis</th><th>Status</th><th>Gleich jetzt</th><th>In der Warteschlange</th></tr></thead><tbody>${rows}</tbody></table></div>
 </div>`;
 }
