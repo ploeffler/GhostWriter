@@ -17,10 +17,11 @@ function make(o){
     fmtTime: ms => "12.12.2026, 03:00"
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohStart, ohStatus, ohBody, kiStatus, kiBody, OH_BASE, OH_LAST};", ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, OH_BASE, OH_LAST};", ctx);
   return {ctx, api: ctx.api, mem, seen};
 }
 const json = (body, status) => ({status: status || 200, ok: (status || 200) < 400, json: async () => body});
+const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () => a[Math.min(n++, a.length - 1)]}; };
 
 (async () => {
   // Schlüssel liegt im Browserspeicher und erscheint nie im HTML
@@ -120,6 +121,126 @@ const json = (body, status) => ({status: status || 200, ok: (status || 200) < 40
   // Ohne gemerkte Sitzung: nichts zu beobachten
   ({api} = make({S}));
   assert.equal((await api.ohStatus()).messages.length, 0);
+
+  // Sitzung nutzt den Anker des Buchs: eigener Ordner, kein zweiter Klon
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
+    "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-7", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=anchor-1": json([{sandbox_status:"RUNNING", sandbox_id:"sb-7"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-r"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-r": json([{status:"READY", app_conversation_id:"conv-r", sandbox_id:"sb-7"}])}}));
+  assert.equal(await api.ohStart("Prüfe"), "conv-r");
+  const rpost = seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations"));
+  const rbody = JSON.parse(rpost.opts.body);
+  assert.equal(rbody.source_conversation_id, "anchor-1");
+  assert.equal(rbody.sandbox_workspace, "new", "eigener Ordner für parallele Aufträge");
+  assert.equal(rbody.sandbox_id, undefined, "kein direkter sandbox_id-Start");
+
+  // Erste Sitzung: Anker mit conversation_id und sandbox_id merken
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-s"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-s": json([{status:"READY", app_conversation_id:"conv-s", sandbox_id:"sb-8"}])}}));
+  await api.ohStart("x");
+  const anchor = JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"];
+  assert.equal(anchor.conversation_id, "conv-s");
+  assert.equal(anchor.sandbox_id, "sb-8");
+
+  // Verbindungscheck mit Anker: Zustand lesen, pausierte Sandbox fortsetzen, nichts anlegen
+  const checkRoutes = {
+    "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
+    "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"},{status:"PAUSED"}]}),
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=anchor-1": seq([{sandbox_status:"PAUSED", sandbox_id:"sb-7", created_at:"2026-12-13T10:00:00Z"}], [{sandbox_status:"RUNNING", sandbox_id:"sb-7", created_at:"2026-12-13T10:00:00Z"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-7/resume": json({success:true})
+  };
+  let res;
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
+    "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-7", at:1}})}, routes:checkRoutes}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "ok");
+  assert.match(res.text, /Verbindung ok: peter@example\.org/);
+  assert.match(res.text, /2 Sandboxes \(1 laufen, 1 pausiert\)/);
+  assert.match(res.text, /Sandbox der Bibliothek: läuft/);
+  assert.ok(seen.some(s => s.url.endsWith("/sandboxes/sb-7/resume")), "pausierte Sandbox wird fortgesetzt");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "der Check legt keine Sitzung an");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "DELETE"), false, "der Check löscht nichts");
+  assert.match(api.ohBody(), /data-act="set-oh-sandbox-del"/, "vorhandene Sandbox lässt sich verwerfen");
+  const calls = seen.length;
+  res = await api.ohBookCheck();
+  assert.equal(res.state, "ok");
+  assert.ok(seen.length > calls, "jede Prüfung liest den Zustand erneut");
+
+  // Anker, dessen Sitzung es nicht mehr gibt: Anker verfällt, keine Sandbox
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
+    "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-x", sandbox_id:"sb-x", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
+    "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[]}),
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=anchor-x": json({}, 404)}}));
+  res = await api.ohBookCheck({force:true});
+  assert.match(res.text, /Sandbox nicht mehr vorhanden/);
+  assert.equal(mem.get("gw.ki.openhands.anchor"), "{}", "verfallener Anker wird entfernt");
+
+  // Ohne Anker: nichts anlegen, nur melden
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{
+    "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
+    "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[]})}}));
+  res = await api.ohBookCheck({force:true});
+  assert.match(res.text, /keine Sandbox für diese Bibliothek/);
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST"), false, "ohne Anker wird nichts angelegt");
+  assert.match(api.ohBody(), /data-act="set-oh-sandbox-new"/, "ohne Sandbox gibt es den Anlegen-Knopf");
+
+  // Sandbox anlegen: leer anlegen, dann Anker-Sitzung mit sandbox_id starten
+  ({api, mem, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{
+    "https://app.all-hands.dev/api/v1/sandboxes": json({id:"sb-9"}),
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-a"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-a": json([{status:"READY", app_conversation_id:"conv-a", sandbox_id:"sb-9"}])}}));
+  const created = await api.ohSandboxCreate();
+  assert.equal(created.sandbox_id, "sb-9");
+  const apost = seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations"));
+  const abody = JSON.parse(apost.opts.body);
+  assert.equal(abody.sandbox_id, "sb-9");
+  assert.equal(abody.initial_message.run, false);
+  const anchor2 = JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"];
+  assert.equal(anchor2.conversation_id, "conv-a");
+  assert.equal(anchor2.sandbox_id, "sb-9");
+
+  // Ohne Zustimmung: nur Konto und Sandbox-Liste, keine Sandbox mit dem Buch-Repo
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY}, routes:{
+    "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
+    "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[]})}}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "ok");
+  assert.match(res.text, /Zustimmung für dieses Buch fehlt/);
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST"), false, "ohne Zustimmung keine Sandbox");
+
+  // Ohne Schlüssel: kein Netzaufruf
+  ({api, seen} = make({S, routes:{}}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "none");
+  assert.equal(seen.length, 0);
+
+  // Fehler beim Check: erklärt, ohne Absturz
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{"https://app.all-hands.dev/api/v1/users/me": json({}, 500)}}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "err");
+  assert.match(res.text, /HTTP 500/);
+
+  // Ein neuer Schlüssel verwirft den alten Prüfstand; die Ansicht zeigt Sandbox und Check
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.check":JSON.stringify({state:"ok", at:Date.now(), book:"x"})}}));
+  api.ohKeyWrite(KEY);
+  assert.equal(mem.get("gw.ki.openhands.check"), "");
+  const checkUi = api.ohBody();
+  assert.match(checkUi, /Sandbox und Verbindungscheck/);
+  assert.match(checkUi, /data-act="set-oh-check"/);
+  assert.equal(checkUi.includes('data-act="set-oh-sandbox-del"'), false, "ohne Buch-Sandbox kein Verwerfen-Knopf");
+  assert.match(read("shared/s07-laden.js"), /typeof ohBookCheck === "function"/, "Buch öffnen stößt den Check an");
+
+  // Bibliothek-Ebene: eine Sandbox für alle Bücher, auch über Serien hinweg
+  const Sser = {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a", series:"ser-x"}, lib:{series:[{id:"ser-x", title:"Testserie"}]}};
+  ({api} = make({S:Sser, store:{"gw.ki.openhands":KEY}}));
+  assert.equal(api.ohSandboxKey(), "ploeffler/GhostWriter");
+  assert.match(api.ohSandboxLabel(), /Bibliothek/);
+  const Sbuch = {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/b", series:"ser-y"}, lib:{series:[{id:"ser-y", title:"Andere"}]}};
+  ({api} = make({S:Sbuch, store:{"gw.ki.openhands":KEY}}));
+  assert.equal(api.ohSandboxKey(), "ploeffler/GhostWriter", "auch andere Serien teilen die Bibliothek-Sandbox");
 
   console.log("openhands-cloud.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
