@@ -73,7 +73,7 @@ async function ohStart(text){
   if (!msg) throw {message:"Bitte den Auftrag eintragen."};
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
-  const body = {initial_message:msg, selected_repository:S.owner + "/" + S.repo};
+  const body = {initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo};
   if (S.book.branch) body.selected_branch = S.book.branch;
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
   // Antwort ist entweder die Sitzung selbst oder eine start-task, deren Kennung erst die Sitzung nachliefert
@@ -112,9 +112,9 @@ function ohBody(){
   const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
     : `<p class="dim" style="margin:6px 0">Zustimmung für dieses Buch: ${yes ? "erteilt" : "noch nicht erteilt"}. Ohne Zustimmung startet nichts.</p>
       <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${yes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen</label>`;
-  const start = `<section class="card"><b>Auftrag starten</b>${consent}
+  const start = `<section class="card"><b>Auftrag starten</b>${consent}${S.book ? `
     <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
-    <button class="btn" data-act="set-oh-start">Sitzung starten</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div></section>`;
+    <button class="btn" data-act="set-oh-start">Sitzung starten</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const msgs = (conv ? (OH_LAST.messages || []) : []).map(m => `<tr><td class="dim">${esc(m.from)}</td><td>${esc(m.text.slice(0, 400))}</td></tr>`).join("");
   const watch = `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${conv ? "Gestartet am " + esc(fmtTime(conv.at)) + (conv.book ? " für " + esc(conv.book) : "") : "Noch keine Sitzung gestartet."}</p>
     <table class="kv"><tr><td>Status</td><td id="oh-status">${esc(OH_LAST.text || "–")}</td></tr>${msgs}</table>
