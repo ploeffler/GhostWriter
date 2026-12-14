@@ -270,6 +270,10 @@ def check_project(project_dir):
         import checkout
         errors += [f'{base}/{e}' for e in checkout.problems(base, config)]
 
+    if (base / 'feedback').is_dir() or config.get('feedback'):   # Leser-Feedback (#1073, Teil A)
+        import feedback
+        errors += [f'{base}/{e}' for e in feedback.problems(base, config)[0]]
+
     if (base / 'quellen').is_dir():   # eingebrachtes Material (#574)
         import material
         errors += [f'{base}/{e}' for e in material.problems(base)]
