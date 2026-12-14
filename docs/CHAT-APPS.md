@@ -75,6 +75,14 @@ Mit `?editor=milkdown` startet der Abschnittseditor im Milkdown-Modus; ohne Para
 
 Markdown bleibt kanonisch. Seit #1156 prüft ein Roundtrip-Guard vor dem Anzeigen: Ergibt der Milkdown-Serializer nicht exakt den Ausgangstext (nur ein abschließender Zeilenumbruch wird ausgeglichen), bleibt das normale Textfeld stehen und nennt den Grund; der Text wird nie still verändert. Einfache Absätze, Überschriften, Listen, Zitate, Codeblöcke, `<!-- gw:q -->`, `bild:`-Verweise und `<!-- gw:block … -->`-Metadaten laufen unverändert durch. Das Block-JSON `{id,type,text,meta,source}` und der exakte `source` liegen im Adapter für spätere Phasen bereit; unbekannte Blöcke bleiben erhalten. `ghostwriter.yml` wird nicht geändert. Tests: `tests/milkdown.test.cjs` prüft Bundle, Lizenz, Service Worker und Einbindung; `tests/milkdown-flow.html` und `tests/milkdown-mode.html` prüfen Laden, Textfeld-Sync, Sperre und Abschnittswechsel im Browser (optional mit Chrome).
 
+### Parität und Abnahme (#1157)
+
+Der Adapter stellt für Milkdown dieselbe kleine CodeMirror-Schnittstelle bereit, die Markerleiste, Bausteine und Hinweise schon nutzen: Auswahl und Cursor, `replaceRange`, Sperren, Fokus und Sprung zur Stelle. Marker, Bausteine und Hinweise funktionieren damit auch im Milkdown-Modus; ein Sprung aus der Hinweisliste markiert die Stelle. Textänderungen aus diesen Formularen laufen über das Textfeld und werden vom Roundtrip-Guard erneut geprüft. Eingabe, Undo/Redo und Einfügen laufen nativ über ProseMirror; der Browser-Test prüft sie ohne Datenverlust.
+
+Gemessen in der Kopflauf-Prüfung (`tests/milkdown-parity.html`): 40.891 Zeichen in 1.000 Absätzen, Heap rund 25 MB; die Prüfseite bleibt unter der 5-s-Grenze. Der Mobil-Test (`tests/milkdown-mobile.html`, 390 px) prüft Viewport, Editorbreite und Markerleiste ohne waagerechtes Scrollen.
+
+**Entscheidung:** Milkdown bleibt dauerhaft ein **Zusatzmodus**; EasyMDE bleibt Standard. Gründe: Der Quelltext bleibt kanonisch, unbekannte GhostWriter-Syntax fällt ohne Datenverlust auf das Textfeld zurück, und der Milkdown-Modus hat noch keine eigene Formatierungsleiste und keine Marker-Hervorhebung im Text. Die Einstellung „Dieses Gerät → Editor“ macht den Wechsel jederzeit möglich, ohne `ghostwriter.yml` zu ändern.
+
 ## Dateien im Chat übergeben (#260)
 
 „Manuskript ausgeben“ baut das PDF in der Action „Manuskript ausgeben“; der Chat holt es mit `scripts/fetch_artifact.py` ab und übergibt es als Datei. Stand 11.11.2026, **noch nicht in allen Apps praktisch geprüft**:

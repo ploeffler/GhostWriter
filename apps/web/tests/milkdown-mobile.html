@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Milkdown mobil (#1157)</title>
+<style>body{width:390px;max-width:100%;margin:0;padding:8px;font:14px/1.5 sans-serif}textarea{width:100%}</style>
+<textarea id="src">Ein Absatz auf dem Mobilgerät.
+
+Zweiter Absatz mit **fett** und einem [Verweis](https://example.invalid).</textarea>
+<p id="result">RUN</p>
+<script>
+  var MK = {"QUELLE PRÜFEN":"quelle"};
+  var MK_LABEL = {quelle:"Quelle"};
+  function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function sha16(){ return Promise.resolve("test"); }
+</script>
+<script src="milkdown-editor-web.js"></script>
+<script src="markieren-web.js"></script>
+<script>
+(async () => {
+  const check = (v, m) => { if (!v) throw Error(m); };
+  try {
+    const area = document.getElementById('src'), source = area.value;
+    const md = await milkdownCreate(area), host = md.host;
+    check(window.innerWidth <= 500, 'kein Mobil-Viewport: ' + window.innerWidth);
+    check(host.getBoundingClientRect().width > 0, 'Editor hat keine Breite');
+    check(host.getBoundingClientRect().width <= window.innerWidth, 'Editor läuft über den Viewport');
+    check(document.documentElement.scrollWidth <= window.innerWidth + 2, 'Seite scrollt waagerecht');
+    md.codemirror.setSelection(md.codemirror.posFromIndex(0), md.codemirror.posFromIndex(9));
+    const bar = markAttach(md); await new Promise(r => setTimeout(r, 30));
+    const selbar = document.querySelector('.gw-selbar');
+    check(selbar && !selbar.hidden, 'Markerleiste fehlt mobil');
+    check(selbar.getBoundingClientRect().width <= window.innerWidth, 'Markerleiste läuft über');
+    check(md.value() === source, 'Text wurde mobil verändert');
+    bar(); await md.destroy();
+    document.getElementById('result').textContent = 'PASS: Mobil-Viewport ' + window.innerWidth + ' px, Editor und Markerleiste passen, Text bleibt unverändert.';
+  } catch (e) {
+    document.getElementById('result').textContent = 'FAIL:' + (e && e.message || e);
+  }
+})();
+</script>
+</html>

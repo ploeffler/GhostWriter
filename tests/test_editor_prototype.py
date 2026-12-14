@@ -15,10 +15,10 @@ BROWSER = os.environ.get('GW_TEST_BROWSER') or shutil.which('google-chrome')
 
 @unittest.skipUnless(BROWSER, 'Chrome nicht vorhanden; GW_TEST_BROWSER setzen')
 class EditorPrototype(unittest.TestCase):
-    def browser(self, query, page=DEMO):
+    def browser(self, query, page=DEMO, extra=()):
         with tempfile.TemporaryDirectory() as profile:
             r = subprocess.run([BROWSER, '--headless', '--no-sandbox', '--disable-gpu',
-                '--user-data-dir=' + profile, '--virtual-time-budget=6000', '--dump-dom',
+                '--user-data-dir=' + profile, '--virtual-time-budget=6000', *extra, '--dump-dom',
                 page.as_uri() + query], capture_output=True, text=True, timeout=45)
         self.assertEqual(r.returncode, 0, r.stderr[-1000:])
         return r.stdout
@@ -55,6 +55,18 @@ class EditorPrototype(unittest.TestCase):
 
     def test_milkdown_roundtrip_und_rueckfall(self):   # #1156
         html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-roundtrip.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    def test_milkdown_paritaet_und_langer_text(self):   # #1157
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-parity.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    def test_milkdown_mobil(self):   # #1157
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-mobile.html', extra=('--window-size=390,844',))
         result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<base href="../">
+<title>Milkdown-Parität (#1157)</title>
+<textarea id="src">Ein Absatz.
+
+Zweiter Absatz mit **fett**.</textarea>
+<p id="result">RUN</p>
+<script>
+  var MK = {"QUELLE PRÜFEN":"quelle", "MEDIZIN PRÜFEN":"medizin", "RECHT PRÜFEN":"recht"};
+  var MK_LABEL = {quelle:"Quelle", medizin:"Medizin", recht:"Recht"};
+  function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function sha16(){ return Promise.resolve("test"); }
+  var S = {};
+  var GW_PORTS = {afterRender:null};
+</script>
+<script src="milkdown-editor-web.js"></script>
+<script src="markieren-web.js"></script>
+<script src="baustein-web.js"></script>
+<script src="hinweise-web.js"></script>
+<script>
+(async () => {
+  const check = (v, m) => { if (!v) throw Error(m); };
+  try {
+    const area = document.getElementById('src'), source = area.value;
+    const md = await milkdownCreate(area), cm = md.codemirror;
+    check(cm.getValue() === source, 'getValue weicht ab');
+    const p = cm.posFromIndex(3);
+    check(cm.indexFromPos(p) === 3, 'pos/index passen nicht zusammen');
+    cm.setSelection(cm.posFromIndex(0), cm.posFromIndex(3));
+    check(cm.getCursor('from').line === 0 && cm.getCursor('from').ch === 0, 'Cursor Anfang falsch');
+    check(cm.getCursor('to').ch === 3, 'Cursor Ende falsch');
+    check(cm.getSelection() === 'Ein', 'Auswahl falsch: ' + cm.getSelection());
+    const bar = markAttach(md);
+    await new Promise(r => setTimeout(r, 20));
+    const selbar = document.querySelector('.gw-selbar');
+    check(selbar && !selbar.hidden, 'Markerleiste bleibt verborgen');
+    check(selbar.querySelector('[data-sel="marker"]'), 'Marker-Knopf fehlt');
+    check(selbar.querySelector('[data-sel="bemerkung"]'), 'Bemerkungs-Knopf fehlt');
+    const toolbar = document.createElement('div'); const bsBtn = document.createElement('button'); bsBtn.className = 'gw-bs-btn'; toolbar.appendChild(bsBtn); md.gui.toolbar = toolbar;
+    const bsOff = bsAttach(md); await new Promise(r => setTimeout(r, 20));
+    check(bsBtn.textContent === '+ Baustein', 'Baustein-Knopf falsch: ' + bsBtn.textContent);
+    bsOff();
+    const dom = md.host.querySelector('.ProseMirror');
+    const before = md.value(); dom.focus();
+    const key = (k, shift) => dom.dispatchEvent(new KeyboardEvent('keydown', {key:k, ctrlKey:true, shiftKey:!!shift, bubbles:true, cancelable:true}));
+    document.execCommand('insertText', false, 'X'); await new Promise(r => setTimeout(r, 250));
+    check(area.value !== before, 'Eingabe kam nicht an');
+    key('z'); await new Promise(r => setTimeout(r, 250));
+    check(area.value === before, 'Undo stellte den Text nicht wieder her: ' + area.value.slice(0, 30));
+    key('z', true); await new Promise(r => setTimeout(r, 250));
+    check(area.value !== before, 'Redo stellte die Eingabe nicht wieder her');
+    key('z'); await new Promise(r => setTimeout(r, 250));
+    const dt = new DataTransfer(); dt.setData('text/plain', 'PASTE');
+    dom.dispatchEvent(new ClipboardEvent('paste', {clipboardData:dt, bubbles:true, cancelable:true})); await new Promise(r => setTimeout(r, 250));
+    check(area.value.includes('PASTE'), 'Einfügen kam nicht an: ' + area.value.slice(0, 40));
+    key('z'); await new Promise(r => setTimeout(r, 250));
+    check(area.value === before, 'Undo nach Einfügen stellte den Text nicht wieder her: ' + JSON.stringify(area.value.slice(0, 100)));
+    let changed = 0; cm.on('change', () => changed++);
+    cm.replaceRange('!', cm.posFromIndex(3), cm.posFromIndex(3));
+    await new Promise(r => setTimeout(r, 500));
+    check(changed > 0, 'change-Ereignis fehlt');
+    check(area.value.startsWith('Ein!'), 'replaceRange nicht im Textfeld: ' + area.value.slice(0, 20));
+    check(md.value() === area.value, 'value und Textfeld weichen ab');
+    check(cm.getValue() === area.value, 'getValue und Textfeld weichen ab');
+    cm.setSelection(cm.posFromIndex(0), cm.posFromIndex(3));
+    selbar.querySelector('[data-sel="marker"]').click(); await new Promise(r => setTimeout(r, 20));
+    const mkp = document.querySelector('.gw-mkp');
+    check(mkp, 'Markerformular öffnet nicht');
+    const note = mkp.querySelector('#gw-mk-note'); note.value = 'Test'; note.dispatchEvent(new Event('input', {bubbles:true}));
+    mkp.querySelector('[data-mk="apply"]').click(); await new Promise(r => setTimeout(r, 600));
+    check(area.value.includes('[QUELLE PRÜFEN: Test]'), 'Marker wurde nicht eingesetzt: ' + area.value.slice(0, 60));
+    check(md.value() === area.value, 'Marker nicht im Editor gespiegelt');
+    bar();
+    await md.destroy();
+    const long = Array.from({length:1000}, (_, i) => 'Absatz ' + (i + 1) + ' mit etwas Text und **fett**.').join('\n\n');
+    const area2 = document.createElement('textarea'); area2.value = long; document.body.appendChild(area2);
+    const t0 = Date.now(), md2 = await milkdownCreate(area2), createMs = Date.now() - t0;
+    check(md2.value() === long, 'Langer Text roundtrippt nicht');
+    check(createMs < 5000, 'Langer Text zu langsam: ' + createMs + ' ms');
+    const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+    await md2.destroy(); area2.remove();
+    document.getElementById('result').textContent = 'PASS: Auswahl, Cursor, Markerleiste, Marker setzen, Baustein- und Hinweis-Haken, Undo/Redo, Einfügen, replaceRange und Textfeld-Sync; langer Text ' + long.length + ' Zeichen in ' + createMs + ' ms' + (mem != null ? ', Heap ' + mem + ' MB' : '') + '.';
+  } catch (e) {
+    document.getElementById('result').textContent = 'FAIL:' + (e && e.message || e);
+  }
+})();
+</script>
+</html>
