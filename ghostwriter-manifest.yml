@@ -30,6 +30,7 @@ managed:
   - .claude/skills/ghostwriter/   # entfällt (#569): das Update entfernt die alte Kopie, der Ablauf steht in START.md; der Name bleibt für den Skill im Konto reserviert
   - .claude/skills/ghostwriter-buchgedaechtnis/  # lesender Fakten-/Kontinuitätsabgleich
   - .claude/skills/ghostwriter-lektorat/  # gezielte redaktionelle Prüfarten
+  - .claude/skills/ghostwriter-leserfeedback/  # Leser-Feedback aus dem gedruckten Buch (#1073)
   - .claude/skills/ghostwriter-gegenlesen/  # Auschecken zum Gegenlesen, Einchecken (#572, #573)
   - .claude/skills/ghostwriter-material/  # Material einbringen (#574)
   - .claude/skills/ghostwriter-figurenbild/  # Figurenbild-Assistent (#540)

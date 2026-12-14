@@ -6,6 +6,23 @@
   "required": ["project", "ai_settings", "ai_providers", "workflow", "structure"],
   "properties": {
     "data_version": {"type": "integer", "minimum": 0, "description": "Datenstruktur-Version des Buchs; setzt scripts/migrate_project.py (#59), fehlt = 0"},
+    "feedback": {
+      "type": "object",
+      "description": "Leser-Feedback aus dem gedruckten Buch (#1073, Teil A): Kennung je Kapitel und Auflage; fehlt = aus. Die Zuordnung steht in feedback/kapitel-ids.yml",
+      "additionalProperties": false,
+      "properties": {
+        "modus": {"enum": ["kennung", "link"], "description": "kennung = Code trägt nur GWF1-…; link = QR mit feedback.link; fehlt = kennung"},
+        "code": {"enum": ["qr", "text"], "description": "Darstellung im Druck (Teil B, #1074); fehlt = text"},
+        "link": {"type": "string", "maxLength": 180, "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
+                 "description": "Nur bei modus link: Muster mit {kennung} oder {id}; kein erfundener Standardlink"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"modus": {"const": "link"}}, "required": ["modus"]},
+          "then": {"required": ["link"]}
+        }
+      ]
+    },
     "interface": {
       "type": "object",
       "description": "Bediensprache unabhängig vom Manuskript (#74); optional, sonst Assistenten-Profil bzw. Deutsch",

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GhostWriter feedback/kapitel-ids.yml (#1073)",
+  "type": "object",
+  "required": ["format", "buch", "ids"],
+  "properties": {
+    "format": {"const": "gwf1", "description": "Formatkennung und Version der Leser-Kennung"},
+    "buch": {"type": "string", "minLength": 1, "description": "Kürzel des Buchs"},
+    "ids": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[2-9A-HJKMNP-Z]{6}$"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["auflage", "kapitel", "erzeugt"],
+        "properties": {
+          "auflage": {"type": "integer", "minimum": 1},
+          "kapitel": {"type": "integer", "minimum": 1, "description": "Kapitelnummer beim Anlegen"},
+          "kapitel_id": {"type": "string", "minLength": 1, "description": "Stabile Kapitel-ID; geht bei der Auflösung vor der Nummer"},
+          "erzeugt": {"type": "string", "format": "date"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
