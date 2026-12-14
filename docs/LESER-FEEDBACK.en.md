@@ -210,6 +210,15 @@ ignored until the owner supports them; never introduce `GWF2` without a transiti
 period. The code in print and the identifier stay the same; only the presentation
 (text or QR, mode `kennung` or `link`) changes.
 
+## Feedback from emails (#657)
+
+`scripts/feedback_mail.py` accepts email feedback as a JSON batch from the chat
+or mail connector. The core recognises messages by label, subject, recipient or
+checkout code, removes duplicates by message ID and writes findings to
+`editorial/feedback-<date>.yml`; the text stays unchanged. No live calls and no
+credentials in the repository. Settings, batch format, privacy and the scheduled
+run are described in [FEEDBACK-MAIL.en.md](FEEDBACK-MAIL.en.md).
+
 ## Privacy
 
 - The issue contains only the code, edition, chapter, paragraph, match quality,

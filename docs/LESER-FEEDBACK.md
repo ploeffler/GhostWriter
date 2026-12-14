@@ -208,6 +208,15 @@ Versionen (`GWF2-…`) werden ignoriert, bis der Owner sie unterstützt; `GWF2` 
 ohne Übergangszeit einführen. Der Code im Druck und die Kennung bleiben gleich;
 nur die Darstellung (Text oder QR, Modus `kennung` oder `link`) ändert sich.
 
+## Feedback aus E-Mails (#657)
+
+Rückmeldungen per E-Mail nimmt `scripts/feedback_mail.py` als JSON-Stapel vom
+Chat- oder Mail-Konnektor auf. Der Kern erkennt die Mails über Label, Betreff,
+Empfänger oder Checkout-Kennung, entdoppelt über Nachrichten-IDs und legt Befunde
+in `editorial/feedback-<datum>.yml` an; der Text bleibt unverändert. Keine
+Live-Aufrufe, keine Zugangsdaten im Repository. Einstellungen, Stapelformat,
+Datenschutz und der geplante Lauf stehen in [FEEDBACK-MAIL.md](FEEDBACK-MAIL.md).
+
 ## Datenschutz
 
 - Ins Issue gehen nur Kennung, Auflage, Kapitel, Absatz, Trefferqualität, Art,
