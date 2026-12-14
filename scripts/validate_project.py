@@ -620,6 +620,8 @@ def check_project(project_dir):
     errors += checks_errors(base, config)
     import section_notes   # Hinweisliste je Abschnitt (#1031)
     errors += section_notes.problems(base, config)
+    import variants   # Varianten je Abschnitt oder Kapitel (#646)
+    errors += variants.problems(base, config)
     import hinweise   # Befunde und Hinweisdurchsicht (#367)
     errors += hinweise.errors(base, config)
     import rules   # Grundregeln: Lockerung nur mit Bestätigung, Untergrenzen (#300)

@@ -124,9 +124,11 @@ def sessions(base, limit):
 def collect(base, limit=10):
     base, config = load(base)
     p = config.get('project') or {}
+    import variants
     return {'title': p.get('title') or p.get('working_title') or p.get('title_short') or '',   # wie render_view (#397)
             'characters': characters(base, config), 'places': places(base), 'glossary': glossary(base, config),
-            'chronology': chronology(base), 'sessions': sessions(base, limit)}
+            'chronology': chronology(base), 'sessions': sessions(base, limit),
+            'variants': variants.discarded(base, config)}
 
 
 def text(data, width=240):
@@ -153,6 +155,13 @@ def text(data, width=240):
     if data['chronology']:
         lines.append(f'## Zeitpunkte ({len(data["chronology"])})')
         lines += [f'- {e["when"] or "ohne Datum"}: {short(e["what"], width)}' for e in data['chronology']]
+        lines.append('')
+    if data.get('variants'):
+        lines.append(f'## Verworfene Varianten ({len(data["variants"])})')
+        for v in data['variants']:
+            lines.append(f'- {v["target"]}: Variante {v["label"]}'
+                         + (f' am {v["at"][:10]}' if v.get('at') else '')
+                         + (f' – {short(v["reason"], width)}' if v.get('reason') else ''))
         lines.append('')
     if data['sessions']:
         lines.append(f'## Frühere Gespräche ({len(data["sessions"])}, jüngste zuerst)')

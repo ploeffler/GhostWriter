@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/variants.schema.json",
+  "title": "Varianten eines Abschnitts oder Kapitels (varianten/<ziel-id>.yml)",
+  "description": "Fassungen zum Ausprobieren (#646). Varianten sind Buchinhalte, keine Freigaben; erst die übernommene Fassung wird Manuskript.",
+  "type": "object",
+  "required": ["format", "target", "kind", "base", "updated", "variants"],
+  "properties": {
+    "format": {"const": 1},
+    "target": {"type": "string", "pattern": "^(sec|ch)-[a-z0-9][a-z0-9-]*$"},
+    "kind": {"enum": ["section", "chapter"]},
+    "base": {"type": "string", "pattern": "^sha256:[0-9a-f]{16}$"},
+    "updated": {"type": "string", "format": "date-time"},
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "status", "created_at", "updated_at", "sections"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^var-[0-9a-f]{8}$"},
+          "label": {"type": "string", "minLength": 1, "maxLength": 40},
+          "status": {"enum": ["open", "working", "adopted", "discarded", "superseded"]},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "note": {"type": "string"},
+          "sections": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {"type": "string"}
+          },
+          "adopted_at": {"type": "string", "format": "date-time"},
+          "discarded_at": {"type": "string", "format": "date-time"},
+          "discarded_reason": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
