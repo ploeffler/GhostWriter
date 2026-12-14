@@ -303,7 +303,11 @@
     "docs/offline-konzept.md",
     "docs/offline-konzept.en.md",
     "docs/gemini-interactions-spike.md",
-    "docs/gemini-interactions-spike.en.md"
+    "docs/gemini-interactions-spike.en.md",
+    "docs/AI-STUDIO.md",
+    "docs/AI-STUDIO.en.md",
+    "apps/web/AGENTS.md",
+    "apps/web/personal/README.md"
   ],
   "excluded_links": [
     "ENTSCHEIDUNGSAUFTRAG-v1.0.md",
