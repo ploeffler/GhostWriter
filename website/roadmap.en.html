@@ -159,6 +159,14 @@ pre{background:#edf2e8;border:1px solid #dedfd4;border-radius:10px;padding:20px;
 <td>AI actions in the standalone web app, part 1: analysis (characters, short descriptions, style, places, timeline, contradictions, language, chronology, character images) for the book or a chapter via the action; "Right now" in the checks table; research for a section via the action; chapter revision checks the requirements and queues the editorial review; UI and skills 1.9.2</td>
 </tr>
 <tr>
+<td><strong>1.9.7</strong></td>
+<td>App AI in the standalone web app, part 2, and fal: gateway with quick actions (#1159), AI configuration repository → series → book (#1162), editorial findings and fact check (#1161); characters with provider IDs and age stages (#801), shot plan as media jobs (#802); fal key in a cloud session (#803), plugin experiences (#804), rights to results (#832), Guide stage 3 (#1169); merge guard (#1205); UI and skills 1.9.7</td>
+</tr>
+<tr>
+<td><strong>1.9.6</strong></td>
+<td>OpenHands chat in the standalone web app: continue the chat with history, cost, balance and model/profile choice (#1143); AI actions on marked passages with an old/new proposal (#1051); chat at the bottom of the section page (#1052); session of the open book, one task per book (#1186); detect and report a renamed repository (#1072); Guide plugin stage 2 (#1168); smaller fixes to the browser test, PR check and branch fetch (#1048, #1085, #950); OpenHands API notes (#1174); UI and skills 1.9.6</td>
+</tr>
+<tr>
 <td><strong>1.9.5</strong></td>
 <td>OpenHands Cloud in the standalone web app, second step: one sandbox per library, a connection check when a book is opened, a task only with an open book, a separate folder per task; section renumbering aligns heading and table (#1135); UI and skills 1.9.5</td>
 </tr>
@@ -170,7 +178,7 @@ pre{background:#edf2e8;border:1px solid #dedfd4;border-radius:10px;padding:20px;
 </table>
 <p>There is no separate 1.8.12 release; its orders belong to 1.8.13.</p>
 <h2>In development</h2>
-<p>Nothing beyond 1.9.5 is committed and no further version step has been started. 1.9.5 brings the second step of OpenHands Cloud in the standalone web app: one sandbox for the whole library, a connection check when a book is opened, a task only with an open book and a separate folder per task; section renumbering now aligns heading and table (#1135). 1.9.4 takes over the version prepared as 1.9.3; 1.9.3 did not appear as a separate release. The checks table and the writing-practice walkthrough were published with 1.9.1; analysis, research and the preparation of chapter revision with 1.9.2; import, character images and anecdotes in the standalone web app with 1.9.4. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.</p>
+<p>Work on 1.9.8 has started: the Gemini spike (#617) and the evaluation loop (#339) are on the main branch; Milkdown (#1155–#1157), prompt profiler stage 1 (#204) and reader feedback (#1073, #1074) follow. 1.9.7 is published and brings app AI part 2 and fal: gateway and quick actions, AI configuration across repository, series and book, editorial findings with fact check, character IDs and age stages, shot plan as media jobs, fal guides and Guide stage 3. 1.9.6 is published and brings the chat in the standalone web app: one session per open book, continuing the chat with history and cost, AI actions on marked passages, a chat at the bottom of the section page; plus rename detection (#1072), the PR check on the book branch (#1085) and fetching branches without trees (#950). 1.9.5 brings the second step of OpenHands Cloud in the standalone web app: one sandbox for the whole library, a connection check when a book is opened, a task only with an open book and a separate folder per task; section renumbering now aligns heading and table (#1135). 1.9.4 takes over the version prepared as 1.9.3; 1.9.3 did not appear as a separate release. The checks table and the writing-practice walkthrough were published with 1.9.1; analysis, research and the preparation of chapter revision with 1.9.2; import, character images and anecdotes in the standalone web app with 1.9.4. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.</p>
 <h2>Planned (planning, no commitment)</h2>
 <p>This sequence follows the latest coding queue and issue assignments checked on 11 December 2026. Older milestone descriptions still name different contents in places; the newer assignment applies to the partial tasks listed below. This creates no new approvals or implementation guarantees.</p>
 <table>
@@ -181,14 +189,6 @@ pre{background:#edf2e8;border:1px solid #dedfd4;border-radius:10px;padding:20px;
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><strong>1.9.6 · Queue</strong></td>
-<td>Agents and start conditions (#65)</td>
-</tr>
-<tr>
-<td><strong>1.9.7 · Continuity and checks</strong></td>
-<td>Continuity watcher (#647), evaluation loop (#339)</td>
-</tr>
 <tr>
 <td><strong>1.9.8 · Prompt profiler</strong></td>
 <td>Prompt profiler (#204)</td>
