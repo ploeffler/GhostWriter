@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/rechte.schema.json",
+  "title": "Rechte-Register eines Buchs (rechte.yml, #650)",
+  "description": "Optionale Einträge für Personen, Zitate, Liedtexte, Marken und Bilder, die nicht schon in Belegen, Anekdoten oder Bildmetadaten stehen. Die Prüfung ist keine Rechtsberatung.",
+  "type": "object",
+  "required": ["rechte"],
+  "properties": {
+    "rechte": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "subject"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^recht-[a-z0-9]+(-[a-z0-9]+)*$"},
+          "kind": {"enum": ["person", "quote", "lyrics", "brand", "image"]},
+          "subject": {"type": "string", "minLength": 1, "description": "Name, Marke, Zitat oder Bild, um das es geht"},
+          "status": {"enum": ["unchecked", "ok", "permission_needed"], "description": "unchecked = offen, ok = geklärt, permission_needed = Genehmigung nötig"},
+          "sections": {"type": "array", "items": {"type": "string", "pattern": "^(sec|mat)-[a-z0-9][a-z0-9-]*$"}, "uniqueItems": true},
+          "quoted_chars": {"type": "integer", "minimum": 0, "description": "Länge eines Zitats oder Liedtexts in Zeichen"},
+          "note": {"type": "string", "description": "Was der Autor entschieden oder vereinbart hat"},
+          "ref": {"type": "string", "description": "Beleg der Klärung: Vertrag, Mail, Lizenzseite oder Datei"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

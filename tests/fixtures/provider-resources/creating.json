@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "resources": [
+    {
+      "resource_key": "123456789:openhands:acct-openhands-1",
+      "repository_id": "123456789",
+      "repository": "ploeffler/GhostWriter",
+      "provider": "openhands",
+      "provider_account_id": "acct-openhands-1",
+      "generation": 3,
+      "state": "creating",
+      "updated_at": "2026-12-14T21:30:00Z",
+      "operation": {
+        "operation_id": "op-20261214-001",
+        "operation_kind": "create",
+        "claim_owner": "device-a",
+        "claimed_at": "2026-12-14T21:29:00Z",
+        "lease_until": "2026-12-14T21:34:00Z",
+        "dispatch_status": "not_sent",
+        "attempt": 1
+      },
+      "metrics": {
+        "sandbox_start": true,
+        "sandbox_reuse": false,
+        "resource_state": "new",
+        "quota_before": 20,
+        "quota_after": 19,
+        "cost_status": "unknown"
+      }
+    }
+  ],
+  "updated_at": "2026-12-14T21:30:00Z"
+}
