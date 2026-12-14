@@ -174,6 +174,24 @@
   .gw-nb{display:block;padding:8px 12px;border-left:3px solid var(--border-strong);background:var(--surface-2);color:var(--text-secondary);font-size:13px}
   .gw-nb-h .link{font-size:13px}
 }
+/* Q244 (#1052): Chat unten in der mittleren Spalte, Höhe begrenzt, Tastatur über details/summary.
+   Auf schmalen Geräten steht dasselbe Panel unter dem Editor; es lädt erst beim Aufklappen. */
+.gw-wchat{display:block;border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary)}
+.gw-wchat summary{display:flex;align-items:baseline;gap:8px;min-height:40px;padding:8px 12px;cursor:pointer;font-size:14px}
+.gw-wchat details[open] summary{border-bottom:.5px solid var(--border)}
+.gw-wchat-ctx{margin:8px 12px 0;font-size:13px}
+.gw-wchat-hint{margin:6px 12px;font-size:13px;color:var(--text-secondary)}
+.gw-wchat-log{max-height:260px;overflow:auto;margin:0 12px;padding:6px 0;border-top:.5px solid var(--border);border-bottom:.5px solid var(--border)}
+.gw-wchat-m{padding:6px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.gw-wchat-m b{display:block;font-size:12px;color:var(--text-secondary)}
+.gw-wchat-m>div{white-space:pre-wrap}
+.gw-wchat-m.agent{border-left:3px solid var(--border-strong);padding-left:8px}
+.gw-wchat-a{padding:2px 0;font-size:12px}
+.gw-wchat-cost{margin:6px 12px;font-size:12px}
+.gw-wchat-in{display:block;margin:8px 12px}
+.gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:14px;resize:vertical}
+.gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 12px 8px}
+.gw-wchat-msg{margin:0 12px 10px;font-size:12px}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
 .gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
 .gw-selbar[hidden]{display:none}

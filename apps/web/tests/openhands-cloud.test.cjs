@@ -296,6 +296,11 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-n": json([{status:"READY", app_conversation_id:"conv-n", sandbox_id:"sb-2"}])}}));
   assert.equal(await api.ohStart("x", {newSession:true}), "conv-n");
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey].conversation_id, "conv-n");
+  // Höchstens fünf laufende Sitzungen: die sechste wird nicht gestartet
+  const anchorLimit = {conversation_id:"conv-anchor", sandbox_id:"sb-2", at:1};
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b2", sandbox_id:"sb-2", at:1}}), "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":anchorLimit})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/search?limit=50": json({items:Array.from({length:5}, (_, i) => ({id:"conv-r" + i, sandbox_id:"sb-2", execution_status:"running"}))})}}));
+  await assert.rejects(() => api.ohStart("x", {newSession:true}), e => /fünf Sitzungen/.test(e.message));
 
   // Pausierte Sandbox wird vor dem Senden fortgesetzt
   ({api, seen:bseen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b3", sandbox_id:"sb-3", at:1}})}, routes:{
