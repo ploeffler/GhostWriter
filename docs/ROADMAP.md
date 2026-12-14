@@ -1,6 +1,6 @@
 # Roadmap: Wo GhostWriter steht
 
-**Veröffentlicht ist GhostWriter 1.9.4. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
+**Veröffentlicht ist GhostWriter 1.9.5. Ein eigenes Release 1.8.12 gibt es nicht. Weitere Versionsschritte sind Planung ohne Zusage.**
 
 Diese Seite trennt drei Dinge, die sonst leicht vermischt werden: was du heute bekommst, woran gerade gearbeitet wird und was nur geplant ist. Sie nennt keine Termine.
 
@@ -47,13 +47,14 @@ Die vollständigen Hinweise je Version stehen bei den [Releases auf GitHub](http
 | **1.9.0** | Erzählen und Leser, Teil 1: Sprachnotiz als Skill mit Kürzel SN; Stammbaum der Figuren als SVG (Stufe 1, ohne Beziehungsnetz); Netzfreigaben mit Hosts je Dienst und verständlicher Sperrmeldung; Feuerkennungen in bandweiter Schreibweise im Lektorat; EZB-Kurs je Tag einmal; UI und Skills 1.9.0 |
 | **1.9.1** | Prüfungen als gemeinsame Tabelle mit Bereichsauswahl für Buch, Kapitel und Abschnitt; Prüf-Tags öffnen die passende Zeile; „Gleich jetzt“ mit Begründung deaktiviert; Kurzbeschreibungen je Kapitel und fürs ganze Buch in die Warteschlange; Schreibpraxis-Strecke „Mit der Web-App schreiben“ (simuliert); UI und Skills 1.9.1 |
 | **1.9.2** | KI-Aktionen in der eigenen Web-App, Teil 1: Analyse (Figuren, Kurzbeschreibungen, Stil, Schauplätze, Zeitleiste, Widersprüche, Sprache, Chronologie, Figurenbilder) für Buch oder Kapitel über die Action; „Gleich jetzt“ in der Prüfungstabelle; Recherche für einen Abschnitt über die Action; Kapitelüberarbeitung prüft die Voraussetzungen und reiht die Rundumprüfung ein; UI und Skills 1.9.2 |
+| **1.9.5** | OpenHands Cloud in der eigenen Web-App, zweiter Schritt: eine Sandbox je Bibliothek, Verbindungscheck beim Öffnen eines Buchs, Auftrag nur mit geöffnetem Buch, eigener Ordner je Auftrag; Abschnittsnummerierung gleicht Überschrift und Tabelle an (#1135); UI und Skills 1.9.5 |
 | **1.9.4** | KI-Aktionen in der eigenen Web-App, Teil 2: Import (Original ablegen, umwandeln, Gliederung vorschlagen, Vorschlag ändern, Kapitel anlegen), Figurenbilder (Varianten als Idee oder gewählt, Bildstil speichern) und Anekdoten (erfassen, für einen Abschnitt vormerken, offene Platzhalter); Ganze-Buch-Läufe mit Fortschritt, Abbruch und Dauer/Kosten (Q238); Plugin `pdf-gestaltung` mit Tag (Q226) und Plugin `guide` Stufe 1 (Q227); UI und Skills 1.9.4 |
 
 Ein eigenes Release 1.8.12 gibt es nicht; seine Aufträge gehören zu 1.8.13.
 
 ## In Entwicklung
 
-Nach 1.9.4 ist kein weiterer Versionsschritt gestartet. 1.9.4 übernimmt den Stand der als 1.9.3 vorbereiteten Fassung; 1.9.3 ist nicht als eigenes Release erschienen. Prüfungen-Tabelle und Schreibpraxis-Strecke sind mit 1.9.1 veröffentlicht; Analyse, Recherche und die Vorbereitung der Kapitelüberarbeitung mit 1.9.2; Import, Figurenbilder und Anekdoten in der eigenen Web-App mit 1.9.4. Aus dem Meilenstein v1.9.0 bleiben das Quellenformular (#1145), der Editor-Spike (#1144), der OpenHands-Chat in der PWA (#1143), die Abschnittsnummerierung (#1135), das Leser-Feedback (#1073, #1074), die Erinnerungs-Queue (#1032), Kommentare ohne KI (#1031) und das Plugin Leserunde offen; die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten) bleibt ebenfalls offen.
+Nach 1.9.5 ist kein weiterer Versionsschritt gestartet. 1.9.5 bringt den zweiten Schritt von OpenHands Cloud in der eigenen Web-App: eine Sandbox für die ganze Bibliothek, Verbindungscheck beim Öffnen eines Buchs, Auftrag nur mit geöffnetem Buch und ein eigener Ordner je Auftrag; außerdem gleicht die Abschnittsnummerierung Überschrift und Tabelle an (#1135). 1.9.4 übernimmt den Stand der als 1.9.3 vorbereiteten Fassung; 1.9.3 ist nicht als eigenes Release erschienen. Prüfungen-Tabelle und Schreibpraxis-Strecke sind mit 1.9.1 veröffentlicht; Analyse, Recherche und die Vorbereitung der Kapitelüberarbeitung mit 1.9.2; Import, Figurenbilder und Anekdoten in der eigenen Web-App mit 1.9.4. Aus dem Meilenstein v1.9.0 bleiben das Quellenformular (#1145), der Editor-Spike (#1144), der OpenHands-Chat in der PWA (#1143), das Leser-Feedback (#1073, #1074), die Erinnerungs-Queue (#1032), Kommentare ohne KI (#1031) und das Plugin Leserunde offen; die Mini-Stufe für schwache Handys (#1110, erst nach Messwerten) bleibt ebenfalls offen.
 
 ## Geplant (Planung, keine Zusage)
 
@@ -61,7 +62,6 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 
 | Version | Vorhaben in der Planung |
 |---|---|
-| **1.9.5 · Modelle und Meldungen** | Modelle/Preise (#661), Fehlermeldungen aus Forks (#660) |
 | **1.9.6 · Warteschlange** | Agenten und Startbedingungen (#65) |
 | **1.9.7 · Kontinuität und Prüfung** | Kontinuitäts-Wächter (#647), Bewertungsschleife (#339) |
 | **1.9.8 · Prompt-Profiler** | Prompt-Profiler (#204) |
@@ -73,7 +73,7 @@ Die folgende Folge beruht auf der jüngsten Coding-Queue und den Issue-Zuordnung
 | **2.2 · Gestaltung** | Auswahl von Website-Themen in der Web-App (#972, spätestens für diese Version vorgemerkt) |
 | **2.5 · Übersetzung** | Übersetzung des Buchs (#75) |
 
-Offen aus der früheren Planung für 1.9.4: Assistenten-Grundsatz (#659) und Self-Publishing-Prüfung (#655). Die Upload-Architektur (#616) ist entschieden: keine eigene API und kein eigener Speicher.
+Offen aus der früheren Planung für 1.9.5: Modelle/Preise (#661) und Fehlermeldungen aus Forks (#660). Offen aus der früheren Planung für 1.9.4: Assistenten-Grundsatz (#659) und Self-Publishing-Prüfung (#655). Die Upload-Architektur (#616) ist entschieden: keine eigene API und kein eigener Speicher.
 
 Die groben Schritte aus `workflow.yml` bleiben Planungsrahmen. Die feinere Queue-Zuordnung oben hat bei widersprechenden älteren Zielangaben Vorrang; sie ändert nicht von selbst die Roadmap-Beschlüsse. Verbindlich verfügbar ist nur, was ein veröffentlichter Release ausliefert.
 

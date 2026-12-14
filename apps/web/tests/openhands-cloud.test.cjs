@@ -125,7 +125,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Sitzung nutzt den Anker des Buchs: eigener Ordner, kein zweiter Klon
   ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-7", at:1}})}, routes:{
-    "https://app.all-hands.dev/api/v1/app-conversations?ids=anchor-1": json([{sandbox_status:"RUNNING", sandbox_id:"sb-7"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-7": json({status:"RUNNING"}),
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-r"}),
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-r": json([{status:"READY", app_conversation_id:"conv-r", sandbox_id:"sb-7"}])}}));
   assert.equal(await api.ohStart("Prüfe"), "conv-r");
@@ -148,7 +148,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const checkRoutes = {
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"},{status:"PAUSED"}]}),
-    "https://app.all-hands.dev/api/v1/app-conversations?ids=anchor-1": seq([{sandbox_status:"PAUSED", sandbox_id:"sb-7", created_at:"2026-12-13T10:00:00Z"}], [{sandbox_status:"RUNNING", sandbox_id:"sb-7", created_at:"2026-12-13T10:00:00Z"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-7": seq([{status:"PAUSED", created_at:"2026-12-13T10:00:00Z"}], [{status:"RUNNING", created_at:"2026-12-13T10:00:00Z"}]),
     "https://app.all-hands.dev/api/v1/sandboxes/sb-7/resume": json({success:true})
   };
   let res;
@@ -166,17 +166,30 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const calls = seen.length;
   res = await api.ohBookCheck();
   assert.equal(res.state, "ok");
-  assert.ok(seen.length > calls, "jede Prüfung liest den Zustand erneut");
+  assert.equal(seen.length, calls, "innerhalb von 60 Sekunden wird nicht erneut geprüft");
+  res = await api.ohBookCheck({force:true});
+  assert.ok(seen.length > calls, "erzwungene Prüfung liest den Zustand erneut");
 
   // Anker, dessen Sitzung es nicht mehr gibt: Anker verfällt, keine Sandbox
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-x", sandbox_id:"sb-x", at:1}})}, routes:{
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[]}),
-    "https://app.all-hands.dev/api/v1/app-conversations?ids=anchor-x": json({}, 404)}}));
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-x": json({}, 404)}}));
   res = await api.ohBookCheck({force:true});
   assert.match(res.text, /Sandbox nicht mehr vorhanden/);
   assert.equal(mem.get("gw.ki.openhands.anchor"), "{}", "verfallener Anker wird entfernt");
+
+  // Sitzung aufgeräumt, Sandbox lebt: der Anker bleibt (#1183)
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
+    "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-y", sandbox_id:"sb-y", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
+    "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"}]}),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-y": json({status:"RUNNING", created_at:"2026-12-13T09:00:00Z"})}}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "ok");
+  assert.match(res.text, /Sandbox der Bibliothek: läuft/);
+  assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "Anker bleibt bei lebender Sandbox erhalten");
 
   // Ohne Anker: nichts anlegen, nur melden
   ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{
@@ -198,6 +211,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const abody = JSON.parse(apost.opts.body);
   assert.equal(abody.sandbox_id, "sb-9");
   assert.equal(abody.initial_message.run, false);
+  assert.equal("selected_branch" in abody, false, "Anker hängt nicht am Branch des offenen Buchs");
   const anchor2 = JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"];
   assert.equal(anchor2.conversation_id, "conv-a");
   assert.equal(anchor2.sandbox_id, "sb-9");
@@ -314,6 +328,25 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const errSt = await api.ohStatus();
   assert.equal(errSt.state, "err");
   assert.equal(errSt.error, "LLMAuthenticationError");
+
+  // Tageslimit: eigener Text statt HTTP 429 (#1183)
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{
+    "https://app.all-hands.dev/api/v1/users/me": json({reset_at:"2026-12-14T00:00:00Z"}, 429)}}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "err");
+  assert.match(res.text, /Tageslimit erreicht, frei ab 2026-12-14T00:00:00Z/);
+  assert.match(res.text, /Nichts geht verloren/);
+
+  // Prüfstand je Bibliothek: der Wechsel überschreibt die andere nicht (#1183)
+  let m1 = make({S, store:{"gw.ki.openhands":KEY}});
+  m1.api.ohCheckWrite({state:"ok", text:"A", at:1, book:"ploeffler/GhostWriter", sandbox:"running"});
+  const S2 = {owner:"chillyconcane", repo:"Portolan", book:{branch:"buch/x"}};
+  const m2 = make({S:S2, store:Object.fromEntries(m1.mem)});
+  assert.equal(m2.api.ohCheckGet(), null, "andere Bibliothek hat einen eigenen Prüfstand");
+  m2.api.ohCheckWrite({state:"ok", text:"B", at:2, book:"chillyconcane/Portolan", sandbox:"running"});
+  const m3 = make({S, store:Object.fromEntries(m2.mem)});
+  assert.equal(m3.api.ohCheckGet().text, "A", "Prüfstand der ersten Bibliothek bleibt erhalten");
+  assert.equal(JSON.parse(m2.mem.get("gw.ki.openhands.check"))["chillyconcane/Portolan"].text, "B");
 
   console.log("openhands-cloud.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
