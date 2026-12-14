@@ -2464,6 +2464,69 @@ async function webCheck(id){
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};
   show("section", id);
 }
+/* KI-Aufträge an markierten Textstellen (#1051, Q239): Recherche, Umformulieren, Prüfen.
+   Der Auftrag geht als Recherche-Auftrag in die Hintergrund-Warteschlange; die Frage trägt die feste Fundstelle
+   und ein ALT/NEU/BEFUND-Format. Die App liest das Ergebnis aus run-NNN.md und zeigt es als Vorschlag;
+   übernommen wird nur nach Bestätigung im Editor (markieren-web.js). */
+const KI_TEXT_KINDS = {research:{label:"Recherche"}, rewrite:{label:"Umformulieren"}, check:{label:"Prüfen"}};
+const kiSpace = t => String(t == null ? "" : t).replace(/\s+/g, " ").trim();
+function kiTextPrompt(kind, anchor, instruction){
+  const k = KI_TEXT_KINDS[kind] || KI_TEXT_KINDS.check;
+  const quote = kiSpace(anchor && anchor.quote), before = String((anchor && anchor.before) || "").replace(/\s+/g, " "), after = String((anchor && anchor.after) || "").replace(/\s+/g, " ");
+  const task = kind === "research"
+    ? "Recherchiere ausschließlich die markierte Stelle. Nenne belegte Fakten, Unsicherheiten und Widersprüche; erfinde keine Quellen, Zahlen oder Namen."
+    : kind === "rewrite"
+    ? "Formuliere ausschließlich die markierte Stelle nach der Anweisung neu. Behalte Bedeutung, Zeitform und Stimme bei; erfinde keine Fakten."
+    : "Prüfe ausschließlich die markierte Stelle auf Fakten, Kontinuität und Sprache. Nenne nur Befunde zu dieser Stelle.";
+  return `[KI-Textstelle: ${kind}] ${k.label}\n${task}\n\nMARKIERTER TEXT (ALT):\n${quote}\n\nUMGEBUNG:\n...${before}[${quote}]${after}...\n\nANWEISUNG:\n${String(instruction || "").trim() || "keine"}\n\nAntworte auf Deutsch und NUR in diesem Format:\n<<<ALT\n${quote}\nALT>>>\n<<<NEU\n<neue Fassung; leer, wenn keine Änderung nötig ist>\nNEU>>>\n<<<BEFUND\n<kurze Begründung, Quellen und Unsicherheiten>\nBEFUND>>>`;
+}
+const KI_TEXT_RE = {alt:/<<<ALT\n?([\s\S]*?)ALT>>>/, neu:/<<<NEU\n?([\s\S]*?)NEU>>>/, befund:/<<<BEFUND\n?([\s\S]*?)BEFUND>>>/};
+function kiTextParse(text){
+  const body = String(text || ""), pick = re => { const m = re.exec(body); return m ? m[1].trim() : ""; };
+  return {alt:pick(KI_TEXT_RE.alt), neu:pick(KI_TEXT_RE.neu), befund:pick(KI_TEXT_RE.befund)};
+}
+const kiTextPlain = t => String(t || "").replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/^\s*# .*\n+/, "").trim();
+async function kiTextQueue(kind, anchor, instruction){
+  const k = KI_TEXT_KINDS[kind]; if (!k) throw {message:"Unbekannter KI-Auftrag."};
+  if (!S.book) throw {message:"Ein KI-Auftrag braucht ein geöffnetes Buch."};
+  if (!S.sec) throw {message:"Bitte zuerst einen Abschnitt öffnen."};
+  // Nur mit Anbieter und Websuche: die Action „Recherche“ schickt sonst eine Suchanfrage aus der Frage an einen Suchdienst.
+  if (!(await webProvider())) throw {message:"Für KI-Aufträge an der Markierung ist ein KI-Anbieter mit Websuche nötig. Ohne Internet nutze den Chat."};
+  const work = await prepareWork();
+  // Der Auftrag startet die Action in der Fassung des Arbeits-Branchs (#462); ist sie älter, erst auf den Buchstand bringen.
+  const wf = async ref => ((await listDir(".github/workflows", ref)).find(e => e.name === "research.yml") || {}).sha || "";
+  const want = await wf(S.book.branch);
+  if (!want) throw {message:"In diesem Buch fehlt die Action „Recherche“. Zuerst GhostWriter aktualisieren (Actions → GhostWriter aktualisieren)."};
+  if ((await wf(work)) !== want){
+    const pr = await openPR(S.book);
+    if (pr){ await GW_PORTS.git.updatePRBranch(pr.number);
+      for (let i = 0; i < 12 && (await wf(work)) !== want; i++) await new Promise(r => setTimeout(r, 1500)); }
+    if ((await wf(work)) !== want) throw {message:"Das Änderungspaket ist älter als das letzte GhostWriter-Update. Bitte zuerst auf GitHub „Update branch“ wählen oder das Paket übernehmen."};
+  }
+  await loadBookData(work);
+  const x = allSecs().find(v => v.s.id === S.sec.id); if (!x) throw {message:"Abschnitt nicht gefunden."};
+  const dir = `${x.c.path}/research/${x.s.id}`, list = await listDir(dir, work);
+  const name = "request-" + String(Math.max(0, ...list.map(e => (/^request-(\d+)\.yml$/.exec(e.name) || [])[1] || 0).map(Number)) + 1).padStart(3, "0");
+  const data = {type:"research", section_id:x.s.id, requested_at:nowIso(), requested_by:"web-app", question:kiTextPrompt(kind, anchor, instruction)};
+  const r = await commit([{path:`${dir}/${name}.yml`, content:window.jsyaml.dump(data, {lineWidth:-1})}], `KI-Auftrag „${k.label}“ für Abschnitt ${x.s.id}`, {action:"research.queue"});
+  const mine = S.kiTextJobs = S.kiTextJobs || {}; mine[x.s.id] = mine[x.s.id] || []; if (!mine[x.s.id].includes(name)) mine[x.s.id].push(name);
+  return {name, section_id:x.s.id, pr:r.pr, local:r.local};
+}
+async function kiTextCheck(sectionId, name){
+  const x = allSecs().find(v => v.s.id === sectionId); if (!x) return {status:"gone"};
+  const work = workOf(S.book), dir = `${x.c.path}/research/${x.s.id}`;
+  const runs = (await listDir(dir, work)).filter(e => /^run-\d+\.md$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
+  for (const e of runs){
+    try { const t = (await getFile(`${dir}/${e.name}`, work, true)).text, h = front(t);
+      if (h.request === name){
+        const p = kiTextParse(t); if (!p.alt && !p.neu && !p.befund) p.befund = kiTextPlain(t);
+        return Object.assign({status:"done", name, run:e.name, head:h, cost:h.cost}, p);
+      }
+    } catch (err) {}
+  }
+  const jobs = await sectionJobs(x, work), job = jobs.find(j => j.name === name);
+  return {status: job ? job.state : "gone", name};
+}
 /* Ganze-Buch-Läufe (Q238, #1160): ein Analyse-Lauf über das ganze Buch, mit Fortschritt, Abbruch und Dauer/Kosten.
    Die KI läuft in der Action, nicht im Browser. Die App beobachtet nur den gestarteten Lauf; sie schreibt nichts
    und übernimmt nichts. Ein Abbruch beendet den Lauf, bevor Vorschläge übernommen werden. Für große Bücher bleibt

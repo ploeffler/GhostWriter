@@ -242,6 +242,8 @@ Unter **Bevollmächtigungen** können persönliche Bearbeiter-Konten mit GitHub-
 
 Auf der Abschnittsseite steht ein Markdown-Editor mit Formatierknöpfen und Vorschau. Bearbeitet wird der Markdown-Quelltext: Überschriften bleiben in normaler Textgröße, Syntaxzeichen sind dezent abgeschwächt und GhostWriter-Marker bleiben lesbar. „Vorschau“ zeigt den formatierten Text. Speichern und Schreibsperren bleiben bei GhostWriter. Die Vorschau zeigt keine Bilder und entspricht nicht dem Buchsatz. Mit `?editor=text` in der App-Adresse bleibt das einfache Textfeld verfügbar. Vor einem Abschnittswechsel speichern. Echte Handy-Tastatur und Speichern in einem echten Buch sind noch nicht praktisch abgenommen.
 
+Markierst du Text, erscheint über dem Editor eine Leiste mit „Marker setzen“ und drei KI-Aufträgen: **KI: Recherche**, **KI: Umformulieren** und **KI: Prüfen**. Eine optionale Anweisung steuert den Auftrag. Kurzes Umformulieren läuft sofort, wenn in der App ein Modell erreichbar ist; sonst und für Recherche und Prüfen geht der Auftrag in die Hintergrund-Warteschlange, die Kosten werden erfasst. Dafür muss im Buch ein KI-Anbieter mit Websuche eingestellt sein; ohne Internet nutzt du den Chat. Das Ergebnis erscheint als Vorschlag mit **Alt** und **Neu** (dazu Befund und Kosten); übernommen wird nur nach deinem Klick, Stelle für Stelle. KI-Änderungen brauchen das Schreibrecht am Abschnitt, abgeschlossene Abschnitte sind gesperrt. Die Fundstelle wird vor dem Übernehmen erneut geprüft; ist sie nicht mehr eindeutig, wird nichts geändert.
+
 
 ---
 
