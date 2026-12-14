@@ -1,0 +1,11 @@
+Gebündelt für GhostWriter (#1154) mit esbuild als IIFE, kein CDN.
+
+Pakete: @milkdown/core, @milkdown/ctx, @milkdown/prose,
+@milkdown/preset-commonmark, @milkdown/preset-gfm,
+@milkdown/plugin-listener, @milkdown/plugin-history,
+@milkdown/plugin-clipboard, @milkdown/plugin-cursor, @milkdown/utils,
+@milkdown/transformer, @milkdown/exception – Version 7.25.0.
+
+Lizenz Milkdown: MIT (siehe milkdown.LICENSE). Die gebündelten
+ProseMirror-, remark- und mdast-Pakete stehen ebenfalls unter MIT.
+Der Bundle wird nicht zur Laufzeit von einem fremden Host geladen.
