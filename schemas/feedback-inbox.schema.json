@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/feedback-inbox.schema.json",
+  "title": "Merkliste verarbeiteter Feedback-Mails (editorial/feedback-eingang.yml, #657)",
+  "type": "object",
+  "required": ["format", "messages"],
+  "properties": {
+    "format": {"const": "gwfm1", "description": "Formatkennung der Mail-Merkliste"},
+    "messages": {
+      "type": "object",
+      "description": "Nachrichten-ID → Bearbeitungsstand; enthält nie Mailtext oder Adressen",
+      "propertyNames": {"minLength": 1, "maxLength": 300},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["verarbeitet", "leser"],
+        "properties": {
+          "verarbeitet": {"type": "string", "format": "date"},
+          "leser": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,20}$"},
+          "befunde": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^feedback-[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[0-9]+)?\\.yml#b-[0-9]{3,}$"},
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

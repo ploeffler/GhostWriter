@@ -145,7 +145,8 @@ def editorial(base):
 
 
 def is_findings_file(path):
-    return path.suffix == '.yml' and path.name != 'checks.yml' and not path.name.startswith('durchsicht-')
+    return (path.suffix == '.yml' and path.name not in ('checks.yml', 'feedback-eingang.yml')
+            and not path.name.startswith('durchsicht-'))
 
 
 def findings_files(base):

@@ -14,7 +14,29 @@
         "modus": {"enum": ["kennung", "link"], "description": "kennung = Code trägt nur GWF1-…; link = QR mit feedback.link; fehlt = kennung"},
         "code": {"enum": ["qr", "text"], "description": "Darstellung im Druck (Teil B, #1074); fehlt = text"},
         "link": {"type": "string", "maxLength": 180, "pattern": "^[^\\\\\\r\\n\\x00-\\x1f]*$",
-                 "description": "Nur bei modus link: Muster mit {kennung} oder {id}; kein erfundener Standardlink"}
+                 "description": "Nur bei modus link: Muster mit {kennung} oder {id}; kein erfundener Standardlink"},
+        "mail": {
+          "type": "object",
+          "description": "Feedback aus E-Mail-Stapeln (#657): Erkennung, Leser-Kürzel und Merkliste; der Abruf bleibt beim Chat-/Mail-Konnektor",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "description": "false schaltet die Mail-Aufnahme aus; fehlt = an, sobald der Block da ist"},
+            "label": {
+              "oneOf": [
+                {"type": "string", "minLength": 1},
+                {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+              ],
+              "description": "Gmail-Label bzw. Mail-Ordner je Buch, z. B. GhostWriter/Barawitzka"
+            },
+            "subject_terms": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true,
+                              "description": "Stichworte im Betreff; der Buchtitel und Kurztitel gelten zusätzlich"},
+            "recipients": {"type": "array", "items": {"type": "string", "minLength": 3}, "uniqueItems": true,
+                           "description": "Empfängeradressen des Buchs, z. B. name+barawitzka@example.org; nur zum Erkennen"},
+            "readers": {"type": "object",
+                        "description": "Absender → Leser-Kürzel. Schlüssel dürfen eine Adresse, ein Anzeigename oder ein sha256:-Fingerabdruck sein; nur das Kürzel wird gespeichert",
+                        "additionalProperties": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,20}$"}}
+          }
+        }
       },
       "allOf": [
         {
