@@ -197,6 +197,50 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(meta['nocite'], '@*')
 
 
+class ChapterBibliographyTest(unittest.TestCase):
+    """#1113: Verzeichnis je Kapitel (`sources.bibliography.group: chapter`)."""
+
+    CFG = {'sources': {'enabled': True, 'bibliography': {'group': 'chapter'}}}
+
+    def test_group_default_and_switch(self):
+        self.assertEqual(citations.bibliography_group({}), 'book')
+        self.assertEqual(citations.bibliography_group({'sources': {'bibliography': {'group': 'book'}}}), 'book')
+        self.assertEqual(citations.bibliography_group(self.CFG), 'chapter')
+        self.assertEqual(citations.bibliography_settings(self.CFG)['group'], 'chapter')
+
+    def test_chapter_appends_refs_with_cited_keys(self):
+        text = 'Text [@src-b]. Noch [@src-a].'
+        out = citations.chapter_bibliography(self.CFG, text, 'de')
+        self.assertIn('## Literaturverzeichnis', out)
+        self.assertIn('{.unnumbered .unlisted .bibliography', out)
+        self.assertIn('::: {#refs .chapter-refs data-cites="src-b,src-a"}', out)
+
+    def test_chapter_without_citation_unchanged(self):
+        self.assertEqual(citations.chapter_bibliography(self.CFG, 'Nur @peter.', 'de'), 'Nur @peter.')
+
+    def test_chapter_disabled_unchanged(self):
+        cfg = {'sources': {'enabled': True, 'bibliography': {'group': 'chapter', 'enabled': False}}}
+        self.assertEqual(citations.chapter_bibliography(cfg, 'Text [@src-a].', 'de'), 'Text [@src-a].')
+
+    def test_chapter_marks_existing_refs(self):
+        text = 'Text [@src-a].\n\n::: {#refs}\n:::\n'
+        out = citations.chapter_bibliography(self.CFG, text, 'de')
+        self.assertIn('::: {#refs .chapter-refs data-cites="src-a"}', out)
+        self.assertEqual(out.count('## Literaturverzeichnis'), 0)
+
+    def test_sentinel_only_for_chapter(self):
+        self.assertEqual(citations.chapter_bibliography_sentinel({}), '')
+        self.assertIn('data-cites=""', citations.chapter_bibliography_sentinel(self.CFG))
+
+    def test_pandoc_args_adds_filter_after_citeproc(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        args = citations.pandoc_args([BOOK], 'de', tmp.name, citations.bibliography_settings(self.CFG), text='A [@src-book-muster-2020].')
+        self.assertLess(args.index('--citeproc'), args.index(str(citations.CHAPTER_FILTER)))
+        self.assertFalse((Path(tmp.name) / 'zitate-meta.yml').exists())
+        self.assertTrue(citations.CHAPTER_FILTER.is_file())
+
+
 class SwitchTest(unittest.TestCase):
     def test_enabled(self):
         self.assertFalse(citations.enabled({}))

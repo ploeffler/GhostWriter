@@ -50,14 +50,17 @@ const J = x => JSON.parse(JSON.stringify(x));
   }
   // Quellen: Werte lesen, nur geänderte Felder schreiben, Verzeichnis-Optionen erhalten
   ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); d = await A().psSettingsData(); assert.deepEqual([d.SOURCES_NOTES, d.SOURCES_STYLE, d.SOURCES_BIB_GROUP, d.SOURCES_BIB_SCOPE], ["footnotes", "notes", "book", "cited"]);
-  await A().psSave("settings", {sources:{notes:"none", style:"numeric", bibliography:{scope:"all"}}});
+  await A().psSave("settings", {sources:{notes:"none", style:"numeric", bibliography:{scope:"all", group:"chapter"}}});
   assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Projekteinstellungen geändert", action:"project.settings.update"});
-  const srcCfg = ctx.window.jsyaml.load(files["ghostwriter.yml"]); assert.deepEqual(J(srcCfg.sources), {notes:"none", style:"numeric", bibliography:{enabled:true, scope:"all", title:"Literatur"}}); assert.match(files["ghostwriter.yml"], /^# Quellen bleiben kommentiert\n/);
+  const srcCfg = ctx.window.jsyaml.load(files["ghostwriter.yml"]); assert.deepEqual(J(srcCfg.sources), {notes:"none", style:"numeric", bibliography:{enabled:true, scope:"all", group:"chapter", title:"Literatur"}}); assert.match(files["ghostwriter.yml"], /^# Quellen bleiben kommentiert\n/);
   // Quellen: Standardwerte schreiben nichts, unbekannte Werte werden abgewiesen
-  ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited"}}}); assert.equal(calls.some(c => c.files), false); assert.match(ctx.S.msg.html, /Keine Änderungen/);
+  ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}}}); assert.equal(calls.some(c => c.files), false); assert.match(ctx.S.msg.html, /Keine Änderungen/);
   ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{notes:"sometimes"}}); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /sources\.notes/); assert.equal(calls.some(c => c.files), false); assert.equal(files["ghostwriter.yml"], GY_SRC);
+  // Nur die Verzeichnisgruppe ändern: Umfang und Titel bleiben erhalten
+  ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{bibliography:{group:"chapter"}}});
+  assert.deepEqual(J(ctx.window.jsyaml.load(files["ghostwriter.yml"]).sources.bibliography), {enabled:true, scope:"cited", group:"chapter", title:"Literatur"});
   // Das Widget zeigt die Quellenfelder und sendet sie im Projekteinstellungs-Auftrag
-  const widget = read("web/vendor/gw-lite.js"); for (const id of ["gw-snotes", "gw-sstyle", "gw-sgroup", "gw-sscope"]) assert.match(widget, new RegExp(id)); assert.match(widget, /sources:\{notes:\$\('gw-snotes'\)\.value,style:\$\('gw-sstyle'\)\.value,bibliography:\{scope:\$\('gw-sscope'\)\.value\}\}/);
+  const widget = read("web/vendor/gw-lite.js"); for (const id of ["gw-snotes", "gw-sstyle", "gw-sgroup", "gw-sscope"]) assert.match(widget, new RegExp(id)); assert.match(widget, /sources:\{notes:\$\('gw-snotes'\)\.value,style:\$\('gw-sstyle'\)\.value,bibliography:\{scope:\$\('gw-sscope'\)\.value,group:\$\('gw-sgroup'\)\.value\}\}/);
   // ghostwriter.yml inzwischen geändert (anderer Stand als beim Öffnen): nichts überschrieben
   ({ctx, files, calls} = make()); await A().psSettingsData(); files["ghostwriter.yml"] += "# fremd\n"; await A().psSave("settings", {typesetting:{toc_depth:2}}); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /inzwischen an anderer Stelle geändert/); assert.equal(calls.some(c => c.files), false);
   // Ausgabeoptionen: Formular mit Werten, Rückseitentexte aus der Datei

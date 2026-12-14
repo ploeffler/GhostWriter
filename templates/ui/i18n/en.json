@@ -1239,7 +1239,7 @@
   "ui.bibliography_group": "Bibliography",
   "ui.bibliography_group_book": "At the end of the book",
   "ui.bibliography_group_chapter": "Per chapter",
-  "ui.bibliography_group_hint": "Grouping by chapter follows with #1113; until then one bibliography at the end of the book applies.",
+  "ui.bibliography_group_hint": "At the end of the book: one bibliography at the end. Per chapter: only the works cited in each chapter; the scope does not apply then.",
   "ui.bibliography_scope": "Scope",
   "ui.bibliography_scope_cited": "Only cited works",
   "ui.bibliography_scope_all": "All sources",
