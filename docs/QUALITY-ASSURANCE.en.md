@@ -235,6 +235,12 @@ Before publication or a book edition, check:
 - Were the intended references actually used in the generation step?
 - Does the result follow binding character, location and style requirements?
 
+## Rights check (#650)
+
+`python3 scripts/rechte.py <book> check` reviews the recorded information about real people, quotations, lyrics, brands, photos and illustrations before an edition. This is **not legal advice**: the report names possible problems and the author decides. Findings are hints by default; `rights.block: true` in `ghostwriter.yml` makes high findings block the edition, and `--strict` makes them an error for that call.
+
+It reads `sources/belege.yml` (`use`, `quoted_chars`, `rights`), the optional `rechte.yml` register, reference-image and illustration metadata, and the consent recorded for anecdotes. The check changes neither the manuscript nor typesetting; details and the register schema are in the [data model](DATA-MODEL.md#rechte-prüfung-650) (German).
+
 ## Process improvement and responsibilities
 
 GhostWriter also assigns new requirements and possible improvements to the appropriate project level.
