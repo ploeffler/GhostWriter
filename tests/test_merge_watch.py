@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.merge_watch import auto_ready, evaluate
+from scripts.merge_watch import auto_ready, evaluate, needs_attention
 
 
 def pr(**changes):
@@ -132,6 +132,22 @@ class AutoReadyTests(unittest.TestCase):
         ok, reason = auto_ready(pr(labels=[{"name": "braucht-entscheidung"}]), checks(), "APPROVED", 99)
         self.assertFalse(ok)
         self.assertIn("braucht-entscheidung", reason)
+
+
+class AttentionTests(unittest.TestCase):
+    def test_conflict_needs_attention(self):
+        self.assertIn("Konflikt", needs_attention(pr(mergeable_state="dirty"), checks(), "APPROVED"))
+
+    def test_failed_check_needs_attention(self):
+        reason = needs_attention(pr(), checks(validate="failure"), "APPROVED")
+        self.assertIn("validate", reason)
+
+    def test_pending_check_is_not_an_alert(self):
+        runs = [{"name": "validate", "status": "in_progress", "conclusion": None}]
+        self.assertIsNone(needs_attention(pr(), runs, "APPROVED"))
+
+    def test_unlabelled_pr_is_quiet(self):
+        self.assertIsNone(needs_attention(pr(labels=[]), checks(validate="failure"), "APPROVED"))
 
 
 if __name__ == "__main__":

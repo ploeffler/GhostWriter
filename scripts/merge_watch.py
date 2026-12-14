@@ -139,6 +139,21 @@ def add_ready_label(repo, number):
     gh(f"repos/{repo}/issues/{number}/labels", "POST", {"labels[]": LABEL_READY})
 
 
+def needs_attention(pr, checks, decision):
+    """Freigegeben, aber dauerhaft blockiert: jemand muss eingreifen."""
+    labels = {label["name"] for label in pr.get("labels") or []}
+    if LABEL_READY not in labels:
+        return None
+    if pr.get("mergeable_state") == "dirty":
+        return "Konflikt mit main"
+    if decision == "CHANGES_REQUESTED":
+        return "offener Änderungswunsch"
+    for run in checks or []:
+        if run.get("status") == "completed" and run.get("conclusion") not in ("success", "skipped", "neutral"):
+            return f"Prüfung {run.get('name')} {run.get('conclusion')}"
+    return None
+
+
 def merge_one(repo, pr, dry_run):
     number = pr["number"]
     sha = pr["head"]["sha"]
@@ -158,6 +173,15 @@ def merge_one(repo, pr, dry_run):
         "body": f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
                 f"(Kopf `{sha[:7]}`, `validate` und `library` grün)."})
     return f"#{number} gemergt als {commit}"
+
+
+def alert(repo, number, reason, dry_run):
+    text = (f"Merge-Wächter: #{number} ist freigegeben, aber blockiert – {reason}. "
+            "Der Wächter fasst den PR nicht an, bis das geklärt ist.")
+    if dry_run:
+        print(f"[Trockenlauf] {text}")
+        return
+    gh(f"repos/{repo}/issues/{number}/comments", "POST", {"body": text})
 
 
 def main(argv=None):
@@ -182,6 +206,9 @@ def main(argv=None):
                 labelled = True
         if not ok:
             skipped.append(f"#{pr['number']}: {reason}")
+            hard = needs_attention(pr, checks, decision)
+            if hard:
+                alert(args.repo, pr["number"], hard, args.dry_run)
             continue
         if labelled and not args.dry_run:
             add_ready_label(args.repo, pr["number"])
