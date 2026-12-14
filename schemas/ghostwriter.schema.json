@@ -802,7 +802,44 @@
         "properties": {
           "id": {"type": "string", "pattern": "^char-[a-z0-9][a-z0-9-]*$"},
           "name": {"type": "string", "minLength": 1},
-          "path": {"type": "string", "pattern": "^characters/[^/]+\\.md$"}
+          "path": {"type": "string", "pattern": "^characters/[^/]+\\.md$"},
+          "age_stages": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Altersstufen der Figur mit eigenem Referenzbild (#801); der Auftrag wählt die Stufe, z. B. Kind oder Erwachsener",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "reference"],
+              "properties": {
+                "id": {"type": "string", "pattern": "^age-[a-z0-9][a-z0-9-]*$"},
+                "label": {"type": "string", "minLength": 1},
+                "age": {"type": "integer", "minimum": 0, "maximum": 150},
+                "reference": {"type": "string", "pattern": "^ref-img-[a-z0-9][a-z0-9-]*$", "description": "freigegebenes Referenzbild (visual_reference) mit Link person:<char-id>"},
+                "note": {"type": "string"}
+              },
+              "additionalProperties": false
+            }
+          },
+          "provider_names": {
+            "type": "object",
+            "description": "Kennungen der Figur bei Bild- und Stimmdiensten (#801), Schlüssel = Anbieter-ID (z. B. fal, elevenlabs); keine Schlüssel oder Zugangsdaten",
+            "propertyNames": {"pattern": "^[a-z0-9][a-z0-9_-]*$"},
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["name", "kind"],
+                "properties": {
+                  "name": {"type": "string", "minLength": 1},
+                  "kind": {"enum": ["character", "lora", "voice", "style"]},
+                  "stage": {"type": "string", "pattern": "^age-[a-z0-9][a-z0-9-]*$", "description": "optional: gilt nur für diese Altersstufe; fehlt = alle Stufen"},
+                  "note": {"type": "string"}
+                },
+                "additionalProperties": false
+              }
+            }
+          }
         },
         "additionalProperties": false
       }

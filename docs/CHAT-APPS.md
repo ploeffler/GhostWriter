@@ -53,6 +53,20 @@ Welcher Weg für v0.5 gilt, wird am Ende von v0.2 entschieden.
 
 Es gelten dieselben Regeln wie im Chat. Alles kommt auf den Arbeits-Branch, als ein Commit je Aktion. Ins Buch kommt es nur über „Änderungen übernehmen“ mit Bestätigung, und jede Freigabe braucht eine eigene Bestätigung. Für private Repositorys muss die GitHub-App „Claude Github MCP Connector“ auf dem Besitzerkonto installiert sein. Die App gehört nicht zum Lieferumfang von v1.0 ([D06](ENTSCHEIDUNGEN-v1.0.md#d06--eigene-web-app-ohne-integrierten-modellaufruf)). Ihre Dateien kommen mit dem Update nicht in die Bibliotheken. Einrichtung, Grenzen und Nachziehen: [apps/claude/README.md](https://github.com/ploeffler/GhostWriter/blob/main/apps/claude/README.md).
 
+## Eigene Web-App: „Gleich jetzt“ (#1159)
+
+Die eigene Web-App hat für kurze Aufträge einen direkten Weg: „Gleich jetzt“ in der Prüfungen-Tabelle. Quellen in dieser Reihenfolge: lokaler Server/Proxy, Schlüssel im Browser, geladenes WebGPU-Modell. Ohne Quelle ist der Knopf ausgegraut und nennt den Grund. Lektorat und Zusammenfassungen laufen je Abschnitt bzw. Kapitel; ganze Buch-Läufe bleiben der Warteschlange vorbehalten (#1160). Das Modal zeigt Quelle, Modell und Kontextgrenze (12.000 Zeichen), blockiert die Navigation und lässt sich abbrechen; ein Abbruch verwirft das Teilergebnis, ohne Verlauf oder Speicher. Ein Ergebnis ist ein Vorschlag mit Alt/Neu; „Übernehmen“ setzt ihn ins Formular, gespeichert wird erst mit „Speichern“.
+
+## KI-Konfiguration: Repository → Serie → Buch (#1162)
+
+Die Einstellungen zeigen die geltende KI-Konfiguration mit Herkunft je Feld. Kanonisch ist `ai.yml` auf dem Standard-Branch der Bibliothek (`ai.default_provider`, `ai.default_model`, `ai.roles.<aufgabe>`, `ai.limits`). `series/<ser-id>/series.yml` darf `ai_providers` mit denselben Rollen und `limits` führen, `ghostwriter.yml` bleibt die Buch-Ebene. Aufgelöst wird feldweise Buch → Serie → Repository → Programm; ein Modell wird nur vom selben Anbieter geerbt. Ältere Angaben in `ghostwriter.yml` werden weiter gelesen, sind aber Buch-Ebene. Fehlende Dateien blockieren nichts; kaputtes YAML und unbekannte Felder erscheinen als Warnung. Schlüssel stehen in keiner dieser Dateien, nur Secret-Namen.
+
+## Lektorat-Fundstellen und Faktencheck (#1161)
+
+Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysis/language/run-NNN.json` als strukturierte Liste. Jede Fundstelle zeigt Stelle, Befund, ALT-Zitat und die Entscheidung; „Übernehmen“ legt sie als Hinweis in `story/hints.yml` ab, „Verwerfen“ lässt sie stehen. Der Manuskripttext wird nie automatisch geändert. Widersprüche aus `analysis/continuity` stehen getrennt. Der Faktencheck ist eine eigene Zeile: Er startet nur mit einem Anbieter mit Websuche und weist Quellen aus; ohne einen solchen bleibt der Weg über die Warteschlange.
+
+
+
 ## Dateien im Chat übergeben (#260)
 
 „Manuskript ausgeben“ baut das PDF in der Action „Manuskript ausgeben“; der Chat holt es mit `scripts/fetch_artifact.py` ab und übergibt es als Datei. Stand 11.11.2026, **noch nicht in allen Apps praktisch geprüft**:
@@ -218,6 +232,16 @@ Open WebUI benötigt GitHub-Werkzeug 1.8.0 mit persönlichen Benutzer-Valves fü
 ## Netzfreigaben für Quellen und Dienste (#958)
 
 In einer Cloud-Umgebung mit eingeschränktem Netz die Hosts des Dienstes eintragen: Claude → Projekteinstellungen → Cloud-Umgebung → Zahnrad → Allowed domains; ChatGPT/Codex sinngemäß. Unteradressen brauchen `*.`, „Allow package managers“ bleibt angehakt. Die Tabelle steht in [Dienste nutzen](DIENSTE-NUTZEN.md).
+
+### fal in einer Cloud-Sitzung (#803)
+
+Für fal in einer Claude-Cloud-Sitzung genügt **ein** Netzwerk-Secret mit dem
+fal-Schlüssel (Preset `API`) und den Hosts `queue.fal.run`, `api.fal.ai`,
+`fal.run` und `*.fal.media`. Header `Authorization`, Prefix `Key`. Der Proxy
+schickt das Secret nur an diese Hosts; Ergebnisdateien von `*.fal.media` brauchen
+zusätzlich die Netzwerkfreigabe. Nach Änderungen eine neue Sitzung starten.
+Einzelheiten und der kostenlose Selbsttest stehen in
+[Dienste nutzen](DIENSTE-NUTZEN.md#fal-in-einer-cloud-sitzung-einrichten-803).
 
 ---
 

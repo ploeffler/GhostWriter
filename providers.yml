@@ -157,7 +157,7 @@ media_services:
     url: https://fal.ai
     docs: https://fal.ai/docs/documentation/model-apis/inference/queue.md
     terms: https://fal.ai/legal/terms-of-service
-    note: "Guthaben wird vorab gekauft und verfällt nach 365 Tagen (Terms 9.1). Die Bedingungen sichern keine Rechte am Ergebnis zu (Terms 4(c)); die Modellseite nennt je Modell die Nutzung (z. B. „Commercial use“)."
+    note: "Guthaben wird vorab gekauft und verfällt nach 365 Tagen (Terms 9.1). Die Bedingungen sichern keine Rechte am Ergebnis zu (Terms 4(c)); die Nutzung erfolgt auf eigenes Risiko (Terms 16), die Haftung ist begrenzt (Terms 17(b)); die Modellseite nennt je Modell die Nutzung (z. B. „Commercial use“)."
     checked_at: "2026-11-28"
 
 providers:

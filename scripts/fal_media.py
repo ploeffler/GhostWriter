@@ -22,6 +22,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import figure_refs
+
 BASE = 'https://queue.fal.run'
 TIMEOUT = 60
 ALLOWED_DOWNLOAD = ('fal.media', 'fal.run', 'fal.ai')
@@ -151,6 +153,31 @@ def media_urls(data):
     if not out:
         raise FalError('Kein Medium im Ergebnis (Felder: ' + ', '.join(sorted(data)[:8]) + ').')
     return out
+
+
+def figure_payload(character, provider='fal', stage=None, kind=None):
+    """Kennung einer Figur für einen Auftrag (#801): `{provider, name, kind, stage?, reference?}`.
+    Fehlt die Angabe oder ist sie mehrdeutig, kommt ein FalError mit Klartext statt eines stillen Weglassens."""
+    try:
+        return figure_refs.payload(character, provider, stage, kind)
+    except figure_refs.FigureRefError as e:
+        raise FalError(str(e)) from None
+
+
+def figure_prompt(prompt, characters, provider='fal', stages=None, kinds=None):
+    """Prompt plus je Figur die aufgelöste Anbieter-Kennung (#801).
+
+    `characters` sind Einträge aus `ghostwriter.yml`, `stages`/`kinds` ordnen je
+    Figuren-ID eine Altersstufe bzw. Kennungsart zu.
+    """
+    lines = [str(prompt).rstrip()] if str(prompt or '').strip() else []
+    for character in characters:
+        cid = character.get('id')
+        hit = figure_payload(character, provider, (stages or {}).get(cid), (kinds or {}).get(cid))
+        detail = hit['kind'] + (f', Stufe {hit["stage"]}' if hit.get('stage') else '')
+        ref = f', Referenz {hit["reference"]}' if hit.get('reference') else ''
+        lines.append(f'{character.get("name") or cid}: {hit["name"]} ({detail}{ref})')
+    return '\n'.join(lines)
 
 
 def host_ok(url):

@@ -134,7 +134,110 @@ Ist Google Gemini mit dem Secret `GEMINI_API_KEY` eingetragen, färbt die Action
 
 ## Medien erzeugen mit fal.ai (#701)
 
-Für Bild, Video oder Ton gibt es die Auftragsart `media` der Hintergrund-Warteschlange. Die Action „Medien erzeugen (fal.ai)“ (`.github/workflows/media.yml`) arbeitet die Aufträge ab und braucht das Secret **`FAL_KEY`** ([API-Schlüssel als GitHub-Secret](#api-schlüssel-als-github-secret)). Ein Runner hat freien Internetzugang; Hosts müssen nicht freigegeben werden (anders als in einer Cloud-Sitzung, siehe chillyconcane/YAWA#440). Das kostet Geld bei fal.ai, deshalb legt der Assistent einen Auftrag nur nach deiner ausdrücklichen Bestätigung an (Modell, Zahl der Aufrufe, geschätzter Preis). Jeder Auftrag wird zunächst genau einmal gesendet; Abbruch oder Zeitüberschreitung führen nie zu einem zweiten, bezahlten Aufruf, ein späterer Lauf holt das Ergebnis nur ab. Nach einem endgültigen 4xx-Fehler beim Abholen kann „Erneut versuchen“ einen neuen bezahlten Auftrag senden; die alte Kennung bleibt als `previous_request` dokumentiert. Es lassen sich Video, Bild und Ton erzeugen, je nach Modell. Den Schlüssel `FAL_KEY` und das Monatsbudget (`limits.ai_budget_monthly`) legt der Eigentümer des Repositorys fest; ist das Budget knapp, wartet der Auftrag auf Bestätigung. Ergebnisse sind Entwürfe im Arbeits-Branch (`media/<auftrag>/`), keine Freigabe. Geprüft (28.11.2026, auf den fal-Seiten gelesen): Der Kopf `Authorization: Key <FAL_KEY>` und die Queue-Adressen stimmen mit der fal-Dokumentation überein; GhostWriter nutzt die in der Antwort genannten Adressen für Status und Ergebnis und schickt den Schlüssel nur an `queue.fal.run`. Meldet fal einen abgeschlossenen Auftrag mit Fehler (zum Beispiel `content_policy_violation`), gilt er als endgültig fehlgeschlagen und wird nie automatisch neu gesendet. Preis und Vorgabemodell stehen in `providers.yml` (`prices.fal`, `model_defaults.fal.media`, Dienst unter `media_services`): Das Standardmodell `minimax/h3-max-turbo/image-to-video` (seit #879 Ersatz für das zum 4. Januar 2027 abgeschaltete `fal-ai/wan/v2.2-a14b/image-to-video/turbo`) kostet je Sekunde der angefragten Dauer (`params.duration`), je nach Auflösung (`params.resolution`, Vorgabe 768p): 0,025 USD (480p), 0,04 USD (768p) oder 0,08 USD (1080p), also etwa 0,20 USD für ein Video von 5 Sekunden in 768p; fehlt die Dauer im Auftrag, bleibt der Betrag „unbekannt“. Ohne `price_usd` im Auftrag rechnet GhostWriter mit diesem Preis (Preisseite und Testaufruf vom 1. Dezember 2026); für andere Modelle bleibt der Betrag „unbekannt“ (nie 0), bis `price_usd` angegeben oder ein Preis eingetragen ist. Credits bei fal werden vorab gekauft und verfallen nach 365 Tagen. Zu den Rechten am Ergebnis sichern die allgemeinen Bedingungen von fal nichts zu; die Modellseite trägt das Label „Commercial use“. Für ein Buch, das du verkaufen willst, lies die Bedingungen des Modells selbst oder frage bei fal nach. Nutzungsbedingungen und Preise anderer Modelle liest du vorher auf der fal-Seite; GhostWriter trägt keine Preise aus dem Gedächtnis ein. Offen bleibt der Probelauf mit echtem Schlüssel (ein Clip, etwa 0,10 USD). **Kosten dem Abschnitt zuordnen (#755):** Im Auftrag kannst du mit `section`, `sections` oder `chapter` angeben, wofür das Medium entsteht. Die Kosten landen dann beim Abschnitt (ein Abschnitt), beim Kapitel (mehrere Abschnitte desselben Kapitels oder nur das Kapitel) oder, wie bisher, beim ganzen Buch (mehrere Kapitel oder ohne Angabe, etwa beim Buch-Teaser). Es wird nichts aufgeteilt und nichts umgebucht; die Summen in Abschnitt, Kapitel, Buch und Bibliothek stimmen, das Monatsbudget bleibt gleich.
+Für Bild, Video oder Ton gibt es die Auftragsart `media` der Hintergrund-Warteschlange. Die Action „Medien erzeugen (fal.ai)“ (`.github/workflows/media.yml`) arbeitet die Aufträge ab und braucht das Secret **`FAL_KEY`** ([API-Schlüssel als GitHub-Secret](#api-schlüssel-als-github-secret)). Ein Runner hat freien Internetzugang; Hosts müssen nicht freigegeben werden (anders als in einer Cloud-Sitzung, siehe [fal in einer Cloud-Sitzung](#fal-in-einer-cloud-sitzung-einrichten-803)). Das kostet Geld bei fal.ai, deshalb legt der Assistent einen Auftrag nur nach deiner ausdrücklichen Bestätigung an (Modell, Zahl der Aufrufe, geschätzter Preis). Jeder Auftrag wird zunächst genau einmal gesendet; Abbruch oder Zeitüberschreitung führen nie zu einem zweiten, bezahlten Aufruf, ein späterer Lauf holt das Ergebnis nur ab. Nach einem endgültigen 4xx-Fehler beim Abholen kann „Erneut versuchen“ einen neuen bezahlten Auftrag senden; die alte Kennung bleibt als `previous_request` dokumentiert. Es lassen sich Video, Bild und Ton erzeugen, je nach Modell. Den Schlüssel `FAL_KEY` und das Monatsbudget (`limits.ai_budget_monthly`) legt der Eigentümer des Repositorys fest; ist das Budget knapp, wartet der Auftrag auf Bestätigung. Ergebnisse sind Entwürfe im Arbeits-Branch (`media/<auftrag>/`), keine Freigabe. Geprüft (28.11.2026, auf den fal-Seiten gelesen): Der Kopf `Authorization: Key <FAL_KEY>` und die Queue-Adressen stimmen mit der fal-Dokumentation überein; GhostWriter nutzt die in der Antwort genannten Adressen für Status und Ergebnis und schickt den Schlüssel nur an `queue.fal.run`. Meldet fal einen abgeschlossenen Auftrag mit Fehler (zum Beispiel `content_policy_violation`), gilt er als endgültig fehlgeschlagen und wird nie automatisch neu gesendet. Preis und Vorgabemodell stehen in `providers.yml` (`prices.fal`, `model_defaults.fal.media`, Dienst unter `media_services`): Das Standardmodell `minimax/h3-max-turbo/image-to-video` (seit #879 Ersatz für das zum 4. Januar 2027 abgeschaltete `fal-ai/wan/v2.2-a14b/image-to-video/turbo`) kostet je Sekunde der angefragten Dauer (`params.duration`), je nach Auflösung (`params.resolution`, Vorgabe 768p): 0,025 USD (480p), 0,04 USD (768p) oder 0,08 USD (1080p), also etwa 0,20 USD für ein Video von 5 Sekunden in 768p; fehlt die Dauer im Auftrag, bleibt der Betrag „unbekannt“. Ohne `price_usd` im Auftrag rechnet GhostWriter mit diesem Preis (Preisseite und Testaufruf vom 1. Dezember 2026); für andere Modelle bleibt der Betrag „unbekannt“ (nie 0), bis `price_usd` angegeben oder ein Preis eingetragen ist. Credits bei fal werden vorab gekauft und verfallen nach 365 Tagen. Zu den Rechten am Ergebnis siehe [Rechte an fal-Ergebnissen](#rechte-an-fal-ergebnissen-832); die Modellseite trägt das Label „Commercial use“. Nutzungsbedingungen und Preise anderer Modelle liest du vorher auf der fal-Seite; GhostWriter trägt keine Preise aus dem Gedächtnis ein. Offen bleibt der Probelauf mit echtem Schlüssel (ein Clip, etwa 0,10 USD). **Kosten dem Abschnitt zuordnen (#755):** Im Auftrag kannst du mit `section`, `sections` oder `chapter` angeben, wofür das Medium entsteht. Die Kosten landen dann beim Abschnitt (ein Abschnitt), beim Kapitel (mehrere Abschnitte desselben Kapitels oder nur das Kapitel) oder, wie bisher, beim ganzen Buch (mehrere Kapitel oder ohne Angabe, etwa beim Buch-Teaser). Es wird nichts aufgeteilt und nichts umgebucht; die Summen in Abschnitt, Kapitel, Buch und Bibliothek stimmen, das Monatsbudget bleibt gleich.
+
+**Figuren-Kennungen (#801):** fal-Characters aus Trainingsdatensätzen, LoRAs und Stimmen trägst du in `ghostwriter.yml` bei der Figur ein (`provider_names`, `age_stages`); das sind Kennungen, keine Schlüssel. Der Medienauftrag löst sie über `fal_media.figure_payload`/`figure_prompt` auf; `figurenbild.py prompt --anbieter fal --altersstufe …` zeigt den Prompt mit Kennung und Referenzbild. Fehlt eine Angabe oder ist sie mehrdeutig, bricht der Auftrag mit Klartext ab. Aufbau und Beispiel: [Bilder und visuelle Referenzen](BILDER-UND-REFERENZBILDER.md#kennung-je-anbieter-und-altersstufen-801).
+
+**Schnittplan (#802):** Liegt `story/schnittplan.yml` vor, macht `python3 scripts/cutplan.py . produce` daraus je Einstellung einen `media`-Auftrag. Zuerst kommen Anzahl, Modell und geschätzte Kosten; erst `--confirm` bestätigt den ganzen Lauf, dann arbeitet die bestehende Warteschlange `media.yml` die Aufträge ab. Jeder Auftrag wird genau einmal gesendet; `status` zeigt wartet/läuft/fertig mit Ergebnisdatei und `request_id`. Aufbau: [Schnittplan](DATA-MODEL.md#schnittplan-802).
+
+### fal in einer Cloud-Sitzung einrichten (#803)
+
+In einer Cloud-Sitzung (Claude, Codex, Open WebUI) liegt der fal-Schlüssel nicht
+im Repository, sondern als **Netzwerk-Secret** an der Cloud-Umgebung. Der Proxy
+hängt ihn an Anfragen zu den Hosts, die du beim Secret einträgst. Ein Schlüssel
+genügt; du brauchst nicht drei.
+
+**Schlüssel anlegen:** fal-Dashboard → [Keys](https://fal.ai/dashboard/keys) →
+**Create Key** → Preset **`API`**. Das Preset deckt Modellaufträge und die
+Platform-API für Assets und Characters ab (`assets:read`, `assets:write`).
+`SERVERLESS` brauchst du nur für eigene Deployments, `BILLING` nur für die
+Abrechnung. Ein älterer `ADMIN`-Schlüssel hat mehr Rechte als nötig; lege besser
+einen neuen `API`-Schlüssel an.
+
+**Secret eintragen:** Cloud-Umgebung → **Network secrets** → **Add secret**.
+Secret-Typ **Bearer** lassen, dann unter **Custom headers**: Header
+`Authorization`, Prefix `Key`, Wert der fal-Schlüssel. Unter **Allowed websites**
+alle Hosts eintragen:
+
+| Host | Wofür |
+|---|---|
+| `queue.fal.run` | Modellaufträge: senden, Status, Ergebnis |
+| `api.fal.ai` | Platform-API: Modelle, Nutzung, Assets, Characters |
+| `fal.run` | synchrone Modellaufrufe und SDK-/CLI-Wege |
+| `rest.alpha.fal.ai` | ältere Verwaltungsschnittstelle; nur eintragen, wenn ein Werkzeug sie noch aufruft |
+| `*.fal.media` | Ergebnisdateien (signierte Adressen, ohne Schlüssel) |
+
+`*.fal.ai` deckt `api.fal.ai` und `rest.alpha.fal.ai` mit ab; `*.fal.run` deckt
+`queue.fal.run` mit ab. Für Ergebnis-Downloads zusätzlich `*.fal.media` in der
+Netzwerkfreigabe der Umgebung lassen; die signierten Adressen tragen keinen
+Schlüssel.
+
+**Warum mehrere Hosts, aber ein Schlüssel?** fal nutzt für verschiedene Aufgaben
+verschiedene Adressen, aber überall denselben Schlüssel im selben Header
+(`Authorization: Key <schlüssel>`). Der Proxy schickt ein Secret nur an die
+eingetragenen Hosts; deshalb steht die Hostliste am Secret, nicht am Schlüssel.
+
+**Nach der Änderung:** Eine neue Sitzung starten; bestehende Sitzungen übernehmen
+ein geändertes Secret nicht zuverlässig. Selbsttest ohne Kosten (die Antwort kommt
+nur mit gültigem Secret):
+
+```bash
+curl -sS "https://api.fal.ai/v1/models?limit=1"
+```
+
+Kommt JSON, sitzt der Schlüssel. Ein Modellaufruf kostet; teste ihn erst nach
+deiner ausdrücklichen Bestätigung.
+
+**Action und Cloud-Sitzung unterscheiden sich:**
+
+| | Action „Medien erzeugen“ | Cloud-Sitzung |
+|---|---|---|
+| Wo der Schlüssel liegt | GitHub-Secret `FAL_KEY` | Netzwerk-Secret der Cloud-Umgebung, außerhalb der Sitzung |
+| Hosts | Runner hat offenes Netz, keine Hostliste | Proxy schickt das Secret nur an die eingetragenen Hosts |
+| Änderung | neuer Workflow-Lauf liest das Secret | neue Sitzung nötig |
+| Sichtbarkeit | im Workflow als Umgebungsvariable | nicht in den Umgebungsvariablen der Sitzung |
+
+Ein Secret mit mehreren Hosts geht im Formular des Eigentümers. Hat dein Konto nur
+die Rolle **Admin** oder **User**, nimmt das Formular **einen Host je Secret** und
+kein Wildcard; lege dann mehrere Secrets mit demselben Schlüssel an (je Host
+eines). Das ist der Grund, warum in manchen Konten drei Secrets erscheinen.
+
+Keine Schlüsselwerte in Repository, Chat oder Beispielen. Gelesen am 14.12.2026
+in der fal-Dokumentation (Keys, Queue, Platform-API) und der Claude-Dokumentation
+zu Cloud-Umgebungen und Netzwerk-Secrets.
+
+### Rechte an fal-Ergebnissen (#832)
+
+**Keine Rechtsberatung.** Stand 28.11.2026, gelesen in den fal-Bedingungen
+(ToS 8.9.2026, API Services, Acceptable Use Policy). Für einen Verkauf prüfe den
+Einzelfall mit deiner Rechtsberatung.
+
+- **Ergebnis:** Die [Terms of Service](https://fal.ai/legal/terms-of-service)
+  (Stand 8.9.2026) weisen das Ergebnis weder dir zu noch beanspruchen sie es
+  (4(c)). fal sichert nicht zu, dass es original ist oder keine Rechte Dritter
+  verletzt. Die Nutzung erfolgt auf eigenes Risiko (16); die Haftung ist auf den
+  größeren Betrag aus 50 USD oder dem in zwölf Monaten gezahlten Betrag begrenzt
+  (17(b)).
+- **Gleichheit:** Die [API Services](https://fal.ai/legal/api-services) sagen,
+  dass Ergebnisse für andere Nutzer gleich oder ähnlich sein können.
+- **Kommerzielle Nutzung:** 4(a) erlaubt die Nutzung für eigene persönliche oder
+  interne geschäftliche Zwecke. Für Modelle Dritter können zusätzliche
+  Bedingungen gelten (14(b)); eine Rangfolge ist nicht geregelt. Die Modellseite
+  des Vorgabemodells trägt „Commercial use“ ohne Lizenztext. Die offenen
+  Wan-Gewichte stehen unter Apache 2.0; ob fals Turbo-Variante dasselbe trägt,
+  ist offen.
+- **Auflagen:** Die [Acceptable Use Policy](https://fal.ai/legal/acceptable-use-policy)
+  verbietet unter anderem Inhalte mit Minderjährigen, sexuelle Darstellungen
+  realer Personen ohne Einwilligung, Deepfakes und Rechteverletzungen. Eine
+  Kennzeichnungspflicht steht in den gelesenen Bedingungen nicht. Eingaben
+  (Startbilder) müssen dir gehören (6(d)). Ein- und Ausgaben bleiben
+  standardmäßig 90 Tage gespeichert; die Verarbeitung läuft in den USA.
+- **Nicht gelesen:** DPA, fal.ai/verify und die MiniMax-Bedingungen; die
+  KI-Kennzeichnung in der EU wurde nicht geprüft.
+
+Für ein Buch, das du verkaufen willst: Lies die Bedingungen des eingesetzten
+Modells selbst und frage bei fal nach (support@fal.ai). GhostWriter ersetzt diese
+Prüfung nicht.
 
 ## Agent für Aufgaben
 
@@ -165,7 +268,7 @@ Arbeitest du in einer Sitzung mit eingeschränktem Netz (Claude-Cloud-Umgebung, 
 | Wikipedia | `*.wikipedia.org` |
 | Wikidata | `www.wikidata.org` |
 | RIS (Österreich) | `*.bka.gv.at` |
-| fal.ai | `fal.run`, `fal.ai` |
+| fal.ai | `*.fal.ai`, `*.fal.media`, `fal.run`, `queue.fal.run` |
 | OpenAI | `api.openai.com` |
 | Anthropic | `api.anthropic.com` |
 | Google Gemini | `generativelanguage.googleapis.com` |

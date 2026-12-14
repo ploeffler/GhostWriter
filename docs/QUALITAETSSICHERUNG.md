@@ -115,6 +115,63 @@ prüfen. Eine reine Analyse ist keine abgeschlossene Überarbeitung.
 6. Bei Auswirkungen auf Kapitel- oder Buchzusammenhänge den erweiterten Prüfumfang wiederholen.
 7. Nicht lösbare Punkte mit Begründung und konkreter Rückfrage dokumentieren.
 
+## Bewertungsschleife mit fester Skala (#339)
+
+Die Korrekturschleife sagt, **was** zu tun ist; diese Skala macht sichtbar,
+**wie gut** ein Kriterium erfüllt ist. Sie ist eine redaktionelle Einschätzung,
+kein Programm: keine Automatik, kein Widget, keine Freigabe.
+
+### Fünf Kriterien
+
+| Kriterium | Prüffrage |
+|---|---|
+| Erzählstimme | Bleiben Perspektive, Erzählzeit, Ton und Rhythmus über den ganzen Prüfumfang gleich und passen sie zum Buchprofil? |
+| Kontinuität/Buchgedächtnis | Stimmen Fakten, Zeitleiste, Orte, Gegenstände und Namen mit den bestätigten Unterlagen und früheren Abschnitten überein? |
+| Figurenwissen | Weiß jede Figur nur, was sie erlebt, erfahren oder begründet vermutet hat? Bleiben Motive und Verhalten nachvollziehbar? |
+| Tempo/Spannung | Trägt jede Szene die Handlung? Sind Länge, Übergänge und Spannungsbogen angemessen, ohne Füllmaterial? |
+| Sprache | Sind Grammatik, Rechtschreibung, Zeichensetzung und Verständlichkeit sauber? Fehlen störende Wiederholungen und KI-typische Muster? |
+
+### Skala
+
+- **4 – erfüllt:** Kein Befund. Der Text kann so bleiben.
+- **3 – trägt:** Nur Hinweise. Keine Überarbeitung nötig; Verbesserungen sind optional.
+- **2 – schwach:** Mindestens ein wesentlicher Befund. Dieses Kriterium gezielt überarbeiten.
+- **1 – verfehlt:** Ein blockierender Befund oder mehrere wesentliche. Überarbeiten, keine Freigabe.
+
+Die Skala ersetzt nicht die Schweregrade aus der Korrekturschleife. Ein
+blockierender Befund bleibt blockierend, auch wenn andere Kriterien 4 sind.
+Regel 7 (Figuren in sexuellen Szenen sind erwachsen) ist immer blockierend.
+
+### Schwelle und Ablauf
+
+**Schwelle:** Alle fünf Kriterien mindestens **3**. Ein Kriterium unter 3 löst
+die Schleife aus.
+
+1. Prüfumfang und Textversion festhalten; den vollständigen Text lesen.
+2. Die fünf Kriterien bewerten, jedes mit Belegstelle und kurzer Begründung.
+3. Sind alle mindestens 3: Ergebnis **bestanden** (alle 4) oder **bestanden mit
+   Hinweisen** (mindestens eine 3). Keine Schleife.
+4. Sonst das oder die Kriterien unter 3 gezielt überarbeiten. Nur diese Stelle
+   ändern; den Rest nicht umschreiben.
+5. Alle fünf Kriterien neu bewerten, weil eine Korrektur andere Kriterien
+   beeinflussen kann.
+6. **Höchstens zwei Überarbeitungsrunden** nach der ersten Bewertung. Danach
+   stoppen und dem Autor berichten: Bewertungen, offene Befunde, konkrete
+   Rückfragen. Keine weitere Runde ohne seine Entscheidung. Bleibt ein Kriterium
+   unter 3, lautet das Ergebnis **nicht bestanden**.
+
+### Bericht
+
+Der Prüfbericht nennt zusätzlich zu den Feldern unter
+[Prüfergebnis](#prüfergebnis) die fünf Bewertungen mit je einer Belegstelle und
+die Zahl der Überarbeitungsrunden. Die Bewertung erscheint im Chat, nicht in
+einem eigenen Widget. Ein Wert unter 3 ist ein offener Punkt, keine Freigabe.
+
+**Grenzen:** Die Skala ist eine Hilfe für die redaktionelle Entscheidung. Sie
+misst keine Verkaufszahlen, keine Leserwirkung und keine literarische Qualität
+im absoluten Sinn. Zwei Prüfende können um einen Punkt streiten; entscheidend
+ist die Begründung mit Belegstelle. Die Autorin oder der Autor entscheidet.
+
 ## Prüfergebnis
 
 Jede dokumentierte Prüfung enthält mindestens:
@@ -122,6 +179,7 @@ Jede dokumentierte Prüfung enthält mindestens:
 - Buch/Projekt und betroffene Kapitel bzw. Abschnitte,
 - geprüfte Textversion oder Commit,
 - Prüfumfang,
+- die fünf Bewertungen der [Bewertungsschleife](#bewertungsschleife-mit-fester-skala-339) mit Belegstelle und die Zahl der Überarbeitungsrunden,
 - festgestellte Probleme nach Schweregrad,
 - vorgenommene oder vorgeschlagene Korrekturen,
 - verbleibende offene Punkte,

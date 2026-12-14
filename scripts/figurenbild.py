@@ -5,11 +5,13 @@ Aufruf:
   python scripts/figurenbild.py <buch> stil [show] [--serie <stil.yml der Serie>] [--json]
   python scripts/figurenbild.py <buch> stil set '<json>' [--serie-stil <datei>]        speichern: images/stil.yml
   python scripts/figurenbild.py <buch> prompt <figur> [--art portraet|szene] [--kleidung T] [--ausdruck T]
-                                [--ort T] [--ausschnitt T] [--szene T] [--serie <stil.yml>] [--json]
+                                [--ort T] [--ausschnitt T] [--szene T] [--serie <stil.yml>]
+                                [--anbieter ID] [--altersstufe age-…] [--kennung-art character|lora|voice|style] [--json]
   python scripts/figurenbild.py <buch> variante <figur> <bilddatei> --prompt-datei <datei> [--art erzeugung|aenderung]
                                 [--eingabe bild-001 …] [--werkzeug W] [--modell M] [--kleidung T] [--status idee]
   python scripts/figurenbild.py <buch> waehlen <figur> <bild-id> --status idee|gewaehlt|referenz [--referenz ref-img-001]
   python scripts/figurenbild.py <buch> liste [<figur>] [--json]
+  python scripts/figurenbild.py <buch> kennung <figur> [--json]        Kennung je Anbieter und Altersstufen zeigen
   python scripts/figurenbild.py <buch> pruefen                  Prüfsummen der abgelegten Bilder, doppelte Kleidung
 
 Bildstil (`images/stil.yml`, Schema schemas/image-style.schema.json): Medium (`foto`, `comic`, `illustration`,
@@ -21,6 +23,11 @@ Je Figur liegt `characters/<char-id>/bilder.yml` (Schema schemas/figure-images.s
 `characters/<char-id>/bilder/`: je Variante `datei`, `sha256`, der vollständig gesendete `prompt`, `art` (`erzeugung` |
 `aenderung`), `eingabe` (Bild-IDs), `werkzeug` und `modell` (sonst `unbekannt`), `quelle_profil` (Stand des Profils),
 `herkunft` je Angabe (`profil` | `autor` | `bildgestaltung`) und `status` (`idee` | `gewaehlt` | `referenz`). Originale werden nie überschrieben.
+
+Kennungen je Anbieter und Altersstufen (#801) stehen in `ghostwriter.yml` bei der Figur: `provider_names` (z. B.
+fal-Character, LoRA, Stimme) und `age_stages` (Altersstufe mit freigegebenem Referenzbild). `prompt --anbieter … --altersstufe …`
+setzt sie in den Prompt; `kennung` zeigt sie. Fehlt eine Angabe oder ist sie mehrdeutig, gibt es einen Fehler statt eines
+stillen Weglassens.
 
 Grenzen: Das Skript ändert weder Figurenprofil noch Manuskript und gibt nichts frei. `referenz` setzt der Status nur,
 wenn die Referenzfreigabe (#417, `reference_images.py`) vorliegt; ein Bild allein ist keine Freigabe. Bilder entstehen im
@@ -38,6 +45,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
+
+import figure_refs  # noqa: E402
 
 MEDIEN = {'foto': 'fotorealistisch', 'comic': 'Comic', 'illustration': 'Illustration', 'aquarell': 'Aquarell', 'frei': 'frei beschrieben'}
 STIL_FELDER = ('medium', 'realismus', 'farbigkeit', 'licht', 'ausschnitt', 'hintergrund', 'merkmale', 'ausschluesse', 'freitext')
@@ -202,8 +211,29 @@ def cmd_prompt(base, args):
         if text:
             parts.append((key, text))
             origin[key] = source
+
+    try:
+        stage = figure_refs.stage(item, args.altersstufe)
+    except figure_refs.FigureRefError as e:
+        raise FigurenbildError(str(e))
+    age = head.get('age')
+    if stage:
+        age_text = f', {stage["age"]} Jahre' if isinstance(stage.get('age'), int) else ''
+    else:
+        age_text = f', {age} Jahre' if str(age or '').isdigit() else (f', {age}' if age else '')
     add('bildart', 'Szenenbild' if args.art == 'szene' else 'Porträt einer Romanfigur', 'bildgestaltung')
-    add('figur', f'{item["name"]}' + (f', {head["age"]} Jahre' if str(head.get('age') or '').isdigit() else (f', {head["age"]}' if head.get('age') else '')), 'profil')
+    add('figur', f'{item["name"]}{age_text}', 'profil')
+    if stage:
+        add('altersstufe', str(stage.get('label') or stage['id']), 'profil')
+        if stage.get('reference'):
+            add('referenz', str(stage['reference']), 'profil')
+    if args.anbieter:
+        try:
+            hit = figure_refs.name(item, args.anbieter, args.altersstufe, args.kennung_art)
+        except figure_refs.FigureRefError as e:
+            raise FigurenbildError(str(e))
+        detail = hit['kind'] + (f', Stufe {hit["stage"]}' if hit.get('stage') else '')
+        add('kennung', f'{hit["name"]} ({detail})', 'profil')
     add('aussehen', str(head.get('appearance') or '').strip(), 'profil')
     add('merkmale', str(head.get('visual') or '').strip(), 'profil')
     add('kleidung', args.kleidung, 'autor')
@@ -218,6 +248,11 @@ def cmd_prompt(base, args):
     prompt = '\n'.join(f'{k.capitalize()}: {t}' for k, t in parts)
     data = {'figur': item['id'], 'prompt': prompt, 'herkunft': origin, 'offen': offen, 'profil_stand': profile_digest(item, head, description),
             'stil_gesetzt': bool(style)}
+    if stage:
+        data['altersstufe'] = stage
+    if args.anbieter:
+        data['anbieter'] = args.anbieter
+        data['kennung'] = hit
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=1))
         return 0
@@ -236,6 +271,38 @@ def cmd_prompt(base, args):
 def next_id(images):
     nums = [int(i['id'][5:]) for i in images if str(i.get('id', '')).startswith('bild-') and str(i['id'][5:]).isdigit()]
     return f'bild-{max(nums, default=0) + 1:03d}'
+
+
+def cmd_kennung(base, args):
+    if len(args.args) != 1:
+        raise FigurenbildError('kennung braucht die Figur (ID oder Name).')
+    item, _, _ = figure(base, args.args[0])
+    stages = item.get('age_stages') or []
+    names = item.get('provider_names') or {}
+    data = {'figur': item['id'], 'name': item['name'], 'altersstufen': stages, 'kennungen': names}
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=1))
+        return 0
+    print(f'{item["name"]} ({item["id"]})')
+    if '_series' in item:
+        print('Figur der Serie: eigene Kennungen erst nach einer Kopie für dieses Buch (characters.py detach).')
+    if not stages and not names:
+        print('Keine Anbieter-Kennung und keine Altersstufe hinterlegt.')
+        return 0
+    if stages:
+        print('\nAltersstufen:')
+        for s in stages:
+            age = f', {s["age"]} Jahre' if isinstance(s.get('age'), int) else ''
+            note = f' ({s["note"]})' if s.get('note') else ''
+            print(f'- {s.get("id")}: {s.get("label", "")}{age} – {s.get("reference", "")}{note}')
+    if names:
+        print('\nKennungen:')
+        for provider in sorted(names):
+            for e in names[provider]:
+                stage = f', Stufe {e["stage"]}' if e.get('stage') else ''
+                note = f' ({e["note"]})' if e.get('note') else ''
+                print(f'- {provider}: {e.get("name")} ({e.get("kind")}{stage}){note}')
+    return 0
 
 
 def cmd_variante(base, args):
@@ -358,10 +425,13 @@ def plugin_hint(base, function):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('project')
-    ap.add_argument('cmd', choices=['stil', 'prompt', 'variante', 'waehlen', 'liste', 'pruefen'])
+    ap.add_argument('cmd', choices=['stil', 'prompt', 'variante', 'waehlen', 'liste', 'kennung', 'pruefen'])
     ap.add_argument('args', nargs='*')
     ap.add_argument('--serie', help='stil.yml der Serie (series/<ser-id>/stil.yml); der Band erbt davon')
     ap.add_argument('--art', default=None)
+    ap.add_argument('--anbieter', help='Anbieter-ID für die Kennung, z. B. fal oder elevenlabs')
+    ap.add_argument('--altersstufe', help='Altersstufe der Figur (age-… aus ghostwriter.yml)')
+    ap.add_argument('--kennung-art', choices=figure_refs.KINDS, help='Art der Kennung, wenn mehrere hinterlegt sind')
     ap.add_argument('--kleidung')
     ap.add_argument('--ausdruck')
     ap.add_argument('--ort')
@@ -387,7 +457,7 @@ def main(argv=None):
             if a.art not in ('portraet', 'szene'):
                 raise FigurenbildError('--art portraet|szene')
         return {'stil': cmd_stil, 'prompt': cmd_prompt, 'variante': cmd_variante, 'waehlen': cmd_waehlen,
-                'liste': cmd_liste, 'pruefen': cmd_pruefen}[a.cmd](a.project, a)
+                'liste': cmd_liste, 'kennung': cmd_kennung, 'pruefen': cmd_pruefen}[a.cmd](a.project, a)
     except FigurenbildError as e:
         print(f'::error::{e}')
         return 2

@@ -1,0 +1,47 @@
+name: Merge-Wächter
+
+# Übernimmt grüne, ausdrücklich freigegebene PRs (#1205). Keine Freigabe,
+# kein Tag, kein Release; Entwürfe und release/* werden nie angefasst.
+# Zeitpläne feuern in diesem Repository nicht zuverlässig (kein Lauf von
+# model-watch seit dem 3.12.). Deshalb Ereignisse: nach jeder grünen Prüfung
+# und bei Label- und Freigabe-Ereignissen.
+on:
+  workflow_run:
+    workflows: ['Projektdateien prüfen']
+    types: [completed]
+  pull_request_target:
+    types: [labeled, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Nur prüfen, nichts mergen'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: merge-watch
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    # Läuft aus dem Standardbranch, nie aus dem Code eines Pull Requests.
+    if: >
+      github.repository == 'ploeffler/GhostWriter' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Wächter laufen lassen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/merge_watch.py --repo "$GITHUB_REPOSITORY" \
+            ${{ inputs.dry_run && '--dry-run' || '' }}

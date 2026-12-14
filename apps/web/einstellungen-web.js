@@ -22,16 +22,287 @@ function kiKeySet(id){ const v = kiKeys()[id]; return typeof v === "string" && v
 function kiKeyWrite(id, value){ const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
 function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || ""}; } catch (e) { return {url:KI_SRV_DEFAULT, model:""}; } }
 function kiLibAi(){ return (SET.aiLib || {}); }
-/* Rangfolge wie scripts/ai_services.py: Buch (ghostwriter.yml) vor Bibliothek (ai.yml). `origin` sagt, woher die Angabe kommt. */
+/* Rangfolge: Buch (ghostwriter.yml) vor Serie (series/<id>/series.yml) vor Repository (ai.yml) vor Programm.
+   `origin` sagt, woher die Angabe kommt; die ausführliche Auflösung steht in kiResolveRole() (#1162). */
 function kiProvider(){
-  const p = ((S.cfg || {}).ai_providers || {}).default || {}, lib = kiLibAi();
-  const prov = String(p.provider || ""), libProv = String(lib.default_provider || "");
-  const model = String(p.model || ""), libModel = String(lib.default_model || "");
-  if (prov || model) return {provider:prov || libProv, model:model || libModel, origin:prov || model ? "book" : "none"};
-  return {provider:libProv, model:libModel, origin:libProv || libModel ? "library" : "none"};
+  const r = kiResolveRole("default");
+  return {provider:r.provider, model:r.model, origin:r.providerOrigin !== "none" ? r.providerOrigin : r.modelOrigin,
+    providerOrigin:r.providerOrigin, modelOrigin:r.modelOrigin};
 }
-function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "library" ? "aus Bibliothek" : "keine Angabe"; }
+function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "series" ? "aus Serie" : o === "library" ? "aus Bibliothek" : o === "program" ? "aus Programm" : "keine Angabe"; }
 function kiLibServer(){ const s = kiLibAi().local_server || {}; return {url:String(s.url || ""), model:String(s.model || "")}; }
+/* ---------- App-KI-Gateway und „Gleich jetzt“ (#1159, Q247) ----------
+   Quellen in fester Reihenfolge: lokaler Proxy/Server, Schlüssel im Browser, geladenes WebGPU-Modell.
+   Kurze Aufträge laufen direkt in der App, mit 60 s Zeitlimit und Abbruch über AbortController.
+   Das Ergebnis ist ein Vorschlag; übernommen wird erst nach Klick, gespeichert erst mit „Speichern“. */
+const KI_SHORT_TIMEOUT = 60000, KI_SHORT_MAX = 12000;
+const KI_SHORT_TASKS = {
+  lektorat: {label:"Lektorat", max:2000, sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
+  zusammenfassung: {label:"Zusammenfassung", max:600, sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."}
+};
+const KI_DEFAULT_MODELS = {anthropic:"claude-3-5-haiku-latest", openai:"gpt-4o-mini", google:"gemini-2.0-flash"};
+/* Nur ein ausdrücklich gespeicherter Server (oder der Bibliotheks-Standard) gilt als Proxy; die Vorgabe allein nicht. */
+function kiProxy(){
+  const raw = store.get(KI_SRV_KEY);
+  if (raw){ const s = kiServer(); if (/^https?:\/\//i.test(s.url)) return {url:s.url.replace(/\/+$/, ""), model:s.model}; }
+  const lib = kiLibServer();
+  if (/^https?:\/\//i.test(lib.url)) return {url:lib.url.replace(/\/+$/, ""), model:lib.model};
+  return null;
+}
+function kiQuelle(){
+  const proxy = kiProxy();
+  if (proxy) return {kind:"proxy", label:"Lokaler Server", url:proxy.url, model:proxy.model, quality:"nicht angegeben", ready:true};
+  const p = kiProvider();
+  const provider = KI_PROVIDERS[p.provider] ? p.provider : Object.keys(KI_PROVIDERS).find(kiKeySet);
+  if (provider && kiKeySet(provider)) return {kind:"key", label:KI_PROVIDERS[provider].name, provider, model:p.provider === provider ? p.model : "", quality:"nicht angegeben", ready:true};
+  if (typeof MDL !== "undefined" && MDL.pipe && MDL.loaded){
+    const m = MDL.pipe.m, name = m && m.name ? (m.name.de || m.name) : MDL.loaded;
+    const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
+    return {kind:"webgpu", label:"Modell auf diesem Gerät", model:name, quality, ready:true};
+  }
+  return {kind:"none", label:"Keine KI-Quelle", ready:false,
+    why:"Keine KI-Quelle: Richte in den Einstellungen einen lokalen Server oder einen Schlüssel ein, oder lade ein Modell im Browser."};
+}
+function kiShortReady(art, scope){
+  if (!KI_SHORT_TASKS[art]) return false;
+  const q = kiQuelle();
+  if (q.kind === "none") return false;
+  if (!scope || scope === "book") return false;
+  if (art === "lektorat" && !allSecs().some(v => v.s.id === scope)) return false;
+  return true;
+}
+function kiShortWhy(art, scope){
+  if (!KI_SHORT_TASKS[art]) return "Diesen Auftrag gibt es hier nicht.";
+  const q = kiQuelle();
+  if (q.kind === "none") return q.why;
+  if (!scope || scope === "book") return "Ganze-Buch-Läufe folgen in #1160; nutze für das ganze Buch die Warteschlange.";
+  if (art === "lektorat" && !allSecs().some(v => v.s.id === scope)) return "Lektorat gibt es je Abschnitt, nicht für ein Kapitel.";
+  return "";
+}
+function kiScopeTarget(scope){
+  const ci = chapters().findIndex(c => c.id === scope);
+  if (ci >= 0){ const c = chapters()[ci]; return {kind:"chapter", id:c.id, label:`Kapitel ${ci + 1}`, chapter:c}; }
+  const x = allSecs().find(v => v.s.id === scope); if (!x) return null;
+  const cix = chapters().indexOf(x.c), six = (x.c.sections || []).indexOf(x.s);
+  return {kind:"section", id:x.s.id, label:`Abschnitt ${cix + 1}.${six + 1}`, section:x.s, chapter:x.c};
+}
+async function kiScopeText(scope, art){
+  const t = kiScopeTarget(scope); if (!t) throw {message:"Bereich nicht gefunden."};
+  if (t.kind === "chapter"){
+    const parts = [];
+    for (const s of (t.chapter.sections || [])){
+      const f = await getFile(s.path, S.readRef), ms = msOf(f.text);
+      if (ms.trim()) parts.push(`## ${t.chapter.sections.indexOf(s) + 1}. ${s.title}\n\n${ms}`);
+    }
+    const rf = await getFile(t.chapter.path + "/README.md", S.readRef).catch(() => null);
+    return {text:parts.join("\n\n"), old:rf ? part(rf.text, "Kurzbeschreibung") : "", target:t, label:t.label};
+  }
+  const f = await getFile(t.section.path, S.readRef, true), ms = msOf(f.text);
+  return {text:ms, old:art === "zusammenfassung" ? part(f.text, "Kurzbeschreibung") : ms, target:t, label:t.label};
+}
+async function kiFetchJson(url, opts, signal){
+  let r;
+  try { r = await fetch(url, Object.assign({}, opts, {signal, cache:"no-store"})); }
+  catch (e) {
+    if (signal && signal.aborted) throw {canceled:true, message:"Abgebrochen – nichts übernommen."};
+    throw {message:"Keine Verbindung: Netzwerk oder Freigabe (CORS) verhindert den Aufruf."};
+  }
+  if (r.status === 401 || r.status === 403) throw {message:"Die KI-Quelle hat den Zugang abgelehnt (HTTP " + r.status + ").", status:r.status};
+  if (r.status === 429) throw {message:"Die KI-Quelle meldet ein Limit (HTTP 429). Bitte später erneut versuchen.", status:429};
+  if (!r.ok) throw {message:"Die KI-Quelle antwortet mit HTTP " + r.status + ".", status:r.status};
+  try { return await r.json(); } catch (e) { throw {message:"Die KI-Quelle hat keine gültige Antwort geliefert."}; }
+}
+async function kiKurz(art, text, opts){
+  const task = KI_SHORT_TASKS[art]; if (!task) throw {message:"Unbekannter KI-Auftrag."};
+  const q = (opts && opts.source) || kiQuelle();
+  if (q.kind === "none") throw {message:q.why || "Keine KI-Quelle."};
+  const body = String(text || "").slice(0, KI_SHORT_MAX), ctl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctl.abort(); try { if (typeof MDL !== "undefined" && MDL.abort) MDL.abort.interrupt(); } catch (e) {} }, KI_SHORT_TIMEOUT);
+  const stop = () => { ctl.abort(); try { if (typeof MDL !== "undefined" && MDL.abort) MDL.abort.interrupt(); } catch (e) {} };
+  if (opts && opts.signal) opts.signal.addEventListener("abort", stop);
+  try {
+    let out = "";
+    if (q.kind === "proxy"){
+      const j = await kiFetchJson(q.url + "/v1/chat/completions", {method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:q.model || "local", messages:[{role:"system", content:task.sys}, {role:"user", content:body}], max_tokens:task.max, temperature:0})}, ctl.signal);
+      out = (j && j.choices && j.choices[0] && (j.choices[0].message && j.choices[0].message.content || j.choices[0].text)) || "";
+    } else if (q.kind === "key"){
+      const key = kiKeys()[q.provider], model = q.model || KI_DEFAULT_MODELS[q.provider] || "";
+      if (!key) throw {message:"Kein Schlüssel für " + q.label + " gespeichert."};
+      if (!model) throw {message:"Für " + q.label + " ist kein Modell eingetragen."};
+      if (q.provider === "anthropic"){
+        const j = await kiFetchJson("https://api.anthropic.com/v1/messages", {method:"POST", headers:{"content-type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true"},
+          body:JSON.stringify({model, max_tokens:task.max, system:task.sys, messages:[{role:"user", content:body}]})}, ctl.signal);
+        out = (j && Array.isArray(j.content) ? j.content.map(x => x && x.text || "").join("") : "") || "";
+      } else if (q.provider === "openai"){
+        const j = await kiFetchJson("https://api.openai.com/v1/chat/completions", {method:"POST", headers:{"content-type":"application/json", "Authorization":"Bearer " + key},
+          body:JSON.stringify({model, max_tokens:task.max, messages:[{role:"system", content:task.sys}, {role:"user", content:body}]})}, ctl.signal);
+        out = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
+      } else if (q.provider === "google"){
+        const j = await kiFetchJson("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key},
+          body:JSON.stringify({systemInstruction:{parts:[{text:task.sys}]}, contents:[{role:"user", parts:[{text:body}]}], generationConfig:{maxOutputTokens:task.max}})}, ctl.signal);
+        out = (j && j.candidates && j.candidates[0] && j.candidates[0].content && (j.candidates[0].content.parts || []).map(x => x && x.text || "").join("")) || "";
+      } else throw {message:"Für diesen Anbieter gibt es keinen direkten Aufruf."};
+    } else if (q.kind === "webgpu"){
+      if (typeof mdlGenerate !== "function" || typeof mdlMessages !== "function") throw {message:"Das Modell im Browser ist nicht bereit."};
+      out = await mdlGenerate(mdlMessages(art === "lektorat" ? "lektorat" : "zusammenfassen", body), null, task.max, {});
+    } else throw {message:"Unbekannte KI-Quelle."};
+    if (!String(out || "").trim()) throw {message:"Die KI hat keine Antwort geliefert."};
+    return {text:String(out).trim(), source:q, model:q.model || KI_DEFAULT_MODELS[q.provider] || "Standard", truncated:String(text || "").length > KI_SHORT_MAX};
+  } catch (e) {
+    if (timedOut) throw {message:"Zeitlimit von 60 Sekunden überschritten. Nichts übernommen.", timeout:true};
+    if (ctl.signal.aborted) throw {canceled:true, message:"Abgebrochen – nichts übernommen."};
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+const KI_MODAL = {open:false, art:"", scope:"", source:null, target:null, old:"", neu:"", label:"", ctl:null, busy:false, result:false, canceled:false, truncated:false, handlers:null, toastTimer:0};
+function kiModalHost(){ return typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal") : null; }
+function kiModalBeforeUnload(e){ if (!KI_MODAL.open) return undefined; if (e){ e.preventDefault(); e.returnValue = ""; } return ""; }
+function kiModalGuard(e){ const host = kiModalHost(); if (!host || !KI_MODAL.open) return; if (!host.contains(e.target)){ e.preventDefault(); e.stopPropagation(); } }
+function kiModalKey(e){ if (e.key === "Escape"){ e.preventDefault(); kiModalCancel(); } }
+function kiModalMeta(){
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-meta") : null;
+  if (!el) return;
+  const q = KI_MODAL.source || {}, bits = ["Quelle: " + (q.label || "–"), "Modell: " + (q.model || "Standard"), "Qualität: " + (q.quality || "nicht angegeben")];
+  bits.push("Kontext: höchstens " + KI_SHORT_MAX.toLocaleString("de-DE") + " Zeichen" + (KI_MODAL.truncated ? " (Text gekürzt)" : ""));
+  el.textContent = bits.join(" · ");
+}
+function kiModalBusy(text){
+  KI_MODAL.busy = true; KI_MODAL.result = false;
+  const body = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-body") : null;
+  const pr = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-progress") : null;
+  if (pr){ pr.hidden = false; pr.removeAttribute("value"); }
+  if (body) body.innerHTML = `<p class="dim" role="status"><span class="spin"></span> ${esc(text || "Wird vorbereitet …")}</p>`;
+  kiModalMeta();
+}
+function kiModalProposal(){
+  const body = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-body") : null;
+  const pr = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-progress") : null;
+  if (pr){ pr.hidden = true; pr.value = 100; }
+  KI_MODAL.busy = false; KI_MODAL.result = true;
+  if (body) body.innerHTML = `<div class="gw-bs-src"><b>Alt</b>\n${esc(KI_MODAL.old || "(leer)")}</div>`
+    + `<div class="gw-bs-src"><b>Neu</b>\n${esc(KI_MODAL.neu || "(keine Änderung vorgeschlagen)")}</div>`
+    + `<p class="dim" style="margin:8px 0">Übernehmen setzt den Vorschlag in das Formular; gespeichert wird erst mit „Speichern“.</p>`
+    + `<div class="gw-bs-actions">${KI_MODAL.neu ? '<button type="button" class="btn pri" data-ki-modal="apply">Übernehmen</button> ' : ""}<button type="button" class="btn" data-ki-modal="discard">Verwerfen</button></div>`;
+}
+function kiModalError(e){
+  const body = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-body") : null;
+  const pr = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-progress") : null;
+  if (pr) pr.hidden = true;
+  KI_MODAL.busy = false; KI_MODAL.result = false;
+  if (body) body.innerHTML = `<div class="note err" role="alert">${esc((e && e.message) || e || "Unbekannter Fehler.")}</div>`
+    + `<div class="gw-bs-actions"><button type="button" class="btn" data-ki-modal="discard">Schließen</button></div>`;
+}
+function kiToast(text, kind){
+  let el = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-toast") : null;
+  if (!el && typeof document !== "undefined" && document.body){
+    el = document.createElement("div"); el.id = "ki-toast"; document.body.appendChild(el);
+  }
+  if (!el) return;
+  el.className = "note " + (kind || "info"); el.textContent = String(text || ""); el.hidden = false;
+  clearTimeout(KI_MODAL.toastTimer);
+  KI_MODAL.toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+function kiModalOpen(o){
+  const host = kiModalHost(); if (!host) return null;
+  KI_MODAL.open = true; KI_MODAL.art = o.art; KI_MODAL.scope = o.scope; KI_MODAL.source = o.source || null;
+  KI_MODAL.target = o.target || null; KI_MODAL.old = ""; KI_MODAL.neu = ""; KI_MODAL.label = o.label || "";
+  KI_MODAL.canceled = false; KI_MODAL.result = false; KI_MODAL.busy = false; KI_MODAL.truncated = false; KI_MODAL.ctl = null;
+  host.hidden = false;
+  const title = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-title") : null;
+  if (title) title.textContent = (KI_SHORT_TASKS[o.art] || {}).label || "KI";
+  if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.add("ki-modal-open");
+  KI_MODAL.handlers = {click:ev => { const b = ev.target.closest && ev.target.closest("[data-ki-modal]"); if (!b) return;
+      if (b.dataset.kiModal === "cancel" || b.dataset.kiModal === "discard"){ ev.preventDefault(); b.dataset.kiModal === "cancel" ? kiModalCancel() : kiModalDiscard(); }
+      else if (b.dataset.kiModal === "apply"){ ev.preventDefault(); kiModalApply(); } }, key:kiModalKey, guard:kiModalGuard, unload:kiModalBeforeUnload};
+  if (typeof document !== "undefined" && document.addEventListener){ document.addEventListener("click", KI_MODAL.handlers.click); document.addEventListener("keydown", KI_MODAL.handlers.key, true); document.addEventListener("click", KI_MODAL.handlers.guard, true); }
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("beforeunload", KI_MODAL.handlers.unload);
+  kiModalBusy("Text wird vorbereitet …");
+  return host;
+}
+function kiModalClose(){
+  const host = kiModalHost(); if (host) host.hidden = true;
+  KI_MODAL.open = false; KI_MODAL.busy = false;
+  if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.remove("ki-modal-open");
+  const h = KI_MODAL.handlers;
+  if (h && typeof document !== "undefined" && document.removeEventListener){ document.removeEventListener("click", h.click); document.removeEventListener("keydown", h.key, true); document.removeEventListener("click", h.guard, true); }
+  if (h && typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("beforeunload", h.unload);
+  KI_MODAL.handlers = null; KI_MODAL.ctl = null;
+}
+function kiModalCancel(){
+  if (!KI_MODAL.open) return;
+  const ctl = KI_MODAL.ctl; KI_MODAL.canceled = true;
+  if (ctl) ctl.abort();
+  try { if (typeof MDL !== "undefined" && MDL.abort) MDL.abort.interrupt(); } catch (e) {}
+  kiModalClose();
+  kiToast("Abgebrochen – Teilergebnis verworfen, nichts gespeichert.", "info");
+}
+function kiModalDiscard(){
+  if (!KI_MODAL.open) return;
+  kiModalClose();
+  kiToast("Vorschlag verworfen – nichts geändert.", "info");
+}
+async function kiApplyManuscript(id, text){
+  await show("section", id);
+  const ta = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-ms") : null;
+  if (!ta) throw {message:"Das Manuskriptfeld ist nicht offen."};
+  const ed = typeof GW_EDITOR !== "undefined" && GW_EDITOR.active && GW_EDITOR.active.editor;
+  if (ed) ed.value(text); else ta.value = text;
+  ta.dispatchEvent(new Event("input", {bubbles:true}));
+  if (ta.scrollIntoView) ta.scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function kiApplySummarySection(id, text){
+  await show("section", id);
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-summary") : null;
+  if (!el) throw {message:"Das Feld „Kurzbeschreibung“ ist nicht offen."};
+  el.value = text; el.dispatchEvent(new Event("input", {bubbles:true}));
+  if (el.scrollIntoView) el.scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function kiApplySummaryChapter(id, text){
+  if (typeof act === "function") await act({action:"chapter.edit.open", data:{chapter_id:id}});
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-summary") : null;
+  if (!el) throw {message:"Das Feld „Kurzbeschreibung“ ist nicht offen."};
+  el.value = text; el.dispatchEvent(new Event("input", {bubbles:true}));
+  if (el.scrollIntoView) el.scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function kiModalApply(){
+  const m = KI_MODAL; if (!m.neu || !m.target) return;
+  const target = m.target, art = m.art, neu = m.neu;
+  kiModalClose();
+  try {
+    if (art === "lektorat") await kiApplyManuscript(target.id, neu);
+    else if (target.kind === "section") await kiApplySummarySection(target.id, neu);
+    else await kiApplySummaryChapter(target.id, neu);
+    kiToast("Vorschlag übernommen. Mit „Speichern“ wird er ins Buch geschrieben.", "ok");
+  } catch (e) { kiToast("Übernehmen fehlgeschlagen: " + ((e && e.message) || e), "err"); }
+}
+async function kiShortRun(art, scope){
+  if (!kiShortReady(art, scope)){ kiToast(kiShortWhy(art, scope), "warn"); return; }
+  const q = kiQuelle(), target = kiScopeTarget(scope);
+  if (!target){ kiToast("Bereich nicht gefunden.", "err"); return; }
+  kiModalOpen({art, scope, source:q, target, label:target.label});
+  const ctl = new AbortController(); KI_MODAL.ctl = ctl;
+  try {
+    kiModalBusy("Text wird vorbereitet …");
+    const t = await kiScopeText(scope, art);
+    if (KI_MODAL.canceled) return;
+    if (!String(t.text || "").trim()) throw {message:"Dieser Bereich hat noch keinen Text, der bearbeitet werden kann."};
+    KI_MODAL.old = t.old; KI_MODAL.truncated = String(t.text).length > KI_SHORT_MAX;
+    kiModalBusy(art === "lektorat" ? "Text wird überarbeitet …" : "Zusammenfassung wird erstellt …");
+    const r = await kiKurz(art, t.text, {source:q, signal:ctl.signal});
+    if (KI_MODAL.canceled) return;
+    KI_MODAL.neu = r.text; KI_MODAL.busy = false; KI_MODAL.result = true;
+    kiModalProposal();
+  } catch (e) {
+    if (KI_MODAL.canceled) return;
+    KI_MODAL.busy = false; kiModalError(e);
+  }
+}
+if (typeof GW_PORTS !== "undefined"){
+  GW_PORTS.kiShort = {ready:kiShortReady, why:kiShortWhy};
+  GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"analysis.short": d => kiShortRun((d && d.art) || "", (d && d.scope) || "")});
+}
 function kiStatus(){
   const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet), oh = ohConv();
   if (oh && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
@@ -537,7 +808,7 @@ function kiBody(){
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
   const schluessel = `<section class="card"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
     <table class="kv">${keys}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  return models + local + provider + schluessel + ohBody();
+  return models + local + provider + kiConfigCard() + schluessel + ohBody();
 }
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
@@ -794,11 +1065,15 @@ async function kiSaveLibrary(){
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …"); ohQuotaShow(); if (ohKey()) ohQuotaLoad();
-  const aiLib = (async () => { try { const f = await getFile("ai.yml", "", true); return ((window.jsyaml.load(f.text || "") || {}).ai) || {}; } catch (e) { return {}; } })();
+  SET.aiWarn = [];
+  const aiLib = kiReadYaml("ai.yml", "ai.yml").then(d => d.ai || {});
+  const sid = kiSeriesId();
+  const aiSeries = sid ? kiReadYaml(`series/${sid}/series.yml`, `series/${sid}/series.yml`) : Promise.resolve({});
+  const providers = kiReadYaml("providers.yml", "providers.yml");
   const ohLive = ohKey() && ohSessionConv() ? ohStatus() : Promise.resolve(null);
-  const [conn, dev, st, matrix, ans, plugins, aiFile, oh] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData(), aiLib, ohLive]);
+  const [conn, dev, st, matrix, ans, plugins, aiFile, oh, seriesFile, providersFile] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData(), aiLib, ohLive, aiSeries, providers]);
   if (oh) Object.assign(OH_LAST, {text:oh.text, messages:oh.messages, ui_url:oh.ui_url, error:oh.error, cost:oh.cost, tokens:oh.tokens, profile:oh.profile, state:oh.state});
-  SET.aiLib = aiFile || {};
+  SET.aiLib = aiFile || {}; SET.aiSeries = seriesFile || {}; SET.providers = providersFile || {};
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
@@ -927,3 +1202,81 @@ document.addEventListener("toggle", ev => {
   if (d.open) open.add(d.dataset.set); else open.delete(d.dataset.set);
   store.set(SET_OPEN_KEY, setOpenJoin(open));
 }, true);
+
+/* ---------- KI-Konfiguration: Repository → Serie → Buch (#1162, Q248) ----------
+   Kanonische Repository-Ebene ist ai.yml. series/<id>/series.yml und ghostwriter.yml werden weiter gelesen.
+   Aufgelöst wird feldweise; ein Modell wird nur vom selben Anbieter geerbt. Herkunft je Feld: Buch, Serie, Repository, Programm. */
+const KI_ROLES = ["default", "research", "writing", "revision", "fact_check", "queue_processing"];
+const KI_ROLE_LABEL = {default:"Standard", research:"Recherche", writing:"Schreiben", revision:"Überarbeiten", fact_check:"Faktencheck", queue_processing:"Warteschlange"};
+const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "ai_providers", "available", "services", "rules", "queue_processing"];
+function kiSeriesId(){ return String((S.book && S.book.series) || (S.series && S.series.id) || ""); }
+function kiRoleEntry(obj, role){
+  if (!obj || typeof obj !== "object") return {provider:"", model:""};
+  let v = obj[role];
+  if ((!v || typeof v !== "object") && role === "default" && (obj.default_provider || obj.default_model)) v = {provider:obj.default_provider, model:obj.default_model};
+  return {provider:String((v && v.provider) || ""), model:String((v && v.model) || "")};
+}
+function kiBookRole(role){ return kiRoleEntry((S.cfg || {}).ai_providers || {}, role); }
+function kiSeriesRole(role){ const a = SET.aiSeries || {}; return kiRoleEntry(a.ai_providers || a.ai || {}, role); }
+function kiRepoRole(role){
+  const a = SET.aiLib || {};
+  if (role === "default") return {provider:String(a.default_provider || ""), model:String(a.default_model || "")};
+  return kiRoleEntry(a.roles || (a.ai_providers || {}), role);
+}
+function kiProgramRole(role, provider){
+  const d = ((SET.providers || {}).model_defaults || {})[provider] || {};
+  const v = d[role] || (role === "default" ? d.research : {}) || {};
+  return {provider:"", model:String(v.model || "")};
+}
+/* Feldweise: Anbieter aus der ersten Ebene mit Anbieter, Modell aus der ersten Ebene mit Modell.
+   Ein Modell gilt nur, wenn die Ebene keinen oder denselben Anbieter nennt. */
+function kiResolveRole(role){
+  const layers = [{key:"book", get:kiBookRole}, {key:"series", get:kiSeriesRole}, {key:"library", get:kiRepoRole}];
+  let provider = "", providerOrigin = "none", model = "", modelOrigin = "none";
+  for (const l of layers){
+    const v = l.get(role);
+    if (!provider && v.provider){ provider = v.provider; providerOrigin = l.key; }
+    if (!model && v.model && (!v.provider || v.provider === provider)){ model = v.model; modelOrigin = l.key; }
+  }
+  if (!model && provider){ const p = kiProgramRole(role, provider); if (p.model){ model = p.model; modelOrigin = "program"; } }
+  return {role, provider, model, providerOrigin, modelOrigin, origin:providerOrigin !== "none" ? providerOrigin : modelOrigin};
+}
+function kiResolveAll(){ return KI_ROLES.map(kiResolveRole); }
+function kiLayerText(o){ return o === "book" ? "aus Buch" : o === "series" ? "aus Serie" : o === "library" ? "aus Repository" : o === "program" ? "aus Programm" : "keine Angabe"; }
+function kiUnknownAiFields(obj, allowed){
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return [];
+  return Object.keys(obj).filter(k => !allowed.includes(k));
+}
+/* Fehlende Datei ist kein Fehler; kaputtes YAML und unbekannte Felder werden gesammelt, nie als Abbruch. */
+async function kiReadYaml(path, label){
+  try {
+    if (!window.jsyaml || !window.jsyaml.load) return {};
+    const f = await getFile(path, "", true), d = window.jsyaml.load(f.text || "");
+    if (d != null && (typeof d !== "object" || Array.isArray(d))) throw {message:"kein Objekt"};
+    return d || {};
+  } catch (e) {
+    const msg = typeof errText === "function" ? errText(e) : ((e && e.message) || String(e));
+    if (!/nf|nicht gefunden|not found|404|leer/i.test(msg)) (SET.aiWarn = SET.aiWarn || []).push(`${label}: ${msg}`);
+    return {};
+  }
+}
+function kiConfigWarnings(){
+  const out = (SET.aiWarn || []).slice();
+  const seriesAi = (SET.aiSeries && (SET.aiSeries.ai_providers || SET.aiSeries.ai)) || {};
+  const unknown = kiUnknownAiFields(seriesAi, KI_ROLES.concat(["limits", "available", "services", "rules"]));
+  if (unknown.length) out.push(`series/<id>/series.yml: unbekannte KI-Felder: ${unknown.join(", ")}`);
+  const libUnknown = kiUnknownAiFields(SET.aiLib || {}, KI_AI_KEYS);
+  if (libUnknown.length) out.push(`ai.yml: unbekannte KI-Felder: ${libUnknown.join(", ")}`);
+  return out;
+}
+function kiConfigCard(){
+  const rows = kiResolveAll().map(r => `<tr><td>${esc(KI_ROLE_LABEL[r.role] || r.role)}</td>
+    <td>${r.provider ? esc(r.provider) : '<span class="dim">–</span>'}<div class="dim">${esc(kiLayerText(r.providerOrigin))}</div></td>
+    <td>${r.model ? esc(r.model) : '<span class="dim">–</span>'}<div class="dim">${esc(kiLayerText(r.modelOrigin))}</div></td></tr>`).join("");
+  const sid = kiSeriesId();
+  const warns = kiConfigWarnings().map(w => `<div class="note warn" role="status" style="margin:6px 0">${esc(w)}</div>`).join("");
+  return `<section class="card"><b>KI-Konfiguration: Repository → Serie → Buch</b>
+    <p class="dim" style="margin:6px 0">Kanonisch ist <code>ai.yml</code> auf dem Standard-Branch. <code>ghostwriter.yml</code> (Buch) und ${sid ? `<code>series/${esc(sid)}/series.yml</code>` : "eine Serie"} überschreiben nur fehlende Felder; ein Modell wird nie von einem anderen Anbieter geerbt. Ältere Angaben in <code>ghostwriter.yml</code> werden weiter gelesen, sind aber Buch-Ebene – der Repository-Standard gehört in <code>ai.yml</code>.</p>
+    <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
+    <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch über das Formular oben, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
+}

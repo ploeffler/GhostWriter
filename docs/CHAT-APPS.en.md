@@ -48,6 +48,20 @@ The historical plan delegates creation of edition tags and releases and attachme
 
 The same rules apply as in the chat. Everything goes to the working branch as one commit per action. Changes reach the book only through “apply changes” with confirmation, and every approval needs its own confirmation. Private repositories need the GitHub App “Claude Github MCP Connector” installed on the owner account. The app is not part of the v1.0 scope ([D06](ENTSCHEIDUNGEN-v1.0.md#d06--eigene-web-app-ohne-integrierten-modellaufruf)). Its files are not copied into libraries by the update. The app is currently German only. Setup, limits and maintenance: [apps/claude/README.md](https://github.com/ploeffler/GhostWriter/blob/main/apps/claude/README.md) (German).
 
+## Own web app: “Gleich jetzt” (#1159)
+
+The own web app offers a direct path for short jobs: “Gleich jetzt” in the checks table. Sources are tried in this order: local server/proxy, key in the browser, loaded WebGPU model. Without a source the button is greyed out and names the reason. Editing and summaries run per section or chapter; whole-book runs stay with the queue (#1160). The modal shows source, model and context limit (12,000 characters), blocks navigation and can be cancelled; cancelling discards the partial result without history or storage. A result is a proposal with old/new text; “Apply” puts it into the form, and it is saved only with “Save”.
+
+## AI configuration: repository → series → book (#1162)
+
+The settings show the effective AI configuration with the origin of each field. The canonical repository level is `ai.yml` on the library's default branch (`ai.default_provider`, `ai.default_model`, `ai.roles.<task>`, `ai.limits`). `series/<ser-id>/series.yml` may carry `ai_providers` with the same roles and `limits`; `ghostwriter.yml` remains the book level. Resolution is field by field, book → series → repository → programme, and a model is never inherited from a different provider. Older values in `ghostwriter.yml` are still read, but they are book level. Missing files do not block anything; broken YAML and unknown fields appear as a warning. No key is stored in any of these files, only secret names.
+
+## Editorial findings and fact check (#1161)
+
+The “Lektorat” tab in the AI actions reads the latest language run `analysis/language/run-NNN.json` as a structured list. Each finding shows the place, the finding, the old quote and the decision; “Apply” stores it as a hint in `story/hints.yml`, “Discard” leaves it. The manuscript text is never changed automatically. Contradictions from `analysis/continuity` are shown separately. The fact check is its own row: it starts only with a provider that has web search and shows sources; without one, the queue remains the path.
+
+
+
 ## Reading copy next to the view (#289)
 
 For the chapter and section views the assistant creates the text as a Markdown file with `scripts/assemble.py … reading N` or `N.M` and hands it over next to the view, again after every change (`START.md`, "Lesefassung"). As of 15 November 2026:
@@ -198,6 +212,16 @@ Open WebUI needs GitHub tool 1.8.0 with personal UserValves for writing. The Cla
 ## Network access for sources and services (#958)
 
 In a cloud environment with restricted network access, allow the service's hosts: Claude → project settings → cloud environment → gear → allowed domains; ChatGPT/Codex likewise. Subdomains need `*.`; keep "Allow package managers" checked. The table is in [AI services](AI-SERVICES.en.md).
+
+### fal in a cloud session (#803)
+
+For fal in a Claude cloud session, **one** network secret with the fal key
+(preset `API`) and the hosts `queue.fal.run`, `api.fal.ai`, `fal.run` and
+`*.fal.media` is enough. Header `Authorization`, prefix `Key`. The proxy sends
+the secret only to these hosts; result files from `*.fal.media` also need the
+network access entry. Start a new session after changes. Details and the free
+self-test are in
+[AI services](AI-SERVICES.en.md#setting-up-fal-in-a-cloud-session-803).
 
 ---
 
