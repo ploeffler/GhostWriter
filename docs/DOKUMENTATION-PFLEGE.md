@@ -91,6 +91,10 @@ Die Sitzung handelt als Code-Sitzung (GW-CODE oder GW-AGENT, siehe [Rollen](#pla
 - Was nicht in die Vorlage passt, steht im Issue; der Auftrag verweist darauf. Fehlt ein Pflichtfeld, fragt die Sitzung einmal nach (siehe Gezielter Einstieg).
 - **Antworten der Threads an den Koordinator (#1083):** höchstens 3 bis 6 Zeilen mit Ergebnis, PR-Link, Prüfung und, falls nötig, einer offenen Frage. Keine Wiederholung des Auftrags, keine Prozessbeschreibung, keine Fußnoten; Details nur auf Nachfrage. Das spart Ausgabe-Tokens.
 
+### Merge-Wächter (#1205)
+
+`.github/workflows/merge-watch.yml` übernimmt grüne, freigegebene PRs alle zehn Minuten oder auf Zuruf (`workflow_dispatch`, Eingabe `dry_run`). Er mergt nur PRs mit dem Label `merge-bereit`, die kein Entwurf sind, gegen `main` gehen, am aktuellen Kopf `validate` und `library` grün haben und weder `braucht-entscheidung` noch einen offenen Änderungswunsch tragen. Je Lauf höchstens ein Merge, immer als Merge-Commit; danach räumt er die `in-arbeit:*`-Labels ab und schreibt eine Zeile ins Queue-Issue [#806](https://github.com/ploeffler/GhostWriter/issues/806). Entwürfe, `release/*` und Releases fasst er nie an; bei Konflikt oder unbekanntem Zustand mergt er nicht, sondern meldet. Das Label setzen GW-CODE, GW-CODE-2 und GW-AGENT nach grüner Prüfung, GW-CODEBOSS nach Freigabe; Peter kann es ebenfalls setzen. Prüfung: `python -m unittest tests.test_merge_watch`.
+
 ### Auftrag übernehmen und Branch vorbereiten
 
 - Pro Auftrag einen eigenen Branch und Pull Request anlegen. Vorher offene PRs und Branches zur Issue-Nummer prüfen und den Dateivergleich mit laufenden Arbeiten beachten. `auto-ok`-Issues nicht bearbeiten.
