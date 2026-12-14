@@ -143,6 +143,7 @@ async function kiView(){
   const resultHtml = results.length ? results.map(r => `<details style="margin:6px 0"><summary><b>${esc(r.label)}</b> <span class="dim">· ${esc(r.name)}</span></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc((r.text || "").slice(0, 6000))}</pre><p class="dim" style="font-size:12px"><a href="${esc(kiGhUrl(r.path))}" target="_blank" rel="noopener">Auf GitHub öffnen</a></p></details>`).join("")
     : '<p class="dim">Noch keine Analyse in diesem Buch. Starte oben eine Analyse; das Ergebnis erscheint nach dem Lauf.</p>';
   const tabs = [["analysis", "Analyse"], ["research", "Recherche"], ["revision", "Kapitelüberarbeitung"]];
+  if (typeof lektoratPanel === "function") tabs.push(["lektorat", "Lektorat"]);
   if (typeof kiImportPanel === "function") tabs.push(["import", "Import"]);
   if (typeof kiFigurenPanel === "function") tabs.push(["figurenbild", "Figurenbilder"]);
   if (typeof kiAnekdotenPanel === "function") tabs.push(["anekdoten", "Anekdoten"]);
@@ -153,6 +154,7 @@ async function kiView(){
     : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Die Action sucht mit dem eingestellten Anbieter im Netz und legt die Recherche mit Quellen ins Änderungspaket. Übernommen wird erst mit deiner Bestätigung.</p>${researchForm}</section>`
     : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
        <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`
+    : KI.tab === "lektorat" ? await lektoratPanel()
     : KI.tab === "import" ? await kiImportPanel()
     : KI.tab === "figurenbild" ? await kiFigurenPanel()
     : await kiAnekdotenPanel();
