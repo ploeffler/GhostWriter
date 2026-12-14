@@ -18,6 +18,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 QUEUE_ISSUE = 806
@@ -184,6 +185,18 @@ def alert(repo, number, reason, dry_run):
     gh(f"repos/{repo}/issues/{number}/comments", "POST", {"body": text})
 
 
+def decide(repo, pr, min_age):
+    """(mergebar, Grund, Label fehlt) für einen PR."""
+    checks = gh(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
+    decision = latest_review_decision(repo, pr["number"])
+    ok, reason = evaluate(pr, checks, decision)
+    if ok:
+        return True, reason, False
+    age = head_age_minutes(repo, pr["head"]["sha"])
+    ok, reason = auto_ready(pr, checks, decision, age, min_age)
+    return ok, reason, ok
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="ploeffler/GhostWriter")
@@ -195,18 +208,17 @@ def main(argv=None):
     ensure_label(args.repo)
     skipped, merged = [], []
     for pr in candidates(args.repo):
-        checks = gh(f"repos/{args.repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
-        decision = latest_review_decision(args.repo, pr["number"])
-        ok, reason = evaluate(pr, checks, decision)
-        labelled = False
-        if not ok:
-            age = head_age_minutes(args.repo, pr["head"]["sha"])
-            ok, reason = auto_ready(pr, checks, decision, age, args.min_age)
-            if ok:
-                labelled = True
+        ok, reason, labelled = decide(args.repo, pr, args.min_age)
+        if not ok and reason.startswith("Kopf erst"):
+            wait = min(args.min_age * 60 + 5, 310)
+            print(f"#{pr['number']} ist grün, wartet {wait:.0f} s auf Ruhe am Kopf")
+            time.sleep(wait)
+            pr = gh(f"repos/{args.repo}/pulls/{pr['number']}")
+            ok, reason, labelled = decide(args.repo, pr, args.min_age)
         if not ok:
             skipped.append(f"#{pr['number']}: {reason}")
-            hard = needs_attention(pr, checks, decision)
+            checks = gh(f"repos/{args.repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
+            hard = needs_attention(pr, checks, latest_review_decision(args.repo, pr["number"]))
             if hard:
                 alert(args.repo, pr["number"], hard, args.dry_run)
             continue
