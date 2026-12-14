@@ -22,15 +22,14 @@ function kiKeySet(id){ const v = kiKeys()[id]; return typeof v === "string" && v
 function kiKeyWrite(id, value){ const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
 function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || ""}; } catch (e) { return {url:KI_SRV_DEFAULT, model:""}; } }
 function kiLibAi(){ return (SET.aiLib || {}); }
-/* Rangfolge wie scripts/ai_services.py: Buch (ghostwriter.yml) vor Bibliothek (ai.yml). `origin` sagt, woher die Angabe kommt. */
+/* Rangfolge: Buch (ghostwriter.yml) vor Serie (series/<id>/series.yml) vor Repository (ai.yml) vor Programm.
+   `origin` sagt, woher die Angabe kommt; die ausführliche Auflösung steht in kiResolveRole() (#1162). */
 function kiProvider(){
-  const p = ((S.cfg || {}).ai_providers || {}).default || {}, lib = kiLibAi();
-  const prov = String(p.provider || ""), libProv = String(lib.default_provider || "");
-  const model = String(p.model || ""), libModel = String(lib.default_model || "");
-  if (prov || model) return {provider:prov || libProv, model:model || libModel, origin:prov || model ? "book" : "none"};
-  return {provider:libProv, model:libModel, origin:libProv || libModel ? "library" : "none"};
+  const r = kiResolveRole("default");
+  return {provider:r.provider, model:r.model, origin:r.providerOrigin !== "none" ? r.providerOrigin : r.modelOrigin,
+    providerOrigin:r.providerOrigin, modelOrigin:r.modelOrigin};
 }
-function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "library" ? "aus Bibliothek" : "keine Angabe"; }
+function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "series" ? "aus Serie" : o === "library" ? "aus Bibliothek" : o === "program" ? "aus Programm" : "keine Angabe"; }
 function kiLibServer(){ const s = kiLibAi().local_server || {}; return {url:String(s.url || ""), model:String(s.model || "")}; }
 /* ---------- App-KI-Gateway und „Gleich jetzt“ (#1159, Q247) ----------
    Quellen in fester Reihenfolge: lokaler Proxy/Server, Schlüssel im Browser, geladenes WebGPU-Modell.
@@ -809,7 +808,7 @@ function kiBody(){
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
   const schluessel = `<section class="card"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
     <table class="kv">${keys}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  return models + local + provider + schluessel + ohBody();
+  return models + local + provider + kiConfigCard() + schluessel + ohBody();
 }
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
@@ -1066,11 +1065,15 @@ async function kiSaveLibrary(){
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …"); ohQuotaShow(); if (ohKey()) ohQuotaLoad();
-  const aiLib = (async () => { try { const f = await getFile("ai.yml", "", true); return ((window.jsyaml.load(f.text || "") || {}).ai) || {}; } catch (e) { return {}; } })();
+  SET.aiWarn = [];
+  const aiLib = kiReadYaml("ai.yml", "ai.yml").then(d => d.ai || {});
+  const sid = kiSeriesId();
+  const aiSeries = sid ? kiReadYaml(`series/${sid}/series.yml`, `series/${sid}/series.yml`) : Promise.resolve({});
+  const providers = kiReadYaml("providers.yml", "providers.yml");
   const ohLive = ohKey() && ohSessionConv() ? ohStatus() : Promise.resolve(null);
-  const [conn, dev, st, matrix, ans, plugins, aiFile, oh] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData(), aiLib, ohLive]);
+  const [conn, dev, st, matrix, ans, plugins, aiFile, oh, seriesFile, providersFile] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData(), aiLib, ohLive, aiSeries, providers]);
   if (oh) Object.assign(OH_LAST, {text:oh.text, messages:oh.messages, ui_url:oh.ui_url, error:oh.error, cost:oh.cost, tokens:oh.tokens, profile:oh.profile, state:oh.state});
-  SET.aiLib = aiFile || {};
+  SET.aiLib = aiFile || {}; SET.aiSeries = seriesFile || {}; SET.providers = providersFile || {};
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
@@ -1199,3 +1202,81 @@ document.addEventListener("toggle", ev => {
   if (d.open) open.add(d.dataset.set); else open.delete(d.dataset.set);
   store.set(SET_OPEN_KEY, setOpenJoin(open));
 }, true);
+
+/* ---------- KI-Konfiguration: Repository → Serie → Buch (#1162, Q248) ----------
+   Kanonische Repository-Ebene ist ai.yml. series/<id>/series.yml und ghostwriter.yml werden weiter gelesen.
+   Aufgelöst wird feldweise; ein Modell wird nur vom selben Anbieter geerbt. Herkunft je Feld: Buch, Serie, Repository, Programm. */
+const KI_ROLES = ["default", "research", "writing", "revision", "fact_check", "queue_processing"];
+const KI_ROLE_LABEL = {default:"Standard", research:"Recherche", writing:"Schreiben", revision:"Überarbeiten", fact_check:"Faktencheck", queue_processing:"Warteschlange"};
+const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "ai_providers", "available", "services", "rules", "queue_processing"];
+function kiSeriesId(){ return String((S.book && S.book.series) || (S.series && S.series.id) || ""); }
+function kiRoleEntry(obj, role){
+  if (!obj || typeof obj !== "object") return {provider:"", model:""};
+  let v = obj[role];
+  if ((!v || typeof v !== "object") && role === "default" && (obj.default_provider || obj.default_model)) v = {provider:obj.default_provider, model:obj.default_model};
+  return {provider:String((v && v.provider) || ""), model:String((v && v.model) || "")};
+}
+function kiBookRole(role){ return kiRoleEntry((S.cfg || {}).ai_providers || {}, role); }
+function kiSeriesRole(role){ const a = SET.aiSeries || {}; return kiRoleEntry(a.ai_providers || a.ai || {}, role); }
+function kiRepoRole(role){
+  const a = SET.aiLib || {};
+  if (role === "default") return {provider:String(a.default_provider || ""), model:String(a.default_model || "")};
+  return kiRoleEntry(a.roles || (a.ai_providers || {}), role);
+}
+function kiProgramRole(role, provider){
+  const d = ((SET.providers || {}).model_defaults || {})[provider] || {};
+  const v = d[role] || (role === "default" ? d.research : {}) || {};
+  return {provider:"", model:String(v.model || "")};
+}
+/* Feldweise: Anbieter aus der ersten Ebene mit Anbieter, Modell aus der ersten Ebene mit Modell.
+   Ein Modell gilt nur, wenn die Ebene keinen oder denselben Anbieter nennt. */
+function kiResolveRole(role){
+  const layers = [{key:"book", get:kiBookRole}, {key:"series", get:kiSeriesRole}, {key:"library", get:kiRepoRole}];
+  let provider = "", providerOrigin = "none", model = "", modelOrigin = "none";
+  for (const l of layers){
+    const v = l.get(role);
+    if (!provider && v.provider){ provider = v.provider; providerOrigin = l.key; }
+    if (!model && v.model && (!v.provider || v.provider === provider)){ model = v.model; modelOrigin = l.key; }
+  }
+  if (!model && provider){ const p = kiProgramRole(role, provider); if (p.model){ model = p.model; modelOrigin = "program"; } }
+  return {role, provider, model, providerOrigin, modelOrigin, origin:providerOrigin !== "none" ? providerOrigin : modelOrigin};
+}
+function kiResolveAll(){ return KI_ROLES.map(kiResolveRole); }
+function kiLayerText(o){ return o === "book" ? "aus Buch" : o === "series" ? "aus Serie" : o === "library" ? "aus Repository" : o === "program" ? "aus Programm" : "keine Angabe"; }
+function kiUnknownAiFields(obj, allowed){
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return [];
+  return Object.keys(obj).filter(k => !allowed.includes(k));
+}
+/* Fehlende Datei ist kein Fehler; kaputtes YAML und unbekannte Felder werden gesammelt, nie als Abbruch. */
+async function kiReadYaml(path, label){
+  try {
+    if (!window.jsyaml || !window.jsyaml.load) return {};
+    const f = await getFile(path, "", true), d = window.jsyaml.load(f.text || "");
+    if (d != null && (typeof d !== "object" || Array.isArray(d))) throw {message:"kein Objekt"};
+    return d || {};
+  } catch (e) {
+    const msg = typeof errText === "function" ? errText(e) : ((e && e.message) || String(e));
+    if (!/nf|nicht gefunden|not found|404|leer/i.test(msg)) (SET.aiWarn = SET.aiWarn || []).push(`${label}: ${msg}`);
+    return {};
+  }
+}
+function kiConfigWarnings(){
+  const out = (SET.aiWarn || []).slice();
+  const seriesAi = (SET.aiSeries && (SET.aiSeries.ai_providers || SET.aiSeries.ai)) || {};
+  const unknown = kiUnknownAiFields(seriesAi, KI_ROLES.concat(["limits", "available", "services", "rules"]));
+  if (unknown.length) out.push(`series/<id>/series.yml: unbekannte KI-Felder: ${unknown.join(", ")}`);
+  const libUnknown = kiUnknownAiFields(SET.aiLib || {}, KI_AI_KEYS);
+  if (libUnknown.length) out.push(`ai.yml: unbekannte KI-Felder: ${libUnknown.join(", ")}`);
+  return out;
+}
+function kiConfigCard(){
+  const rows = kiResolveAll().map(r => `<tr><td>${esc(KI_ROLE_LABEL[r.role] || r.role)}</td>
+    <td>${r.provider ? esc(r.provider) : '<span class="dim">–</span>'}<div class="dim">${esc(kiLayerText(r.providerOrigin))}</div></td>
+    <td>${r.model ? esc(r.model) : '<span class="dim">–</span>'}<div class="dim">${esc(kiLayerText(r.modelOrigin))}</div></td></tr>`).join("");
+  const sid = kiSeriesId();
+  const warns = kiConfigWarnings().map(w => `<div class="note warn" role="status" style="margin:6px 0">${esc(w)}</div>`).join("");
+  return `<section class="card"><b>KI-Konfiguration: Repository → Serie → Buch</b>
+    <p class="dim" style="margin:6px 0">Kanonisch ist <code>ai.yml</code> auf dem Standard-Branch. <code>ghostwriter.yml</code> (Buch) und ${sid ? `<code>series/${esc(sid)}/series.yml</code>` : "eine Serie"} überschreiben nur fehlende Felder; ein Modell wird nie von einem anderen Anbieter geerbt. Ältere Angaben in <code>ghostwriter.yml</code> werden weiter gelesen, sind aber Buch-Ebene – der Repository-Standard gehört in <code>ai.yml</code>.</p>
+    <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
+    <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch über das Formular oben, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
+}
