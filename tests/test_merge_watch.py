@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.merge_watch import auto_ready, evaluate, needs_attention
+from scripts.merge_watch import auto_merge_allowed, auto_ready, evaluate, needs_attention
 
 
 def pr(**changes):
@@ -148,6 +148,25 @@ class AttentionTests(unittest.TestCase):
 
     def test_unlabelled_pr_is_quiet(self):
         self.assertIsNone(needs_attention(pr(labels=[]), checks(validate="failure"), "APPROVED"))
+
+
+class VersionBoundTests(unittest.TestCase):
+    def test_allowed_up_to_given_release(self):
+        self.assertTrue(auto_merge_allowed("1.9.7", "1.9.10"))
+        self.assertTrue(auto_merge_allowed("1.9.10", "1.9.10"))
+
+    def test_blocked_after_given_release(self):
+        self.assertFalse(auto_merge_allowed("1.9.11", "1.9.10"))
+        self.assertFalse(auto_merge_allowed("2.0.0", "1.9.10"))
+
+    def test_auto_ready_stops_after_release(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.11", "1.9.10")
+        self.assertFalse(ok)
+        self.assertIn("Auto-Merge endet", reason)
+
+    def test_auto_ready_runs_before_release(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.9", "1.9.10")
+        self.assertTrue(ok, reason)
 
 
 if __name__ == "__main__":
