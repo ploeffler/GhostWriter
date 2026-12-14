@@ -293,6 +293,8 @@
     "docs/ARCHITECTURE.md",
     "docs/CONTEXT.md",
     "docs/INTEGRATION.md",
+    "docs/openhands-api-notes.md",
+    "docs/openhands-api-notes.en.md",
     "integrations/openwebui/README.md",
     "providers.yml",
     "apps/claude/README.md",

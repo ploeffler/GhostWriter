@@ -26,6 +26,8 @@ Die lokale Vorschau liegt unter `http://127.0.0.1:8000/documentation/de/index.ht
 
 ## Öffentliche Inhaltsgrenze
 
+Interne Notizen, die nicht ins öffentliche Handbuch gehören, stehen in `docs/` und werden in `docs/site.json` unter `repository_links` geführt. Für die OpenHands-API sind das [`openhands-api-notes.md`](openhands-api-notes.md) und [`openhands-api-notes.en.md`](openhands-api-notes.en.md); sie sind kein Handbuch für fremde Projekte.
+
 `docs/site.json` wählt jede Handbuchquelle und ihr Sprachpaar ausdrücklich aus. Es gibt kein rekursives Kopieren aller `docs/`-Inhalte. Nur tatsächlich referenzierte Abbildungen unter `docs/bilder/` werden übernommen. Technische Repository-Verweise sind gesondert aufgelistet und sichtbar als solche mit Sprache markiert. Interne Planungs-/Prüfverweise werden nicht öffentlich verlinkt; unbekannte relative Ziele brechen den Aufbau ab, bis sie fachlich klassifiziert wurden.
 
 Planungsnotizen, Arbeitsaufträge, Testberichte, Buchtexte und Gesprächssicherungen gehören nicht in den öffentlichen Website-Aufbau oder Suchindex. Die vorhandenen bewusst veröffentlichten „So einfach“-Beispiele werden unverändert wiederverwendet; ihre privaten Quellen werden nicht erneut eingelesen. Beim Ändern der Auswahl öffentliche Eignung jeder Quelle und Abbildung prüfen. Ein erneuter Aufbau entfernt veraltete erzeugte Seiten und Assets.
