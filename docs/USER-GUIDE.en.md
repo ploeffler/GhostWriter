@@ -28,6 +28,18 @@ Connect your assistant to GitHub and restrict access to the intended repository.
 
 Send the repository URL to a new chat, for example `https://github.com/<you>/my-books`. The assistant reads `START.md`, explains which capabilities it has and shows the bookshelf. Without GitHub access, attach `START.md` or copy its start prompt into the chat.
 
+**Writing goals and progress:** The bookshelf and project overview show how many words the manuscript contains, how the count developed over recent weeks and, when you set a goal, how many words remain until the deadline and what pace that requires. The numbers come from commits on the manuscript files; you do not enter them by hand. A goal is optional and lives in `ghostwriter.yml`:
+
+```yaml
+writing_goals:
+  words: 80000
+  deadline: 2027-03-31
+  words_per_day: 500
+  label: Rohfassung
+```
+
+Without `writing_goals`, progress stays visible without a target. There are no reminders; the display is only a hint. Details: [Data model](DATA-MODEL.md).
+
 ## 4. Create a book
 
 Choose **New book** (`Neues Buch` in the German form) or enter `New book: <title>`. Enter a working title and, optionally, a short title and author. The form previews the branch name and warns if it is already in use. After creation, the book has its own branch. See [chat views](INTERFACES.en.md) for examples.

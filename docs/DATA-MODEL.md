@@ -143,7 +143,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `structure.subsections` | Feingliederung (#707): `true` = Abschnitte haben Unterabschnitte (`###` im Manuskript), je Unterabschnitt höchstens ein Medium statt je Abschnitt; Freigaben und Gliederung bleiben je Abschnitt. Schalten mit `scripts/sections.py . subsections on\|off` (Ausschalten nur ohne Mehrfachbelegung). Fehlt = aus ([Feingliederung](MEDIENPLATZIERUNG.md#feingliederung)) |
 | `structure.place_coordinates` | Koordinaten im Buchtext (Q33, #707): `confirmed` = ein Verweis `[](ort:pl-…)` im Text wird beim Buchbau durch die Koordinaten des Orts ersetzt, nur bei bestätigter Position (`position.source: confirmed`); `off` oder fehlt = der Verweis wird entfernt, nichts gedruckt. Schreibweise über die Plugin-Stelle `coordinates` (Standard „45° 39′ N, 13° 47′ E“) |
 | `structure.front_matter`, `structure.back_matter` | Vor- und Nachspann (#57, #58): Teile vor Kapitel 1 (Widmung, Vorwort, Prolog) bzw. nach dem letzten Kapitel (Epilog, Nachwort, Glossar, Danksagung), je mit `id`, `kind`, `title`, `path`; fehlen = keine (siehe „Vor- und Nachspann“) |
-
+| `writing_goals` | Schreibziele (#656): `words` (Gesamtziel in Wörtern), `deadline` (Zieltermin, `JJJJ-MM-TT`), `words_per_day` und `words_per_week` (gewünschtes Tempo) und `label` (z. B. „Rohfassung“); fehlt der Block, zeigt das Bücherregal den Fortschritt ohne Ziel. Fortschritt und Verlauf kommen aus den Commits auf den Manuskriptdateien (siehe „Schreibziele und Fortschritt“) |
 | `ai_disclosure` | KI-Angabe im Buch (#78, #356): Die Mindestangabe steht in jedem Buch; `mode` (`functions` = nur Mindestangabe, `short`, `detailed`, `custom` = dazu ein Zusatz; `none` veraltet, gilt wie `functions`), `placement` (`imprint`, `foreword`, `afterword`, `page`), `name_services`, `functions` (Aufzählung im Mustersatz), `text` (bestätigter Zusatz); fehlt = nur die Mindestangabe im Impressum (siehe „KI-Angabe im Buch“) |
 | `typesetting` | Buchsatz der Auflagen, Formular „Ausgabeoptionen“ bzw. Projekteinstellungen (siehe unten) |
 | `feedback` | Leser-Feedback aus dem gedruckten Buch (#1073, Teil A): `modus` (`kennung` Vorgabe = Code trägt nur `GWF1-…`, `link` = QR mit `feedback.link`), `code` (`qr` oder `text`; Darstellung im Druck, Teil B #1074), `link` (nur bei `modus: link`, Muster mit `{kennung}` oder `{id}`; fehlt es, meldet die Prüfung einen Fehler). Fehlt der Block = aus. Die Kennungen je Kapitel und Auflage stehen in `feedback/kapitel-ids.yml` (siehe unten, [LESER-FEEDBACK.md](LESER-FEEDBACK.md)) |
@@ -242,6 +242,20 @@ Stand der Werte: November 2026 (KDP-Hilfe „Cover“, BoD-Hinweise zur Umschlag
 ### Individuelle Covergestaltung (#322)
 
 Optionale `cover`-Felder: `image_mode` (`motif`/`finished`), `panel_backgrounds` (Hex-Farbwert je `front`/`spine`/`back`), `background_targets` (Verwendung der gemeinsamen Farbe) `back_blurb_position` (Lage des Klappentexts auf der Rückseite: `top` als Vorgabe, `middle` oder `bottom`, #416) und `text_boxes` (je `title`/`subtitle`/`author`). Textbereiche benötigen `x`, `y`, `width`, `height` in mm ab linker oberer Schnittkante; optional `font_size` (6–120 pt), `font` (`serif`/`sans`), `bold`, `color`, `align` (`left`/`center`/`right`), `visible`, `break_after` (Wortpositionen). 10 mm Sicherheitsabstand, keine stillen Überläufe. Texte bleiben dynamisch aus `project.*`; Buchgestaltung wird nicht in Programmdateien gespeichert. Bedienung, Beispiele und Ausgabegrenzen: [Grafische Cover gestalten](ANLEITUNG.md#grafische-cover-gestalten), [English](USER-GUIDE.en.md#design-graphic-covers).
+
+## Schreibziele und Fortschritt (#656)
+
+Schreibziele sind freiwillig und stehen im Buch in `ghostwriter.yml`:
+
+```yaml
+writing_goals:
+  words: 80000
+  deadline: 2027-03-31
+  words_per_day: 500
+  label: Rohfassung
+```
+
+`words` ist das Gesamtziel, `deadline` der Zieltermin, `words_per_day` und `words_per_week` sind gewünschte Tempi, `label` benennt das Ziel. Jedes Feld ist einzeln optional; ohne Block bleibt das Bücherregal beim reinen Fortschritt. Die Zahlen werden nicht von Hand eingetragen: `scripts/schreibziele.py` liest die Commits auf den Manuskriptdateien und zählt je Committag Wörter sowie offene, geschriebene und abgeschlossene Abschnitte. Daraus entstehen die kleine Verlaufskurve, das tatsächliche Tempo der letzten Tage und der nötige Rest bis zum Zieltermin. `scripts/library.py build` schreibt den Stand nach `library.json`; die Web-App und die Projektübersicht rechnen „noch X Wörter“, „nötig Y/Tag“ und „aktuell Z/Tag“ beim Anzeigen aus. Fehlende Commits oder ein alter Stand werden nicht als Fortschritt erfunden. Erinnerungen gibt es nicht; die Anzeige ist nur ein Hinweis.
 
 ## Bediensprache (#74)
 
