@@ -115,6 +115,61 @@ after integrating the material. Analysis alone does not complete a revision.
 6. Repeat the broader review when chapter or book context is affected.
 7. Record unresolved points with reasons and a specific question.
 
+## Evaluation loop with a fixed scale (#339)
+
+The correction loop says **what** to do; this scale makes visible **how well** a
+criterion is met. It is an editorial assessment, not a program: no automation,
+no widget, no approval.
+
+### Five criteria
+
+| Criterion | Review question |
+|---|---|
+| Narrative voice | Do perspective, tense, tone and rhythm stay the same across the whole review scope and match the book profile? |
+| Continuity/story memory | Do facts, timeline, places, objects and names agree with the confirmed records and earlier sections? |
+| Character knowledge | Does each character know only what they experienced, learned or reasonably suspected? Do motives and behaviour remain understandable? |
+| Pace/tension | Does every scene carry the plot? Are length, transitions and tension curve appropriate, without filler? |
+| Language | Are grammar, spelling, punctuation and clarity clean? Are distracting repetitions and AI-typical patterns absent? |
+
+### Scale
+
+- **4 – met:** No finding. The text can stay as it is.
+- **3 – holds:** Notes only. No revision needed; improvements are optional.
+- **2 – weak:** At least one major finding. Revise this criterion specifically.
+- **1 – missed:** A blocking finding or several major ones. Revise, no approval.
+
+The scale does not replace the severity levels from the correction loop. A
+blocking finding stays blocking even if other criteria are 4. Rule 7 (characters
+in sexual scenes are adults) is always blocking.
+
+### Threshold and procedure
+
+**Threshold:** All five criteria at least **3**. A criterion below 3 starts the
+loop.
+
+1. Record the review scope and text version; read the complete text.
+2. Score the five criteria, each with an evidence passage and a short reason.
+3. If all are at least 3: result **passed** (all 4) or **passed with notes** (at
+   least one 3). No loop.
+4. Otherwise revise the criterion or criteria below 3 specifically. Change only
+   that place; do not rewrite the rest.
+5. Re-score all five criteria, because a correction can affect other criteria.
+6. **At most two revision rounds** after the first assessment. Then stop and
+   report to the author: scores, open findings, specific questions. No further
+   round without their decision. If a criterion remains below 3, the result is
+   **failed**.
+
+### Report
+
+In addition to the fields under [Review result](#review-result), the review
+report names the five scores with an evidence passage each and the number of
+revision rounds. The assessment appears in the chat, not in a separate widget. A
+score below 3 is an open point, not an approval.
+
+**Limits:** The scale is an aid for the editorial decision. It does not measure
+sales, reader effect or literary quality in an absolute sense. Two reviewers may
+disagree by a point; the reason with its evidence decides. The author decides.
+
 ## Review result
 
 Each documented review includes at least:
@@ -122,6 +177,7 @@ Each documented review includes at least:
 - Book/project and affected chapters or sections.
 - Reviewed text version or commit.
 - Review scope.
+- The five scores of the [evaluation loop](#evaluation-loop-with-a-fixed-scale-339) with evidence and the number of revision rounds.
 - Findings by severity.
 - Corrections made or proposed.
 - Remaining open points.

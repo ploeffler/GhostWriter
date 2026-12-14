@@ -48,9 +48,14 @@ The historical plan delegates creation of edition tags and releases and attachme
 
 The same rules apply as in the chat. Everything goes to the working branch as one commit per action. Changes reach the book only through “apply changes” with confirmation, and every approval needs its own confirmation. Private repositories need the GitHub App “Claude Github MCP Connector” installed on the owner account. The app is not part of the v1.0 scope ([D06](ENTSCHEIDUNGEN-v1.0.md#d06--eigene-web-app-ohne-integrierten-modellaufruf)). Its files are not copied into libraries by the update. The app is currently German only. Setup, limits and maintenance: [apps/claude/README.md](https://github.com/ploeffler/GhostWriter/blob/main/apps/claude/README.md) (German).
 
+## Own web app: “Gleich jetzt” (#1159)
+
+The own web app offers a direct path for short jobs: “Gleich jetzt” in the checks table. Sources are tried in this order: local server/proxy, key in the browser, loaded WebGPU model. Without a source the button is greyed out and names the reason. Editing and summaries run per section or chapter; whole-book runs stay with the queue (#1160). The modal shows source, model and context limit (12,000 characters), blocks navigation and can be cancelled; cancelling discards the partial result without history or storage. A result is a proposal with old/new text; “Apply” puts it into the form, and it is saved only with “Save”.
+
 ## AI configuration: repository → series → book (#1162)
 
 The settings show the effective AI configuration with the origin of each field. The canonical repository level is `ai.yml` on the library's default branch (`ai.default_provider`, `ai.default_model`, `ai.roles.<task>`, `ai.limits`). `series/<ser-id>/series.yml` may carry `ai_providers` with the same roles and `limits`; `ghostwriter.yml` remains the book level. Resolution is field by field, book → series → repository → programme, and a model is never inherited from a different provider. Older values in `ghostwriter.yml` are still read, but they are book level. Missing files do not block anything; broken YAML and unknown fields appear as a warning. No key is stored in any of these files, only secret names.
+
 
 ## Reading copy next to the view (#289)
 

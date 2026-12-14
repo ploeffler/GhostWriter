@@ -330,6 +330,15 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-mem-m{margin:2px 0 0 24px;font-size:12px}
 .gw-mem-pr{display:block;margin:0 0 10px;font-size:13px}
 #memBtn.has{color:var(--text-warning,#c25a00)}
+/* Q247 (#1159): „Gleich jetzt“ – Modal und kurze Meldung, blockiert die App-Navigation */
+.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)}
+.ki-modal[hidden]{display:none}
+.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:16px 18px;border:.5px solid var(--border-strong,#b9bfc2);border-radius:10px;background:var(--surface-1,#fff);color:var(--text-primary,#263238);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.ki-modal-box progress{width:100%;margin:8px 0}
+.ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:0 2px 12px rgba(0,0,0,.2)}
+.ki-toast[hidden]{display:none}
+body.ki-modal-open{overflow:hidden}
 </style>
 </head>
 <body>
@@ -350,6 +359,15 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 <div id="unsaved" class="unsavedbar" role="status" hidden></div>
 <div id="update" class="updatebar" role="status" hidden></div>
 <div id="net" class="netbar" role="status" hidden></div>
+<div id="ki-toast" class="note info ki-toast" role="status" hidden></div>
+<div id="ki-modal" class="ki-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ki-modal-title">
+  <div class="ki-modal-box">
+    <div class="ki-modal-head"><b id="ki-modal-title">KI</b><button type="button" class="btn" data-ki-modal="cancel">Abbrechen</button></div>
+    <p id="ki-modal-meta" class="dim"></p>
+    <progress id="ki-modal-progress" max="100"></progress>
+    <div id="ki-modal-body"></div>
+  </div>
+</div>
 <main id="app"><p class="dim"><span class="spin"></span>Wird geladen …</p></main>
 <script>
 {
@@ -953,7 +971,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.6", APP_BUILD = "c6479e7a248f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.6", APP_BUILD = "b9aa774aa087", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1062,6 +1080,278 @@ function kiProvider(){
 }
 function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "series" ? "aus Serie" : o === "library" ? "aus Bibliothek" : o === "program" ? "aus Programm" : "keine Angabe"; }
 function kiLibServer(){ const s = kiLibAi().local_server || {}; return {url:String(s.url || ""), model:String(s.model || "")}; }
+/* ---------- App-KI-Gateway und „Gleich jetzt“ (#1159, Q247) ----------
+   Quellen in fester Reihenfolge: lokaler Proxy/Server, Schlüssel im Browser, geladenes WebGPU-Modell.
+   Kurze Aufträge laufen direkt in der App, mit 60 s Zeitlimit und Abbruch über AbortController.
+   Das Ergebnis ist ein Vorschlag; übernommen wird erst nach Klick, gespeichert erst mit „Speichern“. */
+const KI_SHORT_TIMEOUT = 60000, KI_SHORT_MAX = 12000;
+const KI_SHORT_TASKS = {
+  lektorat: {label:"Lektorat", max:2000, sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
+  zusammenfassung: {label:"Zusammenfassung", max:600, sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."}
+};
+const KI_DEFAULT_MODELS = {anthropic:"claude-3-5-haiku-latest", openai:"gpt-4o-mini", google:"gemini-2.0-flash"};
+/* Nur ein ausdrücklich gespeicherter Server (oder der Bibliotheks-Standard) gilt als Proxy; die Vorgabe allein nicht. */
+function kiProxy(){
+  const raw = store.get(KI_SRV_KEY);
+  if (raw){ const s = kiServer(); if (/^https?:\/\//i.test(s.url)) return {url:s.url.replace(/\/+$/, ""), model:s.model}; }
+  const lib = kiLibServer();
+  if (/^https?:\/\//i.test(lib.url)) return {url:lib.url.replace(/\/+$/, ""), model:lib.model};
+  return null;
+}
+function kiQuelle(){
+  const proxy = kiProxy();
+  if (proxy) return {kind:"proxy", label:"Lokaler Server", url:proxy.url, model:proxy.model, quality:"nicht angegeben", ready:true};
+  const p = kiProvider();
+  const provider = KI_PROVIDERS[p.provider] ? p.provider : Object.keys(KI_PROVIDERS).find(kiKeySet);
+  if (provider && kiKeySet(provider)) return {kind:"key", label:KI_PROVIDERS[provider].name, provider, model:p.provider === provider ? p.model : "", quality:"nicht angegeben", ready:true};
+  if (typeof MDL !== "undefined" && MDL.pipe && MDL.loaded){
+    const m = MDL.pipe.m, name = m && m.name ? (m.name.de || m.name) : MDL.loaded;
+    const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
+    return {kind:"webgpu", label:"Modell auf diesem Gerät", model:name, quality, ready:true};
+  }
+  return {kind:"none", label:"Keine KI-Quelle", ready:false,
+    why:"Keine KI-Quelle: Richte in den Einstellungen einen lokalen Server oder einen Schlüssel ein, oder lade ein Modell im Browser."};
+}
+function kiShortReady(art, scope){
+  if (!KI_SHORT_TASKS[art]) return false;
+  const q = kiQuelle();
+  if (q.kind === "none") return false;
+  if (!scope || scope === "book") return false;
+  if (art === "lektorat" && !allSecs().some(v => v.s.id === scope)) return false;
+  return true;
+}
+function kiShortWhy(art, scope){
+  if (!KI_SHORT_TASKS[art]) return "Diesen Auftrag gibt es hier nicht.";
+  const q = kiQuelle();
+  if (q.kind === "none") return q.why;
+  if (!scope || scope === "book") return "Ganze-Buch-Läufe folgen in #1160; nutze für das ganze Buch die Warteschlange.";
+  if (art === "lektorat" && !allSecs().some(v => v.s.id === scope)) return "Lektorat gibt es je Abschnitt, nicht für ein Kapitel.";
+  return "";
+}
+function kiScopeTarget(scope){
+  const ci = chapters().findIndex(c => c.id === scope);
+  if (ci >= 0){ const c = chapters()[ci]; return {kind:"chapter", id:c.id, label:`Kapitel ${ci + 1}`, chapter:c}; }
+  const x = allSecs().find(v => v.s.id === scope); if (!x) return null;
+  const cix = chapters().indexOf(x.c), six = (x.c.sections || []).indexOf(x.s);
+  return {kind:"section", id:x.s.id, label:`Abschnitt ${cix + 1}.${six + 1}`, section:x.s, chapter:x.c};
+}
+async function kiScopeText(scope, art){
+  const t = kiScopeTarget(scope); if (!t) throw {message:"Bereich nicht gefunden."};
+  if (t.kind === "chapter"){
+    const parts = [];
+    for (const s of (t.chapter.sections || [])){
+      const f = await getFile(s.path, S.readRef), ms = msOf(f.text);
+      if (ms.trim()) parts.push(`## ${t.chapter.sections.indexOf(s) + 1}. ${s.title}\n\n${ms}`);
+    }
+    const rf = await getFile(t.chapter.path + "/README.md", S.readRef).catch(() => null);
+    return {text:parts.join("\n\n"), old:rf ? part(rf.text, "Kurzbeschreibung") : "", target:t, label:t.label};
+  }
+  const f = await getFile(t.section.path, S.readRef, true), ms = msOf(f.text);
+  return {text:ms, old:art === "zusammenfassung" ? part(f.text, "Kurzbeschreibung") : ms, target:t, label:t.label};
+}
+async function kiFetchJson(url, opts, signal){
+  let r;
+  try { r = await fetch(url, Object.assign({}, opts, {signal, cache:"no-store"})); }
+  catch (e) {
+    if (signal && signal.aborted) throw {canceled:true, message:"Abgebrochen – nichts übernommen."};
+    throw {message:"Keine Verbindung: Netzwerk oder Freigabe (CORS) verhindert den Aufruf."};
+  }
+  if (r.status === 401 || r.status === 403) throw {message:"Die KI-Quelle hat den Zugang abgelehnt (HTTP " + r.status + ").", status:r.status};
+  if (r.status === 429) throw {message:"Die KI-Quelle meldet ein Limit (HTTP 429). Bitte später erneut versuchen.", status:429};
+  if (!r.ok) throw {message:"Die KI-Quelle antwortet mit HTTP " + r.status + ".", status:r.status};
+  try { return await r.json(); } catch (e) { throw {message:"Die KI-Quelle hat keine gültige Antwort geliefert."}; }
+}
+async function kiKurz(art, text, opts){
+  const task = KI_SHORT_TASKS[art]; if (!task) throw {message:"Unbekannter KI-Auftrag."};
+  const q = (opts && opts.source) || kiQuelle();
+  if (q.kind === "none") throw {message:q.why || "Keine KI-Quelle."};
+  const body = String(text || "").slice(0, KI_SHORT_MAX), ctl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctl.abort(); try { if (typeof MDL !== "undefined" && MDL.abort) MDL.abort.interrupt(); } catch (e) {} }, KI_SHORT_TIMEOUT);
+  const stop = () => { ctl.abort(); try { if (typeof MDL !== "undefined" && MDL.abort) MDL.abort.interrupt(); } catch (e) {} };
+  if (opts && opts.signal) opts.signal.addEventListener("abort", stop);
+  try {
+    let out = "";
+    if (q.kind === "proxy"){
+      const j = await kiFetchJson(q.url + "/v1/chat/completions", {method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:q.model || "local", messages:[{role:"system", content:task.sys}, {role:"user", content:body}], max_tokens:task.max, temperature:0})}, ctl.signal);
+      out = (j && j.choices && j.choices[0] && (j.choices[0].message && j.choices[0].message.content || j.choices[0].text)) || "";
+    } else if (q.kind === "key"){
+      const key = kiKeys()[q.provider], model = q.model || KI_DEFAULT_MODELS[q.provider] || "";
+      if (!key) throw {message:"Kein Schlüssel für " + q.label + " gespeichert."};
+      if (!model) throw {message:"Für " + q.label + " ist kein Modell eingetragen."};
+      if (q.provider === "anthropic"){
+        const j = await kiFetchJson("https://api.anthropic.com/v1/messages", {method:"POST", headers:{"content-type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true"},
+          body:JSON.stringify({model, max_tokens:task.max, system:task.sys, messages:[{role:"user", content:body}]})}, ctl.signal);
+        out = (j && Array.isArray(j.content) ? j.content.map(x => x && x.text || "").join("") : "") || "";
+      } else if (q.provider === "openai"){
+        const j = await kiFetchJson("https://api.openai.com/v1/chat/completions", {method:"POST", headers:{"content-type":"application/json", "Authorization":"Bearer " + key},
+          body:JSON.stringify({model, max_tokens:task.max, messages:[{role:"system", content:task.sys}, {role:"user", content:body}]})}, ctl.signal);
+        out = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
+      } else if (q.provider === "google"){
+        const j = await kiFetchJson("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key},
+          body:JSON.stringify({systemInstruction:{parts:[{text:task.sys}]}, contents:[{role:"user", parts:[{text:body}]}], generationConfig:{maxOutputTokens:task.max}})}, ctl.signal);
+        out = (j && j.candidates && j.candidates[0] && j.candidates[0].content && (j.candidates[0].content.parts || []).map(x => x && x.text || "").join("")) || "";
+      } else throw {message:"Für diesen Anbieter gibt es keinen direkten Aufruf."};
+    } else if (q.kind === "webgpu"){
+      if (typeof mdlGenerate !== "function" || typeof mdlMessages !== "function") throw {message:"Das Modell im Browser ist nicht bereit."};
+      out = await mdlGenerate(mdlMessages(art === "lektorat" ? "lektorat" : "zusammenfassen", body), null, task.max, {});
+    } else throw {message:"Unbekannte KI-Quelle."};
+    if (!String(out || "").trim()) throw {message:"Die KI hat keine Antwort geliefert."};
+    return {text:String(out).trim(), source:q, model:q.model || KI_DEFAULT_MODELS[q.provider] || "Standard", truncated:String(text || "").length > KI_SHORT_MAX};
+  } catch (e) {
+    if (timedOut) throw {message:"Zeitlimit von 60 Sekunden überschritten. Nichts übernommen.", timeout:true};
+    if (ctl.signal.aborted) throw {canceled:true, message:"Abgebrochen – nichts übernommen."};
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+const KI_MODAL = {open:false, art:"", scope:"", source:null, target:null, old:"", neu:"", label:"", ctl:null, busy:false, result:false, canceled:false, truncated:false, handlers:null, toastTimer:0};
+function kiModalHost(){ return typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal") : null; }
+function kiModalBeforeUnload(e){ if (!KI_MODAL.open) return undefined; if (e){ e.preventDefault(); e.returnValue = ""; } return ""; }
+function kiModalGuard(e){ const host = kiModalHost(); if (!host || !KI_MODAL.open) return; if (!host.contains(e.target)){ e.preventDefault(); e.stopPropagation(); } }
+function kiModalKey(e){ if (e.key === "Escape"){ e.preventDefault(); kiModalCancel(); } }
+function kiModalMeta(){
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-meta") : null;
+  if (!el) return;
+  const q = KI_MODAL.source || {}, bits = ["Quelle: " + (q.label || "–"), "Modell: " + (q.model || "Standard"), "Qualität: " + (q.quality || "nicht angegeben")];
+  bits.push("Kontext: höchstens " + KI_SHORT_MAX.toLocaleString("de-DE") + " Zeichen" + (KI_MODAL.truncated ? " (Text gekürzt)" : ""));
+  el.textContent = bits.join(" · ");
+}
+function kiModalBusy(text){
+  KI_MODAL.busy = true; KI_MODAL.result = false;
+  const body = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-body") : null;
+  const pr = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-progress") : null;
+  if (pr){ pr.hidden = false; pr.removeAttribute("value"); }
+  if (body) body.innerHTML = `<p class="dim" role="status"><span class="spin"></span> ${esc(text || "Wird vorbereitet …")}</p>`;
+  kiModalMeta();
+}
+function kiModalProposal(){
+  const body = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-body") : null;
+  const pr = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-progress") : null;
+  if (pr){ pr.hidden = true; pr.value = 100; }
+  KI_MODAL.busy = false; KI_MODAL.result = true;
+  if (body) body.innerHTML = `<div class="gw-bs-src"><b>Alt</b>\n${esc(KI_MODAL.old || "(leer)")}</div>`
+    + `<div class="gw-bs-src"><b>Neu</b>\n${esc(KI_MODAL.neu || "(keine Änderung vorgeschlagen)")}</div>`
+    + `<p class="dim" style="margin:8px 0">Übernehmen setzt den Vorschlag in das Formular; gespeichert wird erst mit „Speichern“.</p>`
+    + `<div class="gw-bs-actions">${KI_MODAL.neu ? '<button type="button" class="btn pri" data-ki-modal="apply">Übernehmen</button> ' : ""}<button type="button" class="btn" data-ki-modal="discard">Verwerfen</button></div>`;
+}
+function kiModalError(e){
+  const body = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-body") : null;
+  const pr = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-progress") : null;
+  if (pr) pr.hidden = true;
+  KI_MODAL.busy = false; KI_MODAL.result = false;
+  if (body) body.innerHTML = `<div class="note err" role="alert">${esc((e && e.message) || e || "Unbekannter Fehler.")}</div>`
+    + `<div class="gw-bs-actions"><button type="button" class="btn" data-ki-modal="discard">Schließen</button></div>`;
+}
+function kiToast(text, kind){
+  let el = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-toast") : null;
+  if (!el && typeof document !== "undefined" && document.body){
+    el = document.createElement("div"); el.id = "ki-toast"; document.body.appendChild(el);
+  }
+  if (!el) return;
+  el.className = "note " + (kind || "info"); el.textContent = String(text || ""); el.hidden = false;
+  clearTimeout(KI_MODAL.toastTimer);
+  KI_MODAL.toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+function kiModalOpen(o){
+  const host = kiModalHost(); if (!host) return null;
+  KI_MODAL.open = true; KI_MODAL.art = o.art; KI_MODAL.scope = o.scope; KI_MODAL.source = o.source || null;
+  KI_MODAL.target = o.target || null; KI_MODAL.old = ""; KI_MODAL.neu = ""; KI_MODAL.label = o.label || "";
+  KI_MODAL.canceled = false; KI_MODAL.result = false; KI_MODAL.busy = false; KI_MODAL.truncated = false; KI_MODAL.ctl = null;
+  host.hidden = false;
+  const title = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-modal-title") : null;
+  if (title) title.textContent = (KI_SHORT_TASKS[o.art] || {}).label || "KI";
+  if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.add("ki-modal-open");
+  KI_MODAL.handlers = {click:ev => { const b = ev.target.closest && ev.target.closest("[data-ki-modal]"); if (!b) return;
+      if (b.dataset.kiModal === "cancel" || b.dataset.kiModal === "discard"){ ev.preventDefault(); b.dataset.kiModal === "cancel" ? kiModalCancel() : kiModalDiscard(); }
+      else if (b.dataset.kiModal === "apply"){ ev.preventDefault(); kiModalApply(); } }, key:kiModalKey, guard:kiModalGuard, unload:kiModalBeforeUnload};
+  if (typeof document !== "undefined" && document.addEventListener){ document.addEventListener("click", KI_MODAL.handlers.click); document.addEventListener("keydown", KI_MODAL.handlers.key, true); document.addEventListener("click", KI_MODAL.handlers.guard, true); }
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("beforeunload", KI_MODAL.handlers.unload);
+  kiModalBusy("Text wird vorbereitet …");
+  return host;
+}
+function kiModalClose(){
+  const host = kiModalHost(); if (host) host.hidden = true;
+  KI_MODAL.open = false; KI_MODAL.busy = false;
+  if (typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.remove("ki-modal-open");
+  const h = KI_MODAL.handlers;
+  if (h && typeof document !== "undefined" && document.removeEventListener){ document.removeEventListener("click", h.click); document.removeEventListener("keydown", h.key, true); document.removeEventListener("click", h.guard, true); }
+  if (h && typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("beforeunload", h.unload);
+  KI_MODAL.handlers = null; KI_MODAL.ctl = null;
+}
+function kiModalCancel(){
+  if (!KI_MODAL.open) return;
+  const ctl = KI_MODAL.ctl; KI_MODAL.canceled = true;
+  if (ctl) ctl.abort();
+  try { if (typeof MDL !== "undefined" && MDL.abort) MDL.abort.interrupt(); } catch (e) {}
+  kiModalClose();
+  kiToast("Abgebrochen – Teilergebnis verworfen, nichts gespeichert.", "info");
+}
+function kiModalDiscard(){
+  if (!KI_MODAL.open) return;
+  kiModalClose();
+  kiToast("Vorschlag verworfen – nichts geändert.", "info");
+}
+async function kiApplyManuscript(id, text){
+  await show("section", id);
+  const ta = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-ms") : null;
+  if (!ta) throw {message:"Das Manuskriptfeld ist nicht offen."};
+  const ed = typeof GW_EDITOR !== "undefined" && GW_EDITOR.active && GW_EDITOR.active.editor;
+  if (ed) ed.value(text); else ta.value = text;
+  ta.dispatchEvent(new Event("input", {bubbles:true}));
+  if (ta.scrollIntoView) ta.scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function kiApplySummarySection(id, text){
+  await show("section", id);
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-summary") : null;
+  if (!el) throw {message:"Das Feld „Kurzbeschreibung“ ist nicht offen."};
+  el.value = text; el.dispatchEvent(new Event("input", {bubbles:true}));
+  if (el.scrollIntoView) el.scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function kiApplySummaryChapter(id, text){
+  if (typeof act === "function") await act({action:"chapter.edit.open", data:{chapter_id:id}});
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-summary") : null;
+  if (!el) throw {message:"Das Feld „Kurzbeschreibung“ ist nicht offen."};
+  el.value = text; el.dispatchEvent(new Event("input", {bubbles:true}));
+  if (el.scrollIntoView) el.scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function kiModalApply(){
+  const m = KI_MODAL; if (!m.neu || !m.target) return;
+  const target = m.target, art = m.art, neu = m.neu;
+  kiModalClose();
+  try {
+    if (art === "lektorat") await kiApplyManuscript(target.id, neu);
+    else if (target.kind === "section") await kiApplySummarySection(target.id, neu);
+    else await kiApplySummaryChapter(target.id, neu);
+    kiToast("Vorschlag übernommen. Mit „Speichern“ wird er ins Buch geschrieben.", "ok");
+  } catch (e) { kiToast("Übernehmen fehlgeschlagen: " + ((e && e.message) || e), "err"); }
+}
+async function kiShortRun(art, scope){
+  if (!kiShortReady(art, scope)){ kiToast(kiShortWhy(art, scope), "warn"); return; }
+  const q = kiQuelle(), target = kiScopeTarget(scope);
+  if (!target){ kiToast("Bereich nicht gefunden.", "err"); return; }
+  kiModalOpen({art, scope, source:q, target, label:target.label});
+  const ctl = new AbortController(); KI_MODAL.ctl = ctl;
+  try {
+    kiModalBusy("Text wird vorbereitet …");
+    const t = await kiScopeText(scope, art);
+    if (KI_MODAL.canceled) return;
+    if (!String(t.text || "").trim()) throw {message:"Dieser Bereich hat noch keinen Text, der bearbeitet werden kann."};
+    KI_MODAL.old = t.old; KI_MODAL.truncated = String(t.text).length > KI_SHORT_MAX;
+    kiModalBusy(art === "lektorat" ? "Text wird überarbeitet …" : "Zusammenfassung wird erstellt …");
+    const r = await kiKurz(art, t.text, {source:q, signal:ctl.signal});
+    if (KI_MODAL.canceled) return;
+    KI_MODAL.neu = r.text; KI_MODAL.busy = false; KI_MODAL.result = true;
+    kiModalProposal();
+  } catch (e) {
+    if (KI_MODAL.canceled) return;
+    KI_MODAL.busy = false; kiModalError(e);
+  }
+}
+if (typeof GW_PORTS !== "undefined"){
+  GW_PORTS.kiShort = {ready:kiShortReady, why:kiShortWhy};
+  GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"analysis.short": d => kiShortRun((d && d.art) || "", (d && d.scope) || "")});
+}
 function kiStatus(){
   const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet), oh = ohConv();
   if (oh && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
@@ -7818,9 +8108,14 @@ function chkRow(kind, unit, scope, queued){
   else if (canQueue) queue = `<button class="btn" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.queue", kind:"summaries", scope, label:"Kurzbeschreibungen in die Warteschlange"}))}' title="Kurzbeschreibungen für ${esc(scope === "book" ? "das ganze Buch" : "Kapitel " + num)} als Hintergrundauftrag einreihen.">In die Warteschlange</button>`;
   else if (isSum) queue = `<button class="btn" disabled title="Kurzbeschreibungen gibt es je Kapitel und fürs ganze Buch, nicht je Abschnitt." aria-disabled="true">In die Warteschlange</button>`;
   else queue = `<button class="btn" disabled title="Für diese Prüfung gibt es noch keinen Warteschlangen-Auftrag." aria-disabled="true">In die Warteschlange</button>`;
-  const canNow = isAna && ana !== "summaries" && (scope === "book" || num) && GW_PORTS.actions && GW_PORTS.actions["analysis.start"];
-  const nowWhy = isSum ? "Kurzbeschreibungen laufen über die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
-  const nowBtn = canNow ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.start", kind:ana, scope}))}' title="Analyse jetzt über die Action starten.">Gleich jetzt</button>`
+  const shortArt = isSum ? "zusammenfassung" : kind === "language" ? "lektorat" : "";
+  const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort ? GW_PORTS.kiShort : null;
+  const shortOk = !!(shortArt && shortHook && shortHook.ready(shortArt, scope));
+  const shortWhy = shortArt && shortHook && shortHook.why ? shortHook.why(shortArt, scope) : "";
+  const canNow = shortOk || (isAna && ana !== "summaries" && (scope === "book" || num) && GW_PORTS.actions && GW_PORTS.actions["analysis.start"]);
+  const nowWhy = shortOk ? "" : shortArt && shortWhy ? shortWhy : isSum ? "Kurzbeschreibungen laufen über die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
+  const nowBtn = shortOk ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.short", art:shortArt, scope}))}' title="${esc(shortArt === "lektorat" ? "Lektorat jetzt mit der App-KI ausführen." : "Zusammenfassung jetzt mit der App-KI erstellen.")}">Gleich jetzt</button>`
+    : canNow ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.start", kind:ana, scope}))}' title="Analyse jetzt über die Action starten.">Gleich jetzt</button>`
     : `<button class="btn chk-now" disabled title="${esc(nowWhy)}" aria-disabled="true">Gleich jetzt</button>`;
   return `<tr id="${id}" data-kind="${esc(kind)}"${isSum && queued.has(key) ? ' class="is-queued"' : ""}>
 <td data-label="Prüfung"><b>${esc(name)}</b> <span class="w">${esc(short)}</span>${when ? `<div class="nt">${esc(when)}</div>` : ""}</td>
@@ -7837,7 +8132,10 @@ async function checksCard(){
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
   const kiBtn = GW_PORTS.actions && GW_PORTS.actions["analysis.open"] ? `<button class="btn" data-act="run" data-a='{"action":"analysis.open"}'>KI-Aktionen</button>` : "";
-  const hint = GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
+  const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort;
+  const hint = shortHook
+    ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Lektorat und Zusammenfassungen laufen je Abschnitt bzw. Kapitel, ganze Buch-Läufe folgen in #1160."
+    : GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
   return `<div class="card chk-card" style="margin-top:16px">
