@@ -47,6 +47,15 @@ class Base(unittest.TestCase):
             args += [f'--{k.replace("_", "-")}', v] if not isinstance(v, list) else [x for i in v for x in (f'--{k}', i)]
         return self.run_cli(*args)
 
+    def add_reference(self, ref_id, char_id, status='approved'):
+        folder = self.base / 'reference-images'
+        folder.mkdir(exist_ok=True)
+        shutil.copyfile(self.tmp / 'bild.png', folder / f'{ref_id}.png')
+        meta = {'id': ref_id, 'file': f'{ref_id}.png', 'caption': ref_id, 'description': '',
+                'roles': ['visual_reference'], 'status': status, 'origin': 'generated',
+                'links': [{'kind': 'person', 'id': char_id}], 'created_at': '2026-12-14T00:00:00+00:00'}
+        (folder / f'{ref_id}.yml').write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding='utf-8')
+
 
 class FigurenbildTest(Base):
     def test_style_set_show_and_series_inheritance(self):
@@ -79,6 +88,45 @@ class FigurenbildTest(Base):
         self.assertEqual(self.run_cli('prompt', 'gibtsnicht')[0], 2)
         # das Profil bleibt unberührt
         self.assertNotIn('Rostrot', (self.base / 'characters/char-opi.md').read_text())
+
+    def test_provider_names_and_age_stages(self):
+        self.add_reference('ref-img-opi-kind', 'char-opi')
+        self.add_reference('ref-img-opi-70', 'char-opi')
+        characters.update(self.base, 'opi', {
+            'age_stages': [
+                {'id': 'age-kind', 'label': 'Kind', 'age': 10, 'reference': 'ref-img-opi-kind'},
+                {'id': 'age-erwachsen', 'label': 'Erwachsener', 'age': 70, 'reference': 'ref-img-opi-70'}],
+            'provider_names': {
+                'fal': [{'name': '@opi-kind', 'kind': 'character', 'stage': 'age-kind'},
+                        {'name': '@opi-70', 'kind': 'character', 'stage': 'age-erwachsen'}],
+                'elevenlabs': [{'name': 'voice-opi', 'kind': 'voice'}]}})
+        self.assertEqual(validate_project.check_project(self.base), [])
+        code, out = self.run_cli('prompt', 'opi', '--anbieter', 'fal', '--altersstufe', 'age-kind', '--json')
+        self.assertEqual(code, 0, out)
+        data = json.loads(out)
+        self.assertEqual((data['kennung']['name'], data['altersstufe']['reference']), ('@opi-kind', 'ref-img-opi-kind'))
+        self.assertIn('Figur: Opi, 10 Jahre', data['prompt'])
+        self.assertIn('Kennung: @opi-kind (character, Stufe age-kind)', data['prompt'])
+        self.assertIn('Referenz: ref-img-opi-kind', data['prompt'])
+        self.assertEqual(self.run_cli('prompt', 'opi', '--anbieter', 'fal')[0], 2)          # ohne Stufe mehrdeutig
+        self.assertEqual(self.run_cli('prompt', 'opi', '--anbieter', 'gibtsnicht')[0], 2)
+        self.assertEqual(self.run_cli('prompt', 'opi', '--altersstufe', 'age-gibtsnicht')[0], 2)
+        code, out = self.run_cli('kennung', 'opi', '--json')
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['kennungen']['elevenlabs'][0]['name'], 'voice-opi')
+        self.assertIn('@opi-kind', self.run_cli('kennung', 'opi')[1])
+
+    def test_age_stage_reference_must_be_approved_and_linked(self):
+        self.add_reference('ref-img-opi-kind', 'char-opi', status='stored')
+        self.add_reference('ref-img-fremd', 'char-strolchi')
+        characters.update(self.base, 'opi', {
+            'age_stages': [{'id': 'age-kind', 'label': 'Kind', 'reference': 'ref-img-opi-kind'},
+                           {'id': 'age-fremd', 'label': 'Fremd', 'reference': 'ref-img-fremd'}],
+            'provider_names': {'fal': [{'name': '@opi', 'kind': 'character', 'stage': 'age-gibtsnicht'}]}})
+        errors = validate_project.check_project(self.base)
+        self.assertTrue(any('ref-img-opi-kind ist nicht freigegeben' in e for e in errors), errors)
+        self.assertTrue(any('ref-img-fremd ist nicht der Figur zugeordnet' in e for e in errors), errors)
+        self.assertTrue(any('Altersstufe age-gibtsnicht fehlt' in e for e in errors), errors)
 
     def test_variante_keeps_original_prompt_checksum_and_change_links_input(self):
         code, out = self.add_image(kleidung='Strickjacke', werkzeug='Chat-Bilddienst')
