@@ -1,6 +1,6 @@
 # Roadmap: where GhostWriter stands
 
-**GhostWriter 1.9.5 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
+**GhostWriter 1.9.6 is published. There is no separate 1.8.12 release. Further version steps are planning without commitments.**
 
 This page keeps three things apart that are easily mixed up: what you get today, what is being worked on, and what is only planned. It gives no dates.
 
@@ -47,6 +47,7 @@ The full notes for each version are on the [GitHub releases page](https://github
 | **1.9.0** | Storytelling and readers, part 1: voice note as a skill with shortcut SN; family tree of the characters as SVG (stage 1, no relationship network); network allowlists with hosts per service and a clear block message; fire-signal notation in band-width style in editorial review; ECB rate once per day; UI and skills 1.9.0 |
 | **1.9.1** | Checks as a shared table with a scope selector for book, chapter and section; check tags open the matching row; "Right now" disabled with a reason; short descriptions for a chapter or the whole book queued; writing-practice walkthrough "Writing with the web app" (simulated); UI and skills 1.9.1 |
 | **1.9.2** | AI actions in the standalone web app, part 1: analysis (characters, short descriptions, style, places, timeline, contradictions, language, chronology, character images) for the book or a chapter via the action; "Right now" in the checks table; research for a section via the action; chapter revision checks the requirements and queues the editorial review; UI and skills 1.9.2 |
+| **1.9.6** | OpenHands chat in the standalone web app: continue the chat with history, cost, balance and model/profile choice (#1143); AI actions on marked passages with an old/new proposal (#1051); chat at the bottom of the section page (#1052); session of the open book, one task per book (#1186); detect and report a renamed repository (#1072); Guide plugin stage 2 (#1168); smaller fixes to the browser test, PR check and branch fetch (#1048, #1085, #950); OpenHands API notes (#1174); UI and skills 1.9.6 |
 | **1.9.5** | OpenHands Cloud in the standalone web app, second step: one sandbox per library, a connection check when a book is opened, a task only with an open book, a separate folder per task; section renumbering aligns heading and table (#1135); UI and skills 1.9.5 |
 | **1.9.4** | AI actions in the standalone web app, part 2: import (store an original, convert, propose an outline, change the proposal, create chapters), character images (variants as idea or selected, save the image style) and anecdotes (capture, plan for a section, open placeholders); UI and skills 1.9.4 |
 
@@ -54,7 +55,7 @@ There is no separate 1.8.12 release; its orders belong to 1.8.13.
 
 ## In development
 
-Work on 1.9.6 has started: the session of the open book (#1186) is on the main branch; continuing the chat (#1143), AI actions on marked passages (#1051) and the chat at the bottom of the section page (#1052) follow. 1.9.5 is published and brings the second step of OpenHands Cloud in the standalone web app: one sandbox for the whole library, a connection check when a book is opened, a task only with an open book and a separate folder per task; section renumbering now aligns heading and table (#1135). 1.9.4 takes over the version prepared as 1.9.3; 1.9.3 did not appear as a separate release. The checks table and the writing-practice walkthrough were published with 1.9.1; analysis, research and the preparation of chapter revision with 1.9.2; import, character images and anecdotes in the standalone web app with 1.9.4. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.
+Work on 1.9.7 has started: the fal guides on keys in a cloud session (#803) and on rights to results (#832) are on the main branch; the app AI gateway (#1159), AI configuration repository → series → book (#1162), editorial findings (#1161) and the remaining fal tasks follow. 1.9.6 is published and brings the chat in the standalone web app: one session per open book, continuing the chat with history and cost, AI actions on marked passages, a chat at the bottom of the section page; plus rename detection (#1072), the PR check on the book branch (#1085) and fetching branches without trees (#950). 1.9.5 is published and brings the second step of OpenHands Cloud in the standalone web app: one sandbox for the whole library, a connection check when a book is opened, a task only with an open book and a separate folder per task; section renumbering now aligns heading and table (#1135). 1.9.4 takes over the version prepared as 1.9.3; 1.9.3 did not appear as a separate release. The checks table and the writing-practice walkthrough were published with 1.9.1; analysis, research and the preparation of chapter revision with 1.9.2; import, character images and anecdotes in the standalone web app with 1.9.4. From the v1.9.0 milestone, the source settings form (#1145), the editor spike (#1144), the OpenHands chat in the PWA (#1143), reader feedback (#1073, #1074), the reminder queue (#1032), comments without AI (#1031) and the reader circle plugin remain open; the mini tier for weak phones (#1110, only after measurements) also remains open.
 
 ## Planned (planning, no commitment)
 
@@ -62,7 +63,6 @@ This sequence follows the 1.9.6–1.9.10 fine planning of 14 December 2026 and t
 
 | Version | Intentions in the planning |
 |---|---|
-| **1.9.6 · OpenHands chat in the PWA** | Continue the chat with history, cost, balance and model/profile choice (#1143); AI actions on marked passages with an old/new proposal (#1051); chat at the bottom of the section page (#1052); session of the open book, one task per book (#1186); detect and report a renamed repository (#1072); Guide plugin stage 2 (#1168); smaller fixes to the browser test, PR check and branch fetch (#1048, #1085, #950); OpenHands API notes (#1174) |
 | **1.9.7 · App AI part 2 and fal** | App AI gateway, modal and short actions (#1159); AI configuration repository → series → book (#1162); editorial findings and fact check (#1161); fal: identifier per provider (#801), shot plan into media jobs (#802), keys in a cloud session (#803), plugin experiences (#804), rights to results (#832); Guide plugin stage 3 (#1169) |
 | **1.9.8 · Prompt profiler, Milkdown, reader feedback** | Milkdown as an optional editor (#1155–#1157); prompt profiler stage 1 (#204); reader feedback part A (#1073) and chapter code in the footer (#1074); Gemini Interactions spike (#617) |
 | **1.9.9 · Sources, notes, reminders** | Source list per chapter (#1113), form for the source settings (#1145), comments and notes list (#1031), reminder queue (#1032), OpenHands key per task (#1173); more clients stage 1 (#555), Google AI Studio (#667); continuity watcher (#647), evaluation loop (#339) |
@@ -73,7 +73,7 @@ This sequence follows the 1.9.6–1.9.10 fine planning of 14 December 2026 and t
 | **2.2 · Appearance** | Website-theme selection in the web app (#972, planned no later than this version) |
 | **2.5 · Translation** | Translation of the book (#75) |
 
-Open from the earlier 1.9.5 planning: models/prices (#661) and error reports from forks (#660). Open from the earlier 1.9.4 planning: assistant principles (#659) and the self-publishing check (#655). The upload architecture (#616) is decided: no separate API and no separate storage.
+Nothing remains open from the 1.9.6 planning; the editor spike (#1144) was closed as not planned. Open from the earlier 1.9.5 planning: models/prices (#661) and error reports from forks (#660). Open from the earlier 1.9.4 planning: assistant principles (#659) and the self-publishing check (#655). The upload architecture (#616) is decided: no separate API and no separate storage.
 
 The broad steps in `workflow.yml` remain the planning framework. The more specific queue assignments above take precedence over contradictory older targets; they do not themselves create new roadmap decisions. Only what a published release delivers is available.
 
