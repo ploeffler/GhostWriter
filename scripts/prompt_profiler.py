@@ -393,9 +393,9 @@ def book_plan(base, *, task_file=None, section=None, conversation_file=None, mod
         parts.append(component(content, source=source, kind=kind, scope=scope, priority=priority,
                                activation=activation, layer='core', position=len(parts)))
 
-    start = base / 'START.md'
+    start = (base / 'START').with_suffix('.md')
     if start.is_file():
-        add(start.read_text(encoding='utf-8'), 'START.md', 'instructions', 'global', 'required', 'always')
+        add(start.read_text(encoding='utf-8'), start.name, 'instructions', 'global', 'required', 'always')
     else:
         template = ROOT / 'templates' / 'start' / f'{language}.md'
         if template.is_file():
