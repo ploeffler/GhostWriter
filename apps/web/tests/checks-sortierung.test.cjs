@@ -39,5 +39,10 @@ const X = ctx.X;
   // Gleiches Datum ohne Uhrzeiten: Liste gibt die Reihenfolge vor, jüngster Eintrag oben.
   X.S.checks = [{id:"eins", date:"2026-12-03"}, {id:"zwei", date:"2026-12-03"}];
   assert.ok(X.rankOf(X.S.checks[1], 1) > X.rankOf(X.S.checks[0], 0));
+  X.S.checks = [{id:"tension1", kind:"analysis:tension", result:"passed_with_notes", scope:["s1"], date:"2026-12-05", report:"analysis/tension/run-001.md"}];
+  const tensionCard = await X.checksCard();
+  assert.match(tensionCard, /Spannung und Tempo/, "Spannungsanalyse hat einen lesbaren Namen");
+  assert.match(tensionCard, /ASPK/, "Spannungsanalyse hat ein Kürzel");
+  assert.match(tensionCard, /data-kind="analysis:tension"/, "Spannungsanalyse steht in der Prüfungstabelle");
   console.log("checks-sortierung.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
