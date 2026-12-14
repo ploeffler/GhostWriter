@@ -141,5 +141,26 @@ class WebApp(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f'{len(variants)} Fälle gegen assistant.py', r.stdout)
 
+    def test_ai_studio_regeln_und_anleitung(self):
+        # #667: der AI-Studio-Agent bekommt eigene Regeln, eine getrennte Ablage und eine Anleitung de/en
+        agents = (WEB / 'AGENTS.md').read_text(encoding='utf-8')
+        self.assertIn('apps/web/personal/', agents)
+        self.assertIn('Gemini', agents)
+        self.assertIn('api.github.com', agents)
+        self.assertTrue((WEB / 'personal' / 'README.md').is_file())
+        self.assertTrue((WEB / 'personal' / 'personal.css').is_file())
+        self.assertTrue((WEB / 'personal' / 'personal.js').is_file())
+        src = (WEB / 'index.src.html').read_text(encoding='utf-8')
+        self.assertIn('personal/personal.css', src)
+        self.assertIn('personal/personal.js', src)
+        for name in ('AI-STUDIO.md', 'AI-STUDIO.en.md'):
+            text = (APPS.parent / 'docs' / name).read_text(encoding='utf-8')
+            self.assertIn('apps/web/index.html', text)
+            self.assertIn('apps/web/personal/', text)
+            self.assertNotRegex(text, r'AIza[0-9A-Za-z_-]{20,}')
+        links = json.loads((APPS.parent / 'docs' / 'site.json').read_text(encoding='utf-8'))['repository_links']
+        self.assertIn('docs/AI-STUDIO.md', links)
+        self.assertIn('docs/AI-STUDIO.en.md', links)
+
 if __name__ == '__main__':
     unittest.main()

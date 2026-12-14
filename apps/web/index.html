@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2296%22 height=%2296%22 viewBox=%220 0 96 96%22 role=%22img%22%3E%3Ctitle%3EGhostWriter App-Symbol%3C/title%3E%3Crect width=%2296%22 height=%2296%22 rx=%2222%22 fill=%22#374151%22/%3E%3Cg transform=%22translate%280 -1%29%22%3E%3Cpath d=%22M70 12 C 48 18, 32 36, 28 62 L 34 64 C 40 44, 52 30, 70 12 Z%22 fill=%22#D1D5DB%22/%3E%3Cpath d=%22M70 12 C 74 30, 64 48, 40 62 L 34 64 C 52 48, 62 32, 70 12 Z%22 fill=%22#F07F2E%22/%3E%3Cpath d=%22M28 62 L 22 80 L 34 64 Z%22 fill=%22#F3F4F6%22/%3E%3Cpath d=%22M22 80 q 6 -6 12 0 t 12 0 t 12 0%22 fill=%22none%22 stroke=%22#6FBF8A%22 stroke-width=%225%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2252%22 cy=%2238%22 r=%223%22 fill=%22#374151%22/%3E%3Ccircle cx=%2260%22 cy=%2230%22 r=%223%22 fill=%22#374151%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/icons.css">
+<link rel="stylesheet" href="personal/personal.css">
 <script src="vendor/js-yaml.min.js"></script>
 <style>
 /* VOICE: GhostWriter selbst – dieselben Widgets wie im Chat, nur ohne Chat dazwischen.
@@ -971,7 +972,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.8", APP_BUILD = "de300ba4b9fe", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.8", APP_BUILD = "e8a2152d9090", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10972,5 +10973,6 @@ netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });
 }
 </script>
 <script src="vendor/gw-lite.js"></script>
+<script src="personal/personal.js"></script>
 </body>
 </html>

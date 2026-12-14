@@ -50,7 +50,7 @@ The same rules apply as in the chat. Everything goes to the working branch as on
 
 ## Own web app: “Gleich jetzt” (#1159)
 
-The own web app offers a direct path for short jobs: “Gleich jetzt” in the checks table. Sources are tried in this order: local server/proxy, key in the browser, loaded WebGPU model. Without a source the button is greyed out and names the reason. Editing and summaries run per section or chapter; whole-book runs stay with the queue (#1160). The modal shows source, model and context limit (12,000 characters), blocks navigation and can be cancelled; cancelling discards the partial result without history or storage. A result is a proposal with old/new text; “Apply” puts it into the form, and it is saved only with “Save”.
+The own web app offers a direct path for short jobs: “Gleich jetzt” in the checks table. Sources are tried in this order: local server/proxy, key in the browser, loaded WebGPU model. Without a source the button is greyed out and names the reason. Editing and summaries run per section or chapter; whole-book runs stay with the queue (#1160). The modal shows source, model and context limit (12,000 characters), blocks navigation and can be cancelled; cancelling discards the partial result without history or storage. A result is a proposal with old/new text; “Apply” puts it into the form, and it is saved only with “Save”. A personal copy can be imported from GitHub into Google AI Studio; rules and storage are in [`apps/web/AGENTS.md`](https://github.com/ploeffler/GhostWriter/blob/main/apps/web/AGENTS.md), the guide in [Your own web app in Google AI Studio](AI-STUDIO.en.md).
 
 ## AI configuration: repository → series → book (#1162)
 
