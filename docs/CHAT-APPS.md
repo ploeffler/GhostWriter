@@ -219,6 +219,16 @@ Open WebUI benötigt GitHub-Werkzeug 1.8.0 mit persönlichen Benutzer-Valves fü
 
 In einer Cloud-Umgebung mit eingeschränktem Netz die Hosts des Dienstes eintragen: Claude → Projekteinstellungen → Cloud-Umgebung → Zahnrad → Allowed domains; ChatGPT/Codex sinngemäß. Unteradressen brauchen `*.`, „Allow package managers“ bleibt angehakt. Die Tabelle steht in [Dienste nutzen](DIENSTE-NUTZEN.md).
 
+### fal in einer Cloud-Sitzung (#803)
+
+Für fal in einer Claude-Cloud-Sitzung genügt **ein** Netzwerk-Secret mit dem
+fal-Schlüssel (Preset `API`) und den Hosts `queue.fal.run`, `api.fal.ai`,
+`fal.run` und `*.fal.media`. Header `Authorization`, Prefix `Key`. Der Proxy
+schickt das Secret nur an diese Hosts; Ergebnisdateien von `*.fal.media` brauchen
+zusätzlich die Netzwerkfreigabe. Nach Änderungen eine neue Sitzung starten.
+Einzelheiten und der kostenlose Selbsttest stehen in
+[Dienste nutzen](DIENSTE-NUTZEN.md#fal-in-einer-cloud-sitzung-einrichten-803).
+
 ---
 
 <p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>

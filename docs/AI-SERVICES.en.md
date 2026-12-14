@@ -94,9 +94,73 @@ There is only one queue, the background queue. The “agent for tasks” works o
 
 ## Media from fal.ai (#701)
 
-Image, video and audio can be produced by the background queue (job type `media`, action "Medien erzeugen (fal.ai)", secret `FAL_KEY`). It costs money at fal.ai, so the assistant only queues a job after your explicit confirmation. Each job is sent exactly once; the request is saved before waiting, and a later run only fetches the result. A job that fal reports as completed with an error (for example `content_policy_violation`) counts as finally failed and is never resent automatically. The key goes only to `queue.fal.run`.
+Image, video and audio can be produced by the background queue (job type `media`, action "Medien erzeugen (fal.ai)", secret `FAL_KEY`). It costs money at fal.ai, so the assistant only queues a job after your explicit confirmation. Each job is sent exactly once; the request is saved before waiting, and a later run only fetches the result. A job that fal reports as completed with an error (for example `content_policy_violation`) counts as finally failed and is never resent automatically. The key goes only to `queue.fal.run`; for a cloud session see [Setting up fal in a cloud session](#setting-up-fal-in-a-cloud-session-803).
 
 Prices and the default model are in `providers.yml` (`prices.fal`, `model_defaults.fal.media`, service under `media_services`), read on the fal pages on 2026-11-28: the default model `minimax/h3-max-turbo/image-to-video` (since #879 the replacement for `fal-ai/wan/v2.2-a14b/image-to-video/turbo`, which fal removes on 4 January 2027) costs per second of the requested duration (`params.duration`) by resolution (`params.resolution`, default 768p): 0.025 USD (480p), 0.04 USD (768p) or 0.08 USD (1080p), i.e. about 0.20 USD for a 5-second 768p video; without a duration in the job the amount stays "unknown". Without `price_usd` in the job the table price is used; other models stay "unknown" (never 0) until a price is given. Credits are bought in advance and expire after 365 days. fal's general terms promise no rights to the output; the model page carries the label "Commercial use". For a book you want to sell, read the model's terms yourself or ask fal. A trial run with a real key (one clip, about 0.10 USD) is still pending. **Assigning costs to a section (#755):** a job can name what the medium is for with `section`, `sections` or `chapter`. The cost is then booked to the section (one section), to the chapter (several sections of the same chapter, or the chapter alone) or, as before, to the whole book (several chapters or no assignment, e.g. a book teaser). Nothing is split or re-booked; section, chapter, book and library totals agree and the monthly budget is unchanged.
+
+### Setting up fal in a cloud session (#803)
+
+In a cloud session (Claude, Codex, Open WebUI) the fal key does not live in the
+repository but as a **network secret** on the cloud environment. The proxy
+attaches it to requests for the hosts you list on the secret. One key is enough;
+you do not need three.
+
+**Create the key:** fal dashboard → [Keys](https://fal.ai/dashboard/keys) →
+**Create Key** → preset **`API`**. The preset covers model requests and the
+Platform API for Assets and Characters (`assets:read`, `assets:write`).
+`SERVERLESS` is only for your own deployments, `BILLING` only for billing. An
+older `ADMIN` key has more rights than needed; create a new `API` key instead.
+
+**Add the secret:** cloud environment → **Network secrets** → **Add secret**.
+Keep the secret type **Bearer**, then under **Custom headers**: header
+`Authorization`, prefix `Key`, value the fal key. Under **Allowed websites** add
+all hosts:
+
+| Host | Purpose |
+|---|---|
+| `queue.fal.run` | model requests: submit, status, result |
+| `api.fal.ai` | Platform API: models, usage, Assets, Characters |
+| `fal.run` | synchronous model calls and SDK/CLI paths |
+| `rest.alpha.fal.ai` | older management interface; only add it if a tool still calls it |
+| `*.fal.media` | result files (signed addresses, no key) |
+
+`*.fal.ai` also covers `api.fal.ai` and `rest.alpha.fal.ai`; `*.fal.run` also
+covers `queue.fal.run`. For result downloads, additionally allow `*.fal.media` in
+the environment's network access; the signed addresses carry no key.
+
+**Why several hosts but one key?** fal uses different addresses for different
+tasks, but the same key in the same header everywhere
+(`Authorization: Key <key>`). The proxy sends a secret only to the hosts listed on
+it; that is why the host list belongs to the secret, not to the key.
+
+**After the change:** start a new session; existing sessions do not reliably pick
+up a changed secret. Self-test without cost (the answer only comes with a valid
+secret):
+
+```bash
+curl -sS "https://api.fal.ai/v1/models?limit=1"
+```
+
+If JSON comes back, the key works. A model call costs money; test it only after
+your explicit confirmation.
+
+**Action and cloud session differ:**
+
+| | Action “Create media” | Cloud session |
+|---|---|---|
+| Where the key lives | GitHub secret `FAL_KEY` | network secret of the cloud environment, outside the session |
+| Hosts | runner has open network, no host list | proxy sends the secret only to the listed hosts |
+| Change | a new workflow run reads the secret | a new session is needed |
+| Visibility | environment variable in the workflow | not in the session's environment variables |
+
+One secret with several hosts works in the owner's form. If your account only has
+the **Admin** or **User** role, the form takes **one host per secret** and no
+wildcard; create several secrets with the same key (one per host). That is why
+some accounts show three secrets.
+
+No key values in the repository, chat or examples. Read on 14 Dec 2026 in the fal
+documentation (keys, queue, Platform API) and the Claude documentation on cloud
+environments and network secrets.
 
 ## Add or remove a service later
 
@@ -111,7 +175,7 @@ If you work in a session with restricted network access (Claude cloud environmen
 | Wikipedia | `*.wikipedia.org` |
 | Wikidata | `www.wikidata.org` |
 | RIS (Austria) | `*.bka.gv.at` |
-| fal.ai | `fal.run`, `fal.ai` |
+| fal.ai | `*.fal.ai`, `*.fal.media`, `fal.run`, `queue.fal.run` |
 | OpenAI | `api.openai.com` |
 | Anthropic | `api.anthropic.com` |
 | Google Gemini | `generativelanguage.googleapis.com` |
