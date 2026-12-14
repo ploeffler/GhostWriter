@@ -44,4 +44,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/merge_watch.py --repo "$GITHUB_REPOSITORY" \
-            ${{ inputs.dry_run && '--dry-run' || '' }}
+            ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
