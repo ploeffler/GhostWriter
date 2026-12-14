@@ -31,8 +31,10 @@ die Ansichten das an.
 
 update übernimmt die Daten des Formulars „Figur bearbeiten“ (character.update):
 name, role, short, age, appearance, traits (Liste), voice, visual, relations
-(Liste {to, kind}), description, notes. Leere Werte entfernen das Feld. Ein neuer
-Name ändert auch ghostwriter.yml; die ID bleibt.
+(Liste {to, kind}), description, notes. Zusätzlich `provider_names` (Kennung je
+Anbieter, #801) und `age_stages` (Altersstufen mit Referenzbild, #801); beide
+stehen in ghostwriter.yml, nicht im Figurenkopf. Leere Werte entfernen das Feld.
+Ein neuer Name ändert auch ghostwriter.yml; die ID bleibt.
 
 add legt characters/<char-id>.md aus templates/character.md an und trägt die
 Figur in ghostwriter.yml ein (Block `characters`); der Rest der Datei bleibt
@@ -71,8 +73,10 @@ def block(items):
         return ''
     out = ['characters:']
     for i in items:
-        name = yaml.safe_dump(i['name'], allow_unicode=True, width=10**6).splitlines()[0]
-        out += [f'- id: {i["id"]}', f'  name: {name}', f'  path: {i["path"]}']
+        # Alle Felder erhalten (auch provider_names/age_stages, #801); die Reihenfolge kommt aus dem Eintrag.
+        lines = yaml.safe_dump(i, allow_unicode=True, sort_keys=False, width=10**6).rstrip('\n').splitlines()
+        out.append('- ' + lines[0])
+        out += ['  ' + line for line in lines[1:]]
     return '\n'.join(out) + '\n'
 
 
@@ -335,7 +339,17 @@ def update(base, key, data):
                          'oder für dieses Buch eine Kopie anlegen (detach).')
     ordered, text = apply(*character_file(base, item), data)
     (base / item['path']).write_text(text, encoding='utf-8')
-    if ordered['name'] != item['name']:
+    changed = ordered['name'] != item['name']
+    for field in ('provider_names', 'age_stages'):   # #801: Angaben stehen in ghostwriter.yml
+        if field not in data:
+            continue
+        value = data[field]
+        if value in (None, {}, []):
+            item.pop(field, None)
+        else:
+            item[field] = value
+        changed = True
+    if changed:
         write_list(base, [dict(i, name=ordered['name']) if i['id'] == item['id'] else i for i in character_items(config)])
     return dict(item, name=ordered['name'])
 

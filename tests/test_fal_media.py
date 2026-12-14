@@ -446,5 +446,28 @@ class MediaJobTest(Base):
         self.assertRegex(text, r'pip install [^\n]*pillow')
 
 
+class FigureRefsTest(unittest.TestCase):
+    character = {
+        'id': 'char-opi', 'name': 'Opi',
+        'age_stages': [
+            {'id': 'age-kind', 'label': 'Kind', 'age': 10, 'reference': 'ref-img-opi-kind'},
+            {'id': 'age-erwachsen', 'label': 'Erwachsener', 'age': 70, 'reference': 'ref-img-opi-70'}],
+        'provider_names': {
+            'fal': [{'name': '@opi-kind', 'kind': 'character', 'stage': 'age-kind'},
+                    {'name': '@opi-70', 'kind': 'character', 'stage': 'age-erwachsen'}],
+            'elevenlabs': [{'name': 'voice-opi', 'kind': 'voice'}]}}
+
+    def test_payload_and_prompt(self):
+        hit = fal_media.figure_payload(self.character, 'fal', 'age-kind')
+        self.assertEqual((hit['name'], hit['kind'], hit['reference']), ('@opi-kind', 'character', 'ref-img-opi-kind'))
+        text = fal_media.figure_prompt('Szene', [self.character], 'fal', {'char-opi': 'age-kind'})
+        self.assertIn('Opi: @opi-kind (character, Stufe age-kind, Referenz ref-img-opi-kind)', text)
+        self.assertEqual(fal_media.figure_payload(self.character, 'elevenlabs')['name'], 'voice-opi')
+        with self.assertRaises(fal_media.FalError):
+            fal_media.figure_payload(self.character, 'fal')             # ohne Stufe mehrdeutig
+        with self.assertRaises(fal_media.FalError):
+            fal_media.figure_payload(self.character, 'gibtsnicht')
+
+
 if __name__ == '__main__':
     unittest.main()

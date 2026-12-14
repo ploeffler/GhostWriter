@@ -135,7 +135,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `style` | Stilprofil (#124), Vorgabe fürs Ghostwriting: `perspective` (Erzählperspektive), `tense` (Zeitform), `address` (Anrede des Lesers), `register` (Sprachebene), `tone` und `features` (Listen: Ton, Stilmittel), `avoid` (Liste: Wendungen, die in diesem Buch nie vorkommen sollen; ergänzt die allgemeine Liste `templates/qa/ki-muster.yml`, #305), `sentence_length_avg` (Wörter je Satz) und `dialogue_share` (Anteil wörtlicher Rede, 0–1), beide ohne KI gezählt, `source` (Lauf, aus dem es übernommen wurde); fehlt = kein Stilprofil |
 | `limits` | Limitwarnung (#62): `ai_budget_monthly` (KI-API-Kosten über das Backend je Monat in Projektwährung), `actions_minutes_monthly` (GitHub-Actions-Minuten je Monat; in privaten Repositorys ohne Angabe 2000), `actions_budget_monthly` (Actions-Budget in USD je Monat; daraus `actions_minutes_included` + Budget ÷ `actions_price_per_minute`, wenn `actions_minutes_monthly` fehlt, #787), `actions_warn_used_percent` und `actions_pause_used_percent` (Vorgabe 90 und 95), `actions_minutes_warn_below` / `actions_minutes_pause_below` (feste Restminuten, Vorgabe 300 / 100, `null` = aus; #277), `warn_below_percent` (Vorgabe 20), `pause_below_percent` (Vorgabe 10); fehlt ein Betrag = keine Prüfung (siehe docs/UPDATES.md, „Limits“) |
 | `team` | Team des Buchs (#455): Liste je Person mit `github` (Login), `role` (`owner` Eigentümer, `editor` Bearbeiter, `reader` Leser), optional `name` und `email` (Git-Benutzer für ihre Commits) und `approve` (nur bei `editor`: freigabeberechtigt). Mindestens ein `owner`, jeder Login einmal. Fehlt = wie bisher (wer Schreibrecht hat, ist Eigentümer); wer nicht in der Liste steht, ist Leser. `scripts/team.py` ermittelt Rolle, Rechte und Git-Benutzer und prüft in `validate` die Änderungen (`gate`); die GitHub-Rechte begrenzen immer **Freigaberecht (#949):** `approve: true` zählt nur, wenn der Eigentümer den Eintrag gesetzt hat (Commit vom Eigentümer-Konto oder über einen vom Eigentümer gemergten PR; `approval_authority.py`, siehe [Speichern](SPEICHERN.md)). |
-| `characters` | Figuren (#53) in Reihenfolge, je `id` (`char-…`), `name`, `path`; fehlt = keine (siehe „Figuren“) |
+| `characters` | Figuren (#53) in Reihenfolge, je `id` (`char-…`), `name`, `path`, optional `age_stages` (Altersstufen mit Referenzbild) und `provider_names` (Kennung je Anbieter, #801); fehlt = keine (siehe „Figuren“) |
 | `plugins` | Eingeschaltete Plugins (ghostwriter-plugins#2): Zuordnung Name → Einstellungen nach dem Schema des Plugins (`plugin.yml` → `settings`), dazu `use_library` (gemeinsamen Bestand der Bibliothek nutzen, nur ausdrücklich); nicht eingetragen = ausgeschaltet, Daten unter `plugins/<name>/` bleiben erhalten. Programm unter `.ghostwriter/plugins/<name>/`, Format und Prüfung `scripts/plugins.py` (siehe [Plugins](PLUGINS.md)) |
 | `sources` | Quellenverzeichnis und Belege (#789): `sources.use_library: true` nimmt die Quellen der Bibliothek (`sources/` auf dem Standard-Branch) hinzu, nur ausdrücklich; die Quellen der Serie (`series/<ser-id>/sources/`) gelten automatisch für ihre Bände. Rangfolge Buch vor Serie vor Bibliothek nach Kennung, Format und Prüfung `scripts/sources.py`; keine Eintragung = nur die Quellen des Buchs. `sources.enabled` (`true`) schaltet die Quellenfunktion im Buchsatz ein (Q25): Zitate `[@src-…]` werden mit pandoc `--citeproc` zu Fußnoten (Stil Chicago Notes, `templates/csl/`, Sprache des Buchs), Zitate ohne Quelle sperren die Auflage; ohne die Einstellung bleibt der Buchbau unverändert (`scripts/citations.py`); je Quelle `gw.show_url: true` zeigt URL und Abrufdatum auch bei Normen. `sources.style` (`notes` Vorgabe = Fußnoten und Verzeichnis; `numeric` = Zitate als `[1]`, `[2]` mit nummeriertem Verzeichnis, Stildatei `templates/csl/ieee.csl`; #1036, Q203) wählt den Zitierstil, `sources.notes` (`footnotes` Vorgabe, `none` = keine Verweise im Fließtext, die zitierten Werke stehen trotzdem im Literaturverzeichnis; #946, Q202; wirkt nur im Stil `notes`) steuert die Verweise; `sources.bibliography` (`enabled`, `scope`: `cited` oder `all`, `title`) steuert das Literaturverzeichnis (Q26): ein erzeugter Nachspann ohne eigene Datei und ohne Freigabe, nach dem Glossar und vor der Danksagung, nur mit Zitaten im Buch; `::: {#refs}` im Text legt den Platz selbst fest, `enabled: false` schaltet das Verzeichnis ab (Fußnoten bleiben) |
 | `public` | Öffentliche Website (#826, #827, `scripts/build_site.py`), alles standardmäßig aus. Bibliothek (Standard-Branch): `public.site` (veröffentlichen, nur im öffentlichen Repository), `public.search` (Volltextsuche im Browser über alle angezeigten Bücher), `public.theme` (#934, Aussehen: `neutral` Vorgabe, `klassisch`, `revier`, `modern`, `nacht`; eigene Anpassung in `site/theme.css`), `public.feedback` (`issue-form` zeigt „Fehler melden“ je Abschnitt, wenn Issues eingeschaltet sind). Buch: `public.show` (Pflicht, sonst erscheint das Buch nicht), `public.content` (`approved` = alle abgeschlossenen Abschnitte, Vorgabe; `draft` (#1005) = alle Abschnitte mit Text, nicht abgeschlossene als „Entwurf“ gekennzeichnet, ohne Freigabeeinträge zu erzeugen; `edition` = Stand der letzten Auflage; `excerpt` = erstes Kapitel mit abgeschlossenem Text; `listing` = nur Buchseite), `public.downloads` (Formate, die die Buchseite aus der letzten Auflage verlinkt), `public.notices` (Hinweise auf der Buchseite), `public.license` (Lizenzangabe; sonst `LICENSE` der Bibliothek bzw. „Alle Rechte vorbehalten“). Auf der Seite stehen nur abgeschlossene Abschnitte; ist kein Buch mit `public.show: true` vorhanden, veröffentlicht die Website ein leeres Regal („Noch keine Bücher freigegeben.“), sofern das Repository öffentlich ist und `public.site` gilt (#915); das erste Einschalten braucht eine ausdrückliche Freigabe **Je Kapitel und Abschnitt (#1005):** `structure.chapters[].public` und `structure.chapters[].sections[].public` (`true`/`false`) wirken nur, wenn das Buch `public.show: true` hat. `true` zeigt den Abschnitt (bzw. alle Abschnitte des Kapitels) mit Text auch ohne Abschluss, gekennzeichnet als „Entwurf“, ohne dass ein Freigabeeintrag entsteht; `false` verbirgt auch einen abgeschlossenen Abschnitt. Fehlt der Wert, erbt der Abschnitt vom Kapitel und das Kapitel vom Buch (`public.content`); ein Wert am Abschnitt geht vor. Gilt für `approved` und `draft` (bei `edition` und `excerpt` verbirgt nur `false`, der Text kommt dort aus Auflage bzw. nur aus abgeschlossenen Abschnitten); Auflagen, Downloads und Freigaben bleiben unberührt. |
@@ -483,6 +483,36 @@ Darunter `## Beschreibung` und `## Notizen`. Abschnitte und Teile von Vor- und N
 
 Figurenliste und Figurenansicht zeigen ein Profilbild (#417) als verkleinerte Ableitung des Referenzbilds; das Original wird nicht in den Chat geladen.
 
+**Kennung je Anbieter und Altersstufen (#801).** In der Figurenliste in `ghostwriter.yml` stehen je Figur optional zwei Felder. `provider_names` nennt die Kennung bei einem Bild- oder Stimmdienst (Schlüssel = Anbieter-ID, z. B. `fal` oder `elevenlabs`); `age_stages` beschreibt Altersstufen mit einem freigegebenen Referenzbild. Beide gehören dem Buch, nicht dem Figurenkopf, und enthalten nie Schlüssel oder Zugangsdaten.
+
+```yaml
+characters:
+- id: char-opi
+  name: Opi
+  path: characters/char-opi.md
+  age_stages:
+  - id: age-kind
+    label: Kind
+    age: 10
+    reference: ref-img-opi-kind      # freigegeben, visual_reference, Link person:char-opi
+  - id: age-erwachsen
+    label: Erwachsener
+    age: 70
+    reference: ref-img-opi-70
+  provider_names:
+    fal:
+    - name: '@opi-kind'
+      kind: character                 # character | lora | voice | style
+      stage: age-kind                 # optional; fehlt = gilt für alle Altersstufen
+    - name: '@opi-70'
+      kind: character
+      stage: age-erwachsen
+    elevenlabs:
+    - name: voice-opi
+      kind: voice
+```
+
+`stage` verweist auf eine ID aus `age_stages`. `validate_project.py` prüft, dass jede Stufe ein vorhandenes, freigegebenes Referenzbild mit Rolle `visual_reference` und Link `person:<char-id>` nennt und dass jede Kennung mit `stage` eine vorhandene Stufe trifft. `scripts/figurenbild.py prompt --anbieter fal --altersstufe age-kind` setzt die Kennung und das Referenzbild in den Prompt; `kennung <figur>` zeigt beides. `scripts/characters.py update <figur> '<json>'` nimmt `provider_names` und `age_stages` entgegen. Figuren der Serie haben eigene Kennungen erst nach einer Kopie für den Band (`characters.py detach`).
 
 ### Figurenbilder (#540)
 

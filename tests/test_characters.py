@@ -76,6 +76,21 @@ class CharacterTest(unittest.TestCase):
         sec = (self.base / config['structure']['chapters'][0]['sections'][0]['path']).read_text(encoding='utf-8')
         self.assertNotIn('characters:', sec)
 
+    def test_provider_names_and_age_stages_survive_list_writes(self):
+        self.add_three()
+        characters.update(self.base, 'opi', {
+            'provider_names': {'fal': [{'name': '@opi', 'kind': 'character'}]},
+            'age_stages': [{'id': 'age-kind', 'label': 'Kind', 'reference': 'ref-img-opi'}]})
+        characters.add(self.base, 'Wolf2')
+        _, config = load(self.base)
+        opi = next(c for c in config['characters'] if c['id'] == 'char-opi')
+        self.assertEqual(opi['provider_names']['fal'][0]['name'], '@opi')
+        self.assertEqual(opi['age_stages'][0]['id'], 'age-kind')
+        characters.update(self.base, 'opi', {'name': 'Opa'})
+        _, config = load(self.base)
+        opi = next(c for c in config['characters'] if c['id'] == 'char-opi')
+        self.assertEqual((opi['name'], opi['provider_names']['fal'][0]['name']), ('Opa', '@opi'))
+
     def test_profile_for_character_conversation(self):
         self.add_three()
         characters.update(self.base, 'opi', {'voice': 'bedächtig', 'relations': [{'to': 'char-strolchi', 'kind': 'Besitzer'}],

@@ -517,6 +517,7 @@ def check_project(project_dir):
     # Projektweite Referenzbilder bleiben von Buchillustrationen getrennt.
     reference_dir = base / 'reference-images'
     reference_ids = set()
+    reference_meta = {}
     if reference_dir.is_dir():
         for meta_path in sorted(reference_dir.glob('ref-img-*.yml')):
             meta = load_yaml(meta_path, errors)
@@ -529,6 +530,7 @@ def check_project(project_dir):
             if meta['id'] in reference_ids:
                 errors.append(f'{meta_path}: Referenzbild-ID doppelt: {meta["id"]}')
             reference_ids.add(meta['id'])
+            reference_meta[meta['id']] = meta
             if meta_path.stem != meta['id']:
                 errors.append(f'{meta_path}: Dateiname passt nicht zur ID {meta["id"]}')
             if not (reference_dir / meta['file']).is_file():
@@ -540,6 +542,30 @@ def check_project(project_dir):
                     errors.append(f'{meta_path}: unbekanntes Kapitel {link["id"]}')
                 if link['kind'] == 'section' and link['id'] not in section_ids:
                     errors.append(f'{meta_path}: unbekannter Abschnitt {link["id"]}')
+
+    # Figuren-Kennungen und Altersstufen (#801): Referenzbild vorhanden, freigegeben und der Figur zugeordnet;
+    # jede Kennung mit Stufe nennt eine vorhandene Stufe.
+    for item in config.get('characters') or []:
+        cid = item['id']
+        stage_ids = [s['id'] for s in item.get('age_stages') or []]
+        if len(stage_ids) != len(set(stage_ids)):
+            errors.append(f'{config_path}: Figur {cid}: Altersstufen-IDs doppelt')
+        for s in item.get('age_stages') or []:
+            ref = s['reference']
+            if ref not in reference_ids:
+                errors.append(f'{config_path}: Figur {cid}, Altersstufe {s["id"]}: Referenzbild {ref} fehlt')
+                continue
+            meta = reference_meta.get(ref) or {}
+            if 'visual_reference' not in (meta.get('roles') or []):
+                errors.append(f'{config_path}: Figur {cid}, Altersstufe {s["id"]}: {ref} ist keine visuelle Referenz')
+            if meta.get('status') != 'approved':
+                errors.append(f'{config_path}: Figur {cid}, Altersstufe {s["id"]}: {ref} ist nicht freigegeben')
+            if not any(link.get('kind') == 'person' and link.get('id') == cid for link in meta.get('links') or []):
+                errors.append(f'{config_path}: Figur {cid}, Altersstufe {s["id"]}: {ref} ist nicht der Figur zugeordnet')
+        for provider, entries in (item.get('provider_names') or {}).items():
+            for e in entries:
+                if e.get('stage') and e['stage'] not in stage_ids:
+                    errors.append(f'{config_path}: Figur {cid}, Kennung {e.get("name")} bei {provider}: Altersstufe {e["stage"]} fehlt')
 
     wf = config['workflow']
     if wf['current_chapter_id'] and wf['current_chapter_id'] not in chapter_ids:
