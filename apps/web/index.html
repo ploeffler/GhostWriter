@@ -933,7 +933,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.5", APP_BUILD = "7e798198f81a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.5", APP_BUILD = "38e2dfa4d8c9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1055,7 +1055,7 @@ function kiStatus(){
 /* ---------- OpenHands Cloud (#1126, Q212): Sitzung starten und Verlauf ansehen ----------
    Kein Modell-Anbieter, sondern ein Agenten-Lauf in einem eigenen Sandkasten: eigener Abschnitt, nicht in KI_PROVIDERS.
    Schlüssel im Browser (wie die übrigen), nie angezeigt. Buchinhalte gehen an eine Fremd-Cloud: je Buch einmal zustimmen. */
-const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor";
+const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor", OH_BOOK_KEY = "gw.ki.openhands.book";
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
 function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckClear(); }
 function ohAnchors(){ try { const o = JSON.parse(store.get(OH_ANCHOR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
@@ -1064,6 +1064,48 @@ function ohAnchorSet(book, a){ if (!book || !a || !a.conversation_id) return; co
 function ohAnchorDel(book){ const o = ohAnchors(); if (o[book]){ delete o[book]; store.set(OH_ANCHOR_KEY, JSON.stringify(o)); } }
 function ohConv(){ try { const o = JSON.parse(store.get(OH_CONV_KEY) || "null"); return o && typeof o === "object" ? o : null; } catch (e) { return null; } }
 function ohConvWrite(o){ store.set(OH_CONV_KEY, o ? JSON.stringify(o) : ""); }
+function ohBooks(){ try { const o = JSON.parse(store.get(OH_BOOK_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+function ohBookGet(book){ return book ? (ohBooks()[book] || null) : null; }
+function ohBookSet(book, o){ if (!book || !o || !o.conversation_id) return; const m = ohBooks(); m[book] = o; store.set(OH_BOOK_KEY, JSON.stringify(m)); }
+function ohBookDel(book){ const m = ohBooks(); if (m[book]){ delete m[book]; store.set(OH_BOOK_KEY, JSON.stringify(m)); } }
+function ohBookFor(id){ const m = ohBooks(); return Object.keys(m).find(k => m[k] && m[k].conversation_id === id) || ""; }
+/* Sitzung des offenen Buchs; ohne Eintrag die zuletzt gestartete, als solche gekennzeichnet. */
+function ohSessionConv(){
+  const bk = ohConsentBook(), own = ohBookGet(bk), last = ohConv();
+  if (own && own.conversation_id) return {id:own.conversation_id, book:bk, at:own.at || 0, sandbox_id:own.sandbox_id || "", own:true};
+  if (last && last.id) return {id:last.id, book:last.book || "", at:last.at || 0, sandbox_id:last.sandbox_id || "", own:!!bk && last.book === bk};
+  return null;
+}
+function ohRunning(status){ return ["running","starting","waiting","pending","in_progress"].includes(String(status || "").toLowerCase()); }
+/* Fehlerfälle des Sende-Endpunkts (#1174): 404/409/410/422/502/503/504 verständlich machen. */
+function ohSendError(e){
+  const m = {404:"Sitzung oder Sandbox gibt es nicht mehr.", 409:"Die Sandbox läuft nicht oder der Agent nimmt den Auftrag nicht an.",
+    410:"Die Sitzung ist archiviert.", 422:"Die Anfrage war ungültig.",
+    502:"Der Agent ist gerade nicht erreichbar; Senden lässt sich wiederholen.",
+    503:"Die Sandbox ist im Fehlerzustand.", 504:"Unklar, ob der Auftrag ankam; bitte zuerst den Verlauf prüfen."};
+  if (e && e.status && m[e.status]) return {message:m[e.status] + " (HTTP " + e.status + ")", status:e.status};
+  return e;
+}
+async function ohSessionRecord(id){
+  const l = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(id));
+  return (Array.isArray(l) ? l : (l && (l.items || [])) || [])[0] || null;
+}
+async function ohSend(id, text, rec){
+  let c = rec || await ohSessionRecord(id);
+  if (!c) throw {message:"Die Sitzung gibt es nicht mehr."};
+  let st = String(c.sandbox_status || "");
+  if (st === "PAUSED" && c.sandbox_id){
+    await ohFetch("/api/v1/sandboxes/" + encodeURIComponent(c.sandbox_id) + "/resume", {method:"POST"});
+    c = await ohSessionRecord(id); st = String((c && c.sandbox_status) || "RUNNING");
+  }
+  if (st && st !== "RUNNING") throw {message:"Die Sandbox ist " + ohSandboxText(st.toLowerCase()) + "; bitte kurz warten und erneut senden."};
+  try {
+    const r = await ohFetch("/api/v1/app-conversations/" + encodeURIComponent(id) + "/send-message", {method:"POST",
+      body:JSON.stringify({role:"user", content:[{type:"text", text:String(text || "")}], run:true})});
+    if (!r || r.success !== true) throw {message:"OpenHands hat den Auftrag nicht angenommen."};
+    return r;
+  } catch (e) { throw ohSendError(e); }
+}
 function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.branch : ""; }
 /* Eine Sandbox je Bibliothek: alle Bücher teilen sie, jeder Auftrag bekommt einen eigenen Ordner. */
 function ohSandboxKey(){ return S.book ? S.owner + "/" + S.repo : ""; }
@@ -1216,45 +1258,84 @@ async function ohSandboxDelete(){
   ohAnchorDel(key); OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"none", since:0, text:"Sandbox verworfen."}); ohCheckWrite(OH_CHECK); return true;
 }
 async function ohSandboxRebuild(){ await ohSandboxDelete(); return ohSandboxCreate(); }
-/* Auftrag starten (#1173, Abschnitt 7): erste Sitzung normal, weitere über den Anker mit eigenem Ordner. */
-async function ohStart(text){
+/* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
+   Eine Sitzung je Buch (`gw.ki.openhands.book`); der Anker bleibt Halter der Bibliotheks-Sandbox. */
+async function ohStart(text, opts){
+  opts = opts || {};
   const msg = String(text || "").trim();
   if (!msg) throw {message:"Bitte den Auftrag eintragen."};
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
-  const key = ohSandboxKey(), anchor = ohAnchorGet(key), body = {initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo};
+  const key = ohSandboxKey(), book = ohConsentBook(), anchor = ohAnchorGet(key);
+  let own = ohBookGet(book);
+  const last = ohConv();
+  if (!own && last && last.id && last.book === book) own = {conversation_id:last.id, sandbox_id:last.sandbox_id || "", at:last.at || 0};
+  if (own && own.conversation_id && !opts.newSession){
+    let rec = null;
+    try { rec = await ohSessionRecord(own.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+    if (rec){
+      if (ohRunning(rec.execution_status) && !opts.forceNew)
+        throw {message:"Für dieses Buch läuft noch eine Sitzung (" + rec.execution_status + "). Bitte warten oder eine neue Sitzung wählen.", running:true};
+      if (!ohRunning(rec.execution_status)){
+        await ohSend(own.conversation_id, msg, rec);
+        const at = Date.now(), sid = rec.sandbox_id || own.sandbox_id || "";
+        ohBookSet(book, {conversation_id:own.conversation_id, sandbox_id:sid, at});
+        ohConvWrite({id:own.conversation_id, book, at, sandbox_id:sid});
+        return own.conversation_id;
+      }
+    } else ohBookDel(book);
+  }
+  const body = {initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo};
   if (S.book.branch) body.selected_branch = S.book.branch;
   if (anchor && anchor.conversation_id){
     const st = await ohSandboxState(anchor).catch(() => null);
     if (st && st.sandbox_id && !anchor.sandbox_id){ anchor.sandbox_id = st.sandbox_id; ohAnchorSet(key, anchor); }
     if (!st || st.state === "none" || st.state === "missing") throw {message:"Die Sandbox dieses Buchs ist nicht mehr vorhanden. Bitte im Abschnitt OpenHands neu anlegen."};
     body.source_conversation_id = anchor.conversation_id;
-    body.sandbox_workspace = "new";   // eigener Ordner und Checkout, damit zwei Aufträge parallel laufen können
+    body.sandbox_workspace = "new";   // eigener Ordner und Checkout je Sitzung
   }
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
   const run = await ohWaitStart(started);
   if (!anchor) ohAnchorSet(key, {conversation_id:run.id, sandbox_id:run.sandbox || "", at:Date.now()});
-  ohConvWrite({id:run.id, book:ohConsentBook(), at:Date.now()});
+  const at = Date.now(), sid = run.sandbox || (anchor && anchor.sandbox_id) || "";
+  ohBookSet(book, {conversation_id:run.id, sandbox_id:sid, at});
+  ohConvWrite({id:run.id, book, at, sandbox_id:sid});
   return run.id;
 }
 
-/* Beobachten: Ausführungsstatus und die letzten Nachrichten; Link nur über conversation_ui_url. */
+/* Beobachten: Sitzung des offenen Buchs, Ausführungsstatus, letzte Nachrichten und Sitzungsfehler. */
 async function ohStatus(){
-  const c = ohConv(); if (!c) return {state:"none", text:"keine Sitzung", messages:[]};
+  const c = ohSessionConv();
+  if (!c) return {state:"none", text:"keine Sitzung", messages:[], own:false, book:"", error:""};
   try {
-    const list = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(c.id));
-    const item = (Array.isArray(list) ? list : (list && (list.items || [])) || [])[0] || {};
+    const item = (await ohSessionRecord(c.id)) || {};
     const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(c.id) + "/events/search?limit=20").catch(() => null);
     const events = (Array.isArray(ev) ? ev : (ev && (ev.items || ev.events)) || []);
     const messages = events.filter(e => e && (e.kind === "MessageEvent" || e.type === "message")).map(e => {
       const m = e.llm_message || e.message || {}, c0 = Array.isArray(m.content) ? m.content[0] : m.content;
       return {from:(e.source || m.role) === "user" ? "du" : "Agent", text:String((c0 && (c0.text || c0)) || "")};
     }).filter(m => m.text);
-    return {state:item.execution_status === "error" ? "err" : "ok", text:item.execution_status || "unbekannt", ui_url:item.conversation_ui_url || "", messages:messages.slice(-8)};
-  } catch (e) { return {state:"err", text:(e && e.message) || "nicht erreichbar", messages:[]}; }
+    const err = events.find(e => e && (e.kind === "ConversationErrorEvent" || e.type === "error"));
+    return {state:item.execution_status === "error" ? "err" : "ok", text:item.execution_status || "unbekannt", ui_url:item.conversation_ui_url || "",
+      messages:messages.slice(-8), own:c.own, book:c.book, error:err ? String(err.code || err.detail || "Fehler in der Sitzung") : ""};
+  } catch (e) { return {state:"err", text:(e && e.message) || "nicht erreichbar", messages:[], own:c.own, book:c.book, error:""}; }
+}
+/* Sitzungen der Bibliothek (gemeinsame Sandbox) mit Status und Buchzuordnung; Verwerfen betrifft nur diesen Browser. */
+async function ohSessions(){
+  const anchor = ohAnchorGet(ohSandboxKey());
+  if (!anchor || !anchor.sandbox_id) return [];
+  const r = await ohFetch("/api/v1/app-conversations/search?limit=50");
+  const items = (Array.isArray(r) ? r : (r && (r.items || [])) || []).filter(c => c && (c.sandbox_id || (c.sandbox && c.sandbox.id)) === anchor.sandbox_id);
+  return items.map(c => { const id = c.id || c.app_conversation_id; return {id, title:c.title || "", status:c.execution_status || "", at:c.created_at || 0, book:ohBookFor(id)}; });
+}
+function ohForget(id){
+  const m = ohBooks(); Object.keys(m).forEach(k => { if (m[k] && m[k].conversation_id === id) delete m[k]; });
+  store.set(OH_BOOK_KEY, JSON.stringify(m));
+  const last = ohConv(); if (last && last.id === id) ohConvWrite(null);
+  OH_SESSIONS = OH_SESSIONS.filter(s => s.id !== id);
 }
 function ohBody(){
-  const key = ohKey(), conv = ohConv(), yes = ohConsentOk();
+  const key = ohKey(), sess = ohSessionConv(), yes = ohConsentOk();
   const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Nur mit ausdrücklicher Zustimmung je Buch.</p>
     <table class="kv"><tr><td>Schlüssel<div class="dim">${key ? "gespeichert" : "kein Schlüssel"}</div></td><td><input type="password" id="oh-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
     <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-oh-key-save">Speichern</button><button class="btn" data-act="set-oh-key-del">Löschen</button><button class="btn" data-act="set-oh-test">Verbindung testen</button></div></td></tr></table>
@@ -1262,26 +1343,38 @@ function ohBody(){
   const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
     : `<p class="dim" style="margin:6px 0">Zustimmung für dieses Buch: ${yes ? "erteilt" : "noch nicht erteilt"}. Ohne Zustimmung startet nichts.</p>
       <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${yes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen</label>`;
-  const start = `<section class="card"><b>Auftrag starten</b>${consent}${S.book ? `
+  const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
+  const start = `<section class="card"><b>Auftrag</b>${consent}${S.book ? `
+    <p class="dim" style="margin:6px 0">Ein Auftrag geht in die vorhandene Sitzung dieses Buchs. Läuft dort noch einer, fragt die App nach. Eine neue Sitzung entsteht nur ohne Eintrag oder mit „Neue Sitzung“.</p>
     <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
-    <button class="btn" data-act="set-oh-start">Sitzung starten</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
+    <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
+    <button class="btn" data-act="set-oh-start">${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   const sbButtons = !S.book || !yes ? "" : !anchor ? '<button class="btn" data-act="set-oh-sandbox-new">Sandbox anlegen</button>'
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button><button class="btn" data-act="set-oh-sandbox-rebuild">Neu aufbauen</button>`;
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen, eine pausierte Sandbox fortsetzen. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jeder Auftrag bekommt einen eigenen Ordner. Ohne Zustimmung für dieses Buch passiert nichts.</p>
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen, eine pausierte Sandbox fortsetzen. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung für dieses Buch passiert nichts.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  const msgs = (conv ? (OH_LAST.messages || []) : []).map(m => `<tr><td class="dim">${esc(m.from)}</td><td>${esc(m.text.slice(0, 400))}</td></tr>`).join("");
-  const watch = `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${conv ? "Gestartet am " + esc(fmtTime(conv.at)) + (conv.book ? " für " + esc(conv.book) : "") : "Noch keine Sitzung gestartet."}</p>
-    <table class="kv"><tr><td>Status</td><td id="oh-status">${esc(OH_LAST.text || "–")}</td></tr>${msgs}</table>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-refresh">Neu laden</button>${conv && OH_LAST.ui_url ? `<a class="btn" href="${esc(OH_LAST.ui_url)}" target="_blank" rel="noopener">Sitzung öffnen</a>` : ""}</div>
+  const msgs = (sess ? (OH_LAST.messages || []) : []).map(m => `<tr><td class="dim">${esc(m.from)}</td><td>${esc(m.text.slice(0, 400))}</td></tr>`).join("");
+  const sessLine = !sess ? "Noch keine Sitzung gestartet."
+    : (sess.own ? "Sitzung zum offenen Buch" : "Letzte Sitzung (nicht zum offenen Buch)") + ", gestartet am " + esc(fmtTime(sess.at)) + (sess.book ? " für " + esc(sess.book) : "");
+  const errRow = OH_LAST.error ? `<tr><td class="dim">Sitzungsfehler</td><td>${esc(OH_LAST.error)}</td></tr>` : "";
+  const watch = `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${sessLine}</p>
+    <table class="kv"><tr><td>Status</td><td id="oh-status">${esc(OH_LAST.text || "–")}</td></tr>${errRow}${msgs}</table>
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-refresh">Neu laden</button>${sess && OH_LAST.ui_url ? `<a class="btn" href="${esc(OH_LAST.ui_url)}" target="_blank" rel="noopener">Sitzung öffnen</a>` : ""}</div>
     <p class="dim" style="margin:6px 0">Geteilt wird nur der Verweis auf die Oberfläche (<code>conversation_ui_url</code>), nie der Zugang zur Sitzung.</p></section>`;
-  return head + check + start + watch;
+  const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
+  const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
+    <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
+    ${rows ? `<table class="kv"><tr><td class="dim">Buch</td><td class="dim">Status</td><td class="dim">Gestartet</td><td></td></tr>${rows}</table>` : ""}</section>`;
+  return head + check + start + watch + clean;
 }
-const OH_LAST = {text:"", messages:[], ui_url:""};
+const OH_LAST = {text:"", messages:[], ui_url:"", error:""};
 let OH_CHECK = ohCheckGet() || {state:"none", text:"noch nicht geprüft", at:0, book:""};
+let OH_SESSIONS = [], OH_SESSIONS_MSG = "";
 
 function kiProviderIds(){
   const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
@@ -1649,7 +1742,7 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-sandbox-pause"){ ev.preventDefault(); try { await ohSandboxPause(); } catch (e) { const el = $("setohsandbox"); if (el) el.textContent = errText(e); } return settingsView("ki"); }
   if (a === "set-oh-sandbox-del"){ ev.preventDefault();
     const what = "die ganze Bibliothek";
-    const ok = confirm("Sandbox verwerfen? Sie gilt für " + what + ". Laufende Sitzungen verlieren ihre Sandbox.");
+    const ok = confirm("Sandbox verwerfen? Sie gilt für " + what + ". Alle Sitzungen dieser Bibliothek verlieren ihre Sandbox.");
     if (!ok) return;
     try { await ohSandboxDelete(); } catch (e) { const el = $("setohsandbox"); if (el) el.textContent = errText(e); } return settingsView("ki");
   }
@@ -1661,10 +1754,23 @@ document.addEventListener("click", async ev => {
     try { await ohSandboxRebuild(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); }
   }
   if (a === "set-oh-consent"){ ev.preventDefault(); if (ev.target.checked) ohConsentSet(); else store.set(OH_YES_KEY, JSON.stringify((JSON.parse(store.get(OH_YES_KEY) || "[]") || []).filter(k => k !== ohConsentBook()))); ohCheckWrite(null); if (S.book && ohConsentOk()) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
-  if (a === "set-oh-start"){ ev.preventDefault(); const el = $("setohstart"); if (el) el.textContent = "Wird gestartet …";
-    try { const id = await ohStart((($("oh-task") || {}).value || "")); if (el) el.textContent = "Sitzung gestartet: " + id; return settingsView("ki"); }
-    catch (e) { if (el) el.textContent = errText(e); } }
-  if (a === "set-oh-refresh"){ ev.preventDefault(); const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, state:st.state}); return settingsView("ki"); }
+  if (a === "set-oh-start"){ ev.preventDefault(); const el = $("setohstart"), text = (($("oh-task") || {}).value || ""), neu = !!($("oh-new") || {}).checked;
+    const refresh = async () => { try { const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, error:st.error, state:st.state}); } catch (e) {} };
+    if (el) el.textContent = neu ? "Sitzung wird gestartet …" : "Auftrag wird gesendet …";
+    try { const id = await ohStart(text, {newSession:neu}); await refresh(); if (el) el.textContent = "Sitzung: " + id; return settingsView("ki"); }
+    catch (e) {
+      if (e && e.running && confirm("Für dieses Buch läuft noch eine Sitzung. Trotzdem eine neue Sitzung starten? Die laufende bleibt bestehen.")){
+        try { const id = await ohStart(text, {newSession:true, forceNew:true}); await refresh(); if (el) el.textContent = "Sitzung: " + id; return settingsView("ki"); }
+        catch (e2) { if (el) el.textContent = errText(e2); return; }
+      }
+      if (el) el.textContent = errText(e);
+    } }
+  if (a === "set-oh-refresh"){ ev.preventDefault(); const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, error:st.error, state:st.state}); return settingsView("ki"); }
+  if (a === "set-oh-sessions"){ ev.preventDefault(); const el = $("setohsessions"); if (el) el.textContent = "Sitzungen werden geladen …";
+    try { OH_SESSIONS = await ohSessions(); OH_SESSIONS_MSG = OH_SESSIONS.length ? "" : "Keine Sitzung in dieser Bibliothek gefunden."; }
+    catch (e) { OH_SESSIONS = []; OH_SESSIONS_MSG = errText(e); }
+    return settingsView("ki"); }
+  if (a === "set-oh-forget"){ ev.preventDefault(); ohForget(b.dataset.id); OH_SESSIONS_MSG = "Eintrag verworfen."; return settingsView("ki"); }
   if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
     try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";

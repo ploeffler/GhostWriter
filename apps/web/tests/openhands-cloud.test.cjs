@@ -17,7 +17,7 @@ function make(o){
     fmtTime: ms => "12.12.2026, 03:00"
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, OH_BASE, OH_LAST};", ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, OH_BASE, OH_LAST};", ctx);
   return {ctx, api: ctx.api, mem, seen};
 }
 const json = (body, status) => ({status: status || 200, ok: (status || 200) < 400, json: async () => body});
@@ -255,6 +255,79 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const Sbuch = {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/b", series:"ser-y"}, lib:{series:[{id:"ser-y", title:"Andere"}]}};
   ({api} = make({S:Sbuch, store:{"gw.ki.openhands":KEY}}));
   assert.equal(api.ohSandboxKey(), "ploeffler/GhostWriter", "auch andere Serien teilen die Bibliothek-Sandbox");
+
+  // Sitzung je Buch: ein Auftrag geht in die vorhandene Sitzung, kein zweiter Start (#1186)
+  const bookKey = "ploeffler/GhostWriter#buch/a";
+  const bookStore = {[bookKey]:{conversation_id:"conv-b1", sandbox_id:"sb-1", at:1}};
+  let bseen;
+  ({api, seen:bseen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify(bookStore)}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b1": json([{sandbox_status:"RUNNING", sandbox_id:"sb-1", execution_status:"idle"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations/conv-b1/send-message": json({success:true, sandbox_status:"RUNNING", message:null})}}));
+  assert.equal(await api.ohStart("Prüfe die Gliederung"), "conv-b1");
+  const smsg = bseen.find(s => s.url.endsWith("/send-message"));
+  assert.equal(smsg.opts.method, "POST");
+  assert.deepEqual(JSON.parse(smsg.opts.body), {role:"user", content:[{type:"text", text:"Prüfe die Gliederung"}], run:true});
+  assert.equal(bseen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "kein zweiter Auftrag");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey].conversation_id, "conv-b1");
+
+  // Ein Auftrag je Buch: laufende Sitzung wird gemeldet, nicht heimlich ein zweiter Auftrag gestartet
+  ({api, seen:bseen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b2", sandbox_id:"sb-2", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b2": json([{sandbox_status:"RUNNING", execution_status:"running"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /läuft noch eine Sitzung/.test(e.message) && e.running === true);
+  assert.equal(bseen.some(s => s.url.endsWith("/send-message")), false);
+  // „Neue Sitzung“ startet bewusst eine zweite und merkt sie für das Buch
+  ({api, seen:bseen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b2", sandbox_id:"sb-2", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-n"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-n": json([{status:"READY", app_conversation_id:"conv-n", sandbox_id:"sb-2"}])}}));
+  assert.equal(await api.ohStart("x", {newSession:true}), "conv-n");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey].conversation_id, "conv-n");
+
+  // Pausierte Sandbox wird vor dem Senden fortgesetzt
+  ({api, seen:bseen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b3", sandbox_id:"sb-3", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b3": seq([{sandbox_status:"PAUSED", sandbox_id:"sb-3", execution_status:"idle"}], [{sandbox_status:"RUNNING", sandbox_id:"sb-3", execution_status:"idle"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-3/resume": json({success:true}),
+    "https://app.all-hands.dev/api/v1/app-conversations/conv-b3/send-message": json({success:true})}}));
+  assert.equal(await api.ohStart("Weiter"), "conv-b3");
+  assert.ok(bseen.findIndex(s => s.url.endsWith("/sandboxes/sb-3/resume")) < bseen.findIndex(s => s.url.endsWith("/send-message")), "erst fortsetzen, dann senden");
+
+  // Sende-Fehler werden verständlich, ohne den Schlüssel zu zeigen
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b4", sandbox_id:"sb-4", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b4": json([{sandbox_status:"RUNNING", execution_status:"idle"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations/conv-b4/send-message": json({}, 409)}}));
+  await assert.rejects(() => api.ohStart("x"), e => /Sandbox läuft nicht oder der Agent nimmt den Auftrag nicht an/.test(e.message) && /HTTP 409/.test(e.message) && !e.message.includes(KEY));
+
+  // Panel folgt dem Buch: fremde letzte Sitzung wird als solche beschriftet
+  ({api} = make({S:Sbuch, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify(bookStore), "gw.ki.openhands.conv":JSON.stringify({id:"conv-b1", book:bookKey, at:1})}}));
+  assert.equal(api.ohSessionConv().own, false);
+  let panel = api.ohBody();
+  assert.match(panel, /Letzte Sitzung \(nicht zum offenen Buch\)/);
+  assert.match(panel, /id="oh-new"/);
+  assert.match(panel, /Sitzungen und Ordner dieser Bibliothek/);
+  ({api} = make({S:Sbuch, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify({"ploeffler/GhostWriter#buch/b":{conversation_id:"conv-b9", sandbox_id:"sb-9", at:1}})}}));
+  assert.equal(api.ohSessionConv().own, true);
+  panel = api.ohBody();
+  assert.match(panel, /Sitzung zum offenen Buch/);
+  assert.match(panel, /Auftrag senden/);
+
+  // Sitzungen der Bibliothek listen (nur die gemeinsame Sandbox) und einzeln verwerfen
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-9", at:1}}),
+    "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b1", sandbox_id:"sb-9", at:1}}), "gw.ki.openhands.conv":JSON.stringify({id:"conv-b1", book:bookKey, at:1})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/search?limit=50": json({items:[
+      {id:"conv-b1", sandbox_id:"sb-9", execution_status:"idle", created_at:"2026-12-13T10:00:00Z"},
+      {id:"conv-x", sandbox_id:"sb-other", execution_status:"running"}]})}}));
+  const list = await api.ohSessions();
+  assert.deepEqual(list.map(s => s.id + "/" + s.book), ["conv-b1/" + bookKey]);
+  api.ohForget("conv-b1");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey], undefined);
+  assert.equal(mem.get("gw.ki.openhands.conv"), "");
+
+  // Modellfehler aus den Ereignissen getrennt anzeigen (#1174)
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b5", sandbox_id:"sb-5", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b5": json([{execution_status:"error"}]),
+    "https://app.all-hands.dev/api/v1/conversation/conv-b5/events/search?limit=20": json({items:[{kind:"ConversationErrorEvent", code:"LLMAuthenticationError"}]})}}));
+  const errSt = await api.ohStatus();
+  assert.equal(errSt.state, "err");
+  assert.equal(errSt.error, "LLMAuthenticationError");
 
   // Tageslimit: eigener Text statt HTTP 429 (#1183)
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, routes:{
