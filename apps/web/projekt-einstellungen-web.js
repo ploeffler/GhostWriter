@@ -6,7 +6,7 @@
    schemas/ghostwriter.schema.json des Buchs (Aufzählungen, Bereiche, Muster, unbekannte Felder) und mit den Regeln aus scripts/validate_project.py (ISBN-Prüfziffer, Rückenbreite). */
 const PS_DEFAULT = {page_size:"a5", font:"serif", font_size:11, title_page:true, imprint:true, toc:true, toc_depth:1, heading_font:"same", margins:"standard", line_spacing:1.1, paragraph:"indent",
   hyphenation:true, chapter_start:"any", running_heads:"sections", page_numbers:"header", initials:false, formats:["pdf", "docx", "epub"], glossary_marks:"arrow", title_style:"classic", proof_mark:"line", pdf_cover:"proof"};
-const PS_SOURCES_DEFAULT = {notes:"footnotes", style:"notes", bibliography:{scope:"cited"}};
+const PS_SOURCES_DEFAULT = {notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}};
 const PS_FIXED = [["ai_settings", "hallucination_policy", "Halluzinationen"], ["ai_settings", "source_policy", "Quellen"], ["ai_settings", "uncertainty_policy", "Unsicherheiten"], ["ai_settings", "creativity", "Kreativität"],
   ["ai_settings", "web_research", "Internetrecherche"], ["workflow", "require_section_writing_approval", "Schreiben je Abschnitt erlauben"], ["workflow", "require_section_approval", "Abschluss je Abschnitt"],
   ["workflow", "require_chapter_approval", "Abschluss je Kapitel"]];
@@ -45,7 +45,7 @@ async function psSettingsData(){
   const cfg = await psLoad(), ts = Object.assign({}, PS_DEFAULT, cfg.typesetting || {}), lim = cfg.limits || {}, src = cfg.sources || {}, bib = src.bibliography || {};
   return Object.assign(base(), {FACT_CHECK_DEFAULT:(cfg.workflow || {}).fact_checking_default || "optional", PAGE_SIZE:ts.page_size, FONT:ts.font, FONT_SIZE:String(ts.font_size),
     TITLE_PAGE:psBool(ts.title_page), IMPRINT:psBool(ts.imprint), TOC:psBool(ts.toc), TOC_DEPTH:String(ts.toc_depth),
-    SOURCES_NOTES:src.notes || PS_SOURCES_DEFAULT.notes, SOURCES_STYLE:src.style || PS_SOURCES_DEFAULT.style, SOURCES_BIB_GROUP:bib.group || "book", SOURCES_BIB_SCOPE:bib.scope || PS_SOURCES_DEFAULT.bibliography.scope,
+    SOURCES_NOTES:src.notes || PS_SOURCES_DEFAULT.notes, SOURCES_STYLE:src.style || PS_SOURCES_DEFAULT.style, SOURCES_BIB_GROUP:bib.group || PS_SOURCES_DEFAULT.bibliography.group, SOURCES_BIB_SCOPE:bib.scope || PS_SOURCES_DEFAULT.bibliography.scope,
     UPDATES_AUTO:psBool((cfg.updates || {}).auto !== false),
     CHANGES_AUTO_MERGE:psBool((cfg.changes || {}).auto_merge === true), GW_UPDATE_HINT:await psUpdateHint(), LIMIT_BUDGET:psNum(lim.ai_budget_monthly), LIMIT_MINUTES:psNum(lim.actions_minutes_monthly),
     ACTIONS_BUDGET_FIELD:"1", LIMIT_ACTIONS_BUDGET:psNum(lim.actions_budget_monthly), FIXED:psFixedRows(cfg)});
@@ -171,12 +171,12 @@ async function psSave(kind, d){
       ch.push(...psDiff(cfg0, "limits", d.limits, null));
       const src0 = cfg0.sources || {};
       for (const key of ["notes", "style"]) if (d.sources && d.sources[key] !== undefined && d.sources[key] !== (src0[key] || PS_SOURCES_DEFAULT[key])) ch.push({top:"sources", key, value:d.sources[key]});
-      if (d.sources && d.sources.bibliography && d.sources.bibliography.scope !== undefined){
-        const bib0 = src0.bibliography || {};
-        if (d.sources.bibliography.scope !== (bib0.scope || PS_SOURCES_DEFAULT.bibliography.scope)){
-          const bib = Object.assign({}, bib0, {scope:d.sources.bibliography.scope});
-          ch.push({top:"sources", key:"bibliography", value:bib});
-        }
+      if (d.sources && d.sources.bibliography){
+        const bib0 = src0.bibliography || {}, bib = Object.assign({}, bib0);
+        let changed = false;
+        for (const key of ["scope", "group"]) if (d.sources.bibliography[key] !== undefined &&
+          d.sources.bibliography[key] !== (bib0[key] || PS_SOURCES_DEFAULT.bibliography[key])){ bib[key] = d.sources.bibliography[key]; changed = true; }
+        if (changed) ch.push({top:"sources", key:"bibliography", value:bib});
       }
     } else {
       for (const g of ["typesetting", "publication", "print", "cover"]) ch.push(...psDiff(cfg0, g, d[g], g === "typesetting" ? PS_DEFAULT : null));

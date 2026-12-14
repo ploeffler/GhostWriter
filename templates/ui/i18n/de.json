@@ -1239,7 +1239,7 @@
   "ui.bibliography_group": "Verzeichnis",
   "ui.bibliography_group_book": "Am Buchende",
   "ui.bibliography_group_chapter": "Je Kapitel",
-  "ui.bibliography_group_hint": "Die Gliederung nach Kapiteln folgt mit #1113; bis dahin gilt ein Verzeichnis am Buchende.",
+  "ui.bibliography_group_hint": "Am Buchende: ein Verzeichnis am Ende. Je Kapitel: je Kapitel nur die dort zitierten Werke; der Umfang gilt dann nicht.",
   "ui.bibliography_scope": "Umfang",
   "ui.bibliography_scope_cited": "Nur zitierte Werke",
   "ui.bibliography_scope_all": "Alle Quellen",
