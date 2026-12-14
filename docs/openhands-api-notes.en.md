@@ -19,7 +19,7 @@ References: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (stage
 
 Base: `https://app.all-hands.dev`, V1 REST under `/api/v1/...`.
 
-**Our rule:** In the web app the key lives only in the browser (`localStorage`, `gw.ki.keys`). It is never shown, never logged and never written to a repository, a comment or documentation.
+**Our rule:** The OpenHands key for the app server lives only in the browser (`localStorage`, `gw.ki.openhands`). It is never shown, never logged and never written to a repository, a comment or documentation. Provider keys for models are separate; app tasks use `ai.yml` without `secrets`.
 
 ## Message format
 
@@ -58,9 +58,9 @@ Read replies and tool steps with `GET /api/v1/conversation/{conversation_id}/eve
 
 The sandbox must be in state `RUNNING`. If `PAUSED`, first `POST /api/v1/sandboxes/{sandbox_id}/resume`; if `STARTING`, wait.
 
-## Profiles and model choice
+## Model and provider
 
-Two free profiles are available: `Default` and `openhands_deepseek-v4-flash`. The model is chosen with `llm_profile`. No model or provider change during a running task without approval.
+Model and provider come from `ai.yml` (`ai.default_provider`, `ai.default_model`); the start sends `llm_model` as `provider/model`. No model or provider change during a running task without approval.
 
 ## Quota
 
@@ -150,8 +150,9 @@ Our start message has a fixed form: "Code session for ploeffler/GhostWriter. Tas
 
 ## Keys and secrets
 
-- In the PWA the key lives in the browser like the repo token (`gw.ki.keys`).
-- Secrets per task go to the session via `secrets`; the repository holds **only the name**, e.g. `secrets: [FAL_KEY]`. Never the value.
+- In the PWA the OpenHands key lives in the browser like the repo token (`gw.ki.openhands`).
+- App tasks send **no** `secrets`; model and provider come from `ai.yml` (`llm_model` as `provider/model`). `gw.ki.keys` is for other AI services and is not read by OpenHands.
+- For other plugins the repository holds **only the secret name**, e.g. `secrets: [FAL_KEY]`. Never the value.
 - The sandbox key (`X-Session-API-Key`) does not belong in the browser; the app endpoint uses the existing bearer key.
 
 ## What we do not do

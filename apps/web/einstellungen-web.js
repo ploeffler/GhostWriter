@@ -425,16 +425,9 @@ async function ohCreditsLoad(){
   try { OH_CREDITS = await ohFetch("/api/billing/credits"); } catch (e) { OH_CREDITS = null; }
   return OH_CREDITS;
 }
-/* Modell- und Profilwahl (#1143): Profile des Kontos, Default vorausgewählt, je Sitzung gemerkt. */
-function ohProfileRows(r){
-  const list = Array.isArray(r) ? r : (r && (r.profiles || r.items)) || [];
-  return list.map(x => typeof x === "string" ? {name:x, model:"", key:null}
-    : {name:String(x.name || x.id || ""), model:String(x.model || x.llm_model || ""), key:x.api_key_set})
-    .filter(x => x.name);
-}
 function ohProfileGet(book){
   const b = book ? ohBookGet(book) : null;
-  return (b && b.profile) || store.get(OH_PROFILE_KEY) || "Default";
+  return (b && b.profile) || store.get(OH_PROFILE_KEY) || "";
 }
 function ohProfileSet(book, name){
   if (!name) return;
@@ -442,19 +435,19 @@ function ohProfileSet(book, name){
   const b = book ? ohBookGet(book) : null;
   if (b){ b.profile = name; ohBookSet(book, b); }
 }
-async function ohProfilesLoad(){
-  const [p, a] = await Promise.all([
-    ohFetch("/api/v1/settings/profiles").catch(() => null),
-    ohFetch("/api/agent-profiles").catch(() => null)]);
-  OH_PROFILES = ohProfileRows(p);
-  OH_AGENT_PROFILES = ohProfileRows(a);
-  return OH_PROFILES;
-}
-function ohProfileChoice(){
-  const sel = $("oh-profile"), free = $("oh-profile-free");
-  const v = sel ? String(sel.value || "") : "";
-  if (v === "__free__") return String((free && free.value) || "").trim() || "Default";
-  return v || ohProfileGet(ohConsentBook()) || "Default";
+/* Modell und Anbieter aus ai.yml (#1173, Abschnitt 8): kein Anbieterschlüssel im Browser,
+   keine secrets beim Start. OpenHands bekommt das Modell als llm_model; der Anbieter steckt
+   im Modellnamen (provider/model). Fehlt die Angabe, startet nichts und die App sagt warum. */
+async function ohAiConfig(){
+  let ai = SET.aiLib || {};
+  if (!ai.default_provider || !ai.default_model){
+    const d = await kiReadYaml("ai.yml", "ai.yml").catch(() => ({}));
+    ai = (d && d.ai) || {};
+    SET.aiLib = ai;
+  }
+  const provider = String(ai.default_provider || "").trim(), model = String(ai.default_model || "").trim();
+  if (!provider || !model) throw {message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
+  return {provider, model, llm_model:model.startsWith(provider + "/") ? model : provider + "/" + model};
 }
 /* Tageskontingent (#1143, 5a): nur mit Schlüssel, nur in der Kopfzeile, kein Fehlerdialog. */
 function ohQuotaRemaining(q){ if (!q || typeof q !== "object") return null; const n = Number(q.remaining != null ? q.remaining : q.remaining_runs); return Number.isFinite(n) ? n : null; }
@@ -610,12 +603,12 @@ async function ohWaitStart(started){
 async function ohSandboxCreate(){
   if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
-  const key = ohSandboxKey();
+  const ai = await ohAiConfig(), key = ohSandboxKey();
   const info = await ohFetch("/api/v1/sandboxes", {method:"POST"});
   const sandbox_id = info && info.id;
   if (!sandbox_id) throw {message:"OpenHands hat keine Sandbox-Kennung zurückgegeben."};
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify({
-    sandbox_id, selected_repository:S.owner + "/" + S.repo,
+    sandbox_id, selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model,
     title:"Anker: " + S.owner + "/" + S.repo,
     initial_message:{content:[{type:"text", text:"Anker für diese Bibliothek."}], run:false}
   })});
@@ -645,8 +638,8 @@ async function ohStart(text, opts){
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
   if (ohQuotaBlocked()) throw {message:"Kontingent für heute aufgebraucht" + (ohQuotaReset(OH_QUOTA) ? ", zurückgesetzt um " + ohQuotaReset(OH_QUOTA) : "") + ". Bitte die Warteschlange nutzen."};
-  const key = ohSandboxKey(), book = ohConsentBook(), anchor = ohAnchorGet(key), profile = opts.profile || ohProfileChoice();
-  let own = ohBookGet(book);
+  const key = ohSandboxKey(), book = ohConsentBook(), anchor = ohAnchorGet(key);
+  let profile = "", own = ohBookGet(book);
   const last = ohConv();
   if (!own && last && last.id && last.book === book) own = {conversation_id:last.id, sandbox_id:last.sandbox_id || "", at:last.at || 0, profile:last.profile || ""};
   if (!own || opts.newSession){
@@ -669,7 +662,9 @@ async function ohStart(text, opts){
       }
     } else ohBookDel(book);
   }
-  const body = {initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo, llm_profile:profile};
+  const ai = await ohAiConfig();
+  profile = ai.llm_model;
+  const body = {initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model};
   if (S.book.branch) body.selected_branch = S.book.branch;
   if (anchor && anchor.conversation_id){
     const st = await ohSandboxState(anchor).catch(() => null);
@@ -727,18 +722,12 @@ function ohBody(){
     : `<p class="dim" style="margin:6px 0">Zustimmung für dieses Buch: ${yes ? "erteilt" : "noch nicht erteilt"}. Ohne Zustimmung startet nichts.</p>
       <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${yes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen</label>`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
-  const blocked = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA), chosen = ohProfileGet(ohConsentBook());
-  const pnames = OH_PROFILES.map(p => p.name);
-  if (!pnames.includes("Default")) pnames.unshift("Default");
-  if (!pnames.includes(chosen)) pnames.push(chosen);
-  const popts = pnames.map(n => { const row = OH_PROFILES.find(p => p.name === n); return `<option value="${esc(n)}"${n === chosen ? " selected" : ""}>${esc(n)}${row && row.model ? " · " + esc(row.model) : ""}</option>`; }).join("") + '<option value="__free__">Freitext (Fachleute) …</option>';
+  const blocked = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
+  const ai = SET.aiLib || {}, aiModel = ai.default_model ? (String(ai.default_provider || "") ? String(ai.default_provider) + "/" : "") + String(ai.default_model) : "";
   const quotaHint = blocked ? `<p class="dim" role="status" style="margin:6px 0;color:#b91c1c">Kontingent für heute aufgebraucht${reset ? ", zurückgesetzt um " + esc(reset) : ""}. Bitte die Warteschlange nutzen.</p>` : "";
   const start = `<section class="card"><b>Auftrag</b>${consent}${S.book ? `
     <p class="dim" style="margin:6px 0">Ein Auftrag geht in die vorhandene Sitzung dieses Buchs. Läuft dort noch einer, fragt die App nach. Eine neue Sitzung entsteht nur ohne Eintrag oder mit „Neue Sitzung“.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Modellprofil <select id="oh-profile" style="width:100%">${popts}</select></label>
-    <p class="dim" style="margin:6px 0">Default ist das Standardmodell des Kontos. Die beiden freien Profile kosten kein Modellgeld; die Sandbox-Laufzeit kostet. Das Profil gilt je Sitzung und bleibt dort fest. Agentenprofil: ${esc(OH_AGENT_PROFILES.length ? OH_AGENT_PROFILES[0].name : "default")}.</p>
-    <details style="margin:6px 0"><summary class="dim">Für Fachleute: Profilname als Freitext</summary><input id="oh-profile-free" type="text" placeholder="Profilname" style="width:100%"></details>
-    <div class="row" style="gap:6px;margin:6px 0"><button class="btn" data-act="set-oh-profiles">Profile laden</button><span id="setohprofiles" class="dim" role="status"></span></div>
+    <p class="dim" style="margin:6px 0">Modell aus <code>ai.yml</code>: ${aiModel ? `<b>${esc(aiModel)}</b>` : '<b>keine Angabe</b> – der Start ist gesperrt, bis Anbieter und Modell in Einstellungen › KI gesetzt sind.'} Kein Anbieterschlüssel im Browser und keine <code>secrets</code> beim Start; die Sandbox-Laufzeit kostet Guthaben.</p>
     <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
     <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
     ${quotaHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
@@ -754,13 +743,13 @@ function ohBody(){
     ? `<tr><td class="dim">${esc(m.from)}</td><td>${esc(m.text.slice(0, 400))}</td></tr>`
     : `<tr><td class="dim">·</td><td class="dim">${esc(m.text)}</td></tr>`).join("");
   const sessLine = !sess ? "Noch keine Sitzung gestartet."
-    : (sess.own ? "Sitzung zum offenen Buch" : "Letzte Sitzung (nicht zum offenen Buch)") + ", gestartet am " + esc(fmtTime(sess.at)) + (sess.book ? " für " + esc(sess.book) : "") + (sess.profile ? " · Profil " + esc(sess.profile) : "");
+    : (sess.own ? "Sitzung zum offenen Buch" : "Letzte Sitzung (nicht zum offenen Buch)") + ", gestartet am " + esc(fmtTime(sess.at)) + (sess.book ? " für " + esc(sess.book) : "") + (sess.profile ? " · Modell " + esc(sess.profile) : "");
   const errRow = OH_LAST.error ? `<tr><td class="dim">Sitzungsfehler</td><td>${esc(OH_LAST.error)}</td></tr>` : "";
   const costRows = `<tr><td>Kosten dieser Sitzung</td><td>${esc(OH_LAST.cost || "–")}</td></tr><tr><td>Guthaben</td><td id="ohcredits">${esc(ohCreditText(OH_CREDITS))}</td></tr>`;
   const watch = `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${sessLine}</p>
     <table class="kv"><tr><td>Status</td><td id="oh-status">${esc(OH_LAST.text || "–")}</td></tr>${errRow}${costRows}${msgs}</table>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-refresh">Neu laden</button><button class="btn" data-act="set-oh-credits">Kosten und Guthaben neu laden</button>${sess && OH_LAST.ui_url ? `<a class="btn" href="${esc(OH_LAST.ui_url)}" target="_blank" rel="noopener">Sitzung öffnen</a>` : ""}</div>
-    <p class="dim" style="margin:6px 0">Geteilt wird nur der Verweis auf die Oberfläche (<code>conversation_ui_url</code>), nie der Zugang zur Sitzung. Die beiden freien Profile kosten kein Modellgeld; die Sandbox-Laufzeit wird als Guthaben abgerechnet.</p></section>`;
+    <p class="dim" style="margin:6px 0">Geteilt wird nur der Verweis auf die Oberfläche (<code>conversation_ui_url</code>), nie der Zugang zur Sitzung. Das Modell kommt aus <code>ai.yml</code>; die Sandbox-Laufzeit wird als Guthaben abgerechnet.</p></section>`;
   const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
   const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
@@ -771,7 +760,7 @@ function ohBody(){
 const OH_LAST = {text:"", messages:[], ui_url:"", error:"", cost:"", tokens:null, profile:""};
 let OH_CHECK = ohCheckGet() || {state:"none", text:"noch nicht geprüft", at:0, book:""};
 let OH_SESSIONS = [], OH_SESSIONS_MSG = "";
-let OH_PROFILES = [], OH_AGENT_PROFILES = [], OH_CREDITS = null, OH_QUOTA = null, OH_SENDING = false;
+let OH_CREDITS = null, OH_QUOTA = null, OH_SENDING = false;
 
 function kiProviderIds(){
   const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
@@ -1180,9 +1169,6 @@ document.addEventListener("click", async ev => {
       if (el) el.textContent = errText(e);
     } finally { OH_SENDING = false; if (b) b.disabled = false; } }
   if (a === "set-oh-refresh"){ ev.preventDefault(); const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, error:st.error, cost:st.cost, tokens:st.tokens, profile:st.profile, state:st.state}); ohQuotaLoad(); return settingsView("ki"); }
-  if (a === "set-oh-profiles"){ ev.preventDefault(); const el = $("setohprofiles");
-    try { const list = await ohProfilesLoad(); if (el) el.textContent = list.length ? list.length + " Profile geladen." : "Keine Profile gefunden."; return settingsView("ki"); }
-    catch (e) { if (el) el.textContent = errText(e); } }
   if (a === "set-oh-credits"){ ev.preventDefault(); const st = await ohStatus().catch(() => null);
     if (st) Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, error:st.error, cost:st.cost, tokens:st.tokens, profile:st.profile, state:st.state});
     await ohCreditsLoad(); ohQuotaLoad(); return settingsView("ki"); }
