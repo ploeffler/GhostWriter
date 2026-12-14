@@ -32,6 +32,11 @@ product_roadmap:
       - {version: "v1.7", goal: extension_foundation}                          # Planung 26.11.: plugins#2 (Format, Andockstellen Arten 1–5, 6a, 7), #707 Feingliederung mit Koordinaten, #648 Karte; parallel Plugin Film (plugins#3)
       - {version: "v1.8", goal: knowledge}                                     # Quellenverzeichnis, Belege, Zitate, Wissensquellen Teil 1 (#709); Umzug Figuren (plugins#6) und Erinnerung (plugins#5, #645); Plugin Guide (plugins#1) am 01.12. nach v2.1 verschoben
       - {version: "v1.9", goal: telling_and_readers}                           # #644, #646, #656, #650, #652; Plugin Leserunde (plugins#7: Gegenlesen, #649, #657)
+      - {version: "v1.9.6", goal: openhands_chat_in_pwa}                      # Feinplanung 14.12.2026: #1186, #1143, #1051, #1052, #1072, #1168, #1048, #1085, #950, #1174
+      - {version: "v1.9.7", goal: app_ai_part_2_and_fal}                      # #1159, #1162, #1161; fal #801–#804, #832; Guide Stufe 3 #1169
+      - {version: "v1.9.8", goal: prompt_profiler_milkdown_reader_feedback}   # #204 Stufe 1, #1155–#1157, #1073, #1074, #617
+      - {version: "v1.9.9", goal: sources_notes_reminders_more_clients}       # #1113, #1145, #1031, #1032, #1173, #555/#667 Stufe 1, #647, #339
+      - {version: "v1.9.10", goal: storytelling_and_readers_part_2}           # #646, #648–#650, #652, #656, #657, #707, #713, #61 als Entwurf, #599
       - {version: "v2.0", goal: assistants_and_providers}                      # #659, #660, #661, #647, #339, #204; #525 (Anbieter mit Konto/Schlüssel), #555, #19, #616; Austausch mit KI-Wissensbasen (#709)
       - {version: "v2.1", goal: publishing}                                    # Plugin Guide (plugins#1, ab v1.8 hierher); Plugin Veröffentlichen (plugins#8: #651, #655, #653); Trailer-Export #523 im Film-Plugin
       - {version: "v2.5", goal: plugin_typesetting_blocks}                     # Satz-Bausteine aus Plugins (Art 6b, plugins#2), z. B. Hafen-Steckbrief im Druck
