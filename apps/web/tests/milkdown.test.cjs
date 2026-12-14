@@ -21,7 +21,7 @@ assert.ok(src.indexOf('@@include milkdown-editor-web.js@@') < src.indexOf('@@inc
 assert.ok(!/https?:\/\/[^\s"']*milkdown/i.test(src), 'Milkdown darf nicht von einem CDN kommen');
 
 const adapter = read('milkdown-editor-web.js');
-for (const needle of ['preserveSourceCtx', 'markdownUpdated', 'editorViewCtx', 'vendor/milkdown.min.js']) {
+for (const needle of ['preserveSourceCtx', 'markdownUpdated', 'editorViewCtx', 'vendor/milkdown.min.js', 'codemirror', 'replaceRange', 'milkdownSelection']) {
   assert.ok(adapter.includes(needle), 'Milkdown-Adapter ohne ' + needle);
 }
 assert.ok(!/https?:\/\//.test(adapter), 'Milkdown-Adapter darf keine fremde Adresse laden');
@@ -29,5 +29,7 @@ assert.ok(!/https?:\/\//.test(adapter), 'Milkdown-Adapter darf keine fremde Adre
 const editor = read('editor-web.js');
 assert.ok(editor.includes('GW_EDITOR.mode === "milkdown"'), 'Editor kennt den Milkdown-Modus nicht');
 assert.ok(editor.includes('milkdownCreate(area'), 'Editor bindet Milkdown nicht an das Textfeld an');
+assert.ok(editor.includes('markAttach(md)'), 'Markerleiste fehlt im Milkdown-Modus');
+assert.ok(editor.includes('bsAttach(md)'), 'Baustein-Haken fehlt im Milkdown-Modus');
 
 console.log('milkdown-grundlage ok');

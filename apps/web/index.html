@@ -971,7 +971,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.7", APP_BUILD = "62fe7ecc66a1", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.7", APP_BUILD = "31afe58a8799", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7683,9 +7683,54 @@ function milkdownAssets(){
   GW_MILKDOWN.assets = script("vendor/milkdown.min.js");
   return GW_MILKDOWN.assets;
 }
+function milkdownRepair(text){
+  return String(text)
+    .replace(/\\\[((?:PLATZHALTER-ANEKDOTE|QUELLE PRÜFEN|MEDIZIN PRÜFEN|RECHT PRÜFEN|KONTINUITÄT PRÜFEN)(?::[^\]]*)?)\]/g, "[$1]")
+    .replace(/\\\[([^\]\n]*)\]\{([^}\n]*\.baustein[^}\n]*)\}/g, "[$1]{$2}");
+}
 function milkdownValue(editor){
   const api = window.GWMilkdown;
-  return api && editor ? api.getMarkdown(editor) : "";
+  return api && editor ? milkdownRepair(api.getMarkdown(editor)) : "";
+}
+function milkdownPos(value, index){
+  index = Math.max(0, Math.min(String(value).length, Number(index) || 0));
+  const before = String(value).slice(0, index), line = before.split("\n").length - 1;
+  return {line, ch:index - (before.lastIndexOf("\n") + 1)};
+}
+function milkdownIndex(value, pos){
+  const lines = String(value).split("\n"), line = Math.max(0, Math.min(lines.length - 1, Number(pos && pos.line) || 0));
+  let at = 0; for (let i = 0; i < line; i++) at += lines[i].length + 1;
+  return Math.min(String(value).length, at + Math.max(0, Number(pos && pos.ch) || 0));
+}
+function milkdownNear(value, needle, approx){
+  value = String(value); needle = String(needle);
+  if (!needle) return Math.max(0, Math.min(value.length, approx));
+  let i = value.indexOf(needle, Math.max(0, approx - 200));
+  if (i < 0) i = value.indexOf(needle);
+  return i < 0 ? Math.max(0, Math.min(value.length, approx)) : i;
+}
+function milkdownCursor(value, before){
+  const tail = String(before).slice(-40);
+  if (tail){ const i = value.indexOf(tail, Math.max(0, String(before).length - 200)); if (i >= 0) return i + tail.length; }
+  return Math.min(String(before).length, String(value).length);
+}
+function milkdownPmAt(view, target){
+  const doc = view.state.doc; let lo = 0, hi = doc.content.size;
+  while (lo < hi){ const mid = (lo + hi) >> 1, n = doc.textBetween(0, mid, "\n").length; if (n < target) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+function milkdownSelection(editor, api, value){
+  const view = editor && editor.action(ctx => ctx.get(api.editorViewCtx));
+  if (!editor) return {from:0, to:0, text:"", value};
+  if (!view) return {from:0, to:0, text:"", value};
+  const sel = view.state.selection, before = view.state.doc.textBetween(0, sel.from, "\n"), quote = view.state.doc.textBetween(sel.from, sel.to, "\n");
+  const from = quote ? milkdownNear(value, quote, before.length) : milkdownCursor(value, before);
+  return {from, to:from + quote.length, text:value.slice(from, from + quote.length), value};
+}
+function milkdownPmRange(view, value, from, to){
+  const plain = view.state.doc.textBetween(0, view.state.doc.content.size, "\n"), quote = value.slice(from, to);
+  const at = quote ? milkdownNear(plain, quote, from) : Math.min(from, plain.length);
+  return {from:milkdownPmAt(view, at), to:milkdownPmAt(view, at + quote.length)};
 }
 async function milkdownCreate(area){
   await milkdownAssets();
@@ -7694,34 +7739,104 @@ async function milkdownCreate(area){
   const host = document.createElement("div"); host.className = "gw-milkdown"; host.id = "gw-milkdown";
   area.hidden = true; area.after(host);
   const source = area.value, trimFinalNewline = !source.endsWith("\n");
-  let editor;
-  try {
-    editor = await api.Editor.make()
+  const handlers = {change:[], cursorActivity:[]};
+  const emit = name => (handlers[name] || []).slice().forEach(f => { try { f(); } catch (e) {} });
+  let editor = null, view = null, dead = false, readOnly = false, pending = null, reloading = false, wantFocus = false;
+  const normalize = markdown => trimFinalNewline && String(markdown).endsWith("\n") ? String(markdown).slice(0, -1) : String(markdown);
+  const current = () => dead ? area.value : pending !== null ? pending : normalize(milkdownValue(editor));
+  const mount = async value => {
+    host.innerHTML = "";
+    return await api.Editor.make()
       .config(ctx => {
         ctx.set(api.rootCtx, host);
-        ctx.set(api.defaultValueCtx, area.value);
+        ctx.set(api.defaultValueCtx, value);
         ctx.set(api.preserveSourceCtx, true);
         ctx.get(api.listenerCtx).markdownUpdated((_ctx, markdown) => {
-          area.value = trimFinalNewline && markdown.endsWith("\n") ? markdown.slice(0, -1) : markdown;
+          area.value = normalize(markdown);
           area.dispatchEvent(new Event("input", {bubbles:true}));
+          emit("change"); emit("cursorActivity");
         });
       })
       .use(api.commonmark).use(api.gfm).use(api.listener).use(api.history).use(api.clipboard).use(api.cursor)
       .create();
-  } catch (e) {
-    area.hidden = false; host.remove(); throw e;
-  }
-  const blocks = gwBlockParse(source);
-  if (gwBlockSerialize(blocks) !== source){ await editor.destroy(); area.hidden = false; host.remove(); throw new Error("Milkdown-Blockparser verändert den Text; das normale Textfeld bleibt benutzbar."); }
-  const initialValue = milkdownValue(editor), check = milkdownRoundtrip(source, initialValue);
-  if (!check.ok){ await editor.destroy(); area.hidden = false; host.remove(); throw new Error("Milkdown bewahrt diesen Text nicht unverändert; das normale Textfeld bleibt benutzbar."); }
-  if (check.text !== area.value){ area.value = check.text; area.dispatchEvent(new Event("input", {bubbles:true})); }
-  const current = () => { const v = milkdownValue(editor); return trimFinalNewline && v.endsWith("\n") ? v.slice(0, -1) : v; };
+  };
+  const setReadOnly = next => {
+    readOnly = !!next;
+    if (editor && !dead) editor.action(ctx => ctx.get(api.editorViewCtx).setProps({editable:() => !readOnly}));
+  };
+  const focus = () => { if (view && view.dom && view.dom.isConnected) view.focus(); else wantFocus = true; };
+  const fallback = msg => {
+    dead = true; editor = null; view = null; host.remove(); area.hidden = false;
+    const n = document.createElement("p"); n.className = "dim"; n.textContent = msg; area.before(n);
+  };
+  const reload = async () => {
+    if (reloading || dead) return; reloading = true;
+    while (pending !== null && !dead){
+      const next = pending; pending = null;
+      try {
+        const nextEditor = await mount(next);
+        const blocks = gwBlockParse(next);
+        if (gwBlockSerialize(blocks) !== next) throw new Error("Milkdown-Blockparser verändert den Text; das normale Textfeld bleibt benutzbar.");
+        const check = milkdownRoundtrip(next, milkdownValue(nextEditor));
+        if (!check.ok) throw new Error("Milkdown bewahrt diesen Text nicht unverändert; das normale Textfeld bleibt benutzbar.");
+        const old = editor; editor = nextEditor; view = editor.action(ctx => ctx.get(api.editorViewCtx));
+        if (old) await old.destroy();
+        if (wantFocus){ wantFocus = false; focus(); }
+      } catch (e) {
+        if (editor) await editor.destroy().catch(() => {});
+        fallback(e && e.message || "Milkdown nicht verfügbar; das normale Textfeld bleibt benutzbar."); break;
+      }
+    }
+    reloading = false;
+  };
+  try {
+    editor = await mount(source);
+    const blocks = gwBlockParse(source);
+    if (gwBlockSerialize(blocks) !== source) throw new Error("Milkdown-Blockparser verändert den Text; das normale Textfeld bleibt benutzbar.");
+    const check = milkdownRoundtrip(source, milkdownValue(editor));
+    if (!check.ok) throw new Error("Milkdown bewahrt diesen Text nicht unverändert; das normale Textfeld bleibt benutzbar.");
+    if (check.text !== area.value){ area.value = check.text; area.dispatchEvent(new Event("input", {bubbles:true})); }
+    view = editor.action(ctx => ctx.get(api.editorViewCtx));
+  } catch (e) { if (editor) await editor.destroy().catch(() => {}); area.hidden = false; host.remove(); throw e; }
+  const onCursor = () => emit("cursorActivity");
+  host.addEventListener("keyup", onCursor); host.addEventListener("mouseup", onCursor);
+  const onSelection = () => { const sel = window.getSelection && window.getSelection(); if (sel && (host.contains(sel.anchorNode) || host.contains(sel.focusNode))) emit("cursorActivity"); };
+  document.addEventListener("selectionchange", onSelection);
+  const codemirror = {
+    getValue: current,
+    indexFromPos: pos => milkdownIndex(current(), pos),
+    posFromIndex: index => milkdownPos(current(), index),
+    getCursor: which => { const r = milkdownSelection(editor, api, current()); return milkdownPos(current(), which === "to" ? r.to : r.from); },
+    getSelection: () => { const r = milkdownSelection(editor, api, current()); return r.text; },
+    replaceRange: (text, from, to) => {
+      const value = current(), a = milkdownIndex(value, from), b = milkdownIndex(value, to), next = value.slice(0, a) + String(text) + value.slice(b);
+      area.value = next; area.dispatchEvent(new Event("input", {bubbles:true})); pending = next; wantFocus = true; emit("change"); reload();
+    },
+    getOption: name => name === "readOnly" ? readOnly : undefined,
+    setOption: (name, value) => { if (name === "readOnly") setReadOnly(!!value); },
+    on: (name, fn) => { if (handlers[name] && typeof fn === "function" && !handlers[name].includes(fn)) handlers[name].push(fn); },
+    off: (name, fn) => { if (handlers[name]) handlers[name] = handlers[name].filter(f => f !== fn); },
+    getWrapperElement: () => host,
+    focus,
+    setSelection: (from, to) => {
+      if (!view) return;
+      const r = milkdownPmRange(view, current(), milkdownIndex(current(), from), milkdownIndex(current(), to));
+      const S = view.state.selection.constructor;
+      view.dispatch(view.state.tr.setSelection(S.create(view.state.doc, r.from, r.to)).scrollIntoView());
+      emit("cursorActivity");
+    },
+    scrollIntoView: () => { if (view && view.dom) view.dom.scrollIntoView({block:"center"}); },
+    addOverlay: () => {}, removeOverlay: () => {}
+  };
   return {
-    host, editor,
+    host, editor, codemirror, gui:{toolbar:null},
     value: current,
-    setReadOnly: next => editor.action(ctx => ctx.get(api.editorViewCtx).setProps({editable:() => !next})),
-    destroy: () => { area.hidden = false; host.remove(); return editor.destroy(); }
+    setReadOnly,
+    destroy: () => {
+      dead = true; document.removeEventListener("selectionchange", onSelection);
+      host.removeEventListener("keyup", onCursor); host.removeEventListener("mouseup", onCursor);
+      area.hidden = false; host.remove(); if (editor) return editor.destroy();
+    }
   };
 }
 /* EasyMDE ist der Standard, Milkdown ein optionaler Modus (#1155); ?editor=text nutzt das einfache Textfeld.
@@ -7783,14 +7898,22 @@ async function editorAttach(name, root){
       md = await milkdownCreate(area); const note = document.createElement("p"); note.className = "dim gw-editor-note";
       note.textContent = "Milkdown · Markdown bleibt kanonisch; Speichern, Outbox und Freigaben laufen unverändert über das Textfeld.";
       area.before(note);
+      const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;
+      if (bs){
+        const toolbar = document.createElement("div"); toolbar.className = "editor-toolbar gw-md-toolbar";
+        const b = document.createElement("button"); b.type = "button"; b.className = "gw-editor-tool gw-bs-btn"; b.textContent = bs.icon; b.title = bs.title;
+        b.addEventListener("click", () => bs.action(md)); toolbar.appendChild(b); md.host.before(toolbar); md.gui.toolbar = toolbar;
+      }
       let locked;
       const syncLock = () => {
         const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
           (typeof roleWhy === "function" && !!roleWhy("section.update"));
         if (next === locked) return; locked = next; md.setReadOnly(next); md.host.setAttribute("aria-readonly", next ? "true" : "false");
+        if (typeof markBarUpdate === "function") markBarUpdate(md);
       };
       const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-      GW_EDITOR.active = {area, initial, editor:md, observer, note, destroy:md.destroy}; syncLock();
+      GW_EDITOR.active = {area, initial, editor:md, observer, note, destroy:md.destroy,
+        bsOff:bs ? bsAttach(md) : null, markOff:typeof markAttach === "function" ? markAttach(md) : null}; syncLock();
     } catch (e) {
       if (md) md.destroy();
       area.hidden = false; const n = document.createElement("p");

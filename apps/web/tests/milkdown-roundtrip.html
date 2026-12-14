@@ -18,7 +18,9 @@
     ['<!-- gw:block {"id":"b-1","type":"baustein","meta":{"name":"szene"}} -->\n\n::: {.baustein}\nEin Baustein.\n:::', true],
     ['![](bild:img-1)', true],
     ['Text mit [Verweis](https://example.invalid).', true],
-    ['[QUELLE PRÜFEN: Beispiel]', false]
+    ['[Text]{.baustein name="p/b" x="1"}', true],
+    ['[QUELLE PRÜFEN: Beispiel]', true],
+    ['[UNBEKANNT: Beispiel]', false]
   ];
   const check = (v, m) => { if (!v) throw Error(m); };
   try {
@@ -33,7 +35,7 @@
       if (same) check(got === source, 'Roundtrip weicht ab: ' + JSON.stringify({source, got}));
       area.remove();
     }
-    document.getElementById('result').textContent = 'PASS: einfache Absätze, Code, Zitat, Liste, Marker, gw:block, bild und Verweis roundtrippen; unbekannte Klammer-Syntax fällt ohne Textänderung zurück.';
+    document.getElementById('result').textContent = 'PASS: einfache Absätze, Code, Zitat, Liste, Marker, gw:block, bild, Verweis und Inline-Baustein roundtrippen; unbekannte Klammer-Syntax fällt ohne Textänderung zurück.';
   } catch (e) {
     document.getElementById('result').textContent = 'FAIL:' + (e && e.message || e);
   }
