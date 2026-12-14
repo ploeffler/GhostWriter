@@ -380,6 +380,75 @@ class AnalyzeTest(unittest.TestCase):
         analyze.apply(self.base, 'run-002', 'language', [])
         self.assertFalse(yaml.safe_load((self.base / 'story/hints.yml').read_text(encoding='utf-8'))['hints'])
 
+    def test_tension(self):
+        """#652: Messkurve ohne KI, Szenen-Einschätzung mit Fundstelle, Befunde in der Hinweiskette."""
+        stats = analyze.tension_stats('Ein kurzer Satz.\n\n***\n\nNoch ein kurzer Satz.')
+        self.assertEqual((stats['scene_changes'], stats['paragraphs']), (1, 2))
+        self.assertGreater(stats['pace'], 0)
+        parts, _ = analyze.verify_tension({'scenes': [
+            {'goal': 'Ziel A', 'evidence': [{'field': 'goal', 'where': '1.1', 'quote': 'Ein kurzer Satz.'}]},
+            {'goal': 'Ziel B', 'evidence': [{'field': 'goal', 'where': '1.2', 'quote': 'Noch ein kurzer Satz.'}]},
+        ]}, {'1.1': 'Ein kurzer Satz.', '1.2': 'Noch ein kurzer Satz.'})
+        self.assertEqual([(p['where'], len(p['scenes'])) for p in parts], [('1.1', 1), ('1.2', 1)])
+        _, config = load(self.base)
+        ch = config['structure']['chapters'][0]
+        sec = ch['sections'][0]
+        text = section_file(self.base, sec)[3]
+        q = ' '.join(text.split()[:8])
+        data = json.loads(self.fake.read_text(encoding='utf-8'))
+        data['tension'] = {'extract': {sec['id']: {'scenes': [
+            {'goal': 'Den Brief beantworten.', 'obstacle': 'Der Brief liegt seit Monaten da.', 'mode': 'reflexion', 'tension': 2,
+             'evidence': [{'field': 'goal', 'where': '1.1', 'quote': q}, {'field': 'obstacle', 'where': '1.1', 'quote': q},
+                          {'field': 'mode', 'where': '1.1', 'quote': q}, {'field': 'tension', 'where': '1.1', 'quote': q}]},
+            {'goal': 'Erfunden.', 'conflict': 'Erfunden.', 'mode': 'handlung', 'tension': 5,
+             'evidence': [{'field': 'goal', 'where': '1.1', 'quote': 'steht so nicht im Text'}]}]}}}
+        self.fake.write_text(json.dumps(data), encoding='utf-8')
+        head = analyze.run(self.base, 'tension')
+        self.assertEqual(head['id'], 'run-001')
+        self.assertEqual(head['suggestions'], 3)
+        self.assertGreaterEqual(head['dropped_without_evidence'], 2)   # falsches Zitat und nicht belegte Szene
+        res = json.loads((self.base / 'analysis/tension/run-001.json').read_text(encoding='utf-8'))
+        kinds = {i['kind'] for i in res['items'] if i['where'] == '1.1'}
+        self.assertEqual(kinds, {'no_conflict', 'reflection_only', 'flat_tension'})
+        section = next(s for s in res['sections'] if s['where'] == '1.1')
+        self.assertEqual((section['scenes'][0]['tension'], section['mode']), (2, 'reflexion'))
+        self.assertGreater(section['words'], 0)
+        self.assertEqual(res['curve'][0]['chapter'], 1)
+        self.assertEqual(res['curve'][0]['tension'], 2.0)
+        report = (self.base / 'analysis/tension/run-001.md').read_text(encoding='utf-8')
+        self.assertIn('## Kurve', report)
+        self.assertIn('Spannung: ', report)
+        before = (self.base / sec['path']).read_text(encoding='utf-8')
+        changed = analyze.apply(self.base, 'run-001', 'tension', [{'index': i} for i in range(len(res['items']))])
+        self.assertEqual(changed, ['story/hints.yml'])
+        self.assertEqual((self.base / sec['path']).read_text(encoding='utf-8'), before)
+        hints = yaml.safe_load((self.base / 'story/hints.yml').read_text(encoding='utf-8'))['hints']
+        self.assertEqual({h['source'] for h in hints}, {'tension'})
+        self.assertEqual(validate_project.check_project(self.base), [])
+        out = subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(self.base), 'section', '1.1', '--text'],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertIn('**Hinweise (3)**', out)
+        self.assertIn('Kein Konflikt', out)
+        out = subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(self.base), 'analysis-suggest',
+                              '--draft', 'analysis/tension/run-001.json', '--text'], capture_output=True, text=True, check=True).stdout
+        self.assertIn('Spannungs- und Tempokurve', out)
+        self.assertIn('Befunde', out)
+
+    def test_tension_without_key(self):
+        """#652: ohne Schlüssel bleibt die Messkurve; die KI-Einschätzungen fehlen, ohne den Lauf zu blockieren."""
+        os.environ.pop('GHOSTWRITER_FAKE_LLM')
+        env = {k: v for k, v in os.environ.items() if k not in ('ANTHROPIC_API_KEY', 'OPENAI_API_KEY')}
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/analyze.py'), str(self.base), 'run', '--kind', 'tension', '--scope', '1'],
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        res = json.loads((self.base / 'analysis/tension/run-001.json').read_text(encoding='utf-8'))
+        self.assertTrue(res['sections'])
+        self.assertFalse(any(s['scenes'] for s in res['sections']))
+        head = yaml.safe_load(re.match(r'---\n(.*?)\n---', (self.base / 'analysis/tension/run-001.md').read_text(encoding='utf-8'), re.S).group(1))
+        self.assertIsNone(head['provider'])
+        self.assertEqual(head['suggestions'], 0)
+        self.assertEqual(analyze.latest(self.base, 'tension')['id'], 'run-001')   # Kurve bleibt sichtbar
+
     def test_languagetool_hints(self):
         text = '# Titel\n\nAnna ging ins Hauss. [QUELLE PRÜFEN: Hauss] Das Hauss war , leer und *schön* .\n'
         plain = analyze.lt_plain(text)
