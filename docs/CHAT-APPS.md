@@ -53,6 +53,10 @@ Welcher Weg für v0.5 gilt, wird am Ende von v0.2 entschieden.
 
 Es gelten dieselben Regeln wie im Chat. Alles kommt auf den Arbeits-Branch, als ein Commit je Aktion. Ins Buch kommt es nur über „Änderungen übernehmen“ mit Bestätigung, und jede Freigabe braucht eine eigene Bestätigung. Für private Repositorys muss die GitHub-App „Claude Github MCP Connector“ auf dem Besitzerkonto installiert sein. Die App gehört nicht zum Lieferumfang von v1.0 ([D06](ENTSCHEIDUNGEN-v1.0.md#d06--eigene-web-app-ohne-integrierten-modellaufruf)). Ihre Dateien kommen mit dem Update nicht in die Bibliotheken. Einrichtung, Grenzen und Nachziehen: [apps/claude/README.md](https://github.com/ploeffler/GhostWriter/blob/main/apps/claude/README.md).
 
+## KI-Konfiguration: Repository → Serie → Buch (#1162)
+
+Die Einstellungen zeigen die geltende KI-Konfiguration mit Herkunft je Feld. Kanonisch ist `ai.yml` auf dem Standard-Branch der Bibliothek (`ai.default_provider`, `ai.default_model`, `ai.roles.<aufgabe>`, `ai.limits`). `series/<ser-id>/series.yml` darf `ai_providers` mit denselben Rollen und `limits` führen, `ghostwriter.yml` bleibt die Buch-Ebene. Aufgelöst wird feldweise Buch → Serie → Repository → Programm; ein Modell wird nur vom selben Anbieter geerbt. Ältere Angaben in `ghostwriter.yml` werden weiter gelesen, sind aber Buch-Ebene. Fehlende Dateien blockieren nichts; kaputtes YAML und unbekannte Felder erscheinen als Warnung. Schlüssel stehen in keiner dieser Dateien, nur Secret-Namen.
+
 ## Dateien im Chat übergeben (#260)
 
 „Manuskript ausgeben“ baut das PDF in der Action „Manuskript ausgeben“; der Chat holt es mit `scripts/fetch_artifact.py` ab und übergibt es als Datei. Stand 11.11.2026, **noch nicht in allen Apps praktisch geprüft**:
