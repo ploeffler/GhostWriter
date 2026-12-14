@@ -266,6 +266,7 @@
   "view.analysis_settings.form_hint": "Antworte nur mit den Feldern, die du ändern willst, je Zeile `Feld: neuer Wert`. Ein leerer Wert setzt die Vorgabe. `X` bricht ab.",
   "settings.output_row": "| Weitere Ausgabeoptionen | Ränder, Zeilenabstand, Kolumnentitel, Formate, ISBN … | Formular `Ausgabe` |",
   "labels.OUTPUT_LABELS.page_size.0": "Seitenformat",
+  "labels.OUTPUT_LABELS.page_size.1.a6": "A6 (10,5 × 14,8 cm)",
   "labels.OUTPUT_LABELS.page_size.1.a5": "A5 (14,8 × 21 cm)",
   "labels.OUTPUT_LABELS.page_size.1.13.5x21.5": "13,5 × 21,5 cm",
   "labels.OUTPUT_LABELS.font.0": "Grundschrift",

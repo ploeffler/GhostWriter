@@ -416,6 +416,7 @@ def view_labels(name):
             'page_size': (
                 view_message('labels.OUTPUT_LABELS.page_size.0'),
                 {
+                    'a6': view_message('labels.OUTPUT_LABELS.page_size.1.a6'),
                     'a5': view_message('labels.OUTPUT_LABELS.page_size.1.a5'),
                     '12x19': '12 × 19 cm',
                     '13.5x21.5': view_message('labels.OUTPUT_LABELS.page_size.1.13.5x21.5'),
