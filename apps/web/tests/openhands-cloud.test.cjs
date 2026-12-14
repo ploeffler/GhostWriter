@@ -9,7 +9,8 @@ function make(o){
   o = o || {};
   const mem = new Map(Object.entries(o.store || {})), seen = [], els = o.elements || {};
   const ctx = {
-    S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))}, $: id => ({value:(o.inputs || {})[id] || ""}),
+    S: o.S || {}, SET: o.SET || {aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}},
+    store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))}, $: id => ({value:(o.inputs || {})[id] || ""}),
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
     document: {addEventListener(){}, getElementById: id => els[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => true, setTimeout: (f) => { f(); return 0; },
@@ -17,7 +18,8 @@ function make(o){
     fmtTime: ms => "12.12.2026, 03:00"
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfilesLoad, ohProfileRows, ohProfileGet, ohProfileSet, ohProfileChoice, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_PROFILES(){ return OH_PROFILES; }, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }};", ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }};", ctx);
+  ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
 const quotaEl = () => { const cls = new Set(); return {textContent:"", title:"", hidden:true, classList:{toggle:(n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains:n => cls.has(n)}}; };
@@ -84,10 +86,17 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(post.url, "https://app.all-hands.dev/api/v1/app-conversations");
   assert.equal(post.opts.headers.Authorization, "Bearer " + KEY);
   const sent = JSON.parse(post.opts.body);
-  assert.deepEqual(sent, {initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a", llm_profile:"Default"});
+  assert.deepEqual(sent, {initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a", llm_model:"openhands/deepseek-v4.1-flash"});
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).id, "conv-42", "Kennung wird gemerkt");
-  assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).profile, "Default", "Profil wird je Sitzung gemerkt");
-  assert.equal(mem.get("gw.ki.openhands.profile"), "Default");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).profile, "openhands/deepseek-v4.1-flash", "Modell wird je Sitzung gemerkt");
+  assert.equal(mem.get("gw.ki.openhands.profile"), "openhands/deepseek-v4.1-flash");
+
+  // Anbieterschlüssel aus gw.ki.keys bleibt ungenutzt: kein secrets, kein Wert im Aufruf
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]), "gw.ki.keys":JSON.stringify({openai:"PROVIDER-GEHEIM"})}, routes}));
+  await api.ohStart("Ohne Anbieterschlüssel");
+  const noSecret = seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).opts.body;
+  assert.equal(JSON.parse(noSecret).secrets, undefined, "keine secrets beim Start");
+  assert.equal(noSecret.includes("PROVIDER-GEHEIM"), false, "Anbieterschlüssel darf nicht im Aufruf stehen");
 
   // Start-task mit Fehler: klare Meldung, keine Sitzung gemerkt
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])},
@@ -124,7 +133,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.match(watch, /href="https:\/\/app\.all-hands\.dev\/conversations\/conv-42"/);
   assert.match(watch, /Kosten dieser Sitzung/);
   assert.match(watch, /Guthaben/);
-  assert.match(watch, /Profil openhands_deepseek-v4-flash/);
+  assert.match(watch, /Modell openhands_deepseek-v4-flash/);
   assert.equal(watch.includes(KEY), false);
 
   // Fehler beim Beobachten: erklärt, ohne Absturz
@@ -368,31 +377,29 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(m3.api.ohCheckGet().text, "A", "Prüfstand der ersten Bibliothek bleibt erhalten");
   assert.equal(JSON.parse(m2.mem.get("gw.ki.openhands.check"))["chillyconcane/Portolan"].text, "B");
 
-  // Modell- und Profilwahl: Profile lesen, llm_profile beim Start, je Sitzung merken
+  // Modell aus ai.yml: llm_model beim Start, kein llm_profile, keine secrets
   const profileRoutes = {
     "https://app.all-hands.dev/api/v1/settings/profiles": json([{name:"Default", model:"openhands/deepseek-v4.1-flash", api_key_set:false}, {name:"openhands_deepseek-v4-flash", model:"openhands/deepseek-v4-flash", api_key_set:false}]),
     "https://app.all-hands.dev/api/v1/agent-profiles": json([{name:"default"}]),
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-p"}),
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-p": json([{status:"READY", app_conversation_id:"conv-p", sandbox_id:"sb-p"}])
   };
-  ({api, seen, mem} = make({S, inputs:{"oh-profile":"openhands_deepseek-v4-flash"},
-    store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
-  const profs = await api.ohProfilesLoad();
-  assert.deepEqual(profs.map(p => p.name), ["Default", "openhands_deepseek-v4-flash"]);
-  assert.equal(api.ohProfileChoice(), "openhands_deepseek-v4-flash");
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
   assert.equal(await api.ohStart("Prüfe"), "conv-p");
   const pbody = JSON.parse(seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).opts.body);
-  assert.equal(pbody.llm_profile, "openhands_deepseek-v4-flash");
-  assert.equal(api.ohProfileGet(bookKey), "openhands_deepseek-v4-flash");
-  assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey].profile, "openhands_deepseek-v4-flash");
+  assert.equal(pbody.llm_model, "openhands/deepseek-v4.1-flash");
+  assert.equal(pbody.llm_profile, undefined, "kein llm_profile mehr");
+  assert.equal(pbody.secrets, undefined, "keine secrets beim Start");
+  assert.equal(api.ohProfileGet(bookKey), "openhands/deepseek-v4.1-flash");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey].profile, "openhands/deepseek-v4.1-flash");
   const pui = api.ohBody();
-  assert.match(pui, /Modellprofil/);
-  assert.match(pui, /<option value="openhands_deepseek-v4-flash" selected>/);
-  assert.match(pui, /Profil openhands_deepseek-v4-flash/);
-  // Ohne Wahl gilt Default
-  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
-  await api.ohStart("Ohne Wahl");
-  assert.equal(JSON.parse(seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).opts.body).llm_profile, "Default");
+  assert.match(pui, /Modell aus/);
+  assert.match(pui, /openhands\/deepseek-v4\.1-flash/);
+  assert.equal(pui.includes("oh-profile"), false, "keine Profilwahl mehr");
+  // Fehlendes Modell: klare Meldung, kein Start
+  ({api, seen} = make({S, SET:{aiLib:{}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
+  await assert.rejects(() => api.ohStart("Ohne Modell"), e => /ai\.yml fehlen ai\.default_provider oder ai\.default_model/.test(e.message));
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "ohne Modell kein Start");
 
   // Kosten und Guthaben: Kosten je Sitzung, Guthaben nur im Abschnitt, nie im Kopf
   ({api, seen} = make({S, store:convStore, routes:{

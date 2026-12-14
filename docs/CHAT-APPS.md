@@ -67,6 +67,10 @@ Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysi
 
 
 
+## OpenHands ohne Anbieterschlüssel (#1173)
+
+OpenHands-Aufträge nutzen die Anbieter-Konfiguration der Bibliothek aus `ai.yml` (`ai.default_provider`, `ai.default_model`). Die App bildet daraus `llm_model` im Format `provider/model` und übergibt es beim Start; ein Anbieterschlüssel wird nicht aus dem Browser mitgegeben, und der Start enthält keine `secrets`. Der OpenHands-Schlüssel für die Verbindung zum Konto bleibt davon getrennt in `gw.ki.openhands`; `gw.ki.keys` ist für andere KI-Dienste da und wird von OpenHands nicht gelesen. Fehlt `ai.yml`, der Anbieter oder das Modell, nennt die App den Grund und startet nichts. Die Oberfläche zeigt nur das aufgelöste Modell, nie einen Schlüssel; Verlauf, Log und Sandbox erhalten keinen Anbieterschlüssel.
+
 ## Milkdown als optionaler Editor (#1154)
 
 Milkdown 7.25.0 liegt als gebündeltes IIFE unter `vendor/milkdown.min.js`, dazu `vendor/milkdown.css`, `vendor/milkdown.LICENSE` und `vendor/milkdown.NOTICE`. Kein CDN, keine fremde Adresse zur Laufzeit; der Service Worker nimmt Bundle und Stil in die Offline-Hülle auf. Der Bundle wird mit esbuild aus den MIT-Paketen `@milkdown/core`, `preset-commonmark`, `preset-gfm`, `plugin-listener`, `plugin-history`, `plugin-clipboard`, `plugin-cursor` gebaut.
