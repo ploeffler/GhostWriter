@@ -48,9 +48,14 @@ The historical plan delegates creation of edition tags and releases and attachme
 
 The same rules apply as in the chat. Everything goes to the working branch as one commit per action. Changes reach the book only through “apply changes” with confirmation, and every approval needs its own confirmation. Private repositories need the GitHub App “Claude Github MCP Connector” installed on the owner account. The app is not part of the v1.0 scope ([D06](ENTSCHEIDUNGEN-v1.0.md#d06--eigene-web-app-ohne-integrierten-modellaufruf)). Its files are not copied into libraries by the update. The app is currently German only. Setup, limits and maintenance: [apps/claude/README.md](https://github.com/ploeffler/GhostWriter/blob/main/apps/claude/README.md) (German).
 
+## Own web app: “Gleich jetzt” (#1159)
+
+The own web app offers a direct path for short jobs: “Gleich jetzt” in the checks table. Sources are tried in this order: local server/proxy, key in the browser, loaded WebGPU model. Without a source the button is greyed out and names the reason. Editing and summaries run per section or chapter; whole-book runs stay with the queue (#1160). The modal shows source, model and context limit (12,000 characters), blocks navigation and can be cancelled; cancelling discards the partial result without history or storage. A result is a proposal with old/new text; “Apply” puts it into the form, and it is saved only with “Save”.
+
 ## Editorial findings and fact check (#1161)
 
 The “Lektorat” tab in the AI actions reads the latest language run `analysis/language/run-NNN.json` as a structured list. Each finding shows the place, the finding, the old quote and the decision; “Apply” stores it as a hint in `story/hints.yml`, “Discard” leaves it. The manuscript text is never changed automatically. Contradictions from `analysis/continuity` are shown separately. The fact check is its own row: it starts only with a provider that has web search and shows sources; without one, the queue remains the path.
+
 
 ## Reading copy next to the view (#289)
 

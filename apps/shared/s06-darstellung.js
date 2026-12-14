@@ -154,9 +154,14 @@ function chkRow(kind, unit, scope, queued){
   else if (canQueue) queue = `<button class="btn" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.queue", kind:"summaries", scope, label:"Kurzbeschreibungen in die Warteschlange"}))}' title="Kurzbeschreibungen für ${esc(scope === "book" ? "das ganze Buch" : "Kapitel " + num)} als Hintergrundauftrag einreihen.">In die Warteschlange</button>`;
   else if (isSum) queue = `<button class="btn" disabled title="Kurzbeschreibungen gibt es je Kapitel und fürs ganze Buch, nicht je Abschnitt." aria-disabled="true">In die Warteschlange</button>`;
   else queue = `<button class="btn" disabled title="Für diese Prüfung gibt es noch keinen Warteschlangen-Auftrag." aria-disabled="true">In die Warteschlange</button>`;
-  const canNow = isAna && ana !== "summaries" && (scope === "book" || num) && GW_PORTS.actions && GW_PORTS.actions["analysis.start"];
-  const nowWhy = isSum ? "Kurzbeschreibungen laufen über die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
-  const nowBtn = canNow ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.start", kind:ana, scope}))}' title="Analyse jetzt über die Action starten.">Gleich jetzt</button>`
+  const shortArt = isSum ? "zusammenfassung" : kind === "language" ? "lektorat" : "";
+  const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort ? GW_PORTS.kiShort : null;
+  const shortOk = !!(shortArt && shortHook && shortHook.ready(shortArt, scope));
+  const shortWhy = shortArt && shortHook && shortHook.why ? shortHook.why(shortArt, scope) : "";
+  const canNow = shortOk || (isAna && ana !== "summaries" && (scope === "book" || num) && GW_PORTS.actions && GW_PORTS.actions["analysis.start"]);
+  const nowWhy = shortOk ? "" : shortArt && shortWhy ? shortWhy : isSum ? "Kurzbeschreibungen laufen über die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
+  const nowBtn = shortOk ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.short", art:shortArt, scope}))}' title="${esc(shortArt === "lektorat" ? "Lektorat jetzt mit der App-KI ausführen." : "Zusammenfassung jetzt mit der App-KI erstellen.")}">Gleich jetzt</button>`
+    : canNow ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.start", kind:ana, scope}))}' title="Analyse jetzt über die Action starten.">Gleich jetzt</button>`
     : `<button class="btn chk-now" disabled title="${esc(nowWhy)}" aria-disabled="true">Gleich jetzt</button>`;
   return `<tr id="${id}" data-kind="${esc(kind)}"${isSum && queued.has(key) ? ' class="is-queued"' : ""}>
 <td data-label="Prüfung"><b>${esc(name)}</b> <span class="w">${esc(short)}</span>${when ? `<div class="nt">${esc(when)}</div>` : ""}</td>
@@ -173,7 +178,10 @@ async function checksCard(){
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
   const kiBtn = GW_PORTS.actions && GW_PORTS.actions["analysis.open"] ? `<button class="btn" data-act="run" data-a='{"action":"analysis.open"}'>KI-Aktionen</button>` : "";
-  const hint = GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
+  const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort;
+  const hint = shortHook
+    ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Lektorat und Zusammenfassungen laufen je Abschnitt bzw. Kapitel, ganze Buch-Läufe folgen in #1160."
+    : GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
   return `<div class="card chk-card" style="margin-top:16px">

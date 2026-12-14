@@ -33,6 +33,15 @@
 <div id="unsaved" class="unsavedbar" role="status" hidden></div>
 <div id="update" class="updatebar" role="status" hidden></div>
 <div id="net" class="netbar" role="status" hidden></div>
+<div id="ki-toast" class="note info ki-toast" role="status" hidden></div>
+<div id="ki-modal" class="ki-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ki-modal-title">
+  <div class="ki-modal-box">
+    <div class="ki-modal-head"><b id="ki-modal-title">KI</b><button type="button" class="btn" data-ki-modal="cancel">Abbrechen</button></div>
+    <p id="ki-modal-meta" class="dim"></p>
+    <progress id="ki-modal-progress" max="100"></progress>
+    <div id="ki-modal-body"></div>
+  </div>
+</div>
 <main id="app"><p class="dim"><span class="spin"></span>Wird geladen …</p></main>
 <script>
 {
