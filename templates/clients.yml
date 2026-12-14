@@ -1,0 +1,187 @@
+# Fähigkeits-Matrix für Chat-Clients (#555, Stufe 1).
+# Grundlage sind die belegten Aussagen in docs/CLIENT-FAEHIGKEITEN.md und
+# docs/CLIENT-CAPABILITIES.en.md. Die Textansicht `render_view.py capabilities`
+# liest nur diese Datei; sie führt keine Aktion aus und schreibt nichts.
+status_date: "2026-11-24"
+program_version: "1.9.8"
+acceptance:
+  de: "Testplan v1.0, Abschnitt 1; offene Zugänge sind dort als ⏳ ausgewiesen."
+  en: "Test plan v1.0, section 1; missing access is shown there as ⏳."
+
+texts:
+  title:
+    de: "Clients und Fähigkeiten"
+    en: "Clients and capabilities"
+  status:
+    de: "Stand der Belege"
+    en: "Evidence status"
+  version:
+    de: "Programmversion"
+    en: "Program version"
+  intro:
+    de: "Diese Textansicht sagt je Client, was GhostWriter darstellt und ausführt, was nicht geht und was ungeprüft ist. Sie ist keine interaktive Oberfläche; was als Planung gekennzeichnet ist, ist nicht verfügbar."
+    en: "This text view says per client what GhostWriter displays and executes, what does not work and what is unchecked. It is not an interactive interface; anything marked as planning is not available."
+  legend:
+    de: "Legende"
+    en: "Legend"
+  matrix:
+    de: "Funktionsmatrix"
+    en: "Capability matrix"
+  capability:
+    de: "Fähigkeit"
+    en: "Capability"
+  prerequisites:
+    de: "Voraussetzungen je Client"
+    en: "Prerequisites per client"
+  acceptance:
+    de: "Letzte Abnahme"
+    en: "Last acceptance"
+  planning:
+    de: "Planung (nicht verfügbar)"
+    en: "Planning (not available)"
+  sources:
+    de: "Quellen"
+    en: "Sources"
+  notes:
+    de: "Hinweise"
+    en: "Notes"
+  state_available:
+    de: "verfügbar"
+    en: "available"
+  state_unavailable:
+    de: "nicht verfügbar"
+    en: "not available"
+  state_unchecked:
+    de: "ungeprüft"
+    en: "unchecked"
+  state_na:
+    de: "nicht zutreffend"
+    en: "not applicable"
+
+clients:
+  - id: chatgpt
+    name:
+      de: "ChatGPT"
+      en: "ChatGPT"
+    prerequisite:
+      de: "Der eingebaute GitHub-Connector liest nur; Schreiben braucht eine Umgebung mit Schreibrecht. Eine GhostWriter-Integration ist nicht installiert."
+      en: "The built-in GitHub connector reads only; writing needs an environment with write access. No GhostWriter integration is installed."
+  - id: codex
+    name:
+      de: "Codex (Desktop, CLI, IDE)"
+      en: "Codex (desktop, CLI, IDE)"
+    prerequisite:
+      de: "Liest AGENTS.md und die Skills im Repository. Desktop, CLI und IDE sind getrennt zu prüfen; eine Aussage für eine Variante gilt nicht für die anderen."
+      en: "Reads AGENTS.md and the repository skills. Desktop, CLI and IDE are to be checked separately; a statement for one variant does not carry over to the others."
+  - id: claude
+    name:
+      de: "Claude (claude.ai)"
+      en: "Claude (claude.ai)"
+    prerequisite:
+      de: "Zeigt die GhostWriter-Widgets; Schreiben über Arbeitsumgebung oder GitHub-Connector."
+      en: "Shows the GhostWriter widgets; writing through a working environment or the GitHub connector."
+  - id: claude_code
+    name:
+      de: "Claude Code"
+      en: "Claude Code"
+    prerequisite:
+      de: "Lädt die Skills des Repositorys; Schreiben über die Arbeitsumgebung."
+      en: "Loads the repository skills; writing through the working environment."
+  - id: claude_web
+    name:
+      de: "Claude-Web-App"
+      en: "Claude web app"
+    prerequisite:
+      de: "Eigene Fassung mit denselben Vorlagen; wird nicht mehr gepflegt und liegt außerhalb des Lieferumfangs von v1.0 (D06)."
+      en: "Own version with the same templates; no longer maintained and outside the v1.0 scope (D06)."
+  - id: openwebui
+    name:
+      de: "Open WebUI"
+      en: "Open WebUI"
+    prerequisite:
+      de: "Eigener Weg über das GitHub-Werkzeug und die Pipe „GhostWriter Direkt“, ohne lokale GhostWriter-Skripte. Schreiben braucht den persönlichen Zugang."
+      en: "Own route through the GitHub tool and the “GhostWriter Direkt” pipe, without local GhostWriter scripts. Writing needs the personal access."
+
+capabilities:
+  - id: text
+    name:
+      de: "Textfassung aller Ansichten"
+      en: "Text version of all views"
+    states: {chatgpt: available, codex: available, claude: available, claude_code: available, claude_web: na, openwebui: available}
+    note:
+      de: "Umgebung mit Skripten; ohne Skripte liest der Assistent die Dateien selbst."
+      en: "Environment with scripts; without scripts the assistant reads the files itself."
+  - id: native
+    name:
+      de: "Native Auswahlfragen"
+      en: "Native choice questions"
+    states: {chatgpt: unchecked, codex: unchecked, claude: unchecked, claude_code: unchecked, claude_web: na, openwebui: unchecked}
+    note:
+      de: "Wo der Client Frageelemente anbietet; sonst Text."
+      en: "Where the client offers question elements; text otherwise."
+  - id: widgets
+    name:
+      de: "GhostWriter-Widgets"
+      en: "GhostWriter widgets"
+    states: {chatgpt: unavailable, codex: unchecked, claude: available, claude_code: unchecked, claude_web: available, openwebui: unchecked}
+    note:
+      de: "Widget aus ghostwriter-ui; braucht `chat_widgets: true`. ChatGPT hat keine installierte Integration, Open WebUI einen eigenen Weg über Pipe und Werkzeug."
+      en: "Widget from ghostwriter-ui; needs `chat_widgets: true`. ChatGPT has no installed integration, Open WebUI uses its own route via pipe and tool."
+  - id: file
+    name:
+      de: "Datei oder PDF im Client anzeigen"
+      en: "Show a file or PDF in the client"
+    states: {chatgpt: unchecked, codex: unchecked, claude: unchecked, claude_code: unchecked, claude_web: na, openwebui: unchecked}
+    note:
+      de: "Im Codex-Panel bedeutet `queued` nur „zur Anzeige vorgemerkt“, nicht geöffnet."
+      en: "In the Codex panel, `queued` only means “marked for display”, not opened."
+  - id: write
+    name:
+      de: "Ins Repository schreiben (Branch, Commit, Pull Request)"
+      en: "Write to the repository (branch, commit, pull request)"
+    states: {chatgpt: available, codex: available, claude: available, claude_code: available, claude_web: available, openwebui: unchecked}
+    note:
+      de: "Braucht die Rechte des persönlichen Zugangs; der Weg ist nicht je Client einzeln belegt."
+      en: "Needs the personal access rights; the route is not documented separately per client."
+  - id: approvals
+    name:
+      de: "Freigaben nur mit ausdrücklicher Bestätigung"
+      en: "Approvals only with explicit confirmation"
+    states: {chatgpt: available, codex: available, claude: available, claude_code: available, claude_web: available, openwebui: available}
+    note:
+      de: "Ein Klick erteilt nur die konkret angezeigte Bestätigung; kein automatischer Merge."
+      en: "A click grants only the specific confirmation shown; no automatic merge."
+  - id: queue
+    name:
+      de: "Hintergrund-Warteschlange ansehen, vorziehen, abbrechen"
+      en: "View, move up and cancel the background queue"
+    states: {chatgpt: unchecked, codex: available, claude: available, claude_code: available, claude_web: available, openwebui: unchecked}
+    note:
+      de: "Im Chat als Text bzw. Widget; Open WebUI über den eigenen Weg."
+      en: "In chat as text or widget; Open WebUI through its own route."
+  - id: english
+    name:
+      de: "Englische Bedienung"
+      en: "English operation"
+    states: {chatgpt: available, codex: available, claude: available, claude_code: available, claude_web: unchecked, openwebui: available}
+    note:
+      de: "Text oder native englische Elemente; Widgets mit ausdrücklich gewähltem `--ui-ref`."
+      en: "Text or native English elements; widgets with an explicitly chosen `--ui-ref`."
+
+planning:
+  - de: "Interaktive Bibliotheks-, Buch-, Kapitel- und Abschnittsansichten für ChatGPT, Codex und weitere Clients, gespeist aus denselben Ansichts- und Aktionsdaten wie heute, mit Adaptern je nach tatsächlich verfügbarer Fähigkeit."
+    en: "Interactive library, book, chapter and section views for ChatGPT, Codex and other clients, fed by the same view and action data as today, with adapters according to the capability actually available."
+  - de: "Für ChatGPT ist ein MCP-Apps-UI-Weg zu evaluieren und als installierbare Integration anzubieten. Eine solche Integration braucht voraussichtlich einen gehosteten Server; die Hostingfrage ist offen (#525)."
+    en: "For ChatGPT, an MCP apps UI route is to be evaluated and offered as an installable integration. Such an integration probably needs a hosted server; the hosting question is open (#525)."
+  - de: "Codex Desktop, CLI und IDE sind einzeln zu prüfen; Unterstützung in ChatGPT wird nicht pauschal übertragen."
+    en: "Codex desktop, CLI and IDE are to be checked individually; support in ChatGPT is not transferred wholesale."
+
+sources:
+  - label: "OpenAI: App-Quickstart"
+    url: "https://developers.openai.com/plugins/build/app-quickstart"
+  - label: "OpenAI: ChatGPT-UI"
+    url: "https://developers.openai.com/plugins/build/chatgpt-ui"
+  - label: "Testplan v1.0"
+    url: "docs/TESTPLAN-v1.0.md"
+  - label: "Chat-Apps"
+    url: "docs/CHAT-APPS.md"

@@ -1,5 +1,9 @@
 # GhostWriter – eigene Web-App (Stufe 1, ohne Chat)
 
+## In Google AI Studio importieren (#667)
+
+Die App bleibt statisch und ohne Server importierbar; `index.html` ist der fertige Bau. Für eine persönliche Kopie in Google AI Studio stehen die Regeln in [`AGENTS.md`](AGENTS.md), die Ablage für persönliche Dateien in [`personal/`](personal/README.md) und die Anleitung in [`../docs/AI-STUDIO.md`](../docs/AI-STUDIO.md) bzw. [`../docs/AI-STUDIO.en.md`](../docs/AI-STUDIO.en.md). Persönliche Dateien werden von Updates aus dem Hauptrepository nicht überschrieben; Programmdateien wie `ports-web.js`, `outbox-web.js` und die Schemas bleiben unverändert.
+
 
 ## Manuskript bearbeiten mit EasyMDE
 
