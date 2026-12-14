@@ -796,10 +796,6 @@ Eigene Erlebnisse des Autors werden **im Original** gesammelt und erst beim Einb
 
 Der Skill `ghostwriter-anekdoten` (Repository `ghostwriter-skills`) führt durch Erfassen, Vorschlagen und Einbauen und verweist auf dieses Skript. Das Original wird nie überschrieben; Personennamen im Original gehen nie in Buchtext, nur die Ersetzungen.
 
-### Rechte-Prüfung (verbindlich, #650)
-
-Vor einer Auflage die vorhandenen Rechteangaben prüfen: `python3 scripts/rechte.py . check`. Das ist keine Rechtsberatung; der Bericht nennt mögliche Fragen zu Personen, Zitaten, Liedtexten, Marken, Fotos und Abbildungen, der Autor entscheidet. Befunde sind Hinweise; mit `rights.block: true` in `ghostwriter.yml` sperren hohe Befunde die Auflage. Quellen sind `sources/belege.yml` (`use`, `quoted_chars`, `rights`), das Register `rechte.yml`, Bildmetadaten und die Einverständnisangaben der Anekdoten. Details: [Datenmodell](docs/DATA-MODEL.md#rechte-prüfung-650). Keine Rechte erfinden und keine Freigabe behaupten.
-
 ### Hinweisliste je Abschnitt (verbindlich, #1031)
 
 Der Autor hält Stellen im Text fest, ohne dass eine KI verfügbar sein muss: eine **Notiz**, eine **Frage** oder einen **Änderungsauftrag**, an eine markierte Textstelle gebunden oder zum ganzen Abschnitt. Die Hinweise stehen versioniert in `hinweisliste/<abschnitts-id>.yml` (Format: [Datenmodell](docs/DATA-MODEL.md#hinweisliste-je-abschnitt-1031), Schema `schemas/section-notes.schema.json`, Werkzeug `scripts/section_notes.py`), im selben Arbeits-Branch und Pull Request wie Textänderungen, getrennt von `story/hints.yml` (automatische Sprachanalyse) und `editorial/` (Prüfberichte). Nie als Marker im Manuskript und nie nur im Commit-Kommentar.

@@ -123,7 +123,7 @@ Die Wahl steht in `plugins/pdf-gestaltung/style.yml` im Buch; Bibliothek und Ser
 
 ## 9. Erste Auflage
 
-Sind die gewünschten Kapitel abgeschlossen, öffne **Neue Auflage**: Name, Erscheinungsdatum, Formate (PDF, Word, E-Book) und Release Notes. Mindestens ein Kapitel muss abgeschlossen sein; die enthaltenen Abschnitte müssen ebenfalls abgeschlossen und frei von offenen Markern sein. Offene Buchänderungen zuerst übernehmen. Vor der Auflage prüft der Assistent mit `scripts/rechte.py` die vorhandenen Angaben zu Personen, Zitaten, Liedtexten, Marken und Bildern. Das ist keine Rechtsberatung; Befunde sind Hinweise, der Autor entscheidet. Mit `rights.block: true` sperren hohe Befunde die Auflage ([Rechte-Prüfung](QUALITAETSSICHERUNG.md#rechte-prüfung-650)).
+Sind die gewünschten Kapitel abgeschlossen, öffne **Neue Auflage**: Name, Erscheinungsdatum, Formate (PDF, Word, E-Book) und Release Notes. Mindestens ein Kapitel muss abgeschlossen sein; die enthaltenen Abschnitte müssen ebenfalls abgeschlossen und frei von offenen Markern sein. Offene Buchänderungen zuerst übernehmen.
 
 Der Assistent zeigt die Release Notes zur Freigabe und bereitet ein eigenes Änderungspaket für die Auflage vor. Dessen Übernahme bestätigst du ausdrücklich, auch bei eingeschaltetem „sofort übernehmen“. Erst danach baut GitHub die Dateien und veröffentlicht das Release mit Tag. Ein fehlgeschlagener Aufbau ist noch keine fertige Auflage. Veröffentlichte Auflagen bleiben unverändert; Korrekturen kommen in die nächste. Den Gesamtweg zeigt der [Buchablauf](BUCHABLAUF.md).
 
