@@ -100,6 +100,8 @@ Prices and the default model are in `providers.yml` (`prices.fal`, `model_defaul
 
 **Character names (#801):** fal characters trained from datasets, LoRAs and voices go into `ghostwriter.yml` next to the character (`provider_names`, `age_stages`); these are names, not keys. The media job resolves them through `fal_media.figure_payload`/`figure_prompt`; `figurenbild.py prompt --anbieter fal --altersstufe …` shows the prompt with name and reference image. If a value is missing or ambiguous, the job stops with a clear message. Structure and example: [Images and visual references](IMAGES-AND-REFERENCES.en.md#provider-names-and-age-stages-801).
 
+**Cut plan (#802):** when `story/schnittplan.yml` exists, `python3 scripts/cutplan.py . produce` turns each shot into a `media` job. It first shows the number of shots, the model and the estimated cost; only `--confirm` approves the whole run, then the existing `media.yml` queue works the jobs. Each job is sent exactly once; `status` shows waiting/running/done with result file and `request_id`. Structure: [cut plan](DATA-MODEL.md#schnittplan-802).
+
 ### Setting up fal in a cloud session (#803)
 
 In a cloud session (Claude, Codex, Open WebUI) the fal key does not live in the

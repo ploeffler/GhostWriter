@@ -90,6 +90,7 @@ FIGURE_IMAGES = validator('figure-images.schema.json')
 PLACES = validator('places.schema.json')
 TIMELINE = validator('timeline.schema.json')
 CHRONOLOGY = validator('chronology.schema.json')
+CUTPLAN = validator('cutplan.schema.json')
 HINTS = validator('hints.schema.json')
 CHECKS = validator('checks.schema.json')
 JOB = validator('job.schema.json')
@@ -207,6 +208,15 @@ def story_errors(base, config):
         for ev in chronology.timeline_events(base):
             if ev.get('chronology') and ev['chronology'] not in known_chr:
                 errors.append(f'{tl}: {ev.get("id")}: Chronologie-Eintrag {ev["chronology"]} unbekannt')
+    path = base / 'story' / 'schnittplan.yml'   # Schnittplan (#802): Schema, Figuren, Altersstufen, Ausgabeordner
+    if path.is_file():
+        data = load_yaml(path, errors)
+        if data is not None:
+            errs = schema_errors(CUTPLAN, data, path)
+            errors += errs
+            if not errs:
+                import cutplan
+                errors += cutplan.semantic_errors(base, config, data)
     return errors
 
 

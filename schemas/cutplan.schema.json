@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/cutplan.schema.json",
+  "title": "Schnittplan für Buchtrailer und Filmsequenzen (story/schnittplan.yml, #802)",
+  "description": "Je Einstellung ein fal-Medienauftrag (#701): Bildbeschreibung, Figuren mit Altersstufe, Ort, Kamera, Modell, Seed und Ton/Musik. Die Figurennamen werden über provider_names aus #801 aufgelöst. Nichts wird ohne ausdrückliche Bestätigung bezahlt.",
+  "type": "object",
+  "required": ["id", "shots"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Kennung des Plans, z. B. trailer-1"},
+    "title": {"type": "string", "description": "Titel für die Anzeige"},
+    "model": {"type": "string", "description": "fal.ai-Modell für alle Einstellungen; fehlt = Vorgabe aus providers.yml"},
+    "output": {"type": "string", "pattern": "^media/[A-Za-z0-9._/-]+$", "description": "Zielordner im Buch, Vorgabe media/<id>; je Einstellung kommt <shot-id> dazu"},
+    "params": {"type": "object", "description": "fal-Parameter für alle Einstellungen (z. B. resolution); duration kommt aus der Einstellung"},
+    "price_usd": {"type": "number", "minimum": 0, "description": "geschätzter Preis je Aufruf in USD; fehlt = Preistabelle in providers.yml"},
+    "chapter": {"type": "string", "description": "Kostenzuordnung (#755): Kapitel"},
+    "section": {"type": "string", "description": "Kostenzuordnung (#755): ein Abschnitt"},
+    "sections": {"type": "array", "items": {"type": "string"}, "description": "Kostenzuordnung (#755): mehrere Abschnitte"},
+    "shots": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Einstellungen in Schnittreihenfolge",
+      "items": {
+        "type": "object",
+        "required": ["id", "description"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^shot-[a-z0-9][a-z0-9-]*$"},
+          "number": {"type": "integer", "minimum": 1, "description": "Nummer im Schnitt; fehlt = Reihenfolge in der Datei"},
+          "duration": {"type": "number", "exclusiveMinimum": 0, "description": "Dauer in Sekunden; geht als params.duration an fal"},
+          "description": {"type": "string", "minLength": 1, "description": "Bildbeschreibung der Einstellung"},
+          "camera": {"type": "string", "description": "Kamera, Perspektive, Bewegung"},
+          "audio": {"type": "string", "description": "Ton oder Musik"},
+          "place": {"type": "string", "description": "Ort der Einstellung"},
+          "characters": {
+            "type": "array",
+            "description": "Figuren der Einstellung, als ID/Name oder als Objekt mit Altersstufe",
+            "items": {
+              "oneOf": [
+                {"type": "string", "minLength": 1},
+                {
+                  "type": "object",
+                  "required": ["id"],
+                  "properties": {
+                    "id": {"type": "string", "minLength": 1},
+                    "stage": {"type": "string", "pattern": "^age-[a-z0-9][a-z0-9-]*$", "description": "Altersstufe aus age_stages (#801)"}
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "model": {"type": "string", "description": "eigenes fal.ai-Modell für diese Einstellung"},
+          "seed": {"type": "integer", "description": "Seed für wiederholbare Ergebnisse"},
+          "params": {"type": "object", "description": "eigene fal-Parameter; überschreiben die des Plans"},
+          "price_usd": {"type": "number", "minimum": 0, "description": "geschätzter Preis dieser Einstellung in USD"},
+          "enabled": {"type": "boolean", "default": true, "description": "false = bei „produzieren“ überspringen"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

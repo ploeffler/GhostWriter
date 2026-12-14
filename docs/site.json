@@ -295,6 +295,7 @@
     "docs/INTEGRATION.md",
     "integrations/openwebui/README.md",
     "providers.yml",
+    "schemas/cutplan.schema.json",
     "apps/claude/README.md",
     "docs/TESTPLAN-v1.0.md",
     "docs/openhands-api-notes.md",

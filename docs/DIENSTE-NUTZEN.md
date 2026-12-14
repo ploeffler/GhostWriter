@@ -138,6 +138,8 @@ Für Bild, Video oder Ton gibt es die Auftragsart `media` der Hintergrund-Wartes
 
 **Figuren-Kennungen (#801):** fal-Characters aus Trainingsdatensätzen, LoRAs und Stimmen trägst du in `ghostwriter.yml` bei der Figur ein (`provider_names`, `age_stages`); das sind Kennungen, keine Schlüssel. Der Medienauftrag löst sie über `fal_media.figure_payload`/`figure_prompt` auf; `figurenbild.py prompt --anbieter fal --altersstufe …` zeigt den Prompt mit Kennung und Referenzbild. Fehlt eine Angabe oder ist sie mehrdeutig, bricht der Auftrag mit Klartext ab. Aufbau und Beispiel: [Bilder und visuelle Referenzen](BILDER-UND-REFERENZBILDER.md#kennung-je-anbieter-und-altersstufen-801).
 
+**Schnittplan (#802):** Liegt `story/schnittplan.yml` vor, macht `python3 scripts/cutplan.py . produce` daraus je Einstellung einen `media`-Auftrag. Zuerst kommen Anzahl, Modell und geschätzte Kosten; erst `--confirm` bestätigt den ganzen Lauf, dann arbeitet die bestehende Warteschlange `media.yml` die Aufträge ab. Jeder Auftrag wird genau einmal gesendet; `status` zeigt wartet/läuft/fertig mit Ergebnisdatei und `request_id`. Aufbau: [Schnittplan](DATA-MODEL.md#schnittplan-802).
+
 ### fal in einer Cloud-Sitzung einrichten (#803)
 
 In einer Cloud-Sitzung (Claude, Codex, Open WebUI) liegt der fal-Schlüssel nicht
