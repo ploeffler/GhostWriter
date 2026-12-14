@@ -538,6 +538,7 @@ class DataPageTest(unittest.TestCase):
     def test_library_json(self):
         b = self.data['books'][0]
         self.assertEqual(b['last_commit'], 'Kapitel 1 überarbeitet')
+        self.assertIn('repo', self.data)                     # #1072: Name für den Abgleich nach einer Umbenennung
         self.assertEqual(b['last_edition']['number'], 2)
         self.assertEqual(b['data_version'], 0)
         self.assertTrue(b['migration_pending'])

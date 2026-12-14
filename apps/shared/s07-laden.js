@@ -1,13 +1,32 @@
 /* ---------- Laden ---------- */
+function repoFullName(info){
+  const n = info && (info.full_name || info.fullName || info.name_with_owner || info.nameWithOwner);
+  return typeof n === "string" && /^[\w.-]+\/[\w.-]+$/.test(n) ? n : "";
+}
+async function repoRenameCheck(){   // #1072: GitHub leitet den alten Namen weiter; der gespeicherte Name wird nachgezogen
+  if (!GW_PORTS || !GW_PORTS.git || typeof GW_PORTS.git.repoInfo !== "function" || !S.owner || !S.repo) return null;
+  let info; try { info = await GW_PORTS.git.repoInfo(S.owner, S.repo); } catch (e) { return null; }
+  const full = repoFullName(info), old = S.owner + "/" + S.repo;
+  if (!full || full === old) return null;
+  [S.owner, S.repo] = full.split("/");
+  store.set("gw.repo", full);
+  return {from: old, to: full, caseOnly: full.toLowerCase() === old.toLowerCase()};
+}
+function repoRenameText(r){
+  return !r ? "" : r.caseOnly
+    ? `Die Schreibweise des Repositorys wurde korrigiert: „${r.from}“ → „${r.to}“. Der gespeicherte Name ist aktualisiert.`
+    : `Das Repository wurde umbenannt: „${r.from}“ → „${r.to}“. Der gespeicherte Name ist aktualisiert; GitHub leitet den alten Namen weiter. Prüfe die GitHub-Pages-Adresse und den persönlichen Skill.`;
+}
 async function loadRepo(spec){
   const m = /(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(spec.trim());
   if (!m){ S.msg = {kind:"err", html:"Bitte als owner/repo eingeben."}; return show("connect"); }
   [S.owner, S.repo] = [m[1], m[2]]; store.set("gw.repo", S.owner + "/" + S.repo); S.files.clear(); S.lib = null; S.libCfg = undefined; S.webJobs = {}; S.stale = 0;
+  S.repoRename = await repoRenameCheck();
   busy("Bücherregal wird geladen …");
   try { S.lib = await readLibrary(); }
   catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e.first) || gwNetErr(e.second) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e.first))}; S.owner = ""; return show("connect"); }
   S.libAt = Date.now();
-  S.msg = null;
+  S.msg = S.repoRename ? {kind:"warn", html: esc(repoRenameText(S.repoRename))} : null;
   if ((S.lib.books || []).length === 1) return openBook(S.lib.books[0].branch);
   show("library");
 }
@@ -70,7 +89,7 @@ function buildStruct(){
 async function openBook(branch){
   S.book = (S.lib.books || []).find(b => b.branch === branch); if (!S.book) return;
   if (S.book.missing){ S.msg = {kind:"err", html:esc("Dieses Buch wurde nicht gefunden: Der Branch „" + S.book.branch + "“ fehlt im Repository. Prüfe library.json oder lege den Branch wieder an.")}; S.book = null; return show("library"); }
-  S.chap = null; S.sec = null; S.chat = []; S.msg = null; S.mergeNote = null; S.showAll = false; crumbs(); busy("Buch wird geöffnet …");
+  const rn = S.repoRename; S.repoRename = null; S.chap = null; S.sec = null; S.chat = []; S.msg = rn ? {kind:"warn", html: esc(repoRenameText(rn))} : null; S.mergeNote = null; S.showAll = false; crumbs(); busy("Buch wird geöffnet …");
   try {
     let prErr = null; S.pr = await openPR(S.book).catch(e => { prErr = e; return null; });
     if (S.pr) await prCommits(S.pr);

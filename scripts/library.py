@@ -45,6 +45,7 @@ Einzelbuch: Der Standard-Branch ist selbst das Buch (bisheriger Weg, bleibt gül
 import argparse
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -523,8 +524,8 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
                 b['checkouts'] = found
     except Exception:   # noqa: BLE001 – ohne lesbare Checkouts keine Anzeige
         pass
-    data = {'format': 1, 'program': program_info(cwd, manifest), 'secret_names': names, 'books': out,
-            'sessions': session_backups(namespace, cwd, pulls)}
+    data = {'format': 1, 'repo': current_repo(cwd), 'program': program_info(cwd, manifest), 'secret_names': names,
+            'books': out, 'sessions': session_backups(namespace, cwd, pulls)}
     ser = series_entries(cwd, out)
     if ser:
         data['series'] = ser
@@ -574,6 +575,16 @@ def last_edition(slug, cwd=ROOT):
     """Neueste Auflage eines Buchs aus den Tags <slug>-auflage-N: {tag, number, date} oder None."""
     found = editions(slug, cwd)
     return found[-1] if found else None
+
+
+def current_repo(cwd=ROOT):
+    """owner/name dieses Repositorys: GITHUB_REPOSITORY (Actions), sonst origin; '' wenn nicht erkennbar."""
+    env = os.environ.get('GITHUB_REPOSITORY', '').strip()
+    if re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', env):
+        return env
+    url = git('remote', 'get-url', 'origin', cwd=cwd).strip()
+    m = re.search(r'github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$', url)
+    return m.group(1) if m else ''
 
 
 def program_info(cwd=ROOT, manifest=None):

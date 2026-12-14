@@ -4,11 +4,11 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const src = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "s07-laden.js"), "utf8");
 
 function run(git, login){
-  const logged = [], shown = [];
-  const ctx = {S:{files:new Map(), msg:null, login:login || ""}, store:{set(){}}, busy(){}, esc:s => String(s), show:v => shown.push(v), openBook(){}, getFile:(p) => git.getFile(p),
+  const logged = [], shown = [], sets = [];
+  const ctx = {S:{files:new Map(), msg:null, login:login || ""}, store:{set:(k, v) => sets.push([k, v])}, busy(){}, esc:s => String(s), show:v => shown.push(v), openBook(){}, getFile:(p) => git.getFile(p),
     gwNetErr: e => !!(e && (e.code === "offline" || e.code === "server_unavailable")), errText:e => { logged.push(e); return "ERR:" + (e && e.code); }, GW_PORTS:{git}, JSON, Promise, Map, Object, String, Array};
   vm.runInNewContext(src + "\n;this.__loadRepo = loadRepo;", ctx);
-  return ctx.__loadRepo("ploeffler/GhostWriter").then(() => ({ctx, logged, shown}));
+  return ctx.__loadRepo("ploeffler/GhostWriter").then(() => ({ctx, logged, shown, sets}));
 }
 const nf = {code:"http_404", status:404, message:"Not Found"};
 
@@ -31,5 +31,18 @@ const nf = {code:"http_404", status:404, message:"Not Found"};
   assert.equal(r.ctx.S.msg.html, "ERR:http_401");
   r = await run({getFile: async () => { throw nf; }, listDir: async () => { throw {code:"offline", message:"x"}; }});
   assert.equal(r.ctx.S.msg.html, "ERR:offline");
+  // #1072: umbenanntes Repository wird über full_name erkannt, gw.repo nachgezogen und verständlich gemeldet
+  const lib = JSON.stringify({books:[]});
+  r = await run({getFile: async () => ({text:lib}), repoInfo: async () => ({full_name:"neu/name"})});
+  assert.equal(r.ctx.S.owner, "neu"); assert.equal(r.ctx.S.repo, "name");
+  assert.deepEqual(r.sets.at(-1), ["gw.repo", "neu/name"]);
+  assert.match(r.ctx.S.msg.html, /umbenannt.*ploeffler\/GhostWriter.*neu\/name/s);
+  // nur andere Schreibweise: Name wird korrigiert, kein Umbenennungsalarm
+  r = await run({getFile: async () => ({text:lib}), repoInfo: async () => ({full_name:"Ploeffler/GhostWriter"})});
+  assert.equal(r.ctx.S.owner, "Ploeffler"); assert.deepEqual(r.sets.at(-1), ["gw.repo", "Ploeffler/GhostWriter"]);
+  assert.match(r.ctx.S.msg.html, /Schreibweise/);
+  // Auflösung nicht möglich: bisheriger Name bleibt, kein stiller Wechsel
+  r = await run({getFile: async () => ({text:lib}), repoInfo: async () => { throw {code:"offline"}; }});
+  assert.equal(r.ctx.S.owner, "ploeffler"); assert.equal(r.ctx.S.msg, null);
   console.log("laden.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

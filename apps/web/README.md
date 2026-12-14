@@ -29,6 +29,7 @@ Updates in Bibliotheken kopieren.
 ## Was sie kann
 
 - Anmelden mit Token, Repository wählen (`owner/repo`), Bücherregal bzw. Buch öffnen, Projektübersicht, Kapitel, Abschnitt, Figuren, Daten.
+- **Umbenanntes Repository (#1072):** Beim Öffnen fragt die App `GET /repos/{owner}/{repo}` ab. Nennt GitHub einen anderen `full_name`, zieht sie `gw.repo` nach und meldet die Umbenennung samt Hinweis auf GitHub-Pages-Adresse und persönlichen Skill. Ohne Antwort (offline, kein Token) bleibt der gespeicherte Name; die Weiterleitung von GitHub trägt weiter. Test: `tests/laden.test.cjs`.
 - Abschnitt schreiben und speichern: ein Commit je Aufgabe auf den Arbeits-Branch `ghostwriter/<buch-branch>`, das Änderungspaket wird angelegt;
   Freigaben wie in der Claude-Web-App (mit Prüfliste und Eintrag in `approvals.yml`). Ins Buch kommt es erst über „Änderungen übernehmen“ mit Bestätigung.
 - Was die App nicht kann, ist vor dem Klick ausgegraut, mit Grund (`apps/claude/aktionen.json`, Knopf-Inventar mit den Zuständen `web`, `spaeter` mit geplanter Version und `chat`; Gesamtsicherung, GhostWriter-Update und Auflage öffnen gehen seit 1.8.6 in `runs-web.js`).

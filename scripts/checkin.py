@@ -31,11 +31,13 @@ import argparse
 import datetime
 import difflib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -60,6 +62,51 @@ def q(tag):
 def parse_payload(text):
     m = PAYLOAD.match((text or '').strip())
     return {'repo': m.group(1), 'branch': m.group(2), 'id': m.group(3), 'chapter': m.group(4)} if m else None
+
+
+def same_repo(a, b):
+    """Repository-Namen ohne Beachtung der Groß-/Kleinschreibung vergleichen."""
+    return bool(a and b and str(a).strip().casefold() == str(b).strip().casefold())
+
+
+def resolve_repo_name(name, timeout=10):
+    """Aktuellen `full_name` eines (umbenannten) Repositorys über die GitHub-API lesen; '' ohne Ergebnis.
+
+    GitHub leitet `repos/<alt>` nach einer Umbenennung weiter. Ohne Token antwortet die API nur für öffentliche
+    Repositorys; Fehler werden vom Aufrufer als „nicht prüfbar“ behandelt, nie als Zustimmung.
+    """
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', str(name or '')):
+        raise ValueError('kein gültiger Repository-Name')
+    token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN')
+    headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    req = urllib.request.Request(f'https://api.github.com/repos/{name}', headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read() or b'{}')
+    return str(data.get('full_name') or '') if isinstance(data, dict) else ''
+
+
+def check_repo(payload_repo, current_repo, resolver=resolve_repo_name):
+    """QR-Code-Repository gegen den aktuellen Namen prüfen: (ok, Hinweis) oder ValueError.
+
+    Gleich (auch nur in der Schreibweise) = einchecken. Sonst den alten Namen auflösen; zeigt er auf das aktuelle
+    Repository, war es eine Umbenennung. Ist die Auflösung nicht möglich, bleibt das bisherige Verhalten: ablehnen.
+    """
+    if not current_repo or payload_repo in (None, '', 'unbekannt'):
+        return True, ''
+    if same_repo(payload_repo, current_repo):
+        return True, ('' if payload_repo == current_repo else
+                      f'Der QR-Code nennt „{payload_repo}“, der aktuelle Name ist „{current_repo}“; die Schreibweise ist unerheblich.')
+    try:
+        full = resolver(payload_repo)
+    except Exception as e:  # noqa: BLE001 – Netzfehler sind ein normaler Fall, kein Absturz
+        raise ValueError(f'Der Code gehört zu „{payload_repo}“, nicht zu „{current_repo}“; der aktuelle Name ließ sich nicht prüfen ({e}). Nichts abgelegt.') from e
+    if not full:
+        raise ValueError(f'Der Code gehört zu „{payload_repo}“, nicht zu „{current_repo}“; der aktuelle Name ließ sich nicht prüfen. Nichts abgelegt.')
+    if same_repo(full, current_repo):
+        return True, f'Das Repository wurde umbenannt: „{payload_repo}“ → „{full}“. Der Code stammt aus der Zeit davor; eingecheckt.'
+    raise ValueError(f'Der Code gehört zu „{payload_repo}“ („{full}“), nicht zu „{current_repo}“; nichts abgelegt.')
 
 
 def decode_qr(img):
@@ -514,6 +561,13 @@ def checkin(base, config, files, checkout_id=None, date=None, repo=None):
 
     pages, found_ids = [], set()
     props, docx_data, report_extra = {}, None, {}
+    resolved_repos = {}
+
+    def resolve_cached(name):
+        if name not in resolved_repos:
+            resolved_repos[name] = resolve_repo_name(name)
+        return resolved_repos[name]
+
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         if kind == 'docx':
@@ -548,7 +602,9 @@ def checkin(base, config, files, checkout_id=None, date=None, repo=None):
                     rec['kennung'], rec['kapitel'] = payload['id'], payload['chapter'] or ''
                     found_ids.add(payload['id'])
                     if repo and payload['repo'] not in ('unbekannt', repo):
-                        raise ValueError(f'Der Code gehört zu {payload["repo"]}, nicht zu {repo}; nichts abgelegt')
+                        _, hint = check_repo(payload['repo'], repo, resolve_cached)
+                        if hint and not report_extra.get('repo_hinweis'):
+                            report_extra['repo_hinweis'] = hint
                 else:
                     rec['grund'] = 'kein QR-Code erkannt'
                 pages.append(rec)
@@ -987,6 +1043,8 @@ def summary(report):
     for key in ('programm', 'vergleich', 'zuordnung_abschnitte'):
         if report.get(key):
             lines.append(f'{key.capitalize()}: {report[key]}')
+    if report.get('repo_hinweis'):
+        lines.append(report['repo_hinweis'])
     if report.get('hinweis'):
         lines.append(report['hinweis'])
     if report.get('befunddatei'):

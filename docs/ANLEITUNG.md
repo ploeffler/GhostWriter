@@ -127,6 +127,17 @@ Den gesamten redaktionellen Kreislauf und die Git-Wege – einschließlich der A
 - **Mit anderen am Buch arbeiten (#455):** Lade weitere Personen in GitHub als Collaborators ein (Repository → Settings → Collaborators; Leser mit „Read“, Bearbeiter mit „Write“). Im Buch legst du in `ghostwriter.yml` unter `team` fest, wer Eigentümer, Bearbeiter oder Leser ist und welcher Bearbeiter abschließen darf (`approve: true`); mit `name` und `email` erscheinen die Commits einer Person unter ihrem Namen statt unter deinem. Der Assistent nennt jedem seine Rolle und bietet nur erlaubte Aktionen an. Die GitHub-Rechte bleiben die eigentliche Grenze: Wer „Write“ hat, kann Dateien auch selbst ändern. Wer das ausschließen will, richtet zusätzlich eine Regel mit Pflicht-Review ein (Settings → Rules). Die Prüfung im Änderungspaket lehnt Abschlüsse und Auflagen von Personen ohne Freigaberecht ab, ebenso Änderungen an der Team-Liste durch Nicht-Eigentümer. Maßgeblich ist die Team-Liste vor der Änderung, und geprüft wird, wer den Pull Request angelegt bzw. gepusht hat.
 - **Schon ein Buch aus v0.5?** Es läuft unverändert weiter. Wer mehrere Bücher möchte, wandelt das Repository einmal in eine Bibliothek um ([Updates → Von v0.5 auf v0.6](UPDATES.md#von-v05-auf-v06)).
 
+## Repository umbenannt
+
+Benennst du dein Buch- oder Bibliotheks-Repository auf GitHub um, leitet GitHub alte Adressen weiter. GhostWriter merkt sich den Namen aber an mehreren Stellen. Diese erste Stufe erkennt die Umbenennung und meldet sie:
+
+- **Web-App:** Beim nächsten Öffnen fragt sie den aktuellen Namen ab, aktualisiert `gw.repo` und meldet die Umbenennung. Prüfe danach die GitHub-Pages-Adresse; alte Links werden von GitHub nicht weitergeleitet.
+- **Einchecken:** QR-Codes auf Ausdrucken von vor der Umbenennung werden angenommen, wenn der alte Name auf das aktuelle Repository zeigt. Die Rückgabe nennt die Umbenennung. Ohne Netz bleibt die bisherige Ablehnung mit klarer Meldung.
+- **Profil und Skill:** `python scripts/assistant.py . rename-repo owner/neuer-name` zieht `assistant.yml`, den Skill-Namen und `START.md` nach. Die Kopie des persönlichen Skills im Claude-Konto musst du dort von Hand ersetzen.
+- **Tagesbericht:** Das Update meldet, wenn `assistant.yml`, `library.json` oder `origin` noch einen anderen Namen nennen.
+
+Nichts wird dabei automatisch auf den Standard-Branch geschrieben; Profil und Skill änderst du bewusst.
+
 ## Grafische Cover gestalten
 
 Sage im Chat beispielsweise: „Übernimm das Cremeweiß oben aus dem Coverbild für Rücken und Rückseite. Setze Titel, Untertitel und Autor in den freien oberen Bereich.“ Der Assistent zeigt den Farbwert, die betroffenen Flächen und einen Einstellungsvorschlag. Prüfe die Vorschau mit den aktuellen Buchtexten; erst nach deinem Speicherauftrag werden die Einstellungen für dieses Buch übernommen. Bildanalyse und Vorschau allein speichern nichts. Ein grafischer Verschiebeeditor ist nicht enthalten; die Textbereiche werden im Chat mit Zahlen eingestellt.

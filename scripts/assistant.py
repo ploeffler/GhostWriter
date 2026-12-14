@@ -27,6 +27,7 @@ neu erzeugt. Eigene Ergänzungen im erzeugten Skill gehören zwischen die Markie
 Skill-Name: <autor>-auf-<repo> (skill_name), z. B. cyberlefl325-auf-yawa.
 """
 import argparse
+import importlib.util
 import json
 import re
 import subprocess
@@ -332,7 +333,8 @@ def set_profile(base, changes, force=False):
              'author', 'voice', 'upstream']
     prof = {k: prof[k] for k in order if k in prof}
     header = '# Assistenten-Profil (#136): gilt für alle Bücher dieses Repositorys; daraus entsteht\n' \
-             '# .claude/skills/<skill>/SKILL.md (python scripts/assistant.py . skill). Keine Secrets, keine Manuskripttexte.\n'
+             '# .claude/skills/<skill>/SKILL.md (python scripts/assistant.py . skill). Keine Secrets, keine Manuskripttexte.\n' \
+             '# Repository umbenannt? python scripts/assistant.py . rename-repo owner/name (#1072)\n'
     Path(base, PROFILE).write_text(header + yaml.dump(prof, Dumper=_Dumper, allow_unicode=True, sort_keys=False, width=100), encoding='utf-8')
     write_skill(base, prof, force=force)
     removed = []
@@ -349,6 +351,60 @@ def set_profile(base, changes, force=False):
     if hand:
         files.append(str(hand.with_name('SKILL.md.bak').relative_to(base)))
     return prof, [], {'message': msg, 'files': files + removed}
+
+
+def _default_branch(base):
+    try:
+        out = subprocess.run(['git', '-C', str(base), 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'],
+                             capture_output=True, text=True, timeout=10)
+        name = out.stdout.strip()
+        return name.split('/', 1)[1] if out.returncode == 0 and '/' in name else 'main'
+    except (OSError, subprocess.SubprocessError):
+        return 'main'
+
+
+def rename_repo(base, new_repo, force=False):
+    """Repository-Namen in assistant.yml und im persönlichen Skill nachziehen und START.md neu erzeugen (#1072).
+
+    Die Kopie des Skills im Claude-Konto lässt sich von hier aus nicht ändern; der Hinweis nennt das ausdrücklich.
+    """
+    old = load(base)
+    if old is None:
+        return None, [f'kein {PROFILE}; zuerst ein Profil anlegen (assistant.py . draft, dann … set)'], None
+    new_repo = str(new_repo or '').strip()
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', new_repo):
+        return None, ['repo: bitte als owner/name angeben'], None
+    if old.get('repo') == new_repo and old.get('skill') == skill_name(old.get('author'), new_repo):
+        return old, [], {'message': 'Repository-Name unverändert', 'files': [], 'hint': ''}
+    old_skill = skill_path(base, old)
+    old_text = old_skill.read_text(encoding='utf-8') if old_skill.is_file() else ''
+    own = own_part(old_text) if is_generated(old_text) else ''
+    new_skill = skill_name(old.get('author'), new_repo)
+    prof, errs, _ = set_profile(base, {'repo': new_repo, 'skill': new_skill}, force=force)
+    if errs:
+        return None, errs, None
+    if own:   # eigene Ergänzungen aus dem alten Skill in den neuen übernehmen
+        skill_path(base, prof).write_text(with_own(render(base, prof), own), encoding='utf-8')
+    start_files, start_hint = [], ''
+    try:
+        spec = importlib.util.spec_from_file_location('gw_build_start', Path(__file__).with_name('build_start.py'))
+        if spec is None or spec.loader is None:
+            raise ImportError('build_start.py nicht ladbar')
+        build_start = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_start)
+        outputs = build_start.generate(base, repo=new_repo, branch=_branch(base) or _default_branch(base),
+                                       default_branch=_default_branch(base), profile=prof,
+                                       library_present=Path(base, 'library.json').is_file())
+        start_files = sorted(outputs)
+    except (OSError, ValueError, KeyError, yaml.YAMLError) as e:
+        start_hint = f'START.md nicht neu erzeugt: {e}'
+    files = [PROFILE, str(skill_path(base, prof).relative_to(base)), *start_files]
+    hint = ('Die Kopie des persönlichen Skills im Claude-Konto muss von Hand ersetzt werden (Skill dort löschen und '
+            'neu aus diesem Repository hinzufügen). Die GitHub-Pages-Adresse ändert sich mit dem Repository-Namen; '
+            'alte Links werden von GitHub nicht weitergeleitet.')
+    if start_hint:
+        hint = start_hint + ' ' + hint
+    return prof, [], {'message': 'Repository-Name in Profil und Skill geändert', 'files': files, 'hint': hint}
 
 
 def check(base):
@@ -372,7 +428,7 @@ def check(base):
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('base')
-    ap.add_argument('cmd', choices=['show', 'draft', 'set', 'skill', 'check'])
+    ap.add_argument('cmd', choices=['show', 'draft', 'set', 'skill', 'rename-repo', 'check'])
     ap.add_argument('arg', nargs='?')
     ap.add_argument('--repo', default='')
     ap.add_argument('--git-name', default='')
@@ -395,6 +451,20 @@ def main(argv):
         if errs:
             return 1
         print(f'✓ {result["message"]}: ' + ', '.join(result['files']))
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    if a.cmd == 'rename-repo':
+        if not a.arg:
+            print('✗ neuen Namen als owner/repo angeben')
+            return 1
+        prof, errs, result = rename_repo(base, a.arg, force=a.force)
+        for e in errs:
+            print(f'✗ {e}')
+        if errs:
+            return 1
+        print(f'✓ {result["message"]}: ' + ', '.join(result['files']))
+        if result.get('hint'):
+            print(result['hint'])
         print(json.dumps(result, ensure_ascii=False))
         return 0
     prof = load(base)

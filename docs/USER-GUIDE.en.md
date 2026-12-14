@@ -119,6 +119,17 @@ The assistant presents the release notes for approval and prepares a separate ed
 - **Working with others (#455):** Invite people as GitHub collaborators (repository → Settings → Collaborators; readers with “Read”, editors with “Write”). In `ghostwriter.yml` under `team`, set who is owner, editor or reader and which editor may finalize (`approve: true`); with `name` and `email` a person's commits appear under their own name instead of yours. The assistant tells everyone their role and only offers permitted actions. GitHub permissions remain the real limit: anyone with “Write” can also change files directly. To rule that out, add a rule with required review (Settings → Rules). The check on the change package rejects finalizing and editions by people without approval rights, and changes to the team list by anyone but an owner. The team list before the change counts, and the check looks at who opened the pull request or pushed.
 - **A v0.5 single book:** It can continue as a single book. To manage multiple books in one repository, the [updates guide](UPDATES.en.md#convert-an-existing-single-book-into-a-library) describes the optional conversion.
 
+## Repository renamed
+
+If you rename your book or library repository on GitHub, GitHub redirects old addresses. GhostWriter stores the name in several places. This first stage detects the rename and reports it:
+
+- **Web app:** On the next open it asks for the current name, updates `gw.repo` and reports the rename. Check the GitHub Pages address afterwards; GitHub does not redirect old links.
+- **Check-in:** QR codes on printouts from before the rename are accepted when the old name points to the current repository. The return report names the rename. Without a network connection, the previous rejection with a clear message remains.
+- **Profile and skill:** `python scripts/assistant.py . rename-repo owner/new-name` updates `assistant.yml`, the skill name and `START.md`. Replace the copy of the personal skill in your Claude account by hand.
+- **Daily report:** The update reports when `assistant.yml`, `library.json` or `origin` still name a different repository.
+
+Nothing is written to the default branch automatically; you change profile and skill deliberately.
+
 ## Design graphic covers
 
 Ask in chat, for example: “Use the cream color at the top of the cover image for the spine and back. Place the title, subtitle and author in the free upper area.” The assistant shows the hex color, affected panels and proposed settings. Check a preview with the current book text, then explicitly ask to save the settings for this book. Analysis and preview alone save nothing. Text areas are adjusted numerically in chat; a graphical drag editor is not included.
