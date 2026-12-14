@@ -3084,6 +3084,8 @@ def project_settings_view(base, config, args):
     upd_auto, upd_text, upd_hint = update_info(base, config)
     auto_merge = (config.get('changes') or {}).get('auto_merge') is True
     lim = config.get('limits') or {}
+    src = config.get('sources') or {}
+    bib = src.get('bibliography') or {}
     lim_sum = limit_summary(base, config)
     if args.text:
         page = {'a5': view_message('settings.a5'), '12x19': '12 × 19 cm', '13.5x21.5': view_message('settings.page_135'), 'a4': 'A4'}
@@ -3101,6 +3103,11 @@ def project_settings_view(base, config, args):
                              view_message('settings.subsections_row', p_a=jn((config.get('structure') or {}).get('subsections') is True)),
                              view_message('settings.updates_row', p_a=jn(upd_auto)),
                              view_message('settings.auto_merge_row', p_a=jn(auto_merge)),
+                             '', f'**{view_message("settings.sources")}**', '', view_message('settings.fields_table'), '|---|---|---|',
+                             view_message('settings.source_notes_row', p_a=view_message('settings.source_notes_footnotes') if (src.get('notes') or 'footnotes') == 'footnotes' else view_message('settings.source_notes_none')),
+                             view_message('settings.citation_style_row', p_a=view_message('settings.citation_style_notes') if (src.get('style') or 'notes') == 'notes' else view_message('settings.citation_style_numeric')),
+                             view_message('settings.bibliography_group_row', p_a=view_message('settings.bibliography_group_book') if (bib.get('group') or 'book') == 'book' else view_message('settings.bibliography_group_chapter')),
+                             view_message('settings.bibliography_scope_row', p_a=view_message('settings.bibliography_scope_cited') if (bib.get('scope') or 'cited') == 'cited' else view_message('settings.bibliography_scope_all')),
                              view_message('settings.budget_row', p_a=lim.get("ai_budget_monthly") or "–"),
                              view_message('settings.minutes_row', p_a=lim.get("actions_minutes_monthly") or "–"),
                              view_message('settings.actions_budget_row', p_a=num_text(lim.get("actions_budget_monthly")) or "–"),
@@ -3113,7 +3120,10 @@ def project_settings_view(base, config, args):
     return fill('projekteinstellungen.html', {'FACT_CHECK_DEFAULT': fc, 'PAGE_SIZE': ts['page_size'], 'FONT': ts['font'],
                                               'FONT_SIZE': str(ts['font_size']).rstrip('0').rstrip('.') if isinstance(ts['font_size'], float) else str(ts['font_size']),
                                               'TITLE_PAGE': b(ts['title_page']), 'IMPRINT': b(ts['imprint']), 'TOC': b(ts['toc']),
-                                              'TOC_DEPTH': str(ts['toc_depth']), 'UPDATES_AUTO': b(upd_auto), 'CHANGES_AUTO_MERGE': b(auto_merge),
+                                              'TOC_DEPTH': str(ts['toc_depth']),
+                                              'SOURCES_NOTES': src.get('notes') or 'footnotes', 'SOURCES_STYLE': src.get('style') or 'notes',
+                                              'SOURCES_BIB_GROUP': bib.get('group') or 'book', 'SOURCES_BIB_SCOPE': bib.get('scope') or 'cited',
+                                              'UPDATES_AUTO': b(upd_auto), 'CHANGES_AUTO_MERGE': b(auto_merge),
                                               'GW_VERSION_TEXT': upd_text, 'GW_UPDATE_HINT': upd_hint,
                                               'AI_DISCLOSURE_TEXT': ai_disc_text(config),
                                               'LIMIT_BUDGET': num_text(lim.get('ai_budget_monthly')),
