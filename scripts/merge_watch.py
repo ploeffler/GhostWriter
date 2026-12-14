@@ -18,6 +18,7 @@ import argparse
 import json
 import subprocess
 import sys
+from datetime import datetime, timezone
 
 QUEUE_ISSUE = 806
 LABEL_READY = "merge-bereit"
@@ -26,24 +27,23 @@ REQUIRED_CHECKS = ("validate", "library")
 MERGE_METHOD = "merge"
 
 
-def evaluate(pr, checks, review_decision="APPROVED"):
-    """Entscheidet über einen PR. Reine Funktion, ohne Netzwerk."""
+def blockers(pr, checks, review_decision="APPROVED"):
+    """Gründe, die gegen einen Merge sprechen. Reine Funktion, ohne Netzwerk."""
     labels = {label["name"] for label in pr.get("labels") or []}
     if pr.get("draft"):
-        return False, "Entwurf"
-    if LABEL_READY not in labels:
-        return False, f"Label {LABEL_READY} fehlt"
+        return ["Entwurf"]
     if LABEL_BLOCK in labels:
-        return False, f"Label {LABEL_BLOCK} gesetzt"
+        return [f"Label {LABEL_BLOCK} gesetzt"]
     if (pr.get("base") or {}).get("ref") != "main":
-        return False, "Basis ist nicht main"
+        return ["Basis ist nicht main"]
     head = (pr.get("head") or {}).get("ref") or ""
-    if head.startswith("release/"):
-        return False, "Release-Branch"
+    explicit = LABEL_READY in labels
+    if head.startswith("release/") and not explicit:
+        return ["Release-Branch ohne ausdrückliches Label"]
     if pr.get("mergeable_state") not in (None, "clean"):
-        return False, f"Zustand {pr.get('mergeable_state')}"
+        return [f"Zustand {pr.get('mergeable_state')}"]
     if review_decision == "CHANGES_REQUESTED":
-        return False, "offener Änderungswunsch"
+        return ["offener Änderungswunsch"]
     by_name = {}
     for run in checks or []:
         name = run.get("name") or ""
@@ -52,10 +52,37 @@ def evaluate(pr, checks, review_decision="APPROVED"):
     for name in REQUIRED_CHECKS:
         run = by_name.get(name)
         if run is None:
-            return False, f"Prüfung {name} fehlt"
+            return [f"Prüfung {name} fehlt"]
         if run.get("status") != "completed" or run.get("conclusion") != "success":
-            return False, f"Prüfung {name} nicht grün"
-    return True, "bereit"
+            return [f"Prüfung {name} nicht grün"]
+    return []
+
+
+def evaluate(pr, checks, review_decision="APPROVED"):
+    """Merge mit ausdrücklichem Label."""
+    labels = {label["name"] for label in pr.get("labels") or []}
+    if LABEL_READY not in labels:
+        return False, f"Label {LABEL_READY} fehlt"
+    reasons = blockers(pr, checks, review_decision)
+    return (False, reasons[0]) if reasons else (True, "bereit")
+
+
+def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5):
+    """Ohne Label mergebar: grün, kein Entwurf, kein Release-Branch, Kopf ruht."""
+    labels = {label["name"] for label in pr.get("labels") or []}
+    if LABEL_READY in labels:
+        return False, f"Label {LABEL_READY} schon gesetzt"
+    head = (pr.get("head") or {}).get("ref") or ""
+    if head.startswith("release/"):
+        return False, "Release-Branch nur mit Label"
+    reasons = blockers(pr, checks, review_decision)
+    if reasons:
+        return False, reasons[0]
+    if commit_age_minutes is None:
+        return False, "Alter des Kopfes unbekannt"
+    if commit_age_minutes < min_age:
+        return False, f"Kopf erst {commit_age_minutes:.0f} Minuten alt"
+    return True, "grün und ruht"
 
 
 def gh(path, method="GET", fields=None):
@@ -93,6 +120,19 @@ def candidates(repo):
     return [pr for pr in gh(f"repos/{repo}/pulls?state=open&per_page=100") if not pr.get("draft")]
 
 
+def head_age_minutes(repo, sha):
+    info = gh(f"repos/{repo}/commits/{sha}")
+    stamp = ((info.get("commit") or {}).get("committer") or {}).get("date")
+    if not stamp:
+        return None
+    when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    return (datetime.now(timezone.utc) - when).total_seconds() / 60
+
+
+def add_ready_label(repo, number):
+    gh(f"repos/{repo}/issues/{number}/labels", "POST", {"labels[]": LABEL_READY})
+
+
 def merge_one(repo, pr, dry_run):
     number = pr["number"]
     sha = pr["head"]["sha"]
@@ -118,16 +158,27 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="ploeffler/GhostWriter")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--min-age", type=float, default=5.0,
+                        help="Mindestalter des Kopf-Commits in Minuten (Standard 5)")
     args = parser.parse_args(argv)
 
     ensure_label(args.repo)
     skipped, merged = [], []
     for pr in candidates(args.repo):
         checks = gh(f"repos/{args.repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
-        ok, reason = evaluate(pr, checks, latest_review_decision(args.repo, pr["number"]))
+        decision = latest_review_decision(args.repo, pr["number"])
+        ok, reason = evaluate(pr, checks, decision)
+        labelled = False
+        if not ok:
+            age = head_age_minutes(args.repo, pr["head"]["sha"])
+            ok, reason = auto_ready(pr, checks, decision, age, args.min_age)
+            if ok:
+                labelled = True
         if not ok:
             skipped.append(f"#{pr['number']}: {reason}")
             continue
+        if labelled and not args.dry_run:
+            add_ready_label(args.repo, pr["number"])
         merged.append(merge_one(args.repo, pr, args.dry_run))
         break
 
