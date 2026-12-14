@@ -971,7 +971,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.7", APP_BUILD = "0ff625fa3f36", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.7", APP_BUILD = "4d8106c179d6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2129,6 +2129,13 @@ async function settingsView(openGroup){
     <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section>`;
   const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
+  const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
+  const editorCard = `<section class="card"><b>Editor</b><p class="dim" style="margin:6px 0">Gilt für das Manuskriptfeld und wird beim nächsten Abschnitt wirksam. Ein Link mit <code>?editor=…</code> hat Vorrang und wird nicht gespeichert. Milkdown ist eine Vorschau; GhostWriter-Syntax und Roundtrip-Guard folgen in #1156.</p>
+    <label style="display:block;font-size:13px">Editor <select data-act="set-editor" aria-label="Editor für Manuskripte">
+      <option value="easymde"${edMode === "easymde" ? " selected" : ""}>EasyMDE (Standard)</option>
+      <option value="milkdown"${edMode === "milkdown" ? " selected" : ""}>Milkdown (Vorschau)</option>
+      <option value="text"${edMode === "text" ? " selected" : ""}>Einfaches Textfeld</option>
+    </select></label><p id="seteditor" class="dim" role="status" style="margin-top:6px"></p></section>`;
   const speicher = `<section class="card"><b>Speicher auf diesem Gerät</b><table class="kv">${row("Belegt", `${fmtBytes(dev.storageUsed)} von ${fmtBytes(dev.storageQuota)}`)}${row("Dauerhaft angefordert", dev.persisted === true ? "ja" : dev.persisted === false ? "nein" : "unbekannt")}${row("Nicht hochgeladene Änderungen", st.unsaved ? `<b>${st.unsaved}</b> (${fmtBytes(st.bytes)})` : "keine")}${row("App-Hülle (Dateien)", String(st.hull))}</table>${dev.persisted === false && dev.persistApi ? '<button class="btn" data-act="set-persist">Dauerhaften Speicher anfordern</button>' : ""}<p class="dim">Token, nicht hochgeladene Änderungen, Offline-Bestand und heruntergeladene Modelle bleiben erhalten.</p><button class="btn" data-act="set-shell-reset">App-Hülle neu laden</button></section>`;
   const devRows = [["System", esc(dev.platform || "unbekannt") + (dev.mobile ? " (Mobilgerät)" : "")], ["Browser", esc(errBrowser().split(" · ")[0])], ["Als App installiert", yn(dev.pwa)], ["Online", NET.online === false ? "nein" : "ja"], ["GitHub erreichbar", yn(dev.github)],
     ["WebGPU", dev.webgpu ? "ja" + (dev.shaderF16 ? ", shader-f16" : "") : "nein"], ["Arbeitsspeicher (grob)", dev.memoryGB ? dev.memoryGB + " GB" : "unbekannt (nicht jeder Browser meldet ihn)"], ["Prozessorkerne", dev.cores || "unbekannt"],
@@ -2148,7 +2155,7 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", ki: kiBody(), geraet: speicher + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", ki: kiBody(), geraet: speicher + editorCard + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
@@ -2238,7 +2245,14 @@ document.addEventListener("click", async ev => {
   if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";
     try { await savePlugins(); } catch (e) { S.msg = failMsg(e); return settingsView("plugins"); } }
 });
-document.addEventListener("change", ev => { if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0"); });
+document.addEventListener("change", ev => {
+  if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
+  if (ev.target.dataset && ev.target.dataset.act === "set-editor"){
+    const v = ev.target.value; if (!["easymde", "milkdown", "text"].includes(v)) return;
+    store.set("gw.editor", v);
+    const el = $("seteditor"); if (el) el.textContent = "Gespeichert. Gilt beim nächsten Abschnitt." + (new URLSearchParams(location.search).get("editor") ? " Der Link ?editor=… hat Vorrang." : "");
+  }
+});
 /* Kontingent beim Zurückkehren in den Tab neu lesen, nicht im Sekundentakt (#1143, 5a). */
 document.addEventListener("visibilitychange", () => {
   if (typeof document.visibilityState === "string" && document.visibilityState !== "visible") return;
@@ -7647,9 +7661,21 @@ async function milkdownCreate(area){
     destroy: () => { area.hidden = false; host.remove(); return editor.destroy(); }
   };
 }
-/* EasyMDE für das Manuskriptfeld; ?editor=text verwendet das einfache Textfeld.
+/* EasyMDE ist der Standard, Milkdown ein optionaler Modus (#1155); ?editor=text nutzt das einfache Textfeld.
    Speichern und Freigaben bleiben bei GhostWriter. Keine eigenen Entwürfe im localStorage. */
-const GW_EDITOR = {mode:new URLSearchParams(location.search).get("editor") || "easymde", enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
+const GW_EDITOR_KEY = "gw.editor", GW_EDITOR_MODES = ["easymde", "milkdown", "text"];
+function editorMode(){
+  const q = new URLSearchParams(location.search).get("editor");
+  if (GW_EDITOR_MODES.includes(q)) return q;                         // Direktlink hat Vorrang, wird nicht gespeichert
+  const v = typeof store !== "undefined" ? store.get(GW_EDITOR_KEY) : null;
+  return GW_EDITOR_MODES.includes(v) ? v : "easymde";
+}
+const GW_EDITOR = {mode:editorMode(), enabled:editorMode() !== "text", assets:null, active:null, field:null};
+function editorSyncMode(){
+  const mode = editorMode();
+  if (mode !== GW_EDITOR.mode){ GW_EDITOR.mode = mode; GW_EDITOR.assets = null; }
+  GW_EDITOR.enabled = mode !== "text";
+}
 function editorAssets(){
   if (GW_EDITOR.assets) return GW_EDITOR.assets;
   if (GW_EDITOR.mode === "milkdown") return (GW_EDITOR.assets = milkdownAssets());
@@ -7677,6 +7703,7 @@ function editorPreview(markdown){
 }
 async function editorAttach(name, root){
   editorRelease();
+  editorSyncMode();
   if (name !== "abschnitt-bearbeiten") return;
   const area = root.querySelector("#gw-ms"); if (!area) return;
   const initial = area.value;

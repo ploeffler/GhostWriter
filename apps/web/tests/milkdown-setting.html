@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<base href="../">
+<title>Editor-Einstellung (#1155)</title>
+<div id="gw"></div>
+<p id="result">RUN</p>
+<script>const store = {get: k => k === 'gw.editor' ? 'milkdown' : null, set: () => {}}; const GW_PORTS = {};</script>
+<script src="milkdown-editor-web.js"></script>
+<script src="editor-web.js"></script>
+<script>
+(async () => {
+  const result = document.getElementById('result');
+  const wait = async () => { for (let i = 0; i < 120 && !GW_EDITOR.active; i++) await new Promise(r => setTimeout(r, 25)); };
+  const assert = (v, m) => { if (!v) throw Error(m); };
+  try {
+    const gw = document.getElementById('gw');
+    gw.innerHTML = '<div class="gw-lockable"><textarea id="gw-ms"># Aus der Einstellung\n\nText.</textarea></div>';
+    GW_PORTS.afterRender('abschnitt-bearbeiten', gw);
+    if (new URLSearchParams(location.search).get('editor') === 'text') {
+      await new Promise(r => setTimeout(r, 80));
+      assert(!GW_EDITOR.active, 'URL-Override text wurde ignoriert');
+      assert(!document.querySelector('.gw-milkdown'), 'Milkdown trotz URL-Override text');
+      assert(!document.getElementById('gw-ms').hidden, 'Textfeld trotz URL-Override text verborgen');
+      result.textContent = 'PASS: URL-Override text hat Vorrang vor gw.editor.';
+      return;
+    }
+    await wait();
+    assert(GW_EDITOR.mode === 'milkdown', 'gw.editor=milkdown wurde nicht gelesen');
+    assert(GW_EDITOR.active && GW_EDITOR.active.editor.value().includes('# Aus der Einstellung'), 'Milkdown fehlt');
+    result.textContent = 'PASS: gw.editor=milkdown startet Milkdown ohne URL-Parameter.';
+  } catch (e) {
+    result.textContent = 'FAIL:' + (e && e.message || e);
+  }
+})();
+</script>
+</html>
