@@ -1,7 +1,8 @@
-# Prompt-Profiler: Bestandsaufnahme und erster Baustein
+# Prompt-Profiler: Bestandsaufnahme und Stufe 1
 
 Bezug: [Issue #204](https://github.com/ploeffler/GhostWriter/issues/204).
-Bestandsaufnahme des Hauptstands `df49fbd`; keine zusätzliche Plattformunterstützung zugesagt.
+Stand: 14.12.2026. Lesende Bestandsaufnahme; keine zusätzliche Plattformunterstützung
+zugesagt und kein Prompt-Compiler. English: [PROMPT-PROFILER.en.md](PROMPT-PROFILER.en.md).
 
 ## Vorhandene Modellwege und Prompt-Bestandteile
 
@@ -55,6 +56,39 @@ und Kosten werden nicht erfunden. Volltexte und frei übergebene Zusatzfelder
 werden nicht in den Report übernommen; Fingerprints können dennoch Rückschlüsse
 auf bekannte Inhalte ermöglichen. Reports entsprechend vertraulich behandeln.
 Der Snapshot-Profiler sendet keine Anfrage und schreibt keine Datei.
+
+## Core-Plan aus Buchdateien (Stufe 1)
+
+`--book` liest nur, was GhostWriter selbst für einen Lauf zusammenstellt:
+`START.md` (sonst `templates/start/<sprache>.md`), die Vorgaben aus
+`ghostwriter.yml` (`project`, `rules`, `style`, `workflow`), optional den
+gewählten Abschnitt, eine Aufgabendatei und einen Gesprächsverlauf. Jeder
+Bestandteil trägt Herkunft, Typ, Geltungsbereich, Priorität,
+Aktivierungsbedingung, Position und Fingerprint. Der Report nennt Ebenen,
+Zeichen und Tokens; er enthält keine Volltexte.
+
+```sh
+python3 scripts/prompt_profiler.py --book /pfad/zum/buch \
+  --section 1.1 --task-file /tmp/auftrag.md --conversation-file /tmp/chat.md \
+  --model <modell> --tokenizer tiktoken
+```
+
+Die Abschnittsangabe ist eine ID (`sec-…`) oder eine Nummer (`1.1`). Ohne
+`--tokenizer tiktoken` oder ohne installiertes `tiktoken` bleibt die Messung
+die offene Schätzung Zeichen/3,5; der Report nennt den Grund
+(`tiktoken_unavailable`). Der Core-Plan ist kein Versand: `adapter_payload`
+bleibt `not_observed`, Provider-Tokens und Kosten bleiben unbekannt.
+
+Zusätzlich prüft der Profiler deterministisch auf exakte Duplikate, ähnliche
+Formulierungen (`sequence_matcher`, ab 0,92) und mögliche Gegenbegriffe bei
+gemeinsamem Bezug. Jeder Befund nennt Quellen und bleibt `review_only`; es wird
+nichts gekürzt, gelöscht oder umgeschrieben. Der Cache-Kandidat ist nur ein
+stabiler Präfix, keine behauptete Provider-Cache-Wirkung.
+
+Der Report enthält `layers`, `repeated_content`, `cache`, `findings`,
+`suggestions` und `analysis`. `expected_saving_tokens` ist eine Schätzung,
+keine gemessene Einsparung. Bei mehr als 60 Bestandteilen werden die
+Paarvergleiche begrenzt; der Report nennt das Limit.
 
 ## Erfassung an den vorhandenen API-Wegen
 
@@ -143,15 +177,20 @@ Gemessene Usage und Kosten werden daher nicht behauptet. Der Snapshot-CLI-Modus
 
 ## Noch offen für Phase 1
 
-- Core-Bausteine beim Aufbau feiner in Projekt-, Aufgaben- und Abschnittskontext zerlegen.
+- Projekt-/Workflow-Vorgaben in einzelne Regeln zerlegen (Anweisungskatalog).
 - Einen realen Modellaufruf und die tatsächlichen Providerwerte abnehmen;
   bisher wurde der Transport mit simulierten HTTP-Antworten geprüft.
-- Passende Tokenizer, Buch-/Kapitel-/Abschnittszuordnung und getrennte Kostenwerte.
-- Semantische Vorschläge für Überschneidungen und Konflikte mit Fundstellen.
+- Buch-/Kapitelzuordnung und getrennte Kostenwerte; der Tokenizer ist optional
+  vorhanden, fehlt er, bleibt die Schätzung gekennzeichnet.
+- KI-basierte semantische Vorschläge; die deterministischen Heuristiken für
+  Duplikate, Nähe und Gegenbegriffe sind vorhanden, aber keine autoritative
+  Regelentscheidung.
 - Open-WebUI-/Ollama-Installation mit echtem Chat prüfen; bisher Adaptertests mit simuliertem Plattformaufruf.
 - Repräsentative Aufgabenabnahme einschließlich Regel-Erhalt.
 
-Phase 1 ist mit diesen Bausteinen **noch nicht vollständig abgenommen**.
+Stufe 1 liefert den Core-Plan aus Buchdateien, Ebenen- und Tokenwerte, optionale
+Tokenizer, Wiederholungsanteile, Cache-Kandidaten und deterministische
+Prüfhinweise. Phase 1 ist damit **noch nicht vollständig abgenommen**.
 Anweisungskatalog und Compiler folgen separat nach realen Messungen.
 
 ---
