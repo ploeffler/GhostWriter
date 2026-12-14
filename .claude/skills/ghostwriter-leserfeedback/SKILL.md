@@ -35,8 +35,10 @@ Bediensprache-Glossar (`docs/BEDIENGLOSSAR.md`, englisch `docs/USER-GLOSSARY.en.
 4. **Stelle finden:** das Kapitel der richtigen Auflage im Manuskript suchen und
    Abschnitt/Absatz bestimmen. Trefferqualität `sicher` oder `unsicher`; bei
    Unsicherheit zwei oder drei Kandidaten zeigen. Keine Buchzitate ins Issue.
-5. **Beschreiben:** Art (`Fehler`, `Wunsch`, `Frage`, `Lob`), Zusammenfassung in
-   eigenen Worten, Pseudonym und Kanal. Lob nur zählen, kein Issue. Einen
+5. **Beschreiben:** `feedback.yml` im Ordner anlegen (Kennung, Auflage, Kapitel,
+   Absatz, Art `Fehler`/`Wunsch`/`Frage`/`Lob`, Zusammenfassung in eigenen Worten,
+   Pseudonym, Kanal, `offen`). Nur Sichtbares und Erzähltes; keine Personen auf
+   Fotos erkennen oder beschreiben. Lob nur zählen, kein Issue. Einen
    Antwortvorschlag an den Leser in zwei bis drei Sätzen formulieren; der Owner
    versendet selbst.
 6. **Abgleichen:** Duplikate über Kapitel-ID und Absatz in `feedback/` und in den
