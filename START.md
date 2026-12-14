@@ -348,6 +348,7 @@ Klicks in den Chat-Vorlagen schicken eine Zeile Text und feste Daten: als Kennze
 | `Karte` | Karte der Schauplätze mit Zeitachse: Orte mit `position`, Route je Figur aus der Chronologie (`scripts/places_map.py . text`, #648) |
 | `Einstellungen`, `KI-Dienste` | das jeweilige Formular |
 | `Alle Einstellungen` | Übersicht aller Einstellungen mit Wert, Herkunft und Formular (`render_view.py . settings-overview [gruppe | bibliothek | serie <id> | sammelband <id>]`, nur lesend, Widget bzw. `--text`, #299) |
+| `Fähigkeiten`, `Clients` | Fähigkeits-Matrix der Chat-Clients als Text (`render_view.py . capabilities [--language de\|en]`): verfügbar, nicht verfügbar, ungeprüft; Voraussetzungen und Planung getrennt (#555, Stufe 1) |
 | `In den Buchtext einarbeiten` | besprochene Inhalte in den Manuskriptentwurf im Chat integrieren; noch keine Repository-Änderung |
 | `Buchstand aktualisieren` | aktuellen Buchstand aus dem Buch-Repository neu lesen und den Chat-Kontext abgleichen; nicht gespeicherte Entwürfe erhalten und Abweichungen zeigen |
 | `Buchstand speichern` | freigegebene Chat-Änderungen in das Buch-Repository übertragen und im Arbeits-Branch als offenen Pull Request speichern |

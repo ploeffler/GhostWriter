@@ -13,7 +13,10 @@ python scripts/render_view.py <projektordner> providers-edit [--repo owner/name]
 python scripts/render_view.py <projektordner> library --library library.json [--repo owner/name] [--text]
 python scripts/render_view.py <projektordner> data --library library.json [--github github.json] [--repo owner/name] [--text]
 python scripts/render_view.py <projektordner> approval-writing 2.4 | approval-section 2.4 | approval-chapter 2 [--revoke] [--text]
+python scripts/render_view.py <projektordner> capabilities [--language de|en]
 ```
+
+`capabilities` ist immer eine Textfassung: die Fähigkeits-Matrix der Chat-Clients aus `templates/clients.yml`, ohne Widget und ohne Aktion (#555, Stufe 1).
 
 ## Darstellungsmodus (verbindlich)
 
