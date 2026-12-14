@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/provider-resources.schema.json",
+  "title": "Ressourcenregister je Repository, Anbieter und Konto (V0, #1216)",
+  "description": "Eingefrorener V0-Vertrag für das Ressourcenregister (Vorschlag: .ghostwriter/runtime/provider-resources.json auf ghostwriter/runtime). Das Register enthält nur Ressourcen- und Operationsmetadaten, keine Secrets, keine Buchtexte und keine zweite Auftragsqueue. Maßgeblich ist das Register; ein browserlokaler Anker ist nur Cache. resource_key = repository_id + provider + provider_account_id. owner/repo ist Beschriftung, kein Schlüssel.",
+  "type": "object",
+  "required": ["schema_version", "resources"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1, "description": "Vertragsversion; unbekannte Versionen dürfen keinen Create freigeben."},
+    "updated_at": {"type": "string", "format": "date-time", "description": "Zeitpunkt der letzten Registeränderung."},
+    "resources": {"type": "array", "items": {"$ref": "#/$defs/resource"}}
+  },
+  "$defs": {
+    "resource": {
+      "type": "object",
+      "required": ["resource_key", "repository_id", "repository", "provider", "provider_account_id", "generation", "state", "updated_at"],
+      "additionalProperties": false,
+      "properties": {
+        "resource_key": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9._:@/-]+$", "description": "Stabiler Schlüssel: repository_id + provider + provider_account_id."},
+        "repository_id": {"type": "string", "minLength": 1, "description": "Stabile Repository-ID des Anbieters (bei GitHub die numerische ID), nicht owner/repo."},
+        "repository": {"type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$", "description": "Beschriftung owner/repo; nur Anzeige und Migrationshilfe."},
+        "provider": {"enum": ["openhands", "openai", "anthropic"], "description": "Anbieter des Ressourcenvertrags."},
+        "provider_account_id": {"type": "string", "minLength": 1, "description": "Stabile Konto-ID beim Anbieter; kein Schlüssel und kein Secret."},
+        "generation": {"type": "integer", "minimum": 0, "description": "Erhöht sich bei jeder bestätigten Zuordnungsänderung; alte Clients dürfen keine neuere Generation überschreiben."},
+        "state": {"enum": ["unbound", "creating", "starting", "ready", "paused", "dispatch_uncertain", "deleting", "missing_confirmed", "blocked"], "description": "unbound = keine bestätigte Zuordnung, nicht 'beim Anbieter existiert nichts'. dispatch_uncertain blockiert automatische Neuanlage bis zum Abgleich."},
+        "updated_at": {"type": "string", "format": "date-time", "description": "Zeitpunkt der letzten Änderung dieses Eintrags."},
+        "sandbox_id": {"type": "string", "minLength": 1, "description": "Bestätigte Sandbox-/Container-ID; fehlt bei creating, dispatch_uncertain und missing_confirmed."},
+        "anchor_conversation_id": {"type": "string", "minLength": 1, "description": "Bevorzugte Sitzung für weitere Aufträge auf derselben Ressource."},
+        "start_task_id": {"type": "string", "minLength": 1, "description": "Start-Task der letzten bestätigten Anlage."},
+        "verified_at": {"type": "string", "format": "date-time", "description": "Letzte belastbare Prüfung der Ressource beim Anbieter."},
+        "error_code": {"type": "string", "minLength": 1, "description": "Maschinenlesbarer Fehler, z. B. START_RESPONSE_LOST, AUTH, QUOTA, CAPABILITY_MISSING."},
+        "note": {"type": "string", "description": "Kurzer Betriebshinweis; keine Buchtexte und keine Secrets."},
+        "operation": {"$ref": "#/$defs/operation"},
+        "metrics": {"$ref": "#/$defs/usage"}
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": ["operation_id", "operation_kind", "claim_owner", "claimed_at", "lease_until", "dispatch_status"],
+      "additionalProperties": false,
+      "properties": {
+        "operation_id": {"type": "string", "minLength": 1, "description": "Eindeutige Kennung des lokalen Versuchs; auch nach Absturz wiederfindbar."},
+        "operation_kind": {"enum": ["create", "resume", "pause", "delete", "rebuild", "start", "continue", "cancel"]},
+        "claim_owner": {"type": "string", "minLength": 1, "description": "Gerät, Sitzung oder Client, der den Versuch beansprucht."},
+        "claimed_at": {"type": "string", "format": "date-time"},
+        "lease_until": {"type": "string", "format": "date-time", "description": "Ablauf der Lease. Eine abgelaufene Lease ist kein Beleg für einen Nichtstart."},
+        "dispatch_status": {"enum": ["not_sent", "sent", "accepted", "uncertain", "failed", "completed"], "description": "uncertain bedeutet: Antwort verloren oder unklar; kein blindes Retry."},
+        "dispatch_id": {"type": "string", "minLength": 1, "description": "Eigene Dispatch-Kennung, soweit der Anbieter sie in Metadaten trägt."},
+        "attempt": {"type": "integer", "minimum": 1},
+        "idempotency_key": {"type": "string", "minLength": 1, "description": "Nur verwenden, wenn der konkrete Anbieter-Endpunkt Idempotenz dokumentiert."},
+        "external_id": {"type": "string", "minLength": 1, "description": "Anbieter-ID der Operation, sobald sie bekannt ist."},
+        "last_checked_at": {"type": "string", "format": "date-time", "description": "Letzter Abgleich des unklaren Ausgangs."}
+      }
+    },
+    "external_ids": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Anbieterkennungen getrennt von der HTTP-Request-ID. Fehlende Werte bleiben unbekannt, nicht null im Sinne von 'nicht gestartet'.",
+      "properties": {
+        "response_id": {"type": "string", "minLength": 1},
+        "conversation_id": {"type": "string", "minLength": 1},
+        "session_id": {"type": "string", "minLength": 1},
+        "turn_id": {"type": "string", "minLength": 1},
+        "container_id": {"type": "string", "minLength": 1},
+        "batch_id": {"type": "string", "minLength": 1},
+        "request_id": {"type": "string", "minLength": 1},
+        "sandbox_id": {"type": "string", "minLength": 1},
+        "start_task_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "error_class": {
+      "enum": ["auth", "rate_limit", "quota", "budget", "unavailable", "invalid", "capability_missing", "unknown"],
+      "description": "Gemeinsame Fehlerklasse für B/E; unbekannte Anbieterfehler bleiben unknown und werden nicht als Erfolg behandelt."
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Eine Feldliste für Registermetriken und spätere Q-Verbrauchsdatensätze. Fehlende Werte sind unbekannt, niemals automatisch null.",
+      "properties": {
+        "job_id": {"type": "string", "minLength": 1},
+        "attempt": {"type": "integer", "minimum": 1},
+        "dispatch_id": {"type": "string", "minLength": 1},
+        "repository_id": {"type": "string", "minLength": 1},
+        "provider": {"enum": ["openhands", "openai", "anthropic"]},
+        "model": {"type": "string", "minLength": 1},
+        "effort": {"type": "string", "minLength": 1},
+        "execution": {"type": "string", "minLength": 1, "description": "Ausführungsart, z. B. direct, background, batch, agents, sandbox."},
+        "pricing": {"type": "string", "minLength": 1, "description": "Tarif oder Preisquelle; fehlt = unbekannt."},
+        "base_commit": {"type": "string", "minLength": 1},
+        "content_hash": {"type": "string", "minLength": 1},
+        "sandbox_start": {"type": "boolean"},
+        "sandbox_reuse": {"type": "boolean"},
+        "sandbox_resume": {"type": "boolean"},
+        "sandbox_id": {"type": "string", "minLength": 1},
+        "start_task_id": {"type": "string", "minLength": 1},
+        "quota_before": {"type": "integer", "minimum": 0},
+        "quota_after": {"type": "integer", "minimum": 0},
+        "reuse_fallback": {"type": "boolean"},
+        "warm_pool": {"type": "boolean"},
+        "resource_state": {"enum": ["new", "reused", "expired", "unknown"]},
+        "container_size": {"type": "string", "minLength": 1},
+        "usage_intervals": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "tool_calls": {"type": "integer", "minimum": 0},
+        "web_searches": {"type": "integer", "minimum": 0},
+        "input_tokens": {"type": "integer", "minimum": 0},
+        "cached_input_tokens": {"type": "integer", "minimum": 0},
+        "cache_write_tokens": {"type": "integer", "minimum": 0},
+        "output_tokens": {"type": "integer", "minimum": 0},
+        "reasoning_tokens": {"type": "integer", "minimum": 0},
+        "wait_ms": {"type": "integer", "minimum": 0},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "polls": {"type": "integer", "minimum": 0},
+        "retries": {"type": "integer", "minimum": 0},
+        "error_code": {"type": "string", "minLength": 1},
+        "error_class": {"$ref": "#/$defs/error_class"},
+        "cancelled": {"type": "boolean"},
+        "dispatch_uncertain": {"type": "boolean"},
+        "conflicts": {"type": "integer", "minimum": 0},
+        "resumes": {"type": "integer", "minimum": 0},
+        "price_source_at": {"type": "string", "format": "date-time"},
+        "cost_usd": {"type": "number", "minimum": 0},
+        "cost_status": {"enum": ["known", "estimated", "unknown"]},
+        "cost_missing": {"type": "boolean", "description": "true, wenn die Kostensumme unvollständig ist; nicht als null behandeln."},
+        "accepted": {"type": "boolean", "description": "Fachliche Annahme des Ergebnisses."},
+        "rework": {"type": "boolean", "description": "Nacharbeit nötig."}
+      }
+    },
+    "capability": {
+      "type": "object",
+      "required": ["name", "supported"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_.:-]*$"},
+        "supported": {"type": "boolean"},
+        "version": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    },
+    "provider_result": {
+      "type": "object",
+      "required": ["operation", "status", "external_ids", "usage"],
+      "additionalProperties": false,
+      "description": "Gemeinsamer B/E-Ergebnisentwurf. Nicht jeder Anbieter kann alle Operationen; Lücken werden als capability_missing gemeldet, nie stillschweigend als Erfolg.",
+      "properties": {
+        "operation": {"enum": ["capabilities", "submit", "poll", "continue", "cancel", "usage"]},
+        "status": {"enum": ["ok", "pending", "uncertain", "error", "capability_missing"]},
+        "external_ids": {"$ref": "#/$defs/external_ids"},
+        "usage": {"$ref": "#/$defs/usage"},
+        "error_class": {"$ref": "#/$defs/error_class"},
+        "message": {"type": "string"},
+        "capabilities": {"type": "array", "items": {"$ref": "#/$defs/capability"}}
+      }
+    },
+    "after_success": {
+      "type": "object",
+      "required": ["mode"],
+      "additionalProperties": false,
+      "description": "Entwurf für ein neues optionales Feld in schemas/job.schema.json; die bestehende after-Semantik wird nicht umgedeutet.",
+      "properties": {
+        "mode": {"enum": ["all", "any", "at_least"]},
+        "jobs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "min_succeeded": {"type": "integer", "minimum": 1},
+        "on_failure": {"enum": ["hold", "cancel"]},
+        "note": {"type": "string"}
+      }
+    }
+  }
+}

@@ -236,6 +236,12 @@ Vor einer Veröffentlichung oder Buchausgabe prüfen:
 - Wurden die vorgesehenen Referenzbilder im jeweiligen Erstellungsschritt tatsächlich berücksichtigt?
 - Passt das Ergebnis zu den verbindlichen Figuren-, Orts- und Stilvorgaben des Buches?
 
+## Rechte-Prüfung (#650)
+
+`python3 scripts/rechte.py <buch> check` prüft vor einer Auflage die vorhandenen Angaben zu echten Personen, Zitaten, Liedtexten, Marken, Fotos und Abbildungen. Das ist **keine Rechtsberatung**: Der Bericht nennt mögliche Probleme, der Autor entscheidet. Befunde sind standardmäßig Hinweise; `rights.block: true` in `ghostwriter.yml` lässt hohe Befunde die Auflage sperren, `--strict` macht sie für den Aufruf zum Fehler.
+
+Grundlage sind `sources/belege.yml` (`use`, `quoted_chars`, `rights`), das optionale Register `rechte.yml`, die Metadaten der Referenzbilder und Illustrationen sowie die Einverständnisangaben der Anekdoten. Die Prüfung ändert weder Manuskript noch Satz; Einzelheiten und das Register-Schema stehen in [Datenmodell](DATA-MODEL.md#rechte-prüfung-650).
+
 ## Kontinuierliche Prozessverbesserung und Zuständigkeiten
 
 GhostWriter prüft nicht nur die Qualität des Manuskripts, sondern ordnet auch neue Anforderungen und erkannte Verbesserungsmöglichkeiten der richtigen Projektebene zu.
