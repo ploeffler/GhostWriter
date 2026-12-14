@@ -377,6 +377,20 @@ class NewBookTest(unittest.TestCase):
         self.assertFalse(Path(self.d, 'assistant.yml').exists())
         self.assertIn('assistant.yml', self.g('ls-tree', '--name-only', 'main'))
 
+    def test_set_structure_fields_keeps_comments_and_inserts(self):
+        text = STARTER_FILE.read_text(encoding='utf-8')
+        new = library.set_structure_fields(text, {'subsections': True})
+        cfg = yaml.safe_load(new)
+        self.assertIs(cfg['structure']['subsections'], True)
+        self.assertEqual(sum(l.count('#') for l in text.splitlines()), sum(l.count('#') for l in new.splitlines()))
+        self.assertEqual(len(new.splitlines()), len(text.splitlines()) + 1)
+
+    def test_create_with_subsections(self):
+        r = library.create_book('Revierführer', 'Revier', 'Max', self.d, 'refs/heads', MANIFEST, base='main', subsections=True)
+        self.assertEqual(r['taken'], [])
+        cfg = yaml.safe_load(Path(self.d, 'ghostwriter.yml').read_text(encoding='utf-8'))
+        self.assertIs(cfg['structure']['subsections'], True)
+
     def test_create(self):
         r = library.create_book('Mein Gartenjahr', 'Gartenjahr', 'Max', self.d, 'refs/heads', MANIFEST, base='main')
         self.assertEqual(r['taken'], [])

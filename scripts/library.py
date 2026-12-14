@@ -615,10 +615,41 @@ def secrets_presence(names, previous=None):
 
 def set_project_fields(text, fields):
     """Felder im Block project: von ghostwriter.yml setzen, ohne Kommentare und Format zu ändern."""
+    return set_block_fields(text, 'project', fields)
+
+
+def set_structure_fields(text, fields):
+    """Felder im Block structure setzen; fehlende Felder hinter den vorhandenen einfügen (#707)."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if re.match(r'^structure:\s*(#.*)?$', line)), None)
+    if start is None:
+        if not fields:
+            return text
+        body = ''.join(f'  {key}: {json.dumps(value, ensure_ascii=False)}\n' for key, value in fields.items())
+        return text.rstrip('\n') + '\nstructure:\n' + body
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip() or re.match(r'^\s', lines[end]) or re.match(r'^-\s', lines[end])):
+        end += 1
+    for key, value in fields.items():
+        found = next((i for i in range(start + 1, end) if re.match(rf'^  {re.escape(key)}:(\s|$)', lines[i])), None)
+        if found is not None:
+            comment = re.search(r'(\s*#.*)?(\n?)$', lines[found]).group(1) or ''
+            lines[found] = f'  {key}: {json.dumps(value, ensure_ascii=False)}{comment}\n'
+        else:
+            pos = end
+            while pos > start + 1 and not lines[pos - 1].strip():
+                pos -= 1
+            lines.insert(pos, f'  {key}: {json.dumps(value, ensure_ascii=False)}\n')
+            end += 1
+    return ''.join(lines)
+
+
+def set_block_fields(text, top, fields):
+    """Felder im Block `top` setzen, ohne Kommentare und Format der übrigen Zeilen zu ändern."""
     lines = text.splitlines(keepends=True)
     inside = False
     for i, line in enumerate(lines):
-        if re.match(r'^project:\s*(#.*)?$', line):
+        if re.match(rf'^{re.escape(top)}:\s*(#.*)?$', line):
             inside = True
             continue
         if inside and re.match(r'^\S', line):
@@ -663,9 +694,10 @@ def commit_identity(cwd='.'):
     return [] if configured else BOT_IDENTITY
 
 
-def create_book(title, short='', author='', cwd=ROOT, namespace='refs/remotes/origin', manifest=None, base='HEAD', series_id=''):
+def create_book(title, short='', author='', cwd=ROOT, namespace='refs/remotes/origin', manifest=None, base='HEAD', series_id='', subsections=False):
     """Lokal: Branch buch/<slug> von base anlegen, ghostwriter.yml setzen, ein Commit. Gibt das Ergebnis von new_book zurück.
-    Mit series_id (#116) zusätzlich ein Commit auf base (Standard-Branch): das Buch als nächster Band der Serie."""
+    Mit series_id (#116) zusätzlich ein Commit auf base (Standard-Branch): das Buch als nächster Band der Serie.
+    Mit subsections=True wird die Feingliederung (#707) beim Anlegen eingeschaltet."""
     import datetime
     manifest = manifest or load_manifest()
     found = books(branch_configs(namespace, cwd), manifest, default_branch(cwd))
@@ -684,7 +716,10 @@ def create_book(title, short='', author='', cwd=ROOT, namespace='refs/remotes/or
     start = run('rev-parse', '--abbrev-ref', base).stdout.strip()
     run('switch', '-q', '-c', r['branch'], base)
     cfg = Path(cwd, 'ghostwriter.yml')
-    cfg.write_text(set_project_fields(cfg.read_text(encoding='utf-8'), r['fields']), encoding='utf-8')
+    text = set_project_fields(cfg.read_text(encoding='utf-8'), r['fields'])
+    if subsections:
+        text = set_structure_fields(text, {'subsections': True})
+    cfg.write_text(text, encoding='utf-8')
     paths = ['ghostwriter.yml']
     state = Path(cwd, '.ghostwriter', 'update.yml')
     if not state.is_file():   # Programmstand des Standard-Branchs festhalten (wie nach einem Update)
@@ -780,6 +815,7 @@ def main(argv):
     ap.add_argument('--dir', default='.', help='bei is: Ordner mit ghostwriter.yml')
     ap.add_argument('--create', action='store_true', help='bei new: Branch lokal anlegen und committen')
     ap.add_argument('--series', default='', help='bei new --create: als nächster Band in diese Serie (ser-…, #116)')
+    ap.add_argument('--subsections', action='store_true', help='bei new --create: Feingliederung einschalten (Unterabschnitte, ein Medium je Unterabschnitt, #707)')
     a = ap.parse_args(argv[1:])
     manifest = load_manifest()
     if a.cmd == 'check-program':
@@ -823,7 +859,7 @@ def main(argv):
         return 0
     if a.cmd == 'new':
         if a.create:
-            r = create_book(a.title or '', a.short, a.author, a.repo, a.namespace, manifest, series_id=a.series)
+            r = create_book(a.title or '', a.short, a.author, a.repo, a.namespace, manifest, series_id=a.series, subsections=a.subsections)
         else:
             r = new_book(a.title or '', a.short, a.author, books(branch_configs(a.namespace, a.repo), manifest, default_branch(a.repo)), manifest)
         if a.json:

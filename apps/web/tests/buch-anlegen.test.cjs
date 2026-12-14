@@ -14,7 +14,7 @@ function make(o){
       repoInfo: async () => ({permissions:{push:o.push !== false}}), createBranch: async (n, f) => { calls.push({createBranch:n, from:f}); if (o.exists) throw {status:422, message:"Reference already exists"}; },
       pushFiles: async (b, f, m, a, r) => { calls.push({pushFiles:b, files:f, message:m, action:a, removes:r}); if (o.pushFail && b === "main") throw {message:"geschützter Branch"}; }}}, console};
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/buch-anlegen-web.js") + "\nthis.api = {bookSlug, setProjectFields, bookFormData, bookNameCheck, bookCreate, bookCreateOpen};", ctx);
+  vm.runInContext(read("web/buch-anlegen-web.js") + "\nthis.api = {bookSlug, setProjectFields, setStructureFields, bookFormData, bookNameCheck, bookCreate, bookCreateOpen};", ctx);
   return {ctx, calls};
 }
 (async () => {
@@ -23,12 +23,14 @@ function make(o){
   // Felder in ghostwriter.yml setzen: Kommentar und übrige Zeilen bleiben
   const st = ctx.api.setProjectFields(GY, {working_title:"Der Titel \"x\"", title_short:"Kurz", author:"Ä B"});
   assert.equal(st, "# Projekt\nproject:\n  working_title: \"Der Titel \\\"x\\\"\"   # Arbeitstitel\n  title_short: \"Kurz\"\n  author: \"Ä B\"\n  language: de\nstructure:\n  chapters: []\n");
+  const ss = ctx.api.setStructureFields(GY, {subsections:true});
+  assert.equal(ss, "# Projekt\nproject:\n  working_title: \"\"   # Arbeitstitel\n  title_short: \"\"\n  author: \"\"\n  language: de\nstructure:\n  chapters: []\n  subsections: true\n");
   // Namensprüfung: vergebener Branch, gleicher Slug, leerer Name
   const nc = ctx.api.bookNameCheck("buch/", "Alt", [{branch:"buch/alt", slug:"alt"}], new Set());
   assert.equal(nc.branch, "buch/alt"); assert.match(nc.taken[0], /gibt es schon/); assert.match(ctx.api.bookNameCheck("buch/", "x", [{branch:"buch/y", slug:"x"}], null).taken[0], /Kurztitel wie bei buch\/y/);
   assert.match(ctx.api.bookNameCheck("buch/", "§$", [], null).taken[0], /keinen Namen/); assert.match(ctx.api.bookNameCheck("buch/", "Neu", [], new Set(["buch/neu"])).taken[0], /gibt es schon/);
   // Formular: Vorgaben, Autor des letzten Buchs, vergebene Namen
-  const fd = await ctx.api.bookFormData(); assert.equal(fd.BRANCH_PREFIX, "buch/"); assert.equal(fd.AUTHOR, "Anna"); assert.equal(fd.TAKEN.length, 1); assert.equal(fd.TAKEN[0].TAKEN_SLUG, "alt"); assert.equal(fd.SERIES_ID, "");
+  const fd = await ctx.api.bookFormData(); assert.equal(fd.BRANCH_PREFIX, "buch/"); assert.equal(fd.AUTHOR, "Anna"); assert.equal(fd.TAKEN.length, 1); assert.equal(fd.TAKEN[0].TAKEN_SLUG, "alt"); assert.equal(fd.SERIES_ID, ""); assert.equal(fd.SUBSECTIONS, false);
   ({ctx} = make({files:{"assistant.yml":"author: Profil\n"}})); assert.equal((await ctx.api.bookFormData()).AUTHOR, "Profil", "Profil des Assistenten hat Vorrang");
   const SER = {"series/ser-a/series.yml":{id:"ser-a", title:"Die Reihe", volumes:["buch/alt"]}};
   ({ctx} = make({series:SER})); const sf = await ctx.api.bookFormData({series_id:"ser-a"}); assert.equal(sf.SERIES_TEXT, "Band 2 der Serie „Die Reihe“"); assert.equal(sf.SERIES_VOLUME_NUMBER, 2); assert.equal(sf.AUTHOR, "Anna");
@@ -43,6 +45,13 @@ function make(o){
   assert.equal(pf.files[1].path, ".ghostwriter/update.yml"); assert.match(pf.files[1].content, /upstream: ploeffler\/GhostWriter:main/); assert.match(pf.files[1].content, /commit: abc123/); assert.match(pf.files[1].content, /skipped_workflows: \[\]/);
   assert.equal(pf.removes.prefixes.join(), "series/,sources/,plugins/"); assert.equal(pf.removes.paths.join(), "assistant.yml");
   assert.equal(calls.at(-1).show, "library"); assert.equal(ctx.S.msg.kind, "ok"); assert.match(ctx.S.msg.html, /Mein Buch/); assert.equal(ctx.S.lib.books.at(-1).branch, "buch/mein-buch"); assert.equal(ctx.S.lib.books.at(-1).status, "setup");
+  // Feingliederung beim Anlegen: Schalter schreibt structure.subsections (#707)
+  ({ctx, calls} = make()); await ctx.api.bookCreate({working_title:"Revier", subsections:true});
+  const pfs2 = calls.find(c => c.pushFiles);
+  assert.match(pfs2.files[0].content, /structure:\n  chapters: \[\]\n  subsections: true\n/);
+  assert.equal(ctx.S.bookSubsections, false);
+  ({ctx, calls} = make()); await ctx.api.bookCreate({working_title:"Roman"});
+  assert.doesNotMatch(calls.find(c => c.pushFiles).files[0].content, /subsections:/);
   // update.yml vorhanden: nicht neu schreiben
   ({ctx, calls} = make({files:{".ghostwriter/update.yml":"version: 1\n"}})); await ctx.api.bookCreate({working_title:"B", title_short:"b"}); assert.equal(calls.find(c => c.pushFiles).files.length, 1);
   // Name vergeben (library.json bzw. Branch im Repository): Formular mit Fehlertext, nichts angelegt
