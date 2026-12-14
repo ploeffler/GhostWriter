@@ -11,6 +11,7 @@ Aufruf:
   python scripts/jobs.py <buch> suggest --section <id> [--question Q] [--json]   (Vorschlag vor dem Einreihen, #478)
   python scripts/jobs.py <buch> merge --request <auftrag> --question Q           (Zusammenlegen, #478)
   python scripts/jobs.py <buch> auto [--push-to <branch>]   (Analysen nach Kapitelabschluss einreihen, #123)
+  python scripts/jobs.py <buch> guard [--push-to <branch>]  (Kontinuitäts-Wächter einreihen, #647)
   python scripts/jobs.py <buch> cancel --request <auftrag>          (nur wartende Aufträge)
   python scripts/jobs.py <buch> enqueue --type chapter_review --field chapters=ch-03,ch-04|all   (Rundumprüfung, #531)
   python scripts/jobs.py <buch> enqueue --type agent --field task="…" --field criteria="A;B" [--field kind=review|analysis|draft]   (Auftrag für die Sitzung, #65)
@@ -574,9 +575,10 @@ def enqueue(base, type_='research', section=None, question=None, provider=None, 
 
 def auto_analysis(base, now=None):
     """Analysen nach einem Kapitelabschluss einreihen (#123), wenn das Buch es wünscht
-    (`analysis.auto_after_chapter: [characters, …]` in ghostwriter.yml). Je Art ein Auftrag für das ganze Buch,
-    sobald ein Kapitel nach dem letzten Lauf der Art abgeschlossen wurde und kein Auftrag der Art mehr wartet; gelesen
-    wird dann nur, was sich seit dem letzten Lauf geändert hat (Fingerabdruck). Gibt die angelegten Aufträge zurück."""
+    (`analysis.auto_after_chapter: [characters, …]` in ghostwriter.yml). Je Art ein Auftrag, sobald ein Kapitel nach
+    dem letzten Lauf der Art abgeschlossen wurde und kein Auftrag der Art mehr wartet; gelesen wird dann nur, was sich
+    seit dem letzten Lauf geändert hat (Fingerabdruck). Die Kontinuitätsprüfung (#647) liest das ganze Buch; der
+    Zwischenspeicher liest nur Geändertes neu. Gibt die angelegten Aufträge zurück."""
     import analyze
     base = Path(base)
     config = read(base / 'ghostwriter.yml') or {}
@@ -599,6 +601,57 @@ def auto_analysis(base, now=None):
             continue
         made.append(enqueue(base, 'analysis', fields={'kind': kind, 'scope': 'book'}, requested_by='auto', now=now))
     return made
+
+
+def continuity_guard(base, now=None, requested_by=None):
+    """Kontinuitäts-Wächter (#647): die Widerspruchsanalyse als Auftrag der Warteschlange.
+    Nur lesend; legt nichts an, solange ein solcher Auftrag wartet. Gibt den Pfad oder None zurück."""
+    base = Path(base)
+    config = read(base / 'ghostwriter.yml') or {}
+    for j in jobs(base, config):
+        if (j['type'] == 'analysis' and pending(j)
+                and str((j['data'].get('analysis') or {}).get('kind') or 'characters') == 'continuity'):
+            return None
+    return enqueue(base, 'analysis', fields={'kind': 'continuity', 'scope': 'book'},
+                   requested_by=requested_by or 'chat', now=now)
+
+
+def continuity_findings(base, run_id):
+    """Widersprüche eines Kontinuitätslaufs als Befunde der Hinweisdurchsicht (#647).
+    Schreibt editorial/kontinuitaet-<lauf>.yml; gleiche Befunde aus früheren Läufen bleiben einmal."""
+    import analyze
+    base = Path(base)
+    config = read(base / 'ghostwriter.yml') or {}
+    try:
+        data = json.loads((base / 'analysis' / 'continuity' / f'run-{run_id}.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    ids = analyze.section_ids(config)
+    folder = base / 'editorial'
+    seen = set()
+    for p in sorted(folder.glob('kontinuitaet-*.yml')) if folder.is_dir() else []:
+        for f in (read(p) or {}).get('befunde') or []:
+            seen.add(str(f.get('befund') or ''))
+    out = []
+    for it in data.get('items') or []:
+        facts = it.get('facts') or []
+        sid = ids.get(str((facts[0] if facts else {}).get('where') or ''))
+        text = ' '.join(str(it.get('text') or '').split())
+        if not sid or not text:
+            continue
+        befund = text + ' — ' + ' / '.join(f'{f.get("where")}: „{f.get("quote")}“' for f in facts)
+        if befund in seen:
+            continue
+        seen.add(befund)
+        out.append({'id': f'b-{len(out) + 1:03d}', 'abschnitt': sid, 'art': 'kontinuitaet', 'schweregrad': 'mittel',
+                    'befund': befund, 'frage': 'Welche Fassung gilt, und wo muss angeglichen werden?', 'status': 'offen'})
+    if not out:
+        return None
+    folder.mkdir(exist_ok=True)
+    target = folder / f'kontinuitaet-{run_id}.yml'
+    target.write_text(yaml.safe_dump({'bericht': f'analysis/continuity/run-{run_id}.md', 'befunde': out},
+                                     allow_unicode=True, sort_keys=False), encoding='utf-8')
+    return target
 
 
 def budget_low(base, config=None):
@@ -674,9 +727,16 @@ def run_analysis(base, job):
     f = job['data'].get('analysis') or {}
     kind, scope = str(f.get('kind') or 'characters'), str(f.get('scope') or 'book')
     env = {'GHOSTWRITER_PROMPT_PROFILE': '1' if f.get('prompt_profile') else '0'}
+    folder = Path(base) / 'analysis' / kind
+    before = {p.name for p in folder.glob('run-*.json')} if folder.is_dir() else set()
     script(base, 'analyze.py', 'plan', '--kind', kind, '--scope', scope)
     script(base, 'analyze.py', 'run', '--kind', kind, '--scope', scope, env=env)
-    return {'label': f'Analyse im Hintergrund: {kind} ({scope})', 'paths': ['analysis', 'costs/project.yml'], 'action': 'analysis.start'}
+    paths = ['analysis', 'costs/project.yml']
+    if kind == 'continuity':
+        new = sorted({p.name for p in folder.glob('run-*.json')} - before, key=lambda n: int(n[4:-5]))
+        if new and continuity_findings(base, new[-1][4:-5]):
+            paths.append('editorial')
+    return {'label': f'Analyse im Hintergrund: {kind} ({scope})', 'paths': paths, 'action': 'analysis.start'}
 
 
 def run_import(base, job):
@@ -1265,7 +1325,7 @@ def listing(base):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('base')
-    ap.add_argument('cmd', choices=['list', 'enqueue', 'prioritize', 'retry', 'cancel', 'complete', 'suggest', 'merge', 'auto', 'process', 'remote', 'report'])
+    ap.add_argument('cmd', choices=['list', 'enqueue', 'prioritize', 'retry', 'cancel', 'complete', 'suggest', 'merge', 'auto', 'guard', 'process', 'remote', 'report'])
     ap.add_argument('--language', default='de')
     ap.add_argument('--start', action='store_true', help='remote: Abarbeitung je Buch starten')
     ap.add_argument('--paused', action='store_true', help='remote: Automatik pausiert, nur melden')
@@ -1340,6 +1400,12 @@ def main(argv=None):
             if made and a.push_to:
                 commit_push(base, 'Warteschlange: Analyse nach Kapitelabschluss eingereiht', a.push_to, paths=['jobs'])
             print('\n'.join(str(p.relative_to(base)) for p in made) or 'Nichts einzureihen.')
+            return 0
+        if a.cmd == 'guard':
+            path = continuity_guard(base, requested_by=a.requested_by)
+            if path and a.push_to:
+                commit_push(base, 'Warteschlange: Kontinuitäts-Wächter eingereiht', a.push_to, paths=['jobs'])
+            print(path.relative_to(base) if path else 'Kontinuitäts-Wächter wartet bereits.')
             return 0
         if a.cmd == 'merge':
             if not a.request:

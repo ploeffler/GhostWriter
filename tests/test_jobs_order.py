@@ -321,6 +321,36 @@ class AutoAnalysisTest(Base):
         self.approve('2026-11-22T08:00:00+00:00')
         self.assertEqual(len(jobs.auto_analysis(self.base)), 1)   # neuer Abschluss: wieder
 
+    def test_continuity_guard_uses_the_queue_and_waits(self):
+        self.configure(['continuity'])
+        self.approve('2026-11-20T08:00:00+00:00')
+        made = jobs.auto_analysis(self.base)
+        self.assertEqual(len(made), 1)
+        data = yaml.safe_load(made[0].read_text(encoding='utf-8'))
+        self.assertEqual((data['analysis']['kind'], data['analysis']['scope']), ('continuity', 'book'))
+        self.assertIsNone(jobs.continuity_guard(self.base))   # wartet schon: nichts Zweites
+
+    def test_guard_cli_enqueues_continuity(self):
+        self.assertEqual(jobs.main([str(self.base), 'guard']), 0)
+        found = [yaml.safe_load(p.read_text(encoding='utf-8')) for p in jobs.files(self.base)]
+        self.assertEqual([(d['type'], d['analysis']['kind'], d['analysis']['scope']) for d in found],
+                         [('analysis', 'continuity', 'book')])
+        self.assertIsNone(jobs.continuity_guard(self.base))
+
+    def test_continuity_findings_land_in_the_hint_review(self):
+        run = self.base / 'analysis' / 'continuity'
+        run.mkdir(parents=True)
+        (run / 'run-001.json').write_text(json.dumps({'kind': 'continuity', 'items': [
+            {'text': 'Alter widerspricht sich', 'facts': [
+                {'about': 'Mara', 'fact': 'ist 30', 'where': '1.1', 'quote': 'Mara war dreißig'},
+                {'about': 'Mara', 'fact': 'ist 40', 'where': '1.2', 'quote': 'Mara war vierzig'}]}]}),
+            encoding='utf-8')
+        target = jobs.continuity_findings(self.base, '001')
+        data = yaml.safe_load(target.read_text(encoding='utf-8'))
+        self.assertEqual([(f['abschnitt'], f['art'], f['status']) for f in data['befunde']],
+                         [('sec-01-01', 'kontinuitaet', 'offen')])
+        self.assertIsNone(jobs.continuity_findings(self.base, '001'))   # gleicher Befund bleibt einmal
+
     def test_unknown_kinds_ignored_and_cli(self):
         self.configure(['unsinn'])
         self.approve('2026-11-20T08:00:00+00:00')
