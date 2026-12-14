@@ -26,6 +26,7 @@ Verbindlich bleiben die verlinkten Anleitungen. Technische Kennungen in `Code-Sc
 - <a id="kapitel"></a>**Kapitel:** Eine Gruppe von Abschnitten. Ein Kapitel wird zusammengeführt, als Ganzes geprüft und dann [abgeschlossen](#abschliessen).
 - <a id="abschnitt"></a>**Abschnitt:** Die kleinste Arbeitseinheit des Buchs. Jeder Abschnitt durchläuft den [Erstellungskreislauf](#erstellungskreislauf) und wird einzeln abgeschlossen.
 - <a id="szene"></a>**Szene:** In GhostWriter entspricht eine Szene einem Abschnitt. Eine weitere Szene bekommt einen eigenen Abschnitt.
+- <a id="spannungs-und-tempokurve"></a>**Spannungs- und Tempokurve:** Analyse je Abschnitt und Kapitel (#652): Wörter, Sätze, Absätze, wörtliche Rede und Szenenwechsel werden ohne KI gezählt; Konflikt, Ziel, Hindernis, Handlung/Reflexion und Spannung je Szene schätzt das Modell ein, jede Angabe nur mit wörtlicher Fundstelle. Die Befunde lassen sich als Hinweise in die [Hinweisliste](#hinweisliste) übernehmen; der Text bleibt unverändert.
 - <a id="vor-und-nachspann"></a>**Vor- und Nachspann:** Teile vor Kapitel 1 bzw. nach dem letzten Kapitel: Widmung, Vorwort, Prolog, Epilog, Nachwort, Glossar des Buchs und Danksagung. Sie werden abgeschlossen wie Abschnitte. Siehe [Anleitung](ANLEITUNG.md#6-am-buch-arbeiten). Die Web-App zeigt sie lesend als Liste in Buchreihenfolge und je Teil mit Ziel, Manuskript, Markern, Freigaben und Glossarbegriffen ([Anleitung](ANLEITUNG.md#web-app-weitere-ansichten)).
 
 ## Erstellung

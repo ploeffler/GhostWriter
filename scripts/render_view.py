@@ -724,6 +724,15 @@ def view_labels(name):
             'grammar': view_message('labels.LANGUAGE_DE.grammar'),
             'punctuation': view_message('labels.LANGUAGE_DE.punctuation'),
             'typography': view_message('labels.LANGUAGE_DE.typography'),
+            'no_conflict': view_message('labels.LANGUAGE_DE.no_conflict'),
+            'no_goal': view_message('labels.LANGUAGE_DE.no_goal'),
+            'no_obstacle': view_message('labels.LANGUAGE_DE.no_obstacle'),
+            'flat_tension': view_message('labels.LANGUAGE_DE.flat_tension'),
+            'reflection_only': view_message('labels.LANGUAGE_DE.reflection_only'),
+            'long_sentences': view_message('labels.LANGUAGE_DE.long_sentence'),
+            'no_scene_change': view_message('labels.LANGUAGE_DE.no_scene_change'),
+            'slow_pace': view_message('labels.LANGUAGE_DE.slow_pace'),
+            'fast_pace': view_message('labels.LANGUAGE_DE.fast_pace'),
         }
     raise KeyError(name)
 
@@ -1561,8 +1570,8 @@ def limit_summary(base, config):
 
 
 # Hintergrundläufe (#123, #124): Kürzel und Symbol je Art in der Textfassung der Projektübersicht
-ANALYSIS_KEY = {'characters': 'FA', 'summaries': 'KA', 'style': 'SA', 'places': 'OA', 'glossary': 'GA', 'timeline': 'ZA', 'continuity': 'WA', 'language': 'SPA', 'chronology': 'CA', 'portraits': 'PA'}
-ANALYSIS_EMOJI = {'characters': '👤', 'summaries': '📝', 'style': '🪶', 'places': '📍', 'glossary': '📖', 'timeline': '🕰️', 'continuity': '🔗', 'language': '✍️', 'chronology': '📅', 'portraits': '🖼️'}
+ANALYSIS_KEY = {'characters': 'FA', 'summaries': 'KA', 'style': 'SA', 'places': 'OA', 'glossary': 'GA', 'timeline': 'ZA', 'continuity': 'WA', 'language': 'SPA', 'tension': 'SPK', 'chronology': 'CA', 'portraits': 'PA'}
+ANALYSIS_EMOJI = {'characters': '👤', 'summaries': '📝', 'style': '🪶', 'places': '📍', 'glossary': '📖', 'timeline': '🕰️', 'continuity': '🔗', 'language': '✍️', 'tension': '📈', 'chronology': '📅', 'portraits': '🖼️'}
 
 
 def check_index(base, config, language='de'):
@@ -2131,7 +2140,7 @@ def section_view(base, config, args, cnum, snum):
         else:
             lines += ['Keine offenen Marker.', '']
         if hints:
-            lines += [f'**Sprachliche Hinweise ({len(hints)})** – nur zur Durchsicht, der Text bleibt unverändert'] + \
+            lines += [view_message('view.section_hints.heading', p_a=len(hints)), view_message('view.section_hints.intro')] + \
                      [f'- {h["H_KIND_TEXT"]}: {h["H_TEXT"]}' + (f' („{h["H_QUOTE"]}“)' if h['H_QUOTE'] else '') for h in hints] + ['']
         plugin_view = plugin_section_view(base, config, s['id'])   # Ansicht eines Plugins (Art views, Q29): nur wenn der Abschnitt dessen Daten trägt
         if plugin_view:
@@ -3951,25 +3960,51 @@ def continuity_suggest_view(base, config, args, data, run_text):
 
 
 def language_suggest_view(base, config, args, data, run_text):
-    """Sprachliche Hinweise (Vorlage sprache-vorschlag): je Abschnitt die Auffälligkeiten mit Fundstelle; übernommen
-    wird nur in die Hinweisliste, der Text bleibt unverändert."""
+    """Sprachliche Hinweise oder Spannungsbefunde (Vorlage sprache-vorschlag): je Abschnitt die Auffälligkeiten mit
+    Fundstelle; übernommen wird nur in die Hinweisliste, der Text bleibt unverändert."""
     import analyze
+    kind = data.get('kind') or 'language'
     rows = [{'S_IDX': i, 'S_WHERE': h['where'], 'S_KIND': h['kind'], 'S_KIND_TEXT': view_labels('LANGUAGE_DE').get(h['kind'], h['kind']),
              'S_TEXT': h['text'], 'S_QUOTE': h['quote']} for i, h in enumerate(data.get('items') or [])]
-    values = {'RUN_ID': data.get('run', ''), 'RUN_TEXT': run_text, 'KIND': 'language',
+    curve = [{'C_CHAPTER': c['chapter'], 'C_TITLE': c['title'], 'C_SECTIONS': c['sections'], 'C_WORDS': c['words'],
+              'C_PACE': c['pace'], 'C_TENSION': c['tension'] if c.get('tension') is not None else '–'}
+             for c in data.get('curve') or []] if kind == 'tension' else []
+    if kind == 'tension':
+        heading = view_message('view.tension_suggest.notes', p_a=scope_text(str(data.get('scope') or 'book'), config))
+        count = plural(len(rows), view_message('view.tension_suggest.finding'), view_message('view.tension_suggest.findings'))
+        rules = view_message('view.tension_suggest.measured')
+        apply_all = view_message('view.tension_suggest.apply_all')
+        apply_without = view_message('view.tension_suggest.apply_without')
+        discard = view_message('view.tension_suggest.discard')
+    else:
+        heading = view_message('view.language_suggest.language_notes', p_a=scope_text(str(data.get('scope') or 'book'), config))
+        count = plural(len(rows), view_message('view.language_suggest.note'), view_message('view.language_suggest.notes'))
+        rules = view_message('view.language_suggest.sentences_over_words_one_word_within_words', p_a=analyze.LONG_SENTENCE, p_b=analyze.REPEAT_MIN, p_c=analyze.REPEAT_WINDOW)
+        apply_all = view_message('view.language_suggest.apply_all_notes')
+        apply_without = view_message('view.language_suggest.apply_all_except_these')
+        discard = view_message('view.language_suggest.discard')
+    values = {'RUN_ID': data.get('run', ''), 'RUN_TEXT': run_text, 'KIND': kind,
               'SCOPE_TEXT': scope_text(str(data.get('scope') or 'book'), config),
-              'SUGGEST_COUNT_TEXT': plural(len(rows), view_message('view.language_suggest.note'), view_message('view.language_suggest.notes')),
-              'RULES_TEXT': view_message('view.language_suggest.sentences_over_words_one_word_within_words', p_a=analyze.LONG_SENTENCE, p_b=analyze.REPEAT_MIN, p_c=analyze.REPEAT_WINDOW)}
+              'SUGGEST_COUNT_TEXT': count, 'RULES_TEXT': rules, 'CURVE': curve}
     if args.text:
-        out = [view_message('view.language_suggest.language_notes', p_a=values["SCOPE_TEXT"]), values['SUGGEST_COUNT_TEXT'] + (f' · {run_text}' if run_text else ''),
+        out = [heading, values['SUGGEST_COUNT_TEXT'] + (f' · {run_text}' if run_text else ''),
                view_message('view.language_suggest.counted_without_ai', p_a=values["RULES_TEXT"]), '']
+        if curve:
+            curve_title = view_message('view.tension_suggest.curve')
+            cols = [view_message('view.tension_suggest.chapter'), view_message('view.tension_suggest.title'),
+                    view_message('view.tension_suggest.sections'), view_message('view.tension_suggest.words'),
+                    view_message('view.tension_suggest.pace'), view_message('view.tension_suggest.tension')]
+            out += [curve_title, '|--:|---|---|---:|---:|---:|', '| ' + ' | '.join(cols) + ' |']
+            out += [f'| {c["C_CHAPTER"]} | {c["C_TITLE"]} | {c["C_SECTIONS"]} | {c["C_WORDS"]} | {c["C_PACE"]}/100 | {c["C_TENSION"]} |'
+                    for c in curve]
+            out += ['']
         if rows:
             out += [view_message('view.language_suggest.section_kind_note_passage'), '|--:|---|---|---|---|']
             out += [f'| {r["S_IDX"] + 1} | {r["S_WHERE"]} | {r["S_KIND_TEXT"]} | {r["S_TEXT"]} | „{r["S_QUOTE"]}“ |' for r in rows]
         else:
             out += [view_message('view.language_suggest.no_findings')]
         out += ['', view_message('view.language_suggest.applied_only_to_the_section_notes_story'),
-                '', '---', menu([(view_message('view.language_suggest.all'), view_message('view.language_suggest.apply_all_notes')), (view_message('view.language_suggest.without'), view_message('view.language_suggest.apply_all_except_these')), ('X', view_message('view.language_suggest.discard'))])]
+                '', '---', menu([(view_message('view.language_suggest.all'), apply_all), (view_message('view.language_suggest.without'), apply_without), ('X', discard)])]
         return '\n'.join(out) + '\n'
     return fill('sprache-vorschlag.html', values, {'SUGGESTIONS': rows})
 
@@ -4061,7 +4096,8 @@ def portraits_suggest_view(base, config, args, data, run_text):
 
 
 ANALYSIS_VIEWS = {'portraits': portraits_suggest_view, 'glossary': glossary_suggest_view, 'chronology': chronology_suggest_view, 'summaries': summaries_suggest_view, 'style': style_suggest_view, 'places': places_suggest_view,
-                  'timeline': timeline_suggest_view, 'continuity': continuity_suggest_view, 'language': language_suggest_view}
+                  'timeline': timeline_suggest_view, 'continuity': continuity_suggest_view, 'language': language_suggest_view,
+                  'tension': language_suggest_view}
 
 
 def talk_places(base, config):
