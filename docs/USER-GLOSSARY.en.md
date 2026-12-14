@@ -26,6 +26,7 @@ The linked guides remain authoritative. Technical identifiers in `code font` are
 - <a id="chapter"></a>**Chapter** (Kapitel): A group of sections. A chapter is assembled, reviewed as a whole and then [finalized](#finalize).
 - <a id="section"></a>**Section** (Abschnitt): The smallest unit of work. Each section goes through the [creation cycle](#creation-cycle) and is finalized on its own.
 - <a id="scene"></a>**Scene** (Szene): In GhostWriter one scene equals one section. Another scene gets its own section.
+- <a id="tension-and-pace-curve"></a>**Tension and pace curve** (Spannungs- und Tempokurve): Analysis per section and chapter (#652): words, sentences, paragraphs, dialogue and scene changes are counted without AI; conflict, goal, obstacle, action/reflection and tension per scene are estimated by the model, each with a verbatim citation. Findings can be adopted as notes in the [notes list](#notes-list); the text stays unchanged.
 - <a id="front-and-back-matter"></a>**Front and back matter** (Vor- und Nachspann): Parts before chapter 1 or after the last chapter: dedication, foreword, prologue, epilogue, afterword, the book's glossary and acknowledgements. They are finalized like sections. See the [user guide](USER-GUIDE.en.md#6-work-on-the-book). The web app shows them read-only as a list in book order and per part with goal, manuscript, markers, approvals and glossary terms ([user guide](USER-GUIDE.en.md#web-app-more-views)).
 
 ## Creation

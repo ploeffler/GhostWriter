@@ -972,7 +972,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.9", APP_BUILD = "f35d6d6905e8", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.9", APP_BUILD = "483f56ecb3c6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2893,7 +2893,8 @@ document.addEventListener("click", ev => {
    und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
 const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
-  ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
+  ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["tension", "Spannung und Tempo"],
+  ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
 const KI_READY = new Set(["writing", "revision", "fact_check", "ready_for_approval", "approved"]);
 const KI_ANALYSIS_WORKFLOW = "analyse.yml", KI_RESEARCH_WORKFLOW = "research.yml";
 

@@ -13,8 +13,8 @@
         "properties": {
           "id": {"type": "string", "pattern": "^hi-[0-9]{3,}$"},
           "section": {"type": "string", "description": "ID des Abschnitts bzw. Teils"},
-          "source": {"enum": ["language"], "description": "Analyse, aus der der Hinweis stammt"},
-          "kind": {"enum": ["ai_pattern", "long_sentence", "repetition", "same_start", "filler", "spelling", "grammar", "punctuation", "typography"], "description": "ai_pattern: KI-typisches Muster (#305); spelling … typography: LanguageTool (#280)"},
+          "source": {"enum": ["language", "tension"], "description": "Analyse, aus der der Hinweis stammt"},
+          "kind": {"enum": ["ai_pattern", "long_sentence", "repetition", "same_start", "filler", "spelling", "grammar", "punctuation", "typography", "no_conflict", "no_goal", "no_obstacle", "flat_tension", "reflection_only", "no_scene_change", "slow_pace", "fast_pace"], "description": "ai_pattern: KI-typisches Muster (#305); spelling … typography: LanguageTool (#280); no_conflict … fast_pace: Spannung und Tempo (#652)"},
           "text": {"type": "string", "minLength": 1},
           "quote": {"type": "string", "description": "Fundstelle (wörtlich)"}
         },

@@ -29,6 +29,10 @@ Arten (`--kind`, Vorgabe characters; mehrere mit Komma):
               Füllwörter); mit einem LanguageTool-Server (LANGUAGETOOL_URL, #280) zusätzlich Rechtschreibung,
               Grammatik, Zeichensetzung und Typografie; übernommen als Hinweisliste nach story/hints.yml, der
               Text bleibt unverändert
+  tension     Spannungs- und Tempokurve je Abschnitt und Kapitel (#652): Zahlen ohne KI (Satz- und Absatzlänge,
+              Anteil wörtlicher Rede, Szenenwechsel, Tempo); Konflikt, Ziel, Hindernis, Handlung/Reflexion und
+              Spannung je Szene nur mit wörtlicher Fundstelle. Befunde als Hinweise nach story/hints.yml; ohne
+              Schlüssel bleibt die Messkurve.
 
 Läuft in der Action „Analyse im Hintergrund“ (analyse.yml), lokal genauso. Ablauf je Art:
   1. Vorbereiten ohne KI: das Buch je Abschnitt (Vor- und Nachspann je eigener
@@ -212,6 +216,20 @@ derselben Person zur selben Zeit, ein Ort mit zwei verschiedenen Beschreibungen,
 Eine Entwicklung über die Zeit ist kein Widerspruch. Nur echte Widersprüche aus den genannten Tatsachen, im Zweifel
 weglassen. Je Widerspruch die Nummern der beteiligten Tatsachen (mindestens zwei) und ein kurzer Satz.
 Antworte nur mit JSON: {"conflicts": [{"facts": [3, 17], "text": ""}]}"""
+
+TENSION_SYSTEM = """Du liest einen Abschnitt eines Buchs und beurteilst seinen Spannungsbogen. Teile den Abschnitt an
+Szenentrennern in Szenen. Je Szene:
+- "goal": Ziel oder Wunsch der handelnden Figur, ein kurzer Satz;
+- "obstacle": Hindernis, das dem Ziel im Weg steht;
+- "conflict": Konflikt, der die Szene trägt;
+- "mode": handlung | reflexion | gemischt (überwiegt Handlung, Innenschau oder beides);
+- "tension": 1 (ruhig) bis 5 (sehr spannend), als Zahl;
+- "evidence": [{"field": "goal|obstacle|conflict|mode|tension", "where": "<Abschnitt, z. B. 1.2>",
+  """ + QUOTE_RULE + """}].
+Regeln: Nur aus dem Text, nichts erfinden, nichts aus Weltwissen ergänzen. Was der Text nicht hergibt, bleibt leer.
+Keine Stilbewertung und keine Verbesserungsvorschläge. Höchstens acht Szenen je Abschnitt; jede Szene braucht eine
+Fundstelle. Antworte nur mit JSON: {"scenes": [{"goal": "", "obstacle": "", "conflict": "", "mode": "",
+"tension": 3, "evidence": []}]}"""
 
 
 def settings(config):
@@ -725,6 +743,221 @@ def text_stats(texts):
         for q in re.findall(r'„([^“”]*)[“”]|»([^«]*)«|"([^"]*)"', t):
             dialogue += len(re.findall(r"[^\W_]+", ''.join(q)))
     return {'words': words, 'sentences': max(sentences, 1), 'dialogue_words': dialogue}
+
+
+# Spannung und Tempo (#652): Zahlen ohne KI, Einschätzungen je Szene mit Fundstelle.
+SCENE_BREAK = re.compile(r'(?m)^(?:[ \t]*(?:\*[ \t]*\*[ \t]*\*|\\\*[ \t]*\\\*[ \t]*\\\*|⁂|\*{3,}|#)|-{3,}|_{3,})[ \t]*$')
+TENSION_FIELDS = ('goal', 'obstacle', 'conflict', 'mode', 'tension')
+TENSION_MODES = ('handlung', 'reflexion', 'gemischt')
+TENSION_DE = {'no_conflict': 'Kein Konflikt', 'no_goal': 'Kein Ziel', 'no_obstacle': 'Kein Hindernis',
+              'flat_tension': 'Flache Spannung', 'reflection_only': 'Nur Reflexion', 'long_sentences': 'Lange Sätze',
+              'no_scene_change': 'Kein Szenenwechsel', 'slow_pace': 'Langsames Tempo', 'fast_pace': 'Schnelles Tempo'}
+TENSION_LIMIT = 6
+TENSION_LONG_SENTENCE = 30
+TENSION_LONG_SECTION = 1200
+TENSION_SLOW_PACE = 30
+TENSION_FAST_PACE = 80
+
+
+def _between(value, low, high):
+    return max(low, min(high, value))
+
+
+def pace_score(words, sentences, dialogue_words, paragraphs, scene_changes):
+    """Tempo 0–100 aus messbaren Werten: viel wörtliche Rede, kurze Sätze und Absätze, Szenenwechsel.
+    Kein KI-Wert; dieselben Zahlen ergeben immer denselben Punkt."""
+    if not words:
+        return 0
+    dialogue = min((dialogue_words / words) / 0.35, 1)
+    sentence = 1 - _between((words / max(sentences, 1) - 10) / 25, 0, 1)
+    paragraph = 1 - _between((words / max(paragraphs, 1) - 40) / 120, 0, 1)
+    scenes = min(scene_changes / 2, 1)
+    return round(100 * (0.35 * dialogue + 0.35 * sentence + 0.15 * paragraph + 0.15 * scenes))
+
+
+def tension_stats(text):
+    """Messwerte eines Abschnitts ohne KI: Wörter, Sätze, Absätze, wörtliche Rede, Szenenwechsel, Tempo."""
+    clean = re.sub(r'\[[^\]]*\]', ' ', text or '')
+    stats = text_stats({'text': clean})
+    sents = sentences(clean)
+    paras = [p.strip() for p in re.split(r'\n\s*\n', clean) if p.strip() and not SCENE_BREAK.match(p.strip())]
+    changes = len(SCENE_BREAK.findall(text or ''))
+    words = stats['words']
+    return {'words': words, 'sentences': stats['sentences'], 'paragraphs': len(paras) or 1,
+            'sentence_length_avg': round(words / stats['sentences'], 1) if words else 0,
+            'paragraph_length_avg': round(words / max(len(paras), 1), 1) if words else 0,
+            'dialogue_words': stats['dialogue_words'],
+            'dialogue_share': round(stats['dialogue_words'] / words, 2) if words else 0,
+            'scene_changes': changes,
+            'pace': pace_score(words, stats['sentences'], stats['dialogue_words'], len(paras) or 1, changes),
+            'first_quote': short_quote(sents[0]) if sents else ' '.join(clean.split()[:14])}
+
+
+def verify_tension(answer, texts):
+    """Spannung: Szenen nur mit wörtlicher Fundstelle im Abschnitt; dazu die Messwerte ohne KI.
+    Eine Chat-Rückgabe kann mehrere Abschnitte eines Kapitels enthalten; jede Szene gehört über ihre
+    Fundstelle zu genau einem Abschnitt. → ([abschnitt], verworfene Angaben)"""
+    items = {where: dict(tension_stats(text), where=where, scenes=[]) for where, text in texts.items()}
+    ntexts = {k: norm(v) for k, v in texts.items()}
+    dropped = 0
+    for raw in (answer or {}).get('scenes') or []:
+        if not isinstance(raw, dict):
+            dropped += 1
+            continue
+        evidence = []
+        for e in raw.get('evidence') or []:
+            hit = check_quote(e, ntexts, only=set(ntexts))
+            if hit and hit['field'] in TENSION_FIELDS:
+                evidence.append(hit)
+            else:
+                dropped += 1
+        if not evidence or evidence[0].get('where') not in items or any(
+                e.get('where') != evidence[0].get('where') for e in evidence):
+            dropped += 1
+            continue
+        item = items[evidence[0]['where']]
+        have = {e['field'] for e in evidence}
+        scene = {'n': len(item['scenes']) + 1, 'evidence': evidence}
+        for field in ('goal', 'obstacle', 'conflict'):
+            value = ' '.join(str(raw.get(field) or '').split())
+            if value and field in have:
+                scene[field] = value
+            elif value:
+                dropped += 1
+        mode = str(raw.get('mode') or '').strip().lower()
+        if mode in TENSION_MODES and 'mode' in have:
+            scene['mode'] = mode
+        elif mode:
+            dropped += 1
+        try:
+            tension = int(raw.get('tension'))
+        except (TypeError, ValueError):
+            tension = None
+        if tension is not None and 1 <= tension <= 5 and 'tension' in have:
+            scene['tension'] = tension
+        elif tension is not None:
+            dropped += 1
+        if len(scene) > 2:   # mehr als Nummer und Fundstellen
+            item['scenes'].append(scene)
+        else:
+            dropped += 1
+    for item in items.values():
+        if item['scenes']:
+            vals = [s['tension'] for s in item['scenes'] if s.get('tension')]
+            item['tension'] = round(sum(vals) / len(vals), 1) if vals else None
+            modes = [s['mode'] for s in item['scenes'] if s.get('mode')]
+            item['mode'] = modes[0] if modes and len(set(modes)) == 1 else ('gemischt' if modes else None)
+    return list(items.values()), dropped
+
+
+def tension_findings(item):
+    """Befunde eines Abschnitts als (Art, Text, Fundstelle). KI-Befunde nur, wenn Szenen geprüft vorliegen;
+    Messwerte immer, aber erst ab einer sinnvollen Länge."""
+    out = []
+    quote = item.get('first_quote') or ''
+    scenes = item.get('scenes') or []
+    if scenes:
+        n = len(scenes)
+        if not any(s.get('conflict') for s in scenes):
+            out.append(('no_conflict', f'Kein Konflikt in {n} Szene(n) erkennbar', quote))
+        if not any(s.get('goal') for s in scenes):
+            out.append(('no_goal', f'Kein Ziel in {n} Szene(n) erkennbar', quote))
+        if not any(s.get('obstacle') for s in scenes):
+            out.append(('no_obstacle', f'Kein Hindernis in {n} Szene(n) erkennbar', quote))
+        if all(s.get('mode') == 'reflexion' for s in scenes if s.get('mode')) and any(s.get('mode') for s in scenes):
+            out.append(('reflection_only', 'Nur Reflexion, keine Handlung in den Szenen', quote))
+        vals = [s['tension'] for s in scenes if s.get('tension')]
+        if vals and max(vals) <= 2:
+            out.append(('flat_tension', f'Spannung bleibt flach (höchstens {max(vals)} von 5)', quote))
+    if item.get('words', 0) >= 300 and item.get('sentence_length_avg', 0) > TENSION_LONG_SENTENCE:
+        out.append(('long_sentences', f'Sätze im Mittel {item["sentence_length_avg"]} Wörter', quote))
+    if item.get('words', 0) >= TENSION_LONG_SECTION and not item.get('scene_changes'):
+        out.append(('no_scene_change', f'{item["words"]} Wörter ohne Szenenwechsel', quote))
+    if item.get('words', 0) >= 500 and item.get('pace', 100) < TENSION_SLOW_PACE:
+        out.append(('slow_pace', f'Tempo {item["pace"]}/100 bei {item["words"]} Wörtern', quote))
+    if item.get('words', 0) >= 500 and item.get('pace', 0) > TENSION_FAST_PACE:
+        out.append(('fast_pace', f'Tempo {item["pace"]}/100 bei {item["words"]} Wörtern', quote))
+    return out[:TENSION_LIMIT]
+
+
+def _merge_tension(a, b):
+    """Zwei Teile desselben Abschnitts (überlange Abschnitte) zu einem Messpunkt zusammenfassen."""
+    words = a['words'] + b['words']
+    sentences = a['sentences'] + b['sentences']
+    paragraphs = a['paragraphs'] + b['paragraphs']
+    dialogue = a['dialogue_words'] + b['dialogue_words']
+    changes = a['scene_changes'] + b['scene_changes']
+    scenes = list(a.get('scenes') or [])
+    for s in b.get('scenes') or []:
+        scenes.append(dict(s, n=len(scenes) + 1))
+    out = {'where': a['where'], 'words': words, 'sentences': sentences, 'paragraphs': paragraphs,
+           'sentence_length_avg': round(words / max(sentences, 1), 1), 'paragraph_length_avg': round(words / max(paragraphs, 1), 1),
+           'dialogue_words': dialogue, 'dialogue_share': round(dialogue / words, 2) if words else 0,
+           'scene_changes': changes, 'pace': pace_score(words, sentences, dialogue, paragraphs, changes),
+           'first_quote': a.get('first_quote') or b.get('first_quote', ''), 'scenes': scenes}
+    vals = [s['tension'] for s in scenes if s.get('tension')]
+    out['tension'] = round(sum(vals) / len(vals), 1) if vals else None
+    modes = [s['mode'] for s in scenes if s.get('mode')]
+    out['mode'] = modes[0] if modes and len(set(modes)) == 1 else ('gemischt' if modes else None)
+    return out
+
+
+def _spark(values, low, high):
+    chars = '▁▂▃▄▅▆▇█'
+    if not values:
+        return '–'
+    return ''.join(chars[min(7, max(0, round((v - low) / (high - low) * 7)))] for v in values)
+
+
+def tension_combine(base, config, results, todo, prev, ask):
+    """Spannungs- und Tempokurve: Messwerte je Abschnitt und Kapitel, KI-Befunde als Hinweise. → (vorschläge, md)"""
+    sections = {}
+    for key in ordered_results(config, results):
+        for item in results[key]:
+            where = item.get('where')
+            if not where:
+                continue
+            sections[where] = _merge_tension(sections[where], item) if where in sections else dict(item)
+    wanted = [f'{ci}.{si}' for ci, ch in enumerate(config['structure']['chapters'], start=1)
+              for si, _ in enumerate(ch['sections'], start=1)]
+    wanted += [i['title'] for _, i in matter_items(config)]
+    order = list(dict.fromkeys([k for k in wanted if k in sections] + [k for k in sections if k not in wanted]))
+    sections = [sections[k] for k in order]
+    items = []
+    for sec in sections:
+        for kind, text, quote in tension_findings(sec):
+            items.append({'where': sec['where'], 'kind': kind, 'text': text, 'quote': quote})
+    curve = []
+    for ci, ch in enumerate(config['structure']['chapters'], start=1):
+        secs = [s for s in sections if s['where'].startswith(f'{ci}.')]
+        if not secs:
+            continue
+        words = sum(s['words'] for s in secs)
+        pace = round(sum(s['pace'] * s['words'] for s in secs) / words) if words else 0
+        vals = [s['tension'] for s in secs if s.get('tension') is not None]
+        curve.append({'chapter': ci, 'title': ch['title'], 'sections': len(secs), 'words': words, 'pace': pace,
+                      'tension': round(sum(vals) / len(vals), 1) if vals else None,
+                      'pace_points': [s['pace'] for s in secs], 'tension_points': [s.get('tension') for s in secs]})
+    body = ['## Kurve', '', '| Kapitel | Abschnitte | Wörter | Tempo | Spannung |', '|--:|---:|---:|---:|---:|']
+    body += [f'| {c["chapter"]} {c["title"]} | {c["sections"]} | {c["words"]} | {c["pace"]}/100 | '
+             f'{c["tension"] if c["tension"] is not None else "–"} |' for c in curve] or ['| – | – | – | – | – |']
+    if curve:
+        body += ['', 'Tempo: ' + _spark([c['pace'] for c in curve], 0, 100),
+                 'Spannung: ' + _spark([c['tension'] for c in curve if c['tension'] is not None], 1, 5)]
+    body += ['', '## Messwerte je Abschnitt', '', '| Abschnitt | Wörter | Sätze ⌀ | Rede | Absätze | Szenenwechsel | Tempo | Spannung | Modus |',
+             '|--:|---:|---:|---:|---:|---:|---:|---:|---|']
+    body += [f'| {s["where"]} | {s["words"]} | {s["sentence_length_avg"]} | {round(s["dialogue_share"] * 100)} % | '
+             f'{s["paragraphs"]} | {s["scene_changes"]} | {s["pace"]}/100 | {s["tension"] if s.get("tension") is not None else "–"} | '
+             f'{s.get("mode") or "–"} |' for s in sections] or ['| – | – | – | – | – | – | – | – | – |']
+    body += ['', '## Befunde', '']
+    body += [f'- {it["where"]}: {TENSION_DE[it["kind"]]} – {it["text"]}' + (f' („{it["quote"]}“)' if it['quote'] else '') for it in items] or ['*keine*']
+    if any(s.get('scenes') for s in sections):
+        body += ['', 'Die Zahlen sind ohne KI gezählt. Konflikt, Ziel, Hindernis, Modus und Spannung stammen aus der '
+                 'Einschätzung des Modells und nur aus Szenen mit wörtlicher Fundstelle.']
+    else:
+        body += ['', 'Die Zahlen sind ohne KI gezählt. Ohne geprüfte Szenen (kein Schlüssel oder keine wörtliche '
+                 'Fundstelle) fehlen die Einschätzungen zu Konflikt, Ziel, Hindernis, Modus und Spannung.']
+    return {'items': items, 'sections': sections, 'curve': curve}, body
 
 
 def as_list(v):
@@ -1779,6 +2012,10 @@ KINDS = {
                                                         'patterns': ai_patterns(config)},
                  'combine': language_combine, 'matter': True,
                  'output_tokens': 0, 'merge_tokens': (0, 0), 'merge': False},
+    # Spannung und Tempo (#652): Messwerte ohne KI, Szenen-Einschätzungen mit Fundstelle; ohne Schlüssel nur die Kurve
+    'tension': {'label': 'Spannung und Tempo', 'offer': 'Spannungs- und Tempokurve', 'icon': 'chart-line', 'system': TENSION_SYSTEM,
+                'context': None, 'verify': verify_tension, 'combine': tension_combine, 'matter': False,
+                'output_tokens': 1200, 'merge_tokens': (0, 0), 'merge': False, 'optional_ai': True},
     # Personenbilder (#540): werkweite Übersicht je Figur, ohne KI; legt nichts an und startet keine Bildproduktion
     'portraits': {'label': 'Personenbilder', 'offer': 'Personenbilder', 'icon': 'user-circle', 'system': None, 'context': None,
                   'blocks': portraits_blocks, 'verify': None, 'local': portraits_local, 'combine': portraits_combine, 'matter': True,
@@ -1835,7 +2072,12 @@ def run(base, kind='characters', scope=None, now=None):
         raise SystemExit(f'{spec["label"]}: keine Unterlagen zum Lesen (Figuren, Orte, Quellen, Recherche, Sitzungen)')
     local = spec.get('local')   # Art ohne KI (Sprache): kein Schlüssel, keine Kosten
     local_options = spec['local_options'](base, config) if local and spec.get('local_options') and todo else {}
-    provider, key = pick_provider(s) if todo and not local else (s.get('provider') or 'anthropic', None)
+    try:
+        provider, key = pick_provider(s) if todo and not local else (s.get('provider') or 'anthropic', None)
+    except SystemExit as e:
+        if not spec.get('optional_ai') or not str(e).startswith('Kein Schlüssel'):
+            raise
+        provider, key = (s.get('provider') or 'anthropic', None)   # nur Messwerte, keine Einschätzungen
     model = s.get('model') or PROVIDERS[provider]['model']
     merge_model = s.get('merge_model') or PROVIDERS[provider]['merge_model']
     context = spec['context'](base, config) if spec['context'] else ''
@@ -1847,6 +2089,9 @@ def run(base, kind='characters', scope=None, now=None):
         if local:
             items, dropped = local(texts, **local_options)
             return bkey, fp, items, dropped, 0, 0
+        if not key:
+            items, dropped = verify_for(base, config, kind, {}, texts)
+            return bkey, fp, items, dropped, 0, 0
         user = f'BLOCK: {bkey}\n\n' + (f'{context}\n\n' if context else '') + f'## {title}\n\n{block_text(texts)}'
         text, tin, tout = call_llm(provider, key, model, spec['system'], user, kind)
         items, dropped = verify_for(base, config, kind, parse_json(text), texts)
@@ -1857,12 +2102,13 @@ def run(base, kind='characters', scope=None, now=None):
         for bkey, fp, items, dropped, tin, tout in pool.map(extract, todo):
             results[bkey] = items
             dropped_total += dropped
-            if not local:
+            if not local and key:
                 calls.append((model, tin, tout))
-            cdir = cache_dir(base, kind)
-            cdir.mkdir(parents=True, exist_ok=True)
-            (cdir / f'{bkey}.json').write_text(json.dumps({'version': 2, 'fingerprint': fp, 'model': None if local else model, 'items': items},
-                                                          ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+            if not (spec.get('optional_ai') and not key):   # Messwerte allein nicht als KI-Ergebnis zwischenspeichern
+                cdir = cache_dir(base, kind)
+                cdir.mkdir(parents=True, exist_ok=True)
+                (cdir / f'{bkey}.json').write_text(json.dumps({'version': 2, 'fingerprint': fp, 'model': None if local else model, 'items': items},
+                                                              ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     results = {k: results[k] for k in ordered_results(config, results)}
     result_digest = hashlib.sha256(json.dumps([results, merge_model], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     prev = sorted(folder.glob('run-[0-9][0-9][0-9].json'))
@@ -1906,17 +2152,20 @@ def run(base, kind='characters', scope=None, now=None):
     entries = [cost_entry(s, provider, m, run_id, a, b, now, i, spec['label'], kind) for i, (m, a, b) in enumerate(calls, start=1)]
     cost = sum(e['cost_amount'] or 0 for e in entries) if all(e['cost_amount'] is not None for e in entries) else None
     n = len(result.get('items') or [])
+    used = f'{model}, Zusammenführen: {merge_model}' if spec['merge'] else model
+    ai_text = ''
+    if not local:
+        ai_text = (f' Der Buchtext ging an {provider} ({used}).' if todo and key else
+                   (' Ohne KI-Schlüssel: nur die Messwerte; Einschätzungen fehlen.' if not key else ''))
     head = {'id': run_id, 'type': 'analysis', 'kind': kind, 'scope': scope or 'book', 'created_at': now,
-            'provider': None if local else provider, 'model': None if local else model,
-            'merge_model': merge_model if spec['merge'] else None,
+            'provider': None if local or not key else provider, 'model': None if local or not key else model,
+            'merge_model': merge_model if spec['merge'] and key else None,
             'blocks_analysed': len(todo), 'blocks_cached': len(results) - len(todo), 'suggestions': n,
             'dropped_without_evidence': dropped_total, 'input_tokens': tin, 'output_tokens': tout,
             'cost': cost, 'result': f'{run_id}.json'}
-    used = f'{model}, Zusammenführen: {merge_model}' if spec['merge'] else model
     lines = [f'# {spec["label"]}-Analyse {run_id[4:]}', '',
              f'{n} Vorschläge aus {len(results)} Blöcken ({len(todo)} neu gelesen, {len(results) - len(todo)} aus dem '
-             f'Zwischenspeicher). {dropped_total} Angaben ohne wörtliche Fundstelle verworfen.'
-             + ('' if local else (f' Der Buchtext ging an {provider} ({used}).' if todo else '')), '']
+             f'Zwischenspeicher). {dropped_total} Angaben ohne wörtliche Fundstelle verworfen.' + ai_text, '']
     lines += body + ['', f'Übernommen wird nichts automatisch: im Chat „{spec["offer"]} … liegen bereit“ öffnen.']
     (folder / f'{run_id}.md').write_text('---\n' + yaml.safe_dump(head, allow_unicode=True, sort_keys=False) + '---\n\n'
                                          + '\n'.join(lines) + '\n', encoding='utf-8')
@@ -2019,7 +2268,7 @@ def applied_file(base, kind):
 
 def latest(base, kind='characters'):
     """Neuester Lauf, der noch nicht übernommen bzw. verworfen ist: Kopf des Laufs oder None. Läufe anderer Arten ohne
-    Vorschläge zählen nicht."""
+    Vorschläge zählen nicht; die Spannungskurve zählt auch ohne Befunde."""
     folder = Path(base) / 'analysis' / kind
     runs = sorted(folder.glob('run-[0-9][0-9][0-9].md')) if folder.is_dir() else []
     if not runs:
@@ -2028,8 +2277,17 @@ def latest(base, kind='characters'):
         if applied_file(base, kind).is_file() else set()
     m = re.match(r'\A---\n(.*?)\n---\n', runs[-1].read_text(encoding='utf-8'), re.S)
     head = yaml.safe_load(m.group(1)) if m else {}
-    if head.get('id') in done or (kind != 'characters' and not head.get('suggestions')):
+    if head.get('id') in done:
         return None
+    if kind != 'characters' and not head.get('suggestions'):
+        if kind != 'tension':
+            return None
+        try:
+            data = json.loads((folder / str(head.get('result'))).read_text(encoding='utf-8'))
+        except (OSError, TypeError, ValueError):
+            return None
+        if not (data.get('sections') or data.get('curve')):
+            return None
     return dict(head, path=str(runs[-1].relative_to(base)))
 
 
@@ -2362,9 +2620,41 @@ def apply_language(base, config, data, choices):
     return [str(path.relative_to(base))]
 
 
+def apply_tension(base, config, data, choices):
+    """Spannungs- und Tempobefunde nach story/hints.yml (der Text bleibt unverändert). Ersetzt die bisherigen
+    Spannungs-Hinweise der Abschnitte, die der Lauf gelesen hat. choices: [{index}]. → [geänderte Dateien]"""
+    items = data.get('items') or []
+    ids = section_ids(config)
+    scope = str(data.get('scope') or 'book')
+    if scope in ('book', 'buch', ''):
+        covered = set(ids.values())
+    else:
+        ch = chapter_number(config, scope)[1]
+        covered = {x['id'] for x in ch['sections']}
+    path = story_file(base, 'hints')
+    have = (yaml.safe_load(path.read_text(encoding='utf-8')) or {}) if path.is_file() else {}
+    hints = [h for h in have.get('hints') or [] if h.get('source') != 'tension' or h['section'] not in covered]
+    n0 = json.dumps(have.get('hints') or [], sort_keys=True)
+    nxt = max([int(h['id'][3:]) for h in hints] + [0]) + 1
+    for c in choices:
+        it = items[int(c['index'])]
+        if it.get('where') not in ids:
+            continue
+        hints.append({'id': f'hi-{nxt:03d}', 'section': ids[it['where']], 'source': 'tension', 'kind': it['kind'],
+                      'text': it['text'], 'quote': it.get('quote', '')})
+        nxt += 1
+    order = {sid: i for i, sid in enumerate(ids.values())}
+    hints.sort(key=lambda h: order.get(h['section'], 10**6))
+    if json.dumps(hints, sort_keys=True) == n0:
+        return []
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(yaml.safe_dump({'hints': hints}, allow_unicode=True, sort_keys=False, width=10**6), encoding='utf-8')
+    return [str(path.relative_to(base))]
+
+
 APPLY = {'summaries': apply_summaries, 'style': apply_style, 'places': apply_places, 'glossary': apply_glossary, 'timeline': apply_timeline,
          'chronology': apply_chronology,
-         'continuity': apply_continuity, 'language': apply_language}
+         'continuity': apply_continuity, 'language': apply_language, 'tension': apply_tension}
 
 
 def apply(base, run_id, kind, choices):
