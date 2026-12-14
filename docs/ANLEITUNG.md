@@ -195,7 +195,11 @@ Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bi
 
 ## OpenHands-Aufträge aus der Web-App
 
-In **Einstellungen › KI** findest du den Abschnitt **OpenHands (Cloud)**. Trag den Schlüssel ein (er bleibt im Browser), prüfe die Verbindung und öffne das Buch, für das der Auftrag gilt. Beim ersten Start bestätigst du, dass Buchinhalte und Auftrag an OpenHands Cloud gehen; ohne diese Zustimmung startet nichts. Nach dem Start zeigt der Abschnitt den Status und die letzten Nachrichten, „Neu laden“ holt den neuen Stand, und der Verweis öffnet die Sitzung in der Oberfläche. Jede Sitzung startet einen eigenen Sandkasten und verbraucht Guthaben (#1126).
+In **Einstellungen › KI** findest du den Abschnitt **OpenHands (Cloud)**. Trag den Schlüssel ein (er bleibt im Browser), prüfe die Verbindung und öffne das Buch, für das der Auftrag gilt. Beim ersten Start bestätigst du, dass Buchinhalte und Auftrag an OpenHands Cloud gehen; ohne diese Zustimmung startet nichts. Nach dem Start zeigt der Abschnitt den Status, den Verlauf der letzten 50 Nachrichten und die Kosten der Sitzung, „Neu laden“ holt den neuen Stand, und der Verweis öffnet die Sitzung in der Oberfläche. Ein weiterer Auftrag geht in dieselbe Sitzung des Buchs; Werkzeugschritte erscheinen nur als kurze Zeile, nie mit Rohdaten. Jede Sitzung startet einen eigenen Sandkasten und verbraucht Guthaben (#1126, #1143).
+
+**Modell und Profil:** Unter **Modellprofil** wählst du vor dem Start ein Profil des OpenHands-Kontos („Profile laden“ liest `GET /api/v1/settings/profiles`). Ohne Wahl gilt `Default`; die beiden freien Profile kosten kein Modellgeld, die Sandbox-Laufzeit wird als Guthaben abgerechnet. Das Profil wird beim Start als `llm_profile` übergeben, im Chat angezeigt und je Sitzung gemerkt. Ein Freitextfeld für Fachleute nimmt einen Profilnamen auf, den die Liste nicht kennt. Das Guthaben aus `GET /api/billing/credits` steht nur im Abschnitt, nicht im Kopf der App.
+
+**Kontingent:** Ist ein Schlüssel gespeichert, zeigt der Kopf „16 von 20 Läufen heute“ mit der Zurücksetzzeit als Tooltip; ab drei übrigen Läufen wird die Anzeige rot. Bei 0 ist der Startknopf gesperrt und nennt die Zurücksetzzeit sowie die Warteschlange. Die App liest das Kontingent nach jedem Start und beim Zurückkehren in den Tab neu, nicht im Sekundentakt.
 
 ## Plugins im Buch ein- und ausschalten
 

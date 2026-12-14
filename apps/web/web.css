@@ -42,6 +42,7 @@
 .card{margin-bottom:12px}
 @media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
 .vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
+#ohquota{font-size:11px;color:var(--text-3,#777);white-space:nowrap}#ohquota.quota-low{color:#b91c1c;font-weight:600}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
