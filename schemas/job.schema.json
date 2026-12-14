@@ -5,7 +5,7 @@
   "description": "Recherche: <kapitel>/research/<abschnitt>/request-NNN.yml bzw. matter/research/<teil>/request-NNN.yml; Arten ohne Abschnitt: jobs/request-NNN.yml. Abgearbeitet von scripts/jobs.py (Action „Recherche“).",
   "type": "object",
   "properties": {
-    "type": {"enum": ["research", "analysis", "colorize", "import", "chapter_review", "agent", "media", "plugin"], "description": "Art; fehlt = research. analysis, colorize, import folgen mit #479, chapter_review (Rundumprüfung als Übergabe) mit #531"},
+    "type": {"enum": ["research", "analysis", "colorize", "import", "chapter_review", "agent", "media", "plugin", "excerpt"], "description": "Art; fehlt = research. analysis, colorize, import folgen mit #479, chapter_review (Rundumprüfung als Übergabe) mit #531, excerpt (Auszug als Teil-Auflage) mit #713"},
     "section_id": {"type": "string", "minLength": 1, "description": "Recherche: Abschnitt bzw. Teil von Vor-/Nachspann"},
     "question": {"type": "string", "description": "Recherche: Fragestellung; fehlt = aus Ziel und Kurzbeschreibung"},
     "requested_at": {"type": "string", "description": "Zeitpunkt des Einreihens (ISO 8601); Reihenfolge nach der Buchreihenfolge"},
@@ -27,6 +27,35 @@
     "import": {"type": "object", "description": "Felder der Art import (#479)"},
     "chapter_review": {"type": "object", "description": "Felder der Art chapter_review (#531): chapters = Liste oder Text mit Kapitel-IDs/Nummern, leer oder all = alle"},
     "plugin": {"type": "object", "description": "Felder der Art plugin (Art jobs der Plugins, Q28): name = <plugin>/<auftragsart>, fields = Felder nach dem Schema der Auftragsart (plugin.yml → jobs.<name>.fields)"},
+    "excerpt": {
+      "type": "object",
+      "description": "Felder der Art excerpt (#713): freigegebene Kapitel, Abschnitte oder Unterabschnitte aus einem oder mehreren Büchern als eigenes PDF/EPUB/DOCX; zählt nie als Auflage des Buchs",
+      "required": ["title", "sources"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "subtitle": {"type": "string"},
+        "author": {"type": "string"},
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["book", "units"],
+            "properties": {
+              "book": {"type": "string", "minLength": 1, "description": "Buchordner mit ghostwriter.yml (relativ zur Bibliothek oder unter books/) oder Buch-Branch der Bibliothek"},
+              "units": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1},
+                        "description": "Kapitel (ch-… oder Nummer), Abschnitt (sec-… oder 2.1) oder Unterabschnitt (sec-…#anker)"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "order": {"enum": ["given", "book"], "description": "Reihenfolge der Einheiten: given = wie angegeben (Vorgabe), book = Buchreihenfolge"},
+        "formats": {"type": "array", "items": {"enum": ["pdf", "pdf_print", "booklet", "epub", "docx"]}},
+        "page_size": {"enum": ["a6", "a5", "12x19", "13.5x21.5", "a4"]},
+        "extras": {"type": "object", "description": "Erweiterungen der Plugins, z. B. guide: {gpx: true, map: true}"}
+      },
+      "additionalProperties": true
+    },
     "media": {"type": "object", "description": "Felder der Art media (#701): model (fal.ai-Modell), prompt, input (Bilddatei im Buch), seed, params (Objekt), output (Ordner), confirm (ausdrückliche Bestätigung der Kosten, Pflicht), price_usd (geschätzter Preis je Aufruf), chapter, section, sections (Kostenzuordnung #755: kleinste Ebene, die den Auftrag umfasst), cutplan (Pfad des Schnittplans) und shot (Einstellung im Schnittplan, #802)"},
     "submitted": {"type": "object", "description": "Medien-Auftrag (#701): request_id und Zeitpunkt, sobald bei fal.ai gesendet; ein späterer Lauf holt nur ab und sendet nie erneut"},
     "agent": {"type": "object", "description": "Felder der Art agent (#65): task (Aufgabe), kind (review | analysis | draft), criteria (Liste der Akzeptanzkriterien), scope (Bereich, z. B. Kapitel-IDs)"},
@@ -35,7 +64,8 @@
   },
   "allOf": [
     {"if": {"properties": {"type": {"const": "research"}}}, "then": {"required": ["section_id"]}},
-    {"if": {"not": {"required": ["type"]}}, "then": {"required": ["section_id"]}}
+    {"if": {"not": {"required": ["type"]}}, "then": {"required": ["section_id"]}},
+    {"if": {"required": ["type"], "properties": {"type": {"const": "excerpt"}}}, "then": {"required": ["excerpt"]}}
   ],
   "additionalProperties": true
 }

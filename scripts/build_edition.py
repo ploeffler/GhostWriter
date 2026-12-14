@@ -7,6 +7,7 @@ Aufruf:
   python scripts/build_edition.py <projektordner> --proof [--out ordner] [--formats pdf]
   python scripts/build_edition.py <projektordner> --preview N [--out ordner] [--formats pdf,epub]
   python scripts/build_edition.py <projektordner> --manuscript [--chapter N] [--out ordner]
+  python scripts/build_edition.py <bibliothek> --excerpt jobs/request-NNN.yml [--check] [--out ordner]
 
 Formate (--formats, sonst typesetting.formats): pdf (Bildschirm), pdf_print
 (Druck-PDF des Innenteils, <tag>-druck.pdf, mit print.crop_marks Schnittmarken),
@@ -45,6 +46,11 @@ Ziel und Kurzbeschreibung in Stichworten, erledigten Läufen und offenen Fragen
 „Manuskript … – nicht zur Veröffentlichung“. --chapter N nur Kapitel N (ohne Vor-
 und Nachspann). Datei <kurztitel>-manuskript-<datum>.pdf; die Action „Manuskript
 ausgeben“ stellt sie bereit, der Chat übergibt sie als Datei.
+
+--excerpt REQUEST (#713): Auszug als Teil-Auflage aus freigegebenen Kapiteln,
+Abschnitten oder Unterabschnitten eines oder mehrerer Bücher (scripts/excerpt.py,
+Schema schemas/job.schema.json). Ergebnis unter editions/auszuege/; zählt nie als
+Auflage. --check prüft nur die Auswahl, ohne Pandoc oder TeX zu brauchen.
 
 Vor- und Nachspann (#57): freigegebene Teile aus matter/ (scripts/assemble.py).
 Die Widmung steht auf einer eigenen rechten Seite nach der Titelei, zentriert,
@@ -99,7 +105,7 @@ import feedback  # noqa: E402
 import pdf_styles  # noqa: E402
 
 PAGE = {  # Breite, Höhe in mm
-    'a5': (148, 210), '12x19': (120, 190), '13.5x21.5': (135, 215), 'a4': (210, 297)}
+    'a6': (105, 148), 'a5': (148, 210), '12x19': (120, 190), '13.5x21.5': (135, 215), 'a4': (210, 297)}
 # Schrift → (PDF: TeX-Gyre-Schrift, DOCX: verbreitete Entsprechung, EPUB: Familie); nur freie Schriften (#68)
 FONTS = {'serif': ('TeX Gyre Pagella', 'Palatino Linotype', 'serif'), 'sans': ('TeX Gyre Heros', 'Arial', 'sans-serif'),
          'pagella': ('TeX Gyre Pagella', 'Palatino Linotype', 'serif'), 'termes': ('TeX Gyre Termes', 'Times New Roman', 'serif'),
@@ -227,7 +233,7 @@ def chapter_heads(parts):
     """(Nummer, Überschrift) der Kapitel im PDF-Text; Emoji werden wie im Satz entfernt."""
     out = []
     for number, _, md, _, _ in parts:
-        first = md.splitlines()[0] if md else ''
+        first = next((line for line in md.splitlines() if line.startswith('# ')), '')
         first = strip_pdf_emoji(first)[0]
         out.append((number, first[2:].strip() if first.startswith('# ') else ''))
     return out
@@ -1033,14 +1039,26 @@ def main(argv):
                     help='Vorabfassung N (#348): wie --proof, Vermerk „Vorabfassung N“, Tag <kurztitel>-vorab-N')
     ap.add_argument('--manuscript', action='store_true',
                     help='„Manuskript ausgeben“ (#260): PDF des Arbeitsstands, Geplantes in Stichworten')
+    ap.add_argument('--excerpt', metavar='AUFTRAG',
+                    help='Auszug als Teil-Auflage (#713): jobs/request-NNN.yml mit type: excerpt')
+    ap.add_argument('--check', action='store_true', help='mit --excerpt: Auswahl und Pflichtangaben nur prüfen')
     ap.add_argument('--chapter', help='mit --manuscript: nur dieses Kapitel (Nummer oder ID)')
     ap.add_argument('--chapters', help='mit --proof bzw. --preview: nur diese Kapitel, z. B. „1-4“ oder „1,3“ (#413)')
-    ap.add_argument('--out', default='build')
+    ap.add_argument('--out')
     ap.add_argument('--date', default=datetime.date.today().isoformat())
     ap.add_argument('--formats', help='Formate, Komma-getrennt; ohne Angabe typesetting.formats (Vorgabe pdf,docx,epub)')
     ap.add_argument('--commit', default='')
     ap.add_argument('--allow-markers', action='store_true')
     args = ap.parse_args(argv[1:])
+
+    if args.excerpt:
+        if args.edition is not None or args.proof or args.preview is not None or args.manuscript or args.chapter or args.chapters:
+            ap.error('--excerpt nicht mit --edition, --proof, --preview, --manuscript, --chapter oder --chapters')
+        import excerpt
+        return excerpt.build(args.project, args.excerpt, out=args.out, date=args.date,
+                             formats=args.formats, commit=args.commit, check=args.check)
+    if args.check:
+        ap.error('--check nur mit --excerpt')
 
     if args.chapter and not args.manuscript:
         ap.error('--chapter nur mit --manuscript')
@@ -1119,7 +1137,7 @@ def main(argv):
         if sel:
             proof_note = (proof_note + ' ' + sel).strip()
             release_name += f' ({sel[8:-1]})'
-    out = Path(args.out).resolve()   # Pandoc läuft im Arbeitsordner, daher absolut
+    out = Path(args.out or 'build').resolve()   # Pandoc läuft im Arbeitsordner, daher absolut
     out.mkdir(parents=True, exist_ok=True)
     disc = ai_disclosure.for_book(config)   # KI-Angabe (#78): (Ort, Wortlaut) oder None
     in_body = disc if disc and disc[0] != 'imprint' else None
