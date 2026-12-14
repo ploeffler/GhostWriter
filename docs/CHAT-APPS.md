@@ -28,7 +28,7 @@ Die **eingebauten GitHub-Verbindungen** beider Apps können nur lesen (Stand der
 | Shell ohne Git-Anmeldung, Connector vorhanden (ChatGPT Work Mode, Beobachtung vom 27.11.2026, #764) | Connector-Lesen prüfen; lokales Git/`gh` nicht angemeldet; Schreibrecht erst bei Bedarf über den Connector prüfen | Lesezugriff ist belegt; lokaler Klon fehlt, Schreibzugriff bleibt ungeprüft |
 | Kein Schreibwerkzeug | nichts zu prüfen | Dateien mit Zielpfad im Chat ausgeben (`START.md`, „Freigabe und Repository-Übertragung“) |
 
-Der Assistent nennt in einem Satz, welcher Fall vorliegt, statt abzubrechen. Kann ein Client keinen Pull Request anlegen, bittet der Assistent den Benutzer, ihn auf GitHub anzulegen.
+Der Assistent nennt in einem Satz, welcher Fall vorliegt, statt abzubrechen. Kann ein Client keinen Pull Request anlegen, legt die Action „Änderungspaket“ im Buch-Repo ihn nach einem Push auf `ghostwriter/<buch-branch>` selbst an (`GhostWriter: offene Änderungen`, #599); der Assistent nennt das im Ergebnis.
 
 **Beobachtung ChatGPT Work Mode vom 27.11.2026 (#764):** `git clone` scheiterte mit Exit-Code 128 („could not read Username“), `gh api user` mit Exit-Code 4 („gh auth login“); derselbe Benutzer konnte das private Repository über den GitHub-Connector lesen. Das belegt fehlende lokale Git-/CLI-Zugangsdaten in dieser Sitzung, nicht fehlende Repository-Rechte und keine Dateisystemsperre. Der Connector-Lesezugriff beweist keinen Schreibzugriff. Ob Work Mode einen unterstützten Weg für kurzlebige Git-Zugangsdaten anbietet, bleibt offen.
 
