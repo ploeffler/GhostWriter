@@ -1,0 +1,167 @@
+# OpenHands-API: Notizen für unsere Verwendung
+
+Interne Notizen. Kein Handbuch für fremde Projekte, sondern das, was GhostWriter über die OpenHands-API wissen muss. Stand 14.12.2026.
+
+Bezüge: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (Stufe 1 in der App), [#1143](https://github.com/ploeffler/GhostWriter/issues/1143) (Stufe 2), [#1052](https://github.com/ploeffler/GhostWriter/issues/1052) (Chat in der Abschnittsseite), [#1174](https://github.com/ploeffler/GhostWriter/issues/1174) (diese Datei), Q212, Q225, Q251 in [#806](https://github.com/ploeffler/GhostWriter/issues/806).
+
+## Wozu wir die API nutzen
+
+1. **App-KI in der Web-App.** Die Einstellungen haben eine Gruppe „KI“ mit einem Abschnitt „OpenHands (Cloud)“. Die App startet dort eine Sitzung, beobachtet den Start und zeigt Status und Link. Der Chat führt die vorhandene Sitzung weiter (#1143).
+2. **Delegation im Programm.** GW-CODEBOSS startet je Auftrag einen Thread (Worker) als eigene Sitzung mit frischem Kontext. GW-PLAN plant nur und startet nichts.
+3. **Nachlesen.** Verlauf und Ereignisse einer Sitzung lesen, wenn ein Auftrag hängt oder ein Bericht fehlt.
+
+## Anmeldung
+
+| Ebene | Header | Wert |
+|---|---|---|
+| App-Server (Cloud) | `Authorization: Bearer …` | API-Schlüssel des Benutzers |
+| Sandbox (Agent-Server) | `X-Session-API-Key: …` | Sitzungsschlüssel aus dem Sitzungsdatensatz |
+
+Basis: `https://app.all-hands.dev`, V1-REST unter `/api/v1/...`.
+
+**Regel bei uns:** Der Schlüssel liegt in der Web-App ausschließlich im Browser (`localStorage`, `gw.ki.keys`), wird nie angezeigt, nie protokolliert und nie in ein Repository, einen Kommentar oder eine Doku geschrieben.
+
+## Nachrichtenformat
+
+`content` ist immer eine **Liste von Blöcken**, nie eine Zeichenkette. Eine Zeichenkette ergibt HTTP `422` (das war [#1179](https://github.com/ploeffler/GhostWriter/issues/1179)).
+
+Beim Start über `initial_message` als Objekt:
+
+```json
+{"content":[{"type":"text","text":"…"}],"run":true}
+```
+
+In eine bestehende Sitzung senden über `POST /api/v1/app-conversations/{conversation_id}/send-message`:
+
+```json
+{"role":"user","content":[{"type":"text","text":"…"}],"run":true}
+```
+
+- `run: true` startet den Lauf sofort, `run: false` legt die Nachricht nur ab.
+- Für Nachrichten, die erst beim nächsten Lauf dran sein sollen: `POST /api/v1/app-conversations/{conversation_id}/pending-messages`.
+- Der Start braucht `selected_repository` und `selected_branch`; ohne geöffnetes Buch gibt es keinen Start ([#1178](https://github.com/ploeffler/GhostWriter/issues/1178)).
+
+Antworten und Werkzeugschritte liest man über `GET /api/v1/conversation/{conversation_id}/events/search`.
+
+### Antworten und Fehler beim Senden
+
+| Status | Bedeutung | Verhalten |
+|---|---|---|
+| `200` | `{"success":true,"sandbox_status":"RUNNING","message":null}` | gesendet |
+| `404` | Sitzung oder Sandbox fehlt | Anker verwerfen, neu verbinden |
+| `409` | Sandbox nicht laufend oder Agent lehnt ab | `resume` versuchen, sonst melden |
+| `410` | Sitzung archiviert | Verlauf lesen, neu anlegen |
+| `422` | ungültige Anfrage (z. B. `content` als Zeichenkette) | Fehler beheben, nicht wiederholen |
+| `502` | Agent nicht erreichbar | Wiederholen ist sicher |
+| `503` | Sandbox im Fehlerzustand | melden, nicht wiederholen |
+| `504` | Ausgang unklar | vor dem erneuten Senden die Ereignisse prüfen |
+
+Voraussetzung ist eine Sandbox im Zustand `RUNNING`. Bei `PAUSED` zuerst `POST /api/v1/sandboxes/{sandbox_id}/resume`; bei `STARTING` warten.
+
+## Profile und Modellwahl
+
+Zwei freie Profile stehen zur Wahl: `Default` und `openhands_deepseek-v4-flash`. Die Modellwahl geht über `llm_profile`. Kein Modell- oder Anbieterwechsel im laufenden Auftrag ohne Freigabe.
+
+## Kontingent
+
+`GET /api/v1/quota/status` nennt den Verbrauch. Das Kontingent liegt bei **20 Läufen am Tag**. Die App zeigt es in der Kopfzeile, bevor gesendet wird.
+
+## Endpunkte, die wir benutzen
+
+| Zweck | Aufruf |
+|---|---|
+| Schlüssel prüfen | `GET /api/v1/users/me` |
+| Sitzung starten | `POST /api/v1/app-conversations` |
+| Startstatus abfragen | `GET /api/v1/app-conversations/start-tasks?ids=…` |
+| Sitzung lesen | `GET /api/v1/app-conversations?ids=…` |
+| Letzte Sitzungen | `GET /api/v1/app-conversations/search?limit=…` |
+| Anzahl | `GET /api/v1/app-conversations/count` |
+| Nachricht senden | `POST /api/v1/app-conversations/{id}/send-message` |
+| Nachricht zurücklegen | `POST /api/v1/app-conversations/{id}/pending-messages` |
+| Ereignisse | `GET /api/v1/conversation/{id}/events/search?limit=…` |
+| Kontingent | `GET /api/v1/quota/status` |
+| Sandbox anlegen | `POST /api/v1/sandboxes` |
+| Sandbox anhalten/fortsetzen | `POST /api/v1/sandboxes/{id}/pause` bzw. `/resume` |
+| Sandbox löschen | `DELETE /api/v1/sandboxes/{id}` |
+| Verlauf als ZIP | `GET /api/v1/app-conversations/{id}/download` |
+
+## Sandbox je Bibliothek
+
+Eine Sandbox trägt mehrere Sitzungen. Der Sitzungsdatensatz führt `sandbox_id`, `parent_conversation_id` und `sub_conversation_ids`; Sitzungen bilden einen Baum auf einer Sandbox. `POST /api/v1/app-conversations` nimmt optional `sandbox_id` und `sandbox_workspace` (`new`/`same`).
+
+**Unsere Regel:**
+
+| Fall | Sandbox |
+|---|---|
+| Threads laufen nacheinander (Kette, z. B. Q240 → Q241 → Q242) | eine Sandbox je Bibliothek, Sitzungen mit `sandbox_id` darauf |
+| Threads laufen parallel (Wellen mit zwei bis fünf Aufträgen) | eine Sandbox je Thread |
+| Reine Lese- oder Doku-Aufträge | eine Sandbox je Bibliothek genügt |
+
+Die Sandbox ist der teure Teil, die Sitzung darauf billig. Nach getaner Arbeit `pause`n statt laufen lassen und die Zahl laufender Sitzungen im Blick behalten.
+
+**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Deshalb wird `sandbox_workspace: "same"` bei uns nicht verwendet. Es gibt kein automatisches Anlegen; pausiert wird von Hand.
+
+## Prüfen und Anlegen beim Verbinden mit dem Buch
+
+Sobald die App ein Bibliotheks-Repository verbunden hat, prüft sie die Sandbox, ohne auf einen Auftrag zu warten:
+
+1. Anker je `repo#branch` aus dem Speicher lesen.
+2. `GET /api/v1/app-conversations?ids=<Anker>` → `sandbox_status`; `paused` → `resume`, `running` → nichts tun, unbekannt (`404`) oder `410` → keine Sandbox.
+3. Keine Sandbox → **Modal** (Buch, Branch, Modell, Kosten, „Inhalte gehen an OpenHands Cloud“) mit „Sandbox anlegen“ (`POST /api/v1/sandboxes`, optional `sandbox_spec_id`) und „Später“.
+4. Eine vorhandene Sitzung wird zum **Anker übernommen**: ihre `sandbox_id` wird gespeichert, der Chat läuft dort weiter. Keine zweite Sitzung, kein Verlust des Verlaufs.
+5. Gehört die Sitzung zu einer verschwundenen Sandbox, bleibt der Verlauf lesbar; die App sagt es und legt mit Zustimmung neu an.
+
+## Zwei Fallen
+
+1. **Start ist asynchron.** `POST /api/v1/app-conversations` liefert oft eine **Start-Task** mit `id`. Die Sitzungskennung steht in `app_conversation_id`. Fehlt sie, über `start-tasks?ids=…` nachfragen. Wer die Start-Task-Kennung an `/download` gibt, bekommt `404`.
+2. **Ereignis-IDs sind UUIDs**, keine fortlaufenden Zahlen. Die Anzahl nie aus der letzten ID schätzen, sondern über `/events/count` oder das ZIP zählen.
+
+## Ereignisse lesen
+
+Ein Ereignis hat `id` (UUID), `timestamp`, `kind`, `source`. Wichtig für die Fehlersuche:
+
+- `ActionEvent` (`source: agent`) – Werkzeugaufruf, mit `tool_call_id`.
+- `ObservationEvent` (`source: environment`) – Ergebnis, mit `tool_call_id` und `action_id`.
+- `MessageEvent` – Beiträge von Benutzer und Assistent.
+- `ConversationStateUpdateEvent` – Zustandswechsel.
+- `ConversationErrorEvent` – Abbruch, z. B. ein abgelaufener Modellschlüssel. Nicht als Sende-Fehler anzeigen.
+
+Zusammengehörige Aufrufe erkennt man an `ActionEvent.tool_call_id == ObservationEvent.tool_call_id` und `ObservationEvent.action_id == ActionEvent.id`. Fehlt eine Beobachtung, ist der Lauf dort stehen geblieben.
+
+## Grenzen, die wir uns selbst gesetzt haben
+
+- **Höchstens fünf laufende Sitzungen.** Vor dem Start prüfen, wie viele `execution_status: running` sind.
+- **Zustimmung je Buch.** Kein Manuskripttext verlässt das Gerät ohne ausdrückliche Bestätigung für dieses Buch.
+- **Kosten sichtbar.** Vor dem Absenden Dauer- und Kostenhinweis; Kosten je Sitzung im Verlauf.
+- **Link nur `conversation_ui_url`.** Nie `conversation_url` weitergeben – das ist die Sandbox-API, keine Seite für Menschen.
+- **Kein Hintergrundlauf.** Die App bleibt offen; für große Bücher bleibt die Warteschlange der robuste Weg.
+- **CORS:** `access-control-allow-origin: *` – der Aufruf aus dem Browser funktioniert ohne eigenen Server.
+
+## Delegation: wie wir Threads starten
+
+Eine Delegation ist eine eigene Sitzung mit frischem Kontext. Deshalb gilt:
+
+1. **Auftrag in sich geschlossen schreiben.** Repository, Branch, Dateien, Grenzen, erwartetes Ergebnis.
+2. Starten, Start-Task bis `READY` abwarten.
+3. Über `app-conversations?ids=…` beobachten.
+4. `conversation_ui_url` merken und weitergeben.
+
+Unsere Startnachricht hat eine feste Form: „Code-Sitzung für ploeffler/GhostWriter. Auftrag: Coding-Queue #806, Qxxx. Lies den Issue samt letzter Übergabe und arbeite danach. Worker erlaubt für …“
+
+## Schlüssel und Secrets
+
+- In der PWA liegt der Schlüssel im Browser wie das Repo-Token (`gw.ki.keys`).
+- Secrets je Auftrag gehen über `secrets` an die Sitzung; im Repository steht **nur der Name**, z. B. `secrets: [FAL_KEY]`. Nie der Wert.
+- Der Sandbox-Schlüssel (`X-Session-API-Key`) gehört nicht in den Browser; der App-Endpunkt nutzt den vorhandenen Bearer-Schlüssel.
+
+## Was wir nicht tun
+
+- Keine Schlüssel in Dateien, Kommentaren, Issues oder Berichten.
+- Keine Sitzung ohne Auftrag starten (kostet Geld und Sandbox).
+- Kein Modell- oder Anbieterwechsel im laufenden Auftrag ohne Freigabe.
+- Kein Merge, kein Tag, keine Veröffentlichung aus einer Sitzung heraus ohne Peters Wort.
+- Kein `sender_conversation_id` bei einer Nachricht an eine andere Sitzung – die fremde Sandbox lehnt das mit `422` ab. Den Absender in den Text schreiben („von GW-CODEBOSS“).
+
+---
+
+<p align="right"><sub>Entwickelt mit Unterstützung von Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Entwickelt mit Unterstützung von Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
