@@ -1,8 +1,8 @@
 // Q248 (#1162): KI-Konfiguration Repository → Serie → Buch, feldweise und mit Herkunft.
 // Aufruf: node apps/web/tests/ki-konfiguration.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
+const assert = require("node:assert/strict");
+const harness = require("./harness-web.cjs");
 function make(o){
   o = o || {};
   const ctx = {
@@ -12,8 +12,7 @@ function make(o){
     getFile: o.getFile || (async () => ({text:""}))
   };
   if (o.jsyaml) ctx.window.jsyaml = o.jsyaml;
-  vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {KI_ROLES, KI_ROLE_LABEL, S, SET, kiProvider, kiOriginText, kiSeriesId, kiResolveRole, kiResolveAll, kiLayerText, kiUnknownAiFields, kiReadYaml, kiConfigWarnings, kiConfigCard};", ctx);
+  harness.settings(ctx, "KI_ROLES, KI_ROLE_LABEL, S, SET, kiProvider, kiOriginText, kiSeriesId, kiResolveRole, kiResolveAll, kiLayerText, kiUnknownAiFields, kiReadYaml, kiConfigWarnings, kiConfigCard");
   Object.assign(ctx.api.SET, o.SET || {});
   return ctx.api;
 }

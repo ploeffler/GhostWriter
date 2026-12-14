@@ -1,8 +1,8 @@
 // OpenHands Cloud in der Gruppe KI (#1126, Q212): Schlüssel im Browser, Verbindungstest, Auftrag starten, Verlauf ansehen.
 // Ohne Netz: alle Antworten nachgestellt. Aufruf: node apps/web/tests/openhands-cloud.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
+const assert = require("node:assert/strict");
+const harness = require("./harness-web.cjs");
 const KEY = "oh-test-geheim-987654";
 
 function make(o){
@@ -17,8 +17,7 @@ function make(o){
     fetch: async (url, opts) => { seen.push({url, opts}); const r = (o.routes || {})[url]; if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }};", ctx);
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
@@ -269,7 +268,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.match(checkUi, /Sandbox und Verbindungscheck/);
   assert.match(checkUi, /data-act="set-oh-check"/);
   assert.equal(checkUi.includes('data-act="set-oh-sandbox-del"'), false, "ohne Buch-Sandbox kein Verwerfen-Knopf");
-  assert.match(read("shared/s07-laden.js"), /typeof ohBookCheck === "function"/, "Buch öffnen stößt den Check an");
+  assert.match(harness.read("../shared/s07-laden.js"), /typeof ohBookCheck === "function"/, "Buch öffnen stößt den Check an");
 
   // Bibliothek-Ebene: eine Sandbox für alle Bücher, auch über Serien hinweg
   const Sser = {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a", series:"ser-x"}, lib:{series:[{id:"ser-x", title:"Testserie"}]}};

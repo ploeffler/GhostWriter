@@ -1,10 +1,10 @@
 // Modell im Browser (#525, #662): Modellliste, Passung zum Gerät, Auswahl, Werkzeug-Parser. Aufruf: node apps/web/tests/modelle.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const dir = path.join(__dirname, "..");
-const src = fs.readFileSync(path.join(dir, "modelle-web.js"), "utf8"), ev = fs.readFileSync(path.join(dir, "einstellungen-web.js"), "utf8");
-const boot = fs.readFileSync(path.join(dir, "boot-web.js"), "utf8");
-const list = JSON.parse(fs.readFileSync(path.join(dir, "modelle.json"), "utf8"));
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const harness = require("./harness-web.cjs");
+const src = harness.read("modelle-web.js"), ev = harness.read("einstellungen-web.js");
+const boot = harness.read("boot-web.js");
+const list = JSON.parse(harness.read("modelle.json"));
 const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async () => ({json: async () => list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.7.1"; ctx.APP_BUILD = "abc123def456";
 // setEval aus den Einstellungen (gleiche Auswertung wie die Matrix) herauslösen

@@ -1,8 +1,8 @@
 // Q247 (#1159): App-KI-Gateway, „Gleich jetzt“, Modal und Vorschlag.
 // Aufruf: node apps/web/tests/ki-kurz.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
+const assert = require("node:assert/strict");
+const harness = require("./harness-web.cjs");
 
 function make(o){
   o = o || {};
@@ -43,8 +43,7 @@ function make(o){
   if (o.MDL !== undefined) ctx.MDL = o.MDL;
   if (o.mdlGenerate) ctx.mdlGenerate = o.mdlGenerate;
   if (o.mdlMessages) ctx.mdlMessages = o.mdlMessages;
-  vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {KI_SHORT_MAX, KI_SHORT_TIMEOUT, KI_SHORT_TASKS, KI_DEFAULT_MODELS, KI_MODAL, SET, kiProxy, kiQuelle, kiShortReady, kiShortWhy, kiScopeTarget, kiScopeText, kiKurz, kiModalOpen, kiModalClose, kiModalCancel, kiModalDiscard, kiModalBeforeUnload, kiModalGuard, kiModalProposal, kiModalApply, kiToast, GW_PORTS};", ctx);
+  harness.settings(ctx, "KI_SHORT_MAX, KI_SHORT_TIMEOUT, KI_SHORT_TASKS, KI_DEFAULT_MODELS, KI_MODAL, SET, kiProxy, kiQuelle, kiShortReady, kiShortWhy, kiScopeTarget, kiScopeText, kiKurz, kiModalOpen, kiModalClose, kiModalCancel, kiModalDiscard, kiModalBeforeUnload, kiModalGuard, kiModalProposal, kiModalApply, kiToast, GW_PORTS");
   return {ctx, api: ctx.api, els, writes, listeners, winListeners};
 }
 const source = {kind:"proxy", label:"Lokaler Server", url:"http://127.0.0.1:1234", model:"qwen", ready:true};

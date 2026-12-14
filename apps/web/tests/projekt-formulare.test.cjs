@@ -1,7 +1,8 @@
 // Vier ergänzende Buchformulare (#1060), echte YAML-Ergebnisse und Schreibsperren.
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
-const ROOT = path.join(__dirname,"../../.."), schema = fs.readFileSync(path.join(ROOT,"schemas/ghostwriter.schema.json"),"utf8"), read = p => fs.readFileSync(path.join(ROOT,p),"utf8");
+const harness = require("./harness-web.cjs");
+const ROOT = path.join(__dirname,"../../.."), schema = fs.readFileSync(path.join(ROOT,"schemas/ghostwriter.schema.json"),"utf8"), read = p => p.startsWith("apps/web/") ? harness.read(p.slice(9)) : fs.readFileSync(path.join(ROOT,p),"utf8");
 const HEAD = "a".repeat(40), GY = '# Erhalten\nproject:\n  title: Test\n  language: de\n  author: Autor\nai_settings:\n  hallucination_policy: strict\n  source_policy: required\n  uncertainty_policy: explicit\n  creativity: balanced\n  web_research: research\nai_providers:\n  default:\n    provider: chat\n    model: native\n  research:\n    provider: openai\n    model: original-model\n    search_options:\n      tavily:\n        keyless: true\n  services:\n    openai:\n      access: api\n      model: My-Model\n      price_input_per_mtok: 2\nworkflow:\n  current_phase: writing\n  current_chapter_id: null\n  current_section_id: null\nanalysis:\n  auto_after_chapter: [characters]\n  languagetool:\n    words: [Alt]\nstructure:\n  chapters: []\n';
 function make(opts={}){
  const files={"ghostwriter.yml":GY,"schemas/ghostwriter.schema.json":schema,"workflow.yml":'global_ai_policy:\n  hallucination_policy: strict\n  source_policy: required\n  uncertainty_policy: explicit\n  creativity: balanced\n  web_research: research\n',"approvals.yml":'authority:\n  keep: yes\nentries: []\n',...opts.files}, calls=[], a={login:"owner",user_id:1,key:"key1"};

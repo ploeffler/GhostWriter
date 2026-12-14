@@ -1,13 +1,12 @@
 // Messseite für kleine Modelle (#878, Q52): Aufgabensatz, Auswertung mit festen Beispielausgaben, Ergebnistext, Lauf mit Attrappe. Aufruf: node apps/web/tests/probelauf.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const dir = path.join(__dirname, "..");
-const rd = n => fs.readFileSync(path.join(dir, n), "utf8");
-const set = JSON.parse(rd("probelauf-aufgaben.json")), list = JSON.parse(rd("modelle.json"));
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const harness = require("./harness-web.cjs");
+const set = JSON.parse(harness.read("probelauf-aufgaben.json")), list = JSON.parse(harness.read("modelle.json"));
 const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf") ? set : list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.8.1"; ctx.APP_BUILD = "abc123def456";
-const m = rd("einstellungen-web.js").match(/function setEval[\s\S]*?\n}\n/); assert.ok(m);
-vm.runInContext(m[0] + "\n" + rd("modelle-web.js") + "\n" + rd("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, PLB, MDL, mdlGenerate};", ctx);
+const m = harness.read("einstellungen-web.js").match(/function setEval[\s\S]*?\n}\n/); assert.ok(m);
+vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, PLB, MDL, mdlGenerate};", ctx);
 const api = ctx.api, J = v => JSON.parse(JSON.stringify(v));
 
 // Aufgabensatz: rund 20 deutsche und 5 englische Befehle, kleine Werkzeugliste, jede Erwartung passt zu einem Werkzeug und seinen Parametern
@@ -17,7 +16,7 @@ assert.ok(set.tools.length <= 8, "Werkzeugliste klein halten"); assert.equal(new
 for (const t of set.tasks){ const tool = set.tools.find(x => x.name === t.expect.tool); assert.ok(tool, t.id + ": Werkzeug vorhanden"); assert.deepEqual(Object.keys(t.expect.args).sort(), Object.keys(tool.parameters).sort(), t.id + ": Parameter passen"); assert.ok(t.prompt.length > 5); }
 for (const t of set.tools) assert.ok(t.description.de && t.description.en, t.name + " DE/EN");
 assert.ok(set.system.de && set.system.en);
-assert.ok(!/https?:|upload/i.test(fs.readFileSync(path.join(dir, "probelauf-web.js"), "utf8").replace(/kein Upload|nichts wird hochgeladen|Nichts wird hochgeladen/gi, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/hochgeladen/g, "")), "kein Netzzugriff in der Messseite außer dem Laden der Aufgaben");
+assert.ok(!/https?:|upload/i.test(harness.read("probelauf-web.js").replace(/kein Upload|nichts wird hochgeladen|Nichts wird hochgeladen/gi, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/hochgeladen/g, "")), "kein Netzzugriff in der Messseite außer dem Laden der Aufgaben");
 
 // Werkzeugliste im Format der Chat-Vorlagen, Nachrichten
 const tools = J(api.plbTools(set)); assert.equal(tools.length, set.tools.length); assert.equal(tools[0].type, "function"); assert.deepEqual(tools[2].function.parameters.required, ["nummer", "titel"]);

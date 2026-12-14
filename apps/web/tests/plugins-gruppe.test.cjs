@@ -1,8 +1,8 @@
 // Plugins-Gruppe in den Einstellungen (#816, Q30): je Buch ein- und ausschalten, Herkunft und Stand zeigen.
 // Aufruf: node apps/web/tests/plugins-gruppe.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const harness = require("./harness-web.cjs");
 
 const GY = "# Kommentar bleibt\nproject:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true\nstructure:\n  chapters: []\n";
 const MANIFEST = "plugins:\n  defaults:\n    base: [leserunde, veroeffentlichen]\n    book_types:\n      guide: [reiseführer, wanderführer]\n";
@@ -29,11 +29,9 @@ function make(o){
       throw {status:404};
     }}}
   };
-  vm.createContext(ctx);
-  vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx);
+  harness.run(ctx, ["vendor/js-yaml.min.js"]);
   ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/projekt-einstellungen-web.js"), ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {pluginStatus, pluginNames, pluginData, pluginBody, savePlugins, SET_GROUPS};", ctx);
+  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, savePlugins, SET_GROUPS", ["projekt-einstellungen-web.js"]);
   ctx.settingsView = () => { calls.push({settings:true}); };
   return {ctx, files, calls, api:ctx.api};
 }

@@ -1,7 +1,7 @@
 // Fehler melden ohne Chat und Fähigkeiten-Matrix der Web-App (#662): bereinigt, ohne Repository-, Buch- und Textnamen; Matrix gegen Messwerte. Aufruf: node apps/web/tests/fehler.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const harness = require("./harness-web.cjs");
 
 function load(extra){
   const mem = {}, listeners = {}, opened = [];
@@ -12,7 +12,8 @@ function load(extra){
     window: {addEventListener: (t, f) => { listeners[t] = f; }, open: (u) => opened.push(u)}, document: {addEventListener: () => {}}, location: {origin:"https://x.github.io"},
     Date, JSON, Array, Set, Object, String, Math, Number, Promise, encodeURIComponent, setTimeout, clearTimeout, GW_PORTS: {}
   }, extra || {});
-  vm.runInNewContext(read("fehler-web.js") + "\n;this.__x = {errSanitize, errEndpoint, errLog, errList, errIssueUrl, errClass, errBrowser, errUpstream, errHash, errButton};", ctx);
+  harness.run(ctx, ["fehler-web.js"]);
+  vm.runInContext("this.__x = {errSanitize, errEndpoint, errLog, errList, errIssueUrl, errClass, errBrowser, errUpstream, errHash, errButton};", ctx);
   return {ctx, x: ctx.__x, mem, opened, listeners};
 }
 
@@ -55,8 +56,8 @@ function load(extra){
 
   // Matrix: Einstellungen laden (nur die reine Auswertung)
   const ctx2 = {S:{view:"x"}, store:{get:() => null, set(){}}, esc: String, $: () => null, window:{}, document:{addEventListener(){}}, GW_PORTS:{}, NET:{}, Date, Number, JSON, Array, Object, String, Math, errBrowser: () => "x · y", token: () => "", errList: () => [], location:{origin:""}, navigator:{}, crumbs(){}, busy(){}, msgBox: () => "", show(){}, errStore(){}, rest(){}, OB:{all: async () => []}, netProbe(){}, errText: String};
-  vm.runInNewContext(read("einstellungen-web.js") + "\n;this.__x = {setEval};", ctx2);
-  const E = ctx2.__x.setEval, matrix = JSON.parse(read("faehigkeiten.json")), fn = id => matrix.functions.find(f => f.id === id);
+  harness.settings(ctx2, "setEval");
+  const E = ctx2.api.setEval, matrix = JSON.parse(harness.read("faehigkeiten.json")), fn = id => matrix.functions.find(f => f.id === id);
   const strong = {indexedDB:true, secure:true, serviceWorker:true, persistApi:true, microphone:true, mediaRecorder:true, webgpu:true, shaderF16:true, memoryGB:8, storageFreeGB:20, builtInTranslator:false, builtInPrompt:false};
   assert.equal(E(fn("modell-im-browser"), strong).r, "ok");
   assert.equal(E(fn("modell-im-browser"), Object.assign({}, strong, {webgpu:false})).r, "nein");
