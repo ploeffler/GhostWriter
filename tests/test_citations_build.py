@@ -1,6 +1,7 @@
 """Q25 (#789, W4-1/W4-2): Zitate und Fußnoten im Buchbau – EPUB, DOCX (und PDF, wo xelatex vorhanden ist), de/en, Norm-Fundstelle,
 @wort bleibt Text, Zitat ohne Quelle sperrt die Auflage, Regression ohne Quellenfunktion (Befehlszeile unverändert), Sammelband."""
 from tests.authority_helpers import fake_github
+import hashlib
 import re
 import shutil
 import subprocess
@@ -59,6 +60,35 @@ def set_sources(base, text):
 
 def set_bibliography(base, text):
     set_sources(base, text)
+
+
+def approve_chapter(base, index):
+    """Zweites Kapitel für den Kapitelverzeichnis-Test freigeben (wie approve_chapter_1)."""
+    cfg_path = base / 'ghostwriter.yml'
+    text = cfg_path.read_text(encoding='utf-8')
+    cfg = yaml.safe_load(text)
+    ch = cfg['structure']['chapters'][index]
+    text = re.sub(rf'(?ms)(- id: {ch["id"]}\n.*?status: )\w+', r'\1approved', text, count=1)
+    cfg_path.write_text(text, encoding='utf-8')
+    ledger_path = base / 'approvals.yml'
+    ledger = yaml.safe_load(ledger_path.read_text(encoding='utf-8')) if ledger_path.is_file() else {'entries': []}
+    for section in ch['sections']:
+        p = base / section['path']
+        t = re.sub(r'(?m)^status: \w+', 'status: approved', p.read_text(encoding='utf-8'), count=1)
+        t = re.sub(r'\*?\[(PLATZHALTER-ANEKDOTE|QUELLE PRÜFEN|MEDIZIN PRÜFEN|RECHT PRÜFEN)[^\]]*\]\*?', '', t)
+        manuscript = t.split('## Manuskript\n', 1)[1].strip()
+        digest = hashlib.sha256(manuscript.encode('utf-8')).hexdigest()
+        t = re.sub(r'(?m)^  section: \w+', '  section: true', t, count=1)
+        p.write_text(t, encoding='utf-8')
+        ledger['entries'].append({'kind': 'section', 'id': section['id'], 'action': 'granted',
+                                  'at': '2026-11-05T12:00:00Z', 'by': 'test', 'commit': '1234567',
+                                  'note': 'content_sha256=' + digest})
+    ledger['entries'].append({'kind': 'chapter', 'id': ch['id'], 'action': 'granted',
+                              'at': '2026-11-05T12:00:00Z', 'by': 'test', 'commit': '1234567'})
+    ledger_path.write_text(yaml.safe_dump(ledger, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    readme = base / ch['path'] / 'README.md'
+    readme.write_text(re.sub(r'\[(QUELLE PRÜFEN|MEDIZIN PRÜFEN)[^\]]*\]', '', readme.read_text(encoding='utf-8')),
+                      encoding='utf-8')
 
 
 def build(case, base, formats, edition=1):
@@ -318,6 +348,57 @@ class BibliographyTest(unittest.TestCase):
         html = self.epub(base)
         self.assertNotIn('Nie zitiert', html)
         self.assertEqual(html.count('class="csl-entry"'), 3)
+
+
+class ChapterBibliographyBuildTest(unittest.TestCase):
+    """#1113: `sources.bibliography.group: chapter` setzt je Kapitel nur die dort zitierten Werke."""
+
+    def test_each_chapter_gets_its_own_bibliography(self):
+        base = make_book(self)
+        extra = {'id': 'src-book-nur-kapitel-zwei', 'type': 'book', 'title': 'Nur Kapitel Zwei',
+                 'author': [{'family': 'Zwei', 'given': 'Zara'}], 'issued': {'date-parts': [[2024]]},
+                 'gw': {'kind': 'book'}}
+        sources.save_sources(base, [BOOK, NORM, WEB, extra])
+        sec2 = base / 'chapters/02-der-blick-auf-sich-selbst/sections/01-der-fragebogen-bei-dem-ich.md'
+        sec2.write_text(sec2.read_text(encoding='utf-8').rstrip('\n')
+                        + '\n\nNur hier belegt [@src-book-nur-kapitel-zwei, S. 7].\n', encoding='utf-8')
+        approve_chapter(base, 1)
+        set_bibliography(base, '  bibliography:\n    group: chapter\n')
+        r, out = build(self, base, 'epub')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        html = epub_text(out / f'{edition_tag(out)}.epub')
+        self.assertEqual(html.count('class="unnumbered unlisted bibliography"'), 2)
+        self.assertEqual(html.count('class="csl-entry"'), 4)   # Kapitel 1: drei, Kapitel 2: eins
+        first, second = html.split('<h1>Der Blick auf sich selbst</h1>', 1)
+        self.assertIn('Muster', first)
+        self.assertNotIn('Nur Kapitel Zwei', first)
+        self.assertIn('Nur Kapitel Zwei', second)
+        self.assertNotIn('Nie zitiert', html)
+
+    def test_group_book_keeps_single_bibliography(self):
+        html = BibliographyTest.epub(self, make_book(self))
+        self.assertEqual(html.count('class="unnumbered bibliography"'), 1)
+        self.assertEqual(html.count('class="csl-entry"'), 3)
+
+    def test_docx_gets_chapter_bibliographies(self):
+        base = make_book(self)
+        extra = {'id': 'src-book-nur-kapitel-zwei', 'type': 'book', 'title': 'Nur Kapitel Zwei',
+                 'author': [{'family': 'Zwei', 'given': 'Zara'}], 'issued': {'date-parts': [[2024]]},
+                 'gw': {'kind': 'book'}}
+        sources.save_sources(base, [BOOK, NORM, WEB, extra])
+        sec2 = base / 'chapters/02-der-blick-auf-sich-selbst/sections/01-der-fragebogen-bei-dem-ich.md'
+        sec2.write_text(sec2.read_text(encoding='utf-8').rstrip('\n')
+                        + '\n\nNur hier belegt [@src-book-nur-kapitel-zwei, S. 7].\n', encoding='utf-8')
+        approve_chapter(base, 1)
+        set_bibliography(base, '  bibliography:\n    group: chapter\n')
+        r, out = build(self, base, 'docx')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        body, _, _ = docx_parts(out / f'{edition_tag(out)}.docx')
+        self.assertEqual(body.count('Literaturverzeichnis'), 2)
+        first, second = body.split('Der Blick auf sich selbst', 1)
+        self.assertIn('Muster', first)
+        self.assertNotIn('Nur Kapitel Zwei', first)
+        self.assertIn('Nur Kapitel Zwei', second)
 
 
 class OmnibusTest(unittest.TestCase):

@@ -1125,7 +1125,13 @@ def main(argv):
     in_body = disc if disc and disc[0] != 'imprint' else None
     overview = manuscript_overview(base, config, only, args.date, args.commit)[0] + '\n' if args.manuscript else ''
     cited_text = '\n'.join([p[2] for p in parts] + [m[2] for m in matter if m[2]])   # Literaturverzeichnis (Q26): nur mit Zitaten
-    bib = citations.bibliography_markdown(config, cited_text, meta.get('lang'))
+    if citations.bibliography_group(config) == 'chapter':   # #1113: je Kapitel statt einmal am Buchende
+        lang = meta.get('lang')
+        parts = [(i, ch, citations.chapter_bibliography(config, md, lang), skipped, markers)
+                 for i, ch, md, skipped, markers in parts]
+        bib = ''
+    else:
+        bib = citations.bibliography_markdown(config, cited_text, meta.get('lang'))
     body, used_images = resolve_images(base, config, overview + book_body(parts, matter, in_body, bib), args.proof)
     if args.proof and not args.manuscript:   # #348: nur nennen, was es im Stand wirklich gibt
         proof_note = (proof_note + ' ' + draft_note(body)).strip()
@@ -1148,6 +1154,10 @@ def main(argv):
         if also:
             body = body.rstrip('\n') + '\n\n' + also
             body_pdf = body_pdf.rstrip('\n') + '\n\n' + also
+    trailer = citations.chapter_bibliography_sentinel(config)   # #1113: kein Gesamtverzeichnis am Buchende
+    if trailer:
+        body = body.rstrip('\n') + trailer
+        body_pdf = body_pdf.rstrip('\n') + trailer
     credit = image_credit(used_images, config)
     if credit:
         imprint.append(credit)

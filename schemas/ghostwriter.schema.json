@@ -782,7 +782,8 @@
           "description": "Literaturverzeichnis als erzeugter Nachspann (Q26): nach dem Glossar, vor der Danksagung; ohne eigene Datei und Freigabe",
           "properties": {
             "enabled": {"type": "boolean", "description": "false schaltet das Verzeichnis ab (Fußnoten bleiben); Vorgabe true"},
-            "scope": {"enum": ["cited", "all"], "description": "cited = nur zitierte Werke (Vorgabe), all = alle Quellen des Verzeichnisses"},
+            "scope": {"enum": ["cited", "all"], "description": "cited = nur zitierte Werke (Vorgabe), all = alle Quellen des Verzeichnisses; bei group chapter gilt nur cited"},
+            "group": {"enum": ["book", "chapter"], "description": "book = ein Verzeichnis am Buchende (Vorgabe), chapter = je Kapitel die dort zitierten Werke (#1113)"},
             "title": {"type": "string", "description": "Überschrift; Vorgabe Literaturverzeichnis bzw. Bibliography je nach Buchsprache"}
           },
           "additionalProperties": false

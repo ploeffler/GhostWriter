@@ -32,6 +32,7 @@ STYLE = ROOT / 'templates' / 'csl' / 'chicago-notes-bibliography.csl'
 # führt der CSL-Bestand seit 2026 nicht mehr; IEEE ist derselbe Zählstil mit eckigen Klammern (Entscheidung im PR zu Q203).
 NUMERIC_STYLE = ROOT / 'templates' / 'csl' / 'ieee.csl'
 FILTER = ROOT / 'templates' / 'book' / 'zitat-schutz.lua'
+CHAPTER_FILTER = ROOT / 'templates' / 'book' / 'kapitel-verzeichnis.lua'
 LOCALES = {'de': 'de-DE', 'en': 'en-US'}
 # Anzeigeregel: bei diesen Arten stehen URL und Abrufdatum nicht in Fußnote und Verzeichnis (citeproc setzt sonst die Fundstelle
 # „Abs. 2“ hinter die URL, gemessen mit dem Stil)
@@ -39,6 +40,7 @@ HIDE_URL_KINDS = ('norm', 'decision', 'decree')
 HIDE_FIELDS = ('URL', 'accessed')
 BIB_TITLES = {'de': 'Literaturverzeichnis', 'en': 'Bibliography'}   # Vorgabetitel des Nachspanns (Q26), je Buchsprache
 REFS_RE = re.compile(r'(?m)^:::\s*\{[^}]*#refs\b')
+CHAPTER_REFS_RE = re.compile(r'(?m)^(:::\s*\{)([^}\n]*#refs[^}\n]*)(\})')
 NOTE_MARK_RE = re.compile(r'\[[^\[\]]*@src-[^\[\]]*\]')   # Zitatmarke im Fließtext, z. B. [@src-norm-stvo-1960, § 20]
 
 
@@ -86,11 +88,17 @@ def styled_copy(dest, lang, style=None):
 
 
 def bibliography_settings(config):
-    """Einstellungen des Literaturverzeichnisses (Q26): {enabled, scope, title}. Vorgabe: an, nur zitierte Werke (`cited`);
-    `scope: all` führt alle Quellen auf; `title` überschreibt den Vorgabetitel."""
+    """Einstellungen des Literaturverzeichnisses (Q26): {enabled, scope, title, group}. Vorgabe: an, nur zitierte Werke
+    (`cited`), ein Verzeichnis am Buchende (`book`); `scope: all` führt alle Quellen auf; `title` überschreibt den Vorgabetitel.
+    `group: chapter` setzt je Kapitel ein Verzeichnis der dort zitierten Werke (#1113); `scope` gilt dann nicht."""
     s = (((config or {}).get('sources') or {}).get('bibliography')) or {}
     return {'enabled': s.get('enabled', True) is not False, 'scope': 'all' if s.get('scope') == 'all' else 'cited',
-            'title': (s.get('title') or '').strip()}
+            'title': (s.get('title') or '').strip(), 'group': 'chapter' if s.get('group') == 'chapter' else 'book'}
+
+
+def bibliography_group(config):
+    """`book` (Vorgabe) oder `chapter` (#1113)."""
+    return bibliography_settings(config)['group']
 
 
 def bibliography_title(config, lang):
@@ -158,6 +166,40 @@ def bibliography_markdown(config, text, lang):
     return f'# {bibliography_title(config, lang)} {{.unnumbered .bibliography epub:type=bibliography}}\n\n::: {{#refs}}\n:::\n'
 
 
+def chapter_bibliography(config, text, lang):
+    """Hängt bei `sources.bibliography.group: chapter` je Kapitel ein Verzeichnis der dort zitierten Werke an (#1113).
+    Ein vorhandenes `::: {#refs}` wird nur markiert, damit der Filter nach citeproc die Einträge des Kapitels behält.
+    Ohne Zitat, ohne Quellenfunktion oder bei `enabled: false` bleibt der Text unverändert."""
+    if bibliography_group(config) != 'chapter' or not enabled(config) or not bibliography_settings(config)['enabled']:
+        return text
+    keys = cited_keys(text)
+    if not keys:
+        return text
+    cites = ','.join(keys)
+
+    def mark(m):
+        attrs = m.group(2)
+        if '.chapter-refs' not in attrs:
+            attrs += ' .chapter-refs'
+        if 'data-cites=' not in attrs:
+            attrs += f' data-cites="{cites}"'
+        return f'{m.group(1)}{attrs}{m.group(3)}'
+
+    if CHAPTER_REFS_RE.search(text or ''):
+        return CHAPTER_REFS_RE.sub(mark, text)
+    title = bibliography_title(config, lang)
+    return (text.rstrip() + f'\n\n## {title} {{.unnumbered .unlisted .bibliography epub:type=bibliography}}\n\n'
+            f'::: {{#refs .chapter-refs data-cites="{cites}"}}\n:::\n')
+
+
+def chapter_bibliography_sentinel(config):
+    """Leerer Verzeichnisplatz am Buchende, damit citeproc bei `group: chapter` kein zweites Gesamtverzeichnis anlegt.
+    Der Filter entfernt ihn; Zitate außerhalb der Kapitel bleiben so ohne eigenen Nachspann."""
+    if bibliography_group(config) != 'chapter' or not enabled(config) or not bibliography_settings(config)['enabled']:
+        return ''
+    return '\n\n::: {#refs .chapter-refs data-cites=""}\n:::\n'
+
+
 def pandoc_args(refs, lang, tmp, bibliography=None, text=None, notes='footnotes', style='notes'):
     """pandoc-Argumente für Zitate; schreibt `quellen.yml` und `stil.csl` in den Temp-Ordner `tmp`. `bibliography`: Ergebnis von
     `bibliography_settings` (None = Vorgabe: nur zitierte Werke, Platz am Textende, wenn kein `::: {#refs}` steht). `notes: none`
@@ -168,9 +210,14 @@ def pandoc_args(refs, lang, tmp, bibliography=None, text=None, notes='footnotes'
     bib.write_text(yaml.safe_dump({'references': display_refs(refs)}, allow_unicode=True, sort_keys=False), encoding='utf-8')
     csl = styled_copy(tmp / 'stil.csl', lang, style_file(style))
     args = ['--lua-filter', str(FILTER), '--citeproc', '--bibliography', str(bib), '--csl', str(csl)]
+    grouped = bool(bibliography and bibliography.get('group') == 'chapter')
+    if grouped:
+        args += ['--lua-filter', str(CHAPTER_FILTER)]   # nach citeproc: je Kapitel nur die dort zitierten Einträge
     meta = {}
     if bibliography and not bibliography.get('enabled', True):
         meta['suppress-bibliography'] = True   # abgeschaltet: Fußnoten bleiben, kein Verzeichnis
+    elif grouped:
+        pass   # die Verzeichnisplätze und der Filter regeln die Auswahl; kein globales nocite
     elif bibliography and bibliography.get('scope') == 'all':
         meta['nocite'] = '@*'
     elif notes == 'none' and text is not None:   # ohne Marken im Text: die zitierten Werke ausdrücklich ins Verzeichnis
