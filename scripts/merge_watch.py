@@ -15,6 +15,7 @@ Queue-Issue. Je Lauf höchstens ein Merge.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import subprocess
 import sys
@@ -24,6 +25,10 @@ from datetime import datetime, timezone
 QUEUE_ISSUE = 806
 LABEL_READY = "merge-bereit"
 LABEL_BLOCK = "braucht-entscheidung"
+# Dauerfreigabe aus dem Auftrag „auto-merge bis v1.9.10" von GW-CODEBOSS an
+# GW-MERGE. Sie gilt nur bis zu dieser Release; danach braucht es den gleichen
+# Wortlaut in einem neuen Auftrag.
+AUTO_MERGE_BIS = "1.9.10"
 REQUIRED_CHECKS = ("validate",)
 # `library` läuft nur bei Bibliotheksdateien; fehlt sie, ist sie nicht anwendbar.
 OPTIONAL_CHECKS = ("library",)
@@ -65,6 +70,19 @@ def blockers(pr, checks, review_decision="APPROVED"):
     return []
 
 
+def version_tuple(text):
+    parts = []
+    for piece in (text or "").split("."):
+        digits = "".join(ch for ch in piece if ch.isdigit())
+        parts.append(int(digits or 0))
+    return tuple(parts[:3] + [0] * (3 - len(parts[:3])))
+
+
+def auto_merge_allowed(version, bis=None):
+    """Auto-Merge nur bis zur angegebenen Release."""
+    return version_tuple(version) <= version_tuple(bis or AUTO_MERGE_BIS)
+
+
 def evaluate(pr, checks, review_decision="APPROVED"):
     """Merge mit ausdrücklichem Label."""
     labels = {label["name"] for label in pr.get("labels") or []}
@@ -74,8 +92,10 @@ def evaluate(pr, checks, review_decision="APPROVED"):
     return (False, reasons[0]) if reasons else (True, "bereit")
 
 
-def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5):
+def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, version=None, bis=None):
     """Ohne Label mergebar: grün, kein Entwurf, kein Release-Branch, Kopf ruht."""
+    if version is not None and not auto_merge_allowed(version, bis):
+        return False, f"Auto-Merge endet mit {bis or AUTO_MERGE_BIS}"
     labels = {label["name"] for label in pr.get("labels") or []}
     if LABEL_READY in labels:
         return False, f"Label {LABEL_READY} schon gesetzt"
@@ -92,8 +112,10 @@ def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5):
     return True, "grün und ruht"
 
 
-def gh(path, method="GET", fields=None):
+def gh(path, method="GET", fields=None, accept=None):
     cmd = ["gh", "api", "-X", method, path]
+    if accept:
+        cmd += ["-H", f"Accept: {accept}"]
     for key, value in (fields or {}).items():
         cmd += ["-f", f"{key}={value}"]
     out = subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -185,7 +207,16 @@ def alert(repo, number, reason, dry_run):
     gh(f"repos/{repo}/issues/{number}/comments", "POST", {"body": text})
 
 
-def decide(repo, pr, min_age):
+def current_version(repo):
+    info = gh(f"repos/{repo}/contents/ghostwriter-manifest.yml")
+    raw = base64.b64decode(info.get("content") or "").decode("utf-8", "replace")
+    for line in raw.splitlines():
+        if line.startswith("version:"):
+            return line.split(":", 1)[1].strip().strip('"\'')
+    return None
+
+
+def decide(repo, pr, min_age, version=None, bis=None):
     """(mergebar, Grund, Label fehlt) für einen PR."""
     checks = gh(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
     decision = latest_review_decision(repo, pr["number"])
@@ -193,7 +224,7 @@ def decide(repo, pr, min_age):
     if ok:
         return True, reason, False
     age = head_age_minutes(repo, pr["head"]["sha"])
-    ok, reason = auto_ready(pr, checks, decision, age, min_age)
+    ok, reason = auto_ready(pr, checks, decision, age, min_age, version, bis)
     return ok, reason, ok
 
 
@@ -201,20 +232,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="ploeffler/GhostWriter")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--bis", default=AUTO_MERGE_BIS,
+                        help="Auto-Merge nur bis zu dieser Version (Standard aus AUTO_MERGE_BIS)")
     parser.add_argument("--min-age", type=float, default=5.0,
                         help="Mindestalter des Kopf-Commits in Minuten (Standard 5)")
     args = parser.parse_args(argv)
 
     ensure_label(args.repo)
+    version = current_version(args.repo)
+    print(f"Version {version}, Auto-Merge bis {args.bis}")
     skipped, merged = [], []
     for pr in candidates(args.repo):
-        ok, reason, labelled = decide(args.repo, pr, args.min_age)
+        ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
         if not ok and reason.startswith("Kopf erst"):
             wait = min(args.min_age * 60 + 5, 310)
             print(f"#{pr['number']} ist grün, wartet {wait:.0f} s auf Ruhe am Kopf")
             time.sleep(wait)
             pr = gh(f"repos/{args.repo}/pulls/{pr['number']}")
-            ok, reason, labelled = decide(args.repo, pr, args.min_age)
+            ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
         if not ok:
             skipped.append(f"#{pr['number']}: {reason}")
             checks = gh(f"repos/{args.repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
