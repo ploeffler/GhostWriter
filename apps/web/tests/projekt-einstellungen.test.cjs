@@ -4,6 +4,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8"), ROOT = path.join(__dirname, "..", "..", "..");
 const SCHEMA = fs.readFileSync(path.join(ROOT, "schemas", "ghostwriter.schema.json"), "utf8");
 const GY0 = "# Kommentar bleibt\nproject:\n  title: \"Test\"\n  language: de\nworkflow:\n  current_phase: writing  # Phase\n  fact_checking_default: optional\ntypesetting:\n  page_size: a5\n  font_size: 11   # Größe\n  formats:\n  - pdf\n  - epub\nlimits:\n  ai_budget_monthly: 10\nstructure:\n  chapters: []\n";
+const GY_SRC = "# Quellen bleiben kommentiert\nsources:\n  notes: footnotes\n  style: notes\n  bibliography:\n    enabled: true\n    scope: cited\n    title: Literatur\nstructure:\n  chapters: []\n";
 const RS = "# Rückseite des Umschlags\n\nEinleitung.\n\n## Klappentext\n\nAlter Klappentext.\n\n## Über den Autor\n\nAlte Biografie.\n";
 function make(o){
   o = o || {}; const files = Object.assign({"ghostwriter.yml":GY0, "schemas/ghostwriter.schema.json":SCHEMA, "cover/rueckseite.md":RS}, o.files || {}), calls = [];
@@ -47,6 +48,16 @@ const J = x => JSON.parse(JSON.stringify(x));
   for (const [bad, re] of [[{typesetting:{toc_depth:7}}, /toc_depth.*7.*nicht erlaubt/], [{typesetting:{page_size:"a3"}}, /page_size.*a3/], [{limits:{ai_budget_monthly:-1}}, /ai_budget_monthly.*kleiner als 0/], [{limits:{actions_minutes_monthly:1.5}}, /actions_minutes_monthly/]]){
     ({ctx, files, calls} = make()); await A().psSave("settings", bad); assert.equal(ctx.S.msg.kind, "err", JSON.stringify(bad)); assert.match(ctx.S.msg.html, re); assert.equal(calls.some(c => c.files), false); assert.equal(files["ghostwriter.yml"], GY0);
   }
+  // Quellen: Werte lesen, nur geänderte Felder schreiben, Verzeichnis-Optionen erhalten
+  ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); d = await A().psSettingsData(); assert.deepEqual([d.SOURCES_NOTES, d.SOURCES_STYLE, d.SOURCES_BIB_GROUP, d.SOURCES_BIB_SCOPE], ["footnotes", "notes", "book", "cited"]);
+  await A().psSave("settings", {sources:{notes:"none", style:"numeric", bibliography:{scope:"all"}}});
+  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Projekteinstellungen geändert", action:"project.settings.update"});
+  const srcCfg = ctx.window.jsyaml.load(files["ghostwriter.yml"]); assert.deepEqual(J(srcCfg.sources), {notes:"none", style:"numeric", bibliography:{enabled:true, scope:"all", title:"Literatur"}}); assert.match(files["ghostwriter.yml"], /^# Quellen bleiben kommentiert\n/);
+  // Quellen: Standardwerte schreiben nichts, unbekannte Werte werden abgewiesen
+  ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited"}}}); assert.equal(calls.some(c => c.files), false); assert.match(ctx.S.msg.html, /Keine Änderungen/);
+  ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{notes:"sometimes"}}); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /sources\.notes/); assert.equal(calls.some(c => c.files), false); assert.equal(files["ghostwriter.yml"], GY_SRC);
+  // Das Widget zeigt die Quellenfelder und sendet sie im Projekteinstellungs-Auftrag
+  const widget = read("web/vendor/gw-lite.js"); for (const id of ["gw-snotes", "gw-sstyle", "gw-sgroup", "gw-sscope"]) assert.match(widget, new RegExp(id)); assert.match(widget, /sources:\{notes:\$\('gw-snotes'\)\.value,style:\$\('gw-sstyle'\)\.value,bibliography:\{scope:\$\('gw-sscope'\)\.value\}\}/);
   // ghostwriter.yml inzwischen geändert (anderer Stand als beim Öffnen): nichts überschrieben
   ({ctx, files, calls} = make()); await A().psSettingsData(); files["ghostwriter.yml"] += "# fremd\n"; await A().psSave("settings", {typesetting:{toc_depth:2}}); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /inzwischen an anderer Stelle geändert/); assert.equal(calls.some(c => c.files), false);
   // Ausgabeoptionen: Formular mit Werten, Rückseitentexte aus der Datei

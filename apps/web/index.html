@@ -972,7 +972,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.8", APP_BUILD = "4b1ffa0dbd5e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.8", APP_BUILD = "0a4264719fb5", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -5122,6 +5122,7 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.glossary.updat
    schemas/ghostwriter.schema.json des Buchs (Aufzählungen, Bereiche, Muster, unbekannte Felder) und mit den Regeln aus scripts/validate_project.py (ISBN-Prüfziffer, Rückenbreite). */
 const PS_DEFAULT = {page_size:"a5", font:"serif", font_size:11, title_page:true, imprint:true, toc:true, toc_depth:1, heading_font:"same", margins:"standard", line_spacing:1.1, paragraph:"indent",
   hyphenation:true, chapter_start:"any", running_heads:"sections", page_numbers:"header", initials:false, formats:["pdf", "docx", "epub"], glossary_marks:"arrow", title_style:"classic", proof_mark:"line", pdf_cover:"proof"};
+const PS_SOURCES_DEFAULT = {notes:"footnotes", style:"notes", bibliography:{scope:"cited"}};
 const PS_FIXED = [["ai_settings", "hallucination_policy", "Halluzinationen"], ["ai_settings", "source_policy", "Quellen"], ["ai_settings", "uncertainty_policy", "Unsicherheiten"], ["ai_settings", "creativity", "Kreativität"],
   ["ai_settings", "web_research", "Internetrecherche"], ["workflow", "require_section_writing_approval", "Schreiben je Abschnitt erlauben"], ["workflow", "require_section_approval", "Abschluss je Abschnitt"],
   ["workflow", "require_chapter_approval", "Abschluss je Kapitel"]];
@@ -5157,9 +5158,11 @@ async function psUpdateHint(){
     return n ? `${n} Workflow-Datei(en) wurden nicht aktualisiert; dafür braucht das Repository das Secret GHOSTWRITER_UPDATE_TOKEN (docs/UPDATES.md).` : ""; } catch (e) { return ""; }
 }
 async function psSettingsData(){
-  const cfg = await psLoad(), ts = Object.assign({}, PS_DEFAULT, cfg.typesetting || {}), lim = cfg.limits || {};
+  const cfg = await psLoad(), ts = Object.assign({}, PS_DEFAULT, cfg.typesetting || {}), lim = cfg.limits || {}, src = cfg.sources || {}, bib = src.bibliography || {};
   return Object.assign(base(), {FACT_CHECK_DEFAULT:(cfg.workflow || {}).fact_checking_default || "optional", PAGE_SIZE:ts.page_size, FONT:ts.font, FONT_SIZE:String(ts.font_size),
-    TITLE_PAGE:psBool(ts.title_page), IMPRINT:psBool(ts.imprint), TOC:psBool(ts.toc), TOC_DEPTH:String(ts.toc_depth), UPDATES_AUTO:psBool((cfg.updates || {}).auto !== false),
+    TITLE_PAGE:psBool(ts.title_page), IMPRINT:psBool(ts.imprint), TOC:psBool(ts.toc), TOC_DEPTH:String(ts.toc_depth),
+    SOURCES_NOTES:src.notes || PS_SOURCES_DEFAULT.notes, SOURCES_STYLE:src.style || PS_SOURCES_DEFAULT.style, SOURCES_BIB_GROUP:bib.group || "book", SOURCES_BIB_SCOPE:bib.scope || PS_SOURCES_DEFAULT.bibliography.scope,
+    UPDATES_AUTO:psBool((cfg.updates || {}).auto !== false),
     CHANGES_AUTO_MERGE:psBool((cfg.changes || {}).auto_merge === true), GW_UPDATE_HINT:await psUpdateHint(), LIMIT_BUDGET:psNum(lim.ai_budget_monthly), LIMIT_MINUTES:psNum(lim.actions_minutes_monthly),
     ACTIONS_BUDGET_FIELD:"1", LIMIT_ACTIONS_BUDGET:psNum(lim.actions_budget_monthly), FIXED:psFixedRows(cfg)});
 }
@@ -5241,7 +5244,7 @@ async function psValidate(cfg, work, touched){
   const out = [];
   let schema = null; try { schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", work, true)).text); } catch (e) {}
   if (schema && schema.properties){
-    for (const top of ["typesetting", "publication", "print", "cover", "updates", "changes", "limits"]) if (cfg[top] !== undefined) psCheck(schema.properties[top], cfg[top], top, out);
+    for (const top of ["typesetting", "publication", "print", "cover", "updates", "changes", "limits", "sources"]) if (cfg[top] !== undefined) psCheck(schema.properties[top], cfg[top], top, out);
     if (cfg.workflow && cfg.workflow.fact_checking_default !== undefined) psCheck(((schema.properties.workflow || {}).properties || {}).fact_checking_default, cfg.workflow.fact_checking_default, "workflow.fact_checking_default", out);
   }
   const pub = cfg.publication || {}, pr = cfg.print || {}, ts = cfg.typesetting || {};
@@ -5282,6 +5285,15 @@ async function psSave(kind, d){
       if (d.updates && "auto" in d.updates && (d.updates.auto !== false) !== ((cfg0.updates || {}).auto !== false)) ch.push({top:"updates", key:"auto", value:!!d.updates.auto});
       if (d.changes && "auto_merge" in d.changes && !!d.changes.auto_merge !== ((cfg0.changes || {}).auto_merge === true)) ch.push({top:"changes", key:"auto_merge", value:!!d.changes.auto_merge});
       ch.push(...psDiff(cfg0, "limits", d.limits, null));
+      const src0 = cfg0.sources || {};
+      for (const key of ["notes", "style"]) if (d.sources && d.sources[key] !== undefined && d.sources[key] !== (src0[key] || PS_SOURCES_DEFAULT[key])) ch.push({top:"sources", key, value:d.sources[key]});
+      if (d.sources && d.sources.bibliography && d.sources.bibliography.scope !== undefined){
+        const bib0 = src0.bibliography || {};
+        if (d.sources.bibliography.scope !== (bib0.scope || PS_SOURCES_DEFAULT.bibliography.scope)){
+          const bib = Object.assign({}, bib0, {scope:d.sources.bibliography.scope});
+          ch.push({top:"sources", key:"bibliography", value:bib});
+        }
+      }
     } else {
       for (const g of ["typesetting", "publication", "print", "cover"]) ch.push(...psDiff(cfg0, g, d[g], g === "typesetting" ? PS_DEFAULT : null));
     }
