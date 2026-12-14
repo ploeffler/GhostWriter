@@ -13,14 +13,19 @@ Ohne KI und ohne Netz; nichts wird im Buch geändert außer der Ausgabedatei bei
 
 Aufruf:
   python3 scripts/places_map.py <buch> text   [Filter] [--language en]       Textfassung für den Chat
-  python3 scripts/places_map.py <buch> export [Filter] [--format html|svg] [--out story/karte.html] [--language en]
+  python3 scripts/places_map.py <buch> export [Filter] [--format html|svg|png] [--out story/karte.html] [--language en]
+  python3 scripts/places_map.py <buch> export --format png --image mat-nachwort --caption "Übersichtskarte"
 Filter: --character char-… (mehrfach), --chapter ch-…, --from/--to (Datum 1944, 1944-05, 1944-05-12 oder Erzähltag
 als ganze Zahl, z. B. -3). `export` schreibt story/karte.html (Karte, Legende, Zeitachse, Orte ohne Koordinate) bzw.
-mit --format svg story/karte.svg (nur die Karte). Arbeitsmittel, nie Teil des Buchs.
+mit --format svg story/karte.svg (nur die Karte) oder --format png story/karte.png (Buchsatz). `--image` legt das PNG
+zusätzlich als Entwurfsbild in einen Vor- oder Nachsatz und gibt den Verweis aus; Freigabe und Manuskripttext bleiben
+beim Autor. Widget und Text sind Arbeitsmittel; nur das ausdrücklich freigegebene Bild kommt in eine Auflage.
 """
 import argparse
 import datetime
 import html
+import io
+import json
 import math
 import sys
 from pathlib import Path
@@ -35,7 +40,7 @@ from render_view import load  # noqa: E402
 SOURCES = ('confirmed', 'text', 'derived', 'estimate')
 SOURCE_COLOR = {'confirmed': '#2f6f4e', 'text': '#3d6fa8', 'derived': '#a8782f', 'estimate': '#8a4fa8', None: '#666666'}
 ROUTE_COLORS = ('#c0392b', '#1f77b4', '#2ca02c', '#9467bd', '#e67e22', '#17becf', '#8c564b', '#d62728')
-EXPORT = {'html': 'story/karte.html', 'svg': 'story/karte.svg'}
+EXPORT = {'html': 'story/karte.html', 'svg': 'story/karte.svg', 'png': 'story/karte.png'}
 
 TEXT = {
     'de': {'title': 'Karte der Schauplätze', 'with': 'mit Lage', 'without': 'ohne Koordinate', 'stations': 'Stationen',
@@ -242,12 +247,10 @@ def nice(value, steps=(1, 2, 5)):
     return best
 
 
-def svg_map(places, route_map, names, language='de', width=900):
-    """Statisches SVG der Orte mit Lage (Web-Mercator, Gradnetz, Maßstab, Unschärfekreise, Routen)."""
-    t = TEXT['en' if language == 'en' else 'de']
-    esc = lambda x: html.escape(str(x or ''), quote=True)
+def map_layout(places, width=900):
+    """Gemeinsame Projektion für SVG und PNG: X/Y, Ränder, Maßstab, Gradnetzschritt."""
     if not places:
-        return ''
+        return None
     lats = [p['position']['lat'] for p in places]
     lons = [p['position']['lon'] for p in places]
     lat0, lat1, lon0, lon1 = min(lats), max(lats), min(lons), max(lons)
@@ -272,9 +275,22 @@ def svg_map(places, route_map, names, language='de', width=900):
     k = min(k, height_inner / y_span) if y_span else k
     off_x = margin + (inner - x_span * k) / 2
     off_y = margin + (height_inner - y_span * k) / 2
-    height = int(height_inner + 2 * margin + 20)
-    X = lambda lon: off_x + math.radians(lon - lon0) * k
-    Y = lambda lat: off_y + (merc(lat1) - merc(lat)) * k
+    return {'X': lambda lon: off_x + math.radians(lon - lon0) * k,
+            'Y': lambda lat: off_y + (merc(lat1) - merc(lat)) * k,
+            'width': width, 'height': int(height_inner + 2 * margin + 20), 'margin': margin,
+            'inner': inner, 'k': k, 'lat0': lat0, 'lat1': lat1, 'lon0': lon0, 'lon1': lon1,
+            'mid_lat': (lat0 + lat1) / 2}
+
+
+def svg_map(places, route_map, names, language='de', width=900):
+    """Statisches SVG der Orte mit Lage (Web-Mercator, Gradnetz, Maßstab, Unschärfekreise, Routen)."""
+    t = TEXT['en' if language == 'en' else 'de']
+    esc = lambda x: html.escape(str(x or ''), quote=True)
+    layout = map_layout(places, width)
+    if not layout:
+        return ''
+    X, Y, width, height, margin = layout['X'], layout['Y'], layout['width'], layout['height'], layout['margin']
+    inner, k, lat0, lat1, lon0, lon1 = layout['inner'], layout['k'], layout['lat0'], layout['lat1'], layout['lon0'], layout['lon1']
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
              f'aria-label="{esc(t["title"])}" font-family="system-ui,sans-serif">',
              f'<rect x="0" y="0" width="{width}" height="{height}" fill="#f7f8fa"/>']
@@ -332,6 +348,85 @@ def svg_map(places, route_map, names, language='de', width=900):
     return ''.join(parts)
 
 
+def _png_font(size):
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def png_map(places, route_map, names, language='de', width=1800):
+    """Rasterkarte für den Buchsatz (Pillow): gleiche Projektion wie das SVG, ohne Netz und Kacheln."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError as exc:
+        raise SystemExit('PNG-Ausgabe braucht Pillow: python -m pip install pillow') from exc
+    t = TEXT['en' if language == 'en' else 'de']
+    layout = map_layout(places, width)
+    if not layout:
+        img = Image.new('RGB', (width, 160), '#f7f8fa')
+        draw = ImageDraw.Draw(img)
+        draw.text((30, 60), t['empty'].replace('`', ''), fill='#333', font=_png_font(24))
+        out = io.BytesIO()
+        img.save(out, format='PNG')
+        return out.getvalue()
+    X, Y, height, margin = layout['X'], layout['Y'], layout['height'], layout['margin']
+    inner, k, lat0, lat1, lon0, lon1 = layout['inner'], layout['k'], layout['lat0'], layout['lat1'], layout['lon0'], layout['lon1']
+    img = Image.new('RGB', (width, height), '#f7f8fa')
+    draw = ImageDraw.Draw(img)
+    small, normal, title = _png_font(18), _png_font(22), _png_font(26)
+    step = nice(max(lat1 - lat0, lon1 - lon0) / 5)
+    def deg_label(v, pos_c, neg_c):
+        txt = f'{abs(v):.4f}'.rstrip('0').rstrip('.')
+        txt = txt if language == 'en' else txt.replace('.', ',')
+        return f'{txt}° {pos_c if v >= 0 else neg_c}'
+    g = math.ceil(lat0 / step) * step
+    while g <= lat1:
+        y = Y(g)
+        draw.line((margin, y, width - margin, y), fill='#dde1e6', width=1)
+        draw.text((margin - 8, y), deg_label(g, 'N', 'S'), fill='#777', font=small, anchor='rm')
+        g += step
+    g = math.ceil(lon0 / step) * step
+    while g <= lon1:
+        x = X(g)
+        draw.line((x, margin, x, height - margin - 20), fill='#dde1e6', width=1)
+        draw.text((x, margin - 8), deg_label(g, 'E', 'W'), fill='#777', font=small, anchor='mb')
+        g += step
+    for n, (c, seq) in enumerate(route_map.items()):
+        color = ROUTE_COLORS[n % len(ROUTE_COLORS)]
+        points = [(X(p['position']['lon']), Y(p['position']['lat'])) for p in seq]
+        draw.line(points, fill=color, width=max(2, width // 500), joint='curve')
+        draw.text((points[0][0] + 10, points[0][1] - 28), names.get(c, c), fill=color, font=small)
+    for p in places:
+        pos = p['position']
+        x, y = X(pos['lon']), Y(pos['lat'])
+        src = pos.get('source')
+        color = SOURCE_COLOR.get(src, SOURCE_COLOR[None])
+        acc_m = to_m(pos.get('accuracy'), pos.get('accuracy_unit')) if pos.get('accuracy') is not None else 0
+        r_acc = acc_m * k / (EARTH_M * max(math.cos(math.radians(pos['lat'])), 0.01))
+        if r_acc >= 3:
+            r = min(r_acc, width)
+            draw.ellipse((x - r, y - r, x + r, y + r), outline=color, width=max(1, width // 900))
+        r = max(6, width // 150)
+        if src == 'estimate' or src is None:
+            draw.ellipse((x - r, y - r, x + r, y + r), fill='#ffffff', outline=color, width=max(2, width // 450))
+        else:
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
+        draw.text((x + r + 6, y), str(p.get('name') or ''), fill='#222', font=normal, anchor='lm')
+    mid_lat = layout['mid_lat']
+    m_per_px = EARTH_M * math.cos(math.radians(mid_lat)) / k
+    bar_m = nice(m_per_px * inner / 5)
+    bar_px = bar_m / m_per_px
+    by = height - margin + 2
+    draw.line((margin, by, margin + bar_px, by), fill='#333', width=4)
+    draw.text((margin, by + 8), f'{bar_m / 1000:g} km' if bar_m >= 1000 else f'{bar_m:g} m', fill='#333', font=small)
+    draw.text((width - margin, 16), t['title'], fill='#333', font=title, anchor='rt')
+    out = io.BytesIO()
+    img.save(out, format='PNG')
+    return out.getvalue()
+
+
 def export(base, config, fmt='html', characters=None, chapter=None, date_from=None, date_to=None, language='de'):
     en = language == 'en'
     t = TEXT['en' if en else 'de']
@@ -339,6 +434,8 @@ def export(base, config, fmt='html', characters=None, chapter=None, date_from=No
     names = chron.char_names(config)
     with_pos, without, stations = select(base, config, characters, chapter, date_from, date_to)
     route_map = routes(stations, characters)
+    if fmt == 'png':
+        return png_map(with_pos, route_map, names, language)
     svg = svg_map(with_pos, route_map, names, language)
     if fmt == 'svg':
         return (svg or f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 60"><text x="10" y="35" font-size="14">'
@@ -378,6 +475,87 @@ def export(base, config, fmt='html', characters=None, chapter=None, date_from=No
             + f'<p><small>{esc(t["foot"])}</small></p></body></html>\n')
 
 
+def widget_values(base, config, characters=None, chapter=None, date_from=None, date_to=None, language='de'):
+    """Werte für die Vorlage karte (ghostwriter-ui): Karte, Orte, Stationen, Routen, Legende."""
+    t = TEXT['en' if language == 'en' else 'de']
+    names = chron.char_names(config)
+    with_pos, without, stations = select(base, config, characters, chapter, date_from, date_to)
+    route_map = routes(stations, characters)
+    chapters = {ch['id']: f'{n}: {ch.get("title", "")}'
+                for n, ch in enumerate((config.get('structure') or {}).get('chapters') or [], 1)}
+    source_text = lambda src: t['src'].get(src, t['src'][None])
+    places = [{'id': p['id'], 'name': p.get('name') or p['id'],
+               'position': coord_text(p['position'], language), 'source': p['position'].get('source') or '',
+               'source_text': source_text(p['position'].get('source')),
+               'accuracy': accuracy_text(p['position'], language), 'note': p['position'].get('note') or '',
+               'lat': p['position']['lat'], 'lon': p['position']['lon']} for p in with_pos]
+    station_rows = [{'id': e['id'], 'when': chron.date_label(e, language), 'where': p.get('name') or p['id'],
+                     'who': ', '.join(names.get(c, c) for c in e.get('characters') or []),
+                     'what': e.get('what') or '', 'chapter': chapters.get(e.get('chapter'), e.get('chapter') or ''),
+                     'has_position': isinstance(p.get('position'), dict)} for e, p, _, _ in stations]
+    route_rows = [{'id': c, 'name': names.get(c, c), 'color': ROUTE_COLORS[n % len(ROUTE_COLORS)],
+                   'places': ' → '.join(p.get('name') or p['id'] for p in seq)} for n, (c, seq) in enumerate(route_map.items())]
+    count = (f'{len(with_pos)} {t["places"]} {t["with"]} · {len(without)} {t["without"]} · '
+             f'{len(stations)} {t["stations"]} · {t["filter"]}: '
+             + filter_text(t, names, characters, chapter, date_from, date_to))
+    values = {'PROJECT_TITLE_SHORT': config['project'].get('title_short') or config['project'].get('title') or '',
+              'MAP_TITLE': t['title'], 'MAP_SVG': svg_map(with_pos, route_map, names, language),
+              'COUNT_TEXT': count, 'FILTER_TEXT': filter_text(t, names, characters, chapter, date_from, date_to),
+              'EMPTY_TEXT': '' if with_pos else t['empty'],
+              'MAP_JSON': json.dumps({'places': places, 'without': [{'id': p['id'], 'name': p.get('name') or p['id']} for p in without],
+                                      'stations': station_rows, 'routes': route_rows}, ensure_ascii=False)}
+    blocks = {'PLACES': [{'P_ID': p['id'], 'P_NAME': p['name'], 'P_POSITION': p['position'],
+                          'P_SOURCE': p['source'], 'P_SOURCE_TEXT': p['source_text'], 'P_ACCURACY': p['accuracy'],
+                          'P_NOTE': p['note']} for p in places],
+              'WITHOUT': [{'W_ID': p['id'], 'W_NAME': p.get('name') or p['id']} for p in without],
+              'STATIONS': [{'S_ID': s['id'], 'S_WHEN': s['when'], 'S_WHERE': s['where'], 'S_WHO': s['who'],
+                            'S_WHAT': s['what'], 'S_CHAPTER': s['chapter'],
+                            'S_HAS_POSITION': '1' if s['has_position'] else ''} for s in station_rows],
+              'ROUTES': [{'R_ID': r['id'], 'R_NAME': r['name'], 'R_COLOR': r['color'], 'R_PLACES': r['places']}
+                         for r in route_rows],
+              'LEGEND': [{'L_SOURCE': s, 'L_TEXT': t['src'][s], 'L_COLOR': SOURCE_COLOR[s],
+                          'L_SYMBOL': '◌' if s == 'estimate' else '●'} for s in SOURCES]}
+    return values, blocks
+
+
+def book_image(base, config, png, matter_id, caption='', language='de', place_ids=None):
+    """PNG als Entwurfsbild in einen Vor- oder Nachsatz legen (Buchabbildung, #648).
+
+    Schreibt nur Bild und Beschreibung (Status `draft`), keinen Manuskripttext. Der Autor
+    gibt das Bild frei und setzt den Verweis selbst; ohne Freigabe druckt es keine Auflage.
+    """
+    items = [item for area in ('front_matter', 'back_matter')
+             for item in ((config.get('structure') or {}).get(area) or [])]
+    item = next((x for x in items if x.get('id') == matter_id), None)
+    if not item:
+        raise SystemExit(f'Vor- oder Nachsatz {matter_id} gibt es nicht')
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise SystemExit('Buchabbildung braucht Pillow: python -m pip install pillow') from exc
+    folder = Path(base) / 'matter' / 'images' / matter_id
+    folder.mkdir(parents=True, exist_ok=True)
+    used = {p.stem for p in folder.glob('img-*.yml')}
+    iid = 'img-karte'
+    n = 2
+    while iid in used:
+        iid, n = f'img-karte-{n}', n + 1
+    image_path = folder / f'{iid}.png'
+    image_path.write_bytes(png)
+    with Image.open(io.BytesIO(png)) as img:
+        width_px, height_px = img.size
+    t = TEXT['en' if language == 'en' else 'de']
+    meta = {'id': iid, 'section_id': matter_id, 'file': image_path.name,
+            'caption': caption or t['title'], 'alt': caption or t['title'], 'status': 'draft',
+            'ai_generated': False, 'source': 'own',
+            'places': place_ids if place_ids is not None else [p['id'] for p in read_places(base)
+                                                               if isinstance(p.get('position'), dict)],
+            'width_pct': 100, 'width_px': width_px, 'height_px': height_px}
+    (folder / f'{iid}.yml').write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=10**6),
+                                       encoding='utf-8')
+    return f'![{meta["caption"]}](bild:{iid})'
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('project')
@@ -386,10 +564,15 @@ def main(argv):
     ap.add_argument('--chapter', help='nur dieses Kapitel (ID ch-…)')
     ap.add_argument('--from', dest='date_from', help='ab Datum (1944, 1944-05, 1944-05-12) bzw. Erzähltag (ganze Zahl)')
     ap.add_argument('--to', dest='date_to', help='bis Datum bzw. Erzähltag')
-    ap.add_argument('--format', choices=['html', 'svg'], default='html', help='bei export: HTML-Seite oder nur die Karte als SVG')
-    ap.add_argument('--out', help='bei export: Zieldatei (Standard story/karte.html bzw. story/karte.svg)')
+    ap.add_argument('--format', choices=['html', 'svg', 'png'], default='html',
+                    help='bei export: HTML-Seite, nur die Karte als SVG oder PNG für den Buchsatz')
+    ap.add_argument('--out', help='bei export: Zieldatei (Standard story/karte.html, .svg bzw. .png)')
+    ap.add_argument('--image', metavar='MAT-ID', help='bei export --format png: PNG als Entwurfsbild in diesen Vor-/Nachsatz legen')
+    ap.add_argument('--caption', default='', help='Bildunterschrift für --image')
     ap.add_argument('--language', choices=['de', 'en'], default='de')
     a = ap.parse_args(argv[1:])
+    if a.image and a.format != 'png':
+        raise SystemExit('--image gibt es nur mit --format png')
     base, config = load(a.project)
     filters = dict(characters=a.character, chapter=a.chapter, date_from=a.date_from, date_to=a.date_to, language=a.language)
     if a.cmd == 'text':
@@ -397,8 +580,15 @@ def main(argv):
         return 0
     out = Path(a.out) if a.out else Path(base) / EXPORT[a.format]
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(export(base, config, a.format, **filters), encoding='utf-8')
+    data = export(base, config, a.format, **filters)
+    if isinstance(data, bytes):
+        out.write_bytes(data)
+    else:
+        out.write_text(data, encoding='utf-8')
     print(f'✓ {out}')
+    if a.image:
+        shown, _, _ = select(base, config, a.character, a.chapter, a.date_from, a.date_to)
+        print(book_image(base, config, data, a.image, a.caption, a.language, [p['id'] for p in shown]))
     return 0
 
 

@@ -479,6 +479,23 @@ Grafische Zeitleiste der Chronologie (#354, ab UI 0.56.0; `render_view.py timeli
 
 Zeitraum, Filter nach Belegstand und Auswahl eines Eintrags wirken nur in der Ansicht; gesendet wird nur `view.project`.
 
+### `karte.html`
+
+Karte der Schauplätze mit Zeitachse (#648, Stufe 2; `render_view.py map`, Aktion `view.map`). Gefüllt von `places_map.widget_values()`; die Textfassung (`--text`) ist `places_map.text_view()`, auch auf Englisch. Filter `--character` (mehrfach), `--chapter`, `--from`/`--to` (Datum oder Erzähltag) gelten für Karte, Stationen und Ortsliste. Die Karte ist ein statisches SVG ohne Kacheln und Netz; `MAP_SVG` kann direkt eingesetzt werden.
+
+| Platzhalter | Quelle |
+|---|---|
+| `PROJECT_TITLE_SHORT`, `MAP_TITLE` | `project.title_short`; „Karte der Schauplätze“ bzw. „Map of places“ |
+| `COUNT_TEXT`, `FILTER_TEXT` | „N Orte mit Lage · M ohne Koordinate · K Stationen · Filter: …“; gewählte Figuren, Kapitel und Zeitraum |
+| `MAP_SVG` | fertiges SVG (Gradnetz, Maßstab, Unschärfekreise, Routen; bestätigt gefüllt, geschätzt hohl und gestrichelt) |
+| `MAP_JSON` | JSON: `places` (je Ort `id`, `name`, `position` = Anzeigetext, `source`, `source_text`, `accuracy`, `note`, `lat`, `lon`), `without` (`id`, `name`), `stations` (`id`, `when`, `where`, `who`, `what`, `chapter`, `has_position`), `routes` (`id`, `name`, `color`, `places` = „Ort → Ort“) |
+| `EMPTY_TEXT` | Hinweis ohne Ort mit Koordinate; sonst leer |
+| Block `PLACES`: `P_ID`, `P_NAME`, `P_POSITION`, `P_SOURCE`, `P_SOURCE_TEXT`, `P_ACCURACY`, `P_NOTE` | Orte mit Lage |
+| Block `WITHOUT`: `W_ID`, `W_NAME` | Orte ohne Koordinate (auch erfundene Orte) |
+| Block `STATIONS`: `S_ID`, `S_WHEN`, `S_WHERE`, `S_WHO`, `S_WHAT`, `S_CHAPTER`, `S_HAS_POSITION` | Stationen aus `story/chronology.yml`, in zeitlicher Reihenfolge; `S_HAS_POSITION` leer, wenn der Ort keine Lage hat |
+| Block `ROUTES`: `R_ID`, `R_NAME`, `R_COLOR`, `R_PLACES` | Route je Figur mit mindestens zwei Orten mit Lage |
+| Block `LEGEND`: `L_SOURCE`, `L_TEXT`, `L_COLOR`, `L_SYMBOL` | Herkunft der Koordinate (bestätigt, aus der Vorlage, hergeleitet, geschätzt) |
+
 ### `einstellungen.html`
 
 Alle Einstellungen (#299, ab UI 0.64.0; `render_view.py <ordner> settings-overview [wo]`, Befehl „Alle Einstellungen“). Nur lesend. Gefüllt von `settings_overview.widget_values()`; die Textfassung (`--text`) ist `settings_overview.markdown()`, auch auf Englisch. `wo`: leer bzw. eine Gruppe (`typesetting`) für das Buch, `bibliothek`, `serie <ser-id>`, `sammelband <ser-id>`.
@@ -982,6 +999,7 @@ Welche Werte in die Kennzeile und welche in Feldzeilen kommen, entscheidet `GW.m
 | `variant.discard` | `variant`, `reason`, `confirm` (`true`) | Variante verwerfen (#646) | `python3 scripts/variants.py . discard <variante> --reason "…" --confirm`; Datei bleibt erhalten, erscheint im Wissensstand; danach `render_view.py variants <ziel>` | – |
 | `run.start` | `section_id`, `task` (`research` \| `writing`), `mode` (`immediate` \| `scheduled`), bei `scheduled` optional `start`, `not_before`, `after_event` (#65, ab UI 0.77.0) | AI-Lauf starten; `scheduled` gibt es für `research` (#482): Auftrag in die Hintergrund-Warteschlange (`scripts/jobs.py enqueue`, `START.md`, „Recherche mit Internet in der Action“), sonst `immediate` | Lauf ausführen und Lauf-Datei, Ergebnis und Statuswechsel speichern (`START.md`, „KI-Lauf „Sofort““); ein Kosteneintrag nur für kostenpflichtige KI-API-Aufrufe über das Backend, nie für Chat-Arbeit | `POST …/sections/{section_id}/research-runs` bzw. Manuskript |
 | `view.timeline` | – | Zeitleiste zeigen (#354) | `render_view.py timeline` (Vorlage `zeitleiste`) | – |
+| `view.map` | optional `character`, `chapter`, `from`, `to` | Karte der Schauplätze zeigen (#648) | `render_view.py map` (Vorlage `karte`; Filter wie `places_map.py text`) | – |
 | `stale.list` | – | Veraltete Abschnitte und Teile zeigen (#592) | `python3 scripts/stale.py . list`, Ausgabe als Liste im Chat; ändert nichts | – |
 | `section.mark_stale` | `section_id` (Abschnitts- oder Teil-ID), `reason`, optional `source` | Abschnitt oder Teil als veraltet markieren (#510, #592) | `python3 scripts/stale.py . mark <section_id> --reason <reason> [--source <source>]`, ein Commit auf den Arbeits-Branch; Status, Freigabe und Fingerabdruck bleiben, der Text ändert sich nicht | – |
 | `section.clear_stale` | `section_id` | Veraltet-Markierung entfernen (#592) | `python3 scripts/stale.py . clear <section_id>`, ein Commit; beim erneuten Abschließen entfernt der Assistent sie ebenfalls | – |

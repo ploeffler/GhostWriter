@@ -4867,7 +4867,7 @@ def resolve_repo(base, args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('project')
-    ap.add_argument('view', choices=['project', 'chapter', 'section', 'matter', 'characters', 'images', 'library', 'data', 'series', 'timeline', 'notes-review', 'settings-overview', 'queue', 'checkin', 'capabilities', 'variants'] + list(FORMS))
+    ap.add_argument('view', choices=['project', 'chapter', 'section', 'matter', 'characters', 'images', 'library', 'data', 'series', 'timeline', 'map', 'notes-review', 'settings-overview', 'queue', 'checkin', 'capabilities', 'variants'] + list(FORMS))
     ap.add_argument('where', nargs='?')
     ap.add_argument('--text', action='store_true')
     ap.add_argument('--scheibe', help='bei project, library, chapter (Widget): nur diese Scheibe ausgeben (#674): kopf, kapitel:N | buch:N | abschnitt:N, ende; „liste“ nennt sie alle')
@@ -4879,6 +4879,10 @@ def main():
     ap.add_argument('--repo', help='owner/name des Buch-Repositorys; ohne Angabe aus GITHUB_REPOSITORY bzw. git remote origin (#134)')
     ap.add_argument('--branch', default='main')
     ap.add_argument('--status', help='bei timeline: nur Einträge mit diesem Belegstand (documented, reported, uncertain, invented; mehrere mit Komma)')
+    ap.add_argument('--character', action='append', help='bei map: nur diese Figur (ID char-…), mehrfach möglich')
+    ap.add_argument('--chapter', help='bei map: nur dieses Kapitel (ID ch-…)')
+    ap.add_argument('--from', dest='date_from', help='bei map: ab Datum (1944, 1944-05, 1944-05-12) bzw. Erzähltag')
+    ap.add_argument('--to', dest='date_to', help='bei map: bis Datum bzw. Erzähltag')
     ap.add_argument('--alle', dest='all_entries', action='store_true', help='bei notes-review: ganze Liste statt Stufen (#570); bei changes-merge: alle Änderungen statt der fünf neuesten (#716)')
     ap.add_argument('--entry', help='bei notes-review: genau diesen Eintrag als Karte zeigen (#473)')
     ap.add_argument('--next', dest='next_entry', action='store_true', help='bei notes-review: nächsten offenen Eintrag als Karte zeigen (#473)')
@@ -4961,6 +4965,15 @@ def main():
             raise SystemExit('--scheibe gilt nur für das Widget; die Textfassung kommt in einem Stück.')
         else:
             out = project_view(base, config, args)
+    elif args.view == 'map':   # Karte der Schauplätze (#648): Vorlage karte bzw. Textfassung
+        import places_map
+        filters = dict(characters=args.character, chapter=args.chapter, date_from=args.date_from,
+                       date_to=args.date_to, language=UI.get('language', 'de'))
+        if args.text:
+            out = places_map.text_view(base, config, **filters)
+        else:
+            values, blocks = places_map.widget_values(base, config, **filters)
+            out = fill('karte.html', values, blocks)
     elif args.view == 'timeline':   # Chronologie (#354): Vorlage zeitleiste bzw. Textfassung
         import chronology
         if args.columns:   # Drei-Spalten-Ansicht (#450): Markdown-Tabelle, auch im Widget-Modus (kein eigenes Widget)
