@@ -112,6 +112,39 @@ class PlacesMapTest(unittest.TestCase):
         self.assertIn('Triest', svg)
         self.assertNotIn('Pula', svg)
 
+    def test_render_view_map_text(self):
+        out = subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(self.base), 'map', '--text'],
+                             check=True, capture_output=True, text=True)
+        self.assertIn('Karte der Schauplätze', out.stdout)
+        self.assertIn('Grado', out.stdout)
+
+    def test_widget_values(self):
+        values, blocks = places_map.widget_values(self.base, self.config)
+        self.assertIn('<svg', values['MAP_SVG'])
+        self.assertIn('3 Orte mit Lage · 1 ohne Koordinate · 4 Stationen', values['COUNT_TEXT'])
+        self.assertEqual([p['P_ID'] for p in blocks['PLACES']], ['pl-grado', 'pl-triest', 'pl-pula'])
+        self.assertEqual([p['W_ID'] for p in blocks['WITHOUT']], ['pl-insel'])
+        self.assertEqual(len(blocks['STATIONS']), 4)
+        self.assertEqual(blocks['STATIONS'][0]['S_WHO'], 'char-anna')
+        self.assertEqual(blocks['ROUTES'][0]['R_ID'], 'char-anna')
+        self.assertIn('"places"', values['MAP_JSON'])
+
+    def test_png_and_book_image(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest('Pillow nicht installiert')
+        png = places_map.export(self.base, self.config, 'png')
+        self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
+        self.config['structure']['back_matter'] = [{'id': 'mat-nachwort', 'title': 'Nachwort', 'path': 'matter/nachwort.md'}]
+        ref = places_map.book_image(self.base, self.config, png, 'mat-nachwort', 'Übersichtskarte')
+        self.assertEqual(ref, '![Übersichtskarte](bild:img-karte)')
+        meta = yaml.safe_load((self.base / 'matter/images/mat-nachwort/img-karte.yml').read_text(encoding='utf-8'))
+        self.assertEqual(meta['status'], 'draft')
+        self.assertFalse(meta['ai_generated'])
+        self.assertEqual(meta['places'], ['pl-grado', 'pl-triest', 'pl-pula'])
+        self.assertTrue((self.base / 'matter/images/mat-nachwort/img-karte.png').is_file())
+
     def test_empty_book(self):
         (self.base / 'story/places.yml').unlink()
         (self.base / 'story/chronology.yml').unlink()
