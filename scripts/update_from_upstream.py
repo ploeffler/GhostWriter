@@ -326,6 +326,43 @@ def run(cmd, wt):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def repo_name_warnings(here, base='.'):
+    """Hinweise, wenn assistant.yml, library.json oder origin noch einen anderen Repository-Namen nennen (#1072).
+
+    Erste Stufe: nur melden, nichts umbenennen und nichts auf den Standard-Branch schreiben.
+    """
+    here = (here or '').strip()
+    if not here:
+        return []
+    found, seen = [], set()
+
+    def add(name, text):
+        name = str(name or '').strip()
+        if not name or name.casefold() == here.casefold() or name.casefold() in seen:
+            return
+        seen.add(name.casefold())
+        found.append(f'{text} („{name}“ statt „{here}“). Repository umbenannt? Profil und Skill nachziehen mit '
+                     f'`python scripts/assistant.py . rename-repo {here}`.')
+
+    prof = Path(base, 'assistant.yml')
+    if prof.is_file():
+        try:
+            add((yaml.safe_load(prof.read_text(encoding='utf-8')) or {}).get('repo'), 'assistant.yml nennt einen anderen Namen')
+        except (OSError, yaml.YAMLError):
+            pass
+    lib = Path(base, 'library.json')
+    if lib.is_file():
+        try:
+            add((json.loads(lib.read_text(encoding='utf-8')) or {}).get('repo'), 'library.json wurde für einen anderen Namen erzeugt')
+        except (OSError, ValueError):
+            pass
+    url = git('remote', 'get-url', 'origin', cwd=base, check=False)
+    m = re.search(r'github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$', url)
+    if m:
+        add(m.group(1), 'origin zeigt auf einen anderen Namen')
+    return found
+
+
 def commits(n):
     return f'{n} Commit' + ('' if n == 1 else 's')
 
@@ -879,6 +916,9 @@ def main(argv):
                  f'[Release-Notizen](https://github.com/{repo}/releases/tag/{release["tag"]}))')
     lines = ['## GhostWriter-Update', '', head, '',
              '| Branch | hinter | Ergebnis |', '|---|--:|---|']
+    warnings = repo_name_warnings(here)
+    if warnings:
+        lines += ['', '⚠️ Repository-Name weicht ab:', *[f'- {w}' for w in warnings]]
     icon = {'updated': '✅', 'current': '✔️', 'skipped': '⏭️', 'failed': '❌', 'conflict': '⚠️'}
     results, failed = [], False
     denied = None   # #1023: Text des ersten Zugangsfehlers; danach keine Pushes mehr

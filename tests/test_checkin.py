@@ -47,6 +47,23 @@ class PureTest(unittest.TestCase):
         self.assertIsNone(checkin.parse_payload('GW1|o/r|buch/x|GW-0000'))        # 0 gibt es im Alphabet nicht
         self.assertIsNone(checkin.parse_payload('http://example.org'))
 
+    def test_repo_name_after_rename(self):   # #1072
+        self.assertTrue(checkin.same_repo('o/r', 'O/R'))
+        self.assertEqual(checkin.check_repo('o/r', 'o/r'), (True, ''))
+        ok, hint = checkin.check_repo('o/r', 'O/R')
+        self.assertTrue(ok); self.assertIn('Schreibweise', hint)
+        ok, hint = checkin.check_repo('alt/name', 'neu/name', lambda n: 'neu/name')
+        self.assertTrue(ok); self.assertIn('umbenannt', hint); self.assertIn('alt/name', hint)
+        with self.assertRaisesRegex(ValueError, 'nicht zu'):
+            checkin.check_repo('alt/name', 'neu/name', lambda n: 'anderes/repo')
+        with self.assertRaisesRegex(ValueError, 'nicht prüfen'):
+            checkin.check_repo('alt/name', 'neu/name', lambda n: (_ for _ in ()).throw(OSError('kein Netz')))
+        with self.assertRaisesRegex(ValueError, 'nicht prüfen'):
+            checkin.check_repo('alt/name', 'neu/name', lambda n: '')
+        self.assertIn('umbenannt', checkin.summary({'kennung': 'GW-ABCD', 'art': 'scan', 'datum': '2026-12-14',
+                                                     'befunde': 0, 'kommentare': 0,
+                                                     'repo_hinweis': 'Das Repository wurde umbenannt.'}))
+
     def test_norm_ignores_markup_and_smart_quotes(self):
         self.assertEqual(checkin.norm('Er sagte *leise* „ja“ …'), checkin.norm('Er sagte leise "ja" ...'))
 

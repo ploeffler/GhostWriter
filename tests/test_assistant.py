@@ -156,6 +156,27 @@ class ProfileTest(unittest.TestCase):
         self.assertIn('- Eigener Werkzeugweg: gh api …', p.read_text(encoding='utf-8'))
         self.assertIn('- Autor: Neu', p.read_text(encoding='utf-8'))
 
+    def test_rename_repo_updates_profile_skill_and_start(self):   # #1072
+        shutil.copyfile(ROOT / 'START.md', self.d / 'START.md')
+        shutil.copytree(ROOT / 'templates/start', self.d / 'templates/start')
+        prof, _, _ = assistant.set_profile(self.d, PROFILE)
+        p = assistant.skill_path(self.d, prof)
+        p.write_text(p.read_text(encoding='utf-8').replace(assistant.OWN_END, '- Eigener Weg: gh api …\n' + assistant.OWN_END),
+                     encoding='utf-8')
+        new, errs, res = assistant.rename_repo(self.d, 'chillyconcane/NEU')
+        self.assertEqual(errs, [])
+        self.assertEqual(new['repo'], 'chillyconcane/NEU')
+        self.assertEqual(new['skill'], 'cyberlefl325-auf-neu')
+        self.assertFalse(assistant.skill_path(self.d, prof).exists())
+        text = assistant.skill_path(self.d, new).read_text(encoding='utf-8')
+        self.assertIn('--repo chillyconcane/NEU', text)
+        self.assertIn('- Eigener Weg: gh api …', text)
+        self.assertIn('chillyconcane/NEU', (self.d / 'START.md').read_text(encoding='utf-8'))
+        self.assertIn('Claude-Konto', res['hint'])
+        self.assertEqual(assistant.check(self.d), [])
+        _, errs, _ = assistant.rename_repo(self.d, 'kein-repo')
+        self.assertTrue(errs)
+
     def test_answer_backup_in_background(self):   # #487
         prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_backup': 'hintergrund'})
         self.assertEqual(errs, [])
