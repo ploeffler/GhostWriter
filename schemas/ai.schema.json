@@ -4,7 +4,9 @@
   "title": "ai.yml – KI-Dienste der Bibliothek",
   "description": "Standard-Anbieter, Standard-Modell, Anbieterangaben und lokaler Server für alle Bücher einer Bibliothek (#1125). Rangfolge: Buch (ghostwriter.yml) vor Bibliothek (ai.yml) vor Programm (providers.yml). Schlüssel stehen nie in dieser Datei.",
   "type": "object",
-  "required": ["ai"],
+  "required": [
+    "ai"
+  ],
   "additionalProperties": false,
   "properties": {
     "ai": {
@@ -26,9 +28,16 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "model": {"type": "string"},
-              "base_url": {"type": "string", "format": "uri"},
-              "note": {"type": "string"}
+              "model": {
+                "type": "string"
+              },
+              "base_url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "note": {
+                "type": "string"
+              }
             }
           }
         },
@@ -37,8 +46,64 @@
           "description": "Lokaler Server (OpenAI-kompatible Schnittstelle) für alle Bücher; Adresse und Modellname, kein Schlüssel.",
           "additionalProperties": false,
           "properties": {
-            "url": {"type": "string", "format": "uri"},
-            "model": {"type": "string"}
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "model": {
+              "type": "string"
+            }
+          }
+        },
+        "roles": {
+          "type": "object",
+          "description": "Anbieter und Modell je Aufgabe; fehlende Felder erben aus der nächsten Ebene (#1162).",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "description": "Obergrenzen der Bibliothek; Buch und Serie können sie feldweise überschreiben (#1162).",
+          "additionalProperties": true,
+          "properties": {
+            "max_cost_per_run": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "max_runs_per_day": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "max_tokens": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "monthly_budget": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
           }
         }
       }
