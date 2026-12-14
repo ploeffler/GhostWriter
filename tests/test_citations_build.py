@@ -237,7 +237,7 @@ class CitationBuildTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_beleg_extras_do_not_change_build(self):
-        """#650: optionale Beleg-Felder (use, quoted_chars, rights) bleiben beim Buchbau unausgewertet; die Rechte-Prüfung ist separat."""
+        """#650: optionale Beleg-Felder (use, quoted_chars, rights) bleiben unausgewertet."""
         base = make_book(self, belege=[{'id': 'bel-0001', 'src': BOOK['id'], 'claim': 'Aussage', 'locator': 'S. 5',
                                          'certainty': 'confirmed', 'use': 'quote', 'quoted_chars': 120, 'rights': {'status': 'unchecked'}}])
         r, out = build(self, base, 'docx')
