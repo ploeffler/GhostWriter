@@ -1,0 +1,38 @@
+name: Merge-Wächter
+
+# Übernimmt grüne, ausdrücklich freigegebene PRs (#1205). Keine Freigabe,
+# kein Tag, kein Release; Entwürfe und release/* werden nie angefasst.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Nur prüfen, nichts mergen'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: merge-watch
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.repository == 'ploeffler/GhostWriter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Wächter laufen lassen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/merge_watch.py --repo "$GITHUB_REPOSITORY" \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
