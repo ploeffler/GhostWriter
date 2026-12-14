@@ -2,12 +2,14 @@
 from tests.authority_helpers import fake_github
 
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -199,6 +201,19 @@ class SharedTest(SharedBase):
         self.g('branch', '-f', 'buch/eins', current)
         self.g('checkout', '-q', 'buch/eins')
         self.assertEqual(approval_authority.verify(self.d, 1)['by'], 'ploeffler')
+
+    def test_branch_of_uses_target_branch_in_pull_request(self):
+        # Losgelöster HEAD wie in der CI: der Quell-Branch ist kein Band, der Ziel-Branch schon.
+        self.g('checkout', '-q', '--detach')
+        env = {'GITHUB_HEAD_REF': 'claude/arbeit', 'GITHUB_BASE_REF': 'buch/eins'}
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(series.branch_of(self.d), 'buch/eins')
+            # Ziel-Branch ist kein Band: der Quell-Branch bleibt.
+            with mock.patch.dict(os.environ, {'GITHUB_BASE_REF': 'main'}):
+                self.assertEqual(series.branch_of(self.d), 'claude/arbeit')
+            # Quell-Branch ist selbst ein Band: er bleibt.
+            with mock.patch.dict(os.environ, {'GITHUB_HEAD_REF': 'buch/eins'}):
+                self.assertEqual(series.branch_of(self.d), 'buch/eins')
 
     """Stufe 2: gemeinsame Figuren und Begriffe, Kopie je Band, Kontinuität."""
 

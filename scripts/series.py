@@ -138,16 +138,26 @@ def load_all(base, src=None):
     return out
 
 
+def _work_branch(name):
+    """Arbeits-Branch (ghostwriter/...) gehört zum selben Band wie der Buchbranch."""
+    return name[len('ghostwriter/'):] if name and name.startswith('ghostwriter/') else name
+
+
 def branch_of(base):
     """Buchbranch des aktuellen Stands; Arbeits-Branches werden demselben Buch zugeordnet."""
     b = (_git(base, 'rev-parse', '--abbrev-ref', 'HEAD') or '').strip()
     if not b or b == 'HEAD':
-        b = os.environ.get('GITHUB_HEAD_REF') or os.environ.get('GITHUB_REF_NAME') or None
-    # Der gemeinsame Arbeitsstand gehört zum selben Band wie der Buchbranch.
-    # Das gilt auch für die effektiven Seriendaten im persönlichen Nachweis.
-    if b and b.startswith('ghostwriter/'):
-        b = b[len('ghostwriter/'):]
-    return b
+        head = _work_branch(os.environ.get('GITHUB_HEAD_REF') or os.environ.get('GITHUB_REF_NAME') or None)
+        base_ref = _work_branch(os.environ.get('GITHUB_BASE_REF') or None)
+        b = head
+        # In einem Pull Request ist der Quell-Branch oft ein Arbeits-Branch ohne Band;
+        # dann gehört der Stand zum Ziel-Branch, dem Buchbranch (#1085).
+        if head and base_ref and head != base_ref:
+            src = source(base)
+            all_series = load_all(base, src) if src is not None else {}
+            if of(all_series, head)[0] is None and of(all_series, base_ref)[0] is not None:
+                b = base_ref
+    return _work_branch(b)
 
 
 def characters(base, sid, src=None):
