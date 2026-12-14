@@ -224,6 +224,8 @@ The section page provides a Markdown editor with formatting buttons and a previe
 
 When you select text, a bar above the editor offers “Set marker” and three AI actions: **AI: Research**, **AI: Rewrite** and **AI: Check**. An optional instruction guides the action. Short rewrites run immediately when the app can reach a model; otherwise, and for research and checks, the job goes to the background queue and costs are recorded. This needs an AI provider with web search in the book; without internet, use the chat. The result appears as a proposal with **Old** and **New** (plus findings and cost); nothing is applied until you click, one passage at a time. AI changes need writing permission for the section, and finalized sections are locked. The anchor is checked again before applying; if it is no longer unambiguous, nothing changes.
 
+At 1400 px and wider, a **section chat** (OpenHands Cloud) sits below the section text and the start of the next paragraph; on narrow devices the same panel sits below the editor and loads only when expanded. It knows only the open section and its neighbouring paragraphs, never the whole book; the line above names the context. The session history survives a section change, and the context changes visibly. Cost and credit are shown before sending; at most five sessions run at once. Answers with `ALT`/`NEW` or a selected passage become a proposal and are applied only after your click. Without a key, consent or a reachable session, the chat names the reason and points to settings or the queue; nothing goes to OpenHands without explicit consent.
+
 
 ## Voice notes (#644)
 

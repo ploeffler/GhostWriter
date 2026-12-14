@@ -17,7 +17,7 @@ assert.match(html, /id="gw-chars">\s*\{\{#ALL_CHARACTERS\}\}\s*<label/);
 
 // Erkennung mit einfachen Knoten
 const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
-vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows};", ctx);
+vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip};", ctx);
 const node = (sels, attr) => ({getAttribute: a => a === "data-gw-if" ? (attr || null) : null, querySelector: s => sels.includes(s) ? {} : null});
 const R = {goal:node(["#gw-goal"]), marker:node([], "MARKERS"), markerOhneAttr:node([".gw-mk"]), checks:node([], "CHECKS_JSON"), checksInhalt:node(["[data-gw-checks]"]), hints:node([], "HINTS"), chars:node([], "CHARACTERS_ENABLED"), charsInhalt:node(["#gw-chars"]),
   ms:node(["#gw-ms"]), fc:node(["#gw-fc"]), steer:node(["[data-task]"]), save:node(["#gw-save"]), fremd:node([])};
@@ -56,4 +56,22 @@ const rows = ctx.api.wideChronRows([{id:"a", date:"1950", what:"A", chapter:"k2"
   "k1", new Set(["c1"]), new Map([["c1", "Anna"]]), new Map([["p1", "Wien"]]));
 assert.deepEqual(JSON.parse(JSON.stringify(rows)).map(r => [r.id, r.label, r.people, r.place, r.here]), [["b", "1940", "Anna, cx", "Wien", true], ["c", "1945", "Anna", "", false]], "Kapitel oder Figur, nach Zeit geordnet");
 assert.equal(ctx.api.wideChronRows(null, "k", new Set(), new Map(), new Map()).length, 0);
+
+// Q244 (#1052): Chat-Kontext nur Abschnitt und Nachbarn, Vorschlag alt/neu
+const C = ctx.api.wideChatContext({no:"2.2", title:"B"}, {no:"2.1", title:"A", text:"Ende A"}, {no:"2.3", title:"C", text:"Anfang C"}, "Text B");
+assert.equal(C.label, "Abschnitt 2.2 „B“ und Nachbarn");
+assert.match(C.text, /Abschnitt 2\.2 „B“:\nText B/); assert.match(C.text, /Ende A/); assert.match(C.text, /Anfang C/);
+assert.doesNotMatch(C.text, /ganzes Buch/i);
+const only = ctx.api.wideChatContext({no:"2.2", title:"B"}, null, null, "Nur B");
+assert.equal(only.label, "Abschnitt 2.2 „B“"); assert.equal(only.text, "Abschnitt 2.2 „B“:\nNur B");
+assert.equal(ctx.api.wideChatClip("eins zwei drei vier", 10), "eins zwei …");
+const prop = ctx.api.wideChatProposal("Erklärung\n<<<ALT\nalte Stelle\nALT>>>\n<<<NEU\nneue Stelle\nNEU>>>");
+assert.deepEqual(JSON.parse(JSON.stringify(prop)), {alt:"alte Stelle", neu:"neue Stelle"});
+assert.equal(ctx.api.wideChatProposal("nur eine Erklärung"), null);
+const prompt = ctx.api.wideChatPrompt("Kontext", "Kürzer bitte");
+assert.match(prompt, /Kontext/); assert.match(prompt, /Kürzer bitte/); assert.match(prompt, /<<<ALT/); assert.match(prompt, /<<<NEU/);
+// Q244: das Panel wird in der mittleren Spalte eingehängt und bietet Senden, Kontext und Vorschlag
+const src = read("abschnitt-breit-web.js");
+assert.match(src, /wideChat\(main, nd, byRole\.ms\)/);
+assert.match(src, /data-wchat="send"/); assert.match(src, /Kontext: /); assert.match(src, /data-wchat-prop/);
 console.log("abschnitt-breit.test.cjs: ok");

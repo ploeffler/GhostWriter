@@ -378,6 +378,10 @@ async function ohStart(text, opts){
   let own = ohBookGet(book);
   const last = ohConv();
   if (!own && last && last.id && last.book === book) own = {conversation_id:last.id, sandbox_id:last.sandbox_id || "", at:last.at || 0, profile:last.profile || ""};
+  if (!own || opts.newSession){
+    const running = (await ohSessions().catch(() => [])).filter(s => ohRunning(s.status)).length;
+    if (running >= 5) throw {message:"Es laufen bereits fünf Sitzungen. Bitte eine beenden oder warten."};
+  }
   if (own && own.conversation_id && !opts.newSession){
     let rec = null;
     try { rec = await ohSessionRecord(own.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
