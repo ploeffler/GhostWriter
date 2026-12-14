@@ -222,6 +222,8 @@ Under **Bevollmächtigungen** (delegations), personal editor accounts with GitHu
 
 The section page provides a Markdown editor with formatting buttons and a preview. Editing remains in Markdown source: headings use normal text size, syntax markers are visually subdued but remain visible, and GhostWriter markers stay readable. “Preview” shows the formatted text. GhostWriter still handles saving and editing locks. The preview shows no images and does not represent book typesetting. Add `?editor=text` to the app URL to use the plain text area. Save before switching sections. A real mobile keyboard and saving in a real book have not yet been practically validated.
 
+When you select text, a bar above the editor offers “Set marker” and three AI actions: **AI: Research**, **AI: Rewrite** and **AI: Check**. An optional instruction guides the action. Short rewrites run immediately when the app can reach a model; otherwise, and for research and checks, the job goes to the background queue and costs are recorded. This needs an AI provider with web search in the book; without internet, use the chat. The result appears as a proposal with **Old** and **New** (plus findings and cost); nothing is applied until you click, one passage at a time. AI changes need writing permission for the section, and finalized sections are locked. The anchor is checked again before applying; if it is no longer unambiguous, nothing changes.
+
 
 ## Voice notes (#644)
 

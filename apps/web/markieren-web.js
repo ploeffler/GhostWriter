@@ -93,6 +93,118 @@ async function markOpenMarker(ed, sel){
   type.focus();
 }
 MARK_ACTIONS.push({id: "marker", label: "Marker setzen", title: "Marker an der markierten Stelle setzen (ohne KI)", run: (ed, sel) => markOpenMarker(ed, sel)});
+/* ----- KI-Aufträge an der Markierung (#1051, Q239) -----
+   Recherche und Prüfen gehen in die Hintergrund-Warteschlange; kurzes Umformulieren läuft sofort, wenn ein Modell
+   erreichbar ist (S.sample). Das Ergebnis erscheint als Vorschlag alt/neu; übernommen wird nur nach Klick, je Stelle. */
+const MARK_KI = {
+  research:{label:"KI: Recherche", go:"Recherche starten", placeholder:"z. B. Jahr und Ort prüfen"},
+  rewrite:{label:"KI: Umformulieren", go:"Vorschlag holen", placeholder:"z. B. kürzer, aktiver, ohne Floskel"},
+  check:{label:"KI: Prüfen", go:"Prüfung starten", placeholder:"z. B. Fakten, Kontinuität, Sprache"}
+};
+async function markKiSection(kind){
+  if (!S.sec) return {ok:false, msg:"Bitte zuerst einen Abschnitt öffnen."};
+  const x = allSecs().find(v => v.s.id === S.sec.id); if (!x) return {ok:false, msg:"Abschnitt nicht gefunden."};
+  try {
+    const f = await getFile(x.s.path, S.readRef, true), h = front(f.text), ap = h.approvals || {};
+    if (ap.section) return {ok:false, msg:"Der Abschnitt ist abgeschlossen. Zum Bearbeiten zuerst wieder öffnen."};
+    if (kind === "rewrite"){
+      const waived = (((S.cfg || {}).workflow || {}).require_section_writing_approval === false);
+      if (!(ap.writing || waived)) return {ok:false, msg:"KI-Änderungen sind für diesen Abschnitt nicht erlaubt. Erlaube zuerst das Schreiben."};
+    }
+    return {ok:true};
+  } catch (e) { return {ok:false, msg:"Rechte nicht prüfbar: " + ((e && e.message) || e)}; }
+}
+function markKiImmediatePrompt(anchor, instruction){
+  const q = markSpace(anchor.quote).trim(), before = markSpace(anchor.before).trim(), after = markSpace(anchor.after).trim();
+  return `Du überarbeitest genau eine markierte Stelle eines Buchs. Behalte Bedeutung, Zeitform und Stimme bei; erfinde keine Fakten.\n\nMARKIERTER TEXT (ALT):\n${q}\n\nUMGEBUNG:\n...${before}[${q}]${after}...\n\nANWEISUNG:\n${String(instruction || "").trim() || "Kürzer und klarer"}\n\nGib NUR die neue Fassung zwischen <<<NEU und NEU>>> aus, ohne Erklärung. Wenn keine Änderung nötig ist, lass den Block leer.`;
+}
+async function markOpenKi(ed, sel, kind){
+  if (typeof bsClose === "function") bsClose();
+  markClosePanel(false);
+  const cm = ed.codemirror, info = MARK_KI[kind];
+  const a = anchorOf(sel.value, sel.from, sel.to, typeof sha16 === "function" ? await sha16(sel.value) : null); if (!a) return;
+  const p = document.createElement("section"); p.className = "gw-bs gw-mkp"; p.setAttribute("aria-label", info.label);
+  p.innerHTML = `<div class="gw-bs-head"><b>${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
+    + `<p class="dim gw-mkp-q">Markiert: „${esc(a.quote.length > 160 ? a.quote.slice(0, 160) + " …" : a.quote)}“</p>`
+    + `<label class="gw-bs-row" for="gw-ki-instr"><span>Anweisung <span class="dim">(freiwillig)</span></span><input class="in" id="gw-ki-instr" maxlength="300" autocomplete="off" placeholder="${esc(info.placeholder)}"></label>`
+    + `<div class="gw-bs-check" role="status" aria-live="polite"></div>`
+    + `<div class="gw-bs-actions"><button type="button" class="btn pri" data-ki="go">${esc(info.go)}</button> <button type="button" class="btn" data-ki="close">Abbrechen</button></div>`;
+  cm.getWrapperElement().parentNode.before(p); MARK_UI.panel = p; MARK_UI.ed = ed; MARK_UI.sel = a;
+  const instr = p.querySelector("#gw-ki-instr"), go = p.querySelector('[data-ki="go"]');
+  const status = t => { const el = p.querySelector(".gw-bs-check"); if (el) el.textContent = t; };
+  const check = async () => {
+    const name = p.dataset.name; if (!name) return;
+    status("Wird nachgesehen …");
+    try {
+      const r = await kiTextCheck(S.sec && S.sec.id, name);
+      if (r.status === "done") return markKiProposal(ed, a, r.alt || a.quote, {neu:r.neu, befund:r.befund, cost:r.cost}, kind);
+      status(r.status === "waiting_budget" ? "Der Auftrag wartet auf KI-Budget." : r.status === "open" ? "Der Auftrag läuft noch." : "Noch kein Ergebnis. Später noch einmal nachsehen.");
+    } catch (e) { status("Nachsehen fehlgeschlagen: " + ((e && e.message) || e)); }
+  };
+  const start = async () => {
+    if (cm.getOption("readOnly")) return status("Der Text ist gesperrt.");
+    const v = cm.getValue(), f = anchorFind(v, a, typeof sha16 === "function" ? await sha16(v) : null);
+    if (f.status === "gone") return status("Die markierte Stelle ist nicht mehr vorhanden. Markiere sie neu.");
+    if (f.status === "ambiguous") return status("Die markierte Stelle kommt mehrfach vor. Markiere sie neu.");
+    if (f.status === "partial") return status("Der markierte Text wurde inzwischen geändert. Markiere die Stelle neu.");
+    const ok = await markKiSection(kind); if (!ok.ok) return status(ok.msg);
+    go.disabled = true; status(kind === "rewrite" && S.sample ? "Das Modell formuliert …" : "Der Auftrag wird eingereiht …");
+    try {
+      if (kind === "rewrite" && S.sample){
+        const r = await S.sample([{role:"user", content:markKiImmediatePrompt(a, instr.value)}], {cache:false});
+        const text = String((r && (r.text || r.content)) || ""), parsed = kiTextParse(text), neu = parsed.neu || text.trim();
+        if (!neu) { go.disabled = false; return status("Das Modell hat keine neue Fassung geliefert. Bitte Anweisung ändern oder den Auftrag einreihen."); }
+        return markKiProposal(ed, a, a.quote, {neu, befund:parsed.befund, cost:r && r.cost}, kind);
+      }
+      const q = await kiTextQueue(kind, a, instr.value);
+      p.dataset.name = q.name;
+      p.innerHTML = `<div class="gw-bs-head"><b>${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
+        + `<p class="dim gw-mkp-q">Markiert: „${esc(a.quote.length > 160 ? a.quote.slice(0, 160) + " …" : a.quote)}“</p>`
+        + `<div class="gw-bs-check" role="status" aria-live="polite">In der Warteschlange: ${esc(q.name)}. Das Ergebnis kommt ins Änderungspaket${q.pr ? ` <a href="${esc(q.pr.url)}" target="_blank" rel="noopener">#${esc(q.pr.number)}</a>` : ""}.${q.local ? " Nur auf diesem Gerät gespeichert, noch nicht hochgeladen." : ""}</div>`
+        + `<div class="gw-bs-actions"><button type="button" class="btn" data-ki="check">Nachsehen</button> <button type="button" class="btn" data-ki="close">Schließen</button></div>`;
+    } catch (e) { go.disabled = false; status((e && e.message) || "Der Auftrag ließ sich nicht einreihen."); }
+  };
+  p.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-ki]"); if (!b) return;
+    if (b.dataset.ki === "close") return markClosePanel(true);
+    if (b.dataset.ki === "go") return start();
+    if (b.dataset.ki === "check") return check();
+  });
+  p.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); markClosePanel(true); } });
+  instr.focus();
+}
+function markKiApplyRange(text, anchor, neu, baseNow){
+  const f = anchorFind(text, anchor, baseNow);
+  if (f.status !== "exact" && f.status !== "moved") return {ok:false, status:f.status};
+  return {ok:true, from:f.from, to:f.to, text:text.slice(0, f.from) + neu + text.slice(f.to)};
+}
+function markKiProposal(ed, anchor, oldText, data, kind){
+  const cm = ed.codemirror, info = MARK_KI[kind] || {label:"Vorschlag"}, neu = String(data.neu || "").trim(), old = String(oldText || "");
+  markClosePanel(false);
+  const p = document.createElement("section"); p.className = "gw-bs gw-mkp"; p.setAttribute("aria-label", info.label + " – Vorschlag");
+  p.innerHTML = `<div class="gw-bs-head"><b>Vorschlag · ${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
+    + `<p class="dim gw-mkp-q">Markiert: „${esc(old.length > 160 ? old.slice(0, 160) + " …" : old)}“</p>`
+    + `<div class="gw-bs-src"><b>Alt</b>\n${esc(old)}</div>`
+    + `<div class="gw-bs-src"><b>Neu</b>\n${esc(neu || "(keine Änderung vorgeschlagen)")}</div>`
+    + (data.befund ? `<div class="gw-bs-src"><b>Befund</b>\n${esc(data.befund)}</div>` : "")
+    + (data.cost != null && data.cost !== "" ? `<p class="dim" style="margin:6px 0">Kosten laut Lauf: ${esc(String(data.cost).replace(".", ","))}</p>` : "")
+    + `<div class="gw-bs-check" data-ki-msg role="status" aria-live="polite"></div>`
+    + `<div class="gw-bs-actions">${neu ? '<button type="button" class="btn pri" data-ki="apply">Übernehmen</button> ' : ""}<button type="button" class="btn" data-ki="close">Verwerfen</button></div>`;
+  cm.getWrapperElement().parentNode.before(p); MARK_UI.panel = p; MARK_UI.ed = ed; MARK_UI.sel = anchor;
+  const msg = p.querySelector("[data-ki-msg]");
+  p.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-ki]"); if (!b) return;
+    if (b.dataset.ki === "close") return markClosePanel(true);
+    if (b.dataset.ki !== "apply") return;
+    const ok = await markKiSection(kind); if (!ok.ok){ if (msg) msg.textContent = ok.msg; return; }
+    const v = cm.getValue(), r = markKiApplyRange(v, anchor, neu, typeof sha16 === "function" ? await sha16(v) : null);
+    if (!r.ok){ if (msg) msg.textContent = r.status === "gone" ? "Die Stelle ist nicht mehr vorhanden. Nichts übernommen." : "Die Stelle ist nicht mehr eindeutig. Nichts übernommen; markiere sie neu."; return; }
+    cm.replaceRange(neu, cm.posFromIndex(r.from), cm.posFromIndex(r.to)); markClosePanel(true);
+  });
+  p.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); markClosePanel(true); } });
+  const apply = p.querySelector('[data-ki="apply"]'); if (apply) apply.focus();
+}
+for (const kind of ["research", "rewrite", "check"]) MARK_ACTIONS.push({id:"ki-" + kind, label:MARK_KI[kind].label, title:MARK_KI[kind].label + " an der markierten Stelle", run:(ed, sel) => markOpenKi(ed, sel, kind)});
 function markBarUpdate(ed){
   const bar = MARK_UI.bar; if (!bar) return;
   const cm = ed.codemirror, sel = markSelection(ed), show = !!sel.text.trim() && !cm.getOption("readOnly");

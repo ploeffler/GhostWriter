@@ -51,5 +51,5 @@ const ins = (s, to, m) => { const r = X.markInsert(s, to, m); return s.slice(0, 
 assert.equal(ins("Das Jahr 1944 war.", 13, "[M]"), "Das Jahr 1944 [M] war.", "Leerzeichen folgt schon"); assert.equal(ins("Das Jahr 1944.", 13, "[M]"), "Das Jahr 1944 [M].", "Satzzeichen folgt");
 assert.equal(ins("Das Jahr 1944", 13, "[M]"), "Das Jahr 1944 [M]", "Textende"); assert.equal(ins("Das Jahr1944", 8, "[M]"), "Das Jahr [M] 1944", "Wort folgt: Leerzeichen danach");
 assert.equal(ins("Ende \nNeu", 5, "[M]"), "Ende [M]\nNeu", "Zeilenumbruch folgt"); assert.equal(ins("a", 0, "[M]"), "[M] a", "am Textanfang");
-assert.equal(X.MARK_ACTIONS.length, 1); assert.equal(X.MARK_ACTIONS[0].id, "marker");
+assert.deepEqual(clone(X.MARK_ACTIONS).map(a => a.id), ["marker", "ki-research", "ki-rewrite", "ki-check"], "Marker zuerst, dann die drei KI-Aufträge (#1051)");
 console.log("markieren.test.cjs: ok");
