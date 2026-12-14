@@ -114,6 +114,15 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(result['sources']['font'],'library')
         self.assertEqual(result['sources']['footer.rule'],'book')
 
+    def test_footer_code_note_with_page_numbers_in_header(self):
+        self.cfg['typesetting']['page_numbers'] = 'header'
+        self.cfg['typesetting']['footer'] = {'code': 'text'}
+        self.save()
+        self.assertTrue(any('Leser-Code' in note for note in self.resolve()['notes']))
+        self.cfg['typesetting']['footer'] = {'code': 'none'}
+        self.save()
+        self.assertTrue(any('keine Wirkung' in note for note in self.resolve()['notes']))
+
     def test_format_separation_and_off(self):
         self.assertIs(self.resolve('pdf_print')['values']['background'], False)
         self.assertEqual(self.resolve()['values']['background']['color'],'#abcdef')
@@ -193,25 +202,62 @@ class FooterTest(unittest.TestCase):
     def tex(self, footer, numbers='footer_center'):
         return build_edition.layout_tex(dict(TYPESETTING_DEFAULT,page_numbers=numbers,footer=footer),{'title':'T'})
 
-    def test_rule_format_and_reservation_without_rendering_codes(self):
+    def test_rule_format_and_code_rendering(self):
         tex=self.tex({'rule':True,'rule_width':'0.6pt','page_format':'– {page} – & 50%',
                       'code':'qr','code_format':'{chapter_id}'})
         self.assertIn('footsepline=0.6pt',tex)
         self.assertIn(r'\thepage',tex)
         self.assertIn(r'\& 50\%',tex)
-        self.assertIn('gwfeedbackreserve',tex)
+        self.assertIn('gwfeedback',tex)
+        self.assertIn(r'\gwfeedbackset',tex)
+        self.assertIn(r'\includegraphics[height=1.5cm]',tex)
+        self.assertIn(r'\setlength{\footheight}{2.3cm}',tex)
         self.assertNotIn('qrcode',tex)
         self.assertNotIn('chapter_id',tex)
         proof=build_edition.proof_tex(TYPESETTING_DEFAULT,'Probedruck','2026-12-11')
         self.assertIn('gwproof',proof)
-        self.assertNotIn('gwfeedbackreserve',proof)
+        self.assertNotIn('gwfeedback',proof)
         self.assertNotIn('footsepline',self.tex({'rule':False}))
-        self.assertNotIn('gwfeedbackreserve',self.tex({'code':'none'}))
+        self.assertNotIn('gwfeedback',self.tex({'code':'none'}))
+        self.assertIn('gwfeedback',self.tex({'code':'text'}))
+        self.assertIn('gwfeedback',self.tex({'code':'qr'},'header'))
         self.assertNotIn('footsepline',self.tex({'rule':True},'header'))
+
+    def test_feedback_markdown_sets_and_clears_codes(self):
+        body = '# Vorwort\n\nText\n\n# Kapitel Eins\n\nA\n\n# Nachwort\n'
+        out = build_edition.feedback_markdown(
+            body, ['Kapitel Eins'], [('GWF1-K7F3Q9M', 'gwf-K7F3Q9.png')])
+        self.assertEqual(out.count(r'\gwfeedbackset{}{}'), 2)
+        self.assertIn(r'\gwfeedbackset{GWF1-K7F3Q9M}{gwf-K7F3Q9.png}', out)
+        self.assertLess(out.index(r'\gwfeedbackset{}{}'), out.index('# Vorwort'))
+        self.assertLess(out.index('# Kapitel Eins'), out.index(r'\gwfeedbackset{GWF1-K7F3Q9M}'))
+        self.assertLess(out.index(r'\gwfeedbackset{GWF1-K7F3Q9M}'), out.index('# Nachwort'))
+
+    def test_feedback_markdown_ignores_headings_in_code_fence(self):
+        body = '```\n# Kein Kapitel\n```\n'
+        self.assertEqual(build_edition.feedback_markdown(body, [], []), body)
+
+    def test_feedback_markdown_requires_all_chapter_headings(self):
+        with self.assertRaises(ValueError):
+            build_edition.feedback_markdown('# Anders\n', ['Kapitel Eins'], [('GWF1-K7F3Q9M', '')])
+
+    @unittest.skipUnless(shutil.which('xelatex') and shutil.which('pdftotext'),'XeLaTeX/Poppler fehlt')
+    def test_real_pdf_prints_chapter_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            layout=self.tex({'rule':True,'page_format':'– {page} –','code':'text'})
+            tex=('\\documentclass{scrbook}\n\\usepackage{fontspec}\n\\setmainfont{TeX Gyre Pagella}\n'
+                 +layout+'\n\\begin{document}\\chapter{Beispiel}\\gwfeedbackset{GWF1-K7F3Q9M}{}'
+                 'Erster Absatz.\\newpage Zweiter Absatz.\\end{document}\n')
+            (root/'test.tex').write_text(tex)
+            run=subprocess.run(['xelatex','-interaction=nonstopmode','-halt-on-error','test.tex'],cwd=root,capture_output=True,text=True)
+            self.assertEqual(run.returncode,0,run.stdout[-3500:])
+            text=subprocess.check_output(['pdftotext','-layout',str(root/'test.pdf'),'-'],text=True)
+        self.assertGreaterEqual(text.count('GWF1-K7F3Q9M'),2)
 
     @unittest.skipUnless(shutil.which('xelatex') and shutil.which('pdftotext'),'XeLaTeX/Poppler fehlt')
     def test_real_pdf_keeps_text_page_mark_and_proof(self):
-        """Echter Satz mit reservierter Code-Zeile und unabhängigem Probedruckvermerk."""
+        """Echter Satz mit Code-Zeile und unabhängigem Probedruckvermerk."""
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             layout=self.tex({'rule':True,'page_format':'– {page} –','code':'qr'})

@@ -95,6 +95,7 @@ import ai_disclosure  # noqa: E402
 import blocks  # noqa: E402
 import build_cover  # noqa: E402
 import citations  # noqa: E402
+import feedback  # noqa: E402
 import pdf_styles  # noqa: E402
 
 PAGE = {  # Breite, Höhe in mm
@@ -169,6 +170,109 @@ def is_sans(font):
     return FONTS.get(font, FONTS['serif'])[2] == 'sans-serif'
 
 
+def feedback_footer_tex(footer):
+    """LaTeX für die Leser-Kennung in der Fußzeile (#1074); leer bei `code: none`."""
+    if footer.get('code', 'none') == 'none':
+        return []
+    return [
+        r'\setlength{\footheight}{2.3cm}',
+        r'\newcommand{\gwfeedbackkennung}{}',
+        r'\newcommand{\gwfeedbackqr}{}',
+        r'\newcommand{\gwfeedbackset}[2]{\gdef\gwfeedbackkennung{#1}\gdef\gwfeedbackqr{#2}}',
+        r'\newcommand{\gwfeedbackbox}{%',
+        r'  \ifx\gwfeedbackkennung\empty\else',
+        r'    \shortstack{\ifx\gwfeedbackqr\empty\else\includegraphics[height=1.5cm]{\gwfeedbackqr}\\\fi',
+        r'      \footnotesize\sffamily\gwfeedbackkennung}%',
+        r'  \fi}',
+        r'\DeclareNewLayer[foot,addvoffset=.6\baselineskip,contents={%',
+        r'  \ifodd\value{page}\makebox[\layerwidth][l]{\gwfeedbackbox}%',
+        r'  \else\makebox[\layerwidth][r]{\gwfeedbackbox}\fi}]{gwfeedback}',
+        r'\AddLayersToPageStyle{scrheadings}{gwfeedback}',
+        r'\AddLayersToPageStyle{plain.scrheadings}{gwfeedback}',
+    ]
+
+
+def feedback_markdown(body, titles, codes):
+    """Fußzeilen-Kennung je Kapitel (#1074): setzt sie nach der Kapitelüberschrift und
+    leert sie vor anderen Überschriften. `codes` sind (Kennung, QR-Datei)-Paare."""
+    if len(titles) != len(codes):
+        raise ValueError('Kapitel und Kennungen passen nicht zusammen')
+    if not titles:
+        return body
+    lines = body.splitlines(keepends=True)
+    out, index, fence = [], 0, False
+    for line in lines:
+        if line.lstrip().startswith(('```', '~~~')):
+            fence = not fence
+            out.append(line)
+            continue
+        if not fence and line.startswith('# '):
+            title = line[2:].strip()
+            if index < len(titles) and title == titles[index]:
+                out.append(line)
+                kennung, qr = codes[index]
+                out.append(f'\n```{{=latex}}\n\\gwfeedbackset{{{kennung}}}{{{qr}}}\n```\n\n')
+                index += 1
+                continue
+            out.append('\n```{=latex}\n\\gwfeedbackset{}{}\n```\n\n')
+            out.append(line)
+            continue
+        out.append(line)
+    if index != len(titles):
+        raise ValueError('Kapitelüberschrift nicht gefunden: ' + ', '.join(titles[index:]))
+    return ''.join(out)
+
+
+def chapter_heads(parts):
+    """(Nummer, Überschrift) der Kapitel im PDF-Text; Emoji werden wie im Satz entfernt."""
+    out = []
+    for number, _, md, _, _ in parts:
+        first = md.splitlines()[0] if md else ''
+        first = strip_pdf_emoji(first)[0]
+        out.append((number, first[2:].strip() if first.startswith('# ') else ''))
+    return out
+
+
+def feedback_pdf_src(base, config, ts, meta, body, chapter_headers, tmp):
+    """Setzt die Leser-Kennung je Kapitel in den PDF-Text (#1074)."""
+    footer = ts.get('footer') or {}
+    if footer.get('code', 'none') == 'none' or not chapter_headers:
+        return body
+    errors, _ = feedback.problems(base, config)
+    if errors:
+        raise SystemExit('Leser-Feedback: ' + '; '.join(errors))
+    edition = feedback.edition_of(config, meta.get('edition'))
+    created = feedback.sync(base, config, auflage=edition)
+    if created['created']:
+        print(f'ⓘ Leser-Feedback: {len(created["created"])} Kennungen für Auflage {edition} angelegt.')
+    _, table = feedback.rows(base, config, auflage=edition)
+    by_number = {row['kapitel']: row for row in table}
+    titles, codes, warned = [], [], False
+    for number, title in chapter_headers:
+        row = by_number.get(number)
+        if not row:
+            raise SystemExit(f'Leser-Feedback: keine Kennung für Kapitel {number} in Auflage {edition}')
+        qr_name = ''
+        if footer.get('code') == 'qr':
+            try:
+                payload = feedback.payload_for(row['id'], config.get('feedback') or {})
+                import checkout_files
+                qr_path = tmp / f'gwf-{row["id"]}.png'
+                checkout_files.qr_png(payload, qr_path)
+                qr_name = qr_path.name
+            except ImportError:
+                raise SystemExit('Leser-Feedback: segno fehlt für den QR-Code (pip install segno)') from None
+            except ValueError as error:
+                raise SystemExit('Leser-Feedback: ' + str(error)) from None
+            if len(payload) > 120 and not warned:
+                print(f'⚠ Leser-Feedback: Link für {row["kennung"]} ist {len(payload)} Zeichen lang; '
+                      'der QR wird fein. Kürzeres feedback.link empfohlen.')
+                warned = True
+        titles.append(title)
+        codes.append((row['kennung'], qr_name))
+    return feedback_markdown(body, titles, codes)
+
+
 def layout_tex(ts, meta):
     """Zusätze für den PDF-Satz aus den Ausgabeoptionen (#68); leer bei den Vorgaben (Satz wie bisher)."""
     out = []
@@ -209,11 +313,7 @@ def layout_tex(ts, meta):
                 page = r'{\usekomafont{pagenumber}\thepage}'
                 parts = footer['page_format'].split('{page}')
                 cfg.append(r'\renewcommand*{\pagemark}{' + page.join(latex_escape(p) for p in parts) + '}')
-            if footer.get('code', 'none') != 'none':
-                cfg += [r'\setlength{\footheight}{3\baselineskip}',
-                        r'\DeclareNewLayer[foot,addvoffset=.6\baselineskip,contents={\parbox[b]{\layerwidth}{\strut}}]{gwfeedbackreserve}',
-                        r'\AddLayersToPageStyle{scrheadings}{gwfeedbackreserve}',
-                        r'\AddLayersToPageStyle{plain.scrheadings}{gwfeedbackreserve}']
+        cfg += feedback_footer_tex(footer)
         cfg.append('\\pagestyle{scrheadings}')
         out += cfg
     return '\n'.join(out) + ('\n' if out else '')
@@ -685,7 +785,8 @@ def make_reference_docx(path, ts):
 
 def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedication, out, tag, formats, proof=False,
            proof_note='', date='', series_line='', ser=None, extra_tex='', top_level='chapter',
-           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None, cite_bib=None, blocks_ctx=None):
+           footer_label='Probedruck', commit='', front_cover=None, badge=None, cite_refs=None, cite_bib=None, blocks_ctx=None,
+           chapter_headers=None):
     """Setzt die Formate (pdf, pdf_print, booklet, cover, epub, docx) aus fertigem Markdown; gibt die Dateien zurück.
     Gemeinsam für Auflagen und den Sammelband (scripts/build_omnibus.py, #116).
     front_cover (#324): None, 'proof' oder 'always' – die Vorderseite samt Leerseite kommt vor das Bildschirm-PDF;
@@ -694,7 +795,13 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
     badge (#400): (Pfad, Alternativtext) des Kennzeichens zur KI-Angabe unter dem Impressum oder None.
     cite_refs (#789): Quellen für Zitate und Fußnoten (scripts/citations.py) oder None = Quellenfunktion aus; dann bleibt die
     pandoc-Befehlszeile unverändert. blocks_ctx (Q27, #791): blocks.context(...) – Plugin-Bausteine und Satz-Hooks vor pandoc (und damit vor
-    --citeproc); ohne Bausteine und Hooks bleibt der Text unverändert. cite_bib: Einstellungen des Literaturverzeichnisses (citations.bibliography_settings)."""
+    --citeproc); ohne Bausteine und Hooks bleibt der Text unverändert. cite_bib: Einstellungen des Literaturverzeichnisses (citations.bibliography_settings).
+    chapter_headers (#1074): (Nummer, Überschrift) der Kapitel im PDF für die Leser-Kennung in der Fußzeile."""
+    footer = (ts.get('footer') or {})
+    if top_level != 'chapter' and footer.get('code', 'none') != 'none':
+        print('ⓘ Kapitelcode in der Fußzeile gilt nur für ein einzelnes Buch; im Sammelband ausgelassen.')
+        ts = dict(ts)
+        ts['footer'] = {**footer, 'code': 'none'}
     original_ts = ts
     fonts = FONTS.get(ts['font'], FONTS['serif'])
     w, h = PAGE.get(ts['page_size'], PAGE['a5'])
@@ -819,7 +926,7 @@ def render(base, config, ts, meta, common_meta, imprint, body, body_pdf, dedicat
                                                               f'\\AtBeginDocument{{\\special{{papersize={w + 16}mm,{h + 16}mm}}}}\n')))
                 for hdr in extra_header:   # nicht h: das ist die Seitenhöhe
                     cmd += ['--include-in-header', hdr]
-                src = body_pdf
+                src = feedback_pdf_src(base, config, ts, meta, body_pdf, chapter_headers, tmp)
             else:
                 pre = ''
                 if ts.get('imprint'):
@@ -1065,7 +1172,7 @@ def main(argv):
                      footer_label=label if args.proof else 'Probedruck', commit=args.commit,
                      front_cover=front_cover, badge=ai_disclosure.badge(config) if disc_lines else None,
                      cite_refs=citations.refs_for_book(base, config), cite_bib=citations.bibliography_settings(config),
-                     blocks_ctx=blocks.context(base, config, meta.get('lang')))
+                     blocks_ctx=blocks.context(base, config, meta.get('lang')), chapter_headers=chapter_heads(parts))
 
     if not args.proof:
         try:

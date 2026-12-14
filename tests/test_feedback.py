@@ -1,4 +1,5 @@
-"""Leser-Feedback aus dem gedruckten Buch: Kennung GWF1 (#1073, Teil A)."""
+"""Leser-Feedback aus dem gedruckten Buch: Kennung GWF1 (#1073) und Fußzeile (#1074)."""
+import importlib.util
 import random
 import shutil
 import sys
@@ -10,6 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import build_edition  # noqa: E402
 import feedback  # noqa: E402
 
 
@@ -104,6 +106,66 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(edition, 1)
         self.assertEqual([row['kapitel'] for row in table], list(range(1, 12)))
         self.assertTrue(all(row['kennung'].startswith('GWF1-') for row in table))
+        self.assertTrue(all(len(row['id']) == 6 for row in table))
+
+    def test_payload_for_kennung_and_link(self):
+        self.assertEqual(feedback.payload_for('K7F3Q9'), 'GWF1-K7F3Q9M')
+        self.assertEqual(feedback.payload_for('K7F3Q9', {'modus': 'link', 'link': 'https://example.org/f/{kennung}'}),
+                         'https://example.org/f/GWF1-K7F3Q9M')
+        self.assertEqual(feedback.payload_for('K7F3Q9', {'modus': 'link', 'link': 'https://example.org/f/{id}'}),
+                         'https://example.org/f/K7F3Q9')
+        with self.assertRaises(ValueError):
+            feedback.payload_for('K7F3Q9', {'modus': 'link'})
+        with self.assertRaises(ValueError):
+            feedback.payload_for('K7F3Q9', {'modus': 'link', 'link': 'https://example.org/f/'})
+
+    def test_pdf_src_injects_one_code_per_chapter(self):
+        self.config['feedback'] = {'modus': 'kennung'}
+        parts = build_edition.book_parts(self.base, self.config, proof=True)
+        body = build_edition.book_body(parts, [])
+        headers = build_edition.chapter_heads(parts)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_edition.feedback_pdf_src(
+                self.base, self.config, {'footer': {'code': 'text'}}, {'edition': 1},
+                body, headers, Path(tmp))
+        self.assertEqual(out.count(r'\gwfeedbackset{GWF1-'), len(parts))
+        self.assertTrue((self.base / feedback.FILE).is_file())
+
+    @unittest.skipUnless(importlib.util.find_spec('segno'), 'segno fehlt')
+    def test_pdf_src_qr_writes_one_image_per_chapter(self):
+        self.config['feedback'] = {'modus': 'link', 'link': 'https://example.org/f/{id}'}
+        parts = build_edition.book_parts(self.base, self.config, proof=True)
+        body = build_edition.book_body(parts, [])
+        headers = build_edition.chapter_heads(parts)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_edition.feedback_pdf_src(
+                self.base, self.config, {'footer': {'code': 'qr'}}, {'edition': 1},
+                body, headers, Path(tmp))
+            images = sorted(Path(tmp).glob('gwf-*.png'))
+        self.assertEqual(len(images), len(parts))
+        self.assertEqual(out.count(r'\gwfeedbackset{GWF1-'), len(parts))
+        self.assertIn(r'}{gwf-', out)
+
+    def test_pdf_src_aborts_link_without_pattern(self):
+        self.config['feedback'] = {'modus': 'link'}
+        parts = build_edition.book_parts(self.base, self.config, proof=True)
+        body = build_edition.book_body(parts, [])
+        headers = build_edition.chapter_heads(parts)
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
+            build_edition.feedback_pdf_src(
+                self.base, self.config, {'footer': {'code': 'qr'}}, {'edition': 1},
+                body, headers, Path(tmp))
+
+    def test_pdf_src_leaves_text_unchanged_without_code(self):
+        parts = build_edition.book_parts(self.base, self.config, proof=True)
+        body = build_edition.book_body(parts, [])
+        headers = build_edition.chapter_heads(parts)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_edition.feedback_pdf_src(
+                self.base, self.config, {'footer': {'code': 'none'}}, {'edition': 1},
+                body, headers, Path(tmp))
+        self.assertEqual(out, body)
+        self.assertFalse((self.base / feedback.FILE).exists())
 
     def test_link_mode_requires_pattern(self):
         self.config['feedback'] = {'modus': 'link'}

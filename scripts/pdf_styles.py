@@ -343,7 +343,11 @@ def resolve(book, config=None, output='pdf'):
             raise ValueError('PDF-Stil: Bildressource braucht einen ausgewählten Plugin-Pin')
         safe_file(entry['folder'], image)
     if values.get('page_numbers', 'header') == 'header' and values.get('footer'):
-        result['notes'].append('Fußzeileneinstellungen haben bei Seitenzahlen im Kopf keine Wirkung.')
+        if (values['footer'].get('code') or 'none') != 'none':
+            result['notes'].append('Fußzeilenregel und Seitenformat haben bei Seitenzahlen im Kopf keine Wirkung; '
+                                   'der Leser-Code steht trotzdem in der Fußzeile.')
+        else:
+            result['notes'].append('Fußzeileneinstellungen haben bei Seitenzahlen im Kopf keine Wirkung.')
     return result
 
 
