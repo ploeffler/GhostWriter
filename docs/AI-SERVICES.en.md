@@ -96,7 +96,7 @@ There is only one queue, the background queue. The “agent for tasks” works o
 
 Image, video and audio can be produced by the background queue (job type `media`, action "Medien erzeugen (fal.ai)", secret `FAL_KEY`). It costs money at fal.ai, so the assistant only queues a job after your explicit confirmation. Each job is sent exactly once; the request is saved before waiting, and a later run only fetches the result. A job that fal reports as completed with an error (for example `content_policy_violation`) counts as finally failed and is never resent automatically. The key goes only to `queue.fal.run`; for a cloud session see [Setting up fal in a cloud session](#setting-up-fal-in-a-cloud-session-803).
 
-Prices and the default model are in `providers.yml` (`prices.fal`, `model_defaults.fal.media`, service under `media_services`), read on the fal pages on 2026-11-28: the default model `minimax/h3-max-turbo/image-to-video` (since #879 the replacement for `fal-ai/wan/v2.2-a14b/image-to-video/turbo`, which fal removes on 4 January 2027) costs per second of the requested duration (`params.duration`) by resolution (`params.resolution`, default 768p): 0.025 USD (480p), 0.04 USD (768p) or 0.08 USD (1080p), i.e. about 0.20 USD for a 5-second 768p video; without a duration in the job the amount stays "unknown". Without `price_usd` in the job the table price is used; other models stay "unknown" (never 0) until a price is given. Credits are bought in advance and expire after 365 days. fal's general terms promise no rights to the output; the model page carries the label "Commercial use". For a book you want to sell, read the model's terms yourself or ask fal. A trial run with a real key (one clip, about 0.10 USD) is still pending. **Assigning costs to a section (#755):** a job can name what the medium is for with `section`, `sections` or `chapter`. The cost is then booked to the section (one section), to the chapter (several sections of the same chapter, or the chapter alone) or, as before, to the whole book (several chapters or no assignment, e.g. a book teaser). Nothing is split or re-booked; section, chapter, book and library totals agree and the monthly budget is unchanged.
+Prices and the default model are in `providers.yml` (`prices.fal`, `model_defaults.fal.media`, service under `media_services`), read on the fal pages on 2026-11-28: the default model `minimax/h3-max-turbo/image-to-video` (since #879 the replacement for `fal-ai/wan/v2.2-a14b/image-to-video/turbo`, which fal removes on 4 January 2027) costs per second of the requested duration (`params.duration`) by resolution (`params.resolution`, default 768p): 0.025 USD (480p), 0.04 USD (768p) or 0.08 USD (1080p), i.e. about 0.20 USD for a 5-second 768p video; without a duration in the job the amount stays "unknown". Without `price_usd` in the job the table price is used; other models stay "unknown" (never 0) until a price is given. Credits are bought in advance and expire after 365 days. For rights to the output see [Rights to fal results](#rights-to-fal-results-832); the model page carries the label "Commercial use". A trial run with a real key (one clip, about 0.10 USD) is still pending. **Assigning costs to a section (#755):** a job can name what the medium is for with `section`, `sections` or `chapter`. The cost is then booked to the section (one section), to the chapter (several sections of the same chapter, or the chapter alone) or, as before, to the whole book (several chapters or no assignment, e.g. a book teaser). Nothing is split or re-booked; section, chapter, book and library totals agree and the monthly budget is unchanged.
 
 ### Setting up fal in a cloud session (#803)
 
@@ -161,6 +161,36 @@ some accounts show three secrets.
 No key values in the repository, chat or examples. Read on 14 Dec 2026 in the fal
 documentation (keys, queue, Platform API) and the Claude documentation on cloud
 environments and network secrets.
+
+### Rights to fal results (#832)
+
+**Not legal advice.** Status 28 Nov 2026, read in fal's terms (ToS 8 Sep 2026,
+API Services, Acceptable Use Policy). For a sale, check the individual case with
+your legal adviser.
+
+- **Result:** The [Terms of Service](https://fal.ai/legal/terms-of-service)
+  (status 8 Sep 2026) neither assign the result to you nor claim it (4(c)). fal
+  does not warrant that it is original or does not infringe third-party rights.
+  Use is at your own risk (16); liability is limited to the greater of 50 USD or
+  the amount paid in twelve months (17(b)).
+- **Similarity:** The [API Services](https://fal.ai/legal/api-services) say that
+  results may be the same or similar for other users.
+- **Commercial use:** 4(a) allows use for your own personal or internal business
+  purposes. Third-party models may have additional terms (14(b)); no precedence
+  is regulated. The default model's page carries "Commercial use" without a
+  licence text. The open Wan weights are under Apache 2.0; whether fal's Turbo
+  variant carries the same is open.
+- **Conditions:** The [Acceptable Use Policy](https://fal.ai/legal/acceptable-use-policy)
+  prohibits, among other things, content with minors, sexual depictions of real
+  persons without consent, deepfakes and rights violations. The terms read do not
+  contain a labelling duty. Inputs (start images) must belong to you (6(d)).
+  Inputs and outputs are stored for 90 days by default; processing runs in the
+  USA.
+- **Not read:** DPA, fal.ai/verify and the MiniMax terms; EU AI labelling was not
+  checked.
+
+For a book you want to sell: read the terms of the model you use yourself and ask
+fal (support@fal.ai). GhostWriter does not replace that check.
 
 ## Add or remove a service later
 
