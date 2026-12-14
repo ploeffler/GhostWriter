@@ -298,7 +298,9 @@
     "apps/claude/README.md",
     "docs/TESTPLAN-v1.0.md",
     "docs/openhands-api-notes.md",
-    "docs/openhands-api-notes.en.md"
+    "docs/openhands-api-notes.en.md",
+    "docs/offline-konzept.md",
+    "docs/offline-konzept.en.md"
   ],
   "excluded_links": [
     "ENTSCHEIDUNGSAUFTRAG-v1.0.md",
