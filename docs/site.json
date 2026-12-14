@@ -300,7 +300,9 @@
     "docs/openhands-api-notes.md",
     "docs/openhands-api-notes.en.md",
     "docs/offline-konzept.md",
-    "docs/offline-konzept.en.md"
+    "docs/offline-konzept.en.md",
+    "docs/gemini-interactions-spike.md",
+    "docs/gemini-interactions-spike.en.md"
   ],
   "excluded_links": [
     "ENTSCHEIDUNGSAUFTRAG-v1.0.md",
