@@ -7,19 +7,20 @@ const KEY = "oh-test-geheim-987654";
 
 function make(o){
   o = o || {};
-  const mem = new Map(Object.entries(o.store || {})), seen = [];
+  const mem = new Map(Object.entries(o.store || {})), seen = [], els = o.elements || {};
   const ctx = {
-    S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
-    esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: id => ({value:(o.inputs || {})[id] || ""}),
-    document: {addEventListener(){}, getElementById(){ return null; }}, window: {scrollTo(){}},
+    S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))}, $: id => ({value:(o.inputs || {})[id] || ""}),
+    esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
+    document: {addEventListener(){}, getElementById: id => els[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => true, setTimeout: (f) => { f(); return 0; },
     fetch: async (url, opts) => { seen.push({url, opts}); const r = (o.routes || {})[url]; if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, OH_BASE, OH_LAST};", ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfilesLoad, ohProfileRows, ohProfileGet, ohProfileSet, ohProfileChoice, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_PROFILES(){ return OH_PROFILES; }, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }};", ctx);
   return {ctx, api: ctx.api, mem, seen};
 }
+const quotaEl = () => { const cls = new Set(); return {textContent:"", title:"", hidden:true, classList:{toggle:(n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains:n => cls.has(n)}}; };
 const json = (body, status) => ({status: status || 200, ok: (status || 200) < 400, json: async () => body});
 const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () => a[Math.min(n++, a.length - 1)]}; };
 
@@ -83,8 +84,10 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(post.url, "https://app.all-hands.dev/api/v1/app-conversations");
   assert.equal(post.opts.headers.Authorization, "Bearer " + KEY);
   const sent = JSON.parse(post.opts.body);
-  assert.deepEqual(sent, {initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a"});
+  assert.deepEqual(sent, {initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a", llm_profile:"Default"});
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).id, "conv-42", "Kennung wird gemerkt");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).profile, "Default", "Profil wird je Sitzung gemerkt");
+  assert.equal(mem.get("gw.ki.openhands.profile"), "Default");
 
   // Start-task mit Fehler: klare Meldung, keine Sitzung gemerkt
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])},
@@ -93,23 +96,35 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   await assert.rejects(() => api.ohStart("x"), e => /nicht starten \(ERROR\)/.test(e.message));
   assert.equal(mem.get("gw.ki.openhands.conv") || "", "");
 
-  // Beobachten: Status und die letzten Nachrichten, Verweis auf die Oberfläche statt Zugang
-  const convStore = {"gw.ki.openhands":KEY, "gw.ki.openhands.conv":JSON.stringify({id:"conv-42", book:"ploeffler/GhostWriter#buch/a", at:1})};
+  // Beobachten: Status, Verlauf in richtiger Reihenfolge, Transparenzzeilen, Kosten und Verweis auf die Oberfläche
+  const convStore = {"gw.ki.openhands":KEY, "gw.ki.openhands.conv":JSON.stringify({id:"conv-42", book:"ploeffler/GhostWriter#buch/a", at:1, profile:"openhands_deepseek-v4-flash"})};
   ({api} = make({S, store:convStore, routes:{
-    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-42": json([{execution_status:"running", conversation_ui_url:"https://app.all-hands.dev/conversations/conv-42"}]),
-    "https://app.all-hands.dev/api/v1/conversation/conv-42/events/search?limit=20": json({items:[
-      {kind:"MessageEvent", source:"user", llm_message:{content:[{text:"Prüfe die Gliederung"}]}},
-      {kind:"ActionEvent", source:"agent"},
-      {kind:"MessageEvent", source:"agent", llm_message:{content:[{text:"Die Gliederung hat 12 Kapitel."}]}}]})}}));
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-42": json([{execution_status:"running", conversation_ui_url:"https://app.all-hands.dev/conversations/conv-42",
+      metrics:{accumulated_cost:0.0012, accumulated_token_usage:3456}}]),
+    "https://app.all-hands.dev/api/v1/conversation/conv-42/events/search?limit=50&sort_order=TIMESTAMP_DESC": json({items:[
+      {id:"e4", kind:"MessageEvent", source:"agent", llm_message:{content:[{text:"Die Gliederung hat 12 Kapitel."}]}},
+      {id:"e3", kind:"ObservationEvent", source:"agent", observation:{content:[{text:"GEHEIMER ROHINHALT"}]}},
+      {id:"e2", kind:"ActionEvent", source:"agent", tool_name:"bash", action:{command:"cat GEHEIM"}},
+      {id:"e1", kind:"MessageEvent", source:"user", llm_message:{content:[{text:"Prüfe die Gliederung"}]}},
+      {id:"e1", kind:"MessageEvent", source:"user", llm_message:{content:[{text:"Prüfe die Gliederung"}]}}]})}}));
   const st = await api.ohStatus();
   assert.equal(st.text, "running");
   assert.equal(st.ui_url, "https://app.all-hands.dev/conversations/conv-42");
-  assert.deepEqual(st.messages.map(m => m.from + ": " + m.text), ["du: Prüfe die Gliederung", "Agent: Die Gliederung hat 12 Kapitel."]);
-  api.OH_LAST.text = st.text; api.OH_LAST.messages = st.messages; api.OH_LAST.ui_url = st.ui_url;
+  assert.equal(st.profile, "openhands_deepseek-v4-flash");
+  assert.equal(st.cost, "Kosten bisher: 0,0012 USD · 3456 Tokens");
+  assert.equal(st.tokens, 3456);
+  assert.equal(JSON.stringify(st.messages.map(m => (m.from ? m.from + ": " : "·: ") + m.text)),
+    JSON.stringify(["du: Prüfe die Gliederung", "·: Agent führt einen Befehl aus …", "·: Ergebnis liegt vor.", "Agent: Die Gliederung hat 12 Kapitel."]));
+  assert.equal(st.messages.length, 4, "doppelte Ereignis-ID wird nicht zweimal gezeigt");
+  assert.equal(JSON.stringify(st.messages).includes("GEHEIM"), false, "keine Rohdaten aus Action/Observation");
+  api.OH_LAST.text = st.text; api.OH_LAST.messages = st.messages; api.OH_LAST.ui_url = st.ui_url; api.OH_LAST.cost = st.cost;
   const watch = api.ohBody();
   assert.match(watch, /Sitzung öffnen/);
   assert.match(watch, /data-act="set-oh-start"/, "mit Buch gibt es den Startknopf");
   assert.match(watch, /href="https:\/\/app\.all-hands\.dev\/conversations\/conv-42"/);
+  assert.match(watch, /Kosten dieser Sitzung/);
+  assert.match(watch, /Guthaben/);
+  assert.match(watch, /Profil openhands_deepseek-v4-flash/);
   assert.equal(watch.includes(KEY), false);
 
   // Fehler beim Beobachten: erklärt, ohne Absturz
@@ -324,7 +339,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Modellfehler aus den Ereignissen getrennt anzeigen (#1174)
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b5", sandbox_id:"sb-5", at:1}})}, routes:{
     "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b5": json([{execution_status:"error"}]),
-    "https://app.all-hands.dev/api/v1/conversation/conv-b5/events/search?limit=20": json({items:[{kind:"ConversationErrorEvent", code:"LLMAuthenticationError"}]})}}));
+    "https://app.all-hands.dev/api/v1/conversation/conv-b5/events/search?limit=50&sort_order=TIMESTAMP_DESC": json({items:[{kind:"ConversationErrorEvent", code:"LLMAuthenticationError"}]})}}));
   const errSt = await api.ohStatus();
   assert.equal(errSt.state, "err");
   assert.equal(errSt.error, "LLMAuthenticationError");
@@ -347,6 +362,91 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const m3 = make({S, store:Object.fromEntries(m2.mem)});
   assert.equal(m3.api.ohCheckGet().text, "A", "Prüfstand der ersten Bibliothek bleibt erhalten");
   assert.equal(JSON.parse(m2.mem.get("gw.ki.openhands.check"))["chillyconcane/Portolan"].text, "B");
+
+  // Modell- und Profilwahl: Profile lesen, llm_profile beim Start, je Sitzung merken
+  const profileRoutes = {
+    "https://app.all-hands.dev/api/v1/settings/profiles": json([{name:"Default", model:"openhands/deepseek-v4.1-flash", api_key_set:false}, {name:"openhands_deepseek-v4-flash", model:"openhands/deepseek-v4-flash", api_key_set:false}]),
+    "https://app.all-hands.dev/api/v1/agent-profiles": json([{name:"default"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-p"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-p": json([{status:"READY", app_conversation_id:"conv-p", sandbox_id:"sb-p"}])
+  };
+  ({api, seen, mem} = make({S, inputs:{"oh-profile":"openhands_deepseek-v4-flash"},
+    store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
+  const profs = await api.ohProfilesLoad();
+  assert.deepEqual(profs.map(p => p.name), ["Default", "openhands_deepseek-v4-flash"]);
+  assert.equal(api.ohProfileChoice(), "openhands_deepseek-v4-flash");
+  assert.equal(await api.ohStart("Prüfe"), "conv-p");
+  const pbody = JSON.parse(seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).opts.body);
+  assert.equal(pbody.llm_profile, "openhands_deepseek-v4-flash");
+  assert.equal(api.ohProfileGet(bookKey), "openhands_deepseek-v4-flash");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey].profile, "openhands_deepseek-v4-flash");
+  const pui = api.ohBody();
+  assert.match(pui, /Modellprofil/);
+  assert.match(pui, /<option value="openhands_deepseek-v4-flash" selected>/);
+  assert.match(pui, /Profil openhands_deepseek-v4-flash/);
+  // Ohne Wahl gilt Default
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
+  await api.ohStart("Ohne Wahl");
+  assert.equal(JSON.parse(seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).opts.body).llm_profile, "Default");
+
+  // Kosten und Guthaben: Kosten je Sitzung, Guthaben nur im Abschnitt, nie im Kopf
+  ({api, seen} = make({S, store:convStore, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-42": json([{execution_status:"idle", metrics:{accumulated_cost:0, accumulated_token_usage:{prompt_tokens:100, completion_tokens:20}}}]),
+    "https://app.all-hands.dev/api/v1/conversation/conv-42/events/search?limit=50&sort_order=TIMESTAMP_DESC": json({items:[]}),
+    "https://app.all-hands.dev/api/billing/credits": json({credits:12.5})}}));
+  const costSt = await api.ohStatus();
+  assert.equal(costSt.cost, "Kosten bisher: 0,0000 USD · 120 Tokens");
+  api.OH_LAST.cost = costSt.cost;
+  const credits = await api.ohCreditsLoad();
+  assert.equal(credits.credits, 12.5);
+  assert.equal(api.ohCreditText(credits), "12,50 USD");
+  const costUi = api.ohBody();
+  assert.match(costUi, /Kosten dieser Sitzung/);
+  assert.match(costUi, /Guthaben/);
+  assert.match(costUi, /12,50 USD/);
+  assert.equal(costUi.includes(KEY), false);
+
+  // Kontingent: 16/20, 1/20 (rot), 0/20 (gesperrt), fehlende Antwort, ohne Schlüssel kein Netz
+  let qel = quotaEl();
+  ({api, seen} = make({store:{"gw.ki.openhands":KEY}, elements:{ohquota:qel},
+    routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, used_today:4, remaining:16, reset_at:"2026-12-14T00:00:00+00:00"})}}));
+  let q = await api.ohQuotaLoad();
+  assert.equal(q.remaining, 16);
+  assert.equal(qel.textContent, "16 von 20 Läufen heute");
+  assert.equal(qel.hidden, false);
+  assert.match(qel.title, /Zurückgesetzt um/);
+  assert.equal(qel.classList.contains("quota-low"), false);
+  assert.equal(api.ohQuotaBlocked(), false);
+  qel = quotaEl();
+  ({api} = make({store:{"gw.ki.openhands":KEY}, elements:{ohquota:qel},
+    routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:1})}}));
+  await api.ohQuotaLoad();
+  assert.equal(qel.textContent, "1 von 20 Läufen heute");
+  assert.equal(qel.classList.contains("quota-low"), true);
+  qel = quotaEl();
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, elements:{ohquota:qel},
+    routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0, reset_at:"2026-12-14T00:00:00+00:00"})}}));
+  await api.ohQuotaLoad();
+  assert.equal(api.ohQuotaBlocked(), true);
+  assert.equal(qel.classList.contains("quota-low"), true);
+  const blockedUi = api.ohBody();
+  assert.match(blockedUi, /data-act="set-oh-start" disabled/);
+  assert.match(blockedUi, /Kontingent für heute aufgebraucht/);
+  await assert.rejects(() => api.ohStart("x"), e => /Kontingent für heute aufgebraucht/.test(e.message));
+  qel = quotaEl();
+  ({api} = make({store:{"gw.ki.openhands":KEY}, routes:{}, elements:{ohquota:qel}}));
+  assert.equal(await api.ohQuotaLoad(), null);
+  assert.equal(qel.hidden, true, "fehlende Antwort lässt die Anzeige leer");
+  assert.equal(qel.textContent, "");
+  ({api, seen} = make({elements:{ohquota:quotaEl()}}));
+  assert.equal(await api.ohQuotaLoad(), null);
+  assert.equal(seen.length, 0, "ohne Schlüssel kein Netzaufruf");
+  // Nach einem Start wird das Kontingent neu gelesen
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:{
+    ...profileRoutes,
+    "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:15})}}));
+  await api.ohStart("Kontingent");
+  assert.ok(seen.some(s => s.url.endsWith("/api/quota/status")), "Start liest das Kontingent neu");
 
   console.log("openhands-cloud.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

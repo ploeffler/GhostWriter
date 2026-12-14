@@ -10,11 +10,11 @@ function make(o){
   const ctx = {
     S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: () => null,
-    document: {addEventListener(){}, getElementById(){ return null; }}, window: {scrollTo(){}},
+    document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, KI_PROVIDERS, SET_GROUPS, SET, S};", ctx);
+  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S};", ctx);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -196,6 +196,37 @@ function make(o){
   assert.match(saved.content, /default_provider: google/);
   assert.equal(lib.api.SET.aiLib.default_provider, "google", "der neue Stand gilt sofort für die Anzeige");
   assert.match(lib.ctx.S.msg.html, /KI-Standard der Bibliothek gespeichert/);
+
+  // Kontingent in der Kopfzeile (#1143, 5a): 16/20 neutral, 1/20 rot, 0 sperrt den Start
+  const qel = () => { const cls = new Set(); return {textContent:"", title:"", hidden:true, classList:{toggle:(n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains:n => cls.has(n)}}; };
+  let el = qel();
+  ({api} = make({store:{"gw.ki.openhands":"oh-key"}, elements:{ohquota:el}, fetch: async url => {
+    if (url.endsWith("/api/quota/status")) return {status:200, ok:true, json: async () => ({daily_limit:20, remaining:16, reset_at:"2026-12-14T00:00:00+00:00"})};
+    return {status:200, ok:true, json: async () => ({})};
+  }}));
+  let quota = await api.ohQuotaLoad();
+  assert.equal(api.ohQuotaText(quota), "16 von 20 Läufen heute");
+  assert.equal(el.textContent, "16 von 20 Läufen heute");
+  assert.equal(el.hidden, false);
+  assert.match(el.title, /Zurückgesetzt um/);
+  assert.equal(el.classList.contains("quota-low"), false);
+  el = qel();
+  ({api} = make({store:{"gw.ki.openhands":"oh-key"}, elements:{ohquota:el}, fetch: async url => {
+    if (url.endsWith("/api/quota/status")) return {status:200, ok:true, json: async () => ({daily_limit:20, remaining:1})};
+    return {status:200, ok:true, json: async () => ({})};
+  }}));
+  quota = await api.ohQuotaLoad();
+  assert.equal(el.textContent, "1 von 20 Läufen heute");
+  assert.equal(el.classList.contains("quota-low"), true, "rot ab drei übrigen");
+  assert.equal(api.ohQuotaBlocked(), false);
+  el = qel();
+  ({api} = make({store:{"gw.ki.openhands":"oh-key"}, elements:{ohquota:el}, fetch: async url => {
+    if (url.endsWith("/api/quota/status")) return {status:200, ok:true, json: async () => ({daily_limit:20, remaining:0, reset_at:"2026-12-14T00:00:00+00:00"})};
+    return {status:200, ok:true, json: async () => ({})};
+  }}));
+  quota = await api.ohQuotaLoad();
+  assert.equal(api.ohQuotaBlocked(), true, "0 übrig sperrt den Start");
+  assert.equal(el.classList.contains("quota-low"), true);
 
   console.log("ki-gruppe.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
