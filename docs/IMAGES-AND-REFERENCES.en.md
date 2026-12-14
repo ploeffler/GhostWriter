@@ -108,6 +108,10 @@ For character images the assistant guides you through image style, prompt and va
 
 Characters can have their own names at image and voice services: fal characters trained from datasets, LoRAs, voices. The names and age stages with their own reference image live in `ghostwriter.yml` next to the character (`provider_names`, `age_stages`), never keys or credentials. `figurenbild.py prompt --anbieter fal --altersstufe age-kind` puts the matching name and reference image into the prompt; `figurenbild.py kennung <figur>` shows both. If a value is missing or ambiguous, the command stops with a clear message instead of choosing a wrong name. An age stage only counts with an approved reference image (`visual_reference`, link `person:<char-id>`); `validate_project.py` checks this. Structure and example: [data model](DATA-MODEL.md#figuren).
 
+## Cut plan (#802)
+
+`story/schnittplan.yml` (schema [`schemas/cutplan.schema.json`](../schemas/cutplan.schema.json)) turns an approved cut plan into fal media jobs; structure and example are in the [data model](DATA-MODEL.md#schnittplan-802). `python3 scripts/cutplan.py . produce` first shows the number of shots, the model and the estimated cost, and queues nothing. Only `--confirm` approves the whole run (one confirmation, not one per clip); then one job per shot is created in `jobs/` and worked by the existing `media.yml` queue. Each job is sent exactly once; the `request_id` is saved immediately. `status` shows waiting/running/done, result files, model, seed and `request_id`; `--shots … --force` re-creates one shot deliberately. Character names come from `provider_names`/`age_stages` (#801); if a value is missing, the run stops. The plan itself creates nothing and approves nothing.
+
 ## Relationship to the existing illustration feature
 
 Feature #54 manages generated or supplied illustrations by section, including draft and approval status for editions. Reference management supplements it rather than replacing it.

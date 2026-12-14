@@ -542,6 +542,37 @@ bilder:
 
 `status: referenz` mit `referenz: ref-img-…` gilt nur bei freigegebenem Referenzbild (#417); ein Bild allein ist keine Freigabe. `validate_project.py` prüft beide Dateien (Schema, Bilddatei vorhanden, Eingabebilder bekannt).
 
+## Schnittplan (#802)
+
+`story/schnittplan.yml` (Schema [`schemas/cutplan.schema.json`](../schemas/cutplan.schema.json)) plant Buchtrailer und Filmsequenzen. Je Einstellung stehen Nummer, Dauer, Bildbeschreibung, Figuren (mit Altersstufe), Ort, Kamera, Modell, Seed und Ton/Musik. Figuren werden über `provider_names`/`age_stages` aus #801 aufgelöst; fehlt eine Angabe, bricht der Lauf ab, statt eine falsche Kennung zu wählen. Der Plan gehört dem Buch; er erzeugt keine Bilder und gibt nichts frei.
+
+```yaml
+id: trailer-1
+title: Buchtrailer
+model: minimax/h3-max-turbo/image-to-video
+output: media/trailer-1          # je Einstellung kommt <shot-id> dazu
+params:
+  resolution: 768p
+shots:
+- id: shot-001
+  number: 1
+  duration: 5
+  description: Opi steht am Waldrand und blickt ins Tal.
+  place: Waldrand
+  camera: weite Totale, langsame Fahrt nach vorn
+  audio: leise Streicher
+  characters:
+  - id: char-opi
+    stage: age-erwachsen
+- id: shot-002
+  number: 2
+  duration: 5
+  description: Opi geht den Weg entlang, Strolchi folgt ihm.
+  characters: [char-opi, char-strolchi]
+```
+
+`python3 scripts/cutplan.py . produce` zeigt Anzahl, Modell und geschätzte Kosten und reiht nichts ein. Erst `--confirm` bestätigt den ganzen Lauf; dann entsteht je Einstellung ein `media`-Auftrag in `jobs/` (Warteschlange `media.yml`, #701). `--shots shot-001,2` beschränkt den Lauf, `--force` erzeugt eine Einstellung auch bei vorhandenem Ergebnis neu. `status` zeigt je Einstellung wartet/läuft/fertig, Ergebnisdateien, Modell, Seed und die `request_id`; die Herkunft steht in `media/<plan>/<shot>/media.yml`. `validate_project.py` prüft Schema, doppelte IDs, bekannte Figuren und Altersstufen.
+
 ## Übersichtsdatei
 
 `ghostwriter-index.json` wird von `scripts/build_index.py` erzeugt, im Repository von der Action „Übersichtsdatei aktualisieren“ (`.github/workflows/index.yml`) nach jedem Push, der Buchdateien ändert. Sie enthält je Kapitel und Abschnitt Status, Freigaben, Kosten-Summen (Betrag, Schätzkennzeichen, Text) und Markerzahlen je Art, dazu Projektsumme, Auflage und `workflow.current_*`, bei Vor- und Nachspann unter `matter` je Teil Art, Bereich, Titel, Status, Freigaben und Marker, bei Figuren unter `characters` je Figur ID, Name, Rolle und wo sie vorkommt, aber keinen Manuskripttext und keine Zeitstempel. Die Prüf-Action meldet eine veraltete Datei als Hinweis. Ohne Kapitel gibt es keine Übersichtsdatei.

@@ -84,7 +84,7 @@ FIELDS = {'analysis': ('kind', 'scope', 'prompt_profile'),
           'chapter_review': ('chapters',),
           'plugin': ('name', 'fields'),   # Auftrag eines Plugins (Art jobs, Q28): name = <plugin>/<auftragsart>
           'agent': ('kind', 'task', 'criteria', 'scope'),
-          'media': ('model', 'prompt', 'input', 'seed', 'params', 'output', 'confirm', 'price_usd', 'chapter', 'section', 'sections')}
+          'media': ('model', 'prompt', 'input', 'seed', 'params', 'output', 'confirm', 'price_usd', 'chapter', 'section', 'sections', 'cutplan', 'shot')}
 AGENT_KINDS = ('review', 'analysis', 'draft')   # Prüflauf, Analyse, Entwurf (#65); nie Issues im Hauptrepo abarbeiten
 # Workflow, der eine Art abarbeitet, und der Branch, auf den das Ergebnis kommt
 WORKFLOW = {'research': 'research.yml', 'analysis': 'analyse.yml', 'colorize': 'colorize.yml', 'import': 'import.yml',
@@ -972,7 +972,8 @@ def run_media(base, job):
                 write(job['path'], job['data'])
         raise research.ResearchError(str(e)[:300])
     meta = {'model': model, 'seed': m.get('seed'), 'prompt': prompt, 'files': saved, 'created_at': now_utc().isoformat(),
-            'note': 'Entwurf, keine Freigabe. Die request_id steht nicht hier.'}
+            'request_id': rid if m.get('cutplan') else None, 'cutplan': m.get('cutplan'), 'shot': m.get('shot'),
+            'note': 'Entwurf, keine Freigabe.' + ('' if m.get('cutplan') else ' Die request_id steht nicht hier.')}
     write(base / outdir / 'media.yml', {k: v for k, v in meta.items() if v is not None})
     import costs
     cpath, head, entry_section = costs.resolve_scope(base, m.get('chapter'), m.get('section'), m.get('sections'))
