@@ -1,0 +1,82 @@
+name: Änderungspaket
+
+# #599 (Q269): Für Clients ohne PR-Werkzeug. Ein Push auf einen Arbeits-Branch ghostwriter/<buch-branch> legt
+# automatisch den Pull Request „GhostWriter: offene Änderungen“ an, wenn noch keiner offen ist. Der Lauf ändert
+# nichts am Branch und mergt nie; der PR ist ein normales Änderungspaket. Start auch von Hand zum Prüfen.
+# Voraussetzung im Buch-Repo: Settings → Actions → General → Workflow permissions →
+# „Allow GitHub Actions to create and approve pull requests“.
+
+on:
+  push:
+    branches: ['ghostwriter/**']
+  workflow_dispatch:
+    inputs:
+      work:
+        description: 'Arbeits-Branch, z. B. ghostwriter/buch/mein-buch'
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      work:
+        description: 'Arbeits-Branch, z. B. ghostwriter/buch/mein-buch'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: aenderungspaket-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paket:
+    # Sitzungssicherungen ghostwriter/chat/… sind kein Buch und brauchen kein Änderungspaket.
+    if: >-
+      vars.GHOSTWRITER_ACTIONS_PAUSED != 'true'
+      && !startsWith(github.ref_name, 'ghostwriter/chat/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Abhängigkeiten
+        run: pip install pyyaml
+
+      - name: Arbeits-Branch prüfen
+        id: work
+        env:
+          WORK: ${{ inputs.work || github.ref_name }}
+          GHOSTWRITER_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          case "$WORK" in
+            ghostwriter/*) ;;
+            *) echo "::error::Kein Arbeits-Branch: $WORK"; exit 1 ;;
+          esac
+          book="${WORK#ghostwriter/}"
+          if [ -z "$book" ] || [ "$book" = "$WORK" ]; then
+            echo "::error::Buch-Branch fehlt in $WORK"; exit 1
+          fi
+          if ! python scripts/library.py is "$book" --dir . >/dev/null; then
+            echo "::warning::$book ist kein Buch; kein Änderungspaket."
+            exit 0
+          fi
+          echo "work=$WORK" >> "$GITHUB_OUTPUT"
+          echo "book=$book" >> "$GITHUB_OUTPUT"
+
+      - name: Änderungspaket
+        if: steps.work.outputs.work != ''
+        env:
+          BOOK: ${{ steps.work.outputs.book }}
+          WORK: ${{ steps.work.outputs.work }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/aenderungspaket.py --book "$BOOK" --work "$WORK" | tee -a "$GITHUB_STEP_SUMMARY"

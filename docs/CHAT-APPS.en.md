@@ -30,7 +30,7 @@ The original assessment refers to [Anthropic's GitHub integration help](https://
 | Shell without Git login, connector available (ChatGPT Work Mode, observed 27 Nov 2026, #764) | check connector read access; local Git/`gh` is not logged in; check write access through the connector only when needed | connector read access is evidenced; no local clone, write access remains unverified |
 | No write tool | nothing to check | output the full file contents with target paths in the chat (`START.md`, "Freigabe und Repository-Übertragung") |
 
-The assistant states in one sentence which case applies instead of stopping. If a client cannot open a pull request, the assistant asks the user to open it on GitHub.
+The assistant states in one sentence which case applies instead of stopping. If a client cannot open a pull request, the “change package” action in the book repository opens it after a push to `ghostwriter/<book-branch>` (`GhostWriter: offene Änderungen`, #599); the assistant reports that in the result.
 
 **ChatGPT Work Mode observation of 27 November 2026 (#764):** `git clone` failed with exit code 128 ("could not read Username"), and `gh api user` with exit code 4 ("gh auth login"). The same user could read the private repository through the GitHub connector. This evidences missing local Git/CLI credentials in that session, not missing repository permissions or a filesystem restriction. Connector read access does not prove write access. Whether Work Mode offers a supported way to provide short-lived Git credentials remains unknown.
 
