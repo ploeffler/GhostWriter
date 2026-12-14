@@ -185,7 +185,18 @@ class LimitTest(unittest.TestCase):
         s = self.widget('project-settings')
         self.assertEqual((s['LIMIT_BUDGET'], s['LIMIT_MINUTES']), ('10', ''))
         self.assertEqual((s['LIMIT_ACTIONS_BUDGET'], s['ACTIONS_BUDGET_FIELD']), ('', '1'))   # #787, UI 0.82.0
+        self.assertEqual((s['SOURCES_NOTES'], s['SOURCES_STYLE'], s['SOURCES_BIB_GROUP'], s['SOURCES_BIB_SCOPE']), ('footnotes', 'notes', 'book', 'cited'))
         self.assertIn('| KI-Budget je Monat | 10 |', self.run_view('project-settings', '--text'))
+
+    def test_project_settings_sources(self):
+        cfg = self.base / 'ghostwriter.yml'
+        cfg.write_text(cfg.read_text(encoding='utf-8') + yaml.safe_dump({'sources': {'notes': 'none', 'style': 'numeric', 'bibliography': {'scope': 'all'}}}), encoding='utf-8')
+        s = self.widget('project-settings')
+        self.assertEqual((s['SOURCES_NOTES'], s['SOURCES_STYLE'], s['SOURCES_BIB_SCOPE']), ('none', 'numeric', 'all'))
+        text = self.run_view('project-settings', '--text')
+        self.assertIn('| Verweise im Fließtext | keine Verweise |', text)
+        self.assertIn('| Zitierstil | Zahlen [1], [2] |', text)
+        self.assertIn('| Verzeichnis-Umfang | alle Quellen |', text)
 
 
     def test_sync_pause(self):
