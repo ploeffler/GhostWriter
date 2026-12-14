@@ -67,6 +67,14 @@ Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysi
 
 
 
+## Milkdown als optionaler Editor (#1154)
+
+Milkdown 7.25.0 liegt als gebündeltes IIFE unter `vendor/milkdown.min.js`, dazu `vendor/milkdown.css`, `vendor/milkdown.LICENSE` und `vendor/milkdown.NOTICE`. Kein CDN, keine fremde Adresse zur Laufzeit; der Service Worker nimmt Bundle und Stil in die Offline-Hülle auf. Der Bundle wird mit esbuild aus den MIT-Paketen `@milkdown/core`, `preset-commonmark`, `preset-gfm`, `plugin-listener`, `plugin-history`, `plugin-clipboard`, `plugin-cursor` gebaut.
+
+Mit `?editor=milkdown` startet der Abschnittseditor im Milkdown-Modus; ohne Parameter bleibt EasyMDE der Standard, `?editor=text` bleibt das einfache Textfeld. Der Adapter `milkdown-editor-web.js` schreibt jede Änderung in das vorhandene Textfeld; Speichern, Outbox, Sperren/Lesen und Abschnittswechsel laufen unverändert darüber. Beim Wechsel wird der laufende Editor freigegeben. Die Einstellung „Dieses Gerät → Editor“ folgt in #1155.
+
+Markdown bleibt kanonisch. Der Roundtrip-Guard und die vollständige GhostWriter-Syntax (Marker, Bausteine, `<!-- gw:q -->`, `bild:`-Verweise) folgen in #1156; bis dahin ist der Modus ausdrücklich eine Grundlage und kein Standard. Tests: `tests/milkdown.test.cjs` prüft Bundle, Lizenz, Service Worker und Einbindung; `tests/milkdown-flow.html` und `tests/milkdown-mode.html` prüfen Laden, Textfeld-Sync, Sperre und Abschnittswechsel im Browser (optional mit Chrome).
+
 ## Dateien im Chat übergeben (#260)
 
 „Manuskript ausgeben“ baut das PDF in der Action „Manuskript ausgeben“; der Chat holt es mit `scripts/fetch_artifact.py` ab und übergibt es als Datei. Stand 11.11.2026, **noch nicht in allen Apps praktisch geprüft**:

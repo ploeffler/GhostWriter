@@ -971,7 +971,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.7", APP_BUILD = "69f444aa50fa", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.7", APP_BUILD = "0ff625fa3f36", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7599,11 +7599,60 @@ function hwMount(root){
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten") hwMount(root);
 }; }
+/* Milkdown als optionaler Editor-Modus (#1154, Grundlage). Markdown bleibt kanonisch:
+   Der Editor schreibt laufend in das vorhandene Textfeld; Speichern, Outbox und Freigaben bleiben unverändert.
+   Kein CDN: Bundle und Lizenz liegen unter vendor/. */
+const GW_MILKDOWN = {assets:null};
+function milkdownAssets(){
+  if (GW_MILKDOWN.assets) return GW_MILKDOWN.assets;
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/milkdown.css"; document.head.appendChild(css);
+  const script = src => new Promise((resolve, reject) => {
+    const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error("Milkdown-Datei nicht verfügbar")); document.head.appendChild(s);
+  });
+  GW_MILKDOWN.assets = script("vendor/milkdown.min.js");
+  return GW_MILKDOWN.assets;
+}
+function milkdownValue(editor){
+  const api = window.GWMilkdown;
+  return api && editor ? api.getMarkdown(editor) : "";
+}
+async function milkdownCreate(area){
+  await milkdownAssets();
+  const api = window.GWMilkdown;
+  if (!api || !api.Editor) throw new Error("Milkdown ist nicht geladen.");
+  const host = document.createElement("div"); host.className = "gw-milkdown"; host.id = "gw-milkdown";
+  area.hidden = true; area.after(host);
+  let editor;
+  try {
+    editor = await api.Editor.make()
+      .config(ctx => {
+        ctx.set(api.rootCtx, host);
+        ctx.set(api.defaultValueCtx, area.value);
+        ctx.set(api.preserveSourceCtx, true);
+        ctx.get(api.listenerCtx).markdownUpdated((_ctx, markdown) => {
+          area.value = markdown; area.dispatchEvent(new Event("input", {bubbles:true}));
+        });
+      })
+      .use(api.commonmark).use(api.gfm).use(api.listener).use(api.history).use(api.clipboard).use(api.cursor)
+      .create();
+  } catch (e) {
+    area.hidden = false; host.remove(); throw e;
+  }
+  const initialValue = milkdownValue(editor);
+  if (initialValue !== area.value){ area.value = initialValue; area.dispatchEvent(new Event("input", {bubbles:true})); }
+  return {
+    host, editor,
+    value: () => milkdownValue(editor),
+    setReadOnly: next => editor.action(ctx => ctx.get(api.editorViewCtx).setProps({editable:() => !next})),
+    destroy: () => { area.hidden = false; host.remove(); return editor.destroy(); }
+  };
+}
 /* EasyMDE für das Manuskriptfeld; ?editor=text verwendet das einfache Textfeld.
    Speichern und Freigaben bleiben bei GhostWriter. Keine eigenen Entwürfe im localStorage. */
-const GW_EDITOR = {enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
+const GW_EDITOR = {mode:new URLSearchParams(location.search).get("editor") || "easymde", enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
 function editorAssets(){
   if (GW_EDITOR.assets) return GW_EDITOR.assets;
+  if (GW_EDITOR.mode === "milkdown") return (GW_EDITOR.assets = milkdownAssets());
   const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/easymde.min.css"; document.head.appendChild(css);
   const script = src => new Promise((resolve, reject) => {
     const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error("Editor-Datei nicht verfügbar")); document.head.appendChild(s);
@@ -7613,7 +7662,7 @@ function editorAssets(){
 }
 function editorRelease(){
   const a = GW_EDITOR.active;
-  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
+  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
 }
 function editorPreview(markdown){
@@ -7637,8 +7686,28 @@ async function editorAttach(name, root){
     if (area.isConnected){ const n = document.createElement("p"); n.textContent = "Editor nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n); }
     return;
   }
-  const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;   // „+ Baustein“ (#792): nur mit eingeschalteten Plugins, die Bausteine mitbringen
   if (!area.isConnected || GW_EDITOR.active) return; // inzwischen in einen anderen Abschnitt gewechselt
+  if (GW_EDITOR.mode === "milkdown"){
+    let md;
+    try {
+      md = await milkdownCreate(area); const note = document.createElement("p"); note.className = "dim gw-editor-note";
+      note.textContent = "Milkdown · Markdown bleibt kanonisch; Speichern, Outbox und Freigaben laufen unverändert über das Textfeld.";
+      area.before(note);
+      let locked;
+      const syncLock = () => {
+        const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
+          (typeof roleWhy === "function" && !!roleWhy("section.update"));
+        if (next === locked) return; locked = next; md.setReadOnly(next); md.host.setAttribute("aria-readonly", next ? "true" : "false");
+      };
+      const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
+      GW_EDITOR.active = {area, initial, editor:md, observer, note, destroy:md.destroy}; syncLock();
+    } catch (e) {
+      if (md) md.destroy();
+      area.hidden = false; const n = document.createElement("p"); n.textContent = "Milkdown nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n);
+    }
+    return;
+  }
+  const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;   // „+ Baustein“ (#792): nur mit eingeschalteten Plugins, die Bausteine mitbringen
   const E = window.EasyMDE;
   const tools = [["bold", E.toggleBold, "Fett"], ["italic", E.toggleItalic, "Kursiv"],
     ["unordered-list", E.toggleUnorderedList, "Liste"], ["preview", E.togglePreview, "Vorschau"],

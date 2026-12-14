@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<base href="../">
+<title>Milkdown-Grundlage (#1154)</title>
+<textarea id="src"># Probe
+
+Ein Absatz mit **fett** und *kursiv*.
+
+[QUELLE PRÜFEN: Beispiel]
+
+<!-- gw:q {"id":"q-1","state":"open"} -->
+
+![](bild:img-1)
+
+::: {.baustein}
+Ein Baustein.
+:::
+</textarea>
+<p id="result">RUN</p>
+<script src="vendor/milkdown.min.js"></script>
+<script src="milkdown-editor-web.js"></script>
+<script>
+(async () => {
+  const result = document.getElementById('result');
+  try {
+    const area = document.getElementById('src');
+    const md = await milkdownCreate(area);
+    await new Promise(r => setTimeout(r, 300));
+    const out = md.value();
+    const checks = [
+      ['Überschrift', /# Probe/.test(out)],
+      ['Marker', out.includes('[QUELLE PRÜFEN: Beispiel]')],
+      ['Kommentar', out.includes('<!-- gw:q')],
+      ['Bildverweis', out.includes('bild:img-1')],
+      ['Baustein', out.includes('::: {.baustein}')],
+      ['Textfeld-Sync', area.value === out],
+    ];
+    const failed = checks.filter(([, ok]) => !ok).map(([name]) => name);
+    result.textContent = failed.length ? 'FAIL:' + failed.join(',') + '\n' + out : 'PASS:' + out;
+    await md.destroy();
+  } catch (e) {
+    result.textContent = 'ERROR:' + (e && e.stack || e);
+  }
+})();
+</script>
+</html>

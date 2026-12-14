@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<base href="../">
+<title>Milkdown-Modus (#1154)</title>
+<div id="gw"></div>
+<p id="result">RUN</p>
+<script>const GW_PORTS = {};</script>
+<script src="milkdown-editor-web.js"></script>
+<script src="editor-web.js"></script>
+<script>
+(async () => {
+  const result = document.getElementById('result');
+  const wait = async () => { for (let i = 0; i < 120 && !GW_EDITOR.active; i++) await new Promise(r => setTimeout(r, 25)); if (!GW_EDITOR.active) throw Error('Editor fehlt'); };
+  const assert = (v, m) => { if (!v) throw Error(m); };
+  try {
+    const gw = document.getElementById('gw');
+    gw.innerHTML = '<div class="gw-lockable"><textarea id="gw-ms"># Erster Abschnitt\n\nText mit **fett**.</textarea></div>';
+    GW_PORTS.afterRender('abschnitt-bearbeiten', gw);
+    await wait();
+    const first = GW_EDITOR.active;
+    assert(GW_EDITOR.mode === 'milkdown', 'Modus nicht erkannt');
+    assert(first.area.hidden, 'Textfeld nicht verborgen');
+    assert(first.editor.host.classList.contains('gw-milkdown'), 'Milkdown-Fläche fehlt');
+    assert(first.editor.value().includes('# Erster Abschnitt'), 'Starttext fehlt');
+    first.area.closest('.gw-lockable').classList.add('locked');
+    await new Promise(r => setTimeout(r, 30));
+    assert(first.editor.host.getAttribute('aria-readonly') === 'true', 'Sperre fehlt');
+    gw.innerHTML = '<div class="gw-lockable"><textarea id="gw-ms">## Zweiter Abschnitt</textarea></div>';
+    GW_PORTS.afterRender('abschnitt-bearbeiten', gw);
+    await wait();
+    assert(GW_EDITOR.active !== first, 'Editor nicht neu angebunden');
+    assert(GW_EDITOR.active.editor.value().includes('## Zweiter Abschnitt'), 'Abschnittswechsel falsch');
+    editorRelease();
+    assert(!GW_EDITOR.active, 'Aufräumen fehlt');
+    result.textContent = 'PASS: Milkdown optional, Textfeld-Sync, Sperre, Abschnittswechsel, Aufräumen.';
+  } catch (e) {
+    result.textContent = 'FAIL:' + (e && e.message || e);
+  }
+})();
+</script>
+</html>

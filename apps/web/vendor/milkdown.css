@@ -1,0 +1,12 @@
+/* Milkdown-Grundstil für die eigene Web-App (#1154). Kein Theme-Paket, keine fremden Schriften. */
+.gw-milkdown{border:1px solid var(--border, #d0d0d0);border-radius:8px;background:var(--surface-1, #fff);padding:12px 14px;min-height:320px}
+.gw-milkdown .ProseMirror{outline:none;min-height:296px;line-height:1.55}
+.gw-milkdown .ProseMirror p{margin:0 0 .7em}
+.gw-milkdown .ProseMirror h1,.gw-milkdown .ProseMirror h2,.gw-milkdown .ProseMirror h3{line-height:1.25;margin:1em 0 .4em}
+.gw-milkdown .ProseMirror blockquote{border-left:3px solid var(--border-strong, #bbb);margin:.6em 0;padding-left:.8em;color:var(--text-secondary, #555)}
+.gw-milkdown .ProseMirror code{background:var(--surface-2, #f4f4f4);padding:.1em .25em;border-radius:4px}
+.gw-milkdown .ProseMirror pre{background:var(--surface-2, #f4f4f4);padding:.7em;border-radius:6px;overflow:auto}
+.gw-milkdown .ProseMirror table{border-collapse:collapse;width:100%}
+.gw-milkdown .ProseMirror th,.gw-milkdown .ProseMirror td{border:1px solid var(--border, #d0d0d0);padding:.3em .5em}
+.gw-milkdown .ProseMirror img{max-width:100%;height:auto}
+.gw-milkdown[aria-readonly="true"]{opacity:.75}
