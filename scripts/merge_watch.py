@@ -216,6 +216,11 @@ def current_version(repo):
     return None
 
 
+def retry_later(reason):
+    """Gründe, die von allein verschwinden: laufende Prüfung, junger Kopf."""
+    return reason.startswith("Kopf erst") or reason.startswith("Prüfung ")
+
+
 def decide(repo, pr, min_age, version=None, bis=None):
     """(mergebar, Grund, Label fehlt) für einen PR."""
     checks = gh(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
@@ -244,9 +249,11 @@ def main(argv=None):
     skipped, merged = [], []
     for pr in candidates(args.repo):
         ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
-        if not ok and reason.startswith("Kopf erst"):
-            wait = min(args.min_age * 60 + 5, 310)
-            print(f"#{pr['number']} ist grün, wartet {wait:.0f} s auf Ruhe am Kopf")
+        for _ in range(6):
+            if ok or not retry_later(reason):
+                break
+            wait = 90
+            print(f"#{pr['number']} wartet {wait} s: {reason}")
             time.sleep(wait)
             pr = gh(f"repos/{args.repo}/pulls/{pr['number']}")
             ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
