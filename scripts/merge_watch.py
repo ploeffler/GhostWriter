@@ -23,7 +23,9 @@ from datetime import datetime, timezone
 QUEUE_ISSUE = 806
 LABEL_READY = "merge-bereit"
 LABEL_BLOCK = "braucht-entscheidung"
-REQUIRED_CHECKS = ("validate", "library")
+REQUIRED_CHECKS = ("validate",)
+# `library` läuft nur bei Bibliotheksdateien; fehlt sie, ist sie nicht anwendbar.
+OPTIONAL_CHECKS = ("library",)
 MERGE_METHOD = "merge"
 
 
@@ -47,13 +49,17 @@ def blockers(pr, checks, review_decision="APPROVED"):
     by_name = {}
     for run in checks or []:
         name = run.get("name") or ""
-        if name in REQUIRED_CHECKS:
+        if name in REQUIRED_CHECKS or name in OPTIONAL_CHECKS:
             by_name[name] = run
     for name in REQUIRED_CHECKS:
         run = by_name.get(name)
         if run is None:
             return [f"Prüfung {name} fehlt"]
         if run.get("status") != "completed" or run.get("conclusion") != "success":
+            return [f"Prüfung {name} nicht grün"]
+    for name in OPTIONAL_CHECKS:
+        run = by_name.get(name)
+        if run is not None and (run.get("status") != "completed" or run.get("conclusion") != "success"):
             return [f"Prüfung {name} nicht grün"]
     return []
 

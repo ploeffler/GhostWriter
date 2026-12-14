@@ -79,10 +79,14 @@ class EvaluateTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("library", reason)
 
-    def test_missing_check_blocks(self):
+    def test_missing_library_is_not_applicable(self):
         ok, reason = evaluate(pr(), [{"name": "validate", "status": "completed", "conclusion": "success"}])
+        self.assertTrue(ok, reason)
+
+    def test_missing_validate_blocks(self):
+        ok, reason = evaluate(pr(), [{"name": "library", "status": "completed", "conclusion": "success"}])
         self.assertFalse(ok)
-        self.assertIn("library", reason)
+        self.assertIn("validate", reason)
 
     def test_unknown_check_state_is_not_ready(self):
         ok, _ = evaluate(pr(mergeable_state=None), checks())
