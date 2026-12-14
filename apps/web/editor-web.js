@@ -1,6 +1,18 @@
-/* EasyMDE für das Manuskriptfeld; ?editor=text verwendet das einfache Textfeld.
+/* EasyMDE ist der Standard, Milkdown ein optionaler Modus (#1155); ?editor=text nutzt das einfache Textfeld.
    Speichern und Freigaben bleiben bei GhostWriter. Keine eigenen Entwürfe im localStorage. */
-const GW_EDITOR = {mode:new URLSearchParams(location.search).get("editor") || "easymde", enabled:new URLSearchParams(location.search).get("editor") !== "text", assets:null, active:null, field:null};
+const GW_EDITOR_KEY = "gw.editor", GW_EDITOR_MODES = ["easymde", "milkdown", "text"];
+function editorMode(){
+  const q = new URLSearchParams(location.search).get("editor");
+  if (GW_EDITOR_MODES.includes(q)) return q;                         // Direktlink hat Vorrang, wird nicht gespeichert
+  const v = typeof store !== "undefined" ? store.get(GW_EDITOR_KEY) : null;
+  return GW_EDITOR_MODES.includes(v) ? v : "easymde";
+}
+const GW_EDITOR = {mode:editorMode(), enabled:editorMode() !== "text", assets:null, active:null, field:null};
+function editorSyncMode(){
+  const mode = editorMode();
+  if (mode !== GW_EDITOR.mode){ GW_EDITOR.mode = mode; GW_EDITOR.assets = null; }
+  GW_EDITOR.enabled = mode !== "text";
+}
 function editorAssets(){
   if (GW_EDITOR.assets) return GW_EDITOR.assets;
   if (GW_EDITOR.mode === "milkdown") return (GW_EDITOR.assets = milkdownAssets());
@@ -28,6 +40,7 @@ function editorPreview(markdown){
 }
 async function editorAttach(name, root){
   editorRelease();
+  editorSyncMode();
   if (name !== "abschnitt-bearbeiten") return;
   const area = root.querySelector("#gw-ms"); if (!area) return;
   const initial = area.value;

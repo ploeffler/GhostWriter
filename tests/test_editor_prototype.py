@@ -41,6 +41,18 @@ class EditorPrototype(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
 
+    def test_editor_einstellung_startet_milkdown(self):   # #1155
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-setting.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    def test_editor_url_override_hat_vorrang(self):   # #1155
+        html = self.browser('?editor=text', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-setting.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
     def test_einfache_textansicht_laesst_textfeld_unveraendert(self):
         html = self.browser('?editor=text')
         self.assertNotIn('class="EasyMDEContainer"', html)
