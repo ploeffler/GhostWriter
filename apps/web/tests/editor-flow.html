@@ -7,7 +7,7 @@ let remote={text:source,sha:'s1'}, writes=[], savedPromise=null;
 const S={owner:'test',repo:'editor',book:{branch:'buch/test'},struct:[{sections:[{id:'sec-1',path:SECTION,title:'Test'}]}],sec:{id:'sec-1',path:SECTION},secNo:'1.1',secFile:remote,files:new Map(),readRef:'ghostwriter/buch/test',view:'section',role:null};
 const NET={online:true,github:true};
 const $=id=>document.getElementById(id),esc=s=>String(s),token=()=>true,workOf=b=>'ghostwriter/'+b.branch,errText=e=>e.message;
-const GW_PORTS={agent:'Test',git:{pushFiles:async(branch,files)=>{writes.push({branch,files});files.forEach(f=>{if(f.path===SECTION)remote={text:f.content,sha:'s'+(writes.length+1)};});},createPR:async()=>{}}};
+const GW_PORTS={agent:'Test',git:{account:async()=>({login:'test',user_id:1,key:'k'}),accountKey:async()=>'k',withAccount:async(a,run)=>run(()=>{}),pushFiles:async(branch,files)=>{writes.push({branch,files});files.forEach(f=>{if(f.path===SECTION)remote={text:f.content,sha:'s'+(writes.length+1)};});},createPR:async()=>{}}};
 function busy(){} function show(){} function needWrite(){if(roleWhy('section.update'))throw Error('Nur lesen');}
 function roleWhy(){return S.role==='reader'?'Nur lesen':'';}
 async function openPR(){return {number:1,url:'https://example.invalid/pr/1'};} async function prCommits(){}
