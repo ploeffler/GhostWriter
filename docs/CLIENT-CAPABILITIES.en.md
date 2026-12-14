@@ -1,8 +1,12 @@
 # Clients and capabilities
 
-Status: 24 November 2026, program version 0.9.0. For each client, this page says what GhostWriter **displays** and **executes**, what does not work and what has not been checked yet. It answers the question in #555. What that issue names as a goal (interactive views for ChatGPT and Codex) is marked below as **planning** and is **not available**.
+Evidence status: 24 November 2026, program version 1.9.8; the text view arrives with 1.9.9. For each client, this page says what GhostWriter **displays** and **executes**, what does not work and what has not been checked yet. It answers the question in #555. What that issue names as a goal (interactive views for ChatGPT and Codex) is marked below as **planning** and is **not available**.
 
 Neither support nor impossibility follows from a program's name. What matters is what actually arrives in the environment. The matrix changes with program and client versions; check it in your own session before important work.
+
+## Run it in the program
+
+`python scripts/render_view.py . capabilities` prints the matrix as Markdown, in German or with `--language en`. The view reads only `templates/clients.yml`, performs no action and writes nothing. There is no widget for it; the interactive version remains planning.
 
 ## Legend
 
