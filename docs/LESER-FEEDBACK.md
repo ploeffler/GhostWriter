@@ -6,8 +6,8 @@ Teil A (#1073): Der Owner lädt in einem Thread mit Repo-Hintergrund das Foto ei
 Seite hoch. Der Thread liest die gedruckte Kapitelkennung, prüft und löst sie auf,
 findet die Stelle im Kapitel und legt nach Bestätigung des Owners ein
 Feedback-Issue **im Buch-Repo** an. GhostWriter liefert Format, Anleitung und
-Bearbeitung; Bot, Webhook und Server sind Sache des Owners. Der Code in der
-Fußzeile des Druckexports folgt als Teil B (#1074).
+Bearbeitung; Bot, Webhook und Server sind Sache des Owners. Teil B (#1074) setzt
+die Kennung in die Fußzeile des Druckexports.
 
 ## Kennung
 
@@ -87,9 +87,43 @@ feedback:
 - `modus: link`: QR-Code mit `feedback.link`; das Muster braucht `{kennung}` oder
   `{id}`. Fehlt das Muster, meldet die Prüfung einen Fehler; GhostWriter erfindet
   keinen Standardlink und betreibt keine Zielseite.
-- `feedback.code` entspricht `typesetting.footer.code` aus #1027. Teil A rendert
-  noch nichts; Teil B (#1074) setzt den Code in die Fußzeile.
+- `feedback.code` beschreibt die Darstellung im Buchprofil. Der Schalter für den
+  Druck ist `typesetting.footer.code` (Teil B, #1074); `feedback.code` ersetzt
+  ihn nicht.
 - Ohne `feedback`-Block ist das Leser-Feedback aus.
+
+## Code in der Fußzeile (Teil B)
+
+`typesetting.footer.code` schaltet den Code im PDF ein:
+
+```yaml
+typesetting:
+  footer:
+    code: qr            # none | qr | text; fehlt = none
+    rule: true
+    page_format: "– {page} –"
+feedback:
+  modus: link           # kennung | link
+  link: "https://example.org/f/{kennung}"
+```
+
+- `none`: Der Satz ändert sich nicht.
+- `text`: Die lesbare Kennung `GWF1-…` steht in der Fußzeile.
+- `qr`: Ein QR-Code mit der Kennung (Modus `kennung`) oder dem aufgelösten Link
+  (Modus `link`) steht in der Fußzeile; die lesbare Kennung steht daneben.
+- Der Code gilt je Kapitel. Beim Bau werden fehlende Kennungen für die Auflage
+  mit `feedback.py ids sync` angelegt; bestehende Einträge bleiben unverändert.
+- Im Modus `link` braucht `feedback.link` `{kennung}` oder `{id}`. Fehlt das
+  Muster, bricht der Bau mit einer Meldung ab; GhostWriter erfindet keinen
+  Standardlink. Lange Links werden als Hinweis gemeldet, weil der QR sonst zu
+  fein wird; ein kürzeres Muster hilft.
+- Der QR ist etwa 1,5 cm hoch und hat eine Ruhezone. Die Kennung steht als Text
+  darunter, damit sie auch ohne Kamera lesbar bleibt.
+- `footer.code` wirkt auch, wenn die Seitenzahl im Kopf steht. `code_format` aus
+  #1027 bleibt vorerst reserviert; die lesbare Kennung wird immer gesetzt.
+- Für `qr` wird `segno` benötigt (wie beim Gegenlesen-QR). `pdf_formats.pdf` und
+  `pdf_formats.pdf_print` können `footer.code` einzeln überstimmen.
+- Der Sammelband lässt den Kapitelcode aus; die Kennungen gelten je Buch.
 
 ## Befehle
 

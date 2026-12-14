@@ -6,8 +6,8 @@ Part A (#1073): the owner uploads a photo of a page in a thread with repository
 access. The thread reads the printed chapter code, checks and resolves it, finds
 the place in the chapter and creates a feedback issue **in the book repository**
 after the owner confirms. GhostWriter provides the format, the instructions and
-the processing; bot, webhook and server are the owner's business. The code in the
-footer of the print export follows as part B (#1074).
+the processing; bot, webhook and server are the owner's business. Part B (#1074)
+puts the code into the footer of the print export.
 
 ## Code
 
@@ -87,9 +87,42 @@ feedback:
 - `modus: link`: QR code with `feedback.link`; the pattern needs `{kennung}` or
   `{id}`. Without a pattern the check reports an error; GhostWriter invents no
   default link and runs no target page.
-- `feedback.code` corresponds to `typesetting.footer.code` from #1027. Part A
-  renders nothing yet; part B (#1074) puts the code into the footer.
+- `feedback.code` describes the presentation in the book profile. The print
+  switch is `typesetting.footer.code` (part B, #1074); `feedback.code` does not
+  replace it.
 - Without a `feedback` block, reader feedback is off.
+
+## Code in the footer (part B)
+
+`typesetting.footer.code` enables the code in the PDF:
+
+```yaml
+typesetting:
+  footer:
+    code: qr            # none | qr | text; missing = none
+    rule: true
+    page_format: "– {page} –"
+feedback:
+  modus: link           # kennung | link
+  link: "https://example.org/f/{kennung}"
+```
+
+- `none`: the typesetting does not change.
+- `text`: the readable code `GWF1-…` appears in the footer.
+- `qr`: a QR code with the code (mode `kennung`) or the resolved link (mode
+  `link`) appears in the footer; the readable code stands next to it.
+- The code applies per chapter. During a build, missing codes for the edition are
+  created with `feedback.py ids sync`; existing entries never change.
+- In mode `link`, `feedback.link` needs `{kennung}` or `{id}`. Without a pattern
+  the build stops with a message; GhostWriter invents no default link. Long links
+  are reported because the QR becomes too fine; a shorter pattern helps.
+- The QR is about 1.5 cm high and has a quiet zone. The code is printed as text
+  below it so it stays readable without a camera.
+- `footer.code` also works when the page number is in the header. `code_format`
+  from #1027 remains reserved; the readable code is always set.
+- `qr` needs `segno` (as does the proofreading QR). `pdf_formats.pdf` and
+  `pdf_formats.pdf_print` can override `footer.code` individually.
+- The omnibus leaves out the chapter code; the codes apply per book.
 
 ## Commands
 

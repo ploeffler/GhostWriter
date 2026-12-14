@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Leser-Feedback aus dem gedruckten Buch: Kennung GWF1 prüfen, auflösen und anlegen (#1073, Teil A).
+"""Leser-Feedback aus dem gedruckten Buch: Kennung GWF1 prüfen, auflösen und anlegen (#1073).
 
   python3 scripts/feedback.py <buch> check <kennung>
   python3 scripts/feedback.py <buch> resolve <kennung>
@@ -11,8 +11,8 @@ Kennung: `GWF1-<ID><P>`. Die ID hat sechs Zeichen aus
 demselben Alphabet. Die Prüfziffer ist die gewichtete Summe der Zeichenwerte mit
 den Gewichten 10 bis 15 modulo 31; Beispiel `GWF1-K7F3Q9M`. Die Kennung gilt je
 Kapitel und Auflage. Die Zuordnung steht in `feedback/kapitel-ids.yml` und wird
-nie gelöscht; eine neue Auflage bekommt neue Kennungen. Teil B (Code in der
-Fußzeile) folgt in #1074.
+nie gelöscht; eine neue Auflage bekommt neue Kennungen. Teil B (#1074) setzt die
+Kennung in die Fußzeile des Druckexports.
 """
 import argparse
 import datetime
@@ -181,9 +181,23 @@ def rows(base, config, auflage=None):
     for number, chapter in enumerate(chapters(config), start=1):
         id6 = match(entries, edition, number, chapter.get('id'))
         if id6:
-            out.append({'kapitel': number, 'kapitel_id': chapter.get('id'),
+            out.append({'kapitel': number, 'kapitel_id': chapter.get('id'), 'id': id6,
                         'titel': chapter.get('title') or chapter.get('id'), 'kennung': kennung(id6)})
     return edition, out
+
+
+def payload_for(id6, feedback=None):
+    """Inhalt des Fußzeilen-Codes (#1074): Kennung oder Link mit `{kennung}`/`{id}`."""
+    code = kennung(id6)
+    settings = feedback or {}
+    if settings.get('modus') == 'link':
+        pattern = str(settings.get('link') or '').strip()
+        if not pattern:
+            raise ValueError('feedback.modus ist link, feedback.link fehlt')
+        if not any(token in pattern for token in ('{kennung}', '{id}')):
+            raise ValueError('feedback.link braucht den Platzhalter {kennung} oder {id}')
+        return pattern.replace('{kennung}', code).replace('{id}', id6)
+    return code
 
 
 def resolve(base, text):
