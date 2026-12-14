@@ -18,6 +18,9 @@ pillow
 numpy
 python-docx
 
+# Optional für den Prompt-Profiler (--tokenizer tiktoken); ohne Paket bleibt die Schätzung.
+tiktoken
+
 # Dokumentationswebsite (festgelegte Versionen)
 -r scripts/docsite/requirements.txt
 

@@ -33,7 +33,10 @@ Die Regel „kein ganzes Buch im Chat“ bleibt bestehen: Lesen ist erlaubt, Aus
 
 Die [Bestandsaufnahme und der lesende Prompt-Profiler](PROMPT-PROFILER.md)
 zeigen die vorhandenen Modellwege und erlauben die Untersuchung explizit
-übergebener Request-Snapshots. Der Kontextplan lädt keine Modellanfrage und
+übergebener Request-Snapshots. Mit `--book <buch>` erstellt derselbe Profiler
+zusätzlich einen plattformneutralen Core-Plan aus `START.md`, den Vorgaben in
+`ghostwriter.yml` und optional Abschnitt, Aufgabendatei und Gesprächsverlauf;
+der Report enthält nur Metadaten. Der Kontextplan lädt keine Modellanfrage und
 ist selbst kein Nachweis übertragener Tokens.
 
 ## Prüfung

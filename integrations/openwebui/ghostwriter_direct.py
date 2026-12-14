@@ -49,8 +49,9 @@ def request_plan(payload, adapter):
     return {'adapter': adapter, 'model': payload.get('model'), 'components': parts}
 
 
-def report(plan, payload):
-    """Neue Metadatenstruktur; weder Plan noch Payload werden verändert."""
+def report(plan, payload=None):
+    """Neue Metadatenstruktur; weder Plan noch Payload werden verändert.
+    Ohne Payload beschreibt der Report nur den GhostWriter-Core-Plan, keinen Versand."""
     rows, seen, duplicates = [], {}, []
     for part in plan['components']:
         content = part['content']
@@ -64,20 +65,34 @@ def report(plan, payload):
         else:
             seen[digest] = part['source']
         rows.append(row)
-    serialized = canonical(payload)
+    if payload is None:
+        visible = {'characters': sum(r['characters'] for r in rows),
+                   'estimated_tokens': sum(r['estimated_tokens'] for r in rows),
+                   'fingerprint': hashlib.sha256(canonical([r['fingerprint'] for r in rows]).encode('utf-8')).hexdigest()}
+        measurement = {'method': 'characters_divided_by_3.5', 'status': 'estimated', 'tokenizer': None,
+                       'includes_serialization': False, 'scope': 'core_plan', 'model_framing': 'unknown',
+                       'multimodal_tokens': 'unknown'}
+        visibility = {'adapter_payload': 'not_observed', 'ghostwriter_core': 'core_plan',
+                      'platform_additions': 'unknown', 'provider_internal': 'unknown'}
+        limits = ['Keine semantische Konfliktanalyse', 'Kein tatsächlicher Request; nur GhostWriter-eigene Bestandteile',
+                  'Keine Messung wiederholter Requests oder Cache-Effekte']
+    else:
+        serialized = canonical(payload)
+        visible = {'characters': len(serialized), 'estimated_tokens': math.ceil(len(serialized) / 3.5),
+                   'fingerprint': hashlib.sha256(serialized.encode('utf-8')).hexdigest()}
+        measurement = {'method': 'characters_divided_by_3.5', 'status': 'estimated', 'tokenizer': None,
+                       'includes_serialization': True, 'model_framing': 'unknown',
+                       'multimodal_tokens': 'unknown'}
+        visibility = {'adapter_payload': 'supplied_snapshot', 'ghostwriter_core': 'unattributed',
+                      'platform_additions': 'unknown', 'provider_internal': 'unknown'}
+        limits = ['Keine semantische Konfliktanalyse', 'Keine Aussage über tatsächlichen Versand',
+                  'Keine Messung wiederholter Requests oder Cache-Effekte']
     return {'format_version': 1, 'adapter': plan['adapter'], 'model': plan['model'],
-            'measurement': {'method': 'characters_divided_by_3.5', 'status': 'estimated', 'tokenizer': None,
-                            'includes_serialization': True, 'model_framing': 'unknown',
-                            'multimodal_tokens': 'unknown'},
-            'visible_request': {'characters': len(serialized), 'estimated_tokens': math.ceil(len(serialized) / 3.5),
-                                'fingerprint': hashlib.sha256(serialized.encode('utf-8')).hexdigest()},
-            'components': rows, 'findings': duplicates,
-            'visibility': {'adapter_payload': 'supplied_snapshot', 'ghostwriter_core': 'unattributed',
-                           'platform_additions': 'unknown', 'provider_internal': 'unknown'},
+            'measurement': measurement, 'visible_request': visible,
+            'components': rows, 'findings': duplicates, 'visibility': visibility,
             'usage': {'prompt_tokens': None, 'completion_tokens': None, 'cache_read_tokens': None,
                       'cache_write_tokens': None, 'cost': None, 'cost_status': 'unavailable'},
-            'limits': ['Keine semantische Konfliktanalyse', 'Keine Aussage über tatsächlichen Versand',
-                       'Keine Messung wiederholter Requests oder Cache-Effekte']}
+            'limits': limits}
 
 
 def count(value):

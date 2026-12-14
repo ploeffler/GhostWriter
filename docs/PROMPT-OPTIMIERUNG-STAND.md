@@ -48,7 +48,14 @@ in diese Arbeit aufnehmen.
   `pipe.current_context`; keine Herkunft anhand ähnlicher Texte erraten.
 - Zentraler Profiler wird mit `scripts/build_openwebui_profiler.py` in die
   einzeln installierbare Pipe eingebettet; `--check` prüft Übereinstimmung.
-- Zuletzt 26 Pipe- und 15 Profiler-Tests bestanden. Regressionstest für den
+- Stufe 1 (14.12.2026): `--book` erstellt einen plattformneutralen Core-Plan aus
+  `START.md`, `ghostwriter.yml` und optional Abschnitt, Aufgabendatei und
+  Gesprächsverlauf; Ebenen, Tokenstatus, Wiederholungsanteile und ein
+  Cache-Kandidat stehen im Report. Deterministische Prüfhinweise für exakte
+  Duplikate, ähnliche Formulierungen und Gegenbegriffe bleiben `review_only`.
+  `--tokenizer tiktoken` misst nur, wenn `tiktoken` installiert ist; sonst bleibt
+  die Schätzung Zeichen/3,5 gekennzeichnet.
+- Zuletzt 26 Pipe- und 20 Profiler-Tests bestanden. Regressionstest für den
   Bibliothekskontext ebenfalls bestanden; Doku-Prüfung bestanden.
 
 Bekannte Prüfgrenzen: Im Standard-Gesamtlauf zuvor 347 Tests, ein bekannter
