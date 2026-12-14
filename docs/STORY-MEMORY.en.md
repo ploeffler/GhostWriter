@@ -141,24 +141,59 @@ its characters, places, terms, ideas and decisions no longer apply and are
 neither checked against nor suggested; compare only on explicit request.
 Shared series characters arrive through the volume's own knowledge state.
 
+## Continuity guard through the queue (#647)
+
+On request, a guard checks the chapter just finalized against the book memory
+after every chapter approval. It starts through the existing
+[background queue](AI-SERVICES.en.md), not
+through an event trigger: the assistant queues it at chapter approval with
+`python3 scripts/jobs.py . auto` or `… guard`.
+
+Enable it in the book (`ghostwriter.yml`):
+
+```yaml
+analysis:
+  auto_after_chapter: [continuity]
+```
+
+`auto` creates at most one job per approval while none is waiting. The
+`continuity` kind reads the whole book and compares facts with evidence; the
+cache re-reads only sections that changed since the last run. Cost, budget check
+and pause work as for research.
+
+The guard is read-only: it changes no text and no approval. Its contradictions
+appear as findings of kind “Continuity” in the hint review
+(`editorial/kontinuitaet-<run>.yml`, collected with `hinweise.py collect`);
+markers in the manuscript are inserted only by an explicit apply
+(`analyze.py apply`). Without the setting nothing happens. The assistant can
+also queue it explicitly at chapter approval:
+
+```bash
+python3 scripts/jobs.py . guard --push-to <book-branch>
+```
+
+`guard` creates nothing while a continuity job is waiting.
+
 ## Boundary with existing analysis
 
 [Background analysis](DATA-MODEL.md#analyse-im-hintergrund-123) (German) already
 supports characters, places, timeline and continuity. Its runs, caches and possible
 API costs belong to that separate workflow. `analyze.py apply` can change book
 files; applying `continuity` inserts selected manuscript markers. This read-only
-reconciliation starts neither analysis nor application. A separate maintenance
-or saving assignment must establish the concrete scope and permitted existing
-write path. This guide implements no automatic application or persistent fact
-history.
+chat reconciliation starts neither analysis nor application; the optional
+continuity guard above queues the run through the queue instead. A separate
+maintenance or saving assignment must establish the concrete scope and permitted
+existing write path. This guide implements no automatic application or persistent
+fact history.
 
 ## Integration and limits
 
 The repository skill `ghostwriter-buchgedaechtnis` loads this guide for a matching
 request; assistants without native skills use repository instruction links.
 Program updates distribute guide and skill. Actual activation and compliance
-depend on the client. This is no global installation, persistent chat memory
-or automatic monitoring after every chapter.
+depend on the client. This is no global installation and no persistent chat
+memory. Monitoring after every chapter only when the continuity guard is enabled
+in the book; it only reads and applies nothing.
 
 This independently written method draws ideas from
 [story-memory](https://github.com/haowjy/creative-writing-skills/tree/main/skills/story-memory).

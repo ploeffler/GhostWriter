@@ -144,24 +144,59 @@ Orte, Begriffe, Ideen und Entscheidungen des vorigen Buchs gelten nicht mehr und
 werden weder abgeglichen noch vorgeschlagen; ein Vergleich nur auf ausdrücklichen
 Wunsch. Figuren einer gemeinsamen Serie kommen über den Wissensstand des Bandes.
 
+## Kontinuitäts-Wächter über die Warteschlange (#647)
+
+Auf Wunsch prüft nach jedem Kapitelabschluss ein Wächter das zuletzt
+abgeschlossene Kapitel gegen das Buchgedächtnis. Er startet über die vorhandene
+[Hintergrund-Warteschlange](DIENSTE-NUTZEN.md),
+nicht über einen Ereignis-Trigger: Der Assistent reiht ihn beim Kapitelabschluss
+mit `python3 scripts/jobs.py . auto` oder `… guard` ein.
+
+Aktivieren im Buch (`ghostwriter.yml`):
+
+```yaml
+analysis:
+  auto_after_chapter: [continuity]
+```
+
+`auto` legt je Abschluss höchstens einen Auftrag an, solange keiner wartet. Die
+Art `continuity` liest das ganze Buch und vergleicht Tatsachen mit Fundstelle;
+der Zwischenspeicher liest nur Abschnitte neu, die sich seit dem letzten Lauf
+geändert haben. Kosten, Budgetprüfung und Pause gelten wie bei der Recherche.
+
+Der Wächter ist lesend: Er ändert keinen Text und keine Freigabe. Seine
+Widersprüche stehen als Befunde der Art „Kontinuität“ in der Hinweisdurchsicht
+(`editorial/kontinuitaet-<lauf>.yml`, gesammelt mit `hinweise.py collect`);
+Marker im Manuskript setzt erst die ausdrückliche Übernahme (`analyze.py apply`).
+Ohne die Einstellung passiert nichts. Der Assistent kann ihn beim Kapitelabschluss
+auch ausdrücklich einreihen:
+
+```bash
+python3 scripts/jobs.py . guard --push-to <buch-branch>
+```
+
+`guard` legt nichts an, solange ein Kontinuitätsauftrag wartet.
+
 ## Abgrenzung zur bestehenden Analyse
 
 Die [Analyse im Hintergrund](DATA-MODEL.md#analyse-im-hintergrund-123) hat bereits
 Arten für Figuren, Schauplätze, Zeitleiste und Widersprüche. Ihre Läufe,
 Zwischenspeicher und mögliche API-Kosten gehören zu diesem eigenen Arbeitsweg.
 `analyze.py apply` kann Buchdateien ändern; bei `continuity` setzt die Übernahme
-gewählte Marker ins Manuskript. Der lesende Abgleich startet weder diesen Lauf
-noch dessen Übernahme. Ein gesonderter Pflege-/Speicherauftrag muss den konkreten
-Umfang und den zulässigen bestehenden Schreibweg klären. Dieser Leitfaden
-implementiert keine automatische Übernahme oder dauerhafte Faktenhistorie.
+gewählte Marker ins Manuskript. Der lesende Chat-Abgleich startet weder diesen
+Lauf noch dessen Übernahme; der optionale Kontinuitäts-Wächter oben reiht den
+Lauf dagegen über die Warteschlange ein. Ein gesonderter Pflege-/Speicherauftrag
+muss den konkreten Umfang und den zulässigen bestehenden Schreibweg klären. Dieser
+Leitfaden implementiert keine automatische Übernahme oder dauerhafte Faktenhistorie.
 
 ## Einbindung und Prüfgrenze
 
 Der Repository-Skill `ghostwriter-buchgedaechtnis` lädt diese Anleitung auf einen
 passenden Auftrag hin; Assistenten ohne native Skills verwenden die Verweise in
 den Repository-Regeln. Programmupdates verteilen Anleitung und Skill. Tatsächliche
-Aktivierung und Befolgung hängen vom Client ab. Es gibt keine globale Installation,
-kein dauerhaftes Chatgedächtnis und keine automatische Überwachung nach jedem Kapitel.
+Aktivierung und Befolgung hängen vom Client ab. Es gibt keine globale Installation
+und kein dauerhaftes Chatgedächtnis. Eine Überwachung nach jedem Kapitel nur, wenn
+der Kontinuitäts-Wächter im Buch eingeschaltet ist; sie liest nur und übernimmt nichts.
 
 Die eigenständig formulierte Methode greift Anregungen aus
 [story-memory](https://github.com/haowjy/creative-writing-skills/tree/main/skills/story-memory)
