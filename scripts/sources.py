@@ -36,7 +36,7 @@ Ablage je Ebene:
                         Kennung `src-<art>-<kurzname>[-<jahr>]`; GhostWriter-Zusätze stehen unter `gw:` (Art, Fassung vom, ELI/ECLI,
                         Lizenz, Namensnennung, Prüfsumme, Herkunft aus einem anderen Buch).
   sources/belege.yml    Belege (`belege:`): Aussage, Quelle, Fundstelle, Sicherheit, betroffene Abschnitte; Schema schemas/belege.schema.json.
-                        Optional für die Rechte-Prüfung (#650, 1.9, in 1.8 ungeprüft): `use`, `quoted_chars`, `rights`.
+                        Optional für die Rechte-Prüfung (#650, ab 1.9.10): `use`, `quoted_chars`, `rights`; der Buchbau wertet sie nicht aus.
 Zitat im Manuskript: `[@src-…, Fundstelle]` (pandoc-Schreibweise). Die Skripte schreiben nur Dateien unter `sources/` bzw. `series/<ser-id>/sources/`; den Commit schreibt
 der Assistent. Das Skript erfindet nie Quellen: `add` und `import` legen nur an, was der Aufruf nennt.
 

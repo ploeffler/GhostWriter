@@ -653,6 +653,8 @@ def problems(parts, config, matter=(), base=None):
         out += blocks.problems(base, config, texts, edition=True)[0]
         import plugins   # zusätzliche Prüfungen der Plugins (Q28, #813): vor einer Auflage, nur Befunde anhängen
         out += plugins.run_checks(base, config, 'edition')[0]
+        import rechte   # Rechte-Prüfung (#650): standardmäßig Hinweise, mit rights.block: true sperren hohe Befunde
+        out += rechte.problems(base, config)[0]
     terms = glossary_terms(matter)
     if terms is not None:   # Verweise aufs Glossar (#107): jeder Begriff muss im freigegebenen Glossar stehen
         texts = [(f'Kapitel {num}', md) for num, _, md, _, _ in parts] + \
