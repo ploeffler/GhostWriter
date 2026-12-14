@@ -199,6 +199,16 @@ Open WebUI needs GitHub tool 1.8.0 with personal UserValves for writing. The Cla
 
 In a cloud environment with restricted network access, allow the service's hosts: Claude → project settings → cloud environment → gear → allowed domains; ChatGPT/Codex likewise. Subdomains need `*.`; keep "Allow package managers" checked. The table is in [AI services](AI-SERVICES.en.md).
 
+### fal in a cloud session (#803)
+
+For fal in a Claude cloud session, **one** network secret with the fal key
+(preset `API`) and the hosts `queue.fal.run`, `api.fal.ai`, `fal.run` and
+`*.fal.media` is enough. Header `Authorization`, prefix `Key`. The proxy sends
+the secret only to these hosts; result files from `*.fal.media` also need the
+network access entry. Start a new session after changes. Details and the free
+self-test are in
+[AI services](AI-SERVICES.en.md#setting-up-fal-in-a-cloud-session-803).
+
 ---
 
 <p align="right"><sub>Developed with support from Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Developed with support from Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/logo-dark.svg"><img src="../assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
