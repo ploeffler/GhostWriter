@@ -78,9 +78,11 @@ const X = ctx.api;
   // Schreibrecht: abgeschlossen sperrt, Umformulieren braucht Schreiben, Recherche nicht
   files["chapters/ch-01/sections/sec-01.md"] = "---\napprovals:\n  writing: false\n---\n\nText.";
   assert.equal((await X.markKiSection("rewrite")).ok, false);
+  assert.equal((await X.markKiSection("chat")).ok, false);
   assert.equal((await X.markKiSection("research")).ok, true);
   files["chapters/ch-01/sections/sec-01.md"] = "---\napprovals:\n  writing: true\n---\n\nText.";
   assert.equal((await X.markKiSection("rewrite")).ok, true);
+  assert.equal((await X.markKiSection("chat")).ok, true);
   files["chapters/ch-01/sections/sec-01.md"] = "---\napprovals:\n  writing: true\n  section: true\n---\n\nText.";
   assert.equal((await X.markKiSection("research")).ok, false);
   assert.match((await X.markKiSection("rewrite")).msg, /abgeschlossen/);

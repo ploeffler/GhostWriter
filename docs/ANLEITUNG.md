@@ -255,6 +255,8 @@ Auf der Abschnittsseite steht ein Markdown-Editor mit Formatierknöpfen und Vors
 
 Markierst du Text, erscheint über dem Editor eine Leiste mit „Marker setzen“ und drei KI-Aufträgen: **KI: Recherche**, **KI: Umformulieren** und **KI: Prüfen**. Eine optionale Anweisung steuert den Auftrag. Kurzes Umformulieren läuft sofort, wenn in der App ein Modell erreichbar ist; sonst und für Recherche und Prüfen geht der Auftrag in die Hintergrund-Warteschlange, die Kosten werden erfasst. Dafür muss im Buch ein KI-Anbieter mit Websuche eingestellt sein; ohne Internet nutzt du den Chat. Das Ergebnis erscheint als Vorschlag mit **Alt** und **Neu** (dazu Befund und Kosten); übernommen wird nur nach deinem Klick, Stelle für Stelle. KI-Änderungen brauchen das Schreibrecht am Abschnitt, abgeschlossene Abschnitte sind gesperrt. Die Fundstelle wird vor dem Übernehmen erneut geprüft; ist sie nicht mehr eindeutig, wird nichts geändert.
 
+Ab 1400 px Breite steht unter dem Abschnittstext und dem Anfang des nächsten Absatzes ein **Chat zum Abschnitt** (OpenHands Cloud); auf schmalen Geräten steht dasselbe Panel unter dem Editor und lädt erst beim Aufklappen. Er kennt nur den geöffneten Abschnitt und seine Nachbarabsätze, nie das ganze Buch; die Zeile darüber nennt den Kontext. Beim Abschnittswechsel bleibt der Verlauf der Sitzung erhalten, der Kontext wechselt sichtbar. Kosten und Guthaben stehen vor dem Absenden; höchstens fünf Sitzungen laufen gleichzeitig. Antworten mit `ALT`/`NEU` oder einer markierten Stelle erscheinen als Vorschlag und werden nur nach deinem Klick übernommen. Ohne Schlüssel, Zustimmung oder erreichbare Sitzung nennt der Chat den Grund und verweist auf Einstellungen bzw. Warteschlange; ohne ausdrückliche Zustimmung geht nichts an OpenHands.
+
 
 ---
 
