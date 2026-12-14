@@ -984,7 +984,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.9", APP_BUILD = "a55b81ec7cc9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.9", APP_BUILD = "c29d83c03579", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -4766,6 +4766,41 @@ function setProjectFields(text, fields){
   }
   return lines.join("");
 }
+/* Felder im Block structure setzen; fehlende Felder hinter den vorhandenen einfügen (library.py set_structure_fields, #707) */
+function setStructureFields(text, fields){
+  const lines = text.split(/(?<=\n)/), start = lines.findIndex(l => /^structure:\s*(#.*)?\n?$/.test(l));
+  if (start < 0){
+    if (!Object.keys(fields).length) return text;
+    return text.replace(/\s*$/, "\n") + "structure:\n" + Object.entries(fields).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}\n`).join("");
+  }
+  let end = start + 1;
+  while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]) || /^-\s/.test(lines[end]))) end++;
+  for (const [key, value] of Object.entries(fields)){
+    const re = new RegExp("^  " + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ":(\\s|$)");
+    const found = lines.findIndex((l, i) => i > start && i < end && re.test(l));
+    if (found >= 0){
+      const m = /(\s*#.*)?(\n?)$/.exec(lines[found]);
+      lines[found] = `  ${key}: ${JSON.stringify(value)}${m[1] || ""}\n`;
+    } else {
+      let pos = end; while (pos > start + 1 && !lines[pos - 1].trim()) pos--;
+      lines.splice(pos, 0, `  ${key}: ${JSON.stringify(value)}\n`); end++;
+    }
+  }
+  return lines.join("");
+}
+/* Feingliederung (#707): Zusatzfeld unter dem Buchformular; der Wert wird beim Anlegen in structure.subsections geschrieben. */
+function bookSubsectionsExtra(checked){
+  return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">`
+    + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:14px;cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
+    + `<span><b>Feingliederung</b><br><span style="font-size:12px;color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
+}
+function bookShowForm(data){
+  S.bookSubsections = !!(data && data.SUBSECTIONS);
+  form("buch-anlegen", data, bookSubsectionsExtra(S.bookSubsections));
+  if (typeof document === "undefined") return;
+  const box = document.getElementById("gw-sub");
+  if (box){ S.bookSubsections = box.checked; box.addEventListener("change", () => { S.bookSubsections = box.checked; }); }
+}
 async function bookFormData(draft, soft){
   draft = draft || {}; const books = (S.lib && S.lib.books) || [], def = await defaultBranch(), man = await bookManifest(def);
   let ser = null, seriesText = "";
@@ -4779,17 +4814,19 @@ async function bookFormData(draft, soft){
   let profAuthor = ""; try { profAuthor = String((window.jsyaml.load((await getFile("assistant.yml", def, true)).text) || {}).author || ""); } catch (e) {}
   const author = draft.author !== undefined ? draft.author : (latest.length || profAuthor) ? (latest.length && (ser || !profAuthor) ? latest[latest.length - 1].author : profAuthor) : "";
   return Object.assign(base(), {BRANCH_PREFIX:man.prefix, WORKING_TITLE:draft.working_title || "", TITLE_SHORT:draft.title_short || "", AUTHOR:author || "", ERROR_TEXT:draft.error || "",
+    SUBSECTIONS:!!draft.subsections,
     SERIES_ID:ser ? ser.id : "", SERIES_TITLE:ser ? ser.title : "", SERIES_VOLUME_NUMBER:ser ? ser.volumes.length + 1 : 0, SERIES_TEXT:seriesText,
     TAKEN:books.map(b => ({TAKEN_SLUG:b.slug || "", TAKEN_BRANCH:b.branch}))});
 }
 async function bookCreateOpen(data){
-  S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.view = "form";
-  try { form("buch-anlegen", await bookFormData(data)); }
+  S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.bookSubsections = false;
+  try { bookShowForm(await bookFormData(data)); }
   catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; show("library"); }
 }
 async function bookCreate(d){
   const title = String(d.working_title || "").trim(), short = String(d.title_short || "").trim() || title, author = String(d.author || "").trim(), sid = String(d.series_id || "").trim();
-  const again = msg => { S.msg = null; return bookFormData({working_title:title, title_short:String(d.title_short || "").trim(), author, series_id:sid, error:msg}, true).then(x => { S.view = "form"; form("buch-anlegen", x); }); };
+  const subsections = d.subsections !== undefined ? !!d.subsections : !!S.bookSubsections;
+  const again = msg => { S.msg = null; return bookFormData({working_title:title, title_short:String(d.title_short || "").trim(), author, series_id:sid, subsections, error:msg}, true).then(bookShowForm); };
   busy("Buch wird angelegt …");
   try {
     needWrite();
@@ -4807,7 +4844,9 @@ async function bookCreate(d){
       else if ((sy.volumes || []).includes(check.branch)) check.taken.push(`„${check.branch}“ ist schon Band dieser Serie`);
     }
     if (check.taken.length) return again(check.taken.join("; "));
-    const files = [{path:"ghostwriter.yml", content:setProjectFields(cfgFile.text, {working_title:title, title_short:short, author})}];
+    let cfgText = setProjectFields(cfgFile.text, {working_title:title, title_short:short, author});
+    if (subsections) cfgText = setStructureFields(cfgText, {subsections:true});
+    const files = [{path:"ghostwriter.yml", content:cfgText}];
     let hasState = true; try { await getFile(".ghostwriter/update.yml", def, true); } catch (e) { hasState = false; }
     if (!hasState) files.push({path:".ghostwriter/update.yml", content:window.jsyaml.dump({upstream:man.upstream, version:man.version, commit:cfgFile.commit || "", updated_at:new Date().toISOString().replace(/\.\d+Z$/, "Z"), skipped_workflows:[]}, {lineWidth:-1})});
     await GW_PORTS.git.createBranch(check.branch, def);
@@ -4822,7 +4861,7 @@ async function bookCreate(d){
     S.msg = {kind:volume === -1 ? "warn" : "ok", html:`<b>Neues Buch „${esc(title)}“ angelegt</b> (${esc(check.branch)}).` + (volume > 0 ? ` Es ist Band ${volume} der Serie „${esc(sy.title || sid)}“.` : "")
       + (volume === -1 ? ` Der Eintrag in der Serie ist nicht gelungen: ${esc(S.seriesErr)} Trage das Buch in der Serie nach.` : "")
       + " Der Einstiegsdialog (Gliederung, Stil) läuft im Chat auf diesem Buch. Im Bücherregal steht es als „im Aufbau“; „Neu laden“ holt es von GitHub, sobald die Action „Bücherregal aktualisieren“ gelaufen ist."};
-    S.from = null; return show("library");
+    S.bookSubsections = false; S.from = null; return show("library");
   } catch (e) {
     if (e && e.status === 422 && /Reference already exists/i.test(e.message || "")) return again("Branch gibt es schon (inzwischen angelegt).");
     S.msg = {kind:"err", html:"<b>Nicht angelegt.</b> " + esc(errText(e))}; S.from = {view:"library"}; return show("library");
@@ -8869,7 +8908,7 @@ async function act({action, data, text}){
     }
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return show(S.view === "form" ? "project" : S.view, S.view === "section" ? S.sec && S.sec.id : S.chap); }
 }
-function form(name, data){ S.view = "form"; widget(name, data); }
+function form(name, data, extra){ S.view = "form"; widget(name, data, extra); }
 function positions(items, first, only){
   if (!items.length) return [{POSITION_LABEL:only, POSITION_SELECTED:"selected"}];
   const out = [{POSITION_LABEL:`Am Anfang (vor ${first})`, POSITION_SELECTED:""}];

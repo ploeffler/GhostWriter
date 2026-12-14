@@ -18,7 +18,7 @@ Gespeicherte Varianten und reine Referenzbilder sind noch keine Platzierungen im
 
 ### Feingliederung
 
-Sachbücher wie ein Revier- oder Reiseführer brauchen in einem Abschnitt oft mehrere Bilder, etwa Ansteuerungsskizze, Hafenplan und Foto zu einem Ort. Dafür gibt es die Einstellung **Feingliederung** (`structure.subsections: true` in `ghostwriter.yml`, #707). Sie gehört zum Buch, nicht zu einem einzelnen Abschnitt, und wird beim Anlegen gefragt (Schritt „Art und Umfang“). Nachträglich einschalten geht jederzeit mit dem Befehl „Feingliederung an“ (`python3 scripts/sections.py . subsections on`).
+Sachbücher wie ein Revier- oder Reiseführer brauchen in einem Abschnitt oft mehrere Bilder, etwa Ansteuerungsskizze, Hafenplan und Foto zu einem Ort. Dafür gibt es die Einstellung **Feingliederung** (`structure.subsections: true` in `ghostwriter.yml`, #707). Sie gehört zum Buch, nicht zu einem einzelnen Abschnitt, und wird beim Anlegen gefragt (Schritt „Art und Umfang“; in der Web-App über den Schalter **Feingliederung**). Nachträglich einschalten geht jederzeit mit dem Befehl „Feingliederung an“ (`python3 scripts/sections.py . subsections on`).
 
 - Ein **Unterabschnitt** beginnt mit einer Überschrift der dritten Ebene im Manuskript (`### Ansteuerung`). Je Unterabschnitt gilt höchstens ein Medium. Text und Medium vor der ersten `###`-Überschrift bilden eine eigene Einheit.
 - Unterabschnitte sind keine eigenen Dateien. Gliederung, Nummern und Freigaben bleiben je Abschnitt; jedes Bild steht weiterhin nur einmal im Buch.

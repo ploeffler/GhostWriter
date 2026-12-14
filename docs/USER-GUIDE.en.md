@@ -42,7 +42,7 @@ Without `writing_goals`, progress stays visible without a target. There are no r
 
 ## 4. Create a book
 
-Choose **New book** (`Neues Buch` in the German form) or enter `New book: <title>`. Enter a working title and, optionally, a short title and author. The form previews the branch name and warns if it is already in use. After creation, the book has its own branch. See [chat views](INTERFACES.en.md) for examples.
+Choose **New book** (`Neues Buch` in the German form) or enter `New book: <title>`. Enter a working title and, optionally, a short title and author. The form previews the branch name and warns if it is already in use. For travel and non-fiction books with several images per section, tick **detailed outline** (subsections, one media item per subsection). After creation, the book has its own branch. See [chat views](INTERFACES.en.md) for examples.
 
 ## 5. Develop the outline
 

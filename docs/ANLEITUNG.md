@@ -30,7 +30,7 @@ Verbinde deinen Chat-Assistenten mit GitHub und gib nur dieses Repository frei. 
 
 ## 4. Neues Buch anlegen
 
-Klicke im Bücherregal auf **Neues Buch** (oder schreib `Neues Buch: <Titel>`). Gib den Arbeitstitel ein, optional Kurztitel und Autor; das Formular zeigt dir den Namen des neuen Bereichs und warnt, wenn er schon vergeben ist. Nach **Anlegen** hat das Buch seinen eigenen Branch. Bilder dazu: [So sieht es aus](DIALOGE.md).
+Klicke im Bücherregal auf **Neues Buch** (oder schreib `Neues Buch: <Titel>`). Gib den Arbeitstitel ein, optional Kurztitel und Autor; das Formular zeigt dir den Namen des neuen Bereichs und warnt, wenn er schon vergeben ist. Für Reise- und Sachbücher mit mehreren Bildern je Abschnitt setze **Feingliederung** (Unterabschnitte, ein Medium je Unterabschnitt). Nach **Anlegen** hat das Buch seinen eigenen Branch. Bilder dazu: [So sieht es aus](DIALOGE.md).
 
 **Schreibziele und Fortschritt:** Im Bücherregal und in der Projektübersicht steht bei jedem Buch, wie viele Wörter im Manuskript stehen, wie sich der Stand in den letzten Wochen entwickelt hat und – wenn du ein Ziel setzt – wie viele Wörter bis zum Zieltermin noch fehlen und welches Tempo dafür nötig ist. Die Zahlen kommen aus den Commits auf den Manuskriptdateien; du trägst sie nicht von Hand ein. Ein Ziel ist freiwillig und steht in `ghostwriter.yml`:
 

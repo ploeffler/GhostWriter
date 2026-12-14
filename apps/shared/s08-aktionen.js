@@ -88,7 +88,7 @@ async function act({action, data, text}){
     }
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return show(S.view === "form" ? "project" : S.view, S.view === "section" ? S.sec && S.sec.id : S.chap); }
 }
-function form(name, data){ S.view = "form"; widget(name, data); }
+function form(name, data, extra){ S.view = "form"; widget(name, data, extra); }
 function positions(items, first, only){
   if (!items.length) return [{POSITION_LABEL:only, POSITION_SELECTED:"selected"}];
   const out = [{POSITION_LABEL:`Am Anfang (vor ${first})`, POSITION_SELECTED:""}];
