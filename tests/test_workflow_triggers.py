@@ -120,3 +120,17 @@ class LibraryStartsSiteAfterDeleteTest(unittest.TestCase):
 
     def test_token_may_start_workflows(self):
         self.assertEqual(self.data['permissions'].get('actions'), 'write')
+
+
+class BranchFetchTest(unittest.TestCase):
+    """#950: „Branches holen“ lädt nur Bäume (blobless) und fällt auf den vollen Abruf zurück."""
+
+    def setUp(self):
+        self.text = (ROOT / '.github' / 'workflows' / 'validate.yml').read_text(encoding='utf-8')
+
+    def test_branch_fetches_are_blobless_with_full_fallback(self):
+        fetches = [line for line in self.text.splitlines() if 'refs/heads/*:refs/remotes/origin/*' in line]
+        self.assertEqual(len(fetches), 3)
+        for line in fetches:
+            self.assertIn('--filter=blob:none', line)
+            self.assertIn('|| git fetch', line)
