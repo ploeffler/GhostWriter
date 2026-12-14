@@ -99,7 +99,7 @@ function wideApply(root){
   const textOn = store.get("gw.wide.text") === "1"; wrap.classList.toggle("gw-texton", textOn); bar.firstChild.setAttribute("aria-pressed", String(textOn));
   bar.firstChild.addEventListener("click", () => { const on = !wrap.classList.contains("gw-texton"); wrap.classList.toggle("gw-texton", on); bar.firstChild.setAttribute("aria-pressed", String(on)); store.set("gw.wide.text", on ? "1" : ""); });
   const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
-  if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); }
+  if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); wideChat(main, nd, byRole.ms); }
   wideJumps(byRole); wideSubWatch(wrap, byRole);
   const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
   wideRestore(wrap);
@@ -173,6 +173,136 @@ function wideNeighbors(main, msEl, nd){
   }
   const run = () => boxes.forEach(([el, s, kind]) => { if (!el.dataset.wnbDone){ el.dataset.wnbDone = "1"; wideFillNb(el, s, kind); } });
   if (wideIsWide()) run(); else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ run(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }   // erst lesen, wenn die Seite breit wird
+}
+/* ----- Q244 (#1052): Chat unten in der mittleren Spalte -----
+   Nutzt die OpenHands-Sitzung des Buchs aus #1143. Kontext sind nur der geöffnete Abschnitt und seine Nachbarabsätze,
+   nie das ganze Buch. Antworten mit ALT/NEU werden über die Vorschlags-Übernahme aus #1051 bestätigt. */
+const WCHAT_CLIP = 6000, WCHAT_NB = 600;
+function wideChatClip(t, n){ t = String(t || "").trim(); return t.length <= n ? t : t.slice(0, n).replace(/\s\S*$/, "") + " …"; }
+function wideChatContext(sec, prev, next, text){
+  const head = `Abschnitt ${sec.no} „${sec.title}“`;
+  const parts = [`${head}:\n${wideChatClip(text, WCHAT_CLIP)}`];
+  if (prev && prev.text) parts.push(`Voriger Abschnitt ${prev.no} „${prev.title}“ (Ende):\n${wideChatClip(prev.text, WCHAT_NB)}`);
+  if (next && next.text) parts.push(`Nächster Abschnitt ${next.no} „${next.title}“ (Anfang):\n${wideChatClip(next.text, WCHAT_NB)}`);
+  return {label: head + ((prev && prev.text) || (next && next.text) ? " und Nachbarn" : ""), text: parts.join("\n\n")};
+}
+function wideChatPrompt(ctx, msg){
+  return `Kontext (nur dieser Abschnitt und seine Nachbarabsätze, nie das ganze Buch):\n\n${ctx}\n\nAuftrag:\n${String(msg || "").trim()}\n\nAntworte auf Deutsch. Wenn du eine Textänderung vorschlägst, gib sie NUR als\n<<<ALT\n<alter Text>\nALT>>>\n<<<NEU\n<neuer Text>\nNEU>>>\naus; sonst nur eine Erklärung ohne Änderung.`;
+}
+function wideChatProposal(text){
+  const body = String(text || ""), pick = re => { const m = re.exec(body); return m ? m[1].trim() : ""; };
+  const alt = pick(/<<<ALT\r?\n?([\s\S]*?)ALT>>>/), neu = pick(/<<<NEU\r?\n?([\s\S]*?)NEU>>>/);
+  return alt && neu ? {alt, neu} : null;
+}
+function wideChatNeighbor(nd, kind){
+  const n = nd[kind]; if (!n) return null;
+  const secs = (S.struct || [])[S.chap] ? S.struct[S.chap].sections : [], s = secs.find(x => x.id === n.id);
+  return s && s.path ? {id:s.id, path:s.path, no:n.no, title:n.title} : null;
+}
+async function wideChatNeighborText(s, kind){
+  try { const f = await getFile(s.path, S.readRef, false, true); return Object.assign({}, s, {text: widePara(msOf(f.text), kind === "prev")}); }
+  catch (e) { return null; }
+}
+async function wideChatMakeProposal(text, say){
+  const a = typeof GW_EDITOR !== "undefined" ? GW_EDITOR.active : null;
+  if (!a || !a.editor) return say("Der Editor ist nicht offen.");
+  const cm = a.editor.codemirror, v = cm.getValue(), p = wideChatProposal(text);
+  let old = p && p.alt, neu = p && p.neu, anchor = null;
+  if (old && neu){
+    const f = anchorFind(v, {quote:markSpace(old).slice(0, 2000), before:"", after:"", paragraph:1}, typeof sha16 === "function" ? await sha16(v) : null);
+    if (f.status !== "exact" && f.status !== "moved") return say("Der alte Text steht nicht eindeutig im Abschnitt. Bitte die Stelle markieren.");
+    anchor = anchorOf(v, f.from, f.to, typeof sha16 === "function" ? await sha16(v) : null);
+  } else {
+    old = cm.getSelection(); neu = String(text || "").trim();
+    if (!old) return say("Markiere die Stelle im Text oder lass die Antwort mit ALT/NEU kommen.");
+    anchor = anchorOf(v, cm.indexFromPos(cm.getCursor("from")), cm.indexFromPos(cm.getCursor("to")), typeof sha16 === "function" ? await sha16(v) : null);
+  }
+  if (!anchor || typeof markKiProposal !== "function") return say("Die Vorschlags-Übernahme ist nicht verfügbar.");
+  markKiProposal(a.editor, anchor, old, {neu}, "chat");
+}
+function wideChat(main, nd, msEl){
+  const sec = nd.secs.find(s => s.current); if (!sec || !main) return;
+  const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Chat zum Abschnitt");
+  panel.style.order = String((Number(msEl.style.order) || 60) + 15);
+  panel.innerHTML = `<details${wideIsWide() ? " open" : ""}><summary><b>Chat zum Abschnitt</b> <span class="dim">OpenHands</span></summary>`
+    + `<p class="dim gw-wchat-ctx">Kontext: ${esc(sec.no)} „${esc(sec.title)}“${nd.prev || nd.next ? " und Nachbarabsätze" : ""}</p>`
+    + `<div class="gw-wchat-hint" role="status"></div>`
+    + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
+    + `<p class="dim gw-wchat-cost"></p>`
+    + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an OpenHands</span><textarea rows="3" placeholder="Frage oder Auftrag zum Abschnitt …"></textarea></label>`
+    + `<div class="gw-wchat-actions"><button type="button" class="btn pri" data-wchat="send">Senden</button> <button type="button" class="btn" data-wchat="refresh">Verlauf neu laden</button> <button type="button" class="link" data-wchat="settings">Einstellungen</button> <button type="button" class="link" data-wchat="queue">Warteschlange</button></div>`
+    + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p></details>`;
+  main.appendChild(panel);
+  const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
+    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-wchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
+  let msgs = [], busy = false, loaded = false, loading = false;
+  const say = t => { if (msg) msg.textContent = t; };
+  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocked() || !ta.value.trim(); };
+  const render = st => {
+    loaded = true;
+    Object.assign(OH_LAST, {text:st.text, messages:st.messages || [], ui_url:st.ui_url || "", error:st.error || "", cost:st.cost || "", tokens:st.tokens, profile:st.profile || "", state:st.state});
+    msgs = st.messages || [];
+    log.innerHTML = msgs.length ? msgs.map((m, i) => m.kind === "message"
+      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div>${m.from === "Agent" ? `<button type="button" class="link" data-wchat-prop="${i}">Als Vorschlag übernehmen</button>` : ""}</div>`
+      : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
+    log.scrollTop = log.scrollHeight;
+    const own = st.own || (st.book && st.book === ohConsentBook());
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? "Kontingent für heute aufgebraucht. Bitte die Warteschlange nutzen." : "";
+    cost.textContent = "Kosten: " + (OH_LAST.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (OH_LAST.profile || "Default");
+    if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
+      : st.state === "none" ? (own ? "Sitzung bereit." : "Noch keine Sitzung für dieses Buch. Die erste Nachricht startet sie.")
+      : ohRunning(st.text) ? "Läuft …" : "Bereit.";
+    sync();
+  };
+  const load = async () => {
+    if (loading) return; loading = true;
+    hint.textContent = "Verlauf wird geladen …";
+    try {
+      const [st] = await Promise.all([ohStatus(), ohCreditsLoad()]);
+      if (!st.own && st.state !== "none" && st.book !== ohConsentBook()){ st.messages = []; st.state = "none"; st.text = "keine Sitzung für dieses Buch"; }
+      render(st);
+    } catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
+    loading = false;
+  };
+  const wait = async () => {
+    for (let i = 0; i < 40; i++){
+      await new Promise(done => setTimeout(done, 3000));
+      if (!panel.isConnected) break;
+      let st; try { st = await ohStatus(); } catch (e) { say((e && e.message) || "Antwort nicht erreichbar."); break; }
+      if (!st.own && st.state !== "none" && st.book !== ohConsentBook()){ st.messages = []; st.state = "none"; st.text = "keine Sitzung für dieses Buch"; }
+      render(st);
+      if (st.state === "err" || !ohRunning(st.text)) break;
+    }
+  };
+  const start = async () => {
+    const text = ta.value.trim(); if (!text) return;
+    busy = true; sync(); say("Wird gesendet …");
+    try {
+      const prev = wideChatNeighbor(nd, "prev"), next = wideChatNeighbor(nd, "next");
+      const [pt, nt] = await Promise.all([prev ? wideChatNeighborText(prev, "prev") : null, next ? wideChatNeighborText(next, "next") : null]);
+      const ctx = wideChatContext(sec, pt, nt, wideText());
+      await ohStart(wideChatPrompt(ctx.text, text));
+      ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
+    } catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
+    busy = false; sync();
+  };
+  panel.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-wchat]");
+    if (b){
+      if (b.dataset.wchat === "send") return start();
+      if (b.dataset.wchat === "refresh") return load();
+      if (b.dataset.wchat === "settings") return GW_PORTS.views && GW_PORTS.views.settings ? GW_PORTS.views.settings("ki") : show("settings", "ki");
+      if (b.dataset.wchat === "queue") return window.sendPrompt(GW.message("Warteschlange öffnen", "view.queue", {}));
+    }
+    const p = ev.target.closest && ev.target.closest("[data-wchat-prop]"); if (!p) return;
+    const m = msgs[Number(p.dataset.wchatProp)]; if (m) await wideChatMakeProposal(m.text, say);
+  });
+  ta.addEventListener("input", sync); ta.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); start(); } });
+  sync();
+  const det = panel.querySelector("details"), ensure = () => { if (det.open && !loaded) load(); };
+  det.addEventListener("toggle", ensure);
+  if (det.open) load();
+  else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ det.open = true; ensure(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }
 }
 /* Karte oben im Reiter Infos: Wörter, Fortschritt des Kapitels, Änderungspaket */
 function wideInfo(nd, msEl){

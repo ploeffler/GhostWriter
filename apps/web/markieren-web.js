@@ -99,7 +99,8 @@ MARK_ACTIONS.push({id: "marker", label: "Marker setzen", title: "Marker an der m
 const MARK_KI = {
   research:{label:"KI: Recherche", go:"Recherche starten", placeholder:"z. B. Jahr und Ort prüfen"},
   rewrite:{label:"KI: Umformulieren", go:"Vorschlag holen", placeholder:"z. B. kürzer, aktiver, ohne Floskel"},
-  check:{label:"KI: Prüfen", go:"Prüfung starten", placeholder:"z. B. Fakten, Kontinuität, Sprache"}
+  check:{label:"KI: Prüfen", go:"Prüfung starten", placeholder:"z. B. Fakten, Kontinuität, Sprache"},
+  chat:{label:"Chat-Vorschlag", go:"", placeholder:""}
 };
 async function markKiSection(kind){
   if (!S.sec) return {ok:false, msg:"Bitte zuerst einen Abschnitt öffnen."};
@@ -107,7 +108,7 @@ async function markKiSection(kind){
   try {
     const f = await getFile(x.s.path, S.readRef, true), h = front(f.text), ap = h.approvals || {};
     if (ap.section) return {ok:false, msg:"Der Abschnitt ist abgeschlossen. Zum Bearbeiten zuerst wieder öffnen."};
-    if (kind === "rewrite"){
+    if (kind === "rewrite" || kind === "chat"){
       const waived = (((S.cfg || {}).workflow || {}).require_section_writing_approval === false);
       if (!(ap.writing || waived)) return {ok:false, msg:"KI-Änderungen sind für diesen Abschnitt nicht erlaubt. Erlaube zuerst das Schreiben."};
     }
