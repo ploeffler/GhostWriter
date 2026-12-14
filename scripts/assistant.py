@@ -27,6 +27,7 @@ neu erzeugt. Eigene Ergänzungen im erzeugten Skill gehören zwischen die Markie
 Skill-Name: <autor>-auf-<repo> (skill_name), z. B. cyberlefl325-auf-yawa.
 """
 import argparse
+import importlib.util
 import json
 import re
 import subprocess
@@ -386,7 +387,11 @@ def rename_repo(base, new_repo, force=False):
         skill_path(base, prof).write_text(with_own(render(base, prof), own), encoding='utf-8')
     start_files, start_hint = [], ''
     try:
-        import build_start
+        spec = importlib.util.spec_from_file_location('gw_build_start', Path(__file__).with_name('build_start.py'))
+        if spec is None or spec.loader is None:
+            raise ImportError('build_start.py nicht ladbar')
+        build_start = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_start)
         outputs = build_start.generate(base, repo=new_repo, branch=_branch(base) or _default_branch(base),
                                        default_branch=_default_branch(base), profile=prof,
                                        library_present=Path(base, 'library.json').is_file())
