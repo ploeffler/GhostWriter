@@ -19,7 +19,7 @@ Bezüge: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (Stufe 1 
 
 Basis: `https://app.all-hands.dev`, V1-REST unter `/api/v1/...`.
 
-**Regel bei uns:** Der Schlüssel liegt in der Web-App ausschließlich im Browser (`localStorage`, `gw.ki.keys`), wird nie angezeigt, nie protokolliert und nie in ein Repository, einen Kommentar oder eine Doku geschrieben.
+**Regel bei uns:** Der OpenHands-Schlüssel für den App-Server liegt in der Web-App ausschließlich im Browser (`localStorage`, `gw.ki.openhands`), wird nie angezeigt, nie protokolliert und nie in ein Repository, einen Kommentar oder eine Doku geschrieben. Anbieterschlüssel der Modelle gehören nicht dazu; App-Aufträge nutzen `ai.yml` ohne `secrets`.
 
 ## Nachrichtenformat
 
@@ -58,9 +58,9 @@ Antworten und Werkzeugschritte liest man über `GET /api/v1/conversation/{conver
 
 Voraussetzung ist eine Sandbox im Zustand `RUNNING`. Bei `PAUSED` zuerst `POST /api/v1/sandboxes/{sandbox_id}/resume`; bei `STARTING` warten.
 
-## Profile und Modellwahl
+## Modell und Anbieter
 
-Zwei freie Profile stehen zur Wahl: `Default` und `openhands_deepseek-v4-flash`. Die Modellwahl geht über `llm_profile`. Kein Modell- oder Anbieterwechsel im laufenden Auftrag ohne Freigabe.
+Modell und Anbieter kommen aus `ai.yml` (`ai.default_provider`, `ai.default_model`); der Start übergibt `llm_model` als `provider/model`. Kein Modell- oder Anbieterwechsel im laufenden Auftrag ohne Freigabe.
 
 ## Kontingent
 
@@ -150,8 +150,9 @@ Unsere Startnachricht hat eine feste Form: „Code-Sitzung für ploeffler/GhostW
 
 ## Schlüssel und Secrets
 
-- In der PWA liegt der Schlüssel im Browser wie das Repo-Token (`gw.ki.keys`).
-- Secrets je Auftrag gehen über `secrets` an die Sitzung; im Repository steht **nur der Name**, z. B. `secrets: [FAL_KEY]`. Nie der Wert.
+- In der PWA liegt der OpenHands-Schlüssel im Browser wie das Repo-Token (`gw.ki.openhands`).
+- App-Aufträge senden **keine** `secrets`; Modell und Anbieter kommen aus `ai.yml` (`llm_model` als `provider/model`). `gw.ki.keys` ist für andere KI-Dienste da und wird von OpenHands nicht gelesen.
+- Für andere Plugins steht im Repository **nur der Secret-Name**, z. B. `secrets: [FAL_KEY]`. Nie der Wert.
 - Der Sandbox-Schlüssel (`X-Session-API-Key`) gehört nicht in den Browser; der App-Endpunkt nutzt den vorhandenen Bearer-Schlüssel.
 
 ## Was wir nicht tun
