@@ -120,6 +120,18 @@
       "properties": {"auto_merge": {"type": "boolean"}},
       "additionalProperties": false
     },
+    "writing_goals": {
+      "type": "object",
+      "description": "Schreibziele und Fortschritt (#656): Wörter, Tempo und Zieltermin; fehlt der Block, zeigt das Bücherregal nur den Fortschritt ohne Ziel. Keine Pflicht, keine Erinnerungen",
+      "properties": {
+        "words": {"type": "integer", "minimum": 1, "description": "Gesamtziel in Wörtern"},
+        "words_per_day": {"type": "integer", "minimum": 1, "description": "gewünschtes Tempo je Tag"},
+        "words_per_week": {"type": "integer", "minimum": 1, "description": "gewünschtes Tempo je Woche"},
+        "deadline": {"type": "string", "format": "date", "description": "Zieltermin im Format JJJJ-MM-TT"},
+        "label": {"type": "string", "maxLength": 80, "description": "Bezeichnung des Ziels, z. B. Rohfassung"}
+      },
+      "additionalProperties": false
+    },
     "ai_disclosure": {
       "type": "object",
       "description": "KI-Angabe im Buch (#78, #356): Die Mindestangabe (Mustersatz „Funktionen einer KI“) steht in jedem Buch; mode wählt einen Zusatz; fehlt = nur die Mindestangabe im Impressum",

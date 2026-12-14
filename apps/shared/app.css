@@ -88,3 +88,15 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .crumbs .reload{width:34px;padding:0;margin-left:4px;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}.crumbs .reload:disabled{opacity:.6;cursor:default}.spinning{animation:r .8s linear infinite}
 @keyframes r{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin,.spinning{animation:none}}
 .gw-na{opacity:.5;cursor:not-allowed}
+/* Schreibziele und Fortschritt (#656) */
+.gw-goal{margin-top:8px;padding:8px 10px;border:.5px solid var(--border,#d6d9db);border-left:3px solid var(--text-accent,#b45309);background:var(--surface-2,#f7f6f3);font-size:12px;line-height:1.45}
+.gw-goal-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.gw-goal-head b{font-size:12px}
+.gw-goal-meta{margin-top:4px;overflow-wrap:anywhere}
+.gw-goal-bar{height:5px;margin:6px 0 2px;background:var(--border,#d6d9db);border-radius:99px;overflow:hidden}
+.gw-goal-bar i{display:block;height:100%;background:var(--text-accent,#b45309)}
+.gw-goal.done .gw-goal-bar i{background:#3f8f5f}
+.gw-goal.behind .gw-goal-bar i{background:#c25a00}
+.gw-goal-spark{display:block;margin-top:6px;max-width:100%;height:28px}
+.gw-goal-spark polyline{fill:none;stroke:var(--text-accent,#b45309);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.gw-card>.gw-goal{margin:0 14px 12px}

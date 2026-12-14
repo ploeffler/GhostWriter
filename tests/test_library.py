@@ -161,6 +161,8 @@ class ShelfTest(unittest.TestCase):
         self.assertEqual(g['pending'], 0, 'ein Arbeits-Branch mit nur automatischen Commits ist nicht offen')
         self.assertEqual(g['status'], 'setup')
         self.assertEqual(g['sections_total'], 0)
+        self.assertIn('progress', a)
+        self.assertGreaterEqual(a['progress']['words'], 0)
         self.assertNotIn('manuscript', json.dumps(self.data))
         out = subprocess.run(['git', 'worktree', 'list'], cwd=self.d, capture_output=True, text=True).stdout
         self.assertEqual(len(out.strip().splitlines()), 1, 'temporäre Worktrees bleiben übrig')

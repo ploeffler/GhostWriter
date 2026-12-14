@@ -1678,6 +1678,16 @@ def project_view(base, config, args):
         'PROJECT_COST': money(amount, est), 'PROJECT_COST_HINT': cost_hint('Zusätzliche KI-API-Kosten über das GhostWriter-Backend', amount, est),
         'PROJECT_EDITION_TEXT': f'Auflage {edition}' if edition else 'noch keine Auflage',
     }
+    try:   # #656: Schreibziele und Fortschritt aus Git
+        import schreibziele
+        goal = schreibziele.summary(schreibziele.progress(base, config, cwd=base), language=UI.get('language', 'de'))
+        values.update({'GOAL_TEXT': goal['text'], 'GOAL_STATE': goal['state'], 'GOAL_PCT': goal.get('percent') or '',
+                       'GOAL_REMAINING': goal.get('remaining'), 'GOAL_NEEDED_DAY': goal.get('needed_day'),
+                       'GOAL_ACTUAL_DAY': goal.get('actual_day'), 'GOAL_HISTORY': goal.get('history') or [],
+                       'GOAL_SECTIONS_TEXT': (f'{goal["sections"].get("approved", 0)} von {goal["sections"].get("total", 0)} '
+                                              f'Abschnitten abgeschlossen' if goal.get('sections') else '')})
+    except Exception:   # noqa: BLE001 – Fortschritt ist eine Anzeige, keine Pflicht
+        pass
     values['CREDIT_TEXT'], values['CREDIT_URL'] = credit()
     try:   # Chronologie (#354): Zahl der Einträge und Hinweise
         import chronology
@@ -1771,6 +1781,8 @@ def project_view(base, config, args):
                  + (f' · {values["PREVIEW_TEXT"]}' + (f' ([Release]({values["PREVIEW_URL"]}))' if values['PREVIEW_URL'] else '') if pv else '')
                  + f' · Autor: {values["PROJECT_AUTHOR"] or "noch offen"} · KI-API-Kosten: **{values["PROJECT_COST"]}**', '']
         lines += overview_summary(base, config)
+        if values.get('GOAL_TEXT'):
+            lines += [f'🎯 {values["GOAL_TEXT"]}', '']
         if changes:
             lines += [f'> ⏳ **{values["PENDING_TEXT"]} noch nicht übernommen** (Änderungspaket #{changes["pull_request"]}) · `M` übernehmen', '']
         if backups:
@@ -3388,6 +3400,13 @@ def book_row(b):
     progress = (f'{sa} von {plural(st, "Abschnitt", "Abschnitten")} freigegeben · '
                 f'{b.get("chapters_approved", 0)} von {plural(b.get("chapters_total", 0), "Kapitel", "Kapiteln")}') if ready else 'Gliederung noch offen'
     ed = b.get('current_edition') or 0
+    goal = {}
+    if b.get('progress'):
+        try:
+            import schreibziele
+            goal = schreibziele.summary(b['progress'], language=UI.get('language', 'de'))
+        except Exception:   # noqa: BLE001 – Fortschritt ist eine Anzeige, keine Pflicht
+            goal = {}
     result = {'BOOK_SECTION_COUNT': st, 'BOOK_APPROVED_SECTION_COUNT': sa,
             'BOOK_CHAPTER_COUNT': b.get('chapters_total', 0), 'BOOK_APPROVED_CHAPTER_COUNT': b.get('chapters_approved', 0),
             'BOOK_EDITION_NUMBER': ed, 'BOOK_PENDING_COUNT': b.get('pending') or 0,
@@ -3404,7 +3423,11 @@ def book_row(b):
             'BOOK_UPDATED_TEXT': f'{"zuletzt geändert" if ready else "angelegt"} am {de_date(b.get("updated_at"))}' if b.get('updated_at') else '',
             'BOOK_JOBS_TEXT': jobs_text(b.get('jobs')),
             'BOOK_TRANSLATED_TEXT': (f'{b["sections_translated"]} von {st} übersetzt' if st else '') if b.get('translation_of') and 'sections_translated' in b else '',
-            'BOOK_CHECKOUT_TEXT': ' · '.join(c['text'] for c in b.get('checkouts') or [])}
+            'BOOK_CHECKOUT_TEXT': ' · '.join(c['text'] for c in b.get('checkouts') or []),
+            'BOOK_GOAL_TEXT': goal.get('text', ''), 'BOOK_GOAL_STATE': goal.get('state', ''),
+            'BOOK_GOAL_PCT': goal.get('percent') if goal.get('percent') is not None else '',
+            'BOOK_GOAL_SHORT': (f'{goal["remaining"]} Wörter bis {goal["deadline"]}' if goal.get('remaining') is not None and goal.get('deadline')
+                                else f'{goal.get("words", 0)} Wörter' if goal else '')}
 
     if UI.get('language') == 'en':
         result.update({
@@ -3531,7 +3554,8 @@ def library_view(base, config, args):
                 out.append(f'| {i} | {vol}**{r["BOOK_TITLE"]}** ({r["BOOK_TITLE_SHORT"]}){" · ⏳ " + r["BOOK_PENDING_TEXT"] if r["BOOK_PENDING_TEXT"] else ""}'
                            f'{" · 🌐 " + r["BOOK_TRANSLATED_TEXT"] if r.get("BOOK_TRANSLATED_TEXT") else ""}'
                            f'{" · 📋 " + r["BOOK_JOBS_TEXT"] if r["BOOK_JOBS_TEXT"] else ""}'
-                           f'{" · 🔒 " + r["BOOK_CHECKOUT_TEXT"] if r.get("BOOK_CHECKOUT_TEXT") else ""} | '
+                           f'{" · 🔒 " + r["BOOK_CHECKOUT_TEXT"] if r.get("BOOK_CHECKOUT_TEXT") else ""}'
+                           f'{" · 🎯 " + r["BOOK_GOAL_TEXT"] if r.get("BOOK_GOAL_TEXT") else ""} | '
                            f'{"✅ eingerichtet" if r["BOOK_STATE"] == "ready" else "🚧 im Aufbau"} | {progress_bar(r["BOOK_APPROVED_SECTION_COUNT"], r["BOOK_SECTION_COUNT"])} {r["BOOK_PROGRESS_TEXT"]} | {r["BOOK_EDITION_TEXT"]} | {r["BOOK_COST"]} |')
                 out += [f'| {e["E_KEY"]} | ↳ {e["E_TEXT"]}{" · " + e["E_DETAIL"] if e["E_DETAIL"] else ""} | | | | |'
                         for e in editions if e['E_BOOK_BRANCH'] == r['BOOK_BRANCH']]

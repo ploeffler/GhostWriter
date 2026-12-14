@@ -258,6 +258,7 @@ def book_stats(ref, cwd=ROOT):
         subprocess.run(['git', 'worktree', 'add', '-q', '--detach', tmp, ref], cwd=cwd, check=True, capture_output=True)
         base, config = load(tmp)
         import migrate_project
+        import schreibziele
         dv = migrate_project.get_version(base)
         extra = {'data_version': dv, 'migration_pending': dv < migrate_project.DATA_VERSION,
                  'auto_merge': (config.get('changes') or {}).get('auto_merge') is True,
@@ -266,6 +267,7 @@ def book_stats(ref, cwd=ROOT):
             return {'chapters_total': 0, 'chapters_approved': 0, 'sections_total': 0, 'sections_approved': 0,
                     'cost': build_index.cost(0, False), **extra}
         idx = build_index.build(base, config)
+        extra['progress'] = idx.get('progress') or schreibziele.progress(tmp, config, ref=ref, cwd=cwd)
         chs = idx['chapters']
         tconf = config.get('translation')
         if isinstance(tconf, dict) and effective_project(config).get('translation_of'):

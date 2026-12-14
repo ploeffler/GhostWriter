@@ -32,6 +32,18 @@ Verbinde deinen Chat-Assistenten mit GitHub und gib nur dieses Repository frei. 
 
 Klicke im Bücherregal auf **Neues Buch** (oder schreib `Neues Buch: <Titel>`). Gib den Arbeitstitel ein, optional Kurztitel und Autor; das Formular zeigt dir den Namen des neuen Bereichs und warnt, wenn er schon vergeben ist. Nach **Anlegen** hat das Buch seinen eigenen Branch. Bilder dazu: [So sieht es aus](DIALOGE.md).
 
+**Schreibziele und Fortschritt:** Im Bücherregal und in der Projektübersicht steht bei jedem Buch, wie viele Wörter im Manuskript stehen, wie sich der Stand in den letzten Wochen entwickelt hat und – wenn du ein Ziel setzt – wie viele Wörter bis zum Zieltermin noch fehlen und welches Tempo dafür nötig ist. Die Zahlen kommen aus den Commits auf den Manuskriptdateien; du trägst sie nicht von Hand ein. Ein Ziel ist freiwillig und steht in `ghostwriter.yml`:
+
+```yaml
+writing_goals:
+  words: 80000
+  deadline: 2027-03-31
+  words_per_day: 500
+  label: Rohfassung
+```
+
+Ohne `writing_goals` bleibt der Fortschritt ohne Ziel sichtbar. Es gibt keine Erinnerungen; die Anzeige ist nur ein Hinweis. Details: [Datenmodell](DATA-MODEL.md#schreibziele-und-fortschritt-656).
+
 ## 5. Einstiegsdialog bis zur Gliederung
 
 Der Assistent führt dich durch die Fragen zu Thema, Ziel, Zielgruppe, Buchtyp, Sprache und Stil. Wo es feste Antwortmöglichkeiten gibt, erscheinen **Auswahlkarten** zum Anklicken; alles andere ist Gespräch. Gemeinsam entsteht die Gliederung: Kapitel, Abschnitte, ihre Ziele und Kurzbeschreibungen.

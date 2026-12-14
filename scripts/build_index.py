@@ -84,6 +84,12 @@ def build(base, config):
                                      'section': bool(head['approvals']['section'])},
                        'markers': marker_counts(ms)})
     extra = {'matter': matter} if matter else {}
+    if config.get('writing_goals'):   # #656: Verlauf für die Projektübersicht, auch im Einzelbuch ohne library.json
+        try:
+            import schreibziele
+            extra['progress'] = schreibziele.progress(base, config, cwd=base)
+        except Exception:   # noqa: BLE001 – Fortschritt ist eine Anzeige, keine Pflicht
+            pass
     if config.get('characters'):   # Figuren (#53): nur wenn vorhanden, damit bestehende Dateien gleich bleiben
         used = character_usage(base, config)
         extra['characters'] = [{'id': c['id'], 'name': c['name'], 'role': character_file(base, c)[0].get('role', ''),
