@@ -4,7 +4,8 @@
    und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
 const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
-  ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
+  ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["tension", "Spannung und Tempo"],
+  ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
 const KI_READY = new Set(["writing", "revision", "fact_check", "ready_for_approval", "approved"]);
 const KI_ANALYSIS_WORKFLOW = "analyse.yml", KI_RESEARCH_WORKFLOW = "research.yml";
 

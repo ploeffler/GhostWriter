@@ -93,7 +93,7 @@ Manche Wendungen verraten einen Text als KI-geschrieben, egal in welchem Buch un
 
 Die gepflegte Liste mit Erkennungsmustern für Deutsch und Englisch steht in [`templates/qa/ki-muster.yml`](../templates/qa/ki-muster.yml) und kommt mit jedem Update. Neue Muster werden dort ergänzt, nicht im Buchprofil. Ein Buch kann die Liste mit `style.avoid` in `ghostwriter.yml` um eigene Wendungen ergänzen, die nie vorkommen sollen; abschalten lässt sich keine allgemeine Regel. Die automatische Erkennung ist eine Heuristik: Sie findet typische Formulierungen, nicht jede Variante, und meldet gelegentlich eine bewusst gesetzte Wendung. Die redaktionelle Prüfung bleibt deshalb nötig.
 
-Die Regel steht in allen Anweisungen, mit denen GhostWriter eine KI Buchtext formulieren oder prüfen lässt: `CLAUDE.md`, `AGENTS.md`, `START.md` (Grundregeln, Schreiben, Kapitelüberarbeitung) und der daraus erzeugte Einstieg samt Open-WebUI-Einstieg sowie die Chat-Analysen „Klappentext“ und „Sprache“. Die Hintergrundanalysen Figuren, Kurzbeschreibungen, Stilprofil, Schauplätze, Zeitleiste und Widersprüche werten nur aus und formulieren keinen Buchtext; sie bekommen die Regel nicht.
+Die Regel steht in allen Anweisungen, mit denen GhostWriter eine KI Buchtext formulieren oder prüfen lässt: `CLAUDE.md`, `AGENTS.md`, `START.md` (Grundregeln, Schreiben, Kapitelüberarbeitung) und der daraus erzeugte Einstieg samt Open-WebUI-Einstieg sowie die Chat-Analysen „Klappentext“ und „Sprache“. Die Hintergrundanalysen Figuren, Kurzbeschreibungen, Stilprofil, Schauplätze, Zeitleiste, Widersprüche und Spannung/Tempo werten nur aus und formulieren keinen Buchtext; sie bekommen die Regel nicht.
 
 ## Neues Material und Erkenntnis-Abgleich
 
@@ -235,6 +235,12 @@ Vor einer Veröffentlichung oder Buchausgabe prüfen:
 - Ist klar, ob es sich um eine Buchabbildung, eine Erstellungsreferenz oder beides handelt?
 - Wurden die vorgesehenen Referenzbilder im jeweiligen Erstellungsschritt tatsächlich berücksichtigt?
 - Passt das Ergebnis zu den verbindlichen Figuren-, Orts- und Stilvorgaben des Buches?
+
+## Rechte-Prüfung (#650)
+
+`python3 scripts/rechte.py <buch> check` prüft vor einer Auflage die vorhandenen Angaben zu echten Personen, Zitaten, Liedtexten, Marken, Fotos und Abbildungen. Das ist **keine Rechtsberatung**: Der Bericht nennt mögliche Probleme, der Autor entscheidet. Befunde sind standardmäßig Hinweise; `rights.block: true` in `ghostwriter.yml` lässt hohe Befunde die Auflage sperren, `--strict` macht sie für den Aufruf zum Fehler.
+
+Grundlage sind `sources/belege.yml` (`use`, `quoted_chars`, `rights`), das optionale Register `rechte.yml`, die Metadaten der Referenzbilder und Illustrationen sowie die Einverständnisangaben der Anekdoten. Die Prüfung ändert weder Manuskript noch Satz; Einzelheiten und das Register-Schema stehen in [Datenmodell](DATA-MODEL.md#rechte-prüfung-650).
 
 ## Kontinuierliche Prozessverbesserung und Zuständigkeiten
 

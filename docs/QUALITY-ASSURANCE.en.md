@@ -93,7 +93,7 @@ Some phrasings give a text away as AI-written, whatever the book and narrative v
 
 The maintained list with detection patterns for German and English is in [`templates/qa/ki-muster.yml`](../templates/qa/ki-muster.yml) and ships with every update. New patterns are added there, not in the book profile. A book can extend the list with `style.avoid` in `ghostwriter.yml` (phrases that must never appear); no general rule can be switched off. Automatic detection is a heuristic: it finds typical phrasings, not every variant, and occasionally reports a deliberate one. Editorial review therefore remains necessary.
 
-The rule is part of every instruction GhostWriter uses to have an AI write or review book text: `CLAUDE.md`, `AGENTS.md`, the general `ghostwriter` skill, `START.md` (ground rules, writing, chapter revision) and the entry generated from it including the Open WebUI entry, as well as the chat analyses “Blurb” and “Language”. The background analyses for characters, summaries, style profile, places, timeline and contradictions only evaluate and do not write book text; they do not receive the rule.
+The rule is part of every instruction GhostWriter uses to have an AI write or review book text: `CLAUDE.md`, `AGENTS.md`, the general `ghostwriter` skill, `START.md` (ground rules, writing, chapter revision) and the entry generated from it including the Open WebUI entry, as well as the chat analyses “Blurb” and “Language”. The background analyses for characters, summaries, style profile, places, timeline, contradictions and tension/pace only evaluate and do not write book text; they do not receive the rule.
 
 ## New material and reconciling findings
 
@@ -234,6 +234,12 @@ Before publication or a book edition, check:
 - Is its role clear: illustration, generation reference or both?
 - Were the intended references actually used in the generation step?
 - Does the result follow binding character, location and style requirements?
+
+## Rights check (#650)
+
+`python3 scripts/rechte.py <book> check` reviews the recorded information about real people, quotations, lyrics, brands, photos and illustrations before an edition. This is **not legal advice**: the report names possible problems and the author decides. Findings are hints by default; `rights.block: true` in `ghostwriter.yml` makes high findings block the edition, and `--strict` makes them an error for that call.
+
+It reads `sources/belege.yml` (`use`, `quoted_chars`, `rights`), the optional `rechte.yml` register, reference-image and illustration metadata, and the consent recorded for anecdotes. The check changes neither the manuscript nor typesetting; details and the register schema are in the [data model](DATA-MODEL.md#rechte-prüfung-650) (German).
 
 ## Process improvement and responsibilities
 
