@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.merge_watch import evaluate
+from scripts.merge_watch import auto_ready, evaluate
 
 
 def pr(**changes):
@@ -48,10 +48,14 @@ class EvaluateTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("main", reason)
 
-    def test_release_branch_is_never_merged(self):
-        ok, reason = evaluate(pr(head={"ref": "release/1.9.7", "sha": "b" * 40}), checks())
+    def test_release_branch_needs_explicit_label(self):
+        ok, reason = evaluate(pr(labels=[], head={"ref": "release/1.9.7", "sha": "b" * 40}), checks())
         self.assertFalse(ok)
-        self.assertIn("Release", reason)
+        self.assertIn("merge-bereit", reason)
+
+    def test_labelled_release_branch_is_merged(self):
+        ok, _ = evaluate(pr(head={"ref": "release/1.9.7", "sha": "b" * 40}), checks())
+        self.assertTrue(ok)
 
     def test_unclean_state_blocks(self):
         ok, reason = evaluate(pr(mergeable_state="dirty"), checks())
@@ -75,14 +79,59 @@ class EvaluateTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("library", reason)
 
-    def test_missing_check_blocks(self):
+    def test_missing_library_is_not_applicable(self):
         ok, reason = evaluate(pr(), [{"name": "validate", "status": "completed", "conclusion": "success"}])
+        self.assertTrue(ok, reason)
+
+    def test_missing_validate_blocks(self):
+        ok, reason = evaluate(pr(), [{"name": "library", "status": "completed", "conclusion": "success"}])
         self.assertFalse(ok)
-        self.assertIn("library", reason)
+        self.assertIn("validate", reason)
 
     def test_unknown_check_state_is_not_ready(self):
         ok, _ = evaluate(pr(mergeable_state=None), checks())
         self.assertTrue(ok)
+
+
+class AutoReadyTests(unittest.TestCase):
+    def test_green_resting_pr_is_labelled_and_merged(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 12)
+        self.assertTrue(ok, reason)
+
+    def test_young_head_waits(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 1)
+        self.assertFalse(ok)
+        self.assertIn("Minuten", reason)
+
+    def test_release_branch_is_never_auto_merged(self):
+        ok, reason = auto_ready(pr(labels=[], head={"ref": "release/1.9.7", "sha": "b" * 40}), checks(), "APPROVED", 99)
+        self.assertFalse(ok)
+        self.assertIn("Label", reason)
+
+    def test_already_labelled_is_not_relabelled(self):
+        ok, reason = auto_ready(pr(), checks(), "APPROVED", 99)
+        self.assertFalse(ok)
+        self.assertIn("schon gesetzt", reason)
+
+    def test_draft_is_not_auto_labelled(self):
+        ok, reason = auto_ready(pr(labels=[], draft=True), checks(), "APPROVED", 99)
+        self.assertFalse(ok)
+        self.assertIn("Entwurf", reason)
+
+    def test_red_check_blocks_auto(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(library="failure"), "APPROVED", 99)
+        self.assertFalse(ok)
+        self.assertIn("library", reason)
+
+    def test_unknown_head_age_waits(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", None)
+        self.assertFalse(ok)
+        self.assertIn("Alter", reason)
+
+    def test_block_label_blocks_auto(self):
+        ok, reason = auto_ready(pr(labels=[{"name": "braucht-entscheidung"}]), checks(), "APPROVED", 99)
+        self.assertFalse(ok)
+        self.assertIn("braucht-entscheidung", reason)
 
 
 if __name__ == "__main__":
