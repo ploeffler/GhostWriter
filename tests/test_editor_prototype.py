@@ -53,6 +53,12 @@ class EditorPrototype(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
 
+    def test_milkdown_roundtrip_und_rueckfall(self):   # #1156
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-roundtrip.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
     def test_einfache_textansicht_laesst_textfeld_unveraendert(self):
         html = self.browser('?editor=text')
         self.assertNotIn('class="EasyMDEContainer"', html)
