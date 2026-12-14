@@ -14,9 +14,10 @@ python scripts/render_view.py <projektordner> library --library library.json [--
 python scripts/render_view.py <projektordner> data --library library.json [--github github.json] [--repo owner/name] [--text]
 python scripts/render_view.py <projektordner> approval-writing 2.4 | approval-section 2.4 | approval-chapter 2 [--revoke] [--text]
 python scripts/render_view.py <projektordner> capabilities [--language de|en]
+python scripts/render_view.py <projektordner> variants <ziel> [--language de|en]
 ```
 
-`capabilities` ist immer eine Textfassung: die Fähigkeits-Matrix der Chat-Clients aus `templates/clients.yml`, ohne Widget und ohne Aktion (#555, Stufe 1).
+`capabilities` ist immer eine Textfassung: die Fähigkeits-Matrix der Chat-Clients aus `templates/clients.yml`, ohne Widget und ohne Aktion (#555, Stufe 1). `variants` ist ebenfalls immer eine Textfassung (#646): Fassungen, Status, Aktionen und Unterschiede; `<ziel>` ist Abschnittsnummer, Abschnitts-ID, Kapitelnummer oder Kapitel-ID.
 
 ## Darstellungsmodus (verbindlich)
 
@@ -991,6 +992,11 @@ Welche Werte in die Kennzeile und welche in Feldzeilen kommen, entscheidet `GW.m
 | `section.reorder.open` | `chapter_id` | Abschnittsreihenfolge ändern | Vorlage `reihenfolge` (`render_view.py section-reorder N`) | – |
 | `section.reorder` | `chapter_id`, `order` (alle Abschnitts-IDs des Kapitels in neuer Reihenfolge), `expected_head_sha` | Abschnittsreihenfolge speichern | `sections` des Kapitels umsortieren; IDs und Dateinamen bleiben; danach Kapitelansicht | `POST …/chapters/{chapter_id}/sections/reorder` |
 | `section.update` | `section_id`, `goal`, `summary`, `fact_check`, `manuscript`, bei Büchern mit Figuren `characters` (Liste von IDs, #53), `expected_head_sha` (nie `approvals`) | Abschnitt speichern | Abschnittsdatei schreiben, danach Abschnittsformular | `PATCH …/sections/{section_id}`, `PUT …/sections/{section_id}/manuscript` |
+| `variant.create` | `target` (Abschnitts-/Kapitel-ID), `label`, `note`, `sections` (`{section_id: text}`, beim Kapitel alle Abschnitte), `expected_head_sha` | Variante anlegen (#646) | `python3 scripts/variants.py . create <ziel> --sections-json …`; ändert nur `varianten/<ziel-id>.yml`, nie das Manuskript; danach `render_view.py variants <ziel>` | – |
+| `variant.update` | `variant`, `label`, `note`, `sections` (`{section_id: text}`, beim Kapitel alle Abschnitte), `expected_head_sha` | Variante ändern (#646) | `python3 scripts/variants.py . update <variante> --sections-json …`; nur eine noch nicht übernommene Fassung; danach `render_view.py variants <ziel>` | – |
+| `variant.continue` | `variant` | Variante weiter ausarbeiten (#646) | `python3 scripts/variants.py . continue <variante>`; setzt `working` und öffnet auch eine verworfene Fassung wieder; danach `render_view.py variants <ziel>` | – |
+| `variant.adopt` | `variant`, `confirm` (`true`) | Variante übernehmen (#646) | `python3 scripts/variants.py . adopt <variante> --confirm`; nur mit Schreibfreigabe aller betroffenen Abschnitte, ohne offenen Checkout und mit unverändertem Ausgangstext; schreibt `## Manuskript`, setzt `revision`, nimmt Freigaben zurück; danach Abschnitts-/Kapitelansicht | – |
+| `variant.discard` | `variant`, `reason`, `confirm` (`true`) | Variante verwerfen (#646) | `python3 scripts/variants.py . discard <variante> --reason "…" --confirm`; Datei bleibt erhalten, erscheint im Wissensstand; danach `render_view.py variants <ziel>` | – |
 | `run.start` | `section_id`, `task` (`research` \| `writing`), `mode` (`immediate` \| `scheduled`), bei `scheduled` optional `start`, `not_before`, `after_event` (#65, ab UI 0.77.0) | AI-Lauf starten; `scheduled` gibt es für `research` (#482): Auftrag in die Hintergrund-Warteschlange (`scripts/jobs.py enqueue`, `START.md`, „Recherche mit Internet in der Action“), sonst `immediate` | Lauf ausführen und Lauf-Datei, Ergebnis und Statuswechsel speichern (`START.md`, „KI-Lauf „Sofort““); ein Kosteneintrag nur für kostenpflichtige KI-API-Aufrufe über das Backend, nie für Chat-Arbeit | `POST …/sections/{section_id}/research-runs` bzw. Manuskript |
 | `view.timeline` | – | Zeitleiste zeigen (#354) | `render_view.py timeline` (Vorlage `zeitleiste`) | – |
 | `view.map` | optional `character`, `chapter`, `from`, `to` | Karte der Schauplätze zeigen (#648) | `render_view.py map` (Vorlage `karte`; Filter wie `places_map.py text`) | – |
