@@ -138,6 +138,19 @@ gh issue create --repo <owner>/<book-repo> \
   --label feedback --label "buch:<short>" --label "rückmeldung-offen"
 ```
 
+The same call through the REST API (do not store the token in files):
+
+```bash
+curl -sS -X POST \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  https://api.github.com/repos/<owner>/<book-repo>/issues \
+  -d @feedback/issue-GWF1-K7F3Q9M.json
+```
+
+`issue-GWF1-….json` contains `title`, `body` (from the template) and `labels`
+(`feedback`, `buch:<short>`, the kind, `rückmeldung-offen`).
+
 ## Flow in the owner's thread
 
 1. Determine the kind: photo of the page, screenshot or transcript.

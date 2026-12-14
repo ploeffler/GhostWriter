@@ -136,6 +136,19 @@ gh issue create --repo <owner>/<buch-repo> \
   --label feedback --label "buch:<kürzel>" --label "rückmeldung-offen"
 ```
 
+Derselbe Aufruf über die REST-API (Token nicht in Dateien ablegen):
+
+```bash
+curl -sS -X POST \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  https://api.github.com/repos/<owner>/<buch-repo>/issues \
+  -d @feedback/issue-GWF1-K7F3Q9M.json
+```
+
+`issue-GWF1-….json` enthält `title`, `body` (nach Vorlage) und `labels`
+(`feedback`, `buch:<kürzel>`, Art, `rückmeldung-offen`).
+
 ## Ablauf im Owner-Thread
 
 1. Art bestimmen: Foto der Seite, Screenshot oder Abschrift.
