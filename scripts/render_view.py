@@ -4807,7 +4807,7 @@ def resolve_repo(base, args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('project')
-    ap.add_argument('view', choices=['project', 'chapter', 'section', 'matter', 'characters', 'images', 'library', 'data', 'series', 'timeline', 'notes-review', 'settings-overview', 'queue', 'checkin', 'capabilities'] + list(FORMS))
+    ap.add_argument('view', choices=['project', 'chapter', 'section', 'matter', 'characters', 'images', 'library', 'data', 'series', 'timeline', 'notes-review', 'settings-overview', 'queue', 'checkin', 'capabilities', 'variants'] + list(FORMS))
     ap.add_argument('where', nargs='?')
     ap.add_argument('--text', action='store_true')
     ap.add_argument('--scheibe', help='bei project, library, chapter (Widget): nur diese Scheibe ausgeben (#674): kopf, kapitel:N | buch:N | abschnitt:N, ende; „liste“ nennt sie alle')
@@ -4939,6 +4939,9 @@ def main():
     elif args.view == 'capabilities':   # Fähigkeits-Matrix der Chat-Clients (#555, Stufe 1): nur Text
         import client_capabilities
         out = client_capabilities.text_view(language)
+    elif args.view == 'variants':   # Varianten eines Abschnitts oder Kapitels (#646): nur Text
+        import variants
+        out = variants.text_view(base, config, args.where, language)
     elif args.view == 'queue':   # Hintergrund-Warteschlange (#478): Vorlage warteschlange bzw. Textfassung
         import queue_view
         if args.text:

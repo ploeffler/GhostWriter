@@ -36,6 +36,7 @@ repository/
 ├── story/                 # Schauplätze (places.yml), Zeitleiste (timeline.yml), Hinweise (hints.yml), #124; Chronologie (chronology.yml), #354; nie im Buch
 ├── editorial/             # Prüfberichte und Prüfprotokoll checks.yml (#331); nie im Buch
 ├── hinweisliste/          # Hinweise des Autors je Abschnitt (#1031), <abschnitts-id>.yml; nie im Buch
+├── varianten/             # Alternative Fassungen je Abschnitt oder Kapitel (#646), <ziel-id>.yml; nie im Buch
 ├── ghostwriter-index.json # Übersichtsdatei, erzeugt von scripts/build_index.py (nicht von Hand ändern)
 ├── chapters/
 │   ├── 01-einleitung/
@@ -414,6 +415,35 @@ notes:
 - **Zusammenführen:** Zwei Stände derselben Datei (Arbeits-Branch, Buch-Branch, lokale Outbox) vereint `section_notes.merge_notes` bzw. `section_notes.py merge`: Vereinigung nach Kennung, bei gleicher Kennung gilt der Stand mit dem jüngeren `updated` (sonst `created`), bei Gleichstand der erste. So gehen weder Hinweise verloren noch entstehen doppelte.
 - **Prüfung:** `validate_project.py` prüft Schema, Dateiname = `section`, bekannten Abschnitt (entfernte Abschnitte aus `structure.retired` bleiben gültig), eindeutige Kennungen im ganzen Buch und, dass offene Hinweise keine Erledigt-Angaben tragen. Eine verschobene oder verlorene Fundstelle ist kein Fehler.
 - **Chat-Wiedereinstieg:** `START.md`, Wiedereinstieg Schritt 5b und „Hinweisliste je Abschnitt“.
+
+## Varianten je Abschnitt oder Kapitel (#646)
+
+Eine Variante ist eine alternative Fassung zum Ausprobieren, keine Freigabe und kein Manuskript. Je Ziel gibt es eine Buchdatei `varianten/<ziel-id>.yml` (`sec-…` für einen Abschnitt, `ch-…` für ein Kapitel), Schema [`schemas/variants.schema.json`](../schemas/variants.schema.json), Werkzeug `scripts/variants.py`. Eine Kapitelvariante enthält die Texte **aller** Abschnitte des Kapitels; eine Abschnittsvariante genau ihren Abschnitt. Varianten liegen im selben Arbeits-Branch und Pull Request wie Textänderungen, kommen nie in Auflagen, Buchausgaben oder Websites und werden vom Programm-Update nicht angefasst.
+
+```yaml
+format: 1
+target: sec-01-01-der-brief-der-sechs-monate
+kind: section                  # section | chapter
+base: sha256:1f3a5c7e9b2d4f60  # Ausgangsfassung beim Anlegen
+updated: 2026-12-14T12:00:00Z
+variants:
+  - id: var-1a2b3c4d           # beständig, acht Hexzeichen
+    label: B                   # Anzeigename; A, B, C … oder frei
+    status: open               # open | working | adopted | discarded | superseded
+    created_at: 2026-12-14T12:00:00Z
+    updated_at: 2026-12-14T12:00:00Z
+    note: Anderes Ende, gleicher Ton
+    sections:
+      sec-01-01-der-brief-der-sechs-monate: |
+        Der Brief lag dort sechs Monate. Diesmal beginnt der Abschnitt mit dem Öffnen.
+```
+
+- **Anlegen und bearbeiten:** `create` übernimmt ohne Text den aktuellen Stand als Ausgangsfassung; `--text` bzw. `--text-file` setzt eine Abschnittsfassung, `--sections-json` eine Kapitelfassung. `update` ändert eine noch nicht übernommene Variante, `continue` setzt sie auf `working` (auch eine verworfene lässt sich so wieder öffnen).
+- **Vergleichen:** `compare` zeigt Status, Wortzahl, Aktionen und einen Unified-Diff; `show` gibt den vollständigen Text einer Variante aus. Die Chat-Ansicht `render_view.py . variants <ziel>` ist eine Textfassung mit den Aktionen „Übernehmen“, „Weiter ausarbeiten“ und „Verwerfen“.
+- **Übernehmen:** Nur `adopt <variante> --confirm` schreibt den Text in `## Manuskript`. Es verlangt die Schreibfreigabe jedes betroffenen Abschnitts und keinen offenen Checkout. Der Status wird `revision`, `approvals.section` wird `false`; eine bisherige Abschnitts- oder Kapitelfreigabe wird im Freigabe-Protokoll zurückgenommen. Die übernommene Variante bleibt als `adopted`, eine früher übernommene Fassung wird `superseded`. Freigaben gelten also nie für eine nicht übernommene Variante.
+- **Verwerfen:** `discard <variante> --reason "…" --confirm` setzt `discarded` mit Datum und Grund; die Datei bleibt erhalten. `wissensstand.py` führt verworfene Varianten unter „Verworfene Varianten“ („Variante B am … verworfen“), damit sie nicht erneut vorgeschlagen werden.
+- **Prüfung:** `validate_project.py` prüft Schema, Dateiname = Ziel, bekannte Abschnitte, eindeutige Varianten-IDs und -Namen, höchstens eine übernommene Fassung und einen Grund bei `discarded`.
+- **Chat-Wiedereinstieg:** `START.md`, Abschnitt „Varianten“ und Aktionstabelle (`variant.create`, `variant.update`, `variant.adopt`, `variant.continue`, `variant.discard`).
 
 ## Erinnerungs-Queue (#1032)
 
