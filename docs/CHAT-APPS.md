@@ -53,6 +53,10 @@ Welcher Weg für v0.5 gilt, wird am Ende von v0.2 entschieden.
 
 Es gelten dieselben Regeln wie im Chat. Alles kommt auf den Arbeits-Branch, als ein Commit je Aktion. Ins Buch kommt es nur über „Änderungen übernehmen“ mit Bestätigung, und jede Freigabe braucht eine eigene Bestätigung. Für private Repositorys muss die GitHub-App „Claude Github MCP Connector“ auf dem Besitzerkonto installiert sein. Die App gehört nicht zum Lieferumfang von v1.0 ([D06](ENTSCHEIDUNGEN-v1.0.md#d06--eigene-web-app-ohne-integrierten-modellaufruf)). Ihre Dateien kommen mit dem Update nicht in die Bibliotheken. Einrichtung, Grenzen und Nachziehen: [apps/claude/README.md](https://github.com/ploeffler/GhostWriter/blob/main/apps/claude/README.md).
 
+## Lektorat-Fundstellen und Faktencheck (#1161)
+
+Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysis/language/run-NNN.json` als strukturierte Liste. Jede Fundstelle zeigt Stelle, Befund, ALT-Zitat und die Entscheidung; „Übernehmen“ legt sie als Hinweis in `story/hints.yml` ab, „Verwerfen“ lässt sie stehen. Der Manuskripttext wird nie automatisch geändert. Widersprüche aus `analysis/continuity` stehen getrennt. Der Faktencheck ist eine eigene Zeile: Er startet nur mit einem Anbieter mit Websuche und weist Quellen aus; ohne einen solchen bleibt der Weg über die Warteschlange.
+
 ## Dateien im Chat übergeben (#260)
 
 „Manuskript ausgeben“ baut das PDF in der Action „Manuskript ausgeben“; der Chat holt es mit `scripts/fetch_artifact.py` ab und übergibt es als Datei. Stand 11.11.2026, **noch nicht in allen Apps praktisch geprüft**:
