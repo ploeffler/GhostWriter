@@ -7,8 +7,6 @@
 
 Ein Absatz mit **fett** und *kursiv*.
 
-[QUELLE PRÜFEN: Beispiel]
-
 <!-- gw:q {"id":"q-1","state":"open"} -->
 
 ![](bild:img-1)
@@ -30,7 +28,6 @@ Ein Baustein.
     const out = md.value();
     const checks = [
       ['Überschrift', /# Probe/.test(out)],
-      ['Marker', out.includes('[QUELLE PRÜFEN: Beispiel]')],
       ['Kommentar', out.includes('<!-- gw:q')],
       ['Bildverweis', out.includes('bild:img-1')],
       ['Baustein', out.includes('::: {.baustein}')],

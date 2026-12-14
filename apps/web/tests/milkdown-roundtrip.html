@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<base href="../">
+<title>Milkdown-Roundtrip (#1156)</title>
+<p id="result">RUN</p>
+<script src="milkdown-editor-web.js"></script>
+<script>
+(async () => {
+  const fixtures = [
+    ['Ein einfacher Absatz.', true],
+    ['Erster Absatz.\n\nZweiter Absatz mit **fett** und *kursiv*.', true],
+    ['# Überschrift\n\nEin Absatz.', true],
+    ['- eins\n- zwei\n\nEin Absatz.', true],
+    ['> Zitat\n\nEin Absatz.', true],
+    ['```\nroher Code\n```', true],
+    ['<!-- gw:q {"id":"q-1","state":"open"} -->\n\nEin Absatz.', true],
+    ['<!-- gw:block {"id":"b-1","type":"baustein","meta":{"name":"szene"}} -->\n\n::: {.baustein}\nEin Baustein.\n:::', true],
+    ['![](bild:img-1)', true],
+    ['Text mit [Verweis](https://example.invalid).', true],
+    ['[QUELLE PRÜFEN: Beispiel]', false]
+  ];
+  const check = (v, m) => { if (!v) throw Error(m); };
+  try {
+    for (const [source, same] of fixtures) {
+      const area = document.createElement('textarea'); area.value = source; document.body.appendChild(area);
+      let got = null, error = null;
+      try { const md = await milkdownCreate(area); got = md.value(); md.destroy(); }
+      catch (e) { error = e && e.message || String(e); }
+      check(area.value === source, 'Textfeld wurde verändert: ' + JSON.stringify(source));
+      if (same) check(error === null, 'unerwarteter Rückfall: ' + error);
+      else check(error && error.includes('bewahrt diesen Text nicht unverändert'), 'Rückfall fehlt: ' + error);
+      if (same) check(got === source, 'Roundtrip weicht ab: ' + JSON.stringify({source, got}));
+      area.remove();
+    }
+    document.getElementById('result').textContent = 'PASS: einfache Absätze, Code, Zitat, Liste, Marker, gw:block, bild und Verweis roundtrippen; unbekannte Klammer-Syntax fällt ohne Textänderung zurück.';
+  } catch (e) {
+    document.getElementById('result').textContent = 'FAIL:' + (e && e.message || e);
+  }
+})();
+</script>
+</html>

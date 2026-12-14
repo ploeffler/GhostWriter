@@ -67,7 +67,8 @@ async function editorAttach(name, root){
       GW_EDITOR.active = {area, initial, editor:md, observer, note, destroy:md.destroy}; syncLock();
     } catch (e) {
       if (md) md.destroy();
-      area.hidden = false; const n = document.createElement("p"); n.textContent = "Milkdown nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n);
+      area.hidden = false; const n = document.createElement("p");
+      n.textContent = e && /^Milkdown/.test(e.message) ? e.message : "Milkdown nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n);
     }
     return;
   }
