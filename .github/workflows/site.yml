@@ -98,20 +98,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.html_url // empty' 2>/dev/null || true)
-          cname=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.cname // empty' 2>/dev/null || true)
+          # Fehlt Pages (HTTP 404), schreibt `gh api` den Fehlertext nach stdout; `--jq` greift dann nicht.
+          # Deshalb über eine Pipe lesen: jq verwirft den Fehlertext und liefert leer (#1272).
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>/dev/null | jq -r '.html_url // empty' 2>/dev/null || true)
+          cname=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>/dev/null | jq -r '.cname // empty' 2>/dev/null || true)
           echo "base=$url" >> "$GITHUB_OUTPUT"
           echo "cname=$cname" >> "$GITHUB_OUTPUT"
       - name: Website bauen und prüfen
         id: build
         env:
           GHOSTWRITER_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_URL: ${{ steps.feed.outputs.base }}
+          PAGES_CNAME: ${{ steps.feed.outputs.cname }}
         run: |
-          base="${{ steps.feed.outputs.base }}"
           python scripts/build_site.py . -o _site \
-            --base-url "$base" \
-            --pages-cname "${{ steps.feed.outputs.cname }}" \
-            --feed-state-url "${base%/}/feed-state.json"
+            --base-url "$BASE_URL" \
+            --pages-cname "$PAGES_CNAME" \
+            --feed-state-url "${BASE_URL%/}/feed-state.json"
       - name: Meldung
         run: |
           echo "### Website" >> "$GITHUB_STEP_SUMMARY"
@@ -122,7 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type' 2>/dev/null)" = "workflow" ]; then
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>/dev/null | jq -r '.build_type // empty' 2>/dev/null)" = "workflow" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
