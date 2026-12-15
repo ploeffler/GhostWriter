@@ -43,6 +43,19 @@ class SiteWorkflowTest(unittest.TestCase):
         self.assertNotIn('exit 1', run)
         self.assertIn('2>/dev/null', run)
 
+    def test_feed_reads_pages_through_a_pipe_so_the_error_text_stays_out(self):
+        run = steps('build')[index('build', lambda s: s.get('id') == 'feed')]['run']
+        commands = [line for line in run.splitlines() if line.strip() and not line.strip().startswith('#')]
+        self.assertFalse([line for line in commands if '--jq' in line], "gh api --jq gibt bei 404 den Fehlertext aus (#1272)")
+        self.assertTrue(all('| jq -r' in line for line in commands if line.startswith(('url=', 'cname='))))
+
+    def test_build_gets_the_address_through_env_not_inline(self):
+        step = steps('build')[index('build', lambda s: s.get('id') == 'build')]
+        self.assertEqual(step['env']['BASE_URL'], '${{ steps.feed.outputs.base }}')
+        self.assertEqual(step['env']['PAGES_CNAME'], '${{ steps.feed.outputs.cname }}')
+        self.assertNotIn('steps.feed.outputs', step['run'])
+        self.assertIn('"$BASE_URL"', step['run'])
+
     def test_without_pages_the_preview_is_attached_and_nothing_published(self):
         preview = steps('build')[index('build', lambda s: s.get('with', {}).get('name') == 'site-vorschau')]
         self.assertIn("steps.pages.outputs.ready != 'true'", preview['if'])

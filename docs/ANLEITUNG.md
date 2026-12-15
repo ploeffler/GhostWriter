@@ -223,7 +223,7 @@ In **Einstellungen › KI** findest du den Abschnitt **OpenHands (Cloud)**. Trag
 
 **Modell und Anbieter:** Sie kommen aus `ai.yml` auf dem Standard-Branch der Bibliothek (`ai.default_provider`, `ai.default_model`); die App übergibt daraus `llm_model` beim Start. Ein Anbieterschlüssel wird **nicht** aus dem Browser mitgegeben und es gehen keine `secrets` an die Sandbox. Fehlt `ai.yml`, Anbieter oder Modell, nennt die App den Grund und startet nichts. Der OpenHands-Schlüssel für die Verbindung zum Konto bleibt getrennt davon im Browser (`gw.ki.openhands`). Das Guthaben aus `GET /api/billing/credits` steht nur im Abschnitt, nicht im Kopf der App.
 
-**Kontingent:** Ist ein Schlüssel gespeichert, zeigt der Kopf „16 von 20 Sandbox-Starts heute“ mit der Zurücksetzzeit als Tooltip; ab drei übrigen Läufen wird die Anzeige rot. Bei 0 ist nur eine neue Sandbox gesperrt; bestehende Sitzungen und Sandboxes bleiben nutzbar, der Hinweis nennt die Zurücksetzzeit sowie die Warteschlange. Die App liest das Kontingent nach jedem Start und beim Zurückkehren in den Tab neu, nicht im Sekundentakt.
+**Kontingent:** Ist ein Schlüssel gespeichert, zeigt der Kopf „16 von 20 Sandbox-Starts heute frei“ mit der Zurücksetzzeit als Tooltip; ab drei übrigen Läufen wird die Anzeige rot. Bei 0 ist nur eine neue Sandbox gesperrt; bestehende Sitzungen und Sandboxes bleiben nutzbar, der Hinweis nennt die Zurücksetzzeit sowie die Warteschlange. Die App liest das Kontingent nach jedem Start und beim Zurückkehren in den Tab neu, nicht im Sekundentakt.
 
 ## Plugins im Buch ein- und ausschalten
 

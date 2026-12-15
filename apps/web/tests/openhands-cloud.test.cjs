@@ -428,7 +428,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, used_today:4, remaining:16, reset_at:"2026-12-14T00:00:00+00:00"})}}));
   let q = await api.ohQuotaLoad();
   assert.equal(q.remaining, 16);
-  assert.equal(qel.textContent, "16 von 20 Sandbox-Starts heute");
+  assert.equal(qel.textContent, "16 von 20 Sandbox-Starts heute frei");
   assert.equal(qel.hidden, false);
   assert.match(qel.title, /Zurückgesetzt um/);
   assert.equal(qel.classList.contains("quota-low"), false);
@@ -437,7 +437,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   ({api} = make({store:{"gw.ki.openhands":KEY}, elements:{ohquota:qel},
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:1})}}));
   await api.ohQuotaLoad();
-  assert.equal(qel.textContent, "1 von 20 Sandbox-Starts heute");
+  assert.equal(qel.textContent, "1 von 20 Sandbox-Starts heute frei");
   assert.equal(qel.classList.contains("quota-low"), true);
   qel = quotaEl();
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, elements:{ohquota:qel},
