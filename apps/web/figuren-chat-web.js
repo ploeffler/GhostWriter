@@ -4,7 +4,7 @@
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
   const base = `Figurengespräch ${who}\n\nAntworte in der Rolle von ${who}. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
-  return base + (context ? "\n\n" + String(context).trim() : "") + "\n\n" + msg;
+  return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
 }
 function figureChatContext(box, name){
   const val = sel => { const el = box && box.querySelector ? box.querySelector(sel) : null; return el && el.value != null ? String(el.value).trim() : ""; };
@@ -90,15 +90,44 @@ async function ohStartFigureLocked(id, name, text, context){
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur")});
   return run.id;
 }
+function figureChatVisible(m){
+  if (!m || m.kind !== "message" || m.from !== "du") return m;
+  const s = String(m.text || ""), marker = "\n\nFrage:\n";
+  if (s.startsWith("Figurengespräch ") && s.includes(marker)) return Object.assign({}, m, {text:s.slice(s.lastIndexOf(marker) + marker.length)});
+  if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
+  return m;
+}
+function figureChatInitials(name){
+  return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+}
+function figureChatMarkdown(text){
+  const t = String(text || "");
+  if (typeof mdDoc === "function") return mdDoc(t);
+  return esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
+}
+function figureChatLamp(st){
+  if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung fehlt"};
+  if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
+  if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
+  if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
+  return {state:"ok", text:"bereit"};
+}
 function figureChatPanel(root){
   const box = root && root.querySelector && root.querySelector("#gw-figur");
   if (!box || box.querySelector("[data-figchat]")) return;
   const name = ((box.querySelector("#f-name") || {}).value || "").trim() || box.dataset.id || "Figur";
   const id = String((box.dataset && box.dataset.id) || name).trim() || name;
   const context = figureChatContext(box, name);
+  const role = ((box.querySelector("#f-role") || {}).value || "").trim() || box.dataset.role || "";
+  const roleText = typeof ROLE_DE !== "undefined" ? (ROLE_DE[role] || role) : role;
+  const img = box.querySelector("figure img"), portrait = (img && img.src) || "";
+  const lamp0 = figureChatLamp(null);
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Figurengespräch"); panel.dataset.figchat = "1";
-  panel.innerHTML = `<details open><summary><b>Figurengespräch</b> <span class="dim">OpenHands</span></summary>`
-    + `<p class="dim gw-wchat-ctx">Figur: ${esc(name)}</p>`
+  panel.innerHTML = `<details open><summary><b>Figurengespräch</b></summary>`
+    + `<div class="gw-figchat-head"><span class="gw-figchat-ava">${portrait ? `<img src="${esc(portrait)}" alt="${esc(name)}">` : `<span aria-hidden="true">${esc(figureChatInitials(name))}</span>`}</span>`
+    + `<div class="gw-figchat-meta"><b>${esc(name)}</b>${roleText ? `<span>${esc(roleText)}</span>` : ""}<span class="dim">OpenHands</span></div>`
+    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></div>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
@@ -108,18 +137,21 @@ function figureChatPanel(root){
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
-    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
+    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state");
   let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
   const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
   const render = st => {
     loaded = true;
     last = st;
-    const msgs = st.messages || [];
+    const msgs = (st.messages || []).map(figureChatVisible).filter(m => m && String(m.text || "").trim());
     log.innerHTML = msgs.length ? msgs.map(m => m.kind === "message"
-      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div></div>`
+      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${m.from === "du" ? esc(m.text) : figureChatMarkdown(m.text)}</div></div>`
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
+    const lampState = figureChatLamp(st);
+    if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
+    if (state) state.textContent = lampState.text;
     hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
