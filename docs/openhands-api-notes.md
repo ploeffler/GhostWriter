@@ -7,7 +7,7 @@ Bezüge: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (Stufe 1 
 ## Wozu wir die API nutzen
 
 1. **App-KI in der Web-App.** Die Einstellungen haben eine Gruppe „KI“ mit einem Abschnitt „OpenHands (Cloud)“. Die App startet dort eine Sitzung, beobachtet den Start und zeigt Status und Link. Der Chat führt die vorhandene Sitzung weiter (#1143).
-2. **Delegation im Programm.** GW-CODEBOSS startet je Auftrag einen Thread (Worker) als eigene Sitzung mit frischem Kontext. GW-PLAN plant nur und startet nichts.
+2. **Delegation im Programm.** GW-CODEBOSS bleibt als dauerhafte Koordinationssitzung bestehen. Je Auftrag startet er einen Worker als eigene Sitzung mit eigener Sandbox und frischem Kontext; nach der Übergabe löscht CODEBOSS die Worker-Sandbox. GW-PLAN plant nur und startet nichts.
 3. **Nachlesen.** Verlauf und Ereignisse einer Sitzung lesen, wenn ein Auftrag hängt oder ein Bericht fehlt.
 
 ## Anmeldung
@@ -96,10 +96,12 @@ Eine Sandbox trägt mehrere Sitzungen. Der Sitzungsdatensatz führt `sandbox_id`
 | Threads laufen nacheinander (Kette, z. B. Q240 → Q241 → Q242) | eine Sandbox je Bibliothek, Sitzungen mit `sandbox_id` darauf |
 | Threads laufen parallel (Wellen mit zwei bis fünf Aufträgen) | eine Sandbox je Thread |
 | Reine Lese- oder Doku-Aufträge | eine Sandbox je Bibliothek genügt |
+| `GW-CODEBOSS` (Koordination) | eine dauerhafte Sitzung/Sandbox; bleibt bestehen |
+| Worker je Auftrag | eigene Sandbox; nach der Übergabe löschen |
 
-Die Sandbox ist der teure Teil, die Sitzung darauf billig. Nach getaner Arbeit `pause`n statt laufen lassen und die Zahl laufender Sitzungen im Blick behalten.
+Die Sandbox ist der teure Teil, die Sitzung darauf billig. Sind die Aufträge eines Workers beendet, entfernt CODEBOSS (nicht der Worker selbst) dessen Sandbox mit `DELETE /api/v1/sandboxes/{id}`, statt sie nur zu pausieren. Eine pausierte Worker-Sandbox ist nur ein Notfall. Schläft ein Worker ein, startet CODEBOSS ihn neu oder verwirft ihn; kein anderer Worker wartet darauf. Die Zahl laufender Sitzungen im Blick behalten.
 
-**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Deshalb wird `sandbox_workspace: "same"` bei uns nicht verwendet. Es gibt kein automatisches Anlegen; pausiert wird von Hand.
+**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Deshalb wird `sandbox_workspace: "same"` bei uns nicht verwendet. Es gibt kein automatisches Anlegen; Worker-Sandboxes entfernt CODEBOSS nach der Übergabe.
 
 ## Prüfen und Anlegen beim Verbinden mit dem Buch
 
