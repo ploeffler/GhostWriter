@@ -4,6 +4,19 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 // Vorlage aus der Laufzeit holen (ein JS-Zeichenfolgenliteral)
+// #1308: kein „Nur Text“-Knopf mehr über dem Manuskript; der Zustand kommt aus den Einstellungen
+const breitSrc = read("abschnitt-breit-web.js");
+assert.equal(/data-wtext|Nur Text/.test(breitSrc), false, "kein Nur-Text-Knopf auf der Abschnittsseite");
+assert.match(breitSrc, /gw-texton", store\.get\("gw\.wide\.text"\) === "1"/, "beim Aufbau aus dem gemerkten Zustand");
+assert.equal(/\.gw-textbar/.test(read("web.css")), false, "keine Leiste über dem Text mehr");
+// #1306: Seite nutzt den Platz abzüglich des gewählten Rands; Griff sichtbar; zu breite Altwerte fallen zurück
+const css = read("web.css");
+assert.match(css, /\.one\.one-wide\{max-width:none;padding-inline:var\(--gw-margin,24px\)\}/, "Deckel weg, Rand einstellbar");
+assert.match(css, /\.gw-sep::after\{content:"⋯"/, "sichtbarer Griff am Trenner");
+assert.match(css, /\.gw-sep:hover::after/, "Griff hebt sich beim Überfahren hervor");
+assert.match(breitSrc, /function wideMargin\(\)/, "Rand kommt je Gerät aus dem Speicher");
+assert.match(breitSrc, /one\.style\.setProperty\("--gw-margin"/, "Rand wird an der Seite gesetzt");
+assert.match(breitSrc, /Spalten lassen sich ziehen\./, "einmaliger Hinweis auf das Ziehen");
 const lite = read("vendor/gw-lite.js"), m = /\["abschnitt-bearbeiten"\]\s*=\s*\{html:("(?:[^"\\]|\\.)*")/.exec(lite);
 assert.ok(m, "Vorlage abschnitt-bearbeiten nicht in vendor/gw-lite.js gefunden");
 const html = JSON.parse(m[1]), at = s => { const i = html.indexOf(s); assert.ok(i >= 0, "fehlt im Widget: " + s); return i; };
@@ -17,11 +30,16 @@ assert.match(html, /id="gw-chars">\s*\{\{#ALL_CHARACTERS\}\}\s*<label/);
 
 // Erkennung mit einfachen Knoten
 const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
-vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip};", ctx);
+vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip, wideFit, wideMargin};", ctx);
 const node = (sels, attr) => ({getAttribute: a => a === "data-gw-if" ? (attr || null) : null, querySelector: s => sels.includes(s) ? {} : null});
 const R = {goal:node(["#gw-goal"]), marker:node([], "MARKERS"), markerOhneAttr:node([".gw-mk"]), checks:node([], "CHECKS_JSON"), checksInhalt:node(["[data-gw-checks]"]), hints:node([], "HINTS"), chars:node([], "CHARACTERS_ENABLED"), charsInhalt:node(["#gw-chars"]),
   ms:node(["#gw-ms"]), fc:node(["#gw-fc"]), steer:node(["[data-task]"]), save:node(["#gw-save"]), fremd:node([])};
 const role = k => ctx.api.wideRole(R[k]);
+// Gespeicherte Breiten fallen auf die Vorgaben zurück, wenn der Text unter 560 px rutscht (#1306)
+assert.equal(ctx.api.wideFit(1920 - 48, 360, 520), true, "breiter Schirm: gezogene Spalten bleiben");
+assert.equal(ctx.api.wideFit(1400 - 48, 360, 520), false, "zu breite Altwerte: Textspalte zu schmal");
+assert.equal(ctx.api.wideFit(1400 - 48, 250, 360), true, "Vorgabebreiten passen auch bei 1400 px");
+assert.equal(ctx.api.wideMargin(), 24, "ohne Angabe 24 px");
 assert.deepEqual(["goal", "marker", "marker", "checks", "checks", "hints", "chars", "chars", "ms", "fc", "steer", "save", "other"].join(), Object.keys(R).map(role).join());
 const lock = kids => ({children:kids}), full = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"].map(k => R[k]);
 assert.equal(ctx.api.wideClassify(lock(full)).ok, true, "vollständige Folge");

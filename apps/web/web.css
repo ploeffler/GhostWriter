@@ -101,9 +101,9 @@
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
-.gw-secnav,.gw-tabs,.gw-textbar,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
+.gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
 @media (min-width:1400px){
-  .one.one-wide{max-width:1600px}
+  .one.one-wide{max-width:none;padding-inline:var(--gw-margin,24px)}   /* voller Platz abzüglich gewähltem Rand (#1306) */
   #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
   #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
   #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
@@ -119,18 +119,19 @@
   .gw-pane.on{display:flex}
   .gw-pane-empty{display:block;margin:6px 0}
   .gw-col-side .gw-two{grid-template-columns:1fr!important}
-  .gw-textbar{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px);border-top:.5px solid var(--border)}
-  .gw-textbar+*{border-top:0!important}
   #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side,#gw-abschnitt.gw-wide.gw-texton .gw-sep{display:none}
   #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
-  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Nur Text“: Lesebreite wie bisher */
+  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Seitenspalten ausblenden“: Lesebreite wie bisher (#1308) */
   /* Trenngriffe und einklappbare Reiterspalte (#1050) */
   .gw-sep{display:block;grid-row:2;align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative;outline:none}
   #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
   .gw-lockable>.gw-sep{grid-column:2;grid-row:1}
   .gw-sep::before{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:var(--border);border-radius:1px}
+  .gw-sep::after{content:"⋯";position:absolute;top:50%;left:5px;transform:translate(-50%,-50%);font-size:14px;line-height:1;color:var(--text-secondary);pointer-events:none}   /* sichtbarer Griff (#1306) */
   .gw-sep:hover::before,.gw-sep:focus-visible::before,.gw-sep.drag::before{background:var(--text-accent,#2563eb)}
+  .gw-sep:hover::after,.gw-sep:focus-visible::after,.gw-sep.drag::after{color:var(--text-accent,#2563eb)}
+  .gw-drag-hint{margin:6px 0 0;font-size:12px}
   .gw-sep:focus-visible{outline:2px solid var(--text-accent,#2563eb);outline-offset:-2px}
   .gw-tab-i,.gw-fold{display:none}
   .gw-tabs{align-items:center}
