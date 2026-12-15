@@ -237,7 +237,7 @@ function wideChat(main, nd, msEl){
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-wchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
   let msgs = [], busy = false, loaded = false, loading = false;
   const say = t => { if (msg) msg.textContent = t; };
-  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocked() || !ta.value.trim(); };
+  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
   const render = st => {
     loaded = true;
     Object.assign(OH_LAST, {text:st.text, messages:st.messages || [], ui_url:st.ui_url || "", error:st.error || "", cost:st.cost || "", tokens:st.tokens, profile:st.profile || "", state:st.state});
@@ -247,7 +247,7 @@ function wideChat(main, nd, msEl){
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
     const own = st.own || (st.book && st.book === ohConsentBook());
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? "Kontingent für heute aufgebraucht. Bitte die Warteschlange nutzen." : "";
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt.") : "";
     cost.textContent = "Kosten: " + (OH_LAST.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (OH_LAST.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? (own ? "Sitzung bereit." : "Noch keine Sitzung für dieses Buch. Die erste Nachricht startet sie.")

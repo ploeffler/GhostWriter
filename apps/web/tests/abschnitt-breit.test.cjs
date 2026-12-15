@@ -74,4 +74,8 @@ assert.match(prompt, /Kontext/); assert.match(prompt, /Kürzer bitte/); assert.m
 const src = read("abschnitt-breit-web.js");
 assert.match(src, /wideChat\(main, nd, byRole\.ms\)/);
 assert.match(src, /data-wchat="send"/); assert.match(src, /Kontext: /); assert.match(src, /data-wchat-prop/);
+// A1: Quota sperrt im Abschnitts-Chat nur die Neuanlage, nicht das Senden in bestehender Sandbox
+assert.match(src, /send\.disabled = !loaded \|\| busy \|\| !ohKey\(\) \|\| !ohConsentOk\(\) \|\| ohQuotaBlocksStart\(\)/);
+assert.doesNotMatch(src, /send\.disabled = .*ohQuotaBlocked\(\)/);
+assert.match(src, /bestehende Sandbox wird weiter genutzt/);
 console.log("abschnitt-breit.test.cjs: ok");
