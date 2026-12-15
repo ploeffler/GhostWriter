@@ -51,6 +51,16 @@
 .gw-card>.gw-eds2>summary{padding:6px var(--pad-md,14px) 8px;font-size:13px;border-top:.5px dashed var(--border,#d6d3c8)}
 .gw-edlist{margin:0;padding:2px 14px 10px 32px}
 .gw-edlist li{margin:3px 0}
+/* Bücherregal-Kopf (#1323): Daten, Neue Serie, Neues Buch und Bibliothek-Einstellungen als eine Knopf-Familie.
+   Das Widget bringt die drei Aktionsknöpfe mit Inline-Stilen; diese Regeln vereinheitlichen Form und Rangfolge. */
+#gw-regal [data-gw-head]{gap:8px}
+#gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:13px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+#gw-regal [data-gw-head] .gw-regal-btn i{font-size:16px;width:16px;height:16px}
+#gw-regal [data-gw-head] .gw-regal-btn:not(.gw-regal-primary){border:.5px solid var(--border-strong)!important;background:var(--surface-1)!important;color:var(--text-primary)!important}
+#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid #e8731c!important;background:#e8731c!important;color:#fff!important;font-weight:600}
+#gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
+#gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+@media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:#e0a100}
 @media (max-width:600px){

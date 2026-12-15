@@ -167,6 +167,16 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-card>.gw-eds2>summary{padding:6px var(--pad-md,14px) 8px;font-size:13px;border-top:.5px dashed var(--border,#d6d3c8)}
 .gw-edlist{margin:0;padding:2px 14px 10px 32px}
 .gw-edlist li{margin:3px 0}
+/* Bücherregal-Kopf (#1323): Daten, Neue Serie, Neues Buch und Bibliothek-Einstellungen als eine Knopf-Familie.
+   Das Widget bringt die drei Aktionsknöpfe mit Inline-Stilen; diese Regeln vereinheitlichen Form und Rangfolge. */
+#gw-regal [data-gw-head]{gap:8px}
+#gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:13px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+#gw-regal [data-gw-head] .gw-regal-btn i{font-size:16px;width:16px;height:16px}
+#gw-regal [data-gw-head] .gw-regal-btn:not(.gw-regal-primary){border:.5px solid var(--border-strong)!important;background:var(--surface-1)!important;color:var(--text-primary)!important}
+#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid #e8731c!important;background:#e8731c!important;color:#fff!important;font-weight:600}
+#gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
+#gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+@media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:#e0a100}
 @media (max-width:600px){
@@ -1484,7 +1494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "d35562889cb9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "dd679e3b835f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -5578,6 +5588,27 @@ function regalGroup(g){
   d.addEventListener("toggle", () => store.set(key, d.open ? "1" : "0"));
   return d;
 }
+function regalButtons(root){
+  const frame = root && (root.id === "gw-regal" ? root : root.querySelector && root.querySelector("#gw-regal"));
+  const head = frame && frame.querySelector && frame.querySelector("[data-gw-head]");
+  if (!head) return;
+  const mark = (btn, primary) => {
+    if (!btn || !btn.classList) return;
+    btn.classList.add("gw-regal-btn"); if (primary) btn.classList.add("gw-regal-primary");
+    if (btn.setAttribute) btn.setAttribute("type", "button");
+  };
+  head.querySelectorAll(".gw-btn").forEach(btn => mark(btn, btn.id === "gw-newbook"));
+  const scope = root && root.querySelector ? root : (typeof document !== "undefined" ? document : null);
+  const settings = scope && scope.querySelector && scope.querySelector('[data-act="library-settings-open"]');
+  if (!settings || (head.contains && head.contains(settings))) return;
+  const bar = settings.closest ? settings.closest(".row") : settings.parentNode;
+  if (settings.classList) settings.classList.remove("btn");
+  mark(settings, false); if (settings.classList) settings.classList.add("gw-regal-settings");
+  if (settings.setAttribute){ settings.setAttribute("title", "Bibliothek-Einstellungen"); settings.setAttribute("aria-label", "Bibliothek-Einstellungen"); }
+  const first = head.querySelector("#gw-data");
+  if (first && head.insertBefore) head.insertBefore(settings, first); else head.appendChild(settings);
+  if (bar && bar.remove) bar.remove();
+}
 function regalPatch(root){
   const shelf = root.querySelector && root.querySelector(".gw-shelf"); if (!shelf) return;
   shelf.querySelectorAll(".gw-card").forEach(regalTidy);
@@ -5599,7 +5630,7 @@ function regalPatch(root){
   shelf.dataset.acc = "1"; shelf.style.display = "block"; shelf.textContent = "";
   groups.forEach(g => shelf.appendChild(regalGroup(g)));
 }
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") regalPatch(root); }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); } }; }
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.
