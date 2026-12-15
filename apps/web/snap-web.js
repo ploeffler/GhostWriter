@@ -17,7 +17,7 @@ function snapStore(){
   return {mem:false, get:k => run("readonly", s => s.get(k)).then(r => r || null), put:e => run("readwrite", s => s.put(e)), all:() => run("readonly", s => s.getAll()).then(a => a || []), del:k => run("readwrite", s => s.delete(k)), clear:() => run("readwrite", s => s.clear())};
 }
 const SB = snapStore();
-let snapPuts = 0;
+let snapPuts = 0, snapError = "";
 async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus entfernen (Meta-Einträge bleiben)
   const all = (await SB.all()).filter(e => !e.meta); if (all.length <= SNAP_MAX) return;
   all.sort((a, b) => a.t - b.t); for (const e of all.slice(0, all.length - SNAP_MAX)) await SB.del(e.key);
@@ -25,15 +25,17 @@ async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus 
 GW_PORTS.snap = {
   async put(repo, ref, path, f){
     if (!f || typeof f.text !== "string") return;
-    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
+    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); snapError = ""; if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gespeichert werden; der Text bleibt in dieser Sitzung erhalten."; }
   },
-  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
-  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
-  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
+  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelesen werden."; return null; } },
+  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelesen werden."; return null; } },
+  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); snapError = ""; } catch (e) { snapError = "Der Offline-Bestand konnte nicht gespeichert werden."; } },
+  status(){ return {mem:SB.mem, error:snapError}; },
   async clear(id){   // ohne Angabe: der Bestand des aktiven Kontos (bzw. der ohne Konto); sonst der des genannten Kontos
     try {
       const who = id !== undefined ? id : (typeof accActiveId === "function" ? accActiveId() : 0), legacy = !!who && typeof accLegacyId === "function" && String(who) === String(accLegacyId());
       for (const e of await SB.all()) if (snapOwn(e.key, who) || (legacy && snapOwn(e.key, 0))) await SB.del(e.key);
-    } catch (e) {}
+      snapError = "";
+    } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelöscht werden."; }
   }
 };

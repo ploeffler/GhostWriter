@@ -47,6 +47,12 @@ const nap = () => new Promise(r => setTimeout(r, 5));
   await assert.rejects(t.api.getFile("a.md", "main")); t.ctx.S.repo = "anders"; await assert.rejects(t.api.getFile("a.md", "ghostwriter/x")); t.ctx.S.repo = "r";
   // Abmelden: clear leert die Ablage
   await t.ctx.GW_PORTS.snap.clear(); assert.equal(await t.api.SB.get("o/r|ghostwriter/x|a.md"), null);
+  // Speicherfehler werden nicht still verschluckt: Status nennt den Grund, der Text bleibt in der Sitzung.
+  assert.equal(t.ctx.GW_PORTS.snap.status().mem, true); assert.equal(t.ctx.GW_PORTS.snap.status().error, "");
+  const put = t.api.SB.put; t.api.SB.put = async () => { throw new Error("Quota"); };
+  await t.ctx.GW_PORTS.snap.put("o/r", "ghostwriter/x", "a.md", {text:"A", sha:"s", commit:"c"});
+  assert.match(t.ctx.GW_PORTS.snap.status().error, /nicht gespeichert/);
+  t.api.SB.put = put;
 
   // 6 Start offline: library.json aus der Ablage zeigt das Bücherregal; ein nie geöffnetes Repository bekommt die verständliche Meldung
   t = make(); const lib = JSON.stringify({books:[{branch:"b1", title:"A"}, {branch:"b2", title:"B"}]}); t.git.files["library.json"] = lib;
