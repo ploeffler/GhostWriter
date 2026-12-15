@@ -5,14 +5,18 @@ const gwNetErr = e => !!(e && (e.code === "offline" || e.code === "server_unavai
 async function getFile(path, ref, fresh, allowStale, options){
   const key = (ref || "") + "|" + path, repo = S.owner + "/" + S.repo;
   if (!fresh && S.files.has(key)) return S.files.get(key);
+  const check = () => { if (options && options.current && !options.current()) throw {code:"account_changed"}; };
   let f;
   try { f = await GW_PORTS.git.getFile(path, ref, options); }
   catch (e) {
+    check();
     const old = gwNetErr(e) && (!fresh || allowStale) && GW_PORTS.snap ? await GW_PORTS.snap.get(repo, ref, path) : null;
+    check();
     if (!old) throw e;   // nie gelesen oder kein Netzfehler: der Fehler bleibt
     f = {text:old.text, sha:old.sha, commit:old.commit, stale:old.t};
     S.stale = S.stale ? Math.min(S.stale, old.t) : old.t;   // ältester benutzter Stand, für den Hinweis in der Leiste
   }
+  check();
   if (f === null){ S.files.delete(key); return null; }
   if (f.text === null) throw {message:"Datei nicht lesbar: " + path};
   if (!f.stale && GW_PORTS.snap) GW_PORTS.snap.put(repo, ref, path, f);   // nicht warten

@@ -16,8 +16,8 @@ async function webTokenKey(){
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 async function webAccount(opts){
-  opts = opts || {}; const t = token(); if (!t) throw {code:"no_token", message:"Nicht angemeldet."};
-  const key = await webTokenKey(); if (token() !== t) throw accountChanged();
+  opts = opts || {}; const t = token(), epoch = WEB_AUTH_EPOCH; if (!t) throw {code:"no_token", message:"Nicht angemeldet."};
+  const key = await webTokenKey(); if (epoch !== WEB_AUTH_EPOCH || token() !== t) throw accountChanged();
   if (!opts.fresh){
     if (WEB_ACCOUNT && WEB_ACCOUNT.token === t) return {...WEB_ACCOUNT.account};
     try { const a = JSON.parse(store.get("gw.account") || "null");
@@ -25,7 +25,7 @@ async function webAccount(opts){
     } catch (e) {}
     if (opts.cached) return null;
   }
-  const r = await rest("GET", "/user"); if (token() !== t) throw accountChanged();
+  const r = await rest("GET", "/user"); if (epoch !== WEB_AUTH_EPOCH || token() !== t) throw accountChanged();
   if (!r || !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(r.login || "") || !Number.isSafeInteger(r.id) || r.id <= 0)
     throw {code:"account_unknown", message:"Das GitHub-Konto konnte nicht sicher ermittelt werden. Bitte erneut anmelden."};
   const account = {login:r.login, user_id:r.id, key}; WEB_ACCOUNT = {token:t, account};
@@ -110,6 +110,7 @@ const GW_PORTS = {
       const [meta, commit] = await Promise.all([rest("GET", `${base}/contents/${encPath(path)}${q}`).catch(e => { if (o.optional && e.code === "http_404"){ missing = true; return null; } throw e; }), commitOf(o.owner || S.owner, o.repo || S.repo, ref)]);
       if (missing) return null;
       if (!meta || Array.isArray(meta) || meta.type !== "file") throw {message:"Datei nicht lesbar: " + path};
+      if (o.current && !o.current()) throw accountChanged();
       const text = meta.encoding === "base64" && typeof meta.content === "string" ? b64text(meta.content) : await rest("GET", `${base}/contents/${encPath(path)}${q}`, null, "application/vnd.github.raw+json");
       return {text, sha:meta.sha || null, commit};
     },
@@ -209,18 +210,62 @@ const GW_PORTS = {
     async listBranches(owner, repo, page){ const r = await rest("GET", `/repos/${owner}/${repo}/branches?per_page=100&page=${page || 1}`); return Array.isArray(r) ? r : []; }
   }
 };
+let WEB_REPO_REQUEST = 0;
+GW_PORTS.beginRepoOpen = () => {
+  const request = ++WEB_REPO_REQUEST, epoch = WEB_AUTH_EPOCH, t = token();
+  const current = () => request === WEB_REPO_REQUEST && epoch === WEB_AUTH_EPOCH && t === token();
+  // Bei älteren Installationen kann das Konto erst während des Öffnens bestätigt werden.
+  const account = accActiveId() ? Promise.resolve() : webAccount().catch(() => null);
+  return {
+    current,
+    account,
+    remember: accRememberRepo,
+    async openBook(branch){
+      GW_PORTS.repoOpeningBook = true;
+      try { return await openBook(branch); }
+      finally { GW_PORTS.repoOpeningBook = false; }
+    }
+  };
+};
+function wireRepoSelection(){
+  const pick = $("repoPick");
+  if (!pick) return;
+  const input = $("repoIn"), manual = $("repoManual"), remove = $("repoForget");
+  pick.addEventListener("change", () => {
+    input.value = pick.value;
+    manual.hidden = !!pick.value;
+    remove.hidden = !pick.value;
+    if (!pick.value) input.focus();
+  });
+  remove.addEventListener("click", () => {
+    accForgetRepo(pick.value);
+    S.msg = null;
+    connectView();
+    ($("repoPick") || $("repoIn")).focus();
+  });
+}
 /* Startseite: Anmeldung mit Token, danach Repository wählen */
-function connectView(){
+function connectView(retry){
   const t = token();
   const login = `<form id="fToken" style="display:flex;gap:8px;flex-wrap:wrap"><input class="in" id="tokenIn" type="password" style="flex:1 1 240px" placeholder="GitHub-Token (Fine-grained oder klassisch)" autocomplete="off"><button class="btn pri">Anmelden</button></form>
     <details class="dim" style="margin-top:14px" open><summary>Token anlegen</summary><ol><li>Auf GitHub unter <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a> einen Token anlegen.</li><li><b>Repository access:</b> nur das eine Repository mit deinen Büchern.</li><li><b>Repository permissions:</b> „Contents“ und „Pull requests“ jeweils <i>Read and write</i>; zusätzlich „Actions“ <i>Read and write</i>, wenn du Läufe starten willst (Probedruck, Vorabfassung, Auschecken).</li><li>Token kopieren und hier einfügen. Er bleibt nur in diesem Browser gespeichert, unter „Abmelden“ löschst du ihn wieder.</li></ol><p class="dim" style="margin:8px 0 0"><b>Nicht dein eigenes Repository?</b> Bist du dort nur Collaborator (z. B. im privaten Repository eines anderen Kontos), geht kein Fine-grained Token. Lege stattdessen einen <a href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=GhostWriter" target="_blank" rel="noopener">klassischen Token</a> an (Settings → Developer settings → Personal access tokens (classic)): Recht <code>repo</code>, dazu <code>workflow</code>, wenn du Läufe starten willst. Achtung: Er gilt für alle deine Repositories; wähle eine kurze Ablaufzeit.</p></details>`;
   const who = S.login && S.login !== "chat" ? S.login : "";
-  if (t && !who) GW_PORTS.git.me().then(w => { if (!w) return; S.login = w; const el = $("gwWho"); if (el) el.textContent = w; }).catch(() => {});
+  if (t && !who) GW_PORTS.git.me().then(w => { if (!w || token() !== t) return; S.login = w; const el = $("gwWho"); if (el) el.textContent = w; }).catch(() => {});
+  const history = t ? accRepos() : [];
+  const selected = retry === undefined ? history[0]?.repo || "" : history.find(x => x.repo.toLowerCase() === retry.trim().toLowerCase())?.repo || "";
+  const value = selected || (retry === undefined ? accLegacyRepo() : retry);
+  const options = history.map(({repo}) => `<option value="${esc(repo)}"${repo === selected ? " selected" : ""}>${esc(repo)}</option>`).join("");
   const repo = `<p class="dim" style="margin:0 0 10px">Angemeldet als <b id="gwWho">${esc(who || "…")}</b>. <button class="link" data-act="logout">Abmelden</button></p>
-    <form id="fConnect" style="display:flex;gap:8px;flex-wrap:wrap"><input class="in" id="repoIn" style="flex:1 1 240px" placeholder="owner/repo, z. B. chillyconcane/YAWA" value="${esc(store.get("gw.repo") || "")}" autocomplete="off"><button class="btn pri">Öffnen</button></form>`;
+    <form id="fConnect" style="display:grid;gap:8px;justify-items:start">
+      ${history.length ? `<label for="repoPick">Bekannte Repositories</label><select class="in" id="repoPick" style="max-width:100%;min-height:40px;font-size:16px">${options}<option value=""${selected ? "" : " selected"}>Anderes Repository …</option></select>` : ""}
+      <div id="repoManual" style="width:100%"${selected ? " hidden" : ""}><label for="repoIn">Repository (owner/repo)</label><input class="in" id="repoIn" style="width:100%;margin-top:4px" placeholder="owner/repo" value="${esc(value)}" autocomplete="off"></div>
+      <div class="row" style="gap:8px"><button class="btn pri" type="submit">Öffnen</button>${history.length ? `<button class="btn" id="repoForget" type="button"${selected ? "" : " hidden"}>Aus Liste entfernen</button>` : ""}</div>
+    </form>`;
   $("app").innerHTML = `<div class="one"><div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><i class="ti ti-books" style="font-size:22px;color:#e8731c"></i><b style="font-size:20px">GhostWriter öffnen</b></div>
     <p class="dim" style="margin:0 0 14px">Deine GhostWriter-Bibliothek auf GitHub – mit denselben Ansichten wie im Chat, aber ohne Chat. Gelesen und gespeichert wird direkt über GitHub mit deinem Token.</p>
     ${msgBox()}${t ? repo : login}
     ${t ? "" : '<p style="margin:12px 0 0"><button class="btn" data-act="wiz-start">Geführte Einrichtung starten</button></p>'}
     <p class="dim" style="margin:12px 0 0">Speichern legt Änderungen auf dem Arbeits-Branch ab und öffnet ein Änderungspaket. Ins Buch übernommen wird erst nach deiner Bestätigung. Fragen an eine KI gehen in dieser App noch nicht; dafür den Chat mit GhostWriter benutzen.</p></div></div>`;
+  wireRepoSelection();
+  if (retry !== undefined) ($("repoPick") && selected ? $("repoPick") : $("repoIn"))?.focus();
 }

@@ -222,9 +222,15 @@ The outbox assigns each new change to the account under which it was created. It
 
 ### Several accounts on one device
 
-Since 1.8.9 the web app remembers several GitHub accounts. The header shows the active account; a click opens **Konten auf diesem Gerät** (accounts on this device). Each account lists its login, GitHub ID and, when known, the token expiry. **Wechseln** (switch) changes account without signing out, **Konto hinzufügen** (add account) starts the guided setup at the “Token” step, and **Entfernen** (remove) deletes that account’s token and offline store from this device. Pending changes stay even then and are uploaded only under their own account. Switching is blocked during an upload.
+Since 1.8.9 the web app remembers several GitHub accounts. The header shows the active account; a click opens **Konten auf diesem Gerät** (accounts on this device). Each account lists its login, GitHub ID and, when known, the token expiry. **Wechseln** (switch) changes account without signing out, **Konto hinzufügen** (add account) starts the guided setup at the “Token” step, and **Entfernen** (remove) deletes that account’s token, repository history and offline store from this device. Pending changes stay even then and are uploaded only under their own account. Switching is blocked during an upload.
 
 The offline store is separate per account; the store of the older version belongs to the first account. Every additional token lives in this device’s browser: choose a short expiry and do not share the device. Tokens are never displayed. In the **Bevollmächtigungen** (delegations) view, **Zum Eigentümer-Konto wechseln** (switch to the owner account) goes to the owner’s account without signing out, if it is stored on the device.
+
+### Open recent repositories
+
+On “GhostWriter öffnen”, **Bekannte Repositories** lists up to ten repositories you successfully opened with the active GitHub account. The list is saved in this browser on this device. The most recently opened repository is selected. Click **Öffnen** (Open) to load it. Choose **Anderes Repository …** (Other repository) to enter any `owner/repo` manually.
+
+If access fails, the app displays the error. Use **Aus Liste entfernen** (Remove from list) to clear the entry from your list. The repository stays on GitHub. After switching accounts, the start screen shows the newly selected account’s history. The guided setup is still available in settings.
 
 ## Web app: more views
 
