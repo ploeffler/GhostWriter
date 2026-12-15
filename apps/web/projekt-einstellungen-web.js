@@ -330,7 +330,9 @@ function psProviderChanges(cfg,d){
     if (!["default","research","brainstorming","writing","revision","fact_check"].includes(role)) throw {message:"Unbekannte Dienst-Aufgabe."};
     const row = Object.assign({},ap[role] || {});
     row.provider = String(provider || "");
-    if (!row.model) row.model = role === "default" ? "native" : "";
+    /* Kein erfundener Modellname (#1305): bekannte Anbieter bekommen ihr Standardmodell (wie KI_DEFAULT_MODELS),
+       „chat“ und unbekannte Dienste behalten „native“ als Kennzeichen für „kein Modell“. Ein vorhandenes Modell bleibt stehen. */
+    if (!row.model) row.model = PS_ROLE_MODEL[row.provider] || "native";
     fields[role] = row;
   }
   if (d.queue_agent !== undefined) fields.queue_processing = Object.assign({},ap.queue_processing || {},{agent:String(d.queue_agent || "manual")});
@@ -349,6 +351,20 @@ async function psExtraOpen(kind){
     if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
     S.psExtra = st; return psExtraRender(st);
   } catch (e){ S.msg = failMsg(e); return show("project"); }
+}
+const PS_ROLE_MODEL = {anthropic:"claude-3-5-haiku-latest", openai:"gpt-4o-mini", google:"gemini-2.0-flash"};
+const PS_ROLE_LABEL = {default:"Vorgabe",research:"Recherche",brainstorming:"Ideensammlung",writing:"Schreiben",revision:"Überarbeitung",fact_check:"Faktencheck"};
+/* Alte Werte wie „native“ oder „openhands“ bleiben stehen und werden benannt, nicht still umgeschrieben (#1305). */
+function psLegacyRoles(ap){
+  return Object.keys(PS_ROLE_LABEL).filter(r => {
+    const v = (ap || {})[r] || {}, bad = ["native", "openhands"];
+    return bad.includes(String(v.model || "")) || bad.includes(String(v.provider || ""));
+  });
+}
+function psLegacyHint(ap){
+  const rs = psLegacyRoles(ap);
+  if (!rs.length) return "";
+  return `<p class="dim" role="status">Altwerte: ${esc(rs.map(r => PS_ROLE_LABEL[r]).join(", "))} nennen „native“ als Modell oder „openhands“ als Anbieter. Beides ist kein Modellname; die Einträge bleiben stehen, bis du sie hier änderst.</p>`;
 }
 function psExtraRender(st){
   const cfg = st.cfg, kind = st.kind; let html = "";
@@ -373,7 +389,8 @@ function psExtraRender(st){
       + psInput(`model_${i}`,"Modell",s.model) + psInput(`secret_${i}`,"Name des GitHub-Secrets",s.api_key_secret,"text",'autocomplete="off" pattern="[A-Za-z_][A-Za-z0-9_]*"') + psCheckBox(`github_${i}`,"App mit GitHub verbunden",s.github_connected)
       + psInput(`plan_${i}`,"Plan",s.plan) + psCheckBox(`free_${i}`,"Gratiskonto",s.tier === "free") + psInput(`cost_${i}`,"Monatliche Kosten",s.monthly_cost,"number",'min="0" step="any"') + psArea(`note_${i}`,"Bemerkung",s.note) + '</details>'; });
     const opts = Object.assign({"":"Wie Vorgabe",chat:"Aktueller Chat"},Object.fromEntries(rows.map(p => [p.id,p.name || p.id])));
-    for (const role of ["default","research","brainstorming","writing","revision","fact_check"]) html += psSelect(`role_${role}`,({default:"Vorgabe",research:"Recherche",brainstorming:"Ideensammlung",writing:"Schreiben",revision:"Überarbeitung",fact_check:"Faktencheck"})[role],opts,(ap[role] || {}).provider || "");
+    for (const role of Object.keys(PS_ROLE_LABEL)) html += psSelect(`role_${role}`,PS_ROLE_LABEL[role],opts,(ap[role] || {}).provider || "");
+    html += psLegacyHint(ap);
     html += psSelect("queue_agent","Agent für die Warteschlange",Object.assign({manual:"von Hand"},Object.fromEntries((st.catalog.queue_agents || []).map(p => [p.id,p.name || p.id]))),(ap.queue_processing || {}).agent || "manual") + psArea("search_tools","Suchwerkzeuge (Dienst-IDs, eine je Zeile)",((ap.research || {}).search_tools || []).join("\n"));
   }
   S.view = "project-settings-extra";
