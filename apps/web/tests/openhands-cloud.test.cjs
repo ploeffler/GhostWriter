@@ -19,7 +19,7 @@ function make(o){
       if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohConsentLib, ohConsentWhy, ohBookOptOut, libCloudConsentCard, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
@@ -75,6 +75,20 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(api.ohConsentBook(), "ploeffler/GhostWriter#buch/a");
   ({api} = make({S:{...S, book:{branch:"buch/b"}}, store:{"gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}}));
   assert.equal(api.ohConsentOk(), false, "anderes Buch: keine Zustimmung geerbt");
+
+  // Bibliothekszustimmung (#1301): gilt für alle Bücher, Buch kann nur widersprechen
+  ({api} = make({S, SET:{aiLib:{cloud_consent:{granted:true, granted_at:"2026-12-15T10:00:00Z", granted_by:"peter"}}}}));
+  assert.equal(api.ohConsentOk(), true, "Bibliothekszustimmung gilt ohne Gerätezustimmung");
+  assert.equal(api.ohConsentWhy(), "");
+  assert.match(api.libCloudConsentCard(), /Zustimmung zur Cloud-Übertragung/);
+  assert.match(api.libCloudConsentCard(), /erteilt am 2026-12-15T10:00:00Z von peter/);
+  ({api} = make({S:{...S, cfg:{cloud_consent:false}}, SET:{aiLib:{cloud_consent:{granted:true}}}}));
+  assert.equal(api.ohConsentOk(), false, "Buch-Opt-out ist strenger als die Bibliothek");
+  assert.match(api.ohConsentWhy(), /Dieses Buch widerspricht/);
+  assert.equal(api.ohBookOptOut(), true);
+  ({api} = make({S, SET:{aiLib:{cloud_consent:{granted:false, revoked_at:"2026-12-15T11:00:00Z", revoked_by:"peter"}}}, store:{"gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}}));
+  assert.equal(api.ohConsentOk(), false, "Widerruf der Bibliothek schlägt die Gerätezustimmung");
+  assert.match(api.ohConsentWhy(), /widerrufen/);
 
   // Start: POST mit Auftrag, Repository und Branch; Kennung kommt über die start-task
   const routes = {
