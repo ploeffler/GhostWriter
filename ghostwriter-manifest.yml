@@ -119,6 +119,33 @@ plugins:
       figuren: [roman, erzählung, erzaehlung, kinderbuch, novelle, krimi, fantasy]
       erinnerung: [erfahrungsbericht, memoiren, erinnerung, biografie, biographie, autobiografie, familiengeschichte]
       guide: [revierführer, reiseführer, wanderführer, radführer, stadtführer, revierfuehrer, reisefuehrer, wanderfuehrer]
+    # Anzeige-Metadaten für vorgeschlagene Plugins (#1302); die eingespielte plugin.yml hat Vorrang.
+    meta:
+      leserunde:
+        title: {de: Leserunde, en: Reading round}
+        description:
+          de: Testleser-Runden mit Fragebogen, Antworten, Auswertung über alle Leser und Befunden mit Quelle „Testleser“
+          en: Test-reader rounds with a questionnaire, answers, evaluation across all readers and findings sourced as “test reader”
+      figuren:
+        title: {de: Figuren, en: Characters}
+        description:
+          de: Bilder für Romanfiguren gestalten (Bildstil, Prompt aus Profil und Stil, Varianten je Figur) und im Chat mit einer Figur sprechen
+          en: Design images for novel characters (image style, prompt from profile and style, variants per character) and talk to a character in chat
+      erinnerung:
+        title: {de: Erinnerung, en: Memory}
+        description:
+          de: Eigene Erlebnisse und Anekdoten für Biografien, Familien- und Ortsgeschichte festhalten, passend vorschlagen und anonymisiert oder abgewandelt in einen Abschnitt einbauen; Material ablegen, aufbereiten und beschreiben
+          en: Capture your own experiences and anecdotes for biographies, family and local history, suggest fitting ones and work them into a section anonymised or altered; file, prepare and describe material
+      guide:
+        title: {de: Guide, en: Guide}
+        description:
+          de: Führer-Bücher als Einheiten planen, mit Steckbrief, Ortsangaben, Seekarten-Koordinaten, GPX, Übersichtskarten und Geocoding-Vorschlägen
+          en: Plan guide books as units, with fact sheets, place references, nautical coordinates, GPX, overview maps and geocoding suggestions
+      veroeffentlichen:
+        title: {de: Veröffentlichen, en: Publishing}
+        description:
+          de: Paket für Verlag und Agentur aus dem freigegebenen Buchstand mit Exposé, Synopsis, Leseprobe und Anschreiben
+          en: Submission package for publishers and agencies from the approved book, with synopsis, sample and cover letter
   # Kernfunktionen, die in Plugins umziehen (Q31, #812/#645): „uses“ = Dateien im Buch, an denen die Nutzung erkennbar ist (nie der Text).
   # Ein Update schaltet das Plugin nur in Büchern ein, die die Funktion nutzen; die Daten bleiben an ihrem Platz.
   migrate:
