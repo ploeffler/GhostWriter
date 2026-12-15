@@ -950,7 +950,7 @@ async function ohStartLocked(text, opts){
   if (!anchor && ohQuotaBlocksNewSandbox()) throw {message:"Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Bestehende Sitzungen bleiben nutzbar."};
   const ai = await ohAiConfig();
   profile = ai.llm_model;
-  const body = {initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model};
+  const body = {title:S.owner + "/" + S.repo, initial_message:{content:[{type:"text", text:msg}]}, selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model};
   if (S.book.branch) body.selected_branch = S.book.branch;
   if (anchor && anchor.conversation_id){
     const st = await ohSandboxState(anchor).catch(() => null);

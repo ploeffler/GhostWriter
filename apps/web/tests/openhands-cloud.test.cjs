@@ -87,7 +87,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(post.url, "https://app.all-hands.dev/api/v1/app-conversations");
   assert.equal(post.opts.headers.Authorization, "Bearer " + KEY);
   const sent = JSON.parse(post.opts.body);
-  assert.deepEqual(sent, {initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a", llm_model:"openhands/deepseek-v4.1-flash"});
+  assert.deepEqual(sent, {title:"ploeffler/GhostWriter", initial_message:{content:[{type:"text", text:"Prüfe die Gliederung"}]}, selected_repository:"ploeffler/GhostWriter", selected_branch:"buch/a", llm_model:"openhands/deepseek-v4.1-flash"});
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).id, "conv-42", "Kennung wird gemerkt");
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.conv")).profile, "openhands/deepseek-v4.1-flash", "Modell wird je Sitzung gemerkt");
   assert.equal(mem.get("gw.ki.openhands.profile"), "openhands/deepseek-v4.1-flash");
@@ -235,6 +235,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const apost = seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations"));
   const abody = JSON.parse(apost.opts.body);
   assert.equal(abody.sandbox_id, "sb-9");
+  assert.equal(abody.title, "Anker: ploeffler/GhostWriter");
   assert.equal(abody.initial_message.run, false);
   assert.equal("selected_branch" in abody, false, "Anker hängt nicht am Branch des offenen Buchs");
   const anchor2 = JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"];
