@@ -43,6 +43,12 @@ function make(o){
   assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch schreibt die Seite ai.yml (#1125)");
   assert.match(ohne, /data-act="set-ki-prov-save"/);
   assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
+  assert.match(ohne, /<option value="openhands">OpenHands<\/option>/, "OpenHands ist im Anbieter-Dropdown wählbar (#1237)");
+  ({api} = make({store:{"gw.ki.openhands":KEY}}));
+  api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek-v4.1-flash"};
+  assert.equal(api.kiStatus().state, "ok");
+  assert.match(api.kiStatus().text, /OpenHands · deepseek-v4\.1-flash/);
+  assert.match(api.kiBody(), /<option value="openhands" selected>OpenHands<\/option>/);
 
   // Bibliotheks-Standard aus ai.yml: Herkunft „aus Bibliothek“, Buch überschreibt ihn
   ({api} = make({S:{cfg:{ai_providers:{}}}, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));
@@ -64,6 +70,7 @@ function make(o){
   assert.match(api.kiStatus().text, /kein Schlüssel/);
   let html = api.kiBody();
   assert.match(html, /<option value="anthropic" selected>Anthropic \(Claude\)<\/option>/);
+  assert.match(html, /<option value="openhands">OpenHands<\/option>/, "auch mit Buch ist OpenHands wählbar (#1237)");
   assert.match(html, /value="claude-x"/);
   assert.match(html, /data-act="set-ki-prov-save"/);
   assert.match(html, /type="password" id="ki-key-anthropic"/);
@@ -112,7 +119,7 @@ function make(o){
 
   // Anbieterliste enthält die bekannten Anbieter und die des Buchs, ohne Doppelte
   ({api} = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic", "eigener"], default:{provider:"anthropic", model:""}}}}}));
-  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "eigener"]));
+  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "openhands", "eigener"]));
 
   // Anbieter ändern: Freigabefrage, Rechteprüfung, genau ein Commit mit project.providers.update
   const GY = "ai_providers:\n  available: [anthropic]\n  default:\n    provider: anthropic\n    model: claude-x\n";
@@ -194,6 +201,13 @@ function make(o){
   assert.equal(lib.calls.find(c => c.psCheck).psCheck, "ai");
   assert.match(saved.content, /default_provider: google/);
   assert.equal(lib.api.SET.aiLib.default_provider, "google", "der neue Stand gilt sofort für die Anzeige");
+  assert.match(lib.ctx.S.msg.html, /KI-Standard der Bibliothek gespeichert/);
+  // OpenHands als Agenten-Anbieter (#1237): Modell bleibt frei, ai.yml bekommt openhands
+  lib = makeLib({inputs:{"ki-prov":"openhands", "ki-model":"deepseek-v4.1-flash"}, raw:"ai:\n  default_provider: anthropic\n"});
+  await lib.api.kiSaveLibrary();
+  const ohSaved = lib.calls.find(c => c.files);
+  assert.match(ohSaved.content, /default_provider: openhands/);
+  assert.equal(lib.api.SET.aiLib.default_provider, "openhands");
   assert.match(lib.ctx.S.msg.html, /KI-Standard der Bibliothek gespeichert/);
 
   // Kontingent in der Kopfzeile (#1143, 5a): 16/20 neutral, 1/20 rot, 0 ist Status (Sperre nur bei Neuanlage)
