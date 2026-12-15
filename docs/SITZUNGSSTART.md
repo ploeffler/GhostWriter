@@ -30,6 +30,7 @@ Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln
 |---|---|
 | `Q<Nr> umsetzen` | Q-Zeile in [#806](https://github.com/ploeffler/GhostWriter/issues/806) bzw. [#847](https://github.com/ploeffler/GhostWriter/issues/847) samt Issue lesen, Pflichtfelder prüfen (Issue, Dateien, Stufe; fehlt eines, einmal nachfragen), Labels `in-arbeit:code` und Rollen-Label setzen, umsetzen, PR öffnen, Übergabe in der Kurzvorlage. |
 | `vX.Y.Z vorbereiten` | Ablauf „Release vorbereiten“ (`release-prepare.yml`, Eingabe `version`) starten, Bericht lesen, Release-PR anlegen (die Sitzung legt ihn an, weil ein vom Ablauf angelegter PR `validate` nicht auslöst), Release Notes überarbeiten und die Entwurfsmarkierung entfernen. Veröffentlicht nichts. |
+| `Queue-Watch prüfen` | Trockenlauf des Queue-Watch ohne Zustellung: `gh workflow run queue-watch.yml --repo ploeffler/GhostWriter -f dry_run=true`, dann den Lauf im Reiter Actions lesen (Empfänger, übersprungene Empfänger, Block). Zustellungen selbst laufen über Ereignisse und `an:`-Labels, siehe [Queue-Watch](DOKUMENTATION-PFLEGE.md#queue-watch-1349). |
 | `vX.Y.Z veröffentlichen` | Ablauf unten. |
 
 ### `vX.Y.Z veröffentlichen`

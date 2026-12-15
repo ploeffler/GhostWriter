@@ -95,6 +95,22 @@ Die Sitzung handelt als Code-Sitzung (GW-CODE oder GW-AGENT, siehe [Rollen](#pla
 
 `.github/workflows/merge-watch.yml` übernimmt grüne PRs bei Ereignissen: nach jeder abgeschlossenen Prüfung `Projektdateien prüfen` (`workflow_run`), bei Label-Ereignissen (`issues`, weil `pull_request_target` hier mit `startup_failure` endet) und auf Zuruf (`workflow_dispatch`, Eingabe `dry_run`). Zeitpläne werden nicht verwendet, weil sie in diesem Repository nicht zuverlässig feuern (#1205). Er mergt PRs, die kein Entwurf sind, gegen `main` gehen, am aktuellen Kopf `validate` grün haben (`library` nur, wenn sie läuft), weder `braucht-entscheidung` noch einen offenen Änderungswunsch tragen und deren Kopf-Commit mindestens fünf Minuten ruht. Das Label `merge-bereit` setzt er dafür selbst; ausdrücklich gesetzt bleibt es der einzige Weg für `release/*`-PRs, die er nie von selbst übernimmt. Die Dauerfreigabe ist **versionsgebunden** und gehört in den Auftrag von GW-CODEBOSS an GW-MERGE, im Wortlaut „Dauerfreigabe auto-merge bis vX.Y.Z“. Auto-Merge gilt nur, solange die Programmversion die Grenze `AUTO_MERGE_BIS` (derzeit 1.9.10) nicht überschreitet. Nach dem Erreichen dieser Release endet sie: Für weitere Merges braucht es denselben Wortlaut in einem neuen Auftrag, sonst mergt der Wächter nur noch ausdrücklich gelabelte PRs. Je Lauf höchstens ein Merge, immer als Merge-Commit; danach räumt er die `in-arbeit:*`-Labels ab und schreibt eine Zeile ins Queue-Issue [#806](https://github.com/ploeffler/GhostWriter/issues/806). Entwürfe, `release/*` und Releases fasst er nie an; bei Konflikt oder unbekanntem Zustand mergt er nicht, sondern meldet. Das Label setzen GW-CODE, GW-CODE-2 und GW-AGENT nach grüner Prüfung, GW-CODEBOSS nach Freigabe; Peter kann es ebenfalls setzen. Prüfung: `python -m unittest tests.test_merge_watch`.
 
+### Queue-Watch (#1349)
+
+`.github/workflows/queue-watch.yml` stellt neue Ereignisse nur den gemeinten Rollen und Clients zu, mit dem kompakten passenden Abschnitt statt des ganzen Strangs. Auslöser sind `issues` (`opened`, `labeled`, `edited`), `issue_comment` (`created`), `pull_request_review` (`submitted`) und `workflow_run` (`completed`); `workflow_dispatch` mit `dry_run` plant nur. Zeitpläne gibt es auch hier nicht (#1205).
+
+Geroutet wird ausschließlich über `an:`-Labels; ein Rollenname im Text allein löst keine Zustellung an eine andere Rolle aus (Entscheidung Peter, 15.12.2026).
+
+| Labels | Zustellung |
+|---|---|
+| `an:GW-CODE` + `an:claude` | nur GW-CODE auf Claude |
+| nur `an:GW-CODE` | Rolle GW-CODE, alle Clients |
+| nur `an:claude` | alle Rollen auf Claude |
+| `an:alle` | alle Rollen, je Rolle eine Zustellung |
+| kein `an:`-Label | keine Zustellung |
+
+`an:alle` setzt nur GW-CODEBOSS; der erlaubte GitHub-Login steht in der Repository-Variable `CODEBOSS_LOGIN` (Rückfall im Skript). `an:alle` von anderen wird ignoriert und im Lauf protokolliert. Zugestellt wird je Empfänger genau ein Kommentar im Quell-Issue mit dem Marker `<!-- gw-queue-watch: <event-id>:<rolle>:<client> -->` und nur dem Abschnitt `## Auftrag`, `## Übergabe`, `## Prüfbericht` oder `## Blockiert` (ohne Überschrift der erste Absatz, gekürzt). Bot-Kommentare, eigene Marker und bereits zugestellte Ereignisse (je Ereignis-ID und Rolle) lösen nichts aus; `#806`/`#847` bekommen nur einen Verweis, keine Kopie. Kein Merge, kein Release, kein direkter Claude-/GPT-Kanal: GW-CODEBOSS bleibt der Verteiler. Prüfung: `python -m unittest tests.test_queue_watch`.
+
 ### Auftrag übernehmen und Branch vorbereiten
 
 - Pro Auftrag einen eigenen Branch und Pull Request anlegen. Vorher offene PRs und Branches zur Issue-Nummer prüfen und den Dateivergleich mit laufenden Arbeiten beachten. `auto-ok`-Issues nicht bearbeiten.
