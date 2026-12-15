@@ -49,7 +49,7 @@ class OrderTest(unittest.TestCase):
             root = repo(tmp, book={'ai_providers': {'default': {'provider': 'chat'}}},
                         library={'ai': {'default_provider': 'anthropic', 'default_model': 'claude-aus-bibliothek'}}, program=PROGRAM)
             r = ai.resolve(root)
-        self.assertEqual((r['provider'], r['provider_origin']), ('chat', 'book'))
+        self.assertEqual((r['provider'], r['provider_origin']), ('anthropic', 'library'), "chat wird nicht mehr übernommen (#1322a)")
         self.assertEqual((r['model'], r['model_origin']), ('claude-aus-bibliothek', 'library'))
 
     def test_library_wins_over_the_program_default_model(self):
@@ -79,11 +79,18 @@ class OrderTest(unittest.TestCase):
         self.assertFalse(r['provider_known'])
         self.assertTrue(any('gibtsnicht' in line for line in ai.lines(r)))
 
-    def test_known_special_value_counts_as_known(self):
+    def test_openhands_access_counts_as_known(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = repo(tmp, book={'ai_providers': {'default': {'provider': 'chat'}}}, program=PROGRAM)
+            root = repo(tmp, book={'ai_providers': {'default': {'provider': 'openhands'}}},
+                        library={'ai': {'accesses': {'openhands': {'enabled': True, 'boss': True}}}}, program=PROGRAM)
             r = ai.report(root)
         self.assertTrue(r['provider_known'])
+
+    def test_access_boss_supplies_provider_and_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = repo(tmp, library={'ai': {'accesses': {'openhands': {'enabled': True, 'boss': True, 'model': 'deepseek-v4.1-flash', 'key_name': 'OPENHANDS_API_KEY'}}}}, program=PROGRAM)
+            r = ai.resolve(root)
+        self.assertEqual((r['provider'], r['model'], r['key_name']), ('openhands', 'deepseek-v4.1-flash', 'OPENHANDS_API_KEY'))
 
 
 class KeysTest(unittest.TestCase):

@@ -10,10 +10,10 @@ function make(o){
   const ctx = {
     S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: () => null,
-    document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
+    document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -49,7 +49,7 @@ function make(o){
   assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
   let libCard = api.kiLibraryProviderCard();
   assert.match(libCard, /data-act="set-ki-prov-save"/);
-  assert.equal(libCard.includes('value="openhands"'), false, "OpenHands ist kein Modellanbieter (#1305)");
+  assert.match(libCard, /<option value="openhands">OpenHands<\/option>/, "OpenHands ist ein KI-Zugang (#1322a)");
   assert.match(libCard, /<b>Ausführender Dienst<\/b>/, "Executor und Modellanbieter stehen getrennt");
   assert.match(libCard, /OpenHands Cloud/);
   assert.match(libCard, /OpenAI-kompatibler Server/);
@@ -62,10 +62,8 @@ function make(o){
   assert.equal(api.kiStatus().state, "ok");
   assert.match(api.kiStatus().text, /OpenHands · deepseek-v4\.1-flash/);
   const legacyCard = api.kiLibraryProviderCard();
-  assert.equal(legacyCard.includes('value="openhands"'), false, "Altwerte stehen nicht in der Anbieterliste");
-  assert.match(legacyCard, /Kein Modellanbieter: ai\.yml: Anbieter „openhands“/, "der Altwert wird sichtbar benannt");
-  assert.match(legacyCard, /bleibt unverändert/, "der Altwert wird nicht still umgeschrieben");
-  assert.match(legacyCard, /<option value="" selected>– Modellanbieter wählen –<\/option>/, "ohne gültigen Anbieter bleibt die Auswahl leer");
+  assert.match(legacyCard, /<option value="openhands" selected>OpenHands<\/option>/, "OpenHands ist ein gültiger Zugang (#1322a)");
+  assert.equal(legacyCard.includes("Kein Modellanbieter"), false, "OpenHands erzeugt keinen Altlast-Hinweis mehr");
   api.SET.aiLib = {default_provider:"anthropic", default_model:"native"};
   assert.match(api.kiLegacyHint(), /ai\.yml: Modell „native“/, "auch der Modellname native wird benannt");
   api.SET.aiLib = {default_provider:"anthropic", default_model:"claude-x"};
@@ -117,7 +115,7 @@ function make(o){
   assert.match(api.kiStatus().text, /kein Schlüssel/);
   let html = api.kiBody();
   assert.match(html, /<option value="anthropic" selected>Anthropic \(Claude\)<\/option>/);
-  assert.equal(html.includes('value="openhands"'), false, "OpenHands ist auch mit Buch kein Modellanbieter (#1305)");
+  assert.match(html, /<option value="openhands">OpenHands<\/option>/, "OpenHands bleibt als Zugang wählbar (#1322a)");
   assert.match(html, /<b>Ausführender Dienst<\/b>/, "die Karte trennt Executor und Modellanbieter");
   assert.match(html, /<b>Modellanbieter \(Buch\)<\/b>/);
   assert.match(html, /value="claude-x"/);
@@ -169,7 +167,7 @@ function make(o){
 
   // Anbieterliste enthält die bekannten Anbieter und die des Buchs, ohne Doppelte
   ({api} = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic", "eigener"], default:{provider:"anthropic", model:""}}}}}));
-  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "eigener"]), "Executor-Namen fehlen in der Anbieterliste");
+  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "openhands", "eigener"]), "OpenHands ist ein Zugang, chat/native bleiben Executor");
 
   // Anbieter ändern: Freigabefrage, Rechteprüfung, genau ein Commit mit project.providers.update
   const GY = "ai_providers:\n  available: [anthropic]\n  default:\n    provider: anthropic\n    model: claude-x\n";
@@ -177,7 +175,7 @@ function make(o){
     o = o || {};
     const calls = [], made = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}, confirm:o.confirm});
     const ctx = made.ctx;
-    ctx.$ = id => ({value:(o.inputs || {})[id] || ""});
+    ctx.$ = id => ({value:(o.inputs || {})[id] || "", checked:(o.inputs || {})[id] === true});
     ctx.window.jsyaml = {load: () => ({ai_providers:{default:{provider:"google", model:"gemini-y"}}})};
     ctx.psSet = (text, top, child, value) => { calls.push({psSet:[top, child, value]}); return text + "# geändert\n"; };
     ctx.psCheck = (sc, v, path, errors) => { calls.push({psCheck:path}); };
@@ -190,11 +188,63 @@ function make(o){
     ctx.roleWhy = () => o.roleWhy || "";
     ctx.GW_PORTS.git = {account: async () => ({user_id:1, key:"k"}), withAccount: async (a, fn) => fn(() => {})};
     ctx.settingsView = () => {};
+    ctx.librarySettingsView = () => {};
     return {ctx, calls, api: made.api};
   }
   // keine Änderung: kein Commit, Hinweis
   let s = makeSave({inputs:{"ki-prov":"anthropic", "ki-model":"claude-x"}});
   await s.api.kiSaveProvider(); assert.equal(s.calls.some(c => c.files), false); assert.match(s.ctx.S.msg.html, /Keine Änderung/);
+  // Zugangsregister (#1322a): fünf Zugänge, KEY_NAME-Bezug, genau ein Chef, Modell aus ai.yml
+  let ar = make({});
+  ar.api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek-v4.1-flash"};
+  let al = ar.api.kiAccessList();
+  assert.equal(al.length, 5);
+  assert.equal(JSON.stringify(al.map(a => a.id)), JSON.stringify(["openhands","anthropic","google","openai","local"]));
+  assert.equal(al.find(a => a.id === "openhands").enabled, true);
+  assert.equal(al.find(a => a.id === "openhands").boss, true);
+  assert.equal(al.find(a => a.id === "openhands").model, "deepseek-v4.1-flash");
+  assert.equal(al.find(a => a.id === "openhands").key_name, "OPENHANDS_API_KEY");
+  assert.equal(al.filter(a => a.boss).length, 1);
+  const ac = ar.api.kiAccessCard();
+  assert.match(ac, /KI-Zugänge der Bibliothek/);
+  assert.match(ac, /KEY_NAME/);
+  assert.match(ac, /OpenHands/);
+  assert.match(ac, /Lokaler Server \(Open WebUI\)/);
+  assert.match(ac, /data-act="ki-access-save"/);
+  assert.match(ac, /data-act="ki-access-models" data-id="anthropic"/);
+  assert.match(ar.api.kiKeyNamesCard(), /Zentrale Ablage/);
+  assert.match(ar.api.kiKeyNamesCard(), /OPENHANDS_API_KEY/);
+  ar.api.SET.aiLib = {accesses:{openhands:{enabled:true, model:"m1", key_name:"MY_KEY", boss:true}, google:{enabled:true, model:"g1", key_name:"G_KEY"}}};
+  al = ar.api.kiAccessList();
+  assert.equal(al.find(a => a.id === "openhands").boss, true);
+  assert.equal(al.find(a => a.id === "google").enabled, true);
+  assert.equal(al.find(a => a.id === "google").boss, false);
+  assert.equal(al.filter(a => a.boss).length, 1);
+
+  // Zugangsregister speichern: ein Commit in ai.yml, Schlüsselwerte bleiben draußen
+  let alib = makeLib({inputs:{"ki-access-on-openhands":true, "ki-access-model-openhands":"deepseek-v4.1-flash", "ki-access-key-openhands":"OPENHANDS_API_KEY",
+    "ki-access-on-google":true, "ki-access-model-google":"gemini-3.8-flash", "ki-access-key-google":"GEMINI_API_KEY", "ki-access-boss-google":true},
+    raw:"ai:\n  default_provider: openhands\n"});
+  await alib.api.kiSaveAccesses();
+  const asaved = alib.calls.find(c => c.files);
+  assert.equal(JSON.stringify({files:asaved.files, message:asaved.message, action:asaved.action}),
+    JSON.stringify({files:["ai.yml"], message:"KI-Zugänge der Bibliothek geändert", action:"project.providers.update"}));
+  assert.equal(alib.api.SET.aiLib.accesses.openhands.enabled, true);
+  assert.equal(alib.api.SET.aiLib.accesses.google.boss, true);
+  assert.equal(alib.api.SET.aiLib.accesses.openhands.boss, undefined);
+  assert.equal(alib.api.SET.aiLib.default_provider, "google");
+  assert.equal(JSON.stringify(alib.api.SET.aiLib).includes("sk-"), false, "kein Schlüsselwert in ai.yml-Daten");
+
+  // Modellliste vom Zugang holen (#1322a): ohne Schlüssel klare Meldung, mit Schlüssel Liste
+  let am = make({});
+  am.api.SET.aiLib = {accesses:{anthropic:{enabled:true, key_name:"ANTHROPIC_API_KEY"}}};
+  await assert.rejects(() => am.api.kiFetchAccessModels("anthropic"), e => /fehlt der Schlüssel ANTHROPIC_API_KEY/.test(e.message));
+  am = make({fetch: async () => ({ok:true, status:200, json: async () => ({data:[{id:"claude-a"}, {id:"claude-b"}]})})});
+  am.api.SET.aiLib = {accesses:{anthropic:{enabled:true, key_name:"ANTHROPIC_API_KEY"}}};
+  am.api.kiKeyWrite("ANTHROPIC_API_KEY", "sk-x");
+  await am.api.kiFetchAccessModels("anthropic");
+  assert.equal(JSON.stringify(am.api.SET.accessModels.anthropic), JSON.stringify(["claude-a", "claude-b"]));
+
   // Freigabefrage abgelehnt: kein Commit
   s = makeSave({confirm:false, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
   await s.api.kiSaveProvider(); assert.equal(s.calls.some(c => c.files), false);
@@ -221,7 +271,7 @@ function make(o){
     o = o || {};
     const calls = [], made = make({S:{cfg:{ai_providers:{}}}, confirm:o.confirm});
     const ctx = made.ctx;
-    ctx.$ = id => ({value:(o.inputs || {})[id] || ""});
+    ctx.$ = id => ({value:(o.inputs || {})[id] || "", checked:(o.inputs || {})[id] === true});
     ctx.window.jsyaml = {load: () => (o.file || {}), dump: (d) => "ai:\n  default_provider: " + d.ai.default_provider + "\n"};
     ctx.defaultBranch = async () => "main";
     ctx.getFile = async (p) => p === "ai.yml" ? {text:o.raw || ""} : {text:JSON.stringify({type:"object"})};
@@ -231,6 +281,7 @@ function make(o){
     ctx.needWrite = () => { if (o.noWrite) throw {message:"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}; };
     ctx.roleWhy = () => o.roleWhy || "";
     ctx.settingsView = () => {};
+    ctx.librarySettingsView = () => {};
     return {ctx, calls, api: made.api};
   }
   // Freigabefrage abgelehnt: kein Commit

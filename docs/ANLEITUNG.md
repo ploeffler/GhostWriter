@@ -215,7 +215,11 @@ Jeder Schritt lässt sich überspringen, „Einrichtung beenden“ führt zur bi
 
 ## KI-Standard für die ganze Bibliothek
 
-Öffne **Einstellungen › KI**, ohne ein Buch zu öffnen. Anbieter, Modell und der lokale Server gelten dann für alle Bücher der Bibliothek; gespeichert wird nach der Freigabefrage als Commit in `ai.yml` auf dem Standard-Branch. Die Seite nennt, woher die geltende Angabe kommt („aus Buch“ oder „aus Bibliothek“). Ein Buch mit eigener Angabe unter **KI-Anbieter** behält seine Wahl. Schlüssel bleiben im Browser und stehen nie in der Datei (#1125).
+Öffne **Einstellungen › KI**, ohne ein Buch zu öffnen. Anbieter, Modell und der lokale Server gelten dann für alle Bücher der Bibliothek; die fünf Zugänge stehen im Register **KI-Zugänge der Bibliothek**. Gespeichert wird nach der Freigabefrage als Commit in `ai.yml` auf dem Standard-Branch. Die Seite nennt, woher die geltende Angabe kommt („aus Buch“ oder „aus Bibliothek“). Ein Buch mit eigener Angabe unter **KI-Anbieter** behält seine Wahl. Schlüssel bleiben im Browser und stehen nie in der Datei (#1125).
+
+## KI-Zugänge der Bibliothek
+
+In **Bibliothek-Einstellungen › KI-Zugänge der Bibliothek** stehen fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der lokale Server (Open WebUI). Je Zugang wählst du das Modell, trägst den **KEY_NAME** ein und markierst genau einen als **Chef**. „Modelle holen“ fragt die Modellliste beim Zugang ab; ohne Schlüssel oder Verbindung nennt die App den Grund. Der Schlüsselwert liegt nur im Browser unter **Schlüssel**, nie in `ai.yml` oder `ghostwriter.yml`. Die Statuslampe zeigt je Zugang „Schlüssel fehlt“, „Schlüssel gesetzt“ oder „aus“. Ein Buch kann nur Modell und Schlüssel überschreiben und der Cloud-Übertragung widersprechen; den Zugang wählt immer die Bibliothek (#1322a).
 
 ## OpenHands-Aufträge aus der Web-App
 
