@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, settingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -279,8 +279,8 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   let quota = await api.ohQuotaLoad();
-  assert.equal(api.ohQuotaText(quota), "16 von 20 Sandbox-Starts heute frei");
-  assert.equal(el.textContent, "16 von 20 Sandbox-Starts heute frei");
+  assert.equal(api.ohQuotaText(quota), "4/20 verbraucht · 16 frei · Reset: 14.12.2026, 00:00");
+  assert.equal(el.textContent, "4/20 verbraucht · 16 frei · Reset: 14.12.2026, 00:00");
   assert.equal(el.hidden, false);
   assert.match(el.title, /Zurückgesetzt um/);
   assert.equal(el.classList.contains("quota-low"), false);
@@ -290,7 +290,7 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   quota = await api.ohQuotaLoad();
-  assert.equal(el.textContent, "1 von 20 Sandbox-Starts heute frei");
+  assert.equal(el.textContent, "19/20 verbraucht · 1 frei");
   assert.equal(el.classList.contains("quota-low"), true, "rot ab drei übrigen");
   assert.equal(api.ohQuotaBlocked(), false);
   el = qel();
