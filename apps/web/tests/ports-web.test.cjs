@@ -231,6 +231,12 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
       started();
       return new Promise(resolve => { respond = resolve; });
     }
+    if (url.includes("/standalone/")){
+      if (url.endsWith("/contents/library.json")) return res(404, {message:"Not Found"});
+      if (url.endsWith("/contents/ghostwriter-index.json")) return res(200, {
+        type:"file", encoding:"base64", content:b64('{"chapters":[]}')
+      });
+    }
     if (url.includes("/single/") && url.endsWith("/contents/library.json")) return res(200, {
       type:"file", encoding:"base64", content:b64('{"books":[{"branch":"main"}]}')
     });
@@ -297,5 +303,25 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
   await assert.rejects(t.ctx.api.loadRepo("o/single"), /fixture/);
   assert.equal(t.x.GW_PORTS.repoOpeningBook, false);
+  t.ctx.fixtureOpenBook = async () => {
+    t.ctx.S.book = null;
+    t.ctx.S.msg = {kind:"err", html:"ghostwriter.yml fehlt"};
+  };
+  vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
+  const recent = t.ctx.api.accRepos()[0].repo;
+  await t.ctx.api.loadRepo("o/standalone");
+  assert.equal(t.ctx.api.accRepos()[0].repo, recent, "Der Index allein reicht nicht aus");
+  assert.ok(!t.ctx.api.accRepos().some(x => x.repo === "o/standalone"));
+  assert.deepEqual(views.at(-1), {view:"connect", arg:"o/standalone"});
+  assert.match(t.ctx.S.msg.html, /ghostwriter.yml fehlt/);
+
+  t.ctx.fixtureOpenBook = async branch => {
+    t.ctx.S.book = {branch};
+    t.ctx.S.msg = null;
+    return true;
+  };
+  vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
+  await t.ctx.api.loadRepo("o/standalone");
+  assert.equal(t.ctx.api.accRepos()[0].repo, "o/standalone");
   console.log("ports-web ok");
 })().catch(e => { console.error(e); process.exit(1); });

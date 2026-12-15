@@ -1575,7 +1575,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.14", APP_BUILD = "5ac6a8198e5f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.14", APP_BUILD = "ecbf5ac8a6b4", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10974,7 +10974,8 @@ async function loadRepo(spec){
   S.repoRename = rename;
   if (!attempt) busy("Bücherregal wird geladen …");
   let lib;
-  try { lib = await readLibrary(false, current); }
+  const read = attempt ? {current, standalone:false} : null;
+  try { lib = await readLibrary(false, read); }
   catch (e) {
     if (current && !current()) return;
     const message = gwNetErr(e.first) || gwNetErr(e.second) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e.first);
@@ -10982,13 +10983,18 @@ async function loadRepo(spec){
     S.msg = {kind:"err", html:esc(message)}; S.owner = ""; return show("connect", spec);
   }
   if (current && !current()) return;
-  if (attempt) attempt.remember(S.owner + "/" + S.repo, requested);
+  if (attempt && !read.standalone) attempt.remember(S.owner + "/" + S.repo, requested);
   S.lib = lib;
   S.libAt = Date.now();
   S.msg = S.repoRename ? {kind:"warn", html: esc(repoRenameText(S.repoRename))} : null;
   if ((S.lib.books || []).length === 1){
     const branch = S.lib.books[0].branch;
-    return attempt ? attempt.openBook(branch) : openBook(branch);
+    if (!attempt) return openBook(branch);
+    const opened = await attempt.openBook(branch);
+    if (!read.standalone || !current()) return;
+    if (opened && S.book) attempt.remember(S.owner + "/" + S.repo, requested);
+    else { S.owner = ""; return show("connect", spec); }
+    return;
   }
   show("library");
 }
@@ -11064,13 +11070,15 @@ async function openBook(branch){
     S.skills = null; S.skillsFor = ""; loadSkills().then(() => { if (S.view === "project" || S.view === "chapter" || S.view === "section") { const h = document.querySelector(".claude .ch-head p"); if (h) h.innerHTML = skillLine(h.dataset.base || h.textContent); } }).catch(() => {});
     const view = show("project");
     if (typeof ohBookCheck === "function") ohBookCheck({quiet:true}).catch(() => {});
-    return view;
+    await view;
+    return S.view === "project" && (!S.msg || S.msg.kind !== "err");
   } catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e) ? "Dieses Buch ist noch nicht auf diesem Gerät. Öffne es einmal mit Netz, danach geht es auch offline." : errText(e))}; S.book = null; show("library"); }
 }
 
 
 /* library.json lesen (Rückfall: ein einzelnes Buch mit ghostwriter-index.json). Wirft {first, second} mit den beiden Fehlern. `fresh`: nie ein veralteter Stand als frisch (#954). */
-async function readLibrary(fresh, current){
+async function readLibrary(fresh, read){
+  const current = read && read.current;
   const options = current ? {current} : undefined;
   try {
     const lib = JSON.parse((await getFile("library.json", "", !!fresh, !fresh, options)).text);
@@ -11079,7 +11087,11 @@ async function readLibrary(fresh, current){
   }
   catch (e) {
     if (e instanceof SyntaxError || (current && !current())) throw {first:e, second:e, invalid:true};
-    try { await getFile("ghostwriter-index.json", "", !!fresh, !fresh, options); return {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]}; }
+    try {
+      await getFile("ghostwriter-index.json", "", !!fresh, !fresh, options);
+      if (read) read.standalone = true;
+      return {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]};
+    }
     catch (e2) { throw {first:e, second:e2}; }
   }
 }
