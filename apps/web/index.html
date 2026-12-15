@@ -159,6 +159,15 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 @media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
 .vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
 #ohquota{font-size:11px;color:var(--text-3,#777);white-space:nowrap}#ohquota.quota-low{color:#b91c1c;font-weight:600}
+.kistatus{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:230px;padding:5px 8px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus:hover{background:var(--surface-2,#f1efe7)}
+.kistatus:focus-visible{outline:2px solid var(--border-accent,#e8731c);outline-offset:1px}
+.kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted,#999);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted,#999) 18%,transparent)}
+.kistatus[data-state="ok"] .kistatus-lamp{background:#2e7d32;box-shadow:0 0 0 3px rgba(46,125,50,.18)}
+.kistatus[data-state="err"] .kistatus-lamp{background:#c62828;box-shadow:0 0 0 3px rgba(198,40,40,.18)}
+.kistatus[data-state="busy"] .kistatus-lamp{background:#e0a100;box-shadow:0 0 0 3px rgba(224,161,0,.2)}
+@media (max-width:700px){.kistatus{max-width:36px;padding:6px 8px}.kistatus-text{display:none}}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
@@ -183,6 +192,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:0;gap:0}
   .vers{display:none}
+  #kistatus{order:1;padding:6px 8px}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
   .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
   .crumbs::-webkit-scrollbar{display:none}
@@ -407,6 +417,7 @@ body.ki-modal-open{overflow:hidden}
   <button class="brand" id="home"><svg viewBox="0 0 96 96" aria-hidden="true"><g transform="translate(4 2)"><path class="logo-a" d="M70 12 C 48 18, 32 36, 28 62 L 34 64 C 40 44, 52 30, 70 12 Z"/><path class="logo-b" d="M70 12 C 74 30, 64 48, 40 62 L 34 64 C 52 48, 62 32, 70 12 Z"/><path class="logo-c" d="M28 62 L 22 80 L 34 64 Z"/><path class="logo-w" d="M22 80 q 6 -6 12 0 t 12 0 t 12 0"/><circle class="logo-d" cx="52" cy="38" r="3"/><circle class="logo-d" cx="60" cy="30" r="3"/></g></svg>GhostWriter</button>
   <span class="vers" id="vers"></span>
   <span id="ohquota" hidden></span>
+  <button class="kistatus" id="kistatus" type="button" aria-label="KI-Status" title="KI-Status"><span class="kistatus-lamp" aria-hidden="true"></span><span class="kistatus-text"></span></button>
   <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
   <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
@@ -1494,7 +1505,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "d450d6e291a0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "af92af5f0398", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3460,6 +3471,54 @@ function kiConfigCard(){
     <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
     <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch über das Formular oben, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
 }
+/* Kopfzeile: Status der KI-Verbindungen (#1324). Nutzt den vorhandenen Zustand aus `kiStatus()`;
+   keine zusätzlichen Netzabfragen, keine Schlüssel. Groß: Verbindung und Modell, klein: nur die Lampe. */
+function kiHeaderState(){
+  let st;
+  try { st = typeof kiStatus === "function" ? kiStatus() : {state:"none", text:"KI nicht eingerichtet"}; }
+  catch (e) { st = {state:"err", text:(e && e.message) || "KI-Status nicht lesbar"}; }
+  let state = st && st.state ? st.state : "none", text = String((st && st.text) || "");
+  if (typeof OH_CHECK !== "undefined" && OH_CHECK && OH_CHECK.state === "busy") state = "busy";
+  if (state === "warn" && /kein Schlüssel|nicht konfiguriert|nicht eingerichtet|unbekannt/i.test(text)) state = "none";
+  else if (state === "warn") state = "err";
+  if (state === "none" && !text) text = "KI nicht eingerichtet";
+  return {state, text};
+}
+function kiHeaderLabel(state){
+  return state === "ok" ? "verbunden" : state === "err" ? "Fehler" : state === "busy" ? "wird geprüft" : "nicht verbunden";
+}
+function kiHeaderRender(){
+  const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
+  if (!btn) return null;
+  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label;
+  btn.dataset.state = h.state;
+  btn.title = "KI-Verbindung: " + label + " · " + text + " · Klicken für Einstellungen";
+  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + text + ". Klicken für die KI-Einstellungen.");
+  const span = btn.querySelector && btn.querySelector(".kistatus-text");
+  if (span) span.textContent = text;
+  return h;
+}
+function kiHeaderOpen(){
+  if (typeof GW_PORTS !== "undefined" && GW_PORTS.views && GW_PORTS.views.settings) return GW_PORTS.views.settings("ki");
+  if (typeof show === "function") return show("settings", "ki");
+}
+function kiHeaderInit(){
+  const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
+  if (!btn || btn.dataset.kibound) return;
+  btn.dataset.kibound = "1";
+  btn.addEventListener("click", kiHeaderOpen);
+}
+if (typeof GW_PORTS !== "undefined"){
+  const prev = GW_PORTS.afterRender;
+  GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); kiHeaderRender(); };
+}
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("DOMContentLoaded", () => { kiHeaderInit(); kiHeaderRender(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) kiHeaderRender(); });
+}
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", kiHeaderRender);
+kiHeaderInit();
+kiHeaderRender();
 /* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
    Schalter für `answer_style` im Assistenten-Profil (assistant.yml auf dem Standard-Branch). Die App selbst antwortet nicht; die Einstellung gilt für jeden
    neuen Chat mit GhostWriter. Wie im Chat („Kurz und klar dauerhaft“, START.md „Assistenten-Profil“) ändert ein Commit beide Dateien: assistant.yml und den
