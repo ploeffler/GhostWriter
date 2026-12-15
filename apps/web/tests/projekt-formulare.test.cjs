@@ -12,7 +12,7 @@ function make(opts={}){
  rest:async()=>({type:"User",id:1,login:"owner"}),dlgPerson:u=>u.type==="User",dlgIsOwner:async()=>opts.owner!==false,
  GW_PORTS:{git:{account:async()=>opts.account||a,withAccount:async(a,fn)=>fn(()=>{}),repoInfo:async()=>({id:3,permissions:{push:true}}),listDir:async()=>[]}},base:()=>({})};
  vm.createContext(c); vm.runInContext(read("apps/web/vendor/js-yaml.min.js"),c); c.window.jsyaml=vm.runInContext("jsyaml",c);
- vm.runInContext(read("apps/web/projekt-einstellungen-web.js")+'\nthis.x={psExtraSave,psRulePlan,psMinimum,psSuggest,psAnalysisChanges,psProviderChanges,psCheck,psExtraInput};',c);
+ vm.runInContext(read("apps/web/projekt-einstellungen-web.js")+'\nthis.x={psExtraSave,psRulePlan,psMinimum,psSuggest,psAnalysisChanges,psProviderChanges,psCheck,psExtraInput,psLegacyRoles,psLegacyHint};',c);
  const start=kind=>{c.S.psExtra={kind,cfg:c.window.jsyaml.load(files["ghostwriter.yml"]),scope:"owner/books/buch/a",account:a,seen:{text:files["ghostwriter.yml"],commit:HEAD},head:HEAD,used:{Recherche:["openai"]},catalog:{providers:[{id:"openai",name:"OpenAI"}]}};};
  return {c,files,calls,start,cfg:()=>c.window.jsyaml.load(files["ghostwriter.yml"])};
 }
@@ -27,6 +27,16 @@ function make(opts={}){
  t=make();t.start("analysis");t.c.S.book.branch="buch/b";await t.c.x.psExtraSave("analysis",{parallel:2});assert.match(t.c.S.msg.html,/Buch gewechselt/);
  t=make();t.start("analysis");await t.c.x.psExtraSave("analysis",{parallel:2,expected_head_sha:"b".repeat(40)});assert.match(t.c.S.msg.html,/Stand.*geändert/);assert.equal(t.calls.some(x=>x.files),false);
  t=make();t.start("providers");await t.c.x.psExtraSave("providers",{available:["openai"],services:{openai:{model:"Exact-Model",api_key_secret:"MY_OPENAI_KEY"}},roles:{research:"openai"},search_tools:["tavily"]});assert.equal(t.c.S.msg.kind,"ok");assert.equal(t.cfg().ai_providers.services.openai.price_input_per_mtok,2);assert.equal(t.cfg().ai_providers.services.openai.model,"Exact-Model");assert.equal(t.cfg().ai_providers.research.model,"original-model");assert.equal(t.cfg().ai_providers.research.search_options.tavily.keyless,true);
+ // #1305: kein erfundener Modellname „native“; Altwerte bleiben stehen und werden benannt.
+ assert.equal(JSON.stringify(t.c.x.psProviderChanges({},{roles:{default:"anthropic"}})).includes("native"),false,"ohne Modell wird kein native erfunden");
+ assert.equal(JSON.stringify(t.c.x.psProviderChanges({},{roles:{default:"anthropic"}})),JSON.stringify([{top:"ai_providers",key:"default",value:{provider:"anthropic",model:"claude-3-5-haiku-latest"}}]),"bekannter Anbieter bekommt sein Standardmodell statt native");
+ assert.equal(JSON.stringify(t.c.x.psProviderChanges({},{roles:{default:"chat"}})),JSON.stringify([{top:"ai_providers",key:"default",value:{provider:"chat",model:"native"}}]),"der Chat behält das Kennzeichen native");
+ assert.equal(JSON.stringify(t.c.x.psLegacyRoles(t.cfg().ai_providers)),JSON.stringify(["default"]),"native am Standard wird erkannt");
+ assert.match(t.c.x.psLegacyHint(t.cfg().ai_providers),/Altwerte: Vorgabe/);
+ assert.equal(t.c.x.psLegacyHint({default:{provider:"openai",model:"gpt-4o-mini"}}),"","gültige Paare erzeugen keinen Hinweis");
+ t=make();t.start("providers");await t.c.x.psExtraSave("providers",{roles:{writing:"openai"}});
+ assert.equal(JSON.stringify(t.cfg().ai_providers.writing),JSON.stringify({provider:"openai",model:"gpt-4o-mini"}),"neue Rolle bekommt das Standardmodell des Anbieters");
+ assert.equal(t.cfg().ai_providers.default.model,"native","bestehender Altwert bleibt stehen");
  for(const d of [{services:{openai:{api_key_secret:"sk-not-a-secret-name"}}},{services:{openai:{api_key:"never"}}},{services:{openai:{monthly_cost:-2}}},{services:{openai:{monthly_cost:Infinity}}},{services:{openai:{access:"invalid"}}},{roles:{unknown:"openai"}}]){t=make();t.start("providers");await t.c.x.psExtraSave("providers",d);assert.equal(t.c.S.msg.kind,"err",JSON.stringify(d));assert.equal(t.calls.some(x=>x.files),false);}
  // Formular ohne Änderungen schreibt weder neue Rollen noch implizite Dienstvorgaben.
  t=make();t.start("providers");t.c.S.psExtra.services=[{id:"openai",access:["api","app"]}];
