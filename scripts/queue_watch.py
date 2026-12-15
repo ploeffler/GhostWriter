@@ -25,17 +25,20 @@ import os
 import re
 import subprocess
 import sys
+import time
+from email.parser import Parser
 
-ROLES = ("GW-CODE", "GW-CODE-2", "GW-AGENT", "GW-CODEBOSS", "GW-MERGE")
+ROLES = ("GW-CODE", "GW-CODE-2", "GW-AGENT", "GW-CODEBOSS", "GW-MERGE", "GW-PLAN")
 CLIENTS = ("claude", "gpt", "openhands")
 HEADINGS = ("Auftrag", "Übergabe", "Prüfbericht", "Blockiert")
 MARKER = "gw-queue-watch"
 DEFAULT_CODEBOSS_LOGINS = ("ploeffler",)
 BOT_LOGINS = ("github-actions", "openhands", "dependabot", "codex")
 BLOCK_LIMIT = 1200
+MAX_RATE_RETRIES = 3
 
-_HEADING = re.compile(r"(?m)^#{1,3}\s+(" + "|".join(HEADINGS) + r")\s*$")
-_ANY_HEADING = re.compile(r"(?m)^#{1,3}\s+\S")
+_HEADING = re.compile(r"(?m)^#{1,6}\s+(" + "|".join(HEADINGS) + r")\s*$")
+_ANY_HEADING = re.compile(r"(?m)^#{1,6}\s+\S")
 
 
 def split_labels(labels):
@@ -90,7 +93,6 @@ def block(text, limit=BLOCK_LIMIT):
         return ""
     match = _HEADING.search(body)
     if match:
-        start = match.start()
         rest = body[match.end():]
         following = _ANY_HEADING.search(rest)
         section = rest[: following.start()] if following else rest
@@ -200,7 +202,7 @@ def plan(payload, comments=None, allowed_alle=None, dry_run=False):
     if not number:
         result["skipped"].append("kein Issue-Bezug")
         return result
-    if is_bot(actor):
+    if (payload.get("sender") or {}).get("type") == "Bot" or is_bot(actor):
         result["skipped"].append(f"Auslöser ist ein Bot ({actor})")
         return result
     if is_own_marker(source_text(payload)):
@@ -213,7 +215,12 @@ def plan(payload, comments=None, allowed_alle=None, dry_run=False):
     for entry in recipients(labels, actor, allowed_alle):
         role, client = entry["role"], entry["client"]
         mark = marker(result["event_id"], role, client)
-        if dedupe(comments, mark) or delivered(comments, result["event_id"], role):
+        if client is None:
+            already_delivered = delivered(comments, result["event_id"], role)
+        else:
+            all_clients = marker(result["event_id"], role)
+            already_delivered = dedupe(comments, mark) or dedupe(comments, all_clients)
+        if already_delivered:
             result["skipped"].append(f"{role}/{client or '*'} schon zugestellt")
             continue
         result["recipients"].append({"role": role, "client": client, "marker": mark})
@@ -229,18 +236,54 @@ def delivery_body(entry, plan_dict):
     return f"{entry['marker']}\n{head}\n\n{text}\n"
 
 
+def _rate_limit_delay(status, headers, error):
+    if status not in (403, 429):
+        return None
+    retry_after = headers.get("Retry-After", "")
+    reset = headers.get("X-RateLimit-Reset", "")
+    exhausted = headers.get("X-RateLimit-Remaining") == "0"
+    delays = []
+    if retry_after.isdecimal():
+        delays.append(int(retry_after))
+    if exhausted and reset.isdecimal():
+        delays.append(int(reset) - time.time())
+    if delays:
+        return max(1, *delays)
+    if status == 429 or exhausted or "rate limit" in error.lower():
+        return 60
+    return None
+
+
 def gh(path, method="GET", fields=None):
-    cmd = ["gh", "api", "-X", method, path]
+    cmd = ["gh", "api", "--include", "-X", method, path]
     for key, value in (fields or {}).items():
         cmd += ["-f", f"{key}={value}"]
-    out = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip()[:300])
-    return json.loads(out.stdout) if out.stdout.strip() else {}
+    for attempt in range(MAX_RATE_RETRIES + 1):
+        out = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        head, _, body = out.stdout.partition("\n\n")
+        status_line, _, header_text = head.partition("\n")
+        headers = Parser().parsestr(header_text, headersonly=True)
+        if out.returncode == 0:
+            return json.loads(body) if body.strip() else {}, headers
+        error = out.stderr.strip() or status_line or "GitHub-REST-Aufruf fehlgeschlagen"
+        status = re.match(r"HTTP/\S+ (\d{3})", status_line)
+        delay = _rate_limit_delay(int(status[1]), headers, error) if status else None
+        if delay is None or attempt == MAX_RATE_RETRIES:
+            raise RuntimeError(error[:300])
+        delay *= 2 ** attempt
+        print(f"GitHub-Begrenzung: erneuter Versuch in {delay:.0f} Sekunden", file=sys.stderr)
+        time.sleep(delay)
 
 
 def comments_of(repo, number):
-    return gh(f"repos/{repo}/issues/{number}/comments?per_page=100")
+    path = f"repos/{repo}/issues/{number}/comments?per_page=100"
+    comments = []
+    while path:
+        page, headers = gh(path)
+        comments.extend(page)
+        following = re.search(r'<([^>]+)>; rel="next"', headers.get("Link", ""))
+        path = following[1] if following else None
+    return comments
 
 
 def post(repo, plan_dict):
@@ -249,6 +292,8 @@ def post(repo, plan_dict):
         if plan_dict["dry_run"]:
             posted.append(f"trocken {entry['role']}/{entry['client'] or '*'}")
             continue
+        if posted:
+            time.sleep(1)
         gh(f"repos/{repo}/issues/{plan_dict['number']}/comments", "POST",
            {"body": delivery_body(entry, plan_dict)})
         posted.append(f"zugestellt {entry['role']}/{entry['client'] or '*'}")
@@ -271,7 +316,7 @@ def main(argv=None):
         payload = json.load(handle)
 
     result = plan(payload, dry_run=args.dry_run)
-    if result["number"] and not args.dry_run:
+    if result["recipients"] and not args.dry_run:
         if args.comments:
             with open(args.comments, encoding="utf-8") as handle:
                 existing = json.load(handle)
