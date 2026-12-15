@@ -7,6 +7,6 @@
 # commit ist fest: So ändert sich keine Ansicht unbemerkt. Neue Fassungen von
 # ghostwriter-ui werden hier bewusst eingetragen.
 repo: ploeffler/ghostwriter-ui
-version: 1.9.10
-commit: 8dec914d12b591c8ed797636b945960c161d341c
-script: https://cdn.jsdelivr.net/gh/ploeffler/ghostwriter-ui@8dec914d12b591c8ed797636b945960c161d341c/dist/gw.min.js
+version: 1.9.11
+commit: 81c1d7130f8c1d5b3b290f3d3c9249469c2a75e2
+script: https://cdn.jsdelivr.net/gh/ploeffler/ghostwriter-ui@81c1d7130f8c1d5b3b290f3d3c9249469c2a75e2/dist/gw.min.js
