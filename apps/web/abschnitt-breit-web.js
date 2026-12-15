@@ -97,13 +97,13 @@ function wideApply(root){
   lock.appendChild(main); lock.appendChild(side);
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
   wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
-  const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
+  const nd = wideNavData(); if (nd){ const nav = wideNav(nd), hint = wideDragHint(); if (hint) nav.appendChild(hint); wrap.insertBefore(nav, lock); }
   if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); wideChat(main, nd, byRole.ms); }
   wideJumps(byRole); wideSubWatch(wrap, byRole);
   const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
   wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
-  const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+  const one = root.closest ? root.closest(".one") : null; if (one){ one.classList.add("one-wide"); one.style.setProperty("--gw-margin", wideMargin() + "px"); }
 }
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
@@ -118,9 +118,25 @@ function wideFold(wrap, off){
   const b = wrap.querySelector("[data-wfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
   const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
 }
+/* Abstand zum Fensterrand (#1306): je Gerät in den Einstellungen gewählt. */
+const WIDE_MARGINS = [0, 24, 48, 96], WIDE_MARGIN_DEF = 24;
+function wideMargin(){ const raw = store.get("gw.wide.margin"); if (raw == null || raw === "") return WIDE_MARGIN_DEF; const v = Number(raw); return WIDE_MARGINS.includes(v) ? v : WIDE_MARGIN_DEF; }
+/* Gespeicherte Spaltenbreiten fallen auf die Vorgaben zurück, wenn der Text zu schmal würde (#1306).
+   Abgezogen werden zwei Griffe (je 10 px) und zwei Spaltenabstände (je 12 px). */
+const WIDE_TEXT_MIN = 560;
+function wideFit(width, list, side){ return (Number(width) || 0) - list - side - 44 >= WIDE_TEXT_MIN; }
 function wideRestore(wrap){
-  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def, false);
+  const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
+  const box = wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : null, width = box && box.width ? box.width - 2 * wideMargin() : 0;
+  const fit = !width || wideFit(width, list, side);
+  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
   wideFold(wrap, store.get("gw.wide.sideoff") === "1");
+}
+/* Einmaliger Hinweis auf das Ziehen der Spalten (#1306). */
+function wideDragHint(){
+  if (store.get("gw.wide.hint") === "1") return null;
+  store.set("gw.wide.hint", "1");
+  const p = document.createElement("p"); p.className = "gw-drag-hint dim"; p.textContent = "Spalten lassen sich ziehen."; return p;
 }
 function wideSep(wrap, kind, label){
   const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
