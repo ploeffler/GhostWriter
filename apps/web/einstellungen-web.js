@@ -558,15 +558,13 @@ async function ohAiConfig(){
     ai = (d && d.ai) || {};
     SET.aiLib = ai;
   }
-  let provider = String(ai.default_provider || "").trim(), model = String(ai.default_model || "").trim();
-  if (!provider || !model){
-    /* Buch und Serie gehen vor der Bibliothek (#1162); fehlt nur das Modell, gilt das Standardmodell des Anbieters (#1280). */
-    const eff = typeof kiProvider === "function" ? kiProvider() : {provider:"", model:""};
-    provider = provider || String(eff.provider || "").trim();
-    model = model || String(eff.model || "").trim();
-  }
+  /* Anbieter und Modell gelten als Paar je Ebene: Buch vor Serie vor Bibliothek (#1162); ein Modell einer
+     Ebene zählt nur für ihren eigenen oder den wirksamen Anbieter, gemischt wird nichts (#1280, #1293). */
+  const r = kiResolveRole("default");
+  const provider = String(r.provider || "").trim();
+  let model = String(r.model || "").trim();
   if (provider && !model) model = KI_DEFAULT_MODELS[provider] || "";
-  if (!provider || !model) throw {setup:true, code:"ai_setup", message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
+  if (!provider || !model) throw {setup:true, code:"ai_setup", message:"Es fehlt ein wirksames Anbieter-/Modellpaar. Bitte in Einstellungen › KI für Buch, Serie oder Bibliothek Anbieter und Modell setzen; ohne Modell startet kein OpenHands-Auftrag."};
   return {provider, model, llm_model:model.startsWith(provider + "/") ? model : provider + "/" + model};
 }
 /* Tageskontingent (#1143, 5a): nur mit Schlüssel, nur in der Kopfzeile, kein Fehlerdialog. */
