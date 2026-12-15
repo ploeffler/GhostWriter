@@ -196,7 +196,7 @@ function make(o){
   assert.equal(lib.api.SET.aiLib.default_provider, "google", "der neue Stand gilt sofort für die Anzeige");
   assert.match(lib.ctx.S.msg.html, /KI-Standard der Bibliothek gespeichert/);
 
-  // Kontingent in der Kopfzeile (#1143, 5a): 16/20 neutral, 1/20 rot, 0 sperrt den Start
+  // Kontingent in der Kopfzeile (#1143, 5a): 16/20 neutral, 1/20 rot, 0 ist Status (Sperre nur bei Neuanlage)
   const qel = () => { const cls = new Set(); return {textContent:"", title:"", hidden:true, classList:{toggle:(n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains:n => cls.has(n)}}; };
   let el = qel();
   ({api} = make({store:{"gw.ki.openhands":"oh-key"}, elements:{ohquota:el}, fetch: async url => {
@@ -204,8 +204,8 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   let quota = await api.ohQuotaLoad();
-  assert.equal(api.ohQuotaText(quota), "16 von 20 Läufen heute");
-  assert.equal(el.textContent, "16 von 20 Läufen heute");
+  assert.equal(api.ohQuotaText(quota), "16 von 20 Sandbox-Starts heute");
+  assert.equal(el.textContent, "16 von 20 Sandbox-Starts heute");
   assert.equal(el.hidden, false);
   assert.match(el.title, /Zurückgesetzt um/);
   assert.equal(el.classList.contains("quota-low"), false);
@@ -215,7 +215,7 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   quota = await api.ohQuotaLoad();
-  assert.equal(el.textContent, "1 von 20 Läufen heute");
+  assert.equal(el.textContent, "1 von 20 Sandbox-Starts heute");
   assert.equal(el.classList.contains("quota-low"), true, "rot ab drei übrigen");
   assert.equal(api.ohQuotaBlocked(), false);
   el = qel();
@@ -224,7 +224,7 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   quota = await api.ohQuotaLoad();
-  assert.equal(api.ohQuotaBlocked(), true, "0 übrig sperrt den Start");
+  assert.equal(api.ohQuotaBlocked(), true, "0 übrig ist Status; ohStart entscheidet je Pfad");
   assert.equal(el.classList.contains("quota-low"), true);
 
   console.log("ki-gruppe.test.cjs: ok");

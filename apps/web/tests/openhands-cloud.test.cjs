@@ -13,11 +13,13 @@ function make(o){
     store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))}, $: id => ({value:(o.inputs || {})[id] || ""}),
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
     document: {addEventListener(){}, getElementById: id => els[id] || null}, window: {scrollTo(){}},
-    GW_PORTS: {}, console, confirm: () => true, setTimeout: (f) => { f(); return 0; },
-    fetch: async (url, opts) => { seen.push({url, opts}); const r = (o.routes || {})[url]; if (!r) throw new TypeError("unerwartet: " + url); return r; },
+    GW_PORTS: {}, console, confirm: o.confirm || (() => true), navigator: o.navigator, setTimeout: (f) => { f(); return 0; },
+    fetch: async (url, opts) => { seen.push({url, opts}); const r = (o.routes || {})[url];
+      if (!r && /\/app-conversations\/search\?title__contains=Anker/.test(url)) return json({items:[]});
+      if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohSandboxKey, ohSandboxLabel, ohSandboxState, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWaitStart, ohPendingGet, ohPendingSet, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
@@ -148,7 +150,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Sitzung nutzt den Anker des Buchs: eigener Ordner, kein zweiter Klon
   ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-7", at:1}})}, routes:{
-    "https://app.all-hands.dev/api/v1/sandboxes/sb-7": json({status:"RUNNING"}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{status:"RUNNING"}]),
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-r"}),
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-r": json([{status:"READY", app_conversation_id:"conv-r", sandbox_id:"sb-7"}])}}));
   assert.equal(await api.ohStart("Prüfe"), "conv-r");
@@ -167,12 +169,11 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(anchor.conversation_id, "conv-s");
   assert.equal(anchor.sandbox_id, "sb-8");
 
-  // Verbindungscheck mit Anker: Zustand lesen, pausierte Sandbox fortsetzen, nichts anlegen
+  // Verbindungscheck mit Anker: Zustand lesen, pausierte Sandbox nur anzeigen, nichts anlegen
   const checkRoutes = {
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"},{status:"PAUSED"}]}),
-    "https://app.all-hands.dev/api/v1/sandboxes/sb-7": seq([{status:"PAUSED", created_at:"2026-12-13T10:00:00Z"}], [{status:"RUNNING", created_at:"2026-12-13T10:00:00Z"}]),
-    "https://app.all-hands.dev/api/v1/sandboxes/sb-7/resume": json({success:true})
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{status:"PAUSED", created_at:"2026-12-13T10:00:00Z"}])
   };
   let res;
   ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
@@ -181,8 +182,8 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(res.state, "ok");
   assert.match(res.text, /Verbindung ok: peter@example\.org/);
   assert.match(res.text, /2 Sandboxes \(1 laufen, 1 pausiert\)/);
-  assert.match(res.text, /Sandbox der Bibliothek: läuft/);
-  assert.ok(seen.some(s => s.url.endsWith("/sandboxes/sb-7/resume")), "pausierte Sandbox wird fortgesetzt");
+  assert.match(res.text, /Sandbox der Bibliothek: pausiert \(wird beim Senden fortgesetzt\)/);
+  assert.equal(seen.some(s => s.url.endsWith("/sandboxes/sb-7/resume")), false, "der Check setzt nichts fort");
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "der Check legt keine Sitzung an");
   assert.equal(seen.some(s => s.opts && s.opts.method === "DELETE"), false, "der Check löscht nichts");
   assert.match(api.ohBody(), /data-act="set-oh-sandbox-del"/, "vorhandene Sandbox lässt sich verwerfen");
@@ -198,17 +199,17 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-x", sandbox_id:"sb-x", at:1}})}, routes:{
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[]}),
-    "https://app.all-hands.dev/api/v1/sandboxes/sb-x": json({}, 404)}}));
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-x": json({}, 404)}}));
   res = await api.ohBookCheck({force:true});
   assert.match(res.text, /Sandbox nicht mehr vorhanden/);
-  assert.equal(mem.get("gw.ki.openhands.anchor"), "{}", "verfallener Anker wird entfernt");
+  assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "ein einzelner 404 entfernt den Anker nicht");
 
   // Sitzung aufgeräumt, Sandbox lebt: der Anker bleibt (#1183)
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-y", sandbox_id:"sb-y", at:1}})}, routes:{
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"}]}),
-    "https://app.all-hands.dev/api/v1/sandboxes/sb-y": json({status:"RUNNING", created_at:"2026-12-13T09:00:00Z"})}}));
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-y": json([{status:"RUNNING", created_at:"2026-12-13T09:00:00Z"}])}}));
   res = await api.ohBookCheck({force:true});
   assert.equal(res.state, "ok");
   assert.match(res.text, /Sandbox der Bibliothek: läuft/);
@@ -300,6 +301,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(bseen.some(s => s.url.endsWith("/send-message")), false);
   // „Neue Sitzung“ startet bewusst eine zweite und merkt sie für das Buch
   ({api, seen:bseen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b2", sandbox_id:"sb-2", at:1}})}, routes:{
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-2": json([{id:"sb-2", status:"RUNNING"}]),
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-n"}),
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-n": json([{status:"READY", app_conversation_id:"conv-n", sandbox_id:"sb-2"}])}}));
   assert.equal(await api.ohStart("x", {newSession:true}), "conv-n");
@@ -307,13 +309,14 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Höchstens fünf laufende Sitzungen: die sechste wird nicht gestartet
   const anchorLimit = {conversation_id:"conv-anchor", sandbox_id:"sb-2", at:1};
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b2", sandbox_id:"sb-2", at:1}}), "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":anchorLimit})}, routes:{
-    "https://app.all-hands.dev/api/v1/app-conversations/search?limit=50": json({items:Array.from({length:5}, (_, i) => ({id:"conv-r" + i, sandbox_id:"sb-2", execution_status:"running"}))})}}));
+    "https://app.all-hands.dev/api/v1/app-conversations/search?sandbox_id__eq=sb-2&limit=50": json({items:Array.from({length:5}, (_, i) => ({id:"conv-r" + i, sandbox_id:"sb-2", execution_status:"running"}))})}}));
   await assert.rejects(() => api.ohStart("x", {newSession:true}), e => /fünf Sitzungen/.test(e.message));
 
   // Pausierte Sandbox wird vor dem Senden fortgesetzt
   ({api, seen:bseen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey]), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b3", sandbox_id:"sb-3", at:1}})}, routes:{
     "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-b3": seq([{sandbox_status:"PAUSED", sandbox_id:"sb-3", execution_status:"idle"}], [{sandbox_status:"RUNNING", sandbox_id:"sb-3", execution_status:"idle"}]),
     "https://app.all-hands.dev/api/v1/sandboxes/sb-3/resume": json({success:true}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-3": json([{id:"sb-3", status:"RUNNING"}]),
     "https://app.all-hands.dev/api/v1/app-conversations/conv-b3/send-message": json({success:true})}}));
   assert.equal(await api.ohStart("Weiter"), "conv-b3");
   assert.ok(bseen.findIndex(s => s.url.endsWith("/sandboxes/sb-3/resume")) < bseen.findIndex(s => s.url.endsWith("/send-message")), "erst fortsetzen, dann senden");
@@ -340,11 +343,11 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Sitzungen der Bibliothek listen (nur die gemeinsame Sandbox) und einzeln verwerfen
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-9", at:1}}),
     "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b1", sandbox_id:"sb-9", at:1}}), "gw.ki.openhands.conv":JSON.stringify({id:"conv-b1", book:bookKey, at:1})}, routes:{
-    "https://app.all-hands.dev/api/v1/app-conversations/search?limit=50": json({items:[
+    "https://app.all-hands.dev/api/v1/app-conversations/search?sandbox_id__eq=sb-9&limit=50": json({items:[
       {id:"conv-b1", sandbox_id:"sb-9", execution_status:"idle", created_at:"2026-12-13T10:00:00Z"},
       {id:"conv-x", sandbox_id:"sb-other", execution_status:"running"}]})}}));
   const list = await api.ohSessions();
-  assert.deepEqual(list.map(s => s.id + "/" + s.book), ["conv-b1/" + bookKey]);
+  assert.deepEqual(JSON.parse(JSON.stringify(list.map(s => s.id + "/" + s.book))), ["conv-b1/" + bookKey]);
   api.ohForget("conv-b1");
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.book"))[bookKey], undefined);
   assert.equal(mem.get("gw.ki.openhands.conv"), "");
@@ -423,7 +426,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, used_today:4, remaining:16, reset_at:"2026-12-14T00:00:00+00:00"})}}));
   let q = await api.ohQuotaLoad();
   assert.equal(q.remaining, 16);
-  assert.equal(qel.textContent, "16 von 20 Läufen heute");
+  assert.equal(qel.textContent, "16 von 20 Sandbox-Starts heute");
   assert.equal(qel.hidden, false);
   assert.match(qel.title, /Zurückgesetzt um/);
   assert.equal(qel.classList.contains("quota-low"), false);
@@ -432,7 +435,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   ({api} = make({store:{"gw.ki.openhands":KEY}, elements:{ohquota:qel},
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:1})}}));
   await api.ohQuotaLoad();
-  assert.equal(qel.textContent, "1 von 20 Läufen heute");
+  assert.equal(qel.textContent, "1 von 20 Sandbox-Starts heute");
   assert.equal(qel.classList.contains("quota-low"), true);
   qel = quotaEl();
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, elements:{ohquota:qel},
@@ -442,8 +445,9 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(qel.classList.contains("quota-low"), true);
   const blockedUi = api.ohBody();
   assert.match(blockedUi, /data-act="set-oh-start" disabled/);
-  assert.match(blockedUi, /Kontingent für heute aufgebraucht/);
-  await assert.rejects(() => api.ohStart("x"), e => /Kontingent für heute aufgebraucht/.test(e.message));
+  assert.match(blockedUi, /Sandbox-Kontingent erschöpft/);
+  assert.match(blockedUi, /Eine neue Sandbox ist gesperrt/);
+  await assert.rejects(() => api.ohStart("x"), e => /Sandbox-Kontingent erschöpft/.test(e.message));
   qel = quotaEl();
   ({api} = make({store:{"gw.ki.openhands":KEY}, routes:{}, elements:{ohquota:qel}}));
   assert.equal(await api.ohQuotaLoad(), null);
@@ -459,5 +463,159 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   await api.ohStart("Kontingent");
   assert.ok(seen.some(s => s.url.endsWith("/api/quota/status")), "Start liest das Kontingent neu");
 
+  // A1: Batch-GET, Quota nur bei Neuanlage, Pending, ID-Abgleich, Server-Suche, Paging, Guards
+  const a1Book = "ploeffler/GhostWriter#buch/a";
+  const a1Anchor = (id, sid) => JSON.stringify({"ploeffler/GhostWriter":{conversation_id:id, sandbox_id:sid, at:1}});
+  const a1BookStore = (id, sid) => JSON.stringify({[a1Book]:{conversation_id:id, sandbox_id:sid, at:1}});
+
+  // Quota 0 + bestehende Sitzung: senden bleibt erlaubt
+  qel = quotaEl();
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]),
+    "gw.ki.openhands.anchor":a1Anchor("conv-q", "sb-q"), "gw.ki.openhands.book":a1BookStore("conv-q", "sb-q")}, elements:{ohquota:qel}, routes:{
+    "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0}),
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-q": json([{sandbox_status:"RUNNING", sandbox_id:"sb-q", execution_status:"idle"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations/conv-q/send-message": json({success:true})}}));
+  await api.ohQuotaLoad();
+  assert.equal(api.ohQuotaBlocked(), true);
+  assert.equal(api.ohQuotaBlocksStart(), false, "bestehende Sitzung ist keine Neuanlage");
+  const reuseUi = api.ohBody();
+  assert.doesNotMatch(reuseUi, /data-act="set-oh-start" disabled/);
+  assert.match(reuseUi, /Bestehende Sitzungen bleiben nutzbar/);
+  assert.equal(await api.ohStart("Weiter"), "conv-q");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false);
+  assert.ok(seen.some(s => s.url.endsWith("/send-message")));
+
+  // Quota 0 ohne Anker: Neuanlage wird lokal verweigert
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0})}}));
+  await api.ohQuotaLoad();
+  await assert.rejects(() => api.ohSandboxCreate(), e => /Sandbox-Kontingent erschöpft/.test(e.message));
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
+
+  // Quota 0 + Anker, aber keine eigene Sitzung: neue Sitzung auf bestehender Sandbox bleibt erlaubt
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.anchor":a1Anchor("anchor-z", "sb-z")}, routes:{
+    "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-z": json([{id:"sb-z", status:"RUNNING"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-z"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-z": json([{status:"READY", app_conversation_id:"conv-z", sandbox_id:"sb-z"}])}}));
+  await api.ohQuotaLoad();
+  assert.equal(await api.ohStart("Weiter"), "conv-z");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false, "keine Neuanlage");
+
+  // Batch-GET: null/leere Antwort bedeutet fehlt, ohne den Anker zu löschen
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-n", "sb-none")}, routes:{
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-none": json(null)}}));
+  const missing = await api.ohSandboxState(api.ohAnchorGet("ploeffler/GhostWriter"));
+  assert.equal(missing.state, "missing");
+  assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "Batch-GET allein löscht keinen Anker");
+
+  // DELETE: Query-Parameter, Fehler werfen, Anker nur bei Erfolg/404 entfernen
+  const delSearch = "https://app.all-hands.dev/api/v1/app-conversations/search?sandbox_id__eq=sb-d&limit=50";
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-d", "sb-d")}, confirm:() => false, routes:{
+    [delSearch]: json({items:[{id:"conv-run", execution_status:"running"}]})}}));
+  assert.equal(await api.ohSandboxPause(), false, "laufende Sitzung: Pause abgelehnt");
+  assert.equal(await api.ohSandboxDelete(), false, "laufende Sitzung: Löschen abgelehnt");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/pause")), false);
+  assert.equal(seen.some(s => s.opts && s.opts.method === "DELETE"), false);
+  assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"]);
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-d", "sb-d")}, routes:{
+    [delSearch]: json({items:[]}),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({ok:true})}}));
+  assert.equal(await api.ohSandboxDelete(), true);
+  assert.ok(seen.some(s => s.opts && s.opts.method === "DELETE" && s.url.endsWith("/sandboxes/sb-d?sandbox_id=sb-d")));
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], undefined);
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-d", "sb-d")}, routes:{
+    [delSearch]: json({items:[]}),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({}, 500)}}));
+  await assert.rejects(() => api.ohSandboxDelete(), e => /HTTP 500/.test(e.message));
+  assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "500 behält den Anker");
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-d", "sb-d")}, routes:{
+    [delSearch]: json({items:[]}),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({}, 404)}}));
+  assert.equal(await api.ohSandboxDelete(), true);
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], undefined);
+
+  // Pending-Task: Timeout speichert Task und Conversation, zweiter Aufruf löst ohne zweiten POST
+  const pendingRoute = "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-pend";
+  let pendingPolls = 0;
+  const pendingSeq = {status:200, ok:true, json: async () => ++pendingPolls <= 40 ? {status:"PENDING"} : {status:"READY", app_conversation_id:"conv-pend", sandbox_id:"sb-pend"}};
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-pend"}),
+    [pendingRoute]: pendingSeq}}));
+  await assert.rejects(() => api.ohStart("x"), e => e.pending === true);
+  const pending = api.ohPendingGet(a1Book);
+  assert.equal(pending.task, "task-pend");
+  assert.equal(seen.filter(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).length, 1);
+  assert.equal(await api.ohStart("x"), "conv-pend");
+  assert.equal(seen.filter(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).length, 1, "kein zweiter Start");
+  assert.equal(api.ohPendingGet(a1Book), null);
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-pend");
+
+  // Sandbox-ID-Abgleich: abweichende ID wird gemeldet, nicht still übernommen
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.anchor":a1Anchor("anchor-1", "sb-7")}, routes:{
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{id:"sb-7", status:"RUNNING"}]),
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-m"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-m": json([{status:"READY", app_conversation_id:"conv-m", sandbox_id:"sb-other"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-m");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-7", "Anker bleibt");
+  assert.match(api.OH_LAST.warn, /andere Sandbox/);
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.metrics")).sandbox_mismatch, 1);
+
+  // Server-Suche: leerer Browserstore adoptiert den Anker ohne Neuanlage
+  const searchAnchor = "https://app.all-hands.dev/api/v1/app-conversations/search?title__contains=Anker%3A%20ploeffler%2FGhostWriter&limit=50";
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
+    "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"}]}),
+    [searchAnchor]: json({items:[{id:"anchor-s", title:"Anker: ploeffler/GhostWriter", selected_repository:"ploeffler/GhostWriter", sandbox_id:"sb-s", created_at:"2026-12-13T10:00:00Z"}]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-s": json([{id:"sb-s", status:"RUNNING"}])}}));
+  res = await api.ohBookCheck({force:true});
+  assert.equal(res.state, "ok");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-s");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
+
+  // Sandbox anlegen findet den Server-Anker vor der Quota-Sperre
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0}),
+    [searchAnchor]: json({items:[{id:"anchor-s", title:"Anker: ploeffler/GhostWriter", selected_repository:"ploeffler/GhostWriter", sandbox_id:"sb-s", created_at:"2026-12-13T10:00:00Z"}]})}}));
+  await api.ohQuotaLoad();
+  const reused = await api.ohSandboxCreate();
+  assert.equal(reused.sandbox_id, "sb-s");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
+
+  // ohSessions: sandbox_id__eq und Paging
+  const page1 = "https://app.all-hands.dev/api/v1/app-conversations/search?sandbox_id__eq=sb-p&limit=50";
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-p", "sb-p")}, routes:{
+    [page1]: json({items:[{id:"c1", sandbox_id:"sb-p", execution_status:"idle"}], next_page_id:"p2"}),
+    [page1 + "&page_id=p2"]: json({items:[{id:"c2", sandbox_id:"sb-p", execution_status:"running"}]})}}));
+  const paged = await api.ohSessions();
+  assert.deepEqual(JSON.parse(JSON.stringify(paged.map(s => s.id))), ["c1", "c2"]);
+
+  // Resume-Prüfung: bleibt die Sandbox pausiert, wird nicht gesendet
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.book":a1BookStore("conv-r", "sb-r")}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations?ids=conv-r": json([{sandbox_status:"PAUSED", sandbox_id:"sb-r", execution_status:"idle"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-r/resume": json({success:true}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-r": json([{id:"sb-r", status:"PAUSED"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /fortsetzen/.test(e.message));
+  assert.equal(seen.some(s => s.url.endsWith("/send-message")), false);
+
+  // Pausierte Sandbox beim Start: erst fortsetzen, Ergebnis prüfen, dann Sitzung starten
+  const resumeStart = "https://app.all-hands.dev/api/v1/sandboxes?id=sb-rs";
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.anchor":a1Anchor("anchor-rs", "sb-rs")}, routes:{
+    [resumeStart]: seq([{id:"sb-rs", status:"PAUSED"}], [{id:"sb-rs", status:"RUNNING"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes/sb-rs/resume": json({success:true}),
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-rs"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-rs": json([{status:"READY", app_conversation_id:"conv-rs", sandbox_id:"sb-rs"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-rs");
+  assert.ok(seen.findIndex(s => s.url.endsWith("/sandboxes/sb-rs/resume")) < seen.findIndex(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")));
+
+  // navigator.locks: derselbe Geräteschutz umschließt den Start
+  let locks = [];
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, navigator:{locks:{request: async (name, fn) => { locks.push(name); return fn(); }}}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-l"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-l": json([{status:"READY", app_conversation_id:"conv-l", sandbox_id:"sb-l"}])}}));
+  await api.ohStart("x");
+  assert.equal(locks[0], "gw-openhands:ploeffler/GhostWriter");
+
   console.log("openhands-cloud.test.cjs: ok");
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(e => { console.error(e && e.stack || e); process.exit(1); });
