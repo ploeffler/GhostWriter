@@ -505,6 +505,7 @@ const token = () => store.get(TOKEN_KEY) || "";
 // Konto-Metadaten dürfen offline genutzt werden, aber nur zum unveränderten Token (#964).
 // Gespeichert wird dessen SHA-256-Fingerabdruck, niemals ein zweites Exemplar des Tokens.
 let WEB_ACCOUNT = null, WEB_WRITE_GUARD = null, WEB_WRITE_LOGIN = "", WEB_AUTH_EPOCH = 0;
+let WEB_WRITE_TAIL = Promise.resolve(), WEB_WRITE_QUEUED = 0;
 function clearWebAccount(){ WEB_AUTH_EPOCH++; WEB_ACCOUNT = null; store.set("gw.account", ""); }
 const accountChanged = () => ({code:"account_changed", message:"Das angemeldete Konto hat sich geändert. Bitte erneut anmelden und hochladen."});
 async function webTokenKey(){
@@ -531,20 +532,30 @@ async function webAccount(opts){
   if (typeof accRemember === "function") accRemember(t, account);   // Konto in die Liste dieses Geräts (konten-web.js, #964)
   return {...account};
 }
+// Uploads laufen nacheinander; parallele Aufrufe warten, statt account_busy zu werfen (#1261).
 async function withWebAccount(account, run){
   const t = token(), epoch = WEB_AUTH_EPOCH;
-  if (!t || !WEB_ACCOUNT || WEB_ACCOUNT.token !== t || WEB_ACCOUNT.account.user_id !== account.user_id) throw accountChanged();
-  if (WEB_WRITE_GUARD) throw {code:"account_busy", message:"Es werden bereits Änderungen hochgeladen. Bitte kurz warten."};
-  const guard = () => { if (token() !== t || WEB_AUTH_EPOCH !== epoch) throw accountChanged(); };
-  WEB_WRITE_GUARD = guard; WEB_WRITE_LOGIN = account.login;
-  try { guard(); return await run(guard); } finally { WEB_WRITE_GUARD = null; WEB_WRITE_LOGIN = ""; }
+  const check = () => { if (!t || !WEB_ACCOUNT || WEB_ACCOUNT.token !== t || WEB_ACCOUNT.account.user_id !== account.user_id) throw accountChanged(); };
+  check();
+  let release;
+  const slot = new Promise(resolve => { release = resolve; });
+  const previous = WEB_WRITE_TAIL;
+  WEB_WRITE_TAIL = previous.then(() => slot, () => slot);
+  WEB_WRITE_QUEUED++;
+  try {
+    await previous;
+    check();
+    const guard = () => { if (token() !== t || WEB_AUTH_EPOCH !== epoch) throw accountChanged(); };
+    WEB_WRITE_GUARD = guard; WEB_WRITE_LOGIN = account.login;
+    try { guard(); return await run(guard); } finally { WEB_WRITE_GUARD = null; WEB_WRITE_LOGIN = ""; }
+  } finally { WEB_WRITE_QUEUED--; release(); }
 }
 const encPath = p => String(p).split("/").map(encodeURIComponent).join("/");
 const b64text = b64 => new TextDecoder().decode(Uint8Array.from(atob(String(b64).replace(/\s/g, "")), c => c.charCodeAt(0)));
 const MIME = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", gif:"image/gif", webp:"image/webp", svg:"image/svg+xml"};
 const mimeOf = path => MIME[String(path).split(".").pop().toLowerCase()] || "image/jpeg";
 function errText(e){
-  if (typeof errLog === "function" && !(e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404")))) errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
+  if (typeof errLog === "function" && !(e && (e.setup || e.code === "ai_setup" || e.code === "account_busy" || e.code === "busy" || (e.optional && e.code === "http_404")))) errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
   const c = e && e.code, m = (e && e.message) || String(e);
   if (c === "no_token") return "Du bist nicht angemeldet. Trage einen GitHub-Token ein.";
   if (c === "offline") return "Keine Verbindung zu GitHub. Prüfe das Netz und versuche es noch einmal.";
@@ -554,6 +565,7 @@ function errText(e){
   if (c === "http_403") return "GitHub verweigert den Zugriff. Der Token braucht für dieses Repository „Contents“ und „Pull requests“ mit Lesen und Schreiben (zum Starten von Läufen zusätzlich „Actions“ mit Lesen und Schreiben).";
   if (c === "http_404") return "Nicht gefunden. Prüfe owner/repo und ob der Token genau dieses Repository enthält.";
   if (c === "http_409" || c === "http_422") return "GitHub hat die Änderung nicht angenommen: " + m.slice(0, 200);
+  if (c === "account_busy" || c === "busy") return "Es wird bereits hochgeladen. Bitte kurz warten.";
   if (e && (e.setup || c === "ai_setup")) return m.slice(0, 300);
   return "Fehler: " + m.slice(0, 300);
 }
@@ -670,6 +682,7 @@ const GW_PORTS = {
     accountKey: webTokenKey,
     clearAccount: clearWebAccount,
     withAccount: withWebAccount,
+    writing: () => WEB_WRITE_QUEUED > 0,
     async me(){ return (await webAccount({fresh:true})).login; },
     async repoInfo(owner, repo){ return rest("GET", `/repos/${owner}/${repo}`).catch(() => null); },
     async dispatch(file, ref, inputs){ await rest("POST", `${repoBase()}/actions/workflows/${encodeURIComponent(file)}/dispatches`, {ref, inputs:inputs || {}}); },
@@ -1075,7 +1088,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.10", APP_BUILD = "a374b8c5028c", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.10", APP_BUILD = "0927456bab28", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1119,7 +1132,7 @@ function errHash(s){   // cyrb53: kurz und synchron; der Fingerabdruck muss nur 
 const errList = () => { try { const l = JSON.parse(store.get(ERR_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
 const errStore = l => { try { store.set(ERR_KEY, JSON.stringify(l.slice(0, ERR_MAX))); } catch (e) {} };
 function errLog(e, info){
-  if (e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404"))) return null;
+  if (e && (e.setup || e.code === "ai_setup" || e.code === "account_busy" || e.code === "busy" || (e.optional && e.code === "http_404"))) return null;
   info = info || {};
   try {
     const rec = {klasse:errClass(e, info.klasse), schritt:info.schritt || S.view || "start", endpoint:(e && e.endpoint) || info.endpoint || "", status:(e && e.status) || 0, meldung:errSanitize((e && e.message) || e)};
@@ -5709,6 +5722,12 @@ async function psRulesActor(cfg,ledger){
 }
 async function psExtraSave(kind,d){
   const st = S.psExtra;
+  if (st && st.saving) return;
+  if (st) st.saving = true;
+  const form = typeof $ === "function" ? $("psExtraForm") : null;
+  const submit = form && form.querySelector ? form.querySelector('button[type="submit"]') : null;
+  const label = submit && submit.textContent;
+  if (submit){ submit.disabled = true; submit.textContent = "Wird hochgeladen …"; }
   try {
     needWrite(); const denied = roleWhy(`project.${kind}.update`); if (denied) throw {message:denied};
     if (!st || st.kind !== kind || st.scope !== psScope()) throw {message:"Buch gewechselt. Formular neu öffnen."};
@@ -5772,6 +5791,7 @@ async function psExtraSave(kind,d){
       S.psExtra = null; return show("project");
     });
   } catch (e){ S.msg = failMsg(e); if (typeof $ === "function" && $("psExtraError")) $("psExtraError").textContent = errText(e); else return show("project"); }
+  finally { if (st) st.saving = false; if (submit && submit.isConnected){ submit.disabled = false; submit.textContent = label || "Speichern"; } }
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "project.ai_disclosure.open": () => psExtraOpen("ai_disclosure"),

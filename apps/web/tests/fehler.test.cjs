@@ -38,6 +38,8 @@ function load(extra){
   // F1: Erwartete Einrichtungszustände und ausdrücklich optionale 404 nicht protokollieren.
   assert.equal(X.errLog({code:"ai_setup", setup:true, message:"KI einrichten"}), null);
   assert.equal(X.errLog({code:"http_404", optional:true}), null);
+  assert.equal(X.errLog({code:"account_busy", message:"Es werden bereits Änderungen hochgeladen."}), null);
+  assert.equal(X.errLog({code:"busy", message:"Wird hochgeladen."}), null);
   assert.equal(X.errList().length, 0);
   assert(X.errLog({code:"http_404", message:"Datei fehlt"}));
   assert.equal(X.errList().length, 1);

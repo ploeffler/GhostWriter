@@ -46,5 +46,17 @@ function make(opts={}){
  t=make({owner:false,files:{"approvals.yml":"authority:\n  delegation:\n    pull_request: 1\n    review_id: 2\nentries: []\n"}});t.c.dlgCheck=async(info,pr,id,expected)=>({ok:expected.delegate_id===1&&expected.book_branch==="buch/a"});t.start("rules");await t.c.x.psExtraSave("rules",{answers:{facts:"fiction"}});assert.equal(t.c.S.msg.kind,"ok");
  t=make({owner:false,files:{"approvals.yml":"authority:\n  delegation:\n    pull_request: 1\n    review_id: 2\nentries: []\n"}});t.c.dlgCheck=async()=>({ok:false});t.start("rules");await t.c.x.psExtraSave("rules",{answers:{facts:"fiction"}});assert.equal(t.calls.some(x=>x.files),false);
  assert.equal(t.c.x.psSuggest({Recherche:["anthropic"]},"short",true,{providers:[{id:"anthropic",name:"Anthropic (Claude / Claude API)"}]}),"Darüber hinaus wurden KI-Werkzeuge für Recherche eingesetzt (Anthropic Claude).");
+ // Q287: Doppelklick startet nur einen Upload; der Knopf bleibt bis zum Ende gesperrt.
+ t=make();t.start("analysis");
+ const submit={disabled:false,textContent:"Speichern",isConnected:true}, form={querySelector:()=>submit}; t.c.$=()=>form;
+ let releaseUpload; t.c.GW_PORTS.git.withAccount=async(a,fn)=>{await new Promise(resolve=>{releaseUpload=resolve;});return fn(()=>{});};
+ const firstSave=t.c.x.psExtraSave("analysis",{parallel:2});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(submit.disabled,true);assert.equal(submit.textContent,"Wird hochgeladen …");
+ const secondSave=t.c.x.psExtraSave("analysis",{parallel:3});
+ await secondSave;
+ releaseUpload();await firstSave;
+ assert.equal(t.calls.filter(x=>x.files).length,1,"genau ein Commit");
+ assert.equal(submit.disabled,false);assert.equal(submit.textContent,"Speichern");
  console.log("projekt-formulare.test.cjs: ok");
 })().catch(e=>{console.error(e);process.exit(1);});

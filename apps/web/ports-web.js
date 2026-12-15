@@ -6,6 +6,7 @@ const token = () => store.get(TOKEN_KEY) || "";
 // Konto-Metadaten dürfen offline genutzt werden, aber nur zum unveränderten Token (#964).
 // Gespeichert wird dessen SHA-256-Fingerabdruck, niemals ein zweites Exemplar des Tokens.
 let WEB_ACCOUNT = null, WEB_WRITE_GUARD = null, WEB_WRITE_LOGIN = "", WEB_AUTH_EPOCH = 0;
+let WEB_WRITE_TAIL = Promise.resolve(), WEB_WRITE_QUEUED = 0;
 function clearWebAccount(){ WEB_AUTH_EPOCH++; WEB_ACCOUNT = null; store.set("gw.account", ""); }
 const accountChanged = () => ({code:"account_changed", message:"Das angemeldete Konto hat sich geändert. Bitte erneut anmelden und hochladen."});
 async function webTokenKey(){
@@ -32,20 +33,30 @@ async function webAccount(opts){
   if (typeof accRemember === "function") accRemember(t, account);   // Konto in die Liste dieses Geräts (konten-web.js, #964)
   return {...account};
 }
+// Uploads laufen nacheinander; parallele Aufrufe warten, statt account_busy zu werfen (#1261).
 async function withWebAccount(account, run){
   const t = token(), epoch = WEB_AUTH_EPOCH;
-  if (!t || !WEB_ACCOUNT || WEB_ACCOUNT.token !== t || WEB_ACCOUNT.account.user_id !== account.user_id) throw accountChanged();
-  if (WEB_WRITE_GUARD) throw {code:"account_busy", message:"Es werden bereits Änderungen hochgeladen. Bitte kurz warten."};
-  const guard = () => { if (token() !== t || WEB_AUTH_EPOCH !== epoch) throw accountChanged(); };
-  WEB_WRITE_GUARD = guard; WEB_WRITE_LOGIN = account.login;
-  try { guard(); return await run(guard); } finally { WEB_WRITE_GUARD = null; WEB_WRITE_LOGIN = ""; }
+  const check = () => { if (!t || !WEB_ACCOUNT || WEB_ACCOUNT.token !== t || WEB_ACCOUNT.account.user_id !== account.user_id) throw accountChanged(); };
+  check();
+  let release;
+  const slot = new Promise(resolve => { release = resolve; });
+  const previous = WEB_WRITE_TAIL;
+  WEB_WRITE_TAIL = previous.then(() => slot, () => slot);
+  WEB_WRITE_QUEUED++;
+  try {
+    await previous;
+    check();
+    const guard = () => { if (token() !== t || WEB_AUTH_EPOCH !== epoch) throw accountChanged(); };
+    WEB_WRITE_GUARD = guard; WEB_WRITE_LOGIN = account.login;
+    try { guard(); return await run(guard); } finally { WEB_WRITE_GUARD = null; WEB_WRITE_LOGIN = ""; }
+  } finally { WEB_WRITE_QUEUED--; release(); }
 }
 const encPath = p => String(p).split("/").map(encodeURIComponent).join("/");
 const b64text = b64 => new TextDecoder().decode(Uint8Array.from(atob(String(b64).replace(/\s/g, "")), c => c.charCodeAt(0)));
 const MIME = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", gif:"image/gif", webp:"image/webp", svg:"image/svg+xml"};
 const mimeOf = path => MIME[String(path).split(".").pop().toLowerCase()] || "image/jpeg";
 function errText(e){
-  if (typeof errLog === "function" && !(e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404")))) errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
+  if (typeof errLog === "function" && !(e && (e.setup || e.code === "ai_setup" || e.code === "account_busy" || e.code === "busy" || (e.optional && e.code === "http_404")))) errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
   const c = e && e.code, m = (e && e.message) || String(e);
   if (c === "no_token") return "Du bist nicht angemeldet. Trage einen GitHub-Token ein.";
   if (c === "offline") return "Keine Verbindung zu GitHub. Prüfe das Netz und versuche es noch einmal.";
@@ -55,6 +66,7 @@ function errText(e){
   if (c === "http_403") return "GitHub verweigert den Zugriff. Der Token braucht für dieses Repository „Contents“ und „Pull requests“ mit Lesen und Schreiben (zum Starten von Läufen zusätzlich „Actions“ mit Lesen und Schreiben).";
   if (c === "http_404") return "Nicht gefunden. Prüfe owner/repo und ob der Token genau dieses Repository enthält.";
   if (c === "http_409" || c === "http_422") return "GitHub hat die Änderung nicht angenommen: " + m.slice(0, 200);
+  if (c === "account_busy" || c === "busy") return "Es wird bereits hochgeladen. Bitte kurz warten.";
   if (e && (e.setup || c === "ai_setup")) return m.slice(0, 300);
   return "Fehler: " + m.slice(0, 300);
 }
@@ -171,6 +183,7 @@ const GW_PORTS = {
     accountKey: webTokenKey,
     clearAccount: clearWebAccount,
     withAccount: withWebAccount,
+    writing: () => WEB_WRITE_QUEUED > 0,
     async me(){ return (await webAccount({fresh:true})).login; },
     async repoInfo(owner, repo){ return rest("GET", `/repos/${owner}/${repo}`).catch(() => null); },
     async dispatch(file, ref, inputs){ await rest("POST", `${repoBase()}/actions/workflows/${encodeURIComponent(file)}/dispatches`, {ref, inputs:inputs || {}}); },

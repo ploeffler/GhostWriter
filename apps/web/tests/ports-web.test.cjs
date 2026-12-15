@@ -61,6 +61,10 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   assert.match(E({code:"http_403", message:"Resource not accessible"}), /Contents/);
   assert.match(E({code:"http_404"}), /owner\/repo/);
   assert.match(E({code:"offline"}), /Keine Verbindung/);
+  logged.length = 0; t.ctx.errLog = e => logged.push(e);
+  assert.match(E({code:"account_busy"}), /bereits hochgeladen/);
+  assert.equal(logged.length, 0, "account_busy ist kein App-Fehler");
+  E({code:"http_404"}); assert.equal(logged.length, 1);
 
   // 4. Listen: Änderungspakete, Commits (flache Form wie im Konnektor), Verzeichnisse
   t = load(url => /\/pulls\/7\/commits/.test(url) ? res(200, [{sha:"s1", commit:{message:"M", author:{date:"2026-11-26T10:00:00Z", name:"N"}}}])
@@ -190,5 +194,31 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   t = load(() => res(200, {login:"alice", id:11})); const same = await t.x.GW_PORTS.git.account({fresh:true});
   await assert.rejects(t.x.GW_PORTS.git.withAccount(same, async guard => { t.x.GW_PORTS.git.clearAccount(); guard(); }), e => e.code === "account_changed");
   assert.equal(t.mem["gw.account"], "");
+  // Q287: parallele Schreibvorgänge warten aufeinander, statt account_busy zu werfen.
+  t = load(() => res(200, {login:"alice", id:11}));
+  const queued = await t.x.GW_PORTS.git.account({fresh:true}), order = []; let release;
+  const first = t.x.GW_PORTS.git.withAccount(queued, async () => {
+    order.push("first-start");
+    await new Promise(resolve => { release = resolve; });
+    order.push("first-end");
+  });
+  const second = t.x.GW_PORTS.git.withAccount(queued, async () => { order.push("second"); });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ["first-start"], "zweiter Schreibvorgang startet nicht parallel");
+  assert.equal(t.x.GW_PORTS.git.writing(), true);
+  release();
+  await Promise.all([first, second]);
+  assert.deepEqual(order, ["first-start", "first-end", "second"]);
+  assert.equal(t.x.GW_PORTS.git.writing(), false);
+  // Kontowechsel während des Wartens: der zweite Auftrag startet nicht mehr.
+  t = load(() => res(200, {login:"alice", id:11}));
+  const held = await t.x.GW_PORTS.git.account({fresh:true}); let releaseHeld;
+  const blocking = t.x.GW_PORTS.git.withAccount(held, () => new Promise(resolve => { releaseHeld = resolve; }));
+  const waiting = t.x.GW_PORTS.git.withAccount(held, async () => { throw new Error("darf nicht laufen"); });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mem["gw.token"] = "tok-B";
+  releaseHeld();
+  await assert.rejects(waiting, e => e.code === "account_changed");
+  await blocking;
   console.log("ports-web ok");
 })().catch(e => { console.error(e); process.exit(1); });
