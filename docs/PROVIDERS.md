@@ -75,6 +75,7 @@ ai_providers:
 | `google_vertex` | Google Cloud Vertex AI | Gemini u. a.; Rechenzentrumsregion wählbar |
 | `local_ollama` | Ollama | Lokal, offline, keine laufenden Kosten, keine Websuche |
 | `local_lmstudio` | LM Studio | Lokal, offline, keine laufenden Kosten, keine Websuche |
+| `local_openwebui` | Open WebUI (OpenAI-kompatibel) | Lokal, Basis-URL ohne `/v1`, Token optional, keine Websuche (#1303) |
 
 ## Ergänzende Recherchequellen (`search_tools`)
 

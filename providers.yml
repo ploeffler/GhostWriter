@@ -364,6 +364,18 @@ providers:
     roles: [brainstorming, writing, revision]
     url: https://lmstudio.ai
 
+  - id: local_openwebui
+    name: Open WebUI (lokal, OpenAI-kompatibel)
+    kind: local
+    hq: n/a
+    access: [api]
+    web_research: none
+    note: OpenAI-kompatible Schnittstelle; Basis-URL ohne /v1, Token optional.
+    roles: [brainstorming, writing, revision]
+    url: https://openwebui.com
+    base_url: http://127.0.0.1:3000
+    model: ""
+
 # Ergänzende Recherchequellen: liefern Suchtreffer/Quellen, schreiben aber keine Texte.
 # Werden in ghostwriter.yml unter ai_providers.research.search_tools eingetragen.
 search_tools:

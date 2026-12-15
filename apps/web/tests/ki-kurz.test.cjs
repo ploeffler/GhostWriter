@@ -46,7 +46,7 @@ function make(o){
   harness.settings(ctx, "KI_SHORT_MAX, KI_SHORT_TIMEOUT, KI_SHORT_TASKS, KI_DEFAULT_MODELS, KI_MODAL, SET, kiProxy, kiQuelle, kiShortReady, kiShortWhy, kiScopeTarget, kiScopeText, kiKurz, kiModalOpen, kiModalClose, kiModalCancel, kiModalDiscard, kiModalBeforeUnload, kiModalGuard, kiModalProposal, kiModalApply, kiToast, GW_PORTS");
   return {ctx, api: ctx.api, els, writes, listeners, winListeners};
 }
-const source = {kind:"proxy", label:"Lokaler Server", url:"http://127.0.0.1:1234", model:"qwen", ready:true};
+const source = {kind:"proxy", label:"OpenAI-kompatible Schnittstelle", url:"http://127.0.0.1:1234", model:"qwen", ready:true};
 
 (async () => {
   // Quellenreihenfolge: Proxy vor Schlüssel vor WebGPU; ohne Quelle „none“ mit Grund.
@@ -122,7 +122,7 @@ const source = {kind:"proxy", label:"Lokaler Server", url:"http://127.0.0.1:1234
   assert.equal(api.KI_MODAL.open, true);
   assert.equal(host.hidden, false);
   assert.equal(ctx.document.getElementById("ki-modal-title").textContent, "Lektorat");
-  assert.match(ctx.document.getElementById("ki-modal-meta").textContent, /Quelle: Lokaler Server/);
+  assert.match(ctx.document.getElementById("ki-modal-meta").textContent, /Quelle: OpenAI-kompatible Schnittstelle/);
   assert.match(ctx.document.getElementById("ki-modal-meta").textContent, /Modell: qwen/);
   assert.match(ctx.document.getElementById("ki-modal-meta").textContent, /Qualität: nicht angegeben/);
   assert.match(ctx.document.getElementById("ki-modal-meta").textContent, /12\.000 Zeichen/);

@@ -185,7 +185,7 @@ oder trennen. Sieben Gruppen nach Zweck:
   an/aus“ im Chat geht vor) und schreibt `answer_style` in `assistant.yml` plus die passende Zeile im persönlichen Skill, **ein Commit mit beiden Dateien
   direkt auf den Standard-Branch** (wie „Kurz und klar dauerhaft“ im Chat, `GhostWriter-Aktion: assistant.profile.save`). Ausgegraut mit Grund: ohne Profil
   (im Chat mit „Profil“ anlegen), im Einzelbuch (dort geht die Änderung über den Arbeits-Branch, also im Chat) und bei einem von Hand geschriebenen Skill.
-- **KI:** lokaler Server, ausführender Dienst und KI-Konfiguration. Die **Schlüssel der Modellanbieter** stehen nicht mehr auf der App-Seite, sondern in den
+- **KI:** OpenAI-kompatible Schnittstelle (Open WebUI, LM Studio, Ollama), ausführender Dienst und KI-Konfiguration. Die **Schlüssel der Modellanbieter** stehen nicht mehr auf der App-Seite, sondern in den
   **Bibliothek-Einstellungen** in der Karte **Modellanbieter (Bibliothek)**: eine Zeile je Anbieter, gespeichert nur auf diesem Gerät, nie sichtbar, jederzeit
   löschbar; „Verbindung testen“ meldet nur Erfolg oder Fehler. OpenHands (Cloud) bleibt mit eigenem Schlüssel und eigener Zustimmung je Buch hier.
 - **Dieses Gerät:** **Modell auf diesem Gerät** (Browser-Modell), Gerät und Fähigkeiten mit der Matrix [`faehigkeiten.json`](faehigkeiten.json)
@@ -193,7 +193,7 @@ oder trennen. Sieben Gruppen nach Zweck:
   App installiert, eingebaute Browser-KI, Mikrofon, Aufnahme, Spracherkennung, online/GitHub erreichbar. Die Matrix legt je Funktion die Voraussetzungen,
   einen Ersatzweg und Begründungstexte (DE/EN) fest; die Ansicht zeigt „geht“, „unklar“ (Messwert fehlt) oder „geht nicht“ mit Grund. Gleiche Struktur wie
   die geplante Modellliste (#525); der **Probelauf** für Modelle folgt mit #525. Die Messwerte bleiben auf dem Gerät.
-- **Für Fachleute:** **Herkunft dieser App** (`location.origin`) zum Kopieren für die CORS-Freigabe lokaler Server (genutzt ab v2.0), **Speicher auf diesem
+- **Für Fachleute:** **Herkunft dieser App** (`location.origin`) zum Kopieren für die CORS-Freigabe der OpenAI-kompatiblen Schnittstelle, **Speicher auf diesem
   Gerät** (belegt von verfügbar, dauerhafter Speicher angefordert, nicht hochgeladene Änderungen, Dateien der App-Hülle) und **Sitzung beobachten**
   (Status, Verlauf, Kosten und Guthaben der OpenHands-Sitzung; „Neu laden“, „Sitzung öffnen“).
 - **Fehlermeldungen:** Fehler, die die App zeigt oder die unbehandelt auftreten, merkt sie sich bereinigt (letzte 30, nach Fingerabdruck zusammengefasst, im

@@ -10,17 +10,17 @@ function make(o){
   const ctx = {
     S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: () => null,
-    document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
+    document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, settingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
   // Vorgaben: kein Schlüssel, Standardadresse für den lokalen Server
   let {api, mem} = make();
   assert.equal(api.kiKeySet("anthropic"), false);
-  assert.deepEqual({url:api.kiServer().url, model:api.kiServer().model}, {url:"http://127.0.0.1:1234", model:""});
+  assert.deepEqual({url:api.kiServer().url, model:api.kiServer().model}, {url:"http://127.0.0.1:3000", model:""});
   assert.equal(api.kiStatus().state, "none");
 
   // Schlüssel speichern, ersetzen, löschen – liegt nur im Speicher des Browsers
@@ -42,7 +42,7 @@ function make(o){
   assert.doesNotMatch(ohne, /data-act="set-ki-key-save"/, "kein Schlüsselformular auf der App-Seite");
   assert.match(api.kiModelsCard(), /Modell auf diesem Gerät/);
   assert.match(api.kiKeysBlock(), /Schlüssel im Browser/);
-  assert.match(ohne, /Lokaler Server/);
+  assert.match(ohne, /OpenAI-kompatible Schnittstelle/);
   assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
   assert.match(ohne, /data-act="library-settings-open"/);
   assert.equal(ohne.includes("data-act=\"set-ki-prov-save\""), false, "das Bibliotheksformular steht nicht mehr in den allgemeinen Einstellungen");
@@ -157,13 +157,20 @@ function make(o){
   ({api} = make());
   assert.match(await api.kiTest("openai"), /Kein Schlüssel gespeichert/);
 
+  // Modelle der OpenAI-kompatiblen Schnittstelle holen (#1303)
+  const askedModels = [];
+  ({api} = make({fetch: async url => { askedModels.push(url); return {status:200, ok:true, json: async () => ({data:[{id:"qwen"}, {id:"llama"}]})}; }}));
+  await api.kiFetchServerModels();
+  assert.equal(askedModels[0], "http://127.0.0.1:3000/v1/models");
+  assert.equal(JSON.stringify(api.SET.serverModels), JSON.stringify(["qwen", "llama"]));
   // Lokaler Server: Adresse prüfen, Fehler und Erfolg verständlich
   ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"kein-link"})}}));
   assert.match(await api.kiTestServer(), /http:\/\/ oder https:\/\//);
   const asked = [];
-  ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234/"})}, fetch: async url => { asked.push(url); return {status:200, ok:true, json: async () => ({data:[{},{}]})}; }}));
+  ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234/"})}, fetch: async (url, opts) => { asked.push(url); return {status:200, ok:true, json: async () => opts && opts.method === "POST" ? {model:"a"} : {data:[{id:"a"},{id:"b"}]}}; }}));
   assert.match(await api.kiTestServer(), /Verbindung in Ordnung \(2 Modelle\)/);
   assert.equal(asked[0], "http://127.0.0.1:1234/v1/models");
+  assert.equal(asked[1], "http://127.0.0.1:1234/v1/chat/completions");
   ({api} = make({fetch: async () => { throw new TypeError("cors"); }}));
   assert.match(await api.kiTestServer(), /Keine Verbindung/);
 
