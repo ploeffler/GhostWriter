@@ -19,7 +19,7 @@ function make(o){
       if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
@@ -38,7 +38,8 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(html.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
   assert.match(html, /OpenHands \(Cloud\)/);
   assert.match(html, /type="password" id="oh-key"/);
-  assert.match(html, /noch keine Sitzung|Noch keine Sitzung/);
+  assert.doesNotMatch(html, /Sitzung beobachten/, "die Beobachtung steht in Für Fachleute");
+  assert.match(api.ohWatchCard(), /noch keine Sitzung|Noch keine Sitzung/);
   assert.equal(html.includes('data-act="set-oh-start"'), false, "ohne Buch kein Startknopf");
   api.ohKeyWrite("");
   assert.equal(api.ohKey(), "");
@@ -129,9 +130,10 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(st.messages.length, 4, "doppelte Ereignis-ID wird nicht zweimal gezeigt");
   assert.equal(JSON.stringify(st.messages).includes("GEHEIM"), false, "keine Rohdaten aus Action/Observation");
   api.OH_LAST.text = st.text; api.OH_LAST.messages = st.messages; api.OH_LAST.ui_url = st.ui_url; api.OH_LAST.cost = st.cost;
-  const watch = api.ohBody();
+  const body = api.ohBody();
+  assert.match(body, /data-act="set-oh-start"/, "mit Buch gibt es den Startknopf");
+  const watch = api.ohWatchCard();
   assert.match(watch, /Sitzung öffnen/);
-  assert.match(watch, /data-act="set-oh-start"/, "mit Buch gibt es den Startknopf");
   assert.match(watch, /href="https:\/\/app\.all-hands\.dev\/conversations\/conv-42"/);
   assert.match(watch, /Kosten dieser Sitzung/);
   assert.match(watch, /Guthaben/);
@@ -332,15 +334,17 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Panel folgt dem Buch: fremde letzte Sitzung wird als solche beschriftet
   ({api} = make({S:Sbuch, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify(bookStore), "gw.ki.openhands.conv":JSON.stringify({id:"conv-b1", book:bookKey, at:1})}}));
   assert.equal(api.ohSessionConv().own, false);
-  let panel = api.ohBody();
+  let form = api.ohBody();
+  assert.match(form, /id="oh-new"/);
+  assert.match(form, /Sitzungen und Ordner dieser Bibliothek/);
+  let panel = api.ohWatchCard();
   assert.match(panel, /Letzte Sitzung \(nicht zum offenen Buch\)/);
-  assert.match(panel, /id="oh-new"/);
-  assert.match(panel, /Sitzungen und Ordner dieser Bibliothek/);
   ({api} = make({S:Sbuch, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify({"ploeffler/GhostWriter#buch/b":{conversation_id:"conv-b9", sandbox_id:"sb-9", at:1}})}}));
   assert.equal(api.ohSessionConv().own, true);
-  panel = api.ohBody();
+  form = api.ohBody();
+  assert.match(form, /Auftrag senden/);
+  panel = api.ohWatchCard();
   assert.match(panel, /Sitzung zum offenen Buch/);
-  assert.match(panel, /Auftrag senden/);
 
   // Sitzungen der Bibliothek listen (nur die gemeinsame Sandbox) und einzeln verwerfen
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-9", at:1}}),
@@ -433,7 +437,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const credits = await api.ohCreditsLoad();
   assert.equal(credits.credits, 12.5);
   assert.equal(api.ohCreditText(credits), "12,50 USD");
-  const costUi = api.ohBody();
+  const costUi = api.ohWatchCard();
   assert.match(costUi, /Kosten dieser Sitzung/);
   assert.match(costUi, /Guthaben/);
   assert.match(costUi, /12,50 USD/);

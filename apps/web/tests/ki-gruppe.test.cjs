@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -37,9 +37,12 @@ function make(o){
   assert.equal(api.kiStatus().state, "ok");
   assert.match(api.kiStatus().text, /1 Schlüssel/);
   const ohne = api.kiBody();
-  assert.match(ohne, /Modell auf diesem Gerät/);
+  assert.doesNotMatch(ohne, /Modell auf diesem Gerät/, "das Gerätemodell steht in der Gruppe Dieses Gerät");
+  assert.doesNotMatch(ohne, /id="ki-key-anthropic"/, "Anbieter-Schlüssel stehen in den Bibliothek-Einstellungen");
+  assert.doesNotMatch(ohne, /data-act="set-ki-key-save"/, "kein Schlüsselformular auf der App-Seite");
+  assert.match(api.kiModelsCard(), /Modell auf diesem Gerät/);
+  assert.match(api.kiKeysBlock(), /Schlüssel im Browser/);
   assert.match(ohne, /Lokaler Server/);
-  assert.match(ohne, /Schlüssel im Browser/);
   assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
   assert.match(ohne, /data-act="library-settings-open"/);
   assert.equal(ohne.includes("data-act=\"set-ki-prov-save\""), false, "das Bibliotheksformular steht nicht mehr in den allgemeinen Einstellungen");
@@ -52,6 +55,8 @@ function make(o){
   assert.match(libCard, /OpenAI-kompatibler Server/);
   assert.match(libCard, /Modell im Browser/);
   assert.match(libCard, /<b>Modellanbieter \(Bibliothek\)<\/b>/);
+  assert.match(libCard, /Schlüssel im Browser/);
+  assert.match(libCard, /id="ki-key-anthropic"/);
   ({api} = make({store:{"gw.ki.openhands":KEY}}));
   api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek-v4.1-flash"};
   assert.equal(api.kiStatus().state, "ok");
@@ -117,7 +122,8 @@ function make(o){
   assert.match(html, /<b>Modellanbieter \(Buch\)<\/b>/);
   assert.match(html, /value="claude-x"/);
   assert.match(html, /data-act="set-ki-prov-save"/);
-  assert.match(html, /type="password" id="ki-key-anthropic"/);
+  assert.doesNotMatch(html, /type="password" id="ki-key-anthropic"/, "Schlüssel stehen in den Bibliothek-Einstellungen");
+  assert.match(api.kiKeysBlock(), /type="password" id="ki-key-anthropic"/);
 
   // Mit Schlüssel: Status ok; Schlüssel erscheint nirgends im HTML, auch nicht als Wert eines Eingabefelds
   ({api} = make({S, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));

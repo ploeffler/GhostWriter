@@ -1,5 +1,5 @@
-/* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112) ----------
-   Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
+/* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112, #1298) ----------
+   Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Darstellung und Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
    Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf).
    Schlüssel und Token werden nie mit Wert angezeigt. Messwerte des Geräts werden nur hier angezeigt und nicht übertragen. */
 const SET = {back:null};
@@ -1037,6 +1037,15 @@ function ohBody(){
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
+  const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
+    <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
+    ${rows ? `<table class="kv"><tr><td class="dim">Buch</td><td class="dim">Status</td><td class="dim">Gestartet</td><td></td></tr>${rows}</table>` : ""}</section>`;
+  return head + check + start + clean;
+}
+function ohWatchCard(){
+  const sess = ohSessionConv();
   const msgs = (sess ? (OH_LAST.messages || []) : []).map(m => m.kind === "message"
     ? `<tr><td class="dim">${esc(m.from)}</td><td>${esc(m.text.slice(0, 400))}</td></tr>`
     : `<tr><td class="dim">·</td><td class="dim">${esc(m.text)}</td></tr>`).join("");
@@ -1045,16 +1054,10 @@ function ohBody(){
   const errRow = OH_LAST.error ? `<tr><td class="dim">Sitzungsfehler</td><td>${esc(OH_LAST.error)}</td></tr>` : "";
   const warnRow = OH_LAST.warn ? `<tr><td class="dim">Hinweis</td><td>${esc(OH_LAST.warn)}</td></tr>` : "";
   const costRows = `<tr><td>Kosten dieser Sitzung</td><td>${esc(OH_LAST.cost || "–")}</td></tr><tr><td>Guthaben</td><td id="ohcredits">${esc(ohCreditText(OH_CREDITS))}</td></tr>`;
-  const watch = `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${sessLine}</p>
+  return `<section class="card"><b>Sitzung beobachten</b><p class="dim" style="margin:6px 0">${sessLine}</p>
     <table class="kv"><tr><td>Status</td><td id="oh-status">${esc(OH_LAST.text || "–")}</td></tr>${errRow}${warnRow}${costRows}${msgs}</table>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-refresh">Neu laden</button><button class="btn" data-act="set-oh-credits">Kosten und Guthaben neu laden</button>${sess && OH_LAST.ui_url ? `<a class="btn" href="${esc(OH_LAST.ui_url)}" target="_blank" rel="noopener">Sitzung öffnen</a>` : ""}</div>
     <p class="dim" style="margin:6px 0">Geteilt wird nur der Verweis auf die Oberfläche (<code>conversation_ui_url</code>), nie der Zugang zur Sitzung. Das Modell kommt aus <code>ai.yml</code>; die Sandbox-Laufzeit wird als Guthaben abgerechnet.</p></section>`;
-  const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
-  const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
-    <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
-    ${rows ? `<table class="kv"><tr><td class="dim">Buch</td><td class="dim">Status</td><td class="dim">Gestartet</td><td></td></tr>${rows}</table>` : ""}</section>`;
-  return head + check + start + watch + clean;
 }
 const OH_LAST = {text:"", messages:[], ui_url:"", error:"", warn:"", cost:"", tokens:null, profile:"", sandbox_id:""};
 let OH_CHECK = ohCheckGet() || {state:"none", text:"noch nicht geprüft", at:0, book:""};
@@ -1110,13 +1113,24 @@ function kiLibraryProviderCard(){
     <label style="display:block;margin:6px 0;font-size:13px">Modell am lokalen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
     <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
     <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
+    ${kiKeysBlock()}
     <p class="dim" style="margin:6px 0">Herkunft der geltenden Angabe: ${esc(kiOriginText(p.origin))}.</p></section>`;
 }
-function kiBody(){
-  const p = kiProvider(), srv = kiServer(), model = store.get("gw.model") || "";
-  const models = `<section class="card"><b>Modell auf diesem Gerät</b><p class="dim" style="margin:6px 0">Läuft im Browser, ohne Netz; Buchtext verlässt das Gerät nicht.</p>
+function kiModelsCard(){
+  const model = store.get("gw.model") || "";
+  return `<section class="card"><b>Modell auf diesem Gerät</b><p class="dim" style="margin:6px 0">Läuft im Browser, ohne Netz; Buchtext verlässt das Gerät nicht.</p>
     <table class="kv"><tr><td>Gewähltes Modell</td><td>${model ? esc(model) : '<span class="dim">keines gewählt</span>'}</td></tr></table>
     <button class="btn" data-act="set-ki-models">Modelle öffnen</button></section>`;
+}
+function kiKeysBlock(){
+  const rows = Object.entries(KI_PROVIDERS).map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}</div></td>
+      <td><input type="password" id="ki-key-${id}" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
+  return `<div style="margin-top:12px"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
+    <table class="kv">${rows}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
+}
+function kiBody(){
+  const p = kiProvider(), srv = kiServer();
   const local = `<section class="card"><b>Lokaler Server</b><p class="dim" style="margin:6px 0">Adresse und Modell bleiben auf diesem Gerät. Der Test ruft nur <code>/v1/models</code> auf und zeigt keine Antwortinhalte.</p>
     <label style="display:block;margin:6px 0;font-size:13px">Adresse <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"></label>
@@ -1129,12 +1143,7 @@ function kiBody(){
       <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
       <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div></section>`
     : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
-  const keys = Object.entries(KI_PROVIDERS).map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}</div></td>
-      <td><input type="password" id="ki-key-${id}" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
-      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
-  const schluessel = `<section class="card"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
-    <table class="kv">${keys}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  return models + local + kiExecutorCard() + provider + kiConfigCard() + schluessel + ohBody();
+  return local + kiExecutorCard() + provider + kiConfigCard() + ohBody();
 }
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
@@ -1189,10 +1198,9 @@ async function setStore(){
 const SET_GROUPS = [
   {key:"konto", icon:"ti-user", title:"Konto und Repository"},
   {key:"aktualisieren", icon:"ti-refresh", title:"Aktualisieren"},
-  {key:"antworten", icon:"ti-message-circle", title:"Antworten"},
+  {key:"antworten", icon:"ti-message-circle", title:"Darstellung und Antworten"},
   {key:"ki", icon:"ti-robot", title:"KI"},
   {key:"geraet", icon:"ti-device-mobile", title:"Dieses Gerät"},
-  {key:"plugins", icon:"ti-package", title:"Plugins"},
   {key:"fachleute", icon:"ti-adjustments", title:"Für Fachleute"},
   {key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen"}
 ];
@@ -1333,7 +1341,6 @@ function setStatus(o){
   else out.antworten = {state:"none", text:"kein Profil"};
   out.geraet = o.st.unsaved ? {state:"warn", text:`${o.st.unsaved} nicht hochgeladen`} : {state:"ok", text:`${fmtBytes(o.st.storageUsed)} belegt`};
   out.ki = kiStatus();
-  out.plugins = pluginStatus();
   out.fachleute = {state:"none", text:"Adresse für lokale Server"};
   out.fehler = o.errs.length ? {state:"err", text:`${o.errs.length} gemerkt`} : {state:"ok", text:"keine"};
   return out;
@@ -1419,6 +1426,7 @@ async function kiSaveLibrary(){
   return kiSaveBack();
 }
 function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
+function kiKeysBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
 function libAssistant(){ return SET.assistant && typeof SET.assistant === "object" && !Array.isArray(SET.assistant) ? SET.assistant : {}; }
 function libSkillSlug(){
   const a = libAssistant(), who = String(a.author || (a.git || {}).name || "autor");
@@ -1610,14 +1618,14 @@ async function settingsView(openGroup){
   const aiSeries = sid ? kiReadYaml(`series/${sid}/series.yml`, `series/${sid}/series.yml`) : Promise.resolve({});
   const providers = kiReadYaml("providers.yml", "providers.yml");
   const ohLive = ohKey() && ohSessionConv() ? ohStatus() : Promise.resolve(null);
-  const [conn, dev, st, matrix, ans, plugins, aiFile, oh, seriesFile, providersFile] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, pluginData(), aiLib, ohLive, aiSeries, providers]);
+  const [conn, dev, st, matrix, ans, aiFile, oh, seriesFile, providersFile] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, aiLib, ohLive, aiSeries, providers]);
   if (oh) Object.assign(OH_LAST, {text:oh.text, messages:oh.messages, ui_url:oh.ui_url, error:oh.error, cost:oh.cost, tokens:oh.tokens, profile:oh.profile, state:oh.state});
   SET.aiLib = aiFile || {}; SET.aiSeries = seriesFile || {}; SET.providers = providersFile || {};
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section>`;
-  const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div>${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "update") : ""}</section>`;
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
   const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
   const editorCard = `<section class="card"><b>Editor</b><p class="dim" style="margin:6px 0">Gilt für das Manuskriptfeld und wird beim nächsten Abschnitt wirksam. Ein Link mit <code>?editor=…</code> hat Vorrang und wird nicht gespeichert. Milkdown ist eine Vorschau; GhostWriter-Syntax und Roundtrip-Guard folgen in #1156.</p>
@@ -1635,7 +1643,7 @@ async function settingsView(openGroup){
     <table class="kv">${devRows.map(r => row(r[0], r[1])).join("")}</table><table class="kv mat" style="margin-top:10px"><tr><th>Funktion</th><th>Dieses Gerät</th></tr>${mat}</table></section>`;
   const rm = RUN.repoMsg; RUN.repoMsg = null;
   const repoCard = !S.owner ? "" : `<section class="card" id="set-repo"><b>Repository</b><p class="dim" style="margin:6px 0">Gilt für das ganze Repository, nicht für ein Buch. Der Token braucht das Recht „Actions“ (Lesen und Schreiben). Die Läufe stehen unter <button class="link" data-act="runs-lib">Alle Läufe der Bibliothek</button>.</p>
-    ${rm ? `<div class="note ${rm.kind === "err" ? "err" : "ok"}" role="status" style="margin:6px 0">${rm.html}</div>` : ""}${runRepoForms(k => RUN.focus === k ? "open" : "")}</section>`;
+    ${rm ? `<div class="note ${rm.kind === "err" ? "err" : "ok"}" role="status" style="margin:6px 0">${rm.html}</div>` : ""}${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "backup") : ""}</section>`;
   const errs = errList(), fehler = `<section class="card"><b>Fehlermeldungen</b><p class="dim" style="margin:6px 0">Fehler, die diese App zeigt, merkt sie sich hier (nur Technisches, ohne Repository-, Buch- und Textnamen). „Melden“ öffnet bei GitHub ein vorausgefülltes Issue; du schickst es selbst ab. Deine Arbeit geht dabei nie verloren.</p>
     ${errs.length ? `<table class="kv">${errs.map(r => `<tr><td>${esc(fmtTime(r.zuletzt))}<div class="dim">${esc(r.klasse)} · ${r.n}×</div></td><td>${esc(r.meldung || r.schritt)}<div class="dim"><code>${esc(r.fp)}</code></div></td><td><button class="btn" data-act="err-report" data-fp="${esc(r.fp)}">Melden</button></td></tr>`).join("")}</table>` : '<p class="dim">Keine Fehler gemerkt.</p>'}
     <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
@@ -1645,7 +1653,7 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + setColumnsCard() + setMarginCard(), ki: kiBody(), geraet: speicher + editorCard + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard(), ki: kiBody(), geraet: kiModelsCard() + geraet, fachleute: origin + speicher + ohWatchCard(), fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
@@ -1679,8 +1687,8 @@ document.addEventListener("click", async ev => {
   if (a === "set-ki-srv-test"){ ev.preventDefault(); const el = $("setkisrv"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTestServer(); } }
   if (a === "set-ki-key-save"){ ev.preventDefault(); const id = b.dataset.id, inp = $("ki-key-" + id), v = ((inp || {}).value || "").trim();
     if (!v){ const el = $("setkikey"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
-    kiKeyWrite(id, v); if (inp) inp.value = ""; return settingsView("ki"); }
-  if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return settingsView("ki"); }
+    kiKeyWrite(id, v); if (inp) inp.value = ""; return kiKeysBack(); }
+  if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return kiKeysBack(); }
   if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
   if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
     if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
