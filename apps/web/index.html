@@ -1090,7 +1090,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.12", APP_BUILD = "dc45ff9131f6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.12", APP_BUILD = "833d2454da85", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2230,18 +2230,50 @@ let OH_CHECK = ohCheckGet() || {state:"none", text:"noch nicht geprüft", at:0, 
 let OH_SESSIONS = [], OH_SESSIONS_MSG = "";
 let OH_CREDITS = null, OH_QUOTA = null, OH_SENDING = false;
 
-function kiProviderIds(){
-  const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), "openhands", ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
-  return [...new Set(ids.filter(Boolean))];
+/* Wer ausführt (Executor), ist keine Anbietername (#1305): OpenHands führt Agentenläufe in einer Sandbox aus,
+   der lokale Server und das Browser-Modell antworten selbst. Diese Werte gehören nicht in die Anbieterliste. */
+const KI_EXECUTOR_NAMES = ["openhands", "chat", "native"];
+const KI_EXECUTORS = {
+  openhands: {name:"OpenHands Cloud", text:"Agentenlauf in einer Sandbox; Modellkennung wie openhands/deepseek-v4.1-flash. Schlüssel und Sandbox im Abschnitt OpenHands."},
+  server: {name:"OpenAI-kompatibler Server", text:"Adresse und Modellname im Abschnitt Lokaler Server oder als ai.local_server der Bibliothek."},
+  browser: {name:"Modell im Browser", text:"Läuft auf diesem Gerät, ohne Netz; Buchtext verlässt das Gerät nicht."}
+};
+function kiModelProviderIds(){
+  const extra = (S.cfg && S.cfg.ai_providers && S.cfg.ai_providers.available) || [];
+  return [...new Set([...Object.keys(KI_PROVIDERS), ...extra].filter(id => id && !KI_EXECUTOR_NAMES.includes(id)))];
 }
+function kiProviderIds(){ return kiModelProviderIds(); }
 function kiProviderOptions(){
-  const p = kiProvider();
-  return kiProviderIds().map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
+  const p = kiProvider(), ids = kiModelProviderIds(), cur = ids.includes(p.provider) ? p.provider : "";
+  const head = cur ? "" : `<option value="" selected>– Modellanbieter wählen –</option>`;
+  return head + ids.map(id => `<option value="${esc(id)}"${id === cur ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
+}
+function kiExecutors(){
+  const server = kiProxy(), web = typeof MDL !== "undefined" && MDL.pipe && MDL.loaded, key = ohKey();
+  return [
+    {id:"openhands", ready:!!key, note:key ? "Schlüssel gespeichert" : "kein Schlüssel"},
+    {id:"server", ready:!!server, note:server ? server.url : "nicht eingerichtet"},
+    {id:"browser", ready:!!web, note:web ? "Modell geladen" : "kein Modell geladen"}
+  ].map(e => Object.assign({}, KI_EXECUTORS[e.id], e));
+}
+function kiExecutorCard(){
+  const rows = kiExecutors().map(e => `<tr><td>${esc(e.name)}<div class="dim">${esc(e.text)}</div></td><td>${e.ready ? "bereit" : "nicht eingerichtet"}<div class="dim">${esc(e.note)}</div></td></tr>`).join("");
+  return `<section class="card"><b>Ausführender Dienst</b><p class="dim" style="margin:6px 0">Der ausführende Dienst sagt, wer einen Lauf ausführt; der Modellanbieter sagt, welches Modell antwortet. OpenHands steht deshalb nicht in der Anbieterliste.</p><table class="kv">${rows}</table></section>`;
+}
+/* Alte Werte bleiben stehen und werden benannt, nicht still umgeschrieben (#1305). */
+function kiLegacyHint(){
+  const ai = kiLibAi(), p = kiProvider(), bad = [];
+  const libProv = String(ai.default_provider || "").trim(), libModel = String(ai.default_model || "").trim();
+  if (KI_EXECUTOR_NAMES.includes(libProv)) bad.push(`ai.yml: Anbieter „${libProv}“`);
+  if (KI_EXECUTOR_NAMES.includes(libModel)) bad.push(`ai.yml: Modell „${libModel}“`);
+  if (!bad.length && KI_EXECUTOR_NAMES.includes(p.provider)) bad.push(`Buch: Anbieter „${p.provider}“`);
+  if (!bad.length) return "";
+  return `<p class="dim" role="status" style="margin:6px 0;color:#b45309">Kein Modellanbieter: ${esc(bad.join(", "))}. Der Eintrag bleibt unverändert; bitte einen Modellanbieter wählen, gespeichert wird erst mit Klick.</p>`;
 }
 function kiLibraryProviderCard(){
   const p = kiProvider(), srvLib = kiLibServer();
-  return `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
+  return kiExecutorCard() + `<section class="card"><b>Modellanbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
+    <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
     <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:13px">Lokaler Server für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:13px">Modell am lokalen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
@@ -2260,8 +2292,8 @@ function kiBody(){
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const provider = S.book
-    ? `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}); OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
-      <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
+    ? `<section class="card"><b>Modellanbieter (Buch)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
+      <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
       <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
       <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
       <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div></section>`
@@ -2271,7 +2303,7 @@ function kiBody(){
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
   const schluessel = `<section class="card"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
     <table class="kv">${keys}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  return models + local + provider + kiConfigCard() + schluessel + ohBody();
+  return models + local + kiExecutorCard() + provider + kiConfigCard() + schluessel + ohBody();
 }
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
@@ -2475,7 +2507,7 @@ async function kiTestServer(){
 async function kiSaveProvider(){
   if (!S.book) return kiSaveLibrary();
   const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
-  if (!prov) throw {message:"Bitte einen Anbieter wählen."};
+  if (!prov) throw {message:"Bitte einen Modellanbieter wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
   if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
@@ -2498,7 +2530,7 @@ async function kiSaveProvider(){
 async function kiSaveLibrary(){
   const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
   const url = (($("ki-lib-srv-url") || {}).value || "").trim(), srvModel = (($("ki-lib-srv-model") || {}).value || "").trim();
-  if (!prov) throw {message:"Bitte einen Anbieter wählen."};
+  if (!prov) throw {message:"Bitte einen Modellanbieter wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   if (url && !/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiLibAi(), oldSrv = kiLibServer();
