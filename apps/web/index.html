@@ -1087,12 +1087,13 @@ const GW_GIT = (() => {
    solange etwas wartet; beim Verlassen der Seite fragt der Browser nach. Ein Eintrag: {id, repo, book:{branch, work_branch}, files:[{path, content}],
    message, action, seen:{path: Blob-Kennung|null}, login, user_id, account_version:1, account_key, created, state:"wartet"|"konflikt"|"fehler", error}. */
 const OUTBOX_DAY = 24 * 3600 * 1000;
-/* Gemeinsame Datenbank „gw-web“ (Version 2, #744): Speicher „outbox“ (wartende Änderungen) und „files“ (Offline-Bestand gelesener Dateien, snap-web.js). */
+/* Gemeinsame Datenbank „gw-web“ (Version 3, #744/#1294a): Speicher „outbox“ (wartende Änderungen), „files“ (Offline-Bestand gelesener Dateien,
+   snap-web.js) und „sync“ (letzter erfolgreicher Abgleich je Konto und Repository). */
 function gwDb(){
   if (gwDb.p) return gwDb.p;
   gwDb.p = new Promise((ok, no) => {
-    const r = indexedDB.open("gw-web", 2);
-    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", {keyPath:"id", autoIncrement:true}); if (!d.objectStoreNames.contains("files")) d.createObjectStore("files", {keyPath:"key"}); };
+    const r = indexedDB.open("gw-web", 3);
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", {keyPath:"id", autoIncrement:true}); if (!d.objectStoreNames.contains("files")) d.createObjectStore("files", {keyPath:"key"}); if (!d.objectStoreNames.contains("sync")) d.createObjectStore("sync", {keyPath:"key"}); };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   });
   return gwDb.p;
@@ -1106,9 +1107,24 @@ function outboxStore(){
   const run = (mode, fn) => db.then(d => new Promise((ok, no) => { const t = d.transaction("outbox", mode), q = fn(t.objectStore("outbox")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
   return {mem:false, all:() => run("readonly", s => s.getAll()).then(a => (a || []).sort((x, y) => x.id - y.id)), put:e => run("readwrite", s => s.put(e)), del:id => run("readwrite", s => s.delete(id))};
 }
-const OB = outboxStore();
+function syncStore(){
+  if (typeof indexedDB === "undefined"){
+    const m = new Map();
+    return {mem:true, get:async k => m.get(k) || null, put:async e => { m.set(e.key, JSON.parse(JSON.stringify(e))); }};
+  }
+  const db = gwDb();
+  const run = (mode, fn) => db.then(d => new Promise((ok, no) => { const t = d.transaction("sync", mode), q = fn(t.objectStore("sync")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
+  return {mem:false, get:k => run("readonly", s => s.get(k)).then(r => r || null), put:e => run("readwrite", s => s.put(e))};
+}
+const OB = outboxStore(), OB_SYNC = syncStore();
 const obNetDown = () => NET.online === false || NET.github === false;
 const obRepo = () => S.owner ? S.owner + "/" + S.repo : "";
+const obAcctTag = a => a && a.user_id ? "u" + a.user_id : a && a.key ? "k" + a.key : "local";
+const obSyncKey = (repo, a) => obAcctTag(a) + ":" + (repo || "");
+async function obSyncGet(repo, a){ try { return await OB_SYNC.get(obSyncKey(repo, a)); } catch (e) { return null; } }
+async function obSyncPut(repo, a, at, login){ try { await OB_SYNC.put({key:obSyncKey(repo, a), repo:repo || "", at, login:login || ""}); } catch (e) {} }
+function obClock(at){ try { return new Date(at).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}); } catch (e) { return ""; } }
+const OB_BLOCK = {proof:"Probedruck braucht eine Verbindung zu GitHub.", edition:"Auflage braucht eine Verbindung zu GitHub.", update:"Update-Prüfung braucht eine Verbindung zu GitHub.", library:"Bibliotheks-Abgleich braucht eine Verbindung zu GitHub."};
 const obSameAccount = (e, a) => !!(a && e.user_id === a.user_id && a.user_id > 0);
 const obLocalAccount = (e, a) => obSameAccount(e, a) || !!(a && !e.user_id && e.account_key && e.account_key === a.key);
 const obAccount = () => GW_PORTS.git.account({cached:true}).catch(() => null);
@@ -1124,6 +1140,12 @@ function obPlace(path){   // verständlicher Ort einer Datei: „Abschnitt 2.1 �
 }
 GW_PORTS.outbox = {
   offline: obNetDown,
+  blocked(action){ return obNetDown() ? {blocked:true, reason:OB_BLOCK[action] || "braucht eine Verbindung"} : {blocked:false, reason:""}; },
+  async status(repo){
+    const r = repo || obRepo(), a = await obAccount(), mine = await obMine(), sync = await obSyncGet(r, a);
+    return {repo:r, account:a ? {login:a.login, user_id:a.user_id} : null, at:(sync && sync.at) || 0, login:(sync && sync.login) || "",
+      pending:mine.length, offline:obNetDown()};
+  },
   async pending(branch){ return (await obMine()).some(e => !branch || e.book.branch === branch); },
   async count(){ return (await obMine()).length; },
   async add(e){
@@ -1195,7 +1217,7 @@ async function obFlush(){
           guard();
           if (todo.length && !(await openPR(b))) { try { await GW_PORTS.git.createPR({head:work, base:b.branch, title:`GhostWriter: Änderungen für ${b.branch}`, body:"Angelegt mit " + GW_PORTS.agent + ". Übernahme ins Buch nur nach ausdrücklicher Bestätigung."}); } catch (x) {} }
           guard();
-          await OB.del(e.id); done++; bookDone.add(e.repo + "|" + e.book.branch); e.files.forEach(f => upPaths.add(f.path));
+          await OB.del(e.id); await obSyncPut(e.repo, a, Date.now(), a.login); done++; bookDone.add(e.repo + "|" + e.book.branch); e.files.forEach(f => upPaths.add(f.path));
         } catch (err) {
           if (err && (err.code === "offline" || err.code === "server_unavailable" || err.code === "no_token" || err.code === "account_changed")){ if (err.code === "account_changed") OB_ACCOUNT_ERROR = errText(err); break; }   // später noch einmal
           e.state = "fehler"; e.error = errText(err); await OB.put(e); blocked.add(e.repo + "|" + e.book.branch);
@@ -1217,16 +1239,25 @@ async function obFlush(){
   if (navigator.locks && navigator.locks.request) return navigator.locks.request("gw-outbox", {ifAvailable:true}, l => l ? run() : null);   // nur ein Tab lädt hoch
   return run();
 }
-async function obRender(justUploaded){
+async function obRender(){
   const el = $("unsaved"); if (!el) return;
   const all = await OB.all(), account = await obAccount(), n = all.length, v = typeof voiceCount === "function" ? await voiceCount() : 0;   // Sprachnotizen (voice-web.js): nur lokal, bis sie im Chat abgeschrieben sind
   try { document.title = (n ? `(${n}) ` : "") + "GhostWriter"; } catch (e) {}
-  if (!n && !v){ el.hidden = true; el.textContent = ""; if (justUploaded){ const ok = $("net"); if (ok && ok.hidden){ ok.hidden = false; ok.className = "netbar"; ok.textContent = "Hochgeladen: alle Änderungen sind auf GitHub."; setTimeout(() => { if (ok.textContent.startsWith("Hochgeladen")){ ok.hidden = true; ok.textContent = ""; } }, 6000); } } return; }
+  const plain = () => { el.className = "unsavedbar"; if (el.style){ el.style.background = ""; el.style.color = ""; el.style.borderBottomColor = ""; } };
+  if (!n && !v){
+    const sync = await obSyncGet(obRepo(), account);
+    if (sync && sync.at){
+      el.hidden = false; el.className = "unsavedbar ok";
+      if (el.style){ el.style.background = "var(--surface-2,#f1efe7)"; el.style.color = "var(--text-primary,#222)"; el.style.borderBottomColor = "var(--border,#d6d3c8)"; }
+      el.textContent = "Abgeglichen um " + obClock(sync.at) + (sync.login ? " · " + sync.login : "") + ".";
+    } else { el.hidden = true; el.textContent = ""; plain(); }
+    return;
+  }
   const mine = all.filter(e => obLocalAccount(e, account)), foreign = all.filter(e => e.login && !obSameAccount(e, account));
   const bad = mine.filter(e => e.state === "konflikt").length, later = mine.filter(e => e.state === "spaeter"), err = mine.filter(e => e.state === "fehler").length, old = all.some(e => Date.now() - e.created > OUTBOX_DAY);
   const places = [...new Set(mine.flatMap(e => e.files.map(f => obPlace(f.path))))];
   const voiceLine = v ? `🎙 ${v === 1 ? "1 Sprachnotiz wartet" : v + " Sprachnotizen warten"} auf Abschrift – nur auf diesem Gerät. <button class="link" data-act="voice-open">Öffnen</button>` : "";
-  const head = n ? `⬆ ${n === 1 ? "1 Änderung" : n + " Änderungen"} nur auf diesem Gerät – noch nicht hochgeladen` : voiceLine;
+  const head = n ? (obNetDown() ? `offline · ${n} ${n === 1 ? "Änderung wartet" : "Änderungen warten"} auf Abgleich` : `⬆ ${n === 1 ? "1 Änderung" : n + " Änderungen"} nur auf diesem Gerät – noch nicht hochgeladen`) : voiceLine;
   const act = !n ? "" : obNetDown() ? " · Hochladen, sobald wieder Netz da ist." : ' · <button class="link" data-act="outbox-flush">Jetzt hochladen</button>';
   const fix = e => !obLocalAccount(e, account) ? "" : ` <button class="link" data-act="outbox-resolve" data-id="${e.id}">Konflikt lösen</button>`;
   const accounts = [...new Set(foreign.map(e => e.login))];
@@ -1237,10 +1268,11 @@ async function obRender(justUploaded){
     err ? `⚠ ${err} nicht hochgeladen: ${esc(mine.find(e => e.state === "fehler").error)}` : "",
     old ? "Diese Änderungen liegen seit mehr als 24 Stunden nur lokal. Bitte bald hochladen." : "",
     OB.mem ? "Dieser Browser hat keinen dauerhaften Speicher: Die Änderungen gehen beim Neuladen verloren." : ""].filter(Boolean);
-  el.hidden = false; el.className = "unsavedbar";
+  el.hidden = false; plain();
   el.innerHTML = `<b>${head}</b>${act}${notes.length ? `<div class="sub">${notes.join("<br>")}</div>` : ""}${n ? `<details><summary>Betroffen</summary><ul>${places.map(p => `<li>${esc(p)}</li>`).join("")}</ul></details>` : ""}`;
 }
 window.addEventListener("beforeunload", ev => { if (document.title.startsWith("(")){ ev.preventDefault(); ev.returnValue = ""; } });
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("load", () => { obRender().catch(() => {}); });
 /* ---------- Offline-Bestand gelesener Dateien (#744, Teil 2) ----------
    Jede erfolgreich gelesene Textdatei eines Buchs wird auf diesem Gerät abgelegt (IndexedDB, Speicher „files“ der Datenbank „gw-web“). Nur bei einem Netzfehler
    liest getFile (s02-dateien.js) daraus; sonst bleibt alles wie bisher. Abgelegt wird nur Buchtext im Klartext mit Prüfsumme und Commit, nie der Token oder
@@ -1260,7 +1292,7 @@ function snapStore(){
   return {mem:false, get:k => run("readonly", s => s.get(k)).then(r => r || null), put:e => run("readwrite", s => s.put(e)), all:() => run("readonly", s => s.getAll()).then(a => a || []), del:k => run("readwrite", s => s.delete(k)), clear:() => run("readwrite", s => s.clear())};
 }
 const SB = snapStore();
-let snapPuts = 0;
+let snapPuts = 0, snapError = "";
 async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus entfernen (Meta-Einträge bleiben)
   const all = (await SB.all()).filter(e => !e.meta); if (all.length <= SNAP_MAX) return;
   all.sort((a, b) => a.t - b.t); for (const e of all.slice(0, all.length - SNAP_MAX)) await SB.del(e.key);
@@ -1268,16 +1300,18 @@ async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus 
 GW_PORTS.snap = {
   async put(repo, ref, path, f){
     if (!f || typeof f.text !== "string") return;
-    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
+    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); snapError = ""; if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gespeichert werden; der Text bleibt in dieser Sitzung erhalten."; }
   },
-  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
-  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
-  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
+  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelesen werden."; return null; } },
+  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelesen werden."; return null; } },
+  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); snapError = ""; } catch (e) { snapError = "Der Offline-Bestand konnte nicht gespeichert werden."; } },
+  status(){ return {mem:SB.mem, error:snapError}; },
   async clear(id){   // ohne Angabe: der Bestand des aktiven Kontos (bzw. der ohne Konto); sonst der des genannten Kontos
     try {
       const who = id !== undefined ? id : (typeof accActiveId === "function" ? accActiveId() : 0), legacy = !!who && typeof accLegacyId === "function" && String(who) === String(accLegacyId());
       for (const e of await SB.all()) if (snapOwn(e.key, who) || (legacy && snapOwn(e.key, 0))) await SB.del(e.key);
-    } catch (e) {}
+      snapError = "";
+    } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelöscht werden."; }
   }
 };
 /* ---------- Konflikt lösen (#662): lokale Fassung und GitHub-Fassung nebeneinander ----------
@@ -1374,7 +1408,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.12", APP_BUILD = "c0ebbcc5b44f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.12", APP_BUILD = "25ad7a96db46", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
