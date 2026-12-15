@@ -440,6 +440,12 @@ async function psRulesActor(cfg,ledger){
 }
 async function psExtraSave(kind,d){
   const st = S.psExtra;
+  if (st && st.saving) return;
+  if (st) st.saving = true;
+  const form = typeof $ === "function" ? $("psExtraForm") : null;
+  const submit = form && form.querySelector ? form.querySelector('button[type="submit"]') : null;
+  const label = submit && submit.textContent;
+  if (submit){ submit.disabled = true; submit.textContent = "Wird hochgeladen …"; }
   try {
     needWrite(); const denied = roleWhy(`project.${kind}.update`); if (denied) throw {message:denied};
     if (!st || st.kind !== kind || st.scope !== psScope()) throw {message:"Buch gewechselt. Formular neu öffnen."};
@@ -503,6 +509,7 @@ async function psExtraSave(kind,d){
       S.psExtra = null; return show("project");
     });
   } catch (e){ S.msg = failMsg(e); if (typeof $ === "function" && $("psExtraError")) $("psExtraError").textContent = errText(e); else return show("project"); }
+  finally { if (st) st.saving = false; if (submit && submit.isConnected){ submit.disabled = false; submit.textContent = label || "Speichern"; } }
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "project.ai_disclosure.open": () => psExtraOpen("ai_disclosure"),
