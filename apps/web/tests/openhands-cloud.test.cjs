@@ -19,7 +19,7 @@ function make(o){
       if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohConsentLib, ohConsentWhy, ohBookOptOut, libCloudConsentCard, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohConsentLib, ohConsentWhy, ohBookOptOut, libCloudConsentCard, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }", null, ["kontingent-web.js"]);
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
@@ -463,7 +463,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, used_today:4, remaining:16, reset_at:"2026-12-14T00:00:00+00:00"})}}));
   let q = await api.ohQuotaLoad();
   assert.equal(q.remaining, 16);
-  assert.equal(qel.textContent, "16 von 20 Sandbox-Starts heute frei");
+  assert.equal(qel.textContent, "4/20 verbraucht · 16 frei · Reset: 14.12.2026, 00:00");
   assert.equal(qel.hidden, false);
   assert.match(qel.title, /Zurückgesetzt um/);
   assert.equal(qel.classList.contains("quota-low"), false);
@@ -472,7 +472,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   ({api} = make({store:{"gw.ki.openhands":KEY}, elements:{ohquota:qel},
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:1})}}));
   await api.ohQuotaLoad();
-  assert.equal(qel.textContent, "1 von 20 Sandbox-Starts heute frei");
+  assert.equal(qel.textContent, "19/20 verbraucht · 1 frei");
   assert.equal(qel.classList.contains("quota-low"), true);
   qel = quotaEl();
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, elements:{ohquota:qel},
@@ -490,8 +490,8 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   qel = quotaEl();
   ({api} = make({store:{"gw.ki.openhands":KEY}, routes:{}, elements:{ohquota:qel}}));
   assert.equal(await api.ohQuotaLoad(), null);
-  assert.equal(qel.hidden, true, "fehlende Antwort lässt die Anzeige leer");
-  assert.equal(qel.textContent, "");
+  assert.equal(qel.hidden, false, "unbekanntes Kontingent wird ausdrücklich genannt");
+  assert.equal(qel.textContent, "Kontingent unbekannt");
   ({api, seen} = make({elements:{ohquota:quotaEl()}}));
   assert.equal(await api.ohQuotaLoad(), null);
   assert.equal(seen.length, 0, "ohne Schlüssel kein Netzaufruf");

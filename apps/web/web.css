@@ -43,6 +43,15 @@
 @media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
 .vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
 #ohquota{font-size:11px;color:var(--text-3,#777);white-space:nowrap}#ohquota.quota-low{color:#b91c1c;font-weight:600}
+.kistatus{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:230px;padding:5px 8px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus:hover{background:var(--surface-2,#f1efe7)}
+.kistatus:focus-visible{outline:2px solid var(--border-accent,#e8731c);outline-offset:1px}
+.kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted,#999);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted,#999) 18%,transparent)}
+.kistatus[data-state="ok"] .kistatus-lamp{background:#2e7d32;box-shadow:0 0 0 3px rgba(46,125,50,.18)}
+.kistatus[data-state="err"] .kistatus-lamp{background:#c62828;box-shadow:0 0 0 3px rgba(198,40,40,.18)}
+.kistatus[data-state="busy"] .kistatus-lamp{background:#e0a100;box-shadow:0 0 0 3px rgba(224,161,0,.2)}
+@media (max-width:700px){.kistatus{max-width:36px;padding:6px 8px}.kistatus-text{display:none}}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
@@ -67,6 +76,7 @@
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:0;gap:0}
   .vers{display:none}
+  #kistatus{order:1;padding:6px 8px}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
   .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
   .crumbs::-webkit-scrollbar{display:none}
@@ -212,6 +222,20 @@
 .gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:14px;resize:vertical}
 .gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 12px 8px}
 .gw-wchat-msg{margin:0 12px 10px;font-size:12px}
+.gw-figchat-head{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;min-height:44px;overflow:hidden}
+.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--text-secondary);overflow:hidden}
+.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.gw-figchat-meta{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;flex-wrap:wrap;font-size:13px}
+.gw-figchat-meta b{font-size:14px;overflow-wrap:anywhere}
+.gw-figchat-meta span{font-size:12px;color:var(--text-secondary)}
+.gw-figchat-state{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
+.gw-figchat-lamp[data-state="ok"]{background:#2f9e62;box-shadow:0 0 0 3px rgba(47,158,98,.18)}
+.gw-figchat-lamp[data-state="busy"]{background:#d9a514;box-shadow:0 0 0 3px rgba(217,165,20,.2)}
+.gw-figchat-lamp[data-state="err"]{background:#c43d3d;box-shadow:0 0 0 3px rgba(196,61,61,.18)}
+.gw-wchat-m>div p{margin:0 0 4px}
+.gw-wchat-m>div p:last-child{margin-bottom:0}
+@media (max-width:640px){.gw-figchat-state{font-size:11px}.gw-figchat-head{padding:8px 10px 6px}.gw-figchat-meta{font-size:12px}.gw-figchat-meta span{font-size:11px}.gw-wchat-cost{font-size:11px;line-height:1.4}}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
 .gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
 .gw-selbar[hidden]{display:none}
