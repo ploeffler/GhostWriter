@@ -103,8 +103,9 @@ async function charListData(){
   const heads = await pool(items, 8, async it => charParts(await charFile(it)).head);
   const {items:all, ser} = await allChars();
   const headsAll = all.map(it => { const k = items.findIndex(x => x.id === it.id); return it._series ? charParts(it._text).head : (heads[k] || {}); });
-  const refs = await refImages().catch(() => []), pics = await pool(all.map((it, i) => portraitOf(it.id, headsAll[i], refs)), 3, ref => portraitData(ref, 80));
-  const rows = all.map((it, i) => { const h = headsAll[i] || {}, src = charSource(it, ser); return {C_PORTRAIT:pics[i] || "", C_ID:it.id, C_NAME:it.name, C_ROLE:ROLE_DE[h.role] || "", C_SHORT:h.short || "", C_USED:(used[it.id] || []).join(", ") || "–", C_SOURCE:src, C_SOURCE_TEXT:SOURCE_DE[src] || ""}; });
+  const refs = await refImages().catch(() => []), pics = await pool(all.map((it, i) => portraitOf(it.id, headsAll[i], refs)), 3, ref => portraitData(ref, 160));
+  const rows = all.map((it, i) => { const h = headsAll[i] || {}, src = charSource(it, ser), n = (used[it.id] || []).length;
+    return {C_PORTRAIT:pics[i] || "", C_ID:it.id, C_NAME:it.name, C_ROLE:ROLE_DE[h.role] || "", C_SHORT:h.short || "", C_USED:n ? n + (n === 1 ? " Abschnitt" : " Abschnitte") : "–", C_SOURCE:src, C_SOURCE_TEXT:SOURCE_DE[src] || ""}; });
   return Object.assign(base(), {PROJECT_TITLE_SHORT:shortTitle(), SERIES_TITLE:ser ? ser.title || "" : "", CHARACTERS:rows});
 }
 async function charEditData(id){
