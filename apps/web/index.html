@@ -75,6 +75,17 @@ input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);backgroun
 .chk-table .btn[disabled]{opacity:.55;cursor:not-allowed}
 .chk-table tr.is-queued td{background:var(--bg-accent)}
 .chk-table tr.chk-flash td{background:var(--bg-warning);transition:background .3s}
+/* KI-Aktionen als Akkordeon in der Prüfungen-Karte (#1326); die Tabelle bleibt unverändert. */
+.chk-ki{margin-top:12px;border-top:.5px solid var(--border);padding-top:8px}
+.chk-ki>summary{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;font-size:14px;font-weight:500;list-style:none}
+.chk-ki>summary::-webkit-details-marker{display:none}
+.chk-ki>summary:focus-visible{outline:2px solid var(--border-accent);outline-offset:2px}
+.chk-ki>summary::before{content:"▸";font-size:12px;color:var(--text-secondary);transition:transform .15s}
+.chk-ki[open]>summary::before{transform:rotate(90deg)}
+.chk-ki-body{padding-top:6px}
+.ki-tabs{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.ki-tabs .btn{flex:0 1 auto}
+@media (max-width:600px){.ki-tabs .btn{flex:1 1 calc(50% - 4px)}}
 @media(max-width:700px){
   .chk-table thead{display:none}
   .chk-table,.chk-table tbody,.chk-table tr,.chk-table td{display:block;width:100%}
@@ -1519,7 +1530,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "84c6f9a4797f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "78d371684545", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -4118,7 +4129,7 @@ document.addEventListener("click", ev => {
    Analyse und Recherche starten die Actions des Buch-Repositorys; die Kapitelüberarbeitung prüft die Voraussetzungen
    und reiht die Rundumprüfung ein. Die KI selbst läuft nicht im Browser: die Action nutzt den eingestellten Anbieter
    und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
-const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null};
+const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null, open:false, busy:false};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
   ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["tension", "Spannung und Tempo"],
   ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
@@ -4228,9 +4239,8 @@ async function kiAnalysisResults(){
 function kiTabButton(tab, text){
   return `<button class="btn${KI.tab === tab ? " pri" : ""}" data-act="ki-tab" data-tab="${tab}">${text}</button>`;
 }
-async function kiView(){
-  if (!S.book){ S.msg = {kind:"info", html:"Zuerst ein Buch öffnen."}; return show("project"); }
-  S.view = "ki"; crumbs(); busy("KI-Aktionen werden vorbereitet …");
+async function kiPanel(){
+  if (!S.book) return "";
   if (!S.cfg) await loadBookData();
   if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : [];
@@ -4275,14 +4285,46 @@ async function kiView(){
     : KI.tab === "import" ? await kiImportPanel()
     : KI.tab === "figurenbild" ? await kiFigurenPanel()
     : await kiAnekdotenPanel();
-  $("app").innerHTML = `<div class="one">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">KI-Aktionen<span class="dim" style="font-size:14px;font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-act="ki-back">Zurück</button></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">${tabs.map(([id, label]) => kiTabButton(id, label)).join("")}</div>
+  return `<div class="ki-panel" data-gw-ki-panel>
+    <div class="ki-tabs">${tabs.map(([id, label]) => kiTabButton(id, label)).join("")}</div>
     ${KI.msg ? `<div class="note info" role="status">${esc(KI.msg)}</div>` : ""}${msgBox()}
     ${tabBody}</div>`;
-  window.scrollTo(0, 0);
 }
-GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {ki:kiView});
+async function kiInline(){
+  if (!S.book){ S.msg = {kind:"info", html:"Zuerst ein Buch öffnen."}; return show("project"); }
+  KI.open = true;
+  if (S.view !== "project"){ KI.open = false; await show("project"); KI.open = true; }
+  const doc = typeof document !== "undefined" ? document : null;
+  const body = doc && doc.getElementById && doc.getElementById("gw-ki-body");
+  if (!body){ S.msg = {kind:"err", html:"Die KI-Aktionen sind nicht in der Prüfungen-Karte eingebettet."}; return show("project"); }
+  if (KI.busy) return;
+  KI.busy = true;
+  try {
+    body.innerHTML = await kiPanel(); body.dataset.kiLoaded = "1";
+    const acc = doc.getElementById("gw-ki-acc"); if (acc) acc.open = true;
+    const panel = body.querySelector("[data-gw-ki-panel]"); if (panel && panel.scrollIntoView) panel.scrollIntoView({block:"start", behavior:"smooth"});
+    return body.innerHTML;
+  } finally { KI.busy = false; }
+}
+async function kiView(){ return kiInline(); }
+function kiWire(){
+  const doc = typeof document !== "undefined" ? document : null;
+  const acc = doc && doc.getElementById && doc.getElementById("gw-ki-acc");
+  if (!acc || !acc.dataset || acc.dataset.kiWired) return;
+  acc.dataset.kiWired = "1";
+  acc.addEventListener("toggle", () => {
+    KI.open = !!acc.open;
+    const body = doc.getElementById("gw-ki-body");
+    if (acc.open && body && !body.dataset.kiLoaded && !KI.busy) kiInline();
+  });
+}
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+  if (prev) prev(name, root);
+  if (name !== "projektuebersicht") return;
+  kiWire();
+  const body = typeof document !== "undefined" && document.getElementById && document.getElementById("gw-ki-body");
+  if (KI.open && body && !body.dataset.kiLoaded && !KI.busy) kiInline();
+}; }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "analysis.open": d => { KI.tab = "analysis"; KI.kind = (d && d.kind) || ""; KI.scope = (d && d.scope) || "book"; KI.msg = ""; return kiView(); },
   "analysis.start": d => { KI.tab = "analysis"; KI.kind = (d && d.kind) || ""; KI.scope = (d && d.scope) || "book"; KI.msg = ""; return kiView(); },
@@ -4292,7 +4334,6 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
 });
 document.addEventListener("click", async ev => {
   const t = ev.target.closest && ev.target.closest("[data-act]");
-  if (t && t.dataset.act === "ki-back"){ ev.preventDefault(); const k = KI.back || {view:"project"}; return show(k.view, k.arg); }
   if (t && t.dataset.act === "ki-tab"){ ev.preventDefault(); KI.tab = t.dataset.tab; KI.msg = ""; return kiView(); }
   if (t && t.dataset.act === "wb-cancel"){ ev.preventDefault(); if (typeof wholeBookCancel === "function") return wholeBookCancel(); }
   if (t && t.dataset.act === "wb-restart"){ ev.preventDefault(); if (typeof wholeBookRestart === "function") return wholeBookRestart(); }
@@ -10188,7 +10229,6 @@ function crumbs(){
   const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
   if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
   if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
-  if (S.book && S.view === "ki") c.push(`›<span style="padding:0 6px">KI-Aktionen</span>`);
   if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
   if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
   if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
@@ -10353,7 +10393,7 @@ async function checksCard(){
   const unit = chkUnit(scope.id), kinds = chkKinds(unit), queued = await chkQueued();
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
-  const kiBtn = GW_PORTS.actions && GW_PORTS.actions["analysis.open"] ? `<button class="btn" data-act="run" data-a='{"action":"analysis.open"}'>KI-Aktionen</button>` : "";
+  const kiAcc = typeof KI !== "undefined" ? `<details class="chk-ki" id="gw-ki-acc"><summary>KI-Aktionen</summary><div class="chk-ki-body" id="gw-ki-body"><p class="dim">Wird geladen …</p></div></details>` : "";
   const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort;
   const hint = shortHook
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Lektorat und Zusammenfassungen laufen je Abschnitt bzw. Kapitel, ganze Buch-Läufe folgen in #1160."
@@ -10361,9 +10401,10 @@ async function checksCard(){
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
   return `<div class="card chk-card" style="margin-top:16px">
-<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select>${kiBtn}</div>
+<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select></div>
 <p class="dim chk-hint">${esc(hint)}</p>
 <div class="chk-wrap"><table class="kv chk-table"><caption class="sr-only">Prüfungen und Aufträge</caption><thead><tr><th>Prüfung</th><th>Ergebnis</th><th>Status</th><th>Gleich jetzt</th><th>In der Warteschlange</th></tr></thead><tbody>${rows}</tbody></table></div>
+${kiAcc}
 </div>`;
 }
 function chkKindFromTag(el){
@@ -12298,9 +12339,9 @@ function wholeBookStarted(inputs){
 }
 async function wbWatch(){
   clearTimeout(WB.timer);
-  if (!WB.active || S.view !== "ki" || KI.tab !== "analysis" || Date.now() > WB.until) return;
+  if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis" || Date.now() > WB.until) return;
   WB.timer = setTimeout(async () => {
-    if (!WB.active || S.view !== "ki" || KI.tab !== "analysis") return;
+    if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis") return;
     try {
       const runs = await GW_PORTS.git.listRuns("analyse.yml", {perPage:10, branch:S.book.branch});
       const run = runs.find(r => Date.parse(r.created) >= WB.pending - 15000) || (WB.runId && runs.find(r => r.id === WB.runId));
@@ -12326,7 +12367,7 @@ async function wbWatch(){
         WB.msg = "Warte auf den Lauf …";
       }
     } catch (e) { WB.error = errText(e); WB.msg = "Fortschritt nicht lesbar: " + WB.error; }
-    if (S.view === "ki" && KI.tab === "analysis") await kiView();
+    if (typeof KI !== "undefined" && KI.open && KI.tab === "analysis") await kiView();
     else wbWatch();
   }, 6000);
 }
@@ -12337,13 +12378,13 @@ async function wholeBookCancel(){
     try { await GW_PORTS.git.cancelRun(WB.runId); WB.msg = "Abbruch angefordert. Der Lauf endet, bevor etwas übernommen wird."; }
     catch (e) { WB.msg = "Abbruch konnte nicht angefordert werden: " + errText(e); }
   } else { WB.cancelRequested = true; WB.msg = "Abbruch angefordert; er wirkt, sobald der Lauf sichtbar ist."; }
-  if (S.view === "ki") await kiView();
+  if (typeof KI !== "undefined" && KI.open) await kiView();
 }
 async function wholeBookRestart(){
   if (!WB.inputs) return;
   await GW_PORTS.git.dispatch("analyse.yml", S.book.branch, WB.inputs);
   wholeBookStarted(WB.inputs);
-  if (S.view === "ki") await kiView();
+  if (typeof KI !== "undefined" && KI.open) await kiView();
 }
 async function saveRun(i){
   const m = S.chat[i], run = m.run, x0 = allSecs().find(v => v.s.id === run.section_id); if (!x0) return;

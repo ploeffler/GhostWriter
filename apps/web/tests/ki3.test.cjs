@@ -52,6 +52,6 @@ const form = values => ({
   assert.match(await X.kiAnekdotenPanel(), /Anekdoten/);
 
   for (const a of ["import.outline.open", "import.outline.start", "import.edit", "import.apply", "import.outline.apply", "figurenbild.pick", "figurenbild.stil.save", "anecdote.capture", "anecdote.show", "anecdote.plan", "anecdote.suggest"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
-  assert.equal(typeof X.GW_PORTS.views.ki, "function");
+  assert.equal(X.GW_PORTS.views.ki, undefined, "keine eigene KI-Route mehr");
   console.log("ki3.test.cjs: ok");
 })();

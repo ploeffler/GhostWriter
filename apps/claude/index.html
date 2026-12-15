@@ -71,6 +71,17 @@ input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);backgroun
 .chk-table .btn[disabled]{opacity:.55;cursor:not-allowed}
 .chk-table tr.is-queued td{background:var(--bg-accent)}
 .chk-table tr.chk-flash td{background:var(--bg-warning);transition:background .3s}
+/* KI-Aktionen als Akkordeon in der Prüfungen-Karte (#1326); die Tabelle bleibt unverändert. */
+.chk-ki{margin-top:12px;border-top:.5px solid var(--border);padding-top:8px}
+.chk-ki>summary{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;font-size:14px;font-weight:500;list-style:none}
+.chk-ki>summary::-webkit-details-marker{display:none}
+.chk-ki>summary:focus-visible{outline:2px solid var(--border-accent);outline-offset:2px}
+.chk-ki>summary::before{content:"▸";font-size:12px;color:var(--text-secondary);transition:transform .15s}
+.chk-ki[open]>summary::before{transform:rotate(90deg)}
+.chk-ki-body{padding-top:6px}
+.ki-tabs{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.ki-tabs .btn{flex:0 1 auto}
+@media (max-width:600px){.ki-tabs .btn{flex:1 1 calc(50% - 4px)}}
 @media(max-width:700px){
   .chk-table thead{display:none}
   .chk-table,.chk-table tbody,.chk-table tr,.chk-table td{display:block;width:100%}
@@ -511,7 +522,6 @@ function crumbs(){
   const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
   if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
   if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
-  if (S.book && S.view === "ki") c.push(`›<span style="padding:0 6px">KI-Aktionen</span>`);
   if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
   if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
   if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
@@ -676,7 +686,7 @@ async function checksCard(){
   const unit = chkUnit(scope.id), kinds = chkKinds(unit), queued = await chkQueued();
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
-  const kiBtn = GW_PORTS.actions && GW_PORTS.actions["analysis.open"] ? `<button class="btn" data-act="run" data-a='{"action":"analysis.open"}'>KI-Aktionen</button>` : "";
+  const kiAcc = typeof KI !== "undefined" ? `<details class="chk-ki" id="gw-ki-acc"><summary>KI-Aktionen</summary><div class="chk-ki-body" id="gw-ki-body"><p class="dim">Wird geladen …</p></div></details>` : "";
   const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort;
   const hint = shortHook
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Lektorat und Zusammenfassungen laufen je Abschnitt bzw. Kapitel, ganze Buch-Läufe folgen in #1160."
@@ -684,9 +694,10 @@ async function checksCard(){
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
   return `<div class="card chk-card" style="margin-top:16px">
-<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select>${kiBtn}</div>
+<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select></div>
 <p class="dim chk-hint">${esc(hint)}</p>
 <div class="chk-wrap"><table class="kv chk-table"><caption class="sr-only">Prüfungen und Aufträge</caption><thead><tr><th>Prüfung</th><th>Ergebnis</th><th>Status</th><th>Gleich jetzt</th><th>In der Warteschlange</th></tr></thead><tbody>${rows}</tbody></table></div>
+${kiAcc}
 </div>`;
 }
 function chkKindFromTag(el){
@@ -2621,9 +2632,9 @@ function wholeBookStarted(inputs){
 }
 async function wbWatch(){
   clearTimeout(WB.timer);
-  if (!WB.active || S.view !== "ki" || KI.tab !== "analysis" || Date.now() > WB.until) return;
+  if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis" || Date.now() > WB.until) return;
   WB.timer = setTimeout(async () => {
-    if (!WB.active || S.view !== "ki" || KI.tab !== "analysis") return;
+    if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis") return;
     try {
       const runs = await GW_PORTS.git.listRuns("analyse.yml", {perPage:10, branch:S.book.branch});
       const run = runs.find(r => Date.parse(r.created) >= WB.pending - 15000) || (WB.runId && runs.find(r => r.id === WB.runId));
@@ -2649,7 +2660,7 @@ async function wbWatch(){
         WB.msg = "Warte auf den Lauf …";
       }
     } catch (e) { WB.error = errText(e); WB.msg = "Fortschritt nicht lesbar: " + WB.error; }
-    if (S.view === "ki" && KI.tab === "analysis") await kiView();
+    if (typeof KI !== "undefined" && KI.open && KI.tab === "analysis") await kiView();
     else wbWatch();
   }, 6000);
 }
@@ -2660,13 +2671,13 @@ async function wholeBookCancel(){
     try { await GW_PORTS.git.cancelRun(WB.runId); WB.msg = "Abbruch angefordert. Der Lauf endet, bevor etwas übernommen wird."; }
     catch (e) { WB.msg = "Abbruch konnte nicht angefordert werden: " + errText(e); }
   } else { WB.cancelRequested = true; WB.msg = "Abbruch angefordert; er wirkt, sobald der Lauf sichtbar ist."; }
-  if (S.view === "ki") await kiView();
+  if (typeof KI !== "undefined" && KI.open) await kiView();
 }
 async function wholeBookRestart(){
   if (!WB.inputs) return;
   await GW_PORTS.git.dispatch("analyse.yml", S.book.branch, WB.inputs);
   wholeBookStarted(WB.inputs);
-  if (S.view === "ki") await kiView();
+  if (typeof KI !== "undefined" && KI.open) await kiView();
 }
 async function saveRun(i){
   const m = S.chat[i], run = m.run, x0 = allSecs().find(v => v.s.id === run.section_id); if (!x0) return;
