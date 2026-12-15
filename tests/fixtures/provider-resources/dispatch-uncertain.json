@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "resources": [
+    {
+      "resource_key": "123456789:openhands:acct-openhands-1",
+      "repository_id": "123456789",
+      "repository": "ploeffler/GhostWriter",
+      "provider": "openhands",
+      "provider_account_id": "acct-openhands-1",
+      "generation": 5,
+      "state": "dispatch_uncertain",
+      "updated_at": "2026-12-14T21:30:00Z",
+      "error_code": "START_RESPONSE_LOST",
+      "operation": {
+        "operation_id": "op-20261214-003",
+        "operation_kind": "create",
+        "claim_owner": "device-b",
+        "claimed_at": "2026-12-14T21:30:00Z",
+        "lease_until": "2026-12-14T21:35:00Z",
+        "dispatch_status": "uncertain",
+        "attempt": 1,
+        "dispatch_id": "dispatch-003",
+        "last_checked_at": "2026-12-14T21:33:00Z"
+      },
+      "metrics": {
+        "sandbox_start": true,
+        "sandbox_reuse": false,
+        "dispatch_uncertain": true,
+        "cost_status": "unknown",
+        "cost_missing": true
+      }
+    }
+  ],
+  "updated_at": "2026-12-14T21:30:00Z"
+}
