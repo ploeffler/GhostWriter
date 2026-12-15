@@ -70,6 +70,7 @@ function make(o){
   assert.match(api.kiStatus().text, /kein Schlüssel/);
   let html = api.kiBody();
   assert.match(html, /<option value="anthropic" selected>Anthropic \(Claude\)<\/option>/);
+  assert.match(html, /<option value="openhands">OpenHands<\/option>/, "auch mit Buch ist OpenHands wählbar (#1237)");
   assert.match(html, /value="claude-x"/);
   assert.match(html, /data-act="set-ki-prov-save"/);
   assert.match(html, /type="password" id="ki-key-anthropic"/);
