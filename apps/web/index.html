@@ -544,7 +544,7 @@ const b64text = b64 => new TextDecoder().decode(Uint8Array.from(atob(String(b64)
 const MIME = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", gif:"image/gif", webp:"image/webp", svg:"image/svg+xml"};
 const mimeOf = path => MIME[String(path).split(".").pop().toLowerCase()] || "image/jpeg";
 function errText(e){
-  if (typeof errLog === "function") errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
+  if (typeof errLog === "function" && !(e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404")))) errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
   const c = e && e.code, m = (e && e.message) || String(e);
   if (c === "no_token") return "Du bist nicht angemeldet. Trage einen GitHub-Token ein.";
   if (c === "offline") return "Keine Verbindung zu GitHub. Prüfe das Netz und versuche es noch einmal.";
@@ -554,6 +554,7 @@ function errText(e){
   if (c === "http_403") return "GitHub verweigert den Zugriff. Der Token braucht für dieses Repository „Contents“ und „Pull requests“ mit Lesen und Schreiben (zum Starten von Läufen zusätzlich „Actions“ mit Lesen und Schreiben).";
   if (c === "http_404") return "Nicht gefunden. Prüfe owner/repo und ob der Token genau dieses Repository enthält.";
   if (c === "http_409" || c === "http_422") return "GitHub hat die Änderung nicht angenommen: " + m.slice(0, 200);
+  if (e && (e.setup || c === "ai_setup")) return m.slice(0, 300);
   return "Fehler: " + m.slice(0, 300);
 }
 async function rest(method, path, body, accept){
@@ -592,7 +593,9 @@ const GW_PORTS = {
   git: {
     async getFile(path, ref, o){
       o = o || {}; const base = repoBase(o.owner, o.repo), q = ref ? "?ref=" + encodeURIComponent(ref) : "";
-      const [meta, commit] = await Promise.all([rest("GET", `${base}/contents/${encPath(path)}${q}`), commitOf(o.owner || S.owner, o.repo || S.repo, ref)]);
+      let missing = false;
+      const [meta, commit] = await Promise.all([rest("GET", `${base}/contents/${encPath(path)}${q}`).catch(e => { if (o.optional && e.code === "http_404"){ missing = true; return null; } throw e; }), commitOf(o.owner || S.owner, o.repo || S.repo, ref)]);
+      if (missing) return null;
       if (!meta || Array.isArray(meta) || meta.type !== "file") throw {message:"Datei nicht lesbar: " + path};
       const text = meta.encoding === "base64" && typeof meta.content === "string" ? b64text(meta.content) : await rest("GET", `${base}/contents/${encPath(path)}${q}`, null, "application/vnd.github.raw+json");
       return {text, sha:meta.sha || null, commit};
@@ -1072,7 +1075,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.10", APP_BUILD = "5e1c917c1bdc", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.10", APP_BUILD = "a374b8c5028c", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1116,6 +1119,7 @@ function errHash(s){   // cyrb53: kurz und synchron; der Fingerabdruck muss nur 
 const errList = () => { try { const l = JSON.parse(store.get(ERR_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
 const errStore = l => { try { store.set(ERR_KEY, JSON.stringify(l.slice(0, ERR_MAX))); } catch (e) {} };
 function errLog(e, info){
+  if (e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404"))) return null;
   info = info || {};
   try {
     const rec = {klasse:errClass(e, info.klasse), schritt:info.schritt || S.view || "start", endpoint:(e && e.endpoint) || info.endpoint || "", status:(e && e.status) || 0, meldung:errSanitize((e && e.message) || e)};
@@ -1596,7 +1600,7 @@ async function ohAiConfig(){
     SET.aiLib = ai;
   }
   const provider = String(ai.default_provider || "").trim(), model = String(ai.default_model || "").trim();
-  if (!provider || !model) throw {message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
+  if (!provider || !model) throw {setup:true, code:"ai_setup", message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
   return {provider, model, llm_model:model.startsWith(provider + "/") ? model : provider + "/" + model};
 }
 /* Tageskontingent (#1143, 5a): nur mit Schlüssel, nur in der Kopfzeile, kein Fehlerdialog. */
@@ -2303,6 +2307,7 @@ document.addEventListener("click", async ev => {
     try { await ohSandboxRebuild(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); }
   }
   if (a === "set-oh-consent"){ ev.preventDefault(); if (ev.target.checked) ohConsentSet(); else store.set(OH_YES_KEY, JSON.stringify((JSON.parse(store.get(OH_YES_KEY) || "[]") || []).filter(k => k !== ohConsentBook()))); ohCheckWrite(null); if (S.book && ohConsentOk()) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
+  if (a === "set-ai-setup"){ ev.preventDefault(); return settingsView("ki"); }
   if (a === "set-oh-start"){ ev.preventDefault();
     if (OH_SENDING) return;
     const el = $("setohstart"), text = (($("oh-task") || {}).value || ""), neu = !!($("oh-new") || {}).checked;
@@ -2316,7 +2321,10 @@ document.addEventListener("click", async ev => {
         try { const id = await ohStart(text, {newSession:true, forceNew:true}); await refresh(); ohQuotaLoad(); ohCreditsLoad(); if (el) el.textContent = "Sitzung: " + id; return settingsView("ki"); }
         catch (e2) { if (el) el.textContent = errText(e2); return; }
       }
-      if (el) el.textContent = errText(e);
+      if (el){
+        if (e && e.code === "ai_setup") el.innerHTML = `${esc(errText(e))} <button class="link" data-act="set-ai-setup">Einstellungen › KI</button>`;
+        else el.textContent = errText(e);
+      }
     } finally { OH_SENDING = false; if (b) b.disabled = false; } }
   if (a === "set-oh-refresh"){ ev.preventDefault(); const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, error:st.error, cost:st.cost, tokens:st.tokens, profile:st.profile, state:st.state}); ohQuotaLoad(); return settingsView("ki"); }
   if (a === "set-oh-credits"){ ev.preventDefault(); const st = await ohStatus().catch(() => null);
@@ -2401,17 +2409,22 @@ function kiUnknownAiFields(obj, allowed){
 async function kiReadYaml(path, label){
   try {
     if (!window.jsyaml || !window.jsyaml.load) return {};
-    const f = await getFile(path, "", true), d = window.jsyaml.load(f.text || "");
+    const f = await getFile(path, "", true, false, {optional:true});
+    if (!f) return {};
+    const d = window.jsyaml.load(f.text || "");
     if (d != null && (typeof d !== "object" || Array.isArray(d))) throw {message:"kein Objekt"};
     return d || {};
   } catch (e) {
+    if (e && e.code === "http_404") return {};
     const msg = typeof errText === "function" ? errText(e) : ((e && e.message) || String(e));
-    if (!/nf|nicht gefunden|not found|404|leer/i.test(msg)) (SET.aiWarn = SET.aiWarn || []).push(`${label}: ${msg}`);
+    (SET.aiWarn = SET.aiWarn || []).push(`${label}: ${msg}`);
     return {};
   }
 }
 function kiConfigWarnings(){
   const out = (SET.aiWarn || []).slice();
+  const ai = SET.aiLib || {};
+  if (!String(ai.default_provider || "").trim() || !String(ai.default_model || "").trim()) out.push("Bibliotheksstandard fehlt: Bitte in Einstellungen › KI Anbieter und Modell setzen.");
   const seriesAi = (SET.aiSeries && (SET.aiSeries.ai_providers || SET.aiSeries.ai)) || {};
   const unknown = kiUnknownAiFields(seriesAi, KI_ROLES.concat(["limits", "available", "services", "rules"]));
   if (unknown.length) out.push(`series/<id>/series.yml: unbekannte KI-Felder: ${unknown.join(", ")}`);
@@ -8206,17 +8219,18 @@ updInit();
    (offline, GitHub nicht erreichbar) und nur für Lesezugriffe (`fresh` nicht gesetzt oder `allowStale` ausdrücklich) kommt der abgelegte Stand zurück,
    mit Zeitpunkt in S.stale. Schreibwege lesen mit `fresh` ohne `allowStale`: ein veralteter Stand gilt dort nie als frisch. */
 const gwNetErr = e => !!(e && (e.code === "offline" || e.code === "server_unavailable"));
-async function getFile(path, ref, fresh, allowStale){
+async function getFile(path, ref, fresh, allowStale, options){
   const key = (ref || "") + "|" + path, repo = S.owner + "/" + S.repo;
   if (!fresh && S.files.has(key)) return S.files.get(key);
   let f;
-  try { f = await GW_PORTS.git.getFile(path, ref); }
+  try { f = await GW_PORTS.git.getFile(path, ref, options); }
   catch (e) {
     const old = gwNetErr(e) && (!fresh || allowStale) && GW_PORTS.snap ? await GW_PORTS.snap.get(repo, ref, path) : null;
     if (!old) throw e;   // nie gelesen oder kein Netzfehler: der Fehler bleibt
     f = {text:old.text, sha:old.sha, commit:old.commit, stale:old.t};
     S.stale = S.stale ? Math.min(S.stale, old.t) : old.t;   // ältester benutzter Stand, für den Hinweis in der Leiste
   }
+  if (f === null){ S.files.delete(key); return null; }
   if (f.text === null) throw {message:"Datei nicht lesbar: " + path};
   if (!f.stale && GW_PORTS.snap) GW_PORTS.snap.put(repo, ref, path, f);   // nicht warten
   S.files.set(key, f);

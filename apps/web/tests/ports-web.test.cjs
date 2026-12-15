@@ -34,6 +34,20 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   await t.x.GW_PORTS.git.getFile("b.md", "buch/x");
   assert.equal(t.calls.filter(c => /\/commits\//.test(c.url)).length, before);
 
+  // F1: Nur ausdrücklich optionale 404 sind ein leerer Wert; 403/Netzfehler bleiben Fehler.
+  t = load(() => res(404, {message:"Not Found"}));
+  let logged = []; t.ctx.errLog = e => logged.push(e);
+  assert.equal(await t.x.GW_PORTS.git.getFile("ai.yml", "main", {optional:true}), null);
+  assert.equal(logged.length, 0);
+  await assert.rejects(t.x.GW_PORTS.git.getFile("ai.yml", "main"), e => e.code === "http_404");
+  t.x.errText({code:"http_404"}); assert.equal(logged.length, 1);
+  assert.match(t.x.errText({code:"ai_setup", setup:true, message:"Bitte KI einrichten."}), /^Bitte KI/);
+  assert.equal(logged.length, 1, "Einrichtung ist kein App-Fehler");
+  t = load(() => res(403, {message:"Forbidden"}));
+  await assert.rejects(t.x.GW_PORTS.git.getFile("ai.yml", "main", {optional:true}), e => e.code === "http_403");
+  t = load(() => { throw new TypeError("offline"); });
+  await assert.rejects(t.x.GW_PORTS.git.getFile("ai.yml", "main", {optional:true}), e => e.code === "offline");
+
   // 3. Fehlerabbildung
   t = load(() => res(404, {message:"Not Found"}));
   await assert.rejects(t.x.GW_PORTS.git.getFile("x", "main"), e => e.code === "http_404");

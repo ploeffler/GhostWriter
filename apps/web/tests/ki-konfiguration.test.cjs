@@ -77,10 +77,18 @@ function make(o){
   let d = await api.kiReadYaml("ai.yml", "ai.yml");
   assert.deepEqual(Object.keys(d), []);
   assert.match(api.SET.aiWarn.join(" "), /ai\.yml: YAML kaputt/);
-  api = make({getFile:async () => { throw {message:"nf"}; }});
+  let options;
+  api = make({getFile:async (...args) => { options = args[4]; return null; }, jsyaml:{load:() => { throw new Error("fehlende Datei darf nicht geparst werden"); }}});
   api.SET.aiWarn = [];
   await api.kiReadYaml("ai.yml", "ai.yml");
   assert.deepEqual(api.SET.aiWarn, [], "fehlende Datei ist kein Fehler");
+
+  assert.equal(options.optional, true);
+  assert.match(api.kiConfigWarnings().join(" "), /Bibliotheksstandard fehlt/);
+  api = make({getFile:async () => { throw {code:"http_403", message:"Zugriff verweigert"}; }, jsyaml:{load:() => ({})}});
+  api.SET.aiWarn = [];
+  await api.kiReadYaml("ai.yml", "ai.yml");
+  assert.match(api.SET.aiWarn.join(" "), /Zugriff verweigert/);
 
   console.log("ki-konfiguration.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
