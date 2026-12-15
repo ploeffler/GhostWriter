@@ -257,9 +257,9 @@ function wholeBookStarted(inputs){
 }
 async function wbWatch(){
   clearTimeout(WB.timer);
-  if (!WB.active || S.view !== "ki" || KI.tab !== "analysis" || Date.now() > WB.until) return;
+  if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis" || Date.now() > WB.until) return;
   WB.timer = setTimeout(async () => {
-    if (!WB.active || S.view !== "ki" || KI.tab !== "analysis") return;
+    if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis") return;
     try {
       const runs = await GW_PORTS.git.listRuns("analyse.yml", {perPage:10, branch:S.book.branch});
       const run = runs.find(r => Date.parse(r.created) >= WB.pending - 15000) || (WB.runId && runs.find(r => r.id === WB.runId));
@@ -285,7 +285,7 @@ async function wbWatch(){
         WB.msg = "Warte auf den Lauf …";
       }
     } catch (e) { WB.error = errText(e); WB.msg = "Fortschritt nicht lesbar: " + WB.error; }
-    if (S.view === "ki" && KI.tab === "analysis") await kiView();
+    if (typeof KI !== "undefined" && KI.open && KI.tab === "analysis") await kiView();
     else wbWatch();
   }, 6000);
 }
@@ -296,13 +296,13 @@ async function wholeBookCancel(){
     try { await GW_PORTS.git.cancelRun(WB.runId); WB.msg = "Abbruch angefordert. Der Lauf endet, bevor etwas übernommen wird."; }
     catch (e) { WB.msg = "Abbruch konnte nicht angefordert werden: " + errText(e); }
   } else { WB.cancelRequested = true; WB.msg = "Abbruch angefordert; er wirkt, sobald der Lauf sichtbar ist."; }
-  if (S.view === "ki") await kiView();
+  if (typeof KI !== "undefined" && KI.open) await kiView();
 }
 async function wholeBookRestart(){
   if (!WB.inputs) return;
   await GW_PORTS.git.dispatch("analyse.yml", S.book.branch, WB.inputs);
   wholeBookStarted(WB.inputs);
-  if (S.view === "ki") await kiView();
+  if (typeof KI !== "undefined" && KI.open) await kiView();
 }
 async function saveRun(i){
   const m = S.chat[i], run = m.run, x0 = allSecs().find(v => v.s.id === run.section_id); if (!x0) return;

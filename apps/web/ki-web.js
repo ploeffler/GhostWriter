@@ -2,7 +2,7 @@
    Analyse und Recherche starten die Actions des Buch-Repositorys; die Kapitelüberarbeitung prüft die Voraussetzungen
    und reiht die Rundumprüfung ein. Die KI selbst läuft nicht im Browser: die Action nutzt den eingestellten Anbieter
    und legt ihre Ergebnisse ins Änderungspaket. Nichts am Buch wird ohne Übernahme geändert. */
-const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null};
+const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null, open:false, busy:false};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
   ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["tension", "Spannung und Tempo"],
   ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
@@ -112,9 +112,8 @@ async function kiAnalysisResults(){
 function kiTabButton(tab, text){
   return `<button class="btn${KI.tab === tab ? " pri" : ""}" data-act="ki-tab" data-tab="${tab}">${text}</button>`;
 }
-async function kiView(){
-  if (!S.book){ S.msg = {kind:"info", html:"Zuerst ein Buch öffnen."}; return show("project"); }
-  S.view = "ki"; crumbs(); busy("KI-Aktionen werden vorbereitet …");
+async function kiPanel(){
+  if (!S.book) return "";
   if (!S.cfg) await loadBookData();
   if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : [];
@@ -159,14 +158,46 @@ async function kiView(){
     : KI.tab === "import" ? await kiImportPanel()
     : KI.tab === "figurenbild" ? await kiFigurenPanel()
     : await kiAnekdotenPanel();
-  $("app").innerHTML = `<div class="one">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">KI-Aktionen<span class="dim" style="font-size:14px;font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-act="ki-back">Zurück</button></div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">${tabs.map(([id, label]) => kiTabButton(id, label)).join("")}</div>
+  return `<div class="ki-panel" data-gw-ki-panel>
+    <div class="ki-tabs">${tabs.map(([id, label]) => kiTabButton(id, label)).join("")}</div>
     ${KI.msg ? `<div class="note info" role="status">${esc(KI.msg)}</div>` : ""}${msgBox()}
     ${tabBody}</div>`;
-  window.scrollTo(0, 0);
 }
-GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {ki:kiView});
+async function kiInline(){
+  if (!S.book){ S.msg = {kind:"info", html:"Zuerst ein Buch öffnen."}; return show("project"); }
+  KI.open = true;
+  if (S.view !== "project"){ KI.open = false; await show("project"); KI.open = true; }
+  const doc = typeof document !== "undefined" ? document : null;
+  const body = doc && doc.getElementById && doc.getElementById("gw-ki-body");
+  if (!body){ S.msg = {kind:"err", html:"Die KI-Aktionen sind nicht in der Prüfungen-Karte eingebettet."}; return show("project"); }
+  if (KI.busy) return;
+  KI.busy = true;
+  try {
+    body.innerHTML = await kiPanel(); body.dataset.kiLoaded = "1";
+    const acc = doc.getElementById("gw-ki-acc"); if (acc) acc.open = true;
+    const panel = body.querySelector("[data-gw-ki-panel]"); if (panel && panel.scrollIntoView) panel.scrollIntoView({block:"start", behavior:"smooth"});
+    return body.innerHTML;
+  } finally { KI.busy = false; }
+}
+async function kiView(){ return kiInline(); }
+function kiWire(){
+  const doc = typeof document !== "undefined" ? document : null;
+  const acc = doc && doc.getElementById && doc.getElementById("gw-ki-acc");
+  if (!acc || !acc.dataset || acc.dataset.kiWired) return;
+  acc.dataset.kiWired = "1";
+  acc.addEventListener("toggle", () => {
+    KI.open = !!acc.open;
+    const body = doc.getElementById("gw-ki-body");
+    if (acc.open && body && !body.dataset.kiLoaded && !KI.busy) kiInline();
+  });
+}
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+  if (prev) prev(name, root);
+  if (name !== "projektuebersicht") return;
+  kiWire();
+  const body = typeof document !== "undefined" && document.getElementById && document.getElementById("gw-ki-body");
+  if (KI.open && body && !body.dataset.kiLoaded && !KI.busy) kiInline();
+}; }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "analysis.open": d => { KI.tab = "analysis"; KI.kind = (d && d.kind) || ""; KI.scope = (d && d.scope) || "book"; KI.msg = ""; return kiView(); },
   "analysis.start": d => { KI.tab = "analysis"; KI.kind = (d && d.kind) || ""; KI.scope = (d && d.scope) || "book"; KI.msg = ""; return kiView(); },
@@ -176,7 +207,6 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
 });
 document.addEventListener("click", async ev => {
   const t = ev.target.closest && ev.target.closest("[data-act]");
-  if (t && t.dataset.act === "ki-back"){ ev.preventDefault(); const k = KI.back || {view:"project"}; return show(k.view, k.arg); }
   if (t && t.dataset.act === "ki-tab"){ ev.preventDefault(); KI.tab = t.dataset.tab; KI.msg = ""; return kiView(); }
   if (t && t.dataset.act === "wb-cancel"){ ev.preventDefault(); if (typeof wholeBookCancel === "function") return wholeBookCancel(); }
   if (t && t.dataset.act === "wb-restart"){ ev.preventDefault(); if (typeof wholeBookRestart === "function") return wholeBookRestart(); }
