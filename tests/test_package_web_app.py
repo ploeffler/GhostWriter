@@ -24,6 +24,17 @@ class PackageWebApp(unittest.TestCase):
             self.assertIn('Service Worker', (out / 'sw.js').read_text(encoding='utf-8'))
             self.assertEqual((out / 'version.json').read_text(encoding='utf-8'), (ROOT / 'apps' / 'web' / 'version.json').read_text(encoding='utf-8'))
 
+    def test_milkdown_dateien_sind_in_der_veroeffentlichung(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'app'
+            pkg.package(out)
+            sw = (out / 'sw.js').read_text(encoding='utf-8')
+            for name in ('vendor/milkdown.min.js', 'vendor/milkdown.css', 'vendor/milkdown.LICENSE', 'vendor/milkdown.NOTICE'):
+                self.assertIn(name, pkg.FILES)
+                self.assertTrue((out / name).is_file(), name)
+            for name in ('vendor/milkdown.min.js', 'vendor/milkdown.css'):
+                self.assertIn(name, sw)
+
     def test_bindet_service_worker_relativ_und_ohne_buchinhalt(self):
         html = (ROOT / 'apps' / 'web' / 'index.html').read_text(encoding='utf-8')
         self.assertIn('navigator.serviceWorker.register("sw.js")', html)          # relativ: läuft unter /app/
