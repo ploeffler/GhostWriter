@@ -18,7 +18,7 @@ const ctx = {
   window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null},
   GW_PORTS:{}
 };
-const A = harness.settings(ctx, "SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY");
+const A = harness.settings(ctx, "SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY, setColumnsCard, setColumnsOn, setColumnsToggle");
 // Die Datei definiert setConn/setDevice/setStore selbst; für die Ansicht ersetzen.
 ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
@@ -43,6 +43,22 @@ assert.equal(A.setStatus({...base, errs:[{fp:"a"}, {fp:"b"}]}).fehler.state, "er
 assert.equal(A.setStatus({...base, ans:{state:"ok", on:true}}).antworten.text, "Kurz und klar: an");
 assert.equal(A.setStatus({...base, ans:{state:"none"}}).antworten.state, "none");
 assert.equal(A.setStatus({...base, ver:{warn:true, text:""}}).aktualisieren.state, "warn");
+// „Seitenspalten ausblenden“ (#1308): Schalter je Gerät, alter Knopf über dem Manuskript entfällt
+assert.match(A.setColumnsCard(), /<b>Seitenspalten ausblenden<\/b>/);
+assert.match(A.setColumnsCard(), /data-act="set-columns-off"/);
+assert.equal(/data-act="set-columns-off" checked/.test(A.setColumnsCard()), false, "ohne gespeicherten Zustand aus");
+mem["gw.wide.text"] = "1";
+assert.equal(A.setColumnsOn(), true);
+assert.match(A.setColumnsCard(), /data-act="set-columns-off" checked/);
+const page = {cls:new Set(), classList:{toggle(c, on){ on ? page.cls.add(c) : page.cls.delete(c); }}};
+ctx.document.querySelectorAll = () => [page];
+assert.equal(A.setColumnsToggle(false), false);
+assert.equal(mem["gw.wide.text"], "", "aus wird gemerkt");
+assert.equal(page.cls.has("gw-texton"), false);
+assert.equal(A.setColumnsToggle(true), true);
+assert.equal(mem["gw.wide.text"], "1", "an wird gemerkt");
+assert.equal(page.cls.has("gw-texton"), true, "gilt sofort für die offene Seite");
+delete ctx.document.querySelectorAll; mem["gw.wide.text"] = "";
 // Kopfzeile: Kurzstatus, Symbol, Zustandsklasse
 const acc = A.setAcc({key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen", state:"err", text:"3 gemerkt", body:"<p>x</p>"}, true);
 assert.match(acc, /<details class="gw-acc set-acc" id="set-fehler" data-set="fehler" open>/);
@@ -58,6 +74,8 @@ for (const g of A.SET_GROUPS){
 (async () => {
   // alle Gruppen erscheinen, nichts klappt ohne Handlungsbedarf auf
   await A.settingsView();
+  assert.match(app.innerHTML, /data-act="set-columns-off"/, "der Schalter steht in den Einstellungen");
+  assert.match(app.innerHTML, /Seitenspalten ausblenden/);
   const keys = [...app.innerHTML.matchAll(/data-set="(\w+)"/g)].map(m => m[1]);
   assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "ki", "geraet", "plugins", "fachleute", "fehler"]);
   assert.equal((app.innerHTML.match(/ open>/g) || []).length, 0);

@@ -1,6 +1,6 @@
 /* ---------- Breite Abschnittsseite (#756 Teil 1: B1 = Q90, B2 = Q91, B3 = Q92) ----------
    Ab 1400 px bekommt die Abschnittsseite drei Spalten: links die Abschnitte des Kapitels (Status-Punkt, Fortschritt, Vor/Zurück), in der Mitte der Text in Lesebreite,
-   rechts Reiter (Infos, Hinweise, Figuren & Orte). „Nur Text“ blendet die Seitenspalten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
+   rechts Reiter (Infos, Hinweise, Figuren & Orte). „Seitenspalten ausblenden“ in den Einstellungen (#1308) blendet beide Seiten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
 
    Umsetzung ohne Änderung am Widget „abschnitt-bearbeiten“ (ghostwriter-ui): afterRender ordnet die vorhandenen Blöcke von `.gw-lockable` nur um. Die Blöcke tragen keine
    Kennungen, deshalb erkennt wideRole sie an ihren Inhalten (#gw-goal, #gw-ms, #gw-chars, #gw-fc, data-gw-checks, .gw-mk, data-gw-if, data-task, #gw-save). Stimmen Blockfolge
@@ -75,7 +75,7 @@ function wideTab(wrap, id){
 function wideApply(root){
   const wrap = root.querySelector("#gw-abschnitt"), lock = wrap && wrap.querySelector(":scope > .gw-lockable"); if (!wrap || !lock) return;
   const c = wideClassify(lock); if (!c.ok){ wrap.dataset.wide = "off"; return; }
-  const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div"), bar = document.createElement("div");
+  const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div");
   main.className = "gw-col gw-col-main"; side.className = "gw-col gw-col-side"; tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Abschnitt");
   const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); byRole[c.roles[i]] = el; });
   const count = {info: 0, hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars label").length : 0};
@@ -93,11 +93,10 @@ function wideApply(root){
   });
   const fold = document.createElement("button"); fold.type = "button"; fold.className = "gw-fold"; fold.dataset.wfold = "1"; fold.addEventListener("click", () => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); tabs.appendChild(fold);
   side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
-  bar.className = "gw-textbar"; bar.innerHTML = `<button type="button" class="gw-mini" data-wtext aria-pressed="false" title="Seitenspalten aus- und einblenden">Nur Text</button>`;
-  main.appendChild(bar); WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
+  WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
-  const textOn = store.get("gw.wide.text") === "1"; wrap.classList.toggle("gw-texton", textOn); bar.firstChild.setAttribute("aria-pressed", String(textOn));
-  bar.firstChild.addEventListener("click", () => { const on = !wrap.classList.contains("gw-texton"); wrap.classList.toggle("gw-texton", on); bar.firstChild.setAttribute("aria-pressed", String(on)); store.set("gw.wide.text", on ? "1" : ""); });
+  /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
+  wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   const nd = wideNavData(); if (nd) wrap.insertBefore(wideNav(nd), lock);
   if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); wideChat(main, nd, byRole.ms); }
   wideJumps(byRole); wideSubWatch(wrap, byRole);

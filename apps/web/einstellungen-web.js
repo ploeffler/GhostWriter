@@ -1283,6 +1283,20 @@ async function savePlugins(){
   S.pluginsSeen = null;
   return settingsView("plugins");
 }
+/* „Seitenspalten ausblenden“ (#1308): Schalter je Gerät statt eines Knopfs über dem Manuskript.
+   Der Name meint die breite Abschnittsseite, nicht den Darstellungsmodus „Nur Text“ im Chat. */
+const WIDE_TEXT_KEY = "gw.wide.text";
+function setColumnsOn(){ return store.get(WIDE_TEXT_KEY) === "1"; }
+function setColumnsCard(){
+  return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: an = nur der Text in Lesebreite, aus = Abschnittsliste und Reiter bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
+}
+function setColumnsToggle(on){
+  store.set(WIDE_TEXT_KEY, on ? "1" : "");
+  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide") : [];
+  Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
+  return !!on;
+}
 function setStatus(o){
   const out = {};
   const perm = o.conn.perms ? [o.conn.perms.pull ? "Lesen" : "", o.conn.perms.push ? "Schreiben" : "", o.conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "";
@@ -1452,7 +1466,7 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: typeof ansCard === "function" ? ansCard(ans) : "", ki: kiBody(), geraet: speicher + editorCard + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + setColumnsCard(), ki: kiBody(), geraet: speicher + editorCard + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
@@ -1552,6 +1566,10 @@ document.addEventListener("click", async ev => {
 });
 document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
+  if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
+    const on = setColumnsToggle(ev.target.checked), el = $("setcols");
+    if (el) el.textContent = on ? "Gespeichert: nur der Text." : "Gespeichert: Abschnittsliste und Reiter sind wieder da.";
+  }
   if (ev.target.dataset && ev.target.dataset.act === "set-editor"){
     const v = ev.target.value; if (!["easymde", "milkdown", "text"].includes(v)) return;
     store.set("gw.editor", v);
