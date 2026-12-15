@@ -843,6 +843,7 @@ const GW_GIT = (() => {
   const bytes = s => typeof s === "string" ? enc.encode(s) : s;
   const hex = b => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
   const unhex = h => Uint8Array.from(String(h).match(/../g) || [], x => parseInt(x, 16));
+  const b64 = b => { const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let out = ""; for (let i = 0; i < b.length; i += 3){ const x = b[i] << 16 | (b[i + 1] || 0) << 8 | (b[i + 2] || 0); out += chars[(x >> 18) & 63] + chars[(x >> 12) & 63] + (i + 1 < b.length ? chars[(x >> 6) & 63] : "=") + (i + 2 < b.length ? chars[x & 63] : "="); } return out; };
   const cat = (...parts) => {
     const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0;
     parts.forEach(p => { out.set(p, at); at += p.length; }); return out;
@@ -889,8 +890,9 @@ const GW_GIT = (() => {
     const out = []; let at = 0;
     while (at < data.length){
       const sp = data.indexOf(32, at), nul = data.indexOf(0, sp + 1);
-      if (sp < 0 || nul < 0) break;
+      if (sp <= at || nul < 0 || nul + 21 > data.length) throw {code:"object_invalid", message:"Baum ist unvollständig."};
       const mode = dec.decode(data.slice(at, sp)), name = dec.decode(data.slice(sp + 1, nul));
+      if (!mode || !name || name === "." || name === ".." || name.includes("/")) throw {code:"object_invalid", message:"Baum enthält einen ungültigen Eintrag."};
       const sha = hex(data.slice(nul + 1, nul + 21));
       out.push({mode, name, oid:sha, type:mode === "40000" || mode === "040000" ? "tree" : "blob"});
       at = nul + 21;
@@ -906,18 +908,28 @@ const GW_GIT = (() => {
   }
   /* Baut aus {path, content} einen Baum. Neue Blobs und innere Bäume liegen im Ergebnis. */
   function treeFromFiles(files){
-    const root = {dirs:new Map(), files:[]}, objects = [];
+    const root = {dirs:new Map(), files:[]}, objects = [], seen = new Set();
+    const partsOf = path => {
+      const p = String(path == null ? "" : path);
+      if (!p || p.startsWith("/") || p.endsWith("/") || p.includes("\0") || p.includes("\\") || p.split("/").some(x => !x || x === "." || x === ".."))
+        throw {code:"path_invalid", path:p, message:"Ungültiger Dateipfad: " + p};
+      return p.split("/");
+    };
     for (const f of files || []){
-      const parts = String(f.path || "").split("/").filter(Boolean);
-      if (!parts.length) continue;
+      const parts = partsOf(f.path), full = parts.join("/");
+      if (seen.has(full)) throw {code:"path_duplicate", path:full, message:"Dateipfad doppelt: " + full};
+      seen.add(full);
       let node = root;
       for (let i = 0; i < parts.length - 1; i++){
+        if (node.files.some(x => x.name === parts[i])) throw {code:"path_conflict", path:full, message:"Datei und Ordner teilen sich den Namen: " + full};
         if (!node.dirs.has(parts[i])) node.dirs.set(parts[i], {dirs:new Map(), files:[]});
         node = node.dirs.get(parts[i]);
       }
+      const name = parts[parts.length - 1];
+      if (node.dirs.has(name) || node.files.some(x => x.name === name)) throw {code:"path_conflict", path:full, message:"Datei und Ordner teilen sich den Namen: " + full};
       const b = f.oid ? {type:"blob", oid:f.oid} : blob(f.content == null ? "" : String(f.content));
       if (!f.oid) objects.push(b);
-      node.files.push({name:parts[parts.length - 1], oid:b.oid});
+      node.files.push({name, oid:b.oid});
     }
     const walk = node => {
       const entries = node.files.map(f => ({mode:"100644", name:f.name, oid:f.oid, type:"blob"}));
@@ -928,21 +940,29 @@ const GW_GIT = (() => {
     return {oid:tree.oid, tree, objects};
   }
   function ident(a){
-    const x = a || {}, d = x.date ? new Date(x.date) : new Date(), sec = Math.floor(d.getTime() / 1000);
-    return `${x.name || "GhostWriter"} <${x.email || "ghostwriter@localhost"}> ${sec} ${x.tz || "+0000"}`;
+    const x = a || {}, d = x.date ? new Date(x.date) : new Date();
+    if (Number.isNaN(d.getTime())) throw {code:"date_invalid", message:"Ungültiges Datum im Commit."};
+    const fromDate = (String(x.date || "").match(/([+-]\d{2}:?\d{2})$/) || [])[1];
+    const tz = x.tz || (fromDate ? fromDate.replace(":", "") : "+0000");
+    if (!/^[+-]\d{4}$/.test(tz)) throw {code:"tz_invalid", message:"Ungültige Zeitzone im Commit."};
+    return `${x.name || "GhostWriter"} <${x.email || "ghostwriter@localhost"}> ${Math.floor(d.getTime() / 1000)} ${tz}`;
   }
   function commitObject({tree, parents, message, author, committer}){
     let text = "tree " + tree + "\n";
     for (const p of parents || []) text += "parent " + p + "\n";
-    text += "author " + ident(author) + "\ncommitter " + ident(committer || author) + "\n\n" + String(message || "") + "\n";
+    text += "author " + ident(author) + "\ncommitter " + ident(committer || author) + "\n\n" + String(message == null ? "" : message);
     return object("commit", text);
   }
   function parseIdent(s){
     const m = /^(.*) <([^>]*)> (\d+) ([+-]\d{4})$/.exec(String(s || ""));
-    return m ? {name:m[1], email:m[2], date:new Date(Number(m[3]) * 1000).toISOString(), tz:m[4]} : null;
+    if (!m) return null;
+    const tz = m[4], sign = tz[0] === "-" ? -1 : 1, off = sign * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3, 5)));
+    const local = new Date((Number(m[3]) + off * 60) * 1000).toISOString().replace(/\.\d{3}Z$/, "");
+    return {name:m[1], email:m[2], date:local + tz.slice(0, 3) + ":" + tz.slice(3), tz};
   }
   function parseCommit(text){
-    const raw = String(text || ""), cut = raw.indexOf("\n\n"), head = cut < 0 ? raw : raw.slice(0, cut), out = {parents:[], message:cut < 0 ? "" : raw.slice(cut + 2).replace(/\n$/, "")};
+    const raw = String(text || ""), cut = raw.indexOf("\n\n"), head = cut < 0 ? raw : raw.slice(0, cut), out = {parents:[], message:cut < 0 ? "" : raw.slice(cut + 2)};
+    if (!out.message && cut < 0) throw {code:"object_invalid", message:"Commit ist unvollständig."};
     for (const line of head.split("\n")){
       const i = line.indexOf(" ");
       if (i < 0) continue;
@@ -952,6 +972,7 @@ const GW_GIT = (() => {
       else if (k === "author") out.author = parseIdent(v);
       else if (k === "committer") out.committer = parseIdent(v);
     }
+    if (!out.tree) throw {code:"object_invalid", message:"Commit enthält keinen Baum."};
     return out;
   }
 
@@ -986,15 +1007,33 @@ const GW_GIT = (() => {
       name, account, store,
       async putObject(o){ return put(o); },
       async getObject(oid){ return get(oid); },
-      async setRef(ref, oid){ await store.setRef(refKey(ref), oid); return oid; },
+      async setRef(ref, oid, opts){
+        if (!ref) throw {code:"missing", message:"Ref fehlt."};
+        opts = opts || {};
+        const current = await this.getRef(ref);
+        if (opts.expected !== undefined && (current || "") !== (opts.expected || ""))
+          throw {code:"ref_changed", expected:opts.expected || "", got:current || ""};
+        await store.setRef(refKey(ref), oid); return oid;
+      },
       async getRef(ref){ return store.getRef(refKey(ref)); },
-      async commitFiles({branch, parent, files, message, author}){
+      async deleteRef(ref, opts){
+        opts = opts || {};
+        const current = await this.getRef(ref);
+        if (opts.expected !== undefined && (current || "") !== (opts.expected || ""))
+          throw {code:"ref_changed", expected:opts.expected || "", got:current || ""};
+        await store.setRef(refKey(ref), null); return true;
+      },
+      async commitFiles({branch, parent, files, message, author, expectedRef}){
+        if (!branch) throw {code:"missing", message:"Branch fehlt."};
+        const ref = "refs/heads/" + branch, current = await this.getRef(ref);
+        if (expectedRef !== undefined && (current || "") !== (expectedRef || ""))
+          throw {code:"ref_changed", expected:expectedRef || "", got:current || ""};
         const t = treeFromFiles(files);
         for (const o of t.objects) await put(o);
-        const par = parent === undefined ? await this.getRef("refs/heads/" + branch) : parent;
+        const par = parent === undefined ? current : parent;
         const c = commitObject({tree:t.oid, parents:par ? [par] : [], message, author});
         await put(c);
-        await this.setRef("refs/heads/" + branch, c.oid);
+        await this.setRef(ref, c.oid, {expected:current});
         return {oid:c.oid, tree:t.oid, objects:t.objects.concat([c])};
       },
       async log(branch, limit){
@@ -1075,7 +1114,8 @@ const GW_GIT = (() => {
     async function uploadBlob(oid){
       if (cache.has(oid)) return oid;
       const o = await git.getObject(oid); if (!o || o.type !== "blob") throw {code:"object_missing", object:oid};
-      const r = await request("POST", `/repos/${encPath(repoName)}/git/blobs`, {content:o.text, encoding:"utf-8"});
+      const roundtrip = enc.encode(o.text), isText = roundtrip.length === o.bytes.length && roundtrip.every((v, i) => v === o.bytes[i]);
+      const r = await request("POST", `/repos/${encPath(repoName)}/git/blobs`, isText ? {content:o.text, encoding:"utf-8"} : {content:b64(o.bytes), encoding:"base64"});
       check("blob", r && r.sha, oid); cache.set(oid, oid); return oid;
     }
     async function uploadTree(oid){
@@ -1106,7 +1146,7 @@ const GW_GIT = (() => {
         const refPath = `/repos/${encPath(repoName)}/git/ref/heads/${encPath(branch)}`;
         let ref = null; try { ref = await request("GET", refPath); } catch (e) { if (e.code !== "http_404") throw e; }
         const head = ref && ref.object && ref.object.sha;
-        if (expectedHead && head !== expectedHead) throw {code:"ref_changed", expected:expectedHead, got:head || ""};
+        if (expectedHead !== undefined && (head || "") !== (expectedHead || "")) throw {code:"ref_changed", expected:expectedHead || "", got:head || ""};
         if (head){ const r = await request("PATCH", `/repos/${encPath(repoName)}/git/refs/heads/${encPath(branch)}`, {sha:commit, force:false}); check("ref", r && r.object && r.object.sha, commit); }
         else { const r = await request("POST", `/repos/${encPath(repoName)}/git/refs`, {ref:"refs/heads/" + branch, sha:commit}); check("ref", r && r.object && r.object.sha, commit); }
         return {commit, head:head || ""};
@@ -1444,7 +1484,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "4dab255eaf45", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "333b3cb98486", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
