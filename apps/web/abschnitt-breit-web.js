@@ -465,6 +465,164 @@ function wideSubWatch(wrap, byRole){
   ta.addEventListener("input", () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = 0; update(); }, 300); });
   update();
 }
+
+/* ---------- Breite Buchansicht (#1300): Kapitel | Buchkarte | Reiter ----------
+   Dieselbe Bauart wie die Abschnittsseite: ab 1400 px drei Spalten, darunter gestapelt. Die vorhandenen
+   Blöcke der Projektübersicht werden nur verschoben; Kapitel bleiben bedienbar, Abschnitte kommen als
+   Liste darunter. Reiter rechts nehmen Chronologie, Figuren, Quellen, Warteschlange, Rückgaben, Stil und
+   Verlauf auf. Neue Inhalte entstehen nicht. */
+const BOOK_TABS = [["chron", "Chronologie", "timeline"], ["chars", "Figuren", "masks-theater"], ["sources", "Quellen", "books"],
+  ["queue", "Warteschlange", "list-check"], ["checkin", "Rückgaben", "inbox"], ["style", "Stil", "palette"], ["history", "Verlauf", "history"]];
+const BOOK_WIDE = {tab:"chron"};
+function bookWideRows(){
+  return (S.struct || []).map((c, ci) => {
+    const secs = (c.sections || []).map((s, si) => {
+      let status = s.status || "planned";
+      try { const f = typeof cached === "function" ? cached(s.path) : null, h = f && f.text ? front(f.text) : null; if (h && h.status) status = h.status; } catch (e) {}
+      return {id:s.id, no:`${ci + 1}.${si + 1}`, title:s.title, status, path:s.path};
+    });
+    const done = secs.filter(s => s.status === "approved").length;
+    return {id:c.id, no:ci + 1, title:c.title, secs, done, total:secs.length, pct:secs.length ? Math.round(100 * done / secs.length) : 0};
+  });
+}
+function bookSectionList(row){
+  const box = document.createElement("div"); box.className = "gw-bw-secs";
+  box.innerHTML = `<div class="gw-bw-secs-h dim">Abschnitte · ${row.done} von ${row.total}</div><ul>${row.secs.map(s => `<li><button type="button" class="gw-bw-sec" data-bsec="${esc(s.id)}" data-no="${esc(s.no)}" title="${esc(typeof ST === "function" ? ST(s.status) : s.status)}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-bw-sec-no">${esc(s.no)}</span><span class="gw-bw-sec-t">${esc(s.title)}</span></button></li>`).join("")}</ul>`;
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("[data-bsec]"); if (!b) return;
+    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s) wideOpen(s.id, s.no, s.title);
+  });
+  return box;
+}
+function bookAttachSections(left){
+  const byId = new Map(bookWideRows().map(r => [r.id, r]));
+  left.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
+    if (btn.dataset.bsecs) return;
+    const row = byId.get(btn.dataset.id); if (!row || !row.secs.length) return;
+    const box = bookSectionList(row); btn.dataset.bsecs = "1"; btn.parentElement.insertAdjacentElement("afterend", box);
+  });
+}
+function bookSources(){
+  const src = (S.cfg && S.cfg.sources) || {}, bits = [];
+  if (src.notes) bits.push("Notizen: " + src.notes);
+  if (src.style) bits.push("Stil: " + src.style);
+  if (src.bibliography){ const b = src.bibliography; bits.push("Literatur: " + [b.scope, b.group].filter(Boolean).join(", ")); }
+  if (!bits.length) return null;
+  const el = document.createElement("div"); el.className = "gw-bw-src"; el.innerHTML = `<div class="gw-lbl">Quellen</div><ul class="gw-info-l">${bits.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`; return el;
+}
+function bookHistory(){
+  const h = (S.projectGoal && S.projectGoal.PROGRESS && S.projectGoal.PROGRESS.history) || []; if (!h.length) return null;
+  const rows = h.slice(-6).reverse().map(x => `<li><b>${esc(typeof deDate === "function" ? deDate(x.date) : x.date || "")}</b>${x.words != null ? ` · ${esc(typeof fmtNum === "function" ? fmtNum(x.words) : x.words)} Wörter` : ""}</li>`);
+  const el = document.createElement("div"); el.className = "gw-bw-hist"; el.innerHTML = `<div class="gw-lbl">Verlauf</div><ul class="gw-info-l">${rows.join("")}</ul>`; return el;
+}
+function bookCharButton(frame){
+  const src = frame.querySelector("#gw-chars"); if (!src) return null;
+  const b = src.cloneNode(true); b.removeAttribute("id"); b.dataset.bchars = "1"; b.addEventListener("click", () => src.click()); return b;
+}
+function bookTab(frame, id){
+  const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
+  if (!tabs.length) return;
+  const have = Array.from(tabs).map(t => t.dataset.btab); if (!have.includes(id)) id = have[0];
+  BOOK_WIDE.tab = id;
+  tabs.forEach(t => { const on = t.dataset.btab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
+  panes.forEach(p => p.classList.toggle("on", p.dataset.bpane === id));
+}
+function bookTabs(frame, right){
+  const nodes = Array.from(right.children), tabs = document.createElement("div"), panes = new Map();
+  tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Buch");
+  const add = (id, label, icon, node) => {
+    let p = panes.get(id);
+    if (!p){ p = document.createElement("div"); p.className = "gw-pane"; p.dataset.bpane = id; p.id = "gw-bpane-" + id; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "gw-btab-" + id); panes.set(id, p); }
+    if (node) p.appendChild(node);
+  };
+  nodes.forEach(node => {
+    if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')) add("chron", "Chronologie", "timeline", node);
+    else if (node.dataset && node.dataset.bchars) add("chars", "Figuren", "masks-theater", node);
+    else {
+      const head = (node.querySelector && node.querySelector("b") || {}).textContent || "";
+      if (/Hintergrund-Warteschlange/.test(head)) add("queue", "Warteschlange", "list-check", node);
+      else if (/Rückgaben/.test(head)) add("checkin", "Rückgaben", "inbox", node);
+      else if (/PDF-Stil/.test(head)) add("style", "Stil", "palette", node);
+      else add("history", "Verlauf", "history", node);
+    }
+  });
+  const ch = bookCharButton(frame); if (ch) add("chars", "Figuren", "masks-theater", ch);
+  const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
+  const hist = bookHistory(); if (hist) add("history", "Verlauf", "history", hist);
+  for (const [id, label, icon] of BOOK_TABS){
+    const p = panes.get(id); if (!p) continue;
+    const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.dataset.btab = id; t.id = "gw-btab-" + id;
+    t.setAttribute("role", "tab"); t.setAttribute("aria-controls", p.id); t.title = label;
+    t.innerHTML = `<i class="ti ti-${icon} gw-tab-i" aria-hidden="true"></i><span class="gw-tab-l"></span>`; t.lastChild.textContent = label;
+    tabs.appendChild(t); right.appendChild(p);
+  }
+  if (!tabs.children.length) return;
+  const fold = document.createElement("button"); fold.type = "button"; fold.className = "gw-fold"; fold.dataset.bfold = "1"; fold.addEventListener("click", () => bookFold(frame, !frame.classList.contains("gw-side-off"))); tabs.appendChild(fold);
+  right.insertBefore(tabs, right.firstChild);
+  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
+  tabs.addEventListener("keydown", ev => {
+    const ids = Array.from(tabs.querySelectorAll(".gw-tab")).map(t => t.dataset.btab), at = ids.indexOf(BOOK_WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+    if (!k) return; ev.preventDefault(); bookTab(frame, ids[(at + k + ids.length) % ids.length]); const t = tabs.querySelector('[aria-selected="true"]'); if (t) t.focus();
+  });
+  bookTab(frame, BOOK_WIDE.tab);
+}
+function bookSep(frame, left, right, kind, label){
+  const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
+  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.setAttribute("aria-label", label + " (Pfeiltasten ändern, Doppelklick setzt zurück)");
+  el.setAttribute("aria-valuemin", String(c.min)); el.setAttribute("aria-valuemax", String(c.max)); el.setAttribute("aria-valuenow", String(c.def));
+  const cur = () => Number(el.getAttribute("aria-valuenow")) || c.def;
+  el.addEventListener("keydown", ev => {
+    const step = ev.shiftKey ? 48 : 16, dir = kind === "list" ? 1 : -1;
+    const d = ev.key === "ArrowRight" ? step * dir : ev.key === "ArrowLeft" ? -step * dir : ev.key === "Home" ? null : ev.key === "End" ? null : undefined; if (d === undefined) return;
+    ev.preventDefault(); wideSet(frame, kind, d === null ? (ev.key === "Home" ? c.min : c.max) : cur() + d, true);
+  });
+  el.addEventListener("dblclick", () => wideSet(frame, kind, c.def, true));
+  el.addEventListener("pointerdown", ev => {
+    if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    const move = e => wideSet(frame, kind, kind === "list" ? e.clientX - left.getBoundingClientRect().left : right.getBoundingClientRect().right - e.clientX, false);
+    const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(frame, kind, cur(), true); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+  return el;
+}
+function bookFold(frame, off){
+  frame.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
+  const b = frame.querySelector("[data-bfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
+  const sep = frame.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+}
+function bookRestore(frame){
+  const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
+  const box = frame.getBoundingClientRect ? frame.getBoundingClientRect() : null, width = box && box.width ? box.width - 2 * wideMargin() : 0;
+  const fit = !width || wideFit(width, list, side);
+  for (const k of Object.keys(WIDE_COLS)) wideSet(frame, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
+  bookFold(frame, store.get("gw.wide.sideoff") === "1");
+}
+function bookWideApply(root){
+  const frame = root.querySelector ? root.querySelector("#gw-frame") : null; if (!frame || frame.dataset.bookwide) return;
+  const one = root.closest ? root.closest(".one") : null, left = document.createElement("div"), main = document.createElement("div"), right = document.createElement("div");
+  left.className = "gw-bw-col gw-bw-left"; main.className = "gw-bw-col gw-bw-main"; right.className = "gw-bw-col gw-bw-right";
+  const kids = Array.from(frame.children); kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+  kids.forEach(el => {
+    const ifv = el.getAttribute("data-gw-if") || "";
+    (ifv === "CHAPTERS" || ifv === "MATTER_FRONT" || ifv === "MATTER_BACK" ? left : ifv === "CHRONOLOGY_TEXT" ? right : main).appendChild(el);
+  });
+  const goal = Array.from(root.children).find(el => el.hasAttribute && el.hasAttribute("data-gw-goal")); if (goal) main.appendChild(goal);
+  if (one) Array.from(one.children).filter(el => el !== root && el.classList && el.classList.contains("card")).forEach(el => {
+    const head = (el.querySelector("b") || {}).textContent || "";
+    if (el.classList.contains("chk-card")) main.appendChild(el);
+    else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
+  });
+  frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
+  bookAttachSections(left); bookTabs(frame, right);
+  const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
+  frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
+  frame.classList.add("gw-book-wide"); frame.dataset.bookwide = "on";
+  if (one){ one.classList.add("one-wide"); one.style.setProperty("--gw-margin", wideMargin() + "px"); }
+  frame.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
+  bookRestore(frame);
+}
+
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
+  else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }

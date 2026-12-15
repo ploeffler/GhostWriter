@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Breite Buchansicht (#1300)</title>
+<link rel="stylesheet" href="../web.css">
+<body>
+<div id="app"><div class="one"><div id="gw">
+  <div id="gw-frame" data-slice="buch" style="display:flex;flex-direction:column;gap:12px">
+    <div data-gw-head><b>Buch</b><button type="button" id="gw-chars">Figuren</button></div>
+    <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1</button><button type="button" class="gw-ed">bearbeiten</button></div></div>
+    <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 2 Einträge</div>
+    <p data-gw-head>Kurzbeschreibung</p>
+  </div>
+  <div data-gw-goal="1">Schreibziel</div>
+</div>
+<div class="card chk-card"><b>Prüfungen</b></div>
+<div class="card"><b>Hintergrund-Warteschlange</b></div>
+<div class="card" id="gw-review-card"><b>Hinweisdurchsicht</b></div>
+</div></div>
+<p id="result">…</p>
+<script>
+window.GW_PORTS = {};
+window.S = {struct:[{id:"c1", title:"Kapitel 1", sections:[{id:"s1", title:"Abschnitt 1", path:"p1", status:"writing"}]}],
+  cfg:{sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}}},
+  projectGoal:{PROGRESS:{history:[{date:"2026-12-13", words:1200}]}}};
+window.store = {get(){ return ""; }, set(){}};
+window.esc = s => String(s == null ? "" : s);
+window.cached = p => p === "p1" ? {text:"status: approved"} : null;
+window.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
+window.ST = s => ({planned:"geplant", writing:"schreiben", approved:"freigegeben"}[s] || s);
+window.sendPrompt = msg => { window.opened = msg && msg.args && msg.args.section_id; };
+window.GW = {message:(text, action, args) => ({text, action, args})};
+</script>
+<script src="../abschnitt-breit-web.js"></script>
+<script>
+try {
+  const q = s => document.querySelector(s), frame = q("#gw-frame");
+  bookWideApply(document.getElementById("gw"));
+  const ok = (v, m) => { if (!v) throw new Error(m); };
+  ok(frame.classList.contains("gw-book-wide"), "Buchansicht ist breit");
+  if (window.innerWidth >= 1400){
+    ok(getComputedStyle(frame).display === "grid", "Buchansicht ist ein Raster");
+    ok(getComputedStyle(q(".gw-bw-left")).display === "flex" && getComputedStyle(q(".gw-bw-right")).display === "flex", "Seitenspalten sind Spalten");
+  } else {
+    ok(getComputedStyle(frame).display === "flex", "schmal bleibt gestapelt");
+    ok(getComputedStyle(q(".gw-bw-left")).display === "contents" && getComputedStyle(q(".gw-bw-right")).display === "contents", "Hüllen lösen sich schmal auf");
+  }
+  ok(q(".one").classList.contains("one-wide"), "one-wide gesetzt");
+  ok(q(".gw-bw-left") && q(".gw-bw-left").contains(q('[data-id="c1"]')), "Kapitel links");
+  ok(q(".gw-bw-left .gw-bw-secs [data-bsec]"), "Abschnitte links");
+  ok(q(".gw-bw-main") && q(".gw-bw-main").contains(q("[data-gw-goal]")), "Schreibziel in der Mitte");
+  ok(q(".gw-bw-main").contains(q(".chk-card")), "Prüfungen in der Mitte");
+  ok(q(".gw-bw-right .gw-tabs"), "Reiter rechts");
+  ["chron", "chars", "sources", "queue", "history"].forEach(id => ok(q('[data-btab="' + id + '"]'), "Reiter " + id));
+  ok(q(".gw-bw-right [data-bchars]"), "Figuren-Knopf im Reiter");
+  ok(!q(".gw-bw-right #gw-chars"), "keine doppelte ID");
+  ok(q('.gw-sep[data-sep="list"]') && q('.gw-sep[data-sep="side"]'), "beide Trenngriffe");
+  q("[data-bsec]").click(); ok(window.opened === "s1", "Abschnitt öffnet");
+  q('[data-btab="queue"]').click(); ok(q('[data-bpane="queue"]').classList.contains("on"), "Reiter wechselt");
+  q("[data-bfold]").click(); ok(frame.classList.contains("gw-side-off"), "Reiterspalte klappt ein");
+  q('[data-btab="chron"]').click(); ok(!frame.classList.contains("gw-side-off"), "Klick klappt wieder aus");
+  document.getElementById("result").textContent = "PASS: Buchansicht breit, Abschnitte, Reiter und Trenngriffe";
+} catch (e) { document.getElementById("result").textContent = "FAIL: " + (e && e.message || e); }
+</script>
+</body></html>
