@@ -19,6 +19,7 @@ Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.
 4. Mergen nur auf Peters ausdrückliches Wort in dieser Sitzung („mergen“ zu einem genannten PR) oder über GW-MERGE: Merge-Commit, nie squash, erst wenn `validate` für den aktuellen Kopf grün und der Zustand clean ist. Tags, Releases und alles Öffentliche nur nach Freigabe.
 5. Keine Programmdokumentation außerhalb von Release-Aufträgen; im PR nur kurz vermerken, was beim Release nachzuziehen ist.
 6. Secrets und Buchinhalte nie in Commits, PRs oder Issues.
+7. GW-CODEBOSS bleibt; CODEBOSS entfernt eine Worker-Sandbox erst, wenn alle Aufträge des Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist (#1337).
 
 ## Kurzvorlage für Aufträge und Übergaben
 
@@ -30,6 +31,7 @@ Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln
 |---|---|
 | `Q<Nr> umsetzen` | Q-Zeile in [#806](https://github.com/ploeffler/GhostWriter/issues/806) bzw. [#847](https://github.com/ploeffler/GhostWriter/issues/847) samt Issue lesen, Pflichtfelder prüfen (Issue, Dateien, Stufe; fehlt eines, einmal nachfragen), Labels `in-arbeit:code` und Rollen-Label setzen, umsetzen, PR öffnen, Übergabe in der Kurzvorlage. |
 | `vX.Y.Z vorbereiten` | Ablauf „Release vorbereiten“ (`release-prepare.yml`, Eingabe `version`) starten, Bericht lesen, Release-PR anlegen (die Sitzung legt ihn an, weil ein vom Ablauf angelegter PR `validate` nicht auslöst), Release Notes überarbeiten und die Entwurfsmarkierung entfernen. Veröffentlicht nichts. |
+| `Queue-Watch prüfen` | Trockenlauf des Queue-Watch ohne Zustellung: `gh workflow run queue-watch.yml --repo ploeffler/GhostWriter -f dry_run=true`, dann den Lauf im Reiter Actions lesen (Empfänger, übersprungene Empfänger, Block). Zustellungen selbst laufen über Ereignisse und `an:`-Labels, siehe [Queue-Watch](DOKUMENTATION-PFLEGE.md#queue-watch-1349). |
 | `vX.Y.Z veröffentlichen` | Ablauf unten. |
 
 ### `vX.Y.Z veröffentlichen`

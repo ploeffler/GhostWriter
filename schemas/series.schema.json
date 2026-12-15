@@ -12,6 +12,7 @@
     "description": {"type": "string"},
     "issn": {"type": "string", "description": "ISSN der Reihe (optional, im Impressum jedes Bandes)"},
     "also_in_series": {"type": "boolean", "description": "Seite „Ebenfalls in dieser Reihe“ am Ende jedes Bandes (Vorgabe true)"},
+    "ai_providers": {"type": "object", "description": "KI-Overrides der Serie (#1322a): nur Modell und KEY_NAME, kein Zugang. Der Zugang kommt aus der Bibliothek.", "additionalProperties": true},
     "volumes": {
       "type": "array",
       "description": "Buch-Branches in Bandreihenfolge (erster Eintrag = Band 1); ein Buch gehört zu höchstens einer Serie",

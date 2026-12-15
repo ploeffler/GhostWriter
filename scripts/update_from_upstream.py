@@ -912,11 +912,15 @@ def main(argv):
         return 0
 
     head = f'Hauptrepository: `{repo}`'
+    upstream_rev = release['sha'] if release else f'{up_ns}/{ref}'
+    upstream_version = (yaml.safe_load(show(upstream_rev, MANIFEST) or '{}') or {}).get('version') or '?'
+    upstream_short = git('rev-parse', '--short', upstream_rev)
     if release:   # #604: Version, Tag und Link zu den Release-Notizen
-        rel_version = (yaml.safe_load(show(release['sha'], MANIFEST) or '{}') or {}).get('version') or '?'
+        rel_version = upstream_version
         head += (f' · Kanal `{channel}` · Release {rel_version} (Tag `{release["tag"]}`, '
                  f'[Release-Notizen](https://github.com/{repo}/releases/tag/{release["tag"]}))')
     lines = ['## GhostWriter-Update', '', head, '',
+             f'Version (Kurzhash): {upstream_version} (`{upstream_short}`)', '',
              '| Branch | hinter | Ergebnis |', '|---|--:|---|']
     warnings = repo_name_warnings(here)
     if warnings:

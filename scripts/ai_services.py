@@ -44,20 +44,32 @@ def _text(value):
     return str(value or '').strip()
 
 
+def _provider_text(value):
+    """`chat` ist keine Zugangskennung mehr (#1322a) und wird nicht übernommen."""
+    text = _text(value)
+    return '' if text == 'chat' else text
+
+
 def book_choice(config):
     """Anbieter und Modell aus `ghostwriter.yml` (`ai_providers.default`)."""
     default = (config.get('ai_providers') or {}).get('default') or {}
-    return {'provider': _text(default.get('provider')), 'model': _text(default.get('model'))}
+    return {'provider': _provider_text(default.get('provider')), 'model': _text(default.get('model'))}
 
 
 def library_choice(config):
-    """Anbieter, Modell und lokaler Server aus `ai.yml` (`ai.*`)."""
+    """Anbieter, Modell, Zugänge und lokaler Server aus `ai.yml` (`ai.*`)."""
     ai = config.get('ai') or {}
     server = ai.get('local_server') or {}
     providers = ai.get('providers') or {}
-    return {'provider': _text(ai.get('default_provider')), 'model': _text(ai.get('default_model')),
+    accesses = {str(k): dict(v) for k, v in (ai.get('accesses') or {}).items() if isinstance(v, dict)}
+    boss = next((k for k, v in accesses.items() if v.get('boss') is True and v.get('enabled') is not False), '')
+    provider = _provider_text(ai.get('default_provider')) or boss
+    model = _text(ai.get('default_model')) or (_text((accesses.get(boss) or {}).get('model')) if boss else '')
+    key_name = _text((accesses.get(boss) or {}).get('key_name')) if boss else ''
+    return {'provider': provider, 'model': model, 'key_name': key_name,
             'local_server': {'url': _text(server.get('url')), 'model': _text(server.get('model'))},
-            'providers': {str(k): {kk: vv for kk, vv in (v or {}).items()} for k, v in providers.items() if isinstance(v, dict)}}
+            'providers': {str(k): {kk: vv for kk, vv in (v or {}).items()} for k, v in providers.items() if isinstance(v, dict)},
+            'accesses': accesses}
 
 
 def program_choice(config, provider, task='research'):
@@ -87,10 +99,12 @@ def resolve(root='.', task='research'):
         fallback = program_choice(program, provider, task)
         model, model_origin = fallback, 'program' if fallback else 'none'
     known = provider_entries(program)
+    accesses = l.get('accesses') or {}
     return {'provider': provider, 'model': model, 'task': task, 'provider_origin': provider_origin, 'model_origin': model_origin,
             'provider_origin_text': ORIGIN_TEXT[provider_origin], 'model_origin_text': ORIGIN_TEXT[model_origin],
-            'local_server': l['local_server'], 'library_providers': l['providers'],
-            'provider_known': (provider in known) if provider else False}
+            'local_server': l['local_server'], 'library_providers': l['providers'], 'accesses': accesses,
+            'key_name': l.get('key_name', ''),
+            'provider_known': (provider in known or provider in accesses) if provider else False}
 
 
 def missing_keys(root='.', provider='', library_providers=None):

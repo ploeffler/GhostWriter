@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ploeffler/GhostWriter/schemas/ai.schema.json",
   "title": "ai.yml – KI-Dienste der Bibliothek",
-  "description": "Standard-Anbieter, Standard-Modell, Anbieterangaben und lokaler Server für alle Bücher einer Bibliothek (#1125). Rangfolge: Buch (ghostwriter.yml) vor Bibliothek (ai.yml) vor Programm (providers.yml). Schlüssel stehen nie in dieser Datei.",
+  "description": "Standard-Anbieter, Standard-Modell, Zugangsregister, Anbieterangaben und lokaler Server für alle Bücher einer Bibliothek (#1125, #1322a). Rangfolge: Buch (ghostwriter.yml) vor Bibliothek (ai.yml) vor Programm (providers.yml). Schlüssel stehen nie in dieser Datei.",
   "type": "object",
   "required": [
     "ai"
@@ -15,11 +15,40 @@
       "properties": {
         "default_provider": {
           "type": "string",
-          "description": "Anbieter-Kennung aus providers.yml (z. B. anthropic, openai, google) oder der Sonderwert chat."
+          "description": "Anbieter-Kennung eines Zugangs (openhands, anthropic, google, openai, local) oder aus providers.yml; chat wird nicht mehr verwendet (#1322a)."
         },
         "default_model": {
           "type": "string",
           "description": "Standard-Modell; leer heißt: Vorgabe aus providers.yml (model_defaults)."
+        },
+        "accesses": {
+          "type": "object",
+          "description": "KI-Zugänge der Bibliothek (#1322a): OpenHands, Anthropic, Google, OpenAI und lokaler Server. Je Zugang Modell und KEY_NAME; der Schlüsselwert steht nur im Browser. Genau einer ist Chef (boss).",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {"type": "boolean"},
+              "model": {"type": "string"},
+              "key_name": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+              "boss": {"type": "boolean"},
+              "base_url": {"type": "string", "format": "uri"},
+              "note": {"type": "string"}
+            }
+            }
+        },
+        "cloud_consent": {
+          "type": "object",
+          "description": "Zustimmung der Bibliothek zur Übertragung von Buchinhalten, Aufträgen und Sitzungsverlauf an OpenHands Cloud (#1301). Ein Buch kann mit cloud_consent: false in ghostwriter.yml widersprechen.",
+          "additionalProperties": false,
+          "required": ["granted"],
+          "properties": {
+            "granted": {"type": "boolean", "description": "true = erteilt, false = widerrufen; der Widerruf bleibt mit Zeitpunkt und Kennung stehen."},
+            "granted_at": {"type": "string", "format": "date-time"},
+            "granted_by": {"type": "string"},
+            "revoked_at": {"type": "string", "format": "date-time"},
+            "revoked_by": {"type": "string"}
+          }
         },
         "providers": {
           "type": "object",

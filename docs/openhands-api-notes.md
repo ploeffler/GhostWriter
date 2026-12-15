@@ -7,7 +7,7 @@ Bezüge: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (Stufe 1 
 ## Wozu wir die API nutzen
 
 1. **App-KI in der Web-App.** Die Einstellungen haben eine Gruppe „KI“ mit einem Abschnitt „OpenHands (Cloud)“. Die App startet dort eine Sitzung, beobachtet den Start und zeigt Status und Link. Der Chat führt die vorhandene Sitzung weiter (#1143).
-2. **Delegation im Programm.** GW-CODEBOSS startet je Auftrag einen Thread (Worker) als eigene Sitzung mit frischem Kontext. GW-PLAN plant nur und startet nichts.
+2. **Delegation im Programm.** GW-CODEBOSS bleibt als dauerhafte Koordinationssitzung bestehen. Je Auftrag startet er einen Worker als eigene Sitzung mit eigener Sandbox und frischem Kontext; CODEBOSS löscht die Worker-Sandbox erst, wenn alle Aufträge des Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist. GW-PLAN plant nur und startet nichts.
 3. **Nachlesen.** Verlauf und Ereignisse einer Sitzung lesen, wenn ein Auftrag hängt oder ein Bericht fehlt.
 
 ## Anmeldung
@@ -93,13 +93,17 @@ Eine Sandbox trägt mehrere Sitzungen. Der Sitzungsdatensatz führt `sandbox_id`
 
 | Fall | Sandbox |
 |---|---|
-| Threads laufen nacheinander (Kette, z. B. Q240 → Q241 → Q242) | eine Sandbox je Bibliothek, Sitzungen mit `sandbox_id` darauf |
-| Threads laufen parallel (Wellen mit zwei bis fünf Aufträgen) | eine Sandbox je Thread |
-| Reine Lese- oder Doku-Aufträge | eine Sandbox je Bibliothek genügt |
+| App-Sitzungen in der Web-App, nacheinander (Kette, z. B. Q240 → Q241 → Q242) | eine Sandbox je Bibliothek, Sitzungen mit `sandbox_id` darauf |
+| App-Sitzungen, parallel (Wellen mit zwei bis fünf Aufträgen) | eine Sandbox je Thread |
+| Reine Lese- oder Doku-Aufträge in der App | eine Sandbox je Bibliothek genügt |
+| `GW-CODEBOSS` (Koordination) | eine dauerhafte Sitzung/Sandbox; bleibt bestehen |
+| Worker je Auftrag (auch Doku-Worker) | eigene Sandbox, nie mit anderen Workern geteilt; löschen, sobald alle Aufträge beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist |
 
-Die Sandbox ist der teure Teil, die Sitzung darauf billig. Nach getaner Arbeit `pause`n statt laufen lassen und die Zahl laufender Sitzungen im Blick behalten.
+Die Sandbox ist der teure Teil, die Sitzung darauf billig. Die Bibliotheks- und Kettenwiederverwendung oben gilt nur für App-Sitzungen. Sind alle Aufträge eines Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen, entfernt CODEBOSS (nicht der Worker selbst) dessen Sandbox mit `DELETE /api/v1/sandboxes/{id}`, statt sie nur zu pausieren. Eine pausierte Worker-Sandbox ist nur ein Notfall. Schläft ein Worker ein, startet CODEBOSS ihn neu oder verwirft ihn; kein anderer Worker wartet darauf. Die Zahl laufender Sitzungen im Blick behalten.
 
-**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Deshalb wird `sandbox_workspace: "same"` bei uns nicht verwendet. Es gibt kein automatisches Anlegen; pausiert wird von Hand.
+**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Deshalb wird `sandbox_workspace: "same"` bei uns nicht verwendet. Es gibt kein automatisches Anlegen.
+
+**Koordinationsregel (kein App-Verhalten):** Das Löschen der Worker-Sandboxes macht CODEBOSS von Hand nach der oben genannten Bedingung; es gibt dafür weder eine Löschautomatik noch Heartbeat oder Watchdog.
 
 ## Prüfen und Anlegen beim Verbinden mit dem Buch
 
@@ -131,7 +135,7 @@ Zusammengehörige Aufrufe erkennt man an `ActionEvent.tool_call_id == Observatio
 ## Grenzen, die wir uns selbst gesetzt haben
 
 - **Höchstens fünf laufende Sitzungen.** Vor dem Start prüfen, wie viele `execution_status: running` sind.
-- **Zustimmung je Buch.** Kein Manuskripttext verlässt das Gerät ohne ausdrückliche Bestätigung für dieses Buch.
+- **Zustimmung der Bibliothek, Widerspruch je Buch.** Kein Manuskripttext verlässt das Gerät ohne Zustimmung in `ai.yml` (`cloud_consent.granted: true`); ein Buch kann mit `cloud_consent: false` in `ghostwriter.yml` widersprechen. Ohne Schreibrecht bleibt die Gerätezustimmung als Rückfallebene.
 - **Kosten sichtbar.** Vor dem Absenden Dauer- und Kostenhinweis; Kosten je Sitzung im Verlauf.
 - **Link nur `conversation_ui_url`.** Nie `conversation_url` weitergeben – das ist die Sandbox-API, keine Seite für Menschen.
 - **Kein Hintergrundlauf.** Die App bleibt offen; für große Bücher bleibt die Warteschlange der robuste Weg.

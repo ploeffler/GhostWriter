@@ -6,6 +6,7 @@
   "required": ["project", "ai_settings", "ai_providers", "workflow", "structure"],
   "properties": {
     "data_version": {"type": "integer", "minimum": 0, "description": "Datenstruktur-Version des Buchs; setzt scripts/migrate_project.py (#59), fehlt = 0"},
+    "cloud_consent": {"type": "boolean", "description": "Buch-Opt-out zur Cloud-Übertragung (#1301): false widerspricht der Bibliothekszustimmung; fehlt = Bibliothek gilt. Ein Buch kann nie erlauben, was die Bibliothek verbietet."},
     "feedback": {
       "type": "object",
       "description": "Leser-Feedback aus dem gedruckten Buch (#1073, Teil A): Kennung je Kapitel und Auflage; fehlt = aus. Die Zuordnung steht in feedback/kapitel-ids.yml",
@@ -101,7 +102,7 @@
       "properties": {
         "rules": {"type": "object"},
         "available": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
-        "services": {"type": "object", "additionalProperties": {"type": "object", "properties": {"access": {"enum": ["app", "api", "local", "cli", "web", "github"]}, "model": {"type": "string"}, "github_connected": {"type": "boolean"}, "plan": {"type": "string"}, "tier": {"enum": ["free", "paid"], "description": "free = Gratiskonto: Nutzung wird erfasst, Kosten werden mit 0 gebucht, kein Manuskript-Auszug an den Anbieter (#836); fehlt = paid"}, "monthly_cost": {"type": ["number", "null"], "minimum": 0}, "price_input_per_mtok": {"type": ["number", "null"], "minimum": 0, "description": "Preis je 1 Mio. Eingabe-Tokens in Projektwährung (Kostenschätzung, #462)"}, "price_output_per_mtok": {"type": ["number", "null"], "minimum": 0, "description": "Preis je 1 Mio. Ausgabe-Tokens in Projektwährung"}, "price_per_1k_searches": {"type": ["number", "null"], "minimum": 0, "description": "Preis je 1000 Suchanfragen der Websuche in Projektwährung"}, "note": {"type": "string"}, "api_key_secret": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "Name des GitHub-Secrets mit dem API-Schlüssel; der Schlüssel selbst steht nie im Repository"}}, "additionalProperties": false}},
+        "services": {"type": "object", "additionalProperties": {"type": "object", "properties": {"access": {"enum": ["app", "api", "local", "cli", "web", "github"]}, "model": {"type": "string"}, "key_name": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "KEY_NAME eines Schlüssels im Browser; der Wert steht nie im Repository (#1322a)"}, "github_connected": {"type": "boolean"}, "plan": {"type": "string"}, "tier": {"enum": ["free", "paid"], "description": "free = Gratiskonto: Nutzung wird erfasst, Kosten werden mit 0 gebucht, kein Manuskript-Auszug an den Anbieter (#836); fehlt = paid"}, "monthly_cost": {"type": ["number", "null"], "minimum": 0}, "price_input_per_mtok": {"type": ["number", "null"], "minimum": 0, "description": "Preis je 1 Mio. Eingabe-Tokens in Projektwährung (Kostenschätzung, #462)"}, "price_output_per_mtok": {"type": ["number", "null"], "minimum": 0, "description": "Preis je 1 Mio. Ausgabe-Tokens in Projektwährung"}, "price_per_1k_searches": {"type": ["number", "null"], "minimum": 0, "description": "Preis je 1000 Suchanfragen der Websuche in Projektwährung"}, "note": {"type": "string"}, "api_key_secret": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "Name des GitHub-Secrets mit dem API-Schlüssel; der Schlüssel selbst steht nie im Repository"}}, "additionalProperties": false}},
         "queue_processing": {"type": "object", "properties": {"agent": {"type": "string"}, "model": {"type": "string"}}}
       },
       "additionalProperties": {
@@ -110,6 +111,7 @@
         "properties": {
           "provider": {"type": "string"},
           "model": {"type": "string"},
+          "key_name": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "KEY_NAME eines Schlüssels im Browser; der Wert steht nie im Repository (#1322a)"},
           "search_tools": {"type": "array", "items": {"type": "string"}},
           "search_options": {"type": "object", "description": "Einstellungen je Suchwerkzeug aus search_tools (#836); keyless: Suche ohne Schlüssel ausdrücklich erlauben", "additionalProperties": {"type": "object", "properties": {"keyless": {"type": "boolean"}}, "additionalProperties": false}}
         },
