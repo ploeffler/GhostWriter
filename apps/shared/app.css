@@ -99,4 +99,4 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-goal.behind .gw-goal-bar i{background:#c25a00}
 .gw-goal-spark{display:block;margin-top:6px;max-width:100%;height:28px}
 .gw-goal-spark polyline{fill:none;stroke:var(--text-accent,#b45309);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-.gw-card>.gw-goal{margin:0 14px 12px}
+.gw-book>.gw-goal{margin:8px 0 0;padding:8px 0 0;border:0;border-top:.5px solid var(--border,#d6d9db);border-radius:0;background:transparent}
