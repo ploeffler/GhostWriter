@@ -1,7 +1,7 @@
 format: 1
 repository: ploeffler/ghostwriter-skills
-version: 1.9.9
-commit: 57744058baea2e73d608b4ffc9d9632d0ab30945
+version: 1.9.10
+commit: 3ca1ba79b9c5b42262faea66a6e4f5556d77a52f
 skills:
   ghostwriter-anekdoten: 154bf16c624c832dcb77f218f7c6c26d7d02535bff8acbee2fdee98f0b29763b
   ghostwriter-buchgedaechtnis: 66407a9119110473d267f2e2564b95787be9318f4ee15726ee81ae0ef655ee48
