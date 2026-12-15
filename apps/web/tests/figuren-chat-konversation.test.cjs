@@ -45,8 +45,8 @@ function make(o){
 
 (async () => {
   let {api, mem, calls, sends} = make();
-  assert.equal(api.figureChatPrompt("Anna", "Hallo"), "Figurengespräch Anna\n\nAntworte in der Rolle von Anna. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nHallo");
-  assert.match(api.figureChatPrompt("Anna", "Hallo", "Rolle: Hauptfigur"), /Rolle: Hauptfigur\n\nHallo$/);
+  assert.equal(api.figureChatPrompt("Anna", "Hallo"), "Figurengespräch Anna\n\nAntworte in der Rolle von Anna. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nFrage:\nHallo");
+  assert.match(api.figureChatPrompt("Anna", "Hallo", "Rolle: Hauptfigur"), /Rolle: Hauptfigur\n\nFrage:\nHallo$/);
   const box = {dataset:{id:"anna", role:"main"}, querySelector:sel => ({value:{"#f-name":"Anna", "#f-role":"main", "#f-short":"Kurz"}[sel] || ""})};
   assert.equal(api.figureChatContext(box, "Anna"), "Name: Anna\nRolle: Hauptfigur\nKurz: Kurz");
 

@@ -159,6 +159,15 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 @media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
 .vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
 #ohquota{font-size:11px;color:var(--text-3,#777);white-space:nowrap}#ohquota.quota-low{color:#b91c1c;font-weight:600}
+.kistatus{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:230px;padding:5px 8px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus:hover{background:var(--surface-2,#f1efe7)}
+.kistatus:focus-visible{outline:2px solid var(--border-accent,#e8731c);outline-offset:1px}
+.kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted,#999);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted,#999) 18%,transparent)}
+.kistatus[data-state="ok"] .kistatus-lamp{background:#2e7d32;box-shadow:0 0 0 3px rgba(46,125,50,.18)}
+.kistatus[data-state="err"] .kistatus-lamp{background:#c62828;box-shadow:0 0 0 3px rgba(198,40,40,.18)}
+.kistatus[data-state="busy"] .kistatus-lamp{background:#e0a100;box-shadow:0 0 0 3px rgba(224,161,0,.2)}
+@media (max-width:700px){.kistatus{max-width:36px;padding:6px 8px}.kistatus-text{display:none}}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
@@ -183,6 +192,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:0;gap:0}
   .vers{display:none}
+  #kistatus{order:1;padding:6px 8px}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
   .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
   .crumbs::-webkit-scrollbar{display:none}
@@ -328,6 +338,20 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:14px;resize:vertical}
 .gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 12px 8px}
 .gw-wchat-msg{margin:0 12px 10px;font-size:12px}
+.gw-figchat-head{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;min-height:44px;overflow:hidden}
+.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--text-secondary);overflow:hidden}
+.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.gw-figchat-meta{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;flex-wrap:wrap;font-size:13px}
+.gw-figchat-meta b{font-size:14px;overflow-wrap:anywhere}
+.gw-figchat-meta span{font-size:12px;color:var(--text-secondary)}
+.gw-figchat-state{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
+.gw-figchat-lamp[data-state="ok"]{background:#2f9e62;box-shadow:0 0 0 3px rgba(47,158,98,.18)}
+.gw-figchat-lamp[data-state="busy"]{background:#d9a514;box-shadow:0 0 0 3px rgba(217,165,20,.2)}
+.gw-figchat-lamp[data-state="err"]{background:#c43d3d;box-shadow:0 0 0 3px rgba(196,61,61,.18)}
+.gw-wchat-m>div p{margin:0 0 4px}
+.gw-wchat-m>div p:last-child{margin-bottom:0}
+@media (max-width:640px){.gw-figchat-state{font-size:11px}.gw-figchat-head{padding:8px 10px 6px}.gw-figchat-meta{font-size:12px}.gw-figchat-meta span{font-size:11px}.gw-wchat-cost{font-size:11px;line-height:1.4}}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
 .gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
 .gw-selbar[hidden]{display:none}
@@ -407,6 +431,7 @@ body.ki-modal-open{overflow:hidden}
   <button class="brand" id="home"><svg viewBox="0 0 96 96" aria-hidden="true"><g transform="translate(4 2)"><path class="logo-a" d="M70 12 C 48 18, 32 36, 28 62 L 34 64 C 40 44, 52 30, 70 12 Z"/><path class="logo-b" d="M70 12 C 74 30, 64 48, 40 62 L 34 64 C 52 48, 62 32, 70 12 Z"/><path class="logo-c" d="M28 62 L 22 80 L 34 64 Z"/><path class="logo-w" d="M22 80 q 6 -6 12 0 t 12 0 t 12 0"/><circle class="logo-d" cx="52" cy="38" r="3"/><circle class="logo-d" cx="60" cy="30" r="3"/></g></svg>GhostWriter</button>
   <span class="vers" id="vers"></span>
   <span id="ohquota" hidden></span>
+  <button class="kistatus" id="kistatus" type="button" aria-label="KI-Status" title="KI-Status"><span class="kistatus-lamp" aria-hidden="true"></span><span class="kistatus-text"></span></button>
   <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
   <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
@@ -1494,7 +1519,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "c98e74712b52", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "84c6f9a4797f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3460,6 +3485,76 @@ function kiConfigCard(){
     <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
     <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch über das Formular oben, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
 }
+/* Kopfzeile: Status der KI-Verbindungen (#1324). Nutzt den vorhandenen Zustand aus `kiStatus()`;
+   keine zusätzlichen Netzabfragen, keine Schlüssel. Groß: Verbindung und Modell, klein: nur die Lampe. */
+function kiHeaderState(){
+  let st;
+  try { st = typeof kiStatus === "function" ? kiStatus() : {state:"none", text:"KI nicht eingerichtet"}; }
+  catch (e) { st = {state:"err", text:(e && e.message) || "KI-Status nicht lesbar"}; }
+  let state = st && st.state ? st.state : "none", text = String((st && st.text) || "");
+  if (typeof OH_CHECK !== "undefined" && OH_CHECK && OH_CHECK.state === "busy") state = "busy";
+  if (state === "warn" && /kein Schlüssel|nicht konfiguriert|nicht eingerichtet|unbekannt/i.test(text)) state = "none";
+  else if (state === "warn") state = "err";
+  if (state === "none" && !text) text = "KI nicht eingerichtet";
+  return {state, text};
+}
+function kiHeaderLabel(state){
+  return state === "ok" ? "verbunden" : state === "err" ? "Fehler" : state === "busy" ? "wird geprüft" : "nicht verbunden";
+}
+function kiHeaderRender(){
+  const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
+  if (!btn) return null;
+  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label;
+  btn.dataset.state = h.state;
+  btn.title = "KI-Verbindung: " + label + " · " + text + " · Klicken für Einstellungen";
+  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + text + ". Klicken für die KI-Einstellungen.");
+  const span = btn.querySelector && btn.querySelector(".kistatus-text");
+  if (span) span.textContent = text;
+  return h;
+}
+function kiHeaderOpen(){
+  if (typeof GW_PORTS !== "undefined" && GW_PORTS.views && GW_PORTS.views.settings) return GW_PORTS.views.settings("ki");
+  if (typeof show === "function") return show("settings", "ki");
+}
+function kiHeaderInit(){
+  const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
+  if (!btn || btn.dataset.kibound) return;
+  btn.dataset.kibound = "1";
+  btn.addEventListener("click", kiHeaderOpen);
+}
+if (typeof GW_PORTS !== "undefined"){
+  const prev = GW_PORTS.afterRender;
+  GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); kiHeaderRender(); };
+}
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("DOMContentLoaded", () => { kiHeaderInit(); kiHeaderRender(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) kiHeaderRender(); });
+}
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", kiHeaderRender);
+kiHeaderInit();
+kiHeaderRender();
+/* Sandbox-Kontingent eindeutig (#1319): verbraucht und frei getrennt nennen.
+   Die Sperrlogik bleibt in einstellungen-web.js; hier wird nur die Anzeige präzisiert. */
+function kontingentWerte(q){
+  const n = v => v == null || v === "" ? null : (Number.isFinite(Number(v)) ? Number(v) : null);
+  const limit = n(q && (q.daily_limit != null ? q.daily_limit : q.limit));
+  let used = n(q && (q.used_today != null ? q.used_today : q.used));
+  let remaining = n(q && (q.remaining != null ? q.remaining : q.remaining_runs));
+  if (used == null && remaining != null && limit != null) used = limit - remaining;
+  if (remaining == null && used != null && limit != null) remaining = limit - used;
+  return {limit, used, remaining};
+}
+function ohQuotaRemaining(q){
+  const w = kontingentWerte(q);
+  return w.remaining != null ? Math.max(0, w.remaining) : null;
+}
+function ohQuotaText(q){
+  const w = kontingentWerte(q);
+  if (w.limit == null || w.used == null || w.remaining == null) return "Kontingent unbekannt";
+  const reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
+  return Math.max(0, w.used) + "/" + w.limit + " verbraucht · " + Math.max(0, w.remaining) + " frei" + (reset ? " · Reset: " + reset : "");
+}
+if (typeof ohQuotaShow === "function"){ try { ohQuotaShow(); } catch (e) {} }
 /* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
    Schalter für `answer_style` im Assistenten-Profil (assistant.yml auf dem Standard-Branch). Die App selbst antwortet nicht; die Einstellung gilt für jeden
    neuen Chat mit GhostWriter. Wie im Chat („Kurz und klar dauerhaft“, START.md „Assistenten-Profil“) ändert ein Commit beide Dateien: assistant.yml und den
@@ -8511,7 +8606,7 @@ function bookWideApply(root){
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
   const base = `Figurengespräch ${who}\n\nAntworte in der Rolle von ${who}. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
-  return base + (context ? "\n\n" + String(context).trim() : "") + "\n\n" + msg;
+  return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
 }
 function figureChatContext(box, name){
   const val = sel => { const el = box && box.querySelector ? box.querySelector(sel) : null; return el && el.value != null ? String(el.value).trim() : ""; };
@@ -8597,15 +8692,44 @@ async function ohStartFigureLocked(id, name, text, context){
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur")});
   return run.id;
 }
+function figureChatVisible(m){
+  if (!m || m.kind !== "message" || m.from !== "du") return m;
+  const s = String(m.text || ""), marker = "\n\nFrage:\n";
+  if (s.startsWith("Figurengespräch ") && s.includes(marker)) return Object.assign({}, m, {text:s.slice(s.lastIndexOf(marker) + marker.length)});
+  if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
+  return m;
+}
+function figureChatInitials(name){
+  return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+}
+function figureChatMarkdown(text){
+  const t = String(text || "");
+  if (typeof mdDoc === "function") return mdDoc(t);
+  return esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
+}
+function figureChatLamp(st){
+  if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung fehlt"};
+  if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
+  if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
+  if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
+  return {state:"ok", text:"bereit"};
+}
 function figureChatPanel(root){
   const box = root && root.querySelector && root.querySelector("#gw-figur");
   if (!box || box.querySelector("[data-figchat]")) return;
   const name = ((box.querySelector("#f-name") || {}).value || "").trim() || box.dataset.id || "Figur";
   const id = String((box.dataset && box.dataset.id) || name).trim() || name;
   const context = figureChatContext(box, name);
+  const role = ((box.querySelector("#f-role") || {}).value || "").trim() || box.dataset.role || "";
+  const roleText = typeof ROLE_DE !== "undefined" ? (ROLE_DE[role] || role) : role;
+  const img = box.querySelector("figure img"), portrait = (img && img.src) || "";
+  const lamp0 = figureChatLamp(null);
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Figurengespräch"); panel.dataset.figchat = "1";
-  panel.innerHTML = `<details open><summary><b>Figurengespräch</b> <span class="dim">OpenHands</span></summary>`
-    + `<p class="dim gw-wchat-ctx">Figur: ${esc(name)}</p>`
+  panel.innerHTML = `<details open><summary><b>Figurengespräch</b></summary>`
+    + `<div class="gw-figchat-head"><span class="gw-figchat-ava">${portrait ? `<img src="${esc(portrait)}" alt="${esc(name)}">` : `<span aria-hidden="true">${esc(figureChatInitials(name))}</span>`}</span>`
+    + `<div class="gw-figchat-meta"><b>${esc(name)}</b>${roleText ? `<span>${esc(roleText)}</span>` : ""}<span class="dim">OpenHands</span></div>`
+    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></div>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
@@ -8615,18 +8739,21 @@ function figureChatPanel(root){
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
-    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
+    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state");
   let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
   const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
   const render = st => {
     loaded = true;
     last = st;
-    const msgs = st.messages || [];
+    const msgs = (st.messages || []).map(figureChatVisible).filter(m => m && String(m.text || "").trim());
     log.innerHTML = msgs.length ? msgs.map(m => m.kind === "message"
-      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div></div>`
+      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${m.from === "du" ? esc(m.text) : figureChatMarkdown(m.text)}</div></div>`
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
+    const lampState = figureChatLamp(st);
+    if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
+    if (state) state.textContent = lampState.text;
     hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
