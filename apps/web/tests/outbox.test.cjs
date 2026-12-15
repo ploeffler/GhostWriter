@@ -36,15 +36,24 @@ const entry = (o) => Object.assign({repo:"o/r", book:{branch:"b", work_branch:""
   assert.equal(t.ctx.document.title, "(1) GhostWriter");
   assert.equal(await P.pending("b"), true); assert.equal(await P.pending("anderes"), false);
   assert.equal(JSON.stringify(await P.overlay("b")), JSON.stringify([{path:"chapters/01/a.md", content:"lokal"}]));
-  // Offline: kein Knopf, Hinweis; Verlassen fragt (beforeunload)
+  // Offline: kein Knopf, klarer Text; Verlassen fragt (beforeunload)
   t.ctx.NET.online = false; await t.x.obRender();
-  assert.match(t.els.unsaved.innerHTML, /Hochladen, sobald wieder Netz da ist/); assert.doesNotMatch(t.els.unsaved.innerHTML, /Jetzt hochladen/);
+  assert.match(t.els.unsaved.innerHTML, /offline · 1 Änderung wartet auf Abgleich/); assert.match(t.els.unsaved.innerHTML, /Hochladen, sobald wieder Netz da ist/); assert.doesNotMatch(t.els.unsaved.innerHTML, /Jetzt hochladen/);
+  assert.equal(P.blocked("proof").blocked, true); assert.match(P.blocked("proof").reason, /Probedruck braucht eine Verbindung/);
   let ev = {prevented:false, preventDefault() { this.prevented = true; }}; t.listeners.beforeunload(ev); assert.equal(ev.prevented, true);
   await P.flush(); assert.equal(t.pushes.length, 0, "offline wird nichts hochgeladen");
-  // Wieder online: unverändert auf GitHub → hochladen, Eintrag weg, PR angelegt, Leiste weg
+  // Wieder online: unverändert auf GitHub → hochladen, Eintrag weg, PR angelegt, ruhiger Abgleichstand bleibt sichtbar
   t.ctx.NET.online = true; await P.flush();
   assert.equal(t.pushes.length, 1); assert.equal(t.pushes[0].b, "ghostwriter/b"); assert.equal(t.pushes[0].m, "M"); assert.equal(t.pushes[0].a, "section.update");
-  assert.equal(t.prs.length, 1); assert.equal((await P.list()).length, 0); assert.equal(t.els.unsaved.hidden, true); assert.equal(t.ctx.document.title, "GhostWriter");
+  assert.equal(t.prs.length, 1); assert.equal((await P.list()).length, 0); assert.equal(t.els.unsaved.hidden, false);
+  assert.match(t.els.unsaved.textContent, /Abgeglichen um \d\d:\d\d · alice\./);
+  const sync = await P.status(); assert.ok(sync.at > 0); assert.equal(sync.account.login, "alice"); assert.equal(sync.pending, 0); assert.equal(sync.offline, false);
+  assert.equal(P.blocked("proof").blocked, false); assert.equal(P.blocked("proof").reason, "");
+  // Der Abgleichstand ist kontogetrennt und übersteht ein erneutes Rendern (Neuladen).
+  await t.x.obRender(); assert.match(t.els.unsaved.textContent, /Abgeglichen um/);
+  t.ctx.ACCOUNT = {login:"bob", user_id:22, key:"key-B"}; await t.x.obRender(); assert.equal(t.els.unsaved.hidden, true, "fremdes Konto sieht den Abgleichstand nicht");
+  t.ctx.ACCOUNT = {login:"alice", user_id:11, key:"key-A"}; await t.x.obRender(); assert.match(t.els.unsaved.textContent, /Abgeglichen um/);
+  assert.equal(t.ctx.document.title, "GhostWriter");
   ev = {prevented:false, preventDefault() { this.prevented = true; }}; t.listeners.beforeunload(ev); assert.equal(ev.prevented, false);
 
   // Konflikt: Datei auf GitHub inzwischen geändert → nichts überschrieben, Eintrag bleibt, spätere Einträge am selben Buch warten

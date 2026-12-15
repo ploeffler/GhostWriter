@@ -795,18 +795,303 @@ function m3Join(chunks, choice){
   });
   return out.join("\n\n");
 }
+/* ---------- Lokaler Git-Kern der Web-App (#1294b) ----------
+   Objekte (Blob, Tree, Commit), Refs und ein Dreiwege-Vergleich für den Offline-Betrieb.
+   Die Ablage ist je Konto und Repository getrennt; Objekte werden lokal mit Git-SHA-1
+   berechnet. Der Transport spricht ausschließlich die GitHub-Git-Objects-API an und
+   prüft jede zurückgegebene SHA gegen die lokal berechnete. Kein Proxy, kein Fremdserver. */
+const GW_GIT = (() => {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const bytes = s => typeof s === "string" ? enc.encode(s) : s;
+  const hex = b => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+  const unhex = h => Uint8Array.from(String(h).match(/../g) || [], x => parseInt(x, 16));
+  const cat = (...parts) => {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0;
+    parts.forEach(p => { out.set(p, at); at += p.length; }); return out;
+  };
+  const rotl = (x, n) => ((x << n) | (x >>> (32 - n))) >>> 0;
+
+  // SHA-1 nach FIPS 180-1. Git kennzeichnet Objekte mit "<typ> <länge>\0".
+  function sha1(input){
+    const src = bytes(input), n = src.length, padded = new Uint8Array((((n + 8) >> 6) + 1) * 64);
+    padded.set(src); padded[n] = 0x80;
+    const dv = new DataView(padded.buffer), bits = n * 8;
+    dv.setUint32(padded.length - 8, Math.floor(bits / 0x100000000));
+    dv.setUint32(padded.length - 4, bits >>> 0);
+    let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+    for (let off = 0; off < padded.length; off += 64){
+      const w = new Uint32Array(80);
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+      for (let i = 16; i < 80; i++) w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+      let a = h0, b = h1, c = h2, d = h3, e = h4;
+      for (let i = 0; i < 80; i++){
+        let f, k;
+        if (i < 20){ f = (b & c) | (~b & d); k = 0x5a827999; }
+        else if (i < 40){ f = b ^ c ^ d; k = 0x6ed9eba1; }
+        else if (i < 60){ f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
+        else { f = b ^ c ^ d; k = 0xca62c1d6; }
+        const t = (rotl(a, 5) + f + e + k + w[i]) >>> 0;
+        e = d; d = c; c = rotl(b, 30); b = a; a = t;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+    }
+    return [h0, h1, h2, h3, h4].map(x => x.toString(16).padStart(8, "0")).join("");
+  }
+  const oid = (type, content) => {
+    const data = bytes(content), head = enc.encode(type + " " + data.length + "\0");
+    return sha1(cat(head, data));
+  };
+  function object(type, content){
+    const data = bytes(content);
+    return {type, oid:oid(type, data), bytes:data, text:type === "blob" ? dec.decode(data) : dec.decode(data)};
+  }
+  function blob(content){ return object("blob", content); }
+
+  function parseTree(data){
+    const out = []; let at = 0;
+    while (at < data.length){
+      const sp = data.indexOf(32, at), nul = data.indexOf(0, sp + 1);
+      if (sp < 0 || nul < 0) break;
+      const mode = dec.decode(data.slice(at, sp)), name = dec.decode(data.slice(sp + 1, nul));
+      const sha = hex(data.slice(nul + 1, nul + 21));
+      out.push({mode, name, oid:sha, type:mode === "40000" || mode === "040000" ? "tree" : "blob"});
+      at = nul + 21;
+    }
+    return out;
+  }
+  function treeObject(entries){
+    const mode = m => String(m).replace(/^0+/, "") === "40000" ? "40000" : String(m);
+    const key = e => e.name + (mode(e.mode) === "40000" ? "/" : "");
+    const sorted = entries.slice().sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+    const data = cat(...sorted.map(e => cat(enc.encode(mode(e.mode) + " " + e.name + "\0"), unhex(e.oid))));
+    return {type:"tree", oid:oid("tree", data), bytes:data, entries:sorted};
+  }
+  /* Baut aus {path, content} einen Baum. Neue Blobs und innere Bäume liegen im Ergebnis. */
+  function treeFromFiles(files){
+    const root = {dirs:new Map(), files:[]}, objects = [];
+    for (const f of files || []){
+      const parts = String(f.path || "").split("/").filter(Boolean);
+      if (!parts.length) continue;
+      let node = root;
+      for (let i = 0; i < parts.length - 1; i++){
+        if (!node.dirs.has(parts[i])) node.dirs.set(parts[i], {dirs:new Map(), files:[]});
+        node = node.dirs.get(parts[i]);
+      }
+      const b = f.oid ? {type:"blob", oid:f.oid} : blob(f.content == null ? "" : String(f.content));
+      if (!f.oid) objects.push(b);
+      node.files.push({name:parts[parts.length - 1], oid:b.oid});
+    }
+    const walk = node => {
+      const entries = node.files.map(f => ({mode:"100644", name:f.name, oid:f.oid, type:"blob"}));
+      for (const [name, child] of node.dirs) { const t = walk(child); entries.push({mode:"040000", name, oid:t.oid, type:"tree"}); }
+      const t = treeObject(entries); objects.push(t); return t;
+    };
+    const tree = walk(root);
+    return {oid:tree.oid, tree, objects};
+  }
+  function ident(a){
+    const x = a || {}, d = x.date ? new Date(x.date) : new Date(), sec = Math.floor(d.getTime() / 1000);
+    return `${x.name || "GhostWriter"} <${x.email || "ghostwriter@localhost"}> ${sec} ${x.tz || "+0000"}`;
+  }
+  function commitObject({tree, parents, message, author, committer}){
+    let text = "tree " + tree + "\n";
+    for (const p of parents || []) text += "parent " + p + "\n";
+    text += "author " + ident(author) + "\ncommitter " + ident(committer || author) + "\n\n" + String(message || "") + "\n";
+    return object("commit", text);
+  }
+  function parseIdent(s){
+    const m = /^(.*) <([^>]*)> (\d+) ([+-]\d{4})$/.exec(String(s || ""));
+    return m ? {name:m[1], email:m[2], date:new Date(Number(m[3]) * 1000).toISOString(), tz:m[4]} : null;
+  }
+  function parseCommit(text){
+    const raw = String(text || ""), cut = raw.indexOf("\n\n"), head = cut < 0 ? raw : raw.slice(0, cut), out = {parents:[], message:cut < 0 ? "" : raw.slice(cut + 2).replace(/\n$/, "")};
+    for (const line of head.split("\n")){
+      const i = line.indexOf(" ");
+      if (i < 0) continue;
+      const k = line.slice(0, i), v = line.slice(i + 1);
+      if (k === "tree") out.tree = v;
+      else if (k === "parent") out.parents.push(v);
+      else if (k === "author") out.author = parseIdent(v);
+      else if (k === "committer") out.committer = parseIdent(v);
+    }
+    return out;
+  }
+
+  // ---------- Ablage: IndexedDB im Browser, im Speicher als Rückfall für Tests ----------
+  function memoryStore(){
+    const o = new Map(), r = new Map();
+    return {kind:"memory", async putObject(k, v){ o.set(k, v); }, async getObject(k){ return o.get(k) || null; }, async setRef(k, v){ r.set(k, v); }, async getRef(k){ return r.get(k) || null; }};
+  }
+  function openStore(){
+    if (typeof indexedDB === "undefined") return memoryStore();
+    let p;
+    const db = () => p || (p = new Promise((ok, no) => {
+      const q = indexedDB.open("gw-git", 1);
+      q.onupgradeneeded = () => { const d = q.result; if (!d.objectStoreNames.contains("objects")) d.createObjectStore("objects", {keyPath:"key"}); if (!d.objectStoreNames.contains("refs")) d.createObjectStore("refs", {keyPath:"key"}); };
+      q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+    }));
+    const run = (store, mode, fn) => db().then(d => new Promise((ok, no) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
+    return {kind:"indexeddb",
+      putObject:(k, v) => run("objects", "readwrite", s => s.put({key:k, value:v})),
+      getObject:k => run("objects", "readonly", s => s.get(k)).then(x => x ? x.value : null),
+      setRef:(k, v) => run("refs", "readwrite", s => s.put({key:k, value:v})),
+      getRef:k => run("refs", "readonly", s => s.get(k)).then(x => x ? x.value : null)};
+  }
+  const acct = a => a && a.user_id ? "u" + a.user_id : a && a.key ? "k" + a.key : "local";
+
+  function repo(opts){
+    const name = opts.repo || "", account = opts.account || null, store = opts.store || openStore(), base = acct(account) + ":" + name + ":";
+    const objKey = oid => base + "obj:" + oid, refKey = ref => base + "ref:" + ref;
+    const put = async o => { await store.putObject(objKey(o.oid), o); return o.oid; };
+    const get = async oid => store.getObject(objKey(oid));
+    return {
+      name, account, store,
+      async putObject(o){ return put(o); },
+      async getObject(oid){ return get(oid); },
+      async setRef(ref, oid){ await store.setRef(refKey(ref), oid); return oid; },
+      async getRef(ref){ return store.getRef(refKey(ref)); },
+      async commitFiles({branch, parent, files, message, author}){
+        const t = treeFromFiles(files);
+        for (const o of t.objects) await put(o);
+        const par = parent === undefined ? await this.getRef("refs/heads/" + branch) : parent;
+        const c = commitObject({tree:t.oid, parents:par ? [par] : [], message, author});
+        await put(c);
+        await this.setRef("refs/heads/" + branch, c.oid);
+        return {oid:c.oid, tree:t.oid, objects:t.objects.concat([c])};
+      },
+      async log(branch, limit){
+        const out = []; let cur = await this.getRef("refs/heads/" + branch), n = 0;
+        while (cur && n++ < (limit || 20)){ const c = await get(cur); if (!c) break; const p = parseCommit(c.text); out.push({oid:cur, ...p}); cur = p.parents[0] || null; }
+        return out;
+      },
+      async files(oid){
+        const c = await get(oid); if (!c) throw {code:"object_missing", message:"Commit fehlt: " + oid};
+        const p = parseCommit(c.text), out = {};
+        const walk = async (treeOid, prefix) => {
+          const t = await get(treeOid); if (!t) throw {code:"object_missing", message:"Baum fehlt: " + treeOid};
+          for (const e of parseTree(t.bytes)){
+            const path = prefix ? prefix + "/" + e.name : e.name;
+            if (e.type === "tree") await walk(e.oid, path);
+            else { const b = await get(e.oid); out[path] = b ? b.text : null; }
+          }
+        };
+        await walk(p.tree, "");
+        return out;
+      }
+    };
+  }
+
+  // ---------- Konflikte: Absätze, gleiche Änderung einmal, sonst Konflikt ----------
+  function paras(t){ return String(t == null ? "" : t).split("\n\n"); }
+  function lcs(x, y){
+    const n = x.length, m = y.length, dp = Array.from({length:n + 1}, () => new Int32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const out = new Map(); let i = 0, j = 0;
+    while (i < n && j < m){ if (x[i] === y[j]){ out.set(i, j); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++; }
+    return out;
+  }
+  const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  function mergeText(base, local, remote){
+    const B = paras(base), A = paras(local), R = paras(remote), ma = lcs(B, A), mr = lcs(B, R), out = [];
+    let pb = 0, pa = 0, pr = 0;
+    const region = (eb, ea, er) => {
+      const b = B.slice(pb, eb), a = A.slice(pa, ea), r = R.slice(pr, er);
+      if (eq(a, b)) out.push(...r); else if (eq(r, b) || eq(a, r)) out.push(...a); else out.push({conflict:{base:b, local:a, remote:r}});
+    };
+    for (let i = 0; i < B.length; i++){
+      if (!ma.has(i) || !mr.has(i)) continue;
+      region(i, ma.get(i), mr.get(i)); out.push(B[i]); pb = i + 1; pa = ma.get(i) + 1; pr = mr.get(i) + 1;
+    }
+    region(B.length, A.length, R.length);
+    const conflicts = out.filter(x => typeof x !== "string");
+    return {clean:!conflicts.length, text:conflicts.length ? null : out.join("\n\n"), conflicts};
+  }
+  function mergeFiles(base, local, remote){
+    const keys = [...new Set([...Object.keys(base || {}), ...Object.keys(local || {}), ...Object.keys(remote || {})])].sort();
+    const files = {}, conflicts = [];
+    for (const path of keys){
+      const b = (base || {})[path], a = (local || {})[path], r = (remote || {})[path];
+      if (a === r){ if (a != null) files[path] = a; continue; }
+      if (a === b){ if (r != null) files[path] = r; continue; }
+      if (r === b){ if (a != null) files[path] = a; continue; }
+      if (a == null || r == null){ conflicts.push({path, base:b, local:a, remote:r}); continue; }
+      const m = mergeText(b, a, r);
+      if (m.clean) files[path] = m.text; else conflicts.push({path, base:b, local:a, remote:r, chunks:m.conflicts});
+    }
+    return {clean:!conflicts.length, files, conflicts};
+  }
+
+  // ---------- GitHub-Git-Objects-Transport ----------
+  function transport(opts){
+    const repoName = String(opts.repo || ""), api = String(opts.api || "https://api.github.com").replace(/\/+$/, "");
+    const doFetch = opts.fetch || (typeof fetch === "function" ? fetch : null), token = opts.token || "";
+    const git = opts.git, cache = new Map(), encPath = p => String(p).split("/").map(encodeURIComponent).join("/");
+    if (!doFetch) throw {code:"no_fetch", message:"Kein fetch für den Git-Transport."};
+    async function request(method, path, body){
+      const r = await doFetch(api + path, {method, cache:"no-store", headers:Object.assign({Accept:"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"}, token ? {Authorization:"Bearer " + token} : {}, body ? {"Content-Type":"application/json"} : {}), body:body ? JSON.stringify(body) : undefined});
+      const text = await r.text(), data = text ? (() => { try { return JSON.parse(text); } catch (e) { return null; } })() : null;
+      if (!r.ok) throw {code:r.status === 404 ? "http_404" : r.status >= 500 ? "server_unavailable" : "http_" + r.status, status:r.status, message:(data && data.message) || r.statusText || ("HTTP " + r.status)};
+      return data;
+    }
+    const check = (kind, got, want) => { if (!got || String(got) !== String(want)) throw {code:"sha_mismatch", object:kind, expected:want, got:got || ""}; return got; };
+    async function uploadBlob(oid){
+      if (cache.has(oid)) return oid;
+      const o = await git.getObject(oid); if (!o || o.type !== "blob") throw {code:"object_missing", object:oid};
+      const r = await request("POST", `/repos/${encPath(repoName)}/git/blobs`, {content:o.text, encoding:"utf-8"});
+      check("blob", r && r.sha, oid); cache.set(oid, oid); return oid;
+    }
+    async function uploadTree(oid){
+      if (cache.has(oid)) return oid;
+      const o = await git.getObject(oid); if (!o || o.type !== "tree") throw {code:"object_missing", object:oid};
+      const entries = [];
+      for (const e of parseTree(o.bytes)){
+        if (e.type === "tree"){ await uploadTree(e.oid); entries.push({path:e.name, mode:"040000", type:"tree", sha:e.oid}); }
+        else { await uploadBlob(e.oid); entries.push({path:e.name, mode:e.mode, type:"blob", sha:e.oid}); }
+      }
+      const r = await request("POST", `/repos/${encPath(repoName)}/git/trees`, {tree:entries});
+      check("tree", r && r.sha, oid); cache.set(oid, oid); return oid;
+    }
+    async function uploadCommit(oid){
+      if (cache.has(oid)) return oid;
+      const o = await git.getObject(oid); if (!o || o.type !== "commit") throw {code:"object_missing", object:oid};
+      const c = parseCommit(o.text); await uploadTree(c.tree);
+      const body = {message:c.message, tree:c.tree, parents:c.parents};
+      if (c.author) body.author = {name:c.author.name, email:c.author.email, date:c.author.date};
+      if (c.committer) body.committer = {name:c.committer.name, email:c.committer.email, date:c.committer.date};
+      const r = await request("POST", `/repos/${encPath(repoName)}/git/commits`, body);
+      check("commit", r && r.sha, oid); cache.set(oid, oid); return oid;
+    }
+    return {
+      async push({branch, commit, expectedHead}){
+        if (!branch || !commit) throw {code:"missing", message:"Branch und Commit sind nötig."};
+        await uploadCommit(commit);
+        const refPath = `/repos/${encPath(repoName)}/git/ref/heads/${encPath(branch)}`;
+        let ref = null; try { ref = await request("GET", refPath); } catch (e) { if (e.code !== "http_404") throw e; }
+        const head = ref && ref.object && ref.object.sha;
+        if (expectedHead && head !== expectedHead) throw {code:"ref_changed", expected:expectedHead, got:head || ""};
+        if (head){ const r = await request("PATCH", `/repos/${encPath(repoName)}/git/refs/heads/${encPath(branch)}`, {sha:commit, force:false}); check("ref", r && r.object && r.object.sha, commit); }
+        else { const r = await request("POST", `/repos/${encPath(repoName)}/git/refs`, {ref:"refs/heads/" + branch, sha:commit}); check("ref", r && r.object && r.object.sha, commit); }
+        return {commit, head:head || ""};
+      },
+      uploadBlob, uploadTree, uploadCommit
+    };
+  }
+
+  return {sha1, object:{blob, tree:treeFromFiles, commit:commitObject, parseCommit, parseTree, oid}, store:{memory:memoryStore, open:openStore}, repo, merge:{text:mergeText, files:mergeFiles}, transport, accountTag:acct};
+})();
 /* ---------- Outbox: Änderungen, die nur auf diesem Gerät liegen (#662, #61) ----------
    Ohne Netz wird ein Abschnitt zuerst lokal gesichert (IndexedDB) und später hochgeladen. Nichts wird still überschrieben: Hat sich eine Datei auf GitHub
    inzwischen geändert, bleibt die lokale Fassung liegen und die Leiste meldet einen Konflikt (die Lösung folgt). Die Leiste oben ist nicht wegklickbar,
    solange etwas wartet; beim Verlassen der Seite fragt der Browser nach. Ein Eintrag: {id, repo, book:{branch, work_branch}, files:[{path, content}],
    message, action, seen:{path: Blob-Kennung|null}, login, user_id, account_version:1, account_key, created, state:"wartet"|"konflikt"|"fehler", error}. */
 const OUTBOX_DAY = 24 * 3600 * 1000;
-/* Gemeinsame Datenbank „gw-web“ (Version 2, #744): Speicher „outbox“ (wartende Änderungen) und „files“ (Offline-Bestand gelesener Dateien, snap-web.js). */
+/* Gemeinsame Datenbank „gw-web“ (Version 3, #744/#1294a): Speicher „outbox“ (wartende Änderungen), „files“ (Offline-Bestand gelesener Dateien,
+   snap-web.js) und „sync“ (letzter erfolgreicher Abgleich je Konto und Repository). */
 function gwDb(){
   if (gwDb.p) return gwDb.p;
   gwDb.p = new Promise((ok, no) => {
-    const r = indexedDB.open("gw-web", 2);
-    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", {keyPath:"id", autoIncrement:true}); if (!d.objectStoreNames.contains("files")) d.createObjectStore("files", {keyPath:"key"}); };
+    const r = indexedDB.open("gw-web", 3);
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", {keyPath:"id", autoIncrement:true}); if (!d.objectStoreNames.contains("files")) d.createObjectStore("files", {keyPath:"key"}); if (!d.objectStoreNames.contains("sync")) d.createObjectStore("sync", {keyPath:"key"}); };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   });
   return gwDb.p;
@@ -820,9 +1105,24 @@ function outboxStore(){
   const run = (mode, fn) => db.then(d => new Promise((ok, no) => { const t = d.transaction("outbox", mode), q = fn(t.objectStore("outbox")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
   return {mem:false, all:() => run("readonly", s => s.getAll()).then(a => (a || []).sort((x, y) => x.id - y.id)), put:e => run("readwrite", s => s.put(e)), del:id => run("readwrite", s => s.delete(id))};
 }
-const OB = outboxStore();
+function syncStore(){
+  if (typeof indexedDB === "undefined"){
+    const m = new Map();
+    return {mem:true, get:async k => m.get(k) || null, put:async e => { m.set(e.key, JSON.parse(JSON.stringify(e))); }};
+  }
+  const db = gwDb();
+  const run = (mode, fn) => db.then(d => new Promise((ok, no) => { const t = d.transaction("sync", mode), q = fn(t.objectStore("sync")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
+  return {mem:false, get:k => run("readonly", s => s.get(k)).then(r => r || null), put:e => run("readwrite", s => s.put(e))};
+}
+const OB = outboxStore(), OB_SYNC = syncStore();
 const obNetDown = () => NET.online === false || NET.github === false;
 const obRepo = () => S.owner ? S.owner + "/" + S.repo : "";
+const obAcctTag = a => a && a.user_id ? "u" + a.user_id : a && a.key ? "k" + a.key : "local";
+const obSyncKey = (repo, a) => obAcctTag(a) + ":" + (repo || "");
+async function obSyncGet(repo, a){ try { return await OB_SYNC.get(obSyncKey(repo, a)); } catch (e) { return null; } }
+async function obSyncPut(repo, a, at, login){ try { await OB_SYNC.put({key:obSyncKey(repo, a), repo:repo || "", at, login:login || ""}); } catch (e) {} }
+function obClock(at){ try { return new Date(at).toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}); } catch (e) { return ""; } }
+const OB_BLOCK = {proof:"Probedruck braucht eine Verbindung zu GitHub.", edition:"Auflage braucht eine Verbindung zu GitHub.", update:"Update-Prüfung braucht eine Verbindung zu GitHub.", library:"Bibliotheks-Abgleich braucht eine Verbindung zu GitHub."};
 const obSameAccount = (e, a) => !!(a && e.user_id === a.user_id && a.user_id > 0);
 const obLocalAccount = (e, a) => obSameAccount(e, a) || !!(a && !e.user_id && e.account_key && e.account_key === a.key);
 const obAccount = () => GW_PORTS.git.account({cached:true}).catch(() => null);
@@ -838,6 +1138,12 @@ function obPlace(path){   // verständlicher Ort einer Datei: „Abschnitt 2.1 �
 }
 GW_PORTS.outbox = {
   offline: obNetDown,
+  blocked(action){ return obNetDown() ? {blocked:true, reason:OB_BLOCK[action] || "braucht eine Verbindung"} : {blocked:false, reason:""}; },
+  async status(repo){
+    const r = repo || obRepo(), a = await obAccount(), mine = await obMine(), sync = await obSyncGet(r, a);
+    return {repo:r, account:a ? {login:a.login, user_id:a.user_id} : null, at:(sync && sync.at) || 0, login:(sync && sync.login) || "",
+      pending:mine.length, offline:obNetDown()};
+  },
   async pending(branch){ return (await obMine()).some(e => !branch || e.book.branch === branch); },
   async count(){ return (await obMine()).length; },
   async add(e){
@@ -909,7 +1215,7 @@ async function obFlush(){
           guard();
           if (todo.length && !(await openPR(b))) { try { await GW_PORTS.git.createPR({head:work, base:b.branch, title:`GhostWriter: Änderungen für ${b.branch}`, body:"Angelegt mit " + GW_PORTS.agent + ". Übernahme ins Buch nur nach ausdrücklicher Bestätigung."}); } catch (x) {} }
           guard();
-          await OB.del(e.id); done++; bookDone.add(e.repo + "|" + e.book.branch); e.files.forEach(f => upPaths.add(f.path));
+          await OB.del(e.id); await obSyncPut(e.repo, a, Date.now(), a.login); done++; bookDone.add(e.repo + "|" + e.book.branch); e.files.forEach(f => upPaths.add(f.path));
         } catch (err) {
           if (err && (err.code === "offline" || err.code === "server_unavailable" || err.code === "no_token" || err.code === "account_changed")){ if (err.code === "account_changed") OB_ACCOUNT_ERROR = errText(err); break; }   // später noch einmal
           e.state = "fehler"; e.error = errText(err); await OB.put(e); blocked.add(e.repo + "|" + e.book.branch);
@@ -931,16 +1237,25 @@ async function obFlush(){
   if (navigator.locks && navigator.locks.request) return navigator.locks.request("gw-outbox", {ifAvailable:true}, l => l ? run() : null);   // nur ein Tab lädt hoch
   return run();
 }
-async function obRender(justUploaded){
+async function obRender(){
   const el = $("unsaved"); if (!el) return;
   const all = await OB.all(), account = await obAccount(), n = all.length, v = typeof voiceCount === "function" ? await voiceCount() : 0;   // Sprachnotizen (voice-web.js): nur lokal, bis sie im Chat abgeschrieben sind
   try { document.title = (n ? `(${n}) ` : "") + "GhostWriter"; } catch (e) {}
-  if (!n && !v){ el.hidden = true; el.textContent = ""; if (justUploaded){ const ok = $("net"); if (ok && ok.hidden){ ok.hidden = false; ok.className = "netbar"; ok.textContent = "Hochgeladen: alle Änderungen sind auf GitHub."; setTimeout(() => { if (ok.textContent.startsWith("Hochgeladen")){ ok.hidden = true; ok.textContent = ""; } }, 6000); } } return; }
+  const plain = () => { el.className = "unsavedbar"; if (el.style){ el.style.background = ""; el.style.color = ""; el.style.borderBottomColor = ""; } };
+  if (!n && !v){
+    const sync = await obSyncGet(obRepo(), account);
+    if (sync && sync.at){
+      el.hidden = false; el.className = "unsavedbar ok";
+      if (el.style){ el.style.background = "var(--surface-2,#f1efe7)"; el.style.color = "var(--text-primary,#222)"; el.style.borderBottomColor = "var(--border,#d6d3c8)"; }
+      el.textContent = "Abgeglichen um " + obClock(sync.at) + (sync.login ? " · " + sync.login : "") + ".";
+    } else { el.hidden = true; el.textContent = ""; plain(); }
+    return;
+  }
   const mine = all.filter(e => obLocalAccount(e, account)), foreign = all.filter(e => e.login && !obSameAccount(e, account));
   const bad = mine.filter(e => e.state === "konflikt").length, later = mine.filter(e => e.state === "spaeter"), err = mine.filter(e => e.state === "fehler").length, old = all.some(e => Date.now() - e.created > OUTBOX_DAY);
   const places = [...new Set(mine.flatMap(e => e.files.map(f => obPlace(f.path))))];
   const voiceLine = v ? `🎙 ${v === 1 ? "1 Sprachnotiz wartet" : v + " Sprachnotizen warten"} auf Abschrift – nur auf diesem Gerät. <button class="link" data-act="voice-open">Öffnen</button>` : "";
-  const head = n ? `⬆ ${n === 1 ? "1 Änderung" : n + " Änderungen"} nur auf diesem Gerät – noch nicht hochgeladen` : voiceLine;
+  const head = n ? (obNetDown() ? `offline · ${n} ${n === 1 ? "Änderung wartet" : "Änderungen warten"} auf Abgleich` : `⬆ ${n === 1 ? "1 Änderung" : n + " Änderungen"} nur auf diesem Gerät – noch nicht hochgeladen`) : voiceLine;
   const act = !n ? "" : obNetDown() ? " · Hochladen, sobald wieder Netz da ist." : ' · <button class="link" data-act="outbox-flush">Jetzt hochladen</button>';
   const fix = e => !obLocalAccount(e, account) ? "" : ` <button class="link" data-act="outbox-resolve" data-id="${e.id}">Konflikt lösen</button>`;
   const accounts = [...new Set(foreign.map(e => e.login))];
@@ -951,10 +1266,11 @@ async function obRender(justUploaded){
     err ? `⚠ ${err} nicht hochgeladen: ${esc(mine.find(e => e.state === "fehler").error)}` : "",
     old ? "Diese Änderungen liegen seit mehr als 24 Stunden nur lokal. Bitte bald hochladen." : "",
     OB.mem ? "Dieser Browser hat keinen dauerhaften Speicher: Die Änderungen gehen beim Neuladen verloren." : ""].filter(Boolean);
-  el.hidden = false; el.className = "unsavedbar";
+  el.hidden = false; plain();
   el.innerHTML = `<b>${head}</b>${act}${notes.length ? `<div class="sub">${notes.join("<br>")}</div>` : ""}${n ? `<details><summary>Betroffen</summary><ul>${places.map(p => `<li>${esc(p)}</li>`).join("")}</ul></details>` : ""}`;
 }
 window.addEventListener("beforeunload", ev => { if (document.title.startsWith("(")){ ev.preventDefault(); ev.returnValue = ""; } });
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("load", () => { obRender().catch(() => {}); });
 /* ---------- Offline-Bestand gelesener Dateien (#744, Teil 2) ----------
    Jede erfolgreich gelesene Textdatei eines Buchs wird auf diesem Gerät abgelegt (IndexedDB, Speicher „files“ der Datenbank „gw-web“). Nur bei einem Netzfehler
    liest getFile (s02-dateien.js) daraus; sonst bleibt alles wie bisher. Abgelegt wird nur Buchtext im Klartext mit Prüfsumme und Commit, nie der Token oder
@@ -974,7 +1290,7 @@ function snapStore(){
   return {mem:false, get:k => run("readonly", s => s.get(k)).then(r => r || null), put:e => run("readwrite", s => s.put(e)), all:() => run("readonly", s => s.getAll()).then(a => a || []), del:k => run("readwrite", s => s.delete(k)), clear:() => run("readwrite", s => s.clear())};
 }
 const SB = snapStore();
-let snapPuts = 0;
+let snapPuts = 0, snapError = "";
 async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus entfernen (Meta-Einträge bleiben)
   const all = (await SB.all()).filter(e => !e.meta); if (all.length <= SNAP_MAX) return;
   all.sort((a, b) => a.t - b.t); for (const e of all.slice(0, all.length - SNAP_MAX)) await SB.del(e.key);
@@ -982,16 +1298,18 @@ async function snapPrune(){   // selten: älteste Dateien über SNAP_MAX hinaus 
 GW_PORTS.snap = {
   async put(repo, ref, path, f){
     if (!f || typeof f.text !== "string") return;
-    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) {}
+    try { await SB.put({key:snapPre() + repo + "|" + (ref || "") + "|" + path, repo, ref:ref || "", path, text:f.text, sha:f.sha || null, commit:f.commit || null, t:Date.now()}); snapError = ""; if (++snapPuts % 100 === 0) await snapPrune(); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gespeichert werden; der Text bleibt in dieser Sitzung erhalten."; }
   },
-  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
-  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { return null; } },
-  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); } catch (e) {} },
+  async get(repo, ref, path){ try { const k = repo + "|" + (ref || "") + "|" + path, hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelesen werden."; return null; } },
+  async meta(repo){ try { const k = repo + "|meta", hit = await SB.get(snapPre() + k); return hit || (snapPre() && typeof accLegacyActive === "function" && accLegacyActive() ? await SB.get(k) : null); } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelesen werden."; return null; } },
+  async setMeta(repo, m){ try { await SB.put({key:snapPre() + repo + "|meta", meta:true, branch:m.branch, readRef:m.readRef, t:Date.now()}); snapError = ""; } catch (e) { snapError = "Der Offline-Bestand konnte nicht gespeichert werden."; } },
+  status(){ return {mem:SB.mem, error:snapError}; },
   async clear(id){   // ohne Angabe: der Bestand des aktiven Kontos (bzw. der ohne Konto); sonst der des genannten Kontos
     try {
       const who = id !== undefined ? id : (typeof accActiveId === "function" ? accActiveId() : 0), legacy = !!who && typeof accLegacyId === "function" && String(who) === String(accLegacyId());
       for (const e of await SB.all()) if (snapOwn(e.key, who) || (legacy && snapOwn(e.key, 0))) await SB.del(e.key);
-    } catch (e) {}
+      snapError = "";
+    } catch (e) { snapError = "Der Offline-Bestand konnte nicht gelöscht werden."; }
   }
 };
 /* ---------- Konflikt lösen (#662): lokale Fassung und GitHub-Fassung nebeneinander ----------
@@ -1088,7 +1406,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.12", APP_BUILD = "0967ce03340d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.12", APP_BUILD = "a2396b2b07a7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
