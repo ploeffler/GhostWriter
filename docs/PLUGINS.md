@@ -68,7 +68,7 @@ python scripts/plugins.py skill <plugin-ordner>      # Hülle zur Vorschau
 
 ## Im Buch
 
-- **Einschalten** im Buchprofil, ein Ort für Einschalten und Einstellungen:
+- **Einschalten** im Buchprofil, ein Ort für Einschalten und Einstellungen. In der Web-App öffnet **Konfigurieren** ein Formular aus `plugin.yml › settings` (#1299):
   ```yaml
   # ghostwriter.yml
   plugins:

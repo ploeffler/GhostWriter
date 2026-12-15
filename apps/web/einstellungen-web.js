@@ -1259,14 +1259,54 @@ async function pluginData(){
   const [installed, data] = await Promise.all([pluginDirNames(".ghostwriter/plugins"), pluginDirNames("plugins")]);
   const sug = pluginSuggestions(cfg, manifest), names = [...new Set([...Object.keys(on), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
   await Promise.all([...installed].map(async n => { try { metas[n] = window.jsyaml.load((await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, S.readRef, false)).text) || {}; } catch (e) { metas[n] = null; } }));
+  S.pluginSchemas = Object.assign({}, S.pluginSchemas || {});
+  for (const [n, m] of Object.entries(metas)) if (m && m.settings && typeof m.settings === "object") S.pluginSchemas[n] = m.settings;
   const rows = names.map(n => {
     const m = metas[n], meta = pluginMeta(manifest, n, m);
     return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : "unset", reason:sug.get(n) || "",
       installed:installed.has(n), data:data.has(n), title:meta.title, version:m ? String(m.version || "") : "",
-      description:meta.description,
+      description:meta.description, schema:m && m.settings && typeof m.settings === "object" ? m.settings : null,
       own:on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? Object.keys(on[n]) : []};
   });
   return {book:true, rows};
+}
+function pluginSchemaResolve(sc, root, depth){
+  if (!sc || typeof sc !== "object" || depth > 8) return sc;
+  if (sc.$ref && typeof sc.$ref === "string" && sc.$ref.startsWith("#/")){
+    const parts = sc.$ref.slice(2).split("/"), base = root || sc; let cur = base;
+    for (const p of parts){ cur = cur && cur[p.replace(/~1/g, "/").replace(/~0/g, "~")]; if (!cur) break; }
+    return cur ? pluginSchemaResolve(cur, root || sc, depth + 1) : sc;
+  }
+  return sc;
+}
+function pluginFieldValue(sc, value){
+  const v = value !== undefined ? value : sc && sc.default;
+  if (Array.isArray(v) || (v && typeof v === "object")) return JSON.stringify(v);
+  return v == null ? "" : String(v);
+}
+function pluginSettingsFields(schema, values, root){
+  const props = (schema && schema.properties) || {}, required = new Set((schema && schema.required) || []);
+  const rows = Object.keys(props).map(key => {
+    const sc = pluginSchemaResolve(props[key], root || schema), val = values && typeof values === "object" ? values[key] : undefined;
+    const label = (sc && (sc.title || key)) || key, req = required.has(key), hint = sc && sc.description ? `<div class="dim">${esc(sc.description)}</div>` : "";
+    const common = `data-plugin-field="${esc(key)}" data-plugin-kind="${sc && sc.type ? esc([].concat(sc.type)[0]) : "string"}"`;
+    let field;
+    if (sc && Array.isArray(sc.enum)) field = `<select ${common} style="width:100%"><option value="">– nicht gesetzt –</option>${sc.enum.map(x => `<option value="${esc(x)}"${String(x) === pluginFieldValue(sc, val) ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+    else if (sc && ([].concat(sc.type || [])[0] === "boolean")) field = `<label style="display:block"><input type="checkbox" ${common}${val === true ? " checked" : ""}> ${esc(label)}${req ? " *" : ""}</label>`;
+    else if (sc && ["number", "integer"].includes([].concat(sc.type || [])[0])) field = `<input type="number" ${common} value="${esc(pluginFieldValue(sc, val))}"${sc.minimum != null ? ` min="${sc.minimum}"` : ""}${sc.maximum != null ? ` max="${sc.maximum}"` : ""} style="width:100%">`;
+    else if (sc && ["array", "object"].includes([].concat(sc.type || [])[0])) field = `<textarea ${common} rows="3" style="width:100%" placeholder="JSON">${esc(pluginFieldValue(sc, val))}</textarea>`;
+    else field = `<input type="text" ${common} value="${esc(pluginFieldValue(sc, val))}" style="width:100%">`;
+    return `<label style="display:block;margin:8px 0;font-size:13px">${esc(label)}${req ? " *" : ""}${field}${hint}</label>`;
+  });
+  return rows.length ? rows.join("") : `<p class="dim">Dieses Plugin hat keine Einstellungen.</p>`;
+}
+function pluginSettingsCard(r){
+  if (!r || !r.schema) return "";
+  const values = pluginCfg()[r.name] || {};
+  return `<section class="card" id="plugin-config"><b>${esc(r.title)} konfigurieren</b><p class="dim" style="margin:6px 0">Pflichtfelder sind mit * markiert. Leere Felder werden nicht geschrieben; die Werte werden gegen das <code>settings</code>-Schema des Plugins geprüft.</p>
+    ${pluginSettingsFields(r.schema, values, r.schema)}
+    <div class="row" style="gap:8px"><button class="btn pri" data-act="plugin-settings-save" data-id="${esc(r.name)}">Speichern</button><button class="btn" data-act="plugin-settings-cancel">Abbrechen</button></div>
+    <div id="setpluginconfig" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
 function pluginBody(pd){
   if (!pd || !pd.book) return `<section class="card"><b>Plugins</b><p class="dim" style="margin:6px 0">Plugins gehören zu einem Buch. Öffne zuerst ein Buch, dann kannst du sie hier ein- und ausschalten.</p></section>`;
@@ -1281,13 +1321,50 @@ function pluginBody(pd){
     if (r.enabled && !r.installed) bits.push("noch nicht eingespielt");
     if (r.data) bits.push("Daten vorhanden");
     if (r.own.length) bits.push("eigene Einstellungen: " + r.own.join(", "));
+    const missing = r.schema && Array.isArray(r.schema.required) ? r.schema.required.filter(k => !r.own.includes(k)) : [];
+    if (r.enabled && missing.length) bits.push("Einstellungen fehlen: " + missing.join(", "));
+    else if (r.enabled && !r.schema) bits.push("keine Einstellungen");
     const description = r.description || (pluginLang() === "en" ? "no description available" : "keine Beschreibung hinterlegt");
-    return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div></td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
+    const action = r.enabled ? (r.schema ? `<button class="btn" data-act="plugin-config" data-id="${esc(r.name)}">Konfigurieren</button>` : `<span class="dim">keine Einstellungen</span>`) : "";
+    return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div></td><td class="dim">${esc(bits.join(" · "))}<div style="margin-top:4px">${action}</div></td></tr>`;
   }).join("");
-  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Weitere Einstellungen je Plugin stehen in <code>ghostwriter.yml</code>.</p>
+  const edit = rows.find(r => r.name === S.pluginEdit && r.enabled);
+  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Eingeschaltete Plugins lassen sich hier konfigurieren.</p>
     <table class="kv"><tr><th>Plugin</th><th>Stand</th></tr>${tr}</table>
     <button class="btn" data-act="set-plugins-save">Auswahl speichern</button><div id="setplugins" class="dim" role="status" style="margin-top:6px"></div>
-    <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>`;
+    <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>${edit ? pluginSettingsCard(edit) : ""}`;
+}
+async function savePluginSettings(name){
+  if (!S.book) throw {message:"Plugins gehören zu einem Buch. Öffne zuerst ein Buch."};
+  if (!PLUGIN_NAME.test(name)) throw {message:"Unbekanntes Plugin."};
+  const schema = (S.pluginSchemas || {})[name];
+  if (!schema) throw {message:"Dieses Plugin hat kein settings-Schema."};
+  const denied = roleWhy("project.plugins.update"); if (denied) throw {message:denied};
+  const work = await prepareWork(), curFile = await getFile("ghostwriter.yml", work, true), seen = S.pluginsSeen;
+  if (seen && seen.sha && curFile.sha && seen.sha !== curFile.sha && seen.text !== curFile.text) throw {message:"Plugins: ghostwriter.yml wurde inzwischen an anderer Stelle geändert. Öffne die Einstellungen neu."};
+  const cfg0 = window.jsyaml.load(curFile.text) || {}, oldAll = cfg0.plugins && typeof cfg0.plugins === "object" && !Array.isArray(cfg0.plugins) ? cfg0.plugins : {};
+  const old = oldAll[name] && typeof oldAll[name] === "object" && !Array.isArray(oldAll[name]) ? oldAll[name] : {};
+  const out = Object.assign({}, old), fields = [...document.querySelectorAll("[data-plugin-field]")];
+  for (const el of fields){
+    const key = el.dataset.pluginField, kind = el.dataset.pluginKind, raw = el.type === "checkbox" ? el.checked : String(el.value || "").trim();
+    if (kind === "boolean"){ out[key] = !!raw; continue; }
+    if (raw === "" || raw == null){ delete out[key]; continue; }
+    if (kind === "number" || kind === "integer"){ const n = Number(raw); if (!Number.isFinite(n)) throw {message:`${key}: keine gültige Zahl.`}; out[key] = kind === "integer" ? Math.trunc(n) : n; continue; }
+    if (kind === "array" || kind === "object"){ try { out[key] = JSON.parse(raw); } catch (e) { throw {message:`${key}: JSON ist ungültig.`}; } continue; }
+    out[key] = raw;
+  }
+  const checkObj = Object.assign({}, out); delete checkObj.use_library;
+  const errors = []; psCheck(schema, checkObj, "plugins." + name, errors);
+  if (errors.length) throw {message:"Plugin-Einstellungen nicht gespeichert: " + errors.join("; ")};
+  if (JSON.stringify(out) === JSON.stringify(old)){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("plugins"); }
+  const lines = Object.keys(out).filter(k => JSON.stringify(out[k]) !== JSON.stringify(old[k])).map(k => `${k}: ${JSON.stringify(out[k])}`);
+  if (!confirm("Plugin „" + name + "“ konfigurieren?\n\n" + lines.join("\n") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
+  const gy = psSet(curFile.text, "plugins", name, out), cfg1 = window.jsyaml.load(gy) || {};
+  const got = cfg1.plugins && typeof cfg1.plugins === "object" && !Array.isArray(cfg1.plugins) ? cfg1.plugins[name] : null;
+  if (!got || JSON.stringify(got) !== JSON.stringify(out)) throw {message:"Plugin-Einstellungen ließen sich nicht sicher schreiben. Es wurde nichts gespeichert."};
+  S.msg = savedMsg("Plugin-Einstellungen gespeichert.", await commit(changed({"ghostwriter.yml":gy}, {"ghostwriter.yml":curFile.text}), "Plugin-Einstellungen geändert", {action:"project.plugins.update"}));
+  S.pluginsSeen = null; S.pluginEdit = null;
+  return settingsView("plugins");
 }
 async function savePlugins(){
   if (!S.book) throw {message:"Plugins gehören zu einem Buch. Öffne zuerst ein Buch."};
@@ -1775,6 +1852,10 @@ document.addEventListener("click", async ev => {
     try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";
     try { await savePlugins(); } catch (e) { S.msg = failMsg(e); return settingsView("plugins"); } }
+  if (a === "plugin-config"){ ev.preventDefault(); S.pluginEdit = b.dataset.id; return settingsView("plugins"); }
+  if (a === "plugin-settings-cancel"){ ev.preventDefault(); S.pluginEdit = null; return settingsView("plugins"); }
+  if (a === "plugin-settings-save"){ ev.preventDefault(); const el = $("setpluginconfig"); if (el) el.textContent = "Wird gespeichert …";
+    try { await savePluginSettings(b.dataset.id); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
 });
 document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");

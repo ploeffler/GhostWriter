@@ -229,6 +229,8 @@ In **Einstellungen › KI** findest du den Abschnitt **OpenHands (Cloud)**. Trag
 
 In **Einstellungen › Plugins** – zwischen **Dieses Gerät** und **Für Fachleute** – siehst du die Plugins, die im geöffneten Buch zur Wahl stehen, mit Beschreibung und Stand (eingeschaltet oder nicht). Ein Klick schaltet um; vor dem Speichern fragt die App nach und nennt, was sich ändert. Gespeichert wird als Commit in `ghostwriter.yml`; dafür brauchst du das Recht „Plugins ändern“. Ausgeschaltete Plugins verlieren nur ihren Eintrag samt Einstellungen – die Daten unter `plugins/<name>/` bleiben im Buch. Ein neu eingeschaltetes Plugin holt der nächste Update-Lauf.
 
+Ein eingeschaltetes Plugin mit `settings`-Schema zeigt **Konfigurieren**. Das Formular entsteht aus `plugin.yml › settings`: Textfelder, Schalter, Auswahl und Zahlen, Pflichtfelder mit Stern. Leere Felder werden nicht geschrieben; vor dem Commit prüft die App gegen das Schema. Fehlt ein Pflichtfeld, nennt die Zeile es beim Namen und führt über **Konfigurieren** direkt ins Formular. Ein Plugin ohne `settings`-Schema zeigt „keine Einstellungen“.
+
 ## Web-App aktualisieren
 
 Unter **Einstellungen › Version** zeigt „Version dieser App“ auch die Baukennung. **Auf Updates prüfen** fragt sofort nach einer neuen Fassung. Beim Start und wenn du zur App zurückkehrst, geschieht das automatisch, höchstens alle 30 Minuten. Ist ein Update bereit, erscheint eine Leiste mit **Jetzt aktualisieren** und **Später**. Die App startet nur nach deinem Klick neu; ein geänderter Abschnitt muss vorher gespeichert werden. Nicht hochgeladene Einträge versucht sie zuerst hochzuladen. Bleiben Einträge offline in der Outbox, fragt die App vor dem Neuladen; sie bleiben auf dem Gerät erhalten.
