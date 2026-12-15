@@ -169,32 +169,41 @@ Das Mikrofon oben rechts öffnet **Sprachnotizen**. Die App nimmt im Browser auf
 **Nicht in dieser Fassung:** Erkennung auf dem Gerät (der Browser müsste das ohne Netz können; nicht überall verfügbar), das Hochladen eines Stapels vom Diktiergerät (das geschieht im Chat),
 die Abschrift selbst (Chat, nach #644) und eine Wiederaufnahme einer unterbrochenen Aufnahme nach einem Absturz der Seite (eine laufende Aufnahme liegt bis zum Beenden im Arbeitsspeicher; beim Schließen der Seite fragt der Browser nach).
 
-## Einstellungen › Verbindungen, Antworten, Gerät, Fehler melden (#662)
+## Einstellungen › Konto, Aktualisieren, Darstellung, KI, Gerät, Fachleute, Fehler (#662, #1298)
 
 Das Zahnrad oben rechts öffnet **Einstellungen**. Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf); KI-Anbieter,
 Sprachnotizen und E-Mail-Feedback kommen mit ihren Versionen dazu. Schlüssel und Token stehen nur mit Status da, nie mit Wert, und alles lässt sich testen
-oder trennen.
+oder trennen. Sieben Gruppen nach Zweck:
 
-- **GitHub:** angemeldet als, Token vorhanden (mit Ablaufdatum, wenn GitHub es mitschickt), Repository, Rechte am Repository (Lesen/Schreiben/Verwalten), übrige Anfragen,
-  **Verbindung testen**, **Abmelden**.
-- **Antworten:** Schalter **Kurz und klar** (#698) mit einem Satz Erklärung: Chat-Antworten mit dem Ergebnis zuerst, wenigen Punkten und einer Frage als Auswahl.
-  Die App selbst antwortet nicht; die Einstellung gilt für jeden neuen Chat mit GhostWriter („Kurz und klar an/aus“ im Chat geht vor). Umschalten setzt `answer_style`
-  in `assistant.yml` und die passende Zeile im persönlichen Skill, **ein Commit mit beiden Dateien direkt auf den Standard-Branch** (wie „Kurz und klar dauerhaft“ im Chat,
-  `GhostWriter-Aktion: assistant.profile.save`). Ausgegraut mit Grund: ohne Profil (im Chat mit „Profil“ anlegen), im Einzelbuch (dort geht die Änderung über den
-  Arbeits-Branch, also im Chat) und bei einem von Hand geschriebenen Skill.
-- **Herkunft dieser App:** die Adresse (`location.origin`) zum Kopieren, für die CORS-Freigabe lokaler Server (genutzt ab v2.0).
-- **Speicher auf diesem Gerät:** belegt von verfügbar, dauerhafter Speicher angefordert (mit Knopf), nicht hochgeladene Änderungen, Dateien der App-Hülle.
-- **Gerät und Fähigkeiten:** WebGPU (nur Vorhandensein), Arbeitsspeicher und Kerne (grob, nicht jeder Browser meldet sie), Speicherplatz, System und Browser,
-  App installiert, eingebaute Browser-KI, Mikrofon, Aufnahme, Spracherkennung, online/GitHub erreichbar. Die **Fähigkeiten-Matrix** [`faehigkeiten.json`](faehigkeiten.json)
-  (wird mit der App ausgeliefert, funktioniert offline) legt je Funktion die Voraussetzungen, einen Ersatzweg und Begründungstexte (DE/EN) fest; die Ansicht zeigt
-  „geht“, „unklar“ (Messwert fehlt) oder „geht nicht“ mit Grund. Gleiche Struktur wie die geplante Modellliste (#525); der **Probelauf** für Modelle folgt mit #525. Die
-  Messwerte bleiben auf dem Gerät.
-- **Fehler melden ohne Chat:** Fehler, die die App zeigt oder die unbehandelt auftreten, merkt sie sich bereinigt (letzte 30, nach Fingerabdruck zusammengefasst, im
+- **Konto und Repository:** angemeldet als, Token vorhanden (mit Ablaufdatum, wenn GitHub es mitschickt), Repository, Rechte am Repository
+  (Lesen/Schreiben/Verwalten), übrige Anfragen, **Verbindung testen**, **Abmelden**; dazu die **Gesamtsicherung** als privates Artefakt.
+- **Aktualisieren:** Version und **Auf Updates prüfen** für die App; **Bibliothek aktualisieren** startet die Update-Action im Repository (Änderungspaket,
+  kein Selbst-Merge). Das ist nicht die App-Aktualisierung.
+- **Darstellung und Antworten:** Editor-Auswahl (EasyMDE, Milkdown-Vorschau, einfaches Textfeld), Schalter **Kurz und klar** (#698) mit einem Satz Erklärung
+  (Chat-Antworten mit dem Ergebnis zuerst, wenigen Punkten und einer Frage als Auswahl), **Seitenspalten ausblenden** und **Abstand zum Fensterrand** für die
+  breite Abschnitts- und Buchansicht. Die App selbst antwortet nicht; die Antwortstil-Einstellung gilt für jeden neuen Chat mit GhostWriter („Kurz und klar
+  an/aus“ im Chat geht vor) und schreibt `answer_style` in `assistant.yml` plus die passende Zeile im persönlichen Skill, **ein Commit mit beiden Dateien
+  direkt auf den Standard-Branch** (wie „Kurz und klar dauerhaft“ im Chat, `GhostWriter-Aktion: assistant.profile.save`). Ausgegraut mit Grund: ohne Profil
+  (im Chat mit „Profil“ anlegen), im Einzelbuch (dort geht die Änderung über den Arbeits-Branch, also im Chat) und bei einem von Hand geschriebenen Skill.
+- **KI:** lokaler Server, ausführender Dienst und KI-Konfiguration. Die **Schlüssel der Modellanbieter** stehen nicht mehr auf der App-Seite, sondern in den
+  **Bibliothek-Einstellungen** in der Karte **Modellanbieter (Bibliothek)**: eine Zeile je Anbieter, gespeichert nur auf diesem Gerät, nie sichtbar, jederzeit
+  löschbar; „Verbindung testen“ meldet nur Erfolg oder Fehler. OpenHands (Cloud) bleibt mit eigenem Schlüssel und eigener Zustimmung je Buch hier.
+- **Dieses Gerät:** **Modell auf diesem Gerät** (Browser-Modell), Gerät und Fähigkeiten mit der Matrix [`faehigkeiten.json`](faehigkeiten.json)
+  (wird mit der App ausgeliefert, funktioniert offline): WebGPU (nur Vorhandensein), Arbeitsspeicher und Kerne (grob), Speicherplatz, System und Browser,
+  App installiert, eingebaute Browser-KI, Mikrofon, Aufnahme, Spracherkennung, online/GitHub erreichbar. Die Matrix legt je Funktion die Voraussetzungen,
+  einen Ersatzweg und Begründungstexte (DE/EN) fest; die Ansicht zeigt „geht“, „unklar“ (Messwert fehlt) oder „geht nicht“ mit Grund. Gleiche Struktur wie
+  die geplante Modellliste (#525); der **Probelauf** für Modelle folgt mit #525. Die Messwerte bleiben auf dem Gerät.
+- **Für Fachleute:** **Herkunft dieser App** (`location.origin`) zum Kopieren für die CORS-Freigabe lokaler Server (genutzt ab v2.0), **Speicher auf diesem
+  Gerät** (belegt von verfügbar, dauerhafter Speicher angefordert, nicht hochgeladene Änderungen, Dateien der App-Hülle) und **Sitzung beobachten**
+  (Status, Verlauf, Kosten und Guthaben der OpenHands-Sitzung; „Neu laden“, „Sitzung öffnen“).
+- **Fehlermeldungen:** Fehler, die die App zeigt oder die unbehandelt auftreten, merkt sie sich bereinigt (letzte 30, nach Fingerabdruck zusammengefasst, im
   Browser). Unter jeder Fehlermeldung und in einem Hinweis bei unbehandelten Fehlern steht **Fehler melden**; das öffnet ein **vorausgefülltes neues Issue** im
   Hauptrepository (`upstream` der Bibliothek, sonst `ploeffler/GhostWriter`): Fehlerklasse, Programmversion der Web-App, Schritt, Aufruf (ohne Repository und Pfade),
   bereinigte Meldung, grober Browser, Fingerabdruck, Häufigkeit; **keine** Repository-, Buch-, Branch- oder Textnamen, keine Pfade, keine Secrets (Format nach #660).
   Du siehst den Text bei GitHub und schickst ihn selbst ab; die App braucht dafür keinen zusätzlichen Schlüssel. Grobe Gerätewerte („WebGPU ja, 8 GB“) gehen nur mit
   ausdrücklichem Häkchen mit. Die Arbeit geht bei einem Fehler nie verloren (sie liegt als „nur lokal“ in der Outbox).
+
+Die Gruppe **Plugins** gibt es auf der App-Seite nicht mehr; bibliotheksweite Plugins folgen in den Bibliothek-Einstellungen (#1297).
 
 ## Token
 

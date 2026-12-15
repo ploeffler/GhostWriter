@@ -56,6 +56,9 @@ function make(o){
 
   await api.librarySettingsView();
   assert.match(app.innerHTML, /KI-Standard|Modellanbieter \(Bibliothek\)/);
+  assert.match(app.innerHTML, /Schlüssel im Browser/);
+  assert.match(app.innerHTML, /id="ki-key-anthropic"/);
+  assert.match(app.innerHTML, /data-act="set-ki-key-save"/);
   assert.match(app.innerHTML, /Assistenten-Profil/);
   assert.match(app.innerHTML, /KI-Dienste und Preise/);
   assert.match(app.innerHTML, /Plugin-Quelle und Stand/);

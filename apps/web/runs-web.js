@@ -26,24 +26,26 @@ const runsActive = rs => rs.some(r => r.status !== "completed");
 function runErr(e, kind){
   const c = e && e.code;
   if (c === "http_404") return kind === "update" ? "In diesem Repository fehlt die Action „GhostWriter aktualisieren“ oder der Standard-Branch. Das erste Update spielst du auf GitHub ein (Actions → GhostWriter aktualisieren)."
-    : "In diesem Buch fehlt die Action oder der Zweig. Zuerst GhostWriter aktualisieren (Einstellungen › Repository › GhostWriter aktualisieren oder Actions → GhostWriter aktualisieren).";
+    : "In diesem Buch fehlt die Action oder der Zweig. Zuerst GhostWriter aktualisieren (Einstellungen › Aktualisieren › Bibliothek aktualisieren oder Actions → GhostWriter aktualisieren).";
   if (c === "http_403") return "Der Token darf keine Läufe starten. Lege ihn mit dem Recht „Actions“ (Lesen und Schreiben) neu an.";
   if (c === "http_422") return "GitHub hat den Start nicht angenommen: " + String((e && e.message) || "").slice(0, 200);
   return errText(e);
 }
 function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:13px"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
-/* Gesamtsicherung und „GhostWriter aktualisieren“ gelten für das ganze Repository, nicht für ein Buch: die Formulare stehen in Einstellungen › Repository (#1056);
+/* Gesamtsicherung und „Bibliothek aktualisieren“ gelten für das ganze Repository, nicht für ein Buch: die Formulare stehen in Einstellungen › Konto und Repository bzw. Aktualisieren (#1056, #1298);
    Start, Rückfrage und Fehlerbehandlung bleiben hier (derselbe Klick-Handler unten), die Läufe stehen weiter unter „Alle Läufe der Bibliothek“. */
-function runRepoForms(open){
+function runRepoForms(open, only){
   open = open || (() => "");
-  return `
+  const backup = `
     <details ${open("backup")}><summary><b>Gesamtsicherung</b> <span class="dim">· Sicherung der ganzen Bibliothek als privates Artefakt</span></summary><form data-run="backup" style="margin:8px 0">
       <div class="dim" style="font-size:12px;margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
-      <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>
-    <details ${open("update")}><summary><b>GhostWriter im Buch-Repository aktualisieren</b> <span class="dim">· spielt die neue Programmfassung ein</span></summary><form data-run="update" style="margin:8px 0">
+      <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>`;
+  const update = `
+    <details ${open("update")}><summary><b>Bibliothek aktualisieren</b> <span class="dim">· spielt die neue Programmfassung ein</span></summary><form data-run="update" style="margin:8px 0">
       <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
       <div class="dim" style="font-size:12px;margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
-      <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">GhostWriter aktualisieren</button></form></details>`;
+      <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">Bibliothek aktualisieren</button></form></details>`;
+  return (only === "update" ? "" : backup) + (only === "backup" ? "" : update);
 }
 async function runsView(){
   if (!RUN.back || S.view !== "runs") RUN.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
@@ -52,7 +54,7 @@ async function runsView(){
   if (S.owner){ try { runs = await runsFetch(); } catch (e) { err = runErr(e); } try { rels = await GW_PORTS.git.listReleases(); if (runsScope() === "book") rels = rels.filter(runRelOfBook); } catch (e) {} }
   const book = S.book, lib = runsScope() === "lib", open = k => RUN.focus === k ? "open" : "";
   const none = !S.owner ? '<p class="dim">Zuerst ein Repository öffnen.</p>' : !book ? '<p class="dim">Zum Starten zuerst ein Buch öffnen (der Lauf gilt für den Stand dieses Buchs).</p>' : "";
-  const toSet = !S.owner ? "" : '<p class="dim" style="margin-top:8px">Gesamtsicherung und „GhostWriter aktualisieren“ gelten für das ganze Repository und stehen unter <button class="link" data-act="runs-to-settings">Einstellungen › Repository</button>.</p>';
+  const toSet = !S.owner ? "" : '<p class="dim" style="margin-top:8px">Gesamtsicherung und „Bibliothek aktualisieren“ gelten für das ganze Repository: Gesamtsicherung unter <button class="link" data-act="runs-to-settings">Einstellungen › Konto und Repository</button>, Bibliothek aktualisieren unter Einstellungen › Aktualisieren.</p>';
   const forms = !S.owner || !book ? none + toSet : lib ? '<p class="dim">Gestartet wird im jeweiligen Buch: Buch öffnen, dann den Drucker oben rechts.</p>' + toSet : `
     <details ${open("proof")}><summary><b>Probedruck</b> <span class="dim">· PDF zum Prüfen des Satzes, nichts wird veröffentlicht</span></summary><form data-run="proof" style="margin:8px 0">${runFormats("proof", ["pdf"])}
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><button class="btn pri" data-run-start="proof">Probedruck starten</button></form></details>

@@ -13,7 +13,7 @@ const ctx = {
   fetch:async() => ({json:async() => ({functions:[]})}),
   ansData:async() => ({state:"ok", on:false}), ansCard:() => '<section class="card">Antworten</section>',
   verText:() => ({warn:false, text:"App 1.0"}), VER:{ver:null, repo:""}, APP_VERSION:"1.0",
-  RUN:{repoMsg:null, focus:null}, runRepoForms:() => '<section class="card">Repo</section>',
+  RUN:{repoMsg:null, focus:null}, runRepoForms:(open, only) => `<section class="card">Repo ${only || "all"}</section>`,
   errBrowser:() => "X · Y", NET:{online:true, github:true}, location:{origin:"https://x"},
   window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null},
   GW_PORTS:{}
@@ -26,7 +26,8 @@ ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
 const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
 
 // Reihenfolge nach Zweck
-assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "ki", "geraet", "plugins", "fachleute", "fehler"]);
+assert.deepEqual([...A.SET_GROUPS].map(g => g.key), ["konto", "aktualisieren", "antworten", "ki", "geraet", "fachleute", "fehler"]);
+assert.equal(A.SET_GROUPS.find(g => g.key === "antworten").title, "Darstellung und Antworten");
 // Zustand der offenen Gruppen: lesen, schreiben in fester Reihenfolge
 assert.deepEqual([...A.setOpenParse("konto, fehler")], ["konto", "fehler"]);
 assert.deepEqual([...A.setOpenParse(null)], []);
@@ -90,12 +91,23 @@ for (const g of A.SET_GROUPS){
 }
 
 (async () => {
+  ctx.S.owner = "o"; ctx.S.repo = "r";
   // alle Gruppen erscheinen, nichts klappt ohne Handlungsbedarf auf
   await A.settingsView();
   assert.match(app.innerHTML, /data-act="set-columns-off"/, "der Schalter steht in den Einstellungen");
   assert.match(app.innerHTML, /Seitenspalten ausblenden/);
   const keys = [...app.innerHTML.matchAll(/data-set="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "ki", "geraet", "plugins", "fachleute", "fehler"]);
+  assert.deepEqual(keys, ["konto", "aktualisieren", "antworten", "ki", "geraet", "fachleute", "fehler"]);
+  assert.doesNotMatch(app.innerHTML, /id="set-plugins"/, "Plugins haben auf der App-Seite keine Gruppe mehr");
+  assert.match(app.innerHTML, /Repo backup/, "Gesamtsicherung steht bei Konto und Repository");
+  assert.match(app.innerHTML, /Repo update/, "Bibliothek aktualisieren steht bei Aktualisieren");
+  assert.doesNotMatch(app.innerHTML, /id="ki-key-anthropic"/, "Anbieter-Schlüssel stehen nicht mehr auf der App-Seite");
+  assert.equal((app.innerHTML.match(/Speicher auf diesem Gerät/g) || []).length, 1, "Speicher steht nur einmal");
+  assert.equal((app.innerHTML.match(/Modell auf diesem Gerät/g) || []).length, 1, "Modell steht nur einmal");
+  assert.match(app.innerHTML, /Sitzung beobachten/, "Sitzung beobachten bleibt erreichbar");
+  assert.match(app.innerHTML, /id="set-antworten"[\s\S]*data-act="set-editor"/, "Editor-Auswahl steht in Darstellung und Antworten");
+  assert.match(app.innerHTML, /id="set-geraet"[\s\S]*Modell auf diesem Gerät/, "Modell steht bei Dieses Gerät");
+  assert.match(app.innerHTML, /id="set-fachleute"[\s\S]*Sitzung beobachten/, "Sitzung beobachten steht bei Für Fachleute");
   assert.equal((app.innerHTML.match(/ open>/g) || []).length, 0);
   // gemerkter Zustand gilt
   mem["gw.set.open"] = "fehler";
