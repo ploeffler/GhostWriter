@@ -248,3 +248,29 @@
 body.ki-modal-open{overflow:hidden}
 /* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
 #gw-figuren .gw-av{width:80px;height:80px}
+/* Breite Buchansicht (#1300): ab 1400 px Kapitel | Buchkarte | Reiter; darunter wie bisher gestapelt.
+   Die Hüllen stehen unter 1400 px auf display:contents, die vorhandenen Blöcke behalten per order ihre Reihenfolge. */
+.gw-bw-col{display:contents}
+.gw-bw-secs{margin:2px 0 10px 28px;padding:0 0 0 8px;border-left:.5px solid var(--border)}
+.gw-bw-secs-h{font-size:12px;margin:2px 0 4px}
+.gw-bw-secs ul{list-style:none;margin:0;padding:0}
+.gw-bw-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:32px;padding:4px 6px;border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.gw-bw-sec:hover{background:var(--surface-2)}
+.gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.gw-bw-sec-t{min-width:0;overflow-wrap:anywhere}
+.gw-bw-src,.gw-bw-hist{margin:0 0 8px}
+@media (min-width:1400px){
+  #gw-frame.gw-book-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+  #gw-frame.gw-book-wide>.gw-bw-col{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
+  #gw-frame.gw-book-wide>.gw-bw-left{grid-column:1;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  #gw-frame.gw-book-wide>.gw-sep[data-sep="list"]{grid-column:2;grid-row:1}
+  #gw-frame.gw-book-wide>.gw-bw-main{grid-column:3}
+  #gw-frame.gw-book-wide>.gw-sep[data-sep="side"]{grid-column:4;grid-row:1}
+  #gw-frame.gw-book-wide>.gw-bw-right{grid-column:5;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px 48px}
+  #gw-frame.gw-book-wide.gw-side-off>.gw-bw-right{width:48px}
+  #gw-frame.gw-book-wide.gw-side-off .gw-bw-right .gw-pane{display:none!important}
+  #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;max-width:48rem;justify-self:center;width:100%}
+}
