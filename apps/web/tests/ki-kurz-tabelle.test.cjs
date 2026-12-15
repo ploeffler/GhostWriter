@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
 const chapters = () => [{id:"ch1", title:"Kapitel 1", path:"chapters/01", sections:[{id:"s1", title:"Abschnitt 1", path:"chapters/01/sections/01.md"}]}];
 const allSecs = () => [{c:chapters()[0], s:chapters()[0].sections[0]}];
 function make(short){
-  const ctx = {window:{}, console, GW_PORTS:{kiShort:short}, chapters, allSecs, cached:() => null,
+  const ctx = {window:{}, console, GW_PORTS:{kiShort:short}, KI:{}, chapters, allSecs, cached:() => null,
     getFile:async p => ({text:p === "editorial/checks.yml" ? "checks: []\n" : p === "ghostwriter.yml" ? "structure: {chapters: []}" : p === "ghostwriter-index.json" ? '{"project":{},"chapters":[]}' : ""})};
   vm.createContext(ctx);
   vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx);
@@ -22,6 +22,8 @@ function make(short){
   assert.match(html, /&quot;art&quot;:&quot;lektorat&quot;/);
   assert.match(html, /&quot;art&quot;:&quot;zusammenfassung&quot;/);
   assert.match(html, /Gleich jetzt/);
+  assert.match(html, /id="gw-ki-acc"/);
+  assert.match(html, /KI-Aktionen/);
 
   X = make({ready:() => false, why:() => "Keine KI-Quelle."});
   X.S.checks = []; X.S.checkScope = "s1";

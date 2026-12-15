@@ -12,7 +12,6 @@ function crumbs(){
   const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
   if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
   if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
-  if (S.book && S.view === "ki") c.push(`›<span style="padding:0 6px">KI-Aktionen</span>`);
   if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
   if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
   if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
@@ -177,7 +176,7 @@ async function checksCard(){
   const unit = chkUnit(scope.id), kinds = chkKinds(unit), queued = await chkQueued();
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
-  const kiBtn = GW_PORTS.actions && GW_PORTS.actions["analysis.open"] ? `<button class="btn" data-act="run" data-a='{"action":"analysis.open"}'>KI-Aktionen</button>` : "";
+  const kiAcc = typeof KI !== "undefined" ? `<details class="chk-ki" id="gw-ki-acc"><summary>KI-Aktionen</summary><div class="chk-ki-body" id="gw-ki-body"><p class="dim">Wird geladen …</p></div></details>` : "";
   const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort;
   const hint = shortHook
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Lektorat und Zusammenfassungen laufen je Abschnitt bzw. Kapitel, ganze Buch-Läufe folgen in #1160."
@@ -185,9 +184,10 @@ async function checksCard(){
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
   return `<div class="card chk-card" style="margin-top:16px">
-<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select>${kiBtn}</div>
+<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select></div>
 <p class="dim chk-hint">${esc(hint)}</p>
 <div class="chk-wrap"><table class="kv chk-table"><caption class="sr-only">Prüfungen und Aufträge</caption><thead><tr><th>Prüfung</th><th>Ergebnis</th><th>Status</th><th>Gleich jetzt</th><th>In der Warteschlange</th></tr></thead><tbody>${rows}</tbody></table></div>
+${kiAcc}
 </div>`;
 }
 function chkKindFromTag(el){

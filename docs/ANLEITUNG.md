@@ -227,7 +227,9 @@ In **Einstellungen › KI** findest du den Abschnitt **OpenHands (Cloud)**. Trag
 
 ## Plugins im Buch ein- und ausschalten
 
-In **Einstellungen › Plugins** – zwischen **Dieses Gerät** und **Für Fachleute** – siehst du die Plugins, die im geöffneten Buch zur Wahl stehen, mit Beschreibung und Stand (eingeschaltet oder nicht). Ein Klick schaltet um; vor dem Speichern fragt die App nach und nennt, was sich ändert. Gespeichert wird als Commit in `ghostwriter.yml`; dafür brauchst du das Recht „Plugins ändern“. Ausgeschaltete Plugins verlieren nur ihren Eintrag samt Einstellungen – die Daten unter `plugins/<name>/` bleiben im Buch. Ein neu eingeschaltetes Plugin holt der nächste Update-Lauf.
+In **Bibliothek-Einstellungen › Plugins im Buch** siehst du die Plugins, die im geöffneten Buch zur Wahl stehen, mit Beschreibung und Stand (eingeschaltet oder nicht). Ein Klick schaltet um; vor dem Speichern fragt die App nach und nennt, was sich ändert. Gespeichert wird als Commit in `ghostwriter.yml`; dafür brauchst du das Recht „Plugins ändern“. Ausgeschaltete Plugins verlieren nur ihren Eintrag samt Einstellungen – die Daten unter `plugins/<name>/` bleiben im Buch. Ein neu eingeschaltetes Plugin holt der nächste Update-Lauf.
+
+Bei einem eingeschalteten Plugin steht **Konfigurieren**. Das Formular kommt aus `settings` in `plugin.yml` (Text, Schalter, Auswahl, Zahl, Pflichtfelder); leere Felder werden nicht geschrieben. Speichern prüft das Schema, fragt nach und schreibt nur die geänderten Felder als ein Änderungspaket in `ghostwriter.yml`, Kommentare bleiben erhalten. Ohne Schreibrecht siehst du das Formular nur lesend.
 
 ## Web-App aktualisieren
 

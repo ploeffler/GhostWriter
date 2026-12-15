@@ -203,7 +203,7 @@ oder trennen. Sieben Gruppen nach Zweck:
   Du siehst den Text bei GitHub und schickst ihn selbst ab; die App braucht dafür keinen zusätzlichen Schlüssel. Grobe Gerätewerte („WebGPU ja, 8 GB“) gehen nur mit
   ausdrücklichem Häkchen mit. Die Arbeit geht bei einem Fehler nie verloren (sie liegt als „nur lokal“ in der Outbox).
 
-Die Gruppe **Plugins** gibt es auf der App-Seite nicht mehr; bibliotheksweite Plugins folgen in den Bibliothek-Einstellungen (#1297).
+Die Gruppe **Plugins** gibt es auf der App-Seite nicht mehr. In den **Bibliothek-Einstellungen** steht die Karte **Plugins im Buch**: einschalten, ausschalten und je eingeschaltetem Plugin **Konfigurieren**. Das Formular kommt aus `settings` in `plugin.yml` (Text, Schalter, Auswahl, Zahl, Pflichtfelder); leere Felder werden nicht geschrieben. Speichern prüft das Schema, fragt nach und schreibt nur geänderte Felder als ein Änderungspaket in `ghostwriter.yml`; Kommentare bleiben erhalten. Ohne Schreibrecht nur lesen (#1299).
 
 ## Token
 
