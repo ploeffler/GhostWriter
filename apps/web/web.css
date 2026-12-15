@@ -66,6 +66,15 @@
 /* EasyMDE für die Abschnittsseite; einfaches Textfeld mit ?editor=text. */
 .EasyMDEContainer{min-width:0;color:var(--ink,#263238)}
 .EasyMDEContainer .CodeMirror{font:inherit;line-height:1.7;overflow-wrap:anywhere}
+/* Markdown-Leiste im Milkdown-Editor (#1307): 36-px-Ziele, Zustand über aria-pressed, am Handy waagerecht scrollbar */
+.gw-md-toolbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px 0;border-bottom:.5px solid var(--border)}
+.gw-md-toolbar .gw-md-tool,.gw-md-toolbar .gw-bs-btn{min-width:36px;min-height:36px;padding:0 8px;border:.5px solid var(--border);border-radius:6px;background:var(--surface-1,#fff);color:var(--text-primary);font:inherit;font-size:14px;cursor:pointer}
+.gw-md-toolbar .gw-md-tool:hover{background:var(--surface-2,#f7f6f3);border-color:var(--border-strong)}
+.gw-md-toolbar .gw-md-tool[aria-pressed=true]{background:var(--bg-accent,#e8f0fe);border-color:var(--text-accent,#2563eb);font-weight:600}
+.gw-md-toolbar .gw-md-head{min-height:36px;padding:0 6px;border:.5px solid var(--border);border-radius:6px;background:var(--surface-1,#fff);color:var(--text-primary);font:inherit;font-size:13px}
+.gw-md-toolbar .gw-md-tool:focus-visible,.gw-md-toolbar .gw-md-head:focus-visible{outline:2px solid var(--text-accent,#2563eb);outline-offset:1px}
+.gw-md-toolbar .gw-md-tool:disabled,.gw-md-toolbar .gw-md-head:disabled{opacity:.4;pointer-events:none}
+@media (max-width:700px){.gw-md-toolbar{flex-wrap:nowrap;overflow-x:auto}}
 .EasyMDEContainer .editor-toolbar{display:flex;flex-wrap:wrap;gap:4px}
 .EasyMDEContainer .editor-toolbar button{min-width:40px;min-height:40px;width:auto;padding:0 10px}
 .EasyMDEContainer .editor-toolbar button:disabled{opacity:.4;pointer-events:none}
