@@ -251,9 +251,15 @@ Die Outbox ordnet jede neue Änderung dem Konto zu, unter dem sie entstand. Sie 
 
 ### Mehrere Konten auf einem Gerät
 
-Seit 1.8.9 merkt sich die Web-App mehrere GitHub-Konten. Die Kopfzeile zeigt das aktive Konto; ein Klick öffnet **Konten auf diesem Gerät**. Dort steht für jedes Konto der Login, die GitHub-Kennung und, wenn bekannt, der Ablauf des Tokens. **Wechseln** schaltet ohne Abmelden um, **Konto hinzufügen** startet die geführte Einrichtung beim Schritt „Token“, **Entfernen** löscht Token und Offline-Bestand dieses Kontos von diesem Gerät. Wartende Änderungen bleiben auch dann liegen und werden nur unter ihrem Konto hochgeladen. Während eines Uploads ist der Wechsel gesperrt.
+Seit 1.8.9 merkt sich die Web-App mehrere GitHub-Konten. Die Kopfzeile zeigt das aktive Konto; ein Klick öffnet **Konten auf diesem Gerät**. Dort steht für jedes Konto der Login, die GitHub-Kennung und, wenn bekannt, der Ablauf des Tokens. **Wechseln** schaltet ohne Abmelden um, **Konto hinzufügen** startet die geführte Einrichtung beim Schritt „Token“, **Entfernen** löscht Token, Repository-Verlauf und Offline-Bestand dieses Kontos von diesem Gerät. Wartende Änderungen bleiben auch dann liegen und werden nur unter ihrem Konto hochgeladen. Während eines Uploads ist der Wechsel gesperrt.
 
 Der Offline-Bestand ist je Konto getrennt; der Bestand der älteren Fassung gehört dem ersten Konto. Jeder weitere Token liegt im Browser dieses Geräts: Wähle eine kurze Ablaufzeit und verwende das Gerät nicht gemeinsam mit anderen. Token werden nie angezeigt. In der Ansicht **Bevollmächtigungen** führt **Zum Eigentümer-Konto wechseln** ohne Abmelden zum Konto des Eigentümers, wenn dieser auf dem Gerät gespeichert ist.
+
+### Bekannte Repositories öffnen
+
+Auf „GhostWriter öffnen“ zeigt **Bekannte Repositories** bis zu zehn Repositories, die du mit dem aktiven GitHub-Konto erfolgreich geöffnet hast. Die Liste bleibt in diesem Browser auf diesem Gerät gespeichert. Das zuletzt verwendete Repository ist vorausgewählt. Erst ein Klick auf **Öffnen** lädt es. Über **Anderes Repository …** kannst du weiterhin jeden Namen im Format `owner/repo` eingeben.
+
+Fehlt der Zugriff, zeigt die App den Fehler an. Wähle **Aus Liste entfernen**, wenn du den Eintrag aus deiner Auswahl löschen möchtest. Das Repository selbst bleibt auf GitHub erhalten. Beim Kontowechsel zeigt die Startansicht nur den Verlauf des neu gewählten Kontos. Die vorhandene geführte Einrichtung erreichst du weiterhin in den Einstellungen.
 
 ## Web-App: weitere Ansichten
 

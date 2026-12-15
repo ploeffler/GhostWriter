@@ -10,7 +10,7 @@ function make(over){
     GW_PORTS:{git:{clearAccount(){ calls.push({clearAccount:true}); }}}, document:{addEventListener(){}}, window:{scrollTo(){}}, JSON, Number, String, Promise, Map, Object, Array, Date, RegExp, Set, console};
   ctx.token = () => ctx.store.get("gw.token") || "";
   vm.createContext(ctx);
-  vm.runInContext(rd("snap-web.js") + "\n" + rd("konten-web.js") + "\nthis.api = {accRead, accPublic, accRemember, accSwitch, accRemove, accActiveId, accSnapPrefix, SB};", ctx);
+  vm.runInContext(rd("snap-web.js") + "\n" + rd("konten-web.js") + "\nthis.api = {accRead, accPublic, accRemember, accSwitch, accRemove, accActiveId, accSnapPrefix, accRepos, accRememberRepo, accForgetRepo, accLegacyRepo, SB};", ctx);
   return {ctx, calls, mem};
 }
 const A = {login:"ploeffler", user_id:11}, B = {login:"chillyconcane", user_id:22};
@@ -32,11 +32,11 @@ const A = {login:"ploeffler", user_id:11}, B = {login:"chillyconcane", user_id:2
   assert.equal(await ctx.GW_PORTS.snap.get("o/r", "main", "a.md"), null, "B sieht nicht, was A gelesen hat"); assert.equal((await ctx.GW_PORTS.snap.get("o/r", "main", "b.md")).text, "von B");
   assert.equal(await ctx.GW_PORTS.snap.get("o/r", "main", "alt.md"), null, "Altbestand nur für das erste Konto");
   mem.set("gw.token", "tokA"); assert.equal((await ctx.GW_PORTS.snap.get("o/r", "main", "a.md")).text, "von A"); assert.equal((await ctx.GW_PORTS.snap.get("o/r", "main", "alt.md")).text, "ALT"); assert.equal(await ctx.GW_PORTS.snap.get("o/r", "main", "b.md"), null);
-  // 4 Wechsel ohne Abmelden: Token umgesetzt, Konto-Cache verworfen, Repository neu geladen, Bestände beider bleiben
+  // 4 Wechsel ohne Abmelden: Token umgesetzt, Konto-Cache verworfen, Repository-Auswahl ohne Laden, Bestände beider bleiben
   let r = make({store:{"gw.token":"tokA", "gw.repo":"o/r"}}); r.ctx.api.accRemember("tokA", A); r.mem.set("gw.token", "tokB"); r.ctx.api.accRemember("tokB", B);
   await r.ctx.GW_PORTS.snap.put("o/r", "main", "b.md", {text:"von B"}); r.ctx.S.book = {branch:"buch/x"};
   await r.ctx.api.accSwitch(11);
-  assert.equal(r.mem.get("gw.token"), "tokA"); assert.equal(r.ctx.S.login, "ploeffler"); assert.equal(r.ctx.S.book, null); assert.ok(r.calls.some(c => c.clearWebAccount)); assert.deepEqual(JSON.parse(JSON.stringify(r.calls.at(-1))), {loadRepo:"o/r"}); assert.match(r.ctx.S.msg.html, /ploeffler/);
+  assert.equal(r.mem.get("gw.token"), "tokA"); assert.equal(r.ctx.S.login, "ploeffler"); assert.equal(r.ctx.S.book, null); assert.ok(r.calls.some(c => c.clearWebAccount)); assert.deepEqual(JSON.parse(JSON.stringify(r.calls.at(-1))), {show:"connect"}); assert.match(r.ctx.S.msg.html, /ploeffler/);
   assert.equal((await r.ctx.api.SB.all()).length, 1, "Bestand von B bleibt"); await assert.rejects(r.ctx.api.accSwitch(99), e => /nicht gespeichert/.test(e.message));
   r.ctx.WEB_WRITE_GUARD = () => {}; await assert.rejects(r.ctx.api.accSwitch(22), e => /hochgeladen/.test(e.message));   // nicht mitten im Hochladen
   // 5 Entfernen löscht nur Token und Bestand dieses Kontos
@@ -51,5 +51,41 @@ const A = {login:"ploeffler", user_id:11}, B = {login:"chillyconcane", user_id:2
   vm.createContext(dlg); vm.runInContext(rd("bevollmaechtigung-web.js") + "\nthis.f = dlgOwnerAccount;", dlg);
   assert.equal(dlg.f({owner:{type:"User", id:11}}).login, "ploeffler"); assert.equal(dlg.f({owner:{type:"User", id:22}}), null, "das aktive Konto ist schon der Eigentümer"); assert.equal(dlg.f({owner:{type:"User", id:33}}), null); assert.equal(dlg.f({owner:{type:"Organization", id:11}}), null); assert.equal(dlg.f(null), null);
   assert.doesNotMatch(JSON.stringify(dlg.f({owner:{type:"User", id:11}})), /token/);
+  // Der Verlauf enthält nur Name und Zeit, getrennt nach bestätigter Kontokennung.
+  r = make({store:{"gw.token":"tokA", "gw.repo":"old/legacy"}});
+  r.ctx.api.accRemember("tokA", A);
+  assert.equal(r.ctx.api.accLegacyRepo(), "old/legacy");
+  assert.equal(r.ctx.api.accRepos().length, 0, "Altwert ist kein erfolgreiches Öffnen");
+  for (let i = 0; i < 12; i++) r.ctx.api.accRememberRepo("o/r" + i, "o/r" + i);
+  r.ctx.api.accRememberRepo("O/R10", "o/r10");
+  const history = JSON.parse(r.mem.get("gw.repos.11"));
+  assert.equal(history.length, 10);
+  assert.deepEqual(history.slice(0, 3).map(x => x.repo), ["O/R10", "o/r11", "o/r9"]);
+  assert.ok(history.every(x => Number.isFinite(x.lastUsed) && Object.keys(x).sort().join() === "lastUsed,repo"));
+  const restarted = make({store:Object.fromEntries(r.mem)});
+  assert.equal(restarted.ctx.api.accRepos()[0].repo, "O/R10");
+  restarted.ctx.api.accForgetRepo("O/R10");
+  assert.equal(restarted.ctx.api.accRepos()[0].repo, "o/r11");
+  restarted.mem.set("gw.token", "tokB");
+  restarted.ctx.api.accRemember("tokB", B);
+  assert.equal(restarted.ctx.api.accRepos().length, 0);
+  assert.equal(restarted.ctx.api.accLegacyRepo(), "");
+  restarted.mem.set("gw.repos.22", '[{"repo":"invalid","lastUsed":true}]');
+  assert.equal(restarted.ctx.api.accRepos().length, 0);
+  restarted.ctx.api.accRememberRepo("b/bib", "b/bib");
+  await restarted.ctx.api.accRemove(22);
+  assert.equal(restarted.mem.get("gw.repos.22"), "");
+  await restarted.ctx.api.accSwitch(11);
+  assert.equal(restarted.ctx.api.accRepos()[0].repo, "o/r11");
+  await restarted.ctx.api.SB.put({key:"o/r|main|alt.md", text:"ALT"});
+  await restarted.ctx.api.accRemove(11);
+  assert.equal(await restarted.ctx.api.SB.get("o/r|main|alt.md"), null, "Kontoentfernung löscht auch den zugeordneten Altbestand");
+  // Nach dem Entfernen eines zweiten Kontos darf dessen frühere globale Vorgabe nicht wieder auftauchen.
+  r = make({store:{"gw.token":"tokA"}});
+  r.ctx.api.accRemember("tokA", A);
+  r.ctx.api.accRemember("tokB", B);
+  r.mem.set("gw.repo", "b/bib");
+  await r.ctx.api.accRemove(22);
+  assert.equal(r.ctx.api.accLegacyRepo(), "");
   console.log("konten ok");
 })().catch(e => { console.error(e); process.exit(1); });

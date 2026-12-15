@@ -225,14 +225,18 @@ const gwNetErr = e => !!(e && (e.code === "offline" || e.code === "server_unavai
 async function getFile(path, ref, fresh, allowStale, options){
   const key = (ref || "") + "|" + path, repo = S.owner + "/" + S.repo;
   if (!fresh && S.files.has(key)) return S.files.get(key);
+  const check = () => { if (options && options.current && !options.current()) throw {code:"account_changed"}; };
   let f;
   try { f = await GW_PORTS.git.getFile(path, ref, options); }
   catch (e) {
+    check();
     const old = gwNetErr(e) && (!fresh || allowStale) && GW_PORTS.snap ? await GW_PORTS.snap.get(repo, ref, path) : null;
+    check();
     if (!old) throw e;   // nie gelesen oder kein Netzfehler: der Fehler bleibt
     f = {text:old.text, sha:old.sha, commit:old.commit, stale:old.t};
     S.stale = S.stale ? Math.min(S.stale, old.t) : old.t;   // ältester benutzter Stand, für den Hinweis in der Leiste
   }
+  check();
   if (f === null){ S.files.delete(key); return null; }
   if (f.text === null) throw {message:"Datei nicht lesbar: " + path};
   if (!f.stale && GW_PORTS.snap) GW_PORTS.snap.put(repo, ref, path, f);   // nicht warten
@@ -580,7 +584,7 @@ async function show(view, arg){
   S.view = view;
   try {
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
-    if (view === "connect"){ crumbs(); return connectView(); }
+    if (view === "connect"){ crumbs(); return connectView(arg); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
     if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
@@ -773,13 +777,14 @@ function repoFullName(info){
   const n = info && (info.full_name || info.fullName || info.name_with_owner || info.nameWithOwner);
   return typeof n === "string" && /^[\w.-]+\/[\w.-]+$/.test(n) ? n : "";
 }
-async function repoRenameCheck(){   // #1072: GitHub leitet den alten Namen weiter; der gespeicherte Name wird nachgezogen
+async function repoRenameCheck(current){   // #1072: GitHub leitet den alten Namen weiter; der gespeicherte Name wird nachgezogen
   if (!GW_PORTS || !GW_PORTS.git || typeof GW_PORTS.git.repoInfo !== "function" || !S.owner || !S.repo) return null;
   let info; try { info = await GW_PORTS.git.repoInfo(S.owner, S.repo); } catch (e) { return null; }
+  if (current && !current()) return null;
   const full = repoFullName(info), old = S.owner + "/" + S.repo;
   if (!full || full === old) return null;
   [S.owner, S.repo] = full.split("/");
-  store.set("gw.repo", full);
+  if (!current) store.set("gw.repo", full);
   return {from: old, to: full, caseOnly: full.toLowerCase() === old.toLowerCase()};
 }
 function repoRenameText(r){
@@ -788,16 +793,50 @@ function repoRenameText(r){
     : `Das Repository wurde umbenannt: „${r.from}“ → „${r.to}“. Der gespeicherte Name ist aktualisiert; GitHub leitet den alten Namen weiter. Prüfe die GitHub-Pages-Adresse und den persönlichen Skill.`;
 }
 async function loadRepo(spec){
+  if (GW_PORTS.repoOpeningBook){
+    S.msg = {kind:"err", html:"Das Buch wird gerade geöffnet. Bitte kurz warten."};
+    return show("connect", spec);
+  }
   const m = /(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(spec.trim());
-  if (!m){ S.msg = {kind:"err", html:"Bitte als owner/repo eingeben."}; return show("connect"); }
-  [S.owner, S.repo] = [m[1], m[2]]; store.set("gw.repo", S.owner + "/" + S.repo); S.files.clear(); S.lib = null; S.libCfg = undefined; S.webJobs = {}; S.stale = 0;
-  S.repoRename = await repoRenameCheck();
-  busy("Bücherregal wird geladen …");
-  try { S.lib = await readLibrary(); }
-  catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e.first) || gwNetErr(e.second) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e.first))}; S.owner = ""; return show("connect"); }
+  if (!m){ S.msg = {kind:"err", html:"Bitte als owner/repo eingeben."}; return show("connect", spec); }
+  const attempt = GW_PORTS.beginRepoOpen && GW_PORTS.beginRepoOpen();
+  const current = attempt && attempt.current;
+  [S.owner, S.repo] = [m[1], m[2]];
+  const requested = S.owner + "/" + S.repo;
+  if (!attempt) store.set("gw.repo", requested);
+  S.files.clear(); S.lib = null; S.libCfg = undefined; S.webJobs = {}; S.stale = 0;
+  if (attempt){
+    busy("Bücherregal wird geladen …");
+    await attempt.account;
+    if (!current()) return;
+  }
+  const rename = await repoRenameCheck(current);
+  if (current && !current()) return;
+  S.repoRename = rename;
+  if (!attempt) busy("Bücherregal wird geladen …");
+  let lib;
+  const read = attempt ? {current, standalone:false} : null;
+  try { lib = await readLibrary(false, read); }
+  catch (e) {
+    if (current && !current()) return;
+    const message = gwNetErr(e.first) || gwNetErr(e.second) ? "Dieses Repository wurde auf diesem Gerät noch nie geöffnet und es gibt gerade kein Netz. Öffne es einmal mit Netz, danach geht es auch offline." : await repoMissingText(e.first);
+    if (current && !current()) return;
+    S.msg = {kind:"err", html:esc(message)}; S.owner = ""; return show("connect", spec);
+  }
+  if (current && !current()) return;
+  if (attempt && !read.standalone) attempt.remember(S.owner + "/" + S.repo, requested);
+  S.lib = lib;
   S.libAt = Date.now();
   S.msg = S.repoRename ? {kind:"warn", html: esc(repoRenameText(S.repoRename))} : null;
-  if ((S.lib.books || []).length === 1) return openBook(S.lib.books[0].branch);
+  if ((S.lib.books || []).length === 1){
+    const branch = S.lib.books[0].branch;
+    if (!attempt) return openBook(branch);
+    const opened = await attempt.openBook(branch);
+    if (!read.standalone || !current()) return;
+    if (opened && S.book) attempt.remember(S.owner + "/" + S.repo, requested);
+    else { S.owner = ""; return show("connect", spec); }
+    return;
+  }
   show("library");
 }
 async function repoMissingText(e){   // #729: ein 404 auf library.json heißt nicht „Fehler der App“; erst klären, ob das Repository erreichbar ist
@@ -870,18 +909,30 @@ async function openBook(branch){
     if (!S.stale && GW_PORTS.snap) GW_PORTS.snap.setMeta(S.owner + "/" + S.repo, {branch:S.book.branch, readRef:ref});
     await loadRole();
     S.skills = null; S.skillsFor = ""; loadSkills().then(() => { if (S.view === "project" || S.view === "chapter" || S.view === "section") { const h = document.querySelector(".claude .ch-head p"); if (h) h.innerHTML = skillLine(h.dataset.base || h.textContent); } }).catch(() => {});
-    show("project");
+    const view = show("project");
     if (typeof ohBookCheck === "function") ohBookCheck({quiet:true}).catch(() => {});
+    await view;
+    return S.view === "project" && (!S.msg || S.msg.kind !== "err");
   } catch (e) { S.msg = {kind:"err", html:esc(gwNetErr(e) ? "Dieses Buch ist noch nicht auf diesem Gerät. Öffne es einmal mit Netz, danach geht es auch offline." : errText(e))}; S.book = null; show("library"); }
 }
 
 
 /* library.json lesen (Rückfall: ein einzelnes Buch mit ghostwriter-index.json). Wirft {first, second} mit den beiden Fehlern. `fresh`: nie ein veralteter Stand als frisch (#954). */
-async function readLibrary(fresh){
-  try { return JSON.parse((await getFile("library.json", "", !!fresh, !fresh)).text); }
+async function readLibrary(fresh, read){
+  const current = read && read.current;
+  const options = current ? {current} : undefined;
+  try {
+    const lib = JSON.parse((await getFile("library.json", "", !!fresh, !fresh, options)).text);
+    if (current && (!lib || !Array.isArray(lib.books))) throw new SyntaxError("library.json enthält keine Bücherliste.");
+    return lib;
+  }
   catch (e) {
-    if (e instanceof SyntaxError) throw {first:e, second:e, invalid:true};
-    try { await getFile("ghostwriter-index.json", "", !!fresh, !fresh); return {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]}; }
+    if (e instanceof SyntaxError || (current && !current())) throw {first:e, second:e, invalid:true};
+    try {
+      await getFile("ghostwriter-index.json", "", !!fresh, !fresh, options);
+      if (read) read.standalone = true;
+      return {books:[{branch:"main", title:S.repo, status:"ready", work_branch:"ghostwriter/main"}]};
+    }
     catch (e2) { throw {first:e, second:e2}; }
   }
 }

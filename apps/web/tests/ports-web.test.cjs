@@ -220,5 +220,108 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   releaseHeld();
   await assert.rejects(waiting, e => e.code === "account_changed");
   await blocking;
+  // Repository öffnen: bestätigtes Konto, kanonischer Name, Fehler und verspätete Antwort.
+  let started, respond, stale, bookStarted, releaseBook;
+  const delayed = new Promise(resolve => { stale = resolve; });
+  t = load((url, opt) => {
+    if (url.endsWith("/user")) return res(200, {login:"reader", id:11});
+    if (url.endsWith("/old/name")) return res(200, {full_name:"New/Name"});
+    if (url.includes("/denied/")) return res(403, {message:"Denied"});
+    if (url.includes("/slow/") && url.endsWith("/contents/library.json")){
+      started();
+      return new Promise(resolve => { respond = resolve; });
+    }
+    if (url.includes("/standalone/")){
+      if (url.endsWith("/contents/library.json")) return res(404, {message:"Not Found"});
+      if (url.endsWith("/contents/ghostwriter-index.json")) return res(200, {
+        type:"file", encoding:"base64", content:b64('{"chapters":[]}')
+      });
+    }
+    if (url.includes("/single/") && url.endsWith("/contents/library.json")) return res(200, {
+      type:"file", encoding:"base64", content:b64('{"books":[{"branch":"main"}]}')
+    });
+    if (url.endsWith("/contents/library.json")) return res(200, {
+      type:"file", encoding:"base64", content:b64('{"books":[]}')
+    });
+    return res(200, {}, "head");
+  });
+  const views = [], snapshots = [];
+  Object.assign(t.ctx, {
+    busy(){}, show:(view, arg) => views.push({view, arg}), document:{addEventListener(){}}
+  });
+  t.ctx.S.files = new Map();
+  t.ctx.S.login = "reader";
+  for (const file of ["konten-web.js", "../shared/s02-dateien.js", "../shared/s07-laden.js"]){
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), t.ctx);
+  }
+  vm.runInContext("this.api = {loadRepo, accRemember, accSwitch, accRepos, connectView};", t.ctx);
+  t.x.GW_PORTS.snap = {put:(repo, ref, file) => snapshots.push([repo, file])};
+  await t.ctx.api.loadRepo("old/name");
+  assert.equal(t.ctx.api.accRepos()[0].repo, "New/Name");
+  assert.equal(views.at(-1).view, "library");
+  await t.ctx.api.loadRepo("o/denied");
+  assert.equal(t.ctx.api.accRepos().length, 1);
+  assert.deepEqual(views.at(-1), {view:"connect", arg:"o/denied"});
+  assert.match(t.ctx.S.msg.html, /verweigert/);
+  const app = {};
+  t.ctx.$ = id => id === "app" ? app : null;
+  t.ctx.api.connectView("o/denied");
+  assert.match(app.innerHTML, /<option value="New\/Name">New\/Name<\/option>/);
+  assert.match(app.innerHTML, /value="" selected>Anderes Repository/);
+  assert.match(app.innerHTML, /id="repoIn"[^>]+value="o\/denied"/);
+  t.ctx.api.connectView();
+  assert.match(app.innerHTML, /<option value="New\/Name" selected>/);
+  t.ctx.api.accRemember("second", {login:"other", user_id:22});
+  started = stale;
+  const opening = t.ctx.api.loadRepo("o/slow");
+  await delayed;
+  await t.ctx.api.accSwitch(22);
+  respond(res(200, {type:"file", encoding:"base64", content:b64('{"books":[]}')}));
+  await opening;
+  assert.equal(views.at(-1).view, "connect");
+  assert.equal(t.ctx.api.accRepos().length, 0);
+  assert.ok(!snapshots.some(([repo]) => repo === "o/slow"));
+  await t.ctx.api.accSwitch(11);
+  assert.deepEqual(Array.from(t.ctx.api.accRepos(), x => x.repo), ["New/Name"]);
+  const bookOpened = new Promise(resolve => { bookStarted = resolve; });
+  t.ctx.fixtureOpenBook = () => new Promise(resolve => { releaseBook = resolve; bookStarted(); });
+  vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
+  const single = t.ctx.api.loadRepo("o/single");
+  await bookOpened;
+  assert.equal(t.x.GW_PORTS.repoOpeningBook, true);
+  const requests = t.calls.length;
+  await t.ctx.api.loadRepo("o/other");
+  assert.equal(t.calls.length, requests, "Der laufende Buchaufruf behält den Repository-Kontext");
+  assert.equal(t.ctx.S.repo, "single");
+  assert.match(t.ctx.S.msg.html, /gerade geöffnet/);
+  releaseBook();
+  await single;
+  assert.equal(t.x.GW_PORTS.repoOpeningBook, false);
+  await t.ctx.api.loadRepo("o/other");
+  assert.equal(t.ctx.api.accRepos()[0].repo, "o/other");
+  t.ctx.fixtureOpenBook = async () => { throw new Error("fixture"); };
+  vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
+  await assert.rejects(t.ctx.api.loadRepo("o/single"), /fixture/);
+  assert.equal(t.x.GW_PORTS.repoOpeningBook, false);
+  t.ctx.fixtureOpenBook = async () => {
+    t.ctx.S.book = null;
+    t.ctx.S.msg = {kind:"err", html:"ghostwriter.yml fehlt"};
+  };
+  vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
+  const recent = t.ctx.api.accRepos()[0].repo;
+  await t.ctx.api.loadRepo("o/standalone");
+  assert.equal(t.ctx.api.accRepos()[0].repo, recent, "Der Index allein reicht nicht aus");
+  assert.ok(!t.ctx.api.accRepos().some(x => x.repo === "o/standalone"));
+  assert.deepEqual(views.at(-1), {view:"connect", arg:"o/standalone"});
+  assert.match(t.ctx.S.msg.html, /ghostwriter.yml fehlt/);
+
+  t.ctx.fixtureOpenBook = async branch => {
+    t.ctx.S.book = {branch};
+    t.ctx.S.msg = null;
+    return true;
+  };
+  vm.runInContext("openBook = fixtureOpenBook;", t.ctx);
+  await t.ctx.api.loadRepo("o/standalone");
+  assert.equal(t.ctx.api.accRepos()[0].repo, "o/standalone");
   console.log("ports-web ok");
 })().catch(e => { console.error(e); process.exit(1); });
