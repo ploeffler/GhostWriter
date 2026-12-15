@@ -18,7 +18,7 @@ const ctx = {
   window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null},
   GW_PORTS:{}
 };
-const A = harness.settings(ctx, "SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY, setColumnsCard, setColumnsOn, setColumnsToggle");
+const A = harness.settings(ctx, "SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY, setColumnsCard, setColumnsOn, setColumnsToggle, setMarginCard, setMarginOn, setMarginToggle");
 // Die Datei definiert setConn/setDevice/setStore selbst; für die Ansicht ersetzen.
 ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
@@ -59,6 +59,24 @@ assert.equal(A.setColumnsToggle(true), true);
 assert.equal(mem["gw.wide.text"], "1", "an wird gemerkt");
 assert.equal(page.cls.has("gw-texton"), true, "gilt sofort für die offene Seite");
 delete ctx.document.querySelectorAll; mem["gw.wide.text"] = "";
+// Abstand zum Fensterrand (#1306): 0, 24, 48, 96 px, je Gerät, sofort angewandt
+assert.match(A.setMarginCard(), /<b>Abstand zum Fensterrand<\/b>/);
+assert.match(A.setMarginCard(), /data-act="set-margin"/);
+assert.match(A.setMarginCard(), /<option value="24" selected>24 px<\/option>/, "Vorgabe 24 px");
+assert.match(A.setMarginCard(), /<option value="0">kein Abstand<\/option>/);
+assert.equal(A.setMarginOn(), 24);
+mem["gw.wide.margin"] = "48";
+assert.equal(A.setMarginOn(), 48);
+assert.match(A.setMarginCard(), /<option value="48" selected>48 px<\/option>/);
+mem["gw.wide.margin"] = "999";
+assert.equal(A.setMarginOn(), 24, "unbekannter Wert fällt auf die Vorgabe zurück");
+const vars = {}, oneEl = {style:{setProperty:(k, v) => { vars[k] = v; }}}, pageM = {closest:() => oneEl};
+ctx.document.querySelectorAll = () => [pageM];
+assert.equal(A.setMarginToggle("0"), 0);
+assert.equal(mem["gw.wide.margin"], "0", "gewählter Rand wird gemerkt");
+assert.equal(vars["--gw-margin"], "0px", "gilt sofort für die offene Seite");
+assert.equal(A.setMarginToggle("77"), 24, "unbekannte Auswahl fällt auf die Vorgabe zurück");
+delete ctx.document.querySelectorAll; delete mem["gw.wide.margin"];
 // Kopfzeile: Kurzstatus, Symbol, Zustandsklasse
 const acc = A.setAcc({key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen", state:"err", text:"3 gemerkt", body:"<p>x</p>"}, true);
 assert.match(acc, /<details class="gw-acc set-acc" id="set-fehler" data-set="fehler" open>/);
