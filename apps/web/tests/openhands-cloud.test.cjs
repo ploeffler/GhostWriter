@@ -19,7 +19,7 @@ function make(o){
       if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWaitStart, ohPendingGet, ohPendingSet, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }");
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
   return {ctx, api: ctx.api, mem, seen};
 }
@@ -105,6 +105,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
             "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-2": json([{status:"ERROR"}])}}));
   await assert.rejects(() => api.ohStart("x"), e => /nicht starten \(ERROR\)/.test(e.message));
   assert.equal(mem.get("gw.ki.openhands.conv") || "", "");
+  assert.equal(api.ohPendingGet("ploeffler/GhostWriter"), null, "auch der erste Startfehler hinterlässt kein Pending");
 
   // Beobachten: Status, Verlauf in richtiger Reihenfolge, Transparenzzeilen, Kosten und Verweis auf die Oberfläche
   const convStore = {"gw.ki.openhands":KEY, "gw.ki.openhands.conv":JSON.stringify({id:"conv-42", book:"ploeffler/GhostWriter#buch/a", at:1, profile:"openhands_deepseek-v4-flash"})};
@@ -150,7 +151,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   // Sitzung nutzt den Anker des Buchs: eigener Ordner, kein zweiter Klon
   ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-7", at:1}})}, routes:{
-    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{status:"RUNNING"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{id:"sb-7", status:"RUNNING"}]),
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-r"}),
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-r": json([{status:"READY", app_conversation_id:"conv-r", sandbox_id:"sb-7"}])}}));
   assert.equal(await api.ohStart("Prüfe"), "conv-r");
@@ -173,7 +174,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const checkRoutes = {
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"},{status:"PAUSED"}]}),
-    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{status:"PAUSED", created_at:"2026-12-13T10:00:00Z"}])
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{id:"sb-7", status:"PAUSED", created_at:"2026-12-13T10:00:00Z"}])
   };
   let res;
   ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"]),
@@ -209,7 +210,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-y", sandbox_id:"sb-y", at:1}})}, routes:{
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[{status:"RUNNING"}]}),
-    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-y": json([{status:"RUNNING", created_at:"2026-12-13T09:00:00Z"}])}}));
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-y": json([{id:"sb-y", status:"RUNNING", created_at:"2026-12-13T09:00:00Z"}])}}));
   res = await api.ohBookCheck({force:true});
   assert.equal(res.state, "ok");
   assert.match(res.text, /Sandbox der Bibliothek: läuft/);
@@ -443,6 +444,8 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   await api.ohQuotaLoad();
   assert.equal(api.ohQuotaBlocked(), true);
   assert.equal(qel.classList.contains("quota-low"), true);
+  assert.doesNotMatch(api.ohBody(), /data-act="set-oh-start" disabled/, "ohne Server-Suche wird nicht vorschnell gesperrt");
+  await api.ohAnchorFind();
   const blockedUi = api.ohBody();
   assert.match(blockedUi, /data-act="set-oh-start" disabled/);
   assert.match(blockedUi, /Sandbox-Kontingent erschöpft/);
@@ -464,9 +467,10 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.ok(seen.some(s => s.url.endsWith("/api/quota/status")), "Start liest das Kontingent neu");
 
   // A1: Batch-GET, Quota nur bei Neuanlage, Pending, ID-Abgleich, Server-Suche, Paging, Guards
-  const a1Book = "ploeffler/GhostWriter#buch/a";
+  const a1Book = "ploeffler/GhostWriter#buch/a", a1Repo = "ploeffler/GhostWriter";
   const a1Anchor = (id, sid) => JSON.stringify({"ploeffler/GhostWriter":{conversation_id:id, sandbox_id:sid, at:1}});
   const a1BookStore = (id, sid) => JSON.stringify({[a1Book]:{conversation_id:id, sandbox_id:sid, at:1}});
+  const a1Pending = (task, extra) => JSON.stringify({[a1Repo]:Object.assign({task, book:a1Book, kind:"start", status:"PENDING", at:Date.now()}, extra || {})});
 
   // Quota 0 + bestehende Sitzung: senden bleibt erlaubt
   qel = quotaEl();
@@ -530,11 +534,13 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({}, 500)}}));
   await assert.rejects(() => api.ohSandboxDelete(), e => /HTTP 500/.test(e.message));
   assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "500 behält den Anker");
-  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-d", "sb-d")}, routes:{
+  ({api, mem, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":a1Anchor("anchor-d", "sb-d")}, routes:{
     [delSearch]: json({items:[]}),
     "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({}, 404)}}));
-  assert.equal(await api.ohSandboxDelete(), true);
-  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], undefined);
+  await assert.rejects(() => api.ohSandboxDelete(), e => /Anker bleibt/.test(e.message));
+  assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "einzelner DELETE-404 behält den Anker");
+  await assert.rejects(() => api.ohSandboxRebuild(), e => /Anker bleibt/.test(e.message));
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false, "Rebuild legt nach 404 nichts neu an");
 
   // Pending-Task: Timeout speichert Task und Conversation, zweiter Aufruf löst ohne zweiten POST
   const pendingRoute = "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-pend";
@@ -544,13 +550,56 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-pend"}),
     [pendingRoute]: pendingSeq}}));
   await assert.rejects(() => api.ohStart("x"), e => e.pending === true);
-  const pending = api.ohPendingGet(a1Book);
+  const pending = api.ohPendingGet(a1Repo);
   assert.equal(pending.task, "task-pend");
   assert.equal(seen.filter(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).length, 1);
   assert.equal(await api.ohStart("x"), "conv-pend");
   assert.equal(seen.filter(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).length, 1, "kein zweiter Start");
-  assert.equal(api.ohPendingGet(a1Book), null);
+  assert.equal(api.ohPendingGet(a1Repo), null);
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-pend");
+
+  // #1273: Pending liegt am Repo-Schlüssel; Anker- und Buchwechsel blockieren den zweiten Start.
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-anchor", {kind:"anchor"})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-anchor": json([{status:"PENDING"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /Anker-Sitzung/.test(e.message));
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "Anker-Pending startet kein Buch");
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-other", {book:"ploeffler/GhostWriter#buch/b"})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-other": json([{status:"PENDING"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /anderes Buch/.test(e.message));
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "fremdes Buch wird nicht übernommen");
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-create")}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-create": json([{status:"PENDING"}])}}));
+  await assert.rejects(() => api.ohSandboxCreate(), e => /Start für ein anderes Buch/.test(e.message));
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false, "offener Buchstart blockiert die Sandbox-Anlage");
+
+  // #1273: ERROR/FAILED im Pending wird nicht als Erfolg übernommen; Pending wird gelöscht.
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-error")}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-error": json([{status:"ERROR", app_conversation_id:"partial", sandbox_id:"sb-p"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /nicht starten \(ERROR\)/.test(e.message));
+  assert.equal(api.ohPendingGet(a1Repo), null, "ERROR entfernt den Pending-Eintrag");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-failed")}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-failed": json([{status:"FAILED", app_conversation_id:"partial"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /nicht starten \(FAILED\)/.test(e.message));
+  assert.equal(api.ohPendingGet(a1Repo), null, "FAILED entfernt den Pending-Eintrag");
+
+  // #1273: Ein Anker-Pending derselben Bibliothek wird von der Sandbox-Anlage aufgelöst.
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-anchor-ok", {kind:"anchor", sandbox_id:"sb-a"})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-anchor-ok": json([{status:"READY", app_conversation_id:"conv-a", sandbox_id:"sb-a"}])}}));
+  const adopted = await api.ohSandboxCreate();
+  assert.equal(adopted.id, "conv-a");
+  assert.equal(adopted.sandbox_id, "sb-a");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-a");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
+
+  // #1273: Ablauf und manuelles Aufheben verhindern eine Dauer-Sperre.
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-expired", {at:Date.now() - 16*60*1000})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-expired": json([{status:"PENDING"}])}}));
+  await assert.rejects(() => api.ohStart("x"), e => /abgelaufen/.test(e.message));
+  assert.equal(api.ohPendingGet(a1Repo), null, "abgelaufenes Pending wird freigegeben");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-clear")}}));
+  assert.match(api.ohBody(), /data-act="set-oh-pending-clear"/);
+  assert.equal(api.ohPendingClear(a1Repo), true);
+  assert.equal(api.ohPendingGet(a1Repo), null);
 
   // Sandbox-ID-Abgleich: abweichende ID wird gemeldet, nicht still übernommen
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.anchor":a1Anchor("anchor-1", "sb-7")}, routes:{
@@ -574,10 +623,41 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-s");
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
 
+  // #1273: Server-Anker nur bei exaktem Titel und passendem Repository; Sandbox muss existieren.
+  const anchorItem = over => Object.assign({id:"anchor-bad", title:"Anker: ploeffler/GhostWriter", selected_repository:"ploeffler/GhostWriter", sandbox_id:"sb-bad", created_at:"2026-12-13T10:00:00Z"}, over || {});
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    [searchAnchor]: json({items:[anchorItem({selected_repository:undefined})]})}}));
+  assert.equal((await api.ohAnchorFind()).anchor, null, "fehlendes selected_repository wird abgelehnt");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    [searchAnchor]: json({items:[anchorItem({title:"Anker: ploeffler/GhostWriter-anderes"})]})}}));
+  assert.equal((await api.ohAnchorFind()).anchor, null, "Titel-Teiltreffer wird abgelehnt");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    [searchAnchor]: json({items:[anchorItem()]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-bad": json({}, 404)}}));
+  assert.equal((await api.ohAnchorFind()).anchor, null, "fehlende Sandbox wird abgelehnt");
+
+  // #1273: Quota-Knopf kennt den Server-Anker und sperrt vor der Suche nicht vorschnell.
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0}),
+    [searchAnchor]: json({items:[anchorItem({id:"anchor-q", sandbox_id:"sb-s"})]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-s": json([{id:"sb-s", status:"RUNNING"}])}}));
+  await api.ohQuotaLoad();
+  assert.equal(api.ohQuotaBlocksStart(), false, "vor der Server-Suche nicht vorschnell sperren");
+  await api.ohAnchorFind();
+  assert.equal(api.ohQuotaBlocksStart(), false, "Server-Anker bleibt bei 0 Rest nutzbar");
+  assert.doesNotMatch(api.ohBody(), /data-act="set-oh-start" disabled/);
+
+  // #1273: ohSandboxGet liefert nur die exakt angefragte ID.
+  ({api} = make({S, store:{"gw.ki.openhands":KEY}, routes:{"https://app.all-hands.dev/api/v1/sandboxes?id=sb-exact": json([{id:"sb-other", status:"RUNNING"}])}}));
+  assert.equal(await api.ohSandboxGet("sb-exact"), null, "einzelner fremder Listeneintrag ist kein Treffer");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY}, routes:{"https://app.all-hands.dev/api/v1/sandboxes?id=sb-exact": json([{id:"sb-exact", status:"RUNNING"}])}}));
+  assert.equal((await api.ohSandboxGet("sb-exact")).id, "sb-exact");
+
   // Sandbox anlegen findet den Server-Anker vor der Quota-Sperre
   ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
     "https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:0}),
-    [searchAnchor]: json({items:[{id:"anchor-s", title:"Anker: ploeffler/GhostWriter", selected_repository:"ploeffler/GhostWriter", sandbox_id:"sb-s", created_at:"2026-12-13T10:00:00Z"}]})}}));
+    [searchAnchor]: json({items:[{id:"anchor-s", title:"Anker: ploeffler/GhostWriter", selected_repository:"ploeffler/GhostWriter", sandbox_id:"sb-s", created_at:"2026-12-13T10:00:00Z"}]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-s": json([{id:"sb-s", status:"RUNNING"}])}}));
   await api.ohQuotaLoad();
   const reused = await api.ohSandboxCreate();
   assert.equal(reused.sandbox_id, "sb-s");
