@@ -1519,7 +1519,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "9c2cc15b5fd9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "4c581dbd791b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3533,6 +3533,28 @@ if (typeof document !== "undefined" && document.addEventListener){
 if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", kiHeaderRender);
 kiHeaderInit();
 kiHeaderRender();
+/* Sandbox-Kontingent eindeutig (#1319): verbraucht und frei getrennt nennen.
+   Die Sperrlogik bleibt in einstellungen-web.js; hier wird nur die Anzeige präzisiert. */
+function kontingentWerte(q){
+  const n = v => v == null || v === "" ? null : (Number.isFinite(Number(v)) ? Number(v) : null);
+  const limit = n(q && (q.daily_limit != null ? q.daily_limit : q.limit));
+  let used = n(q && (q.used_today != null ? q.used_today : q.used));
+  let remaining = n(q && (q.remaining != null ? q.remaining : q.remaining_runs));
+  if (used == null && remaining != null && limit != null) used = limit - remaining;
+  if (remaining == null && used != null && limit != null) remaining = limit - used;
+  return {limit, used, remaining};
+}
+function ohQuotaRemaining(q){
+  const w = kontingentWerte(q);
+  return w.remaining != null ? Math.max(0, w.remaining) : null;
+}
+function ohQuotaText(q){
+  const w = kontingentWerte(q);
+  if (w.limit == null || w.used == null || w.remaining == null) return "Kontingent unbekannt";
+  const reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
+  return Math.max(0, w.used) + "/" + w.limit + " verbraucht · " + Math.max(0, w.remaining) + " frei" + (reset ? " · Reset: " + reset : "");
+}
+if (typeof ohQuotaShow === "function"){ try { ohQuotaShow(); } catch (e) {} }
 /* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
    Schalter für `answer_style` im Assistenten-Profil (assistant.yml auf dem Standard-Branch). Die App selbst antwortet nicht; die Einstellung gilt für jeden
    neuen Chat mit GhostWriter. Wie im Chat („Kurz und klar dauerhaft“, START.md „Assistenten-Profil“) ändert ein Commit beide Dateien: assistant.yml und den

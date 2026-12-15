@@ -19,18 +19,19 @@ class WebApp(unittest.TestCase):
         for path, text in web_build.expected().items():
             self.assertEqual(path.read_text(encoding='utf-8'), text, f'{path.name}: python3 apps/web/build.py ausführen')
 
-    def test_kontingent_nennt_den_rest(self):
-        # „17 von 20 Sandbox-Starts heute" las sich wie verbraucht (#1295)
-        for name in ('einstellungen-web.js', 'index.html'):
+    def test_kontingent_nennt_verbraucht_und_frei(self):
+        # „17 von 20 Sandbox-Starts heute" las sich wie verbraucht (#1295, #1319)
+        for name in ('kontingent-web.js', 'index.html'):
             text = (WEB / name).read_text(encoding='utf-8')
-            self.assertIn('" Sandbox-Starts heute frei"', text, name)
+            self.assertIn('verbraucht · ', text, name)
+            self.assertIn(' frei', text, name)
 
     def test_alle_gemeinsamen_teile_eingebunden(self):
         src = (WEB / 'index.src.html').read_text(encoding='utf-8')
         used = {(WEB / m).resolve() for m in re.findall(r'^@@include (\S+)@@$', src, re.M)}
         shared = {p.resolve() for p in (APPS / 'shared').iterdir()}
         self.assertTrue(shared <= used, 'Die Web-App muss alle Teile aus apps/shared binden')
-        self.assertEqual({p.name for p in used - shared}, {'ports-web.js', 'net-web.js', 'merge3.js', 'git-web.js', 'outbox-web.js', 'snap-web.js', 'konflikt-web.js', 'fehler-web.js', 'provider-core-web.js', 'einstellungen-web.js', 'kopf-status-web.js', 'wizard-web.js', 'antworten-web.js', 'runs-web.js', 'ki-web.js', 'lektorat-web.js', 'import-web.js', 'figurenbild-web.js', 'anekdoten-web.js', 'voice-web.js', 'modelle-web.js', 'probelauf-web.js', 'version-web.js', 'regal-web.js', 'serie-web.js', 'serie-bearbeiten-web.js', 'serie-baende-web.js', 'serie-sammelband-web.js', 'konten-web.js', 'buch-anlegen-web.js', 'matter-web.js', 'matter-bearbeiten-web.js', 'matter-glossar-web.js', 'projekt-einstellungen-web.js', 'bilder-web.js', 'zeitleiste-web.js', 'bevollmaechtigung-web.js', 'milkdown-editor-web.js', 'editor-web.js', 'baustein-web.js', 'abschnitt-breit-web.js', 'figuren-chat-web.js', 'markieren-web.js', 'hinweise-web.js', 'merkliste-web.js', 'pdfstil-web.js', 'update-web.js', 'boot-web.js', 'web.css'})
+        self.assertEqual({p.name for p in used - shared}, {'ports-web.js', 'net-web.js', 'merge3.js', 'git-web.js', 'outbox-web.js', 'snap-web.js', 'konflikt-web.js', 'fehler-web.js', 'provider-core-web.js', 'einstellungen-web.js', 'kopf-status-web.js', 'kontingent-web.js', 'wizard-web.js', 'antworten-web.js', 'runs-web.js', 'ki-web.js', 'lektorat-web.js', 'import-web.js', 'figurenbild-web.js', 'anekdoten-web.js', 'voice-web.js', 'modelle-web.js', 'probelauf-web.js', 'version-web.js', 'regal-web.js', 'serie-web.js', 'serie-bearbeiten-web.js', 'serie-baende-web.js', 'serie-sammelband-web.js', 'konten-web.js', 'buch-anlegen-web.js', 'matter-web.js', 'matter-bearbeiten-web.js', 'matter-glossar-web.js', 'projekt-einstellungen-web.js', 'bilder-web.js', 'zeitleiste-web.js', 'bevollmaechtigung-web.js', 'milkdown-editor-web.js', 'editor-web.js', 'baustein-web.js', 'abschnitt-breit-web.js', 'figuren-chat-web.js', 'markieren-web.js', 'hinweise-web.js', 'merkliste-web.js', 'pdfstil-web.js', 'update-web.js', 'boot-web.js', 'web.css'})
 
     def test_kein_claude_anschluss_und_kein_fremder_host(self):
         for name in ('ports-web.js', 'boot-web.js'):
