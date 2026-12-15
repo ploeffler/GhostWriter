@@ -109,12 +109,35 @@ class ReportTests(unittest.TestCase):
         import yaml
         workflow = yaml.safe_load(Path('.github/workflows/update.yml').read_text())
         trigger = workflow.get('on', workflow.get(True))
-        self.assertEqual(trigger['schedule'], [{'cron': '0 6 * * *'}])
+        self.assertNotIn('schedule', trigger)
+        dispatcher = yaml.safe_load(Path('.github/workflows/update-dispatch.yml').read_text())
+        self.assertEqual(dispatcher.get('on', dispatcher.get(True))['schedule'], [{'cron': '0 6 * * *'}])
         step = workflow['jobs']['update']['steps'][-1]
         self.assertTrue(step['continue-on-error'])
         self.assertTrue(step['if'].startswith('always()'))   # #1023: zusätzlich nur nach erfolgreichem Checkout
         self.assertIn("steps.checkout.outcome == 'success'", step['if'])
         self.assertEqual(step['env']['UPDATE_OUTCOME'], '${{ steps.apply.outcome }}')
+
+    def test_run_name_and_dispatch_carry_the_release_rev(self):
+        import yaml
+        update = yaml.safe_load(Path('.github/workflows/update.yml').read_text())
+        self.assertEqual(update['run-name'], 'GhostWriter-Update ${{ inputs.rev || github.event_name }}')
+        trigger = update.get('on', update.get(True))
+        self.assertIn('rev', trigger['workflow_dispatch']['inputs'])
+        dispatcher = Path('.github/workflows/update-dispatch.yml').read_text()
+        self.assertIn('gh workflow run update.yml', dispatcher)
+        self.assertIn('-f rev=', dispatcher)
+        self.assertIn('releases/latest', dispatcher)
+
+    def test_automatic_dispatch_stays_automatic_when_paused(self):
+        with patch.dict(os.environ, {'UPDATE_PAUSED': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                                     'UPDATE_AUTOMATIC': 'true', 'UPDATE_OUTCOME': 'success'}, clear=True), \
+                patch.object(ds, '_pages', return_value=[]):
+            lines = []
+            ds._updates(lines, 'o/r', '2026-11-05')
+            text = '\n'.join(lines)
+            self.assertIn('Update übersprungen', text)
+            self.assertNotIn('manuelle Lauf', text)
 
 
 class ContentActivityTests(unittest.TestCase):

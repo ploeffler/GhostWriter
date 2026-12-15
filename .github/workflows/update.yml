@@ -1,4 +1,5 @@
 name: GhostWriter aktualisieren
+run-name: GhostWriter-Update ${{ inputs.rev || github.event_name }}
 
 # Holt neue GhostWriter-Versionen aus dem Hauptrepository
 # (ghostwriter-manifest.yml: upstream) und spielt sie automatisch in die
@@ -12,10 +13,15 @@ name: GhostWriter aktualisieren
 # Ohne Secret werden Workflow-Dateien ausgelassen und das wird gemeldet.
 
 on:
-  schedule:
-    - cron: '0 6 * * *'    # täglich 06:00 UTC (07:00 Wien MEZ, 08:00 MESZ)
   workflow_dispatch:
     inputs:
+      rev:
+        description: 'Release-Tag oder Rev für den Lauf-Namen (leer = Ereignisname)'
+        required: false
+      automatic:
+        description: 'Vom täglichen Auslöser gestartet (Automatik-Regeln gelten)'
+        type: boolean
+        default: false
       branch:
         description: 'Nur diesen Buch-Branch aktualisieren (leer = alle)'
         required: false
@@ -125,7 +131,7 @@ jobs:
         run: python scripts/limits.py . pause-flag --paused ${{ steps.limits.outputs.minutes_state == 'pause' }}
 
       - name: Hinweis-Issue „GhostWriter-Automatik pausiert“
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || inputs.automatic
         env:
           GH_TOKEN: ${{ github.token }}
           PAUSED: ${{ steps.limits.outputs.paused }}
@@ -142,7 +148,7 @@ jobs:
 
       - name: Updates einspielen
         id: apply
-        if: steps.limits.outputs.paused != 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.limits.outputs.paused != 'true' || (github.event_name == 'workflow_dispatch' && !inputs.automatic)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GHOSTWRITER_UPDATE_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN }}
@@ -195,10 +201,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DAILY_UPDATE_REPORT_PATH: ${{ runner.temp }}/ghostwriter-update-report.md
           GHOSTWRITER_INTERFACE_LANGUAGE: ${{ vars.GHOSTWRITER_INTERFACE_LANGUAGE }}
-          DAILY_REPORT_SEND: ${{ github.event_name == 'schedule' || (inputs.send_report && !inputs.dry_run) }}
+          DAILY_REPORT_SEND: ${{ github.event_name == 'schedule' || inputs.automatic || (inputs.send_report && !inputs.dry_run) }}
           DAILY_REPORT_RECIPIENT: ${{ vars.GHOSTWRITER_REPORT_RECIPIENT || github.actor }}
           UPDATE_OUTCOME: ${{ steps.apply.outcome }}
           UPDATE_PAUSED: ${{ steps.limits.outputs.paused }}
+          UPDATE_AUTOMATIC: ${{ inputs.automatic }}
           UPDATE_LIMIT_TEXT: ${{ steps.limits.outputs.text }}
           GHOSTWRITER_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
