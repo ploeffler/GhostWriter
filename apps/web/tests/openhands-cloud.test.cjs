@@ -622,6 +622,36 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(await api.ohStart("x"), "conv-after-legacy", "abgelaufenes Alt-Pending blockiert nicht");
   assert.equal(api.ohPendingGet(a1Repo), null, "abgelaufenes Alt-Pending wird freigegeben");
 
+  // #1273 Nachprüfung 1: je Buch bleibt der Alt-Eintrag erhalten; nur das angefragte Buch wird übernommen.
+  const a1BookB = "ploeffler/GhostWriter#buch/b";
+  const a1LegacyTwo = JSON.stringify({
+    [a1Book]:{task:"task-buch-a", book:a1Book, status:"PENDING", at:Date.now()},
+    [a1BookB]:{task:"task-buch-b", book:a1BookB, status:"PENDING", at:Date.now() - 60*1000}});
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book, a1BookB]), "gw.ki.openhands.pending":a1LegacyTwo}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-buch-a": json([{status:"READY", app_conversation_id:"conv-buch-a", sandbox_id:"sb-buch-a"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-buch-a", "eigenes Alt-Pending wird übernommen");
+  const afterA = JSON.parse(mem.get("gw.ki.openhands.pending") || "{}");
+  assert.equal(afterA[a1BookB] && afterA[a1BookB].task, "task-buch-b", "Alt-Eintrag des anderen Buchs bleibt erhalten");
+  ({api} = make({S:{...S, book:{branch:"buch/b"}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book, a1BookB]), "gw.ki.openhands.pending":a1LegacyTwo}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-buch-b": json([{status:"READY", app_conversation_id:"conv-buch-b", sandbox_id:"sb-buch-b"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-buch-b", "das zweite Buch übernimmt seinen eigenen Alt-Eintrag");
+
+  // #1273 Nachprüfung 2: Aufheben und Ablauf räumen die Alt-Schlüssel mit ab, damit nichts wieder auflebt.
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":JSON.stringify({
+    [a1Repo]:{task:"task-repo", book:a1Book, kind:"start", status:"PENDING", at:Date.now()},
+    [a1Book]:{task:"task-alt", book:a1Book, status:"PENDING", at:Date.now()}})}}));
+  assert.equal(api.ohPendingClear(a1Repo), true);
+  assert.equal(api.ohPendingGet(a1Repo, a1Book), null, "Alt-Eintrag lebt nach dem Aufheben nicht wieder auf");
+  const clearedStore = JSON.parse(mem.get("gw.ki.openhands.pending") || "{}");
+  assert.equal(clearedStore[a1Book], undefined, "Alt-Schlüssel ist beim Aufheben gelöscht");
+  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":JSON.stringify({
+    [a1Repo]:{task:"task-old", book:a1Book, kind:"start", status:"PENDING", at:Date.now() - 16*60*1000},
+    [a1Book]:{task:"task-alt", book:a1Book, status:"PENDING", at:Date.now()}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-neu"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-neu": json([{status:"READY", app_conversation_id:"conv-neu", sandbox_id:"sb-neu"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-neu", "abgelaufenes Repo-Pending blockiert nicht");
+  assert.equal(api.ohPendingGet(a1Repo, a1Book), null, "Ablauf räumt den Alt-Schlüssel mit ab");
+
   // #1273 Befund 5: Pending ohne Task (POST /app-conversations gescheitert) nutzt die vorhandene Sandbox weiter.
   ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":JSON.stringify({[a1Repo]:{sandbox_id:"sb-half", book:a1Book, kind:"anchor", status:"sandbox_created", at:Date.now()}})}, routes:{
     "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-half"}),

@@ -325,37 +325,43 @@ function ohAnchorGet(book){ return ohAnchors()[book] || null; }
 function ohAnchorSet(book, a){ if (!book || !a || !a.conversation_id || !a.sandbox_id) return; const o = ohAnchors(); o[book] = a; store.set(OH_ANCHOR_KEY, JSON.stringify(o)); }
 function ohAnchorDel(book){ const o = ohAnchors(); if (o[book]){ delete o[book]; store.set(OH_ANCHOR_KEY, JSON.stringify(o)); } OH_SERVER_ANCHOR = null; OH_SERVER_ANCHOR_KEY = ""; OH_SERVER_ANCHOR_KNOWN = false; }
 function ohPendingAll(){ try { const o = JSON.parse(store.get(OH_PENDING_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
-function ohPendingGet(key){
+function ohPendingGet(key, book){
   if (!key) return null;
   const o = ohPendingAll();
   if (o[key]) return o[key];
-  return ohPendingAdopt(key);
+  return ohPendingAdopt(key, book);
 }
-/* A1 (bis 1.9.10) legte den wartenden Start unter dem Buchschlüssel ab. Solche Alt-Einträge gehören zu
-   derselben Bibliothek und werden auf den Repo-Schlüssel übernommen, statt still liegen zu bleiben. */
-function ohPendingLegacy(key){
+/* A1 (bis 1.9.10) legte den wartenden Start unter dem Buchschlüssel ab. Übernommen wird nur der Eintrag
+   des angefragten Buchs; fremde Buchschlüssel bleiben unangetastet. */
+function ohPendingLegacyKeys(key){
   const o = ohPendingAll(), pre = key + "#";
-  return Object.keys(o).filter(k => k.indexOf(pre) === 0 && o[k]).map(k => ({key:k, p:o[k]}));
+  return Object.keys(o).filter(k => k.indexOf(pre) === 0 && o[k]);
 }
-function ohPendingAdopt(key){
-  const legacy = ohPendingLegacy(key);
-  if (!legacy.length) return null;
-  legacy.sort((a, b) => Number(b.p.at || 0) - Number(a.p.at || 0));
-  const newest = legacy[0].p;
-  legacy.forEach(l => ohPendingDel(l.key));
-  if (ohPendingExpired(newest)) return null;
-  ohPendingSet(key, newest);
-  return ohPendingGet(key);
+function ohPendingAdopt(key, book){
+  if (!book || book.indexOf(key + "#") !== 0) return null;
+  const legacy = ohPendingAll()[book];
+  if (!legacy) return null;
+  ohPendingDel(book);
+  if (ohPendingExpired(legacy)) return null;
+  ohPendingSet(key, legacy);
+  return ohPendingAll()[key] || null;
 }
 function ohPendingSet(key, p){ if (!key || !p) return; const o = ohPendingAll(); o[key] = Object.assign({at:Date.now()}, p); store.set(OH_PENDING_KEY, JSON.stringify(o)); }
 function ohPendingDel(key){ const o = ohPendingAll(); if (o[key]){ delete o[key]; store.set(OH_PENDING_KEY, Object.keys(o).length ? JSON.stringify(o) : ""); } }
+/* Aufheben, Ablauf und erledigte Starts räumen den Alt-Schlüssel des Buchs mit ab, sonst belebt ein späteres
+   Lesen ihn wieder. Alt-Einträge anderer Bücher bleiben stehen; ohne Buchangabe werden alle geräumt. */
+function ohPendingDrop(key, book){
+  ohPendingDel(key);
+  const keys = book && book.indexOf(key + "#") === 0 ? [book] : ohPendingLegacyKeys(key);
+  keys.forEach(k => ohPendingDel(k));
+}
 /* Ohne Task (POST /app-conversations gescheitert) gibt es nichts abzuwarten: kürzere Sperre. */
 function ohPendingExpired(p){
   const at = Number(p && p.at);
   if (!Number.isFinite(at)) return true;
   return Date.now() - at > (p && p.task ? OH_PENDING_TTL : OH_PENDING_NOTASK_TTL);
 }
-function ohPendingClear(key){ const p = ohPendingGet(key); if (p) ohPendingDel(key); return !!p; }
+function ohPendingClear(key, book){ const had = !!ohPendingAll()[key] || ohPendingLegacyKeys(key).length > 0; ohPendingDrop(key, book); return had; }
 function ohMetric(name){ try { const m = JSON.parse(store.get(OH_METRICS_KEY) || "{}") || {}; m[name] = Number(m[name] || 0) + 1; m.at = Date.now(); store.set(OH_METRICS_KEY, JSON.stringify(m)); } catch (e) {} }
 function ohWithLock(run){
   if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function")
@@ -743,31 +749,31 @@ async function ohWaitStart(started, ctx){
       warmPool = warmPool || !!t.sandbox_from_warm_pool;
       ohPendingSet(key, {task, conversation_id:id || ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:t.status || "pending"});
       const err = ohStartTaskError(t);
-      if (err){ ohPendingDel(key); throw {message:err, status:t.status}; }
+      if (err){ ohPendingDrop(key, ctx.book); throw {message:err, status:t.status}; }
     }
     if (!id) await new Promise(done => setTimeout(done, 1500));
   }
   if (!id) return {task, id:null, sandbox, reuseFallback, warmPool};
-  ohPendingDel(key);
+  ohPendingDrop(key, ctx.book);
   return {id, sandbox, task, reuseFallback, warmPool};
 }
-async function ohPendingResolve(key){
-  const p = ohPendingGet(key);
+async function ohPendingResolve(key, book){
+  const p = ohPendingGet(key, book);
   if (!p) return null;
   if (!p.task){
-    if (ohPendingExpired(p)){ ohPendingDel(key); throw {message:"Der wartende Start ist abgelaufen und wurde freigegeben. Bitte erneut starten.", expired:true}; }
+    if (ohPendingExpired(p)){ ohPendingDrop(key, book); throw {message:"Der wartende Start ist abgelaufen und wurde freigegeben. Bitte erneut starten.", expired:true}; }
     return null;
   }
   const r = await ohFetch("/api/v1/app-conversations/start-tasks?ids=" + encodeURIComponent(p.task));
   const t = Array.isArray(r) ? r[0] : (r && (r.items || r.start_tasks) ? (r.items || r.start_tasks)[0] : r);
   const err = ohStartTaskError(t);
-  if (err){ ohPendingDel(key); throw {message:err, status:t.status}; }
+  if (err){ ohPendingDrop(key, book); throw {message:err, status:t.status}; }
   if (t && t.app_conversation_id){
-    ohPendingDel(key);
+    ohPendingDrop(key, book);
     return {id:t.app_conversation_id, sandbox:t.sandbox_id || p.sandbox_id || "", task:p.task, conversation_id:p.conversation_id || "",
       reuseFallback:!!t.sandbox_reuse_fallback, warmPool:!!t.sandbox_from_warm_pool};
   }
-  if (ohPendingExpired(p)){ ohPendingDel(key); throw {message:"Der wartende Start ist abgelaufen und wurde freigegeben. Bitte erneut starten.", expired:true}; }
+  if (ohPendingExpired(p)){ ohPendingDrop(key, book); throw {message:"Der wartende Start ist abgelaufen und wurde freigegeben. Bitte erneut starten.", expired:true}; }
   return null;
 }
 async function ohAdoptStart(run, ctx){
@@ -821,16 +827,16 @@ async function ohSandboxCreateLocked(){
   if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
   const key = ohSandboxKey(), book = ohConsentBook();
-  let pending = ohPendingGet(key), halfSandbox = "";
+  let pending = ohPendingGet(key, book), halfSandbox = "";
   if (pending && ohPendingExpired(pending)){
     // Ohne Task gibt es nichts mehr abzuwarten; die schon angelegte Sandbox bleibt verwendbar.
     if (!pending.task && pending.sandbox_id) halfSandbox = pending.sandbox_id;
-    ohPendingDel(key); pending = null;
+    ohPendingDrop(key, book); pending = null;
   }
   if (pending){
     if (pending.kind === "start" || (pending.book && pending.book !== book))
       throw {message:"Für diese Bibliothek läuft noch ein Start für ein anderes Buch. Bitte warten; es wird keine zweite Sandbox angelegt.", pending:true, task:pending.task, sandbox_id:pending.sandbox_id};
-    const run = await ohPendingResolve(key);
+    const run = await ohPendingResolve(key, book);
     if (run){
       ohAnchorSet(key, {conversation_id:run.id, sandbox_id:run.sandbox || pending.sandbox_id, at:Date.now(), source:"local"});
       OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"running", since:Date.now(), text:"Sandbox angelegt."}); ohCheckWrite(OH_CHECK);
@@ -900,14 +906,14 @@ async function ohStartLocked(text, opts){
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
   const key = ohSandboxKey(), book = ohConsentBook();
-  let pending = ohPendingGet(key);
-  if (pending && ohPendingExpired(pending)){ ohPendingDel(key); pending = null; }
+  let pending = ohPendingGet(key, book);
+  if (pending && ohPendingExpired(pending)){ ohPendingDrop(key, book); pending = null; }
   if (pending){
     if (pending.kind === "anchor")
       throw {message:"Die Sandbox-Anker-Sitzung wird noch angelegt. Bitte kurz warten; es wird kein zweiter Start gesendet.", pending:true, task:pending.task};
     if (pending.book && pending.book !== book)
       throw {message:"Für diese Bibliothek läuft noch ein Start für ein anderes Buch. Bitte warten; es wird kein zweiter Start gesendet.", pending:true, task:pending.task};
-    const run = await ohPendingResolve(key);
+    const run = await ohPendingResolve(key, book);
     if (!run) throw {message:"Ein Start läuft noch. Bitte kurz warten; es wird kein zweiter Start gesendet.", pending:true, task:pending.task};
     return ohAdoptStart(run, {key, book, anchor:ohAnchorGet(key), sandbox_id:run.sandbox, profile:ohProfileGet(book)});
   }
@@ -1002,7 +1008,7 @@ function ohBody(){
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
-  const pending = ohPendingGet(ohSandboxKey());
+  const pending = ohPendingGet(ohSandboxKey(), ohConsentBook());
   const ai = SET.aiLib || {}, aiModel = ai.default_model ? (String(ai.default_provider || "") ? String(ai.default_provider) + "/" : "") + String(ai.default_model) : "";
   const quotaHint = quota ? `<p class="dim" role="status" style="margin:6px 0;color:#b91c1c">Sandbox-Kontingent erschöpft${reset ? ", zurückgesetzt um " + esc(reset) : ""}. ${blocked ? "Eine neue Sandbox ist gesperrt; bitte später oder die Warteschlange nutzen." : quotaKnown ? "Bestehende Sitzungen bleiben nutzbar." : "Bestehende Sitzungen bleiben nutzbar; eine neue Sandbox wird beim Start geprüft."}</p>` : "";
   const pendingHint = pending ? `<p class="dim" role="status" style="margin:6px 0">Ein Start wartet noch (${esc(pending.status || "offen")}). <button class="link" data-act="set-oh-pending-clear">Wartenden Start aufheben</button></p>` : "";
@@ -1438,7 +1444,7 @@ document.addEventListener("click", async ev => {
   if (a === "set-ai-setup"){ ev.preventDefault(); return settingsView("ki"); }
   if (a === "set-oh-pending-clear"){ ev.preventDefault();
     if (!confirm("Wartenden Start aufheben? Ein neuer Start kann eine zweite Sandbox anlegen.")) return;
-    ohPendingClear(ohSandboxKey()); return settingsView("ki");
+    ohPendingClear(ohSandboxKey(), ohConsentBook()); return settingsView("ki");
   }
   if (a === "set-oh-start"){ ev.preventDefault();
     if (OH_SENDING) return;
