@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "resources": [
+    {
+      "resource_key": "123456789:openhands:acct-openhands-1",
+      "repository_id": "123456789",
+      "repository": "ploeffler/GhostWriter",
+      "provider": "openhands",
+      "provider_account_id": "acct-openhands-1",
+      "generation": 2,
+      "state": "ready",
+      "updated_at": "2026-12-14T21:30:00Z",
+      "sandbox_id": "sb-acct-1",
+      "anchor_conversation_id": "conv-acct-1"
+    },
+    {
+      "resource_key": "123456789:openhands:acct-openhands-2",
+      "repository_id": "123456789",
+      "repository": "ploeffler/GhostWriter",
+      "provider": "openhands",
+      "provider_account_id": "acct-openhands-2",
+      "generation": 2,
+      "state": "paused",
+      "updated_at": "2026-12-14T21:30:00Z",
+      "sandbox_id": "sb-acct-2",
+      "anchor_conversation_id": "conv-acct-2"
+    }
+  ],
+  "updated_at": "2026-12-14T21:30:00Z"
+}
