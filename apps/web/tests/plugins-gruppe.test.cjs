@@ -4,9 +4,9 @@
 const assert = require("node:assert/strict"), vm = require("node:vm");
 const harness = require("./harness-web.cjs");
 
-const GY = "# Kommentar bleibt\nproject:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true\nstructure:\n  chapters: []\n";
+const GY = "# Kommentar bleibt\nproject:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true   # gemeinsamer Bestand\n    # Region folgt unten\nstructure:\n  chapters: []\n";
 const MANIFEST = "plugins:\n  defaults:\n    base: [leserunde, veroeffentlichen]\n    book_types:\n      guide: [reiseführer, wanderführer]\n    meta:\n      leserunde:\n        title: {de: Leserunde, en: Reading round}\n        description: {de: Testleser-Runden, en: Test-reader rounds}\n      erinnerung:\n        title: {de: Erinnerung}\n        description: {de: Nur auf Deutsch}\n";
-const FILM = "name: film\ntitle: {de: Film, en: Film}\nversion: 0.1.0\ndescription: {de: Teaser und Kurzfilm, en: Teaser}\n";
+const FILM = "name: film\ntitle: {de: Film, en: Film}\nversion: 0.1.0\ndescription: {de: Teaser und Kurzfilm, en: Teaser}\nsettings:\n  type: object\n  required: [region]\n  properties:\n    region:\n      type: string\n      title: {de: Region, en: Region}\n      description: {de: Zielgebiet des Films, en: Film region}\n    level:\n      type: string\n      title: {de: Stufe}\n      enum: [leicht, streng]\n    count:\n      type: integer\n      minimum: 1\n    strict:\n      type: boolean\n    options:\n      type: object\n";
 const GUIDE = "name: guide\ntitle: {de: Guide, en: Guide}\nversion: 0.2.0\ndescription: {de: Revierführer, en: Guide}\n";
 
 function make(o){
@@ -15,7 +15,7 @@ function make(o){
     ".ghostwriter/plugins/film/plugin.yml":FILM, ".ghostwriter/plugins/guide/plugin.yml":GUIDE}, o.files || {}), calls = [];
   const ctx = {
     S:o.S || {book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{book_type:"Reiseführer"}, plugins:{film:{use_library:true}}}},
-    window:{}, document:{addEventListener(){}, querySelectorAll:() => o.boxes || [], getElementById(){ return null; }},
+    window:{}, document:{addEventListener(){}, querySelectorAll:sel => /data-plugin-field/.test(sel) ? (o.fields || []) : (o.boxes || []), getElementById(){ return null; }},
     esc:s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     $:() => null, store:{get:k => k === "gw.lang" ? (o.lang || "de") : null, set(){}}, fetch:async () => ({json:async () => ({functions:[]})}), console, busy(){},
     confirm:() => o.confirm !== false, roleWhy:() => o.roleWhy || "", prepareWork:async () => "ghostwriter/buch/a",
@@ -31,7 +31,7 @@ function make(o){
   };
   harness.run(ctx, ["vendor/js-yaml.min.js"]);
   ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, savePlugins, SET_GROUPS", ["projekt-einstellungen-web.js"]);
+  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, pluginSettingSet, savePlugins, savePluginSettings, SET_GROUPS", ["projekt-einstellungen-web.js"]);
   ctx.settingsView = () => { calls.push({settings:true}); };
   return {ctx, files, calls, api:ctx.api};
 }
@@ -66,6 +66,53 @@ function make(o){
   assert.match(html, /Daten vorhanden/);
   assert.match(html, /eigene Einstellungen: use_library/);
   assert.match(html, /data-act="set-plugins-save"/);
+  assert.match(html, /data-act="lib-plugin-config"/);
+  assert.match(html, /id="plugin-cfg-film"/);
+  assert.match(html, /data-plugin-field="region"/);
+  assert.match(html, /Pflichtfeld/);
+  assert.match(html, /nicht konfiguriert: region/);
+  assert.match(html, /data-plugin-field="level"/);
+  assert.match(html, /data-plugin-kind="number"/);
+  assert.match(html, /data-plugin-kind="bool"/);
+  assert.match(html, /data-plugin-kind="json"/);
+  assert.doesNotMatch(html, /id="plugin-cfg-guide"/, "ausgeschaltete Plugins haben kein Formular");
+
+  // Einstellungen speichern: nur das geänderte Feld, Kommentare bleiben
+  m = make({fields:[{dataset:{pluginField:"region", pluginKind:"text"}, value:"Adria"}]});
+  await m.api.pluginData();
+  await m.api.savePluginSettings("film");
+  const sentCfg = m.calls.find(c => c.files);
+  assert.deepEqual(sentCfg, {files:["ghostwriter.yml"], message:"Plugin film: Einstellungen geändert", action:"project.plugins.update"});
+  const saved = m.ctx.window.jsyaml.load(m.files["ghostwriter.yml"]);
+  assert.equal(saved.plugins.film.region, "Adria");
+  assert.equal(saved.plugins.film.use_library, true);
+  assert.match(m.files["ghostwriter.yml"], /# Kommentar bleibt/);
+  assert.match(m.files["ghostwriter.yml"], /# gemeinsamer Bestand/);
+  assert.match(m.files["ghostwriter.yml"], /# Region folgt unten/);
+  assert.equal(m.ctx.S.msg.kind, "ok");
+  // Leeres Pflichtfeld wird beim Entfernen gemeldet, kein Commit
+  m = make({S:{book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{book_type:"Reiseführer"}, plugins:{film:{use_library:true, region:"Adria"}}}},
+    files:{"ghostwriter.yml":GY.replace("# Region folgt unten", "region: Adria\n    # Region folgt unten")},
+    fields:[{dataset:{pluginField:"region", pluginKind:"text"}, value:""}]});
+  await m.api.pluginData();
+  await assert.rejects(() => m.api.savePluginSettings("film"), e => /region fehlt/.test(e.message));
+  assert.equal(m.calls.some(c => c.files), false);
+  // Leeres optionales Feld entfernt nur diese Angabe
+  m = make({S:{book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{book_type:"Reiseführer"}, plugins:{film:{use_library:true, region:"Adria", level:"leicht"}}}},
+    files:{"ghostwriter.yml":GY.replace("# Region folgt unten", "region: Adria\n    level: leicht\n    # Region folgt unten")},
+    fields:[{dataset:{pluginField:"level", pluginKind:"enum"}, value:""}]});
+  await m.api.pluginData();
+  await m.api.savePluginSettings("film");
+  const cleared = m.ctx.window.jsyaml.load(m.files["ghostwriter.yml"]);
+  assert.equal("level" in cleared.plugins.film, false);
+  assert.equal(cleared.plugins.film.use_library, true);
+
+  // Ohne Schreibrecht: Formular nur lesend, Grund sichtbar
+  m = make({roleWhy:"Du hast in diesem Buch nur Leserechte (Rolle Leser)."});
+  const pdRead = await m.api.pluginData(), htmlRead = m.api.pluginBody(pdRead);
+  assert.match(htmlRead, /nur Leserechte/);
+  assert.match(htmlRead, /data-plugin-field="region"[^>]* disabled/);
+  assert.match(htmlRead, /data-act="lib-plugin-save" data-plugin="film" disabled/);
 
   // Bediensprache Englisch: Metadaten aus dem Manifest, Rückfall bleibt die andere Sprache
   m = make({lang:"en"});
