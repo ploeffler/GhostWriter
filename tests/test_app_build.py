@@ -4,10 +4,16 @@ import re
 import unittest
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent.parent / 'apps' / 'claude'
+APPS = Path(__file__).resolve().parent.parent / 'apps'
+APP = APPS / 'claude'
 spec = importlib.util.spec_from_file_location('app_build', APP / 'build.py')
 app_build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app_build)
+
+WEB = APPS / 'web'
+web_spec = importlib.util.spec_from_file_location('web_app_build', WEB / 'build.py')
+web_build = importlib.util.module_from_spec(web_spec)
+web_spec.loader.exec_module(web_build)
 
 
 class AppBuild(unittest.TestCase):
@@ -25,6 +31,24 @@ class AppBuild(unittest.TestCase):
     def test_shared_kennt_keinen_konnektor(self):
         for p in sorted((APP.parent / 'shared').glob('*.js')):
             self.assertNotRegex(p.read_text(encoding='utf-8'), r'[^\w.]call\("[a-z_]+"', p.name + ': Konnektor-Aufruf gehört nach apps/claude/ports-claude.js')
+
+
+class WebBuild(unittest.TestCase):
+    def test_index_html_passt_zu_den_quellen(self):
+        self.assertEqual((WEB / 'index.html').read_text(encoding='utf-8'), web_build.expected()[WEB / 'index.html'],
+                         'python3 apps/web/build.py ausführen (index.html nie von Hand ändern)')
+
+    def test_alle_web_quellen_eingebunden(self):
+        src = (WEB / 'index.src.html').read_text(encoding='utf-8')
+        includes = re.findall(r'^@@include (\S+)@@$', src, re.M)
+        self.assertEqual(sorted({p for p in includes if includes.count(p) > 1}), [], 'Include-Zeile doppelt')
+        used = {(WEB / p).resolve() for p in includes}
+        shared = {p.resolve() for p in (APPS / 'shared').iterdir()}
+        sources = {p.resolve() for p in WEB.glob('*.js') if p.name not in {'sw.js', 'sw.src.js'}}
+        sources |= {p.resolve() for p in (WEB / 'ai').glob('*.js')}
+        sources.add((WEB / 'web.css').resolve())
+        self.assertEqual(sorted(map(str, sources - used)), [], 'Quelle nicht in index.src.html eingebunden')
+        self.assertEqual(sorted(map(str, used - shared - sources)), [], 'Unbekannte Quelle in index.src.html')
 
 
 if __name__ == '__main__':

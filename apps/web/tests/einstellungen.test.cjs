@@ -1,7 +1,7 @@
 // Einstellungen als Akkordeon (#1057). Aufruf: node apps/web/tests/einstellungen.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const src = fs.readFileSync(path.join(__dirname, "..", "einstellungen-web.js"), "utf8");
+const assert = require("node:assert/strict");
+const harness = require("./harness-web.cjs");
 const mem = {}, app = {innerHTML:""}, listeners = {};
 const ctx = {
   S:{view:"connect"}, esc:s => String(s), $:id => id === "app" ? app : null,
@@ -18,9 +18,7 @@ const ctx = {
   window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null},
   GW_PORTS:{}
 };
-vm.createContext(ctx);
-vm.runInContext(src + "\nthis.api = {SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY};", ctx);
-const A = ctx.api;
+const A = harness.settings(ctx, "SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY");
 // Die Datei definiert setConn/setDevice/setStore selbst; für die Ansicht ersetzen.
 ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
@@ -51,7 +49,7 @@ assert.match(acc, /<details class="gw-acc set-acc" id="set-fehler" data-set="feh
 assert.match(acc, /<span class="set-st err"><span class="set-dot"><\/span>3 gemerkt<\/span>/);
 assert.match(acc, /<i class="ti ti-alert-triangle set-ic" aria-hidden="true"><\/i>/);
 // Gruppen-Symbole kommen aus dem geprüften App-Satz, nicht als Emoji
-const iconCss = fs.readFileSync(path.join(__dirname, "..", "vendor", "icons.css"), "utf8");
+const iconCss = harness.read("vendor/icons.css");
 for (const g of A.SET_GROUPS){
   assert.match(g.icon, /^ti-[a-z0-9-]+$/);
   assert.match(iconCss, new RegExp("\\." + g.icon + "\\{"));

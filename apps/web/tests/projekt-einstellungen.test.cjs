@@ -1,7 +1,8 @@
 // Bucheinstellungen und Ausgabeoptionen in der Web-App (#1059, project.settings.*, project.output.*). Aufruf: node apps/web/tests/projekt-einstellungen.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8"), ROOT = path.join(__dirname, "..", "..", "..");
+const harness = require("./harness-web.cjs");
+const ROOT = path.join(__dirname, "..", "..", "..");
 const SCHEMA = fs.readFileSync(path.join(ROOT, "schemas", "ghostwriter.schema.json"), "utf8");
 const GY0 = "# Kommentar bleibt\nproject:\n  title: \"Test\"\n  language: de\nworkflow:\n  current_phase: writing  # Phase\n  fact_checking_default: optional\ntypesetting:\n  page_size: a5\n  font_size: 11   # Größe\n  formats:\n  - pdf\n  - epub\nlimits:\n  ai_budget_monthly: 10\nstructure:\n  chapters: []\n";
 const GY_SRC = "# Quellen bleiben kommentiert\nsources:\n  notes: footnotes\n  style: notes\n  bibliography:\n    enabled: true\n    scope: cited\n    title: Literatur\nstructure:\n  chapters: []\n";
@@ -14,8 +15,8 @@ function make(o){
     changed: (f, orig) => Object.entries(f).filter(([p, c]) => c != null && c !== orig[p]).map(([p, content]) => ({path:p, content})),
     commit: async (fs_, message, opts) => { calls.push({files:fs_.map(f => f.path), message, action:opts.action}); fs_.forEach(f => { files[f.path] = f.content; }); return {}; },
     savedMsg: w => ({kind:"ok", html:w}), failMsg: e => ({kind:"err", html:e.message}), show: (v, a) => calls.push({show:v}), form: (n, d) => calls.push({form:n, data:d}), GW_PORTS:{}};
-  vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/projekt-einstellungen-web.js") + "\nthis.api = {psSet, psSave, psSettingsData, psOutputData, psSection, psBackTexts, psDiff, psIsbnOk};", ctx);
+  harness.run(ctx, ["vendor/js-yaml.min.js"]); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
+  harness.run(ctx, ["projekt-einstellungen-web.js"]); vm.runInContext("this.api = {psSet, psSave, psSettingsData, psOutputData, psSection, psBackTexts, psDiff, psIsbnOk};", ctx);
   return {ctx, files, calls};
 }
 const J = x => JSON.parse(JSON.stringify(x));
@@ -60,7 +61,7 @@ const J = x => JSON.parse(JSON.stringify(x));
   ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{bibliography:{group:"chapter"}}});
   assert.deepEqual(J(ctx.window.jsyaml.load(files["ghostwriter.yml"]).sources.bibliography), {enabled:true, scope:"cited", group:"chapter", title:"Literatur"});
   // Das Widget zeigt die Quellenfelder und sendet sie im Projekteinstellungs-Auftrag
-  const widget = read("web/vendor/gw-lite.js"); for (const id of ["gw-snotes", "gw-sstyle", "gw-sgroup", "gw-sscope"]) assert.match(widget, new RegExp(id)); assert.match(widget, /sources:\{notes:\$\('gw-snotes'\)\.value,style:\$\('gw-sstyle'\)\.value,bibliography:\{scope:\$\('gw-sscope'\)\.value,group:\$\('gw-sgroup'\)\.value\}\}/);
+  const widget = harness.read("vendor/gw-lite.js"); for (const id of ["gw-snotes", "gw-sstyle", "gw-sgroup", "gw-sscope"]) assert.match(widget, new RegExp(id)); assert.match(widget, /sources:\{notes:\$\('gw-snotes'\)\.value,style:\$\('gw-sstyle'\)\.value,bibliography:\{scope:\$\('gw-sscope'\)\.value,group:\$\('gw-sgroup'\)\.value\}\}/);
   // ghostwriter.yml inzwischen geändert (anderer Stand als beim Öffnen): nichts überschrieben
   ({ctx, files, calls} = make()); await A().psSettingsData(); files["ghostwriter.yml"] += "# fremd\n"; await A().psSave("settings", {typesetting:{toc_depth:2}}); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /inzwischen an anderer Stelle geändert/); assert.equal(calls.some(c => c.files), false);
   // Ausgabeoptionen: Formular mit Werten, Rückseitentexte aus der Datei

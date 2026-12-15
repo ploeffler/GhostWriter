@@ -1,8 +1,8 @@
 // KI-Gruppe in den Einstellungen (#1112, Q199): Modell, lokaler Server, Anbieter, Schlüssel im Browser.
 // Aufruf: node apps/web/tests/ki-gruppe.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
+const assert = require("node:assert/strict");
+const harness = require("./harness-web.cjs");
 const KEY = "sk-test-geheim-123456";
 function make(o){
   o = o || {};
@@ -13,8 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  vm.createContext(ctx);
-  vm.runInContext(read("web/einstellungen-web.js") + "\nthis.api = {kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S};", ctx);
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {

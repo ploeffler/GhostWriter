@@ -1,10 +1,8 @@
 // Editor-Einstellung (#1155): lokaler Schlüssel gw.editor, URL-Override, sichtbare Auswahl.
 const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const vm = require('vm');
-const root = path.join(__dirname, '..');
-const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+const harness = require('./harness-web.cjs');
+const read = harness.read;
 const source = read('editor-web.js');
 
 function load(search, stored){
