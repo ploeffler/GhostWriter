@@ -8,7 +8,7 @@ const el = (extra) => Object.assign({textContent:"", innerHTML:"", dataset:{}, s
   const promptCtx = {}; vm.createContext(promptCtx);
   vm.runInContext(src.split("function figureChatPanel")[0] + "\nthis.p = figureChatPrompt;", promptCtx);
   assert.equal(promptCtx.p("Anna", "Wie geht es dir?"),
-    "Figurengespräch Anna\n\nAntworte in der Rolle von Anna. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nWie geht es dir?");
+    "Figurengespräch Anna\n\nAntworte in der Rolle von Anna. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nFrage:\nWie geht es dir?");
   const parts = {".gw-wchat-hint":el(), ".gw-wchat-log":el(), ".gw-wchat-cost":el(), "textarea":el({value:""}), '[data-figchat="send"]':el(), ".gw-wchat-msg":el(), "details":el({open:true})};
   const panel = el({querySelector: sel => parts[sel] || null});
   const head = el(), inserted = [], box = {dataset:{id:"char-anna"}, querySelector: sel => sel === "[data-figchat]" ? (inserted[0] || null) : sel === "#f-name" ? {value:"Anna"} : sel === ":scope > div" ? head : null,

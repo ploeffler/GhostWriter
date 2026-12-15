@@ -338,6 +338,20 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:14px;resize:vertical}
 .gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 12px 8px}
 .gw-wchat-msg{margin:0 12px 10px;font-size:12px}
+.gw-figchat-head{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;min-height:44px;overflow:hidden}
+.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--text-secondary);overflow:hidden}
+.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.gw-figchat-meta{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;flex-wrap:wrap;font-size:13px}
+.gw-figchat-meta b{font-size:14px;overflow-wrap:anywhere}
+.gw-figchat-meta span{font-size:12px;color:var(--text-secondary)}
+.gw-figchat-state{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
+.gw-figchat-lamp[data-state="ok"]{background:#2f9e62;box-shadow:0 0 0 3px rgba(47,158,98,.18)}
+.gw-figchat-lamp[data-state="busy"]{background:#d9a514;box-shadow:0 0 0 3px rgba(217,165,20,.2)}
+.gw-figchat-lamp[data-state="err"]{background:#c43d3d;box-shadow:0 0 0 3px rgba(196,61,61,.18)}
+.gw-wchat-m>div p{margin:0 0 4px}
+.gw-wchat-m>div p:last-child{margin-bottom:0}
+@media (max-width:640px){.gw-figchat-state{font-size:11px}.gw-figchat-head{padding:8px 10px 6px}.gw-figchat-meta{font-size:12px}.gw-figchat-meta span{font-size:11px}.gw-wchat-cost{font-size:11px;line-height:1.4}}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
 .gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
 .gw-selbar[hidden]{display:none}
@@ -1505,7 +1519,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "92f7f1cbc9ec", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "9c2cc15b5fd9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -8570,7 +8584,7 @@ function bookWideApply(root){
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
   const base = `Figurengespräch ${who}\n\nAntworte in der Rolle von ${who}. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
-  return base + (context ? "\n\n" + String(context).trim() : "") + "\n\n" + msg;
+  return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
 }
 function figureChatContext(box, name){
   const val = sel => { const el = box && box.querySelector ? box.querySelector(sel) : null; return el && el.value != null ? String(el.value).trim() : ""; };
@@ -8656,15 +8670,44 @@ async function ohStartFigureLocked(id, name, text, context){
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur")});
   return run.id;
 }
+function figureChatVisible(m){
+  if (!m || m.kind !== "message" || m.from !== "du") return m;
+  const s = String(m.text || ""), marker = "\n\nFrage:\n";
+  if (s.startsWith("Figurengespräch ") && s.includes(marker)) return Object.assign({}, m, {text:s.slice(s.lastIndexOf(marker) + marker.length)});
+  if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
+  return m;
+}
+function figureChatInitials(name){
+  return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+}
+function figureChatMarkdown(text){
+  const t = String(text || "");
+  if (typeof mdDoc === "function") return mdDoc(t);
+  return esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
+}
+function figureChatLamp(st){
+  if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung fehlt"};
+  if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
+  if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
+  if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
+  return {state:"ok", text:"bereit"};
+}
 function figureChatPanel(root){
   const box = root && root.querySelector && root.querySelector("#gw-figur");
   if (!box || box.querySelector("[data-figchat]")) return;
   const name = ((box.querySelector("#f-name") || {}).value || "").trim() || box.dataset.id || "Figur";
   const id = String((box.dataset && box.dataset.id) || name).trim() || name;
   const context = figureChatContext(box, name);
+  const role = ((box.querySelector("#f-role") || {}).value || "").trim() || box.dataset.role || "";
+  const roleText = typeof ROLE_DE !== "undefined" ? (ROLE_DE[role] || role) : role;
+  const img = box.querySelector("figure img"), portrait = (img && img.src) || "";
+  const lamp0 = figureChatLamp(null);
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Figurengespräch"); panel.dataset.figchat = "1";
-  panel.innerHTML = `<details open><summary><b>Figurengespräch</b> <span class="dim">OpenHands</span></summary>`
-    + `<p class="dim gw-wchat-ctx">Figur: ${esc(name)}</p>`
+  panel.innerHTML = `<details open><summary><b>Figurengespräch</b></summary>`
+    + `<div class="gw-figchat-head"><span class="gw-figchat-ava">${portrait ? `<img src="${esc(portrait)}" alt="${esc(name)}">` : `<span aria-hidden="true">${esc(figureChatInitials(name))}</span>`}</span>`
+    + `<div class="gw-figchat-meta"><b>${esc(name)}</b>${roleText ? `<span>${esc(roleText)}</span>` : ""}<span class="dim">OpenHands</span></div>`
+    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></div>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
@@ -8674,18 +8717,21 @@ function figureChatPanel(root){
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
-    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
+    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state");
   let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
   const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
   const render = st => {
     loaded = true;
     last = st;
-    const msgs = st.messages || [];
+    const msgs = (st.messages || []).map(figureChatVisible).filter(m => m && String(m.text || "").trim());
     log.innerHTML = msgs.length ? msgs.map(m => m.kind === "message"
-      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div></div>`
+      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${m.from === "du" ? esc(m.text) : figureChatMarkdown(m.text)}</div></div>`
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
+    const lampState = figureChatLamp(st);
+    if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
+    if (state) state.textContent = lampState.text;
     hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
