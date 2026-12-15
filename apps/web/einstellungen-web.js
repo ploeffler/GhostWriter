@@ -558,7 +558,14 @@ async function ohAiConfig(){
     ai = (d && d.ai) || {};
     SET.aiLib = ai;
   }
-  const provider = String(ai.default_provider || "").trim(), model = String(ai.default_model || "").trim();
+  let provider = String(ai.default_provider || "").trim(), model = String(ai.default_model || "").trim();
+  if (!provider || !model){
+    /* Buch und Serie gehen vor der Bibliothek (#1162); fehlt nur das Modell, gilt das Standardmodell des Anbieters (#1280). */
+    const eff = typeof kiProvider === "function" ? kiProvider() : {provider:"", model:""};
+    provider = provider || String(eff.provider || "").trim();
+    model = model || String(eff.model || "").trim();
+  }
+  if (provider && !model) model = KI_DEFAULT_MODELS[provider] || "";
   if (!provider || !model) throw {setup:true, code:"ai_setup", message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
   return {provider, model, llm_model:model.startsWith(provider + "/") ? model : provider + "/" + model};
 }
@@ -1308,7 +1315,7 @@ async function kiSaveProvider(){
   const a = await GW_PORTS.git.account({fresh:true});
   return GW_PORTS.git.withAccount(a, async guard => {
     const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true); guard();
-    const text = psSet(cur.text, "ai_providers", "default", {provider:prov, model});
+    const text = psSet(cur.text, "ai_providers", "default", {provider:prov, model: model || KI_DEFAULT_MODELS[prov] || ""});
     const out = window.jsyaml.load(text) || {}, errors = [], schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", work, true)).text);
     psCheck(schema.properties.ai_providers.properties.default, out.ai_providers.default, "ai_providers.default", errors);
     if (errors.length) throw {message:"KI-Anbieter nicht gespeichert: " + errors.join("; ")};
@@ -1336,7 +1343,8 @@ async function kiSaveLibrary(){
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
   const data = (cur && window.jsyaml.load(cur.text || "")) || {}, ai = data.ai || {};
   ai.default_provider = prov;
-  if (model) ai.default_model = model; else delete ai.default_model;
+  const modelUse = model || KI_DEFAULT_MODELS[prov] || "";
+  if (modelUse) ai.default_model = modelUse; else delete ai.default_model;
   if (url) ai.local_server = {url, model:srvModel}; else delete ai.local_server;
   data.ai = ai;
   const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
