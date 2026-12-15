@@ -1088,7 +1088,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.10", APP_BUILD = "f43881d7fa7e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.10", APP_BUILD = "de1def0d0562", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1485,17 +1485,43 @@ function kiStatus(){
 const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor", OH_BOOK_KEY = "gw.ki.openhands.book", OH_PROFILE_KEY = "gw.ki.openhands.profile", OH_PENDING_KEY = "gw.ki.openhands.pending", OH_METRICS_KEY = "gw.ki.openhands.metrics";
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
 function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckClear(); }
-const OH_PENDING_TTL = 15 * 60 * 1000;
+const OH_PENDING_TTL = 15 * 60 * 1000, OH_PENDING_NOTASK_TTL = 60 * 1000;
 let OH_SERVER_ANCHOR = null, OH_SERVER_ANCHOR_KEY = "", OH_SERVER_ANCHOR_KNOWN = false;
 function ohAnchors(){ try { const o = JSON.parse(store.get(OH_ANCHOR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function ohAnchorGet(book){ return ohAnchors()[book] || null; }
 function ohAnchorSet(book, a){ if (!book || !a || !a.conversation_id || !a.sandbox_id) return; const o = ohAnchors(); o[book] = a; store.set(OH_ANCHOR_KEY, JSON.stringify(o)); }
 function ohAnchorDel(book){ const o = ohAnchors(); if (o[book]){ delete o[book]; store.set(OH_ANCHOR_KEY, JSON.stringify(o)); } OH_SERVER_ANCHOR = null; OH_SERVER_ANCHOR_KEY = ""; OH_SERVER_ANCHOR_KNOWN = false; }
 function ohPendingAll(){ try { const o = JSON.parse(store.get(OH_PENDING_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
-function ohPendingGet(key){ return key ? (ohPendingAll()[key] || null) : null; }
+function ohPendingGet(key){
+  if (!key) return null;
+  const o = ohPendingAll();
+  if (o[key]) return o[key];
+  return ohPendingAdopt(key);
+}
+/* A1 (bis 1.9.10) legte den wartenden Start unter dem Buchschlüssel ab. Solche Alt-Einträge gehören zu
+   derselben Bibliothek und werden auf den Repo-Schlüssel übernommen, statt still liegen zu bleiben. */
+function ohPendingLegacy(key){
+  const o = ohPendingAll(), pre = key + "#";
+  return Object.keys(o).filter(k => k.indexOf(pre) === 0 && o[k]).map(k => ({key:k, p:o[k]}));
+}
+function ohPendingAdopt(key){
+  const legacy = ohPendingLegacy(key);
+  if (!legacy.length) return null;
+  legacy.sort((a, b) => Number(b.p.at || 0) - Number(a.p.at || 0));
+  const newest = legacy[0].p;
+  legacy.forEach(l => ohPendingDel(l.key));
+  if (ohPendingExpired(newest)) return null;
+  ohPendingSet(key, newest);
+  return ohPendingGet(key);
+}
 function ohPendingSet(key, p){ if (!key || !p) return; const o = ohPendingAll(); o[key] = Object.assign({at:Date.now()}, p); store.set(OH_PENDING_KEY, JSON.stringify(o)); }
 function ohPendingDel(key){ const o = ohPendingAll(); if (o[key]){ delete o[key]; store.set(OH_PENDING_KEY, Object.keys(o).length ? JSON.stringify(o) : ""); } }
-function ohPendingExpired(p){ const at = Number(p && p.at); return !Number.isFinite(at) || Date.now() - at > OH_PENDING_TTL; }
+/* Ohne Task (POST /app-conversations gescheitert) gibt es nichts abzuwarten: kürzere Sperre. */
+function ohPendingExpired(p){
+  const at = Number(p && p.at);
+  if (!Number.isFinite(at)) return true;
+  return Date.now() - at > (p && p.task ? OH_PENDING_TTL : OH_PENDING_NOTASK_TTL);
+}
 function ohPendingClear(key){ const p = ohPendingGet(key); if (p) ohPendingDel(key); return !!p; }
 function ohMetric(name){ try { const m = JSON.parse(store.get(OH_METRICS_KEY) || "{}") || {}; m[name] = Number(m[name] || 0) + 1; m.at = Date.now(); store.set(OH_METRICS_KEY, JSON.stringify(m)); } catch (e) {} }
 function ohWithLock(run){
@@ -1565,10 +1591,10 @@ async function ohAnchorFind(){
   // Die Suche ist nur ein Teilstringfilter. Erst exakter Titel und Repository binden, dann die Sandbox prüfen.
   const found = items.filter(c => c && c.sandbox_id && (c.id || c.app_conversation_id) &&
       norm(c.title) === norm(title) && norm(c.selected_repository) === norm(key));
-  if (found.length > 1 && new Set(found.map(c => String(c.sandbox_id))).size > 1)
-    return {anchor:null, candidates:found, conflict:true};
+  // Erst prüfen, dann streiten: ein gescheiterter Kandidat darf keinen gültigen Anker blockieren.
   const valid = [];
   for (const c of found){
+    if (/^(error|failed)$/.test(norm(c.execution_status || c.status))) continue;
     let sb = null;
     try { sb = await ohSandboxGet(c.sandbox_id); }
     catch (e){ if (e && (e.status === 404 || e.status === 410)) continue; throw e; }
@@ -1942,29 +1968,8 @@ async function ohSandboxCreate(opts){
   if (opts && opts.locked) return ohSandboxCreateLocked();
   return ohWithLock(() => ohSandboxCreateLocked());
 }
-async function ohSandboxCreateLocked(){
-  if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
-  const key = ohSandboxKey(), book = ohConsentBook();
-  let pending = ohPendingGet(key);
-  if (pending && ohPendingExpired(pending)){ ohPendingDel(key); pending = null; }
-  if (pending){
-    if (pending.kind === "start" || (pending.book && pending.book !== book))
-      throw {message:"Für diese Bibliothek läuft noch ein Start für ein anderes Buch. Bitte warten; es wird keine zweite Sandbox angelegt.", pending:true, task:pending.task, sandbox_id:pending.sandbox_id};
-    const run = await ohPendingResolve(key);
-    if (!run) throw {message:"Die Sandbox wurde angelegt, aber die Anker-Sitzung ist noch nicht bestätigt. Bitte erneut prüfen; es wird keine zweite Sandbox angelegt.", pending:true, task:pending.task, sandbox_id:pending.sandbox_id};
-    ohAnchorSet(key, {conversation_id:run.id, sandbox_id:run.sandbox || pending.sandbox_id, at:Date.now(), source:"local"});
-    OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"running", since:Date.now(), text:"Sandbox angelegt."}); ohCheckWrite(OH_CHECK);
-    return {id:run.id, sandbox_id:run.sandbox || pending.sandbox_id};
-  }
-  const found = await ohAnchorFind();
-  if (found.conflict) throw {message:"Mehrere verschiedene Sandbox-Anker gefunden. Bitte im Abschnitt OpenHands prüfen; es wird nichts neu angelegt.", conflict:true};
-  if (found.anchor){ ohAnchorSet(key, found.anchor); return {id:found.anchor.conversation_id, sandbox_id:found.anchor.sandbox_id}; }
-  if (ohQuotaBlocksNewSandbox()) throw {message:"Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Bestehende Sitzungen bleiben nutzbar."};
+async function ohSandboxAnchorStart(sandbox_id, key, book){
   const ai = await ohAiConfig(), repo = await ohRepoMeta();
-  const info = await ohFetch("/api/v1/sandboxes", {method:"POST"});
-  const sandbox_id = info && info.id;
-  if (!sandbox_id) throw {message:"OpenHands hat keine Sandbox-Kennung zurückgegeben."};
   ohPendingSet(key, {sandbox_id, book, kind:"anchor", status:"sandbox_created"});
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify({
     sandbox_id, selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model,
@@ -1978,6 +1983,40 @@ async function ohSandboxCreateLocked(){
   ohConvWrite({id:run.id, book, at:Date.now()});
   OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"running", since:Date.now(), text:"Sandbox angelegt."}); ohCheckWrite(OH_CHECK);
   return {id:run.id, sandbox_id};
+}
+async function ohSandboxCreateLocked(){
+  if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
+  const key = ohSandboxKey(), book = ohConsentBook();
+  let pending = ohPendingGet(key), halfSandbox = "";
+  if (pending && ohPendingExpired(pending)){
+    // Ohne Task gibt es nichts mehr abzuwarten; die schon angelegte Sandbox bleibt verwendbar.
+    if (!pending.task && pending.sandbox_id) halfSandbox = pending.sandbox_id;
+    ohPendingDel(key); pending = null;
+  }
+  if (pending){
+    if (pending.kind === "start" || (pending.book && pending.book !== book))
+      throw {message:"Für diese Bibliothek läuft noch ein Start für ein anderes Buch. Bitte warten; es wird keine zweite Sandbox angelegt.", pending:true, task:pending.task, sandbox_id:pending.sandbox_id};
+    const run = await ohPendingResolve(key);
+    if (run){
+      ohAnchorSet(key, {conversation_id:run.id, sandbox_id:run.sandbox || pending.sandbox_id, at:Date.now(), source:"local"});
+      OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"running", since:Date.now(), text:"Sandbox angelegt."}); ohCheckWrite(OH_CHECK);
+      return {id:run.id, sandbox_id:run.sandbox || pending.sandbox_id};
+    }
+    // Ohne Task war der Start der Anker-Sitzung gescheitert: dieselbe Sandbox weiterverwenden, keine zweite anlegen.
+    if (!pending.task && pending.sandbox_id) return ohSandboxAnchorStart(pending.sandbox_id, key, book);
+    throw {message:"Die Sandbox wurde angelegt, aber die Anker-Sitzung ist noch nicht bestätigt. Bitte erneut prüfen; es wird keine zweite Sandbox angelegt.", pending:true, task:pending.task, sandbox_id:pending.sandbox_id};
+  }
+  if (halfSandbox) return ohSandboxAnchorStart(halfSandbox, key, book);
+  const found = await ohAnchorFind();
+  if (found.conflict) throw {message:"Mehrere verschiedene Sandbox-Anker gefunden. Bitte im Abschnitt OpenHands prüfen; es wird nichts neu angelegt.", conflict:true};
+  if (found.anchor){ ohAnchorSet(key, found.anchor); return {id:found.anchor.conversation_id, sandbox_id:found.anchor.sandbox_id}; }
+  if (ohQuotaBlocksNewSandbox()) throw {message:"Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Bestehende Sitzungen bleiben nutzbar."};
+  await ohAiConfig();   // ohne Modell keine Sandbox anlegen, sonst bleibt sie ohne Anker zurück
+  const info = await ohFetch("/api/v1/sandboxes", {method:"POST"});
+  const sandbox_id = info && info.id;
+  if (!sandbox_id) throw {message:"OpenHands hat keine Sandbox-Kennung zurückgegeben."};
+  return ohSandboxAnchorStart(sandbox_id, key, book);
 }
 async function ohSandboxPause(opts){
   if (opts && opts.locked) return ohSandboxPauseLocked();

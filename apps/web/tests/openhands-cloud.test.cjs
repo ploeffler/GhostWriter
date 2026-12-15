@@ -608,6 +608,33 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(api.ohPendingClear(a1Repo), true);
   assert.equal(api.ohPendingGet(a1Repo), null);
 
+  // #1273 Befund 1: Alt-Pending unter dem Buchschlüssel (A1) wird gelesen, übernommen und aufgeräumt.
+  const a1LegacyPending = (task, extra) => JSON.stringify({[a1Book]:Object.assign({task, book:a1Book, status:"PENDING", at:Date.now()}, extra || {})});
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1LegacyPending("task-legacy")}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-legacy": json([{status:"READY", app_conversation_id:"conv-legacy", sandbox_id:"sb-legacy"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-legacy", "Alt-Pending unter dem Buchschlüssel wird übernommen");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "Alt-Pending verhindert den zweiten Start");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.pending") || "{}")[a1Book], undefined, "Alt-Schlüssel ist aufgeräumt");
+  assert.equal(api.ohPendingGet(a1Repo), null);
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1LegacyPending("task-legacy-old", {at:Date.now() - 16*60*1000})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-after-legacy"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-after-legacy": json([{status:"READY", app_conversation_id:"conv-after-legacy", sandbox_id:"sb-after-legacy"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-after-legacy", "abgelaufenes Alt-Pending blockiert nicht");
+  assert.equal(api.ohPendingGet(a1Repo), null, "abgelaufenes Alt-Pending wird freigegeben");
+
+  // #1273 Befund 5: Pending ohne Task (POST /app-conversations gescheitert) nutzt die vorhandene Sandbox weiter.
+  ({api, seen, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":JSON.stringify({[a1Repo]:{sandbox_id:"sb-half", book:a1Book, kind:"anchor", status:"sandbox_created", at:Date.now()}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-half"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-half": json([{status:"READY", app_conversation_id:"conv-half", sandbox_id:"sb-half"}])}}));
+  assert.equal((await api.ohSandboxCreate()).sandbox_id, "sb-half");
+  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false, "keine zweite Sandbox nach gescheitertem Anker-Start");
+  assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"].sandbox_id, "sb-half");
+  assert.equal(api.ohPendingGet(a1Repo), null, "Pending ist nach dem Anker aufgelöst");
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":JSON.stringify({[a1Repo]:{sandbox_id:"sb-half", book:a1Book, kind:"anchor", status:"sandbox_created", at:Date.now() - 2*60*1000}})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-after-half"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-after-half": json([{status:"READY", app_conversation_id:"conv-after-half", sandbox_id:"sb-half"}])}}));
+  assert.equal((await api.ohSandboxCreate()).id, "conv-after-half", "abgelaufenes Pending ohne Task ist nach einer Minute frei");
+
   // Sandbox-ID-Abgleich: abweichende ID wird gemeldet, nicht still übernommen
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.anchor":a1Anchor("anchor-1", "sb-7")}, routes:{
     "https://app.all-hands.dev/api/v1/sandboxes?id=sb-7": json([{id:"sb-7", status:"RUNNING"}]),
@@ -642,6 +669,22 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     [searchAnchor]: json({items:[anchorItem()]}),
     "https://app.all-hands.dev/api/v1/sandboxes?id=sb-bad": json({}, 404)}}));
   assert.equal((await api.ohAnchorFind()).anchor, null, "fehlende Sandbox wird abgelehnt");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    [searchAnchor]: json({items:[anchorItem({id:"anchor-dead", sandbox_id:"sb-dead"}), anchorItem({id:"anchor-live", sandbox_id:"sb-live"})]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-dead": json({}, 404),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-live": json([{id:"sb-live", status:"RUNNING"}])}}));
+  const mixed = await api.ohAnchorFind();
+  assert.equal(mixed.conflict, undefined, "ungültiger Kandidat löst keinen Konflikt aus");
+  assert.equal(mixed.anchor.sandbox_id, "sb-live", "gültiger Anker setzt sich gegen toten Kandidaten durch");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    [searchAnchor]: json({items:[anchorItem({id:"anchor-err", sandbox_id:"sb-err", execution_status:"ERROR"}), anchorItem({id:"anchor-ok2", sandbox_id:"sb-ok2"})]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-ok2": json([{id:"sb-ok2", status:"RUNNING"}])}}));
+  assert.equal((await api.ohAnchorFind()).anchor.sandbox_id, "sb-ok2", "Kandidat im Zustand ERROR wird übersprungen");
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
+    [searchAnchor]: json({items:[anchorItem({id:"anchor-1a", sandbox_id:"sb-1a"}), anchorItem({id:"anchor-1b", sandbox_id:"sb-1b"})]}),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-1a": json([{id:"sb-1a", status:"RUNNING"}]),
+    "https://app.all-hands.dev/api/v1/sandboxes?id=sb-1b": json([{id:"sb-1b", status:"RUNNING"}])}}));
+  assert.equal((await api.ohAnchorFind()).conflict, true, "zwei gültige Anker bleiben ein Konflikt");
 
   // #1273: Quota-Knopf kennt den Server-Anker und sperrt vor der Suche nicht vorschnell.
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book])}, routes:{
