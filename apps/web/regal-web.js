@@ -49,6 +49,27 @@ function regalGroup(g){
   d.addEventListener("toggle", () => store.set(key, d.open ? "1" : "0"));
   return d;
 }
+function regalButtons(root){
+  const frame = root && (root.id === "gw-regal" ? root : root.querySelector && root.querySelector("#gw-regal"));
+  const head = frame && frame.querySelector && frame.querySelector("[data-gw-head]");
+  if (!head) return;
+  const mark = (btn, primary) => {
+    if (!btn || !btn.classList) return;
+    btn.classList.add("gw-regal-btn"); if (primary) btn.classList.add("gw-regal-primary");
+    if (btn.setAttribute) btn.setAttribute("type", "button");
+  };
+  head.querySelectorAll(".gw-btn").forEach(btn => mark(btn, btn.id === "gw-newbook"));
+  const scope = root && root.querySelector ? root : (typeof document !== "undefined" ? document : null);
+  const settings = scope && scope.querySelector && scope.querySelector('[data-act="library-settings-open"]');
+  if (!settings || (head.contains && head.contains(settings))) return;
+  const bar = settings.closest ? settings.closest(".row") : settings.parentNode;
+  if (settings.classList) settings.classList.remove("btn");
+  mark(settings, false); if (settings.classList) settings.classList.add("gw-regal-settings");
+  if (settings.setAttribute){ settings.setAttribute("title", "Bibliothek-Einstellungen"); settings.setAttribute("aria-label", "Bibliothek-Einstellungen"); }
+  const first = head.querySelector("#gw-data");
+  if (first && head.insertBefore) head.insertBefore(settings, first); else head.appendChild(settings);
+  if (bar && bar.remove) bar.remove();
+}
 function regalPatch(root){
   const shelf = root.querySelector && root.querySelector(".gw-shelf"); if (!shelf) return;
   shelf.querySelectorAll(".gw-card").forEach(regalTidy);
@@ -70,4 +91,4 @@ function regalPatch(root){
   shelf.dataset.acc = "1"; shelf.style.display = "block"; shelf.textContent = "";
   groups.forEach(g => shelf.appendChild(regalGroup(g)));
 }
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") regalPatch(root); }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); } }; }
