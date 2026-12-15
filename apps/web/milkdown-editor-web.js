@@ -59,6 +59,136 @@ function milkdownRoundtrip(source, markdown){
   const out = !String(source).endsWith("\n") && String(markdown).endsWith("\n") ? String(markdown).slice(0, -1) : String(markdown);
   return {ok:out === String(source), text:out};
 }
+/* Markdown-Leiste (#1307): Die Leiste schreibt Zeichen in den Text, kein Rich-Text-Modell.
+   Alle Funktionen sind rein (Wert und Auswahl hinein, Wert und Auswahl heraus) und im Test nachprüfbar. */
+const GW_MD_INLINE = {bold:{open:"**", close:"**", label:"Fett", key:"Strg+B"}, italic:{open:"*", close:"*", label:"Kursiv", key:"Strg+I"}, strike:{open:"~~", close:"~~", label:"Durchgestrichen"}, code:{open:"`", close:"`", label:"Code"}};
+const GW_MD_HEADINGS = ["Fließtext", "Überschrift 1", "Überschrift 2", "Überschrift 3"];
+const gwMdSpan = (value, from, to) => {
+  const v = String(value == null ? "" : value), a = Math.max(0, Math.min(v.length, Number(from) || 0));
+  return {v, a, b: Math.max(a, Math.min(v.length, Number(to) || 0))};
+};
+function gwMdLineRange(value, from, to){
+  const {v, a, b} = gwMdSpan(value, from, to);
+  const start = v.lastIndexOf("\n", a > 0 ? a - 1 : 0) + 1;
+  let end = v.indexOf("\n", b); if (end < 0 || end < start) end = v.length;
+  return {v, start, end};
+}
+function gwMdInline(value, from, to, name){
+  const mark = GW_MD_INLINE[name];
+  const {v, a, b} = gwMdSpan(value, from, to);
+  if (!mark) return {value:v, from:a, to:b};
+  const {open, close} = mark, inner = v.slice(a, b), before = v.slice(0, a), after = v.slice(b);
+  const inside = inner.length >= open.length + close.length && inner.startsWith(open) && inner.endsWith(close);
+  const outside = before.endsWith(open) && after.startsWith(close) && (name !== "italic" || (!before.endsWith(open + open) && !after.startsWith(close + close)));
+  if (inside) return {value: before + inner.slice(open.length, inner.length - close.length) + after, from:a, to:b - open.length - close.length};
+  if (outside) return {value: before.slice(0, -open.length) + inner + after.slice(close.length), from:a - open.length, to:b - open.length};
+  return {value: before + open + inner + close + after, from:a + open.length, to:b + open.length};
+}
+function gwMdLines(value, from, to, change){
+  const {v, start, end} = gwMdLineRange(value, from, to);
+  const next = v.slice(start, end).split("\n").map(change).join("\n");
+  return {value: v.slice(0, start) + next + v.slice(end), from:start, to:start + next.length};
+}
+function gwMdHeadingLevel(value, at){
+  const {v, start, end} = gwMdLineRange(value, at, at), m = /^(#{1,6})\s/.exec(v.slice(start, end));
+  return m ? Math.min(3, m[1].length) : 0;
+}
+function gwMdHeading(value, from, to, level){
+  const lv = Math.max(0, Math.min(3, Number(level) || 0)), want = gwMdHeadingLevel(value, from) === lv ? 0 : lv;
+  return gwMdLines(value, from, to, line => (want ? "#".repeat(want) + " " : "") + line.replace(/^#{1,6}\s+/, ""));
+}
+function gwMdList(value, from, to, kind){
+  const re = kind === "ol" ? /^\d+\.\s+/ : /^[-*+]\s+/;
+  const {v, start, end} = gwMdLineRange(value, from, to), lines = v.slice(start, end).split("\n");
+  const on = lines.every(l => re.test(l)); let n = 0;
+  const next = lines.map(l => {
+    const bare = l.replace(/^(?:[-*+]|\d+\.)\s+/, "");
+    return on ? bare : (kind === "ol" ? (++n) + ". " : "- ") + bare;
+  }).join("\n");
+  return {value: v.slice(0, start) + next + v.slice(end), from:start, to:start + next.length};
+}
+function gwMdQuote(value, from, to){
+  const {v, start, end} = gwMdLineRange(value, from, to), lines = v.slice(start, end).split("\n");
+  const on = lines.every(l => /^>\s?/.test(l));
+  const next = lines.map(l => on ? l.replace(/^>\s?/, "") : "> " + l).join("\n");
+  return {value: v.slice(0, start) + next + v.slice(end), from:start, to:start + next.length};
+}
+function gwMdLink(value, from, to){
+  const {v, a, b} = gwMdSpan(value, from, to), inner = v.slice(a, b);
+  if (inner){
+    const ins = "[" + inner + "](url)", urlFrom = a + inner.length + 3;
+    return {value: v.slice(0, a) + ins + v.slice(b), from:urlFrom, to:urlFrom + 3};
+  }
+  const ins = "[Text](url)";
+  return {value: v.slice(0, a) + ins + v.slice(b), from:a + 1, to:a + 5};
+}
+function gwMdRule(value, from, to){
+  const {v, a, b} = gwMdSpan(value, from, to), ins = (v.lastIndexOf("\n", a - 1) + 1 === a ? "" : "\n") + "---\n";
+  return {value: v.slice(0, a) + ins + v.slice(b), from:a + ins.length, to:a + ins.length};
+}
+function gwMdCount(text, marker){
+  let n = 0, i = 0; while ((i = String(text).indexOf(marker, i)) >= 0){ n++; i += marker.length; } return n;
+}
+function gwMdState(value, from, to){
+  const {v, a, b} = gwMdSpan(value, from, to), inner = v.slice(a, b), before = v.slice(0, a), after = v.slice(b), st = {};
+  for (const name of Object.keys(GW_MD_INLINE)){
+    const {open, close} = GW_MD_INLINE[name];
+    const inside = inner.length >= open.length + close.length && inner.startsWith(open) && inner.endsWith(close);
+    const outside = before.endsWith(open) && after.startsWith(close) && (name !== "italic" || (!before.endsWith(open + open) && !after.startsWith(close + close)));
+    st[name] = !!(inside || outside);
+  }
+  const start = gwMdLineRange(v, a, a).start, line = v.slice(start, gwMdLineRange(v, a, a).end), upto = v.slice(start, a);
+  for (const name of Object.keys(GW_MD_INLINE)) if (!st[name]){
+    const {open} = GW_MD_INLINE[name], text = name === "italic" ? upto.replace(/\*\*/g, "") : upto;
+    st[name] = gwMdCount(text, open) % 2 === 1;
+  }
+  st.heading = gwMdHeadingLevel(v, a); st.ul = /^[-*+]\s+/.test(line); st.ol = /^\d+\.\s+/.test(line); st.quote = /^>\s?/.test(line);
+  return st;
+}
+/* Leiste über dem Text: Knöpfe in fester Reihenfolge, Zustand über aria-pressed, Kürzel Strg+B/I/K. */
+function gwMdToolbar(md){
+  const bar = document.createElement("div"); bar.className = "editor-toolbar gw-md-toolbar"; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Formatierung");
+  const cm = md.codemirror, buttons = [];
+  const span = () => ({from: cm.indexFromPos(cm.getCursor("from")), to: cm.indexFromPos(cm.getCursor("to"))});
+  const run = fn => { const value = cm.getValue(), p = span(), r = fn(value, p.from, p.to); md.edit(r.value, r.from, r.to); };
+  const add = (label, title, action, opts) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "gw-md-tool" + (opts && opts.cls ? " " + opts.cls : "");
+    b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
+    if (opts && opts.pressed !== undefined) b.setAttribute("aria-pressed", "false");
+    b.addEventListener("mousedown", ev => ev.preventDefault());
+    b.addEventListener("click", () => { action(); sync(); cm.focus(); });
+    bar.appendChild(b); buttons.push({el:b, key:opts && opts.key}); return b;
+  };
+  add("B", "Fett, Strg+B", () => run((v, a, b) => gwMdInline(v, a, b, "bold")), {key:"bold", pressed:true});
+  add("I", "Kursiv, Strg+I", () => run((v, a, b) => gwMdInline(v, a, b, "italic")), {key:"italic", pressed:true});
+  add("S", "Durchgestrichen", () => run((v, a, b) => gwMdInline(v, a, b, "strike")), {key:"strike", pressed:true});
+  const head = document.createElement("select"); head.className = "gw-md-head"; head.id = "gw-md-heading"; head.setAttribute("aria-label", "Überschrift");
+  GW_MD_HEADINGS.forEach((label, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = label; head.appendChild(o); });
+  head.addEventListener("change", () => { const lv = Number(head.value) || 0; run((v, a, b) => gwMdHeading(v, a, b, lv)); sync(); cm.focus(); });
+  bar.appendChild(head);
+  add("•", "Aufzählung", () => run((v, a, b) => gwMdList(v, a, b, "ul")), {key:"ul", pressed:true});
+  add("1.", "Nummerierte Liste", () => run((v, a, b) => gwMdList(v, a, b, "ol")), {key:"ol", pressed:true});
+  add("❝", "Zitat", () => run((v, a, b) => gwMdQuote(v, a, b)), {key:"quote", pressed:true});
+  add("`", "Code", () => run((v, a, b) => gwMdInline(v, a, b, "code")), {key:"code", pressed:true});
+  add("Link", "Link, Strg+K", () => run((v, a, b) => gwMdLink(v, a, b)));
+  add("—", "Trennlinie", () => run((v, a, b) => gwMdRule(v, a, b)));
+  const sync = () => {
+    const value = cm.getValue(), p = span(), st = gwMdState(value, p.from, p.to);
+    buttons.forEach(({el, key}) => { if (key) el.setAttribute("aria-pressed", st[key] ? "true" : "false"); });
+    head.value = String(st.heading);
+  };
+  cm.on("cursorActivity", sync);
+  md.host.addEventListener("keydown", ev => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    const k = String(ev.key || "").toLowerCase();
+    if (k === "b"){ ev.preventDefault(); run((v, a, b) => gwMdInline(v, a, b, "bold")); }
+    else if (k === "i"){ ev.preventDefault(); run((v, a, b) => gwMdInline(v, a, b, "italic")); }
+    else if (k === "k"){ ev.preventDefault(); run((v, a, b) => gwMdLink(v, a, b)); }
+    else return;
+    sync();
+  });
+  sync(); return bar;
+}
 function milkdownAssets(){
   if (GW_MILKDOWN.assets) return GW_MILKDOWN.assets;
   const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/milkdown.css"; document.head.appendChild(css);
@@ -126,7 +256,7 @@ async function milkdownCreate(area){
   const source = area.value, trimFinalNewline = !source.endsWith("\n");
   const handlers = {change:[], cursorActivity:[]};
   const emit = name => (handlers[name] || []).slice().forEach(f => { try { f(); } catch (e) {} });
-  let editor = null, view = null, dead = false, readOnly = false, pending = null, reloading = false, wantFocus = false;
+  let editor = null, view = null, dead = false, readOnly = false, pending = null, reloading = false, wantFocus = false, wantSel = null;
   const normalize = markdown => trimFinalNewline && String(markdown).endsWith("\n") ? String(markdown).slice(0, -1) : String(markdown);
   const current = () => dead ? area.value : pending !== null ? pending : normalize(milkdownValue(editor));
   const mount = async value => {
@@ -166,6 +296,7 @@ async function milkdownCreate(area){
         if (!check.ok) throw new Error("Milkdown bewahrt diesen Text nicht unverändert; das normale Textfeld bleibt benutzbar.");
         const old = editor; editor = nextEditor; view = editor.action(ctx => ctx.get(api.editorViewCtx));
         if (old) await old.destroy();
+        if (wantSel){ const s = wantSel; wantSel = null; codemirror.setSelection(s.from, s.to); }
         if (wantFocus){ wantFocus = false; focus(); }
       } catch (e) {
         if (editor) await editor.destroy().catch(() => {});
@@ -211,6 +342,11 @@ async function milkdownCreate(area){
       emit("cursorActivity");
     },
     scrollIntoView: () => { if (view && view.dom) view.dom.scrollIntoView({block:"center"}); },
+    /* Einfügung der Leiste (#1307): Text setzen, Editor neu aufbauen, Auswahl danach wiederherstellen. */
+    edit: (next, from, to) => {
+      const value = String(next); pending = value; wantSel = {from, to};
+      area.value = value; area.dispatchEvent(new Event("input", {bubbles:true})); emit("change"); reload();
+    },
     addOverlay: () => {}, removeOverlay: () => {}
   };
   return {
