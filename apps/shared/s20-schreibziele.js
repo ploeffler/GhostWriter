@@ -62,7 +62,7 @@ function goalShelf(root){
   (root.querySelectorAll ? root.querySelectorAll(".gw-card") : []).forEach(card => {
     const book = card.querySelector(".gw-book"), b = book && byBranch.get(book.dataset.branch);
     if (!b || !b.progress || card.querySelector("[data-gw-goal]")) return;
-    card.insertAdjacentHTML("beforeend", goalBox(b.progress, b.progress.goals));
+    book.insertAdjacentHTML("beforeend", goalBox(b.progress, b.progress.goals));
   });
 }
 function goalProject(root){

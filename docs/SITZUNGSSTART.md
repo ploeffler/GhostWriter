@@ -19,6 +19,7 @@ Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.
 4. Mergen nur auf Peters ausdrückliches Wort in dieser Sitzung („mergen“ zu einem genannten PR) oder über GW-MERGE: Merge-Commit, nie squash, erst wenn `validate` für den aktuellen Kopf grün und der Zustand clean ist. Tags, Releases und alles Öffentliche nur nach Freigabe.
 5. Keine Programmdokumentation außerhalb von Release-Aufträgen; im PR nur kurz vermerken, was beim Release nachzuziehen ist.
 6. Secrets und Buchinhalte nie in Commits, PRs oder Issues.
+7. GW-CODEBOSS bleibt; CODEBOSS entfernt eine Worker-Sandbox erst, wenn alle Aufträge des Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist (#1337).
 
 ## Kurzvorlage für Aufträge und Übergaben
 
