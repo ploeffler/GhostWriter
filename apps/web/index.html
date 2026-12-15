@@ -1088,7 +1088,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.11", APP_BUILD = "63ced5dcb11f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.11", APP_BUILD = "0d5a47b42506", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2226,6 +2226,21 @@ function kiProviderIds(){
   const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), "openhands", ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
   return [...new Set(ids.filter(Boolean))];
 }
+function kiProviderOptions(){
+  const p = kiProvider();
+  return kiProviderIds().map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
+}
+function kiLibraryProviderCard(){
+  const p = kiProvider(), srvLib = kiLibServer();
+  return `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
+    <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Lokaler Server für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modell am lokalen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
+    <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
+    <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
+    <p class="dim" style="margin:6px 0">Herkunft der geltenden Angabe: ${esc(kiOriginText(p.origin))}.</p></section>`;
+}
 function kiBody(){
   const p = kiProvider(), srv = kiServer(), model = store.get("gw.model") || "";
   const models = `<section class="card"><b>Modell auf diesem Gerät</b><p class="dim" style="margin:6px 0">Läuft im Browser, ohne Netz; Buchtext verlässt das Gerät nicht.</p>
@@ -2236,22 +2251,13 @@ function kiBody(){
     <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"></label>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  const ids = kiProviderIds(), opts = ids.map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
-  const srvLib = kiLibServer();
-  const provider = !S.book
-    ? `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
-      <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
-      <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
-      <label style="display:block;margin:6px 0;font-size:13px">Lokaler Server für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-      <label style="display:block;margin:6px 0;font-size:13px">Modell am lokalen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
-      <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
-      <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
-      <p class="dim" style="margin:6px 0">Herkunft der geltenden Angabe: ${esc(kiOriginText(p.origin))}.</p></section>`
-    : `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}); OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
-      <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
+  const provider = S.book
+    ? `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}); OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
+      <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
       <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
       <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
-      <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div></section>`;
+      <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div></section>`
+    : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
   const keys = Object.entries(KI_PROVIDERS).map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}</div></td>
       <td><input type="password" id="ki-key-${id}" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
@@ -2489,7 +2495,7 @@ async function kiSaveLibrary(){
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiLibAi(), oldSrv = kiLibServer();
   if (String(old.default_provider || "") === prov && String(old.default_model || "") === model && oldSrv.url === url && oldSrv.model === srvModel){
-    S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki");
+    S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack();
   }
   const name = kiProviderName(prov);
   if (!confirm("KI-Standard der Bibliothek ändern?\n\nAnbieter: " + name + (model ? "\nModell: " + model : "") + (url ? "\nLokaler Server: " + url : "") +
@@ -2505,11 +2511,30 @@ async function kiSaveLibrary(){
   psCheck(schema, data, "ai", errors);
   if (errors.length) throw {message:"KI-Standard nicht gespeichert: " + errors.join("; ")};
   const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
   await commitDefault(diff, "KI-Standard der Bibliothek geändert", "project.providers.update");
   SET.aiLib = ai;
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
-  return settingsView("ki");
+  return kiSaveBack();
+}
+function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
+async function librarySettingsView(){
+  S.view = "library-settings"; crumbs(); busy("Bibliothek-Einstellungen werden geladen …");
+  try { const d = await kiReadYaml("ai.yml", "ai.yml"); SET.aiLib = d.ai || {}; } catch (e) { SET.aiLib = SET.aiLib || {}; }
+  const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
+  $("app").innerHTML = `<div class="one"><div class="set-head"><b>Bibliothek-Einstellungen</b><button class="btn" data-act="lib-set-back">Zurück</button></div>${msgBox()}
+    <p class="dim">Diese Angaben gelten für die ganze Bibliothek. Ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben.</p>
+    <section class="card"><b>Bibliothek</b><table class="kv"><tr><td>Repository</td><td>${esc((S.owner || "") + "/" + (S.repo || ""))}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>
+    ${kiLibraryProviderCard()}</div>`;
+  window.scrollTo(0, 0);
+}
+function librarySettingsButton(root){
+  const host = (root && root.querySelector && root.querySelector(".one")) || (document.getElementById("app") && document.getElementById("app").querySelector(".one"));
+  if (!host || host.querySelector('[data-act="library-settings-open"]')) return;
+  const bar = document.createElement("div");
+  bar.className = "row"; bar.style.cssText = "justify-content:flex-end;margin-bottom:8px";
+  bar.innerHTML = '<button class="btn" data-act="library-settings-open"><i class="ti ti-settings"></i> Bibliothek-Einstellungen</button>';
+  host.insertBefore(bar, host.firstChild);
 }
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
@@ -2561,11 +2586,14 @@ async function settingsView(openGroup){
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
   else window.scrollTo(0, 0);
 }
-GW_PORTS.views = {settings:settingsView};
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {settings:settingsView, "library-settings":librarySettingsView});
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") librarySettingsButton(root); }; }
 document.addEventListener("click", async ev => {
   const g = ev.target.closest && ev.target.closest("#gear"); if (g){ ev.preventDefault(); return settingsView(g.classList.contains("warn") ? "aktualisieren" : null); }
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
+  if (a === "library-settings-open"){ ev.preventDefault(); return librarySettingsView(); }
+  if (a === "lib-set-back"){ ev.preventDefault(); return show("library"); }
   if (a === "set-back"){ ev.preventDefault(); const k = SET.back || {view:"connect"}; SET.back = null; return show(k.view, k.arg); }
   if (a === "set-test"){ ev.preventDefault(); const el = $("settest"); el.textContent = "Wird geprüft …"; await netProbe(); const c = await setConn();
     el.textContent = c.error ? "Nicht in Ordnung: " + c.error : `In Ordnung: angemeldet als ${c.login}${c.perms ? ", Schreibrecht " + (c.perms.push ? "ja" : "nein") : ""}${NET.github === false ? " (GitHub gerade nicht erreichbar)" : ""}.`; }

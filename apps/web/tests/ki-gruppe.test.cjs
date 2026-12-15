@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -40,23 +40,44 @@ function make(o){
   assert.match(ohne, /Modell auf diesem Gerät/);
   assert.match(ohne, /Lokaler Server/);
   assert.match(ohne, /Schlüssel im Browser/);
-  assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch schreibt die Seite ai.yml (#1125)");
-  assert.match(ohne, /data-act="set-ki-prov-save"/);
+  assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
+  assert.match(ohne, /data-act="library-settings-open"/);
+  assert.equal(ohne.includes("data-act=\"set-ki-prov-save\""), false, "das Bibliotheksformular steht nicht mehr in den allgemeinen Einstellungen");
   assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
-  assert.match(ohne, /<option value="openhands">OpenHands<\/option>/, "OpenHands ist im Anbieter-Dropdown wählbar (#1237)");
+  let libCard = api.kiLibraryProviderCard();
+  assert.match(libCard, /data-act="set-ki-prov-save"/);
+  assert.match(libCard, /<option value="openhands">OpenHands<\/option>/, "OpenHands ist im Anbieter-Dropdown wählbar (#1237)");
   ({api} = make({store:{"gw.ki.openhands":KEY}}));
   api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek-v4.1-flash"};
   assert.equal(api.kiStatus().state, "ok");
   assert.match(api.kiStatus().text, /OpenHands · deepseek-v4\.1-flash/);
-  assert.match(api.kiBody(), /<option value="openhands" selected>OpenHands<\/option>/);
+  assert.match(api.kiLibraryProviderCard(), /<option value="openhands" selected>OpenHands<\/option>/);
+  // Eigene Seite für Bibliothek-Einstellungen: Route und Inhalt
+  const appEl = {innerHTML:""}, view = make({S:{cfg:{ai_providers:{}}}});
+  view.ctx.$ = id => id === "app" ? appEl : null;
+  view.ctx.kiReadYaml = async () => ({ai:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}});
+  view.ctx.msgBox = () => "";
+  view.ctx.crumbs = () => {};
+  view.ctx.busy = () => {};
+  await view.api.librarySettingsView();
+  assert.match(appEl.innerHTML, /Bibliothek-Einstellungen/);
+  assert.match(appEl.innerHTML, /openhands/);
+  assert.equal(typeof view.api.GW_PORTS.views["library-settings"], "function");
+  // Bücherregal bekommt einen eigenen Einstellungen-Knopf
+  const inserted = [], btnEl = {style:{}, innerHTML:""};
+  const host = {querySelector: () => null, insertBefore: el => inserted.push(el)};
+  view.ctx.document.createElement = () => btnEl;
+  view.api.librarySettingsButton({querySelector: sel => sel === ".one" ? host : null});
+  assert.equal(inserted.length, 1);
+  assert.match(btnEl.innerHTML, /data-act="library-settings-open"/);
 
   // Bibliotheks-Standard aus ai.yml: Herkunft „aus Bibliothek“, Buch überschreibt ihn
   ({api} = make({S:{cfg:{ai_providers:{}}}, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));
   api.SET.aiLib = {default_provider:"anthropic", default_model:"claude-bib", local_server:{url:"http://127.0.0.1:1234", model:"qwen"}};
   assert.deepEqual({p:api.kiProvider().provider, m:api.kiProvider().model, o:api.kiProvider().origin}, {p:"anthropic", m:"claude-bib", o:"library"});
   assert.match(api.kiStatus().text, /anthropic · claude-bib \(Bibliothek\)/);
-  assert.match(api.kiBody(), /value="claude-bib"/);
-  assert.match(api.kiBody(), /value="http:\/\/127\.0\.0\.1:1234"/, "lokaler Server der Bibliothek ist vorbelegt");
+  assert.match(api.kiLibraryProviderCard(), /value="claude-bib"/);
+  assert.match(api.kiLibraryProviderCard(), /value="http:\/\/127\.0\.0\.1:1234"/, "lokaler Server der Bibliothek ist vorbelegt");
   assert.equal(api.kiOriginText("library"), "aus Bibliothek");
   api.S.cfg = {ai_providers:{default:{provider:"google", model:"gemini-buch"}}};
   api.S.book = {branch:"buch/a"};
