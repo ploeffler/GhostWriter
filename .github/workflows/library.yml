@@ -118,6 +118,7 @@ jobs:
              "GOOGLE_VERTEX_API_KEY": ${{ secrets.GOOGLE_VERTEX_API_KEY != '' }},
              "LOCAL_LMSTUDIO_API_KEY": ${{ secrets.LOCAL_LMSTUDIO_API_KEY != '' }},
              "LOCAL_OLLAMA_API_KEY": ${{ secrets.LOCAL_OLLAMA_API_KEY != '' }},
+             "LOCAL_OPENWEBUI_API_KEY": ${{ secrets.LOCAL_OPENWEBUI_API_KEY != '' }},
              "MANUAL_API_KEY": ${{ secrets.MANUAL_API_KEY != '' }},
              "META_LLAMA_API_KEY": ${{ secrets.META_LLAMA_API_KEY != '' }},
              "MICROSOFT_COPILOT_API_KEY": ${{ secrets.MICROSOFT_COPILOT_API_KEY != '' }},
