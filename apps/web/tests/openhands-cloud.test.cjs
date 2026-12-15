@@ -592,10 +592,17 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false);
 
   // #1273: Ablauf und manuelles Aufheben verhindern eine Dauer-Sperre.
-  ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-expired", {at:Date.now() - 16*60*1000})}, routes:{
-    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-expired": json([{status:"PENDING"}])}}));
-  await assert.rejects(() => api.ohStart("x"), e => /abgelaufen/.test(e.message));
+  ({api, mem, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-expired", {at:Date.now() - 16*60*1000})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-expired-new"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-expired-new": json([{status:"READY", app_conversation_id:"conv-expired-new", sandbox_id:"sb-expired-new"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-expired-new", "abgelaufenes Pending blockiert den nächsten Start nicht");
   assert.equal(api.ohPendingGet(a1Repo), null, "abgelaufenes Pending wird freigegeben");
+  assert.equal(seen.filter(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")).length, 1, "genau ein neuer Start");
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-anchor-expired", {kind:"anchor", at:Date.now() - 16*60*1000})}, routes:{
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-anchor-expired-new"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-anchor-expired-new": json([{status:"READY", app_conversation_id:"conv-anchor-expired", sandbox_id:"sb-anchor-expired"}])}}));
+  assert.equal(await api.ohStart("x"), "conv-anchor-expired", "abgelaufenes Anker-Pending blockiert den Start nicht");
+  assert.equal(api.ohPendingGet(a1Repo), null);
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([a1Book]), "gw.ki.openhands.pending":a1Pending("task-clear")}}));
   assert.match(api.ohBody(), /data-act="set-oh-pending-clear"/);
   assert.equal(api.ohPendingClear(a1Repo), true);

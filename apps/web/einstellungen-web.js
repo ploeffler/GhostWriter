@@ -779,7 +779,8 @@ async function ohSandboxCreateLocked(){
   if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
   const key = ohSandboxKey(), book = ohConsentBook();
-  const pending = ohPendingGet(key);
+  let pending = ohPendingGet(key);
+  if (pending && ohPendingExpired(pending)){ ohPendingDel(key); pending = null; }
   if (pending){
     if (pending.kind === "start" || (pending.book && pending.book !== book))
       throw {message:"Für diese Bibliothek läuft noch ein Start für ein anderes Buch. Bitte warten; es wird keine zweite Sandbox angelegt.", pending:true, task:pending.task, sandbox_id:pending.sandbox_id};
@@ -860,7 +861,8 @@ async function ohStartLocked(text, opts){
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
   const key = ohSandboxKey(), book = ohConsentBook();
-  const pending = ohPendingGet(key);
+  let pending = ohPendingGet(key);
+  if (pending && ohPendingExpired(pending)){ ohPendingDel(key); pending = null; }
   if (pending){
     if (pending.kind === "anchor")
       throw {message:"Die Sandbox-Anker-Sitzung wird noch angelegt. Bitte kurz warten; es wird kein zweiter Start gesendet.", pending:true, task:pending.task};
