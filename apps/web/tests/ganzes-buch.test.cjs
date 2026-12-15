@@ -6,10 +6,10 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
 function make(over){
   over = over || {};
   const calls = {cancel:[], dispatch:[], view:0, timers:[]};
-  const S = {view:"ki", readRef:"main", book:{branch:"buch/test"}};
+  const S = {view:"project", readRef:"main", book:{branch:"buch/test"}};
   const files = {"analysis/cache/characters":[{name:"a.json"},{name:"b.json"}], "analysis/cache/summaries":[{name:"a.json"}]};
   const ctx = {
-    S, KI:{tab:"analysis"}, esc:x => String(x), errText:e => e.message || String(e),
+    S, KI:{tab:"analysis", open:true}, esc:x => String(x), errText:e => e.message || String(e),
     allSecs:() => [{}, {}, {}], window:{}, clearTimeout(){}, setTimeout:(fn, ms) => { calls.timers.push(fn); return calls.timers.length; },
     getFile:async () => ({text:`entries:\n  - occurred_at: ${new Date().toISOString()}\n    cost_amount: 1.5\n    currency: EUR\n  - occurred_at: 2026-12-12T19:00:00Z\n    cost_amount: 9\n    currency: EUR\n`}),
     GW_PORTS:{git:{

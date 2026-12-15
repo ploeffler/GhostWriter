@@ -35,6 +35,19 @@
               "base_url": {"type": "string", "format": "uri"},
               "note": {"type": "string"}
             }
+            }
+        },
+        "cloud_consent": {
+          "type": "object",
+          "description": "Zustimmung der Bibliothek zur Übertragung von Buchinhalten, Aufträgen und Sitzungsverlauf an OpenHands Cloud (#1301). Ein Buch kann mit cloud_consent: false in ghostwriter.yml widersprechen.",
+          "additionalProperties": false,
+          "required": ["granted"],
+          "properties": {
+            "granted": {"type": "boolean", "description": "true = erteilt, false = widerrufen; der Widerruf bleibt mit Zeitpunkt und Kennung stehen."},
+            "granted_at": {"type": "string", "format": "date-time"},
+            "granted_by": {"type": "string"},
+            "revoked_at": {"type": "string", "format": "date-time"},
+            "revoked_by": {"type": "string"}
           }
         },
         "providers": {

@@ -629,7 +629,26 @@ function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.
 /* Eine Sandbox je Bibliothek: alle Bücher teilen sie, jeder Auftrag bekommt einen eigenen Ordner. */
 function ohSandboxKey(){ return S.book ? S.owner + "/" + S.repo : ""; }
 function ohSandboxLabel(){ return "Sandbox der Bibliothek"; }
-function ohConsentOk(){ try { return (JSON.parse(store.get(OH_YES_KEY) || "[]") || []).includes(ohConsentBook()); } catch (e) { return false; } }
+function ohConsentLocal(){ try { return (JSON.parse(store.get(OH_YES_KEY) || "[]") || []).includes(ohConsentBook()); } catch (e) { return false; } }
+function ohConsentLib(){ const c = SET.aiLib && SET.aiLib.cloud_consent; return c && typeof c === "object" && !Array.isArray(c) ? c : null; }
+function ohBookOptOut(){ return !!(S.cfg && S.cfg.cloud_consent === false); }
+function ohConsentCanWrite(){ return typeof roleWhy !== "function" || !roleWhy("project.providers.update"); }
+function ohConsentOk(){
+  if (ohBookOptOut()) return false;
+  const lib = ohConsentLib();
+  if (lib && lib.granted === true) return true;
+  if (lib && lib.granted === false) return false;
+  return ohConsentLocal();
+}
+function ohConsentWhy(){
+  if (ohBookOptOut()) return "Dieses Buch widerspricht der Cloud-Übertragung (cloud_consent: false).";
+  const lib = ohConsentLib();
+  if (lib && lib.granted === false) return "Die Bibliothek hat die Zustimmung zur Cloud-Übertragung widerrufen.";
+  if (lib && lib.granted === true) return "";
+  if (ohConsentLocal()) return "";
+  if (!ohConsentCanWrite()) return "Ohne Schreibrecht am Repository gilt die Zustimmung nur auf diesem Gerät und fehlt hier noch.";
+  return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt.";
+}
 function ohConsentSet(){ let a = []; try { a = JSON.parse(store.get(OH_YES_KEY) || "[]") || []; } catch (e) { a = []; } const k = ohConsentBook(); if (!a.includes(k)) a.push(k); store.set(OH_YES_KEY, JSON.stringify(a)); }
 async function ohFetch(path, opts){
   const key = ohKey(); if (!key) throw {message:"Kein OpenHands-Schlüssel gespeichert."};
@@ -851,7 +870,7 @@ async function ohSandboxAnchorStart(sandbox_id, key, book){
 }
 async function ohSandboxCreateLocked(){
   if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung der Bibliothek (oder mit Widerspruch des Buchs) wird keine Sandbox angelegt."};
   const key = ohSandboxKey(), book = ohConsentBook();
   let pending = ohPendingGet(key, book), halfSandbox = "";
   if (pending && ohPendingExpired(pending)){
@@ -930,7 +949,7 @@ async function ohStartLocked(text, opts){
   const msg = String(text || "").trim();
   if (!msg) throw {message:"Bitte den Auftrag eintragen."};
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud. Die Zustimmung gilt für die Bibliothek; dieses Buch kann widersprechen."};
   const key = ohSandboxKey(), book = ohConsentBook();
   let pending = ohPendingGet(key, book);
   if (pending && ohPendingExpired(pending)){ ohPendingDrop(key, book); pending = null; }
@@ -1024,13 +1043,17 @@ function ohForget(id){
 }
 function ohBody(){
   const key = ohKey(), sess = ohSessionConv(), yes = ohConsentOk();
-  const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Nur mit ausdrücklicher Zustimmung je Buch.</p>
+  const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Die Zustimmung gilt für die Bibliothek, ein Buch kann widersprechen.</p>
     <table class="kv"><tr><td>Schlüssel<div class="dim">${key ? "gespeichert" : "kein Schlüssel"}</div></td><td><input type="password" id="oh-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
     <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-oh-key-save">Speichern</button><button class="btn" data-act="set-oh-key-del">Löschen</button><button class="btn" data-act="set-oh-test">Verbindung testen</button></div></td></tr></table>
     <div id="setoh" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite(), localYes = ohConsentLocal();
+  const libText = !libConsent ? "noch nicht erteilt" : libConsent.granted === true ? `erteilt${libConsent.granted_at ? " am " + esc(libConsent.granted_at) : ""}${libConsent.granted_by ? " von " + esc(libConsent.granted_by) : ""}` : `widerrufen${libConsent.revoked_at ? " am " + esc(libConsent.revoked_at) : ""}${libConsent.revoked_by ? " von " + esc(libConsent.revoked_by) : ""}`;
   const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
-    : `<p class="dim" style="margin:6px 0">Zustimmung für dieses Buch: ${yes ? "erteilt" : "noch nicht erteilt"}. Ohne Zustimmung startet nichts.</p>
-      <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${yes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen</label>`;
+    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Ein Buch kann nur widersprechen; ohne Zustimmung startet nichts.</p>
+      <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-book-optout"${optOut ? " checked" : ""}${canWrite ? "" : " disabled"}> Dieses Buch widerspricht der Cloud-Übertragung${canWrite ? "" : " (nur mit Schreibrecht änderbar)"}</label>
+      ${!libConsent && !canWrite ? `<label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${localYes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen <span class="dim">(gilt nur auf diesem Gerät)</span></label>` : ""}
+      ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? ' <button class="link" data-act="library-settings-open">Bibliothek-Einstellungen</button>' : ""}</p>` : ""}`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
@@ -1048,7 +1071,7 @@ function ohBody(){
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   const sbButtons = !S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button><button class="btn" data-act="set-oh-sandbox-rebuild"${quota ? " disabled" : ""}>Neu aufbauen</button>`;
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung für dieses Buch passiert nichts.</p>
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -1338,6 +1361,51 @@ function pluginMeta(manifest, name, installed){
   return {title: pluginText(a.title, lang) || pluginText(b.title, lang) || name,
     description: pluginText(a.description, lang) || pluginText(b.description, lang)};
 }
+function pluginSchemaProps(schema){ const p = schema && schema.properties; return p && typeof p === "object" && !Array.isArray(p) ? p : {}; }
+function pluginMissing(schema, settings){
+  const req = Array.isArray(schema && schema.required) ? schema.required : [], cur = settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
+  return req.filter(k => !(k in cur) || cur[k] === "" || cur[k] === null);
+}
+function pluginFieldHtml(name, key, sc, value, required, disabled){
+  const id = `plugin-${name}-${key}`, title = esc(pluginText(sc.title, pluginLang()) || key) + (required ? " *" : ""), help = pluginText(sc.description, pluginLang());
+  const hint = (required ? '<div class="dim">Pflichtfeld</div>' : "") + (help ? `<div class="dim">${esc(help)}</div>` : "");
+  const kind = Array.isArray(sc.enum) ? "enum" : sc.type === "boolean" ? "bool" : sc.type === "integer" || sc.type === "number" ? "number" : sc.type === "object" || sc.type === "array" ? "json" : "text";
+  const empty = value === undefined || value === null ? "" : value, common = `id="${esc(id)}" data-plugin-field="${esc(key)}" data-plugin-kind="${kind}"${disabled ? " disabled" : ""}`;
+  if (kind === "enum") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option>${sc.enum.map(v => `<option value="${esc(String(v))}"${String(empty) === String(v) ? " selected" : ""}>${esc(String(v))}</option>`).join("")}</select>${hint}</label>`;
+  if (kind === "bool") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option><option value="true"${empty === true ? " selected" : ""}>an</option><option value="false"${empty === false ? " selected" : ""}>aus</option></select>${hint}</label>`;
+  if (kind === "number") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<input type="number" ${common} value="${esc(empty)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">${hint}</label>`;
+  if (kind === "json") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<textarea ${common} rows="4" style="width:100%" placeholder="JSON oder leer">${esc(empty === "" ? "" : JSON.stringify(empty, null, 2))}</textarea>${hint}</label>`;
+  return `<label style="display:block;margin:6px 0;font-size:13px">${title}<input type="text" ${common} value="${esc(empty)}"${sc.pattern ? ` pattern="${esc(sc.pattern)}"` : ""} style="width:100%">${hint}</label>`;
+}
+function pluginSettingsForm(r){
+  const props = pluginSchemaProps(r.schema), keys = Object.keys(props);
+  if (!keys.length) return '<p class="dim" style="margin:6px 0">keine Einstellungen</p>';
+  const denied = typeof roleWhy === "function" ? roleWhy("project.plugins.update") : "";
+  const missing = pluginMissing(r.schema, r.settings), req = Array.isArray(r.schema.required) ? r.schema.required : [];
+  const fields = keys.map(k => pluginFieldHtml(r.name, k, props[k] || {}, (r.settings || {})[k], req.includes(k), !!denied)).join("");
+  return `<details id="plugin-cfg-${esc(r.name)}" style="margin:6px 0"><summary><b>Einstellungen</b>${missing.length ? ` <span class="dim">· fehlt: ${esc(missing.join(", "))}</span>` : ""}</summary>
+    <form data-plugin-settings="${esc(r.name)}" style="margin:6px 0 0">${fields}
+      <button class="btn pri" data-act="lib-plugin-save" data-plugin="${esc(r.name)}"${denied ? " disabled" : ""}>Einstellungen speichern</button>
+      ${denied ? `<p class="note warn" role="status" style="margin:6px 0">${esc(denied)}</p>` : ""}
+      <div id="plugin-msg-${esc(r.name)}" class="dim" role="status" style="margin-top:6px"></div></form></details>`;
+}
+function pluginSettingSet(gy, name, key, value){
+  const L = gy.split("\n"), pr = typeof psTopRange === "function" ? psTopRange(L, "plugins") : null;
+  if (!pr){ if (value === undefined) return gy; return pluginSettingSet(psSet(gy, "plugins", name, {}), name, key, value); }
+  let ci = 2; for (let i = pr[0] + 1; i < pr[1]; i++){ if (L[i].trim() && !/^\s*#/.test(L[i]) && /^\s/.test(L[i])){ ci = psIndent(L[i]); break; } }
+  const keyRe = new RegExp("^ {" + ci + "}" + name + ":(\\s|$)");
+  let start = -1; for (let i = pr[0] + 1; i < pr[1]; i++) if (keyRe.test(L[i])){ start = i; break; }
+  if (start < 0){ if (value === undefined) return gy; return pluginSettingSet(psSet(gy, "plugins", name, {}), name, key, value); }
+  let end = start + 1; while (end < pr[1] && (L[end].trim() === "" || /^\s*#/.test(L[end]) || psIndent(L[end]) > ci)) end++;
+  while (end - 1 > start && L[end - 1].trim() === "") end--;
+  const block = ["plugin:", ...L.slice(start + 1, end).map(l => l.startsWith(" ".repeat(ci)) ? l.slice(ci) : l)];
+  let out = psSet(block.join("\n"), "plugin", key, value);
+  if (!out.trim() || /^plugin:\s*(#.*)?$/.test(out)) out = "plugin: {}";
+  const lines = out.split("\n"); lines[0] = " ".repeat(ci) + name + ":";
+  for (let i = 1; i < lines.length; i++) lines[i] = " ".repeat(ci) + lines[i];
+  L.splice(start, end - start, ...lines);
+  return L.join("\n");
+}
 function pluginCfg(){ const p = S.cfg && S.cfg.plugins; return p && typeof p === "object" && !Array.isArray(p) ? p : {}; }
 function pluginNames(){ return new Set(Object.keys(pluginCfg()).filter(n => PLUGIN_NAME.test(n))); }
 function pluginStatus(){
@@ -1369,16 +1437,18 @@ async function pluginData(){
   await Promise.all([...installed].map(async n => { try { metas[n] = window.jsyaml.load((await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, S.readRef, false)).text) || {}; } catch (e) { metas[n] = null; } }));
   const rows = names.map(n => {
     const m = metas[n], meta = pluginMeta(manifest, n, m);
+    const own = on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? on[n] : {}, schema = m && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings) ? m.settings : null;
     return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : "unset", reason:sug.get(n) || "",
       installed:installed.has(n), data:data.has(n), title:meta.title, version:m ? String(m.version || "") : "",
-      description:meta.description,
-      own:on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? Object.keys(on[n]) : []};
+      description:meta.description, schema, settings:own, missing:pluginMissing(schema, own),
+      own:Object.keys(own)};
   });
+  SET.plugins = rows;
   return {book:true, rows};
 }
 function pluginBody(pd){
   if (!pd || !pd.book) return `<section class="card"><b>Plugins</b><p class="dim" style="margin:6px 0">Plugins gehören zu einem Buch. Öffne zuerst ein Buch, dann kannst du sie hier ein- und ausschalten.</p></section>`;
-  const rows = pd.rows || [];
+  const rows = pd.rows || []; SET.plugins = rows;
   if (!rows.length) return `<section class="card"><b>Plugins</b><p class="dim" style="margin:6px 0">Keine Plugins gefunden. Ein Plugin wird beim Anlegen eines Buchs vorgeschlagen oder in <code>ghostwriter.yml</code> unter <code>plugins</code> eingetragen.</p></section>`;
   const tr = rows.map(r => {
     const bits = [];
@@ -1389,10 +1459,12 @@ function pluginBody(pd){
     if (r.enabled && !r.installed) bits.push("noch nicht eingespielt");
     if (r.data) bits.push("Daten vorhanden");
     if (r.own.length) bits.push("eigene Einstellungen: " + r.own.join(", "));
+    if (r.enabled && r.schema && r.missing.length) bits.push("eingeschaltet, aber nicht konfiguriert: " + r.missing.join(", "));
     const description = r.description || (pluginLang() === "en" ? "no description available" : "keine Beschreibung hinterlegt");
-    return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div></td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
+    const config = r.enabled ? (Object.keys(pluginSchemaProps(r.schema)).length ? `<button class="btn" data-act="lib-plugin-config" data-plugin="${esc(r.name)}">Konfigurieren</button>${pluginSettingsForm(r)}` : '<span class="dim">keine Einstellungen</span>') : "";
+    return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div>${config}</td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
   }).join("");
-  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Weitere Einstellungen je Plugin stehen in <code>ghostwriter.yml</code>.</p>
+  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
     <table class="kv"><tr><th>Plugin</th><th>Stand</th></tr>${tr}</table>
     <button class="btn" data-act="set-plugins-save">Auswahl speichern</button><div id="setplugins" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>`;
@@ -1402,7 +1474,7 @@ async function savePlugins(){
   const boxes = [...document.querySelectorAll("[data-plugin]")];
   const want = new Set(boxes.filter(b => b.checked).map(b => b.dataset.plugin).filter(n => PLUGIN_NAME.test(n)));
   const cur = pluginNames(), add = [...want].filter(n => !cur.has(n)).sort(), del = [...cur].filter(n => !want.has(n)).sort();
-  if (!add.length && !del.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("plugins"); }
+  if (!add.length && !del.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return pluginBack(); }
   const denied = roleWhy("project.plugins.update"); if (denied) throw {message:denied};
   const lines = []; if (add.length) lines.push("Einschalten: " + add.join(", ")); if (del.length) lines.push("Ausschalten: " + del.join(", "));
   if (!confirm("Plugins ändern?\n\n" + lines.join("\n") + "\n\nEingeschaltete Plugins werden beim nächsten Update-Lauf eingespielt. Beim Ausschalten wird der Eintrag samt Einstellungen aus ghostwriter.yml entfernt; die Daten unter plugins/<name>/ bleiben erhalten.")) return;
@@ -1418,7 +1490,43 @@ async function savePlugins(){
   for (const n of cur) if (!want.has(n) && got.has(n)) throw {message:`Plugin „${n}“ ließ sich nicht sicher ausschalten. Es wurde nichts gespeichert.`};
   S.msg = savedMsg("Plugins gespeichert.", await commit(changed({"ghostwriter.yml":gy}, {"ghostwriter.yml":curFile.text}), "Plugins geändert", {action:"project.plugins.update"}));
   S.pluginsSeen = null;
-  return settingsView("plugins");
+  return pluginBack();
+}
+function pluginBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("plugins"); }
+function pluginFieldValue(el){
+  const kind = el.dataset.pluginKind, raw = String(el.value == null ? "" : el.value).trim();
+  if (!raw) return undefined;
+  if (kind === "bool") return raw === "true";
+  if (kind === "number"){ const n = Number(raw); if (!Number.isFinite(n)) throw {message:`„${el.dataset.pluginField}“ ist keine Zahl.`}; return n; }
+  if (kind === "json"){ try { return JSON.parse(raw); } catch (e) { throw {message:`„${el.dataset.pluginField}“ ist kein gültiges JSON.`}; } }
+  return raw;
+}
+async function savePluginSettings(name){
+  if (!S.book) throw {message:"Plugins gehören zu einem Buch. Öffne zuerst ein Buch."};
+  const row = (SET.plugins || []).find(r => r.name === name);
+  if (!row || !row.schema) throw {message:`Plugin „${name}“ hat kein Einstellungs-Schema.`};
+  const schema = row.schema, cur = row.settings && typeof row.settings === "object" ? row.settings : {}, next = Object.assign({}, cur), changes = [];
+  const els = [...document.querySelectorAll(`[data-plugin-settings="${name}"] [data-plugin-field]`)];
+  for (const el of els){
+    const key = el.dataset.pluginField, value = pluginFieldValue(el);
+    if (value === undefined) delete next[key]; else next[key] = value;
+    if (!psEq(value, cur[key])) changes.push({key, value});
+  }
+  if (!changes.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return pluginBack(); }
+  const errors = []; psCheck(schema, next, `plugins.${name}`, errors);
+  if (errors.length) throw {message:`Plugin „${name}“ nicht gespeichert: ` + errors.join("; ")};
+  const denied = roleWhy("project.plugins.update"); if (denied) throw {message:denied};
+  const lines = changes.map(c => `${c.key}: ${c.value === undefined ? "nicht gesetzt" : JSON.stringify(c.value)}`);
+  if (!confirm(`Einstellungen für „${name}“ speichern?\n\n` + lines.join("\n") + "\n\nGespeichert wird ghostwriter.yml als Änderungspaket; nur geänderte Felder werden geschrieben, Kommentare bleiben erhalten.")) return;
+  busy("Plugin-Einstellungen werden gespeichert …");
+  const work = await prepareWork(), curFile = await getFile("ghostwriter.yml", work, true), seen = S.pluginsSeen;
+  if (seen && seen.sha && curFile.sha && seen.sha !== curFile.sha && seen.text !== curFile.text) throw {message:"Plugins: ghostwriter.yml wurde inzwischen an anderer Stelle geändert. Öffne die Einstellungen neu."};
+  let gy = curFile.text; for (const c of changes) gy = pluginSettingSet(gy, name, c.key, c.value);
+  const cfg1 = window.jsyaml.load(gy) || {}, got = (cfg1.plugins || {})[name] || {};
+  for (const c of changes){ if (c.value === undefined ? c.key in got : !psEq(got[c.key], c.value)) throw {message:`Plugin „${name}“: das Feld ${c.key} ließ sich nicht sicher schreiben. Es wurde nichts gespeichert.`}; }
+  S.msg = savedMsg(`Einstellungen für „${name}“ gespeichert.`, await commit(changed({"ghostwriter.yml":gy}, {"ghostwriter.yml":curFile.text}), `Plugin ${name}: Einstellungen geändert`, {action:"project.plugins.update"}));
+  S.pluginsSeen = null;
+  return pluginBack();
 }
 /* „Seitenspalten ausblenden“ (#1308): Schalter je Gerät statt eines Knopfs über dem Manuskript.
    Der Name meint die breite Abschnittsseite, nicht den Darstellungsmodus „Nur Text“ im Chat. */
@@ -1554,6 +1662,22 @@ async function kiSaveLibrary(){
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return kiSaveBack();
 }
+async function ohBookConsentSet(optOut){
+  if (!S.book) throw {message:"Die Buch-Zustimmung braucht ein geöffnetes Buch."};
+  needWrite(); const denied = roleWhy("project.settings.update"); if (denied) throw {message:denied};
+  if (optOut === ohBookOptOut()) return settingsView("ki");
+  if (!confirm(optOut ? "Dieses Buch von der Cloud-Übertragung ausnehmen?\n\nOpenHands-Aufträge für dieses Buch starten nicht mehr. Die Bibliothekszustimmung bleibt unverändert." : "Widerspruch dieses Buchs aufheben?\n\nEs gilt wieder die Zustimmung der Bibliothek.")) return;
+  const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), text = libYamlScalar(cur.text, "cloud_consent", optOut ? false : undefined);
+  const data = window.jsyaml.load(text) || {};
+  if (optOut && data.cloud_consent !== false) throw {message:"Der Widerspruch ließ sich nicht sicher schreiben. Es wurde nichts gespeichert."};
+  if (!optOut && "cloud_consent" in data) throw {message:"Der Widerspruch ließ sich nicht sicher entfernen. Es wurde nichts gespeichert."};
+  const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
+  if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
+  S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
+  return settingsView("ki");
+}
 function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
 function kiKeysBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
 function libAssistant(){ return SET.assistant && typeof SET.assistant === "object" && !Array.isArray(SET.assistant) ? SET.assistant : {}; }
@@ -1590,6 +1714,42 @@ function libArea(label, id, value, rows, hint){
 }
 function libSelect(label, id, value, options){
   return `<label style="display:block;margin:6px 0;font-size:13px">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+}
+function libCloudConsentCard(){
+  const c = ohConsentLib(), granted = !!(c && c.granted === true), denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : "";
+  const state = !c ? "noch nicht entschieden" : granted ? `erteilt${c.granted_at ? " am " + esc(c.granted_at) : ""}${c.granted_by ? " von " + esc(c.granted_by) : ""}` : `widerrufen${c.revoked_at ? " am " + esc(c.revoked_at) : ""}${c.revoked_by ? " von " + esc(c.revoked_by) : ""}`;
+  return `<section class="card"><b>Zustimmung zur Cloud-Übertragung</b>
+    <p class="dim" style="margin:6px 0">Gilt für alle Bücher dieser Bibliothek. Übertragen werden Buchinhalte, der Auftrag und der Sitzungsverlauf an OpenHands Cloud; die Sandbox-Laufzeit kostet Guthaben. Ein Buch kann mit <code>cloud_consent: false</code> in <code>ghostwriter.yml</code> widersprechen, nie aber erlauben, was hier verboten ist.</p>
+    <table class="kv"><tr><td>Zustimmung</td><td><b>${state}</b></td></tr>${c && c.granted_at ? `<tr><td>Erteilt</td><td>${esc(c.granted_at)}${c.granted_by ? " · " + esc(c.granted_by) : ""}</td></tr>` : ""}${c && c.revoked_at ? `<tr><td>Widerrufen</td><td>${esc(c.revoked_at)}${c.revoked_by ? " · " + esc(c.revoked_by) : ""}</td></tr>` : ""}</table>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
+    ${denied ? `<p class="note warn" role="status" style="margin:6px 0">${esc(denied)}</p>` : ""}
+    <p class="dim" style="margin:6px 0">Neue Bücher erben die Zustimmung nicht automatisch; sie fragen beim ersten Auftrag. Ohne Schreibrecht am Repository bleibt die bisherige Zustimmung auf diesem Gerät als Rückfallebene.</p></section>`;
+}
+async function libCloudConsentSave(granted){
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  const old = ohConsentLib(), was = !!(old && old.granted === true);
+  if (granted === was) return librarySettingsView();
+  if (!confirm(granted ? "Zustimmung zur Cloud-Übertragung erteilen?\n\nBuchinhalte, Aufträge und Sitzungsverlauf dürfen an OpenHands Cloud gehen. Jede Sandbox-Sitzung kostet Guthaben." : "Zustimmung zur Cloud-Übertragung widerrufen?\n\nNeue Läufe starten nicht mehr. Laufende Sitzungen werden nicht abgebrochen. Der Widerruf bleibt mit Zeitpunkt und Kennung in ai.yml stehen.")) return;
+  const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {}, ai = data.ai || {}, now = new Date().toISOString(), who = S.login || "";
+  if (granted) ai.cloud_consent = {granted:true, granted_at:now, granted_by:who};
+  else {
+    const c = {granted:false};
+    if (old && old.granted_at) c.granted_at = old.granted_at;
+    if (old && old.granted_by) c.granted_by = old.granted_by;
+    c.revoked_at = now; c.revoked_by = who; ai.cloud_consent = c;
+  }
+  data.ai = ai;
+  const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
+  const errors = [], schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
+  psCheck(schema, data, "ai", errors);
+  if (errors.length) throw {message:"Cloud-Zustimmung nicht gespeichert: " + errors.join("; ")};
+  const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
+  await commitDefault(diff, granted ? "Cloud-Zustimmung der Bibliothek erteilt" : "Cloud-Zustimmung der Bibliothek widerrufen", "project.providers.update");
+  SET.aiLib = ai;
+  S.msg = {kind:"ok", html:`<b>Cloud-Zustimmung ${granted ? "erteilt" : "widerrufen"}.</b> <code>ai.yml</code> ist auf dem Standard-Branch.`};
+  return librarySettingsView();
 }
 function libAssistantCard(){
   const a = libAssistant(), git = a.git || {}, voice = a.voice || {}, confirm = a.confirm || {};
@@ -1720,12 +1880,15 @@ async function librarySettingsView(){
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); SET.aiLib = d.ai || {}; } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
+  const pluginPd = await pluginData();
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Bibliothek-Einstellungen</b><button class="btn" data-act="lib-set-back">Zurück</button></div>${msgBox()}
     <p class="dim">Diese Angaben gelten für die ganze Bibliothek. Ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben.</p>
     <section class="card"><b>Bibliothek</b><table class="kv"><tr><td>Repository</td><td>${esc((S.owner || "") + "/" + (S.repo || ""))}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>
     ${kiLibraryProviderCard()}
+    ${libCloudConsentCard()}
     ${libAssistantCard()}
+    ${pluginBody(pluginPd)}
     ${libFileCard("providers", "KI-Dienste und Preise", "providers.yml", "Katalog der Anbieter, Vorgabemodelle und Preise. Die App liest die Datei; Änderungen gelten für die ganze Bibliothek.", SET.libFiles.providers)}
     ${libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)}</div>`;
   window.scrollTo(0, 0);
@@ -1892,7 +2055,10 @@ document.addEventListener("click", async ev => {
   if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
     try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";
-    try { await savePlugins(); } catch (e) { S.msg = failMsg(e); return settingsView("plugins"); } }
+    try { await savePlugins(); } catch (e) { S.msg = failMsg(e); return pluginBack(); } }
+  if (a === "lib-plugin-config"){ ev.preventDefault(); const d = $("plugin-cfg-" + b.dataset.plugin); if (d){ d.open = true; const f = d.querySelector && d.querySelector("input, select, textarea"); if (f && f.focus) f.focus(); } }
+  if (a === "lib-plugin-save"){ ev.preventDefault(); const name = b.dataset.plugin, el = $("plugin-msg-" + name);
+    try { await savePluginSettings(name); } catch (e) { if (el) el.textContent = errText(e); else { S.msg = failMsg(e); return pluginBack(); } } }
 });
 document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
@@ -1903,6 +2069,12 @@ document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");
     if (el) el.textContent = on ? "Gespeichert: nur der Text." : "Gespeichert: Abschnittsliste und Reiter sind wieder da.";
+  }
+  if (ev.target.dataset && ev.target.dataset.act === "lib-cloud-consent"){
+    ev.preventDefault(); libCloudConsentSave(ev.target.checked).catch(e => { S.msg = failMsg(e); return librarySettingsView(); });
+  }
+  if (ev.target.dataset && ev.target.dataset.act === "set-oh-book-optout"){
+    ev.preventDefault(); ohBookConsentSet(ev.target.checked).catch(e => { S.msg = failMsg(e); return settingsView("ki"); });
   }
   if (ev.target.dataset && ev.target.dataset.act === "set-editor"){
     const v = ev.target.value; if (!["easymde", "milkdown", "text"].includes(v)) return;
@@ -1928,7 +2100,7 @@ document.addEventListener("toggle", ev => {
    Aufgelöst wird feldweise; ein Modell wird nur vom selben Anbieter geerbt. Herkunft je Feld: Buch, Serie, Repository, Programm. */
 const KI_ROLES = ["default", "research", "writing", "revision", "fact_check", "queue_processing"];
 const KI_ROLE_LABEL = {default:"Standard", research:"Recherche", writing:"Schreiben", revision:"Überarbeiten", fact_check:"Faktencheck", queue_processing:"Warteschlange"};
-const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "ai_providers", "available", "services", "rules", "queue_processing"];
+const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "cloud_consent", "ai_providers", "available", "services", "rules", "queue_processing"];
 function kiSeriesId(){ return String((S.book && S.book.series) || (S.series && S.series.id) || ""); }
 function kiRoleEntry(obj, role){
   if (!obj || typeof obj !== "object") return {provider:"", model:""};

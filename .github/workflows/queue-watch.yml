@@ -1,0 +1,47 @@
+name: Queue-Watch
+
+# Ereignisgetriebene Zustellung an Rollen und Clients (#1349).
+# Kein schedule: Zeitpläne feuern in diesem Repository nicht zuverlässig
+# (#1205). Der Watch stellt je Empfänger genau einen kompakten Block zu.
+on:
+  issues:
+    types: [opened, labeled, edited]
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  workflow_run:
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Nur planen, nichts zustellen'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: queue-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    # Läuft aus dem Standardbranch, nie aus dem Code eines Pull Requests.
+    if: github.repository == 'ploeffler/GhostWriter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Zustellungen planen und schreiben
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODEBOSS_LOGIN: ${{ vars.CODEBOSS_LOGIN }}
+        run: |
+          python scripts/queue_watch.py --repo "$GITHUB_REPOSITORY" \
+            ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}

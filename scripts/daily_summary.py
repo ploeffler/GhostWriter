@@ -198,7 +198,8 @@ def _updates(lines, repo, since):
     lines.extend(['', tr('report.updates'), ''])
     paused = os.environ.get('UPDATE_PAUSED') == 'true'
     outcome = os.environ.get('UPDATE_OUTCOME', '')
-    if paused and os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch':
+    manual = os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and os.environ.get('UPDATE_AUTOMATIC') != 'true'
+    if paused and not manual:
         lines.append(tr('update.paused'))
     else:
         labels = {'success': tr('update.success'), 'failure': tr('update.failure'),

@@ -11,6 +11,8 @@ const files = {
   "chapters/ch-01/sections/sec-02.md":"---\nstatus: planned\n---\n\nNoch nicht begonnen.",
   "chapters/ch-02/sections/sec-03.md":"---\nstatus: approved\n---\n\nFertig."
 };
+const bodyEl = {dataset:{}, innerHTML:"", querySelector:() => ({scrollIntoView(){}})};
+const accEl = {open:false, dataset:{}, addEventListener(){}};
 const ctx = {
   S: {owner:"o", repo:"r", book:{branch:"buch/x"}, cfg:{}, readRef:"buch/x"}, esc: String, chapters: () => chapters,
   allSecs: () => chapters.flatMap(c => c.sections.map(s => ({c, s}))),
@@ -21,11 +23,11 @@ const ctx = {
   show: () => {}, loadBookData: async () => {}, loadSecFiles: async () => {}, busy: () => {}, crumbs: () => {},
   $: () => null, msgBox: () => "", window: {scrollTo(){}}, errText: e => "Fehler: " + e.message,
   getFile: async () => ({text:""}), webResearch: async () => {},
-  document: {addEventListener(){}},
+  document: {addEventListener(){}, getElementById:id => id === "gw-ki-body" ? bodyEl : id === "gw-ki-acc" ? accEl : null},
   GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listDir: async () => []}, views:{}, actions:{}},
   setTimeout, clearTimeout, Date, JSON, Array, Object, String, Number, Math, Promise, Set
 };
-vm.runInNewContext(src + "\n;this.__x = {kiAnalysisInputs,kiResearchInputs,kiRevisionInputs,kiRevisionIssues,kiStartAnalysis,kiStartResearch,kiStartRevision,GW_PORTS,KI};", ctx);
+vm.runInNewContext(src + "\n;this.__x = {kiAnalysisInputs,kiResearchInputs,kiRevisionInputs,kiRevisionIssues,kiStartAnalysis,kiStartResearch,kiStartRevision,kiView,GW_PORTS,KI};", ctx);
 const X = ctx.__x;
 const form = (values, checked) => ({
   values, checked,
@@ -57,6 +59,16 @@ const form = (values, checked) => ({
   assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), {file:"analyse.yml", ref:"buch/x", inputs:{review:"2"}});
 
   for (const a of ["analysis.open", "analysis.start", "chapter.research.open", "chapter.research.start", "chapter.revision.start"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
-  assert.equal(typeof X.GW_PORTS.views.ki, "function");
+  assert.equal(X.GW_PORTS.views.ki, undefined, "keine eigene KI-Route mehr");
+  const inline = await X.kiView();
+  assert.match(inline, /data-gw-ki-panel/);
+  assert.doesNotMatch(inline, /data-act="ki-back"/);
+  assert.match(inline, /Analyse starten/);
+  assert.equal(accEl.open, true, "das Akkordeon wird geöffnet");
+  assert.equal(bodyEl.dataset.kiLoaded, "1");
+  await X.GW_PORTS.actions["chapter.research.open"]({section_id:"sec-01"});
+  assert.equal(X.KI.tab, "research"); assert.match(bodyEl.innerHTML, /Recherche starten/);
+  await X.GW_PORTS.actions["chapter.revision.start"]({chapter_id:"ch-01"});
+  assert.equal(X.KI.tab, "revision"); assert.match(bodyEl.innerHTML, /Kapitelüberarbeitung vorbereiten/);
   console.log("ki.test.cjs: ok");
 })();
