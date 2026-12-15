@@ -400,6 +400,23 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.match(pui, /Modell aus/);
   assert.match(pui, /openhands\/deepseek-v4\.1-flash/);
   assert.equal(pui.includes("oh-profile"), false, "keine Profilwahl mehr");
+
+  // #1280/#1293: Anbieter und Modell gelten als Paar je Ebene (Buch vor Serie vor Bibliothek), kein Mischen.
+  const pairRoutes = {
+    "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-pair"}),
+    "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-pair": json([{status:"READY", app_conversation_id:"conv-pair"}])
+  };
+  const pairStore = {"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])};
+  const startModel = async o => { const m = make(o); Object.assign(m.api.SET, o.after || {}); await m.api.ohStart("x"); return JSON.parse(m.seen.find(s => s.opts && s.opts.method === "POST").opts.body).llm_model; };
+  assert.equal(await startModel({S:{...S, cfg:{ai_providers:{default:{provider:"openai", model:"gpt-4o-mini"}}}}, SET:{aiLib:{default_provider:"anthropic"}}, store:pairStore, routes:pairRoutes}),
+    "openai/gpt-4o-mini", "Bibliotheksanbieter allein verdrängt das Buchpaar nicht");
+  assert.equal(await startModel({S:{...S, cfg:{ai_providers:{default:{provider:"openai", model:"gpt-4o-mini"}}}}, SET:{aiLib:{default_provider:"anthropic", default_model:"claude-3-5-haiku-latest"}}, store:pairStore, routes:pairRoutes}),
+    "openai/gpt-4o-mini", "vollständiges Bibliothekspaar lässt den Buchvorrang stehen");
+  assert.equal(await startModel({S:{...S, book:{branch:"buch/a", series:"ser-a"}}, SET:{aiLib:{default_provider:"anthropic", default_model:"claude-3-5-haiku-latest"}}, after:{aiSeries:{ai_providers:{default:{provider:"google", model:"gemini-2.0-flash"}}}}, store:pairStore, routes:pairRoutes}),
+    "google/gemini-2.0-flash", "Serie geht vor Bibliothek");
+  assert.equal(await startModel({S:{...S, cfg:{ai_providers:{default:{provider:"openai"}}}}, SET:{aiLib:{default_provider:"anthropic", default_model:"claude-3-5-haiku-latest"}}, store:pairStore, routes:pairRoutes}),
+    "openai/gpt-4o-mini", "Anbieter ohne Modell nimmt das Standardmodell des Anbieters, nicht das Modell der Bibliothek");
+
   // Fehlendes Modell: klare Meldung, kein Start
   ({api, seen} = make({S, SET:{aiLib:{}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
   await assert.rejects(() => api.ohStart("Ohne Modell"), e => e.setup === true && e.code === "ai_setup" && /Einstellungen › KI/.test(e.message));
