@@ -397,7 +397,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(pui.includes("oh-profile"), false, "keine Profilwahl mehr");
   // Fehlendes Modell: klare Meldung, kein Start
   ({api, seen} = make({S, SET:{aiLib:{}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
-  await assert.rejects(() => api.ohStart("Ohne Modell"), e => /ai\.yml fehlen ai\.default_provider oder ai\.default_model/.test(e.message));
+  await assert.rejects(() => api.ohStart("Ohne Modell"), e => e.setup === true && e.code === "ai_setup" && /Einstellungen › KI/.test(e.message));
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "ohne Modell kein Start");
 
   // Kosten und Guthaben: Kosten je Sitzung, Guthaben nur im Abschnitt, nie im Kopf

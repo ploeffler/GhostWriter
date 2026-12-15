@@ -47,6 +47,7 @@ function errHash(s){   // cyrb53: kurz und synchron; der Fingerabdruck muss nur 
 const errList = () => { try { const l = JSON.parse(store.get(ERR_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
 const errStore = l => { try { store.set(ERR_KEY, JSON.stringify(l.slice(0, ERR_MAX))); } catch (e) {} };
 function errLog(e, info){
+  if (e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404"))) return null;
   info = info || {};
   try {
     const rec = {klasse:errClass(e, info.klasse), schritt:info.schritt || S.view || "start", endpoint:(e && e.endpoint) || info.endpoint || "", status:(e && e.status) || 0, meldung:errSanitize((e && e.message) || e)};

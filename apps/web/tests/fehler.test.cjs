@@ -35,6 +35,13 @@ function load(extra){
   assert.equal(X.errClass({code:"offline"}), "netz"); assert.equal(X.errClass({code:"http_403"}), "rechte"); assert.equal(X.errClass({code:"server_unavailable"}), "github-server");
   assert.equal(X.errClass({message:"x"}), "app-fehler"); assert.equal(X.errClass({message:"x"}, "js-fehler"), "js-fehler");
   assert.equal(X.errBrowser(), "Chrome 131 · Android");
+  // F1: Erwartete Einrichtungszustände und ausdrücklich optionale 404 nicht protokollieren.
+  assert.equal(X.errLog({code:"ai_setup", setup:true, message:"KI einrichten"}), null);
+  assert.equal(X.errLog({code:"http_404", optional:true}), null);
+  assert.equal(X.errList().length, 0);
+  assert(X.errLog({code:"http_404", message:"Datei fehlt"}));
+  assert.equal(X.errList().length, 1);
+  t.mem["gw.errors"] = "[]";
   // Protokoll: gleiche Fehler zusammengefasst (Zähler), Fingerabdruck stabil, höchstens 30
   const r1 = X.errLog({code:"http_422", status:422, endpoint:"PUT /repos/{o}/{r}/pulls/{n}/merge", message:"Merge nicht möglich in geheimerowner/mein-privates-buch"});
   const r2 = X.errLog({code:"http_422", status:422, endpoint:"PUT /repos/{o}/{r}/pulls/{n}/merge", message:"Merge nicht möglich in geheimerowner/mein-privates-buch"});

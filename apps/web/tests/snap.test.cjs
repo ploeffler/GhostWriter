@@ -17,6 +17,13 @@ function make(){
 const nap = () => new Promise(r => setTimeout(r, 5));
 
 (async () => {
+  // F1: optionale Lesewerte durchreichen, aber null weder cachen noch als Snapshot ablegen.
+  let optional = make(), received;
+  optional.git.getFile = async (path, ref, opts) => { received = opts; return null; };
+  optional.ctx.S.files.set("main|ai.yml", {text:"veraltet"});
+  assert.equal(await optional.api.getFile("ai.yml", "main", true, false, {optional:true}), null);
+  assert.equal(received.optional, true);
+  assert.equal(optional.ctx.S.files.has("main|ai.yml"), false);
   // 1 Füllen: erfolgreiches getFile legt Text, Prüfsumme und Commit unter repo|ref|pfad ab
   let t = make(); t.git.files["a.md"] = "Text A";
   let f = await t.api.getFile("a.md", "ghostwriter/x"); await nap();

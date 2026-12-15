@@ -446,7 +446,7 @@ async function ohAiConfig(){
     SET.aiLib = ai;
   }
   const provider = String(ai.default_provider || "").trim(), model = String(ai.default_model || "").trim();
-  if (!provider || !model) throw {message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
+  if (!provider || !model) throw {setup:true, code:"ai_setup", message:"In ai.yml fehlen ai.default_provider oder ai.default_model. Bitte in Einstellungen › KI den Bibliotheksstandard setzen; ohne Modell startet kein OpenHands-Auftrag."};
   return {provider, model, llm_model:model.startsWith(provider + "/") ? model : provider + "/" + model};
 }
 /* Tageskontingent (#1143, 5a): nur mit Schlüssel, nur in der Kopfzeile, kein Fehlerdialog. */
@@ -1153,6 +1153,7 @@ document.addEventListener("click", async ev => {
     try { await ohSandboxRebuild(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); }
   }
   if (a === "set-oh-consent"){ ev.preventDefault(); if (ev.target.checked) ohConsentSet(); else store.set(OH_YES_KEY, JSON.stringify((JSON.parse(store.get(OH_YES_KEY) || "[]") || []).filter(k => k !== ohConsentBook()))); ohCheckWrite(null); if (S.book && ohConsentOk()) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
+  if (a === "set-ai-setup"){ ev.preventDefault(); return settingsView("ki"); }
   if (a === "set-oh-start"){ ev.preventDefault();
     if (OH_SENDING) return;
     const el = $("setohstart"), text = (($("oh-task") || {}).value || ""), neu = !!($("oh-new") || {}).checked;
@@ -1166,7 +1167,10 @@ document.addEventListener("click", async ev => {
         try { const id = await ohStart(text, {newSession:true, forceNew:true}); await refresh(); ohQuotaLoad(); ohCreditsLoad(); if (el) el.textContent = "Sitzung: " + id; return settingsView("ki"); }
         catch (e2) { if (el) el.textContent = errText(e2); return; }
       }
-      if (el) el.textContent = errText(e);
+      if (el){
+        if (e && e.code === "ai_setup") el.innerHTML = `${esc(errText(e))} <button class="link" data-act="set-ai-setup">Einstellungen › KI</button>`;
+        else el.textContent = errText(e);
+      }
     } finally { OH_SENDING = false; if (b) b.disabled = false; } }
   if (a === "set-oh-refresh"){ ev.preventDefault(); const st = await ohStatus(); Object.assign(OH_LAST, {text:st.text, messages:st.messages, ui_url:st.ui_url, error:st.error, cost:st.cost, tokens:st.tokens, profile:st.profile, state:st.state}); ohQuotaLoad(); return settingsView("ki"); }
   if (a === "set-oh-credits"){ ev.preventDefault(); const st = await ohStatus().catch(() => null);
@@ -1251,17 +1255,22 @@ function kiUnknownAiFields(obj, allowed){
 async function kiReadYaml(path, label){
   try {
     if (!window.jsyaml || !window.jsyaml.load) return {};
-    const f = await getFile(path, "", true), d = window.jsyaml.load(f.text || "");
+    const f = await getFile(path, "", true, false, {optional:true});
+    if (!f) return {};
+    const d = window.jsyaml.load(f.text || "");
     if (d != null && (typeof d !== "object" || Array.isArray(d))) throw {message:"kein Objekt"};
     return d || {};
   } catch (e) {
+    if (e && e.code === "http_404") return {};
     const msg = typeof errText === "function" ? errText(e) : ((e && e.message) || String(e));
-    if (!/nf|nicht gefunden|not found|404|leer/i.test(msg)) (SET.aiWarn = SET.aiWarn || []).push(`${label}: ${msg}`);
+    (SET.aiWarn = SET.aiWarn || []).push(`${label}: ${msg}`);
     return {};
   }
 }
 function kiConfigWarnings(){
   const out = (SET.aiWarn || []).slice();
+  const ai = SET.aiLib || {};
+  if (!String(ai.default_provider || "").trim() || !String(ai.default_model || "").trim()) out.push("Bibliotheksstandard fehlt: Bitte in Einstellungen › KI Anbieter und Modell setzen.");
   const seriesAi = (SET.aiSeries && (SET.aiSeries.ai_providers || SET.aiSeries.ai)) || {};
   const unknown = kiUnknownAiFields(seriesAi, KI_ROLES.concat(["limits", "available", "services", "rules"]));
   if (unknown.length) out.push(`series/<id>/series.yml: unbekannte KI-Felder: ${unknown.join(", ")}`);

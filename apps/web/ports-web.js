@@ -45,7 +45,7 @@ const b64text = b64 => new TextDecoder().decode(Uint8Array.from(atob(String(b64)
 const MIME = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", gif:"image/gif", webp:"image/webp", svg:"image/svg+xml"};
 const mimeOf = path => MIME[String(path).split(".").pop().toLowerCase()] || "image/jpeg";
 function errText(e){
-  if (typeof errLog === "function") errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
+  if (typeof errLog === "function" && !(e && (e.setup || e.code === "ai_setup" || (e.optional && e.code === "http_404")))) errLog(e);   // fehler-web.js: bereinigt im Protokoll merken (für „Fehler melden“)
   const c = e && e.code, m = (e && e.message) || String(e);
   if (c === "no_token") return "Du bist nicht angemeldet. Trage einen GitHub-Token ein.";
   if (c === "offline") return "Keine Verbindung zu GitHub. Prüfe das Netz und versuche es noch einmal.";
@@ -55,6 +55,7 @@ function errText(e){
   if (c === "http_403") return "GitHub verweigert den Zugriff. Der Token braucht für dieses Repository „Contents“ und „Pull requests“ mit Lesen und Schreiben (zum Starten von Läufen zusätzlich „Actions“ mit Lesen und Schreiben).";
   if (c === "http_404") return "Nicht gefunden. Prüfe owner/repo und ob der Token genau dieses Repository enthält.";
   if (c === "http_409" || c === "http_422") return "GitHub hat die Änderung nicht angenommen: " + m.slice(0, 200);
+  if (e && (e.setup || c === "ai_setup")) return m.slice(0, 300);
   return "Fehler: " + m.slice(0, 300);
 }
 async function rest(method, path, body, accept){
@@ -93,7 +94,9 @@ const GW_PORTS = {
   git: {
     async getFile(path, ref, o){
       o = o || {}; const base = repoBase(o.owner, o.repo), q = ref ? "?ref=" + encodeURIComponent(ref) : "";
-      const [meta, commit] = await Promise.all([rest("GET", `${base}/contents/${encPath(path)}${q}`), commitOf(o.owner || S.owner, o.repo || S.repo, ref)]);
+      let missing = false;
+      const [meta, commit] = await Promise.all([rest("GET", `${base}/contents/${encPath(path)}${q}`).catch(e => { if (o.optional && e.code === "http_404"){ missing = true; return null; } throw e; }), commitOf(o.owner || S.owner, o.repo || S.repo, ref)]);
+      if (missing) return null;
       if (!meta || Array.isArray(meta) || meta.type !== "file") throw {message:"Datei nicht lesbar: " + path};
       const text = meta.encoding === "base64" && typeof meta.content === "string" ? b64text(meta.content) : await rest("GET", `${base}/contents/${encPath(path)}${q}`, null, "application/vnd.github.raw+json");
       return {text, sha:meta.sha || null, commit};
