@@ -1,0 +1,49 @@
+name: GhostWriter-Update vorbereiten
+
+# #1321: Die Run-Liste soll die Upstream-Version zeigen. `run-name` wird vor dem
+# Lauf ausgewertet und kennt bei `schedule` nur den github-Kontext. Dieser kleine
+# Lauf holt den neuesten Release-Tag und startet `update.yml` per
+# workflow_dispatch mit `rev`; dort steht die Rev dann im Lauf-Namen.
+on:
+  schedule:
+    - cron: '0 6 * * *'    # täglich 06:00 UTC (07:00 Wien MEZ, 08:00 MESZ)
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ghostwriter-update-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Neueste Release-Rev ermitteln
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN || github.token }}
+        run: |
+          repo=$(awk '/^upstream:/{f=1;next} f&&/^  repo:/{print $2; exit}' ghostwriter-manifest.yml)
+          if [ -z "$repo" ]; then
+            echo "::error::upstream.repo fehlt in ghostwriter-manifest.yml"
+            exit 1
+          fi
+          rev=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -z "$rev" ]; then
+            echo "::notice::Im Hauptrepository $repo gibt es keinen Release; kein Update gestartet."
+            exit 0
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          { echo '## GhostWriter-Update'; echo; echo "Neueste Release-Rev: \`$rev\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update-Lauf starten
+        if: steps.release.outputs.rev != ''
+        env:
+          GH_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN || github.token }}
+          REV: ${{ steps.release.outputs.rev }}
+        run: gh workflow run update.yml --repo "$GITHUB_REPOSITORY" -f rev="$REV" -f automatic=true

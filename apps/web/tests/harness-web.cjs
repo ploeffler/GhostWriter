@@ -14,8 +14,8 @@ function run(ctx, files) {
   return ctx;
 }
 
-function settings(ctx, apiExpr, before) {
-  run(ctx, [...(before || []), "ai/provider-core-web.js", "einstellungen-web.js"]);
+function settings(ctx, apiExpr, before, after) {
+  run(ctx, [...(before || []), "ai/provider-core-web.js", "einstellungen-web.js", ...(after || [])]);
   if (apiExpr) vm.runInContext("this.api = {" + apiExpr + "};", ctx);
   return ctx.api;
 }
