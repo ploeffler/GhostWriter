@@ -16,6 +16,9 @@ const KI_PROVIDERS = {
   openai: {name:"OpenAI", url:"https://api.openai.com/v1/models", headers:k => ({"Authorization":"Bearer " + k})},
   google: {name:"Google (Gemini)", url:"https://generativelanguage.googleapis.com/v1beta/models", headers:k => ({"x-goog-api-key":k})}
 };
+/* Agenten-Anbieter ohne eigenen Modell-Endpunkt: Schlüssel und Sandbox stehen im OpenHands-Abschnitt. */
+const KI_AGENT_PROVIDERS = {openhands: {name:"OpenHands"}};
+function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] || {}).name || id; }
 const KI_SRV_DEFAULT = "http://127.0.0.1:1234";
 function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function kiKeySet(id){ const v = kiKeys()[id]; return typeof v === "string" && v.length > 0; }
@@ -309,11 +312,13 @@ function kiStatus(){
   const chk = ohCheckGet() || OH_CHECK;
   if (chk.state === "err") return {state:"warn", text:"OpenHands-Prüfung: " + (chk.text || "Fehler")};
   if (!p.provider || p.provider === "chat") return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
+  if (p.provider === "openhands") return ohKey() ? {state:"ok", text:"OpenHands" + (p.model ? " · " + p.model : "") + (p.origin === "library" ? " (Bibliothek)" : "")} : {state:"warn", text:"OpenHands · kein Schlüssel" + (p.origin === "library" ? " (Bibliothek)" : "")};
   if (!kiKeySet(p.provider)) return {state:"warn", text:p.provider + " · kein Schlüssel" + (p.origin === "library" ? " (Bibliothek)" : "")};
   return {state:"ok", text:p.provider + (p.model ? " · " + p.model : "") + (p.origin === "library" ? " (Bibliothek)" : "")};
 }
 /* ---------- OpenHands Cloud (#1126, Q212): Sitzung starten und Verlauf ansehen ----------
-   Kein Modell-Anbieter, sondern ein Agenten-Lauf in einem eigenen Sandkasten: eigener Abschnitt, nicht in KI_PROVIDERS.
+   Kein Modell-Endpunkt, sondern ein Agenten-Lauf in einem eigenen Sandkasten: Schlüssel und Sandbox im eigenen Abschnitt,
+   im Anbieter-Dropdown als Agenten-Anbieter wählbar (#1237).
    Schlüssel im Browser (wie die übrigen), nie angezeigt. Buchinhalte gehen an eine Fremd-Cloud: je Buch einmal zustimmen. */
 const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor", OH_BOOK_KEY = "gw.ki.openhands.book", OH_PROFILE_KEY = "gw.ki.openhands.profile", OH_PENDING_KEY = "gw.ki.openhands.pending", OH_METRICS_KEY = "gw.ki.openhands.metrics";
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
@@ -1051,7 +1056,7 @@ let OH_SESSIONS = [], OH_SESSIONS_MSG = "";
 let OH_CREDITS = null, OH_QUOTA = null, OH_SENDING = false;
 
 function kiProviderIds(){
-  const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
+  const p = kiProvider(), ids = [...Object.keys(KI_PROVIDERS), "openhands", ...(S.cfg && S.cfg.ai_providers ? S.cfg.ai_providers.available || [] : []), p.provider];
   return [...new Set(ids.filter(Boolean))];
 }
 function kiBody(){
@@ -1064,10 +1069,10 @@ function kiBody(){
     <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"></label>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  const ids = kiProviderIds(), opts = ids.map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc((KI_PROVIDERS[id] || {}).name || id)}</option>`).join("");
+  const ids = kiProviderIds(), opts = ids.map(id => `<option value="${esc(id)}"${id === p.provider ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
   const srvLib = kiLibServer();
   const provider = !S.book
-    ? `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
+    ? `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
       <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
       <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
       <label style="display:block;margin:6px 0;font-size:13px">Lokaler Server für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
@@ -1075,7 +1080,7 @@ function kiBody(){
       <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
       <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
       <p class="dim" style="margin:6px 0">Herkunft der geltenden Angabe: ${esc(kiOriginText(p.origin))}.</p></section>`
-    : `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}); gespeichert wird erst nach der Freigabefrage als Commit.</p>
+    : `<section class="card"><b>KI-Anbieter</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}); OpenHands ist ein Agentenlauf: Modell z. B. <code>deepseek-v4.1-flash</code>. Gespeichert wird erst nach der Freigabefrage als Commit.</p>
       <label style="display:block;margin:6px 0;font-size:13px">Anbieter <select id="ki-prov" style="width:100%">${opts}</select></label>
       <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
       <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
@@ -1293,7 +1298,7 @@ async function kiSaveProvider(){
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
   if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
-  if (!confirm("KI-Anbieter ändern?\n\nAnbieter: " + ((KI_PROVIDERS[prov] || {}).name || prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
+  if (!confirm("KI-Anbieter ändern?\n\nAnbieter: " + kiProviderName(prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
   const a = await GW_PORTS.git.account({fresh:true});
   return GW_PORTS.git.withAccount(a, async guard => {
     const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true); guard();
@@ -1319,7 +1324,7 @@ async function kiSaveLibrary(){
   if (String(old.default_provider || "") === prov && String(old.default_model || "") === model && oldSrv.url === url && oldSrv.model === srvModel){
     S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki");
   }
-  const name = (KI_PROVIDERS[prov] || {}).name || prov;
+  const name = kiProviderName(prov);
   if (!confirm("KI-Standard der Bibliothek ändern?\n\nAnbieter: " + name + (model ? "\nModell: " + model : "") + (url ? "\nLokaler Server: " + url : "") +
     "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Alle Bücher ohne eigene Angabe erben sie.")) return;
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
