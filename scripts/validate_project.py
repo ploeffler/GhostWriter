@@ -271,6 +271,8 @@ def check_project(project_dir):
             errors += [f'{base}/{e}' for e in citations.problems(base, config)[0]]
     except sources.LevelError as error:
         errors.append(f'{base}/{error}')
+    import rechte   # Rechte-Prüfung (#650): standardmäßig Hinweise, mit rights.block: true sperren hohe Befunde
+    errors += [f'{base}/{e}' for e in rechte.problems(base, config)[0]]
     import place_refs   # Ortsverweise [](ort:…) (Q33): unbekannter Ort, mehrere Orte je Unterabschnitt
     errors += [f'{base}/{e}' for e in place_refs.problems(base, config)]
     import blocks   # Bausteine im Text (Q27, #791): Name, Form und Attribute prüfen (ohne Bausteine im Text nichts zu tun)
@@ -784,6 +786,17 @@ def sources_warnings(project_dir):
         return []
 
 
+def rights_warnings(project_dir):
+    """Hinweise der Rechte-Prüfung (#650): nie sperrend, außer `rights.block: true` macht hohe Befunde zu Fehlern."""
+    base = Path(project_dir)
+    try:
+        import rechte
+        config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
+        return rechte.problems(base, config)[1]
+    except Exception:   # noqa: BLE001 - Hinweise dürfen die Prüfung nie stören
+        return []
+
+
 def image_warnings(project_dir):
     """Hinweis ohne Fehler (#684): Bildordner, die zu keinem Abschnitt bzw. Teil mehr passen (z. B. nach dem Umbenennen eines
     Abschnitts). Das Bild wäre sonst in keiner Ansicht mehr erreichbar."""
@@ -842,6 +855,8 @@ def main(argv):
         for w in plugin_warnings(project_dir):
             print(f'  ⚠ {w}')
         for w in sources_warnings(project_dir):
+            print(f'  ⚠ {w}')
+        for w in rights_warnings(project_dir):
             print(f'  ⚠ {w}')
     return 1 if failed else 0
 

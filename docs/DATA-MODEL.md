@@ -153,6 +153,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `cover` | Umschlag (#68): `template` (Vorlage: `classic`, `modern`, `plain`), `background` und `text_color` (Farben als `#RRGGBB`), `image` (Vorderseite), `author_image` (Autorenbild), `price` (Preis auf der Rückseite), `spine_direction` (Rückentext `down` oder `up`), `front` (fertige eigene Vorderseite als PDF oder Bild für PDF und EPUB, #324) (siehe „Umschlag und Druck“) |
 | `updates.auto` | neue GhostWriter-Versionen automatisch einspielen; fehlt = `true` ([UPDATES.md](UPDATES.md)) |
 | `changes.auto_merge` | gespeicherte Änderungen sofort übernehmen statt über „Änderungen übernehmen“; fehlt = `false`. Freigaben und Auflagen brauchen trotzdem ihre eigene Bestätigung (`START.md`, „Schreiben ins Repository“) |
+| `rights` | Rechte-Prüfung vor der Auflage (#650): `rights.block` (`true` = hohe Befunde sperren die Auflage; fehlt = `false`), `rights.quote_chars` (Prüfschwelle für Zitatlängen, Vorgabe 300); siehe „Rechte-Prüfung“ |
 | `.ghostwriter/update.yml` | von der Update-Action geschrieben: installierte Version, Upstream-Commit, Zeitpunkt, ausgelassene Workflow-Dateien; nicht von Hand ändern |
 | `ghostwriter-manifest.yml` | Programmversion und welche Dateien zum Programm (`managed`) bzw. zum Buch (`book`) gehören; Teil des Programms |
 
@@ -395,6 +396,32 @@ Der Status beginnt immer mit `stored`. Nur eine ausdrückliche Freigabe setzt `a
 **Bildkandidaten (#218).** `research/images/candidates.yml` (`scripts/image_research.py`): Liste `candidates` mit `id` (`cand-NNN`), `status` (`candidate` | `adopted` | `rejected`), `title`, `url` (Bild), `page` (Fundseite), `author`, `license`, `license_url`, `found_by` (`chat` | `user`), `found_at`, `links` (Zuordnungen wie bei Referenzbildern), `note`, `rights` (`clear` nur mit Urheber und Lizenz, sonst `unclear`), nach Übernahme `adopted_as` (`ref-img-…`) und `adopted_at`, nach Verwerfen `rejected_at` und `reason`. Ein Kandidat enthält nie eine Bilddatei; die Übernahme legt nach ausdrücklicher Bestätigung ein Referenzbild mit Status `stored` an.
 
 Die aktuelle CLI verwaltet die Dateien und erzwingt Freigabe und Auswahl. Die Übergabe der Bildbytes an den Bilddienst und ein authentifizierter API-Upload sind noch nicht implementiert; ein Dateipfad oder eine Textbeschreibung ist keine tatsächliche Bildreferenzübergabe.
+
+## Rechte-Prüfung (#650)
+
+`python3 scripts/rechte.py <buch> check [--json] [--strict]` prüft vor einer Auflage auf mögliche Rechtefragen bei echten Personen, Zitaten, Liedtexten, Marken, Fotos und Abbildungen. Das ist **keine Rechtsberatung**: Die Prüfung nennt mögliche Probleme, die Entscheidung bleibt beim Autor. Befunde haben die Stufe `hoch`, `mittel` oder `hinweis` und sperren die Auflage standardmäßig nicht. Mit `rights.block: true` in `ghostwriter.yml` sperren Befunde der Stufe `hoch`; `--strict` macht sie für den Aufruf zum Fehler. `rights.quote_chars` setzt die Prüfschwelle für Zitatlängen (Vorgabe 300 Zeichen).
+
+Geprüft werden die vorhandenen Angaben, nicht der Manuskripttext:
+
+- **Belege** (`sources/belege.yml`): optionale Felder `use` (`quote`, `lyrics`, `image`, `paraphrase`), `quoted_chars` und `rights` (`status`: `unchecked` | `ok` | `permission_needed`, `note`, `ref`). `permission_needed` ist ein hoher Befund, `unchecked` bei Zitat, Liedtext oder Bild ein mittlerer; `ok` ohne `ref` bleibt ein Hinweis. Liedtexte gelten ohne `ok` als hoher Befund; lange Zitate über der Schwelle als mittlerer.
+- **Register** (`rechte.yml`): optionale Einträge für Personen, Zitate, Liedtexte, Marken und Bilder, die nicht schon in Belegen, Anekdoten oder Bildmetadaten stehen. Schema [`schemas/rechte.schema.json`](../schemas/rechte.schema.json):
+
+  ```yaml
+  rechte:
+    - id: recht-marke-x
+      kind: brand                 # person | quote | lyrics | brand | image
+      subject: Marke X
+      status: unchecked           # unchecked | ok | permission_needed
+      sections: [sec-01-01-start] # optional
+      quoted_chars: 0             # bei quote/lyrics
+      note: Verwendung im Kapitel prüfen
+      ref: ""                     # Beleg der Klärung, z. B. Mail oder Lizenzseite
+  ```
+
+- **Bilder:** Referenzbilder (`reference-images/ref-img-*.yml`) mit ungeklärter Herkunft oder fehlender Lizenz, Personenzuordnung ohne `consent` und freigegebene Bilder mit offenen Angaben; Illustrationen mit `source: copy` ohne `credit`. Die Bildrecherche (#218) bleibt die Quelle für Urheber und Lizenz.
+- **Anekdoten:** `verwendungen` mit `fassung: original` ohne Einverständnisvermerk (`liegt_vor` oder `nicht_noetig`) sowie genannte Personen ohne Ersetzungen bei anonymisierter/abgewandelter Fassung.
+
+Die Prüfung ändert weder Manuskript noch Buchsatz. `validate_project.py` zeigt die Befunde als Warnung (oder als Fehler mit `rights.block: true`); `build_edition.py` und `assemble.py check` warnen vor der Auflage. Die Bilder- und Belegprüfung aus #218/#789 bleibt davon getrennt.
 
 ## Hinweisliste je Abschnitt (#1031)
 

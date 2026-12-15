@@ -154,6 +154,15 @@
       },
       "additionalProperties": false
     },
+    "rights": {
+      "type": "object",
+      "description": "Rechte-Prüfung vor der Auflage (#650): Hinweise zu Personen, Zitaten, Liedtexten, Marken und Bildern; keine Rechtsberatung. Fehlt der Block, sind alle Befunde Hinweise.",
+      "properties": {
+        "block": {"type": "boolean", "description": "true = Befunde der Stufe hoch sperren die Auflage; Vorgabe false"},
+        "quote_chars": {"type": "integer", "minimum": 1, "description": "ab dieser Zitatlänge in Zeichen prüft die Rechte-Prüfung die Länge; Vorgabe 300"}
+      },
+      "additionalProperties": false
+    },
     "ai_disclosure": {
       "type": "object",
       "description": "KI-Angabe im Buch (#78, #356): Die Mindestangabe (Mustersatz „Funktionen einer KI“) steht in jedem Buch; mode wählt einen Zusatz; fehlt = nur die Mindestangabe im Impressum",
