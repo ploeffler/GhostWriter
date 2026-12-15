@@ -1418,7 +1418,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "9fbe93c2dd0e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "e049bfd3b403", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2916,14 +2916,178 @@ async function kiSaveLibrary(){
   return kiSaveBack();
 }
 function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
+function libAssistant(){ return SET.assistant && typeof SET.assistant === "object" && !Array.isArray(SET.assistant) ? SET.assistant : {}; }
+function libSkillSlug(){
+  const a = libAssistant(), who = String(a.author || (a.git || {}).name || "autor");
+  const repo = String(S.repo || "bibliothek");
+  return (who.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "autor") + "-auf-" + repo.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+}
+function libTopRange(L, top){
+  const re = new RegExp("^" + top + ":(\\s|$)"), s = L.findIndex(l => re.test(l)); if (s < 0) return null;
+  let e = s + 1; while (e < L.length && (L[e].trim() === "" || /^\s/.test(L[e]) || /^#/.test(L[e]))) e++;
+  while (e - 1 > s && (L[e - 1].trim() === "" || /^#/.test(L[e - 1]))) e--;
+  return [s, e];
+}
+function libYamlScalar(text, key, value){
+  const t = String(text || ""), re = new RegExp("^" + key + ":.*(?:\\n|$)", "m");
+  if (value === undefined) return t.replace(re, "");
+  const line = window.jsyaml.dump({[key]:value}, {lineWidth:-1, noRefs:true}).replace(/\n$/, "");
+  return re.test(t) ? t.replace(re, line + "\n") : t.replace(/\n*$/, "") + "\n" + line + "\n";
+}
+function libYamlBlock(text, key, value){
+  const L = String(text || "").split("\n"), r = libTopRange(L, key);
+  if (value === undefined){ if (r) L.splice(r[0], r[1] - r[0]); return L.join("\n"); }
+  const lines = window.jsyaml.dump({[key]:value}, {lineWidth:-1, noRefs:true, sortKeys:false}).replace(/\n$/, "").split("\n");
+  if (r) L.splice(r[0], r[1] - r[0], ...lines);
+  else { while (L.length && L[L.length - 1].trim() === "") L.pop(); L.push(...lines, ""); }
+  return L.join("\n");
+}
+function libField(label, id, value, type, hint){
+  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<input id="${id}" type="${type || "text"}" value="${esc(value == null ? "" : value)}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}></label>`;
+}
+function libArea(label, id, value, rows, hint){
+  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<textarea id="${id}" rows="${rows || 3}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}>${esc(value == null ? "" : value)}</textarea></label>`;
+}
+function libSelect(label, id, value, options){
+  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+}
+function libAssistantCard(){
+  const a = libAssistant(), git = a.git || {}, voice = a.voice || {}, confirm = a.confirm || {};
+  const missing = !a.format;
+  return `<section class="card"><b>Assistenten-Profil</b>
+    <p class="dim" style="margin:6px 0">Gilt für alle Bücher dieser Bibliothek. Gespeichert wird <code>assistant.yml</code> auf dem Standard-Branch; den persönlichen Skill erzeugt der Chat mit „Profil“.</p>
+    ${missing ? '<p class="note warn" role="status">Noch kein Profil vorhanden. Mit dem Formular wird ein Minimalprofil angelegt; den Skill danach im Chat mit „Profil“ erzeugen.</p>' : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <div style="flex:1;min-width:220px">${libField("Git-Benutzer (Name)", "lib-a-git-name", git.name)}${libField("Git-E-Mail", "lib-a-git-email", git.email, "email")}</div>
+      <div style="flex:1;min-width:220px">${libField("Autor", "lib-a-author", a.author)}${a.skill ? `<p class="dim" style="margin:6px 0;font-size:13px">Persönlicher Skill: <code>${esc(a.skill)}</code> (Name nur im Chat ändern)</p>` : libField("Skill-Name", "lib-a-skill", libSkillSlug(), "text", "wird im Chat erzeugt")}</div>
+    </div>
+    ${libArea("Standard-Erzählstimme", "lib-a-voice", voice.text, 5, "Beschreibung der Stimme; kein Manuskripttext")}
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <div style="flex:1;min-width:180px">${libField("Perspektive", "lib-a-perspective", voice.perspective)}${libField("Zeitform", "lib-a-tense", voice.tense)}</div>
+      <div style="flex:1;min-width:180px">${libField("Anrede", "lib-a-address", voice.address)}${libField("Sprachebene", "lib-a-register", voice.register)}</div>
+    </div>
+    ${libField("Ton (Komma)", "lib-a-tone", Array.isArray(voice.tone) ? voice.tone.join(", ") : voice.tone)}
+    ${libArea("Stilmittel und Eigenheiten (eine je Zeile)", "lib-a-features", Array.isArray(voice.features) ? voice.features.join("\n") : voice.features, 3)}
+    <p class="dim" style="margin:6px 0">Antwortstil „Kurz und klar“ bleibt unter Einstellungen › Antworten; dort wird auch der persönliche Skill mitgeführt.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <div style="flex:1;min-width:180px">${libSelect("Darstellung", "lib-a-display", a.display || "uebersichtlich", [["einfach", "einfach"], ["uebersichtlich", "übersichtlich"], ["erweitert", "erweitert"], ["text", "Text"]])}</div>
+      <div style="flex:1;min-width:180px">${libSelect("Antwortmodus", "lib-a-answers", a.answers || "einfach", [["einfach", "einfach"], ["erweitert", "erweitert"]])}</div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <div style="flex:1;min-width:180px">${libSelect("Arbeitsmodus", "lib-a-work-modes", a.work_modes || "ask", [["ask", "fragen"], ["auto", "automatisch"]])}</div>
+      <div style="flex:1;min-width:180px">${libSelect("Antwortsicherung", "lib-a-answer-backup", a.answer_backup || "vor_antwort", [["vor_antwort", "vor der Antwort"], ["hintergrund", "im Hintergrund"]])}</div>
+      <div style="flex:1;min-width:180px">${libSelect("Sprache der Bedienung", "lib-a-interface", a.interface_language || "de", [["de", "Deutsch"], ["en", "Englisch"]])}</div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="lib-a-series-confirm"${confirm.series_create === false ? " checked" : ""}><span>Serien ohne Rückfrage speichern<div class="dim">Gilt nur für das Speichern einer Serie; Freigaben bleiben eigene Schritte.</div></span></label>
+    <button class="btn" data-act="lib-assistant-save">Assistenten-Profil speichern</button>
+    <div id="lib-assistant-msg" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+function libFileCard(kind, title, path, help, file){
+  const text = file && file.text != null ? file.text : "";
+  return `<section class="card"><b>${esc(title)}</b><p class="dim" style="margin:6px 0">${help}</p>
+    ${file && file.error ? `<p class="note err" role="status">${esc(file.error)}</p>` : ""}
+    ${file && !file.error ? `<details><summary>${esc(path)} ansehen und bearbeiten</summary>
+      <p class="dim">Nur ändern, wenn du die Datei kennst. Gespeichert wird als ein Commit auf dem Standard-Branch.</p>
+      <textarea id="lib-file-${kind}" rows="12" style="width:100%;font-family:ui-monospace,monospace;font-size:12px">${esc(text)}</textarea>
+      <button class="btn" data-act="lib-file-save" data-kind="${kind}" style="margin-top:6px">Datei speichern</button>
+      <div id="lib-file-msg-${kind}" class="dim" role="status" style="margin-top:6px"></div></details>` : `<p class="dim">Datei fehlt; sie wird beim nächsten Update bzw. durch den Chat angelegt.</p>`}</section>`;
+}
+async function libReadFile(path){
+  try { const f = await getFile(path, "", true, false, {optional:true}); return f ? {text:f.text || "", sha:f.sha || ""} : null; }
+  catch (e) { if (e && (e.code === "http_404" || e.status === 404)) return null; return {error:typeof errText === "function" ? errText(e) : ((e && e.message) || String(e))}; }
+}
+async function libAssistantSave(){
+  needWrite();
+  const denied = typeof roleWhy === "function" ? roleWhy("assistant.profile.save") : "";
+  if (denied) throw {message:denied};
+  const gitName = (($("lib-a-git-name") || {}).value || "").trim(), gitEmail = (($("lib-a-git-email") || {}).value || "").trim();
+  const existing = libAssistant();
+  const author = (($("lib-a-author") || {}).value || "").trim(), skill = (($("lib-a-skill") || {}).value || "").trim() || existing.skill || libSkillSlug();
+  const branch = await defaultBranch(), cur = await getFile("assistant.yml", branch, true).catch(() => null);
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {};
+  data.format = 1; data.repo = String((S.owner || "") + "/" + (S.repo || ""));
+  if (author) data.author = author; else delete data.author;
+  data.skill = skill;
+  if (gitName || gitEmail){ data.git = {}; if (gitName) data.git.name = gitName; if (gitEmail) data.git.email = gitEmail; } else delete data.git;
+  const voice = {};
+  const put = (k, v) => { if (v != null && String(v).trim() !== "") voice[k] = String(v).trim(); };
+  put("text", (($("lib-a-voice") || {}).value || ""));
+  put("perspective", (($("lib-a-perspective") || {}).value || ""));
+  put("tense", (($("lib-a-tense") || {}).value || ""));
+  put("address", (($("lib-a-address") || {}).value || ""));
+  put("register", (($("lib-a-register") || {}).value || ""));
+  const tone = (($("lib-a-tone") || {}).value || "").split(",").map(s => s.trim()).filter(Boolean);
+  if (tone.length) voice.tone = tone;
+  const features = (($("lib-a-features") || {}).value || "").split("\n").map(s => s.trim()).filter(Boolean);
+  if (features.length) voice.features = features;
+  if (Object.keys(voice).length) data.voice = voice; else delete data.voice;
+  data.display = (($("lib-a-display") || {}).value || "uebersichtlich");
+  data.answers = (($("lib-a-answers") || {}).value || "einfach");
+  data.work_modes = (($("lib-a-work-modes") || {}).value || "ask");
+  data.answer_backup = (($("lib-a-answer-backup") || {}).value || "vor_antwort");
+  data.interface_language = (($("lib-a-interface") || {}).value || "de");
+  data.confirm = data.confirm && typeof data.confirm === "object" ? data.confirm : {};
+  if ((($("lib-a-series-confirm") || {}).checked)) data.confirm.series_create = false; else delete data.confirm.series_create;
+  if (!Object.keys(data.confirm).length) delete data.confirm;
+  const schema = JSON.parse((await getFile("schemas/assistant.schema.json", branch, true)).text);
+  const errors = [];
+  if (typeof psCheck === "function") psCheck(schema, data, "assistant", errors);
+  if (errors.length) throw {message:"Assistenten-Profil nicht gespeichert: " + errors.join("; ")};
+  if (!confirm("Assistenten-Profil der Bibliothek speichern?\n\nDie Änderung wird als Commit in assistant.yml auf dem Standard-Branch geschrieben. Den persönlichen Skill danach im Chat mit „Profil“ erzeugen.")) return;
+  let text = (cur && cur.text) || "";
+  text = libYamlScalar(text, "format", 1);
+  text = libYamlScalar(text, "repo", data.repo);
+  text = libYamlScalar(text, "skill", data.skill);
+  text = libYamlScalar(text, "author", data.author);
+  text = libYamlScalar(text, "display", data.display);
+  text = libYamlScalar(text, "answers", data.answers);
+  text = libYamlScalar(text, "work_modes", data.work_modes);
+  text = libYamlScalar(text, "answer_backup", data.answer_backup);
+  text = libYamlScalar(text, "interface_language", data.interface_language);
+  text = libYamlBlock(text, "git", data.git);
+  text = libYamlBlock(text, "voice", data.voice);
+  text = libYamlBlock(text, "confirm", data.confirm);
+  const diff = changed({"assistant.yml":text}, {"assistant.yml":(cur && cur.text) || ""});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
+  await commitDefault(diff, "Assistenten-Profil der Bibliothek geändert", "assistant.profile.save");
+  SET.assistant = data;
+  S.msg = {kind:"ok", html:"<b>Assistenten-Profil gespeichert.</b> <code>assistant.yml</code> ist auf dem Standard-Branch."};
+  return librarySettingsView();
+}
+async function libFileSave(kind){
+  const path = kind === "providers" ? "providers.yml" : kind === "plugins" ? "ghostwriter-plugins.yml" : "";
+  if (!path) throw {message:"Unbekannte Datei."};
+  const el = $("lib-file-" + kind), out = $("lib-file-msg-" + kind);
+  const text = (el && el.value != null) ? el.value : "";
+  let data;
+  try { data = window.jsyaml.load(text || ""); } catch (e) { throw {message:path + " ist kein gültiges YAML: " + ((e && e.message) || e)}; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw {message:path + " muss ein YAML-Objekt enthalten."};
+  if (kind === "providers" && !data.version) throw {message:"providers.yml braucht eine version."};
+  needWrite();
+  const action = kind === "providers" ? "project.providers.update" : "project.plugins.update";
+  const denied = typeof roleWhy === "function" ? roleWhy(action) : "";
+  if (denied) throw {message:denied};
+  if (!confirm(path + " speichern?\n\nDie Änderung wird als ein Commit auf dem Standard-Branch geschrieben.")) return;
+  const cur = await getFile(path, await defaultBranch(), true).catch(() => null);
+  const diff = changed({[path]:text}, {[path]:(cur && cur.text) || ""});
+  if (!diff.length){ if (out) out.textContent = "Keine Änderung – nichts gespeichert."; return; }
+  await commitDefault(diff, path + " geändert", action);
+  if (out) out.textContent = "Gespeichert.";
+  return librarySettingsView();
+}
 async function librarySettingsView(){
   S.view = "library-settings"; crumbs(); busy("Bibliothek-Einstellungen werden geladen …");
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); SET.aiLib = d.ai || {}; } catch (e) { SET.aiLib = SET.aiLib || {}; }
+  try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
+  SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Bibliothek-Einstellungen</b><button class="btn" data-act="lib-set-back">Zurück</button></div>${msgBox()}
     <p class="dim">Diese Angaben gelten für die ganze Bibliothek. Ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben.</p>
     <section class="card"><b>Bibliothek</b><table class="kv"><tr><td>Repository</td><td>${esc((S.owner || "") + "/" + (S.repo || ""))}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>
-    ${kiLibraryProviderCard()}</div>`;
+    ${kiLibraryProviderCard()}
+    ${libAssistantCard()}
+    ${libFileCard("providers", "KI-Dienste und Preise", "providers.yml", "Katalog der Anbieter, Vorgabemodelle und Preise. Die App liest die Datei; Änderungen gelten für die ganze Bibliothek.", SET.libFiles.providers)}
+    ${libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)}</div>`;
   window.scrollTo(0, 0);
 }
 function librarySettingsButton(root){
@@ -2992,6 +3156,10 @@ document.addEventListener("click", async ev => {
   const a = b.dataset.act;
   if (a === "library-settings-open"){ ev.preventDefault(); return librarySettingsView(); }
   if (a === "lib-set-back"){ ev.preventDefault(); return show("library"); }
+  if (a === "lib-assistant-save"){ ev.preventDefault(); const el = $("lib-assistant-msg"); if (el) el.textContent = "Wird gespeichert …";
+    try { await libAssistantSave(); } catch (e) { if (el) el.textContent = "Nicht gespeichert: " + ((e && e.message) || String(e)); } return; }
+  if (a === "lib-file-save"){ ev.preventDefault(); const kind = b.dataset.kind, el = $("lib-file-msg-" + kind); if (el) el.textContent = "Wird gespeichert …";
+    try { await libFileSave(kind); } catch (e) { if (el) el.textContent = "Nicht gespeichert: " + ((e && e.message) || String(e)); } return; }
   if (a === "set-back"){ ev.preventDefault(); const k = SET.back || {view:"connect"}; SET.back = null; return show(k.view, k.arg); }
   if (a === "set-test"){ ev.preventDefault(); const el = $("settest"); el.textContent = "Wird geprüft …"; await netProbe(); const c = await setConn();
     el.textContent = c.error ? "Nicht in Ordnung: " + c.error : `In Ordnung: angemeldet als ${c.login}${c.perms ? ", Schreibrecht " + (c.perms.push ? "ja" : "nein") : ""}${NET.github === false ? " (GitHub gerade nicht erreichbar)" : ""}.`; }
