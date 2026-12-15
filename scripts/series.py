@@ -147,7 +147,11 @@ def branch_of(base):
     """Buchbranch des aktuellen Stands; Arbeits-Branches werden demselben Buch zugeordnet."""
     b = (_git(base, 'rev-parse', '--abbrev-ref', 'HEAD') or '').strip()
     if not b or b == 'HEAD':
-        head = _work_branch(os.environ.get('GITHUB_HEAD_REF') or os.environ.get('GITHUB_REF_NAME') or None)
+        # Die Update-Prüfung übergibt den Buch-Branch ausdrücklich (#1256); nur im losgelösten
+        # Arbeitsbaum, damit ein echter lokaler Branch weiterhin gewinnt.
+        head = _work_branch(
+            os.environ.get('GHOSTWRITER_BRANCH') or os.environ.get('GITHUB_HEAD_REF')
+            or os.environ.get('GITHUB_REF_NAME') or None)
         base_ref = _work_branch(os.environ.get('GITHUB_BASE_REF') or None)
         b = head
         # In einem Pull Request ist der Quell-Branch oft ein Arbeits-Branch ohne Band;

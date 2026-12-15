@@ -320,9 +320,11 @@ def resolve_paths(wt, up_rev, manifest, can_workflows):
     return unresolved, skipped
 
 
-def run(cmd, wt):
-    r = subprocess.run([sys.executable, *cmd], cwd=wt, text=True, capture_output=True,
-                       env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'})   # kein __pycache__ im Buch-Commit
+def run(cmd, wt, branch=None):
+    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}   # kein __pycache__ im Buch-Commit
+    if branch:
+        env['GHOSTWRITER_BRANCH'] = branch   # Prüfung im losgelösten Arbeitsbaum (#1256)
+    r = subprocess.run([sys.executable, *cmd], cwd=wt, text=True, capture_output=True, env=env)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -552,7 +554,7 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
             for cmd in cmds:
                 if not (Path(wt) / cmd[0]).is_file():
                     continue
-                code, out = run(cmd, wt)
+                code, out = run(cmd, wt, branch if cmd[0].endswith('validate_project.py') else None)
                 steps.append(f'$ python {" ".join(cmd)}\n{out}')
                 if cmd[0].endswith('migrate_project.py') and not code:
                     changes = [l[len('migriert: '):] for l in out.splitlines() if l.startswith('migriert: ')]
@@ -724,7 +726,7 @@ def update_plugins(branch, channel, args):
             return {**res, 'status': 'failed',
                     'text': 'Plugins nicht eingespielt: ' + '; '.join(failures or [out[-500:]])
                             + ('\n' + '\n'.join(notes) if notes else '')}
-        code, check_out = run(['scripts/validate_project.py', '.'], wt) if exists('HEAD', 'scripts/validate_project.py', wt) else (0, '')
+        code, check_out = run(['scripts/validate_project.py', '.'], wt, branch) if exists('HEAD', 'scripts/validate_project.py', wt) else (0, '')
         git('add', '-A', cwd=wt)
         files = [f for f in git('diff', '--cached', '--name-only', 'HEAD', cwd=wt).splitlines() if f]
         if not files:

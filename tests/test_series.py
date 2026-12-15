@@ -215,6 +215,31 @@ class SharedTest(SharedBase):
             with mock.patch.dict(os.environ, {'GITHUB_HEAD_REF': 'buch/eins'}):
                 self.assertEqual(series.branch_of(self.d), 'buch/eins')
 
+    def test_branch_of_uses_ghostwriter_branch_in_detached_worktree(self):
+        # Update-Prüfung (#1256): der Buch-Branch kommt aus der Umgebung, nicht aus HEAD.
+        self.g('checkout', '-q', '--detach')
+        env = {'GHOSTWRITER_BRANCH': 'buch/eins', 'GITHUB_HEAD_REF': '',
+               'GITHUB_BASE_REF': '', 'GITHUB_REF_NAME': ''}
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(series.branch_of(self.d), 'buch/eins')
+            s, chars = series.book_characters(self.d)
+            self.assertEqual(s['id'], 'ser-strolchi-und-opi')
+            self.assertIn('char-strolchi', [c['id'] for c in chars])
+            self.assertEqual(validate_project.check_project(self.d), [])
+            with mock.patch.dict(os.environ, {'GHOSTWRITER_BRANCH': 'ghostwriter/buch/eins'}):
+                self.assertEqual(series.branch_of(self.d), 'buch/eins')
+        # Ohne die Variable bleibt das bisherige Verhalten: kein Branch im losgelösten HEAD.
+        with mock.patch.dict(os.environ, {'GHOSTWRITER_BRANCH': '', 'GITHUB_HEAD_REF': '',
+                                          'GITHUB_BASE_REF': '', 'GITHUB_REF_NAME': ''}):
+            self.assertIsNone(series.branch_of(self.d))
+
+    def test_run_passes_branch_to_subprocess(self):
+        import update_from_upstream
+        code = 'import os; print(os.environ.get("GHOSTWRITER_BRANCH", ""))'
+        with mock.patch.dict(os.environ, {'GHOSTWRITER_BRANCH': ''}):
+            self.assertEqual(update_from_upstream.run(['-c', code], self.d, branch='buch/eins'), (0, 'buch/eins'))
+            self.assertEqual(update_from_upstream.run(['-c', code], self.d), (0, ''))
+
     """Stufe 2: gemeinsame Figuren und Begriffe, Kopie je Band, Kontinuität."""
 
     def test_series_character_in_book(self):
