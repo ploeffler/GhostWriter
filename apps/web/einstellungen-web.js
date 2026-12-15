@@ -28,12 +28,14 @@ const KI_ACCESS_DEFS = [
   {id:"local", name:"Lokaler Server (Open WebUI)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000"}
 ];
 function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] || {}).name || id; }
-const KI_SRV_DEFAULT = "http://127.0.0.1:1234";
+const KI_SRV_DEFAULT = "http://127.0.0.1:3000";
 function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
 function kiKeySet(id){ return kiKeyValue(id).length > 0; }
 function kiKeyWrite(id, value){ if (id === "OPENHANDS_API_KEY" && typeof ohKeyWrite === "function") return ohKeyWrite(value); const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
-function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || ""}; } catch (e) { return {url:KI_SRV_DEFAULT, model:""}; } }
+function kiLocalKey(){ return kiKeys().LOCAL_API_KEY || kiKeys().OPEN_WEBUI_API_KEY || ""; }
+function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || "", key:kiLocalKey()}; } catch (e) { return {url:KI_SRV_DEFAULT, model:"", key:kiLocalKey()}; } }
+function kiOpenAiBase(url){ const u = String(url || "").trim().replace(/\/+$/, ""); return u.replace(/\/v1$/i, ""); }
 function kiLibAi(){ return (SET.aiLib || {}); }
 /* Rangfolge: Buch (ghostwriter.yml) vor Serie (series/<id>/series.yml) vor Repository (ai.yml) vor Programm.
    `origin` sagt, woher die Angabe kommt; die ausführliche Auflösung steht in kiResolveRole() (#1162). */
@@ -57,14 +59,14 @@ const KI_DEFAULT_MODELS = {anthropic:"claude-3-5-haiku-latest", openai:"gpt-4o-m
 /* Nur ein ausdrücklich gespeicherter Server (oder der Bibliotheks-Standard) gilt als Proxy; die Vorgabe allein nicht. */
 function kiProxy(){
   const raw = store.get(KI_SRV_KEY);
-  if (raw){ const s = kiServer(); if (/^https?:\/\//i.test(s.url)) return {url:s.url.replace(/\/+$/, ""), model:s.model}; }
+  if (raw){ const s = kiServer(); if (/^https?:\/\//i.test(s.url)) return {url:kiOpenAiBase(s.url), model:s.model, key:s.key}; }
   const lib = kiLibServer();
-  if (/^https?:\/\//i.test(lib.url)) return {url:lib.url.replace(/\/+$/, ""), model:lib.model};
+  if (/^https?:\/\//i.test(lib.url)) return {url:kiOpenAiBase(lib.url), model:lib.model, key:kiLocalKey()};
   return null;
 }
 function kiQuelle(){
   const proxy = kiProxy();
-  if (proxy) return {kind:"proxy", label:"Lokaler Server", url:proxy.url, model:proxy.model, quality:"nicht angegeben", ready:true};
+  if (proxy) return {kind:"proxy", label:"OpenAI-kompatible Schnittstelle", url:proxy.url, model:proxy.model, key:proxy.key, quality:"nicht angegeben", ready:true};
   const p = kiProvider();
   if (p.provider === "openhands" && kiKeySet("OPENHANDS_API_KEY")) return {kind:"key", label:"OpenHands", provider:"openhands", model:p.model, quality:"nicht angegeben", ready:true};
   const provider = KI_PROVIDERS[p.provider] ? p.provider : Object.keys(KI_PROVIDERS).find(kiKeySet);
@@ -138,7 +140,8 @@ async function kiKurz(art, text, opts){
   try {
     let out = "";
     if (q.kind === "proxy"){
-      const j = await kiFetchJson(q.url + "/v1/chat/completions", {method:"POST", headers:{"Content-Type":"application/json"},
+      const h = {"Content-Type":"application/json"}; if (q.key) h.Authorization = "Bearer " + q.key;
+      const j = await kiFetchJson(q.url + "/v1/chat/completions", {method:"POST", headers:h,
         body:JSON.stringify({model:q.model || "local", messages:[{role:"system", content:task.sys}, {role:"user", content:body}], max_tokens:task.max, temperature:0})}, ctl.signal);
       out = (j && j.choices && j.choices[0] && (j.choices[0].message && j.choices[0].message.content || j.choices[0].text)) || "";
     } else if (q.kind === "key"){
@@ -322,6 +325,8 @@ function kiStatus(){
   if (oh && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
   const chk = ohCheckGet() || OH_CHECK;
   if (chk.state === "err") return {state:"warn", text:"OpenHands-Prüfung: " + (chk.text || "Fehler")};
+  const proxy = typeof kiProxy === "function" ? kiProxy() : null;
+  if (proxy && (!p.provider || p.provider === "chat" || p.provider === "local" || p.provider === "local_openwebui")) return {state:"ok", text:"OpenAI-kompatible Schnittstelle" + (proxy.model ? " · " + proxy.model : "")};
   if ((!p.provider || p.provider === "chat") && accesses.length){
     const ready = accesses.filter(a => kiKeySet(a.key_name) || (a.id === "local" && a.base_url)).length;
     return ready ? {state:"ok", text:ready + " von " + accesses.length + " Zugängen bereit"} : {state:"warn", text:accesses.length + " Zugänge, Schlüssel fehlt"};
@@ -1254,19 +1259,24 @@ function kiModelsCard(){
     <button class="btn" data-act="set-ki-models">Modelle öffnen</button></section>`;
 }
 function kiKeysBlock(){
+  const local = `<tr><td>OpenAI-kompatible Schnittstelle<div class="dim">${kiKeySet("LOCAL_API_KEY") ? "Token gespeichert" : "kein Token"}</div></td>
+      <td><input type="password" id="ki-key-LOCAL_API_KEY" autocomplete="new-password" placeholder="neuer Token" style="width:100%">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="LOCAL_API_KEY">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="LOCAL_API_KEY">Löschen</button></div></td></tr>`;
   const rows = Object.entries(KI_PROVIDERS).map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}</div></td>
       <td><input type="password" id="ki-key-${id}" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
   return `<div style="margin-top:12px"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
-    <table class="kv">${rows}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
+    <table class="kv">${rows}${local}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
 }
 function kiBody(){
   const p = kiProvider(), srv = kiServer();
-  const local = `<section class="card"><b>Lokaler Server</b><p class="dim" style="margin:6px 0">Adresse und Modell bleiben auf diesem Gerät. Der Test ruft nur <code>/v1/models</code> auf und zeigt keine Antwortinhalte.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Adresse <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"></label>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
-    <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
+    <label style="display:block;margin:6px 0;font-size:13px">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
+    <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
+    <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Für Fachleute › Herkunft dieser App</b>.</p></section>`;
   const provider = S.book
     ? `<section class="card"><b>Modellanbieter (Buch)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
       <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
@@ -1598,14 +1608,33 @@ async function kiTest(id){
   } catch (e) { return "Keine Verbindung: Netzwerk oder Freigabe (CORS) verhindert den Aufruf."; }
 }
 async function kiTestServer(){
-  const srv = kiServer(), url = String(srv.url || "").replace(/\/+$/, "");
+  const srv = kiServer(), url = kiOpenAiBase(srv.url);
   if (!/^https?:\/\//i.test(url)) return "Bitte eine Adresse mit http:// oder https:// eintragen.";
+  const h = {}; if (srv.key) h.Authorization = "Bearer " + srv.key;
   try {
-    const r = await fetch(url + "/v1/models", {cache:"no-store"});
+    const r = await fetch(url + "/v1/models", {headers:h, cache:"no-store"});
     if (!r.ok) return "Der Server antwortet mit HTTP " + r.status + ".";
-    const j = await r.json().catch(() => null), n = j && Array.isArray(j.data) ? j.data.length : null;
-    return "Verbindung in Ordnung" + (n != null ? " (" + n + " Modelle)." : ".");
+    const j = await r.json().catch(() => null), list = (j && Array.isArray(j.data) ? j.data : []).map(x => x && (x.id || x.name)).filter(Boolean);
+    if (!list.length) return "Verbindung in Ordnung, aber keine Modelle sichtbar.";
+    const model = srv.model || list[0], started = Date.now();
+    const tr = await fetch(url + "/v1/chat/completions", {method:"POST", cache:"no-store", headers:Object.assign({"Content-Type":"application/json"}, h),
+      body:JSON.stringify({model, messages:[{role:"user", content:"Antworte mit OK."}], max_tokens:8, temperature:0})});
+    if (!tr.ok) return "Modelle sichtbar (" + list.length + "), aber der Testlauf antwortet mit HTTP " + tr.status + ".";
+    const tj = await tr.json().catch(() => null), id = (tj && tj.model) || model;
+    return "Verbindung in Ordnung (" + list.length + " Modelle). Testlauf: " + id + " in " + (Date.now() - started) + " ms.";
   } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
+}
+async function kiFetchServerModels(){
+  const srv = kiServer(), url = kiOpenAiBase(srv.url);
+  if (!/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
+  const h = {}; if (srv.key) h.Authorization = "Bearer " + srv.key;
+  const r = await fetch(url + "/v1/models", {headers:h, cache:"no-store"});
+  if (!r.ok) throw {message:"Modellliste nicht erreichbar (HTTP " + r.status + ")."};
+  const j = await r.json(), list = (j && Array.isArray(j.data) ? j.data : []).map(x => x && (x.id || x.name)).filter(Boolean);
+  if (!list.length) throw {message:"Der Server hat keine Modelle geliefert."};
+  SET.serverModels = list;
+  S.msg = {kind:"ok", html:`<b>${list.length} Modelle</b> geladen; das Modell lässt sich jetzt wählen.`};
+  return S.view === "ki" ? settingsView("ki") : undefined;
 }
 /* Anbieter und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
 async function kiSaveProvider(){
@@ -1633,7 +1662,7 @@ async function kiSaveProvider(){
 /* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
 async function kiSaveLibrary(){
   const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
-  const url = (($("ki-lib-srv-url") || {}).value || "").trim(), srvModel = (($("ki-lib-srv-model") || {}).value || "").trim();
+  const url = kiOpenAiBase((($("ki-lib-srv-url") || {}).value || "").trim()), srvModel = (($("ki-lib-srv-model") || {}).value || "").trim();
   if (!prov) throw {message:"Bitte einen Modellanbieter wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   if (url && !/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
@@ -1642,7 +1671,7 @@ async function kiSaveLibrary(){
     S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack();
   }
   const name = kiProviderName(prov);
-  if (!confirm("KI-Standard der Bibliothek ändern?\n\nAnbieter: " + name + (model ? "\nModell: " + model : "") + (url ? "\nLokaler Server: " + url : "") +
+  if (!confirm("KI-Standard der Bibliothek ändern?\n\nAnbieter: " + name + (model ? "\nModell: " + model : "") + (url ? "\nOpenAI-kompatible Schnittstelle: " + url : "") +
     "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Alle Bücher ohne eigene Angabe erben sie.")) return;
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
   const data = (cur && window.jsyaml.load(cur.text || "")) || {}, ai = data.ai || {};
@@ -1974,9 +2003,11 @@ document.addEventListener("click", async ev => {
   if (a === "set-clear-errors"){ errStore([]); settingsView(); }
   if (a === "set-ki-models"){ ev.preventDefault(); return show("model"); }
   if (a === "set-ki-srv-save"){ ev.preventDefault(); const el = $("setkisrv");
-    store.set(KI_SRV_KEY, JSON.stringify({url:(($("ki-srv-url") || {}).value || "").trim(), model:(($("ki-srv-model") || {}).value || "").trim()}));
+    const k = (($("ki-srv-key") || {}).value || "").trim(); if (k) kiKeyWrite("LOCAL_API_KEY", k);
+    store.set(KI_SRV_KEY, JSON.stringify({url:kiOpenAiBase((($("ki-srv-url") || {}).value || "").trim()), model:(($("ki-srv-model") || {}).value || "").trim()}));
     if (el) el.textContent = "Gespeichert. Adresse und Modell bleiben auf diesem Gerät."; }
   if (a === "set-ki-srv-test"){ ev.preventDefault(); const el = $("setkisrv"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTestServer(); } }
+  if (a === "ki-srv-models"){ ev.preventDefault(); try { await kiFetchServerModels(); } catch (e) { const el = $("setkisrv"); if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "set-ki-key-save"){ ev.preventDefault(); const id = b.dataset.id, inp = $("ki-key-" + id), v = ((inp || {}).value || "").trim();
     if (!v){ const el = $("setkikey"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     kiKeyWrite(id, v); if (inp) inp.value = ""; return kiKeysBack(); }
