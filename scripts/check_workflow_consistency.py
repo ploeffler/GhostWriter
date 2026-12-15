@@ -18,8 +18,33 @@ CHAPTER_STATES = {"planned", "in_progress", "ready_for_assembly", "assembly",
                   "review", "ready_for_approval", "approved"}
 
 
+def workflow_trigger_errors(workflows_dir=None):
+    """Prüft, dass `workflow_run` nur existierende Workflows nennt."""
+    folder = Path(workflows_dir or (ROOT / ".github" / "workflows"))
+    docs = {}
+    for path in sorted(folder.glob("*.yml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        on = data.get("on", data.get(True))
+        docs[path] = (data, on)
+    names = {data.get("name") for data, _ in docs.values() if data.get("name")}
+    errors = []
+    for path, (_, on) in docs.items():
+        trigger = on.get("workflow_run") if isinstance(on, dict) else None
+        if trigger is None:
+            continue
+        workflows = trigger.get("workflows") if isinstance(trigger, dict) else None
+        if not isinstance(workflows, list) or not workflows:
+            errors.append(f"{path.name}: workflow_run braucht eine Liste workflows")
+            continue
+        for name in workflows:
+            if name not in names:
+                errors.append(f"{path.name}: workflow_run nennt unbekannten Workflow {name!r}")
+    return errors
+
+
 def main():
     errors = []
+    errors.extend(workflow_trigger_errors())
     workflow = yaml.safe_load((ROOT / "workflow.yml").read_text(encoding="utf-8"))
     workflow_schema = json.loads((ROOT / "schemas/workflow.schema.json").read_text(encoding="utf-8"))
     schema_errors = list(Draft202012Validator(workflow_schema).iter_errors(workflow))

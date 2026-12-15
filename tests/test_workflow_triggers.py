@@ -1,9 +1,12 @@
 """#287: Pushes auf Arbeits-Branches legen keine Workflow-Läufe an (weniger Läufe, weniger E-Mails)."""
 import fnmatch
 import pathlib
+import tempfile
 import unittest
 
 import yaml
+
+from scripts.check_workflow_consistency import workflow_trigger_errors
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOWS = ['validate.yml', 'index.yml', 'edition.yml', 'library.yml']
@@ -134,3 +137,25 @@ class BranchFetchTest(unittest.TestCase):
         for line in fetches:
             self.assertIn('--filter=blob:none', line)
             self.assertIn('|| git fetch', line)
+
+
+class WorkflowRunTriggerTest(unittest.TestCase):
+    """#1349: `workflow_run` muss vorhandene Workflows nennen, sonst ist die Datei ungültig."""
+
+    def test_queue_watch_lists_existing_workflows(self):
+        data = yaml.safe_load((ROOT / '.github' / 'workflows' / 'queue-watch.yml').read_text(encoding='utf-8'))
+        on = data.get('on', data.get(True))
+        self.assertEqual(on['workflow_run']['workflows'], ['Projektdateien prüfen', 'Merge-Wächter'])
+
+    def test_checker_flags_missing_and_unknown_workflows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder)
+            (path / 'a.yml').write_text('name: A\non:\n  workflow_run:\n    types: [completed]\n', encoding='utf-8')
+            (path / 'b.yml').write_text('name: B\non:\n  workflow_run:\n    types: [completed]\n    workflows: [A, Fehlt]\n', encoding='utf-8')
+            errors = workflow_trigger_errors(path)
+        self.assertTrue(any('workflow_run braucht eine Liste workflows' in e for e in errors))
+        self.assertTrue(any("unbekannten Workflow 'Fehlt'" in e for e in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
