@@ -4,7 +4,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const src = fs.readFileSync(path.join(__dirname, "..", "regal-web.js"), "utf8");
 const ctx = {S:{owner:"o", repo:"r", lib:{books:[]}}, GW_PORTS:{}, store:{get(){}, set(){}}, esc:String, deDate:iso => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; },
   runRelOfBook:(r, b) => (r.tag || "").startsWith(b.branch.replace("buch/", "") + "-"), document:{}, Set, Array, JSON, String, Promise, encodeURIComponent};
-vm.runInNewContext(src + "\n;this.__x = {regalLinks};", ctx);
+vm.runInNewContext(src + "\n;this.__x = {regalLinks, regalButtons};", ctx);
 const book = {branch:"buch/malta", editions:[{number:1, date:"2026-11-20", tag:"malta-auflage-1"}, {number:2}]};
 const rels = [{tag:"malta-vorab-3", name:"Malta Vorabfassung 3", pre:true, date:"2026-11-26T10:00:00Z", url:"https://x/vorab3"},
   {tag:"malta-auflage-1", name:"Auflage 1", pre:false, date:"2026-11-20T10:00:00Z", url:"https://x/a1"}, {tag:"anderes-vorab-1", name:"Anderes", pre:true, date:"2026-11-25T10:00:00Z", url:"https://x/o"}];
@@ -31,4 +31,31 @@ assert.deepEqual(Array.from(library.BOOKS, row => [row.BOOK_BRANCH, row.BOOK_SER
 ]);
 assert.equal(library.BOOK_COUNT_TEXT, "3 Bücher · 2 Serien");
 
+// Kopfknöpfe (#1323): gleiche Bauform, Neues Buch primär, Bibliothek-Einstellungen wandert in den Regal-Kopf
+function fakeButton(id, classes){
+  const set = new Set(classes || []), attrs = {};
+  return {id, attrs, classList:{add: (...xs) => xs.forEach(x => set.add(x)), remove: (...xs) => xs.forEach(x => set.delete(x)), contains: x => set.has(x)}, setAttribute:(k, v) => { attrs[k] = v; }};
+}
+const data = fakeButton("gw-data", ["gw-btn"]), series = fakeButton("gw-newseries", ["gw-btn"]), bookBtn = fakeButton("gw-newbook", ["gw-btn"]), settings = fakeButton("", ["btn"]);
+const bar = {removed:false, remove(){ this.removed = true; }};
+settings.closest = sel => sel === ".row" ? bar : null;
+const head = {children:[data, series, bookBtn], contains:() => false,
+  querySelectorAll: sel => sel === ".gw-btn" ? [data, series, bookBtn] : [],
+  querySelector: sel => sel === "#gw-data" ? data : null,
+  appendChild: el => { head.children.push(el); }, insertBefore:(el, ref) => { const i = head.children.indexOf(ref); head.children.splice(i < 0 ? head.children.length : i, 0, el); }};
+const frame = {id:"gw-regal", querySelector: sel => sel === "[data-gw-head]" ? head : null};
+const root = {querySelector: sel => sel === "#gw-regal" ? frame : sel === '[data-act="library-settings-open"]' ? settings : null};
+ctx.__x.regalButtons(root);
+assert.equal([data, series, bookBtn].every(b => b.classList.contains("gw-regal-btn")), true, "alle drei Regal-Aktionen tragen die gemeinsame Klasse");
+assert.equal(bookBtn.classList.contains("gw-regal-primary"), true, "Neues Buch ist die Primäraktion");
+assert.equal(data.classList.contains("gw-regal-primary") || series.classList.contains("gw-regal-primary"), false);
+assert.equal(settings.classList.contains("btn"), false, "die allgemeine .btn-Klasse wird ersetzt");
+assert.equal(settings.classList.contains("gw-regal-btn"), true);
+assert.equal(settings.attrs["aria-label"], "Bibliothek-Einstellungen");
+assert.equal(head.children[0], settings, "Bibliothek-Einstellungen steht im Regal-Kopf vor Daten");
+assert.equal(bar.removed, true, "die alte Leiste außerhalb des Rahmens entfällt");
+const css = fs.readFileSync(path.join(__dirname, "..", "web.css"), "utf8");
+assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-btn/);
+assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-primary/);
+assert.match(css, /@media \(max-width:600px\).*gw-regal-btn/s);
 console.log("regal ok");
