@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S");
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -46,12 +46,33 @@ function make(o){
   assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
   let libCard = api.kiLibraryProviderCard();
   assert.match(libCard, /data-act="set-ki-prov-save"/);
-  assert.match(libCard, /<option value="openhands">OpenHands<\/option>/, "OpenHands ist im Anbieter-Dropdown wählbar (#1237)");
+  assert.equal(libCard.includes('value="openhands"'), false, "OpenHands ist kein Modellanbieter (#1305)");
+  assert.match(libCard, /<b>Ausführender Dienst<\/b>/, "Executor und Modellanbieter stehen getrennt");
+  assert.match(libCard, /OpenHands Cloud/);
+  assert.match(libCard, /OpenAI-kompatibler Server/);
+  assert.match(libCard, /Modell im Browser/);
+  assert.match(libCard, /<b>Modellanbieter \(Bibliothek\)<\/b>/);
   ({api} = make({store:{"gw.ki.openhands":KEY}}));
   api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek-v4.1-flash"};
   assert.equal(api.kiStatus().state, "ok");
   assert.match(api.kiStatus().text, /OpenHands · deepseek-v4\.1-flash/);
-  assert.match(api.kiLibraryProviderCard(), /<option value="openhands" selected>OpenHands<\/option>/);
+  const legacyCard = api.kiLibraryProviderCard();
+  assert.equal(legacyCard.includes('value="openhands"'), false, "Altwerte stehen nicht in der Anbieterliste");
+  assert.match(legacyCard, /Kein Modellanbieter: ai\.yml: Anbieter „openhands“/, "der Altwert wird sichtbar benannt");
+  assert.match(legacyCard, /bleibt unverändert/, "der Altwert wird nicht still umgeschrieben");
+  assert.match(legacyCard, /<option value="" selected>– Modellanbieter wählen –<\/option>/, "ohne gültigen Anbieter bleibt die Auswahl leer");
+  api.SET.aiLib = {default_provider:"anthropic", default_model:"native"};
+  assert.match(api.kiLegacyHint(), /ai\.yml: Modell „native“/, "auch der Modellname native wird benannt");
+  api.SET.aiLib = {default_provider:"anthropic", default_model:"claude-x"};
+  assert.equal(api.kiLegacyHint(), "", "gültige Paare erzeugen keinen Hinweis");
+  // Executor-Zustände kommen aus den vorhandenen Angaben, ohne neue Speicherfelder
+  ({api} = make({store:{"gw.ki.openhands":KEY, "gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234"})}}));
+  const ex = api.kiExecutors();
+  assert.equal(JSON.stringify(ex.map(e => e.id)), JSON.stringify(["openhands", "server", "browser"]));
+  assert.equal(ex.find(e => e.id === "openhands").ready, true);
+  assert.equal(ex.find(e => e.id === "server").ready, true);
+  assert.equal(ex.find(e => e.id === "server").note, "http://127.0.0.1:1234");
+  assert.equal(ex.find(e => e.id === "browser").ready, false);
   // Eigene Seite für Bibliothek-Einstellungen: Route und Inhalt
   const appEl = {innerHTML:""}, view = make({S:{cfg:{ai_providers:{}}}});
   view.ctx.$ = id => id === "app" ? appEl : null;
@@ -91,7 +112,9 @@ function make(o){
   assert.match(api.kiStatus().text, /kein Schlüssel/);
   let html = api.kiBody();
   assert.match(html, /<option value="anthropic" selected>Anthropic \(Claude\)<\/option>/);
-  assert.match(html, /<option value="openhands">OpenHands<\/option>/, "auch mit Buch ist OpenHands wählbar (#1237)");
+  assert.equal(html.includes('value="openhands"'), false, "OpenHands ist auch mit Buch kein Modellanbieter (#1305)");
+  assert.match(html, /<b>Ausführender Dienst<\/b>/, "die Karte trennt Executor und Modellanbieter");
+  assert.match(html, /<b>Modellanbieter \(Buch\)<\/b>/);
   assert.match(html, /value="claude-x"/);
   assert.match(html, /data-act="set-ki-prov-save"/);
   assert.match(html, /type="password" id="ki-key-anthropic"/);
@@ -140,7 +163,7 @@ function make(o){
 
   // Anbieterliste enthält die bekannten Anbieter und die des Buchs, ohne Doppelte
   ({api} = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic", "eigener"], default:{provider:"anthropic", model:""}}}}}));
-  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "openhands", "eigener"]));
+  assert.equal(JSON.stringify(api.kiProviderIds()), JSON.stringify(["anthropic", "openai", "google", "eigener"]), "Executor-Namen fehlen in der Anbieterliste");
 
   // Anbieter ändern: Freigabefrage, Rechteprüfung, genau ein Commit mit project.providers.update
   const GY = "ai_providers:\n  available: [anthropic]\n  default:\n    provider: anthropic\n    model: claude-x\n";
@@ -169,6 +192,10 @@ function make(o){
   // Freigabefrage abgelehnt: kein Commit
   s = makeSave({confirm:false, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
   await s.api.kiSaveProvider(); assert.equal(s.calls.some(c => c.files), false);
+  // Ohne Modellanbieter (Altwerte wie openhands/native): klare Meldung, kein Commit, nichts umgeschrieben
+  s = makeSave({inputs:{"ki-prov":"", "ki-model":"deepseek-v4.1-flash"}});
+  await assert.rejects(() => s.api.kiSaveProvider(), e => /Bitte einen Modellanbieter wählen/.test(e.message) && /unverändert/.test(e.message));
+  assert.equal(s.calls.some(c => c.files), false, "ohne Modellanbieter wird nichts geschrieben");
   // Leser: kein Commit, verständlicher Grund
   s = makeSave({noWrite:true, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
   await assert.rejects(() => s.api.kiSaveProvider(), e => /nur Leserechte/.test(e.message)); assert.equal(s.calls.some(c => c.files), false);
