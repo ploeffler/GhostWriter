@@ -4,6 +4,11 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 // Vorlage aus der Laufzeit holen (ein JS-Zeichenfolgenliteral)
+// #1308: kein „Nur Text“-Knopf mehr über dem Manuskript; der Zustand kommt aus den Einstellungen
+const breitSrc = read("abschnitt-breit-web.js");
+assert.equal(/data-wtext|Nur Text/.test(breitSrc), false, "kein Nur-Text-Knopf auf der Abschnittsseite");
+assert.match(breitSrc, /gw-texton", store\.get\("gw\.wide\.text"\) === "1"/, "beim Aufbau aus dem gemerkten Zustand");
+assert.equal(/\.gw-textbar/.test(read("web.css")), false, "keine Leiste über dem Text mehr");
 const lite = read("vendor/gw-lite.js"), m = /\["abschnitt-bearbeiten"\]\s*=\s*\{html:("(?:[^"\\]|\\.)*")/.exec(lite);
 assert.ok(m, "Vorlage abschnitt-bearbeiten nicht in vendor/gw-lite.js gefunden");
 const html = JSON.parse(m[1]), at = s => { const i = html.indexOf(s); assert.ok(i >= 0, "fehlt im Widget: " + s); return i; };

@@ -101,7 +101,7 @@
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
-.gw-secnav,.gw-tabs,.gw-textbar,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
+.gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
 @media (min-width:1400px){
   .one.one-wide{max-width:1600px}
   #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
@@ -119,12 +119,10 @@
   .gw-pane.on{display:flex}
   .gw-pane-empty{display:block;margin:6px 0}
   .gw-col-side .gw-two{grid-template-columns:1fr!important}
-  .gw-textbar{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px);border-top:.5px solid var(--border)}
-  .gw-textbar+*{border-top:0!important}
   #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side,#gw-abschnitt.gw-wide.gw-texton .gw-sep{display:none}
   #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
-  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Nur Text“: Lesebreite wie bisher */
+  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Seitenspalten ausblenden“: Lesebreite wie bisher (#1308) */
   /* Trenngriffe und einklappbare Reiterspalte (#1050) */
   .gw-sep{display:block;grid-row:2;align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative;outline:none}
   #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
