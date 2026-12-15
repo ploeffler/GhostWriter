@@ -236,3 +236,5 @@
 .ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:0 2px 12px rgba(0,0,0,.2)}
 .ki-toast[hidden]{display:none}
 body.ki-modal-open{overflow:hidden}
+/* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
+#gw-figuren .gw-av{width:80px;height:80px}

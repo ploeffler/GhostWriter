@@ -352,6 +352,8 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:0 2px 12px rgba(0,0,0,.2)}
 .ki-toast[hidden]{display:none}
 body.ki-modal-open{overflow:hidden}
+/* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
+#gw-figuren .gw-av{width:80px;height:80px}
 </style>
 </head>
 <body>
@@ -1088,7 +1090,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.11", APP_BUILD = "0d5a47b42506", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.11", APP_BUILD = "e50e928eaefd", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9926,8 +9928,9 @@ async function charListData(){
   const heads = await pool(items, 8, async it => charParts(await charFile(it)).head);
   const {items:all, ser} = await allChars();
   const headsAll = all.map(it => { const k = items.findIndex(x => x.id === it.id); return it._series ? charParts(it._text).head : (heads[k] || {}); });
-  const refs = await refImages().catch(() => []), pics = await pool(all.map((it, i) => portraitOf(it.id, headsAll[i], refs)), 3, ref => portraitData(ref, 80));
-  const rows = all.map((it, i) => { const h = headsAll[i] || {}, src = charSource(it, ser); return {C_PORTRAIT:pics[i] || "", C_ID:it.id, C_NAME:it.name, C_ROLE:ROLE_DE[h.role] || "", C_SHORT:h.short || "", C_USED:(used[it.id] || []).join(", ") || "–", C_SOURCE:src, C_SOURCE_TEXT:SOURCE_DE[src] || ""}; });
+  const refs = await refImages().catch(() => []), pics = await pool(all.map((it, i) => portraitOf(it.id, headsAll[i], refs)), 3, ref => portraitData(ref, 160));
+  const rows = all.map((it, i) => { const h = headsAll[i] || {}, src = charSource(it, ser), n = (used[it.id] || []).length;
+    return {C_PORTRAIT:pics[i] || "", C_ID:it.id, C_NAME:it.name, C_ROLE:ROLE_DE[h.role] || "", C_SHORT:h.short || "", C_USED:n ? n + (n === 1 ? " Abschnitt" : " Abschnitte") : "–", C_SOURCE:src, C_SOURCE_TEXT:SOURCE_DE[src] || ""}; });
   return Object.assign(base(), {PROJECT_TITLE_SHORT:shortTitle(), SERIES_TITLE:ser ? ser.title || "" : "", CHARACTERS:rows});
 }
 async function charEditData(id){
