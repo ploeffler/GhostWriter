@@ -19,6 +19,12 @@ class WebApp(unittest.TestCase):
         for path, text in web_build.expected().items():
             self.assertEqual(path.read_text(encoding='utf-8'), text, f'{path.name}: python3 apps/web/build.py ausführen')
 
+    def test_kontingent_nennt_den_rest(self):
+        # „17 von 20 Sandbox-Starts heute" las sich wie verbraucht (#1295)
+        for name in ('einstellungen-web.js', 'index.html'):
+            text = (WEB / name).read_text(encoding='utf-8')
+            self.assertIn('" Sandbox-Starts heute frei"', text, name)
+
     def test_alle_gemeinsamen_teile_eingebunden(self):
         src = (WEB / 'index.src.html').read_text(encoding='utf-8')
         used = {(WEB / m).resolve() for m in re.findall(r'^@@include (\S+)@@$', src, re.M)}
