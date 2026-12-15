@@ -135,7 +135,7 @@ Zusammengehörige Aufrufe erkennt man an `ActionEvent.tool_call_id == Observatio
 ## Grenzen, die wir uns selbst gesetzt haben
 
 - **Höchstens fünf laufende Sitzungen.** Vor dem Start prüfen, wie viele `execution_status: running` sind.
-- **Zustimmung je Buch.** Kein Manuskripttext verlässt das Gerät ohne ausdrückliche Bestätigung für dieses Buch.
+- **Zustimmung der Bibliothek, Widerspruch je Buch.** Kein Manuskripttext verlässt das Gerät ohne Zustimmung in `ai.yml` (`cloud_consent.granted: true`); ein Buch kann mit `cloud_consent: false` in `ghostwriter.yml` widersprechen. Ohne Schreibrecht bleibt die Gerätezustimmung als Rückfallebene.
 - **Kosten sichtbar.** Vor dem Absenden Dauer- und Kostenhinweis; Kosten je Sitzung im Verlauf.
 - **Link nur `conversation_ui_url`.** Nie `conversation_url` weitergeben – das ist die Sandbox-API, keine Seite für Menschen.
 - **Kein Hintergrundlauf.** Die App bleibt offen; für große Bücher bleibt die Warteschlange der robuste Weg.

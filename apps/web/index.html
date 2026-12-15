@@ -1530,7 +1530,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "f68bf1ff1b35", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "07027debbf8e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2223,7 +2223,26 @@ function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.
 /* Eine Sandbox je Bibliothek: alle Bücher teilen sie, jeder Auftrag bekommt einen eigenen Ordner. */
 function ohSandboxKey(){ return S.book ? S.owner + "/" + S.repo : ""; }
 function ohSandboxLabel(){ return "Sandbox der Bibliothek"; }
-function ohConsentOk(){ try { return (JSON.parse(store.get(OH_YES_KEY) || "[]") || []).includes(ohConsentBook()); } catch (e) { return false; } }
+function ohConsentLocal(){ try { return (JSON.parse(store.get(OH_YES_KEY) || "[]") || []).includes(ohConsentBook()); } catch (e) { return false; } }
+function ohConsentLib(){ const c = SET.aiLib && SET.aiLib.cloud_consent; return c && typeof c === "object" && !Array.isArray(c) ? c : null; }
+function ohBookOptOut(){ return !!(S.cfg && S.cfg.cloud_consent === false); }
+function ohConsentCanWrite(){ return typeof roleWhy !== "function" || !roleWhy("project.providers.update"); }
+function ohConsentOk(){
+  if (ohBookOptOut()) return false;
+  const lib = ohConsentLib();
+  if (lib && lib.granted === true) return true;
+  if (lib && lib.granted === false) return false;
+  return ohConsentLocal();
+}
+function ohConsentWhy(){
+  if (ohBookOptOut()) return "Dieses Buch widerspricht der Cloud-Übertragung (cloud_consent: false).";
+  const lib = ohConsentLib();
+  if (lib && lib.granted === false) return "Die Bibliothek hat die Zustimmung zur Cloud-Übertragung widerrufen.";
+  if (lib && lib.granted === true) return "";
+  if (ohConsentLocal()) return "";
+  if (!ohConsentCanWrite()) return "Ohne Schreibrecht am Repository gilt die Zustimmung nur auf diesem Gerät und fehlt hier noch.";
+  return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt.";
+}
 function ohConsentSet(){ let a = []; try { a = JSON.parse(store.get(OH_YES_KEY) || "[]") || []; } catch (e) { a = []; } const k = ohConsentBook(); if (!a.includes(k)) a.push(k); store.set(OH_YES_KEY, JSON.stringify(a)); }
 async function ohFetch(path, opts){
   const key = ohKey(); if (!key) throw {message:"Kein OpenHands-Schlüssel gespeichert."};
@@ -2445,7 +2464,7 @@ async function ohSandboxAnchorStart(sandbox_id, key, book){
 }
 async function ohSandboxCreateLocked(){
   if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung für dieses Buch wird keine Sandbox angelegt."};
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung der Bibliothek (oder mit Widerspruch des Buchs) wird keine Sandbox angelegt."};
   const key = ohSandboxKey(), book = ohConsentBook();
   let pending = ohPendingGet(key, book), halfSandbox = "";
   if (pending && ohPendingExpired(pending)){
@@ -2524,7 +2543,7 @@ async function ohStartLocked(text, opts){
   const msg = String(text || "").trim();
   if (!msg) throw {message:"Bitte den Auftrag eintragen."};
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud. Die Zustimmung gilt für die Bibliothek; dieses Buch kann widersprechen."};
   const key = ohSandboxKey(), book = ohConsentBook();
   let pending = ohPendingGet(key, book);
   if (pending && ohPendingExpired(pending)){ ohPendingDrop(key, book); pending = null; }
@@ -2618,13 +2637,17 @@ function ohForget(id){
 }
 function ohBody(){
   const key = ohKey(), sess = ohSessionConv(), yes = ohConsentOk();
-  const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Nur mit ausdrücklicher Zustimmung je Buch.</p>
+  const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Die Zustimmung gilt für die Bibliothek, ein Buch kann widersprechen.</p>
     <table class="kv"><tr><td>Schlüssel<div class="dim">${key ? "gespeichert" : "kein Schlüssel"}</div></td><td><input type="password" id="oh-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
     <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-oh-key-save">Speichern</button><button class="btn" data-act="set-oh-key-del">Löschen</button><button class="btn" data-act="set-oh-test">Verbindung testen</button></div></td></tr></table>
     <div id="setoh" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite(), localYes = ohConsentLocal();
+  const libText = !libConsent ? "noch nicht erteilt" : libConsent.granted === true ? `erteilt${libConsent.granted_at ? " am " + esc(libConsent.granted_at) : ""}${libConsent.granted_by ? " von " + esc(libConsent.granted_by) : ""}` : `widerrufen${libConsent.revoked_at ? " am " + esc(libConsent.revoked_at) : ""}${libConsent.revoked_by ? " von " + esc(libConsent.revoked_by) : ""}`;
   const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
-    : `<p class="dim" style="margin:6px 0">Zustimmung für dieses Buch: ${yes ? "erteilt" : "noch nicht erteilt"}. Ohne Zustimmung startet nichts.</p>
-      <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${yes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen</label>`;
+    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Ein Buch kann nur widersprechen; ohne Zustimmung startet nichts.</p>
+      <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-book-optout"${optOut ? " checked" : ""}${canWrite ? "" : " disabled"}> Dieses Buch widerspricht der Cloud-Übertragung${canWrite ? "" : " (nur mit Schreibrecht änderbar)"}</label>
+      ${!libConsent && !canWrite ? `<label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${localYes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen <span class="dim">(gilt nur auf diesem Gerät)</span></label>` : ""}
+      ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? ' <button class="link" data-act="library-settings-open">Bibliothek-Einstellungen</button>' : ""}</p>` : ""}`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
@@ -2642,7 +2665,7 @@ function ohBody(){
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   const sbButtons = !S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button><button class="btn" data-act="set-oh-sandbox-rebuild"${quota ? " disabled" : ""}>Neu aufbauen</button>`;
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung für dieses Buch passiert nichts.</p>
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -3140,6 +3163,22 @@ async function kiSaveLibrary(){
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return kiSaveBack();
 }
+async function ohBookConsentSet(optOut){
+  if (!S.book) throw {message:"Die Buch-Zustimmung braucht ein geöffnetes Buch."};
+  needWrite(); const denied = roleWhy("project.settings.update"); if (denied) throw {message:denied};
+  if (optOut === ohBookOptOut()) return settingsView("ki");
+  if (!confirm(optOut ? "Dieses Buch von der Cloud-Übertragung ausnehmen?\n\nOpenHands-Aufträge für dieses Buch starten nicht mehr. Die Bibliothekszustimmung bleibt unverändert." : "Widerspruch dieses Buchs aufheben?\n\nEs gilt wieder die Zustimmung der Bibliothek.")) return;
+  const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), text = libYamlScalar(cur.text, "cloud_consent", optOut ? false : undefined);
+  const data = window.jsyaml.load(text) || {};
+  if (optOut && data.cloud_consent !== false) throw {message:"Der Widerspruch ließ sich nicht sicher schreiben. Es wurde nichts gespeichert."};
+  if (!optOut && "cloud_consent" in data) throw {message:"Der Widerspruch ließ sich nicht sicher entfernen. Es wurde nichts gespeichert."};
+  const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
+  if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
+  S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
+  return settingsView("ki");
+}
 function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
 function kiKeysBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
 function libAssistant(){ return SET.assistant && typeof SET.assistant === "object" && !Array.isArray(SET.assistant) ? SET.assistant : {}; }
@@ -3176,6 +3215,42 @@ function libArea(label, id, value, rows, hint){
 }
 function libSelect(label, id, value, options){
   return `<label style="display:block;margin:6px 0;font-size:13px">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+}
+function libCloudConsentCard(){
+  const c = ohConsentLib(), granted = !!(c && c.granted === true), denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : "";
+  const state = !c ? "noch nicht entschieden" : granted ? `erteilt${c.granted_at ? " am " + esc(c.granted_at) : ""}${c.granted_by ? " von " + esc(c.granted_by) : ""}` : `widerrufen${c.revoked_at ? " am " + esc(c.revoked_at) : ""}${c.revoked_by ? " von " + esc(c.revoked_by) : ""}`;
+  return `<section class="card"><b>Zustimmung zur Cloud-Übertragung</b>
+    <p class="dim" style="margin:6px 0">Gilt für alle Bücher dieser Bibliothek. Übertragen werden Buchinhalte, der Auftrag und der Sitzungsverlauf an OpenHands Cloud; die Sandbox-Laufzeit kostet Guthaben. Ein Buch kann mit <code>cloud_consent: false</code> in <code>ghostwriter.yml</code> widersprechen, nie aber erlauben, was hier verboten ist.</p>
+    <table class="kv"><tr><td>Zustimmung</td><td><b>${state}</b></td></tr>${c && c.granted_at ? `<tr><td>Erteilt</td><td>${esc(c.granted_at)}${c.granted_by ? " · " + esc(c.granted_by) : ""}</td></tr>` : ""}${c && c.revoked_at ? `<tr><td>Widerrufen</td><td>${esc(c.revoked_at)}${c.revoked_by ? " · " + esc(c.revoked_by) : ""}</td></tr>` : ""}</table>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
+    ${denied ? `<p class="note warn" role="status" style="margin:6px 0">${esc(denied)}</p>` : ""}
+    <p class="dim" style="margin:6px 0">Neue Bücher erben die Zustimmung nicht automatisch; sie fragen beim ersten Auftrag. Ohne Schreibrecht am Repository bleibt die bisherige Zustimmung auf diesem Gerät als Rückfallebene.</p></section>`;
+}
+async function libCloudConsentSave(granted){
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  const old = ohConsentLib(), was = !!(old && old.granted === true);
+  if (granted === was) return librarySettingsView();
+  if (!confirm(granted ? "Zustimmung zur Cloud-Übertragung erteilen?\n\nBuchinhalte, Aufträge und Sitzungsverlauf dürfen an OpenHands Cloud gehen. Jede Sandbox-Sitzung kostet Guthaben." : "Zustimmung zur Cloud-Übertragung widerrufen?\n\nNeue Läufe starten nicht mehr. Laufende Sitzungen werden nicht abgebrochen. Der Widerruf bleibt mit Zeitpunkt und Kennung in ai.yml stehen.")) return;
+  const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {}, ai = data.ai || {}, now = new Date().toISOString(), who = S.login || "";
+  if (granted) ai.cloud_consent = {granted:true, granted_at:now, granted_by:who};
+  else {
+    const c = {granted:false};
+    if (old && old.granted_at) c.granted_at = old.granted_at;
+    if (old && old.granted_by) c.granted_by = old.granted_by;
+    c.revoked_at = now; c.revoked_by = who; ai.cloud_consent = c;
+  }
+  data.ai = ai;
+  const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
+  const errors = [], schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
+  psCheck(schema, data, "ai", errors);
+  if (errors.length) throw {message:"Cloud-Zustimmung nicht gespeichert: " + errors.join("; ")};
+  const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
+  await commitDefault(diff, granted ? "Cloud-Zustimmung der Bibliothek erteilt" : "Cloud-Zustimmung der Bibliothek widerrufen", "project.providers.update");
+  SET.aiLib = ai;
+  S.msg = {kind:"ok", html:`<b>Cloud-Zustimmung ${granted ? "erteilt" : "widerrufen"}.</b> <code>ai.yml</code> ist auf dem Standard-Branch.`};
+  return librarySettingsView();
 }
 function libAssistantCard(){
   const a = libAssistant(), git = a.git || {}, voice = a.voice || {}, confirm = a.confirm || {};
@@ -3312,6 +3387,7 @@ async function librarySettingsView(){
     <p class="dim">Diese Angaben gelten für die ganze Bibliothek. Ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben.</p>
     <section class="card"><b>Bibliothek</b><table class="kv"><tr><td>Repository</td><td>${esc((S.owner || "") + "/" + (S.repo || ""))}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>
     ${kiLibraryProviderCard()}
+    ${libCloudConsentCard()}
     ${libAssistantCard()}
     ${pluginBody(pluginPd)}
     ${libFileCard("providers", "KI-Dienste und Preise", "providers.yml", "Katalog der Anbieter, Vorgabemodelle und Preise. Die App liest die Datei; Änderungen gelten für die ganze Bibliothek.", SET.libFiles.providers)}
@@ -3485,6 +3561,12 @@ document.addEventListener("change", ev => {
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");
     if (el) el.textContent = on ? "Gespeichert: nur der Text." : "Gespeichert: Abschnittsliste und Reiter sind wieder da.";
   }
+  if (ev.target.dataset && ev.target.dataset.act === "lib-cloud-consent"){
+    ev.preventDefault(); libCloudConsentSave(ev.target.checked).catch(e => { S.msg = failMsg(e); return librarySettingsView(); });
+  }
+  if (ev.target.dataset && ev.target.dataset.act === "set-oh-book-optout"){
+    ev.preventDefault(); ohBookConsentSet(ev.target.checked).catch(e => { S.msg = failMsg(e); return settingsView("ki"); });
+  }
   if (ev.target.dataset && ev.target.dataset.act === "set-editor"){
     const v = ev.target.value; if (!["easymde", "milkdown", "text"].includes(v)) return;
     store.set("gw.editor", v);
@@ -3509,7 +3591,7 @@ document.addEventListener("toggle", ev => {
    Aufgelöst wird feldweise; ein Modell wird nur vom selben Anbieter geerbt. Herkunft je Feld: Buch, Serie, Repository, Programm. */
 const KI_ROLES = ["default", "research", "writing", "revision", "fact_check", "queue_processing"];
 const KI_ROLE_LABEL = {default:"Standard", research:"Recherche", writing:"Schreiben", revision:"Überarbeiten", fact_check:"Faktencheck", queue_processing:"Warteschlange"};
-const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "ai_providers", "available", "services", "rules", "queue_processing"];
+const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "cloud_consent", "ai_providers", "available", "services", "rules", "queue_processing"];
 function kiSeriesId(){ return String((S.book && S.book.series) || (S.series && S.series.id) || ""); }
 function kiRoleEntry(obj, role){
   if (!obj || typeof obj !== "object") return {provider:"", model:""};

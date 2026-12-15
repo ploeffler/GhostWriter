@@ -6,6 +6,7 @@
   "required": ["project", "ai_settings", "ai_providers", "workflow", "structure"],
   "properties": {
     "data_version": {"type": "integer", "minimum": 0, "description": "Datenstruktur-Version des Buchs; setzt scripts/migrate_project.py (#59), fehlt = 0"},
+    "cloud_consent": {"type": "boolean", "description": "Buch-Opt-out zur Cloud-Übertragung (#1301): false widerspricht der Bibliothekszustimmung; fehlt = Bibliothek gilt. Ein Buch kann nie erlauben, was die Bibliothek verbietet."},
     "feedback": {
       "type": "object",
       "description": "Leser-Feedback aus dem gedruckten Buch (#1073, Teil A): Kennung je Kapitel und Auflage; fehlt = aus. Die Zuordnung steht in feedback/kapitel-ids.yml",

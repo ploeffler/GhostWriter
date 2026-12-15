@@ -187,7 +187,7 @@ oder trennen. Sieben Gruppen nach Zweck:
   (im Chat mit „Profil“ anlegen), im Einzelbuch (dort geht die Änderung über den Arbeits-Branch, also im Chat) und bei einem von Hand geschriebenen Skill.
 - **KI:** lokaler Server, ausführender Dienst und KI-Konfiguration. Die **Schlüssel der Modellanbieter** stehen nicht mehr auf der App-Seite, sondern in den
   **Bibliothek-Einstellungen** in der Karte **Modellanbieter (Bibliothek)**: eine Zeile je Anbieter, gespeichert nur auf diesem Gerät, nie sichtbar, jederzeit
-  löschbar; „Verbindung testen“ meldet nur Erfolg oder Fehler. OpenHands (Cloud) bleibt mit eigenem Schlüssel und eigener Zustimmung je Buch hier.
+  löschbar; „Verbindung testen“ meldet nur Erfolg oder Fehler. OpenHands (Cloud) bleibt mit eigenem Schlüssel hier; die Zustimmung liegt seit #1301 in den Bibliothek-Einstellungen (`ai.yml`), je Buch nur als Widerspruch (`cloud_consent: false`).
 - **Dieses Gerät:** **Modell auf diesem Gerät** (Browser-Modell), Gerät und Fähigkeiten mit der Matrix [`faehigkeiten.json`](faehigkeiten.json)
   (wird mit der App ausgeliefert, funktioniert offline): WebGPU (nur Vorhandensein), Arbeitsspeicher und Kerne (grob), Speicherplatz, System und Browser,
   App installiert, eingebaute Browser-KI, Mikrofon, Aufnahme, Spracherkennung, online/GitHub erreichbar. Die Matrix legt je Funktion die Voraussetzungen,
