@@ -1030,6 +1030,15 @@ def anecdote_warnings(base):
         return [f'Anekdoten nicht prüfbar ({e.__class__.__name__}: {e})']
 
 
+def rights_warnings(base):
+    """#650: Rechte-Hinweise für Belege, Register und Bilder. Anekdoten meldet bereits `anecdote_warnings`."""
+    try:
+        import rechte
+        return rechte.warning_lines(base, include_anecdotes=False)
+    except Exception as e:   # noqa: BLE001 – eine kaputte Prüfung soll keine Auflage verhindern
+        return [f'Rechte-Prüfung nicht möglich ({e.__class__.__name__}: {e})']
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('project')
@@ -1106,6 +1115,8 @@ def main(argv):
         print(f'⚠ veraltet markiert: {line}')
     for line in anecdote_warnings(base):   # #643: Original ohne Einverständnisvermerk – warnen, nicht blockieren
         print(f'⚠ Anekdote: {line}')
+    for line in rights_warnings(base):     # #650: Rechte-Hinweise – standardmäßig warnen, nicht blockieren
+        print(f'⚠ Rechte: {line}')
 
     meta = metadata(config, args.edition, args.date)
     ts = meta['typesetting']

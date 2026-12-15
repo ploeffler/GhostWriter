@@ -58,16 +58,16 @@
               "image",
               "paraphrase"
             ],
-            "description": "für die Rechte-Prüfung (#650, ab 1.9): Art der Verwendung; in 1.8 ungeprüft"
+            "description": "für die Rechte-Prüfung (#650, ab 1.9.10): Art der Verwendung"
           },
           "quoted_chars": {
             "type": "integer",
             "minimum": 0,
-            "description": "für die Rechte-Prüfung (#650): Länge des Zitats in Zeichen; in 1.8 ungeprüft"
+            "description": "für die Rechte-Prüfung (#650, ab 1.9.10): Länge des Zitats in Zeichen"
           },
           "rights": {
             "type": "object",
-            "description": "für die Rechte-Prüfung (#650): in 1.8 ungeprüft",
+            "description": "für die Rechte-Prüfung (#650, ab 1.9.10)",
             "properties": {
               "status": {
                 "enum": [

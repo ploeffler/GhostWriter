@@ -120,7 +120,7 @@ The choice lives in the book's `plugins/pdf-gestaltung/style.yml`; the library a
 
 ## 9. Create the first edition
 
-Once the desired chapters are finalized, open **New edition** (`Neue Auflage`) and provide the name, publication date, formats and release notes. At least one chapter must be finalized; included sections must also be finalized and free of unresolved markers. Merge pending book changes first.
+Once the desired chapters are finalized, open **New edition** (`Neue Auflage`) and provide the name, publication date, formats and release notes. At least one chapter must be finalized; included sections must also be finalized and free of unresolved markers. Merge pending book changes first. Before the edition the assistant checks the recorded information about people, quotations, lyrics, brands and images with `scripts/rechte.py`. This is not legal advice; findings are hints and the author decides. With `rights.block: true` high findings block the edition ([rights check](QUALITY-ASSURANCE.en.md#rights-check-650)).
 
 The assistant presents the release notes for approval and prepares a separate edition change package. You explicitly confirm its merge, even if immediate application is enabled. GitHub then builds the files and publishes the release and tag. A failed build is not a finished edition. Published editions remain unchanged; corrections go into a later edition. See the [book lifecycle](BOOK-LIFECYCLE.en.md) for the full path.
 
