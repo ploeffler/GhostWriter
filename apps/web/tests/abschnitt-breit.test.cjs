@@ -1,4 +1,4 @@
-// Breite Abschnittsseite (#756 B1, Q90): Blockfolge des Widgets „abschnitt-bearbeiten“ in der mitgelieferten UI-Laufzeit und Erkennung der Blöcke.
+// Breite Abschnittsseite (#756 B1, Q90) und Buchansicht (#1300): Blockfolge des Widgets „abschnitt-bearbeiten“, Erkennung der Blöcke und breite Buchansicht.
 // Aufruf: node apps/web/tests/abschnitt-breit.test.cjs. Ändert ghostwriter-ui die Blockfolge, bricht dieser Test (die Seite fällt dann einspaltig zurück).
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
@@ -30,7 +30,7 @@ assert.match(html, /id="gw-chars">\s*\{\{#ALL_CHARACTERS\}\}\s*<label/);
 
 // Erkennung mit einfachen Knoten
 const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
-vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip, wideFit, wideMargin};", ctx);
+vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip, wideFit, wideMargin, bookWideRows, BOOK_TABS};", ctx);
 const node = (sels, attr) => ({getAttribute: a => a === "data-gw-if" ? (attr || null) : null, querySelector: s => sels.includes(s) ? {} : null});
 const R = {goal:node(["#gw-goal"]), marker:node([], "MARKERS"), markerOhneAttr:node([".gw-mk"]), checks:node([], "CHECKS_JSON"), checksInhalt:node(["[data-gw-checks]"]), hints:node([], "HINTS"), chars:node([], "CHARACTERS_ENABLED"), charsInhalt:node(["#gw-chars"]),
   ms:node(["#gw-ms"]), fc:node(["#gw-fc"]), steer:node(["[data-task]"]), save:node(["#gw-save"]), fremd:node([])};
@@ -96,4 +96,29 @@ assert.match(src, /data-wchat="send"/); assert.match(src, /Kontext: /); assert.m
 assert.match(src, /send\.disabled = !loaded \|\| busy \|\| !ohKey\(\) \|\| !ohConsentOk\(\) \|\| ohQuotaBlocksStart\(\)/);
 assert.doesNotMatch(src, /send\.disabled = .*ohQuotaBlocked\(\)/);
 assert.match(src, /bestehende Sandbox wird weiter genutzt/);
+// #1300: breite Buchansicht mit Kapiteln/Abschnitten links und Reitern rechts
+const bwCss = read("web.css");
+assert.match(bwCss, /#gw-frame\.gw-book-wide\{display:grid!important;grid-template-columns:var\(--gw-list,250px\) 10px minmax\(0,1fr\) 10px var\(--gw-side,360px\)/);
+assert.match(bwCss, /#gw-frame\.gw-book-wide>\.gw-bw-left\{grid-column:1/);
+assert.match(bwCss, /#gw-frame\.gw-book-wide>\.gw-bw-right\{grid-column:5/);
+assert.match(bwCss, /#gw-frame\.gw-book-wide\.gw-texton\{grid-template-columns:minmax\(0,1fr\)\}/);
+assert.match(bwCss, /#gw-frame\.gw-book-wide\.gw-side-off\{grid-template-columns:var\(--gw-list,250px\) 10px minmax\(0,1fr\) 10px 48px\}/);
+assert.match(breitSrc, /name === "projektuebersicht"[\s\S]*bookWideApply\(root\)/, "Projektübersicht wird breit aufgebaut");
+assert.match(breitSrc, /ifv === "CHAPTERS"[\s\S]*left/, "Kapitel kommen in die linke Spalte");
+assert.match(breitSrc, /bookAttachSections\(left\)/, "Abschnitte werden unter den Kapiteln ergänzt");
+assert.match(breitSrc, /bookTabs\(frame, right\)/, "rechte Spalte bekommt Reiter");
+assert.match(breitSrc, /data-bsec=/, "Abschnittsknöpfe in der linken Spalte");
+assert.match(breitSrc, /dataset\.btab/, "Reiterknöpfe rechts");
+assert.match(breitSrc, /dataset\.bfold/, "Reiterspalte lässt sich einklappen");
+assert.match(breitSrc, /bookSep\(frame, left, right, "list"/, "Trenngriff links");
+assert.match(breitSrc, /bookSep\(frame, left, right, "side"/, "Trenngriff rechts");
+assert.match(breitSrc, /one\.classList\.add\("one-wide"\)/, "Buchseite nutzt die volle Breite");
+assert.deepEqual(JSON.parse(JSON.stringify(ctx.api.BOOK_TABS.map(t => t[1]))), ["Chronologie", "Figuren", "Quellen", "Warteschlange", "Rückgaben", "Stil", "Verlauf"]);
+// Kapitel/Abschnitte: Status aus der Datei, sonst aus dem Index; Fortschritt je Kapitel
+ctx.S.struct = [{id:"c1", title:"Eins", sections:[{id:"a", title:"A", path:"pa", status:"planned"}, {id:"b", title:"B", path:"pb", status:"writing"}, {id:"c", title:"C", path:"pc", status:"approved"}]}];
+ctx.cached = p => ({pa:{text:"status: approved"}, pb:{text:"status: ready_for_approval"}}[p] || null);
+ctx.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
+const bw = JSON.parse(JSON.stringify(ctx.api.bookWideRows()));
+assert.equal(bw.length, 1); assert.equal(bw[0].no, 1); assert.equal(bw[0].done, 2); assert.equal(bw[0].pct, 67);
+assert.deepEqual(bw[0].secs.map(x => [x.no, x.status]), [["1.1", "approved"], ["1.2", "ready_for_approval"], ["1.3", "approved"]], "Dateistatus vor Index");
 console.log("abschnitt-breit.test.cjs: ok");

@@ -58,16 +58,20 @@ async function editorAttach(name, root){
       note.textContent = "Milkdown · Markdown bleibt kanonisch; Speichern, Outbox und Freigaben laufen unverändert über das Textfeld.";
       area.before(note);
       const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;
-      if (bs){
-        const toolbar = document.createElement("div"); toolbar.className = "editor-toolbar gw-md-toolbar";
-        const b = document.createElement("button"); b.type = "button"; b.className = "gw-editor-tool gw-bs-btn"; b.textContent = bs.icon; b.title = bs.title;
-        b.addEventListener("click", () => bs.action(md)); toolbar.appendChild(b); md.host.before(toolbar); md.gui.toolbar = toolbar;
+      const toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307)
+      if (toolbar){
+        if (bs){
+          const b = document.createElement("button"); b.type = "button"; b.className = "gw-editor-tool gw-bs-btn"; b.textContent = bs.icon; b.title = bs.title;
+          b.addEventListener("click", () => bs.action(md)); toolbar.appendChild(b);
+        }
+        md.host.before(toolbar); md.gui.toolbar = toolbar;
       }
       let locked;
       const syncLock = () => {
         const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
           (typeof roleWhy === "function" && !!roleWhy("section.update"));
         if (next === locked) return; locked = next; md.setReadOnly(next); md.host.setAttribute("aria-readonly", next ? "true" : "false");
+        if (md.gui.toolbar) md.gui.toolbar.querySelectorAll("button, select").forEach(b => { b.disabled = next; });
         if (typeof markBarUpdate === "function") markBarUpdate(md);
       };
       const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
