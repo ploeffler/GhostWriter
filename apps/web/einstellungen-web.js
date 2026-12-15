@@ -1297,6 +1297,21 @@ function setColumnsToggle(on){
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }
+/* Abstand zum Fensterrand der breiten Abschnittsseite (#1306): Auswahl je Gerät, neben „Seitenspalten ausblenden“. */
+const SET_MARGIN_KEY = "gw.wide.margin", SET_MARGIN_VALUES = [0, 24, 48, 96], SET_MARGIN_DEF = 24;
+function setMarginOn(){ const raw = store.get(SET_MARGIN_KEY); if (raw == null || raw === "") return SET_MARGIN_DEF; const v = Number(raw); return SET_MARGIN_VALUES.includes(v) ? v : SET_MARGIN_DEF; }
+function setMarginCard(){
+  const cur = setMarginOn();
+  return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: der Text nutzt den Platz bis auf diesen Rand. Der Zustand bleibt auf diesem Gerät.</p>
+    <label style="display:block;margin:6px 0;font-size:13px">Abstand <select id="setmargin" data-act="set-margin">${SET_MARGIN_VALUES.map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${v ? v + " px" : "kein Abstand"}</option>`).join("")}</select></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+}
+function setMarginToggle(v){
+  const n = Number(v), use = SET_MARGIN_VALUES.includes(n) ? n : SET_MARGIN_DEF;
+  store.set(SET_MARGIN_KEY, String(use));
+  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide") : [];
+  Array.prototype.forEach.call(pages, el => { const one = el.closest ? el.closest(".one") : null; if (one && one.style) one.style.setProperty("--gw-margin", use + "px"); });
+  return use;
+}
 function setStatus(o){
   const out = {};
   const perm = o.conn.perms ? [o.conn.perms.pull ? "Lesen" : "", o.conn.perms.push ? "Schreiben" : "", o.conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "";
@@ -1466,7 +1481,7 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + setColumnsCard(), ki: kiBody(), geraet: speicher + editorCard + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + setColumnsCard() + setMarginCard(), ki: kiBody(), geraet: speicher + editorCard + geraet, plugins: pluginBody(plugins), fachleute: origin, fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
@@ -1566,6 +1581,10 @@ document.addEventListener("click", async ev => {
 });
 document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
+  if (ev.target.dataset && ev.target.dataset.act === "set-margin"){
+    const use = setMarginToggle(ev.target.value), el = $("setmarginmsg");
+    if (el) el.textContent = "Gespeichert: " + (use ? use + " px Abstand." : "kein Abstand.");
+  }
   if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");
     if (el) el.textContent = on ? "Gespeichert: nur der Text." : "Gespeichert: Abschnittsliste und Reiter sind wieder da.";
