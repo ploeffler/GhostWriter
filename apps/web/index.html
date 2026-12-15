@@ -124,7 +124,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-goal.behind .gw-goal-bar i{background:#c25a00}
 .gw-goal-spark{display:block;margin-top:6px;max-width:100%;height:28px}
 .gw-goal-spark polyline{fill:none;stroke:var(--text-accent,#b45309);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-.gw-card>.gw-goal{margin:0 14px 12px}
+.gw-book>.gw-goal{margin:8px 0 0;padding:8px 0 0;border:0;border-top:.5px solid var(--border,#d6d9db);border-radius:0;background:transparent}
 .netbar{padding:8px 16px;font-size:13px;text-align:center;background:var(--surface-2,#f1efe7);border-bottom:.5px solid var(--border,#d6d3c8);color:var(--text-primary,#222)}
 .netbar.off{background:light-dark(#fdecc8,#3a2d0f);color:light-dark(#5c3d00,#f5d08a)}
 .netbar[hidden]{display:none}
@@ -1530,7 +1530,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.13", APP_BUILD = "31463f9a6bfd", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.13", APP_BUILD = "78d371684545", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -12875,7 +12875,7 @@ function goalShelf(root){
   (root.querySelectorAll ? root.querySelectorAll(".gw-card") : []).forEach(card => {
     const book = card.querySelector(".gw-book"), b = book && byBranch.get(book.dataset.branch);
     if (!b || !b.progress || card.querySelector("[data-gw-goal]")) return;
-    card.insertAdjacentHTML("beforeend", goalBox(b.progress, b.progress.goals));
+    book.insertAdjacentHTML("beforeend", goalBox(b.progress, b.progress.goals));
   });
 }
 function goalProject(root){

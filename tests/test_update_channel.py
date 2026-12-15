@@ -93,6 +93,7 @@ class ChannelRunTest(unittest.TestCase):
         self.assertIn('ploeffler/GhostWriter@v1.0', res[0]['upstream'])
         self.assertIn('Kanal `release`', r.stdout)
         self.assertIn('Release 1.0.0 (Tag `v1.0`', r.stdout)
+        self.assertRegex(r.stdout, r'Version \(Kurzhash\): 1\.0\.0 \(`[0-9a-f]{7,}`\)')
         self.assertIn('releases/tag/v1.0', r.stdout)
 
     def test_rc_channel_via_variable_and_manual_override(self):
