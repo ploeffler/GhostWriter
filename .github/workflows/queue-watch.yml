@@ -12,6 +12,7 @@ on:
     types: [submitted]
   workflow_run:
     types: [completed]
+    workflows: ["Projektdateien prüfen", "Merge-Wächter"]
   workflow_dispatch:
     inputs:
       dry_run:
