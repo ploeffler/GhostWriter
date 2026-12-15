@@ -7,7 +7,7 @@ References: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (stage
 ## What we use the API for
 
 1. **App AI in the web app.** Settings have an "AI" group with an "OpenHands (Cloud)" section. The app starts a session there, watches the start and shows status and link. The chat continues the existing session (#1143).
-2. **Delegation in the programme.** GW-CODEBOSS starts one thread (worker) per task as its own session with a fresh context. GW-PLAN only plans and starts nothing.
+2. **Delegation in the programme.** GW-CODEBOSS stays as the permanent coordination session. For each task it starts a worker as its own session with its own sandbox and a fresh context; CODEBOSS deletes the worker sandbox only once all of the worker's tasks are finished, the hand-over is secured and no follow-up task is open. GW-PLAN only plans and starts nothing.
 3. **Reading back.** Read the history and events of a session when a task hangs or a report is missing.
 
 ## Sign-in
@@ -93,13 +93,17 @@ One sandbox carries several sessions. The session record holds `sandbox_id`, `pa
 
 | Case | Sandbox |
 |---|---|
-| Threads run one after another (chain, e.g. Q240 → Q241 → Q242) | one sandbox per library, sessions with `sandbox_id` on it |
-| Threads run in parallel (waves of two to five tasks) | one sandbox per thread |
-| Read-only or documentation tasks | one sandbox per library is enough |
+| App sessions in the web app, one after another (chain, e.g. Q240 → Q241 → Q242) | one sandbox per library, sessions with `sandbox_id` on it |
+| App sessions, in parallel (waves of two to five tasks) | one sandbox per thread |
+| Read-only or documentation tasks in the app | one sandbox per library is enough |
+| `GW-CODEBOSS` (coordination) | one permanent session/sandbox; it stays |
+| Worker per task (documentation workers too) | its own sandbox, never shared with other workers; delete once all tasks are finished, the hand-over is secured and no follow-up task is open |
 
-The sandbox is the expensive part; a session on it is cheap. When the work is done, `pause` instead of leaving it running, and keep an eye on the number of running sessions.
+The sandbox is the expensive part; a session on it is cheap. The library and chain reuse above applies to app sessions only. Once all of a worker's tasks are finished, the hand-over is secured and no follow-up task is open, CODEBOSS (not the worker itself) removes its sandbox with `DELETE /api/v1/sandboxes/{id}` instead of merely pausing it. A paused worker sandbox is an emergency measure only. If a worker falls asleep, CODEBOSS restarts or discards it; no other worker waits for it. Keep an eye on the number of running sessions.
 
-**In the app:** The anchor per `repo#branch` lives under `gw.ki.openhands.anchor[repo]` with `{conversation_id, sandbox_id, at}`. The chat attaches to this session (`conversation_id`) and starts **no** new one. That is why we do not use `sandbox_workspace: "same"`. Nothing is created automatically; pausing is done by hand.
+**In the app:** The anchor per `repo#branch` lives under `gw.ki.openhands.anchor[repo]` with `{conversation_id, sandbox_id, at}`. The chat attaches to this session (`conversation_id`) and starts **no** new one. That is why we do not use `sandbox_workspace: "same"`. Nothing is created automatically.
+
+**Coordination rule (not app behaviour):** CODEBOSS deletes worker sandboxes by hand under the condition above; there is no automatic deletion, heartbeat or watchdog.
 
 ## Check and create when connecting to the book
 
