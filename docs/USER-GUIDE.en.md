@@ -208,7 +208,7 @@ Every step can be skipped; “End setup” goes to the previous start page. Only
 
 ## Switching plugins on and off
 
-Under **Settings › Plugins** - between **This device** and **For professionals** - you see the plugins the open book can use, with a description and their state (on or off). A click switches them; the app asks before saving and names what changes. Saving commits `ghostwriter.yml` and needs the right to change plugins. A plugin you switch off only loses its entry and settings - the data under `plugins/<name>/` stays in the book. The next update run fetches a plugin you switch on.
+Under **Library settings › Plugins in the book** you see the plugins the open book can use, with a description and their state (on or off). A click switches them; the app asks before saving and names what changes. Saving commits `ghostwriter.yml` and needs the right to change plugins. A plugin you switch off only loses its entry and settings - the data under `plugins/<name>/` stays in the book. The next update run fetches a plugin you switch on. For an enabled plugin, **Configure** opens a form generated from `settings` in `plugin.yml` (text, switches, choices, numbers, required fields); empty fields are not written. Saving validates the schema, asks first and writes only the changed fields as one change package in `ghostwriter.yml`, keeping comments. Without write permission the form is read-only.
 
 ## Updating the web app
 
