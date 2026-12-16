@@ -370,10 +370,10 @@ providers:
     hq: n/a
     access: [api]
     web_research: none
-    note: OpenAI-kompatible Schnittstelle; Basis-URL ohne /v1, Token optional.
+    note: OpenAI-kompatible Schnittstelle; bei Open WebUI Basis-URL mit /api (z. B. http://127.0.0.1:3000/api) und ohne /v1, Token optional.
     roles: [brainstorming, writing, revision]
     url: https://openwebui.com
-    base_url: http://127.0.0.1:3000
+    base_url: http://127.0.0.1:3000/api
     model: ""
 
 # Ergänzende Recherchequellen: liefern Suchtreffer/Quellen, schreiben aber keine Texte.
