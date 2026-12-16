@@ -1,12 +1,15 @@
-// Messseite für kleine Modelle (#878, Q52): Aufgabensatz, Auswertung mit festen Beispielausgaben, Ergebnistext, Lauf mit Attrappe. Aufruf: node apps/web/tests/probelauf.test.cjs
+// Messseite für kleine Modelle (#878, Q52, #1368): Aufgabensatz, Auswertung mit festen Beispielausgaben, Tokenzahl mit Zählweise, gültige Zeitmessung,
+// Roh-Antworten, Ergebnistext, Kaltlauf/Warmlauf/Schema-Gegenprobe und Abbruch. Aufruf: node apps/web/tests/probelauf.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), vm = require("node:vm");
 const harness = require("./harness-web.cjs");
 const set = JSON.parse(harness.read("probelauf-aufgaben.json")), list = JSON.parse(harness.read("modelle.json"));
-const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf") ? set : list}), $: () => null, esc: String, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance, TransformStream, Response, AbortController, Promise};
+const escHtml = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const clock = {t:0}, perf = {now:() => clock.t};
+const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf") ? set : list}), $: () => null, esc: escHtml, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance:perf, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.8.1"; ctx.APP_BUILD = "abc123def456";
 const m = harness.read("einstellungen-web.js").match(/function setEval[\s\S]*?\n}\n/); assert.ok(m);
-vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, PLB, MDL, mdlGenerate};", ctx);
+vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats};", ctx);
 const api = ctx.api, J = v => JSON.parse(JSON.stringify(v));
 
 // Aufgabensatz: rund 20 deutsche und 5 englische Befehle, kleine Werkzeugliste, jede Erwartung passt zu einem Werkzeug und seinen Parametern
@@ -38,50 +41,136 @@ const ga = '<|tool_call>call:suchen{anfrage:<|"|>Großmutter<|"|>}<tool_call|>';
 e = api.plbEvaluate(T("de01"), '<tool_call>\n{"name": "kapitel_oeffnen", "arguments": {"nummer": 3}}\n</tool_call>', "hermes"); assert.deepEqual([e.valid, e.toolOk, e.paramsOk], [true, true, true], "hermes (Qwen2.5)");
 e = api.plbEvaluate(T("de07"), '<|tool_call_start|>[abschnitt_umbenennen(nummer="2.1", titel="Die Abreise")]<|tool_call_end|>', "pythonic"); assert.deepEqual([e.valid, e.toolOk, e.paramsOk], [true, true, true], "pythonic (LFM2)");
 e = api.plbEvaluate(T("de01"), '<|tool_call_start|>[kapitel_oeffnen(nummer=3]<|tool_call_end|>', "pythonic"); assert.equal(e.valid, false, "kaputte pythonic-Ausgabe");
+// Median: ungültige Werte fallen heraus (#1368)
 assert.equal(api.plbMedian([3, 1, 2]), 2); assert.equal(api.plbMedian([1, 2, 3, 4]), 2.5); assert.equal(api.plbMedian([null]), null);
+assert.equal(api.plbMedian([null, 4, 2, null, NaN]), 3, "nur gültige Werte zählen"); assert.equal(api.plbMedian([null, null]), null);
 
-// Lauf mit Attrappe: das Modell antwortet auf jede Aufgabe richtig, außer bei einer; Ergebnistext zum Kopieren
+// Messvertrag (#1368): Tokenzahl, Zählweise und Rate getrennt prüfen
+const tok7 = {encode: s => Array.from(String(s)).slice(0, 7)}, T0 = {first:100, last:250, ev:2, t0:0, t1:300};
+let g = api.mdlGenStats({dims:[1, 20]}, {input_ids:{dims:[1, 3]}}, tok7, "abcdefgh", T0);
+assert.deepEqual([g.tokens, g.tokensFrom, g.ttftSec, g.totalSec, g.tps], [17, "native", 0.1, 0.3, 1 / 0.15], "native Ausgabe-IDs abzüglich Eingabe, Rate aus dem Ereignisintervall");
+assert.equal(g.events, 2); assert.equal(g.eventSpanSec, 0.15); assert.equal(g.tpsFrom, "Token-Ereignisse");
+g = api.mdlGenStats(undefined, {input_ids:{dims:[1, 3]}}, tok7, "abcdefgh", T0);
+assert.deepEqual([g.tokens, g.tokensFrom, g.tps], [7, "schätzung", 1 / 0.15], "ohne nativen Zähler: neu tokenisiert und als Schätzung gekennzeichnet");
+g = api.mdlGenStats(undefined, {}, null, "abcdefgh", T0);
+assert.deepEqual([g.tokens, g.tokensFrom], [null, "unbekannt"], "ohne Zähler und ohne Tokenizer: unbekannt");
+g = api.mdlGenStats({dims:[1, 20]}, {input_ids:{dims:[1, 3]}}, tok7, "abcdefgh", {first:100, last:100, ev:2, t0:0, t1:300});
+assert.deepEqual([g.tps, g.totalSec], [null, 0.3], "identische Zeitmarken: Rate nicht messbar, Gesamtzeit gültig"); assert.match(g.tpsWhy, /keine positive Dauer/);
+g = api.mdlGenStats({dims:[1, 20]}, {input_ids:{dims:[1, 3]}}, tok7, "abcdefgh", {first:100, last:250, ev:1, t0:0, t1:300});
+assert.equal(g.tps, null); assert.match(g.tpsWhy, /weniger als zwei Token-Ereignisse/);
+g = api.mdlGenStats({dims:[1, 2]}, {input_ids:{dims:[1, 1]}}, {encode: () => [1]}, "a", {first:100, last:250, ev:2, t0:0, t1:300});
+assert.deepEqual([g.tokens, g.tps], [1, null], "0/1 Token: nicht messbar"); assert.match(g.tpsWhy, /höchstens ein Token/);
+g = api.mdlGenStats({dims:[1, 20]}, {input_ids:{dims:[1, 3]}}, tok7, "abcdefgh", {first:null, last:null, ev:0, t0:0, t1:300});
+assert.deepEqual([g.ttftSec, g.tps, g.tokens], [null, null, 17], "ohne Ereignis: keine Zeit bis zum ersten Textstück, Rate nicht messbar");
+assert.match(api.plbGenLine(g), /nicht messbar \(weniger als zwei Token-Ereignisse\)/); assert.match(api.plbGenLine(null), /nicht erfasst/);
+
+// Lauf mit Attrappe: je Aufgabe eine richtige Antwort, außer einer; Zeitgeber läuft kontrolliert
 const answer = t => t.expect.tool === "kapitel_oeffnen" ? call(t.expect.tool, {nummer:t.expect.args.nummer}) : call(t.expect.tool, Object.fromEntries(Object.entries(t.expect.args).map(([k, v]) => [k, v === "*" ? "Beispiel" : v])));
-let seenTools = null, seenThinking = null, n = 0;
+let seenTools = null, seenThinking = null;
 ctx.setDevice = async () => ({mobile:true, memoryGB:6, cores:8, webgpu:true, shaderF16:true});
 const q = list.models.find(x => x.id === "qwen35-08b");
 api.MDL.timing[q.id] = {loadSec:12.5};
-// echte mdlGenerate gegen nachgemachte Laufzeit: Werkzeuge und Denkmodus gehen an die Chat-Vorlage, Zeiten werden gemessen
 ctx.mdlRuntime = async () => ({InterruptableStoppingCriteria: class { interrupt(){} }, TextStreamer: class { constructor(tok, o){ this.cb = o.callback_function; this.skip = o.skip_special_tokens; } }});
-const proc = Object.assign(async () => ({input_ids:[1]}), {tokenizer:{encode: s => Array.from(s).slice(0, 7)}, apply_chat_template: (msgs, o) => { seenTools = o.tools; seenThinking = o.enable_thinking; return "P"; }});
-api.MDL.pipe = {m:q, proc, model:{generate: async o => { const t = api.PLB.set.tasks[n++]; o.streamer.cb(answer(t).slice(0, 20)); o.streamer.cb(answer(t).slice(20)); }}};
+const proc = Object.assign(async () => ({input_ids:{dims:[1, 3]}}), {tokenizer:{encode: s => Array.from(String(s)).slice(0, 7)}, apply_chat_template: (msgs, o) => { seenTools = o.tools; seenThinking = o.enable_thinking; return "P"; }});
+// Reihenfolge der Aufrufe: Kaltlauf, Warmlauf, Schema-Gegenprobe (alle erste Aufgabe), dann die übrigen Aufgaben
+const order = [0, 0, 0].concat(set.tasks.map((_, i) => i).slice(1));
+let calls = 0;
+const fakeGen = (native, events) => async o => {
+  const t = set.tasks[order[Math.min(calls, order.length - 1)]]; calls++;
+  const a = answer(t), n = events == null ? 2 : events;
+  for (let k = 0; k < n; k++){ clock.t += k ? 150 : 50; o.streamer.cb(n === 1 ? a : (k === 0 ? a.slice(0, 20) : a.slice(20))); }
+  return native === false ? undefined : {dims:[1, 20]};
+};
+api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
 (async () => {
   const s0 = await api.plbLoad(); assert.equal(s0.tasks.length, set.tasks.length);
+  clock.t = 0; calls = 0;
   const r = await api.plbRun(q, () => {});
-  assert.equal(r.results.length, set.tasks.length); assert.ok(r.results.every(x => x.ev.paramsOk), "alle Antworten der Attrappe richtig");
-  assert.equal(seenThinking, false, "Denkmodus aus"); assert.equal(seenTools.length, set.tools.length, "Werkzeugliste geht an die Chat-Vorlage");
-  assert.ok(r.results[0].gen.ttftSec != null && r.results[0].gen.tokens === 7 && r.results[0].gen.totalSec >= 0, "Zeit bis zum ersten Token und Tokenzahl gemessen");
-  r.results[3].ev = {...r.results[3].ev, valid:false, toolOk:false, paramsOk:false};
+  assert.equal(r.results.length, set.tasks.length + 2, "Kaltlauf, Warmlauf und Schema-Gegenprobe kommen zu den Aufgaben");
+  const kalt = r.results.filter(x => x.gruppe === "kalt"), warm = r.results.filter(x => x.gruppe === "warm"), gegen = r.results.filter(x => x.gruppe === "schema-gegenprobe"), auf = r.results.filter(x => x.gruppe === "aufgaben");
+  assert.equal(kalt.length, 1); assert.equal(warm.length, 1); assert.equal(gegen.length, 1); assert.equal(auf.length, set.tasks.length - 1);
+  assert.equal(kalt[0].kalt, true, "der erste Lauf der Sitzung ist der Kaltlauf"); assert.equal(warm[0].kalt, false);
+  assert.equal(kalt[0].schema, true); assert.equal(gegen[0].schema, false, "Schema-Gegenprobe ohne Werkzeugschema");
+  assert.equal(seenTools.length, set.tools.length, "Werkzeugliste geht an die Chat-Vorlage"); assert.equal(seenThinking, false, "Denkmodus aus");
+  assert.ok(r.results.every(x => x.ev.paramsOk), "alle Antworten der Attrappe richtig");
+  assert.deepEqual([kalt[0].gen.tokens, kalt[0].gen.tokensFrom], [17, "native"], "Tokenzahl aus dem nativen Ergebnis");
+  assert.equal(kalt[0].gen.ttftSec, 0.05); assert.equal(kalt[0].gen.totalSec, 0.2); assert.ok(Math.abs(kalt[0].gen.tps - 1 / 0.15) < 1e-9);
+  assert.equal(r.cache, "none"); assert.equal(r.max, 160); assert.equal(r.schema, true);
+  r.results[4].ev = {...r.results[4].ev, valid:false, toolOk:false, paramsOk:false};
   const text = api.plbSummary(r);
   assert.match(text, /^GhostWriter Messseite \(Probelauf\)\nApp-Version: 1\.8\.1 \(Bau abc123def456\)\nModell: qwen35-08b \(onnx-community\/Qwen3\.5-0\.8B-Text-ONNX, q4f16, Stufe probe\)/);
-  assert.match(text, /Gerät: Handy, deviceMemory 6 GB, Kerne 8, WebGPU ja, shader-f16 ja/); assert.match(text, /Ladezeit: 12,5 s/); assert.match(text, /Startbedarf laut Prüfung: \d/);
-  assert.match(text, new RegExp("Aufgaben: " + set.tasks.length + "\\nGültiger Werkzeugaufruf: " + (set.tasks.length - 1) + " von " + set.tasks.length + "\\n")); assert.match(text, /de04: kein gültiger Aufruf/); assert.match(text, /de01: richtig/);
-  assert.ok(!text.includes("Großmutter") && !text.includes(set.tasks[0].prompt), "kein Aufgabentext im Ergebnis, nur Kennungen");
+  assert.match(text, /Gerät: Handy, deviceMemory 6 GB, Kerne 8, WebGPU ja, shader-f16 ja/); assert.match(text, /Ladezeit \(Modellstart\): 12,5 s/); assert.match(text, /Startbedarf laut Prüfung: \d/);
+  assert.match(text, /Gewichte im Cache: nicht gefunden/);
+  assert.match(text, /Einstellungen: greedy \(do_sample:false\), Denkmodus aus, Werkzeugschema mit, höchstens 160 neue Token/);
+  assert.match(text, /Zeit bis zum ersten sichtbaren Textstück \(Median, Kaltlauf\): 0,05 s/);
+  assert.match(text, /Zeit bis zum ersten sichtbaren Textstück \(Median, Warmlauf\): 0,05 s/);
+  assert.match(text, /Ende-zu-Ende-Zeit \(Median, Warmlauf\): 0,20 s/);
+  assert.match(text, /Token pro Sekunde \(Median, Warmlauf\): 6,7 Token\/s/);
+  assert.match(text, /Zählweise der Tokenzahl: 27 native, 0 Schätzung, 0 unbekannt/);
+  assert.match(text, new RegExp("Aufgaben: " + set.tasks.length + "\\nGültiger Werkzeugaufruf: " + (set.tasks.length - 1) + " von " + set.tasks.length + "\\n"));
+  assert.match(text, /de01: richtig \| erstes sichtbares Textstück 0,05 s, Ende-zu-Ende 0,20 s, Token 17 \(native\), Rate 6,7 Token\/s aus 2 Token-Ereignissen/);
+  assert.match(text, /de01 \(Warmlauf\): richtig/);
+  assert.match(text, /Roh-Antworten \(erste drei, neutrale Prüfaufgaben\):/);
+  assert.match(text, /kalt \(de01, Werkzeugschema mit\):/); assert.match(text, /warm \(de01, Werkzeugschema mit\):/); assert.match(text, /schema-gegenprobe \(de01, Werkzeugschema ohne\):/);
+  assert.match(text, /Kaltlauf mit definiertem Neustart/);
+  assert.ok(!text.includes(set.tasks[0].prompt), "kein Aufgabentext im Ergebnis, nur Kennungen und Roh-Antworten");
+  assert.ok(!text.includes("Großmutter"), "keine fremden Buchinhalte im Bericht");
+  // Roh-Antwort: leer, abgebrochen, abgeschnitten, Ausnahme gekennzeichnet
+  assert.match(api.plbRawText({out:""}, 160), /^\(leer\)$/);
+  assert.match(api.plbRawText({out:"Text", aborted:true}, 160), /^Text\n\(abgebrochen\)$/);
+  assert.match(api.plbRawText({out:"Text", gen:{tokens:160}}, 160), /möglicherweise abgeschnitten \(Grenze 160 Token\)/);
+  assert.match(api.plbRawText({out:"", error:"GPU verloren"}, 160), /^\(Ausnahme\) GPU verloren$/);
+
+  // genau ein Chunk trotz mehrerer Token: Tokenzahl bekannt, Rate nicht messbar
+  calls = 0; clock.t = 0; api.MDL.pipe.model.generate = fakeGen(true, 1);
+  const r1 = await api.plbRun(q, () => {}), t1 = api.plbSummary(r1);
+  assert.equal(r1.results[0].gen.tokens, 17); assert.equal(r1.results[0].gen.events, 1); assert.equal(r1.results[0].gen.tps, null);
+  assert.match(t1, /Rate nicht messbar \(weniger als zwei Token-Ereignisse\)/); assert.match(t1, /Token pro Sekunde \(Median, Warmlauf\): nicht messbar/);
+
+  // fehlender nativer Zähler: Schätzung wird benannt; identische Zeitmarken bleiben nicht messbar
+  calls = 0; clock.t = 0; api.MDL.pipe.model.generate = fakeGen(false);
+  const r2 = await api.plbRun(q, () => {}), t2 = api.plbSummary(r2);
+  assert.deepEqual([r2.results[0].gen.tokens, r2.results[0].gen.tokensFrom], [7, "schätzung"]);
+  assert.match(t2, /Token 7 \(schätzung\)/); assert.match(t2, /Zählweise der Tokenzahl: 0 native, 27 Schätzung, 0 unbekannt/);
+  api.MDL.pipe.model.generate = async o => { o.streamer.cb("a"); o.streamer.cb("b"); return {dims:[1, 20]}; }; clock.t = 5;
+  const r3 = await api.plbRun(q, () => {});
+  assert.equal(r3.results[0].gen.tps, null); assert.match(api.plbSummary(r3), /keine positive Dauer zwischen erstem und letztem Token-Ereignis/);
+
+  // Abbruch: Teilergebnis als abgebrochen, danach ein sauberer Folgelauf
+  calls = 0; clock.t = 0;
+  api.MDL.pipe.model.generate = async o => { const t = set.tasks[order[Math.min(calls, order.length - 1)]]; calls++; clock.t += 100; o.streamer.cb(answer(t).slice(0, 10)); clock.t += 100; o.streamer.cb(answer(t).slice(10)); if (calls === 5) api.PLB.stop = true; return {dims:[1, 20]}; };
+  const ra = await api.plbRun(q, () => {});
+  assert.equal(ra.stopped, true); assert.ok(ra.results.length < set.tasks.length + 2, "Abbruch beendet die Messung vorzeitig");
+  assert.equal(ra.results[ra.results.length - 1].aborted, true, "das Teilergebnis ist als abgebrochen gekennzeichnet");
+  assert.match(api.plbRawText(ra.results[ra.results.length - 1], ra.max), /abgebrochen/);
+  calls = 0; clock.t = 0; api.MDL.pipe.model.generate = fakeGen(true);
+  const rf = await api.plbRun(q, () => {});
+  assert.equal(rf.stopped, false); assert.equal(rf.results.length, set.tasks.length + 2, "der Folgelauf läuft vollständig");
+
   // Fehler einer Aufgabe bricht die Messung nicht ab
-  n = 0; api.MDL.pipe.model.generate = async () => { throw new Error("GPU verloren"); };
-  const r2 = await api.plbRun(q, () => {}); assert.equal(r2.results.length, set.tasks.length); assert.match(api.plbSummary(r2), /Fehler: GPU verloren/);
+  calls = 0; api.MDL.pipe.model.generate = async () => { throw new Error("GPU verloren"); };
+  const re = await api.plbRun(q, () => {}), te = api.plbSummary(re);
+  assert.equal(re.results.length, set.tasks.length + 2); assert.match(te, /Fehler: GPU verloren/); assert.match(te, /Messwerte: nicht erfasst/);
   // #936: reiner Tokenizer (Probemodelle): ohne tokenize:false liefert apply_chat_template Token-IDs; mdlGenerate muss Text verlangen
   let tokFlag = "unset", tokIn = null;
-  const tokOnly = Object.assign(o => { tokIn = o; return {input_ids:[1, 2]}; }, {encode: s => [1], apply_chat_template: (msgs, o) => { tokFlag = o.tokenize; return o.tokenize === false ? "<|im_start|>text" : [101, 102, 103]; }});
+  const tokOnly = Object.assign(o => { tokIn = o; return {input_ids:{dims:[1, 2]}}; }, {encode: s => [1], apply_chat_template: (msgs, o) => { tokFlag = o.tokenize; return o.tokenize === false ? "<|im_start|>text" : [101, 102, 103]; }});
   api.MDL.pipe = {m:q, proc:tokOnly, model:{generate: async o => { o.streamer.cb("ok"); }}};
   assert.equal(await api.mdlGenerate([{role:"user", content:"Hallo"}], null, 8), "ok"); assert.equal(tokFlag, false, "Tokenizer-Weg verlangt tokenize:false"); assert.equal(tokIn, "<|im_start|>text", "der Tokenizer bekommt Text, keine IDs");
   tokOnly.apply_chat_template = () => [1, 2]; await assert.rejects(() => api.mdlGenerate([{role:"user", content:"x"}], null, 8), /keinen Text geliefert/);
   // #937: volle erste Fehlermeldung samt Aufrufliste, nicht gekürzt; Folgeaufgaben mit gleicher Meldung verweisen darauf
   const longMsg = "failed to call OrtRun(). " + "ERROR_MESSAGE: Shape mismatch attempting to re-use buffer. {1,0,1536} != {1,1,1536}. ".repeat(4);
-  n = 0; api.MDL.pipe = {m:q, proc, model:{generate: async () => { const e = new Error(longMsg); e.stack = "Error: " + longMsg + "\n    at Session.run (ort.js:1:2)"; throw e; }}};
-  const r3 = await api.plbRun(q, () => {}), t3 = api.plbSummary(r3);
-  assert.ok(longMsg.length > 150 && t3.includes("Fehler: " + longMsg), "Meldung länger als 150 Zeichen steht vollständig da");
-  assert.match(t3, /Erste Fehlermeldung \(de01, vollständig\):\nError: failed to call OrtRun[\s\S]*at Session\.run \(ort\.js:1:2\)/); assert.match(t3, /de02: kein gültiger Aufruf – Fehler: wie bei de01/);
+  calls = 0; api.MDL.pipe = {m:q, proc, model:{generate: async () => { const e = new Error(longMsg); e.stack = "Error: " + longMsg + "\n    at Session.run (ort.js:1:2)"; throw e; }}};
+  const r4 = await api.plbRun(q, () => {}), t4 = api.plbSummary(r4);
+  assert.ok(longMsg.length > 150 && t4.includes("Fehler: " + longMsg), "Meldung länger als 150 Zeichen steht vollständig da");
+  assert.match(t4, /Erste Fehlermeldung \(de01, vollständig\):\nError: failed to call OrtRun[\s\S]*at Session\.run \(ort\.js:1:2\)/); assert.match(t4, /de02: kein gültiger Aufruf \| [^\n]*Fehler: wie bei de01/);
   const fl = JSON.parse(ctx.store.get("gw.model.lastfail." + q.id)); assert.deepEqual([fl.kind, fl.phase], ["Ausnahme", "antworten"]); assert.ok(fl.msg.includes("Shape mismatch"), "Diagnose behält den Fehlertext");
-  // Ansicht ohne Modell: Hinweis statt Knopf; mit Modell: Start und Kopieren
+  // Ansicht: ohne Modell ein Hinweis, mit Modell Start, Schema-Umschalter, Roh-Antworten sicher und Kopieren
   const el = {innerHTML:""}; ctx.$ = id => id === "app" ? el : null; ctx.crumbs = () => {}; ctx.msgBox = () => ""; ctx.window.scrollTo = () => {};
   api.MDL.pipe = null; api.MDL.loaded = null; await api.probelaufView(); assert.match(el.innerHTML, /Kein Modell geladen/); assert.ok(!el.innerHTML.includes('data-plb="run"'));
-  api.MDL.pipe = {m:q}; api.MDL.loaded = q.id; api.PLB.text = text; await api.probelaufView(); assert.match(el.innerHTML, /data-plb="run"/); assert.match(el.innerHTML, /data-plb="copy"/); assert.match(el.innerHTML, /Nichts wird hochgeladen/);
+  api.MDL.pipe = {m:q}; api.MDL.loaded = q.id; api.PLB.text = text; api.PLB.raw = [{id:"de01", gruppe:"kalt", text:"<script>alert(1)</script>"}];
+  await api.probelaufView();
+  assert.match(el.innerHTML, /data-plb="run"/); assert.match(el.innerHTML, /data-plb="copy"/); assert.match(el.innerHTML, /Werkzeugschema: an/); assert.match(el.innerHTML, /Nichts wird hochgeladen/);
+  assert.match(el.innerHTML, /Roh-Antworten \(erste drei\)/); assert.ok(el.innerHTML.includes("&lt;script&gt;alert(1)&lt;/script&gt;") && !el.innerHTML.includes("<script>alert(1)</script>"), "Roh-Antwort wird sicher als Text gezeigt");
   assert.match(api.plbOpenButton(), /data-mdl="probelauf"/);
   console.log("probelauf.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

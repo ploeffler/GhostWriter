@@ -1575,7 +1575,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.15", APP_BUILD = "adcce3d2d2ce", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.15", APP_BUILD = "c3b831bc777f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -5704,6 +5704,7 @@ function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), s
 }
 const mdlSize = m => fmtBytes(m.sizeBytes);
 const mdlGB = v => (v / 1e9).toFixed(1).replace(".", ",") + " GB";
+const mdlRateText = v => v == null ? "nicht messbar" : v.toFixed(1).replace(".", ",") + " Token/s";   // #1368: ungültige Messung wird benannt, nicht als Zahl gezeigt
 /* Antworten in Werkzeugform je Modellformat lesen (nur ergänzend; der feste Ablauf braucht sie nicht).
    gemma: <|tool_call>call:name{key:<|"|>wert<|"|>,n:3}<tool_call|>   qwen: <tool_call><function=name><parameter=key>wert</parameter></function></tool_call>
    hermes und pythonic (#878): siehe unten; Formate nach den Chat-Vorlagen von Qwen2.5 und LFM2 (nicht live gegen die Repos geprüft). */
@@ -5893,27 +5894,49 @@ async function mdlDelete(m){
   if (MDL.loaded === m.id){ MDL.pipe = null; MDL.loaded = null; } store.set(MDL_KEY, ""); store.set(MDL_DONE + m.id, "");
   MDL.msg = {kind:"ok", html:"Das Modell wurde von diesem Gerät gelöscht."}; modelView();
 }
+/* Messwerte einer Antwort (#1368): Tokenzahl zuerst aus dem nativen Generierungsergebnis (Ausgabe-IDs abzüglich Eingabe), sonst aus dem neu
+   tokenisierten Text als Schätzung, sonst unbekannt. Prompt-Token und Stream-Teilstücke sind kein Ersatz für die Tokenzahl.
+   Die Rate gilt nur, wenn Zähler und Zeitbasis zusammenpassen: mindestens zwei nichtleere Token-Ereignisse, positive Dauer zwischen erstem und
+   letztem Ereignis und mehr als ein Token. Sonst „nicht messbar“ (tps null mit Grund), die Gesamtzeit bleibt gültig. */
+function mdlGenStats(res, inputs, tok, out, t){
+  const dims = res && Array.isArray(res.dims) ? res.dims : null, inDims = inputs && inputs.input_ids && Array.isArray(inputs.input_ids.dims) ? inputs.input_ids.dims : null;
+  let tokens = null, tokensFrom = "unbekannt";
+  if (dims && dims.length && inDims && inDims.length){ tokens = Math.max(0, dims[dims.length - 1] - inDims[inDims.length - 1]); tokensFrom = "native"; }
+  else { try { const ids = tok && tok.encode ? tok.encode(out) : null; if (ids && ids.length){ tokens = ids.length; tokensFrom = "schätzung"; } } catch (e) {} }
+  const ev = t.ev || 0, dur = t.first != null && t.last != null ? (t.last - t.first) / 1000 : null;
+  let tps = null, why = "";
+  if (ev < 2) why = "weniger als zwei Token-Ereignisse";
+  else if (!(dur > 0)) why = "keine positive Dauer zwischen erstem und letztem Token-Ereignis";
+  else if (tokens != null && tokens <= 1) why = "höchstens ein Token";
+  else tps = (ev - 1) / dur;   // Intervall zwischen erstem und letztem Ereignis: so viele Token-Abstände wie Ereignisse minus eins
+  return {ttftSec:t.first == null ? null : (t.first - t.t0) / 1000, totalSec:(t.t1 - t.t0) / 1000, tokens, tokensFrom, events:ev, eventSpanSec:dur,
+    tps, tpsFrom:tps == null ? "" : "Token-Ereignisse", tpsWhy:why};
+}
 async function mdlGenerate(messages, onText, maxTokens, opts){   // opts.tools: Werkzeugliste für die Chat-Vorlage des Modells (Probelauf)
   if (!MDL.pipe) throw new Error("Es ist kein Modell geladen.");
   const rt = await mdlRuntime(), {model, proc, m} = MDL.pipe, tok = proc.tokenizer || proc, o = opts || {};
   const tmpl = {add_generation_prompt:true}; if (o.tools) tmpl.tools = o.tools; if (m && m.thinking === false) tmpl.enable_thinking = false;   // Denkmodus aus, wo das Modell ihn kennt
+  MDL.lastGen = null;
   try {
   const tmplText = {...tmpl, tokenize:false};   // immer Text verlangen: ein Tokenizer liefert ohne dieses Flag Token-IDs, daraus wurde eine leere Eingabe (#936)
   const prompt = (proc.tokenizer && proc.apply_chat_template ? proc : tok).apply_chat_template(messages, tmplText);
   if (typeof prompt !== "string") throw new Error("Die Chat-Vorlage des Modells hat keinen Text geliefert (Typ " + (Array.isArray(prompt) ? "Liste" : typeof prompt) + ").");
   const inputs = proc.tokenizer ? await proc(prompt, null, null, {add_special_tokens:false}).catch(() => tok(prompt, {add_special_tokens:false})) : tok(prompt, {add_special_tokens:false});   // reiner Tokenizer: direkt aufrufen (#923)
-  let out = "", first = null, chunks = 0; const t0 = performance.now(); MDL.abort = new rt.InterruptableStoppingCriteria();
-  const streamer = new rt.TextStreamer(tok, {skip_prompt:true, skip_special_tokens:o.keepSpecial ? false : true, callback_function: t => { if (first == null) first = performance.now(); chunks++; out += t; if (onText) onText(out); }});
-  try { await model.generate({...inputs, max_new_tokens:maxTokens || 700, do_sample:false, streamer, stopping_criteria:MDL.abort}); } finally { MDL.abort = null; }
-  const t1 = performance.now(); let tokens = chunks; try { const ids = tok.encode ? tok.encode(out) : null; if (ids && ids.length) tokens = ids.length; } catch (e) {}
-  MDL.lastGen = {ttftSec:first == null ? null : (first - t0) / 1000, totalSec:(t1 - t0) / 1000, tokens, tps:first != null && tokens > 1 && t1 > first ? (tokens - 1) / ((t1 - first) / 1000) : null};   // Zeit bis zum ersten Token, Token pro Sekunde danach
+  let out = "", first = null, last = null, ev = 0; const t0 = performance.now(); MDL.abort = new rt.InterruptableStoppingCriteria();
+  const streamer = new rt.TextStreamer(tok, {skip_prompt:true, skip_special_tokens:o.keepSpecial ? false : true, callback_function: t => {
+    const now = performance.now();
+    if (String(t) !== ""){ if (first == null) first = now; last = now; ev++; }   // leere Teilstücke sind kein Token-Ereignis
+    out += t; if (onText) onText(out);
+  }});
+  let res = null;
+  try { res = await model.generate({...inputs, max_new_tokens:maxTokens || 700, do_sample:false, streamer, stopping_criteria:MDL.abort}); } finally { MDL.abort = null; }
+  MDL.lastGen = mdlGenStats(res, inputs, tok, out, {first, last, ev, t0, t1:performance.now()});
   return out.trim();
   } catch (e) { if (m) mdlLastFail(m.id, "Ausnahme", "antworten", "", null, mdlErrText(e)); throw e; }
 }
-async function mdlProbe(m){   // Probelauf: kurzer Auftrag, Zeitmessung; das Ergebnis bleibt auf dem Gerät
-  const t0 = performance.now(); let n = 0;
-  const txt = await mdlGenerate(mdlMessages("uebersetzen", "Der Hund lief durch den Garten.", "Übersetze ins Englische."), () => { n++; }, 24);
-  const s = (performance.now() - t0) / 1000; MDL.probe[m.id] = {sec:s, tokens:n, text:txt, tps:n / s};
+async function mdlProbe(m){   // Probelauf: kurzer Auftrag; Zahlen aus derselben Messung wie die Messseite (#1368), nicht aus der Teilstückzahl
+  const txt = await mdlGenerate(mdlMessages("uebersetzen", "Der Hund lief durch den Garten.", "Übersetze ins Englische."), null, 24), g = MDL.lastGen || {};
+  MDL.probe[m.id] = {sec:g.totalSec, tokens:g.tokens, tokensFrom:g.tokensFrom, text:txt, tps:g.tps, tpsWhy:g.tpsWhy};
   return MDL.probe[m.id];
 }
 function mdlCrashMsg(ph, n){   // Absturz erkennen und benennen (#774): wiederholt an derselben Stelle heißt „Gerät schafft es nicht“
@@ -5962,7 +5985,7 @@ async function modelView(){
       : gate.blocked ? `<button class="btn" data-mdl="download-anyway" data-id="${m.id}">Trotzdem herunterladen (${mdlSize(m)})</button>`   // #851: Grund steht in der Zeile, kein Hauptknopf
       : `<button class="btn pri" data-mdl="download" data-id="${m.id}">${mdlSize(m)} herunterladen</button>`;
     const pr = MDL.probe[m.id];
-    rows.push(`<tr><td><b>${esc(m.name.de)}</b>${mdlIsProbe(m) ? ' <span class="dim">(Probemodell)</span>' : ""}${pick && pick.id === m.id ? ' <span class="dim">(Vorschlag für dieses Gerät)</span>' : ""}<div class="dim">${esc(m.note.de)}<br>Lizenz ${esc(m.license)} · ${mdlSize(m)}${cached ? " · liegt auf diesem Gerät" : partial ? " · Download unvollständig" : ""}</div>${fit.r === "nein" ? `<div class="dim">${esc(fit.why)}</div>` : fit.r === "eingeschraenkt" ? `<div class="dim">${esc(fit.why)}</div>` : ""}${gate.blocked ? `<div class="dim">${esc(mdlGateText(gate))}</div>` : ""}${pr ? `<div class="dim">Probelauf: ${pr.tps.toFixed(1).replace(".", ",")} Token/s, „${esc(pr.text)}“</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`);
+    rows.push(`<tr><td><b>${esc(m.name.de)}</b>${mdlIsProbe(m) ? ' <span class="dim">(Probemodell)</span>' : ""}${pick && pick.id === m.id ? ' <span class="dim">(Vorschlag für dieses Gerät)</span>' : ""}<div class="dim">${esc(m.note.de)}<br>Lizenz ${esc(m.license)} · ${mdlSize(m)}${cached ? " · liegt auf diesem Gerät" : partial ? " · Download unvollständig" : ""}</div>${fit.r === "nein" ? `<div class="dim">${esc(fit.why)}</div>` : fit.r === "eingeschraenkt" ? `<div class="dim">${esc(fit.why)}</div>` : ""}${gate.blocked ? `<div class="dim">${esc(mdlGateText(gate))}</div>` : ""}${pr ? `<div class="dim">Probelauf: ${mdlRateText(pr.tps)}, „${esc(pr.text)}“</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`);
   }
   const p = MDL.progress, prog = MDL.busy ? `<div style="margin:8px 0">${MDL.starting ? '<progress id="mdlprog" style="width:100%"></progress>' : `<progress id="mdlprog" max="100" value="${p.pct || 0}" style="width:100%"></progress>`}<div class="dim" id="mdlproglabel">${MDL.starting && p.file ? `lädt nach: ${esc(p.file)}` : mdlProgLabel(p)}</div><div class="dim">App offen und Bildschirm an lassen, bis der Download fertig ist.</div><button class="btn" data-mdl="cancel">Abbrechen</button></div>` : "";
   const chat = MDL.loaded ? mdlChatHtml() : '<p class="dim">Zum Chatten zuerst ein Modell laden.</p>';
@@ -6004,7 +6027,7 @@ document.addEventListener("click", async ev => {
   if ((k === "try" || k === "load") && m){ MDL.force = k === "try"; MDL.crashModel = null; return mdlDownload(m); }
   if (k === "goto-model"){ MDL.back = {view:"connect", arg:null}; S.msg = {kind:"warn", html:MDL.msg.html}; return modelView(); }
   if (k === "delete" && m){ if (confirm("Das Modell von diesem Gerät löschen?")){ MDL.crashModel = null; MDL.msg = null; S.msg = null; mdlDelete(m); } return; }
-  if (k === "probe" && m){ MDL.msg = {kind:"info", html:"Probelauf läuft …"}; MDL.busy = true; modelView(); try { const r = await mdlProbe(m); MDL.msg = {kind:"ok", html:`Probelauf: ${r.tps.toFixed(1).replace(".", ",")} Token pro Sekunde.`}; } catch (e) { MDL.msg = {kind:"err", html:esc("Der Probelauf ist fehlgeschlagen: " + (e && e.message || e))}; } MDL.busy = false; return modelView(); }
+  if (k === "probe" && m){ MDL.msg = {kind:"info", html:"Probelauf läuft …"}; MDL.busy = true; modelView(); try { const r = await mdlProbe(m); MDL.msg = {kind:"ok", html:`Probelauf: ${mdlRateText(r.tps)}` + (r.tps == null ? " (" + esc(r.tpsWhy || "keine gültige Zeit- und Zählbasis") + ")" : "") + "."}; } catch (e) { MDL.msg = {kind:"err", html:esc("Der Probelauf ist fehlgeschlagen: " + (e && e.message || e))}; } MDL.busy = false; return modelView(); }
   if (k === "cancel"){ if (MDL.abort){ try { MDL.abort.interrupt(); } catch (e) {} return; } MDL.cancel = true; MDL.msg = {kind:"info", html:"Wird abgebrochen …"}; const t = $("mdlproglabel"); if (t) t.textContent = "wird abgebrochen …"; return; }
   if (k === "block-show"){ store.set(MDL_BLOCKSHOW, store.get(MDL_BLOCKSHOW) ? "" : "1"); return modelView(); }
   if (k === "probe-show"){ store.set(MDL_PROBESHOW, store.get(MDL_PROBESHOW) ? "" : "1"); return modelView(); }
@@ -6017,12 +6040,13 @@ document.addEventListener("submit", ev => {
   if (ev.target.id !== "fMdl") return; ev.preventDefault();
   const text = $("mdlText").value.trim(); if (!text || MDL.busy) return; mdlAsk($("mdlTask").value, text, $("mdlExtra").value.trim());
 });
-/* ---------- Messseite für kleine Modelle (#878, Q52) ----------
-   Für das geladene Modell: Ladezeit, Startbedarf, Zeit bis zum ersten Token, Token pro Sekunde und ein fester Satz kurzer Bedienbefehle (probelauf-aufgaben.json).
-   Ausgewertet wird, ob das Modell einen gültigen Werkzeugaufruf erzeugt, das richtige Werkzeug wählt und die richtigen Parameter nennt. Das Ergebnis steht als Text zum Kopieren
-   da (für den Kommentar in #525/#878); nichts wird hochgeladen, die Aufgaben enthalten keinen Buchtext. Die Ansicht liegt in der App (Knopf „Messseite“ im Bereich Diagnose
-   unter „Modell im Browser“), weil sie das geladene Modell der Seite braucht. */
-const PLB = {set:null, running:false, stop:false, res:null, text:""};
+/* ---------- Messseite für kleine Modelle (#878, #1368, Q52/Q321) ----------
+    Für das geladene Modell: Ladezeit, Startbedarf, Zeit bis zum ersten sichtbaren Textstück, Ende-zu-Ende-Zeit, Tokenzahl mit Zählweise und Token pro Sekunde
+    sowie ein fester Satz kurzer Bedienbefehle (probelauf-aufgaben.json). Ausgewertet wird, ob das Modell einen gültigen Werkzeugaufruf erzeugt, das richtige
+    Werkzeug wählt und die richtigen Parameter nennt. Je Aufgabe stehen die Roh-Antwort und der Messzustand da; ungültige Messungen heißen „nicht messbar“.
+    Das Ergebnis steht als Text zum Kopieren da (für den Kommentar in #525/#878); nichts wird hochgeladen, die Aufgaben enthalten keinen Buchtext. Die Ansicht
+    liegt in der App (Knopf „Messseite“ im Bereich Diagnose unter „Modell im Browser“), weil sie das geladene Modell der Seite braucht. */
+const PLB = {set:null, running:false, stop:false, res:null, text:"", raw:null, gen:0, max:160};
 async function plbLoad(){ if (!PLB.set){ PLB.set = await fetch("probelauf-aufgaben.json").then(r => r.json()).catch(() => ({tasks:[], tools:[], system:{}})); } return PLB.set; }
 /* Werkzeugliste im Format der Chat-Vorlagen (JSON-Schema); die Vorlage des Modells macht daraus ihren eigenen Text. */
 function plbTools(set){
@@ -6040,46 +6064,96 @@ function plbEvaluate(task, output, fmt){
 }
 const plbMedian = a => { const s = a.filter(x => x != null && isFinite(x)).sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 const plbNum = (v, d) => v == null ? "–" : v.toFixed(d == null ? 1 : d).replace(".", ",");
-/* Ergebnistext zum Kopieren: Gerätewerte, Modellzustand, Zählung und je Aufgabe eine Zeile. Kein Buchinhalt. */
+const plbSec = v => v == null ? "–" : plbNum(v, 2) + " s";
+/* Messwerte einer Aufgabe (#1368): Zählweise steht bei der Tokenzahl, die Rate nur bei gültiger Basis. Kaltlauf, Warmlauf und Schema-Gegenprobe bleiben getrennt. */
+function plbGenLine(g){
+  if (!g) return "Messwerte: nicht erfasst";
+  return "erstes sichtbares Textstück " + plbSec(g.ttftSec) + ", Ende-zu-Ende " + plbSec(g.totalSec) + ", Token " + (g.tokens == null ? "unbekannt" : g.tokens + " (" + g.tokensFrom + ")") +
+    ", Rate " + (g.tps == null ? "nicht messbar (" + (g.tpsWhy || "keine gültige Zeit- und Zählbasis") + ")" : plbNum(g.tps) + " Token/s aus " + g.events + " Token-Ereignissen");
+}
+/* Roh-Antwort als Text mit Kennzeichnung (#1368): leer, abgebrochen, abgeschnitten, Ausnahme. Nur die festen Prüfaufgaben, kein Buchinhalt. */
+function plbRawText(row, max){
+  const s = row.out == null ? "" : String(row.out);
+  if (row.error) return "(Ausnahme) " + row.error;
+  const mark = [];
+  if (!s.trim()) mark.push("leer");
+  if (row.aborted) mark.push("abgebrochen");
+  else if (row.gen && row.gen.tokens != null && max && row.gen.tokens >= max) mark.push("möglicherweise abgeschnitten (Grenze " + max + " Token)");
+  return s + (mark.length ? (s.trim() ? "\n" : "") + "(" + mark.join("; ") + ")" : "");
+}
+const plbErgebnis = x => x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf";
+/* Ergebnistext zum Kopieren: Gerätewerte, Modellzustand, Zählweise, je Aufgabe eine Zeile mit Messwerten und Roh-Antwort der ersten drei sowie Kaltlauf,
+   Warmlauf und Schema-Gegenprobe getrennt. Kein Buchinhalt. */
 function plbSummary(r){
-  const n = r.results.length, cnt = k => r.results.filter(x => x.ev[k]).length, by = lang => r.results.filter(x => x.ev.lang === lang);
-  const ok = rs => rs.filter(x => x.ev.paramsOk).length + " von " + rs.length;
-  const d = r.device || {}, st = r.start || {};
+  const res = r.results || [], auf = res.filter(x => x.gruppe === "kalt" || x.gruppe === "aufgaben"), n = auf.length;
+  const cnt = k => auf.filter(x => x.ev[k]).length, by = lang => auf.filter(x => x.ev.lang === lang), ok = rs => rs.filter(x => x.ev.paramsOk).length + " von " + rs.length;
+  const grp = g => res.filter(x => x.gruppe === g), med = (g, f) => plbMedian(grp(g).map(x => x.gen && x.gen[f]));
+  const d = r.device || {}, st = r.start || {}, s = r.settings || {}, from = k => res.filter(x => x.gen && x.gen.tokensFrom === k).length;
+  const first = res.find(x => x.error);
   const lines = ["GhostWriter Messseite (Probelauf)", "App-Version: " + r.app, "Modell: " + r.model.id + " (" + r.model.repo + ", " + r.model.dtype + ", Stufe " + r.model.tier + ")",
     "Gerät: " + (d.mobile ? "Handy" : "Rechner") + ", deviceMemory " + (d.memoryGB == null ? "unbekannt" : d.memoryGB) + " GB, Kerne " + (d.cores == null ? "unbekannt" : d.cores) + ", WebGPU " + (d.webgpu ? "ja" : "nein") + ", shader-f16 " + (d.shaderF16 ? "ja" : "nein"),
     "Browser: " + (r.browser || "–"),
-    "Ladezeit: " + plbNum(r.loadSec) + " s", "Startbedarf laut Prüfung: " + (st.required != null ? mdlGB(st.required) : "–") + ", verfügbar höchstens " + (st.available != null ? mdlGB(st.available) : "unbekannt"),
-    "Zeit bis zum ersten Token (Median): " + plbNum(plbMedian(r.results.map(x => x.gen && x.gen.ttftSec)), 2) + " s", "Token pro Sekunde (Median): " + plbNum(plbMedian(r.results.map(x => x.gen && x.gen.tps))),
+    "Ladezeit (Modellstart): " + plbNum(r.loadSec) + " s", "Startbedarf laut Prüfung: " + (st.required != null ? mdlGB(st.required) : "–") + ", verfügbar höchstens " + (st.available != null ? mdlGB(st.available) : "unbekannt"),
+    "Gewichte im Cache: " + (r.cache === "complete" ? "vollständig" : r.cache === "partial" ? "unvollständig" : "nicht gefunden"),
+    "Einstellungen: " + (s.temperature || "greedy (do_sample:false)") + ", Denkmodus " + (s.thinking ? "an" : "aus") + ", Werkzeugschema " + (r.schema ? "mit" : "ohne") + ", höchstens " + r.max + " neue Token",
+    "Zeit bis zum ersten sichtbaren Textstück (Median, Kaltlauf): " + plbSec(med("kalt", "ttftSec")),
+    "Zeit bis zum ersten sichtbaren Textstück (Median, Warmlauf): " + plbSec(med("warm", "ttftSec")),
+    "Ende-zu-Ende-Zeit (Median, Warmlauf): " + plbSec(med("warm", "totalSec")),
+    "Token pro Sekunde (Median, Warmlauf): " + (med("warm", "tps") == null ? "nicht messbar" : plbNum(med("warm", "tps")) + " Token/s"),
+    "Zählweise der Tokenzahl: " + from("native") + " native, " + from("schätzung") + " Schätzung, " + from("unbekannt") + " unbekannt",
     "", "Aufgaben: " + n, "Gültiger Werkzeugaufruf: " + cnt("valid") + " von " + n, "Richtiges Werkzeug: " + cnt("toolOk") + " von " + n, "Richtige Parameter: " + cnt("paramsOk") + " von " + n,
     "Deutsch: " + ok(by("de")) + " ganz richtig; Englisch: " + ok(by("en")) + " ganz richtig", ""];
-  const first = r.results.find(x => x.error);   // volle erste Fehlermeldung samt Aufrufliste (#937), nicht gekürzt
-  for (const x of r.results) lines.push(x.ev.id + ": " + (x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf") + (x.error ? " – Fehler: " + (x === first || x.error !== first.error ? x.error : "wie bei " + first.ev.id) : ""));
+  for (const x of res) if (x.gruppe !== "schema-gegenprobe") lines.push(x.ev.id + (x.gruppe === "warm" ? " (Warmlauf)" : "") + ": " + plbErgebnis(x) + " | " + plbGenLine(x.gen) + (x.error ? " | Fehler: " + (x === first || x.error !== first.error ? x.error : "wie bei " + first.ev.id) : ""));
   if (first) lines.push("", "Erste Fehlermeldung (" + first.ev.id + ", vollständig):", first.errorFull || first.error);
+  lines.push("", "Roh-Antworten (erste drei, neutrale Prüfaufgaben):");
+  for (const x of auf.slice(0, 3)) lines.push("", x.ev.id + ":", plbRawText(x, r.max));
+  lines.push("", "Kaltlauf, Warmlauf und Schema-Gegenprobe (gleicher Prompt, gleiche Sitzung):");
+  for (const x of res) if (x.gruppe === "kalt" || x.gruppe === "warm" || x.gruppe === "schema-gegenprobe") lines.push(x.gruppe + " (" + x.ev.id + ", Werkzeugschema " + (x.schema ? "mit" : "ohne") + "): " + plbGenLine(x.gen) + (x.error ? " | Fehler: " + x.error : ""));
+  lines.push("Kaltlauf mit definiertem Neustart: Seite neu laden, Modell neu laden (Gewichte bleiben im Cache), Messung starten; den ersten Lauf der Sitzung erkennt die Seite selbst.");
   return lines.join("\n");
 }
-async function plbRun(m, onStep){
-  const set = await plbLoad(), tools = plbTools(set), dev = await setDevice(), results = [];
-  PLB.stop = false; PLB.running = true;
+/* Ein Lauf: Kaltlauf (erster Lauf dieser Sitzung), Warmlauf (gleiche Aufgabe, gleiche Sitzung), Schema-Gegenprobe (gleicher Prompt, anderes Schema), dann alle Aufgaben.
+   Die Seite kann sich nicht selbst neu starten; Kalt- und Warmlauf werden deshalb über den ersten Generierungslauf der Sitzung und den Cachezustand eingeordnet (#1368). */
+async function plbRun(m, onStep, opts){
+  const o = opts || {}, set = await plbLoad(), tools = plbTools(set), dev = await setDevice(), results = [];
+  const max = o.maxTokens || PLB.max, main = o.schema === undefined ? PLB.schema !== false : !!o.schema;
+  PLB.stop = false; PLB.running = true; PLB.gen = 0;
+  const one = async (task, gruppe, withTools) => {
+    const row = {ev:null, gen:null, out:"", error:"", gruppe, schema:!!withTools, kalt:PLB.gen === 0, aborted:false};
+    try {
+      row.out = await mdlGenerate(plbMessages(set, task), null, max, {tools:withTools ? tools : null, keepSpecial:true});
+      row.gen = MDL.lastGen; row.ev = plbEvaluate(task, row.out, m.toolFormat); PLB.gen++;
+    } catch (e) { row.error = String(e && e.message || e); row.errorFull = mdlErrText(e); row.gen = MDL.lastGen; row.ev = {id:task.id, lang:task.lang, valid:false, toolOk:false, paramsOk:false, called:""}; }
+    row.aborted = !!PLB.stop;
+    return row;
+  };
   try {
-    for (let i = 0; i < set.tasks.length; i++){
+    const first = set.tasks[0];
+    if (first){
+      results.push(await one(first, "kalt", main));
+      results.push(await one(first, "warm", main));
+      results.push(await one(first, "schema-gegenprobe", !main));
+    }
+    for (let i = 1; i < set.tasks.length; i++){
       if (PLB.stop) break;
-      const task = set.tasks[i], row = {ev:null, gen:null, error:""};
-      try { const out = await mdlGenerate(plbMessages(set, task), null, 160, {tools, keepSpecial:true}); row.gen = MDL.lastGen; row.ev = plbEvaluate(task, out, m.toolFormat); row.out = out.slice(0, 200); }
-      catch (e) { row.error = String(e && e.message || e); row.errorFull = mdlErrText(e); row.ev = {id:task.id, lang:task.lang, valid:false, toolOk:false, paramsOk:false, called:""}; }
-      results.push(row); if (onStep) onStep(i + 1, set.tasks.length);
+      results.push(await one(set.tasks[i], "aufgaben", main));
+      if (onStep) onStep(i + 1, set.tasks.length);
     }
   } finally { PLB.running = false; }
   return {app:(typeof APP_VERSION !== "undefined" ? APP_VERSION : "?") + (typeof APP_BUILD !== "undefined" ? " (Bau " + APP_BUILD + ")" : ""), model:m, device:dev, browser:typeof errBrowser === "function" ? errBrowser() : "–",
-    loadSec:(MDL.timing[m.id] || {}).loadSec, start:mdlStartCheck(m, dev), results, stopped:PLB.stop};
+    loadSec:(MDL.timing[m.id] || {}).loadSec, start:mdlStartCheck(m, dev), results, stopped:PLB.stop, max, schema:main, cache:await mdlState(m),
+    settings:{dtype:m.dtype, thinking:!(m && m.thinking === false), temperature:"greedy (do_sample:false)"}};
 }
 function plbOpenButton(){ return `<div style="margin-top:8px"><button class="btn" data-mdl="probelauf">Messseite öffnen</button> <span class="dim">Misst das geladene Modell mit festen Bedienbefehlen; Ergebnis nur zum Kopieren.</span></div>`; }
 async function probelaufView(){
   S.view = "probelauf"; crumbs();
-  const set = await plbLoad(), m = MDL.loaded && MDL.pipe ? MDL.pipe.m : null;
+  const set = await plbLoad(), m = MDL.loaded && MDL.pipe ? MDL.pipe.m : null, schema = PLB.schema !== false;
   const body = !m ? `<div class="note warn">Kein Modell geladen. Lade zuerst unter „Modell im Browser“ ein Modell (für Probemodelle den Schalter „Probemodelle zeigen“ einschalten).</div>`
-    : `<p>Geladenes Modell: <b>${esc(m.name.de)}</b> (${esc(m.dtype)}). Die Messung arbeitet ${set.tasks.length} kurze Befehle nacheinander ab (${set.tasks.filter(t => t.lang === "de").length} deutsch, ${set.tasks.filter(t => t.lang === "en").length} englisch) und misst dabei Zeit bis zum ersten Token und Token pro Sekunde. Sie dauert je nach Gerät einige Minuten; App offen und Bildschirm an lassen.</p>
-    <div class="row" style="gap:8px"><button class="btn pri" data-plb="run" ${PLB.running ? "disabled" : ""}>Messung starten</button> ${PLB.running ? '<button class="btn" data-plb="stop">Anhalten</button>' : ""}</div><div class="dim" id="plbstep"></div>
-    ${PLB.text ? `<section class="card"><b>Ergebnis</b><pre id="plbtext" style="white-space:pre-wrap">${esc(PLB.text)}</pre><button class="btn" data-plb="copy">Ergebnis kopieren</button> <span class="dim">Nichts wird hochgeladen. Füge den Text als Kommentar in #525 oder #878 ein.</span></section>` : ""}`;
+    : `<p>Geladenes Modell: <b>${esc(m.name.de)}</b> (${esc(m.dtype)}). Die Messung arbeitet ${set.tasks.length} kurze Befehle nacheinander ab (${set.tasks.filter(t => t.lang === "de").length} deutsch, ${set.tasks.filter(t => t.lang === "en").length} englisch) und misst dabei Zeit bis zum ersten sichtbaren Textstück, Ende-zu-Ende-Zeit, Tokenzahl und Token pro Sekunde. Dazu kommen Kaltlauf, Warmlauf und eine Gegenprobe mit demselben Prompt ${schema ? "ohne" : "mit"} Werkzeugschema. Sie dauert je nach Gerät einige Minuten; App offen und Bildschirm an lassen.</p>
+      <div class="row" style="gap:8px"><button class="btn pri" data-plb="run" ${PLB.running ? "disabled" : ""}>Messung starten</button> ${PLB.running ? '<button class="btn" data-plb="stop">Anhalten</button>' : ""} <button class="btn" data-plb="schema" aria-pressed="${schema}">Werkzeugschema: ${schema ? "an" : "aus"}</button></div><div class="dim" id="plbstep"></div>
+      <p class="dim">Kaltlauf heißt: erster Generierungslauf nach frisch geladener Seite und Modell (Gewichte schon im Cache). Für einen neuen Kaltlauf die Seite neu laden und das Modell neu laden.</p>
+      ${PLB.text ? `<section class="card"><b>Ergebnis</b><pre id="plbtext" style="white-space:pre-wrap">${esc(PLB.text)}</pre><button class="btn" data-plb="copy">Ergebnis kopieren</button> <span class="dim">Nichts wird hochgeladen. Füge den Text als Kommentar in #525 oder #878 ein.</span></section>` : ""}
+      ${PLB.raw && PLB.raw.length ? `<section class="card"><b>Roh-Antworten (erste drei)</b>${PLB.raw.map(x => `<div style="margin:8px 0"><div class="dim">${esc(x.id)}${x.gruppe === "warm" ? " (Warmlauf)" : ""}</div><pre style="white-space:pre-wrap">${esc(x.text)}</pre></div>`).join("")}</section>` : ""}`;
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Messseite</b><button class="btn" data-plb="back">Zurück</button></div>${msgBox()}${body}<p class="dim">Das Modell läuft auf diesem Gerät; die Befehle sind fest vorgegeben und enthalten keinen Buchtext.</p></div>`;
   window.scrollTo(0, 0);
 }
@@ -6090,9 +6164,14 @@ document.addEventListener("click", async ev => {
   if (k === "back") return modelView();
   if (k === "stop"){ PLB.stop = true; try { MDL.abort && MDL.abort.interrupt(); } catch (e) {} return; }
   if (k === "copy"){ try { await navigator.clipboard.writeText(PLB.text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
+  if (k === "schema"){ PLB.schema = !(PLB.schema !== false); return probelaufView(); }
   if (k === "run" && !PLB.running && MDL.pipe){
-    const m = MDL.pipe.m; PLB.text = ""; PLB.running = true; MDL.busy = true; await probelaufView();
-    try { const r = await plbRun(m, (i, n) => { const el = $("plbstep"); if (el) el.textContent = "Aufgabe " + i + " von " + n + " …"; }); PLB.text = plbSummary(r) + (r.stopped ? "\n(Messung vorzeitig angehalten)" : ""); }
+    const m = MDL.pipe.m; PLB.text = ""; PLB.raw = null; PLB.running = true; MDL.busy = true; await probelaufView();
+    try {
+      const r = await plbRun(m, (i, n) => { const el = $("plbstep"); if (el) el.textContent = "Aufgabe " + i + " von " + n + " …"; });
+      PLB.text = plbSummary(r) + (r.stopped ? "\n(Messung vorzeitig angehalten)" : "");
+      PLB.raw = r.results.filter(x => x.gruppe === "kalt" || x.gruppe === "aufgaben").slice(0, 3).map(x => ({id:x.ev.id, gruppe:x.gruppe, text:plbRawText(x, r.max)}));
+    }
     catch (e) { MDL.msg = {kind:"err", html:esc("Die Messung ist fehlgeschlagen: " + (e && e.message || e))}; S.msg = {kind:"err", html:MDL.msg.html}; }
     MDL.busy = false; return probelaufView();
   }

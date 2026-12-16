@@ -9,7 +9,7 @@ const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; },
 vm.createContext(ctx); ctx.APP_VERSION = "1.7.1"; ctx.APP_BUILD = "abc123def456";
 // setEval aus den Einstellungen (gleiche Auswertung wie die Matrix) herauslösen
 const m = ev.match(/function setEval[\s\S]*?\n}\n/); assert.ok(m, "setEval gefunden");
-vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp, mdlIsProbe, mdlVisible, mdlGenerate, mdlHideBlocked};", ctx);
+vm.runInContext(m[0] + "\n" + src + "\nthis.api = {mdlFit, mdlPick, mdlParseTools, mdlMessages, MDL_TASKS, mdlList, mdlState, mdlDownload, MDL, mdlProgLabel, mdlCrashMsg, mdlPreflight, mdlPrefetch, mdlDiagnose, mdlStartCheck, mdlCheckCrash, mdlStartNotice, mdlGate, mdlGateText, mdlNoModelHint, modelView, mdlStamp, mdlIsProbe, mdlVisible, mdlGenerate, mdlHideBlocked, mdlGenStats, mdlProbe};", ctx);
 const api = ctx.api;
 
 // Liste: jedes Modell vollständig, Deutsch und Englisch, nur freie Lizenzen
@@ -248,10 +248,31 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.match(html, /Qwen3\.5 0\.8B \(Probemodell\)<\/b> <span class="dim">\(Probemodell\)/); assert.match(html, /Probemodelle zeigen: an/); assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1, "weiter nur ein Vorschlag, kein Probemodell");
   assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 6); assert.match(html, /LFM2 700M \(Probemodell\)[\s\S]*Lizenz LFM Open License v1\.0/);
   ctx.store.set("gw.model.probemodelle", "");
+  // #1368: Rate nur bei gültiger Basis; ungültige Probe zeigt „nicht messbar“ statt einer Zahl
+  ctx.store.set("gw.model.probemodelle", "1"); api.MDL.probe[q08.id] = {tps:null, text:"x", tpsWhy:"weniger als zwei Token-Ereignisse"}; html = await render(desk8);
+  assert.match(html, /Probelauf: nicht messbar, „x“/); delete api.MDL.probe[q08.id]; ctx.store.set("gw.model.probemodelle", "");
   ctx.$ = () => null;
   // Zeitpunkt und App-Version des letzten Abbruchs (#851)
   assert.match(api.mdlStamp(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1 \(Bau abc123def456\)$/);
   assert.match(ctx.store.get("gw.model.crashat." + m.id), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1/, "Absturz am Start trägt Datum und Version");
   assert.match(await api.mdlDiagnose(), /App-Version: 1\.7\.1 \(Bau abc123def456\)[\s\S]*gemma4-e2b: [^;]*letzter Abbruch \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · App 1\.7\.1[\s\S]*qwen35-2b: [^;]*letzter Abbruch –/);
+  // #1368: Zähler und Zeitbasis auch für Normalaufrufe und den kurzen mdlProbe
+  const gs = api.mdlGenStats({dims:[1, 30]}, {input_ids:{dims:[1, 5]}}, {encode: () => new Array(9).fill(0)}, "x".repeat(9), {first:100, last:400, ev:4, t0:0, t1:500});
+  assert.deepEqual([gs.tokens, gs.tokensFrom, gs.events, gs.ttftSec, gs.totalSec, gs.tps], [25, "native", 4, 0.1, 0.5, 10], "native Tokenzahl, Rate aus dem Ereignisintervall");
+  const gs2 = api.mdlGenStats(undefined, {input_ids:{dims:[1, 5]}}, {encode: () => new Array(9).fill(0)}, "x".repeat(9), {first:100, last:100, ev:1, t0:0, t1:500});
+  assert.deepEqual([gs2.tokens, gs2.tokensFrom, gs2.tps], [9, "schätzung", null], "ein Ereignis und gleiche Zeitmarke: nicht messbar");
+  const p2 = by("qwen35-08b");
+  ctx.mdlRuntime = async () => ({InterruptableStoppingCriteria: class { interrupt(){} }, TextStreamer: class { constructor(t, o){ this.cb = o.callback_function; } }});
+  const gp = {m:p2, proc:Object.assign(async () => ({input_ids:{dims:[1, 4]}}), {tokenizer:{encode: s => new Array(6).fill(0)}, apply_chat_template: () => "P"}), model:{generate: async o => { o.streamer.cb("ab"); o.streamer.cb("cd"); o.streamer.cb("ef"); return {dims:[1, 19]}; }}};
+  api.MDL.pipe = gp;
+  assert.equal(await api.mdlGenerate([{role:"user", content:"x"}], null, 8), "abcdef");
+  assert.deepEqual([api.MDL.lastGen.tokens, api.MDL.lastGen.tokensFrom, api.MDL.lastGen.events], [15, "native", 3], "Normalaufruf zählt native Ausgabe-IDs abzüglich Eingabe");
+  const pr = await api.mdlProbe(p2);
+  assert.deepEqual([pr.tokens, pr.tokensFrom, pr.sec, pr.tps], [15, "native", api.MDL.lastGen.totalSec, api.MDL.lastGen.tps], "mdlProbe nutzt dieselbe Messung wie die Messseite, nicht die Teilstückzahl");
+  gp.model.generate = async o => { o.streamer.cb("abcdef"); return {dims:[1, 19]}; };
+  await api.mdlGenerate([{role:"user", content:"x"}], null, 8);
+  assert.equal(api.MDL.lastGen.tps, null, "genau ein Textstück trotz mehrerer Token: nicht messbar");
+  assert.match(api.MDL.lastGen.tpsWhy, /weniger als zwei Token-Ereignisse/);
+  api.MDL.pipe = null; api.MDL.lastGen = null;
   console.log("modelle.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
