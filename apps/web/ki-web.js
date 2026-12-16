@@ -39,19 +39,19 @@ async function kiStartAnalysis(form){
 function wholeBookPanel(){
   if (typeof WB === "undefined" || !WB.started) return "";
   const p = WB.progress || {done:0,total:0}, pct = p.total ? Math.min(100, Math.round(100 * p.done / p.total)) : 0;
-  const elapsed = wbDuration(Date.now() - WB.started);
+  const elapsed = wbDuration(Date.now() - WB.started), running = WB.active && WB.status !== "completed";
   const steps = (WB.steps || []).map(j => {
     const icon = j.status !== "completed" ? "ti-loader-2" : j.conclusion === "success" ? "ti-check" : j.conclusion === "skipped" ? "ti-minus" : "ti-x";
     return `<div style="display:flex;gap:6px;align-items:flex-start;font-size:13px"><i class="ti ${icon}" aria-hidden="true"></i><span><b style="font-weight:500">${esc(j.name)}</b> <span class="dim">${esc(j.status === "completed" ? (j.conclusion || "fertig") : j.status)}</span></span></div>`;
   }).join("");
-  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:12px">${WB.active ? "läuft" : "beendet"}</span></div>
+  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:12px">${running ? "läuft" : "beendet"}</span></div>
     <p class="dim" style="margin:6px 0">Ein Lauf über alle Abschnitte. Die App muss offen bleiben; es gibt keinen dauerhaften Hintergrundlauf. Für große Bücher bleibt die Warteschlange der robuste Weg.</p>
     <progress max="100" value="${pct}" style="width:100%"></progress>
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin:4px 0 8px"><span>${p.done} von ${p.total || "?"} Einheiten (geschätzt aus dem Zwischenspeicher)</span><span>Dauer ${esc(elapsed)}</span></div>
     <div style="font-size:13px;margin-bottom:6px">Kosten: ${esc(WB.cost || "werden nach dem Lauf aus den Kostendateien gelesen")}</div>
-    ${WB.msg ? `<div class="note ${WB.error ? "err" : WB.active ? "info" : "ok"}" role="status">${esc(WB.msg)}</div>` : ""}
+    ${WB.msg ? `<div class="note ${WB.error ? "err" : running ? "info" : "ok"}" role="status">${esc(WB.msg)}</div>` : ""}
     ${steps ? `<div style="display:flex;flex-direction:column;gap:4px;margin:8px 0">${steps}</div>` : ""}
-    ${WB.active ? `<button class="btn" data-act="wb-cancel"${WB.canceled ? " disabled" : ""}>${WB.canceled ? "Abbruch angefordert …" : "Abbrechen"}</button>` : `<button class="btn" data-act="wb-restart">Erneut starten</button>`}
+    ${running ? `<button class="btn" data-act="wb-cancel"${WB.canceled ? " disabled" : ""}>${WB.canceled ? "Abbruch angefordert …" : "Abbrechen"}</button>` : `<button class="btn" data-act="wb-restart">Erneut starten</button>`}
     <p class="dim" style="font-size:12px;margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
 }
 function kiResearchInputs(form){

@@ -255,11 +255,18 @@ function wholeBookStarted(inputs){
   WB.cancelRequested = false; WB.inputs = data; WB.kinds = String(data.kind || ""); WB.progress = {done:0, total:0}; WB.steps = []; WB.cost = "";
   WB.error = ""; clearTimeout(WB.timer); wbWatch();
 }
+const wbVisible = () => typeof KI !== "undefined" && KI.open && KI.tab === "analysis";
 async function wbWatch(){
-  clearTimeout(WB.timer);
-  if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis" || Date.now() > WB.until) return;
+  clearTimeout(WB.timer); WB.timer = 0;
+  if (!WB.active || !wbVisible()) return;
+  if (Date.now() > WB.until){
+    WB.active = false;
+    WB.msg = "Die Abfrage endet nach 60 Minuten. Der Lauf ist noch nicht fertig; seinen Stand siehst du unter „Ausgabe und Läufe“.";
+    await kiView();
+    return;
+  }
   WB.timer = setTimeout(async () => {
-    if (!WB.active || !(typeof KI !== "undefined" && KI.open) || KI.tab !== "analysis") return;
+    if (!WB.active || !wbVisible()) return;
     try {
       const runs = await GW_PORTS.git.listRuns("analyse.yml", {perPage:10, branch:S.book.branch});
       const run = runs.find(r => Date.parse(r.created) >= WB.pending - 15000) || (WB.runId && runs.find(r => r.id === WB.runId));
@@ -285,12 +292,17 @@ async function wbWatch(){
         WB.msg = "Warte auf den Lauf …";
       }
     } catch (e) { WB.error = errText(e); WB.msg = "Fortschritt nicht lesbar: " + WB.error; }
-    if (typeof KI !== "undefined" && KI.open && KI.tab === "analysis") await kiView();
-    else wbWatch();
+    if (wbVisible()) await kiView();
+    wbWatch();
   }, 6000);
 }
 async function wholeBookCancel(){
   if (!WB.active) return;
+  if (WB.status === "completed"){
+    WB.msg = "Der Lauf ist beendet; Abbrechen ist nicht mehr nötig.";
+    if (wbVisible()) await kiView();
+    return;
+  }
   WB.canceled = true;
   if (WB.runId){
     try { await GW_PORTS.git.cancelRun(WB.runId); WB.msg = "Abbruch angefordert. Der Lauf endet, bevor etwas übernommen wird."; }

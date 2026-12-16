@@ -5,12 +5,15 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
 
 function make(over){
   over = over || {};
-  const calls = {cancel:[], dispatch:[], view:0, timers:[]};
+  const calls = {cancel:[], dispatch:[], view:0, timers:[], pending:new Set()};
+  let seq = 0;
   const S = {view:"project", readRef:"main", book:{branch:"buch/test"}};
   const files = {"analysis/cache/characters":[{name:"a.json"},{name:"b.json"}], "analysis/cache/summaries":[{name:"a.json"}]};
   const ctx = {
     S, KI:{tab:"analysis", open:true}, esc:x => String(x), errText:e => e.message || String(e),
-    allSecs:() => [{}, {}, {}], window:{}, clearTimeout(){}, setTimeout:(fn, ms) => { calls.timers.push(fn); return calls.timers.length; },
+    allSecs:() => [{}, {}, {}], window:{},
+    clearTimeout:id => calls.pending.delete(id),
+    setTimeout:(fn, ms) => { const id = ++seq; calls.timers.push(fn); calls.pending.add(id); return id; },
     getFile:async () => ({text:`entries:\n  - occurred_at: ${new Date().toISOString()}\n    cost_amount: 1.5\n    currency: EUR\n  - occurred_at: 2026-12-12T19:00:00Z\n    cost_amount: 9\n    currency: EUR\n`}),
     GW_PORTS:{git:{
       listDir:async dir => files[dir] || [],
@@ -48,6 +51,56 @@ function make(over){
   assert.match(t.api.WB.msg, /Fertig/);
   assert.equal(t.api.WB.cost, "1,50 EUR");
   assert.equal(t.calls.view, 1, "Ansicht wird mit Fortschritt neu gezeichnet");
+  assert.equal(t.calls.pending.size, 0, "nach dem Ende läuft kein Timer mehr");
+
+  // #1388: die Abfrage setzt sich in jedem Durchlauf neu an, bei offener Ansicht genau ein Timer.
+  const o = {};
+  t = make(o);
+  o.runs = [{id:7, status:"in_progress", conclusion:null, created:new Date().toISOString()}];
+  t.api.wholeBookStarted("characters");
+  assert.equal(t.calls.timers.length, 1, "ein Timer nach dem Start");
+  assert.equal(t.calls.pending.size, 1, "genau ein Timer läuft");
+  await t.calls.timers[0]();
+  assert.equal(t.api.WB.active, true, "laufender Lauf bleibt in Beobachtung");
+  assert.match(t.api.WB.msg, /läuft/);
+  assert.equal(t.calls.timers.length, 2, "der zweite Durchlauf setzt einen neuen Timer");
+  assert.equal(t.calls.pending.size, 1, "auch bei offener Ansicht nur ein Timer");
+  await t.calls.timers[1]();
+  assert.equal(t.calls.timers.length, 3, "die Abfrage läuft weiter, solange die Karte offen ist");
+  assert.equal(t.calls.pending.size, 1);
+  assert.equal(t.calls.view, 2, "jeder Durchlauf zeichnet die Ansicht neu");
+  o.runs = [{id:7, status:"completed", conclusion:"success", created:new Date().toISOString()}];
+  await t.calls.timers[2]();
+  assert.equal(t.api.WB.active, false);
+  assert.match(t.api.WB.msg, /Fertig/);
+  assert.equal(t.calls.timers.length, 3, "nach dem Ende kein weiterer Timer");
+  assert.equal(t.calls.pending.size, 0);
+
+  // #1388: nach 60 Minuten meldet die Abfrage den Stillstand, statt still einzufrieren.
+  const o3 = {};
+  t = make(o3);
+  o3.runs = [{id:7, status:"in_progress", conclusion:null, created:new Date().toISOString()}];
+  t.api.wholeBookStarted("characters");
+  t.api.WB.until = Date.now() - 1;
+  await t.calls.timers[0]();
+  assert.equal(t.api.WB.active, false, "die Abfrage endet nach 60 Minuten");
+  assert.match(t.api.WB.msg, /60 Minuten/);
+  assert.match(t.api.WB.msg, /Ausgabe und Läufe/);
+  assert.equal(t.calls.pending.size, 0, "kein Timer nach dem Stillstand");
+
+  // #1388: bei fertigem Lauf ist Abbrechen gesperrt.
+  t = make({});
+  t.api.wholeBookStarted("characters");
+  t.api.WB.runId = 7; t.api.WB.status = "completed";
+  await t.api.wholeBookCancel();
+  assert.equal(t.calls.cancel.length, 0, "ein fertiger Lauf wird nicht abgebrochen");
+  assert.match(t.api.WB.msg, /beendet/);
+
+  // Ohne offene Karte wird nicht abgefragt.
+  t = make({});
+  t.ctx.KI.open = false;
+  t.api.wholeBookStarted("characters");
+  assert.equal(t.calls.timers.length, 0, "kein Timer, solange die Karte zu ist");
 
   t = make({});
   t.api.wholeBookStarted("characters");
