@@ -54,8 +54,37 @@ assert.equal(settings.classList.contains("gw-regal-btn"), true);
 assert.equal(settings.attrs["aria-label"], "Bibliothek-Einstellungen");
 assert.equal(head.children[0], settings, "Bibliothek-Einstellungen steht im Regal-Kopf vor Daten");
 assert.equal(bar.removed, true, "die alte Leiste außerhalb des Rahmens entfällt");
+// Bleibt die Suche im Wurzelelement leer, sucht regalButtons im Dokument (#1385)
+function rig(opts){
+  const o = opts || {}, data = fakeButton("gw-data", ["gw-btn"]), series = fakeButton("gw-newseries", ["gw-btn"]), book = fakeButton("gw-newbook", ["gw-btn"]);
+  const settings = fakeButton("", ["btn"]), bar = {removed:false, remove(){ this.removed = true; }};
+  settings.closest = sel => sel === ".row" ? bar : null;
+  const head = {children:[data, series, book], contains: el => o.inHead === true && el === settings,
+    querySelectorAll: sel => sel === ".gw-btn" ? [data, series, book] : [],
+    querySelector: sel => sel === "#gw-data" ? data : null,
+    appendChild: el => { head.children.push(el); }, insertBefore:(el, ref) => { const i = head.children.indexOf(ref); head.children.splice(i < 0 ? head.children.length : i, 0, el); }};
+  const frame = {id:"gw-regal", querySelector: sel => sel === "[data-gw-head]" ? head : null};
+  const root = {querySelector: sel => sel === "#gw-regal" ? frame : (o.inRoot === false ? null : sel === '[data-act="library-settings-open"]' ? settings : null)};
+  return {root, head, settings, bar, data, series, book};
+}
+const aussen = rig({inRoot:false});
+ctx.document = {querySelector: sel => sel === '[data-act="library-settings-open"]' ? aussen.settings : null};
+ctx.__x.regalButtons(aussen.root);
+assert.equal(aussen.head.children[0], aussen.settings, "Knopf von außerhalb wandert in den Regal-Kopf");
+assert.equal(aussen.bar.removed, true, "die Leiste außerhalb des Rahmens entfällt");
+assert.equal(aussen.settings.classList.contains("gw-regal-btn"), true);
+assert.equal(aussen.settings.classList.contains("gw-regal-primary"), false, "Bibliothek-Einstellungen bleibt Nebenaktion");
+const drin = rig({inRoot:true, inHead:true});
+ctx.document = {querySelector: () => { throw new Error("im Kopf gefunden, kein Rückfall aufs Dokument"); }};
+ctx.__x.regalButtons(drin.root);
+assert.deepEqual(drin.head.children.map(b => b.id), ["gw-data", "gw-newseries", "gw-newbook"], "Knopf im Kopf wird nicht verschoben oder doppelt angelegt");
+assert.equal(drin.bar.removed, false);
+assert.equal(drin.settings.classList.contains("gw-regal-btn") && drin.settings.classList.contains("gw-regal-settings"), true, "auch ein Knopf im Kopf bekommt die Bauform");
+assert.equal(drin.settings.classList.contains("btn"), false);
+
 const css = fs.readFileSync(path.join(__dirname, "..", "web.css"), "utf8");
 assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-btn/);
 assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-primary/);
 assert.match(css, /@media \(max-width:600px\).*gw-regal-btn/s);
+assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-settings\{flex:0 0 auto\}/);
 console.log("regal ok");

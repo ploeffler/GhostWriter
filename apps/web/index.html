@@ -196,6 +196,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 #gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid #e8731c!important;background:#e8731c!important;color:#fff!important;font-weight:600}
 #gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+#gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
 @media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:#e0a100}
@@ -1575,7 +1576,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.16", APP_BUILD = "5a7e9225f11b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.16", APP_BUILD = "56b42cbfbac0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3610,13 +3611,22 @@ async function librarySettingsView(){
     ${libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)}</div>`;
   window.scrollTo(0, 0);
 }
+/* „Bibliothek-Einstellungen“ gehört in den Kopf des Regal-Rahmens (#1385): dieselbe Bauform wie Daten, Neue Serie und
+   Neues Buch, keine Bibliotheksaktion außerhalb des Rahmens. Der Rahmen bleibt der Anker, nicht die Spalte .one —
+   die gibt es im Chat-Layout nicht. */
 function librarySettingsButton(root){
-  const host = (root && root.querySelector && root.querySelector(".one")) || (document.getElementById("app") && document.getElementById("app").querySelector(".one"));
-  if (!host || host.querySelector('[data-act="library-settings-open"]')) return;
-  const bar = document.createElement("div");
-  bar.className = "row"; bar.style.cssText = "justify-content:flex-end;margin-bottom:8px";
-  bar.innerHTML = '<button class="btn" data-act="library-settings-open"><i class="ti ti-settings"></i> Bibliothek-Einstellungen</button>';
-  host.insertBefore(bar, host.firstChild);
+  const frame = (root && root.querySelector && root.querySelector("#gw-regal")) || (typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-regal") : null);
+  const head = frame && frame.querySelector && frame.querySelector("[data-gw-head]");
+  if (!head || head.querySelector('[data-act="library-settings-open"]')) return;
+  const btn = document.createElement("button");
+  btn.className = "gw-regal-btn gw-regal-settings";
+  btn.setAttribute("type", "button");
+  btn.setAttribute("data-act", "library-settings-open");
+  btn.setAttribute("title", "Bibliothek-Einstellungen");
+  btn.setAttribute("aria-label", "Bibliothek-Einstellungen");
+  btn.innerHTML = '<i class="ti ti-settings" aria-hidden="true"></i> Bibliothek-Einstellungen';
+  const first = head.querySelector("#gw-data");
+  if (first && head.insertBefore) head.insertBefore(btn, first); else head.appendChild(btn);
 }
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
@@ -6418,13 +6428,16 @@ function regalButtons(root){
     if (btn.setAttribute) btn.setAttribute("type", "button");
   };
   head.querySelectorAll(".gw-btn").forEach(btn => mark(btn, btn.id === "gw-newbook"));
-  const scope = root && root.querySelector ? root : (typeof document !== "undefined" ? document : null);
-  const settings = scope && scope.querySelector && scope.querySelector('[data-act="library-settings-open"]');
-  if (!settings || (head.contains && head.contains(settings))) return;
-  const bar = settings.closest ? settings.closest(".row") : settings.parentNode;
+  const scope = root && root.querySelector ? root : null;
+  let settings = scope && scope.querySelector && scope.querySelector('[data-act="library-settings-open"]');
+  /* Bleibt die Suche im Wurzelelement leer, im Dokument nachsehen: der Knopf kann außerhalb des Regals entstanden sein (#1385). */
+  if (!settings && typeof document !== "undefined" && document.querySelector) settings = document.querySelector('[data-act="library-settings-open"]');
+  if (!settings) return;
   if (settings.classList) settings.classList.remove("btn");
   mark(settings, false); if (settings.classList) settings.classList.add("gw-regal-settings");
   if (settings.setAttribute){ settings.setAttribute("title", "Bibliothek-Einstellungen"); settings.setAttribute("aria-label", "Bibliothek-Einstellungen"); }
+  if (head.contains && head.contains(settings)) return;
+  const bar = settings.closest ? settings.closest(".row") : settings.parentNode;
   const first = head.querySelector("#gw-data");
   if (first && head.insertBefore) head.insertBefore(settings, first); else head.appendChild(settings);
   if (bar && bar.remove) bar.remove();

@@ -1956,13 +1956,22 @@ async function librarySettingsView(){
     ${libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)}</div>`;
   window.scrollTo(0, 0);
 }
+/* „Bibliothek-Einstellungen“ gehört in den Kopf des Regal-Rahmens (#1385): dieselbe Bauform wie Daten, Neue Serie und
+   Neues Buch, keine Bibliotheksaktion außerhalb des Rahmens. Der Rahmen bleibt der Anker, nicht die Spalte .one —
+   die gibt es im Chat-Layout nicht. */
 function librarySettingsButton(root){
-  const host = (root && root.querySelector && root.querySelector(".one")) || (document.getElementById("app") && document.getElementById("app").querySelector(".one"));
-  if (!host || host.querySelector('[data-act="library-settings-open"]')) return;
-  const bar = document.createElement("div");
-  bar.className = "row"; bar.style.cssText = "justify-content:flex-end;margin-bottom:8px";
-  bar.innerHTML = '<button class="btn" data-act="library-settings-open"><i class="ti ti-settings"></i> Bibliothek-Einstellungen</button>';
-  host.insertBefore(bar, host.firstChild);
+  const frame = (root && root.querySelector && root.querySelector("#gw-regal")) || (typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-regal") : null);
+  const head = frame && frame.querySelector && frame.querySelector("[data-gw-head]");
+  if (!head || head.querySelector('[data-act="library-settings-open"]')) return;
+  const btn = document.createElement("button");
+  btn.className = "gw-regal-btn gw-regal-settings";
+  btn.setAttribute("type", "button");
+  btn.setAttribute("data-act", "library-settings-open");
+  btn.setAttribute("title", "Bibliothek-Einstellungen");
+  btn.setAttribute("aria-label", "Bibliothek-Einstellungen");
+  btn.innerHTML = '<i class="ti ti-settings" aria-hidden="true"></i> Bibliothek-Einstellungen';
+  const first = head.querySelector("#gw-data");
+  if (first && head.insertBefore) head.insertBefore(btn, first); else head.appendChild(btn);
 }
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};

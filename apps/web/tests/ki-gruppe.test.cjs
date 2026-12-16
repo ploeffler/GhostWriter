@@ -87,13 +87,19 @@ function make(o){
   assert.match(appEl.innerHTML, /Bibliothek-Einstellungen/);
   assert.match(appEl.innerHTML, /openhands/);
   assert.equal(typeof view.api.GW_PORTS.views["library-settings"], "function");
-  // Bücherregal bekommt einen eigenen Einstellungen-Knopf
-  const inserted = [], btnEl = {style:{}, innerHTML:""};
-  const host = {querySelector: () => null, insertBefore: el => inserted.push(el)};
+  // Bücherregal bekommt einen eigenen Einstellungen-Knopf im Kopf des Rahmens (#1385)
+  const inserted = [], btnEl = {style:{}, innerHTML:"", attrs:{}, setAttribute(k, v){ this.attrs[k] = v; }};
+  const dataBtn = {id:"gw-data"}, head = {querySelector: sel => sel === "#gw-data" ? dataBtn : null,
+    insertBefore: (el, ref) => { assert.equal(ref, dataBtn, "der Knopf steht vor Daten"); inserted.push(el); }};
+  const frame = {querySelector: sel => sel === "[data-gw-head]" ? head : null};
   view.ctx.document.createElement = () => btnEl;
-  view.api.librarySettingsButton({querySelector: sel => sel === ".one" ? host : null});
+  view.api.librarySettingsButton({querySelector: sel => sel === "#gw-regal" ? frame : null});
   assert.equal(inserted.length, 1);
-  assert.match(btnEl.innerHTML, /data-act="library-settings-open"/);
+  assert.equal(inserted[0], btnEl);
+  assert.equal(btnEl.attrs["data-act"], "library-settings-open");
+  assert.equal(btnEl.attrs["aria-label"], "Bibliothek-Einstellungen");
+  assert.match(btnEl.className, /gw-regal-btn gw-regal-settings/);
+  assert.match(btnEl.innerHTML, /ti-settings/);
 
   // Bibliotheks-Standard aus ai.yml: Herkunft „aus Bibliothek“, Buch überschreibt ihn
   ({api} = make({S:{cfg:{ai_providers:{}}}, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));

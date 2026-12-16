@@ -69,6 +69,7 @@
 #gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid #e8731c!important;background:#e8731c!important;color:#fff!important;font-weight:600}
 #gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+#gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
 @media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:#e0a100}

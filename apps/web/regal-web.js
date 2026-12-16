@@ -59,13 +59,16 @@ function regalButtons(root){
     if (btn.setAttribute) btn.setAttribute("type", "button");
   };
   head.querySelectorAll(".gw-btn").forEach(btn => mark(btn, btn.id === "gw-newbook"));
-  const scope = root && root.querySelector ? root : (typeof document !== "undefined" ? document : null);
-  const settings = scope && scope.querySelector && scope.querySelector('[data-act="library-settings-open"]');
-  if (!settings || (head.contains && head.contains(settings))) return;
-  const bar = settings.closest ? settings.closest(".row") : settings.parentNode;
+  const scope = root && root.querySelector ? root : null;
+  let settings = scope && scope.querySelector && scope.querySelector('[data-act="library-settings-open"]');
+  /* Bleibt die Suche im Wurzelelement leer, im Dokument nachsehen: der Knopf kann außerhalb des Regals entstanden sein (#1385). */
+  if (!settings && typeof document !== "undefined" && document.querySelector) settings = document.querySelector('[data-act="library-settings-open"]');
+  if (!settings) return;
   if (settings.classList) settings.classList.remove("btn");
   mark(settings, false); if (settings.classList) settings.classList.add("gw-regal-settings");
   if (settings.setAttribute){ settings.setAttribute("title", "Bibliothek-Einstellungen"); settings.setAttribute("aria-label", "Bibliothek-Einstellungen"); }
+  if (head.contains && head.contains(settings)) return;
+  const bar = settings.closest ? settings.closest(".row") : settings.parentNode;
   const first = head.querySelector("#gw-data");
   if (first && head.insertBefore) head.insertBefore(settings, first); else head.appendChild(settings);
   if (bar && bar.remove) bar.remove();
