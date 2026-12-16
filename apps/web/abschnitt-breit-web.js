@@ -262,7 +262,7 @@ function wideChat(main, nd, msEl){
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
     const own = st.own || (st.book && st.book === ohConsentBook());
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (OH_LAST.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (OH_LAST.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? (own ? "Sitzung bereit." : "Noch keine Sitzung für dieses Buch. Die erste Nachricht startet sie.")
@@ -273,7 +273,7 @@ function wideChat(main, nd, msEl){
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
     try {
-      const [st] = await Promise.all([ohStatus(), ohCreditsLoad()]);
+      const [st] = await Promise.all([ohStatus(), ohCreditsLoad(), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]);
       if (!st.own && st.state !== "none" && st.book !== ohConsentBook()){ st.messages = []; st.state = "none"; st.text = "keine Sitzung für dieses Buch"; }
       render(st);
     } catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
