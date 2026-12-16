@@ -1575,7 +1575,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.16", APP_BUILD = "3782b759fcee", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.16", APP_BUILD = "7259d8fba08b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -1993,8 +1993,9 @@ function kiStatus(){
 /* ---------- OpenHands Cloud (#1126, Q212): Sitzung starten und Verlauf ansehen ----------
    Kein Modell-Endpunkt, sondern ein Agenten-Lauf in einem eigenen Sandkasten: Schlüssel und Sandbox im eigenen Abschnitt,
    im Anbieter-Dropdown als Agenten-Anbieter wählbar (#1237).
-   Schlüssel im Browser (wie die übrigen), nie angezeigt. Buchinhalte gehen an eine Fremd-Cloud: je Buch einmal zustimmen. */
-const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_YES_KEY = "gw.ki.openhands.consent", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor", OH_BOOK_KEY = "gw.ki.openhands.book", OH_PROFILE_KEY = "gw.ki.openhands.profile", OH_PENDING_KEY = "gw.ki.openhands.pending", OH_METRICS_KEY = "gw.ki.openhands.metrics";
+   Schlüssel im Browser (wie die übrigen), nie angezeigt. Buchinhalte gehen an eine Fremd-Cloud: die Zustimmung gilt
+   für die Bibliothek, ein Buch kann widersprechen (#1384). */
+const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_CONV_KEY = "gw.ki.openhands.conv", OH_CHECK_KEY = "gw.ki.openhands.check", OH_ANCHOR_KEY = "gw.ki.openhands.anchor", OH_BOOK_KEY = "gw.ki.openhands.book", OH_PROFILE_KEY = "gw.ki.openhands.profile", OH_PENDING_KEY = "gw.ki.openhands.pending", OH_METRICS_KEY = "gw.ki.openhands.metrics";
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
 function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckClear(); }
 const OH_PENDING_TTL = 15 * 60 * 1000, OH_PENDING_NOTASK_TTL = 60 * 1000;
@@ -2226,12 +2227,8 @@ function ohProfileSet(book, name){
    keine secrets beim Start. OpenHands bekommt das Modell als llm_model; der Anbieter steckt
    im Modellnamen (provider/model). Fehlt die Angabe, startet nichts und die App sagt warum. */
 async function ohAiConfig(){
-  let ai = SET.aiLib || {};
-  if (!ai.default_provider || !ai.default_model){
-    const d = await kiReadYaml("ai.yml", "ai.yml").catch(() => ({}));
-    ai = (d && d.ai) || {};
-    SET.aiLib = ai;
-  }
+  await ohConsentLoad();
+  const ai = SET.aiLib || {};
   /* Anbieter und Modell gelten als Paar je Ebene: Buch vor Serie vor Bibliothek (#1162); ein Modell einer
      Ebene zählt nur für ihren eigenen oder den wirksamen Anbieter, gemischt wird nichts (#1280, #1293). */
   const r = kiResolveRole("default");
@@ -2288,27 +2285,45 @@ function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.
 /* Eine Sandbox je Bibliothek: alle Bücher teilen sie, jeder Auftrag bekommt einen eigenen Ordner. */
 function ohSandboxKey(){ return S.book ? S.owner + "/" + S.repo : ""; }
 function ohSandboxLabel(){ return "Sandbox der Bibliothek"; }
-function ohConsentLocal(){ try { return (JSON.parse(store.get(OH_YES_KEY) || "[]") || []).includes(ohConsentBook()); } catch (e) { return false; } }
 function ohConsentLib(){ const c = SET.aiLib && SET.aiLib.cloud_consent; return c && typeof c === "object" && !Array.isArray(c) ? c : null; }
 function ohBookOptOut(){ return !!(S.cfg && S.cfg.cloud_consent === false); }
 function ohConsentCanWrite(){ return typeof roleWhy !== "function" || !roleWhy("project.providers.update"); }
+/* Cloud-Zustimmung gilt für die Bibliothek (#1384): Lesen braucht keine Zustimmung, ein Lauf ist Nutzung und braucht sie.
+   Ohne Zustimmung der Bibliothek startet nichts; ein Geräte-Ersatz gibt es nicht, ein Buch kann nur widersprechen. */
 function ohConsentOk(){
   if (ohBookOptOut()) return false;
   const lib = ohConsentLib();
-  if (lib && lib.granted === true) return true;
-  if (lib && lib.granted === false) return false;
-  return ohConsentLocal();
+  return !!(lib && lib.granted === true);
 }
 function ohConsentWhy(){
   if (ohBookOptOut()) return "Dieses Buch widerspricht der Cloud-Übertragung (cloud_consent: false).";
   const lib = ohConsentLib();
   if (lib && lib.granted === false) return "Die Bibliothek hat die Zustimmung zur Cloud-Übertragung widerrufen.";
   if (lib && lib.granted === true) return "";
-  if (ohConsentLocal()) return "";
-  if (!ohConsentCanWrite()) return "Ohne Schreibrecht am Repository gilt die Zustimmung nur auf diesem Gerät und fehlt hier noch.";
-  return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt.";
+  return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt; die Zustimmung gilt für alle Bücher und wird in den Bibliothek-Einstellungen erteilt.";
 }
-function ohConsentSet(){ let a = []; try { a = JSON.parse(store.get(OH_YES_KEY) || "[]") || []; } catch (e) { a = []; } const k = ohConsentBook(); if (!a.includes(k)) a.push(k); store.set(OH_YES_KEY, JSON.stringify(a)); }
+/* Frisch geschriebenen Stand übernehmen und als geladen merken: ein erneutes Lesen dürfte ihn nicht überschreiben (#1384). */
+function aiLibSet(ai){ SET.aiLib = ai || {}; SET.aiLibFor = S.owner && S.repo ? S.owner + "/" + S.repo : ""; }
+/* ai.yml einmal je Repository lesen, damit ein Lauf nicht auf einem leeren SET.aiLib entscheidet (#1384).
+   Scheitert das Lesen, bleibt der bisherige Stand; die nächste Prüfung versucht es erneut. */
+async function ohConsentLoad(){
+  const repo = S.owner && S.repo ? S.owner + "/" + S.repo : "";
+  if (!repo) return SET.aiLib || null;
+  if (SET.aiLibFor === repo) return SET.aiLib || null;
+  if (SET.aiLibLoading) return SET.aiLibLoading;
+  SET.aiLibLoading = (async () => {
+    try {
+      const f = await getFile("ai.yml", "", true, false, {optional:true});
+      const d = f && window.jsyaml && window.jsyaml.load ? window.jsyaml.load(f.text || "") : null;
+      const ai = d && d.ai && typeof d.ai === "object" && !Array.isArray(d.ai) ? d.ai : {};
+      SET.aiLib = Object.assign({}, SET.aiLib || {}, ai);
+      SET.aiLibFor = repo;
+    } catch (e) { /* ohne ai.yml bleibt es bei „noch nicht erlaubt“ */ }
+    SET.aiLibLoading = null;
+    return SET.aiLib || null;
+  })();
+  return SET.aiLibLoading;
+}
 async function ohFetch(path, opts){
   const key = ohKey(); if (!key) throw {message:"Kein OpenHands-Schlüssel gespeichert."};
   const o = Object.assign({cache:"no-store"}, opts || {}), h = {"Authorization":"Bearer " + key, "Content-Type":"application/json"};
@@ -2404,7 +2419,7 @@ async function ohBookCheck(opts){
     const items = (page && (page.items || page)) || [], counts = ohSandboxCounts(Array.isArray(items) ? items : []);
     let sandbox = "none", since = 0, sbText = "";
     if (!S.book) sbText = "kein Buch geöffnet";
-    else if (!ohConsentOk()) sbText = "Zustimmung für dieses Buch fehlt";
+    else if (!ohConsentOk()) sbText = "Zustimmung der Bibliothek fehlt";
     else {
       const anchor = await ohAnchorResolve();
       if (!anchor) sbText = "keine Sandbox für diese Bibliothek";
@@ -2529,6 +2544,7 @@ async function ohSandboxAnchorStart(sandbox_id, key, book){
 }
 async function ohSandboxCreateLocked(){
   if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
+  await ohConsentLoad();
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung der Bibliothek (oder mit Widerspruch des Buchs) wird keine Sandbox angelegt."};
   const key = ohSandboxKey(), book = ohConsentBook();
   let pending = ohPendingGet(key, book), halfSandbox = "";
@@ -2608,6 +2624,7 @@ async function ohStartLocked(text, opts){
   const msg = String(text || "").trim();
   if (!msg) throw {message:"Bitte den Auftrag eintragen."};
   if (!S.book) throw {message:"Ein OpenHands-Auftrag braucht ein geöffnetes Buch (Repository und Branch)."};
+  await ohConsentLoad();
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud. Die Zustimmung gilt für die Bibliothek; dieses Buch kann widersprechen."};
   const key = ohSandboxKey(), book = ohConsentBook();
   let pending = ohPendingGet(key, book);
@@ -2706,12 +2723,11 @@ function ohBody(){
     <table class="kv"><tr><td>Schlüssel<div class="dim">${key ? "gespeichert" : "kein Schlüssel"}</div></td><td><input type="password" id="oh-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
     <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-oh-key-save">Speichern</button><button class="btn" data-act="set-oh-key-del">Löschen</button><button class="btn" data-act="set-oh-test">Verbindung testen</button></div></td></tr></table>
     <div id="setoh" class="dim" role="status" style="margin-top:6px"></div></section>`;
-  const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite(), localYes = ohConsentLocal();
+  const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite();
   const libText = !libConsent ? "noch nicht erteilt" : libConsent.granted === true ? `erteilt${libConsent.granted_at ? " am " + esc(libConsent.granted_at) : ""}${libConsent.granted_by ? " von " + esc(libConsent.granted_by) : ""}` : `widerrufen${libConsent.revoked_at ? " am " + esc(libConsent.revoked_at) : ""}${libConsent.revoked_by ? " von " + esc(libConsent.revoked_by) : ""}`;
   const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
-    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Ein Buch kann nur widersprechen; ohne Zustimmung startet nichts.</p>
+    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts.</p>
       <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-book-optout"${optOut ? " checked" : ""}${canWrite ? "" : " disabled"}> Dieses Buch widerspricht der Cloud-Übertragung${canWrite ? "" : " (nur mit Schreibrecht änderbar)"}</label>
-      ${!libConsent && !canWrite ? `<label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-consent"${localYes ? " checked" : ""}> Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen <span class="dim">(gilt nur auf diesem Gerät)</span></label>` : ""}
       ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? ' <button class="link" data-act="library-settings-open">Bibliothek-Einstellungen</button>' : ""}</p>` : ""}`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
@@ -2885,7 +2901,7 @@ async function kiSaveAccesses(){
   const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
   if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
   await commitDefault(diff, "KI-Zugänge der Bibliothek geändert", "project.providers.update");
-  SET.aiLib = ai;
+  aiLibSet(ai);
   const skipped = built.skipped.length ? ` Übergangen (unbekannte Felder in <code>ai.yml</code>): ${built.skipped.map(k => `<code>${esc(k)}</code>`).join(", ")}.` : "";
   S.msg = {kind:"ok", html:"<b>KI-Zugänge gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch; Schlüsselwerte bleiben auf diesem Gerät." + skipped};
   return librarySettingsView();
@@ -3359,7 +3375,7 @@ async function kiSaveLibrary(){
   const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
   if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
   await commitDefault(diff, "KI-Standard der Bibliothek geändert", "project.providers.update");
-  SET.aiLib = ai;
+  aiLibSet(ai);
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return kiSaveBack();
 }
@@ -3424,7 +3440,7 @@ function libCloudConsentCard(){
     <table class="kv"><tr><td>Zustimmung</td><td><b>${state}</b></td></tr>${c && c.granted_at ? `<tr><td>Erteilt</td><td>${esc(c.granted_at)}${c.granted_by ? " · " + esc(c.granted_by) : ""}</td></tr>` : ""}${c && c.revoked_at ? `<tr><td>Widerrufen</td><td>${esc(c.revoked_at)}${c.revoked_by ? " · " + esc(c.revoked_by) : ""}</td></tr>` : ""}</table>
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
     ${denied ? `<p class="note warn" role="status" style="margin:6px 0">${esc(denied)}</p>` : ""}
-    <p class="dim" style="margin:6px 0">Neue Bücher erben die Zustimmung nicht automatisch; sie fragen beim ersten Auftrag. Ohne Schreibrecht am Repository bleibt die bisherige Zustimmung auf diesem Gerät als Rückfallebene.</p></section>`;
+    <p class="dim" style="margin:6px 0">Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang. Ohne Zustimmung der Bibliothek startet nichts.</p></section>`;
 }
 async function libCloudConsentSave(granted){
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
@@ -3448,7 +3464,7 @@ async function libCloudConsentSave(granted){
   const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
   if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
   await commitDefault(diff, granted ? "Cloud-Zustimmung der Bibliothek erteilt" : "Cloud-Zustimmung der Bibliothek widerrufen", "project.providers.update");
-  SET.aiLib = ai;
+  aiLibSet(ai);
   S.msg = {kind:"ok", html:`<b>Cloud-Zustimmung ${granted ? "erteilt" : "widerrufen"}.</b> <code>ai.yml</code> ist auf dem Standard-Branch.`};
   return librarySettingsView();
 }
@@ -3578,7 +3594,7 @@ async function libFileSave(kind){
 }
 async function librarySettingsView(){
   S.view = "library-settings"; crumbs(); busy("Bibliothek-Einstellungen werden geladen …");
-  try { const d = await kiReadYaml("ai.yml", "ai.yml"); SET.aiLib = d.ai || {}; } catch (e) { SET.aiLib = SET.aiLib || {}; }
+  try { const d = await kiReadYaml("ai.yml", "ai.yml"); aiLibSet(d.ai); } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
   const pluginPd = await pluginData();
@@ -3613,7 +3629,7 @@ async function settingsView(openGroup){
   const ohLive = ohKey() && ohSessionConv() ? ohStatus() : Promise.resolve(null);
   const [conn, dev, st, matrix, ans, aiFile, oh, seriesFile, providersFile] = await Promise.all([setConn(), setDevice(), setStore(), fetch("faehigkeiten.json").then(r => r.json()).catch(() => null), typeof ansData === "function" ? ansData().catch(() => null) : null, aiLib, ohLive, aiSeries, providers]);
   if (oh) Object.assign(OH_LAST, {text:oh.text, messages:oh.messages, ui_url:oh.ui_url, error:oh.error, cost:oh.cost, tokens:oh.tokens, profile:oh.profile, state:oh.state});
-  SET.aiLib = aiFile || {}; SET.aiSeries = seriesFile || {}; SET.providers = providersFile || {};
+  aiLibSet(aiFile); SET.aiSeries = seriesFile || {}; SET.providers = providersFile || {};
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
@@ -3712,7 +3728,6 @@ document.addEventListener("click", async ev => {
     const el = $("setohsandbox"); if (el) el.textContent = "Sandbox wird neu aufgebaut …";
     try { await ohSandboxRebuild(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); }
   }
-  if (a === "set-oh-consent"){ ev.preventDefault(); if (ev.target.checked) ohConsentSet(); else store.set(OH_YES_KEY, JSON.stringify((JSON.parse(store.get(OH_YES_KEY) || "[]") || []).filter(k => k !== ohConsentBook()))); ohCheckWrite(null); if (S.book && ohConsentOk()) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
   if (a === "set-ai-setup"){ ev.preventDefault(); return settingsView("ki"); }
   if (a === "set-oh-pending-clear"){ ev.preventDefault();
     if (!confirm("Wartenden Start aufheben? Ein neuer Start kann eine zweite Sandbox anlegen.")) return;
@@ -8946,7 +8961,7 @@ function wideChat(main, nd, msEl){
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
     const own = st.own || (st.book && st.book === ohConsentBook());
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (OH_LAST.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (OH_LAST.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? (own ? "Sitzung bereit." : "Noch keine Sitzung für dieses Buch. Die erste Nachricht startet sie.")
@@ -8957,7 +8972,7 @@ function wideChat(main, nd, msEl){
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
     try {
-      const [st] = await Promise.all([ohStatus(), ohCreditsLoad()]);
+      const [st] = await Promise.all([ohStatus(), ohCreditsLoad(), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]);
       if (!st.own && st.state !== "none" && st.book !== ohConsentBook()){ st.messages = []; st.state = "none"; st.text = "keine Sitzung für dieses Buch"; }
       render(st);
     } catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
@@ -9362,6 +9377,7 @@ async function ohStartFigureLocked(id, name, text, context){
   const msg = String(text || "").trim();
   if (!msg) throw {message:"Bitte eine Frage an die Figur eintragen."};
   if (!S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (typeof ohConsentLoad === "function") await ohConsentLoad();
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
   const key = ohFigureKey(id), book = ohConsentBook(), rec = ohFigureGet(id);
   let prompt = figureChatPrompt(name, msg, rec ? "" : context);
@@ -9419,7 +9435,7 @@ function figureChatMarkdown(text){
 }
 function figureChatLamp(st){
   if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
-  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung fehlt"};
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung der Bibliothek fehlt"};
   if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
   if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
   if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
@@ -9464,7 +9480,7 @@ function figureChatPanel(root){
     const lampState = figureChatLamp(st);
     if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
     if (state) state.textContent = lampState.text;
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? "Noch keine Sitzung für diese Figur. Die erste Nachricht startet sie."
@@ -9474,7 +9490,7 @@ function figureChatPanel(root){
   const load = async () => {
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
-    try { render(await ohStatusFigure(id)); }
+    try { const [st] = await Promise.all([ohStatusFigure(id), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]); render(st); }
     catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
     loading = false;
   };
@@ -13649,6 +13665,9 @@ window.addEventListener("online", () => { NET.online = true; netProbe(); });
 window.addEventListener("offline", () => { NET.online = false; netProbe(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && NET.github !== true) netProbe(); });
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
+/* Cloud-Zustimmung der Bibliothek (#1384): einmal je Repository lesen, sobald eines geöffnet ist, damit ein Lauf
+   nicht auf einem leeren SET.aiLib entscheidet. Lesen braucht keine Zustimmung, erst ein Lauf ist Nutzung. */
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); }; }
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });
 }

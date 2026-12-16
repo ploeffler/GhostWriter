@@ -9,7 +9,7 @@ function make(o){
   o = o || {};
   const mem = new Map(Object.entries(o.store || {})), seen = [], els = o.elements || {};
   const ctx = {
-    S: o.S || {}, SET: o.SET || {aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}},
+    S: o.S || {}, SET: o.SET || {aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash", cloud_consent:{granted:true, granted_at:"2026-12-15T10:00:00Z", granted_by:"peter"}}},
     store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))}, $: id => ({value:(o.inputs || {})[id] || ""}),
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
     document: {addEventListener(){}, getElementById: id => els[id] || null}, window: {scrollTo(){}},
@@ -19,8 +19,8 @@ function make(o){
       if (!r) throw new TypeError("unerwartet: " + url); return r; },
     fmtTime: ms => "12.12.2026, 03:00"
   };
-  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentSet, ohConsentBook, ohConsentLib, ohConsentWhy, ohBookOptOut, libCloudConsentCard, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }", null, ["kontingent-web.js"]);
-  ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash"});
+  harness.settings(ctx, "SET, ohKey, ohKeyWrite, ohConv, ohConvWrite, ohBooks, ohBookGet, ohBookSet, ohBookDel, ohBookFor, ohSessionConv, ohRunning, ohSend, ohSessions, ohForget, ohConsentOk, ohConsentLoad, ohConsentBook, ohConsentLib, ohConsentWhy, ohBookOptOut, libCloudConsentCard, ohTest, ohBookCheck, ohCheckGet, ohCheckWrite, ohAnchorGet, ohAnchorSet, ohAnchorFind, ohAnchorResolve, ohSandboxKey, ohSandboxLabel, ohSandboxGet, ohSandboxResume, ohSandboxState, ohSandboxSessionList, ohSandboxCreate, ohSandboxPause, ohSandboxDelete, ohSandboxRebuild, ohStart, ohStatus, ohBody, ohWatchCard, ohWaitStart, ohPendingGet, ohPendingSet, ohPendingClear, ohQuotaBlocksNewSandbox, ohQuotaBlocksStart, kiStatus, kiBody, ohHistory, ohCostText, ohCreditText, ohCreditsLoad, ohProfileGet, ohProfileSet, ohQuotaLoad, ohQuotaText, ohQuotaRemaining, ohQuotaBlocked, ohQuotaShow, OH_BASE, OH_LAST, get OH_CREDITS(){ return OH_CREDITS; }, get OH_QUOTA(){ return OH_QUOTA; }", null, ["kontingent-web.js"]);
+  ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {default_provider:"openhands", default_model:"deepseek-v4.1-flash", cloud_consent:{granted:true}});
   return {ctx, api: ctx.api, mem, seen};
 }
 const quotaEl = () => { const cls = new Set(); return {textContent:"", title:"", hidden:true, classList:{toggle:(n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains:n => cls.has(n)}}; };
@@ -61,20 +61,19 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
 
   // Ohne Zustimmung startet nichts; ohne Buch ebenso wenig
   const S = {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a"}};
-  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY}, routes:{}}));
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY}, SET:{aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}}, routes:{}}));
   await assert.rejects(() => api.ohStart("Prüfe die Gliederung"), e => /Ohne Zustimmung/.test(e.message));
   assert.equal(seen.length, 0, "ohne Zustimmung kein Netzaufruf");
   ({api} = make({S:{owner:"ploeffler", repo:"GhostWriter"}, store:{"gw.ki.openhands":KEY}}));
   await assert.rejects(() => api.ohStart("x"), e => /geöffnetes Buch/.test(e.message));
 
-  // Zustimmung gilt je Buch, nicht für die ganze Bibliothek
-  ({api} = make({S, store:{"gw.ki.openhands":KEY}}));
+  // Keine Zustimmung der Bibliothek, kein Ersatz auf dem Gerät (#1384)
+  ({api} = make({S, store:{"gw.ki.openhands":KEY}, SET:{aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}}}));
   assert.equal(api.ohConsentOk(), false);
-  api.ohConsentSet();
-  assert.equal(api.ohConsentOk(), true);
+  assert.match(api.ohConsentWhy(), /noch nicht erlaubt/);
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}, SET:{aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}}}));
+  assert.equal(api.ohConsentOk(), false, "alte Gerätezustimmung zählt nicht mehr");
   assert.equal(api.ohConsentBook(), "ploeffler/GhostWriter#buch/a");
-  ({api} = make({S:{...S, book:{branch:"buch/b"}}, store:{"gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])}}));
-  assert.equal(api.ohConsentOk(), false, "anderes Buch: keine Zustimmung geerbt");
 
   // Bibliothekszustimmung (#1301): gilt für alle Bücher, Buch kann nur widersprechen
   ({api} = make({S, SET:{aiLib:{cloud_consent:{granted:true, granted_at:"2026-12-15T10:00:00Z", granted_by:"peter"}}}}));
@@ -259,12 +258,12 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(anchor2.sandbox_id, "sb-9");
 
   // Ohne Zustimmung: nur Konto und Sandbox-Liste, keine Sandbox mit dem Buch-Repo
-  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY}, routes:{
+  ({api, seen} = make({S, store:{"gw.ki.openhands":KEY}, SET:{aiLib:{default_provider:"openhands", default_model:"deepseek-v4.1-flash"}}, routes:{
     "https://app.all-hands.dev/api/v1/users/me": json({email:"peter@example.org"}),
     "https://app.all-hands.dev/api/v1/sandboxes/search?limit=50": json({items:[]})}}));
   res = await api.ohBookCheck({force:true});
   assert.equal(res.state, "ok");
-  assert.match(res.text, /Zustimmung für dieses Buch fehlt/);
+  assert.match(res.text, /Zustimmung der Bibliothek fehlt/);
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST"), false, "ohne Zustimmung keine Sandbox");
 
   // Ohne Schlüssel: kein Netzaufruf
@@ -425,7 +424,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-pair": json([{status:"READY", app_conversation_id:"conv-pair"}])
   };
   const pairStore = {"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify(["ploeffler/GhostWriter#buch/a"])};
-  const startModel = async o => { const m = make(o); Object.assign(m.api.SET, o.after || {}); await m.api.ohStart("x"); return JSON.parse(m.seen.find(s => s.opts && s.opts.method === "POST").opts.body).llm_model; };
+  const startModel = async o => { const m = make(o); Object.assign(m.api.SET, o.after || {}); m.api.SET.aiLib.cloud_consent = {granted:true}; await m.api.ohStart("x"); return JSON.parse(m.seen.find(s => s.opts && s.opts.method === "POST").opts.body).llm_model; };
   assert.equal(await startModel({S:{...S, cfg:{ai_providers:{default:{provider:"openai", model:"gpt-4o-mini"}}}}, SET:{aiLib:{default_provider:"anthropic"}}, store:pairStore, routes:pairRoutes}),
     "openai/gpt-4o-mini", "Bibliotheksanbieter allein verdrängt das Buchpaar nicht");
   assert.equal(await startModel({S:{...S, cfg:{ai_providers:{default:{provider:"openai", model:"gpt-4o-mini"}}}}, SET:{aiLib:{default_provider:"anthropic", default_model:"claude-3-5-haiku-latest"}}, store:pairStore, routes:pairRoutes}),
@@ -436,7 +435,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "openai/gpt-4o-mini", "Anbieter ohne Modell nimmt das Standardmodell des Anbieters, nicht das Modell der Bibliothek");
 
   // Fehlendes Modell: klare Meldung, kein Start
-  ({api, seen} = make({S, SET:{aiLib:{}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
+  ({api, seen} = make({S, SET:{aiLib:{cloud_consent:{granted:true}}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
   await assert.rejects(() => api.ohStart("Ohne Modell"), e => e.setup === true && e.code === "ai_setup" && /Einstellungen › KI/.test(e.message));
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "ohne Modell kein Start");
 

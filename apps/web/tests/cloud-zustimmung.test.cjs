@@ -11,9 +11,9 @@ function make(o){
   const ctx = {
     S:o.S || {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a"}, login:"peter", readRef:"buch/a", cfg:{}}, GW_PORTS:{actions:{}, views:{}},
     SET:o.SET || {aiLib:{}}, window:{scrollTo(){}}, document:{addEventListener(){}, querySelectorAll:() => [], getElementById:() => null}, console, Date, JSON, Object, Set, Number, String, esc:s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"),
-    $:() => null, store:{get:() => null, set(){}}, busy(){}, needWrite(){}, roleWhy:() => o.roleWhy || "", confirm:() => o.confirm !== false,
+    $:() => null, store:{get:k => (o.store || {})[k] === undefined ? null : o.store[k], set(){}}, busy(){}, needWrite(){}, roleWhy:() => o.roleWhy || "", confirm:() => o.confirm !== false,
     defaultBranch:async () => "main", prepareWork:async () => "ghostwriter/buch/a",
-    getFile:async p => { if (!(p in files)) throw {message:"nf " + p}; return {text:files[p], sha:"sha-" + files[p].length}; },
+    getFile:async p => { calls.push({gelesen:p}); if (!(p in files)) throw {message:"nf " + p}; return {text:files[p], sha:"sha-" + files[p].length}; },
     changed:(f, orig) => Object.entries(f).filter(([p, c]) => c != null && c !== orig[p]).map(([p, content]) => ({path:p, content})),
     commitDefault:async (list, message, action) => { calls.push({files:list.map(f => f.path), message, action}); list.forEach(f => { files[f.path] = f.content; }); return {}; },
     commit:async (list, message, opts) => { calls.push({files:list.map(f => f.path), message, action:opts.action}); list.forEach(f => { files[f.path] = f.content; }); return {}; },
@@ -21,7 +21,7 @@ function make(o){
   };
   harness.run(ctx, ["vendor/js-yaml.min.js"]);
   ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  ctx.api = harness.settings(ctx, "SET, libCloudConsentSave, libCloudConsentCard, ohBookConsentSet, ohConsentLib, ohConsentOk", ["projekt-einstellungen-web.js"]);
+  ctx.api = harness.settings(ctx, "SET, libCloudConsentSave, libCloudConsentCard, ohBookConsentSet, ohConsentLib, ohConsentOk, ohConsentWhy, ohConsentLoad, ohStartLocked", ["projekt-einstellungen-web.js"]);
   ctx.api.SET.aiLib = Object.assign({}, (o.SET && o.SET.aiLib) || {});
   ctx.librarySettingsView = () => calls.push({library:true});
   ctx.settingsView = v => calls.push({settings:v});
@@ -71,6 +71,51 @@ function make(o){
   assert.equal("cloud_consent" in book, false);
   assert.equal(book.project.book_type, "Roman");
   assert.match(m.files["ghostwriter.yml"], /^# Buch\n/);
+
+  // Cloud-Zustimmung gilt für die Bibliothek (#1384): Lesen braucht keine Zustimmung, ein Lauf braucht sie
+  const alt = JSON.stringify(["ploeffler/GhostWriter#buch/a"]);   // Geräte-Zustimmung aus früheren Fassungen
+  const erlaubt = "ai:\n  default_provider: openhands\n  cloud_consent:\n    granted: true\n    granted_at: '2026-12-16T13:07:55Z'\n    granted_by: peter\n";
+  const widerrufen = "ai:\n  default_provider: openhands\n  cloud_consent:\n    granted: false\n    revoked_at: '2026-12-16T14:00:00Z'\n    revoked_by: peter\n";
+
+  // 1. Bibliothek erteilt: jedes Buch ohne Widerspruch startet ohne erneute Frage
+  let c = make({files:{"ai.yml":erlaubt}});
+  await c.api.ohConsentLoad();
+  assert.equal(c.api.ohConsentOk(), true);
+  assert.equal(c.api.ohConsentWhy(), "");
+
+  // 2. Widerspruch des Buchs hat Vorrang
+  c = make({files:{"ai.yml":erlaubt}, S:{owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a"}, login:"peter", cfg:{cloud_consent:false}}});
+  await c.api.ohConsentLoad();
+  assert.equal(c.api.ohConsentOk(), false);
+  assert.match(c.api.ohConsentWhy(), /widerspricht der Cloud-Übertragung/);
+
+  // 3. Widerruf der Bibliothek: kein Lauf, auch nicht mit alter Geräte-Zustimmung
+  c = make({files:{"ai.yml":widerrufen}, store:{"gw.ki.openhands.consent":alt}});
+  await c.api.ohConsentLoad();
+  assert.equal(c.api.ohConsentOk(), false);
+  assert.match(c.api.ohConsentWhy(), /widerrufen/);
+  await assert.rejects(() => c.api.ohStartLocked("Test"), e => /Ohne Zustimmung startet nichts/.test(e.message));
+  assert.equal(c.calls.some(x => x.files), false, "ohne Zustimmung wird nichts geschrieben");
+
+  // 4. Ohne Zustimmung der Bibliothek gibt es keinen Ersatz auf dem Gerät
+  c = make({store:{"gw.ki.openhands.consent":alt}});
+  await c.api.ohConsentLoad();
+  assert.equal(c.api.ohConsentOk(), false);
+  assert.match(c.api.ohConsentWhy(), /noch nicht erlaubt/);
+
+  // 5. Ladepfad: ai.yml einmal je Repository lesen, nicht bei jedem Lauf
+  c = make({files:{"ai.yml":erlaubt}});
+  assert.equal(c.api.SET.aiLib.cloud_consent, undefined);
+  await c.api.ohConsentLoad(); await c.api.ohConsentLoad();
+  assert.equal(c.api.SET.aiLib.cloud_consent.granted, true);
+  assert.equal(c.calls.filter(x => x.gelesen === "ai.yml").length, 1);
+
+  // 6. Die Bibliothek-Einstellungen sagen, dass Bücher die Zustimmung erben
+  c = make({files:{"ai.yml":erlaubt}});
+  await c.api.ohConsentLoad();
+  const karte = c.api.libCloudConsentCard();
+  assert.match(karte, /erben die Zustimmung/);
+  assert(!/nicht automatisch/.test(karte) && !/Rückfallebene/.test(karte));
 
   console.log("cloud-zustimmung.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -50,6 +50,7 @@ async function ohStartFigureLocked(id, name, text, context){
   const msg = String(text || "").trim();
   if (!msg) throw {message:"Bitte eine Frage an die Figur eintragen."};
   if (!S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (typeof ohConsentLoad === "function") await ohConsentLoad();
   if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
   const key = ohFigureKey(id), book = ohConsentBook(), rec = ohFigureGet(id);
   let prompt = figureChatPrompt(name, msg, rec ? "" : context);
@@ -107,7 +108,7 @@ function figureChatMarkdown(text){
 }
 function figureChatLamp(st){
   if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
-  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung fehlt"};
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung der Bibliothek fehlt"};
   if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
   if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
   if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
@@ -152,7 +153,7 @@ function figureChatPanel(root){
     const lampState = figureChatLamp(st);
     if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
     if (state) state.textContent = lampState.text;
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? "Zustimmung für dieses Buch fehlt. Einstellungen › KI." : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? "Noch keine Sitzung für diese Figur. Die erste Nachricht startet sie."
@@ -162,7 +163,7 @@ function figureChatPanel(root){
   const load = async () => {
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
-    try { render(await ohStatusFigure(id)); }
+    try { const [st] = await Promise.all([ohStatusFigure(id), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]); render(st); }
     catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
     loading = false;
   };
