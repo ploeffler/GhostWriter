@@ -266,6 +266,8 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .one{max-width:none;padding-inline:var(--gw-margin,24px)}
 /* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
 main:has(>.one){max-width:none;padding-inline:0}
+/* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
+.gw-ch .gw-r>span:nth-child(2){flex:1 1 12ch!important;min-width:8ch!important;overflow-wrap:break-word!important}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
@@ -1748,7 +1750,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.17", APP_BUILD = "a8e44bcb21e9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.17", APP_BUILD = "f778468091ae", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
