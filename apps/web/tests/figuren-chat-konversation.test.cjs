@@ -2,7 +2,8 @@
 // Aufruf: node apps/web/tests/figuren-chat-konversation.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const src = fs.readFileSync(path.join(__dirname, "..", "figuren-chat-web.js"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "..", "ai", "lauf-anschluss-web.js"), "utf8") + "\n"
+  + fs.readFileSync(path.join(__dirname, "..", "figuren-chat-web.js"), "utf8");
 
 function make(o){
   o = o || {};

@@ -1,7 +1,8 @@
 // Anschluss der eigenen Web-App (#662): GitHub-REST mit Token, ohne Netz (fetch ist nachgestellt). Aufruf: node apps/web/tests/ports-web.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const src = fs.readFileSync(path.join(__dirname, "..", "ports-web.js"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "..", "ai", "lauf-anschluss-web.js"), "utf8") + "\n"
+  + fs.readFileSync(path.join(__dirname, "..", "ports-web.js"), "utf8");
 
 function load(handler, token, saved){
   const calls = [], mem = Object.assign({"gw.token": token === undefined ? "tok" : token}, saved || {});

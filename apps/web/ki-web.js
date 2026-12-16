@@ -29,9 +29,15 @@ function kiAnalysisInputs(form){
   const low = !!(form.querySelector('[name="confirm_low_budget"]') || {}).checked;
   return {inputs:{kind:kinds.join(","), scope, prompt_profile:profile ? "true" : "false", confirm_low_budget:low ? "true" : "false"}};
 }
+/* Der Auftrag ist das Wertvolle: aus den Formularfeldern ein lesbarer Prompt. Er geht an die Anschlussschicht
+   (#1390) und bleibt bei einer fehlgeschlagenen Zustellung im Formular stehen (die Felder werden nie geleert). */
+function kiAnalysisPrompt(inputs){
+  const labels = String(inputs.kind || "").split(",").filter(Boolean).map(k => (KI_KINDS.find(x => x[0] === k) || [k, k])[1]);
+  return `Analysiere ${inputs.scope === "book" ? "das ganze Buch" : "Kapitel " + inputs.scope}: ${labels.join(", ")}.`;
+}
 async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
-  await GW_PORTS.git.dispatch(KI_ANALYSIS_WORKFLOW, S.book.branch, inputs);
+  await GW_PORTS.ai.start(kiAnalysisPrompt(inputs), {inputs});   // Umsetzung bis Q329: die Action des Buchs
   if (inputs.scope === "book" && typeof wholeBookStarted === "function") wholeBookStarted(inputs);
   KI.msg = inputs.scope === "book" ? "Ganze-Buch-Lauf gestartet. Fortschritt und Abbruch stehen unten." : "Analyse gestartet. Der Lauf erscheint unten und unter „Ausgabe und Läufe“.";
   return "";
