@@ -12,6 +12,10 @@ läuft alles.
 
 Dateien unter apps/ bekommen die Tests, die apps/ lesen oder bauen (test_app_build, test_app_web, test_team ...).
 
+Doku und reine Daten (docs/, assets/, *.md in der Wurzel, providers.yml) bekommen nur die
+Doku-Prüfung test_check_docs, nie die volle Suite: Die Doku prüft check_docs, das in validate.yml
+immer läuft (#439). Vorlagen unter templates/ und Workflows behalten ihre Zuordnung (#485).
+
 Im Zweifel die volle Suite (konservativer Rückfall, `mode=full`): bei Programmdateien
 ohne zugeordneten Test, bei Schemas, Manifest, Testdaten, Starter, Website-Aufbau,
 übrigen Dateien unter .github/ und gelöschten Dateien.
@@ -52,6 +56,10 @@ SKILL_REF = re.compile(r"""\.claude/skills|['"]\.claude['"]|SKILL\.md|ghostwrite
 # Diese Dateien bekommen die Tests, die sie nennen (#485); nennt sie niemand, läuft alles.
 MAPPED_FILES = {'START.md', 'CLAUDE.md', 'AGENTS.md'}
 MAPPED_PREFIXES = ('templates/', '.github/workflows/')
+# Doku und reine Daten bekommen nur die Doku-Prüfung, nie die volle Suite: Für Doku ist check_docs
+# zuständig, das in validate.yml immer läuft (#439). apps/web/version.json bleibt bei den App-Tests.
+DOC_FILES = {'providers.yml'}
+DOC_PREFIXES = ('docs/', 'assets/')
 SEP = r"""(?:/|['"]\s*[/,]\s*['"])"""   # templates/ui oder 'templates' / 'ui' oder 'templates', 'ui'
 SATZ = re.compile(r'pandoc|xelatex|pdftotext|qpdf')
 DOC_REF = re.compile(r"""docs/|['"]docs['"]""")
@@ -127,6 +135,19 @@ def is_doc(path):
         or path.startswith(('docs/', 'assets/'))
 
 
+def is_doc_like(path):
+    """Doku und reine Daten: geprüft von check_docs, nicht von der Python-Suite."""
+    return path in DOC_FILES or path.startswith(DOC_PREFIXES) or is_doc(path)
+
+
+def doc_tests_only(files):
+    """Doku und reine Daten: nur die Doku-Prüfung (#439).
+
+    Nicht die Tests, die irgendwo docs/ oder README nennen – das sind fast alle. Die Doku
+    prüft check_docs, das in validate.yml immer läuft, dazu der Website-Aufbau."""
+    return {'test_check_docs'} & {f.stem for f in files}
+
+
 def select(changed, removed=(), files=None):
     """Liefert (mode, tests, satz) für die geänderten Pfade."""
     files = test_files() if files is None else files
@@ -134,18 +155,23 @@ def select(changed, removed=(), files=None):
     if not changed or removed:
         return 'full', [], True
     chosen = set()
+    docs_only = True
     for path in changed:
         name = Path(path).name
-        if path in SKILL_FILES or (path.startswith(SKILL_PREFIX) and path.endswith('/SKILL.md')):
+        if not is_doc_like(path) and path not in MAPPED_FILES and not path.startswith(MAPPED_PREFIXES):
+            docs_only = False
+        if is_doc_like(path):
+            chosen |= doc_tests_only(files)
+        elif path in SKILL_FILES or (path.startswith(SKILL_PREFIX) and path.endswith('/SKILL.md')):
             chosen |= skill_tests(files)
         elif path.startswith(APPS_PREFIX):
             chosen |= apps_tests(files)
         elif path in MAPPED_FILES or (path.startswith(MAPPED_PREFIXES) and path.count('/') >= 1
                                     and not (path.startswith('.github/') and path.count('/') != 2)):
             users = mentioned_by(path, files)
-            if not users:
+            if not users and not is_doc_like(path):
                 return 'full', [], True
-            chosen |= users
+            chosen |= users or doc_tests_only(files)
         elif path in FULL_FILES or path.startswith(FULL_PREFIXES):
             return 'full', [], True
         elif path.startswith('tests/') and name.startswith('test_') and name.endswith('.py'):
@@ -158,12 +184,12 @@ def select(changed, removed=(), files=None):
             if not users_of(stem, files):
                 return 'full', [], True
             chosen |= users
-        elif is_doc(path):
-            chosen |= doc_tests(files)
         else:
             return 'full', [], True
     chosen &= known
-    if not chosen or len(chosen) > FULL_SHARE * len(known):
+    if not chosen:
+        return ('subset', [], False) if docs_only else ('full', [], True)
+    if not docs_only and len(chosen) > FULL_SHARE * len(known):
         return 'full', [], True
     by_stem = {f.stem: f for f in files}
     satz = any(SATZ.search(by_stem[t].read_text(encoding='utf-8')) for t in chosen)

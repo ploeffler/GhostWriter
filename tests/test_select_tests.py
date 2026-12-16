@@ -28,8 +28,9 @@ class SelectTestsTest(unittest.TestCase):
     def sel(self, changed, removed=()):
         return select_tests.select(changed, removed, self.files)
 
-    def test_docs_only_runs_doc_tests_without_typesetting(self):
-        self.assertEqual(self.sel([f'{DOCS}/NEU.md', 'README.md']), ('subset', ['test_docs_a'], False))
+    def test_docs_only_runs_the_docs_check_without_typesetting(self):   # #439
+        """Doku wählt nur die Doku-Prüfung; hier gibt es sie nicht, also läuft nichts – aber nicht alles."""
+        self.assertEqual(self.sel([f'{DOCS}/NEU.md', 'README.md']), ('subset', [], False))
 
     def test_changed_test_runs_itself(self):
         self.assertEqual(self.sel(['tests/test_other1.py']), ('subset', ['test_other1'], False))
@@ -38,10 +39,31 @@ class SelectTestsTest(unittest.TestCase):
         self.assertEqual(self.sel(['scripts/tool.py']), ('subset', ['test_pdf', 'test_tool'], True))
 
     def test_doubt_means_full_suite(self):
-        for changed in (['START.md'], ['workflow.yml'], ['schemas/x.schema.json'], ['templates/ui/a.md'],
+        for changed in (['workflow.yml'], ['schemas/x.schema.json'], ['templates/ui/a.md'],
                         ['.github/workflows/validate.yml'], ['scripts/unbekannt.py'], ['Makefile'], []):
             self.assertEqual(self.sel(changed)[0], 'full', changed)
         self.assertEqual(self.sel([f'{DOCS}/a.md'], removed=['scripts/tool.py'])[0], 'full')
+
+    def test_docs_and_data_never_escalate_to_full(self):   # #439
+        """Doku und reine Daten bekommen ihre Tests, auch wenn es viele sind."""
+        for i in range(6):
+            (self.tmp / f'test_docs_{i}.py').write_text(f"ROOT / '{DOCS}' / 'X{i}.md'\n", encoding='utf-8')
+        self.files = sorted(self.tmp.glob('test_*.py'))
+        for changed in ([f'{DOCS}/SITZUNGSSTART.md'], ['START.md'], ['AGENTS.md', 'CLAUDE.md'],
+                        ['README.md'], ['providers.yml']):
+            self.assertEqual(self.sel(changed)[0], 'subset', changed)
+
+    def test_instruction_files_are_docs_and_never_full(self):   # #439
+        (self.tmp / 'test_docs_a.py').unlink()
+        self.files = sorted(self.tmp.glob('test_*.py'))
+        self.assertEqual(self.sel(['AGENTS.md', 'CLAUDE.md']), ('subset', [], False))
+
+    def test_data_with_app_change_stays_subset(self):   # #439
+        (self.tmp / 'test_apps.py').write_text("ROOT / 'apps' / 'web' / 'index.html'\n", encoding='utf-8')
+        self.files = sorted(self.tmp.glob('test_*.py'))
+        mode, tests, _ = self.sel(['providers.yml', 'apps/web/index.html'])
+        self.assertEqual(mode, 'subset')
+        self.assertIn('test_apps', tests)
 
     def test_mapped_files_run_the_tests_that_name_them(self):
         """#485: START.md, Vorlagen und einzelne Workflows nicht mehr pauschal voll."""
@@ -52,7 +74,7 @@ class SelectTestsTest(unittest.TestCase):
         for i in range(5, 12):
             (self.tmp / f'test_other{i}.py').write_text('pass\n', encoding='utf-8')
         self.files = sorted(self.tmp.glob('test_*.py'))
-        self.assertEqual(self.sel(['START.md']), ('subset', ['test_start'], False))
+        self.assertEqual(self.sel(['START.md']), ('subset', [], False))   # #439: START.md ist Doku
         self.assertEqual(self.sel(['templates/zz/neu.md']), ('subset', ['test_vorlage'], False))
         self.assertEqual(self.sel(['.github/workflows/zz-neu.yml']), ('subset', ['test_wf'], False))
         # nur im Kommentar genannt, Unterordner von .github außerhalb der Workflows: weiter voll
