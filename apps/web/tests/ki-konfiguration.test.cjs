@@ -44,6 +44,19 @@ function save(o){
   ctx.librarySettingsView = () => calls.push({library:true});
   return {ctx, files, calls, api};
 }
+/* OpenAI-kompatible Schnittstelle (#1378): Standardadresse, Platzhalter und die HTML-Antwort von Open WebUI. */
+function server(o){
+  o = o || {};
+  const mem = new Map(Object.entries(o.store || {})), asked = [], els = o.elements || {};
+  const ctx = {
+    S: {view:"anders"}, SET: {}, esc:String, $: id => els[id] || null, settingsView(){},
+    store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
+    document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}}, GW_PORTS:{}, console,
+    fetch: async (url, opts) => { asked.push({url, opts}); return o.fetch(url, opts); }
+  };
+  const api = harness.settings(ctx, "KI_SRV_DEFAULT, KI_ACCESS_DEFS, KI_WEB_HINT, kiOpenAiBase, kiAccessModelUrl, kiTestServer, kiFetchServerModels, kiBody, kiServer, SET, S", null, ["kontingent-web.js"]);
+  return {api, asked, mem};
+}
 const saveApi = save().api;
 (async () => {
   // Buch schlägt Serie und Repository; Serie füllt fehlende Felder; Repository ist die unterste Dateiebene.
@@ -151,6 +164,47 @@ const saveApi = save().api;
   s = save({ai:"ai:\n  default_provider: openhands\nfremd: 1\n"});
   await assert.rejects(() => s.api.kiSaveAccesses(), e => /KI-Zugänge nicht gespeichert: .*unbekanntes Feld „fremd“/.test(e.message));
   assert.equal(s.calls.filter(c => c.files).length, 0);
+
+  // Open WebUI (#1378): Standardadresse und Platzhalter mit /api, Formulartext nennt den Zusatz
+  const base = server({fetch: async () => ({status:200, ok:true, headers:{get: () => "application/json"}, json: async () => ({data:[]})})});
+  assert.equal(base.api.KI_SRV_DEFAULT, "http://127.0.0.1:3000/api");
+  assert.equal(base.api.KI_ACCESS_DEFS.find(d => d.id === "local").base_url, "http://127.0.0.1:3000/api");
+  assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:3000/api"), "http://127.0.0.1:3000/api", "/api bleibt stehen");
+  assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:3000/api/v1/"), "http://127.0.0.1:3000/api");
+  assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:1234/"), "http://127.0.0.1:1234", "LM Studio bleibt ohne Zusatz");
+  assert.equal(base.api.kiAccessModelUrl({id:"local", base_url:"http://127.0.0.1:3000/api"}), "http://127.0.0.1:3000/api/v1/models");
+  assert.match(base.api.kiBody(), /Bei Open WebUI mit <code>\/api<\/code> eintragen \(<code>http:\/\/127\.0\.0\.1:3000\/api<\/code>\)/);
+
+  // HTML statt Daten: einmal /api versuchen, das Ergebnis zeigen (#1378)
+  const html = {status:200, ok:true, headers:{get: () => "text/html"}, json: async () => { throw new SyntaxError("Unexpected token '<'"); }};
+  const json = data => ({status:200, ok:true, headers:{get: () => "application/json"}, json: async () => data});
+  let seq = [html, json({data:[{id:"qwen3"}, {id:"llama"}]}), json({model:"qwen3"})];
+  const ohne = server({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:3000", model:""})}, fetch: async () => seq.shift()});
+  assert.match(await ohne.api.kiTestServer(), /Verbindung in Ordnung \(2 Modelle über \/api\)/, "der zweite Versuch über /api trägt");
+  assert.deepEqual(ohne.asked.map(a => a.url), ["http://127.0.0.1:3000/v1/models", "http://127.0.0.1:3000/api/v1/models", "http://127.0.0.1:3000/api/v1/chat/completions"],
+    "genau ein zweiter Versuch, der Testlauf läuft über die gefundene Adresse");
+
+  // Bleibt es HTML, nennt die App die Ursache statt „keine Modelle sichtbar“
+  seq = [html, html];
+  const bleibtHtml = server({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:3000", model:""})}, fetch: async () => seq.shift()});
+  assert.match(await bleibtHtml.api.kiTestServer(), /Webseite statt Daten\. Bei Open WebUI gehört \/api an die Adresse/);
+  assert.equal(bleibtHtml.asked.length, 2, "nur ein zweiter Versuch, keine Schleife");
+
+  // Mit /api schon in der Adresse: kein zweiter Versuch, klare Meldung
+  seq = [html];
+  const schonApi = server({fetch: async () => seq.shift()});
+  assert.match(await schonApi.api.kiTestServer(), /Webseite statt Daten/);
+  assert.equal(schonApi.asked.length, 1);
+
+  // „Modelle holen“ nutzt dieselbe Erkennung und nennt den Weg über /api
+  seq = [html, json({data:[{id:"qwen3"}]})];
+  const holen = server({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:3000", model:""})}, fetch: async () => seq.shift()});
+  await holen.api.kiFetchServerModels();
+  assert.deepEqual(holen.api.SET.serverModels, ["qwen3"]);
+  assert.match(holen.api.S.msg.html, /über <code>\/api<\/code>/);
+  seq = [html, html];
+  const holenHtml = server({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:3000", model:""})}, fetch: async () => seq.shift()});
+  await assert.rejects(() => holenHtml.api.kiFetchServerModels(), e => /Webseite statt Daten/.test(e.message));
 
   console.log("ki-konfiguration.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

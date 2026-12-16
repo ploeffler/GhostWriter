@@ -20,7 +20,7 @@ function make(o){
   // Vorgaben: kein Schlüssel, Standardadresse für den lokalen Server
   let {api, mem} = make();
   assert.equal(api.kiKeySet("anthropic"), false);
-  assert.deepEqual({url:api.kiServer().url, model:api.kiServer().model}, {url:"http://127.0.0.1:3000", model:""});
+  assert.deepEqual({url:api.kiServer().url, model:api.kiServer().model}, {url:"http://127.0.0.1:3000/api", model:""}, "Open WebUI bedient die Schnittstelle unter /api (#1378)");
   assert.equal(api.kiStatus().state, "none");
 
   // Schlüssel speichern, ersetzen, löschen – liegt nur im Speicher des Browsers
@@ -165,7 +165,7 @@ function make(o){
   const askedModels = [];
   ({api} = make({fetch: async url => { askedModels.push(url); return {status:200, ok:true, json: async () => ({data:[{id:"qwen"}, {id:"llama"}]})}; }}));
   await api.kiFetchServerModels();
-  assert.equal(askedModels[0], "http://127.0.0.1:3000/v1/models");
+  assert.equal(askedModels[0], "http://127.0.0.1:3000/api/v1/models");
   assert.equal(JSON.stringify(api.SET.serverModels), JSON.stringify(["qwen", "llama"]));
   // Lokaler Server: Adresse prüfen, Fehler und Erfolg verständlich
   ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"kein-link"})}}));

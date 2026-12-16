@@ -25,10 +25,12 @@ const KI_ACCESS_DEFS = [
   {id:"anthropic", name:"Anthropic", model:"claude-sonnet-5-5", key_name:"ANTHROPIC_API_KEY"},
   {id:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY"},
   {id:"openai", name:"OpenAI", model:"gpt-6.1-sol", key_name:"OPENAI_API_KEY"},
-  {id:"local", name:"Lokaler Server (Open WebUI)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000"}
+  {id:"local", name:"Lokaler Server (Open WebUI)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api"}
 ];
 function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] || {}).name || id; }
-const KI_SRV_DEFAULT = "http://127.0.0.1:3000";
+/* Open WebUI bedient die OpenAI-Schnittstelle unter /api (#1378); LM Studio und Ollama brauchen keinen Zusatz. */
+const KI_SRV_DEFAULT = "http://127.0.0.1:3000/api";
+const KI_WEB_HINT = "Die Antwort ist eine Webseite statt Daten. Bei Open WebUI gehört /api an die Adresse, z. B. " + KI_SRV_DEFAULT + ".";
 function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
 function kiKeySet(id){ return kiKeyValue(id).length > 0; }
@@ -1180,7 +1182,7 @@ function kiAccessCard(){
   const rows = kiAccessList().map(c => {
     const st = kiAccessStatus(c), color = st.tone === "ok" ? "#15803d" : st.tone === "warn" ? "#b91c1c" : "#6b7280";
     return `<tr><td><label style="display:block;font-size:13px"><input type="checkbox" id="ki-access-on-${c.id}"${c.enabled ? " checked" : ""}> ${esc(c.name)}</label><div class="dim">${esc(c.key_name)}</div></td>
-      <td><select id="ki-access-model-${c.id}" style="width:100%">${kiAccessModelOptions(c)}</select><div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="ki-access-models" data-id="${c.id}">Modelle holen</button>${c.id === "local" ? `<input id="ki-access-url-${c.id}" type="url" value="${esc(c.base_url)}" placeholder="http://127.0.0.1:3000" style="min-width:180px">` : ""}</div></td>
+      <td><select id="ki-access-model-${c.id}" style="width:100%">${kiAccessModelOptions(c)}</select><div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="ki-access-models" data-id="${c.id}">Modelle holen</button>${c.id === "local" ? `<input id="ki-access-url-${c.id}" type="url" value="${esc(c.base_url)}" placeholder="${KI_SRV_DEFAULT}" style="min-width:180px">` : ""}</div></td>
       <td><input id="ki-access-key-${c.id}" type="text" value="${esc(c.key_name)}" placeholder="KEY_NAME" style="width:100%"></td>
       <td><label style="display:block;font-size:13px"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
       <td><span style="color:${color}">●</span> <span class="dim">${esc(st.text)}</span></td></tr>`;
@@ -1198,7 +1200,7 @@ function kiKeyNamesCard(){
     <div id="setkeyname" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
 function kiAccessModelUrl(c){
-  if (c.id === "local") return String(c.base_url || "").replace(/\/+$/, "") + "/models";
+  if (c.id === "local") return kiOpenAiBase(c.base_url) + "/v1/models";
   if (c.id === "openhands") return "https://app.all-hands.dev/api/v1/models";
   if (c.id === "anthropic") return "https://api.anthropic.com/v1/models";
   if (c.id === "google") return "https://generativelanguage.googleapis.com/v1beta/models";
@@ -1305,7 +1307,7 @@ function kiKeysBlock(){
 }
 function kiBody(){
   const p = kiProvider(), srv = kiServer();
-  const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
+  const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
     <label style="display:block;margin:6px 0;font-size:13px">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
     <label style="display:block;margin:6px 0;font-size:13px">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
@@ -1642,33 +1644,52 @@ async function kiTest(id){
     return "Verbindung in Ordnung" + (n != null ? " (" + n + " Modelle sichtbar)." : ".");
   } catch (e) { return "Keine Verbindung: Netzwerk oder Freigabe (CORS) verhindert den Aufruf."; }
 }
+/* Eine HTML-Antwort ist keine Modellliste: Open WebUI liefert unter /v1/... die Weboberfläche (#1378). */
+async function kiModelsAt(base, h){
+  const r = await fetch(base + "/v1/models", {headers:h, cache:"no-store"});
+  const ct = String((r.headers && typeof r.headers.get === "function" && r.headers.get("content-type")) || "").toLowerCase();
+  let j = null, html = ct.includes("text/html");
+  if (!html){
+    try { j = typeof r.json === "function" ? await r.json() : JSON.parse(await r.text()); }
+    catch (e) { html = true; }
+  }
+  const list = (j && Array.isArray(j.data) ? j.data : j && Array.isArray(j.models) ? j.models : []).map(x => x && (x.id || x.name)).filter(Boolean);
+  return {status:r.status, ok:!!r.ok, html, list, base};
+}
+/* Bleibt die Antwort HTML, einmal /api ergänzen und das Ergebnis zeigen (#1378). */
+async function kiServerModels(base, h){
+  const first = await kiModelsAt(base, h);
+  if (!first.html || /\/api$/i.test(base)) return first;
+  const second = await kiModelsAt(base + "/api", h);
+  return second.html ? first : second;
+}
 async function kiTestServer(){
   const srv = kiServer(), url = kiOpenAiBase(srv.url);
   if (!/^https?:\/\//i.test(url)) return "Bitte eine Adresse mit http:// oder https:// eintragen.";
   const h = {}; if (srv.key) h.Authorization = "Bearer " + srv.key;
   try {
-    const r = await fetch(url + "/v1/models", {headers:h, cache:"no-store"});
-    if (!r.ok) return "Der Server antwortet mit HTTP " + r.status + ".";
-    const j = await r.json().catch(() => null), list = (j && Array.isArray(j.data) ? j.data : []).map(x => x && (x.id || x.name)).filter(Boolean);
-    if (!list.length) return "Verbindung in Ordnung, aber keine Modelle sichtbar.";
-    const model = srv.model || list[0], started = Date.now();
-    const tr = await fetch(url + "/v1/chat/completions", {method:"POST", cache:"no-store", headers:Object.assign({"Content-Type":"application/json"}, h),
+    const m = await kiServerModels(url, h);
+    if (m.html) return KI_WEB_HINT;
+    if (!m.ok) return "Der Server antwortet mit HTTP " + m.status + ".";
+    if (!m.list.length) return "Verbindung in Ordnung, aber keine Modelle sichtbar.";
+    const model = srv.model || m.list[0], started = Date.now();
+    const tr = await fetch(m.base + "/v1/chat/completions", {method:"POST", cache:"no-store", headers:Object.assign({"Content-Type":"application/json"}, h),
       body:JSON.stringify({model, messages:[{role:"user", content:"Antworte mit OK."}], max_tokens:8, temperature:0})});
-    if (!tr.ok) return "Modelle sichtbar (" + list.length + "), aber der Testlauf antwortet mit HTTP " + tr.status + ".";
+    if (!tr.ok) return "Modelle sichtbar (" + m.list.length + "), aber der Testlauf antwortet mit HTTP " + tr.status + ".";
     const tj = await tr.json().catch(() => null), id = (tj && tj.model) || model;
-    return "Verbindung in Ordnung (" + list.length + " Modelle). Testlauf: " + id + " in " + (Date.now() - started) + " ms.";
+    return "Verbindung in Ordnung (" + m.list.length + " Modelle" + (m.base === url ? "" : " über /api") + "). Testlauf: " + id + " in " + (Date.now() - started) + " ms.";
   } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
 }
 async function kiFetchServerModels(){
   const srv = kiServer(), url = kiOpenAiBase(srv.url);
   if (!/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
   const h = {}; if (srv.key) h.Authorization = "Bearer " + srv.key;
-  const r = await fetch(url + "/v1/models", {headers:h, cache:"no-store"});
-  if (!r.ok) throw {message:"Modellliste nicht erreichbar (HTTP " + r.status + ")."};
-  const j = await r.json(), list = (j && Array.isArray(j.data) ? j.data : []).map(x => x && (x.id || x.name)).filter(Boolean);
-  if (!list.length) throw {message:"Der Server hat keine Modelle geliefert."};
-  SET.serverModels = list;
-  S.msg = {kind:"ok", html:`<b>${list.length} Modelle</b> geladen; das Modell lässt sich jetzt wählen.`};
+  const m = await kiServerModels(url, h);
+  if (m.html) throw {message:KI_WEB_HINT};
+  if (!m.ok) throw {message:"Modellliste nicht erreichbar (HTTP " + m.status + ")."};
+  if (!m.list.length) throw {message:"Der Server hat keine Modelle geliefert."};
+  SET.serverModels = m.list;
+  S.msg = {kind:"ok", html:`<b>${m.list.length} Modelle</b> geladen${m.base === url ? "" : " (über <code>/api</code>)"}; das Modell lässt sich jetzt wählen.`};
   return S.view === "ki" ? settingsView("ki") : undefined;
 }
 /* Anbieter und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
