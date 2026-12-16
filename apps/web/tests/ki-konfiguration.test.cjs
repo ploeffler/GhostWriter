@@ -174,6 +174,13 @@ const saveApi = save().api;
   assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:1234/"), "http://127.0.0.1:1234", "LM Studio bleibt ohne Zusatz");
   assert.equal(base.api.kiAccessModelUrl({id:"local", base_url:"http://127.0.0.1:3000/api"}), "http://127.0.0.1:3000/api/v1/models");
   assert.match(base.api.kiBody(), /Bei Open WebUI mit <code>\/api<\/code> eintragen \(<code>http:\/\/127\.0\.0\.1:3000\/api<\/code>\)/);
+  // #1382: mit offenem Buch bleiben Anbieter und Modell in den Bucheinstellungen
+  base.api.S.book = {branch:"buch/a"};
+  const mitBuch = base.api.kiBody();
+  assert.equal(/id="ki-prov"/.test(mitBuch), false, "kein Buch-Anbieterfeld in den allgemeinen Einstellungen");
+  assert.equal(/id="ki-model"/.test(mitBuch), false, "kein Buch-Modellfeld in den allgemeinen Einstellungen");
+  assert.match(mitBuch, /data-act="ps-open-provider"/, "der Weg zu „Modellanbieter (Buch)“ steht hier");
+  delete base.api.S.book;
 
   // HTML statt Daten: einmal /api versuchen, das Ergebnis zeigen (#1378)
   const html = {status:200, ok:true, headers:{get: () => "text/html"}, json: async () => { throw new SyntaxError("Unexpected token '<'"); }};
