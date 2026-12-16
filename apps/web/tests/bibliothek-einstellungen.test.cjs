@@ -30,7 +30,7 @@ function make(o){
     store: {get:k => (mem.has(k) ? mem.get(k) : null), set:(k,v) => mem.set(k, String(v))},
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
     $: id => id === "app" ? app : (elements[id] || null),
-    document: {addEventListener(){}, createElement:() => ({style:{}, innerHTML:""}), getElementById:() => null},
+    document: {addEventListener(){}, createElement:() => ({style:{}, innerHTML:"", attrs:{}, setAttribute(k, v){ this.attrs[k] = v; }}), getElementById:() => null},
     window: {scrollTo(){}, jsyaml:yaml},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false),
     getFile: async path => { if (!(path in files)) throw {status:404, code:"http_404"}; return {text:files[path]}; },
@@ -41,7 +41,7 @@ function make(o){
     psCheck: (sc, v, p, out) => {},
     busy(){}, crumbs(){}, msgBox: () => "", errText: e => (e && e.message) || String(e)
   };
-  harness.settings(ctx, "libAssistantCard, libFileCard, libSkillSlug, libAssistantSave, libFileSave, librarySettingsView, SET, S");
+  harness.settings(ctx, "libAssistantCard, libFileCard, libSkillSlug, libAssistantSave, libFileSave, librarySettingsView, librarySettingsButton, SET, S");
   return {ctx, api:ctx.api, calls, app, elements, files};
 }
 
@@ -89,6 +89,35 @@ function make(o){
   const bad = make({yaml:{load:() => { throw new Error("kaputt"); }, dump:v => JSON.stringify(v)},
     elements:{"lib-file-providers":{value:"x"}}});
   await assert.rejects(() => bad.api.libFileSave("providers"), e => /kein gültiges YAML/.test(e && e.message));
+
+  // „Bibliothek-Einstellungen“ steht im Kopf des Regal-Rahmens, nicht in einer Leiste außerhalb (#1385)
+  function headFake(){
+    const kids = [], head = {children:kids,
+      querySelector: sel => sel === "#gw-data" ? kids.find(k => k.attrs && k.attrs.id === "gw-data")
+        : sel === '[data-act="library-settings-open"]' ? kids.find(k => k.attrs && k.attrs["data-act"] === "library-settings-open") : null,
+      appendChild: el => { kids.push(el); return el; },
+      insertBefore: (el, ref) => { const i = kids.indexOf(ref); kids.splice(i < 0 ? kids.length : i, 0, el); return el; }};
+    kids.push({attrs:{id:"gw-data"}});
+    return head;
+  }
+  const head = headFake(), frame = {querySelector: sel => sel === "[data-gw-head]" ? head : null};
+  const regalRoot = {querySelector: sel => sel === "#gw-regal" ? frame : null};
+  const regal = make();
+  regal.api.librarySettingsButton(regalRoot);
+  const btn = head.children[0];
+  assert.equal(btn.className, "gw-regal-btn gw-regal-settings");
+  assert.equal(btn.attrs["data-act"], "library-settings-open");
+  assert.equal(btn.attrs["aria-label"], "Bibliothek-Einstellungen");
+  assert.equal(btn.attrs.title, "Bibliothek-Einstellungen");
+  assert.equal(btn.attrs.type, "button");
+  assert.match(btn.innerHTML, /ti-settings/);
+  assert.equal(head.children.length, 2, "kein zweiter Knopf und keine Leiste daneben");
+  regal.api.librarySettingsButton(regalRoot);
+  assert.equal(head.children.length, 2, "zweiter Aufruf legt nichts doppelt an");
+
+  const ohneRahmen = make();
+  ohneRahmen.api.librarySettingsButton({querySelector: () => null});
+  assert.equal(ohneRahmen.ctx.document.getElementById("gw-regal"), null, "ohne Regal passiert nichts");
 
   console.log("bibliothek-einstellungen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
