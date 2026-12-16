@@ -113,6 +113,21 @@ function make(o){
   api.S.book = {branch:"buch/a"};
   assert.deepEqual({p:api.kiProvider().provider, m:api.kiProvider().model, o:api.kiProvider().origin}, {p:"google", m:"gemini-buch", o:"book"});
   assert.match(api.kiBody(), /data-act="ps-open-provider"/, "der Weg zum Buchwert steht in den Bucheinstellungen (#1382)");
+  // #1427: Die Bibliothekskarte zeigt den Wert der Bibliothek, nicht den des Buchs; der geltende Wert steht als Hinweis daneben
+  const overridden = api.kiLibraryProviderCard();
+  assert.match(overridden, /<option value="anthropic" selected>/, "Feld zeigt den Bibliothekswert");
+  assert.equal(/<option value="google" selected>/.test(overridden), false, "nicht den Buchwert");
+  assert.match(overridden, /id="ki-model"[^>]*value="claude-bib"/, "Modell der Bibliothek");
+  assert.match(overridden, /Gilt derzeit: Google \(Gemini\) · gemini-buch, aus Buch/, "geltender Wert als Hinweis");
+  // #1428: Mit geholter Modellliste erscheint eine Auswahl, der Bibliothekswert ist vorausgewählt, eine eigene Kennung bleibt möglich
+  api.SET.accessModels = {anthropic:["claude-a", "claude-bib", "claude-c"]};
+  const withList = api.kiLibraryProviderCard();
+  assert.match(withList, /<select id="ki-model-sel"/, "Auswahlfeld, wenn Modelle geholt sind");
+  assert.match(withList, /<option value="claude-bib" selected>/, "gespeicherter Wert vorausgewählt");
+  assert.match(withList, /placeholder="oder eigene Kennung eintragen"/, "Weg für eigene Kennungen");
+  api.SET.accessModels = {};
+  assert.equal(api.kiLibraryProviderCard().includes('id="ki-model-sel"'), false, "ohne Liste bleibt es beim Freitextfeld");
+  assert.match(api.kiLibraryProviderCard(), /<input id="ki-model" type="text"/);
 
   // Mit Buch: Anbieter und Modell aus ghostwriter.yml, Warnung ohne Schlüssel
   const S = {book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic"], default:{provider:"anthropic", model:"claude-x"}}}};
@@ -222,7 +237,7 @@ function make(o){
   assert.match(ac, /KI-Zugänge der Bibliothek/);
   assert.match(ac, /KEY_NAME/);
   assert.match(ac, /OpenHands/);
-  assert.match(ac, /Lokaler Server \(Open WebUI\)/);
+  assert.match(ac, /Eigener Server \(OpenAI-kompatibel\)/);
   assert.match(ac, /data-act="ki-access-save"/);
   assert.match(ac, /data-act="ki-access-models" data-id="anthropic"/);
   assert.match(ar.api.kiKeyNamesCard(), /Zentrale Ablage/);

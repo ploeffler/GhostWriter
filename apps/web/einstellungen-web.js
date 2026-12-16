@@ -25,7 +25,7 @@ const KI_ACCESS_DEFS = [
   {id:"anthropic", name:"Anthropic", model:"claude-sonnet-5-5", key_name:"ANTHROPIC_API_KEY"},
   {id:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY"},
   {id:"openai", name:"OpenAI", model:"gpt-6.1-sol", key_name:"OPENAI_API_KEY"},
-  {id:"local", name:"Lokaler Server (Open WebUI)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api"}
+  {id:"local", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api"}
 ];
 function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] || {}).name || id; }
 /* Open WebUI bedient die OpenAI-Schnittstelle unter /api (#1378); LM Studio und Ollama brauchen keinen Zusatz. */
@@ -1138,8 +1138,22 @@ function kiModelProviderIds(){
   return [...new Set([...Object.keys(KI_PROVIDERS), ...Object.keys(KI_AGENT_PROVIDERS), ...extra].filter(id => id && !KI_EXECUTOR_NAMES.includes(id)))];
 }
 function kiProviderIds(){ return kiModelProviderIds(); }
-function kiProviderOptions(){
-  const p = kiProvider(), ids = kiModelProviderIds(), cur = ids.includes(p.provider) ? p.provider : "";
+/* #1428: Modellfeld. Sind für den Anbieter Modelle geholt (SET.accessModels), erscheint eine Auswahl mit dem aktuellen Wert
+   vorausgewählt; daneben bleibt ein Feld für eine eigene Kennung (Eingabe geht vor). Ohne Liste bleibt es beim Freitextfeld. */
+function kiModelField(prov, cur, cls){
+  const c = cls ? ` class="${cls}"` : "", list = (SET.accessModels || {})[prov] || [], val = String(cur || "");
+  if (!list.length) return `<input id="ki-model"${c} type="text" value="${esc(val)}" placeholder="Modellname" style="width:100%">`;
+  const opts = [...new Set([val, ...list].filter(Boolean))];
+  return `<select id="ki-model-sel"${c} style="width:100%"><option value="">– Modell wählen –</option>${opts.map(m => `<option value="${esc(m)}"${m === val ? " selected" : ""}>${esc(m)}</option>`).join("")}</select>`
+    + `<input id="ki-model"${c} type="text" value="" placeholder="oder eigene Kennung eintragen" style="width:100%;margin-top:4px">`;
+}
+function kiModelBox(prov, cur, cls){ return `<span id="ki-model-box" style="display:block">${kiModelField(prov, cur, cls)}</span>`; }
+function kiModelValue(){
+  const t = (($("ki-model") || {}).value || "").trim(); if (t) return t;
+  return (($("ki-model-sel") || {}).value || "").trim();
+}
+function kiProviderOptions(want){
+  const p = kiProvider(), ids = kiModelProviderIds(), pick = want === undefined ? p.provider : want, cur = ids.includes(pick) ? pick : "";
   const head = cur ? "" : `<option value="" selected>– Modellanbieter wählen –</option>`;
   return head + ids.map(id => `<option value="${esc(id)}"${id === cur ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
 }
@@ -1186,7 +1200,7 @@ function kiAccessCard(){
       <td><label style="display:block;font-size:13px"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
       <td><span style="color:${color}">●</span> <span class="dim">${esc(st.text)}</span></td></tr>`;
   }).join("");
-  return `<section class="card"><b>KI-Zugänge der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der lokale Server (Open WebUI). Je Zugang Modell und <code>KEY_NAME</code>; der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Ein Buch kann nur Modell und Schlüssel überschreiben und der Cloud-Übertragung widersprechen.</p>
+  return `<section class="card"><b>KI-Zugänge der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der eigene Server (OpenAI-kompatibel). Je Zugang Modell und <code>KEY_NAME</code>; der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Ein Buch kann nur Modell und Schlüssel überschreiben und der Cloud-Übertragung widersprechen.</p>
     <table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>
     <button class="btn pri" data-act="ki-access-save">Zugänge speichern</button><div id="setkiaccess" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
@@ -1277,16 +1291,19 @@ function kiLegacyHint(){
   return `<p class="dim" role="status" style="margin:6px 0;color:#b45309">Kein Modellanbieter: ${esc(bad.join(", "))}. Der Eintrag bleibt unverändert; bitte einen Modellanbieter wählen, gespeichert wird erst mit Klick.</p>`;
 }
 function kiLibraryProviderCard(){
-  const p = kiProvider(), srvLib = kiLibServer();
+  const p = kiProvider(), srvLib = kiLibServer(), lib = kiLibAi();
+  /* #1427: Das Feld zeigt den Wert der Bibliothek (ai.yml), den diese Karte auch schreibt; der geltende Wert steht daneben. */
+  const libProv = String(lib.default_provider || ""), libModel = String(lib.default_model || "");
+  const gilt = (p.origin === "library" || p.origin === "none") ? "" : `<p class="dim" style="margin:6px 0" data-ki-gilt="1">Gilt derzeit: ${esc(kiProviderName(p.provider))}${p.model ? " · " + esc(p.model) : ""}, ${esc(kiOriginText(p.origin))}. Der Standard der Bibliothek greift dort, wo das Buch nichts eigenes einträgt.</p>`;
   return kiExecutorCard() + `<section class="card"><b>Modellanbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
-    <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Lokaler Server für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell am lokalen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions(libProv)}</select></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modell ${kiModelBox(libProv, libModel)}</label>
+    <label style="display:block;margin:6px 0;font-size:13px">Eigener Server (OpenAI-kompatibel) für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:13px">Modell am eigenen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
     <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
     <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
     ${kiKeysBlock()}
-    <p class="dim" style="margin:6px 0">Herkunft der geltenden Angabe: ${esc(kiOriginText(p.origin))}.</p></section>` + kiAccessCard() + kiKeyNamesCard();
+    ${gilt}</section>` + kiAccessCard() + kiKeyNamesCard();
 }
 function kiModelsCard(){
   const model = store.get("gw.model") || "";
@@ -1701,7 +1718,7 @@ async function kiFetchServerModels(){
 /* Anbieter und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
 async function kiSaveProvider(){
   if (!S.book || S.view === "library-settings") return kiSaveLibrary();   /* Bibliothek-Einstellungen schreiben ai.yml, auch bei offenem Buch (#1382) */
-  const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
+  const prov = (($("ki-prov") || {}).value || ""), model = kiModelValue();
   if (!prov) throw {message:"Bitte einen Modellanbieter wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
@@ -1723,7 +1740,7 @@ async function kiSaveProvider(){
 }
 /* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
 async function kiSaveLibrary(){
-  const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
+  const prov = (($("ki-prov") || {}).value || ""), model = kiModelValue();
   const url = kiOpenAiBase((($("ki-lib-srv-url") || {}).value || "").trim()), srvModel = (($("ki-lib-srv-model") || {}).value || "").trim();
   if (!prov) throw {message:"Bitte einen Modellanbieter wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   if (url && !/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
@@ -2171,6 +2188,9 @@ document.addEventListener("input", ev => {
   }
 });
 document.addEventListener("change", ev => {
+  if (ev.target && ev.target.id === "ki-prov"){   // #1428: Anbieterwechsel lädt das Modellfeld passend
+    const box = $("ki-model-box"); if (box) box.innerHTML = kiModelField(ev.target.value, "", ($("ki-model") || $("ki-model-sel") || {}).className || "");
+  }
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
   if (ev.target.dataset && ev.target.dataset.act === "set-margin"){
     const use = setMarginToggle(ev.target.value), out = $("setmarginval"), el = $("setmarginmsg");

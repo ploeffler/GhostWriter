@@ -15,6 +15,8 @@ const css = read("web.css");
 assert.match(css, /:root\{--gw-margin:24px\}/, "Rand-Vorgabe steht an der Wurzel");
 assert.match(css, /\.one\{max-width:none;padding-inline:var\(--gw-margin,24px\)\}/, "Inhaltsblock ohne Deckel, Rand auf beiden Seiten");
 assert.match(css, /main:has\(>\.one\)\{max-width:none;padding-inline:0\}/, "main gibt Deckel und Querrand ab, wenn .one darin liegt (#1426)");
+// #1431: kein fest geschriebener Anbietername im Markup der Chats
+for (const f of ["abschnitt-breit-web.js", "figuren-chat-web.js"]) assert.equal(/>\s*OpenHands\s*</.test(read(f)) || /Nachricht an OpenHands/.test(read(f)), false, "kein Anbieter-Literal in " + f);
 assert.equal(/max-width:48rem/.test(css), false, "Lesebreite 48rem entfällt");
 assert.match(css, /\.gw-sep::after\{content:"⋯"/, "sichtbarer Griff am Trenner");
 assert.match(css, /\.gw-sep:hover::after/, "Griff hebt sich beim Überfahren hervor");

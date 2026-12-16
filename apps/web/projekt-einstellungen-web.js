@@ -392,7 +392,7 @@ function psExtraRender(st){
     const p = kiProvider();
     html = `<p class="dim">Anbieter und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek; wer einen Lauf ausführt, steht in den allgemeinen Einstellungen unter „Ausführender Dienst“.</p>${kiLegacyHint()}
       <label>Modellanbieter<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
-      <label>Modell<input class="in" id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname"></label>`;
+      <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>`;
   } else if (kind === "consent"){
     /* Widerspruch des Buchs (#1301, #1382): Zustimmung der Bibliothek bleibt in ai.yml, hier steht nur das Buch. */
     const lib = ohConsentLib(), libText = !lib ? "noch nicht erteilt" : lib.granted === true ? `erteilt${lib.granted_at ? " am " + esc(lib.granted_at) : ""}${lib.granted_by ? " von " + esc(lib.granted_by) : ""}` : `widerrufen${lib.revoked_at ? " am " + esc(lib.revoked_at) : ""}${lib.revoked_by ? " von " + esc(lib.revoked_by) : ""}`;
