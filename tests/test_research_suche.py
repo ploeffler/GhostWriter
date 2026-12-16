@@ -367,6 +367,18 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(validate_project.provider_errors({'ai_providers': ai}, 'ghostwriter.yml'), [])
 
 
+    def test_validate_project_accepts_access_providers(self):
+        # #1436: openhands ist ein Zugang (ai.accesses), kein Dienst aus providers.yml
+        ai = {'available': ['tavily'], 'default': {'provider': 'openhands', 'model': ''}}
+        self.assertEqual(validate_project.provider_errors({'ai_providers': ai}, 'ghostwriter.yml'), [])
+        ai['default']['provider'] = 'unbekannt'
+        errors = validate_project.provider_errors({'ai_providers': ai}, 'ghostwriter.yml')
+        self.assertTrue(any('provider unbekannt steht nicht in available' in e for e in errors), errors)
+        ai['default']['provider'] = 'eigen'
+        cfg = {'ai_providers': ai, 'ai': {'accesses': {'eigen': {}}}}
+        self.assertEqual(validate_project.provider_errors(cfg, 'ghostwriter.yml'), [])
+
+
 class WorkflowTest(unittest.TestCase):
     def test_provider_each_names_only_the_secret(self):
         tmp, base = book()

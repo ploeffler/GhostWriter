@@ -129,6 +129,11 @@ def known_services():
             for s in data.get(section) or []}
 
 
+# Zugangskennungen des Zugangsmodells (ai.accesses, #1322a): gültige Anbieter einer Rolle, auch wenn sie nicht in
+# `ai_providers.available` oder `providers.yml` stehen (#1436).
+ACCESS_PROVIDERS = frozenset({'openhands', 'anthropic', 'google', 'openai', 'local'})
+
+
 def provider_errors(config, config_path):
     errors, known = [], known_services()
     ap = config.get('ai_providers') or {}
@@ -143,7 +148,8 @@ def provider_errors(config, config_path):
             errors.append(f'{config_path}: ai_providers.services.{sid}: Dienst steht nicht in available')
     if not available:
         return errors
-    allowed = set(available) | {'chat', ''}
+    accesses = set((config.get('ai') or {}).get('accesses') or {})
+    allowed = set(available) | ACCESS_PROVIDERS | accesses | {'chat', ''}
     for role, entry in ap.items():
         if role in ('available', 'rules', 'services') or not isinstance(entry, dict):
             continue
