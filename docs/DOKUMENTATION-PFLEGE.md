@@ -127,6 +127,18 @@ Geroutet wird ausschließlich über `an:`-Labels; ein Rollenname im Text allein 
 - `python3 scripts/check_docs.py` ausführen. Nach dem Commit `python3 scripts/verify.py` ausführen; den vollständigen Prüfbericht übernehmen und den Diff von Hand auf unerwünschte Änderungen, Fehlerbehandlung und Randfälle prüfen. GitHub `validate` muss grün sein. Der Check „Workers Builds: ghostwriter-api“ schlägt auf Feature-Branches erwartungsgemäß fehl und zählt nicht als `validate`.
 - Neue Bedienbegriffe in derselben Änderung in `docs/BEDIENGLOSSAR.md` und `docs/USER-GLOSSARY.en.md` ergänzen. Beide Glossare alphabetisch pflegen und A–Z-Index sowie Eintragsanker aktualisieren.
 
+### Wirkungsprüfung vor dem Merge (#1432)
+
+Grüne Prüfläufe belegen, dass nichts Bestehendes bricht – nicht, dass der Auftrag wirkt. Vor jedem Merge geht die Sitzung deshalb die zugesagte Wirkung durch:
+
+- **Was sieht der Autor?** Den Schritt aus dem Auftrag einmal selbst gehen (Einstellung ändern, Ansicht öffnen, Knopf drücken) und das Ergebnis benennen. „Die Tests sind grün“ ersetzt das nicht.
+- **Messwert statt Zusicherung:** Bei Layout, Abständen und Breiten den tatsächlichen Wert messen oder ein Bildschirmfoto mit Fensterbreite beilegen. Ein Test, der nur eine CSS-Variable prüft, belegt die Wirkung nicht.
+- **Neue Schichten erreichbar:** Ein neuer Weg (Anschluss, Umschaltung, Fabrik) braucht einen Test, der ihn einschaltet und benutzt. Toter Code ist kein grüner Code.
+- **Zusagen wörtlich nehmen:** Steht im Hilfetext „mindestens 15 px“, wird 15 px nachgemessen. Weicht der sichtbare Wert ab, bleibt der PR offen – unabhängig von den Prüfläufen.
+- **Veröffentlichung nicht als Erfolg melden**, solange ein Punkt darin nachweislich nicht wirkt; den offenen Punkt im Release benennen und als Issue festhalten.
+
+Beispiel aus 1.9.17: Der Regler „Abstand zum Fensterrand“ schrieb `--gw-margin` korrekt, `main` behielt aber `max-width:1320px` und einen eigenen Querrand. Bei 15 px Einstellung blieben 362 px bis zum Inhalt (#1426). Die Tests prüften den Variablenwert, keiner den Abstand; der Release ging mit grünem `validate` und `library` durch. Ebenso blieb der OpenHands-Anschluss unerreichbar, weil niemand die Umschaltung einschaltete (#1430).
+
 ### Commit, Pull Request und Freigaben
 
 - Der erste Commit-Titel beginnt mit der Issue-Nummer, auf Deutsch und im Format `#<Issue>: <kurze Beschreibung>`, zum Beispiel:
