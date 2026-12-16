@@ -19,6 +19,8 @@ Nach „Neu initialisieren" ([#1413](https://github.com/ploeffler/GhostWriter/is
 
 Gibt es keine Sicherung, ist es ein frischer Anfang ohne Rückfrage. Gibt es eine, nennt die Sitzung sie und **fragt**, ob sie eingelesen oder frisch begonnen werden soll – sie übernimmt nichts stillschweigend. Bei mehreren: neueste zuerst, dann fragen.
 
+In **Buchsitzungen** gilt das anders: Dort wird eine vorhandene Sicherung **ohne Rückfrage geladen** ([START.md](../START.md)) – der Autor hat beim Sichern entschieden, dass er weiterarbeiten will. Die Rückfrage bleibt der Programmseite vorbehalten, wo Rollen und Aufträge wechseln.
+
 ## Regeln in Kurzform
 
 Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen), `CLAUDE.md` bzw. `AGENTS.md`.
