@@ -11,11 +11,15 @@ assert.match(breitSrc, /gw-texton", store\.get\("gw\.wide\.text"\) === "1"/, "be
 assert.equal(/\.gw-textbar/.test(read("web.css")), false, "keine Leiste über dem Text mehr");
 // #1306: Seite nutzt den Platz abzüglich des gewählten Rands; Griff sichtbar; zu breite Altwerte fallen zurück
 const css = read("web.css");
-assert.match(css, /\.one\.one-wide\{max-width:none;padding-inline:var\(--gw-margin,24px\)\}/, "Deckel weg, Rand einstellbar");
+// #1383: äußerer Abstand an der Wurzel, beide Seiten gleich, mindestens 15 px; Lesebreite 48rem entfällt
+assert.match(css, /:root\{--gw-margin:24px\}/, "Rand-Vorgabe steht an der Wurzel");
+assert.match(css, /\.one\{max-width:none;padding-inline:var\(--gw-margin,24px\)\}/, "Inhaltsblock ohne Deckel, Rand auf beiden Seiten");
+assert.equal(/max-width:48rem/.test(css), false, "Lesebreite 48rem entfällt");
 assert.match(css, /\.gw-sep::after\{content:"⋯"/, "sichtbarer Griff am Trenner");
 assert.match(css, /\.gw-sep:hover::after/, "Griff hebt sich beim Überfahren hervor");
 assert.match(breitSrc, /function wideMargin\(\)/, "Rand kommt je Gerät aus dem Speicher");
-assert.match(breitSrc, /one\.style\.setProperty\("--gw-margin"/, "Rand wird an der Seite gesetzt");
+assert.equal(/setProperty\("--gw-margin"/.test(breitSrc), false, "der Buchaufbau setzt den Rand nicht selbst (#1383)");
+assert.match(breitSrc, /WIDE_MARGIN_MIN = 15/, "mindestens 15 px");
 assert.match(breitSrc, /Spalten lassen sich ziehen\./, "einmaliger Hinweis auf das Ziehen");
 const lite = read("vendor/gw-lite.js"), m = /\["abschnitt-bearbeiten"\]\s*=\s*\{html:("(?:[^"\\]|\\.)*")/.exec(lite);
 assert.ok(m, "Vorlage abschnitt-bearbeiten nicht in vendor/gw-lite.js gefunden");
@@ -40,6 +44,17 @@ assert.equal(ctx.api.wideFit(1920 - 48, 360, 520), true, "breiter Schirm: gezoge
 assert.equal(ctx.api.wideFit(1400 - 48, 360, 520), false, "zu breite Altwerte: Textspalte zu schmal");
 assert.equal(ctx.api.wideFit(1400 - 48, 250, 360), true, "Vorgabebreiten passen auch bei 1400 px");
 assert.equal(ctx.api.wideMargin(), 24, "ohne Angabe 24 px");
+// #1383: gespeicherte 0 px werden auf 15 px angehoben; neue Werte gelten, alte Schlüssel werden weiter gelesen
+const marginStore = v => ({get(k){ return v[k] == null ? "" : String(v[k]); }, set(){}});
+ctx.store = marginStore({ "gw.wide.margin": 0 });
+assert.equal(ctx.api.wideMargin(), 15, "alter Wert 0 wird auf 15 px angehoben");
+ctx.store = marginStore({ "gw.margin": 64 });
+assert.equal(ctx.api.wideMargin(), 64, "neuer Wert gilt");
+ctx.store = marginStore({ "gw.margin": 4, "gw.wide.margin": 48 });
+assert.equal(ctx.api.wideMargin(), 15, "zu kleine Werte werden angehoben");
+ctx.store = marginStore({ "gw.margin": "abc" });
+assert.equal(ctx.api.wideMargin(), 24, "unbekannter Wert fällt auf die Vorgabe zurück");
+ctx.store = marginStore({});
 assert.deepEqual(["goal", "marker", "marker", "checks", "checks", "hints", "chars", "chars", "ms", "fc", "steer", "save", "other"].join(), Object.keys(R).map(role).join());
 const lock = kids => ({children:kids}), full = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"].map(k => R[k]);
 assert.equal(ctx.api.wideClassify(lock(full)).ok, true, "vollständige Folge");

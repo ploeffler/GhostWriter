@@ -103,7 +103,7 @@ function wideApply(root){
   const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
   wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
-  const one = root.closest ? root.closest(".one") : null; if (one){ one.classList.add("one-wide"); one.style.setProperty("--gw-margin", wideMargin() + "px"); }
+  const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
 }
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
@@ -118,9 +118,15 @@ function wideFold(wrap, off){
   const b = wrap.querySelector("[data-wfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
   const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
 }
-/* Abstand zum Fensterrand (#1306): je Gerät in den Einstellungen gewählt. */
-const WIDE_MARGINS = [0, 24, 48, 96], WIDE_MARGIN_DEF = 24;
-function wideMargin(){ const raw = store.get("gw.wide.margin"); if (raw == null || raw === "") return WIDE_MARGIN_DEF; const v = Number(raw); return WIDE_MARGINS.includes(v) ? v : WIDE_MARGIN_DEF; }
+/* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
+   Gesetzt wird er dort an der Wurzel (--gw-margin); hier wird er nur gelesen, um die Spaltenbreiten zu prüfen. */
+const WIDE_MARGIN_KEY = "gw.margin", WIDE_MARGIN_OLD = "gw.wide.margin", WIDE_MARGIN_MIN = 15, WIDE_MARGIN_MAX = 240, WIDE_MARGIN_DEF = 24;
+function wideMargin(){
+  const raw = store.get(WIDE_MARGIN_KEY), old = raw == null || raw === "" ? store.get(WIDE_MARGIN_OLD) : raw;
+  if (old == null || old === "") return WIDE_MARGIN_DEF;
+  const v = Math.round(Number(old));
+  return Number.isFinite(v) ? Math.min(WIDE_MARGIN_MAX, Math.max(WIDE_MARGIN_MIN, v)) : WIDE_MARGIN_DEF;
+}
 /* Gespeicherte Spaltenbreiten fallen auf die Vorgaben zurück, wenn der Text zu schmal würde (#1306).
    Abgezogen werden zwei Griffe (je 10 px) und zwei Spaltenabstände (je 12 px). */
 const WIDE_TEXT_MIN = 560;
@@ -620,7 +626,7 @@ function bookWideApply(root){
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
   frame.classList.add("gw-book-wide"); frame.dataset.bookwide = "on";
-  if (one){ one.classList.add("one-wide"); one.style.setProperty("--gw-margin", wideMargin() + "px"); }
+  if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
   frame.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   bookRestore(frame);
 }

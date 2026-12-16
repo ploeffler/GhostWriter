@@ -133,11 +133,14 @@
 .gw-bs-card-note{margin:6px 0 0;font-size:12px}
 .gw-bs-src{margin:0 0 10px;padding:8px;font:12px/1.45 var(--font-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1,#fff);border:.5px solid var(--border,#d6d3c8)}
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
+/* Äußerer Abstand des Buchinhalts (#1383): --gw-margin steht an der Wurzel und gilt damit in Buch-, Abschnitts-
+   und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
+:root{--gw-margin:24px}
+.one{max-width:none;padding-inline:var(--gw-margin,24px)}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
 @media (min-width:1400px){
-  .one.one-wide{max-width:none;padding-inline:var(--gw-margin,24px)}   /* voller Platz abzüglich gewähltem Rand (#1306) */
   #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
   #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
   #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
@@ -156,7 +159,7 @@
   #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side,#gw-abschnitt.gw-wide.gw-texton .gw-sep{display:none}
   #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
-  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Seitenspalten ausblenden“: Lesebreite wie bisher (#1308) */
+  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1}   /* „Seitenspalten ausblenden“: der Text nutzt den Platz bis zum Rand (#1383, Lesebreite 48rem entfällt) */
   /* Trenngriffe und einklappbare Reiterspalte (#1050) */
   .gw-sep{display:block;grid-row:2;align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative;outline:none}
   #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
@@ -311,5 +314,5 @@ body.ki-modal-open{overflow:hidden}
   #gw-frame.gw-book-wide.gw-side-off .gw-bw-right .gw-pane{display:none!important}
   #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
-  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;max-width:48rem;justify-self:center;width:100%}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
