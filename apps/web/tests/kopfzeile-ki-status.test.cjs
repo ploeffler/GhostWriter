@@ -1,9 +1,10 @@
-// Kopfzeile (#1324): Status der KI-Verbindungen, Lampe, Text und Klick auf die KI-Einstellungen.
-// Grün nur bei aktiver Konversation; schlafend/nicht gestartet ist grau (Entscheidung 15.12.2026).
+// Kopfzeile (#1324, #1386): vier Zustände auf einen Blick – nicht eingerichtet (gelb), bereit/nicht gestartet (grau),
+// läuft (grün), Fehler (rot); dazwischen „startet oder wird geprüft“ (blau). Text, Tooltip und aria-label nennen dasselbe.
 // Aufruf: node apps/web/tests/kopfzeile-ki-status.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "kopf-status-web.js"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "..", "web.css"), "utf8");
 
 function make(){
   const text = {textContent:""}, events = [], opened = [];
@@ -13,73 +14,116 @@ function make(){
     provider:{provider:"openhands", model:"deepseek-v4.1-flash"},
     status:{state:"ok", text:"OpenHands · deepseek-v4.1-flash"},
     conv:{id:"conv-1", book:"buch", sandbox_id:"sb-1"},
-    check:{state:"ok", sandbox:"running"}
+    check:{state:"ok", sandbox:"running"},
+    caps:{progress:true, cancel:true, cost:false, summary:false}
   };
   const ctx = {document:{getElementById:id => id === "kistatus" ? btn : null, addEventListener(){}, hidden:false},
-    window:{addEventListener(){}}, console, GW_PORTS:{views:{settings:arg => opened.push(arg)}}, OH_CHECK:null,
+    window:{addEventListener(){}}, console, GW_PORTS:{views:{settings:arg => opened.push(arg)}, ai:{provider:() => world.provider.provider, capabilities:() => world.caps}}, OH_CHECK:null,
     OH_LAST:{state:"", text:""},
     kiProvider:() => world.provider, kiStatus:() => world.status, ohConv:() => world.conv, ohCheckGet:() => world.check,
     show(){ throw new Error("show sollte nicht nötig sein"); }};
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.api = {kiHeaderState, kiHeaderRender, kiHeaderInit, kiHeaderOpen, GW_PORTS};", ctx);
+  vm.runInContext(src + "\nthis.api = {kiHeaderState, kiHeaderRender, kiHeaderLabel, kiHeaderInit, kiHeaderOpen, GW_PORTS};", ctx);
   return {ctx, api:ctx.api, btn, text, events, opened, world};
 }
 
 (async () => {
   let {ctx, api, btn, text, events, opened, world} = make();
+
+  // 1) aktive Sitzung: grün, Text „läuft“
   let h = api.kiHeaderRender();
   assert.equal(h.state, "ok", "laufende Konversation ist grün");
   assert.equal(btn.dataset.state, "ok");
-  assert.equal(text.textContent, "OpenHands · deepseek-v4.1-flash · aktiv");
-  assert.match(btn.title, /aktiv/);
+  assert.equal(text.textContent, "OpenHands · deepseek-v4.1-flash · läuft");
+  assert.match(btn.title, /läuft/);
+  assert.match(btn["aria-label"], /läuft/);
   assert.match(btn["aria-label"], /Klicken für die KI-Einstellungen/);
   assert.equal(btn.title.includes("secret"), false);
 
+  // 2) Verbindung steht, keine Sitzung: grau, Text „bereit, nicht gestartet“
+  world.conv = null; world.check = {state:"ok", sandbox:"none"};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "idle", "bereit ohne Sitzung ist grau");
+  assert.equal(btn.dataset.state, "idle");
+  assert.match(text.textContent, /bereit, nicht gestartet/);
+  assert.match(btn.title, /bereit, nicht gestartet/);
+  assert.match(btn["aria-label"], /bereit, nicht gestartet/);
+  assert.equal(api.kiHeaderLabel("idle"), "bereit, nicht gestartet");
+
+  // 3) nicht eingerichtet: Warnfarbe gelb, Text nennt den Zustand, nicht nur den Schlüssel
+  world.status = {state:"warn", text:"OpenHands · kein Schlüssel"};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "warn", "fehlender Schlüssel ist gelb, nicht grau und nicht rot");
+  assert.equal(btn.dataset.state, "warn");
+  assert.equal(text.textContent, "OpenHands · nicht eingerichtet");
+  assert.match(btn.title, /nicht eingerichtet/);
+  assert.match(btn["aria-label"], /nicht eingerichtet/);
+  assert.equal(api.kiHeaderLabel("warn"), "nicht eingerichtet");
+
+  // ohne Anschluss (keine Fähigkeiten der Verbindung) gilt dasselbe, auch wenn ein Schlüssel da wäre
+  world.status = {state:"ok", text:"OpenHands · deepseek-v4.1-flash"}; world.caps = null;
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "warn", "ohne Verbindung nicht eingerichtet, auch mit Schlüssel");
+  assert.equal(text.textContent, "OpenHands · deepseek-v4.1-flash · nicht eingerichtet");
+  world.caps = {progress:true, cancel:true, cost:false, summary:false};
+
+  // 4) Fehler: rot, auch bei gescheitertem Prüflauf
   world.status = {state:"err", text:"OpenHands hat den Schlüssel abgelehnt (HTTP 401)."};
   h = api.kiHeaderRender();
   assert.equal(h.state, "err");
   assert.equal(btn.dataset.state, "err");
   assert.match(text.textContent, /HTTP 401/);
-
-  world.status = {state:"warn", text:"OpenHands · kein Schlüssel"};
-  assert.equal(api.kiHeaderState().state, "none", "fehlender Schlüssel ist grau, nicht rot");
+  assert.equal(api.kiHeaderLabel("err"), "Fehler");
   world.status = {state:"warn", text:"OpenHands-Prüfung: Fehler"};
   assert.equal(api.kiHeaderState().state, "err", "Prüffehler ist rot");
 
-  world.status = {state:"ok", text:"OpenHands"};
+  // 5) dazwischen: Prüfung und Start sind blau (busy), nicht gelb
+  world.status = {state:"ok", text:"OpenHands"}; world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"};
   world.check = {state:"busy", sandbox:"running"};
-  assert.equal(api.kiHeaderState().state, "busy", "während der Prüfung gelb");
-
-  world.check = {state:"ok", sandbox:"paused"};
-  h = api.kiHeaderState();
-  assert.equal(h.state, "none", "schlafende Konversation ist grau");
-  assert.match(h.text, /schlafend/);
-
+  assert.equal(api.kiHeaderState().state, "busy", "während der Prüfung blau");
   world.check = {state:"ok", sandbox:"starting"};
-  assert.equal(api.kiHeaderState().state, "busy", "startende Konversation ist gelb");
+  assert.equal(api.kiHeaderState().state, "busy", "startende Konversation ist blau");
   assert.match(api.kiHeaderState().text, /startet/);
 
+  // 6) Sandbox- und Konversationszustände
+  world.check = {state:"ok", sandbox:"paused"};
+  h = api.kiHeaderState();
+  assert.equal(h.state, "idle", "schlafende Konversation ist grau");
+  assert.match(h.text, /schlafend/);
   world.check = {state:"ok", sandbox:"error"};
   assert.equal(api.kiHeaderState().state, "err", "Fehler der Konversation ist rot");
+  world.check = {state:"ok", sandbox:"missing"};
+  assert.equal(api.kiHeaderState().state, "warn", "fehlende Sandbox ist gelb");
+  world.conv = null; world.check = {state:"ok", sandbox:"none"};
+  assert.equal(api.kiHeaderState().state, "idle", "ohne Konversation grau, auch mit Schlüssel");
 
-  world.conv = null;
-  world.check = {state:"ok", sandbox:"none"};
-  h = api.kiHeaderState();
-  assert.equal(h.state, "none", "ohne Konversation grau, auch mit Schlüssel");
-  assert.match(h.text, /nicht gestartet/);
-
-  world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"};
-  world.check = {state:"ok", sandbox:"running"};
+  // 7) anderer Anbieter: Verbindung bereit, aber kein Lauf → grau mit „bereit, nicht gestartet“
+  world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"}; world.check = {state:"ok", sandbox:"running"};
   world.provider = {provider:"anthropic", model:"claude"};
   world.status = {state:"ok", text:"Anthropic · claude"};
   h = api.kiHeaderState();
-  assert.equal(h.state, "none", "Schlüssel allein ist nicht grün");
-  assert.match(h.text, /keine aktive Konversation/);
+  assert.equal(h.state, "idle", "Schlüssel allein ist nicht grün");
+  assert.match(h.text, /bereit, nicht gestartet/);
 
+  // 8) gar keine KI eingerichtet
   world.provider = {provider:"openhands", model:"deepseek-v4.1-flash"};
   world.status = {state:"none", text:""};
-  assert.equal(api.kiHeaderRender().text, "KI nicht eingerichtet");
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "warn");
+  assert.equal(h.text, "KI nicht eingerichtet", "Textzeile trägt den Zustand");
+  assert.equal(btn.dataset.state, "warn");
 
+  // 9) CSS trennt die vier Zustände sichtbar
+  const lamp = state => new RegExp('\\.kistatus\\[data-state="' + state + '"\\] \\.kistatus-lamp\\{[^}]*background:#([0-9a-f]{6})').exec(css);
+  const farbe = state => { const m = lamp(state); assert.ok(m, "Lampe für " + state + " fehlt in web.css"); return m[1]; };
+  assert.equal(farbe("ok"), "2e7d32", "grün für läuft");
+  assert.equal(farbe("err"), "c62828", "rot für Fehler");
+  assert.equal(farbe("warn"), "d99400", "gelb für nicht eingerichtet");
+  assert.equal(farbe("busy"), "1565c0", "blau für startet oder wird geprüft");
+  assert.equal(new Set(["ok", "err", "warn", "busy"].map(farbe)).size, 4, "vier unterscheidbare Farben");
+  assert.match(css, /\.kistatus-lamp\{[^}]*background:var\(--text-muted,#999\)/, "grau bleibt die Vorgabe für bereit, nicht gestartet");
+
+  // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);
   events.find(e => e.type === "click").fn();
   assert.deepEqual(opened, ["ki"]);
