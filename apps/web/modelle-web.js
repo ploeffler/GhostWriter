@@ -37,6 +37,7 @@ function mdlPick(models, d){   // bestes passendes: erst stark (wenn passend), s
 }
 const mdlSize = m => fmtBytes(m.sizeBytes);
 const mdlGB = v => (v / 1e9).toFixed(1).replace(".", ",") + " GB";
+const mdlRateText = v => v == null ? "nicht messbar" : v.toFixed(1).replace(".", ",") + " Token/s";   // #1368: ungültige Messung wird benannt, nicht als Zahl gezeigt
 /* Antworten in Werkzeugform je Modellformat lesen (nur ergänzend; der feste Ablauf braucht sie nicht).
    gemma: <|tool_call>call:name{key:<|"|>wert<|"|>,n:3}<tool_call|>   qwen: <tool_call><function=name><parameter=key>wert</parameter></function></tool_call>
    hermes und pythonic (#878): siehe unten; Formate nach den Chat-Vorlagen von Qwen2.5 und LFM2 (nicht live gegen die Repos geprüft). */
@@ -226,27 +227,49 @@ async function mdlDelete(m){
   if (MDL.loaded === m.id){ MDL.pipe = null; MDL.loaded = null; } store.set(MDL_KEY, ""); store.set(MDL_DONE + m.id, "");
   MDL.msg = {kind:"ok", html:"Das Modell wurde von diesem Gerät gelöscht."}; modelView();
 }
+/* Messwerte einer Antwort (#1368): Tokenzahl zuerst aus dem nativen Generierungsergebnis (Ausgabe-IDs abzüglich Eingabe), sonst aus dem neu
+   tokenisierten Text als Schätzung, sonst unbekannt. Prompt-Token und Stream-Teilstücke sind kein Ersatz für die Tokenzahl.
+   Die Rate gilt nur, wenn Zähler und Zeitbasis zusammenpassen: mindestens zwei nichtleere Token-Ereignisse, positive Dauer zwischen erstem und
+   letztem Ereignis und mehr als ein Token. Sonst „nicht messbar“ (tps null mit Grund), die Gesamtzeit bleibt gültig. */
+function mdlGenStats(res, inputs, tok, out, t){
+  const dims = res && Array.isArray(res.dims) ? res.dims : null, inDims = inputs && inputs.input_ids && Array.isArray(inputs.input_ids.dims) ? inputs.input_ids.dims : null;
+  let tokens = null, tokensFrom = "unbekannt";
+  if (dims && dims.length && inDims && inDims.length){ tokens = Math.max(0, dims[dims.length - 1] - inDims[inDims.length - 1]); tokensFrom = "native"; }
+  else { try { const ids = tok && tok.encode ? tok.encode(out) : null; if (ids && ids.length){ tokens = ids.length; tokensFrom = "schätzung"; } } catch (e) {} }
+  const ev = t.ev || 0, dur = t.first != null && t.last != null ? (t.last - t.first) / 1000 : null;
+  let tps = null, why = "";
+  if (ev < 2) why = "weniger als zwei Token-Ereignisse";
+  else if (!(dur > 0)) why = "keine positive Dauer zwischen erstem und letztem Token-Ereignis";
+  else if (tokens != null && tokens <= 1) why = "höchstens ein Token";
+  else tps = (ev - 1) / dur;   // Intervall zwischen erstem und letztem Ereignis: so viele Token-Abstände wie Ereignisse minus eins
+  return {ttftSec:t.first == null ? null : (t.first - t.t0) / 1000, totalSec:(t.t1 - t.t0) / 1000, tokens, tokensFrom, events:ev, eventSpanSec:dur,
+    tps, tpsFrom:tps == null ? "" : "Token-Ereignisse", tpsWhy:why};
+}
 async function mdlGenerate(messages, onText, maxTokens, opts){   // opts.tools: Werkzeugliste für die Chat-Vorlage des Modells (Probelauf)
   if (!MDL.pipe) throw new Error("Es ist kein Modell geladen.");
   const rt = await mdlRuntime(), {model, proc, m} = MDL.pipe, tok = proc.tokenizer || proc, o = opts || {};
   const tmpl = {add_generation_prompt:true}; if (o.tools) tmpl.tools = o.tools; if (m && m.thinking === false) tmpl.enable_thinking = false;   // Denkmodus aus, wo das Modell ihn kennt
+  MDL.lastGen = null;
   try {
   const tmplText = {...tmpl, tokenize:false};   // immer Text verlangen: ein Tokenizer liefert ohne dieses Flag Token-IDs, daraus wurde eine leere Eingabe (#936)
   const prompt = (proc.tokenizer && proc.apply_chat_template ? proc : tok).apply_chat_template(messages, tmplText);
   if (typeof prompt !== "string") throw new Error("Die Chat-Vorlage des Modells hat keinen Text geliefert (Typ " + (Array.isArray(prompt) ? "Liste" : typeof prompt) + ").");
   const inputs = proc.tokenizer ? await proc(prompt, null, null, {add_special_tokens:false}).catch(() => tok(prompt, {add_special_tokens:false})) : tok(prompt, {add_special_tokens:false});   // reiner Tokenizer: direkt aufrufen (#923)
-  let out = "", first = null, chunks = 0; const t0 = performance.now(); MDL.abort = new rt.InterruptableStoppingCriteria();
-  const streamer = new rt.TextStreamer(tok, {skip_prompt:true, skip_special_tokens:o.keepSpecial ? false : true, callback_function: t => { if (first == null) first = performance.now(); chunks++; out += t; if (onText) onText(out); }});
-  try { await model.generate({...inputs, max_new_tokens:maxTokens || 700, do_sample:false, streamer, stopping_criteria:MDL.abort}); } finally { MDL.abort = null; }
-  const t1 = performance.now(); let tokens = chunks; try { const ids = tok.encode ? tok.encode(out) : null; if (ids && ids.length) tokens = ids.length; } catch (e) {}
-  MDL.lastGen = {ttftSec:first == null ? null : (first - t0) / 1000, totalSec:(t1 - t0) / 1000, tokens, tps:first != null && tokens > 1 && t1 > first ? (tokens - 1) / ((t1 - first) / 1000) : null};   // Zeit bis zum ersten Token, Token pro Sekunde danach
+  let out = "", first = null, last = null, ev = 0; const t0 = performance.now(); MDL.abort = new rt.InterruptableStoppingCriteria();
+  const streamer = new rt.TextStreamer(tok, {skip_prompt:true, skip_special_tokens:o.keepSpecial ? false : true, callback_function: t => {
+    const now = performance.now();
+    if (String(t) !== ""){ if (first == null) first = now; last = now; ev++; }   // leere Teilstücke sind kein Token-Ereignis
+    out += t; if (onText) onText(out);
+  }});
+  let res = null;
+  try { res = await model.generate({...inputs, max_new_tokens:maxTokens || 700, do_sample:false, streamer, stopping_criteria:MDL.abort}); } finally { MDL.abort = null; }
+  MDL.lastGen = mdlGenStats(res, inputs, tok, out, {first, last, ev, t0, t1:performance.now()});
   return out.trim();
   } catch (e) { if (m) mdlLastFail(m.id, "Ausnahme", "antworten", "", null, mdlErrText(e)); throw e; }
 }
-async function mdlProbe(m){   // Probelauf: kurzer Auftrag, Zeitmessung; das Ergebnis bleibt auf dem Gerät
-  const t0 = performance.now(); let n = 0;
-  const txt = await mdlGenerate(mdlMessages("uebersetzen", "Der Hund lief durch den Garten.", "Übersetze ins Englische."), () => { n++; }, 24);
-  const s = (performance.now() - t0) / 1000; MDL.probe[m.id] = {sec:s, tokens:n, text:txt, tps:n / s};
+async function mdlProbe(m){   // Probelauf: kurzer Auftrag; Zahlen aus derselben Messung wie die Messseite (#1368), nicht aus der Teilstückzahl
+  const txt = await mdlGenerate(mdlMessages("uebersetzen", "Der Hund lief durch den Garten.", "Übersetze ins Englische."), null, 24), g = MDL.lastGen || {};
+  MDL.probe[m.id] = {sec:g.totalSec, tokens:g.tokens, tokensFrom:g.tokensFrom, text:txt, tps:g.tps, tpsWhy:g.tpsWhy};
   return MDL.probe[m.id];
 }
 function mdlCrashMsg(ph, n){   // Absturz erkennen und benennen (#774): wiederholt an derselben Stelle heißt „Gerät schafft es nicht“
@@ -295,7 +318,7 @@ async function modelView(){
       : gate.blocked ? `<button class="btn" data-mdl="download-anyway" data-id="${m.id}">Trotzdem herunterladen (${mdlSize(m)})</button>`   // #851: Grund steht in der Zeile, kein Hauptknopf
       : `<button class="btn pri" data-mdl="download" data-id="${m.id}">${mdlSize(m)} herunterladen</button>`;
     const pr = MDL.probe[m.id];
-    rows.push(`<tr><td><b>${esc(m.name.de)}</b>${mdlIsProbe(m) ? ' <span class="dim">(Probemodell)</span>' : ""}${pick && pick.id === m.id ? ' <span class="dim">(Vorschlag für dieses Gerät)</span>' : ""}<div class="dim">${esc(m.note.de)}<br>Lizenz ${esc(m.license)} · ${mdlSize(m)}${cached ? " · liegt auf diesem Gerät" : partial ? " · Download unvollständig" : ""}</div>${fit.r === "nein" ? `<div class="dim">${esc(fit.why)}</div>` : fit.r === "eingeschraenkt" ? `<div class="dim">${esc(fit.why)}</div>` : ""}${gate.blocked ? `<div class="dim">${esc(mdlGateText(gate))}</div>` : ""}${pr ? `<div class="dim">Probelauf: ${pr.tps.toFixed(1).replace(".", ",")} Token/s, „${esc(pr.text)}“</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`);
+    rows.push(`<tr><td><b>${esc(m.name.de)}</b>${mdlIsProbe(m) ? ' <span class="dim">(Probemodell)</span>' : ""}${pick && pick.id === m.id ? ' <span class="dim">(Vorschlag für dieses Gerät)</span>' : ""}<div class="dim">${esc(m.note.de)}<br>Lizenz ${esc(m.license)} · ${mdlSize(m)}${cached ? " · liegt auf diesem Gerät" : partial ? " · Download unvollständig" : ""}</div>${fit.r === "nein" ? `<div class="dim">${esc(fit.why)}</div>` : fit.r === "eingeschraenkt" ? `<div class="dim">${esc(fit.why)}</div>` : ""}${gate.blocked ? `<div class="dim">${esc(mdlGateText(gate))}</div>` : ""}${pr ? `<div class="dim">Probelauf: ${mdlRateText(pr.tps)}, „${esc(pr.text)}“</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`);
   }
   const p = MDL.progress, prog = MDL.busy ? `<div style="margin:8px 0">${MDL.starting ? '<progress id="mdlprog" style="width:100%"></progress>' : `<progress id="mdlprog" max="100" value="${p.pct || 0}" style="width:100%"></progress>`}<div class="dim" id="mdlproglabel">${MDL.starting && p.file ? `lädt nach: ${esc(p.file)}` : mdlProgLabel(p)}</div><div class="dim">App offen und Bildschirm an lassen, bis der Download fertig ist.</div><button class="btn" data-mdl="cancel">Abbrechen</button></div>` : "";
   const chat = MDL.loaded ? mdlChatHtml() : '<p class="dim">Zum Chatten zuerst ein Modell laden.</p>';
@@ -337,7 +360,7 @@ document.addEventListener("click", async ev => {
   if ((k === "try" || k === "load") && m){ MDL.force = k === "try"; MDL.crashModel = null; return mdlDownload(m); }
   if (k === "goto-model"){ MDL.back = {view:"connect", arg:null}; S.msg = {kind:"warn", html:MDL.msg.html}; return modelView(); }
   if (k === "delete" && m){ if (confirm("Das Modell von diesem Gerät löschen?")){ MDL.crashModel = null; MDL.msg = null; S.msg = null; mdlDelete(m); } return; }
-  if (k === "probe" && m){ MDL.msg = {kind:"info", html:"Probelauf läuft …"}; MDL.busy = true; modelView(); try { const r = await mdlProbe(m); MDL.msg = {kind:"ok", html:`Probelauf: ${r.tps.toFixed(1).replace(".", ",")} Token pro Sekunde.`}; } catch (e) { MDL.msg = {kind:"err", html:esc("Der Probelauf ist fehlgeschlagen: " + (e && e.message || e))}; } MDL.busy = false; return modelView(); }
+  if (k === "probe" && m){ MDL.msg = {kind:"info", html:"Probelauf läuft …"}; MDL.busy = true; modelView(); try { const r = await mdlProbe(m); MDL.msg = {kind:"ok", html:`Probelauf: ${mdlRateText(r.tps)}` + (r.tps == null ? " (" + esc(r.tpsWhy || "keine gültige Zeit- und Zählbasis") + ")" : "") + "."}; } catch (e) { MDL.msg = {kind:"err", html:esc("Der Probelauf ist fehlgeschlagen: " + (e && e.message || e))}; } MDL.busy = false; return modelView(); }
   if (k === "cancel"){ if (MDL.abort){ try { MDL.abort.interrupt(); } catch (e) {} return; } MDL.cancel = true; MDL.msg = {kind:"info", html:"Wird abgebrochen …"}; const t = $("mdlproglabel"); if (t) t.textContent = "wird abgebrochen …"; return; }
   if (k === "block-show"){ store.set(MDL_BLOCKSHOW, store.get(MDL_BLOCKSHOW) ? "" : "1"); return modelView(); }
   if (k === "probe-show"){ store.set(MDL_PROBESHOW, store.get(MDL_PROBESHOW) ? "" : "1"); return modelView(); }
