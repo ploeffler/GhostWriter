@@ -25,10 +25,10 @@ from datetime import datetime, timezone
 QUEUE_ISSUE = 806
 LABEL_READY = "merge-bereit"
 LABEL_BLOCK = "braucht-entscheidung"
-# Dauerfreigabe aus dem Auftrag „auto-merge bis v1.9.10" von GW-CODEBOSS an
+# Dauerfreigabe aus dem Auftrag „auto-merge bis v1.9.17" von GW-CODEBOSS an
 # GW-MERGE. Sie gilt nur bis zu dieser Release; danach braucht es den gleichen
 # Wortlaut in einem neuen Auftrag.
-AUTO_MERGE_BIS = "1.9.10"
+AUTO_MERGE_BIS = "1.9.17"
 REQUIRED_CHECKS = ("validate",)
 # `library` läuft nur bei Bibliotheksdateien; fehlt sie, ist sie nicht anwendbar.
 OPTIONAL_CHECKS = ("library",)
