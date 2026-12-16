@@ -601,7 +601,11 @@ function bookWideApply(root){
   const frame = root.querySelector ? root.querySelector("#gw-frame") : null; if (!frame || frame.dataset.bookwide) return;
   const one = root.closest ? root.closest(".one") : null, left = document.createElement("div"), main = document.createElement("div"), right = document.createElement("div");
   left.className = "gw-bw-col gw-bw-left"; main.className = "gw-bw-col gw-bw-main"; right.className = "gw-bw-col gw-bw-right";
-  const kids = Array.from(frame.children); kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+  const kids = Array.from(frame.children);
+  // #1381: Spalten zuerst anhängen, dann füllen. Bricht danach etwas ab, bleiben Kapitel und Abschnitte sichtbar,
+  // statt in Containern zu hängen, die nie im Dokument landen.
+  frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
+  kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
   kids.forEach(el => {
     const ifv = el.getAttribute("data-gw-if") || "";
     (ifv === "CHAPTERS" || ifv === "MATTER_FRONT" || ifv === "MATTER_BACK" ? left : ifv === "CHRONOLOGY_TEXT" ? right : main).appendChild(el);
@@ -612,7 +616,6 @@ function bookWideApply(root){
     if (el.classList.contains("chk-card")) main.appendChild(el);
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
-  frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
   bookAttachSections(left); bookTabs(frame, right);
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
@@ -621,6 +624,27 @@ function bookWideApply(root){
   frame.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   bookRestore(frame);
 }
+/* #1381: Die Buchansicht zeichnet nach, wenn die Struktur erst nach dem Aufbau eintrifft (später Ladevorgang, Reload, Deep-Link). */
+function bookWideRefresh(){
+  if (typeof document === "undefined" || !document.querySelector || typeof S === "undefined") return false;
+  const frame = document.querySelector("#gw-frame"); if (!frame) return false;
+  const left = frame.querySelector(".gw-bw-left");
+  if (!left){   // Aufbau kam vor den Kapiteln: Ansicht neu zeichnen, sobald es welche gibt (einmal, keine Schleife)
+    if ((S.struct || []).length && S.view === "project" && typeof show === "function" && !BOOK_WIDE.again){
+      BOOK_WIDE.again = true;
+      Promise.resolve(show("project")).finally(() => { BOOK_WIDE.again = false; });
+    }
+    return true;
+  }
+  left.querySelectorAll("button.gw-ch[data-id]").forEach(btn => {
+    const holder = btn.parentElement, box = holder && holder.nextElementSibling;   // bookAttachSections hängt die Liste hinter den Halter des Kapitels
+    if (box && box.classList && box.classList.contains("gw-bw-secs")) box.remove();
+    delete btn.dataset.bsecs;
+  });
+  bookAttachSections(left);
+  return true;
+}
+GW_PORTS.onBookStruct = () => bookWideRefresh();
 
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }

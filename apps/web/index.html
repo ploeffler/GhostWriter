@@ -1575,7 +1575,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.16", APP_BUILD = "7259d8fba08b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.16", APP_BUILD = "5a7e9225f11b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9300,7 +9300,11 @@ function bookWideApply(root){
   const frame = root.querySelector ? root.querySelector("#gw-frame") : null; if (!frame || frame.dataset.bookwide) return;
   const one = root.closest ? root.closest(".one") : null, left = document.createElement("div"), main = document.createElement("div"), right = document.createElement("div");
   left.className = "gw-bw-col gw-bw-left"; main.className = "gw-bw-col gw-bw-main"; right.className = "gw-bw-col gw-bw-right";
-  const kids = Array.from(frame.children); kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+  const kids = Array.from(frame.children);
+  // #1381: Spalten zuerst anhängen, dann füllen. Bricht danach etwas ab, bleiben Kapitel und Abschnitte sichtbar,
+  // statt in Containern zu hängen, die nie im Dokument landen.
+  frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
+  kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
   kids.forEach(el => {
     const ifv = el.getAttribute("data-gw-if") || "";
     (ifv === "CHAPTERS" || ifv === "MATTER_FRONT" || ifv === "MATTER_BACK" ? left : ifv === "CHRONOLOGY_TEXT" ? right : main).appendChild(el);
@@ -9311,7 +9315,6 @@ function bookWideApply(root){
     if (el.classList.contains("chk-card")) main.appendChild(el);
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
-  frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
   bookAttachSections(left); bookTabs(frame, right);
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
@@ -9320,6 +9323,27 @@ function bookWideApply(root){
   frame.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   bookRestore(frame);
 }
+/* #1381: Die Buchansicht zeichnet nach, wenn die Struktur erst nach dem Aufbau eintrifft (später Ladevorgang, Reload, Deep-Link). */
+function bookWideRefresh(){
+  if (typeof document === "undefined" || !document.querySelector || typeof S === "undefined") return false;
+  const frame = document.querySelector("#gw-frame"); if (!frame) return false;
+  const left = frame.querySelector(".gw-bw-left");
+  if (!left){   // Aufbau kam vor den Kapiteln: Ansicht neu zeichnen, sobald es welche gibt (einmal, keine Schleife)
+    if ((S.struct || []).length && S.view === "project" && typeof show === "function" && !BOOK_WIDE.again){
+      BOOK_WIDE.again = true;
+      Promise.resolve(show("project")).finally(() => { BOOK_WIDE.again = false; });
+    }
+    return true;
+  }
+  left.querySelectorAll("button.gw-ch[data-id]").forEach(btn => {
+    const holder = btn.parentElement, box = holder && holder.nextElementSibling;   // bookAttachSections hängt die Liste hinter den Halter des Kapitels
+    if (box && box.classList && box.classList.contains("gw-bw-secs")) box.remove();
+    delete btn.dataset.bsecs;
+  });
+  bookAttachSections(left);
+  return true;
+}
+GW_PORTS.onBookStruct = () => bookWideRefresh();
 
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
@@ -10978,7 +11002,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(arg); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
@@ -11286,6 +11310,12 @@ function buildStruct(){
   const src = (S.cfg.structure && S.cfg.structure.chapters) || S.idx.chapters || [];
   S.struct = src.map(c => ({id:c.id, title:c.title, path:c.path, status:c.status || (ixC.get(c.id) || {}).status || "planned", cost:(ixC.get(c.id) || {}).cost,
     sections:(c.sections || []).map(s => ({id:s.id, title:s.title, path:s.path, status:(ixS.get(s.id) || {}).status || "planned", cost:(ixS.get(s.id) || {}).cost}))}));
+  if (GW_PORTS.onBookStruct) { try { GW_PORTS.onBookStruct(); } catch (e) {} }   // #1381: Ansichten ziehen nach, wenn die Struktur erst später kommt
+}
+/* #1381: Die Buchansicht wartet auf ihre Daten, statt sich auf einen früheren Ladevorgang zu verlassen (Erstaufbau, Reload, Deep-Link). */
+async function ensureBookStruct(){
+  if ((S.struct || []).length || !S.book) return;
+  await loadBookData(S.readRef || (S.pr ? workOf(S.book) : S.book.branch));
 }
 async function openBook(branch){
   S.book = (S.lib.books || []).find(b => b.branch === branch); if (!S.book) return;

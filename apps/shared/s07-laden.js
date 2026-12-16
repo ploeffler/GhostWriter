@@ -120,6 +120,12 @@ function buildStruct(){
   const src = (S.cfg.structure && S.cfg.structure.chapters) || S.idx.chapters || [];
   S.struct = src.map(c => ({id:c.id, title:c.title, path:c.path, status:c.status || (ixC.get(c.id) || {}).status || "planned", cost:(ixC.get(c.id) || {}).cost,
     sections:(c.sections || []).map(s => ({id:s.id, title:s.title, path:s.path, status:(ixS.get(s.id) || {}).status || "planned", cost:(ixS.get(s.id) || {}).cost}))}));
+  if (GW_PORTS.onBookStruct) { try { GW_PORTS.onBookStruct(); } catch (e) {} }   // #1381: Ansichten ziehen nach, wenn die Struktur erst später kommt
+}
+/* #1381: Die Buchansicht wartet auf ihre Daten, statt sich auf einen früheren Ladevorgang zu verlassen (Erstaufbau, Reload, Deep-Link). */
+async function ensureBookStruct(){
+  if ((S.struct || []).length || !S.book) return;
+  await loadBookData(S.readRef || (S.pr ? workOf(S.book) : S.book.branch));
 }
 async function openBook(branch){
   S.book = (S.lib.books || []).find(b => b.branch === branch); if (!S.book) return;
