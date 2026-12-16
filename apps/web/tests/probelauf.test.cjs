@@ -21,6 +21,31 @@ for (const t of set.tools) assert.ok(t.description.de && t.description.en, t.nam
 assert.ok(set.system.de && set.system.en);
 assert.ok(!/https?:|upload/i.test(harness.read("probelauf-web.js").replace(/kein Upload|nichts wird hochgeladen|Nichts wird hochgeladen/gi, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/hochgeladen/g, "")), "kein Netzzugriff in der Messseite außer dem Laden der Aufgaben");
 
+// Textkorpus (#1369, Q322): 20 bis 30 deutsche Absätze für Korrektur und Umformulierung, ohne Werkzeuge im Textpfad
+const txt = JSON.parse(harness.read("probelauf-aufgaben-text.json")), TT = txt.aufgaben;
+const kind = k => TT.filter(t => t.art === k);
+assert.ok(TT.length >= 20 && TT.length <= 30, "20 bis 30 Absätze");
+assert.ok(kind("korrektur").length >= 12 && kind("umformulierung").length >= 12, "Korrektur und Umformulierung ausgewogen");
+assert.equal(new Set(TT.map(t => t.id)).size, TT.length, "eindeutige Kennungen"); assert.ok(TT.every(t => /^[a-z]{2}\d{2}$/.test(t.id)), "stabile Kennungen wie kt01");
+assert.ok(!("tools" in txt) && !("werkzeuge" in txt), "kein Werkzeugschema im Textkorpus"); assert.ok(!/tools/i.test(txt.rahmen + txt.system.de), "Auftrag nennt kein Werkzeug");
+assert.ok(/\{auftrag\}/.test(txt.rahmen) && /\{eingabe\}/.test(txt.rahmen), "Rahmen setzt Auftrag und Eingabe ein"); assert.match(txt.rahmen, /nur den fertigen Absatz/);
+assert.ok(txt.regeln.normalisierung.length >= 2 && txt.regeln.zulaessig.length >= 2 && txt.regeln.fehlfaelle.length >= 2 && txt.regeln.editierdistanz, "Korpusregeln dokumentiert");
+for (const t of TT){
+  for (const k of ["auftrag", "eingabe", "referenz"]) assert.ok(typeof t[k] === "string" && t[k].length > 20, t.id + ": " + k);
+  assert.ok(typeof t.thema === "string" && t.thema.length > 4, t.id + ": thema");
+  assert.ok(Array.isArray(t.varianten) && Array.isArray(t.schutz) && t.schutz.length > 0, t.id + ": Varianten und Schutzangaben");
+  for (const s of t.schutz){ assert.ok(t.referenz.includes(s), t.id + ": Schutzangabe steht in der Referenz: " + s); for (const v of t.varianten) assert.ok(v.includes(s), t.id + ": Variante enthält " + s); }
+  assert.equal(t.eingabe === t.referenz, t.unveraendert === true, t.id + ": Eingabe und Referenz nur bei unveränderten Absätzen gleich");
+  if (t.art === "korrektur"){ assert.ok(Array.isArray(t.fehler) && (t.fehler.length > 0 || t.unveraendert === true), t.id + ": Fehlerliste oder bereits korrekt"); for (const f of t.fehler) assert.ok(f.art && f.stelle, t.id + ": Fehlerart und Stelle"); }
+  else assert.ok(t.varianten.length > 0, t.id + ": Umformulierung mit zugelassener Variante");
+}
+const arten = new Set(kind("korrektur").flatMap(t => t.fehler.map(f => f.art)));
+for (const a of ["Tippfehler", "Komma", "Groß-/Kleinschreibung", "Schiefer Satz"]) assert.ok(arten.has(a), "Fehlerart vertreten: " + a);
+assert.ok(TT.filter(t => t.unveraendert).length >= 2, "bereits korrekte Absätze mit Eigennamen und Fachsprache");
+assert.ok(kind("umformulierung").some(t => /„[^“]+“[^.]*fragte/.test(t.referenz)), "Dialog mit erhaltener Stimme");
+assert.ok(kind("umformulierung").some(t => t.schutz.includes("nicht")), "Negation geschützt"); assert.ok(kind("umformulierung").some(t => /Mühlbach/.test(t.referenz)), "Ortsnamen geschützt");
+assert.ok(!/https?:|upload/i.test(harness.read("probelauf-aufgaben-text.json")), "Textkorpus ohne Netzzugriff");
+
 // Werkzeugliste im Format der Chat-Vorlagen, Nachrichten
 const tools = J(api.plbTools(set)); assert.equal(tools.length, set.tools.length); assert.equal(tools[0].type, "function"); assert.deepEqual(tools[2].function.parameters.required, ["nummer", "titel"]);
 assert.equal(api.plbMessages(set, set.tasks[0])[0].role, "system"); assert.equal(api.plbMessages(set, set.tasks[0])[1].content, set.tasks[0].prompt);
