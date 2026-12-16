@@ -214,10 +214,9 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "project.output.update": data => psSave("output", data)
 });
 
-/* Vier weitere Buchformulare (#1060). Native Web-Formulare verwenden denselben
-   Datenvertrag wie die Chat-Widgets; keine Zugangsschlüssel im Browserformular. */
-/* Buchangaben, deren Ort die Datei bestimmt (#1382): Anbieter, Plugins und Widerspruch stehen in ghostwriter.yml
-   und damit hier, nicht in den allgemeinen Einstellungen. */
+/* Weitere Buchformulare (#1060, #1382). Native Web-Formulare verwenden denselben
+   Datenvertrag wie die Chat-Widgets; keine Zugangsschlüssel im Browserformular.
+   Der Ort folgt der Datei: was in ghostwriter.yml steht, steht hier. */
 const PS_EXTRA = {ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Dienste des Buchs",
   provider:"Modellanbieter (Buch)", plugins:"Plugins im Buch", consent:"Cloud-Übertragung (Buch)"};
 const PS_RULES = {
