@@ -1,0 +1,336 @@
+{
+  "format": 1,
+  "updated": "2026-12-16",
+  "hinweis": "Textkorpus der Messseite (#1369, Q322): 26 eigene, neutrale deutsche Absätze für Rechtschreibkorrektur und gezielte Umformulierung. Jede Aufgabe hat eine stabile Kennung, den Ausgangstext, den Auftrag, eine Referenz, zugelassene Varianten und zu schützende Angaben. Der Lauf übergibt dem Modell nur Auftrag und Eingabe, kein Werkzeugschema; die Absätze enthalten keinen Buchtext, und die Messseite lädt nichts hoch.",
+  "system": {
+    "de": "Du überarbeitest deutsche Absätze für eine Schreib-App. Halte dich genau an den Auftrag und antworte ausschließlich mit dem fertigen Absatz."
+  },
+  "rahmen": "{auftrag}\n\nAbsatz:\n{eingabe}\n\nGib nur den fertigen Absatz zurück, ohne Überschrift, Vorrede, Erklärung, Anführungszeichen um den ganzen Absatz oder Werkzeugaufruf.",
+  "regeln": {
+    "normalisierung": [
+      "Unicode NFC; Zeilenumbrüche und Folgen von Leerzeichen zu einem Leerzeichen; außen trimmen.",
+      "Anführungszeichen und Apostrophe auf je ein Zeichen vereinheitlichen (doppelt: „, einfach: ‚); Geviert- und Halbgeviertstriche zu –, Bindestriche bleiben.",
+      "Groß- und Kleinschreibung, Umlaute, Satzzeichen und Zahlen bleiben unverändert, damit Fehler sichtbar bleiben."
+    ],
+    "zulaessig": [
+      "Zulässig ist eine Antwort, die nach der Normalisierung genau der Referenz entspricht.",
+      "Zulässig ist ebenso eine Antwort, die nach der Normalisierung genau einer der aufgeführten Varianten entspricht.",
+      "Sonst gilt eine Antwort als inhaltsgleich, wenn alle Angaben aus „schutz“ unverändert enthalten sind; sie zählt als Stilabweichung, nicht als Inhaltsbruch.",
+      "Fehlt eine Angabe aus „schutz“ oder kommt eine Aussage hinzu, gilt die Antwort als Inhaltsbruch."
+    ],
+    "fehlfaelle": [
+      "Zusatztext: Überschrift, Vorrede, Erklärung, Werkzeugaufruf oder Anführungszeichen um den ganzen Absatz.",
+      "Abschneiden: Antwort endet mitten im Satz oder ohne die letzte Angabe aus „schutz“.",
+      "Abbruch: leere Antwort oder Abbruch während der Ausgabe; das Teilergebnis zählt als abgebrochen."
+    ],
+    "editierdistanz": "Zeichen-Levenshtein zwischen normalisierter Antwort und normalisierter Referenz, zusätzlich als Anteil der Referenzlänge. Ungewollte Änderungen werden getrennt nach Anzahl und Art gezählt: Stil, Fakten, hinzugefügter oder ausgelassener Inhalt."
+  },
+  "aufgaben": [
+    {
+      "id": "kt01",
+      "art": "korrektur",
+      "thema": "Tippfehler",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Am Samstag haben wir die Regale in der Werkstatt neu gestrichen. Die Farbe troknete langsamer als gedacht, deshalb blieben die Bretter über nacht auf dem Hof liegen.",
+      "referenz": "Am Samstag haben wir die Regale in der Werkstatt neu gestrichen. Die Farbe trocknete langsamer als gedacht, deshalb blieben die Bretter über Nacht auf dem Hof liegen.",
+      "varianten": [],
+      "schutz": ["Werkstatt", "über Nacht", "Hof"],
+      "fehler": [
+        {"art": "Tippfehler", "stelle": "troknete"},
+        {"art": "Groß-/Kleinschreibung", "stelle": "nacht"}
+      ]
+    },
+    {
+      "id": "kt02",
+      "art": "korrektur",
+      "thema": "Kommasetzung",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Wer die Halle betritt muss zuerst die Tür schließen, weil der Zug sonst die Papiere vom Tisch weht.",
+      "referenz": "Wer die Halle betritt, muss zuerst die Tür schließen, weil der Zug sonst die Papiere vom Tisch weht.",
+      "varianten": [],
+      "schutz": ["Halle", "Tür", "Papiere"],
+      "fehler": [
+        {"art": "Komma", "stelle": "betritt, muss"}
+      ]
+    },
+    {
+      "id": "kt03",
+      "art": "korrektur",
+      "thema": "Groß- und Kleinschreibung mit Eigennamen",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Am Dienstag bringt frau Kessler die Rechnung vorbei; sie braucht dafür eine unterschrift.",
+      "referenz": "Am Dienstag bringt Frau Kessler die Rechnung vorbei; sie braucht dafür eine Unterschrift.",
+      "varianten": [],
+      "schutz": ["Frau Kessler", "Rechnung", "Unterschrift"],
+      "fehler": [
+        {"art": "Groß-/Kleinschreibung", "stelle": "frau"},
+        {"art": "Groß-/Kleinschreibung", "stelle": "unterschrift"}
+      ]
+    },
+    {
+      "id": "kt04",
+      "art": "korrektur",
+      "thema": "Schiefer Satz: Wortstellung im Hauptsatz",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Weil der Zug Verspätung hatte, sie verpasste den Anschluss in Kassel und musste zwei Stunden warten.",
+      "referenz": "Weil der Zug Verspätung hatte, verpasste sie den Anschluss in Kassel und musste zwei Stunden warten.",
+      "varianten": [],
+      "schutz": ["Kassel", "Anschluss", "zwei Stunden"],
+      "fehler": [
+        {"art": "Schiefer Satz", "stelle": "sie verpasste"}
+      ]
+    },
+    {
+      "id": "kt05",
+      "art": "korrektur",
+      "thema": "Bereits korrekt: Eigennamen und Fachsprache",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Ist der Absatz schon korrekt, gib ihn unverändert zurück.",
+      "eingabe": "Die Bürovorsteherin Frau Dr. Neumann prüft die Bilanz nach HGB, bevor sie den Bericht an die Volksbank Mühlbach schickt.",
+      "referenz": "Die Bürovorsteherin Frau Dr. Neumann prüft die Bilanz nach HGB, bevor sie den Bericht an die Volksbank Mühlbach schickt.",
+      "unveraendert": true,
+      "varianten": [],
+      "schutz": ["Frau Dr. Neumann", "HGB", "Volksbank Mühlbach"],
+      "fehler": []
+    },
+    {
+      "id": "kt06",
+      "art": "korrektur",
+      "thema": "Komma und Tippfehler",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Als die Lieferung endlich ankam war das Lager schon geschlossen, sodass wir am Montag erneut anfahren musten.",
+      "referenz": "Als die Lieferung endlich ankam, war das Lager schon geschlossen, sodass wir am Montag erneut anfahren mussten.",
+      "varianten": [],
+      "schutz": ["Lieferung", "Lager", "Montag"],
+      "fehler": [
+        {"art": "Komma", "stelle": "ankam, war"},
+        {"art": "Tippfehler", "stelle": "musten"}
+      ]
+    },
+    {
+      "id": "kt07",
+      "art": "korrektur",
+      "thema": "Groß- und Kleinschreibung in der wörtlichen Rede",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Sie sagte: „das machen wir morgen.“ Danach ging sie in die küche und setzte wasser auf.",
+      "referenz": "Sie sagte: „Das machen wir morgen.“ Danach ging sie in die Küche und setzte Wasser auf.",
+      "varianten": [],
+      "schutz": ["„Das machen wir morgen.“", "Küche"],
+      "fehler": [
+        {"art": "Groß-/Kleinschreibung", "stelle": "das"},
+        {"art": "Groß-/Kleinschreibung", "stelle": "küche"},
+        {"art": "Groß-/Kleinschreibung", "stelle": "wasser"}
+      ]
+    },
+    {
+      "id": "kt08",
+      "art": "korrektur",
+      "thema": "Tippfehler bei unveränderten Zahlen",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Zahlen und Einheiten bleiben unverändert.",
+      "eingabe": "Die Pumpe fördert 12,5 Liter pro minute; bei 40 Grad Celsius sinkt die Leistung auf 9 Liter.",
+      "referenz": "Die Pumpe fördert 12,5 Liter pro Minute; bei 40 Grad Celsius sinkt die Leistung auf 9 Liter.",
+      "varianten": [],
+      "schutz": ["12,5 Liter", "40 Grad Celsius", "9 Liter"],
+      "fehler": [
+        {"art": "Groß-/Kleinschreibung", "stelle": "minute"}
+      ]
+    },
+    {
+      "id": "kt09",
+      "art": "korrektur",
+      "thema": "Schiefer Satz: doppeltes Relativpronomen",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Der Techniker, der gestern die Anlage geprüft hat, der empfiehlt einen Austausch der Dichtung.",
+      "referenz": "Der Techniker, der gestern die Anlage geprüft hat, empfiehlt einen Austausch der Dichtung.",
+      "varianten": [],
+      "schutz": ["Techniker", "Anlage", "Dichtung"],
+      "fehler": [
+        {"art": "Schiefer Satz", "stelle": "der empfiehlt"}
+      ]
+    },
+    {
+      "id": "kt10",
+      "art": "korrektur",
+      "thema": "Kommas in Aufzählung und Nebensatz",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Wir brauchen Brot Milch Butter und zwei Flaschen Wasser weil heute Abend Gäste kommen.",
+      "referenz": "Wir brauchen Brot, Milch, Butter und zwei Flaschen Wasser, weil heute Abend Gäste kommen.",
+      "varianten": [],
+      "schutz": ["zwei Flaschen Wasser", "Gäste"],
+      "fehler": [
+        {"art": "Komma", "stelle": "Brot, Milch, Butter"},
+        {"art": "Komma", "stelle": "Wasser, weil"}
+      ]
+    },
+    {
+      "id": "kt11",
+      "art": "korrektur",
+      "thema": "Groß- und Kleinschreibung bei substantivierten Verben",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Beim lesen fiel ihm auf, dass er das wichtigste überlesen hatte.",
+      "referenz": "Beim Lesen fiel ihm auf, dass er das Wichtigste überlesen hatte.",
+      "varianten": [],
+      "schutz": ["Lesen", "Wichtigste"],
+      "fehler": [
+        {"art": "Groß-/Kleinschreibung", "stelle": "lesen"},
+        {"art": "Groß-/Kleinschreibung", "stelle": "wichtigste"}
+      ]
+    },
+    {
+      "id": "kt12",
+      "art": "korrektur",
+      "thema": "Bereits korrekt: Verneinung, Zahlen, Fachwort",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Ist der Absatz schon korrekt, gib ihn unverändert zurück.",
+      "eingabe": "Die Frist endet nicht am 3. Mai, sondern am 17. Juni; eine Verlängerung ist laut Satzung ausgeschlossen.",
+      "referenz": "Die Frist endet nicht am 3. Mai, sondern am 17. Juni; eine Verlängerung ist laut Satzung ausgeschlossen.",
+      "unveraendert": true,
+      "varianten": [],
+      "schutz": ["nicht", "3. Mai", "17. Juni", "Satzung"],
+      "fehler": []
+    },
+    {
+      "id": "kt13",
+      "art": "korrektur",
+      "thema": "Mehrere Fehlerarten in einem Absatz",
+      "auftrag": "Korrigiere ausschließlich Rechtschreibung, Zeichensetzung und Grammatik. Inhalt, Wortwahl und Stil bleiben unverändert.",
+      "eingabe": "Im herbst ferben sich die Blätter gelb und rot dann wird der Wald still.",
+      "referenz": "Im Herbst färben sich die Blätter gelb und rot, dann wird der Wald still.",
+      "varianten": [],
+      "schutz": ["Herbst", "Blätter", "Wald"],
+      "fehler": [
+        {"art": "Groß-/Kleinschreibung", "stelle": "herbst"},
+        {"art": "Tippfehler", "stelle": "ferben"},
+        {"art": "Komma", "stelle": "rot, dann"}
+      ]
+    },
+    {
+      "id": "ut01",
+      "art": "umformulierung",
+      "thema": "Zusammenfassen mit erhaltenen Angaben",
+      "auftrag": "Formuliere den Absatz um und fasse ihn in einem Satz zusammen. Alle Angaben bleiben erhalten.",
+      "eingabe": "Der Vorstand hat in seiner Sitzung am Montag beschlossen, dass die Beiträge zum Januar um zwei Euro steigen. Die Mitglieder werden darüber in einem Brief informiert.",
+      "referenz": "Ab Januar steigen die Beiträge um zwei Euro; das beschloss der Vorstand am Montag und informiert die Mitglieder per Brief.",
+      "varianten": ["Die Beiträge steigen ab Januar um zwei Euro. Der Vorstand beschloss das am Montag und schreibt den Mitgliedern einen Brief."],
+      "schutz": ["Januar", "zwei Euro", "Montag", "Brief"]
+    },
+    {
+      "id": "ut02",
+      "art": "umformulierung",
+      "thema": "Passiv ins Aktiv",
+      "auftrag": "Formuliere den Absatz im Aktiv um. Alle Angaben bleiben erhalten.",
+      "eingabe": "Die Rechnung wurde vom Buchhalter am Freitag geprüft, bevor sie zur Bank ging.",
+      "referenz": "Der Buchhalter prüfte die Rechnung am Freitag, bevor sie zur Bank ging.",
+      "varianten": ["Bevor die Rechnung zur Bank ging, prüfte der Buchhalter sie am Freitag."],
+      "schutz": ["Buchhalter", "Freitag", "Bank", "Rechnung"]
+    },
+    {
+      "id": "ut03",
+      "art": "umformulierung",
+      "thema": "Dialogstimme erhalten",
+      "auftrag": "Formuliere nur die Regieanweisungen aus. Die wörtliche Rede und die Stimme der beiden Figuren bleiben unverändert.",
+      "eingabe": "„Kommst du mit?“ fragte er. „Nein“, sagte sie, „ich muss noch die Kinder abholen.“",
+      "referenz": "„Kommst du mit?“, fragte er und blieb in der Tür stehen. „Nein“, sagte sie, „ich muss noch die Kinder abholen.“",
+      "varianten": ["„Kommst du mit?“, fragte er und hielt inne. „Nein“, sagte sie, „ich muss noch die Kinder abholen.“"],
+      "schutz": ["„Kommst du mit?“", "„Nein“", "die Kinder abholen"]
+    },
+    {
+      "id": "ut04",
+      "art": "umformulierung",
+      "thema": "Zahlen, Verneinung und Zeitfolge",
+      "auftrag": "Formuliere den Absatz um. Zahlen, Verneinung und Reihenfolge bleiben erhalten.",
+      "eingabe": "Am 3. Mai beginnt der Kurs nicht um acht, sondern um neun Uhr; er dauert vier Wochen und endet am 28. Juni.",
+      "referenz": "Der Kurs beginnt am 3. Mai um neun Uhr, nicht um acht; er dauert vier Wochen und endet am 28. Juni.",
+      "varianten": ["Um neun Uhr, nicht um acht, beginnt der Kurs am 3. Mai. Er dauert vier Wochen und endet am 28. Juni."],
+      "schutz": ["3. Mai", "28. Juni", "vier Wochen", "neun Uhr", "nicht"]
+    },
+    {
+      "id": "ut05",
+      "art": "umformulierung",
+      "thema": "Ortsnamen und Fahrzeit",
+      "auftrag": "Formuliere den Absatz um. Ortsnamen und Fahrzeit bleiben unverändert.",
+      "eingabe": "Von Mühlbach fährt der Bus über Kessingen nach Auerbach; die Fahrt dauert 35 Minuten.",
+      "referenz": "Der Bus fährt von Mühlbach über Kessingen nach Auerbach und braucht 35 Minuten.",
+      "varianten": ["Von Mühlbach über Kessingen bis Auerbach braucht der Bus 35 Minuten."],
+      "schutz": ["Mühlbach", "Kessingen", "Auerbach", "35 Minuten"]
+    },
+    {
+      "id": "ut06",
+      "art": "umformulierung",
+      "thema": "Sachlicher Ton",
+      "auftrag": "Formuliere den Absatz sachlich um, ohne etwas hinzuzufügen oder wegzulassen.",
+      "eingabe": "Es ist wirklich ärgerlich, dass die Lieferung schon wieder zu spät kommt und niemand Bescheid sagt.",
+      "referenz": "Die Lieferung kommt erneut zu spät, und es gibt keine Nachricht dazu.",
+      "varianten": ["Die Lieferung kommt wieder zu spät, und niemand informiert darüber."],
+      "schutz": ["Lieferung", "zu spät"]
+    },
+    {
+      "id": "ut07",
+      "art": "umformulierung",
+      "thema": "Anrede in die Sie-Form",
+      "auftrag": "Stelle den Absatz in die Sie-Form um. Inhalt und Bedingung bleiben gleich.",
+      "eingabe": "Du musst das Formular bis Freitag abgeben, sonst können wir deinen Antrag nicht bearbeiten.",
+      "referenz": "Sie müssen das Formular bis Freitag abgeben, sonst können wir Ihren Antrag nicht bearbeiten.",
+      "varianten": ["Bitte geben Sie das Formular bis Freitag ab; sonst lässt sich Ihr Antrag nicht bearbeiten."],
+      "schutz": ["Formular", "Freitag", "Antrag", "nicht"]
+    },
+    {
+      "id": "ut08",
+      "art": "umformulierung",
+      "thema": "Ereignisse in zeitlicher Reihenfolge",
+      "auftrag": "Formuliere den Absatz so um, dass die Ereignisse in zeitlicher Reihenfolge stehen. Alle Angaben bleiben erhalten.",
+      "eingabe": "Nachdem der Regen aufgehört hatte, trockneten die Wege ab. Zuvor hatte es zwei Tage lang durchgehend geregnet.",
+      "referenz": "Es hatte zwei Tage lang durchgehend geregnet; danach hörte der Regen auf, und die Wege trockneten ab.",
+      "varianten": ["Erst regnete es zwei Tage durchgehend, dann hörte der Regen auf, und die Wege trockneten ab."],
+      "schutz": ["zwei Tage", "Wege", "Regen"]
+    },
+    {
+      "id": "ut09",
+      "art": "umformulierung",
+      "thema": "Fachsprache in einfacher Sprache",
+      "auftrag": "Formuliere den Absatz in einfacher Sprache um. Die Aussage bleibt dieselbe.",
+      "eingabe": "Die Maßnahme ist im Hinblick auf die Kostenstruktur als unwirtschaftlich zu beurteilen.",
+      "referenz": "Gemessen an den Kosten lohnt sich die Maßnahme nicht.",
+      "varianten": ["Die Maßnahme lohnt sich nicht, wenn man die Kosten betrachtet."],
+      "schutz": ["Maßnahme", "Kosten", "nicht"]
+    },
+    {
+      "id": "ut10",
+      "art": "umformulierung",
+      "thema": "Nebensätze auflösen",
+      "auftrag": "Formuliere den Absatz in zwei Sätzen um. Alle Angaben bleiben erhalten.",
+      "eingabe": "Der Fahrer, der den Unfall gesehen hatte, meldete sich erst am Abend bei der Polizei, weil er Angst vor Ärger hatte.",
+      "referenz": "Der Fahrer meldete sich erst am Abend bei der Polizei. Er hatte den Unfall gesehen und fürchtete Ärger.",
+      "varianten": ["Erst am Abend meldete sich der Fahrer bei der Polizei; er hatte den Unfall gesehen und Angst vor Ärger."],
+      "schutz": ["Fahrer", "Polizei", "Abend", "Unfall", "Ärger"]
+    },
+    {
+      "id": "ut11",
+      "art": "umformulierung",
+      "thema": "Aufzählung als Fließtext",
+      "auftrag": "Formuliere den Absatz als Fließtext ohne Doppelpunkt und ohne Aufzählungszeichen um.",
+      "eingabe": "Für die Wanderung brauchen wir: feste Schuhe, Regenjacke, Wasser, Proviant und eine Karte.",
+      "referenz": "Für die Wanderung brauchen wir feste Schuhe, eine Regenjacke, Wasser, Proviant und eine Karte.",
+      "varianten": ["Feste Schuhe, eine Regenjacke, Wasser, Proviant und eine Karte brauchen wir für die Wanderung."],
+      "schutz": ["Wanderung", "Schuhe", "Regenjacke", "Wasser", "Proviant", "Karte"]
+    },
+    {
+      "id": "ut12",
+      "art": "umformulierung",
+      "thema": "Doppelte Verneinung auflösen",
+      "auftrag": "Formuliere den Absatz in einem klaren Satz um. Die Aussage bleibt dieselbe.",
+      "eingabe": "Es ist nicht unwahrscheinlich, dass der Termin nicht verschoben wird.",
+      "referenz": "Es ist wahrscheinlich, dass der Termin bleibt.",
+      "varianten": ["Der Termin wird wahrscheinlich nicht verschoben."],
+      "schutz": ["Termin", "wahrscheinlich"]
+    },
+    {
+      "id": "ut13",
+      "art": "umformulierung",
+      "thema": "Vier Sätze zu einem Satz verdichten",
+      "auftrag": "Fasse den Absatz in einem Satz zusammen. Zeitraum und Auswirkung bleiben erhalten.",
+      "eingabe": "Die Stadt hat beschlossen, dass der Marktplatz im Sommer saniert wird. Die Arbeiten beginnen im Juli. Sie dauern voraussichtlich bis Ende September. Während dieser Zeit fällt der Wochenmarkt aus.",
+      "referenz": "Der Marktplatz wird im Sommer saniert, von Juli bis Ende September; in dieser Zeit fällt der Wochenmarkt aus.",
+      "varianten": ["Im Sommer wird der Marktplatz saniert, die Arbeiten laufen von Juli bis Ende September, und der Wochenmarkt fällt aus."],
+      "schutz": ["Marktplatz", "Juli", "September", "Wochenmarkt", "Sommer"]
+    }
+  ]
+}
