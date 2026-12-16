@@ -18,7 +18,7 @@ function errSanitize(t){
   let s = String(t == null ? "" : t);
   s = s.replace(/github_pat_\w+|gh[pousr]_\w+/g, "<token>").replace(/\S+@\S+\.\S+/g, "<e-mail>").replace(/https?:\/\/\S+/g, "<url>");
   errNames().forEach(n => { s = s.split(n).join("<name>"); });
-  s = s.replace(/„[^“]*“/g, "„…“").replace(/"[^"]{3,}"/g, '"…"').replace(/«[^»]*»/g, "«…»");
+  s = s.replace(/„([^“]*)“/g, (m, inner) => /^[a-z][a-z0-9_]{0,40}$/.test(inner) ? m : "„…“").replace(/"[^"]{3,}"/g, '"…"').replace(/«[^»]*»/g, "«…»");
   s = s.replace(/[\w.-]+(?:\/[\w.-]+)+/g, "<pfad>").replace(/[\w-]+\.(?:md|ya?ml|json|txt)\b/gi, "<datei>");
   return s.replace(/\s+/g, " ").trim().slice(0, 240);
 }

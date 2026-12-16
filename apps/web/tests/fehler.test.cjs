@@ -25,6 +25,11 @@ function load(extra){
   for (const bad of ["geheimerowner", "mein-privates-buch", "barawitzkas", "chapters", "05-die-maske", "Maske, besonders", "github_pat_", "a.b@example.org", "github.com/x/y", "Neffe"])
     assert(!clean.includes(bad), bad + " ist noch in: " + clean);
   assert.match(clean, /<token>/); assert.match(clean, /<pfad>/); assert.match(clean, /„…“/);
+  // Feldnamen bleiben sichtbar, Fließtext und Namen in Anführungszeichen nicht (#1379)
+  assert.equal(X.errSanitize("KI-Zugänge nicht gespeichert: ai.ai: unbekanntes Feld „ai“"), "KI-Zugänge nicht gespeichert: ai.ai: unbekanntes Feld „ai“");
+  assert.equal(X.errSanitize("unbekanntes Feld „default_provider“"), "unbekanntes Feld „default_provider“");
+  assert(!X.errSanitize("Abschnitt „Die Maske, besonders bei Frauen“ fehlt").includes("Maske"));
+  assert(!X.errSanitize("Figur „Anna“ fehlt").includes("Anna"));
   assert(X.errSanitize("x".repeat(500)).length <= 240);
   // Aufruf ohne Repository, Pfade und Kennungen
   assert.equal(X.errEndpoint("PUT", "/repos/geheimerowner/mein-privates-buch/pulls/17/merge"), "PUT /repos/{o}/{r}/pulls/{n}/merge");
