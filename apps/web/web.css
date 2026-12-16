@@ -139,6 +139,8 @@
 .one{max-width:none;padding-inline:var(--gw-margin,24px)}
 /* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
 main:has(>.one){max-width:none;padding-inline:0}
+/* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
+.gw-ch .gw-r>span:nth-child(2){flex:1 1 12ch!important;min-width:8ch!important;overflow-wrap:break-word!important}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
