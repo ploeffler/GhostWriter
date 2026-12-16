@@ -137,6 +137,8 @@
    und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
 :root{--gw-margin:24px}
 .one{max-width:none;padding-inline:var(--gw-margin,24px)}
+/* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
+main:has(>.one){max-width:none;padding-inline:0}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}

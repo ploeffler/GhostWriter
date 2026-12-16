@@ -14,6 +14,7 @@ const css = read("web.css");
 // #1383: äußerer Abstand an der Wurzel, beide Seiten gleich, mindestens 15 px; Lesebreite 48rem entfällt
 assert.match(css, /:root\{--gw-margin:24px\}/, "Rand-Vorgabe steht an der Wurzel");
 assert.match(css, /\.one\{max-width:none;padding-inline:var\(--gw-margin,24px\)\}/, "Inhaltsblock ohne Deckel, Rand auf beiden Seiten");
+assert.match(css, /main:has\(>\.one\)\{max-width:none;padding-inline:0\}/, "main gibt Deckel und Querrand ab, wenn .one darin liegt (#1426)");
 assert.equal(/max-width:48rem/.test(css), false, "Lesebreite 48rem entfällt");
 assert.match(css, /\.gw-sep::after\{content:"⋯"/, "sichtbarer Griff am Trenner");
 assert.match(css, /\.gw-sep:hover::after/, "Griff hebt sich beim Überfahren hervor");
