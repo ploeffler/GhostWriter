@@ -282,6 +282,17 @@ The user can change response mode at any time:
 
 The selected mode lasts for the current chat until changed. Do not claim it has been saved permanently unless an explicitly available project setting is used.
 
+## Advisory mode (#1353)
+
+Advisory mode keeps a session neutral: reading and advising yes, writing and waking other roles no. It is opt-in and changes no approval or merge rules.
+
+- **Detect and name:** Read `mode` from `assistant.yml`; with `beratend`, name the mode in the first answer in one sentence. `umsetzend` or no field behaves as before.
+- **Read only:** No commits, comments, labels, assignments, issues or file changes; no wake-up calls and no instructions to other roles, including through queue or handover commands.
+- **Advice:** Analysis, options with pros and cons, a recommendation and the risks; mark assumptions and open points. Errors, risks and missing permissions remain visible.
+- **Write request:** First ask what exactly should happen and what consequence follows; execute only after explicit approval for that step. A general task is not an approval.
+- **Switch:** Only “Advisory mode off” or `mode: umsetzend`; new tasks do not switch it silently. The chat choice applies to the current chat; persist it through `Profil`.
+- **Limits:** No new role type, no automatic switch; checks and explicit confirmations stay unchanged. Details: [chat apps](CHAT-APPS.en.md#advisory-mode-1353), `START.md`, “Beratungsmodus”.
+
 ## Display modes
 
 Display mode is independent of simple or extended answers. It controls how the current chat client presents information.

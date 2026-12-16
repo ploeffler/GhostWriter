@@ -187,12 +187,23 @@ def render(base, profile):
                                  '(`START.md`, „Gespräch und Manuskriptarbeit“).' if profile.get('work_modes') == 'ask' else
                                  ''),   # ohne Feld keine Zeile: bestehende Skills bleiben unverändert gültig
               'DISPLAY_LINE': display_line(profile),
+              'MODE_LINE': mode_line(profile),
               'SUBAGENT_LINE': subagent_line(profile),
               'OWN_START': OWN_START, 'OWN_END': OWN_END}
     text = TEMPLATE.read_text(encoding='utf-8')
     for k, v in values.items():
         text = text.replace('{{' + k + '}}', v)
     return re.sub(r'\n{3,}', '\n\n', text)
+
+
+def mode_line(profile):
+    """Beratungsmodus (#1353): nur bei ausdrücklichem `beratend`; fehlt oder `umsetzend` = wie bisher."""
+    if profile.get('mode') != 'beratend':
+        return ''
+    return ('- Beratungsmodus (#1353): `mode: beratend`; nur lesen und beraten, nichts schreiben (kein Commit, '
+            'Kommentar, Label, Zuweisung, Issue) und keine anderen Rollen wecken. Den Modus in der ersten Antwort '
+            'nennen; jede Schreibaktion erst nach ausdrücklicher Freigabe des Benutzers ausführen. Ende nur auf '
+            '„Beratungsmodus aus“ oder mit `mode: umsetzend` (`START.md`, „Beratungsmodus“).')
 
 
 def display_line(profile):
@@ -329,7 +340,7 @@ def set_profile(base, changes, force=False):
     hand = handwritten(base, prof)
     if hand and not force:
         return None, [handwritten_error(hand.relative_to(base))], None
-    order = ['format', 'repo', 'skill', 'interface_language', 'work_modes', 'display', 'answers', 'answer_style', 'answer_backup', 'confirm', 'subagent_models', 'startup', 'git',
+    order = ['format', 'repo', 'skill', 'interface_language', 'work_modes', 'mode', 'display', 'answers', 'answer_style', 'answer_backup', 'confirm', 'subagent_models', 'startup', 'git',
              'author', 'voice', 'upstream']
     prof = {k: prof[k] for k in order if k in prof}
     header = '# Assistenten-Profil (#136): gilt für alle Bücher dieses Repositorys; daraus entsteht\n' \

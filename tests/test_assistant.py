@@ -211,6 +211,21 @@ class ProfileTest(unittest.TestCase):
         _, errs, _ = assistant.set_profile(self.d, {'confirm': {'unbekannt': True}})
         self.assertTrue(errs)
 
+    def test_mode_advisory(self):   # #1353
+        prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'mode': 'beratend'})
+        self.assertEqual(errs, [])
+        self.assertEqual(prof['mode'], 'beratend')
+        skill = assistant.skill_path(self.d, prof).read_text(encoding='utf-8')
+        self.assertIn('Beratungsmodus (#1353)', skill)
+        self.assertIn('keine anderen Rollen wecken', skill)
+        self.assertIn('ausdrücklicher Freigabe des Benutzers', skill)
+        # umsetzend und ein fehlendes Feld verhalten sich wie bisher: keine zusätzliche Zeile
+        prof, errs, _ = assistant.set_profile(self.d, {'mode': 'umsetzend'})
+        self.assertEqual(errs, [])
+        self.assertNotIn('Beratungsmodus (#1353)', assistant.skill_path(self.d, prof).read_text(encoding='utf-8'))
+        _, errs, _ = assistant.set_profile(self.d, {'mode': 'automatisch'})
+        self.assertTrue(errs)
+
     def test_display_and_answers(self):   # #330
         prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'display': 'erweitert', 'answers': 'erweitert'})
         self.assertEqual(errs, [])

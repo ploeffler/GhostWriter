@@ -40,6 +40,7 @@ Schicke **Hilfe** im Chat. Du erhältst eine kurze Befehlsübersicht und die Kü
 | `Erweiterte Antworten an` | Technische Einzelheiten einschalten |
 | `Kurz und klar an` | Antwortstil: Ergebnis zuerst, wenige Punkte, eine Frage als Auswahl |
 | `Serien ohne Rückfrage an` | Beim Anlegen einer Serie nicht noch einmal nachfragen (`… aus` stellt die Rückfrage wieder her) |
+| `Beratungsmodus an` | Neutrale Sitzung: nur lesen und beraten, nichts schreiben und keine anderen Rollen wecken (`… aus` beendet sie) |
 
 ## Änderungspakete schnüren und übernehmen
 

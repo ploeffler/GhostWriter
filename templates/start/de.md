@@ -10,6 +10,7 @@ Lektorat: `docs/LEKTORAT.md` laden.
 - Repository: `$REPO`; dieser Branch: `$BRANCH`; Standard-Branch: `$DEFAULT_BRANCH`.
 - Typ: `$KIND` (book = Buch, library = Bibliothek); Einstieg: `$MODE` (resume = Wiedereinstieg, setup = Einrichtung).
 - Bediensprache: `$LANGUAGE`; Client: `$CLIENT`; Profil auf dem Standard-Branch: $PROFILE.
+- Arbeitsmodus: $ADVISORY (beratend = nur lesen und beraten, keine Schreib- oder Weckrechte; #1353).
 - Start-Werkzeug: `$READ_START`; Datei-Lesewerkzeug: `$READ_FILE`. Fehlende Zuordnungen sind keine Werkzeugnamen: nur tatsächlich verfügbare Werkzeuge, nichts erfinden.
 
 Standard: $DISPLAY, Antworten $ANSWERS, Chatwahl geht vor; Claude Widgets, sonst Markdown.
