@@ -136,6 +136,18 @@ Bucharbeit wechselt zwischen **Gespräch** (Ideen, Figuren, Szenen, Recherche be
 
 Ein Wechsel der Oberfläche selbst (z. B. vom ChatGPT-Chat nach Work) liegt beim Anbieter; GhostWriter schaltet sie nicht um. Der Assistent sagt diese Grenze in einem Satz und bietet den Befehl `Übergabe` an: `python scripts/handover.py . --section 3.2 --mode manuskript` erzeugt einen kopierfertigen Text mit Starttext, geprüftem Stand (Repository, Buch-Branch und Commit, Arbeitsbranch, Pull Request, Abschnitt mit Prüfsumme, offene Abschnitte, Gesprächssicherungen) und einem JSON-Block. Aus den Sicherungen – übernommenen im Buch und noch offenen `ghostwriter/chat/*` – übernimmt sie die gespeicherten **Entscheidungen** und **offenen Aufgaben** (Thema Planung), je Sicherung auf 600 Zeichen gekürzt und mit Herkunft; das ist gespeicherter Stand, keine Freigabe (#315, Teil 2). Der Assistent ergänzt, was nur im Chat steht, ausdrücklich als nicht gespeichert. In der anderen Umgebung prüft `python scripts/handover.py . check <übergabe>` vor dem ersten Schreiben: `✓` unverändert, `ⓘ` neuere Fassung (erst neu lesen), `✗` Konflikt (nicht schreiben). Das Skript liest nur.
 
+## Beratungsmodus (#1353)
+
+Der Beratungsmodus ist eine neutrale Sitzung: Der Assistent liest Repository, Issues, Pull Requests und Läufe, ändert aber nichts und weckt keine anderen Rollen. Er ist **opt-in**; ohne `mode` bzw. mit `mode: umsetzend` bleibt der bisherige Ablauf unverändert.
+
+- **Einschalten:** `mode: beratend` in `assistant.yml` auf dem Standard-Branch oder im Chat „Beratungsmodus an“. Dauerhaft über `Profil`; die Chatwahl gilt bis zur nächsten Änderung.
+- **Startvertrag:** Der Assistent nennt den Modus in der ersten Antwort in einem Satz. Bei `umsetzend` oder fehlendem Feld gibt es keine zusätzliche Zeile.
+- **Erlaubt:** Lesen, Analyse, Optionen mit Vor- und Nachteilen, eine Empfehlung und die Risiken; Annahmen und offene Punkte werden gekennzeichnet.
+- **Nicht erlaubt:** Commit, Kommentar, Label, Zuweisung, Issue, Dateiänderung und jeder Weckruf oder jede Anweisung an andere Rollen. Ein Vorschlag ist keine Ausführung.
+- **Schreibwunsch:** Der Assistent fragt zuerst, was genau geschehen soll, und nennt die Folge (Datei, Commit, Kommentar, Label, Zuweisung oder Weckruf). Ausgeführt wird erst nach ausdrücklicher Freigabe des Benutzers für diesen Schritt.
+- **Ende:** nur auf „Beratungsmodus aus“ oder mit `mode: umsetzend`; ein neuer Auftrag schaltet nicht still um.
+- **Grenzen:** Kein neuer Rollen-Typ in der Queue, kein automatischer Wechsel und keine Änderung an Freigabe- oder Merge-Regeln. Der Modus ersetzt keine Prüfung und keine Bestätigung. Regeln und Startvertrag: `START.md`, „Beratungsmodus“; Verhalten im Chat: [Qualitätssicherung](QUALITAETSSICHERUNG.md#beratungsmodus-1353).
+
 ## Standabgleich zwischen Chats und Apps (#179)
 
 Ein offener Chat kann veraltet sein, wenn in einer anderen App gespeichert, ein Programmupdate eingespielt oder `assistant.yml` geändert wurde. Der Assistent hält nach dem Laden den gelesenen Stand fest (`python scripts/standabgleich.py . stand --book <buch> [--work <arbeitsbranch>] --fetch`) und prüft ihn bei jeder neuen Aufgabe, nach einer Pause und vor dem Schreiben (`… check <stand> --fetch`): `✓` unverändert, `ⓘ` neuer Stand (Dateien neu lesen, bei geänderten Anweisungen oder Profil diese neu laden), `✗` Konflikt (nicht schreiben). Geprüft werden Buch, Arbeitsbranch, Programm, Anweisungen, Profil und Datenversion, dazu als Hinweis `⚠`, ob Übersichtsdatei und Zusammenfassungen zum Stand passen (sonst aus den Originaldateien lesen); Chatinhalte, nicht gesendete Eingaben und der Zwischenspeicher einer Verbindung nicht. Das Skript liest nur.

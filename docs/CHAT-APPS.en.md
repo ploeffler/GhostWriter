@@ -127,6 +127,18 @@ Book work alternates between **conversation** (discussing ideas, characters, sce
 
 Switching the interface itself (for example from a ChatGPT chat to Work) is up to the provider; GhostWriter does not switch it. The assistant states this limit in one sentence and offers the `Handover` command: `python scripts/handover.py . --section 3.2 --mode manuskript` produces copy-ready text with a start prompt, the verified state (repository, book branch and commit, work branch, pull request, section with checksum, open sections, conversation backups) and a JSON block. From the backups – accepted ones in the book and still open `ghostwriter/chat/*` – it carries over the saved **decisions** and **open tasks** (planning topic), shortened to 600 characters per backup and with their origin; this is saved state, not an approval (#315, part 2). The assistant adds what exists only in the chat, explicitly marked as not saved. In the other environment, `python scripts/handover.py . check <handover>` checks before the first write: `✓` unchanged, `ⓘ` newer version (re-read first), `✗` conflict (do not write). The script only reads.
 
+## Advisory mode (#1353)
+
+Advisory mode is a neutral session: the assistant reads the repository, issues, pull requests and runs but changes nothing and wakes no other roles. It is **opt-in**; without `mode` or with `mode: umsetzend`, the previous behaviour is unchanged.
+
+- **Turning it on:** `mode: beratend` in `assistant.yml` on the default branch or “Advisory mode on” in the chat. Persist it through `Profil` (profile); the chat choice lasts until changed.
+- **Start contract:** The assistant names the mode in the first answer in one sentence. With `umsetzend` or no field, there is no additional line.
+- **Allowed:** Reading, analysis, options with pros and cons, a recommendation and the risks; assumptions and open points are marked.
+- **Not allowed:** Commit, comment, label, assignment, issue, file change and any wake-up call or instruction to other roles. A proposal is not an execution.
+- **Write request:** The assistant first asks what exactly should happen and names the consequence (file, commit, comment, label, assignment or wake-up call). It executes only after the user's explicit approval for that step.
+- **End:** Only on “Advisory mode off” or with `mode: umsetzend`; a new task does not switch it silently.
+- **Limits:** No new role type in the queue, no automatic switch and no change to approval or merge rules. The mode replaces neither a check nor a confirmation. Rules and start contract: `START.md`, “Beratungsmodus”; chat behaviour: [quality assurance](QUALITY-ASSURANCE.en.md#advisory-mode-1353).
+
 ## Keeping chats and apps in step (#179)
 
 An open chat can be out of date when another app has saved, a program update has arrived or `assistant.yml` has changed. After loading, the assistant records the state it read (`python scripts/standabgleich.py . stand --book <book> [--work <work branch>] --fetch`) and checks it at every new task, after a pause and before writing (`… check <state> --fetch`): `✓` unchanged, `ⓘ` newer state (re-read files, reload instructions or profile if they changed), `✗` conflict (do not write). It checks book, work branch, program, instructions, profile and data version, plus as a `⚠` hint whether the index file and summaries match the state (otherwise read the original files); not chat contents, unsent input or a connection's cache. The script only reads.

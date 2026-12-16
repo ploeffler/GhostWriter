@@ -57,6 +57,17 @@ class StartContentTest(unittest.TestCase):
         self.assertEqual(len(outputs), len(build_start.sections(SOURCE)) + 2)
         self.assertIn('was noch ungeprüft oder unsicher ist', '\n'.join(outputs.values()))
 
+    def test_advisory_mode_in_start(self):   # #1353
+        self.assertIn('Arbeitsmodus: umsetzend', self.render(profile={'repo': 'owner/books'})['START.md'])
+        self.assertIn('Arbeitsmodus: beratend', self.render(profile={'repo': 'owner/books', 'mode': 'beratend'})['START.md'])
+        with self.assertRaises(ValueError):
+            self.render(profile={'repo': 'owner/books', 'mode': 'unklar'})
+        en = build_start.render(SOURCE, (ROOT / 'templates/start/en.md').read_text(encoding='utf-8'),
+                                repo='owner/books', branch='main', default_branch='main',
+                                config={'interface': {'language': 'en'}},
+                                profile={'repo': 'owner/books', 'mode': 'beratend'})['START.md']
+        self.assertIn('Working mode: advisory', en)
+
     def test_openwebui_start_has_only_rules_that_apply_there(self):
         for language in ('de', 'en'):
             with self.subTest(language=language):

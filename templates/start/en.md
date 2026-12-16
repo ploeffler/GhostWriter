@@ -10,6 +10,7 @@ Editorial review: load `docs/EDITORIAL-REVIEW.en.md` for focused reviews.
 - Repository: `$REPO`; current branch: `$BRANCH`; default branch: `$DEFAULT_BRANCH`.
 - Kind: `$KIND` (book or library); mode: `$MODE` (resume or setup).
 - Interface language: `$LANGUAGE`; client: `$CLIENT`; default-branch profile: $PROFILE.
+- Working mode: $ADVISORY (advisory = read and advise only, no write or wake rights; #1353).
 - Start tool: `$READ_START`; file reader: `$READ_FILE`. Unconfigured entries are not tool names. Use actual available tools; never invent tools.
 
 Default display: $DISPLAY, answers $ANSWERS (a chat choice wins); Claude widgets, otherwise Markdown.

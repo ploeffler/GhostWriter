@@ -65,6 +65,8 @@ def module_links(text):
 DISPLAY_TEXT = {'de': {'einfach': 'einfach', 'uebersichtlich': 'übersichtlich', 'erweitert': 'erweitert', 'text': 'Nur Text'},
                 'en': {'einfach': 'simple', 'uebersichtlich': 'organized', 'erweitert': 'extended', 'text': 'text only'}}
 ANSWERS_TEXT = {'de': {'einfach': 'einfach', 'erweitert': 'erweitert'}, 'en': {'einfach': 'simple', 'erweitert': 'extended'}}
+MODE_TEXT = {'de': {'umsetzend': 'umsetzend', 'beratend': 'beratend'},
+             'en': {'umsetzend': 'implementing', 'beratend': 'advisory'}}
 
 
 def render(source, template, *, repo, branch, default_branch, config, profile=None,
@@ -103,6 +105,8 @@ def render(source, template, *, repo, branch, default_branch, config, profile=No
     lang = 'en' if str(language).split('-')[0] == 'en' else 'de'
     if profile.get('display') not in (None, *DISPLAY_TEXT['de']) or profile.get('answers') not in (None, *ANSWERS_TEXT['de']):
         raise ValueError('Unbekannter Darstellungs- oder Antwortmodus im Assistenten-Profil.')
+    if profile.get('mode') not in (None, *MODE_TEXT['de']):
+        raise ValueError('Unbekannter Arbeitsmodus im Assistenten-Profil.')
     outputs, entries = {}, []
     for title, text in sections(source):
         path = f'{DIRECTORY}/{slug(title)}.md'
@@ -126,6 +130,7 @@ def render(source, template, *, repo, branch, default_branch, config, profile=No
                   # Darstellungs- und Antwortmodus aus dem Profil (#330); fehlt = übersichtlich bzw. einfach
                   DISPLAY=DISPLAY_TEXT[lang][profile.get('display') or 'uebersichtlich'],
                   ANSWERS=ANSWERS_TEXT[lang][profile.get('answers') or 'einfach'],
+                  ADVISORY=MODE_TEXT[lang][profile.get('mode') or 'umsetzend'],
                   UPSTREAM=upstream if REPO.fullmatch(upstream or '') else 'ploeffler/GhostWriter')
     outputs['START.md'] = Template(template).substitute(values)
     if openwebui_template is not None:

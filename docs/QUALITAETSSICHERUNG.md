@@ -283,6 +283,17 @@ Der Benutzer kann den Antwortmodus jederzeit im Chat umschalten:
 
 Der gewählte Modus gilt für den laufenden Chat, bis der Benutzer ihn ändert. Nicht behaupten, die Einstellung sei dauerhaft gespeichert, sofern dafür keine ausdrücklich vorhandene Projekteinstellung genutzt wird.
 
+## Beratungsmodus (#1353)
+
+Der Beratungsmodus hält eine Sitzung neutral: lesen und beraten ja, schreiben und andere Rollen wecken nein. Er ist opt-in und ändert keine Freigabe- oder Merge-Regeln.
+
+- **Erkennen und nennen:** `mode` aus `assistant.yml` lesen; bei `beratend` den Modus in der ersten Antwort in einem Satz nennen. `umsetzend` oder ein fehlendes Feld verhält sich wie bisher.
+- **Nur lesen:** Keine Commits, Kommentare, Labels, Zuweisungen, Issues oder Dateiänderungen; keine Weckrufe und keine Anweisungen an andere Rollen, auch nicht über Queue- oder Übergabebefehle.
+- **Beratung:** Analyse, Optionen mit Vor- und Nachteilen, Empfehlung und Risiken; Annahmen und offene Punkte kennzeichnen. Fehler, Risiken und fehlende Berechtigungen bleiben sichtbar.
+- **Schreibwunsch:** Erst fragen, was genau geschehen soll und welche Folge entsteht; erst nach ausdrücklicher Freigabe für diesen Schritt ausführen. Ein allgemeiner Auftrag ist keine Freigabe.
+- **Wechsel:** Nur „Beratungsmodus aus“ oder `mode: umsetzend`; neue Aufträge schalten nicht still um. Die Chatwahl gilt für den laufenden Chat, dauerhaft über `Profil`.
+- **Grenzen:** Kein neuer Rollen-Typ, kein automatischer Wechsel; Prüfungen und ausdrückliche Bestätigungen bleiben unverändert. Details: [Chat-Apps](CHAT-APPS.md#beratungsmodus-1353), `START.md`, „Beratungsmodus“.
+
 ## Darstellungsmodi für Chat-Ausgaben
 
 Der Darstellungsmodus ist unabhängig davon, ob einfache oder erweiterte Antworten gewählt sind. Er steuert, wie Informationen im jeweiligen Chat-Client präsentiert werden.
