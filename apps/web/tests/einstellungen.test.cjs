@@ -114,6 +114,19 @@ for (const g of A.SET_GROUPS){
   assert.match(app.innerHTML, /id="set-antworten"[\s\S]*data-act="set-editor"/, "Editor-Auswahl steht in Darstellung und Antworten");
   assert.match(app.innerHTML, /id="set-geraet"[\s\S]*Modell auf diesem Gerät/, "Modell steht bei Dieses Gerät");
   assert.match(app.innerHTML, /id="set-fachleute"[\s\S]*Sitzung beobachten/, "Sitzung beobachten steht bei Für Fachleute");
+  // #1382: keine buchbezogenen Felder in den allgemeinen Einstellungen, nur der Weg in die Bucheinstellungen
+  ctx.S.book = {branch:"buch/a", title:"Test"};
+  ctx.S.cfg = {ai_providers:{default:{provider:"anthropic", model:"claude-x"}}, cloud_consent:false};
+  await A.settingsView();
+  assert.equal(/id="ki-prov"/.test(app.innerHTML), false, "kein Anbieterfeld des Buchs");
+  assert.equal(/id="ki-model"/.test(app.innerHTML), false, "kein Modellfeld des Buchs");
+  assert.equal(/data-act="set-ki-prov-save"/.test(app.innerHTML), false, "kein Speicherknopf für den Buchwert");
+  assert.equal(/data-act="set-oh-book-optout"/.test(app.innerHTML), false, "kein Widerspruchs-Schalter des Buchs");
+  assert.equal(/<input type="checkbox"[^>]*widerspricht/.test(app.innerHTML), false, "Widerspruch nicht als Feld");
+  assert.match(app.innerHTML, /data-act="ps-open-provider"/, "Weg zu „Modellanbieter (Buch)“");
+  assert.match(app.innerHTML, /data-act="ps-open-consent"/, "Weg zu „Cloud-Übertragung (Buch)“");
+  assert.match(app.innerHTML, /Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts/, "Zustand des Buchs wird genannt");
+  delete ctx.S.book; delete ctx.S.cfg;
   assert.equal((app.innerHTML.match(/ open>/g) || []).length, 0);
   // gemerkter Zustand gilt
   mem["gw.set.open"] = "fehler";

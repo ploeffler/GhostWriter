@@ -216,7 +216,10 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
 
 /* Vier weitere Buchformulare (#1060). Native Web-Formulare verwenden denselben
    Datenvertrag wie die Chat-Widgets; keine Zugangsschlüssel im Browserformular. */
-const PS_EXTRA = {ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Dienste des Buchs"};
+/* Buchangaben, deren Ort die Datei bestimmt (#1382): Anbieter, Plugins und Widerspruch stehen in ghostwriter.yml
+   und damit hier, nicht in den allgemeinen Einstellungen. */
+const PS_EXTRA = {ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Dienste des Buchs",
+  provider:"Modellanbieter (Buch)", plugins:"Plugins im Buch", consent:"Cloud-Übertragung (Buch)"};
 const PS_RULES = {
   facts:{nonfiction:{ai_settings:{hallucination_policy:"strict", source_policy:"required", uncertainty_policy:"explicit"}}, fiction:{ai_settings:{hallucination_policy:"standard", source_policy:"recommended", uncertainty_policy:"normal"}}},
   creativity:{careful:{ai_settings:{creativity:"conservative", web_research:"mandatory"}}, balanced:{ai_settings:{creativity:"balanced", web_research:"research"}}, free:{ai_settings:{creativity:"creative", web_research:"research"}}},
@@ -348,6 +351,7 @@ async function psExtraOpen(kind){
     if (kind === "rules") st.policy = (window.jsyaml.load((await getFile("workflow.yml",S.readRef,true)).text) || {}).global_ai_policy || {};
     if (kind === "providers" || kind === "ai_disclosure") st.catalog = window.jsyaml.load((await getFile("providers.yml",S.readRef,true)).text) || {};
     if (kind === "ai_disclosure") st.used = await psUsage(cfg);
+    if (kind === "plugins") st.plugins = await pluginData();
     if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
     S.psExtra = st; return psExtraRender(st);
   } catch (e){ S.msg = failMsg(e); return show("project"); }
@@ -368,6 +372,13 @@ function psLegacyHint(ap){
 }
 function psExtraRender(st){
   const cfg = st.cfg, kind = st.kind; let html = "";
+  if (kind === "plugins"){   /* Plugin-Auswahl des Buchs: Schalter und Speichern liegen in einstellungen-web.js (#1382). */
+    S.view = "project-settings-extra";
+    $("app").innerHTML = `<div class="one">${msgBox()}${pluginBody(st.plugins)}<div class="row" style="margin-top:12px"><button class="btn" id="psExtraCancel">Zurück</button></div></div>`;
+    crumbs(); window.scrollTo(0,0);
+    $("psExtraCancel").onclick = () => { S.psExtra = null; return show("project"); };
+    return;
+  }
   if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Anbieter",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
@@ -376,6 +387,18 @@ function psExtraRender(st){
   } else if (kind === "rules"){
     html = '<p>Jede Stufe setzt die Regeln ihrer Gruppe gemeinsam. Lockern braucht einen zweiten, ausdrücklichen Klick. Abschnitt und Kapitel abschließen bleibt immer Pflicht.</p>';
     for (const g of Object.keys(PS_RULES)) html += psSelect(g,({facts:"Faktentreue",creativity:"Kreativität und Recherche",approvals:"Freigaben"})[g],Object.assign({"":"Eigene Werte beibehalten"},PS_LEVELS[g]),psRuleLevel(cfg,g));
+  } else if (kind === "provider"){
+    /* Buchwert aus ghostwriter.yml; gespeichert wird mit der Buch-Logik in einstellungen-web.js (project.providers.update). */
+    const p = kiProvider();
+    html = `<p class="dim">Anbieter und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek; wer einen Lauf ausführt, steht in den allgemeinen Einstellungen unter „Ausführender Dienst“.</p>${kiLegacyHint()}
+      <label>Modellanbieter<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
+      <label>Modell<input class="in" id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname"></label>`;
+  } else if (kind === "consent"){
+    /* Widerspruch des Buchs (#1301, #1382): Zustimmung der Bibliothek bleibt in ai.yml, hier steht nur das Buch. */
+    const lib = ohConsentLib(), libText = !lib ? "noch nicht erteilt" : lib.granted === true ? `erteilt${lib.granted_at ? " am " + esc(lib.granted_at) : ""}${lib.granted_by ? " von " + esc(lib.granted_by) : ""}` : `widerrufen${lib.revoked_at ? " am " + esc(lib.revoked_at) : ""}${lib.revoked_by ? " von " + esc(lib.revoked_by) : ""}`;
+    html = `<p>Die Zustimmung der Bibliothek gilt für alle Bücher und steht in <code>ai.yml</code>: <b>${libText}</b>. Dieses Buch kann nur widersprechen; es kann nie erlauben, was die Bibliothek verbietet.</p>`
+      + psCheckBox("optout","Dieses Buch widerspricht der Cloud-Übertragung",cfg.cloud_consent === false)
+      + `<p class="dim">Mit Widerspruch starten für dieses Buch keine OpenHands-Aufträge. Gespeichert wird <code>cloud_consent: false</code> in <code>ghostwriter.yml</code>; Aufheben entfernt den Eintrag.</p>`;
   } else if (kind === "ai_disclosure"){
     const a = psDisclosureSettings(cfg);
     html = `<p>Die Mindestangabe und das Kennzeichen „KI-unterstützt“ bleiben immer im Buch.</p><blockquote id="psMinimum">${esc(psMinimum(cfg,a.functions))}</blockquote>` + psSelect("mode","Angabe",{functions:"Nur Mindestangabe",short:"Mindestangabe und ein Satz",detailed:"Mindestangabe und je Aufgabe",custom:"Mindestangabe und eigener Text"},a.mode)
@@ -407,7 +430,13 @@ function psExtraRender(st){
     f.elements.mode.onchange = () => refresh(true); f.elements.name_services.onchange = () => refresh(true); f.elements.functions.oninput = () => refresh(false); refresh(false);
     $("psSuggest").onclick = () => { const text = psSuggest(st.used,f.elements.mode.value,f.elements.name_services.checked,st.catalog); if (text) f.elements.text.value = text; else $("psExtraError").textContent = "Für diesen Modus und die protokollierten Läufe gibt es keinen Zusatz vorzuschlagen."; };
   }
-  $("psExtraForm").onsubmit = async e => { e.preventDefault(); const f = e.currentTarget; if (!f.reportValidity()) return; try { const d = psExtraInput(st,f); return psExtraSave(kind,d); } catch (x){ $("psExtraError").textContent = errText(x); } };
+  $("psExtraForm").onsubmit = async e => { e.preventDefault(); const f = e.currentTarget; if (!f.reportValidity()) return;
+    try {
+      /* Anbieter und Widerspruch speichern mit ihrer bestehenden Buch-Logik; die Felder sind nur umgehängt (#1382). */
+      if (kind === "provider") return await kiSaveProvider();
+      if (kind === "consent") return await ohBookConsentSet(f.elements.optout.checked);
+      return psExtraSave(kind,psExtraInput(st,f));
+    } catch (x){ $("psExtraError").textContent = errText(x); } };
 }
 function psExtraInput(st,f){
   const val = k => f.elements[k].value, ck = k => f.elements[k].checked, kind = st.kind;

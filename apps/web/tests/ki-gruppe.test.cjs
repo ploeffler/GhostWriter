@@ -112,7 +112,7 @@ function make(o){
   api.S.cfg = {ai_providers:{default:{provider:"google", model:"gemini-buch"}}};
   api.S.book = {branch:"buch/a"};
   assert.deepEqual({p:api.kiProvider().provider, m:api.kiProvider().model, o:api.kiProvider().origin}, {p:"google", m:"gemini-buch", o:"book"});
-  assert.match(api.kiBody(), /Herkunft: aus Buch/);
+  assert.match(api.kiBody(), /data-act="ps-open-provider"/, "der Weg zum Buchwert steht in den Bucheinstellungen (#1382)");
 
   // Mit Buch: Anbieter und Modell aus ghostwriter.yml, Warnung ohne Schlüssel
   const S = {book:{branch:"buch/a"}, cfg:{ai_providers:{available:["anthropic"], default:{provider:"anthropic", model:"claude-x"}}}};
@@ -120,12 +120,12 @@ function make(o){
   assert.equal(api.kiStatus().state, "warn");
   assert.match(api.kiStatus().text, /kein Schlüssel/);
   let html = api.kiBody();
-  assert.match(html, /<option value="anthropic" selected>Anthropic \(Claude\)<\/option>/);
-  assert.match(html, /<option value="openhands">OpenHands<\/option>/, "OpenHands bleibt als Zugang wählbar (#1322a)");
-  assert.match(html, /<b>Ausführender Dienst<\/b>/, "die Karte trennt Executor und Modellanbieter");
-  assert.match(html, /<b>Modellanbieter \(Buch\)<\/b>/);
-  assert.match(html, /value="claude-x"/);
-  assert.match(html, /data-act="set-ki-prov-save"/);
+  assert.match(html, /<b>Ausführender Dienst<\/b>/, "wer ausführt, steht weiter in den allgemeinen Einstellungen");
+  // #1382: Anbieter und Modell des Buchs stehen in den Bucheinstellungen, nicht hier
+  assert.equal(/id="ki-prov"/.test(html), false, "kein Buch-Anbieterfeld in den allgemeinen Einstellungen");
+  assert.equal(/id="ki-model"/.test(html), false, "kein Buch-Modellfeld in den allgemeinen Einstellungen");
+  assert.equal(/data-act="set-ki-prov-save"/.test(html), false, "kein Speicherknopf für den Buchwert");
+  assert.match(html, /data-act="ps-open-provider"/, "der Weg zu „Modellanbieter (Buch)“ bleibt sichtbar");
   assert.doesNotMatch(html, /type="password" id="ki-key-anthropic"/, "Schlüssel stehen in den Bibliothek-Einstellungen");
   assert.match(api.kiKeysBlock(), /type="password" id="ki-key-anthropic"/);
 

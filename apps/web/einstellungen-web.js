@@ -1075,8 +1075,7 @@ function ohBody(){
   const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite();
   const libText = !libConsent ? "noch nicht erteilt" : libConsent.granted === true ? `erteilt${libConsent.granted_at ? " am " + esc(libConsent.granted_at) : ""}${libConsent.granted_by ? " von " + esc(libConsent.granted_by) : ""}` : `widerrufen${libConsent.revoked_at ? " am " + esc(libConsent.revoked_at) : ""}${libConsent.revoked_by ? " von " + esc(libConsent.revoked_by) : ""}`;
   const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
-    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts.</p>
-      <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" data-act="set-oh-book-optout"${optOut ? " checked" : ""}${canWrite ? "" : " disabled"}> Dieses Buch widerspricht der Cloud-Übertragung${canWrite ? "" : " (nur mit Schreibrecht änderbar)"}</label>
+    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts. ${optOut ? "Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts." : "Das offene Buch widerspricht nicht."} Den Widerspruch änderst du in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-consent">Cloud-Übertragung (Buch)</button></p>
       ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? ' <button class="link" data-act="library-settings-open">Bibliothek-Einstellungen</button>' : ""}</p>` : ""}`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
@@ -1306,7 +1305,7 @@ function kiKeysBlock(){
     <table class="kv">${rows}${local}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
 }
 function kiBody(){
-  const p = kiProvider(), srv = kiServer();
+  const srv = kiServer();
   const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
     <label style="display:block;margin:6px 0;font-size:13px">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
@@ -1314,12 +1313,10 @@ function kiBody(){
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Für Fachleute › Herkunft dieser App</b>.</p></section>`;
+  /* Der Ort folgt der Datei (#1382): Anbieter, Plugins und Widerspruch des Buchs stehen in ghostwriter.yml und
+     damit in den Bucheinstellungen. Hier bleibt nur, was für Gerät und Bibliothek gilt, plus der Weg dorthin. */
   const provider = S.book
-    ? `<section class="card"><b>Modellanbieter (Buch)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
-      <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions()}</select></label>
-      <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-model" type="text" value="${esc(p.model)}" placeholder="Modellname" style="width:100%"></label>
-      <button class="btn" data-act="set-ki-prov-save">Anbieter und Modell speichern</button>
-      <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div></section>`
+    ? `<p class="dim" style="margin:6px 0">Modellanbieter und Modell des offenen Buchs stehen in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-provider">Modellanbieter (Buch)</button></p>`
     : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
   return local + kiExecutorCard() + provider + kiConfigCard() + ohBody();
 }
@@ -1539,7 +1536,7 @@ async function savePlugins(){
   S.pluginsSeen = null;
   return pluginBack();
 }
-function pluginBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("plugins"); }
+function pluginBack(){ return bookSettingsBack() || settingsView("plugins"); }
 function pluginFieldValue(el){
   const kind = el.dataset.pluginKind, raw = String(el.value == null ? "" : el.value).trim();
   if (!raw) return undefined;
@@ -1703,12 +1700,12 @@ async function kiFetchServerModels(){
 }
 /* Anbieter und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
 async function kiSaveProvider(){
-  if (!S.book) return kiSaveLibrary();
+  if (!S.book || S.view === "library-settings") return kiSaveLibrary();   /* Bibliothek-Einstellungen schreiben ai.yml, auch bei offenem Buch (#1382) */
   const prov = (($("ki-prov") || {}).value || ""), model = (($("ki-model") || {}).value || "").trim();
   if (!prov) throw {message:"Bitte einen Modellanbieter wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
-  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
   if (!confirm("KI-Anbieter ändern?\n\nAnbieter: " + kiProviderName(prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
   const a = await GW_PORTS.git.account({fresh:true});
   return GW_PORTS.git.withAccount(a, async guard => {
@@ -1719,9 +1716,9 @@ async function kiSaveProvider(){
     if (errors.length) throw {message:"KI-Anbieter nicht gespeichert: " + errors.join("; ")};
     guard();
     const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
-    if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+    if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
     S.msg = savedMsg("KI-Anbieter gespeichert.", await commit(diff, "KI-Anbieter geändert", {action:"project.providers.update"}));
-    return settingsView("ki");
+    return kiSaveBack();
   });
 }
 /* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
@@ -1759,20 +1756,22 @@ async function kiSaveLibrary(){
 async function ohBookConsentSet(optOut){
   if (!S.book) throw {message:"Die Buch-Zustimmung braucht ein geöffnetes Buch."};
   needWrite(); const denied = roleWhy("project.settings.update"); if (denied) throw {message:denied};
-  if (optOut === ohBookOptOut()) return settingsView("ki");
+  if (optOut === ohBookOptOut()) return bookSettingsBack() || settingsView("ki");
   if (!confirm(optOut ? "Dieses Buch von der Cloud-Übertragung ausnehmen?\n\nOpenHands-Aufträge für dieses Buch starten nicht mehr. Die Bibliothekszustimmung bleibt unverändert." : "Widerspruch dieses Buchs aufheben?\n\nEs gilt wieder die Zustimmung der Bibliothek.")) return;
   const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), text = libYamlScalar(cur.text, "cloud_consent", optOut ? false : undefined);
   const data = window.jsyaml.load(text) || {};
   if (optOut && data.cloud_consent !== false) throw {message:"Der Widerspruch ließ sich nicht sicher schreiben. Es wurde nichts gespeichert."};
   if (!optOut && "cloud_consent" in data) throw {message:"Der Widerspruch ließ sich nicht sicher entfernen. Es wurde nichts gespeichert."};
   const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return settingsView("ki"); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return bookSettingsBack() || settingsView("ki"); }
   await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
   if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
   S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
-  return settingsView("ki");
+  return bookSettingsBack() || settingsView("ki");
 }
-function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
+function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : bookSettingsBack() || settingsView("ki"); }
+/* Ein Buchformular in den Bucheinstellungen (#1382) kehrt in die Projektübersicht zurück, nicht in die App-Einstellungen. */
+function bookSettingsBack(){ if (S.view !== "project-settings-extra") return null; S.psExtra = null; return show("project"); }
 function kiKeysBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
 function libAssistant(){ return SET.assistant && typeof SET.assistant === "object" && !Array.isArray(SET.assistant) ? SET.assistant : {}; }
 function libSkillSlug(){
@@ -1974,7 +1973,6 @@ async function librarySettingsView(){
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); aiLibSet(d.ai); } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
-  const pluginPd = await pluginData();
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Bibliothek-Einstellungen</b><button class="btn" data-act="lib-set-back">Zurück</button></div>${msgBox()}
     <p class="dim">Diese Angaben gelten für die ganze Bibliothek. Ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben.</p>
@@ -1982,7 +1980,6 @@ async function librarySettingsView(){
     ${kiLibraryProviderCard()}
     ${libCloudConsentCard()}
     ${libAssistantCard()}
-    ${pluginBody(pluginPd)}
     ${libFileCard("providers", "KI-Dienste und Preise", "providers.yml", "Katalog der Anbieter, Vorgabemodelle und Preise. Die App liest die Datei; Änderungen gelten für die ganze Bibliothek.", SET.libFiles.providers)}
     ${libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)}</div>`;
   window.scrollTo(0, 0);
@@ -2061,6 +2058,8 @@ document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "library-settings-open"){ ev.preventDefault(); return librarySettingsView(); }
+  if (a === "ps-open-provider"){ ev.preventDefault(); return psExtraOpen("provider"); }
+  if (a === "ps-open-consent"){ ev.preventDefault(); return psExtraOpen("consent"); }
   if (a === "lib-set-back"){ ev.preventDefault(); return show("library"); }
   if (a === "lib-assistant-save"){ ev.preventDefault(); const el = $("lib-assistant-msg"); if (el) el.textContent = "Wird gespeichert …";
     try { await libAssistantSave(); } catch (e) { if (el) el.textContent = "Nicht gespeichert: " + ((e && e.message) || String(e)); } return; }
@@ -2185,9 +2184,6 @@ document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "lib-cloud-consent"){
     ev.preventDefault(); libCloudConsentSave(ev.target.checked).catch(e => { S.msg = failMsg(e); return librarySettingsView(); });
   }
-  if (ev.target.dataset && ev.target.dataset.act === "set-oh-book-optout"){
-    ev.preventDefault(); ohBookConsentSet(ev.target.checked).catch(e => { S.msg = failMsg(e); return settingsView("ki"); });
-  }
   if (ev.target.dataset && ev.target.dataset.act === "set-editor"){
     const v = ev.target.value; if (!["easymde", "milkdown", "text"].includes(v)) return;
     store.set("gw.editor", v);
@@ -2287,5 +2283,5 @@ function kiConfigCard(){
   return `<section class="card"><b>KI-Konfiguration: Repository → Serie → Buch</b>
     <p class="dim" style="margin:6px 0">Kanonisch ist <code>ai.yml</code> auf dem Standard-Branch. <code>ghostwriter.yml</code> (Buch) und ${sid ? `<code>series/${esc(sid)}/series.yml</code>` : "eine Serie"} überschreiben nur fehlende Felder; ein Modell wird nie von einem anderen Anbieter geerbt. Ältere Angaben in <code>ghostwriter.yml</code> werden weiter gelesen, sind aber Buch-Ebene – der Repository-Standard gehört in <code>ai.yml</code>.</p>
     <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
-    <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch über das Formular oben, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
+    <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch in den Bucheinstellungen unter „Modellanbieter (Buch)“, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
 }

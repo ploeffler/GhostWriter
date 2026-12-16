@@ -20,6 +20,26 @@ function make(o){
   return {ctx, files, calls};
 }
 const J = x => JSON.parse(JSON.stringify(x));
+/* Buchangaben in den Bucheinstellungen (#1382): Anbieter, Plugins und Widerspruch stehen in ghostwriter.yml.
+   Die Formulare werden mit den echten Dateien gebaut; nur Git, DOM und Bestätigungen sind Stubs. */
+function buch(o){
+  o = o || {};
+  const files = Object.assign({"ghostwriter.yml":GY0, "schemas/ghostwriter.schema.json":SCHEMA}, o.files || {}), els = {}, calls = [];
+  const ctx = {S:{owner:"o", repo:"r", readRef:"buch/a", book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}, view:"project"}, SET:{},
+    window:{scrollTo(){}}, esc:String, busy(){}, crumbs(){}, msgBox:() => "", errText:e => e.message, console, base:() => ({}), here:() => ({view:"project"}),
+    $: id => (els[id] = els[id] || {innerHTML:"", textContent:"", onclick:null, elements:{}}),
+    document:{addEventListener(){}, getElementById:() => null, querySelectorAll:() => []},
+    store:{get:() => null, set(){}}, confirm:() => true, needWrite(){}, roleWhy:() => "",
+    getFile: async p => { if (!(p in files)) throw {message:"nf " + p}; return {text:files[p], sha:"sha-" + files[p].length}; },
+    prepareWork: async () => "ghostwriter/buch/a",
+    changed: (f, orig) => Object.entries(f).filter(([p, c]) => c != null && c !== orig[p]).map(([p, content]) => ({path:p, content})),
+    commit: async (fs_, message, opts) => { calls.push({files:fs_.map(f => f.path), message, action:opts.action}); fs_.forEach(f => { files[f.path] = f.content; }); return {}; },
+    savedMsg: w => ({kind:"ok", html:w}), failMsg: e => ({kind:"err", html:e.message}), show: v => calls.push({show:v}), form: (n, d) => calls.push({form:n, data:d}),
+    GW_PORTS:{git:{account:async () => ({user_id:1, key:"k", login:"o"}), listDir:async () => { throw {status:404}; }}, actions:{}}};
+  harness.run(ctx, ["vendor/js-yaml.min.js"]); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
+  harness.settings(ctx, "PS_EXTRA, psExtraOpen, psExtraRender, psExtraInput, SET", null, ["projekt-einstellungen-web.js"]);
+  return {ctx, files, calls, els, api:ctx.api};
+}
 (async () => {
   let {ctx, files, calls} = make(); const A = () => ctx.api;
   // Schreiben im Text: Feld ersetzen (Kommentar bleibt), einfügen, Liste ersetzen, entfernen, neuer Block vor structure, leerer Block entfällt
@@ -86,5 +106,35 @@ const J = x => JSON.parse(JSON.stringify(x));
   // Aktionen eingetragen, Öffnen zeigt die Widgets
   ({ctx, calls} = make()); for (const a of ["project.settings.open", "project.settings.update", "project.output.open", "project.output.update"]) assert.equal(typeof ctx.GW_PORTS.actions[a], "function", a);
   await ctx.GW_PORTS.actions["project.settings.open"](); assert.equal(calls.at(-1).form, "projekteinstellungen"); assert.equal(calls.at(-1).data.FIXED.length, 0); await ctx.GW_PORTS.actions["project.output.open"](); assert.equal(calls.at(-1).form, "ausgabeoptionen");
+  // #1382: Buchangaben stehen in den Bucheinstellungen – Anbieter, Plugins und Widerspruch
+  const extraKeys = Object.keys(buch().api.PS_EXTRA);
+  for (const k of ["provider", "plugins", "consent"]) assert.ok(extraKeys.includes(k), "Buchformular fehlt: " + k);
+  assert.equal(buch().api.PS_EXTRA.provider, "Modellanbieter (Buch)"); assert.equal(buch().api.PS_EXTRA.plugins, "Plugins im Buch"); assert.equal(buch().api.PS_EXTRA.consent, "Cloud-Übertragung (Buch)");
+  // Anbieter: Felder mit den Kennungen der bestehenden Buch-Logik, Herkunft genannt
+  let b = buch(); await b.api.psExtraOpen("provider");
+  assert.equal(b.ctx.S.view, "project-settings-extra");
+  let h = b.els.app.innerHTML;
+  assert.match(h, /Modellanbieter \(Buch\)/, "Überschrift des Formulars");
+  assert.match(h, /<select class="in" id="ki-prov">/, "Anbieterauswahl");
+  assert.match(h, /<input class="in" id="ki-model" type="text" value="claude-x" placeholder="Modellname">/, "Modell des Buchs");
+  assert.match(h, /Herkunft: aus Buch/);
+  assert.equal(typeof b.els.psExtraForm.onsubmit, "function");
+  // Widerspruch: Schalter mit Zustand des Buchs und Zustimmung der Bibliothek
+  b = buch({files:{"ghostwriter.yml":GY0 + "cloud_consent: false\n"}}); b.api.SET.aiLib = {cloud_consent:{granted:true, granted_by:"o"}};
+  await b.api.psExtraOpen("consent");
+  h = b.els.app.innerHTML;
+  assert.match(h, /<input type="checkbox" name="optout" checked>/, "Widerspruch ist gesetzt");
+  assert.match(h, /Die Zustimmung der Bibliothek gilt für alle Bücher und steht in <code>ai\.yml<\/code>: <b>erteilt von o<\/b>/, "Zustimmung der Bibliothek bleibt sichtbar");
+  assert.match(h, /cloud_consent: false/);
+  b = buch(); await b.api.psExtraOpen("consent"); assert.match(b.els.app.innerHTML, /<input type="checkbox" name="optout">/, "ohne Eintrag kein Widerspruch");
+  // Plugins: die Karte des Buchs mit Schaltern, ohne Formular
+  b = buch({files:{"ghostwriter.yml":"project:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true\nstructure:\n  chapters: []\n", "ghostwriter-manifest.yml":"plugins:\n  defaults:\n    base: []\n"}});
+  b.ctx.S.cfg.plugins = {film:{use_library:true}};   // der geladene Buchstand, wie ihn die App hält
+  await b.api.psExtraOpen("plugins");
+  h = b.els.app.innerHTML;
+  assert.match(h, /<b>Plugins im Buch<\/b>/, "Plugin-Karte des Buchs");
+  assert.match(h, /data-plugin="film" checked/);
+  assert.match(h, /data-act="set-plugins-save"/, "Speichern der Auswahl bleibt erreichbar");
+  assert.equal(b.els.psExtraForm, undefined, "kein Formular für Plugins");
   console.log("projekt-einstellungen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
