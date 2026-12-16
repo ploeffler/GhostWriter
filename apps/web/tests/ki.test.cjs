@@ -22,10 +22,10 @@ const ctx = {
   chkScopeNumber: id => (chapters.findIndex(c => c.id === id) + 1) || "",
   show: () => {}, loadBookData: async () => {}, loadSecFiles: async () => {}, busy: () => {}, crumbs: () => {},
   $: () => null, msgBox: () => "", window: {scrollTo(){}}, errText: e => "Fehler: " + e.message,
-  getFile: async () => ({text:""}), webResearch: async () => {},
+  getFile: async () => ({text:""}), webResearch: async () => {}, nowIso: () => "2026-12-16T20:00:00Z",
   document: {addEventListener(){}, getElementById:id => id === "gw-ki-body" ? bodyEl : id === "gw-ki-acc" ? accEl : null},
   GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listDir: async () => []},
-    ai: {start: async (prompt, opts) => { calls.push({file:"analyse.yml", ref:"buch/x", prompt, inputs:(opts || {}).inputs}); }}, views:{}, actions:{}},
+    ai: {provider:() => "openhands", start: async (prompt, opts) => { calls.push({file:"analyse.yml", ref:"buch/x", prompt, inputs:(opts || {}).inputs}); return "conv-" + calls.length; }, status: async () => ({state:"running", text:"Lauf läuft"}), result: async () => ({text:""})}, views:{}, actions:{}},
   setTimeout, clearTimeout, Date, JSON, Array, Object, String, Number, Math, Promise, Set
 };
 vm.runInNewContext(src + "\n;this.__x = {kiAnalysisInputs,kiResearchInputs,kiRevisionInputs,kiRevisionIssues,kiStartAnalysis,kiStartResearch,kiStartRevision,kiView,GW_PORTS,KI};", ctx);
@@ -41,15 +41,30 @@ const form = (values, checked) => ({
   querySelectorAll: sel => /:checked/.test(sel) ? checked.map(v => ({value:v})) : []
 });
 (async () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(X.kiAnalysisInputs(form({scope:"2"}, ["characters", "style"])))), {inputs:{kind:"characters,style", scope:"2", prompt_profile:"false", confirm_low_budget:"false"}});
+  // Arten mit Buchblick laufen immer über das ganze Buch (#1389)
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiAnalysisInputs(form({scope:"2"}, ["characters", "style"])))), {inputs:{kind:"characters,style", scope:"book", prompt_profile:"false", confirm_low_budget:"false"}});
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiAnalysisInputs(form({scope:"2"}, ["language"])))), {inputs:{kind:"language", scope:"2", prompt_profile:"false", confirm_low_budget:"false"}});
   assert.match(X.kiAnalysisInputs(form({scope:"book"}, [])).problem, /mindestens eine Analyse/);
   assert.equal(await X.kiStartAnalysis(form({scope:"book", prompt_profile:"on", confirm_low_budget:"on"}, ["summaries"])), "");
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {file:"analyse.yml", ref:"buch/x", prompt:"Analysiere das ganze Buch: Kurzbeschreibungen.", inputs:{kind:"summaries", scope:"book", prompt_profile:"true", confirm_low_budget:"true"}});
+  assert.equal(calls[0].inputs.kind, "summaries");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].inputs)), {kind:"summaries", scope:"book", prompt_profile:"true", confirm_low_budget:"true"});
+  assert.match(calls[0].prompt, /Geh in das Buch „r“ \(o\/r, Branch buch\/x\)/);
+  assert.match(calls[0].prompt, /Umfang „das ganze Buch“/);
+  assert.match(calls[0].prompt, /Lauf „Kurzbeschreibungen“ \(summaries\)/);
+  assert.match(calls[0].prompt, /scripts\/analyze\.py \. run --kind summaries --scope book/);
+  assert.match(calls[0].prompt, /```json-Block mit den Schlüsseln kind, scope, blocks, findings, sections, duration_s, commit/);
+  assert.equal(X.KI.runs.length, 1, "ein Lauf je Art");
+  // zwei Arten: zwei Aufträge, je ein Satz (#1389)
+  assert.equal(await X.kiStartAnalysis(form({scope:"2"}, ["language", "tension"])), "");
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.slice(1).map(c => c.inputs.kind), ["language", "tension"]);
+  assert.match(calls[1].prompt, /Umfang „Kapitel 2“/);
+  assert.equal(X.KI.runs.length, 3);
 
   assert.deepEqual(JSON.parse(JSON.stringify(X.kiResearchInputs(form({section:"sec-01", question:" Was ist ein Hafen? ", provider:"openai", model:"gpt-x"})))), {inputs:{section:"sec-01", question:"Was ist ein Hafen?", provider:"openai", model:"gpt-x", confirm_low_budget:"false"}});
   assert.match(X.kiResearchInputs(form({})).problem, /Abschnitt/);
   assert.equal(await X.kiStartResearch(form({section:"sec-01", provider:"anthropic"})), "");
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), {file:"research.yml", ref:"buch/x", inputs:{section:"sec-01", question:"", provider:"anthropic", model:"", confirm_low_budget:"false"}});
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[calls.length - 1])), {file:"research.yml", ref:"buch/x", inputs:{section:"sec-01", question:"", provider:"anthropic", model:"", confirm_low_budget:"false"}});
 
   const issues = X.kiRevisionIssues(chapters[0]);
   assert.equal(issues.length, 2); assert.match(issues[0], /Status „planned“/); assert.match(issues[1], /Manuskript fehlt/);
@@ -57,7 +72,7 @@ const form = (values, checked) => ({
   assert.match(X.kiRevisionInputs(form({chapter:"x"})).problem, /Kapitel/);
   assert.deepEqual(JSON.parse(JSON.stringify(X.kiRevisionInputs(form({chapter:"2"})))), {inputs:{review:"2"}});
   assert.equal(await X.kiStartRevision(form({chapter:"2"})), "");
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), {file:"analyse.yml", ref:"buch/x", inputs:{review:"2"}});
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[calls.length - 1])), {file:"analyse.yml", ref:"buch/x", inputs:{review:"2"}});
 
   for (const a of ["analysis.open", "analysis.start", "chapter.research.open", "chapter.research.start", "chapter.revision.start"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
   assert.equal(X.GW_PORTS.views.ki, undefined, "keine eigene KI-Route mehr");

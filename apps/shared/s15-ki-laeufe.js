@@ -213,6 +213,60 @@ async function kiTextCheck(sectionId, name){
   const jobs = await sectionJobs(x, work), job = jobs.find(j => j.name === name);
   return {status: job ? job.state : "gone", name};
 }
+/* Stand der Analysen aus dem Repository (#1389, Teil A): je Art der neueste Lauf, Zähler aus dem Laufprotokoll
+   (Front Matter, billig) und – wenn die Vorschlagsdatei klein genug ist – die betroffenen Abschnitte aus ihren
+   `where`-Angaben. Nach einem Neuladen ist das die einzige Quelle; nichts kommt aus dem Gespräch. */
+const KI_RUN_JSON_MAX = 3 * 1024 * 1024;
+async function kiRunFiles(kind, ref){
+  try { return (await GW_PORTS.git.listDir(`analysis/${kind}`, ref)).filter(e => /^run-\d+\.(json|md)$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name)); }
+  catch (e) { return []; }
+}
+async function kiRunSummary(kind, ref){
+  const files = await kiRunFiles(kind, ref);
+  if (!files.length) return null;
+  const md = files.filter(f => /\.md$/.test(f.name)).pop(), js = files.filter(f => /\.json$/.test(f.name)).pop();
+  const out = {kind, name:(md || js).name.replace(/\.(md|json)$/, ""), path:(md || js).path, at:"", scope:"", findings:null, sections:null, blocks:null, cost:null};
+  if (md){
+    try {
+      const h = front((await getFile(md.path, ref, true)).text) || {};
+      out.at = String(h.created_at || ""); out.scope = String(h.scope || "");
+      out.findings = Number.isFinite(+h.suggestions) ? +h.suggestions : null;
+      out.blocks = Number.isFinite(+h.blocks_analysed) ? +h.blocks_analysed : null;
+      out.cost = h.cost == null ? null : h.cost;
+    } catch (e) {}
+  }
+  if (js && (!js.size || js.size <= KI_RUN_JSON_MAX)){
+    try {
+      const data = JSON.parse((await getFile(js.path, ref, true)).text) || {}, items = Array.isArray(data.items) ? data.items : [];
+      if (out.findings == null) out.findings = items.length;
+      const where = new Set(), add = w => { const v = String(w == null ? "" : w).trim(); if (v) where.add(v); };
+      for (const it of items){
+        add(it.where);
+        if (Array.isArray(it.where)) it.where.forEach(add);
+        for (const w of it.sections || []) add(w);
+      }
+      out.sections = where.size;
+    } catch (e) {}
+  }
+  return out;
+}
+async function kiRunSummaries(ref, kinds){
+  const list = Array.isArray(kinds) ? kinds : [], out = [];
+  for (const [kind, label] of list){ const r = await kiRunSummary(kind, ref); if (r) out.push(Object.assign({label}, r)); }
+  return out;
+}
+/* Zähler aus der JSON-Meldung am Ende eines Laufs (#1389): Der letzte lesbare Block zählt. Er ist Anzeige, nicht
+   Speicher – fehlt er oder ist er unlesbar, zählt die App aus dem Repository nach. */
+function kiRunJsonBlock(text){
+  const blocks = [...String(text || "").matchAll(/```json\s*([\s\S]*?)```/g)].map(m => m[1]);
+  for (let i = blocks.length - 1; i >= 0; i--){
+    try {
+      const d = JSON.parse(blocks[i]);
+      if (d && typeof d === "object" && !Array.isArray(d) && (d.findings != null || d.sections != null)) return d;
+    } catch (e) {}
+  }
+  return null;
+}
 /* Ganze-Buch-Läufe (Q238, #1160): ein Analyse-Lauf über das ganze Buch, mit Fortschritt, Abbruch und Dauer/Kosten.
    Die KI läuft in der Action, nicht im Browser. Die App beobachtet nur den gestarteten Lauf; sie schreibt nichts
    und übernimmt nichts. Ein Abbruch beendet den Lauf, bevor Vorschläge übernommen werden. Für große Bücher bleibt
