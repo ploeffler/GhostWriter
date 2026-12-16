@@ -67,6 +67,7 @@ function errText(e){
   if (c === "http_404") return "Nicht gefunden. Prüfe owner/repo und ob der Token genau dieses Repository enthält.";
   if (c === "http_409" || c === "http_422") return "GitHub hat die Änderung nicht angenommen: " + m.slice(0, 200);
   if (c === "account_busy" || c === "busy") return "Es wird bereits hochgeladen. Bitte kurz warten.";
+  if (c === "ai_lauf") return m.slice(0, 500);   // Anschlussschicht für Läufe (#1390): Klartext vorn, Originaltext als Zusatz
   if (e && (e.setup || c === "ai_setup")) return m.slice(0, 300);
   return "Fehler: " + m.slice(0, 300);
 }
@@ -103,6 +104,7 @@ const GW_PORTS = {
   agent: "GhostWriter Web-App",
   noChat: true,   // Stufe 1 (#662): ohne Chat-Seitenleiste
   report: {button: () => typeof errButton === "function" ? errButton() : ""},   // „Fehler melden“ unter Fehlermeldungen
+  ai: aiLaufAnschluss(),   // Läufe (#1390): start, status, result, cancel, capabilities – Umsetzung im Anschluss, nicht in der Ansicht
   git: {
     async getFile(path, ref, o){
       o = o || {}; const base = repoBase(o.owner, o.repo), q = ref ? "?ref=" + encodeURIComponent(ref) : "";

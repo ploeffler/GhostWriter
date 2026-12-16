@@ -24,7 +24,8 @@ const ctx = {
   $: () => null, msgBox: () => "", window: {scrollTo(){}}, errText: e => "Fehler: " + e.message,
   getFile: async () => ({text:""}), webResearch: async () => {},
   document: {addEventListener(){}, getElementById:id => id === "gw-ki-body" ? bodyEl : id === "gw-ki-acc" ? accEl : null},
-  GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listDir: async () => []}, views:{}, actions:{}},
+  GW_PORTS: {git: {dispatch: async (file, ref, inputs) => { calls.push({file, ref, inputs}); }, listDir: async () => []},
+    ai: {start: async (prompt, opts) => { calls.push({file:"analyse.yml", ref:"buch/x", prompt, inputs:(opts || {}).inputs}); }}, views:{}, actions:{}},
   setTimeout, clearTimeout, Date, JSON, Array, Object, String, Number, Math, Promise, Set
 };
 vm.runInNewContext(src + "\n;this.__x = {kiAnalysisInputs,kiResearchInputs,kiRevisionInputs,kiRevisionIssues,kiStartAnalysis,kiStartResearch,kiStartRevision,kiView,GW_PORTS,KI};", ctx);
@@ -43,7 +44,7 @@ const form = (values, checked) => ({
   assert.deepEqual(JSON.parse(JSON.stringify(X.kiAnalysisInputs(form({scope:"2"}, ["characters", "style"])))), {inputs:{kind:"characters,style", scope:"2", prompt_profile:"false", confirm_low_budget:"false"}});
   assert.match(X.kiAnalysisInputs(form({scope:"book"}, [])).problem, /mindestens eine Analyse/);
   assert.equal(await X.kiStartAnalysis(form({scope:"book", prompt_profile:"on", confirm_low_budget:"on"}, ["summaries"])), "");
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {file:"analyse.yml", ref:"buch/x", inputs:{kind:"summaries", scope:"book", prompt_profile:"true", confirm_low_budget:"true"}});
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {file:"analyse.yml", ref:"buch/x", prompt:"Analysiere das ganze Buch: Kurzbeschreibungen.", inputs:{kind:"summaries", scope:"book", prompt_profile:"true", confirm_low_budget:"true"}});
 
   assert.deepEqual(JSON.parse(JSON.stringify(X.kiResearchInputs(form({section:"sec-01", question:" Was ist ein Hafen? ", provider:"openai", model:"gpt-x"})))), {inputs:{section:"sec-01", question:"Was ist ein Hafen?", provider:"openai", model:"gpt-x", confirm_low_budget:"false"}});
   assert.match(X.kiResearchInputs(form({})).problem, /Abschnitt/);

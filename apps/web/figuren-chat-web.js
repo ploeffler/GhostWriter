@@ -44,7 +44,17 @@ async function ohStatusFigure(id){
   } catch (e) { return {state:"err", text:(e && e.message) || "nicht erreichbar", messages:[], error:"", cost:"", tokens:null, profile:rec.profile || "", ui_url:""}; }
 }
 async function ohStartFigure(id, name, text, context){
-  return ohWithLock(() => ohStartFigureLocked(id, name, text, context));
+  return aiLaufMitWiederholung(() => ohWithLock(() => ohStartFigureLocked(id, name, text, context)), () => ohFigureLanded(id, name),
+    {prompt:figureChatPrompt(name, text, context)});
+}
+/* Angekommen? Eine wartende Start-Task dieser Figur auflösen, statt eine zweite Konversation zu starten (#1387, #1390). */
+async function ohFigureLanded(id, name){
+  const key = ohFigureKey(id), book = ohConsentBook(), p = ohPendingGet(key, book);
+  if (!p || !p.task) return "";
+  const run = await ohPendingResolve(key, book).catch(() => null);
+  if (!run || !run.id) return "";
+  ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || "", at:Date.now(), profile:ohProfileGet(book), name:String(name || "Figur")});
+  return run.id;
 }
 async function ohStartFigureLocked(id, name, text, context){
   const msg = String(text || "").trim();

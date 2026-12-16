@@ -794,9 +794,9 @@ async function ohBookCheck(opts){
   return OH_CHECK;
 }
 function ohStartTaskError(t){
-  return t && (t.status === "ERROR" || t.status === "FAILED")
-    ? "OpenHands konnte die Sitzung nicht starten (" + t.status + ")" + (t.detail ? ": " + t.detail : "") + "."
-    : "";
+  if (!(t && (t.status === "ERROR" || t.status === "FAILED"))) return "";
+  const detail = String(t.detail || "").trim(), plain = typeof aiLaufPlain === "function" ? aiLaufPlain(detail) : "";
+  return "OpenHands konnte die Sitzung nicht starten (" + t.status + ")." + (plain ? " " + plain : "") + (detail ? " Originaltext: " + detail : "");
 }
 async function ohWaitStart(started, ctx){
   ctx = ctx || {};
@@ -961,9 +961,10 @@ async function ohSandboxRebuild(){
   });
 }
 /* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
-   Eine Sitzung je Buch (`gw.ki.openhands.book`); der Anker bleibt Halter der Bibliotheks-Sandbox. */
+   Eine Sitzung je Buch (`gw.ki.openhands.book`); der Anker bleibt Halter der Bibliotheks-Sandbox.
+   Der Wiederholversuch bei der vorübergehenden Meldung (#1387) steht in der Anschlussschicht (#1390). */
 async function ohStart(text, opts){
-  return ohWithLock(() => ohStartLocked(text, opts));
+  return aiLaufMitWiederholung(() => ohWithLock(() => ohStartLocked(text, opts)), () => aiLaufOhLanded(), {prompt:String(text || "")});
 }
 async function ohStartLocked(text, opts){
   opts = opts || {};
