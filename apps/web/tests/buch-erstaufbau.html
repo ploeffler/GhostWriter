@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Erstaufbau der Buchansicht (#1381)</title>
+<link rel="stylesheet" href="../web.css">
+<body>
+<div id="app"><div class="one"><div id="gw">
+  <div id="gw-frame" data-slice="buch" style="display:flex;flex-direction:column;gap:12px">
+    <div data-gw-head><b>Buch</b><button type="button" id="gw-chars">Figuren</button></div>
+    <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1</button></div></div>
+    <p data-gw-head>Kurzbeschreibung</p>
+  </div>
+  <div data-gw-goal="1">Schreibziel</div>
+</div></div></div>
+<p id="result">…</p>
+<script>
+window.GW_PORTS = {};
+window.S = {struct:[], cfg:{}, projectGoal:{PROGRESS:{history:[]}}};   // Erstaufbau: die Struktur fehlt noch
+window.store = {get(){ return ""; }, set(){}};
+window.esc = s => String(s == null ? "" : s);
+window.cached = p => p === "p1" ? {text:"status: approved"} : null;
+window.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
+window.ST = s => s;
+</script>
+<script src="../abschnitt-breit-web.js"></script>
+<script>
+try {
+  const q = s => document.querySelector(s), ok = (v, m) => { if (!v) throw new Error(m); };
+  bookWideApply(document.getElementById("gw"));
+  ok(q("#gw-frame").classList.contains("gw-book-wide"), "breite Buchansicht steht");
+  ok(!q(".gw-bw-secs"), "ohne Struktur noch keine Abschnitte");
+  // Daten treffen nach dem Aufbau ein: buildStruct meldet sie, die Ansicht zieht nach
+  window.S.struct = [{id:"c1", title:"Kapitel 1", sections:[{id:"s1", title:"Abschnitt 1", path:"p1"}, {id:"s2", title:"Abschnitt 2", path:"p2"}]}];
+  window.GW_PORTS.onBookStruct();
+  const list = q(".gw-bw-left .gw-bw-secs");
+  ok(list, "Abschnitte erscheinen nach dem Eintreffen der Struktur");
+  ok(list.querySelectorAll("[data-bsec]").length === 2, "beide Abschnitte sind da");
+  ok(q('.gw-bw-left [data-bsec="s1"]'), "Abschnitt 1.1 hängt unter Kapitel 1");
+  window.GW_PORTS.onBookStruct();
+  ok(document.querySelectorAll(".gw-bw-secs").length === 1, "zweiter Aufruf hängt nichts doppelt an");
+  ok(document.querySelectorAll(".gw-bw-secs [data-bsec]").length === 2, "Abschnitte bleiben einmalig");
+  document.getElementById("result").textContent = "PASS: Erstaufbau, Abschnitte kommen nach, keine Doppelung";
+} catch (e) { document.getElementById("result").textContent = "FAIL: " + (e && e.message || e); }
+</script>
