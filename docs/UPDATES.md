@@ -88,7 +88,8 @@ Neue Pflichtfelder gibt es mit v0.6 nicht; die Datenversion bleibt 1 (`scripts/m
 
 
 
-**1.9.16:** #1368: Messseite zählt Token, zeigt Roh-Antworten und misst nur gültige Raten (#1376). #1369: Textkorpus für Rechtschreibung und Umformulierung auf der Messseite (#1374). #1353: Beratungsmodus: neutrale Sitzungen ohne Schreib- und Weckrechte (#1375). <!-- Entwurf (#488): überarbeiten und diese Markierung entfernen -->
+
+**1.9.16:** Beratungsmodus und Messseite. **Sitzungen:** Ein neuer Beratungsmodus (`mode: beratend`) liest Repository, Issues, Pull Requests und Läufe, ändert aber nichts und weckt keine anderen Rollen; Standard bleibt der umsetzende Modus (#1353). **Web-App:** Die Messseite zählt Token je Aufgabe aus dem nativen Ergebnis, zeigt die Roh-Antwort und misst die Laufzeit gültig (#1368); deutsche Absatzaufgaben für Rechtschreibung und Umformulierung kommen als eigener Korpus ohne Werkzeuge dazu (#1369). Die Datenversion bleibt 1; keine neuen Pflichtfelder.
 
 **1.9.15:** Queue-Watch und Repository-Auswahl. **Queue-Watch:** Zustellungen an Rollen und Clients werden vervollständigt und abgesichert (#1357, #1360). **Web-App:** Bekannte Repositories lassen sich direkt auswählen; ein Einzelbuch wird erst nach erfolgreichem Laden gemerkt (#1333, #1361). Die Datenversion bleibt 1; keine neuen Pflichtfelder.
 

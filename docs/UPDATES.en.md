@@ -73,7 +73,8 @@ The workflow checks for a book, pending changes and an available `buch/<short-ti
 
 
 
-**1.9.16** #1368: Messseite zählt Token, zeigt Roh-Antworten und misst nur gültige Raten (#1376). #1369: Textkorpus für Rechtschreibung und Umformulierung auf der Messseite (#1374). #1353: Beratungsmodus: neutrale Sitzungen ohne Schreib- und Weckrechte (#1375). <!-- Entwurf (#488): überarbeiten und diese Markierung entfernen -->
+
+**1.9.16** Advisory mode and measurement page. **Sessions:** a new advisory mode (`mode: beratend`) reads the repository, issues, pull requests and runs but changes nothing and wakes no other roles; the implementing mode stays the default (#1353). **Web app:** the measurement page counts tokens per task from the native result, shows the raw answer and measures runtime validly (#1368); German paragraph tasks for spelling and rewriting come as a separate corpus without tools (#1369). The data version stays 1; no new required fields.
 
 **1.9.15** Queue watch and repository picker. **Queue watch:** deliveries to roles and clients are completed and hardened (#1357, #1360). **Web app:** known repositories can be picked directly; a single book is remembered only after it loaded successfully (#1333, #1361). The data version stays 1; no new required fields.
 
