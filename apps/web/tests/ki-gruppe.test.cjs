@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, settingsView: () => {}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -272,6 +272,19 @@ function make(o){
   am.api.kiKeyWrite("ANTHROPIC_API_KEY", "sk-x");
   await am.api.kiFetchAccessModels("anthropic");
   assert.equal(JSON.stringify(am.api.SET.accessModels.anthropic), JSON.stringify(["claude-a", "claude-b"]));
+
+  // #1362: OpenHands hat keine Modellliste; Quelle sind die LLM-Profile der Einstellungen, HTML statt JSON gibt eine klare Meldung
+  let askedOh = "";
+  am = make({fetch: async url => { askedOh = url; return {ok:true, status:200, json: async () => ({llm_profiles:{profiles:{a:{model:"openhands/m1"}, b:{model:"openhands/m2"}, c:{model:"openhands/m1"}}}})}; }});
+  am.api.SET.aiLib = {accesses:{openhands:{enabled:true, key_name:"OPENHANDS_API_KEY"}}};
+  am.api.kiKeyWrite("OPENHANDS_API_KEY", "oh-x");
+  await am.api.kiFetchAccessModels("openhands");
+  assert.match(askedOh, /\/api\/v1\/settings$/, "Quelle ist /api/v1/settings");
+  assert.equal(JSON.stringify(am.api.SET.accessModels.openhands), JSON.stringify(["openhands/m1", "openhands/m2"]), "Modelle der Profile, ohne Doppelte");
+  am = make({fetch: async () => ({ok:true, status:200, json: async () => { throw new SyntaxError("Unexpected token '<'"); }})});
+  am.api.SET.aiLib = {accesses:{openhands:{enabled:true, key_name:"OPENHANDS_API_KEY"}}};
+  am.api.kiKeyWrite("OPENHANDS_API_KEY", "oh-x");
+  await assert.rejects(() => am.api.kiFetchAccessModels("openhands"), e => /kein JSON/.test(e.message) && !/Unexpected token/.test(e.message));
 
   // Freigabefrage abgelehnt: kein Commit
   s = makeSave({confirm:false, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});

@@ -1214,10 +1214,16 @@ function kiKeyNamesCard(){
 }
 function kiAccessModelUrl(c){
   if (c.id === "local") return kiOpenAiBase(c.base_url) + "/v1/models";
-  if (c.id === "openhands") return "https://app.all-hands.dev/api/v1/models";
+  if (c.id === "openhands") return "https://app.all-hands.dev/api/v1/settings";   // #1362: /api/v1/models gibt es bei OpenHands nicht
   if (c.id === "anthropic") return "https://api.anthropic.com/v1/models";
   if (c.id === "google") return "https://generativelanguage.googleapis.com/v1beta/models";
   return "https://api.openai.com/v1/models";
+}
+/* OpenHands kennt keine Modellliste; die Modelle stehen in den LLM-Profilen der Einstellungen (llm_profiles.profiles[*].model). */
+function kiOhProfileModels(b){
+  const pr = b && b.llm_profiles && b.llm_profiles.profiles;
+  const items = Array.isArray(pr) ? pr : pr && typeof pr === "object" ? Object.values(pr) : [];
+  return items.map(x => x && x.model).filter(Boolean);
 }
 async function kiFetchAccessModels(id){
   const c = kiAccessList().find(x => x.id === id); if (!c) throw {message:"Unbekannter Zugang."};
@@ -1228,7 +1234,10 @@ async function kiFetchAccessModels(id){
   else if (key) headers.Authorization = "Bearer " + key;
   const r = await fetch(url, {headers, cache:"no-store"});
   if (!r.ok) throw {message:"Modellliste nicht erreichbar (HTTP " + r.status + ")."};
-  const b = await r.json(), raw = (b && (b.data || b.models || b.items)) || [], list = raw.map(x => String((x && (x.id || x.name || x.model)) || "").replace(/^models\//, "")).filter(Boolean);
+  /* #1362: Antwort kann HTML sein (falscher Pfad, Anmeldeseite); dann klare Meldung statt „Unexpected token '<'“. */
+  const b = await r.json().catch(() => { throw {message:"Die Modellliste von " + c.name + " ist keine gültige Antwort (kein JSON). Adresse und Schlüssel prüfen."}; });
+  const raw = id === "openhands" ? kiOhProfileModels(b) : ((b && (b.data || b.models || b.items)) || []);
+  const list = [...new Set((Array.isArray(raw) ? raw : []).map(x => String(typeof x === "string" ? x : (x && (x.id || x.name || x.model)) || "").replace(/^models\//, "")).filter(Boolean))];
   if (!list.length) throw {message:"Der Zugang hat keine Modelle geliefert."};
   SET.accessModels = Object.assign({}, SET.accessModels || {}, {[id]:list});
   S.msg = {kind:"ok", html:`<b>${esc(c.name)}:</b> ${list.length} Modelle geladen.`};
