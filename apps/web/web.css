@@ -238,6 +238,7 @@ main:has(>.one){max-width:none;padding-inline:0}
 .gw-figchat-meta{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;flex-wrap:wrap;font-size:13px}
 .gw-figchat-meta b{font-size:14px;overflow-wrap:anywhere}
 .gw-figchat-meta span{font-size:12px;color:var(--text-secondary)}
+.gw-figchat-meta b+span::before{content:"·";margin-right:6px}
 .gw-figchat-state{font-size:12px;color:var(--text-secondary);white-space:nowrap}
 .gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
 .gw-figchat-lamp[data-state="ok"]{background:#2f9e62;box-shadow:0 0 0 3px rgba(47,158,98,.18)}

@@ -47,7 +47,7 @@ function make(o){
   assert.equal(inserted.length, 1);
   assert.match(panel.innerHTML, /Anna Beispiel/);
   assert.match(panel.innerHTML, /Hauptfigur/);
-  assert.match(panel.innerHTML, /OpenHands/);
+  assert.equal(/OpenHands/.test(panel.innerHTML), false, "kein Anbietername in der Kopfzeile (#1431)");
   assert.match(panel.innerHTML, /data:image\/jpeg/);
   assert.match(parts[".gw-wchat-log"].innerHTML, /Wie geht es dir\?/);
   assert.doesNotMatch(parts[".gw-wchat-log"].innerHTML, /Figurengespräch Anna Beispiel/);

@@ -245,12 +245,12 @@ function wideChat(main, nd, msEl){
   const sec = nd.secs.find(s => s.current); if (!sec || !main) return;
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Chat zum Abschnitt");
   panel.style.order = String((Number(msEl.style.order) || 60) + 15);
-  panel.innerHTML = `<details${wideIsWide() ? " open" : ""}><summary><b>Chat zum Abschnitt</b> <span class="dim">OpenHands</span></summary>`
+  panel.innerHTML = `<details${wideIsWide() ? " open" : ""}><summary><b>Chat zum Abschnitt</b></summary>`
     + `<p class="dim gw-wchat-ctx">Kontext: ${esc(sec.no)} „${esc(sec.title)}“${nd.prev || nd.next ? " und Nachbarabsätze" : ""}</p>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
-    + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an OpenHands</span><textarea rows="3" placeholder="Frage oder Auftrag zum Abschnitt …"></textarea></label>`
+    + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an den Chat</span><textarea rows="3" placeholder="Frage oder Auftrag zum Abschnitt …"></textarea></label>`
     + `<div class="gw-wchat-actions"><button type="button" class="btn pri" data-wchat="send">Senden</button> <button type="button" class="btn" data-wchat="refresh">Verlauf neu laden</button> <button type="button" class="link" data-wchat="settings">Einstellungen</button> <button type="button" class="link" data-wchat="queue">Warteschlange</button></div>`
     + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p></details>`;
   main.appendChild(panel);

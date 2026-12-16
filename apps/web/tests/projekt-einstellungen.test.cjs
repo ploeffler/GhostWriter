@@ -116,7 +116,7 @@ function buch(o){
   let h = b.els.app.innerHTML;
   assert.match(h, /Modellanbieter \(Buch\)/, "Überschrift des Formulars");
   assert.match(h, /<select class="in" id="ki-prov">/, "Anbieterauswahl");
-  assert.match(h, /<input class="in" id="ki-model" type="text" value="claude-x" placeholder="Modellname">/, "Modell des Buchs");
+  assert.match(h, /<input id="ki-model" class="in" type="text" value="claude-x" placeholder="Modellname"/, "Modell des Buchs");
   assert.match(h, /Herkunft: aus Buch/);
   assert.equal(typeof b.els.psExtraForm.onsubmit, "function");
   // Widerspruch: Schalter mit Zustand des Buchs und Zustimmung der Bibliothek
