@@ -212,7 +212,7 @@ Vorschlag aus dem Rückblick auf 1.8 ([#893](https://github.com/ploeffler/GhostW
 **Vor der Freigabe eines Auftrags muss feststehen:**
 
 1. Alle Entscheidungen, die den Zuschnitt ändern, sind in einer Runde getroffen; Offenes steht im Auftrag als „offen“, nicht als Annahme.
-2. Abhängigkeiten und gemeinsame Dateien (Schema, Fingerabdruck, `check_docs.py`, `workflow.yml`, `plugins.py`, `render_view.py`, `build_edition.py`, `sw.js`) sind benannt; serielle Ketten sind als solche markiert.
+2. Abhängigkeiten und gemeinsame Dateien (Schema, Fingerabdruck, `check_docs.py`, `workflow.yml`, `plugins.py`, `render_view.py`, `build_edition.py`, `apps/web/index.src.html`, `apps/web/web.css`, `apps/shared/*`) sind benannt; serielle Ketten sind als solche markiert. **Erzeugte Dateien sind keine gemeinsamen Dateien** (#1406): `apps/web/index.html`, `apps/web/sw.js`, `apps/web/version.json` und die gebauten Doku-Seiten dürfen in mehreren PRs vorkommen; wer zuletzt mergt, baut sie neu (`python3 apps/web/build.py`), und ein Konflikt dort wird nicht von Hand aufgelöst, sondern durch Neubau. Erkennbar ist die Klasse daran, dass ein Bau-Skript die Datei erzeugt und eine `--check`-Prüfung sie gegen die Quellen vergleicht – was so entsteht, fällt unter diese Ausnahme, auch wenn es hier nicht aufgezählt ist.
 3. Die Nummer ist frei (Kollisionsprüfung in der Queue), Doppelbearbeitung ist ausgeschlossen (Labels, Kommentare, offene PRs).
 4. Netzzugriff ist geklärt: Steht fest, ob live getestet werden darf oder nur mit Attrappe, und wer live abnimmt. Nicht live Geprüftes (z. B. Wikipedia, Wikidata, RIS) steht im PR als „nicht live geprüft“.
 5. Die Abnahme ist beschrieben (Kriterien, wer, im Buch oder im Programm).
@@ -220,7 +220,7 @@ Vorschlag aus dem Rückblick auf 1.8 ([#893](https://github.com/ploeffler/GhostW
 7. Der Aufwand steht als Spanne nach dem Eichmodell (Menge durch Spuren, mindestens die längste Kette; Aufschlag für Rückläufer und gemeinsame Dateien), mit Annahme zu Threads und Merge-Freigabe, nicht als Arbeitstage.
 8. Je Q- bzw. A-Zeile stehen in der Zeile selbst das Issue, die betroffenen Dateien (bzw. der Bereich) und die Aufwandsstufe (#1081); ohne diese drei Angaben wird die Zeile nicht auf „bereit“ gesetzt. Die Code-Sitzung muss sie nicht aus dem Projekt zusammensuchen.
 
-**Parallelität beim Planen:** Aufträge werden so zugeschnitten, dass mehrere Coding-Threads gleichzeitig arbeiten können (ein Thread = ein Branch = ein offener PR). Je Auftrag stehen die berührten Dateien und Schemas im Plan; Aufträge ohne gemeinsame Dateien sind als parallel markiert. Ketten über gemeinsame Dateien werden gezielt entzerrt (die Änderung an der gemeinsamen Datei zuerst, klein und früh) oder in einen Auftrag gelegt. Die Plan-Übersicht führt Wellen (Aufträge, die gleichzeitig laufen dürfen) und Spuren je Thread.
+**Parallelität beim Planen:** Aufträge werden so zugeschnitten, dass mehrere Coding-Threads gleichzeitig arbeiten können (ein Thread = ein Branch = ein offener PR). Je Auftrag stehen die berührten Dateien und Schemas im Plan; Aufträge ohne gemeinsame Dateien sind als parallel markiert. Teilen zwei Aufträge nur erzeugte Dateien, gelten sie als parallel möglich (#1406). Ketten über gemeinsame Dateien werden gezielt entzerrt (die Änderung an der gemeinsamen Datei zuerst, klein und früh) oder in einen Auftrag gelegt. Die Plan-Übersicht führt Wellen (Aufträge, die gleichzeitig laufen dürfen) und Spuren je Thread.
 
 **Zusätzlich vor der Freigabe eines Releases:**
 
