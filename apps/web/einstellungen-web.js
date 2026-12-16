@@ -1126,6 +1126,19 @@ function kiProviderOptions(){
   return head + ids.map(id => `<option value="${esc(id)}"${id === cur ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
 }
 function kiAccessRaw(){ const a = (SET.aiLib || {}).accesses; return a && typeof a === "object" && !Array.isArray(a) ? a : {}; }
+/* Bekannte Felder in ai.yml (#1379): das Schema ist die Quelle; die Liste hier ist nur der Rückfall,
+   wenn es nicht lesbar ist (ein Test hält beide gleich). Altfelder werden beim Speichern übergangen und benannt. */
+const KI_AI_KNOWN_FALLBACK = ["default_provider", "default_model", "accesses", "cloud_consent", "providers", "local_server", "roles", "limits"];
+function kiAiKnownFields(schema){
+  const props = schema && schema.properties && schema.properties.ai && schema.properties.ai.properties;
+  const keys = props && typeof props === "object" ? Object.keys(props) : [];
+  return keys.length ? keys : KI_AI_KNOWN_FALLBACK.slice();
+}
+function kiAiRebuild(old, known){
+  const src = old && typeof old === "object" && !Array.isArray(old) ? old : {}, ai = {}, skipped = [];
+  for (const k of Object.keys(src)){ if (known.includes(k)) ai[k] = src[k]; else skipped.push(k); }
+  return {ai, skipped};
+}
 function kiAccessList(){
   const raw = kiAccessRaw(), ai = SET.aiLib || {}, legacy = String(ai.default_provider || "").trim();
   const explicit = KI_ACCESS_DEFS.find(d => raw[d.id] && raw[d.id].boss === true);
@@ -1202,20 +1215,25 @@ async function kiSaveAccesses(){
   }
   if (!boss) boss = KI_ACCESS_DEFS.find(d => raw[d.id].enabled)?.id || "";
   if (boss) raw[boss].boss = true;
-  const old = SET.aiLib || {}, ai = Object.assign({}, old, {accesses:raw});
-  if (boss){ ai.default_provider = boss; if (raw[boss].model) ai.default_model = raw[boss].model; }
-  if (raw.local.base_url) ai.local_server = {url:raw.local.base_url, model:raw.local.model};
   if (!confirm("KI-Zugänge der Bibliothek speichern?\n\n" + KI_ACCESS_DEFS.map(d => `${d.name}: ${raw[d.id].enabled ? "an" : "aus"}${raw[d.id].model ? ", " + raw[d.id].model : ""}${raw[d.id].boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
-  const data = (cur && window.jsyaml.load(cur.text || "")) || {}; data.ai = ai;
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {};
+  const schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
+  const old = data.ai && typeof data.ai === "object" && !Array.isArray(data.ai) ? data.ai : (SET.aiLib || {});
+  const built = kiAiRebuild(old, kiAiKnownFields(schema)), ai = built.ai;
+  ai.accesses = raw;
+  if (boss){ ai.default_provider = boss; if (raw[boss].model) ai.default_model = raw[boss].model; }
+  if (raw.local.base_url) ai.local_server = {url:raw.local.base_url, model:raw.local.model};
+  data.ai = ai;
   const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
-  const errors = [], schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text); psCheck(schema, data, "ai", errors);
+  const errors = []; psCheck(schema, data, "ai", errors);
   if (errors.length) throw {message:"KI-Zugänge nicht gespeichert: " + errors.join("; ")};
   const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
   if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
   await commitDefault(diff, "KI-Zugänge der Bibliothek geändert", "project.providers.update");
   SET.aiLib = ai;
-  S.msg = {kind:"ok", html:"<b>KI-Zugänge gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch; Schlüsselwerte bleiben auf diesem Gerät."};
+  const skipped = built.skipped.length ? ` Übergangen (unbekannte Felder in <code>ai.yml</code>): ${built.skipped.map(k => `<code>${esc(k)}</code>`).join(", ")}.` : "";
+  S.msg = {kind:"ok", html:"<b>KI-Zugänge gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch; Schlüsselwerte bleiben auf diesem Gerät." + skipped};
   return librarySettingsView();
 }
 function kiExecutors(){
@@ -2131,7 +2149,7 @@ document.addEventListener("toggle", ev => {
    Aufgelöst wird feldweise; ein Modell wird nur vom selben Anbieter geerbt. Herkunft je Feld: Buch, Serie, Repository, Programm. */
 const KI_ROLES = ["default", "research", "writing", "revision", "fact_check", "queue_processing"];
 const KI_ROLE_LABEL = {default:"Standard", research:"Recherche", writing:"Schreiben", revision:"Überarbeiten", fact_check:"Faktencheck", queue_processing:"Warteschlange"};
-const KI_AI_KEYS = ["default_provider", "default_model", "providers", "local_server", "roles", "limits", "cloud_consent", "ai_providers", "available", "services", "rules", "queue_processing"];
+const KI_AI_KEYS = ["default_provider", "default_model", "accesses", "providers", "local_server", "roles", "limits", "cloud_consent", "ai_providers", "available", "services", "rules", "queue_processing"];
 function kiSeriesId(){ return String((S.book && S.book.series) || (S.series && S.series.id) || ""); }
 function kiRoleEntry(obj, role){
   if (!obj || typeof obj !== "object") return {provider:"", model:""};
