@@ -9,6 +9,16 @@ Diese Datei ist der Einstieg für jede Sitzung im Hauptrepository `ploeffler/Gho
 - Zugriff ausschließlich über das, was die Sitzung wirklich hat. Repository-Zugriff mit Schreibrecht, `gh api` (nur REST, kein GraphQL, keine `gh pr`/`gh issue`-Kommandos). Fehlt ein Werkzeug, nennt die Sitzung den Schritt, der nicht geht, und den fertigen Text bzw. Link für Peter.
 - **ChatGPT zusätzlich:** GitHub-Verbindung mit Schreibrecht auf das Repository (private Inhalte nur darüber lesen, nie per Websuche ersetzen); `AGENTS.md` gilt statt `CLAUDE.md`; die Skills unter `.claude/skills/` werden nicht automatisch geladen, bei Bedarf die `SKILL.md` lesen (`docs/CHAT-APPS.md`, „Skills auswählen“). Kann ChatGPT keinen Workflow starten, nennt es Peter die Seite „Actions“ des Ablaufs und die Eingaben zum Eintragen.
 
+## Erster Blick nach einem Neustart
+
+Nach „Neu initialisieren" ([#1413](https://github.com/ploeffler/GhostWriter/issues/1413)) ist die Sandbox leer, das Repository nicht. Das Repository ist das Register – es braucht keine zusätzliche Ablage:
+
+- Sicherungsbranches: `git branch -r | grep ghostwriter/chat/`
+- Inhalt einer Sicherung: `conversations/<session-id>/` ([Session sichern](SESSION-SICHERUNG.md))
+- Zuordnung zur Bibliothek: der Ankertitel `Anker: <owner/repo>` in der Web-App
+
+Gibt es keine Sicherung, ist es ein frischer Anfang ohne Rückfrage. Gibt es eine, nennt die Sitzung sie und **fragt**, ob sie eingelesen oder frisch begonnen werden soll – sie übernimmt nichts stillschweigend. Bei mehreren: neueste zuerst, dann fragen.
+
 ## Regeln in Kurzform
 
 Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen), `CLAUDE.md` bzw. `AGENTS.md`.
