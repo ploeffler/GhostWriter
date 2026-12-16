@@ -1589,21 +1589,30 @@ function setColumnsToggle(on){
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }
-/* Abstand zum Fensterrand der breiten Abschnittsseite (#1306): Auswahl je Gerät, neben „Seitenspalten ausblenden“. */
-const SET_MARGIN_KEY = "gw.wide.margin", SET_MARGIN_VALUES = [0, 24, 48, 96], SET_MARGIN_DEF = 24;
-function setMarginOn(){ const raw = store.get(SET_MARGIN_KEY); if (raw == null || raw === "") return SET_MARGIN_DEF; const v = Number(raw); return SET_MARGIN_VALUES.includes(v) ? v : SET_MARGIN_DEF; }
-function setMarginCard(){
-  const cur = setMarginOn();
-  return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: der Text nutzt den Platz bis auf diesen Rand. Der Zustand bleibt auf diesem Gerät.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Abstand <select id="setmargin" data-act="set-margin">${SET_MARGIN_VALUES.map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${v ? v + " px" : "kein Abstand"}</option>`).join("")}</select></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+/* Äußerer Abstand des Buchinhalts (#1383): ein Regler für Buch, Abschnitt und Einstellungen, beide Seiten gleich,
+   mindestens 15 px, je Gerät. Gesetzt wird nur --gw-margin an der Wurzel; die Ansichten lesen die Variable. */
+const SET_MARGIN_KEY = "gw.margin", SET_MARGIN_OLD = "gw.wide.margin", SET_MARGIN_MIN = 15, SET_MARGIN_MAX = 240, SET_MARGIN_DEF = 24;
+function setMarginClamp(v){ const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(SET_MARGIN_MAX, Math.max(SET_MARGIN_MIN, n)) : SET_MARGIN_DEF; }
+function setMarginOn(){
+  const raw = store.get(SET_MARGIN_KEY), old = raw == null || raw === "" ? store.get(SET_MARGIN_OLD) : raw;
+  return old == null || old === "" ? SET_MARGIN_DEF : setMarginClamp(old);
 }
-function setMarginToggle(v){
-  const n = Number(v), use = SET_MARGIN_VALUES.includes(n) ? n : SET_MARGIN_DEF;
-  store.set(SET_MARGIN_KEY, String(use));
-  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide") : [];
-  Array.prototype.forEach.call(pages, el => { const one = el.closest ? el.closest(".one") : null; if (one && one.style) one.style.setProperty("--gw-margin", use + "px"); });
+function setMarginApply(v){
+  const use = setMarginClamp(v);
+  if (typeof document !== "undefined" && document.documentElement && document.documentElement.style) document.documentElement.style.setProperty("--gw-margin", use + "px");
   return use;
 }
+function setMarginCard(){
+  const cur = setMarginOn();
+  return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für Buch, Abschnitt und Einstellungen: links und rechts gleich, mindestens 15 px. Der Zustand bleibt auf diesem Gerät.</p>
+    <label style="display:block;margin:6px 0;font-size:13px">Abstand <input type="range" id="setmargin" data-act="set-margin" min="${SET_MARGIN_MIN}" max="${SET_MARGIN_MAX}" step="1" value="${cur}" style="width:min(320px,60%);vertical-align:middle"> <output id="setmarginval" for="setmargin">${cur} px</output></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+}
+function setMarginToggle(v){
+  const use = setMarginClamp(v);
+  store.set(SET_MARGIN_KEY, String(use));
+  return setMarginApply(use);
+}
+setMarginApply(setMarginOn());
 function setStatus(o){
   const out = {};
   const perm = o.conn.perms ? [o.conn.perms.pull ? "Lesen" : "", o.conn.perms.push ? "Schreiben" : "", o.conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "";
@@ -2155,11 +2164,19 @@ document.addEventListener("click", async ev => {
   if (a === "lib-plugin-save"){ ev.preventDefault(); const name = b.dataset.plugin, el = $("plugin-msg-" + name);
     try { await savePluginSettings(name); } catch (e) { if (el) el.textContent = errText(e); else { S.msg = failMsg(e); return pluginBack(); } } }
 });
+/* Der Schieberegler wirkt beim Ziehen sofort (#1383); „change“ nennt den gespeicherten Wert. */
+document.addEventListener("input", ev => {
+  if (ev.target && ev.target.dataset && ev.target.dataset.act === "set-margin"){
+    const use = setMarginToggle(ev.target.value), out = $("setmarginval");
+    if (out) out.textContent = use + " px";
+  }
+});
 document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
   if (ev.target.dataset && ev.target.dataset.act === "set-margin"){
-    const use = setMarginToggle(ev.target.value), el = $("setmarginmsg");
-    if (el) el.textContent = "Gespeichert: " + (use ? use + " px Abstand." : "kein Abstand.");
+    const use = setMarginToggle(ev.target.value), out = $("setmarginval"), el = $("setmarginmsg");
+    if (out) out.textContent = use + " px";
+    if (el) el.textContent = "Gespeichert: " + use + " px Abstand.";
   }
   if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");

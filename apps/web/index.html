@@ -260,11 +260,14 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-bs-card-note{margin:6px 0 0;font-size:12px}
 .gw-bs-src{margin:0 0 10px;padding:8px;font:12px/1.45 var(--font-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1,#fff);border:.5px solid var(--border,#d6d3c8)}
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
+/* Äußerer Abstand des Buchinhalts (#1383): --gw-margin steht an der Wurzel und gilt damit in Buch-, Abschnitts-
+   und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
+:root{--gw-margin:24px}
+.one{max-width:none;padding-inline:var(--gw-margin,24px)}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
 @media (min-width:1400px){
-  .one.one-wide{max-width:none;padding-inline:var(--gw-margin,24px)}   /* voller Platz abzüglich gewähltem Rand (#1306) */
   #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
   #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
   #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
@@ -283,7 +286,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side,#gw-abschnitt.gw-wide.gw-texton .gw-sep{display:none}
   #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
-  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;max-width:48rem;justify-self:center}   /* „Seitenspalten ausblenden“: Lesebreite wie bisher (#1308) */
+  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1}   /* „Seitenspalten ausblenden“: der Text nutzt den Platz bis zum Rand (#1383, Lesebreite 48rem entfällt) */
   /* Trenngriffe und einklappbare Reiterspalte (#1050) */
   .gw-sep{display:block;grid-row:2;align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative;outline:none}
   #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
@@ -438,7 +441,7 @@ body.ki-modal-open{overflow:hidden}
   #gw-frame.gw-book-wide.gw-side-off .gw-bw-right .gw-pane{display:none!important}
   #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
-  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;max-width:48rem;justify-self:center;width:100%}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
 </style>
 </head>
@@ -1735,7 +1738,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.16", APP_BUILD = "b35cbb52671c", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.16", APP_BUILD = "7827699ddf6a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3403,21 +3406,30 @@ function setColumnsToggle(on){
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }
-/* Abstand zum Fensterrand der breiten Abschnittsseite (#1306): Auswahl je Gerät, neben „Seitenspalten ausblenden“. */
-const SET_MARGIN_KEY = "gw.wide.margin", SET_MARGIN_VALUES = [0, 24, 48, 96], SET_MARGIN_DEF = 24;
-function setMarginOn(){ const raw = store.get(SET_MARGIN_KEY); if (raw == null || raw === "") return SET_MARGIN_DEF; const v = Number(raw); return SET_MARGIN_VALUES.includes(v) ? v : SET_MARGIN_DEF; }
-function setMarginCard(){
-  const cur = setMarginOn();
-  return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: der Text nutzt den Platz bis auf diesen Rand. Der Zustand bleibt auf diesem Gerät.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Abstand <select id="setmargin" data-act="set-margin">${SET_MARGIN_VALUES.map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${v ? v + " px" : "kein Abstand"}</option>`).join("")}</select></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+/* Äußerer Abstand des Buchinhalts (#1383): ein Regler für Buch, Abschnitt und Einstellungen, beide Seiten gleich,
+   mindestens 15 px, je Gerät. Gesetzt wird nur --gw-margin an der Wurzel; die Ansichten lesen die Variable. */
+const SET_MARGIN_KEY = "gw.margin", SET_MARGIN_OLD = "gw.wide.margin", SET_MARGIN_MIN = 15, SET_MARGIN_MAX = 240, SET_MARGIN_DEF = 24;
+function setMarginClamp(v){ const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(SET_MARGIN_MAX, Math.max(SET_MARGIN_MIN, n)) : SET_MARGIN_DEF; }
+function setMarginOn(){
+  const raw = store.get(SET_MARGIN_KEY), old = raw == null || raw === "" ? store.get(SET_MARGIN_OLD) : raw;
+  return old == null || old === "" ? SET_MARGIN_DEF : setMarginClamp(old);
 }
-function setMarginToggle(v){
-  const n = Number(v), use = SET_MARGIN_VALUES.includes(n) ? n : SET_MARGIN_DEF;
-  store.set(SET_MARGIN_KEY, String(use));
-  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide") : [];
-  Array.prototype.forEach.call(pages, el => { const one = el.closest ? el.closest(".one") : null; if (one && one.style) one.style.setProperty("--gw-margin", use + "px"); });
+function setMarginApply(v){
+  const use = setMarginClamp(v);
+  if (typeof document !== "undefined" && document.documentElement && document.documentElement.style) document.documentElement.style.setProperty("--gw-margin", use + "px");
   return use;
 }
+function setMarginCard(){
+  const cur = setMarginOn();
+  return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für Buch, Abschnitt und Einstellungen: links und rechts gleich, mindestens 15 px. Der Zustand bleibt auf diesem Gerät.</p>
+    <label style="display:block;margin:6px 0;font-size:13px">Abstand <input type="range" id="setmargin" data-act="set-margin" min="${SET_MARGIN_MIN}" max="${SET_MARGIN_MAX}" step="1" value="${cur}" style="width:min(320px,60%);vertical-align:middle"> <output id="setmarginval" for="setmargin">${cur} px</output></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+}
+function setMarginToggle(v){
+  const use = setMarginClamp(v);
+  store.set(SET_MARGIN_KEY, String(use));
+  return setMarginApply(use);
+}
+setMarginApply(setMarginOn());
 function setStatus(o){
   const out = {};
   const perm = o.conn.perms ? [o.conn.perms.pull ? "Lesen" : "", o.conn.perms.push ? "Schreiben" : "", o.conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "";
@@ -3969,11 +3981,19 @@ document.addEventListener("click", async ev => {
   if (a === "lib-plugin-save"){ ev.preventDefault(); const name = b.dataset.plugin, el = $("plugin-msg-" + name);
     try { await savePluginSettings(name); } catch (e) { if (el) el.textContent = errText(e); else { S.msg = failMsg(e); return pluginBack(); } } }
 });
+/* Der Schieberegler wirkt beim Ziehen sofort (#1383); „change“ nennt den gespeicherten Wert. */
+document.addEventListener("input", ev => {
+  if (ev.target && ev.target.dataset && ev.target.dataset.act === "set-margin"){
+    const use = setMarginToggle(ev.target.value), out = $("setmarginval");
+    if (out) out.textContent = use + " px";
+  }
+});
 document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-device") store.set("gw.reportDevice", ev.target.checked ? "1" : "0");
   if (ev.target.dataset && ev.target.dataset.act === "set-margin"){
-    const use = setMarginToggle(ev.target.value), el = $("setmarginmsg");
-    if (el) el.textContent = "Gespeichert: " + (use ? use + " px Abstand." : "kein Abstand.");
+    const use = setMarginToggle(ev.target.value), out = $("setmarginval"), el = $("setmarginmsg");
+    if (out) out.textContent = use + " px";
+    if (el) el.textContent = "Gespeichert: " + use + " px Abstand.";
   }
   if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");
@@ -9022,7 +9042,7 @@ function wideApply(root){
   const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
   wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
-  const one = root.closest ? root.closest(".one") : null; if (one){ one.classList.add("one-wide"); one.style.setProperty("--gw-margin", wideMargin() + "px"); }
+  const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
 }
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
@@ -9037,9 +9057,15 @@ function wideFold(wrap, off){
   const b = wrap.querySelector("[data-wfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
   const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
 }
-/* Abstand zum Fensterrand (#1306): je Gerät in den Einstellungen gewählt. */
-const WIDE_MARGINS = [0, 24, 48, 96], WIDE_MARGIN_DEF = 24;
-function wideMargin(){ const raw = store.get("gw.wide.margin"); if (raw == null || raw === "") return WIDE_MARGIN_DEF; const v = Number(raw); return WIDE_MARGINS.includes(v) ? v : WIDE_MARGIN_DEF; }
+/* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
+   Gesetzt wird er dort an der Wurzel (--gw-margin); hier wird er nur gelesen, um die Spaltenbreiten zu prüfen. */
+const WIDE_MARGIN_KEY = "gw.margin", WIDE_MARGIN_OLD = "gw.wide.margin", WIDE_MARGIN_MIN = 15, WIDE_MARGIN_MAX = 240, WIDE_MARGIN_DEF = 24;
+function wideMargin(){
+  const raw = store.get(WIDE_MARGIN_KEY), old = raw == null || raw === "" ? store.get(WIDE_MARGIN_OLD) : raw;
+  if (old == null || old === "") return WIDE_MARGIN_DEF;
+  const v = Math.round(Number(old));
+  return Number.isFinite(v) ? Math.min(WIDE_MARGIN_MAX, Math.max(WIDE_MARGIN_MIN, v)) : WIDE_MARGIN_DEF;
+}
 /* Gespeicherte Spaltenbreiten fallen auf die Vorgaben zurück, wenn der Text zu schmal würde (#1306).
    Abgezogen werden zwei Griffe (je 10 px) und zwei Spaltenabstände (je 12 px). */
 const WIDE_TEXT_MIN = 560;
@@ -9539,7 +9565,7 @@ function bookWideApply(root){
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
   frame.classList.add("gw-book-wide"); frame.dataset.bookwide = "on";
-  if (one){ one.classList.add("one-wide"); one.style.setProperty("--gw-margin", wideMargin() + "px"); }
+  if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
   frame.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   bookRestore(frame);
 }

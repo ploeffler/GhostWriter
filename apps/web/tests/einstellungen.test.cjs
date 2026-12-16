@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const harness = require("./harness-web.cjs");
-const mem = {}, app = {innerHTML:""}, listeners = {};
+const mem = {}, app = {innerHTML:""}, listeners = {}, vars = {};
 const ctx = {
   S:{view:"connect"}, esc:s => String(s), $:id => id === "app" ? app : null,
   store:{get:k => k in mem ? mem[k] : null, set:(k, v) => { mem[k] = v; }},
@@ -15,7 +15,7 @@ const ctx = {
   verText:() => ({warn:false, text:"App 1.0"}), VER:{ver:null, repo:""}, APP_VERSION:"1.0",
   RUN:{repoMsg:null, focus:null}, runRepoForms:(open, only) => `<section class="card">Repo ${only || "all"}</section>`,
   errBrowser:() => "X · Y", NET:{online:true, github:true}, location:{origin:"https://x"},
-  window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null},
+  window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null, documentElement:{style:{setProperty:(k, v) => { vars[k] = v; }}}},
   GW_PORTS:{}
 };
 const A = harness.settings(ctx, "SET_GROUPS, setOpenParse, setOpenJoin, setStatus, setAcc, settingsView, SET_OPEN_KEY, setColumnsCard, setColumnsOn, setColumnsToggle, setMarginCard, setMarginOn, setMarginToggle");
@@ -60,24 +60,30 @@ assert.equal(A.setColumnsToggle(true), true);
 assert.equal(mem["gw.wide.text"], "1", "an wird gemerkt");
 assert.equal(page.cls.has("gw-texton"), true, "gilt sofort für die offene Seite");
 delete ctx.document.querySelectorAll; mem["gw.wide.text"] = "";
-// Abstand zum Fensterrand (#1306): 0, 24, 48, 96 px, je Gerät, sofort angewandt
+// Äußerer Abstand des Buchinhalts (#1383): Schieberegler, beide Seiten gleich, mindestens 15 px, je Gerät, sofort an der Wurzel
 assert.match(A.setMarginCard(), /<b>Abstand zum Fensterrand<\/b>/);
-assert.match(A.setMarginCard(), /data-act="set-margin"/);
-assert.match(A.setMarginCard(), /<option value="24" selected>24 px<\/option>/, "Vorgabe 24 px");
-assert.match(A.setMarginCard(), /<option value="0">kein Abstand<\/option>/);
+assert.match(A.setMarginCard(), /<input type="range" id="setmargin" data-act="set-margin" min="15" max="240" step="1" value="24"/, "Schieberegler ab 15 px, Vorgabe 24 px");
+assert.match(A.setMarginCard(), /Gilt für Buch, Abschnitt und Einstellungen/);
+assert.equal(vars["--gw-margin"], "24px", "beim Laden gilt die Vorgabe an der Wurzel");
 assert.equal(A.setMarginOn(), 24);
 mem["gw.wide.margin"] = "48";
-assert.equal(A.setMarginOn(), 48);
-assert.match(A.setMarginCard(), /<option value="48" selected>48 px<\/option>/);
-mem["gw.wide.margin"] = "999";
+assert.equal(A.setMarginOn(), 48, "alter Gerätewert wird weiter gelesen");
+mem["gw.wide.margin"] = "0";
+assert.equal(A.setMarginOn(), 15, "gespeicherte 0 px werden auf 15 px angehoben");
+delete mem["gw.wide.margin"];
+mem["gw.margin"] = "100";
+assert.equal(A.setMarginOn(), 100);
+assert.match(A.setMarginCard(), /value="100"/);
+mem["gw.margin"] = "999";
+assert.equal(A.setMarginOn(), 240, "zu große Werte enden am oberen Anschlag");
+mem["gw.margin"] = "abc";
 assert.equal(A.setMarginOn(), 24, "unbekannter Wert fällt auf die Vorgabe zurück");
-const vars = {}, oneEl = {style:{setProperty:(k, v) => { vars[k] = v; }}}, pageM = {closest:() => oneEl};
-ctx.document.querySelectorAll = () => [pageM];
-assert.equal(A.setMarginToggle("0"), 0);
-assert.equal(mem["gw.wide.margin"], "0", "gewählter Rand wird gemerkt");
-assert.equal(vars["--gw-margin"], "0px", "gilt sofort für die offene Seite");
-assert.equal(A.setMarginToggle("77"), 24, "unbekannte Auswahl fällt auf die Vorgabe zurück");
-delete ctx.document.querySelectorAll; delete mem["gw.wide.margin"];
+assert.equal(A.setMarginToggle("0"), 15, "0 px ist nicht mehr erlaubt");
+assert.equal(mem["gw.margin"], "15", "gewählter Rand wird gemerkt");
+assert.equal(vars["--gw-margin"], "15px", "gilt sofort für alle Ansichten");
+assert.equal(A.setMarginToggle("77"), 77);
+assert.equal(vars["--gw-margin"], "77px");
+delete mem["gw.margin"];
 // Kopfzeile: Kurzstatus, Symbol, Zustandsklasse
 const acc = A.setAcc({key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen", state:"err", text:"3 gemerkt", body:"<p>x</p>"}, true);
 assert.match(acc, /<details class="gw-acc set-acc" id="set-fehler" data-set="fehler" open>/);
