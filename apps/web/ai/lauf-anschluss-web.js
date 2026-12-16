@@ -16,8 +16,15 @@ const AI_LAUF_PLAIN = [
   [/daily sandbox limit|sandbox-kontingent/i, "Das Tageskontingent für Sandboxes ist erschöpft. Bestehende Sitzungen bleiben nutzbar."],
   [/schlüssel abgelehnt|http 401|http 403/i, "OpenHands hat den Schlüssel abgelehnt. Prüfe ihn in Einstellungen › KI."]
 ];
-let AI_LAUF_WEG = "action", AI_LAUF_WAIT = 4000;   // Weg bis Q329: die Analyse startet noch über die Action
-function aiLaufWegSet(name){ AI_LAUF_WEG = name === "openhands" ? "openhands" : "action"; }
+/* #1430: Der Weg folgt der vorhandenen Verbindung (Schlüssel und Zustimmung der Bibliothek), nicht einer Konstante.
+   AI_LAUF_WEG ist nur eine ausdrückliche Übersteuerung (use); ohne sie entscheidet aiLaufWegAuto() bei jedem Aufruf neu. */
+let AI_LAUF_WEG = "", AI_LAUF_WAIT = 4000;
+function aiLaufWegSet(name){ AI_LAUF_WEG = name === "openhands" ? "openhands" : name === "action" ? "action" : ""; }
+function aiLaufWegAuto(){
+  try { return typeof ohKey === "function" && ohKey() && typeof ohConsentOk === "function" && ohConsentOk() ? "openhands" : "action"; }
+  catch (e) { return "action"; }
+}
+function aiLaufWeg(){ return AI_LAUF_WEG || aiLaufWegAuto(); }
 function aiLaufWaitSet(ms){ AI_LAUF_WAIT = Math.max(0, Number(ms) || 0); }
 function aiLaufPlain(text){
   const t = String(text || "");
@@ -138,7 +145,7 @@ function aiLaufAction(){
     }
   };
 }
-function aiLaufImpl(){ return AI_LAUF_WEG === "openhands" ? aiLaufOh() : aiLaufAction(); }
+function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? aiLaufOh() : aiLaufAction(); }
 /* GW_PORTS.ai: der Anschluss, den die Formulare sehen. Die Umsetzung folgt der Einstellung, nicht dem Aufrufer. */
 function aiLaufAnschluss(){
   return {

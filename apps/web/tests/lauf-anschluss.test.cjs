@@ -12,6 +12,7 @@ function make(over){
     S, console, setTimeout, clearTimeout, encodeURIComponent,
     JSON, Object, String, Number, Date, Promise, Array, RegExp, Error,
     store: {get: () => null, set: () => {}},
+    ohKey: () => over.key || "", ohConsentOk: () => over.consent !== false,
     ohStart: async (text, opts) => { calls.starts++; if (over.start) return over.start(text, opts, calls); return "conv-1"; },
     ohSandboxKey: () => "o/r",
     ohConsentBook: () => "o/r#buch/x",
@@ -46,11 +47,22 @@ function make(over){
   // 1. Schnittstelle: fünf Funktionen, Umsetzung folgt der Einstellung, nicht dem Aufrufer
   let t = make({});
   for (const name of ["start", "status", "result", "cancel", "capabilities"]) assert.equal(typeof t.P.ai[name], "function", "GW_PORTS.ai." + name);
-  assert.equal(t.P.ai.provider(), "action", "bis Q329 startet die Analyse über die Action");
+  assert.equal(t.P.ai.provider(), "action", "ohne Schlüssel läuft die Analyse über die Action");
   assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:true, cancel:true, cost:false, summary:false});
   t.P.ai.use("openhands");
   assert.equal(t.P.ai.provider(), "openhands");
   assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:false, cancel:false, cost:true, summary:false}, "OpenHands liefert Einheiten-Fortschritt und Abbruch nicht zu");
+
+  // 1b. #1430: der Weg folgt Schlüssel und Zustimmung, nicht einer Konstante (ohne use())
+  t = make({key:"sk-test"});
+  assert.equal(t.P.ai.provider(), "openhands", "Schlüssel und Zustimmung: OpenHands");
+  assert.equal((await t.P.ai.start("Analysiere.", {inputs:{kind:"characters"}})), "conv-1", "Start geht wirklich über den OpenHands-Anschluss");
+  assert.equal(t.calls.starts, 1);
+  assert.equal(t.calls.dispatch.length, 0, "die Action wird nicht angestoßen");
+  t = make({key:"sk-test", consent:false});
+  assert.equal(t.P.ai.provider(), "action", "ohne Zustimmung: Action");
+  t = make({key:"sk-test"}); t.P.ai.use("action");
+  assert.equal(t.P.ai.provider(), "action", "ausdrückliche Wahl geht vor");
 
   // 2. Action: Formularfelder gehen mit, Start liefert keine Kennung, status nennt Fortschritt aus den Schritten
   t = make({runs:[{id:7, status:"in_progress", conclusion:null, created:new Date().toISOString(), url:"https://run/7"}], jobs:[{status:"completed"}, {status:"in_progress"}]});
