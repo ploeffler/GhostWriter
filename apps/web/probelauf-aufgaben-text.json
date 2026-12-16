@@ -9,7 +9,7 @@
   "regeln": {
     "normalisierung": [
       "Unicode NFC; Zeilenumbrüche und Folgen von Leerzeichen zu einem Leerzeichen; außen trimmen.",
-      "Anführungszeichen und Apostrophe auf „ “ und ‚ ‘ vereinheitlichen, Geviert- und Halbgeviertstriche auf –.",
+      "Anführungszeichen und Apostrophe auf je ein Zeichen vereinheitlichen (doppelt: „, einfach: ‚); Geviert- und Halbgeviertstriche zu –, Bindestriche bleiben.",
       "Groß- und Kleinschreibung, Umlaute, Satzzeichen und Zahlen bleiben unverändert, damit Fehler sichtbar bleiben."
     ],
     "zulaessig": [

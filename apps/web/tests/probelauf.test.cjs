@@ -3,13 +3,13 @@
 "use strict";
 const assert = require("node:assert/strict"), vm = require("node:vm");
 const harness = require("./harness-web.cjs");
-const set = JSON.parse(harness.read("probelauf-aufgaben.json")), list = JSON.parse(harness.read("modelle.json"));
+const set = JSON.parse(harness.read("probelauf-aufgaben.json")), txt = JSON.parse(harness.read("probelauf-aufgaben-text.json")), list = JSON.parse(harness.read("modelle.json"));
 const escHtml = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clock = {t:0}, perf = {now:() => clock.t};
-const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf") ? set : list}), $: () => null, esc: escHtml, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance:perf, TransformStream, Response, AbortController, Promise};
+const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf-aufgaben-text") ? txt : String(u).includes("probelauf") ? set : list}), $: () => null, esc: escHtml, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance:perf, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.8.1"; ctx.APP_BUILD = "abc123def456";
 const m = harness.read("einstellungen-web.js").match(/function setEval[\s\S]*?\n}\n/); assert.ok(m);
-vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats};", ctx);
+vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats, plbTextLoad, plbTextMessages, plbTextNorm, plbDist, plbTextExtra, plbTextCut, plbTextEvaluate, plbTextSummary, plbTextRun};", ctx);
 const api = ctx.api, J = v => JSON.parse(JSON.stringify(v));
 
 // Aufgabensatz: rund 20 deutsche und 5 englische Befehle, kleine Werkzeugliste, jede Erwartung passt zu einem Werkzeug und seinen Parametern
@@ -22,7 +22,7 @@ assert.ok(set.system.de && set.system.en);
 assert.ok(!/https?:|upload/i.test(harness.read("probelauf-web.js").replace(/kein Upload|nichts wird hochgeladen|Nichts wird hochgeladen/gi, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/hochgeladen/g, "")), "kein Netzzugriff in der Messseite außer dem Laden der Aufgaben");
 
 // Textkorpus (#1369, Q322): 20 bis 30 deutsche Absätze für Korrektur und Umformulierung, ohne Werkzeuge im Textpfad
-const txt = JSON.parse(harness.read("probelauf-aufgaben-text.json")), TT = txt.aufgaben;
+const TT = txt.aufgaben;
 const kind = k => TT.filter(t => t.art === k);
 assert.ok(TT.length >= 20 && TT.length <= 30, "20 bis 30 Absätze");
 assert.ok(kind("korrektur").length >= 12 && kind("umformulierung").length >= 12, "Korrektur und Umformulierung ausgewogen");
@@ -197,5 +197,54 @@ api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
   assert.match(el.innerHTML, /data-plb="run"/); assert.match(el.innerHTML, /data-plb="copy"/); assert.match(el.innerHTML, /Werkzeugschema: an/); assert.match(el.innerHTML, /Nichts wird hochgeladen/);
   assert.match(el.innerHTML, /Roh-Antworten \(erste drei\)/); assert.ok(el.innerHTML.includes("&lt;script&gt;alert(1)&lt;/script&gt;") && !el.innerHTML.includes("<script>alert(1)</script>"), "Roh-Antwort wird sicher als Text gezeigt");
   assert.match(api.plbOpenButton(), /data-mdl="probelauf"/);
+
+  // Textpfad (#1369): Korpusauswahl, kein Werkzeugschema, Distanz, Fehlfälle, Abbruch und Folgelauf
+  api.PLB.txt = null; api.PLB.mode = "text";
+  const T0 = TT[0], UT = TT.find(t => t.varianten.length);
+  assert.equal(api.plbTextNorm("  Zwei\nTage  "), "Zwei Tage", "Normalisierung: ein Leerraum, außen getrimmt");
+  assert.equal(api.plbTextNorm("„Nein“"), api.plbTextNorm('"Nein"'), "Anführungszeichen vereinheitlicht"); assert.equal(api.plbTextNorm("Ärger"), "Ärger", "Umlaute bleiben");
+  assert.equal(api.plbDist("Haus", "Haus"), 0); assert.equal(api.plbDist("Haus", "Maus"), 1); assert.equal(api.plbDist("", "abc"), 3);
+  const tm = api.plbTextMessages(txt, T0); assert.equal(tm[0].role, "system"); assert.equal(tm[1].role, "user");
+  assert.ok(tm[1].content.includes(T0.auftrag) && tm[1].content.includes(T0.eingabe), "Auftrag und Eingabe stehen im Prompt");
+  assert.ok(!tm[1].content.includes(T0.referenz), "die Referenz geht nicht an das Modell");
+  let ev = api.plbTextEvaluate(txt, T0, T0.referenz, {tokens:5}, 400); assert.deepEqual([ev.status, ev.dist, ev.exact], ["zulaessig", 0, true], "Referenz ist zulässig");
+  ev = api.plbTextEvaluate(txt, UT, UT.varianten[0], {tokens:5}, 400); assert.deepEqual([ev.status, ev.variante], ["zulaessig", true], "zugelassene Variante ist zulässig");
+  ev = api.plbTextEvaluate(txt, T0, T0.referenz.replace("Am Samstag", "Samstags"), {tokens:5}, 400); assert.equal(ev.status, "stil", "andere Formulierung ohne Faktenverlust"); assert.ok(ev.dist > 0 && ev.share > 0, "Distanz und Anteil stehen da");
+  ev = api.plbTextEvaluate(txt, T0, T0.referenz.replace("über Nacht", "am Abend"), {tokens:5}, 400); assert.equal(ev.status, "inhaltsbruch", "fehlende Schutzangabe"); assert.deepEqual(J(ev.fehlend), ["über Nacht"]);
+  ev = api.plbTextEvaluate(txt, T0, "Korrigierter Absatz:\n" + T0.referenz, {tokens:5}, 400); assert.deepEqual([ev.status, ev.extra], ["zusatztext", "Vorrede"], "Vorrede wird markiert");
+  ev = api.plbTextEvaluate(txt, T0, "## Absatz\n" + T0.referenz, {tokens:5}, 400); assert.equal(ev.status, "zusatztext", "Überschrift wird markiert");
+  ev = api.plbTextEvaluate(txt, T0, T0.referenz.slice(0, 40), {tokens:5}, 400); assert.deepEqual([ev.status, ev.cut], ["abgeschnitten", "ohne Satzschluss"]);
+  ev = api.plbTextEvaluate(txt, T0, T0.referenz, {tokens:400}, 400); assert.equal(ev.status, "abgeschnitten", "Token-Grenze gilt als abgeschnitten");
+  ev = api.plbTextEvaluate(txt, T0, "   ", null, 400); assert.equal(ev.status, "abbruch", "leere Antwort ist ein Abbruch");
+
+  // Lauf: erster Absatz kalt, warm und mit Schema nur als Zeitdiagnose, danach alle Absätze; der Textpfad übergibt keine Werkzeugliste
+  let n2 = 0, tSteps = 0; seenTools = "unset"; ctx.setDevice = async () => ({mobile:false, memoryGB:8, cores:8, webgpu:true, shaderF16:true});
+  const textGen = async o => { const t = n2 < 3 ? TT[0] : TT[n2 - 2]; n2++; o.streamer.cb(t.referenz.slice(0, 30)); o.streamer.cb(t.referenz.slice(30)); };
+  api.MDL.pipe = {m:q, proc, model:{generate: textGen}};
+  const rt = await api.plbTextRun(q, () => tSteps++);
+  assert.equal(rt.results.length, TT.length + 2, "Kaltlauf, Warmlauf, Schema-Gegenprobe und alle Absätze");
+  assert.deepEqual(J(rt.results.map(x => x.gruppe)).slice(0, 3), ["kalt", "warm", "schema-gegenprobe"]);
+  assert.deepEqual([rt.schema, rt.max], [false, api.PLB.maxText], "Textpfad ohne Werkzeugschema, eigene Token-Grenze");
+  assert.ok(rt.results.every(x => x.ev.status === "zulaessig"), "alle Antworten der Attrappe zulässig");
+  assert.equal(seenTools, undefined, "der Textlauf übergibt keine Werkzeugliste an die Chat-Vorlage"); assert.equal(seenThinking, false, "Denkmodus bleibt aus");
+  assert.ok(rt.results[0].gen.ttftSec != null && rt.results[0].gen.tokens === 7, "Tokenzahl und Laufzeiten aus derselben Messung wie im Werkzeugmodus");
+  assert.ok(rt.results[2].schema === true && rt.results[2].gen && rt.results[2].gen.totalSec >= 0, "Schema-Gegenprobe dient der Zeitdiagnose");
+  const ts = api.plbTextSummary(rt);
+  assert.match(ts, /^GhostWriter Messseite \(Textaufgaben\)/); assert.match(ts, new RegExp("Absätze: " + TT.length));
+  assert.match(ts, new RegExp("Zulässig: " + TT.length + " von " + TT.length)); assert.match(ts, /Zeichen-Editierdistanz: Median 0/);
+  assert.match(ts, /Werkzeugschema aus \(Textpfad\)/); assert.match(ts, /Normalisierung: NFC, ein Leerraum/); assert.match(ts, /zählt nicht in die Textabnahme/);
+  assert.ok(!ts.includes(TT[0].eingabe) && !ts.includes(TT[1].eingabe), "kein Aufgabentext im Ergebnis, nur Kennungen");
+  // Abbruch: Teilergebnis als abgebrochen, danach kein weiterer Absatz, Folgelauf läuft sauber
+  n2 = 0; api.MDL.pipe = {m:q, proc, model:{generate: async o => { if (n2 === 4) api.PLB.stop = true; const t = n2 < 3 ? TT[0] : TT[n2 - 2]; n2++; o.streamer.cb(t.referenz); }}};
+  const rAbb = await api.plbTextRun(q, () => {});
+  assert.ok(rAbb.stopped, "Lauf gilt als angehalten"); assert.ok(rAbb.results.length < TT.length + 2, "nach dem Abbruch folgt kein weiterer Absatz");
+  assert.equal(rAbb.results[rAbb.results.length - 1].ev.status, "abbruch", "Teilergebnis gilt als abgebrochen"); assert.match(api.plbTextSummary(rAbb), /abgebrochen/);
+  n2 = 0; api.MDL.pipe = {m:q, proc, model:{generate: textGen}}; const rFolge = await api.plbTextRun(q, () => {});
+  assert.ok(!rFolge.stopped && rFolge.results.length === TT.length + 2 && rFolge.results.every(x => x.ev.status === "zulaessig"), "Folgelauf funktioniert");
+  // Ansicht im Textmodus: Umschalter, Textlauf-Knopf, kein Schema-Schalter
+  api.PLB.mode = "text"; api.MDL.pipe = {m:q}; api.MDL.loaded = q.id; api.PLB.text = ts; await api.probelaufView();
+  assert.match(el.innerHTML, /data-plb="run-text"/); assert.match(el.innerHTML, /data-plb="mode"/); assert.ok(!el.innerHTML.includes('data-plb="schema"'), "kein Schema-Schalter im Textmodus");
+  assert.match(el.innerHTML, new RegExp(TT.length + " deutsche Absätze")); assert.match(el.innerHTML, /Nichts wird hochgeladen/);
+  api.PLB.mode = "tools";
   console.log("probelauf.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
