@@ -609,8 +609,15 @@ const AI_LAUF_PLAIN = [
   [/daily sandbox limit|sandbox-kontingent/i, "Das Tageskontingent für Sandboxes ist erschöpft. Bestehende Sitzungen bleiben nutzbar."],
   [/schlüssel abgelehnt|http 401|http 403/i, "OpenHands hat den Schlüssel abgelehnt. Prüfe ihn in Einstellungen › KI."]
 ];
-let AI_LAUF_WEG = "action", AI_LAUF_WAIT = 4000;   // Weg bis Q329: die Analyse startet noch über die Action
-function aiLaufWegSet(name){ AI_LAUF_WEG = name === "openhands" ? "openhands" : "action"; }
+/* #1430: Der Weg folgt der vorhandenen Verbindung (Schlüssel und Zustimmung der Bibliothek), nicht einer Konstante.
+   AI_LAUF_WEG ist nur eine ausdrückliche Übersteuerung (use); ohne sie entscheidet aiLaufWegAuto() bei jedem Aufruf neu. */
+let AI_LAUF_WEG = "", AI_LAUF_WAIT = 4000;
+function aiLaufWegSet(name){ AI_LAUF_WEG = name === "openhands" ? "openhands" : name === "action" ? "action" : ""; }
+function aiLaufWegAuto(){
+  try { return typeof ohKey === "function" && ohKey() && typeof ohConsentOk === "function" && ohConsentOk() ? "openhands" : "action"; }
+  catch (e) { return "action"; }
+}
+function aiLaufWeg(){ return AI_LAUF_WEG || aiLaufWegAuto(); }
 function aiLaufWaitSet(ms){ AI_LAUF_WAIT = Math.max(0, Number(ms) || 0); }
 function aiLaufPlain(text){
   const t = String(text || "");
@@ -731,7 +738,7 @@ function aiLaufAction(){
     }
   };
 }
-function aiLaufImpl(){ return AI_LAUF_WEG === "openhands" ? aiLaufOh() : aiLaufAction(); }
+function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? aiLaufOh() : aiLaufAction(); }
 /* GW_PORTS.ai: der Anschluss, den die Formulare sehen. Die Umsetzung folgt der Einstellung, nicht dem Aufrufer. */
 function aiLaufAnschluss(){
   return {
@@ -1740,7 +1747,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.17", APP_BUILD = "c10fdddf228b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.17", APP_BUILD = "7ec7738ec9fb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -4896,6 +4903,7 @@ function kiAnalysisPrompt(inputs){
 async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
   const kinds = String(inputs.kind).split(",").filter(Boolean);
+  if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);
   for (const kind of kinds){   // eine Art je Auftrag (#1389): eigener Satz, eigener Lauf
     const one = Object.assign({}, inputs, {kind});
     const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one})) || "");
@@ -5018,12 +5026,13 @@ function kiTabButton(tab, text){
 async function kiPanel(){
   if (!S.book) return "";
   if (!S.cfg) await loadBookData();
+  if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);   // #1430: der Weg hängt an der Zustimmung der Bibliothek
   if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : {runs:[], review:""};
   const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:13px"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
   const scope = KI.scope === "book" ? "book" : (chkScopeNumber(KI.scope) || "book");
   const aiHint = kiAiPath() === "openhands" ? ""
-    : `<p class="dim" style="font-size:12px;margin:6px 0">Ohne OpenHands-Verbindung startet die GitHub-Action; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret.</p>`;
+    : `<p class="dim" style="font-size:12px;margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundenem Zugang und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
   const analysisForm = `<form data-ki="analysis">
     <div>${kindBoxes}</div>
     <div style="margin:8px 0"><label class="dim" for="ki-scope">Bereich</label> <select id="ki-scope" class="in" name="scope" style="max-width:320px">${kiOptions([["book", "Ganzes Buch"], ...kiChapterOptions()], scope)}</select>

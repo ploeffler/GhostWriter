@@ -55,6 +55,7 @@ function kiAnalysisPrompt(inputs){
 async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
   const kinds = String(inputs.kind).split(",").filter(Boolean);
+  if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);
   for (const kind of kinds){   // eine Art je Auftrag (#1389): eigener Satz, eigener Lauf
     const one = Object.assign({}, inputs, {kind});
     const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one})) || "");
@@ -177,12 +178,13 @@ function kiTabButton(tab, text){
 async function kiPanel(){
   if (!S.book) return "";
   if (!S.cfg) await loadBookData();
+  if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);   // #1430: der Weg hängt an der Zustimmung der Bibliothek
   if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : {runs:[], review:""};
   const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:13px"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
   const scope = KI.scope === "book" ? "book" : (chkScopeNumber(KI.scope) || "book");
   const aiHint = kiAiPath() === "openhands" ? ""
-    : `<p class="dim" style="font-size:12px;margin:6px 0">Ohne OpenHands-Verbindung startet die GitHub-Action; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret.</p>`;
+    : `<p class="dim" style="font-size:12px;margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundenem Zugang und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
   const analysisForm = `<form data-ki="analysis">
     <div>${kindBoxes}</div>
     <div style="margin:8px 0"><label class="dim" for="ki-scope">Bereich</label> <select id="ki-scope" class="in" name="scope" style="max-width:320px">${kiOptions([["book", "Ganzes Buch"], ...kiChapterOptions()], scope)}</select>
