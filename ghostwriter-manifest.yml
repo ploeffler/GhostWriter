@@ -54,6 +54,19 @@ managed:
   - assets/
   - .github/workflows/
 
+# Workflows, die nur im Hauptrepository laufen (#1380): Das Update liefert sie in Buch- und Bibliotheksrepos
+# nicht aus und entfernt vorhandene Kopien. Erkennungsregel: Die Datei trägt die Bedingung
+# `github.repository == 'ploeffler/GhostWriter'`; check_docs.py prüft, dass Liste und Dateien zusammenpassen.
+# Eigene Workflows einer Bibliothek (own-*.yml) stehen hier nie.
+upstream_only:
+  - .github/workflows/cleanup.yml
+  - .github/workflows/merge-watch.yml
+  - .github/workflows/model-watch.yml
+  - .github/workflows/pages.yml
+  - .github/workflows/queue-watch.yml
+  - .github/workflows/release-prepare.yml
+  - .github/workflows/release.yml
+
 # Gehören dem Buch; werden beim Update nie geändert (außer durch Migrationen
 # in scripts/migrate_project.py und die Übersichtsdatei)
 book:

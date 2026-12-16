@@ -17,6 +17,35 @@ import build_start
 
 
 class CheckDocsTest(unittest.TestCase):
+    def test_upstream_only_workflows_match_the_manifest(self):
+        """#1380: Jeder Workflow mit `github.repository == 'ploeffler/GhostWriter'` steht im Manifest unter upstream_only."""
+        problems = []
+        check_docs.check_upstream_only(problems)
+        self.assertEqual(problems, [])
+        real = check_docs.read
+        with patch.object(check_docs, 'read',
+                          lambda rel: 'name: x\n' if rel == 'ghostwriter-manifest.yml' else real(rel)):
+            problems = []
+            check_docs.check_upstream_only(problems)
+        self.assertTrue(any('upstream_only' in p and 'queue-watch.yml' in p for p in problems), problems)
+
+    def test_upstream_only_entries_without_the_condition_are_reported(self):
+        real = check_docs.read
+        extra = '\nupstream_only:\n  - .github/workflows/validate.yml\n'
+        with patch.object(check_docs, 'is_upstream_repository', lambda manifest: True), \
+                patch.object(check_docs, 'read',
+                             lambda rel: real(rel) + extra if rel == 'ghostwriter-manifest.yml' else real(rel)):
+            problems = []
+            check_docs.check_upstream_only(problems)
+        self.assertTrue(any('validate.yml' in p and 'upstream_only' in p for p in problems), problems)
+
+    def test_upstream_only_missing_files_are_no_error_in_a_book(self):
+        """#1380: In Buch- und Bibliotheksrepos fehlen die Upstream-Workflows absichtlich, das ist kein Fehler."""
+        with patch.object(check_docs, 'is_upstream_repository', lambda manifest: False):
+            problems = []
+            check_docs.check_upstream_only(problems)
+        self.assertEqual(problems, [])
+
     def test_data_model_runs_links(self):
         r = subprocess.run([sys.executable, str(ROOT / 'scripts/check_docs.py')], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

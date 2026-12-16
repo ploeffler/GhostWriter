@@ -248,6 +248,20 @@ def is_own_workflow(path):
     return bool(name) and '/' not in name and fnmatch.fnmatch(name, OWN_WORKFLOW)
 
 
+def upstream_only_paths(manifest):
+    """Workflows, die nur im Hauptrepository laufen (#1380). Eigene Workflows (own-*.yml) bleiben immer außen vor (#825)."""
+    paths = [str(p).strip().rstrip('/') for p in (manifest or {}).get('upstream_only') or []]
+    return [p for p in paths if p and not is_own_workflow(p)]
+
+
+def upstream_only_hint(paths):
+    """Hinweis zu Upstream-Workflows, die noch im Buch liegen: Ohne GHOSTWRITER_UPDATE_TOKEN entfernt das Update sie nicht."""
+    if not paths:
+        return ''
+    return (f'{len(paths)} Upstream-Workflow(s) liegen noch im Buch, Entfernen braucht GHOSTWRITER_UPDATE_TOKEN: '
+            + ', '.join(paths))
+
+
 def generated_entries(manifest):
     """[(Zieldatei, Quelle im Buch)] der Gruppe `generated` im Manifest (#825)."""
     return [(str(e['path']), str(e['source'])) for e in manifest.get('generated') or []
@@ -276,10 +290,12 @@ def build_generated(wt, manifest):
 
 def resolve_paths(wt, up_rev, manifest, can_workflows):
     """Nach dem Merge: Programmdateien vom Hauptrepository, Buchdateien wie im Buch, eigene Workflows (own-*.yml) bleiben,
-    `generated` wird aus eigenen Daten neu gebaut (#825).
+    `generated` wird aus eigenen Daten neu gebaut (#825), Upstream-Workflows werden nie ausgeliefert und vorhandene Kopien
+    entfernt (#1380).
     Gibt (ungelöste Konflikte, ausgelassene Workflow-Dateien) zurück."""
     managed = [p for p in manifest.get('managed') or []]
     book = [p for p in manifest.get('book') or []]
+    upstream_only = upstream_only_paths(manifest)
     if not can_workflows:
         managed = [p for p in managed if not under(WORKFLOWS, [p]) and p.rstrip('/') != WORKFLOWS]
     # Eigene Workflows vor dem Ersetzen des Ordners sichern
@@ -311,11 +327,18 @@ def resolve_paths(wt, up_rev, manifest, can_workflows):
     skipped = []
     if not can_workflows:
         skipped = [f for f in git('diff', '--name-only', 'HEAD', up_rev, '--', WORKFLOWS, cwd=wt).splitlines()
-                   if f and not is_own_workflow(f)]
+                   if f and not is_own_workflow(f) and not under(f, upstream_only)]
         git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', WORKFLOWS, cwd=wt)
         shutil.rmtree(Path(wt) / WORKFLOWS, ignore_errors=True)
         if exists('HEAD', WORKFLOWS, wt):
             git('checkout', 'HEAD', '--', WORKFLOWS, cwd=wt)
+    # Upstream-Workflows gehören nicht ins Buch (#1380): nicht ausliefern und vorhandene Kopien entfernen.
+    # Ohne Token bleiben sie stehen (Löschen braucht die Workflow-Berechtigung); der Bericht nennt sie dann.
+    if can_workflows:
+        for p in upstream_only:
+            target = Path(wt) / p
+            git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', p, cwd=wt)
+            shutil.rmtree(target, ignore_errors=True) if target.is_dir() else target.unlink(missing_ok=True)
     unresolved = [f for f in git('diff', '--name-only', '--diff-filter=U', cwd=wt).splitlines() if f]
     return unresolved, skipped
 
@@ -483,6 +506,9 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
     managed = [m.rstrip('/') for m in up_manifest.get('managed') or []]
     if not can_workflows:
         managed = [m for m in managed if m != WORKFLOWS]
+    upstream_only = upstream_only_paths(up_manifest)
+    stale_upstream_only = [p for p in upstream_only if exists(base, p)]   # Kopien im Buch (#1380)
+    hint = '' if can_workflows else upstream_only_hint(stale_upstream_only)
     try:
         generated = expected_start(base, up_rev, branch)
     except RuntimeError as error:
@@ -495,7 +521,10 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
         previous = git('ls-tree', '-r', '--name-only', base, '--', 'docs/start').splitlines()
         drift.extend(path for path in previous if path not in generated)
     # #825: eigene Workflows (own-*.yml) sind keine Abweichung; gebaute Dateien nur, wenn sie nicht zur Quelle im Buch passen
-    drift = [f for f in drift if not is_own_workflow(f)]
+    # #1380: Upstream-Workflows zählen nie als Programmabweichung; vorhandene Kopien im Buch dagegen schon, denn das Update entfernt sie
+    drift = [f for f in drift if not is_own_workflow(f) and not under(f, upstream_only)]
+    if can_workflows:
+        drift.extend(p for p in stale_upstream_only if p not in drift)
     for path, source in generated_entries(up_manifest):
         src = show(base, source)
         if src is None:
@@ -510,7 +539,8 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
                 'text': f'Stand von main ({own_version}+{git("rev-list", "--count", up_rev + ".." + base)}), '
                         f'wartet auf das nächste Release (jetzt {release["tag"]})'}
     if behind == 0 and not drift:
-        return {**res, 'status': 'current', 'text': f'aktuell, nicht hinter {up_label}'}
+        return {**res, 'status': 'current',
+                'text': f'aktuell, nicht hinter {up_label}' + (f' · ⚠️ {hint}' if hint else '')}
     config = yaml.safe_load(show(base, 'ghostwriter.yml') or '{}') or {}
     if (config.get('updates') or {}).get('auto') is False:
         return {**res, 'status': 'skipped', 'text': f'{commits(behind)} hinter {up_label}; automatische Updates abgeschaltet'}
@@ -518,13 +548,16 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
     if own and version_tuple(own.get('version')) > version_tuple(version):
         return {**res, 'status': 'skipped',
                 'text': f'{commits(behind)} hinter {up_label}, aber neuere Programmversion ({own.get("version")} > {version}); kein Zurücksetzen'}
-    workflows_differ = any(not is_own_workflow(f) for f in git('diff', '--name-only', base, up_rev, '--', WORKFLOWS).splitlines() if f)
+    workflows_differ = any(not is_own_workflow(f) and not under(f, upstream_only)
+                           for f in git('diff', '--name-only', base, up_rev, '--', WORKFLOWS).splitlines() if f)
     if not up_manifest and not (related and ahead == 0 and (can_workflows or not workflows_differ)):
         return {**res, 'status': 'skipped',
                 'text': f'{commits(behind)} hinter {up_label}; dort gibt es kein {MANIFEST}, daher nur von Hand zusammenführen'}
 
-    # Ohne eigene Commits: Fast-Forward wie „Sync fork“
+    # Ohne eigene Commits: Fast-Forward wie „Sync fork“. Nicht, solange Upstream-Workflows im Buch liegen (#1380):
+    # dann muss der Update-Commit sie entfernen.
     if (generated is None and related and ahead == 0 and (can_workflows or not workflows_differ)
+            and not (can_workflows and stale_upstream_only)
             and not any(exists(up_rev, p) for p in OWN_ONLY)):
         if args.dry_run:
             return {**res, 'status': 'updated', 'text': f'(Probelauf) Fast-Forward um {commits(behind)} auf {up_label}'}
@@ -612,6 +645,8 @@ def update_branch(branch, up_rev, up_label, up_manifest, args, can_workflows, re
             text += ' · Daten migriert' + (f' auf Datenversion {migration["to"]}' if migration.get('to') is not None else '')
         if skipped:
             text += f' ⚠️ {len(skipped)} Workflow-Datei(en) ausgelassen: Secret GHOSTWRITER_UPDATE_TOKEN fehlt'
+        if hint:
+            text += f' · ⚠️ {hint}'
         return {**res, 'status': 'updated', 'text': text}
     finally:
         subprocess.run(['git', 'worktree', 'remove', '--force', wt], capture_output=True)
@@ -651,7 +686,10 @@ def follow_work_branch(branch, args, can_workflows, find_pr=open_change_package)
     if not pr:
         return {**res, 'status': 'skipped', 'text': f'{commits(behind)} hinter {branch}; kein offener Pull Request, nicht angefasst'}
     label = f'Änderungspaket #{pr}'
-    workflows = [f for f in git('diff', '--name-only', f'{head}...{base}', '--', WORKFLOWS).splitlines() if f]
+    # #1380: Upstream-Workflows werden nie ausgeliefert; ihre Änderungen halten das Änderungspaket nicht auf.
+    upstream_only = upstream_only_paths(yaml.safe_load(show(base, MANIFEST) or '{}') or {})
+    workflows = [f for f in git('diff', '--name-only', f'{head}...{base}', '--', WORKFLOWS).splitlines()
+                 if f and not under(f, upstream_only)]
     if workflows and not can_workflows:
         return {**res, 'status': 'skipped',
                 'text': f'{label}: {commits(behind)} hinter {branch}, aber Workflow-Dateien geändert; ohne '

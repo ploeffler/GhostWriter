@@ -18,6 +18,7 @@ import update_from_upstream as up  # noqa: E402
 
 MANIFEST = {'name': 'GhostWriter', 'version': '1.0.0', 'upstream': {'repo': 'ploeffler/GhostWriter', 'ref': 'main'},
             'managed': ['README.md', 'scripts/', '.github/workflows/'],
+            'upstream_only': ['.github/workflows/queue-watch.yml'],
             'book': ['ghostwriter.yml', 'chapters/', 'site/', 'LICENSE'],
             'generated': [{'path': 'README.md', 'source': 'site/readme.md'}],
             'update': {'skip_branches': ['main', 'gh-pages']}}
@@ -34,12 +35,13 @@ def write(root, name, text):
     path.write_text(text, encoding='utf-8')
 
 
-def program(repo, version, readme, tool='alt', workflow='alt', license_text=None):
+def program(repo, version, readme, tool='alt', workflow='alt', license_text=None, upstream_only='upstream'):
     """Stand des Hauptrepositorys (Programm); die Manifest-Version wird mit jedem Stand erhöht."""
     write(repo, 'ghostwriter-manifest.yml', yaml.safe_dump({**MANIFEST, 'version': version}, allow_unicode=True))
     write(repo, 'README.md', readme)
     write(repo, 'scripts/tool.txt', tool)
     write(repo, '.github/workflows/validate.yml', workflow)
+    write(repo, '.github/workflows/queue-watch.yml', upstream_only)   # Upstream-only (#1380): gehört nie ins Buch
     write(repo, 'ghostwriter.yml', 'format: 1\n')
     if license_text is not None:
         write(repo, 'LICENSE', license_text)
@@ -80,9 +82,11 @@ class LibraryUpdateTest(unittest.TestCase):
     def new_program_state(self, license_text=None):
         program(self.up, '1.1.0', 'Programm-README neu\n', tool='neu', workflow='neu', license_text=license_text)
 
-    def run_update(self, extra=()):
+    def run_update(self, extra=(), token=True):
         env = {k: v for k, v in os.environ.items() if not k.startswith(('GITHUB_', 'GHOSTWRITER_'))}
-        env.update(GITHUB_REPOSITORY='me/lib', GHOSTWRITER_UPSTREAM_URL=str(self.up), GHOSTWRITER_UPDATE_TOKEN='lokal')   # Token: Workflow-Dateien dürfen mit
+        env.update(GITHUB_REPOSITORY='me/lib', GHOSTWRITER_UPSTREAM_URL=str(self.up))
+        if token:
+            env['GHOSTWRITER_UPDATE_TOKEN'] = 'lokal'   # Token: Workflow-Dateien dürfen mit
         status = self.tmp / 'status.json'
         status.unlink(missing_ok=True)
         r = subprocess.run([sys.executable, str(ROOT / 'scripts/update_from_upstream.py'), '--channel', 'main', '--status', str(status), *extra],
@@ -170,6 +174,46 @@ class LibraryUpdateTest(unittest.TestCase):
         self.assertEqual(res[0]['status'], 'updated', r.stdout + r.stderr)
         self.assertEqual(self.remote('LICENSE'), 'Eigene Lizenz der Bibliothek\n')
 
+    def test_upstream_only_workflows_are_not_delivered(self):
+        """#1380: Workflows, die nur im Hauptrepository laufen, kommen nicht ins Buch; Instanz- und eigene Workflows bleiben."""
+        self.own_files()
+        self.new_program_state()
+        r, res = self.run_update()
+        self.assertEqual((r.returncode, res[0]['status']), (0, 'updated'), r.stdout + r.stderr)
+        self.assertIsNone(self.remote('.github/workflows/queue-watch.yml'))
+        self.assertEqual(self.remote('.github/workflows/validate.yml'), 'neu')
+        self.assertEqual(self.remote('.github/workflows/own-test.yml'), 'name: eigener Test\n')
+
+    def test_existing_upstream_only_workflow_is_removed_from_a_current_book(self):
+        """#1380: Auch ohne neuen Programmstand entfernt das Update eine vorhandene Kopie (sonst bliebe sie für immer)."""
+        write(self.lib, '.github/workflows/queue-watch.yml', 'name: queue\n')
+        git(self.lib, 'add', '-A')
+        git(self.lib, 'commit', '-qm', 'Upstream-Workflow ausgeliefert')
+        git(self.lib, 'push', '-q', 'origin', 'main')
+        r, res = self.run_update()
+        self.assertEqual((r.returncode, res[0]['status']), (0, 'updated'), r.stdout + r.stderr)
+        self.assertIsNone(self.remote('.github/workflows/queue-watch.yml'))
+
+    def test_fresh_fork_gets_no_upstream_only_workflows(self):
+        """#1380: Auch ein frischer Fork (ohne eigene Commits, sonst Fast-Forward) bekommt keine Upstream-Workflows."""
+        self.new_program_state()
+        r, res = self.run_update()
+        self.assertEqual((r.returncode, res[0]['status']), (0, 'updated'), r.stdout + r.stderr)
+        self.assertIsNone(self.remote('.github/workflows/queue-watch.yml'))
+        self.assertEqual(self.remote('.github/workflows/validate.yml'), 'neu')
+
+    def test_without_token_upstream_only_workflow_stays_with_a_hint(self):
+        """#1380: Ohne GHOSTWRITER_UPDATE_TOKEN löscht das Update keine Workflow-Datei, sondern nennt sie im Bericht."""
+        write(self.lib, '.github/workflows/queue-watch.yml', 'name: queue\n')
+        git(self.lib, 'add', '-A')
+        git(self.lib, 'commit', '-qm', 'Upstream-Workflow ausgeliefert')
+        git(self.lib, 'push', '-q', 'origin', 'main')
+        r, res = self.run_update(token=False)
+        self.assertEqual((r.returncode, res[0]['status']), (0, 'current'), r.stdout + r.stderr)
+        self.assertEqual(self.remote('.github/workflows/queue-watch.yml'), 'name: queue\n')
+        self.assertIn('GHOSTWRITER_UPDATE_TOKEN', res[0]['text'])
+        self.assertIn('.github/workflows/queue-watch.yml', res[0]['text'])
+
 
 class ManifestRulesTest(unittest.TestCase):
     def setUp(self):
@@ -199,6 +243,16 @@ class ManifestRulesTest(unittest.TestCase):
         self.assertEqual(up.generated_entries({'generated': [{'path': 'A.md', 'source': 'x.md'}, {'path': 'B.md'}, 'C.md']}),
                          [('A.md', 'x.md')])
         self.assertEqual(up.generated_entries({}), [])
+
+    def test_upstream_only_lists_the_workflows_of_the_main_repository(self):
+        """#1380: Die Liste nennt die Workflows mit der Bedingung `github.repository == 'ploeffler/GhostWriter'`, nie own-*.yml."""
+        listed = set(self.manifest['upstream_only'])
+        self.assertIn('.github/workflows/queue-watch.yml', listed)
+        self.assertIn('.github/workflows/merge-watch.yml', listed)
+        self.assertNotIn('.github/workflows/validate.yml', listed)   # Instanz-Workflow
+        self.assertFalse([p for p in listed if up.is_own_workflow(p)])
+        self.assertEqual(up.upstream_only_paths({'upstream_only': [' .github/workflows/a.yml/ ', '.github/workflows/own-x.yml', '']}),
+                         ['.github/workflows/a.yml'])
 
 
 if __name__ == '__main__':
