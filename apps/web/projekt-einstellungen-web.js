@@ -390,9 +390,13 @@ function psExtraRender(st){
   } else if (kind === "provider"){
     /* Buchwert aus ghostwriter.yml; gespeichert wird mit der Buch-Logik in einstellungen-web.js (project.providers.update). */
     const p = kiProvider();
+    /* Dieselben Zeilen wie Bibliothek und Serie (#1440): das Buch sieht die wirksamen Werte mit Herkunft und
+       überschreibt nur Anbieter und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
+    const zeilen = `<div style="margin-top:10px"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Anbieter und Modell, Zugang und URL kommen aus Serie oder Bibliothek.</p>
+        ${kizTabelle({level:"book", defs:KI_ACCESS_DEFS, eigen:{}, geerbt:kizEbene({defs:KI_ACCESS_DEFS, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
     html = `<p class="dim">Anbieter und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek; wer einen Lauf ausführt, steht in den allgemeinen Einstellungen unter „Ausführender Dienst“.</p>${kiLegacyHint()}
       <label>Modellanbieter<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
-      <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>`;
+      <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
   } else if (kind === "consent"){
     /* Widerspruch des Buchs (#1301, #1382): Zustimmung der Bibliothek bleibt in ai.yml, hier steht nur das Buch. */
     const lib = ohConsentLib(), libText = !lib ? "noch nicht erteilt" : lib.granted === true ? `erteilt${lib.granted_at ? " am " + esc(lib.granted_at) : ""}${lib.granted_by ? " von " + esc(lib.granted_by) : ""}` : `widerrufen${lib.revoked_at ? " am " + esc(lib.revoked_at) : ""}${lib.revoked_by ? " von " + esc(lib.revoked_by) : ""}`;

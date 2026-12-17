@@ -3,20 +3,94 @@
   "$id": "https://github.com/ploeffler/GhostWriter/schemas/series.schema.json",
   "title": "Serie (series/<ser-id>/series.yml auf dem Standard-Branch einer Bibliothek, #116)",
   "type": "object",
-  "required": ["id", "title", "kind", "volumes"],
+  "required": [
+    "id",
+    "title",
+    "kind",
+    "volumes"
+  ],
   "properties": {
-    "id": {"type": "string", "pattern": "^ser-[a-z0-9][a-z0-9-]*$", "description": "bleibt beim Umbenennen gleich"},
-    "title": {"type": "string", "minLength": 1, "description": "Reihentitel"},
-    "subtitle": {"type": "string"},
-    "kind": {"enum": ["continuous", "standalone"], "description": "continuous: durchgehende Handlung; standalone: eigenständige Bände"},
-    "description": {"type": "string"},
-    "issn": {"type": "string", "description": "ISSN der Reihe (optional, im Impressum jedes Bandes)"},
-    "also_in_series": {"type": "boolean", "description": "Seite „Ebenfalls in dieser Reihe“ am Ende jedes Bandes (Vorgabe true)"},
-    "ai_providers": {"type": "object", "description": "KI-Overrides der Serie (#1322a): nur Modell und KEY_NAME, kein Zugang. Der Zugang kommt aus der Bibliothek.", "additionalProperties": true},
+    "id": {
+      "type": "string",
+      "pattern": "^ser-[a-z0-9][a-z0-9-]*$",
+      "description": "bleibt beim Umbenennen gleich"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reihentitel"
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "continuous",
+        "standalone"
+      ],
+      "description": "continuous: durchgehende Handlung; standalone: eigenständige Bände"
+    },
+    "description": {
+      "type": "string"
+    },
+    "issn": {
+      "type": "string",
+      "description": "ISSN der Reihe (optional, im Impressum jedes Bandes)"
+    },
+    "also_in_series": {
+      "type": "boolean",
+      "description": "Seite „Ebenfalls in dieser Reihe“ am Ende jedes Bandes (Vorgabe true)"
+    },
+    "ai_providers": {
+      "type": "object",
+      "description": "KI-Overrides der Serie (#1322a): nur Modell und KEY_NAME, kein Zugang. Der Zugang kommt aus der Bibliothek.",
+      "additionalProperties": true
+    },
+    "ai": {
+      "type": "object",
+      "description": "KI-Zugänge der Serie (#1440): überschreibt einzelne Felder der Bibliothek (ai.yml → ai.accesses). Fehlt ein Schlüssel, gilt die Bibliothek; ausdrücklich leer oder enabled:false heißt „nichts“. Schlüsselwerte stehen nie hier, nur KEY_NAME.",
+      "additionalProperties": false,
+      "properties": {
+        "default_provider": {
+          "type": "string",
+          "description": "Chef-Zugang der Serie; leer heißt: kein eigener Chef"
+        },
+        "accesses": {
+          "type": "object",
+          "description": "Je Zugang nur die Felder, die die Serie überschreibt",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "model": {
+                "type": "string"
+              },
+              "key_name": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "base_url": {
+                "type": "string",
+                "description": "Adresse des eigenen Servers; leer heißt: kein eigener Server"
+              },
+              "boss": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
     "volumes": {
       "type": "array",
       "description": "Buch-Branches in Bandreihenfolge (erster Eintrag = Band 1); ein Buch gehört zu höchstens einer Serie",
-      "items": {"type": "string", "minLength": 1},
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "uniqueItems": true
     }
   },
