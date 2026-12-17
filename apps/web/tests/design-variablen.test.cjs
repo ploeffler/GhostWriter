@@ -43,7 +43,7 @@ const required = {
   "--font-0":"0px", "--font-11":"11px", "--font-12":"12px", "--font-13":"13px", "--font-14":"14px", "--font-15":"15px",
   "--font-16":"16px", "--font-17":"17px", "--font-18":"18px", "--font-19":"19px", "--font-20":"20px", "--font-22":"22px", "--font-26":"26px",
   "--font-ui":'system-ui,-apple-system,"Segoe UI",sans-serif', "--font-mono-plain":"ui-monospace,monospace",
-  "--brand":"#e8731c", "--text-inverse":"#fff", "--text-faint":"#777", "--text-accent-strong":"#b45309",
+  "--brand":"#e8731c", "--text-inverse":"#fff", "--text-on-brand":"#fff", "--text-faint":"#777", "--text-accent-strong":"#b45309",
   "--text-danger-strong":"#b91c1c", "--text-warning-strong":"#c25a00", "--text-warning-soft":"#9a6b00", "--text-editor":"#263238",
   "--surface-chat":"#f4f1e8", "--surface-lock":"#fbfaf7", "--surface-toast":"#3d1f0a", "--text-toast-link":"#ffd9b8",
   "--status-ok":"#2e7d32", "--status-ok-ring":"rgba(46,125,50,.18)", "--status-ok-alt":"#2f9e62", "--status-ok-alt-ring":"rgba(47,158,98,.18)",
