@@ -115,3 +115,37 @@ class ManuscriptNoteWarningTest(unittest.TestCase):
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn('⚠', run.stdout)
+
+
+class AccessProviderTest(unittest.TestCase):
+    """#1436: `provider: openhands` ist ein Zugang (ai.accesses), kein Dienst aus providers.yml."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        shutil.copytree(FIXTURE, self.project, dirs_exist_ok=True)
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import validate_project
+        self.validate = validate_project.check_project
+        self.config_path = self.project / 'ghostwriter.yml'
+        self.config = yaml.safe_load(self.config_path.read_text(encoding='utf-8'))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def errors_with(self, provider):
+        self.config['ai_providers']['available'] = ['tavily']
+        self.config['ai_providers']['default']['provider'] = provider
+        self.config_path.write_text(yaml.safe_dump(self.config, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        return self.validate(self.project)
+
+    def test_access_providers_need_no_entry_in_available(self):
+        for provider in ('openhands', 'anthropic', 'google', 'openai', 'local'):
+            with self.subTest(provider=provider):
+                errors = self.errors_with(provider)
+                self.assertFalse([e for e in errors if 'steht nicht in available' in e], errors)
+
+    def test_unknown_provider_is_still_rejected(self):
+        errors = self.errors_with('unbekannt')
+        self.assertTrue(any('ai_providers.default.provider unbekannt steht nicht in available' in e for e in errors), errors)
