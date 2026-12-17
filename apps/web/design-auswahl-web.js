@@ -164,12 +164,13 @@ function gwDesignStatusHtml(){
   let text = "";
   if (on.source === "local"){
     text = "<b>Nur dieses Gerät:</b> " + gwDesignLabel(on.design) + ".";
-    text += profile ? " Profil-Vorgabe: " + gwDesignLabel(profile.design) + "." : " Keine Profil-Vorgabe.";
+    if (profile) text += " Profil-Vorgabe: " + gwDesignLabel(profile.design) + ".";
+    else if (!GW_DESIGN.error) text += " Keine Profil-Vorgabe.";
   } else if (on.source === "profile"){
     text = "<b>Profil-Vorgabe:</b> " + gwDesignLabel(on.design);
     if (profile && profile.updated) text += " (Stand " + gwDesignEsc(String(profile.updated).slice(0, 10)) + ")";
     text += ". Gilt auf allen Geräten ohne eigene Wahl.";
-  } else text = "<b>Standard.</b> Keine Profil-Vorgabe.";
+  } else text = GW_DESIGN.error ? "<b>Standard.</b>" : "<b>Standard.</b> Keine Profil-Vorgabe.";
   if (GW_DESIGN.error) text += " <span class=\"dim\">Profil-Vorgabe nicht gelesen: " + gwDesignEsc(GW_DESIGN.error) + "</span>";
   return text;
 }

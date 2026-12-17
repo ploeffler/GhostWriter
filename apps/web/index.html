@@ -2143,7 +2143,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "c67f36f3e311", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "83d563f7d684", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -12621,12 +12621,13 @@ function gwDesignStatusHtml(){
   let text = "";
   if (on.source === "local"){
     text = "<b>Nur dieses Gerät:</b> " + gwDesignLabel(on.design) + ".";
-    text += profile ? " Profil-Vorgabe: " + gwDesignLabel(profile.design) + "." : " Keine Profil-Vorgabe.";
+    if (profile) text += " Profil-Vorgabe: " + gwDesignLabel(profile.design) + ".";
+    else if (!GW_DESIGN.error) text += " Keine Profil-Vorgabe.";
   } else if (on.source === "profile"){
     text = "<b>Profil-Vorgabe:</b> " + gwDesignLabel(on.design);
     if (profile && profile.updated) text += " (Stand " + gwDesignEsc(String(profile.updated).slice(0, 10)) + ")";
     text += ". Gilt auf allen Geräten ohne eigene Wahl.";
-  } else text = "<b>Standard.</b> Keine Profil-Vorgabe.";
+  } else text = GW_DESIGN.error ? "<b>Standard.</b>" : "<b>Standard.</b> Keine Profil-Vorgabe.";
   if (GW_DESIGN.error) text += " <span class=\"dim\">Profil-Vorgabe nicht gelesen: " + gwDesignEsc(GW_DESIGN.error) + "</span>";
   return text;
 }
