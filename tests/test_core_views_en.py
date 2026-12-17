@@ -306,7 +306,7 @@ class EnglishCoreViewsTest(unittest.TestCase):
         self.save()
         before = (self.base / 'ghostwriter.yml').read_bytes()
         text = self.run_view('project-edit', '--language', 'en').stdout
-        self.assertIn('Edit project details', text)
+        self.assertIn('Edit book details', text)
         self.assertIn('Title (required)', text)
         self.assertIn('Deutscher Autor', text)
         self.assertIn(r'Beschreibung mit Kapitel \| Wortlaut.', text)
