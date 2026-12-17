@@ -5,6 +5,8 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "kopf-status-web.js"), "utf8");
 const css = fs.readFileSync(path.join(__dirname, "..", "web.css"), "utf8");
+const appCss = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "app.css"), "utf8");
+const tokenValue = name => { const m = new RegExp("--" + name + ":([^;]+);").exec(appCss); assert.ok(m, "Token fehlt: " + name); return m[1]; };
 
 function make(){
   const text = {textContent:""}, events = [], opened = [];
@@ -114,14 +116,14 @@ function make(){
   assert.equal(btn.dataset.state, "warn");
 
   // 9) CSS trennt die vier Zustände sichtbar
-  const lamp = state => new RegExp('\\.kistatus\\[data-state="' + state + '"\\] \\.kistatus-lamp\\{[^}]*background:#([0-9a-f]{6})').exec(css);
-  const farbe = state => { const m = lamp(state); assert.ok(m, "Lampe für " + state + " fehlt in web.css"); return m[1]; };
-  assert.equal(farbe("ok"), "2e7d32", "grün für läuft");
-  assert.equal(farbe("err"), "c62828", "rot für Fehler");
-  assert.equal(farbe("warn"), "d99400", "gelb für nicht eingerichtet");
-  assert.equal(farbe("busy"), "1565c0", "blau für startet oder wird geprüft");
+  const lamp = state => new RegExp('\\.kistatus\\[data-state="' + state + '"\\] \\.kistatus-lamp\\{[^}]*background:var\\(--([a-z0-9-]+)\\)').exec(css);
+  const farbe = state => { const m = lamp(state); assert.ok(m, "Lampe für " + state + " fehlt in web.css"); return tokenValue(m[1]); };
+  assert.equal(farbe("ok"), "#2e7d32", "grün für läuft");
+  assert.equal(farbe("err"), "#c62828", "rot für Fehler");
+  assert.equal(farbe("warn"), "#d99400", "gelb für nicht eingerichtet");
+  assert.equal(farbe("busy"), "#1565c0", "blau für startet oder wird geprüft");
   assert.equal(new Set(["ok", "err", "warn", "busy"].map(farbe)).size, 4, "vier unterscheidbare Farben");
-  assert.match(css, /\.kistatus-lamp\{[^}]*background:var\(--text-muted,#999\)/, "grau bleibt die Vorgabe für bereit, nicht gestartet");
+  assert.match(css, /\.kistatus-lamp\{[^}]*background:var\(--text-muted\)/, "grau bleibt die Vorgabe für bereit, nicht gestartet");
 
   // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);

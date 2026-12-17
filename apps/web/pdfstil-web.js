@@ -63,7 +63,7 @@ async function pdfstilView(){
     <section class="card"><b>Stil wählen</b><p class="dim">Der Stil gilt für dieses Buch. Bibliothek und Serie können eine Vorgabe führen; eigene Werte in <code>${PDS_FILE}</code> bleiben beim Wechsel erhalten.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap">${d.cat.styles.map(n => `<button class="btn ${n === d.chosen ? "pri" : ""}" data-pds="pick" data-name="${esc(n)}">${esc(n)}</button>`).join(" ")}<button class="btn" data-pds="inherit">Wieder erben</button></div></section>
     <p class="dim">Der Probedruck zeigt den Stil sofort: <code>python3 scripts/build_edition.py &lt;buch&gt; --formats pdf,pdf_print --proof</code>.</p>`;
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">PDF-Stil</b><button class="btn" data-pds="back">Zurück</button></div>${msgBox()}${body}</div>`;
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">PDF-Stil</b><button class="btn" data-pds="back">Zurück</button></div>${msgBox()}${body}</div>`;
   window.scrollTo(0, 0);
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {pdfstil:pdfstilView});

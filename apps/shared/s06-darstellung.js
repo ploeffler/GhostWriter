@@ -54,10 +54,10 @@ function patchRun(){
     const card = gw.querySelector('.gw-card[data-task="Recherche"]'); if (!w || !card || !gw.isConnected) return;
     const swap = (b, html, on) => { const n = b.cloneNode(false); n.innerHTML = html; n.dataset.available = on ? "true" : "false"; n.disabled = !on; b.replaceWith(n); return n; };
     const sched = card.querySelector('.gw-opt[data-mode="zeitgesteuert"]'), now = card.querySelector('.gw-opt[data-mode="sofort"]');
-    if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:16px;color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:13px"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
+    if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
       n.title = "Recherche mit Websuche über " + w.name + " in der Action „Recherche“";
       n.addEventListener("click", () => runStart({section_id:(S.sec && S.sec.id) || "", task:"research", mode:"web"})); }
-    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:16px;color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:13px"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
+    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
       n.title = "Claude hat in der App keine Websuche: Recherche mit Internet über den Knopf darüber."; }
   });
 }

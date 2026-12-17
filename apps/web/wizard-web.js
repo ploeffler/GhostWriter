@@ -112,7 +112,7 @@ async function wizardView(){
       <div style="margin-top:14px"><b>${esc(wt("langH"))}</b><div class="row" style="gap:8px;margin-top:6px"><button class="btn${L === "de" ? " pri" : ""}" data-act="wiz-lang" data-lang="de">Deutsch</button><button class="btn${L === "en" ? " pri" : ""}" data-act="wiz-lang" data-lang="en">English</button></div>${wt("langNote") ? `<p class="dim" style="margin:6px 0 0">${esc(wt("langNote"))}</p>` : ""}</div>`;
   }
   if (key === "account") body = `<p>${esc(wt("accountText"))}</p><p><a href="https://github.com/settings/profile" target="_blank" rel="noopener">${esc(wt("accountLink"))}</a></p>
-      <label style="display:block;font-size:13px">${esc(wt("expectL"))}<br><input class="in" id="wizExpect" style="width:100%;max-width:320px;margin-top:4px" placeholder="${esc(wt("expectPh"))}" value="${esc(WIZ.expect)}" autocomplete="off"></label>`;
+      <label style="display:block;font-size:var(--font-13)">${esc(wt("expectL"))}<br><input class="in" id="wizExpect" style="width:100%;max-width:320px;margin-top:4px" placeholder="${esc(wt("expectPh"))}" value="${esc(WIZ.expect)}" autocomplete="off"></label>`;
   if (key === "token"){
     if (token() && !WIZ.login && !WIZ.retoken) WIZ.login = S.login && S.login !== "chat" ? S.login : await GW_PORTS.git.me().catch(() => "");
     const who = WIZ.login ? `<div class="row" style="gap:10px;align-items:center;margin-top:12px">${WIZ.avatar ? `<img src="${esc(WIZ.avatar)}&s=64" alt="" width="40" height="40" style="border-radius:50%">` : ""}<b>${esc(wt("signedIn", {login:WIZ.login}))}</b></div>
@@ -128,7 +128,7 @@ async function wizardView(){
     if (token()){
       const kinds = wt("libKind"), list = WIZ.repos.length ? `<p>${esc(wt("libText"))}</p><div>${WIZ.repos.map(r => `<label style="display:block;padding:6px 0"><input type="radio" name="wizRepo" value="${esc(r.name)}"${WIZ.pick === r.name ? " checked" : ""}> <b>${esc(r.name)}</b> <span class="dim">(${esc(kinds[r.kind] || r.kind)}${r.priv ? ", " + esc(wt("priv")) : ""})</span></label>`).join("")}</div>${WIZ.more ? `<p class="dim">${esc(wt("libMore", {n:WIZ.scanned}))}</p>` : ""}`
         : `<p>${esc(wt("libNone"))}</p>${wizList(wt("libNoneHow"))}<p><a href="https://github.com/ploeffler/GhostWriter/blob/main/docs/${wizLang() === "en" ? "USER-GUIDE.en.md" : "ANLEITUNG.md"}" target="_blank" rel="noopener">${esc(wt("libGuide"))}</a></p>`;
-      body = list + `<label style="display:block;font-size:13px;margin-top:10px">${esc(wt("libManual"))}<br><input class="in" id="wizRepoIn" style="width:100%;max-width:320px;margin-top:4px" placeholder="owner/repo" autocomplete="off" value="${esc(WIZ.repos.some(r => r.name === WIZ.pick) ? "" : WIZ.pick)}"></label>
+      body = list + `<label style="display:block;font-size:var(--font-13);margin-top:10px">${esc(wt("libManual"))}<br><input class="in" id="wizRepoIn" style="width:100%;max-width:320px;margin-top:4px" placeholder="owner/repo" autocomplete="off" value="${esc(WIZ.repos.some(r => r.name === WIZ.pick) ? "" : WIZ.pick)}"></label>
         <div class="row" style="gap:8px;margin-top:10px"><button class="btn pri" data-act="wiz-take">${esc(wt("libTake"))}</button></div>${store.get("gw.repo") ? `<p class="dim" style="margin:6px 0 0">${esc(wt("libChosen", {repo:store.get("gw.repo")}))}</p>` : ""}`;
     }
   }
@@ -158,10 +158,10 @@ function wizOpen(n){ const k = WIZ_STEPS[n]; return (k === "token" && !WIZ.login
 function wizFrame(n, body, last){
   const err = WIZ.err ? `<div class="note err" role="alert" style="margin:8px 0">${esc(WIZ.err)}</div>` : "";
   const nav = last ? "" : `<div class="row" style="gap:8px;margin-top:16px;flex-wrap:wrap">${n ? `<button class="btn" data-act="wiz-prev">${esc(wt("back"))}</button>` : ""}${wizOpen(n) ? `<button class="btn" data-act="wiz-next">${esc(wt("skip"))}</button>` : `<button class="btn pri" data-act="wiz-next">${esc(wt("next"))}</button>`}<button class="link" style="margin-left:auto" data-act="wiz-quit">${esc(wt("quit"))}</button></div>`;
-  const dots = WIZ_STEPS.map((s, i) => `<span style="display:inline-block;width:22px;height:4px;margin-right:4px;background:${i <= n ? "#e8731c" : "var(--border,#d6d3c8)"}"></span>`).join("");
-  return `<div class="one"><div class="card"><div class="dim" style="font-size:12px">${esc(wt("title"))} · ${esc(wt("step", {n:n + 1}))}</div><div style="margin:6px 0 10px">${dots}</div>
-    <b style="font-size:20px;display:block;margin-bottom:8px">${esc(wt(WIZ_STEPS[n]))}</b>${err}${body}${nav}</div></div>
-    <style>.kv{width:100%;border-collapse:collapse;margin:6px 0}.kv td{padding:5px 8px;border-top:.5px solid var(--border,#d6d3c8);vertical-align:top;font-size:13px}.kv td:first-child{width:45%}</style>`;
+  const dots = WIZ_STEPS.map((s, i) => `<span style="display:inline-block;width:22px;height:4px;margin-right:4px;background:${i <= n ? "var(--brand)" : "var(--border)"}"></span>`).join("");
+  return `<div class="one"><div class="card"><div class="dim" style="font-size:var(--font-12)">${esc(wt("title"))} · ${esc(wt("step", {n:n + 1}))}</div><div style="margin:6px 0 10px">${dots}</div>
+    <b style="font-size:var(--font-20);display:block;margin-bottom:8px">${esc(wt(WIZ_STEPS[n]))}</b>${err}${body}${nav}</div></div>
+    <style>.kv{width:100%;border-collapse:collapse;margin:6px 0}.kv td{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13)}.kv td:first-child{width:45%}</style>`;
 }
 function wizLeave(){ store.set("gw.wizard", "1"); const k = WIZ.back; WIZ.back = null; if (k && k.view !== "wizard" && k.view !== "connect") return show(k.view, k.arg); return show("connect"); }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {wizard:wizardView});
