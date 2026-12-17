@@ -45,9 +45,9 @@ for (const [name, body] of Object.entries(bars)) {
   assert.notDeepEqual(fg[0], fg[1], name + ": Textfarbe folgt dem Schema nicht");
   SCHEMES.forEach((s, i) => assert.ok(contrast(bg[i], fg[i]) >= 4.5, name + " (" + s + "): Kontrast " + contrast(bg[i], fg[i]).toFixed(2)));
 }
-{ const border = pair(decl(rule(webCss, ".updatebar"), "border-bottom").match(/light-dark\([^)]*\)/)[0]); assert.notDeepEqual(border[0], border[1], "Rand der Update-Leiste folgt dem Schema nicht"); }
+{ const border = pair(decl(rule(webCss, ".updatebar"), "border-bottom").match(/var\(--[a-z0-9-]+\)/)[0]); assert.notDeepEqual(border[0], border[1], "Rand der Update-Leiste folgt dem Schema nicht"); }
 
-{ const border = pair(decl(rule(webCss, ".unsavedbar"), "border-bottom").match(/light-dark\([^)]*\)/)[0]); assert.notDeepEqual(border[0], border[1], "Rand der Leiste Ungesicherte Änderungen folgt dem Schema nicht"); }
+{ const border = pair(decl(rule(webCss, ".unsavedbar"), "border-bottom").match(/var\(--[a-z0-9-]+\)/)[0]); assert.notDeepEqual(border[0], border[1], "Rand der Leiste Ungesicherte Änderungen folgt dem Schema nicht"); }
 
 // Normale Netzleiste (online) nutzt schon die Schemafarben
 {

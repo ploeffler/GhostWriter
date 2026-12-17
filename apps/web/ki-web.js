@@ -74,17 +74,17 @@ function wholeBookPanel(){
   const elapsed = wbDuration(Date.now() - WB.started), running = WB.active && WB.status !== "completed";
   const steps = (WB.steps || []).map(j => {
     const icon = j.status !== "completed" ? "ti-loader-2" : j.conclusion === "success" ? "ti-check" : j.conclusion === "skipped" ? "ti-minus" : "ti-x";
-    return `<div style="display:flex;gap:6px;align-items:flex-start;font-size:13px"><i class="ti ${icon}" aria-hidden="true"></i><span><b style="font-weight:500">${esc(j.name)}</b> <span class="dim">${esc(j.status === "completed" ? (j.conclusion || "fertig") : j.status)}</span></span></div>`;
+    return `<div style="display:flex;gap:6px;align-items:flex-start;font-size:var(--font-13)"><i class="ti ${icon}" aria-hidden="true"></i><span><b style="font-weight:500">${esc(j.name)}</b> <span class="dim">${esc(j.status === "completed" ? (j.conclusion || "fertig") : j.status)}</span></span></div>`;
   }).join("");
-  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:12px">${running ? "läuft" : "beendet"}</span></div>
+  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:var(--font-12)">${running ? "läuft" : "beendet"}</span></div>
     <p class="dim" style="margin:6px 0">Ein Lauf über alle Abschnitte. Die App muss offen bleiben; es gibt keinen dauerhaften Hintergrundlauf. Für große Bücher bleibt die Warteschlange der robuste Weg.</p>
     <progress max="100" value="${pct}" style="width:100%"></progress>
-    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin:4px 0 8px"><span>${p.done} von ${p.total || "?"} Einheiten (geschätzt aus dem Zwischenspeicher)</span><span>Dauer ${esc(elapsed)}</span></div>
-    <div style="font-size:13px;margin-bottom:6px">Kosten: ${esc(WB.cost || "werden nach dem Lauf aus den Kostendateien gelesen")}</div>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:var(--font-13);margin:4px 0 8px"><span>${p.done} von ${p.total || "?"} Einheiten (geschätzt aus dem Zwischenspeicher)</span><span>Dauer ${esc(elapsed)}</span></div>
+    <div style="font-size:var(--font-13);margin-bottom:6px">Kosten: ${esc(WB.cost || "werden nach dem Lauf aus den Kostendateien gelesen")}</div>
     ${WB.msg ? `<div class="note ${WB.error ? "err" : running ? "info" : "ok"}" role="status">${esc(WB.msg)}</div>` : ""}
     ${steps ? `<div style="display:flex;flex-direction:column;gap:4px;margin:8px 0">${steps}</div>` : ""}
     ${running ? `<button class="btn" data-act="wb-cancel"${WB.canceled ? " disabled" : ""}>${WB.canceled ? "Abbruch angefordert …" : "Abbrechen"}</button>` : `<button class="btn" data-act="wb-restart">Erneut starten</button>`}
-    <p class="dim" style="font-size:12px;margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
+    <p class="dim" style="font-size:var(--font-12);margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
 }
 function kiResearchInputs(form){
   const section = ((form.querySelector('[name="section"]') || {}).value || "").trim();
@@ -181,23 +181,23 @@ async function kiPanel(){
   if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);   // #1430: der Weg hängt an der Zustimmung der Bibliothek
   if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : {runs:[], review:""};
-  const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:13px"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
+  const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:var(--font-13)"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
   const scope = KI.scope === "book" ? "book" : (chkScopeNumber(KI.scope) || "book");
   const aiHint = kiAiPath() === "openhands" ? ""
-    : `<p class="dim" style="font-size:12px;margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundenem Zugang und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
+    : `<p class="dim" style="font-size:var(--font-12);margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundenem Zugang und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
   const analysisForm = `<form data-ki="analysis">
     <div>${kindBoxes}</div>
     <div style="margin:8px 0"><label class="dim" for="ki-scope">Bereich</label> <select id="ki-scope" class="in" name="scope" style="max-width:320px">${kiOptions([["book", "Ganzes Buch"], ...kiChapterOptions()], scope)}</select>
-      <span class="dim" style="font-size:12px;margin-left:8px">Figuren, Stil, Zeitleiste und verwandte Arten laufen immer über das ganze Buch.</span></div>
-    <label style="display:block;font-size:13px"><input type="checkbox" name="prompt_profile"> Prompt-Profil erstellen (nur Metadaten im Laufprotokoll)</label>
-    <label style="display:block;font-size:13px"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
+      <span class="dim" style="font-size:var(--font-12);margin-left:8px">Figuren, Stil, Zeitleiste und verwandte Arten laufen immer über das ganze Buch.</span></div>
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="prompt_profile"> Prompt-Profil erstellen (nur Metadaten im Laufprotokoll)</label>
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
     <button class="btn pri" data-ki-start="analysis" style="margin-top:8px">Analyse starten</button>${aiHint}</form>`;
   const researchForm = `<form data-ki="research">
     <div style="margin:6px 0"><label class="dim" for="ki-section">Abschnitt</label> <select id="ki-section" class="in" name="section" style="max-width:420px">${kiOptions(kiSectionOptions(), KI.section)}</select></div>
     <div style="margin:6px 0"><textarea class="in" name="question" rows="2" placeholder="Fragestellung (leer = aus Ziel und Kurzbeschreibung des Abschnitts)" style="width:100%;max-width:720px"></textarea></div>
     <div style="margin:6px 0"><label class="dim">Anbieter</label> <select class="in" name="provider" style="max-width:220px">${kiOptions([["", "Einstellung des Buchs"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google", "Google Gemini"]], "")}</select>
       <input class="in" name="model" placeholder="Modell (leer = Einstellung)" style="max-width:280px;margin-left:8px"></div>
-    <label style="display:block;font-size:13px"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
     <button class="btn pri" data-ki-start="research" style="margin-top:8px">Recherche starten</button></form>`;
   const revRows = chapters().map((c, i) => {
     const issues = kiRevisionIssues(c);
@@ -205,17 +205,17 @@ async function kiPanel(){
   }).join("");
   const revForm = `<form data-ki="revision">
     <div style="margin:6px 0"><label class="dim" for="ki-chapter">Kapitel</label> <select id="ki-chapter" class="in" name="chapter" style="max-width:360px">${kiOptions(kiChapterOptions(), KI.chapter)}</select></div>
-    <div class="dim" style="font-size:12px;margin:6px 0">Die Rundumprüfung prüft Verfügbarkeit, Freigaben, Veraltet-Markierungen und Sprache ohne KI. Die eigentliche Überarbeitung mit KI bleibt im Chat.</div>
+    <div class="dim" style="font-size:var(--font-12);margin:6px 0">Die Rundumprüfung prüft Verfügbarkeit, Freigaben, Veraltet-Markierungen und Sprache ohne KI. Die eigentliche Überarbeitung mit KI bleibt im Chat.</div>
     <button class="btn pri" data-ki-start="revision">Rundumprüfung einreihen</button></form>`;
   const runRows = results.runs.map(r => {
     const when = String(r.at || "").slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(when) ? when.split("-").reverse().join(".") : "";
     const scopeText = r.scope && r.scope !== "book" ? `Kapitel ${r.scope}` : "ganzes Buch";
-    return `<tr><td><b>${esc(r.label)}</b><div class="dim" style="font-size:12px">${esc(scopeText)}${day ? " · " + esc(day) : ""}</div></td>
+    return `<tr><td><b>${esc(r.label)}</b><div class="dim" style="font-size:var(--font-12)">${esc(scopeText)}${day ? " · " + esc(day) : ""}</div></td>
       <td>${esc(kiRunCountText(r))}</td><td class="dim">${esc(r.name)}</td>
       <td><a href="${esc(kiGhUrl(r.path))}" target="_blank" rel="noopener">Auf GitHub</a>${results.review ? ` · <button class="btn" data-act="review" data-f="${esc(results.review)}">Durchsicht</button>` : ""}</td></tr>`;
   }).join("");
   const resultHtml = results.runs.length ? `<table class="kv"><thead><tr><th>Art</th><th>Befunde</th><th>Lauf</th><th></th></tr></thead><tbody>${runRows}</tbody></table>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Der Zähler kommt aus dem neuesten Lauf im Repository; nach einem Neuladen steht er genauso da.${results.review ? " Antworten stehen in der Hinweisdurchsicht." : " Die Durchsicht entsteht, sobald ein Lauf Befunde liefert."}</p>`
+      <p class="dim" style="font-size:var(--font-12);margin:8px 0 0">Der Zähler kommt aus dem neuesten Lauf im Repository; nach einem Neuladen steht er genauso da.${results.review ? " Antworten stehen in der Hinweisdurchsicht." : " Die Durchsicht entsteht, sobald ein Lauf Befunde liefert."}</p>`
     : '<p class="dim">Noch keine Analyse in diesem Buch. Starte oben eine Analyse; der Stand erscheint nach dem Lauf und bleibt nach einem Neuladen.</p>';
   const tabs = [["analysis", "Analyse"], ["research", "Recherche"], ["revision", "Kapitelüberarbeitung"]];
   if (typeof lektoratPanel === "function") tabs.push(["lektorat", "Lektorat"]);

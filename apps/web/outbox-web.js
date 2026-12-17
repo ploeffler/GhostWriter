@@ -165,7 +165,7 @@ async function obRender(){
     const sync = await obSyncGet(obRepo(), account);
     if (sync && sync.at){
       el.hidden = false; el.className = "unsavedbar ok";
-      if (el.style){ el.style.background = "var(--surface-2,#f1efe7)"; el.style.color = "var(--text-primary,#222)"; el.style.borderBottomColor = "var(--border,#d6d3c8)"; }
+      if (el.style){ el.style.background = "var(--surface-2)"; el.style.color = "var(--text-primary)"; el.style.borderBottomColor = "var(--border)"; }
       el.textContent = "Abgeglichen um " + obClock(sync.at) + (sync.login ? " · " + sync.login : "") + ".";
     } else { el.hidden = true; el.textContent = ""; plain(); }
     return;

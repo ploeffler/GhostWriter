@@ -151,7 +151,7 @@ function mergeNote(){
     + `<div style="margin-top:8px"><button class="btn pri" data-act="pr-ready">Als fertig markieren</button>${link}</div></div>` : "";
   const n = S.mergeNote || {text:"", tags:[]};   // Bemerkung und Schlagwörter (#1030): freiwillig, als Kommentar am Paket
   const form = GW_PORTS.git && GW_PORTS.git.saveMergeNote ? `<section class="card" style="margin-top:12px"><b>Bemerkung zur Übernahme</b> <span class="dim">(freiwillig)</span>
-    <p class="dim" style="margin:4px 0 8px;font-size:13px">Wird als Kommentar am Paket #${esc(S.pr.number)} gespeichert und bleibt auch nach der Übernahme lesbar, z. B. für die Fortsetzung im Chat. Sie ersetzt keine Prüfung.</p>
+    <p class="dim" style="margin:4px 0 8px;font-size:var(--font-13)">Wird als Kommentar am Paket #${esc(S.pr.number)} gespeichert und bleibt auch nach der Übernahme lesbar, z. B. für die Fortsetzung im Chat. Sie ersetzt keine Prüfung.</p>
     <textarea class="in" id="gwMergeNote" rows="3" maxlength="2000" style="width:100%" placeholder="z. B. Übergänge geändert, bitte im Chat prüfen.">${esc(n.text)}</textarea>
     <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 16px">${MERGE_TAGS.map(t => `<label><input type="checkbox" data-gw-tag="${t[0]}" ${(n.tags || []).includes(t[0]) ? "checked" : ""}> ${esc(t[1])}</label>`).join("")}</div></section>` : "";
   return draft + form;

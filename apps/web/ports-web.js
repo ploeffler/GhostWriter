@@ -261,11 +261,11 @@ function connectView(retry){
   const options = history.map(({repo}) => `<option value="${esc(repo)}"${repo === selected ? " selected" : ""}>${esc(repo)}</option>`).join("");
   const repo = `<p class="dim" style="margin:0 0 10px">Angemeldet als <b id="gwWho">${esc(who || "…")}</b>. <button class="link" data-act="logout">Abmelden</button></p>
     <form id="fConnect" style="display:grid;gap:8px;justify-items:start">
-      ${history.length ? `<label for="repoPick">Bekannte Repositories</label><select class="in" id="repoPick" style="max-width:100%;min-height:40px;font-size:16px">${options}<option value=""${selected ? "" : " selected"}>Anderes Repository …</option></select>` : ""}
+      ${history.length ? `<label for="repoPick">Bekannte Repositories</label><select class="in" id="repoPick" style="max-width:100%;min-height:40px;font-size:var(--font-16)">${options}<option value=""${selected ? "" : " selected"}>Anderes Repository …</option></select>` : ""}
       <div id="repoManual" style="width:100%"${selected ? " hidden" : ""}><label for="repoIn">Repository (owner/repo)</label><input class="in" id="repoIn" style="width:100%;margin-top:4px" placeholder="owner/repo" value="${esc(value)}" autocomplete="off"></div>
       <div class="row" style="gap:8px"><button class="btn pri" type="submit">Öffnen</button>${history.length ? `<button class="btn" id="repoForget" type="button"${selected ? "" : " hidden"}>Aus Liste entfernen</button>` : ""}</div>
     </form>`;
-  $("app").innerHTML = `<div class="one"><div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><i class="ti ti-books" style="font-size:22px;color:#e8731c"></i><b style="font-size:20px">GhostWriter öffnen</b></div>
+  $("app").innerHTML = `<div class="one"><div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><i class="ti ti-books" style="font-size:var(--font-22);color:var(--brand)"></i><b style="font-size:var(--font-20)">GhostWriter öffnen</b></div>
     <p class="dim" style="margin:0 0 14px">Deine GhostWriter-Bibliothek auf GitHub – mit denselben Ansichten wie im Chat, aber ohne Chat. Gelesen und gespeichert wird direkt über GitHub mit deinem Token.</p>
     ${msgBox()}${t ? repo : login}
     ${t ? "" : '<p style="margin:12px 0 0"><button class="btn" data-act="wiz-start">Geführte Einrichtung starten</button></p>'}
