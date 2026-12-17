@@ -99,8 +99,9 @@ const existing = (conv) => ({store:{"gw.ki.openhands.figure":JSON.stringify({"o/
   const body = JSON.parse(posts(neu)[0].opts.body);
   assert.match(body.initial_message.content[0].text, /^Vorbereitung Figurengespräch Anna/);
   assert.match(body.initial_message.content[0].text, /Name: Anna/);
+  assert.match(body.initial_message.content[0].text, /Ändere keine Dateien/, "Start-Prompt schützt den geteilten Ordner");
   assert.equal(body.source_conversation_id, "anchor-1");
-  assert.equal(body.sandbox_workspace, "new");
+  assert.equal(body.sandbox_workspace, "same", "Figurengespräch teilt den Ordner des Buch-Ankers (#1505)");
   assert.equal(neu.calls.filter(c => c === "sandbox-create").length, 0, "Bibliotheks-Sandbox wird wiederverwendet");
   assert.equal(neu.api.ohFigureGet("anna").conversation_id, "conv-task-1");
   assert.ok(neu.records.length >= 2, "bereit erst nach dem zweiten Status (Lauf beendet)");
