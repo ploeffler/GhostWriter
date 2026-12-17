@@ -1,7 +1,7 @@
 /* Service Worker der eigenen Web-App (#662, #35): die App-Hülle (Seite, Laufzeit, Symbole) läuft auch ohne Netz.
    Alles von anderen Adressen (api.github.com mit dem Token!) geht unberührt ans Netz und wird nie zwischengespeichert.
-   Die Fassung (4a92b2294f4b) ändert sich mit jedem Bau. Seiten werden zuerst frisch aus dem Netz geladen und offline aus dem Speicher ergänzt. */
-const CACHE = "gw-web-4a92b2294f4b";
+   Die Fassung (d851b9e4a013) ändert sich mit jedem Bau. Seiten werden zuerst frisch aus dem Netz geladen und offline aus dem Speicher ergänzt. */
+const CACHE = "gw-web-d851b9e4a013";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "faehigkeiten.json", "modelle.json", "probelauf-aufgaben.json", "probelauf-aufgaben-text.json", "vendor/gw-lite.js", "vendor/icons.css", "vendor/js-yaml.min.js", "vendor/easymde.min.js", "vendor/easymde.min.css", "vendor/purify.min.js", "vendor/milkdown.min.js", "vendor/milkdown.css", "personal/personal.css", "personal/personal.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/icon-180.png", "icons/icon.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
