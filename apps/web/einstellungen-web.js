@@ -2108,7 +2108,7 @@ async function settingsView(openGroup){
   const open = stored == null ? new Set(Object.keys(status).filter(k => status[k].state === "warn" || status[k].state === "err")) : new Set(setOpenParse(stored));
   if (openGroup && status[openGroup]) open.add(openGroup);
   if (stored == null || openGroup) store.set(SET_OPEN_KEY, setOpenJoin(open));
-  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard(), ki: kiBody(), geraet: kiModelsCard() + geraet, fachleute: origin + speicher + ohWatchCard(), fehler};
+  const body = {konto: github + repoCard, aktualisieren: version, antworten: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : ""), ki: kiBody(), geraet: kiModelsCard() + geraet, fachleute: origin + speicher + ohWatchCard(), fehler};
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}${SET_GROUPS.map(g => setAcc({key:g.key, icon:g.icon, title:g.title, state:status[g.key].state, text:status[g.key].text, body:body[g.key] || ""}, open.has(g.key))).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   if (openGroup){ const el = document.getElementById("set-" + openGroup); if (el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
