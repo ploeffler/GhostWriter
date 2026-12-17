@@ -1,4 +1,4 @@
-"""Buchangaben in „Projektdaten bearbeiten“ (#299): Untertitel, Sprache, Buchtyp, Zielgruppe, Übersetzungen."""
+"""Buchangaben in „Buchdaten bearbeiten“ (#299): Untertitel, Sprache, Buchtyp, Zielgruppe, Übersetzungen."""
 import json
 import re
 import shutil

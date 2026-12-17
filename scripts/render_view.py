@@ -1860,7 +1860,7 @@ def project_view(base, config, args):
             items.append(('S', f'Serie „{ser["title"]}“'))
         items += [(ANALYSIS_KEY.get(a['A_KIND'], 'AN'), f'{a["A_TEXT"].split(" vom ")[0]} aus dem Hintergrundlauf') for a in analyses]
         items += [(m['MATTER_TITLE'], 'öffnen') for m in front + back]
-        items += [('D', 'KI-Dienste'), ('P', 'Projektdaten bearbeiten'), ('N', 'Neues Kapitel'), ('R', 'Kapitelreihenfolge'),
+        items += [('D', 'KI-Dienste'), ('P', 'Buchdaten bearbeiten'), ('N', 'Neues Kapitel'), ('R', 'Kapitelreihenfolge'),
                   ('V', 'Vor- und Nachspann'), ('FI', f'Figuren ({n_chars})' if n_chars else 'Figuren'), ('FV', '👤 Figuren aus dem Text vorschlagen'),
                   ('A', 'Neue Auflage'), ('E', 'Einstellungen')]
         lines += [menu(items)]
@@ -2211,7 +2211,7 @@ def project_values(config):
 def project_edit_view(base, config, args):
     values = project_values(config)
     if args.text:
-        return '\n'.join(['### 📝 Projektdaten bearbeiten', ''] + field_table([
+        return '\n'.join(['### 📝 Buchdaten bearbeiten', ''] + field_table([
             ('Titel', values['PROJECT_TITLE']), ('Untertitel', values['PROJECT_SUBTITLE']), ('Kurztitel', values['PROJECT_TITLE_SHORT']),
             ('Autor', values['PROJECT_AUTHOR']), ('Kurzbeschreibung', values['PROJECT_DESCRIPTION_SHORT']),
             ('Beschreibung', values['PROJECT_DESCRIPTION']), ('Sprache', values['PROJECT_LANGUAGE']),
