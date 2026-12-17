@@ -35,10 +35,10 @@ Geprüft wird:
    Vorabversion), jeder Schritt aus workflow.yml oberhalb dieser Version steht unter
    „In Entwicklung“ oder „Geplant“, keine Version bis einschließlich der veröffentlichten
    steht dort, und Deutsch und Englisch nennen dieselben Versionen.
-11. Upstream-only Workflows (#1380): Jeder Workflow mit der Bedingung
-   `github.repository == 'ploeffler/GhostWriter'` steht in ghostwriter-manifest.yml unter
+11. Upstream-only Workflows (#1380): Jeder Workflow, dessen Jobs alle die Bedingung
+   `github.repository == 'ploeffler/GhostWriter'` tragen, steht in ghostwriter-manifest.yml unter
    `upstream_only` und umgekehrt; nur so liefert das Update sie nicht in Buch- und
-   Bibliotheksrepos aus.
+   Bibliotheksrepos aus. Eine Bedingung an einem einzelnen Step zählt nicht (#1495).
 
 Mit --ui zusätzlich: die UI-Version in templates/ui/ghostwriter-ui.yml ist die VERSION von ghostwriter-ui am eingetragenen Commit (#837).
 Ohne --ui entfallen 1 und 2 (Hinweis). Exit-Code 1, wenn etwas fehlt.
@@ -63,6 +63,7 @@ ACTION_SKIP = set()
 GENERATED_START_MARKER = '<!-- GhostWriter: generierter Instanz-Einstieg, Format 1 -->'
 # Bedingung, die einen Workflow auf das Hauptrepository beschränkt (#1380)
 UPSTREAM_ONLY_CONDITION = "github.repository == 'ploeffler/GhostWriter'"
+LOCAL_WORKFLOW_PREFIX = './.github/workflows/'
 
 
 def read(rel):
@@ -362,24 +363,75 @@ def is_upstream_repository(manifest):
     return library.current_repo(ROOT).casefold() == upstream.casefold()
 
 
+def is_upstream_only_workflow(text):
+    """Nur im Hauptrepository: Jeder Job trägt die Bedingung (#1380). Eine Bedingung an einem einzelnen Step
+    lässt den Workflow auch in Buch- und Bibliotheksrepos laufen (z. B. cleanup.yml, Schritt „Namen“, #1495)."""
+    try:
+        data = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        return False
+    jobs = data.get('jobs') if isinstance(data, dict) else None
+    if not isinstance(jobs, dict) or not jobs:
+        return False
+    return all(isinstance(job, dict) and UPSTREAM_ONLY_CONDITION in str(job.get('if') or '')
+               for job in jobs.values())
+
+
+def local_workflow_calls(text):
+    """Ziele lokal aufgerufener Workflows (`jobs.<id>.uses: ./.github/workflows/<datei>`)."""
+    try:
+        data = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        return []
+    jobs = data.get('jobs') if isinstance(data, dict) else None
+    if not isinstance(jobs, dict):
+        return []
+    calls = []
+    for job in jobs.values():
+        if not isinstance(job, dict):
+            continue
+        uses = str(job.get('uses') or '').strip()
+        if uses.startswith(LOCAL_WORKFLOW_PREFIX):
+            calls.append(uses[len(LOCAL_WORKFLOW_PREFIX):].split('@')[0])
+    return calls
+
+
 def check_upstream_only(problems):
     """Workflows, die nur im Hauptrepository laufen (#1380): Das Manifest führt sie unter `upstream_only`, damit das
     Update sie nicht in Buch- und Bibliotheksrepos ausliefert und dort vorhandene Kopien entfernt."""
     manifest = yaml.safe_load(read('ghostwriter-manifest.yml')) or {}
     listed = {str(p).strip().rstrip('/') for p in manifest.get('upstream_only') or [] if str(p).strip()}
     found = {f'.github/workflows/{p.name}' for p in (ROOT / '.github' / 'workflows').glob('*.yml')
-             if UPSTREAM_ONLY_CONDITION in p.read_text(encoding='utf-8')}
+             if is_upstream_only_workflow(p.read_text(encoding='utf-8'))}
     for path in sorted(found - listed):
-        problems.append(f'Workflow {path} läuft nur im Hauptrepository ({UPSTREAM_ONLY_CONDITION}), fehlt aber in '
-                        'ghostwriter-manifest.yml unter upstream_only')
+        problems.append(f'Workflow {path} läuft nur im Hauptrepository (jeder Job trägt {UPSTREAM_ONLY_CONDITION}), '
+                        'fehlt aber in ghostwriter-manifest.yml unter upstream_only')
     if not is_upstream_repository(manifest):
         return   # im Buch fehlen die Upstream-Workflows absichtlich
     for path in sorted(listed - found):
         if not (ROOT / path).is_file():
             problems.append(f'Workflow {path} aus upstream_only fehlt im Repository')
         else:
-            problems.append(f'Workflow {path} steht unter upstream_only, trägt aber nicht die Bedingung '
+            problems.append(f'Workflow {path} steht unter upstream_only, aber nicht jeder Job trägt die Bedingung '
                             f'{UPSTREAM_ONLY_CONDITION}')
+
+
+def check_local_workflow_calls(problems):
+    """Ein ausgelieferter Workflow darf keinen Workflow aufrufen, den das Update im Buch entfernt (#1495).
+    GitHub prüft `uses: ./.github/workflows/...` schon beim Start, auch wenn der Job später übersprungen würde."""
+    manifest = yaml.safe_load(read('ghostwriter-manifest.yml')) or {}
+    upstream_only = {str(p).strip().rstrip('/') for p in manifest.get('upstream_only') or [] if str(p).strip()}
+    upstream = is_upstream_repository(manifest)
+    for path in sorted((ROOT / '.github' / 'workflows').glob('*.yml')):
+        rel = f'.github/workflows/{path.name}'
+        if rel in upstream_only:
+            continue
+        for target in local_workflow_calls(path.read_text(encoding='utf-8')):
+            target_rel = f'.github/workflows/{target}'
+            if target_rel in upstream_only:
+                problems.append(f'Workflow {rel} ruft {target_rel} auf, das unter upstream_only steht und im Buch fehlt')
+            elif upstream and not (ROOT / target_rel).is_file():
+                problems.append(f'Workflow {rel} ruft {target_rel} auf, das im Repository fehlt')
 
 
 def check_migration(problems):
@@ -412,6 +464,7 @@ def main(argv):
     check_roadmap_page(problems)
     check_credit(problems)
     check_upstream_only(problems)
+    check_local_workflow_calls(problems)
     check_migration(problems)
     check_version_notes(problems, hints, on_release_branch())
     from sync_skills import check as check_skills
