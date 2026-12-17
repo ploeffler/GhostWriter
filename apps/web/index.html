@@ -1750,7 +1750,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "829c46a98c3d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "e25cbf75be41", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9535,7 +9535,7 @@ function wideApply(root){
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
-  const fold = document.createElement("button"); fold.type = "button"; fold.className = "gw-fold"; fold.dataset.wfold = "1"; fold.addEventListener("click", () => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); tabs.appendChild(fold);
+  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1"; tabs.appendChild(fold);
   side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
@@ -9552,6 +9552,23 @@ function wideApply(root){
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
 const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
+/* #1456: Eindeutiges Symbol für Ein-/Ausklappen der rechten Spalte, in Buch- und Abschnittsansicht gleich.
+   Die früheren Doppelwinkel lasen sich wie „weitere Reiter“; jetzt zeigt ein Pfeil mit Rand die Richtung. */
+const FOLD_ICON = "ti-arrow-right";
+function foldSet(button, off){
+  if (!button) return;
+  const icon = button.querySelector(".gw-fold-i");
+  if (icon){ icon.className = "ti gw-fold-i " + FOLD_ICON; icon.style.transform = off ? "rotate(180deg)" : ""; }
+  const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
+  button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
+}
+function foldButton(onclick){
+  const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
+  b.style.border = ".5px solid var(--border)"; b.style.borderRadius = "6px";
+  b.innerHTML = `<i class="ti gw-fold-i ${FOLD_ICON}" aria-hidden="true"></i>`;
+  b.addEventListener("click", onclick);
+  return b;
+}
 const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
 function wideSet(wrap, kind, v, save){
   const c = WIDE_COLS[kind], n = wideClamp(c, v); wrap.style.setProperty(c.cls, n + "px"); if (save) store.set(c.key, n === c.def ? "" : String(n));
@@ -9559,7 +9576,7 @@ function wideSet(wrap, kind, v, save){
 }
 function wideFold(wrap, off){
   wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  const b = wrap.querySelector("[data-wfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
+  foldSet(wrap.querySelector("[data-wfold]"), off);
   const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
 }
 /* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
@@ -10007,7 +10024,7 @@ function bookTabs(frame, right){
     tabs.appendChild(t); right.appendChild(p);
   }
   if (!tabs.children.length) return;
-  const fold = document.createElement("button"); fold.type = "button"; fold.className = "gw-fold"; fold.dataset.bfold = "1"; fold.addEventListener("click", () => bookFold(frame, !frame.classList.contains("gw-side-off"))); tabs.appendChild(fold);
+  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
   right.insertBefore(tabs, right.firstChild);
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
@@ -10037,7 +10054,7 @@ function bookSep(frame, left, right, kind, label){
 }
 function bookFold(frame, off){
   frame.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  const b = frame.querySelector("[data-bfold]"); if (b){ b.textContent = off ? "«" : "»"; const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen"; b.title = l; b.setAttribute("aria-label", l); b.setAttribute("aria-expanded", String(!off)); }
+  foldSet(frame.querySelector("[data-bfold]"), off);
   const sep = frame.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
 }
 function bookRestore(frame){
