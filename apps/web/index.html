@@ -448,6 +448,87 @@ body.ki-modal-open{overflow:hidden}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
+/* #1455: Breite Buchansicht ab 1400 px – Sitemap links, Kopf/Schreibziel/Prüfungen/Kapitel in der Mitte,
+   Figurenliste im rechten Reiter. Unter 1400 px baut abschnitt-breit-web.js die Ansicht nicht um. */
+@media (min-width:1400px){
+  /* Linke Spalte: reine Navigation, keine Kapitelboxen */
+  #gw-frame.gw-book-wide>.gw-bw-left>.gw-bw-sn{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0}
+  .gw-bw-sn [data-gw-if="MATTER_FRONT"],.gw-bw-sn [data-gw-if="MATTER_BACK"]{border:0;padding:0 0 6px}
+  .gw-bw-sn .gw-mt{border:0;background:transparent;padding:4px 6px;min-height:32px;border-radius:6px}
+  .gw-bw-sn .gw-mt:hover{background:var(--surface-2)}
+  .gw-bw-sn-node{min-width:0}
+  .gw-bw-sn-head{display:flex;align-items:center;gap:2px;min-width:0}
+  .gw-bw-sn-tog{flex:none;width:28px;height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+  .gw-bw-sn-tog:hover{background:var(--surface-2);color:var(--text-primary)}
+  .gw-bw-sn-tog:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-title{display:flex;align-items:baseline;gap:6px;flex:1;min-width:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+  .gw-bw-sn-title:hover{background:var(--surface-2)}
+  .gw-bw-sn-title[aria-current="page"]{background:var(--bg-accent);color:var(--text-accent)}
+  .gw-bw-sn-title:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-no{flex:none;color:var(--text-muted);font-variant-numeric:tabular-nums;font-weight:400}
+  .gw-bw-sn-t{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-sn-secs{margin:0 0 4px 22px;padding-left:6px;border-left:.5px solid var(--border)}
+  .gw-bw-sn-secs ul,.gw-bw-sn-sub{list-style:none;margin:0;padding:0}
+  .gw-bw-sn-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:30px;padding:3px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-sn-sec:hover{background:var(--surface-2)}
+  .gw-bw-sn-sec:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-sno{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+  .gw-bw-sn-st{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-sn-sub{margin:0 0 2px 14px}
+  .gw-bw-sn-subitem{display:block;width:100%;padding:2px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+  .gw-bw-sn-subitem:hover{background:var(--surface-2);color:var(--text-primary)}
+
+  /* Prüfungen als Akkordeon, zugeklappt; der Zustand steht je Gerät in localStorage */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-bw-checkacc{margin:0}
+  .gw-bw-checkacc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:15px;font-weight:600;cursor:pointer;list-style:none}
+  .gw-bw-checkacc>summary::-webkit-details-marker{display:none}
+  .gw-bw-checkacc>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+  .gw-bw-checkacc .gw-bw-acc-i{transition:transform .15s}
+  .gw-bw-checkacc[open] .gw-bw-acc-i{transform:rotate(90deg)}
+  .gw-bw-checkacc[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
+  .gw-bw-checkacc>.chk-card{margin-top:0!important;border-top-left-radius:0;border-top-right-radius:0}
+  .gw-bw-checkacc .chk-top>b{display:none}
+
+  /* Figuren-Reiter: Liste mit Name, Rolle und Status */
+  .gw-bw-figs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-bw-fig{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-fig:hover{background:var(--surface-2)}
+  .gw-bw-fig:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-fig-n{flex:1 1 auto;min-width:0;font-weight:500;overflow-wrap:anywhere}
+  .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:12px}
+  .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:12px;text-align:right;overflow-wrap:anywhere}
+
+  /* Verlauf: Prüfungen und abgeschlossene Pakete (#1457) */
+  .gw-vh{display:flex;flex-direction:column;gap:14px}
+  .gw-vh-grp{display:flex;flex-direction:column;gap:6px}
+  .gw-vh-h{margin:0;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+  .gw-vh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-vh-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+  a.gw-vh-row:hover,button.gw-vh-row:hover{background:var(--surface-2)}
+  .gw-vh-row.is-static{cursor:default}
+  .gw-vh-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-vh-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+  .gw-vh-main b{font-weight:600;overflow-wrap:anywhere}
+  .gw-vh-title{color:var(--text-secondary);overflow-wrap:anywhere}
+  .gw-vh-res{font-size:12px}
+  .gw-vh-res.ok{color:var(--text-success)}
+  .gw-vh-res.warn{color:var(--text-warning)}
+  .gw-vh-res.err{color:var(--text-danger)}
+  .gw-vh-res.dim{color:var(--text-muted)}
+  .gw-vh-meta{flex:none;max-width:45%;font-size:11px;color:var(--text-muted);text-align:right;overflow-wrap:anywhere}
+  .gw-vh-row>.ti{flex:none;margin-top:2px;font-size:15px;color:var(--text-muted)}
+  .gw-vh .btn{align-self:flex-start}
+
+  /* Eingeklappt: keine Spur und kein Trenner für die rechte Spalte; der Knopf steht in der Mitte */
+  #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-side-off>.gw-bw-right,
+  #gw-frame.gw-book-wide.gw-side-off>.gw-sep[data-sep="side"]{display:none}
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{align-self:flex-end;min-width:32px;min-height:36px;margin:0 0 2px}
+
+  /* Lesemodus „Nur Text“ bleibt einspaltig, auch wenn die Reiterspalte zugeklappt war */
+  #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
+}
 </style>
 </head>
 <body>
@@ -838,10 +919,12 @@ async function rest(method, path, body, accept){
   } catch (e) { if (typeof netFailed === "function") netFailed(); throw {code:"offline", message:"Keine Verbindung zu GitHub."}; }
   const text = await res.text(); if (guard) guard();
   if (!res.ok){
+    if (res.status >= 500 && typeof netFailed === "function") netFailed();   // GitHub antwortet mit Fehler: nachprüfen lassen, nicht sofort melden (#1454)
     let msg = ""; try { msg = (JSON.parse(text) || {}).message || ""; } catch (e) {}
     let retryAfter = 0; try { retryAfter = Number(res.headers && res.headers.get && res.headers.get("retry-after")) || 0; } catch (e) {}   // Sekunden, nur bei Begrenzung (#1025)
     throw Object.assign({code:res.status >= 500 ? "server_unavailable" : "http_" + res.status, status:res.status, message:msg || res.statusText || ("HTTP " + res.status), endpoint:typeof errEndpoint === "function" ? errEndpoint(method, path) : ""}, retryAfter ? {retryAfter} : {});
   }
+  if (typeof netOk === "function") netOk();   // jede erfolgreiche Antwort belegt Erreichbarkeit, auch beim Schreiben (#1454); 401/403 zählt weder als Erfolg noch als Ausfall
   try { const x = res.headers && res.headers.get && res.headers.get("github-authentication-token-expiration"); if (x && typeof LAST_HDR !== "undefined") LAST_HDR.expires = x; } catch (e) {}
   if (accept && !/json/.test(accept)) return text;       // roher Text (Datei, Commit-Kennung)
   try { return text ? JSON.parse(text) : null; } catch (e) { return text; }
@@ -881,8 +964,8 @@ const GW_PORTS = {
     },
     async listDir(path, ref){ const r = await rest("GET", `${repoBase()}/contents/${encPath(path)}${ref ? "?ref=" + encodeURIComponent(ref) : ""}`); return Array.isArray(r) ? r : []; },
     async listPRs(q){
-      q = q || {}; const o = q.owner || S.owner;
-      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
+      q = q || {}; const o = q.owner || S.owner, state = q.state === "closed" ? "closed" : "open";   // #1457: Standard bleibt open
+      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=${state}&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
       return Array.isArray(r) ? r : [];
     },
     async prState(nr){   // Zustand eines Pakets (#985): zusammenführbar nur bei mergeable === true und mergeable_state "clean" (keine Konflikte, Prüfungen grün)
@@ -1027,35 +1110,68 @@ function connectView(retry){
   wireRepoSelection();
   if (retry !== undefined) ($("repoPick") && selected ? $("repoPick") : $("repoIn"))?.focus();
 }
-/* ---------- Netz: online/offline und Erreichbarkeit von GitHub (#662) ----------
+/* ---------- Netz: online/offline und Erreichbarkeit von GitHub (#662, #1454) ----------
    navigator.onLine allein ist nur ein Hinweis (WLAN ohne Internet meldet „online“). Darum zusätzlich eine kleine Anfrage an GitHub
    ohne Token und ohne Zählung gegen das Limit (rate_limit), mit Zeitlimit: beim Start, bei online/offline, beim Zurückkehren in die App und
-   nach einem Netzfehler mit wachsendem Abstand. Kein Dauerabfragen. */
-const NET = {wasDown:false, online:typeof navigator === "undefined" ? true : navigator.onLine !== false, github:null, timer:0, wait:10000};
+   nach einem Netzfehler mit wachsendem Abstand. Kein Dauerabfragen.
+
+   Gemeldet wird ein Ausfall erst, wenn zwei Beobachtungen ihn stützen: netFailed() prüft nach einem einzelnen Netzfehler sofort nach und
+   zeigt die Leiste erst, wenn auch diese Prüfung scheitert. Umgekehrt nimmt jede erfolgreiche Antwort aus ports-web.js (rest) die Leiste
+   über netOk() sofort weg – gelesen wird schließlich gerade. Jede Beobachtung erhöht NET.gen; ein spätes Ergebnis einer älteren Prüfung
+   verwirft sich selbst und überschreibt keinen neueren Erfolg. */
+const NET = {wasDown:false, online:typeof navigator === "undefined" ? true : navigator.onLine !== false, github:null, timer:0, wait:10000,
+  gen:0, zweifel:false, shown:"", el:null};
+const NET_WAIT_MIN = 10000, NET_WAIT_MAX = 300000, NET_SOFORT = 400, NET_TICK_MIN = 2000;
 async function netProbe(){
-  if (NET.online === false){ NET.github = false; NET.wasDown = true; netRender(); return false; }
+  if (NET.online === false){ NET.gen++; NET.github = false; NET.wasDown = true; netRender(); return false; }
+  const gen = NET.gen;
   const ctl = typeof AbortController === "undefined" ? null : new AbortController(), to = ctl ? setTimeout(() => ctl.abort(), 5000) : 0;
-  try { const r = await fetch("https://api.github.com/rate_limit", {cache:"no-store", signal:ctl && ctl.signal, headers:{Accept:"application/vnd.github+json"}}); NET.github = r.status < 500; }
-  catch (e) { NET.github = false; }
+  let ok = false;
+  try { const r = await fetch("https://api.github.com/rate_limit", {cache:"no-store", signal:ctl && ctl.signal, headers:{Accept:"application/vnd.github+json"}}); ok = r.status < 500; }
+  catch (e) { ok = false; }
   finally { if (to) clearTimeout(to); }
-  netRender(); netSchedule();
-  if (NET.github && typeof GW_PORTS !== "undefined" && GW_PORTS.outbox) { obRender(); if (NET.wasDown) GW_PORTS.outbox.flush(); }   // wieder da: Wartendes von selbst hochladen
-  if (NET.github && NET.wasDown && typeof memFlush === "function") memFlush();   // vorgemerkte Einträge der Merkliste nachholen (#1032)
-  NET.wasDown = !NET.github; return NET.github;
+  if (gen !== NET.gen) return NET.github === true;   // inzwischen eine neuere Beobachtung: dieses Ergebnis ist überholt
+  NET.gen++; NET.zweifel = false;
+  if (ok) netUp(); else { NET.github = false; NET.wasDown = true; netRender(); netSchedule(); }
+  return ok;
 }
-function netSchedule(){
-  clearTimeout(NET.timer);
-  if (NET.github){ NET.wait = 10000; return; }
-  NET.timer = setTimeout(netProbe, NET.wait); NET.wait = Math.min(NET.wait * 2, 300000);   // 10 s, 20 s, … höchstens 5 min
+/* Erreichbarkeit ist belegt: Leiste weg, Backoff zurück, Wartendes von selbst hochladen. Ohne Änderung kein Rendern (kein Flackern). */
+function netUp(){
+  const war = NET.wasDown || NET.github === false;
+  NET.github = true; NET.wasDown = false; NET.wait = NET_WAIT_MIN;
+  clearTimeout(NET.timer); NET.timer = 0;
+  netRender(); netSchedule();
+  if (war && typeof GW_PORTS !== "undefined" && GW_PORTS.outbox){ if (typeof obRender === "function") obRender(); GW_PORTS.outbox.flush(); }
+  if (war && typeof memFlush === "function") memFlush();
+}
+/* Von ports-web.js bei jeder erfolgreichen Antwort, auch beim Schreiben (#1454). */
+function netOk(){ NET.gen++; NET.zweifel = false; netUp(); }
+function netSchedule(delay){
+  clearTimeout(NET.timer); NET.timer = 0;
+  if (NET.online === false) return;                                            // der Browser meldet sich über online/offline
+  const d = delay === undefined ? (NET.github === false ? NET.wait : 0) : delay;
+  if (!d) return;
+  NET.timer = setTimeout(() => { NET.timer = 0; return netProbe(); }, Math.max(NET_TICK_MIN, d));
+  if (delay === undefined && NET.github === false) NET.wait = Math.min(NET.wait * 2, NET_WAIT_MAX);   // 10 s, 20 s, … höchstens 5 min
 }
 function netRender(){
   const el = $("net"); if (!el) return;
   const msg = NET.online === false ? "Offline – gelesen werden kann, was schon geladen ist. Abschnittstexte kannst du weiter schreiben: Sie werden auf diesem Gerät gesichert und hochgeladen, sobald wieder Netz da ist. Alles andere (Figuren, Gliederung, Freigaben) geht erst wieder mit Netz."
     : NET.github === false ? "Online, aber GitHub ist gerade nicht erreichbar. Abschnittstexte werden auf diesem Gerät gesichert und später hochgeladen; alles andere geht erst wieder, wenn GitHub antwortet." : "";
   const st = msg && S.stale ? " Angezeigt wird der Stand vom " + new Date(S.stale).toLocaleString("de-DE", {day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit"}) + " Uhr." : "";
-  el.hidden = !msg; el.className = "netbar" + (msg ? " off" : ""); el.textContent = msg + st;
+  const text = msg + st;
+  if (NET.el === el && NET.shown === text && el.hidden === !text) return;   // gleicher Text am gleichen Element: nichts schreiben
+  NET.el = el; NET.shown = text;
+  el.hidden = !text; el.className = "netbar" + (text ? " off" : ""); el.textContent = text;
 }
-function netFailed(){ NET.github = false; NET.wasDown = true; netRender(); netSchedule(); }   // von ports-web.js bei einem Netzfehler
+/* Von ports-web.js bei einem Netzfehler ohne Antwort: erst nachprüfen, dann melden. */
+function netFailed(){
+  NET.gen++;
+  if (NET.online === false) return;                     // dann steht schon „Offline“
+  if (NET.github === false){ netSchedule(); return; }   // Ausfall bestätigt: ruhiger Backoff
+  if (NET.zweifel) return;                              // Nachprüfung läuft schon
+  NET.zweifel = true; netSchedule(NET_SOFORT);
+}
 /* ---------- Dreiwege-Vergleich je Absatz (#662, Konfliktlösung) ----------
    merge3(Ausgangstext, lokal, GitHub) → Stücke: Text, der feststeht, oder {conflict:{base, local, remote}} (jeweils Absätze). Absätze sind durch genau
    eine Leerzeile getrennt ("\n\n"), damit Zusammenfügen den Text unverändert wiedergibt. Änderungen an verschiedenen Absätzen werden übernommen,
@@ -1750,7 +1866,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "519b9fe67a45", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "e66a42d81994", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9514,7 +9630,7 @@ function wideNav(d){
   nav.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("button"); if (!b || b.disabled) return;
     if (b.dataset.wsecChapter) return window.sendPrompt(GW.message(`Kapitel ${d.chapterNo} „${d.chapterTitle}“ öffnen`, "view.chapter", {chapter_id: b.dataset.wsecChapter}));
-    const s = byId.get(b.dataset.wsec); if (s && !s.current) wideOpen(s.id, s.no, s.title);
+    const s = byId.get(b.dataset.wsec); if (s && !s.current){ store.set("gw.book.chap", d.chapterId); wideOpen(s.id, s.no, s.title); }
   });
   nav.addEventListener("click", ev => {
     const sub = ev.target.closest && ev.target.closest("[data-wsub]");
@@ -9970,17 +10086,117 @@ function bookSectionList(row){
   box.innerHTML = `<div class="gw-bw-secs-h dim">Abschnitte · ${row.done} von ${row.total}</div><ul>${row.secs.map(s => `<li><button type="button" class="gw-bw-sec" data-bsec="${esc(s.id)}" data-no="${esc(s.no)}" title="${esc(typeof ST === "function" ? ST(s.status) : s.status)}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-bw-sec-no">${esc(s.no)}</span><span class="gw-bw-sec-t">${esc(s.title)}</span></button></li>`).join("")}</ul>`;
   box.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("[data-bsec]"); if (!b) return;
-    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s) wideOpen(s.id, s.no, s.title);
+    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s){ store.set("gw.book.chap", row.id); wideOpen(s.id, s.no, s.title); }
   });
   return box;
 }
-function bookAttachSections(left){
+function bookAttachSections(main){
   const byId = new Map(bookWideRows().map(r => [r.id, r]));
-  left.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
+  main.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
     if (btn.dataset.bsecs) return;
     const row = byId.get(btn.dataset.id); if (!row || !row.secs.length) return;
     const box = bookSectionList(row); btn.dataset.bsecs = "1"; btn.parentElement.insertAdjacentElement("afterend", box);
   });
+}
+/* #1455: Linke Spalte als Sitemap. Kapitel sind Überschriften, ihre Abschnitte zugeklappt; das aktuelle Kapitel
+   ist offen und markiert. Der Kapiteltitel öffnet das Kapitel, das Pfeilchen klappt nur die Abschnitte auf und zu. */
+function bookOpenMap(){
+  try { const v = JSON.parse(store.get("gw.book.open") || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+}
+function bookCurrentChapter(rows){
+  if (typeof S !== "undefined" && S && S.chap != null && rows[S.chap]) return rows[S.chap].id;
+  return (typeof store !== "undefined" && store.get("gw.book.chap")) || "";
+}
+function bookSubs(s){
+  if (!WSUB_ON()) return [];
+  const f = typeof cached === "function" ? cached(s.path) : null;
+  const t = f && f.text ? (typeof msOf === "function" ? msOf(f.text) : f.text) : "";
+  return t ? wsubUnits(t).filter(u => u.title) : [];
+}
+function bookSitemap(left, rows, matter){
+  const cur = bookCurrentChapter(rows), openMap = bookOpenMap(), old = left.querySelector(".gw-bw-sn");
+  (matter || []).forEach(m => { if (m.parentElement) m.parentElement.removeChild(m); });
+  if (old) old.remove();
+  const nav = document.createElement("nav"); nav.className = "gw-bw-sn"; nav.setAttribute("aria-label", "Buchnavigation");
+  (matter || []).forEach(m => nav.appendChild(m));
+  rows.forEach(row => {
+    const node = document.createElement("div"); node.className = "gw-bw-sn-node"; if (row.id === cur) node.classList.add("cur");
+    const head = document.createElement("div"); head.className = "gw-bw-sn-head";
+    const open = openMap[row.id] != null ? openMap[row.id] === "1" : row.id === cur;
+    const tog = document.createElement("button"); tog.type = "button"; tog.className = "gw-bw-sn-tog"; tog.dataset.btog = row.id;
+    tog.setAttribute("aria-expanded", String(open)); tog.setAttribute("aria-controls", "gw-bw-sn-secs-" + row.id);
+    tog.title = open ? "Abschnitte ausblenden" : "Abschnitte anzeigen";
+    const ti = document.createElement("i"); ti.className = "ti ti-chevron-" + (open ? "down" : "right"); ti.setAttribute("aria-hidden", "true"); tog.appendChild(ti);
+    const title = document.createElement("button"); title.type = "button"; title.className = "gw-bw-sn-title"; title.dataset.bchapter = row.id; title.title = "Kapitel öffnen";
+    if (row.id === cur) title.setAttribute("aria-current", "page");
+    const no = document.createElement("span"); no.className = "gw-bw-sn-no"; no.textContent = String(row.no);
+    const tt = document.createElement("span"); tt.className = "gw-bw-sn-t"; tt.textContent = row.title;
+    title.appendChild(no); title.appendChild(tt); head.appendChild(tog); head.appendChild(title);
+    const box = document.createElement("div"); box.className = "gw-bw-sn-secs"; box.id = "gw-bw-sn-secs-" + row.id; box.hidden = !open;
+    if (!row.secs.length){ const p = document.createElement("p"); p.className = "dim"; p.textContent = "Noch keine Abschnitte."; box.appendChild(p); }
+    const ul = document.createElement("ul");
+    row.secs.forEach(s => {
+      const li = document.createElement("li");
+      const b = document.createElement("button"); b.type = "button"; b.className = "gw-bw-sn-sec"; b.dataset.bsec = s.id; b.dataset.bno = s.no;
+      b.dataset.bch = row.id; b.dataset.btitle = s.title; b.title = typeof ST === "function" ? ST(s.status) : s.status;
+      const dot = document.createElement("span"); dot.className = "gw-dot gw-dot-" + wideDot(s.status); dot.setAttribute("aria-hidden", "true");
+      const sno = document.createElement("span"); sno.className = "gw-bw-sn-sno"; sno.textContent = s.no;
+      const st = document.createElement("span"); st.className = "gw-bw-sn-st"; st.textContent = s.title;
+      b.appendChild(dot); b.appendChild(sno); b.appendChild(st); li.appendChild(b);
+      const subs = bookSubs(s);
+      if (subs.length){
+        const sul = document.createElement("ul"); sul.className = "gw-bw-sn-sub";
+        subs.forEach(u => {
+          const sli = document.createElement("li"), sb = document.createElement("button"); sb.type = "button"; sb.className = "gw-bw-sn-subitem";
+          sb.dataset.bsec = s.id; sb.dataset.bno = s.no; sb.dataset.bch = row.id; sb.dataset.btitle = s.title; sb.textContent = u.title;
+          sli.appendChild(sb); sul.appendChild(sli);
+        });
+        li.appendChild(sul);
+      }
+      ul.appendChild(li);
+    });
+    box.appendChild(ul); node.appendChild(head); node.appendChild(box); nav.appendChild(node);
+  });
+  nav.addEventListener("click", ev => {
+    const t = ev.target.closest && ev.target.closest("[data-btog]");
+    if (t){
+      const on = t.getAttribute("aria-expanded") !== "true", box = t.closest(".gw-bw-sn-node").querySelector(".gw-bw-sn-secs");
+      t.setAttribute("aria-expanded", String(on)); t.title = on ? "Abschnitte ausblenden" : "Abschnitte anzeigen";
+      const icon = t.querySelector(".ti"); if (icon) icon.className = "ti ti-chevron-" + (on ? "down" : "right");
+      if (box) box.hidden = !on;
+      openMap[t.dataset.btog] = on ? "1" : "0"; store.set("gw.book.open", JSON.stringify(openMap)); return;
+    }
+    const b = ev.target.closest && ev.target.closest("[data-bchapter]");
+    if (b){ store.set("gw.book.chap", b.dataset.bchapter); return window.sendPrompt(GW.message(`Kapitel „${b.querySelector(".gw-bw-sn-t").textContent}“ öffnen`, "view.chapter", {chapter_id:b.dataset.bchapter})); }
+    const s = ev.target.closest && ev.target.closest("[data-bsec]");
+    if (s){ store.set("gw.book.chap", s.dataset.bch); wideOpen(s.dataset.bsec, s.dataset.bno, s.dataset.btitle); }
+  });
+  left.appendChild(nav); BOOK_WIDE.matter = matter || [];
+}
+function bookChecksAcc(card){
+  const d = document.createElement("details"); d.className = "gw-bw-checkacc";
+  const s = document.createElement("summary"), i = document.createElement("i"), l = document.createElement("span");
+  i.className = "ti ti-chevron-right gw-bw-acc-i"; i.setAttribute("aria-hidden", "true"); l.textContent = "Prüfungen";
+  s.appendChild(i); s.appendChild(l); d.appendChild(s); d.appendChild(card);
+  d.open = store.get("gw.book.checks") === "1";
+  d.addEventListener("toggle", () => store.set("gw.book.checks", d.open ? "1" : ""));
+  return d;
+}
+function bookCharList(pane){
+  pane.innerHTML = `<p class="dim">Figuren werden geladen …</p>`;
+  const render = (rows, err) => {
+    if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+    if (err){ pane.innerHTML = `<p class="dim">Figuren konnten nicht geladen werden.</p>`; return; }
+    if (!rows || !rows.length){
+      pane.innerHTML = `<p class="dim">Noch keine Figuren.</p><button type="button" class="btn" data-bfig-open>Figuren öffnen und anlegen</button>`;
+      const b = pane.querySelector("[data-bfig-open]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Figuren öffnen", "view.characters", {})));
+      return;
+    }
+    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}"><span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
+    pane.querySelectorAll("[data-bfig]").forEach(b => b.addEventListener("click", () => window.sendPrompt(GW.message(`Figur „${b.querySelector(".gw-bw-fig-n").textContent}“ öffnen`, "view.character", {character_id:b.dataset.bfig}))));
+  };
+  if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => render([], true));
+  else render([]);
 }
 function bookSources(){
   const src = (S.cfg && S.cfg.sources) || {}, bits = [];
@@ -9990,15 +10206,6 @@ function bookSources(){
   if (!bits.length) return null;
   const el = document.createElement("div"); el.className = "gw-bw-src"; el.innerHTML = `<div class="gw-lbl">Quellen</div><ul class="gw-info-l">${bits.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`; return el;
 }
-function bookHistory(){
-  const h = (S.projectGoal && S.projectGoal.PROGRESS && S.projectGoal.PROGRESS.history) || []; if (!h.length) return null;
-  const rows = h.slice(-6).reverse().map(x => `<li><b>${esc(typeof deDate === "function" ? deDate(x.date) : x.date || "")}</b>${x.words != null ? ` · ${esc(typeof fmtNum === "function" ? fmtNum(x.words) : x.words)} Wörter` : ""}</li>`);
-  const el = document.createElement("div"); el.className = "gw-bw-hist"; el.innerHTML = `<div class="gw-lbl">Verlauf</div><ul class="gw-info-l">${rows.join("")}</ul>`; return el;
-}
-function bookCharButton(frame){
-  const src = frame.querySelector("#gw-chars"); if (!src) return null;
-  const b = src.cloneNode(true); b.removeAttribute("id"); b.dataset.bchars = "1"; b.addEventListener("click", () => src.click()); return b;
-}
 function bookTab(frame, id){
   const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
   if (!tabs.length) return;
@@ -10006,6 +10213,7 @@ function bookTab(frame, id){
   BOOK_WIDE.tab = id;
   tabs.forEach(t => { const on = t.dataset.btab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
   panes.forEach(p => p.classList.toggle("on", p.dataset.bpane === id));
+  if (id === "history" && typeof bookVerlaufOpen === "function") bookVerlaufOpen(frame.querySelector('[data-bpane="history"]'));
 }
 function bookTabs(frame, right){
   const nodes = Array.from(right.children), tabs = document.createElement("div"), panes = new Map();
@@ -10017,7 +10225,6 @@ function bookTabs(frame, right){
   };
   nodes.forEach(node => {
     if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')) add("chron", "Chronologie", "timeline", node);
-    else if (node.dataset && node.dataset.bchars) add("chars", "Figuren", "masks-theater", node);
     else {
       const head = (node.querySelector && node.querySelector("b") || {}).textContent || "";
       if (/Hintergrund-Warteschlange/.test(head)) add("queue", "Warteschlange", "list-check", node);
@@ -10026,9 +10233,9 @@ function bookTabs(frame, right){
       else add("history", "Verlauf", "history", node);
     }
   });
-  const ch = bookCharButton(frame); if (ch) add("chars", "Figuren", "masks-theater", ch);
+  add("chars", "Figuren", "masks-theater", null);   // #1455: Liste statt Link mit Anzahl
+  add("history", "Verlauf", "history", null);       // #1457: Prüfungen und abgeschlossene Pakete, lädt beim Öffnen
   const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
-  const hist = bookHistory(); if (hist) add("history", "Verlauf", "history", hist);
   for (const [id, label, icon] of BOOK_TABS){
     const p = panes.get(id); if (!p) continue;
     const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.dataset.btab = id; t.id = "gw-btab-" + id;
@@ -10037,8 +10244,11 @@ function bookTabs(frame, right){
     tabs.appendChild(t); right.appendChild(p);
   }
   if (!tabs.children.length) return;
+  bookCharList(panes.get("chars"));
+  if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
   const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
   right.insertBefore(tabs, right.firstChild);
+  BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
     const ids = Array.from(tabs.querySelectorAll(".gw-tab")).map(t => t.dataset.btab), at = ids.indexOf(BOOK_WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
@@ -10067,8 +10277,13 @@ function bookSep(frame, left, right, kind, label){
 }
 function bookFold(frame, off){
   frame.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  foldSet(frame.querySelector("[data-bfold]"), off);
+  const b = frame.querySelector("[data-bfold]"); foldSet(b, off);
   const sep = frame.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+  // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
+  if (b){
+    if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
+    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+  }
 }
 function bookRestore(frame){
   const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
@@ -10077,26 +10292,47 @@ function bookRestore(frame){
   for (const k of Object.keys(WIDE_COLS)) wideSet(frame, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
   bookFold(frame, store.get("gw.wide.sideoff") === "1");
 }
+function bookWatchWidth(){
+  if (typeof window === "undefined" || typeof matchMedia !== "function" || BOOK_WIDE.mq) return;
+  BOOK_WIDE.mq = matchMedia("(min-width:1400px)");
+  const on = () => {
+    if (S.view !== "project" || typeof show !== "function" || BOOK_WIDE.resize) return;
+    BOOK_WIDE.resize = true;
+    Promise.resolve(show("project")).finally(() => { BOOK_WIDE.resize = false; });
+  };
+  if (BOOK_WIDE.mq.addEventListener) BOOK_WIDE.mq.addEventListener("change", on);
+}
 function bookWideApply(root){
+  bookWatchWidth();
   const frame = root.querySelector ? root.querySelector("#gw-frame") : null; if (!frame || frame.dataset.bookwide) return;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return;   // unter 1400 px bleibt die gestapelte Ansicht unverändert
   const one = root.closest ? root.closest(".one") : null, left = document.createElement("div"), main = document.createElement("div"), right = document.createElement("div");
   left.className = "gw-bw-col gw-bw-left"; main.className = "gw-bw-col gw-bw-main"; right.className = "gw-bw-col gw-bw-right";
-  const kids = Array.from(frame.children);
+  const kids = Array.from(frame.children), matter = [], chapters = [];
   // #1381: Spalten zuerst anhängen, dann füllen. Bricht danach etwas ab, bleiben Kapitel und Abschnitte sichtbar,
   // statt in Containern zu hängen, die nie im Dokument landen.
   frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
-  kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+  kids.forEach(el => { el.style.order = ""; });
   kids.forEach(el => {
     const ifv = el.getAttribute("data-gw-if") || "";
-    (ifv === "CHAPTERS" || ifv === "MATTER_FRONT" || ifv === "MATTER_BACK" ? left : ifv === "CHRONOLOGY_TEXT" ? right : main).appendChild(el);
+    if (ifv === "CHAPTERS") chapters.push(el);
+    else if (ifv === "MATTER_FRONT" || ifv === "MATTER_BACK") matter.push(el);
+    else if (ifv === "CHRONOLOGY_TEXT") right.appendChild(el);
+    else main.appendChild(el);
   });
+  main.querySelectorAll('[data-gw-if="CHECKS_RECENT_TEXT"]').forEach(el => el.remove());   // #1457: nur breit, der Reiter ersetzt den Hinweis
   const goal = Array.from(root.children).find(el => el.hasAttribute && el.hasAttribute("data-gw-goal")); if (goal) main.appendChild(goal);
   if (one) Array.from(one.children).filter(el => el !== root && el.classList && el.classList.contains("card")).forEach(el => {
     const head = (el.querySelector("b") || {}).textContent || "";
-    if (el.classList.contains("chk-card")) main.appendChild(el);
+    if (el.classList.contains("chk-card")) main.appendChild(bookChecksAcc(el));
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
-  bookAttachSections(left); bookTabs(frame, right);
+  const rows = bookWideRows();
+  bookSitemap(left, rows, matter);
+  chapters.forEach(el => main.appendChild(el));   // #1455: Kapitelboxen unter die Prüfungen
+  bookAttachSections(main);
+  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => btn.addEventListener("click", () => store.set("gw.book.chap", btn.dataset.id)));
+  bookTabs(frame, right);
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
   frame.classList.add("gw-book-wide"); frame.dataset.bookwide = "on";
@@ -10107,6 +10343,7 @@ function bookWideApply(root){
 /* #1381: Die Buchansicht zeichnet nach, wenn die Struktur erst nach dem Aufbau eintrifft (später Ladevorgang, Reload, Deep-Link). */
 function bookWideRefresh(){
   if (typeof document === "undefined" || !document.querySelector || typeof S === "undefined") return false;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return false;
   const frame = document.querySelector("#gw-frame"); if (!frame) return false;
   const left = frame.querySelector(".gw-bw-left");
   if (!left){   // Aufbau kam vor den Kapiteln: Ansicht neu zeichnen, sobald es welche gibt (einmal, keine Schleife)
@@ -10116,12 +10353,11 @@ function bookWideRefresh(){
     }
     return true;
   }
-  left.querySelectorAll("button.gw-ch[data-id]").forEach(btn => {
-    const holder = btn.parentElement, box = holder && holder.nextElementSibling;   // bookAttachSections hängt die Liste hinter den Halter des Kapitels
-    if (box && box.classList && box.classList.contains("gw-bw-secs")) box.remove();
-    delete btn.dataset.bsecs;
-  });
-  bookAttachSections(left);
+  const main = frame.querySelector(".gw-bw-main"); if (!main) return true;
+  main.querySelectorAll(".gw-bw-secs").forEach(box => box.remove());
+  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => { delete btn.dataset.bsecs; });
+  bookSitemap(left, bookWideRows(), BOOK_WIDE.matter || []);
+  bookAttachSections(main);
   return true;
 }
 GW_PORTS.onBookStruct = () => bookWideRefresh();
@@ -10130,6 +10366,139 @@ GW_PORTS.onBookStruct = () => bookWideRefresh();
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
   else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }
+/* ---------- Buchverlauf (#1457): Prüfungen und abgeschlossene Änderungspakete ----------
+   Der Verlauf-Reiter lädt erst beim Öffnen. Prüfungen kommen aus dem bereits geladenen Prüfprotokoll
+   (S.checks), Pakete einmal je Sitzung/Konto/Repository/Buchbranch über GW_PORTS.git.listPRs.
+   Ein später eintreffendes Ergebnis eines gewechselten Buchs wird verworfen. */
+const VERLAUF_MAX = 15;
+const VERLAUF_CACHE = new Map(), VERLAUF_INFLIGHT = new Map();
+
+function verlaufEsc(s){
+  if (typeof esc === "function") return esc(s);
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function verlaufDate(v){
+  const d = String(v || "").slice(0, 10); if (!d) return "";
+  if (typeof deDate === "function"){ try { const x = deDate(d); if (x) return x; } catch (e) {} }
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}.${m[2]}.${m[1]}` : d;
+}
+function verlaufKey(){
+  const b = (typeof S !== "undefined" && S && S.book && S.book.branch) || (typeof S !== "undefined" && S && S.readRef) || "";
+  const o = (typeof S !== "undefined" && S && S.owner) || "", r = (typeof S !== "undefined" && S && S.repo) || "", a = (typeof S !== "undefined" && S && S.login) || "";
+  return [a, o, r, b].join("|");
+}
+function verlaufScope(e){
+  const sc = Array.isArray(e.scope) ? e.scope : e.scope ? [e.scope] : [];
+  if (!sc.length || sc.includes("book")) return "Buch";
+  const out = [];
+  for (const id of sc){
+    let name = "";
+    for (const [ci, c] of ((typeof S !== "undefined" && S && Array.isArray(S.struct)) ? S.struct : []).entries()){
+      if (c.id === id){ name = `Kapitel ${ci + 1}`; break; }
+      const si = (c.sections || []).findIndex(s => s.id === id);
+      if (si >= 0){ name = `${ci + 1}.${si + 1}${c.sections[si].title ? " " + c.sections[si].title : ""}`; break; }
+    }
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out.length ? out.slice(0, 2).join(" · ") + (out.length > 2 ? ` +${out.length - 2}` : "") : "Buch";
+}
+function verlaufCheckRows(){
+  const list = (typeof S !== "undefined" && S && Array.isArray(S.checks)) ? S.checks : [];
+  const rank = (e, i) => typeof rankOf === "function" ? rankOf(e, i) : `${e.date || ""}|${e.time || ""}|${String(i).padStart(6, "0")}`;
+  return list.map((e, i) => ({e, i})).sort((a, b) => rank(b.e, b.i).localeCompare(rank(a.e, a.i))).slice(0, VERLAUF_MAX);
+}
+function verlaufCheckHTML(rows){
+  if (!rows.length) return `<p class="dim">Noch keine Prüfungen.</p>`;
+  return `<ul class="gw-vh-list">${rows.map(({e}) => {
+    const art = typeof label === "function" ? label(e.kind)[0] : (e.kind || "");
+    const res = (typeof RES !== "undefined" && RES[e.result]) || e.result || "";
+    const cls = e.result === "passed" ? "ok" : e.result === "passed_with_notes" ? "warn" : e.result === "failed" ? "err" : "dim";
+    const meta = [verlaufDate(e.date), e.time, verlaufScope(e)].filter(Boolean).map(verlaufEsc).join(" · ");
+    const body = `<span class="gw-vh-main"><b>${verlaufEsc(art)}</b><span class="gw-vh-res ${cls}">${verlaufEsc(res)}</span></span><span class="gw-vh-meta">${meta}</span>`;
+    return `<li>${e.report ? `<button type="button" class="gw-vh-row" data-report="${verlaufEsc(e.report)}" title="Bericht öffnen">${body}<i class="ti ti-file-text" aria-hidden="true"></i></button>` : `<div class="gw-vh-row is-static">${body}</div>`}</li>`;
+  }).join("")}</ul>`;
+}
+function verlaufPRs(list){
+  const base = (typeof S !== "undefined" && S && S.book && S.book.branch) || "";
+  return (Array.isArray(list) ? list : []).filter(pr => {
+    if (!pr || !pr.number) return false;
+    if (pr.state === "open") return false;
+    if (!(pr.merged_at || pr.closed_at || pr.state === "closed")) return false;
+    if (base && pr.base && pr.base.ref && pr.base.ref !== base) return false;
+    return true;
+  }).sort((a, b) => String(b.merged_at || b.closed_at || b.updated_at || "").localeCompare(String(a.merged_at || a.closed_at || a.updated_at || ""))).slice(0, VERLAUF_MAX);
+}
+function verlaufErrText(code){
+  if (code === "no_token" || code === "http_401") return "Für abgeschlossene Pakete bitte bei GitHub anmelden.";
+  if (code === "offline" || code === "server_unavailable") return "Ohne Verbindung zu GitHub werden abgeschlossene Pakete nicht geladen.";
+  if (code === "http_403") return "GitHub verweigert den Zugriff auf die abgeschlossenen Pakete.";
+  if (code === "no_port") return "Abgeschlossene Pakete sind in dieser Ansicht nicht verfügbar.";
+  return "Abgeschlossene Pakete konnten nicht geladen werden.";
+}
+function verlaufPRHTML(state){
+  if (state.loading) return `<p class="dim">Pakete werden geladen …</p>`;
+  if (state.error) return `<p class="dim">${verlaufEsc(verlaufErrText(state.error))}</p><button type="button" class="btn" data-vretry>Erneut versuchen</button>`;
+  if (!state.prs.length) return `<p class="dim">Noch keine abgeschlossenen Pakete.</p>`;
+  return `<ul class="gw-vh-list">${state.prs.map(pr => {
+    const merged = !!pr.merged_at, when = pr.merged_at || pr.closed_at || pr.updated_at || "";
+    const body = `<span class="gw-vh-main"><b>#${verlaufEsc(pr.number)}</b><span class="gw-vh-title">${verlaufEsc(pr.title || "")}</span></span><span class="gw-vh-meta">${verlaufEsc(verlaufDate(when))} · ${merged ? "zusammengeführt" : "geschlossen ohne Übernahme"}</span>`;
+    const url = typeof pr.html_url === "string" && /^https:\/\/github\.com\//.test(pr.html_url) ? pr.html_url : "";
+    return `<li>${url ? `<a class="gw-vh-row" href="${verlaufEsc(url)}" target="_blank" rel="noopener" title="Paket auf GitHub öffnen">${body}<i class="ti ti-external-link" aria-hidden="true"></i></a>` : `<div class="gw-vh-row is-static">${body}</div>`}</li>`;
+  }).join("")}</ul>`;
+}
+function verlaufBox(pane){
+  let box = pane.querySelector && pane.querySelector("[data-vh]");
+  if (!box){ box = document.createElement("div"); box.className = "gw-vh"; box.dataset.vh = "1"; pane.appendChild(box); }
+  return box;
+}
+function verlaufRender(pane, state){
+  if (pane.dataset.vkey && pane.dataset.vkey !== verlaufKey()) return;
+  if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+  const rows = verlaufCheckRows();
+  if (!rows.length && state && !state.loading && !state.error && !(state.prs || []).length){
+    verlaufBox(pane).innerHTML = `<p class="dim">Noch keine Prüfungen und keine abgeschlossenen Pakete.</p>`;
+    return;
+  }
+  verlaufBox(pane).innerHTML = `<section class="gw-vh-grp"><h3 class="gw-vh-h">Prüfungen</h3>${verlaufCheckHTML(rows)}</section><section class="gw-vh-grp"><h3 class="gw-vh-h">Änderungspakete</h3>${state ? verlaufPRHTML(state) : `<p class="dim">Pakete werden geladen …</p>`}</section>`;
+}
+function verlaufLoad(key){
+  if (VERLAUF_CACHE.has(key)) return Promise.resolve(VERLAUF_CACHE.get(key));
+  if (VERLAUF_INFLIGHT.has(key)) return VERLAUF_INFLIGHT.get(key);
+  const p = (async () => {
+    const git = typeof GW_PORTS !== "undefined" && GW_PORTS && GW_PORTS.git;
+    if (!git || typeof git.listPRs !== "function") return {prs: [], error: "no_port", loading: false};
+    try {
+      const list = await git.listPRs({state: "closed", base: (S.book || {}).branch, owner: S.owner, repo: S.repo, perPage: 100});
+      return {prs: verlaufPRs(list), error: null, loading: false};
+    } catch (e) { return {prs: [], error: (e && e.code) || "error", loading: false}; }
+  })();
+  VERLAUF_INFLIGHT.set(key, p);
+  p.then(v => { if (VERLAUF_INFLIGHT.get(key) === p) VERLAUF_INFLIGHT.delete(key); VERLAUF_CACHE.set(key, v); });
+  return p;
+}
+function bookVerlaufInit(pane){
+  if (!pane) return;
+  pane.dataset.vkey = verlaufKey();
+  const box = verlaufBox(pane);
+  if (!box.innerHTML) box.innerHTML = `<p class="dim">Verlauf wird beim Öffnen geladen.</p>`;
+  if (!pane.dataset.vinit){
+    pane.dataset.vinit = "1";
+    if (pane.addEventListener) pane.addEventListener("click", ev => {
+      const b = ev.target.closest && ev.target.closest("[data-vretry]"); if (!b) return;
+      const key = pane.dataset.vkey; VERLAUF_CACHE.delete(key); VERLAUF_INFLIGHT.delete(key); bookVerlaufOpen(pane);
+    });
+  }
+}
+function bookVerlaufOpen(pane){
+  if (!pane) return;
+  const key = verlaufKey();
+  pane.dataset.vkey = key;
+  const cached = VERLAUF_CACHE.get(key);
+  if (cached){ verlaufRender(pane, cached); return; }
+  const p = VERLAUF_INFLIGHT.get(key) || verlaufLoad(key);
+  verlaufRender(pane, {prs: [], error: null, loading: true});
+  p.then(v => { if (pane.dataset.vkey === key) verlaufRender(pane, v); });
+}
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
    die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. */

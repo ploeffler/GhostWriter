@@ -1,4 +1,4 @@
-// Optionaler echter Browsertest der breiten Abschnittsseite (#756 B1): GW_TEST_PLAYWRIGHT=/pfad/zu/playwright-core, GW_TEST_BROWSER=/pfad/zu/chrome.
+// Optionaler echter Browsertest der breiten Buchansicht (#1300, #1455) und Abschnittsseite (#756 B1): GW_TEST_PLAYWRIGHT=/pfad/zu/playwright-core, GW_TEST_BROWSER=/pfad/zu/chrome.
 // Prüft dieselbe Seite bei 390, 1100, 1399, 1400 und 1600 px; Seite = Argument 2 (Datei-URL).
 const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || 'playwright-core');
 (async () => {

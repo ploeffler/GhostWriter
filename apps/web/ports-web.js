@@ -82,10 +82,12 @@ async function rest(method, path, body, accept){
   } catch (e) { if (typeof netFailed === "function") netFailed(); throw {code:"offline", message:"Keine Verbindung zu GitHub."}; }
   const text = await res.text(); if (guard) guard();
   if (!res.ok){
+    if (res.status >= 500 && typeof netFailed === "function") netFailed();   // GitHub antwortet mit Fehler: nachprüfen lassen, nicht sofort melden (#1454)
     let msg = ""; try { msg = (JSON.parse(text) || {}).message || ""; } catch (e) {}
     let retryAfter = 0; try { retryAfter = Number(res.headers && res.headers.get && res.headers.get("retry-after")) || 0; } catch (e) {}   // Sekunden, nur bei Begrenzung (#1025)
     throw Object.assign({code:res.status >= 500 ? "server_unavailable" : "http_" + res.status, status:res.status, message:msg || res.statusText || ("HTTP " + res.status), endpoint:typeof errEndpoint === "function" ? errEndpoint(method, path) : ""}, retryAfter ? {retryAfter} : {});
   }
+  if (typeof netOk === "function") netOk();   // jede erfolgreiche Antwort belegt Erreichbarkeit, auch beim Schreiben (#1454); 401/403 zählt weder als Erfolg noch als Ausfall
   try { const x = res.headers && res.headers.get && res.headers.get("github-authentication-token-expiration"); if (x && typeof LAST_HDR !== "undefined") LAST_HDR.expires = x; } catch (e) {}
   if (accept && !/json/.test(accept)) return text;       // roher Text (Datei, Commit-Kennung)
   try { return text ? JSON.parse(text) : null; } catch (e) { return text; }
@@ -125,8 +127,8 @@ const GW_PORTS = {
     },
     async listDir(path, ref){ const r = await rest("GET", `${repoBase()}/contents/${encPath(path)}${ref ? "?ref=" + encodeURIComponent(ref) : ""}`); return Array.isArray(r) ? r : []; },
     async listPRs(q){
-      q = q || {}; const o = q.owner || S.owner;
-      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
+      q = q || {}; const o = q.owner || S.owner, state = q.state === "closed" ? "closed" : "open";   // #1457: Standard bleibt open
+      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=${state}&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
       return Array.isArray(r) ? r : [];
     },
     async prState(nr){   // Zustand eines Pakets (#985): zusammenführbar nur bei mergeable === true und mergeable_state "clean" (keine Konflikte, Prüfungen grün)

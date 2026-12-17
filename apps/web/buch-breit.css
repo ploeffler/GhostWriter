@@ -1,0 +1,81 @@
+/* #1455: Breite Buchansicht ab 1400 px – Sitemap links, Kopf/Schreibziel/Prüfungen/Kapitel in der Mitte,
+   Figurenliste im rechten Reiter. Unter 1400 px baut abschnitt-breit-web.js die Ansicht nicht um. */
+@media (min-width:1400px){
+  /* Linke Spalte: reine Navigation, keine Kapitelboxen */
+  #gw-frame.gw-book-wide>.gw-bw-left>.gw-bw-sn{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0}
+  .gw-bw-sn [data-gw-if="MATTER_FRONT"],.gw-bw-sn [data-gw-if="MATTER_BACK"]{border:0;padding:0 0 6px}
+  .gw-bw-sn .gw-mt{border:0;background:transparent;padding:4px 6px;min-height:32px;border-radius:6px}
+  .gw-bw-sn .gw-mt:hover{background:var(--surface-2)}
+  .gw-bw-sn-node{min-width:0}
+  .gw-bw-sn-head{display:flex;align-items:center;gap:2px;min-width:0}
+  .gw-bw-sn-tog{flex:none;width:28px;height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+  .gw-bw-sn-tog:hover{background:var(--surface-2);color:var(--text-primary)}
+  .gw-bw-sn-tog:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-title{display:flex;align-items:baseline;gap:6px;flex:1;min-width:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+  .gw-bw-sn-title:hover{background:var(--surface-2)}
+  .gw-bw-sn-title[aria-current="page"]{background:var(--bg-accent);color:var(--text-accent)}
+  .gw-bw-sn-title:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-no{flex:none;color:var(--text-muted);font-variant-numeric:tabular-nums;font-weight:400}
+  .gw-bw-sn-t{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-sn-secs{margin:0 0 4px 22px;padding-left:6px;border-left:.5px solid var(--border)}
+  .gw-bw-sn-secs ul,.gw-bw-sn-sub{list-style:none;margin:0;padding:0}
+  .gw-bw-sn-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:30px;padding:3px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-sn-sec:hover{background:var(--surface-2)}
+  .gw-bw-sn-sec:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-sno{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+  .gw-bw-sn-st{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-sn-sub{margin:0 0 2px 14px}
+  .gw-bw-sn-subitem{display:block;width:100%;padding:2px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+  .gw-bw-sn-subitem:hover{background:var(--surface-2);color:var(--text-primary)}
+
+  /* Prüfungen als Akkordeon, zugeklappt; der Zustand steht je Gerät in localStorage */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-bw-checkacc{margin:0}
+  .gw-bw-checkacc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:15px;font-weight:600;cursor:pointer;list-style:none}
+  .gw-bw-checkacc>summary::-webkit-details-marker{display:none}
+  .gw-bw-checkacc>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+  .gw-bw-checkacc .gw-bw-acc-i{transition:transform .15s}
+  .gw-bw-checkacc[open] .gw-bw-acc-i{transform:rotate(90deg)}
+  .gw-bw-checkacc[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
+  .gw-bw-checkacc>.chk-card{margin-top:0!important;border-top-left-radius:0;border-top-right-radius:0}
+  .gw-bw-checkacc .chk-top>b{display:none}
+
+  /* Figuren-Reiter: Liste mit Name, Rolle und Status */
+  .gw-bw-figs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-bw-fig{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-fig:hover{background:var(--surface-2)}
+  .gw-bw-fig:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-fig-n{flex:1 1 auto;min-width:0;font-weight:500;overflow-wrap:anywhere}
+  .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:12px}
+  .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:12px;text-align:right;overflow-wrap:anywhere}
+
+  /* Verlauf: Prüfungen und abgeschlossene Pakete (#1457) */
+  .gw-vh{display:flex;flex-direction:column;gap:14px}
+  .gw-vh-grp{display:flex;flex-direction:column;gap:6px}
+  .gw-vh-h{margin:0;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+  .gw-vh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-vh-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+  a.gw-vh-row:hover,button.gw-vh-row:hover{background:var(--surface-2)}
+  .gw-vh-row.is-static{cursor:default}
+  .gw-vh-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-vh-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+  .gw-vh-main b{font-weight:600;overflow-wrap:anywhere}
+  .gw-vh-title{color:var(--text-secondary);overflow-wrap:anywhere}
+  .gw-vh-res{font-size:12px}
+  .gw-vh-res.ok{color:var(--text-success)}
+  .gw-vh-res.warn{color:var(--text-warning)}
+  .gw-vh-res.err{color:var(--text-danger)}
+  .gw-vh-res.dim{color:var(--text-muted)}
+  .gw-vh-meta{flex:none;max-width:45%;font-size:11px;color:var(--text-muted);text-align:right;overflow-wrap:anywhere}
+  .gw-vh-row>.ti{flex:none;margin-top:2px;font-size:15px;color:var(--text-muted)}
+  .gw-vh .btn{align-self:flex-start}
+
+  /* Eingeklappt: keine Spur und kein Trenner für die rechte Spalte; der Knopf steht in der Mitte */
+  #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-side-off>.gw-bw-right,
+  #gw-frame.gw-book-wide.gw-side-off>.gw-sep[data-sep="side"]{display:none}
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{align-self:flex-end;min-width:32px;min-height:36px;margin:0 0 2px}
+
+  /* Lesemodus „Nur Text“ bleibt einspaltig, auch wenn die Reiterspalte zugeklappt war */
+  #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
+}
