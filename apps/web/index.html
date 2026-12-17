@@ -1750,7 +1750,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "e25cbf75be41", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "84137d4cf218", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2176,6 +2176,9 @@ const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
 function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckClear(); }
 const OH_PENDING_TTL = 15 * 60 * 1000, OH_PENDING_NOTASK_TTL = 60 * 1000;
+/* #1458: Die Plattform verschweigt die Git-Ausgabe und meldet immer denselben Klonfehler (OpenHands #20128).
+   Er ist meist vorübergehend; erkannt wird nur dieser eindeutige Text, nicht „Branch fehlt“ oder „kein Zugriff“. */
+const OH_CLONE_FAILURE = /could not clone the selected repository/i;
 let OH_SERVER_ANCHOR = null, OH_SERVER_ANCHOR_KEY = "", OH_SERVER_ANCHOR_KNOWN = false;
 function ohAnchors(){ try { const o = JSON.parse(store.get(OH_ANCHOR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function ohAnchorGet(book){ return ohAnchors()[book] || null; }
@@ -2625,9 +2628,19 @@ async function ohBookCheck(opts){
   return OH_CHECK;
 }
 function ohStartTaskError(t){
-  if (!(t && (t.status === "ERROR" || t.status === "FAILED"))) return "";
+  const fail = ohStartTaskFailure(t);
+  return fail ? fail.message : "";
+}
+/* #1458: Ein bestätigter Fehlstart bleibt auswertbar – Status, Task, Originaldetail und eine bereits
+   vorhandene Konversations-ID. `clone` kennzeichnet den eindeutigen Klonfehler; Pending und Netzfehler
+   tragen kein `terminal` und lösen keinen zweiten Start aus. */
+function ohStartTaskFailure(t, task, conversation_id){
+  if (!(t && (t.status === "ERROR" || t.status === "FAILED"))) return null;
   const detail = String(t.detail || "").trim(), plain = typeof aiLaufPlain === "function" ? aiLaufPlain(detail) : "";
-  return "OpenHands konnte die Sitzung nicht starten (" + t.status + ")." + (plain ? " " + plain : "") + (detail ? " Originaltext: " + detail : "");
+  return {terminal:true, status:t.status, task:String(task || ""), detail,
+    conversation_id:String(conversation_id || t.app_conversation_id || ""),
+    clone:OH_CLONE_FAILURE.test(detail),
+    message:"OpenHands konnte die Sitzung nicht starten (" + t.status + ")." + (plain ? " " + plain : "") + (detail ? " Originaltext: " + detail : "")};
 }
 async function ohWaitStart(started, ctx){
   ctx = ctx || {};
@@ -2644,8 +2657,8 @@ async function ohWaitStart(started, ctx){
       reuseFallback = reuseFallback || !!t.sandbox_reuse_fallback;
       warmPool = warmPool || !!t.sandbox_from_warm_pool;
       ohPendingSet(key, {task, conversation_id:id || ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:t.status || "pending"});
-      const err = ohStartTaskError(t);
-      if (err){ ohPendingDrop(key, ctx.book); throw {message:err, status:t.status}; }
+      const fail = ohStartTaskFailure(t, task, id || ctx.conversation_id);
+      if (fail){ ohPendingDrop(key, ctx.book); throw fail; }
     }
     if (!id) await new Promise(done => setTimeout(done, 1500));
   }
@@ -2662,8 +2675,8 @@ async function ohPendingResolve(key, book){
   }
   const r = await ohFetch("/api/v1/app-conversations/start-tasks?ids=" + encodeURIComponent(p.task));
   const t = Array.isArray(r) ? r[0] : (r && (r.items || r.start_tasks) ? (r.items || r.start_tasks)[0] : r);
-  const err = ohStartTaskError(t);
-  if (err){ ohPendingDrop(key, book); throw {message:err, status:t.status}; }
+  const fail = ohStartTaskFailure(t, p.task, p.conversation_id);
+  if (fail){ ohPendingDrop(key, book); throw fail; }
   if (t && t.app_conversation_id){
     ohPendingDrop(key, book);
     return {id:t.app_conversation_id, sandbox:t.sandbox_id || p.sandbox_id || "", task:p.task, conversation_id:p.conversation_id || "",
@@ -10162,9 +10175,37 @@ async function ohStatusFigure(id){
       tokens:ohTokens(metrics), profile:rec.profile || ""};
   } catch (e) { return {state:"err", text:(e && e.message) || "nicht erreichbar", messages:[], error:"", cost:"", tokens:null, profile:rec.profile || "", ui_url:""}; }
 }
+/* #1458: Klonfehler der Plattform sind meist vorübergehend; die Git-Ausgabe selbst verschweigt OpenHands
+   (#20128). Deshalb genau ein zweiter Start mit derselben Sandbox und identischem Startinhalt. Pending,
+   Netzfehler und ein bestätigter Fehlstart mit vorhandener Konversations-ID lösen keinen zweiten Start aus.
+   Der eine Versuch gilt für beide Fehlerpfade zusammen (auch die allgemeine vorübergehende Meldung). */
+const OH_FIGURE_CLONE = /could not clone the selected repository/i;
+function ohFigureCloneFailure(e){
+  if (!e || e.pending || e.conversation_id || e.expired) return false;
+  return !!(e.clone || OH_FIGURE_CLONE.test(String(e.detail || e.original || e.message || "")));
+}
+function ohFigureRecoverText(e){
+  return "OpenHands konnte das Buch-Repository nicht laden. Das ist meist vorübergehend. Bitte erneut versuchen; bleibt es, die Sandbox pausieren und fortsetzen."
+    + (e && e.task ? " Technischer Zusatz: Auftrag " + e.task + "." : "");
+}
+function ohFigureFinalError(e, prompt, retried){
+  if (ohFigureCloneFailure(e)) return Object.assign({}, e, {message:ohFigureRecoverText(e), clone:true, terminal:true, retryExhausted:true});
+  if (e && (e.terminal || e.pending || e.expired)) return e;
+  return retried ? aiLaufError(e, {prompt, retried:true}) : e;
+}
 async function ohStartFigure(id, name, text, context){
-  return aiLaufMitWiederholung(() => ohWithLock(() => ohStartFigureLocked(id, name, text, context)), () => ohFigureLanded(id, name),
-    {prompt:figureChatPrompt(name, text, context)});
+  const prompt = figureChatPrompt(name, text, context), budget = {left:1};
+  const run = () => ohWithLock(() => ohStartFigureLocked(id, name, text, context));
+  try { return await run(); }
+  catch (e){
+    if (!budget.left || !(aiLaufTransient(e) || ohFigureCloneFailure(e))) throw ohFigureFinalError(e, prompt, false);
+    budget.left--;
+    await aiLaufPause(AI_LAUF_WAIT);
+    const landed = await ohFigureLanded(id, name).catch(() => "");
+    if (landed) return landed;
+    try { return await run(); }
+    catch (e2){ throw ohFigureFinalError(e2, prompt, true); }
+  }
 }
 /* Angekommen? Eine wartende Start-Task dieser Figur auflösen, statt eine zweite Konversation zu starten (#1387, #1390). */
 async function ohFigureLanded(id, name){
@@ -10263,11 +10304,13 @@ function figureChatPanel(root){
     + `<p class="dim gw-wchat-cost"></p>`
     + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an die Figur</span><textarea rows="3" placeholder="Frage an ${esc(name)} …"></textarea></label>`
     + `<div class="gw-wchat-actions"><button type="button" class="btn pri" data-figchat="send">Senden</button> <button type="button" class="btn" data-figchat="refresh">Verlauf neu laden</button> <button type="button" class="link" data-figchat="settings">Einstellungen</button></div>`
-    + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p></details>`;
+    + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p>`
+    + `<div class="gw-wchat-recover" data-figchat-recover hidden><button type="button" class="btn" data-figchat="retry">Erneut versuchen</button> <button type="button" class="btn" data-figchat="sandbox-reset">Sandbox pausieren und fortsetzen</button></div></details>`;
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
-    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state");
+    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
+    recover = panel.querySelector("[data-figchat-recover]");
   let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
   const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
@@ -10305,16 +10348,32 @@ function figureChatPanel(root){
       if (st.state === "err" || !ohRunning(st.text)) break;
     }
   };
+  const showRecover = on => { if (recover) recover.hidden = !on; };
   const start = async () => {
     const text = ta.value.trim(); if (!text) return;
-    busy = true; sync(); say("Wird gesendet …");
+    busy = true; sync(); say("Wird gesendet …"); showRecover(false);
     try { await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait(); }
-    catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
+    catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted)); }
+    busy = false; sync();
+  };
+  /* #1458: Nach dem zweiten Klonfehler bleibt der Start stehen; die Sandbox wird erst auf Klick
+     pausiert und fortgesetzt, ohne eine neue anzulegen. */
+  const sandboxReset = async () => {
+    busy = true; sync(); say("Sandbox wird pausiert und fortgesetzt …");
+    try {
+      const a = await ohAnchorResolve();
+      if (!a || !a.sandbox_id) throw {message:"Keine Sandbox der Bibliothek gefunden. Bitte im Abschnitt OpenHands prüfen."};
+      if (typeof ohSandboxPause === "function") await ohSandboxPause();
+      await ohSandboxResume(a.sandbox_id);
+      say("Sandbox ist wieder bereit. Bitte erneut versuchen.");
+    } catch (e) { say((e && e.message) || "Die Sandbox ließ sich nicht fortsetzen."); }
     busy = false; sync();
   };
   panel.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("[data-figchat]"); if (!b) return;
     if (b.dataset.figchat === "send") return start();
+    if (b.dataset.figchat === "retry"){ showRecover(false); return start(); }
+    if (b.dataset.figchat === "sandbox-reset") return sandboxReset();
     if (b.dataset.figchat === "refresh") return load();
     if (b.dataset.figchat === "settings") return GW_PORTS.views && GW_PORTS.views.settings ? GW_PORTS.views.settings("ki") : show("settings", "ki");
   });

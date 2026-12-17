@@ -1,9 +1,12 @@
 // Figurengespräch (#1327): eigene OpenHands-Konversation je Figur, getrennt vom Buchchat.
+// Klonfehler beim Start (#1458): genau eine Wiederholung, gleiche Sandbox, Klartext und freigegebener Wartezustand.
 // Aufruf: node apps/web/tests/figuren-chat-konversation.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const src = fs.readFileSync(path.join(__dirname, "..", "ai", "lauf-anschluss-web.js"), "utf8") + "\n"
-  + fs.readFileSync(path.join(__dirname, "..", "figuren-chat-web.js"), "utf8");
+const web = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const src = web("ai/lauf-anschluss-web.js") + "\n" + web("einstellungen-web.js") + "\n" + web("figuren-chat-web.js");
+const CLONE_DETAIL = "Could not clone the selected repository 'chillyconcane/YAWA' at branch 'buch/barawitzkas-neffe'. "
+  + "Check that the repository and branch exist and that you have access to them, then try again.";
 
 function make(o){
   o = o || {};
@@ -12,37 +15,55 @@ function make(o){
   const ctx = {
     S: o.S || {owner:"o", repo:"r", book:{branch:"buch/a"}},
     store:{get:k => mem.has(k) ? mem.get(k) : null, set:(k,v) => mem.set(k, String(v))},
-    esc:s => String(s), document:{createElement:() => ({dataset:{}, addEventListener(){}, querySelector(){ return null; }})},
-    console, Promise, setTimeout, GW_PORTS:{}, ROLE_DE:{main:"Hauptfigur"},
-    ohKey:() => "key", ohConsentOk:() => o.consent !== false, ohConsentBook:() => "o/r#buch/a", ohSandboxKey:() => "o/r",
-    ohWithLock:fn => fn(), ohRunning:st => ["running","starting"].includes(String(st || "").toLowerCase()),
+    esc:s => String(s),
+    document:{addEventListener(){}, getElementById(){ return null; }, querySelector(){ return null; }, querySelectorAll(){ return []; },
+      documentElement:{style:{setProperty(){}}}, createElement(){ return {dataset:{}, style:{}, addEventListener(){}, appendChild(){}, classList:{toggle(){}}}; }},
+    window:{scrollTo(){}, location:{search:""}, jsyaml:null}, location:{search:""}, navigator:{},
+    ROLE_DE:{main:"Hauptfigur"},
+    console, Promise, JSON, Math, Date, Number, String, Object, Array, RegExp, Map, Set, Error, URLSearchParams,
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN, Infinity, NaN,
+    setTimeout:fn => setTimeout(fn, 0), clearTimeout, confirm:() => true, alert(){},
+    GW_PORTS:{views:{}, actions:{}, afterRender:null, git:{}},
+    getFile:async () => null
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  ctx.__stubs = {
+    ohConsentLoad:async () => null,
+    ohConsentOk:() => o.consent !== false,
+    ohAiConfig:async () => ({llm_model:"openhands/deepseek-v4.1-flash"}),
     ohAnchorResolve:async () => o.noAnchor ? null : {conversation_id:"anchor-1", sandbox_id:"sb-1", at:1},
     ohSandboxCreate:async () => { calls.push("sandbox-create"); return {id:"anchor-1", sandbox_id:"sb-1"}; },
     ohSandboxState:async () => o.sandboxState || {state:"running", sandbox_id:"sb-1"},
     ohSandboxResume:async () => { calls.push("sandbox-resume"); },
-    ohAiConfig:async () => ({llm_model:"openhands/deepseek-v4.1-flash"}),
-    ohFetch:async (url, opts) => {
-      calls.push({url, opts});
-      if (url.endsWith("/app-conversations") && opts && opts.method === "POST") return {id:"task-" + (++n)};
-      if (url.includes("/events/search")) return {items:o.events || []};
-      throw new Error("unerwartet: " + url);
-    },
-    ohWaitStart:async started => ({id:"conv-" + started.id, sandbox:"sb-1"}),
+    ohSend:async (id, text) => { sends.push({id, text}); return {success:true}; },
     ohSessionRecord:async id => {
       if (o.missing && o.missing.includes(id)) throw {status:404};
       return {execution_status:"idle", metrics:{accumulated_cost:0.01, accumulated_token_usage:12}};
     },
-    ohSend:async (id, text) => { sends.push({id, text}); return {success:true}; },
-    ohEventList:r => (r && r.items) || [], ohHistory:events => events.map(e => ({kind:"message", from:"Agent", text:e.text})),
-    ohCostText:() => "Kosten: 0,0100 USD · 12 Tokens", ohTokens:() => 12, ohCreditText:() => "12,00 USD",
     ohQuotaBlocksStart:() => false, ohQuotaBlocked:() => false,
-    ohStatus:async () => { throw new Error("Buchchat darf nicht benutzt werden"); },
-    ohStart:async () => { throw new Error("Buchstart darf nicht benutzt werden"); }
+    ohFetch:async (url, opts) => {
+      calls.push({url, opts});
+      if (url.endsWith("/app-conversations") && opts && opts.method === "POST") return {id:"task-" + (++n)};
+      if (url.includes("/app-conversations/start-tasks")){
+        const m = /ids=([^&]+)/.exec(url), task = m ? decodeURIComponent(m[1]) : "task-" + n, no = Number(String(task).replace(/^task-/, ""));
+        const mode = Array.isArray(o.startTasks) ? (o.startTasks[no - 1] || "ok") : ((o.startTasks && o.startTasks[task]) || "ok");
+        if (mode === "network") throw {message:"Zeitüberschreitung beim Abruf des Start-Auftrags."};
+        if (mode === "clone") return {id:task, status:"ERROR", detail:CLONE_DETAIL};
+        if (mode === "cloneWithId") return {id:task, status:"ERROR", detail:CLONE_DETAIL, app_conversation_id:"conv-existing"};
+        if (mode === "pending") return {id:task, status:"RUNNING"};
+        return {id:task, status:"RUNNING", app_conversation_id:"conv-" + task, sandbox_id:"sb-1"};
+      }
+      if (url.includes("/events/search")) return {items:o.events || []};
+      throw new Error("unerwartet: " + url);
+    }
   };
-  vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.api = {figureChatPrompt, figureChatContext, ohFigureKey, ohFigureGet, ohStartFigure, ohStatusFigure, GW_PORTS};", ctx);
+  vm.runInContext("Object.assign(globalThis, __stubs)", ctx);
+  vm.runInContext("this.api = {figureChatPrompt, figureChatContext, ohFigureKey, ohFigureGet, ohStartFigure, ohStatusFigure, ohStartTaskFailure, ohWaitStart, ohPendingResolve};", ctx);
   return {ctx, api:ctx.api, mem, calls, sends};
 }
+const posts = r => r.calls.filter(c => c.opts && c.opts.method === "POST");
+const pending = r => r.mem.get("gw.ki.openhands.pending") || "";
 
 (async () => {
   let {api, mem, calls, sends} = make();
@@ -53,8 +74,7 @@ function make(o){
 
   const first = await api.ohStartFigure("anna", "Anna", "Wie geht es dir?", "Name: Anna\nRolle: Hauptfigur");
   assert.equal(first, "conv-task-1");
-  const post = calls.find(c => c.opts && c.opts.method === "POST");
-  const body = JSON.parse(post.opts.body);
+  const body = JSON.parse(calls.filter(c => c.opts && c.opts.method === "POST")[0].opts.body);
   assert.equal(body.title, "Figur: Anna");
   assert.equal(body.source_conversation_id, "anchor-1");
   assert.equal(body.sandbox_workspace, "new");
@@ -66,12 +86,13 @@ function make(o){
   assert.equal(mem.get("gw.ki.openhands.book"), undefined, "Buchchat wird nicht angelegt");
   assert.equal(mem.get("gw.ki.openhands.conv"), undefined, "Buchchat wird nicht verändert");
   assert.equal(calls.some(c => c === "sandbox-create"), false, "Sandbox der Bibliothek wird wiederverwendet");
+  assert.equal(pending({mem}), "", "erfolgreicher Start räumt den Wartezustand");
 
   const second = await api.ohStartFigure("bob", "Bob", "Hallo", "Name: Bob");
   assert.equal(second, "conv-task-2");
-  const posts = calls.filter(c => c.opts && c.opts.method === "POST");
-  assert.equal(posts.length, 2, "zwei Figuren: zwei eigene Konversationen");
-  assert.equal(JSON.parse(posts[1].opts.body).title, "Figur: Bob");
+  const two = calls.filter(c => c.opts && c.opts.method === "POST");
+  assert.equal(two.length, 2, "zwei Figuren: zwei eigene Konversationen");
+  assert.equal(JSON.parse(two[1].opts.body).title, "Figur: Bob");
   assert.equal(api.ohFigureGet("anna").conversation_id, "conv-task-1");
   assert.equal(api.ohFigureGet("bob").conversation_id, "conv-task-2");
 
@@ -89,7 +110,7 @@ function make(o){
 
   const no = make({consent:false});
   await assert.rejects(() => no.api.ohStartFigure("anna", "Anna", "x"), e => /Ohne Zustimmung/.test(e.message));
-  assert.equal(no.calls.some(c => c.opts && c.opts.method === "POST"), false);
+  assert.equal(posts(no).length, 0);
 
   const noBook = make({S:{owner:"o", repo:"r"}});
   await assert.rejects(() => noBook.api.ohStartFigure("anna", "Anna", "x"), e => /geöffnetes Buch/.test(e.message));
@@ -97,6 +118,76 @@ function make(o){
   const gone = make({missing:["conv-task-1"], store:{"gw.ki.openhands.figure":JSON.stringify({"o/r#buch/a#figur/anna":{conversation_id:"conv-task-1", sandbox_id:"sb-1", profile:"p"}})}});
   await gone.api.ohStartFigure("anna", "Anna", "Neu", "Name: Anna");
   assert.ok(gone.calls.some(c => c.opts && c.opts.method === "POST"), "fehlende Konversation wird neu angelegt");
+
+  // #1458: Klonfehler, dann Erfolg – genau ein zweiter Start mit derselben Sandbox und identischem Inhalt.
+  const retry = make({startTasks:["clone", "ok"]});
+  assert.equal(await retry.api.ohStartFigure("carl", "Carl", "Hallo", "Name: Carl"), "conv-task-2");
+  const rp = posts(retry);
+  assert.equal(rp.length, 2, "genau ein zweiter Start");
+  assert.deepEqual(JSON.parse(rp[1].opts.body), JSON.parse(rp[0].opts.body), "identischer Startinhalt und dieselbe Sandbox");
+  assert.equal(JSON.parse(rp[0].opts.body).source_conversation_id, "anchor-1");
+  assert.equal(retry.calls.some(c => c === "sandbox-create"), false, "keine zweite Sandbox");
+  assert.equal(retry.api.ohFigureGet("carl").conversation_id, "conv-task-2");
+  assert.equal(pending(retry), "", "Wartezustand nach Erfolg frei");
+
+  // #1458: zweiter Fehlschlag – Klartext, Auftrags-Kennung, keine dritte Anfrage, Wartezustand frei.
+  const fail = make({startTasks:["clone", "clone"]});
+  await assert.rejects(() => fail.api.ohStartFigure("dora", "Dora", "Hallo", "Name: Dora"), e => {
+    assert.match(e.message, /^OpenHands konnte das Buch-Repository nicht laden\./);
+    assert.match(e.message, /Technischer Zusatz: Auftrag task-2/);
+    assert.doesNotMatch(e.message, /Branch|Zugriff/, "keine Behauptung über fehlenden Branch oder Zugriff");
+    assert.equal(e.retryExhausted, true);
+    assert.equal(e.clone, true);
+    assert.equal(e.task, "task-2");
+    assert.equal(e.conversation_id, "");
+    return true;
+  });
+  assert.equal(posts(fail).length, 2, "kein dritter Start");
+  assert.equal(fail.calls.some(c => c === "sandbox-create"), false, "keine weitere Sandbox");
+  assert.equal(fail.api.ohFigureGet("dora"), null, "kein Gespräch gespeichert");
+  assert.equal(pending(fail), "", "Wartezustand nach zweitem Fehlschlag frei");
+
+  // #1458: unklarer Zustand (Pending) löst keinen zweiten Start aus und bleibt abwartbar.
+  const pend = make({startTasks:["pending"]});
+  await assert.rejects(() => pend.api.ohStartFigure("emil", "Emil", "Hallo", "Name: Emil"), e => {
+    assert.equal(e.pending, true);
+    assert.doesNotMatch(e.message, /Buch-Repository nicht laden/);
+    return true;
+  });
+  assert.equal(posts(pend).length, 1, "Pending wiederholt nicht");
+  assert.match(pending(pend), /task-1/, "Wartezustand bleibt für die Wiederaufnahme");
+
+  // #1458: bestätigter Fehlstart mit vorhandener Konversations-ID wiederholt nicht.
+  const withId = make({startTasks:["cloneWithId"]});
+  await assert.rejects(() => withId.api.ohStartFigure("frida", "Frida", "Hallo", "Name: Frida"), e => {
+    assert.equal(e.conversation_id, "conv-existing");
+    assert.equal(e.clone, true);
+    assert.equal(e.terminal, true);
+    return true;
+  });
+  assert.equal(posts(withId).length, 1, "vorhandene ID löst keinen zweiten Start aus");
+  assert.equal(withId.calls.some(c => c === "sandbox-create"), false);
+  assert.equal(pending(withId), "", "bestätigter Fehlstart räumt den Wartezustand");
+
+  // #1458: Netzzeitüberschreitung ist kein bestätigter Fehler und wiederholt nicht.
+  const net = make({startTasks:["network"]});
+  await assert.rejects(() => net.api.ohStartFigure("gustav", "Gustav", "Hallo", "Name: Gustav"), e => /Zeitüberschreitung/.test(e.message));
+  assert.equal(posts(net).length, 1, "Netzfehler löst keinen zweiten Start aus");
+  assert.match(pending(net), /task-1/, "Wartezustand bleibt nach Netzfehler stehen");
+
+  // #1458: ohPendingResolve liefert Status, Task, Detail und Konversations-ID auswertbar.
+  const key = "o/r#buch/a#figur/zoe";
+  const pres = make({startTasks:["clone"], store:{"gw.ki.openhands.pending":JSON.stringify({[key]:{task:"task-1", book:"o/r#buch/a", sandbox_id:"sb-1", at:Date.now()}})}});
+  await assert.rejects(() => pres.api.ohPendingResolve(key, "o/r#buch/a"), e => {
+    assert.equal(e.terminal, true);
+    assert.equal(e.status, "ERROR");
+    assert.equal(e.task, "task-1");
+    assert.equal(e.clone, true);
+    assert.match(e.detail, /Could not clone the selected repository/);
+    assert.equal(e.conversation_id, "");
+    return true;
+  });
+  assert.equal(pending(pres), "", "Wartezustand nach bestätigtem Fehler frei");
 
   console.log("figuren-chat-konversation.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

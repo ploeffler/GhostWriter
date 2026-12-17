@@ -43,9 +43,37 @@ async function ohStatusFigure(id){
       tokens:ohTokens(metrics), profile:rec.profile || ""};
   } catch (e) { return {state:"err", text:(e && e.message) || "nicht erreichbar", messages:[], error:"", cost:"", tokens:null, profile:rec.profile || "", ui_url:""}; }
 }
+/* #1458: Klonfehler der Plattform sind meist vorübergehend; die Git-Ausgabe selbst verschweigt OpenHands
+   (#20128). Deshalb genau ein zweiter Start mit derselben Sandbox und identischem Startinhalt. Pending,
+   Netzfehler und ein bestätigter Fehlstart mit vorhandener Konversations-ID lösen keinen zweiten Start aus.
+   Der eine Versuch gilt für beide Fehlerpfade zusammen (auch die allgemeine vorübergehende Meldung). */
+const OH_FIGURE_CLONE = /could not clone the selected repository/i;
+function ohFigureCloneFailure(e){
+  if (!e || e.pending || e.conversation_id || e.expired) return false;
+  return !!(e.clone || OH_FIGURE_CLONE.test(String(e.detail || e.original || e.message || "")));
+}
+function ohFigureRecoverText(e){
+  return "OpenHands konnte das Buch-Repository nicht laden. Das ist meist vorübergehend. Bitte erneut versuchen; bleibt es, die Sandbox pausieren und fortsetzen."
+    + (e && e.task ? " Technischer Zusatz: Auftrag " + e.task + "." : "");
+}
+function ohFigureFinalError(e, prompt, retried){
+  if (ohFigureCloneFailure(e)) return Object.assign({}, e, {message:ohFigureRecoverText(e), clone:true, terminal:true, retryExhausted:true});
+  if (e && (e.terminal || e.pending || e.expired)) return e;
+  return retried ? aiLaufError(e, {prompt, retried:true}) : e;
+}
 async function ohStartFigure(id, name, text, context){
-  return aiLaufMitWiederholung(() => ohWithLock(() => ohStartFigureLocked(id, name, text, context)), () => ohFigureLanded(id, name),
-    {prompt:figureChatPrompt(name, text, context)});
+  const prompt = figureChatPrompt(name, text, context), budget = {left:1};
+  const run = () => ohWithLock(() => ohStartFigureLocked(id, name, text, context));
+  try { return await run(); }
+  catch (e){
+    if (!budget.left || !(aiLaufTransient(e) || ohFigureCloneFailure(e))) throw ohFigureFinalError(e, prompt, false);
+    budget.left--;
+    await aiLaufPause(AI_LAUF_WAIT);
+    const landed = await ohFigureLanded(id, name).catch(() => "");
+    if (landed) return landed;
+    try { return await run(); }
+    catch (e2){ throw ohFigureFinalError(e2, prompt, true); }
+  }
 }
 /* Angekommen? Eine wartende Start-Task dieser Figur auflösen, statt eine zweite Konversation zu starten (#1387, #1390). */
 async function ohFigureLanded(id, name){
@@ -144,11 +172,13 @@ function figureChatPanel(root){
     + `<p class="dim gw-wchat-cost"></p>`
     + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an die Figur</span><textarea rows="3" placeholder="Frage an ${esc(name)} …"></textarea></label>`
     + `<div class="gw-wchat-actions"><button type="button" class="btn pri" data-figchat="send">Senden</button> <button type="button" class="btn" data-figchat="refresh">Verlauf neu laden</button> <button type="button" class="link" data-figchat="settings">Einstellungen</button></div>`
-    + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p></details>`;
+    + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p>`
+    + `<div class="gw-wchat-recover" data-figchat-recover hidden><button type="button" class="btn" data-figchat="retry">Erneut versuchen</button> <button type="button" class="btn" data-figchat="sandbox-reset">Sandbox pausieren und fortsetzen</button></div></details>`;
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
-    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state");
+    ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
+    recover = panel.querySelector("[data-figchat-recover]");
   let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
   const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
@@ -186,16 +216,32 @@ function figureChatPanel(root){
       if (st.state === "err" || !ohRunning(st.text)) break;
     }
   };
+  const showRecover = on => { if (recover) recover.hidden = !on; };
   const start = async () => {
     const text = ta.value.trim(); if (!text) return;
-    busy = true; sync(); say("Wird gesendet …");
+    busy = true; sync(); say("Wird gesendet …"); showRecover(false);
     try { await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait(); }
-    catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
+    catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted)); }
+    busy = false; sync();
+  };
+  /* #1458: Nach dem zweiten Klonfehler bleibt der Start stehen; die Sandbox wird erst auf Klick
+     pausiert und fortgesetzt, ohne eine neue anzulegen. */
+  const sandboxReset = async () => {
+    busy = true; sync(); say("Sandbox wird pausiert und fortgesetzt …");
+    try {
+      const a = await ohAnchorResolve();
+      if (!a || !a.sandbox_id) throw {message:"Keine Sandbox der Bibliothek gefunden. Bitte im Abschnitt OpenHands prüfen."};
+      if (typeof ohSandboxPause === "function") await ohSandboxPause();
+      await ohSandboxResume(a.sandbox_id);
+      say("Sandbox ist wieder bereit. Bitte erneut versuchen.");
+    } catch (e) { say((e && e.message) || "Die Sandbox ließ sich nicht fortsetzen."); }
     busy = false; sync();
   };
   panel.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("[data-figchat]"); if (!b) return;
     if (b.dataset.figchat === "send") return start();
+    if (b.dataset.figchat === "retry"){ showRecover(false); return start(); }
+    if (b.dataset.figchat === "sandbox-reset") return sandboxReset();
     if (b.dataset.figchat === "refresh") return load();
     if (b.dataset.figchat === "settings") return GW_PORTS.views && GW_PORTS.views.settings ? GW_PORTS.views.settings("ki") : show("settings", "ki");
   });
