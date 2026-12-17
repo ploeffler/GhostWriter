@@ -16,7 +16,7 @@ function make(o){
   const box = {dataset:{id:"anna", role:"main"}, querySelector:sel => sel === "[data-figchat]" ? (inserted[0] || null) : (fields[sel] || null),
     insertBefore(node){ inserted.push(node); }};
   const statusStub = async () => o.status || ({state:"ok", text:"idle", profile:"openhands/deepseek", cost:"Kosten: 0,0100 USD · 12 Tokens", messages:[
-      {kind:"message", from:"du", text:"Figurengespräch Anna Beispiel\n\nAntworte in der Rolle von Anna Beispiel. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nName: Anna Beispiel\nRolle: Hauptfigur\n\nFrage:\nWie geht es dir?"},
+      {kind:"message", from:"du", text:"Figurengespräch Anna Beispiel\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von Anna Beispiel und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nName: Anna Beispiel\nRolle: Hauptfigur\n\nFrage:\nWie geht es dir?"},
       {kind:"message", from:"Agent", text:"*Szerwusz, servusz.* **Willkommen.**"}
     ]});
   const ctx = {document:{createElement:() => panel}, console, setTimeout, Promise, ROLE_DE:{main:"Hauptfigur"},
