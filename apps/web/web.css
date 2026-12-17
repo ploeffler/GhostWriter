@@ -90,7 +90,7 @@
 #gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:var(--font-13);font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
 #gw-regal [data-gw-head] .gw-regal-btn i{font-size:var(--font-16);width:16px;height:16px}
 #gw-regal [data-gw-head] .gw-regal-btn:not(.gw-regal-primary){border:.5px solid var(--border-strong)!important;background:var(--surface-1)!important;color:var(--text-primary)!important}
-#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid var(--brand)!important;background:var(--brand)!important;color:var(--text-inverse)!important;font-weight:600}
+#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid var(--brand)!important;background:var(--brand)!important;color:var(--text-on-brand)!important;font-weight:600}
 #gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 #gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}

@@ -33,7 +33,7 @@
   --font-0:0px;--font-11:11px;--font-12:12px;--font-13:13px;--font-14:14px;--font-15:15px;
   --font-16:16px;--font-17:17px;--font-18:18px;--font-19:19px;--font-20:20px;--font-22:22px;--font-26:26px;
   --font-ui:system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono-plain:ui-monospace,monospace;
-  --brand:#e8731c;--text-inverse:#fff;--text-faint:#777;--text-accent-strong:#b45309;
+  --brand:#e8731c;--text-inverse:#fff;--text-on-brand:#fff;--text-faint:#777;--text-accent-strong:#b45309;
   --text-danger-strong:#b91c1c;--text-warning-strong:#c25a00;--text-warning-soft:#9a6b00;--text-editor:#263238;
   --surface-chat:#f4f1e8;--surface-lock:#fbfaf7;--surface-toast:#3d1f0a;--text-toast-link:#ffd9b8;
   --status-ok:#2e7d32;--status-ok-ring:rgba(46,125,50,.18);--status-ok-alt:#2f9e62;--status-ok-alt-ring:rgba(47,158,98,.18);
@@ -64,7 +64,7 @@ main{max-width:1320px;margin:0 auto;padding:clamp(16px,3vw,32px) max(3vw,14px) 6
 @media(max-width:1100px){.desk{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--surface-1);border:.5px solid var(--border);padding:var(--pad-lg)}
 .btn{min-height:40px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);padding:0 14px;cursor:pointer}
-.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--text-inverse);font-weight:600}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--text-on-brand);font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
 .link{border:0;background:none;padding:0;color:var(--text-accent);text-decoration:underline;cursor:pointer;font-size:var(--font-14)}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -237,7 +237,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 #gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:var(--font-13);font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
 #gw-regal [data-gw-head] .gw-regal-btn i{font-size:var(--font-16);width:16px;height:16px}
 #gw-regal [data-gw-head] .gw-regal-btn:not(.gw-regal-primary){border:.5px solid var(--border-strong)!important;background:var(--surface-1)!important;color:var(--text-primary)!important}
-#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid var(--brand)!important;background:var(--brand)!important;color:var(--text-inverse)!important;font-weight:600}
+#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid var(--brand)!important;background:var(--brand)!important;color:var(--text-on-brand)!important;font-weight:600}
 #gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 #gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
@@ -568,6 +568,240 @@ body.ki-modal-open{overflow:hidden}
   /* Lesemodus „Nur Text“ bleibt einspaltig, auch wenn die Reiterspalte zugeklappt war */
   #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
+}
+/* Design-Varianten (#1447): reine Variablensätze, keine Struktur und keine Auswahl.
+   Standard bleibt ohne data-design. Papier, Kontrast und Ozean überschreiben nur Tokens
+   aus dem Design-Vertrag (#1446); Hell/Dunkel kommt aus data-theme bzw. color-scheme.
+   Kontrastziele: Text 4,5:1; große Schrift, Bedienelemente, Fokus und Auswahl 3:1.
+   Hoher Kontrast: Text 7:1; Bedien-/Fokuszustände und Markierungen 4,5:1. */
+
+/* papier */
+:root[data-design="papier"]{
+  --font-ui:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua",serif;
+  --surface-1:light-dark(#fbf7ee,#26211b);
+  --surface-2:light-dark(#eee6d7,#332c24);
+  --bg-page:light-dark(#f4efe4,#1c1814);
+  --text-primary:light-dark(#2b241d,#f3ead9);
+  --text-secondary:light-dark(#5a4a3a,#d2c3ad);
+  --text-muted:light-dark(#6b5947,#b3a28c);
+  --text-accent:light-dark(#7a4a12,#e0b06a);
+  --bg-accent:light-dark(#efe0c8,#3b2f22);
+  --border-accent:light-dark(#b98a4e,#9a7444);
+  --border:light-dark(rgba(60,45,30,.18),rgba(240,225,205,.16));
+  --border-strong:light-dark(rgba(60,45,30,.32),rgba(240,225,205,.30));
+  --border-stronger:light-dark(rgba(60,45,30,.48),rgba(240,225,205,.46));
+  --text-warning:light-dark(#6b4200,#f0c56b);
+  --bg-warning:light-dark(#f7e6c2,#3a2d18);
+  --border-warning:light-dark(#c9a24a,#8a6a2a);
+  --text-danger:light-dark(#8f2f24,#ff9a8a);
+  --bg-danger:light-dark(#f6ded8,#3b211c);
+  --border-danger:light-dark(#c98478,#8f4a3d);
+  --text-success:light-dark(#2f5d3a,#8fd3a0);
+  --bg-success:light-dark(#e3efdd,#1e3323);
+  --border-success:light-dark(#8db38a,#4f7a55);
+  --brand:light-dark(#8a4b1f,#a85f24);
+  --text-inverse:light-dark(#ffffff,#ffffff);
+  --text-on-brand:light-dark(#ffffff,#ffffff);
+  --text-faint:light-dark(#6b5947,#b3a28c);
+  --text-accent-strong:light-dark(#6b3d0c,#f0c07a);
+  --text-danger-strong:light-dark(#7f2a20,#ffb0a4);
+  --text-warning-strong:light-dark(#7a4a00,#f0c56b);
+  --text-warning-soft:light-dark(#6b5200,#e0b86a);
+  --text-editor:light-dark(#2b241d,#f3ead9);
+  --surface-chat:light-dark(#efe7d8,#2a241d);
+  --surface-lock:light-dark(#f7f2e8,#241f1a);
+  --surface-toast:light-dark(#3a2a1d,#3a2a1d);
+  --text-toast-link:light-dark(#ffd9a8,#ffd9a8);
+  --status-ok:light-dark(#2f6b3a,#6fbf8a);
+  --status-ok-ring:light-dark(rgba(47,107,58,.18),rgba(111,191,138,.22));
+  --status-ok-alt:light-dark(#4f8a5f,#8fd3a0);
+  --status-ok-alt-ring:light-dark(rgba(79,138,95,.18),rgba(143,211,160,.22));
+  --status-err:light-dark(#a33a2c,#ff9a8a);
+  --status-err-ring:light-dark(rgba(163,58,44,.18),rgba(255,154,138,.22));
+  --status-err-alt:light-dark(#b8503f,#ffb0a4);
+  --status-err-alt-ring:light-dark(rgba(184,80,63,.18),rgba(255,176,164,.22));
+  --status-warn:light-dark(#b07a00,#f0c56b);
+  --status-warn-strong:light-dark(#a06a00,#f0c56b);
+  --status-warn-ring:light-dark(rgba(160,106,0,.22),rgba(240,197,107,.22));
+  --status-warn-text:light-dark(#6b4200,#f0c56b);
+  --status-busy:light-dark(#2d5f8a,#8fc7ff);
+  --status-busy-ring:light-dark(rgba(45,95,138,.2),rgba(143,199,255,.22));
+  --status-busy-alt:light-dark(#8a6a00,#d9b45a);
+  --status-busy-alt-ring:light-dark(rgba(138,106,0,.2),rgba(217,180,90,.22));
+  --status-ready:light-dark(#8a5a12,#e0b06a);
+  --status-ki-ok:light-dark(#2f6b3a,#8fd3a0);
+  --status-ki-idle:light-dark(#6b5947,#b3a28c);
+  --status-recording:light-dark(#a33a2c,#ff9a8a);
+  --status-goal-done:light-dark(#3f7a4f,#8fd3a0);
+  --shadow-panel:0 2px 10px rgba(60,40,20,.18);
+  --shadow-modal:0 8px 30px rgba(60,40,20,.25);
+  --shadow-toast:0 2px 12px rgba(60,40,20,.2);
+  --overlay-scrim:rgba(30,20,10,.45);
+  --update-bg:light-dark(#e8eef2,#1d3040);
+  --update-text:light-dark(#23405a,#d6e6ff);
+  --update-border:light-dark(#a9bdcf,#3a5580);
+  --netbar-off-bg:light-dark(#f3e2b8,#3a2d0f);
+  --netbar-off-text:light-dark(#5a3a00,#f5d08a);
+  --unsaved-bg:light-dark(#f5ddc8,#3d2210);
+  --unsaved-text:light-dark(#5a2a0a,#ffd9bf);
+  --unsaved-border:light-dark(#a85a2a,#b4561a);
+  --logo-a:light-dark(#6b5b4b,#d1c5b5);
+  --logo-b:light-dark(#c47a2c,#e08a3c);
+  --logo-c:light-dark(#3b2f26,#f3ead9);
+  --logo-w:light-dark(#5f8a5f,#7fbf8a);
+  --logo-d:light-dark(#f7f2e8,#26211b);
+}
+
+/* kontrast */
+:root[data-design="kontrast"]{
+  --surface-1:light-dark(#ffffff,#000000);
+  --surface-2:light-dark(#f2f2f2,#1a1a1a);
+  --bg-page:light-dark(#ffffff,#000000);
+  --text-primary:light-dark(#000000,#ffffff);
+  --text-secondary:light-dark(#1a1a1a,#e6e6e6);
+  --text-muted:light-dark(#333333,#cccccc);
+  --text-accent:light-dark(#0000cc,#ffff00);
+  --bg-accent:light-dark(#e6e6ff,#333300);
+  --border-accent:light-dark(#0000cc,#ffff00);
+  --border:light-dark(#000000,#ffffff);
+  --border-strong:light-dark(#000000,#ffffff);
+  --border-stronger:light-dark(#000000,#ffffff);
+  --text-warning:light-dark(#5a3a00,#ffff00);
+  --bg-warning:light-dark(#fff3cc,#333300);
+  --border-warning:light-dark(#5a3a00,#ffff00);
+  --text-danger:light-dark(#8a0000,#ff8080);
+  --bg-danger:light-dark(#ffe5e5,#330000);
+  --border-danger:light-dark(#8a0000,#ff8080);
+  --text-success:light-dark(#005a20,#80ff80);
+  --bg-success:light-dark(#e5ffe5,#003300);
+  --border-success:light-dark(#005a20,#80ff80);
+  --brand:light-dark(#000000,#ffff00);
+  --text-inverse:light-dark(#ffffff,#ffffff);
+  --text-on-brand:light-dark(#ffffff,#000000);
+  --text-faint:light-dark(#333333,#cccccc);
+  --text-accent-strong:light-dark(#0000aa,#ffff00);
+  --text-danger-strong:light-dark(#8a0000,#ffb0b0);
+  --text-warning-strong:light-dark(#5a3a00,#ffff00);
+  --text-warning-soft:light-dark(#4a3a00,#ffff00);
+  --text-editor:light-dark(#000000,#ffffff);
+  --surface-chat:light-dark(#f2f2f2,#1a1a1a);
+  --surface-lock:light-dark(#ffffff,#000000);
+  --surface-toast:light-dark(#000000,#000000);
+  --text-toast-link:light-dark(#ffff00,#ffff00);
+  --status-ok:light-dark(#006400,#80ff80);
+  --status-ok-ring:light-dark(rgba(0,100,0,.25),rgba(128,255,128,.25));
+  --status-ok-alt:light-dark(#006400,#80ff80);
+  --status-ok-alt-ring:light-dark(rgba(0,100,0,.25),rgba(128,255,128,.25));
+  --status-err:light-dark(#b00000,#ff8080);
+  --status-err-ring:light-dark(rgba(176,0,0,.25),rgba(255,128,128,.25));
+  --status-err-alt:light-dark(#b00000,#ff8080);
+  --status-err-alt-ring:light-dark(rgba(176,0,0,.25),rgba(255,128,128,.25));
+  --status-warn:light-dark(#7a4a00,#ffff00);
+  --status-warn-strong:light-dark(#7a4a00,#ffff00);
+  --status-warn-ring:light-dark(rgba(122,74,0,.25),rgba(255,255,0,.25));
+  --status-warn-text:light-dark(#5a3a00,#ffff00);
+  --status-busy:light-dark(#0000aa,#80bfff);
+  --status-busy-ring:light-dark(rgba(0,0,170,.25),rgba(128,191,255,.25));
+  --status-busy-alt:light-dark(#6a3d00,#ffd700);
+  --status-busy-alt-ring:light-dark(rgba(106,61,0,.25),rgba(255,215,0,.25));
+  --status-ready:light-dark(#6a3d00,#ffd700);
+  --status-ki-ok:light-dark(#006400,#80ff80);
+  --status-ki-idle:light-dark(#333333,#cccccc);
+  --status-recording:light-dark(#b00000,#ff8080);
+  --status-goal-done:light-dark(#006400,#80ff80);
+  --shadow-panel:0 2px 10px rgba(0,0,0,.3);
+  --shadow-modal:0 8px 30px rgba(0,0,0,.45);
+  --shadow-toast:0 2px 12px rgba(0,0,0,.4);
+  --overlay-scrim:rgba(0,0,0,.7);
+  --update-bg:light-dark(#e6f0ff,#001a33);
+  --update-text:light-dark(#001a4d,#ffffff);
+  --update-border:light-dark(#0000aa,#ffffff);
+  --netbar-off-bg:light-dark(#fff3cc,#333300);
+  --netbar-off-text:light-dark(#4a2a00,#ffff00);
+  --unsaved-bg:light-dark(#ffe5cc,#330000);
+  --unsaved-text:light-dark(#4a1a00,#ff8080);
+  --unsaved-border:light-dark(#b00000,#ff8080);
+  --logo-a:light-dark(#000000,#ffffff);
+  --logo-b:light-dark(#b00000,#ff8080);
+  --logo-c:light-dark(#000000,#ffffff);
+  --logo-w:light-dark(#006400,#80ff80);
+  --logo-d:light-dark(#ffffff,#000000);
+}
+
+/* ozean */
+:root[data-design="ozean"]{
+  --surface-1:light-dark(#ffffff,#13262d);
+  --surface-2:light-dark(#e4eef2,#1b343d);
+  --bg-page:light-dark(#eef4f6,#0c1a1f);
+  --text-primary:light-dark(#102a33,#e6f4f6);
+  --text-secondary:light-dark(#31505b,#b8d4da);
+  --text-muted:light-dark(#4f6b75,#8fb0b8);
+  --text-accent:light-dark(#006b7a,#5fd0d8);
+  --bg-accent:light-dark(#d9f0f2,#123a40);
+  --border-accent:light-dark(#4a9aa8,#3f8f99);
+  --border:light-dark(rgba(16,42,51,.16),rgba(220,240,245,.16));
+  --border-strong:light-dark(rgba(16,42,51,.32),rgba(220,240,245,.30));
+  --border-stronger:light-dark(rgba(16,42,51,.48),rgba(220,240,245,.46));
+  --text-warning:light-dark(#7a4a00,#f0c56b);
+  --bg-warning:light-dark(#fff3cc,#33290f);
+  --border-warning:light-dark(#c9a24a,#7a6220);
+  --text-danger:light-dark(#a12a2a,#ff9a9a);
+  --bg-danger:light-dark(#fde8e6,#3a1b1b);
+  --border-danger:light-dark(#c98484,#8a3a3a);
+  --text-success:light-dark(#1f6b4a,#7fd3b0);
+  --bg-success:light-dark(#e2f3ea,#123028);
+  --border-success:light-dark(#8db8a3,#3f7a62);
+  --brand:light-dark(#006b7a,#0f7f8c);
+  --text-inverse:light-dark(#ffffff,#ffffff);
+  --text-on-brand:light-dark(#ffffff,#ffffff);
+  --text-faint:light-dark(#4f6b75,#8fb0b8);
+  --text-accent-strong:light-dark(#00525e,#8fe0e8);
+  --text-danger-strong:light-dark(#8a1f1f,#ffb0b0);
+  --text-warning-strong:light-dark(#7a4a00,#f0c56b);
+  --text-warning-soft:light-dark(#5a4a00,#e0b86a);
+  --text-editor:light-dark(#102a33,#e6f4f6);
+  --surface-chat:light-dark(#e8f1f3,#10242b);
+  --surface-lock:light-dark(#f7fbfc,#0f2027);
+  --surface-toast:light-dark(#0f2a33,#0f2a33);
+  --text-toast-link:light-dark(#a8e6ef,#a8e6ef);
+  --status-ok:light-dark(#1f6b4a,#7fd3b0);
+  --status-ok-ring:light-dark(rgba(31,107,74,.18),rgba(127,211,176,.22));
+  --status-ok-alt:light-dark(#2f8a6a,#8fd3b0);
+  --status-ok-alt-ring:light-dark(rgba(47,138,106,.18),rgba(143,211,176,.22));
+  --status-err:light-dark(#a12a2a,#ff9a9a);
+  --status-err-ring:light-dark(rgba(161,42,42,.18),rgba(255,154,154,.22));
+  --status-err-alt:light-dark(#b84a4a,#ffb0b0);
+  --status-err-alt-ring:light-dark(rgba(184,74,74,.18),rgba(255,176,176,.22));
+  --status-warn:light-dark(#a06a00,#f0c56b);
+  --status-warn-strong:light-dark(#a06a00,#f0c56b);
+  --status-warn-ring:light-dark(rgba(160,106,0,.22),rgba(240,197,107,.22));
+  --status-warn-text:light-dark(#7a4a00,#f0c56b);
+  --status-busy:light-dark(#006b9a,#7fc7ff);
+  --status-busy-ring:light-dark(rgba(0,107,154,.2),rgba(127,199,255,.22));
+  --status-busy-alt:light-dark(#8a6a00,#d9b45a);
+  --status-busy-alt-ring:light-dark(rgba(138,106,0,.2),rgba(217,180,90,.22));
+  --status-ready:light-dark(#8a5a12,#e0b06a);
+  --status-ki-ok:light-dark(#1f6b4a,#7fd3b0);
+  --status-ki-idle:light-dark(#4f6b75,#8fb0b8);
+  --status-recording:light-dark(#a12a2a,#ff9a9a);
+  --status-goal-done:light-dark(#2f7a5a,#7fd3b0);
+  --shadow-panel:0 2px 10px rgba(10,30,40,.18);
+  --shadow-modal:0 8px 30px rgba(10,30,40,.25);
+  --shadow-toast:0 2px 12px rgba(10,30,40,.2);
+  --overlay-scrim:rgba(5,20,25,.5);
+  --update-bg:light-dark(#e0f0ff,#102a40);
+  --update-text:light-dark(#123a5a,#d6e6ff);
+  --update-border:light-dark(#8ab5d0,#3a5580);
+  --netbar-off-bg:light-dark(#f5e6c0,#3a2d0f);
+  --netbar-off-text:light-dark(#5a3a00,#f5d08a);
+  --unsaved-bg:light-dark(#ffe0c8,#3d2210);
+  --unsaved-text:light-dark(#5a2a00,#ffd9bf);
+  --unsaved-border:light-dark(#b4561a,#b4561a);
+  --logo-a:light-dark(#4f6b75,#b8d4da);
+  --logo-b:light-dark(#e07a2a,#f09a4a);
+  --logo-c:light-dark(#102a33,#e6f4f6);
+  --logo-w:light-dark(#2f8a7a,#7fd3b0);
+  --logo-d:light-dark(#ffffff,#13262d);
 }
 </style>
 </head>
@@ -1906,7 +2140,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "045fb90fd425", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "653ab23a5693", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
