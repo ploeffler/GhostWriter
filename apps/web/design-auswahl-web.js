@@ -237,3 +237,4 @@ function gwDesignBind(){
   });
 }
 if (typeof document !== "undefined" && document.addEventListener) gwDesignBind();
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { gwDesignRefresh(true).catch(() => {}); });
