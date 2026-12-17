@@ -57,7 +57,7 @@ function wideNav(d){
   nav.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("button"); if (!b || b.disabled) return;
     if (b.dataset.wsecChapter) return window.sendPrompt(GW.message(`Kapitel ${d.chapterNo} „${d.chapterTitle}“ öffnen`, "view.chapter", {chapter_id: b.dataset.wsecChapter}));
-    const s = byId.get(b.dataset.wsec); if (s && !s.current) wideOpen(s.id, s.no, s.title);
+    const s = byId.get(b.dataset.wsec); if (s && !s.current){ store.set("gw.book.chap", d.chapterId); wideOpen(s.id, s.no, s.title); }
   });
   nav.addEventListener("click", ev => {
     const sub = ev.target.closest && ev.target.closest("[data-wsub]");
@@ -513,17 +513,117 @@ function bookSectionList(row){
   box.innerHTML = `<div class="gw-bw-secs-h dim">Abschnitte · ${row.done} von ${row.total}</div><ul>${row.secs.map(s => `<li><button type="button" class="gw-bw-sec" data-bsec="${esc(s.id)}" data-no="${esc(s.no)}" title="${esc(typeof ST === "function" ? ST(s.status) : s.status)}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-bw-sec-no">${esc(s.no)}</span><span class="gw-bw-sec-t">${esc(s.title)}</span></button></li>`).join("")}</ul>`;
   box.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("[data-bsec]"); if (!b) return;
-    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s) wideOpen(s.id, s.no, s.title);
+    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s){ store.set("gw.book.chap", row.id); wideOpen(s.id, s.no, s.title); }
   });
   return box;
 }
-function bookAttachSections(left){
+function bookAttachSections(main){
   const byId = new Map(bookWideRows().map(r => [r.id, r]));
-  left.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
+  main.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
     if (btn.dataset.bsecs) return;
     const row = byId.get(btn.dataset.id); if (!row || !row.secs.length) return;
     const box = bookSectionList(row); btn.dataset.bsecs = "1"; btn.parentElement.insertAdjacentElement("afterend", box);
   });
+}
+/* #1455: Linke Spalte als Sitemap. Kapitel sind Überschriften, ihre Abschnitte zugeklappt; das aktuelle Kapitel
+   ist offen und markiert. Der Kapiteltitel öffnet das Kapitel, das Pfeilchen klappt nur die Abschnitte auf und zu. */
+function bookOpenMap(){
+  try { const v = JSON.parse(store.get("gw.book.open") || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+}
+function bookCurrentChapter(rows){
+  if (typeof S !== "undefined" && S && S.chap != null && rows[S.chap]) return rows[S.chap].id;
+  return (typeof store !== "undefined" && store.get("gw.book.chap")) || "";
+}
+function bookSubs(s){
+  if (!WSUB_ON()) return [];
+  const f = typeof cached === "function" ? cached(s.path) : null;
+  const t = f && f.text ? (typeof msOf === "function" ? msOf(f.text) : f.text) : "";
+  return t ? wsubUnits(t).filter(u => u.title) : [];
+}
+function bookSitemap(left, rows, matter){
+  const cur = bookCurrentChapter(rows), openMap = bookOpenMap(), old = left.querySelector(".gw-bw-sn");
+  (matter || []).forEach(m => { if (m.parentElement) m.parentElement.removeChild(m); });
+  if (old) old.remove();
+  const nav = document.createElement("nav"); nav.className = "gw-bw-sn"; nav.setAttribute("aria-label", "Buchnavigation");
+  (matter || []).forEach(m => nav.appendChild(m));
+  rows.forEach(row => {
+    const node = document.createElement("div"); node.className = "gw-bw-sn-node"; if (row.id === cur) node.classList.add("cur");
+    const head = document.createElement("div"); head.className = "gw-bw-sn-head";
+    const open = openMap[row.id] != null ? openMap[row.id] === "1" : row.id === cur;
+    const tog = document.createElement("button"); tog.type = "button"; tog.className = "gw-bw-sn-tog"; tog.dataset.btog = row.id;
+    tog.setAttribute("aria-expanded", String(open)); tog.setAttribute("aria-controls", "gw-bw-sn-secs-" + row.id);
+    tog.title = open ? "Abschnitte ausblenden" : "Abschnitte anzeigen";
+    const ti = document.createElement("i"); ti.className = "ti ti-chevron-" + (open ? "down" : "right"); ti.setAttribute("aria-hidden", "true"); tog.appendChild(ti);
+    const title = document.createElement("button"); title.type = "button"; title.className = "gw-bw-sn-title"; title.dataset.bchapter = row.id; title.title = "Kapitel öffnen";
+    if (row.id === cur) title.setAttribute("aria-current", "page");
+    const no = document.createElement("span"); no.className = "gw-bw-sn-no"; no.textContent = String(row.no);
+    const tt = document.createElement("span"); tt.className = "gw-bw-sn-t"; tt.textContent = row.title;
+    title.appendChild(no); title.appendChild(tt); head.appendChild(tog); head.appendChild(title);
+    const box = document.createElement("div"); box.className = "gw-bw-sn-secs"; box.id = "gw-bw-sn-secs-" + row.id; box.hidden = !open;
+    if (!row.secs.length){ const p = document.createElement("p"); p.className = "dim"; p.textContent = "Noch keine Abschnitte."; box.appendChild(p); }
+    const ul = document.createElement("ul");
+    row.secs.forEach(s => {
+      const li = document.createElement("li");
+      const b = document.createElement("button"); b.type = "button"; b.className = "gw-bw-sn-sec"; b.dataset.bsec = s.id; b.dataset.bno = s.no;
+      b.dataset.bch = row.id; b.dataset.btitle = s.title; b.title = typeof ST === "function" ? ST(s.status) : s.status;
+      const dot = document.createElement("span"); dot.className = "gw-dot gw-dot-" + wideDot(s.status); dot.setAttribute("aria-hidden", "true");
+      const sno = document.createElement("span"); sno.className = "gw-bw-sn-sno"; sno.textContent = s.no;
+      const st = document.createElement("span"); st.className = "gw-bw-sn-st"; st.textContent = s.title;
+      b.appendChild(dot); b.appendChild(sno); b.appendChild(st); li.appendChild(b);
+      const subs = bookSubs(s);
+      if (subs.length){
+        const sul = document.createElement("ul"); sul.className = "gw-bw-sn-sub";
+        subs.forEach(u => {
+          const sli = document.createElement("li"), sb = document.createElement("button"); sb.type = "button"; sb.className = "gw-bw-sn-subitem";
+          sb.dataset.bsec = s.id; sb.dataset.bno = s.no; sb.dataset.bch = row.id; sb.dataset.btitle = s.title; sb.textContent = u.title;
+          sli.appendChild(sb); sul.appendChild(sli);
+        });
+        li.appendChild(sul);
+      }
+      ul.appendChild(li);
+    });
+    box.appendChild(ul); node.appendChild(head); node.appendChild(box); nav.appendChild(node);
+  });
+  nav.addEventListener("click", ev => {
+    const t = ev.target.closest && ev.target.closest("[data-btog]");
+    if (t){
+      const on = t.getAttribute("aria-expanded") !== "true", box = t.closest(".gw-bw-sn-node").querySelector(".gw-bw-sn-secs");
+      t.setAttribute("aria-expanded", String(on)); t.title = on ? "Abschnitte ausblenden" : "Abschnitte anzeigen";
+      const icon = t.querySelector(".ti"); if (icon) icon.className = "ti ti-chevron-" + (on ? "down" : "right");
+      if (box) box.hidden = !on;
+      openMap[t.dataset.btog] = on ? "1" : "0"; store.set("gw.book.open", JSON.stringify(openMap)); return;
+    }
+    const b = ev.target.closest && ev.target.closest("[data-bchapter]");
+    if (b){ store.set("gw.book.chap", b.dataset.bchapter); return window.sendPrompt(GW.message(`Kapitel „${b.querySelector(".gw-bw-sn-t").textContent}“ öffnen`, "view.chapter", {chapter_id:b.dataset.bchapter})); }
+    const s = ev.target.closest && ev.target.closest("[data-bsec]");
+    if (s){ store.set("gw.book.chap", s.dataset.bch); wideOpen(s.dataset.bsec, s.dataset.bno, s.dataset.btitle); }
+  });
+  left.appendChild(nav); BOOK_WIDE.matter = matter || [];
+}
+function bookChecksAcc(card){
+  const d = document.createElement("details"); d.className = "gw-bw-checkacc";
+  const s = document.createElement("summary"), i = document.createElement("i"), l = document.createElement("span");
+  i.className = "ti ti-chevron-right gw-bw-acc-i"; i.setAttribute("aria-hidden", "true"); l.textContent = "Prüfungen";
+  s.appendChild(i); s.appendChild(l); d.appendChild(s); d.appendChild(card);
+  d.open = store.get("gw.book.checks") === "1";
+  d.addEventListener("toggle", () => store.set("gw.book.checks", d.open ? "1" : ""));
+  return d;
+}
+function bookCharList(pane){
+  pane.innerHTML = `<p class="dim">Figuren werden geladen …</p>`;
+  const render = (rows, err) => {
+    if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+    if (err){ pane.innerHTML = `<p class="dim">Figuren konnten nicht geladen werden.</p>`; return; }
+    if (!rows || !rows.length){
+      pane.innerHTML = `<p class="dim">Noch keine Figuren.</p><button type="button" class="btn" data-bfig-open>Figuren öffnen und anlegen</button>`;
+      const b = pane.querySelector("[data-bfig-open]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Figuren öffnen", "view.characters", {})));
+      return;
+    }
+    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}"><span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
+    pane.querySelectorAll("[data-bfig]").forEach(b => b.addEventListener("click", () => window.sendPrompt(GW.message(`Figur „${b.querySelector(".gw-bw-fig-n").textContent}“ öffnen`, "view.character", {character_id:b.dataset.bfig}))));
+  };
+  if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => render([], true));
+  else render([]);
 }
 function bookSources(){
   const src = (S.cfg && S.cfg.sources) || {}, bits = [];
@@ -537,10 +637,6 @@ function bookHistory(){
   const h = (S.projectGoal && S.projectGoal.PROGRESS && S.projectGoal.PROGRESS.history) || []; if (!h.length) return null;
   const rows = h.slice(-6).reverse().map(x => `<li><b>${esc(typeof deDate === "function" ? deDate(x.date) : x.date || "")}</b>${x.words != null ? ` · ${esc(typeof fmtNum === "function" ? fmtNum(x.words) : x.words)} Wörter` : ""}</li>`);
   const el = document.createElement("div"); el.className = "gw-bw-hist"; el.innerHTML = `<div class="gw-lbl">Verlauf</div><ul class="gw-info-l">${rows.join("")}</ul>`; return el;
-}
-function bookCharButton(frame){
-  const src = frame.querySelector("#gw-chars"); if (!src) return null;
-  const b = src.cloneNode(true); b.removeAttribute("id"); b.dataset.bchars = "1"; b.addEventListener("click", () => src.click()); return b;
 }
 function bookTab(frame, id){
   const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
@@ -560,7 +656,6 @@ function bookTabs(frame, right){
   };
   nodes.forEach(node => {
     if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')) add("chron", "Chronologie", "timeline", node);
-    else if (node.dataset && node.dataset.bchars) add("chars", "Figuren", "masks-theater", node);
     else {
       const head = (node.querySelector && node.querySelector("b") || {}).textContent || "";
       if (/Hintergrund-Warteschlange/.test(head)) add("queue", "Warteschlange", "list-check", node);
@@ -569,7 +664,7 @@ function bookTabs(frame, right){
       else add("history", "Verlauf", "history", node);
     }
   });
-  const ch = bookCharButton(frame); if (ch) add("chars", "Figuren", "masks-theater", ch);
+  add("chars", "Figuren", "masks-theater", null);   // #1455: Liste statt Link mit Anzahl
   const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
   const hist = bookHistory(); if (hist) add("history", "Verlauf", "history", hist);
   for (const [id, label, icon] of BOOK_TABS){
@@ -580,8 +675,10 @@ function bookTabs(frame, right){
     tabs.appendChild(t); right.appendChild(p);
   }
   if (!tabs.children.length) return;
+  bookCharList(panes.get("chars"));
   const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
   right.insertBefore(tabs, right.firstChild);
+  BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
     const ids = Array.from(tabs.querySelectorAll(".gw-tab")).map(t => t.dataset.btab), at = ids.indexOf(BOOK_WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
@@ -610,8 +707,13 @@ function bookSep(frame, left, right, kind, label){
 }
 function bookFold(frame, off){
   frame.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  foldSet(frame.querySelector("[data-bfold]"), off);
+  const b = frame.querySelector("[data-bfold]"); foldSet(b, off);
   const sep = frame.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+  // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
+  if (b){
+    if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
+    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+  }
 }
 function bookRestore(frame){
   const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
@@ -620,26 +722,46 @@ function bookRestore(frame){
   for (const k of Object.keys(WIDE_COLS)) wideSet(frame, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
   bookFold(frame, store.get("gw.wide.sideoff") === "1");
 }
+function bookWatchWidth(){
+  if (typeof window === "undefined" || typeof matchMedia !== "function" || BOOK_WIDE.mq) return;
+  BOOK_WIDE.mq = matchMedia("(min-width:1400px)");
+  const on = () => {
+    if (S.view !== "project" || typeof show !== "function" || BOOK_WIDE.resize) return;
+    BOOK_WIDE.resize = true;
+    Promise.resolve(show("project")).finally(() => { BOOK_WIDE.resize = false; });
+  };
+  if (BOOK_WIDE.mq.addEventListener) BOOK_WIDE.mq.addEventListener("change", on);
+}
 function bookWideApply(root){
+  bookWatchWidth();
   const frame = root.querySelector ? root.querySelector("#gw-frame") : null; if (!frame || frame.dataset.bookwide) return;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return;   // unter 1400 px bleibt die gestapelte Ansicht unverändert
   const one = root.closest ? root.closest(".one") : null, left = document.createElement("div"), main = document.createElement("div"), right = document.createElement("div");
   left.className = "gw-bw-col gw-bw-left"; main.className = "gw-bw-col gw-bw-main"; right.className = "gw-bw-col gw-bw-right";
-  const kids = Array.from(frame.children);
+  const kids = Array.from(frame.children), matter = [], chapters = [];
   // #1381: Spalten zuerst anhängen, dann füllen. Bricht danach etwas ab, bleiben Kapitel und Abschnitte sichtbar,
   // statt in Containern zu hängen, die nie im Dokument landen.
   frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
-  kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+  kids.forEach(el => { el.style.order = ""; });
   kids.forEach(el => {
     const ifv = el.getAttribute("data-gw-if") || "";
-    (ifv === "CHAPTERS" || ifv === "MATTER_FRONT" || ifv === "MATTER_BACK" ? left : ifv === "CHRONOLOGY_TEXT" ? right : main).appendChild(el);
+    if (ifv === "CHAPTERS") chapters.push(el);
+    else if (ifv === "MATTER_FRONT" || ifv === "MATTER_BACK") matter.push(el);
+    else if (ifv === "CHRONOLOGY_TEXT") right.appendChild(el);
+    else main.appendChild(el);
   });
   const goal = Array.from(root.children).find(el => el.hasAttribute && el.hasAttribute("data-gw-goal")); if (goal) main.appendChild(goal);
   if (one) Array.from(one.children).filter(el => el !== root && el.classList && el.classList.contains("card")).forEach(el => {
     const head = (el.querySelector("b") || {}).textContent || "";
-    if (el.classList.contains("chk-card")) main.appendChild(el);
+    if (el.classList.contains("chk-card")) main.appendChild(bookChecksAcc(el));
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
-  bookAttachSections(left); bookTabs(frame, right);
+  const rows = bookWideRows();
+  bookSitemap(left, rows, matter);
+  chapters.forEach(el => main.appendChild(el));   // #1455: Kapitelboxen unter die Prüfungen
+  bookAttachSections(main);
+  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => btn.addEventListener("click", () => store.set("gw.book.chap", btn.dataset.id)));
+  bookTabs(frame, right);
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
   frame.classList.add("gw-book-wide"); frame.dataset.bookwide = "on";
@@ -650,6 +772,7 @@ function bookWideApply(root){
 /* #1381: Die Buchansicht zeichnet nach, wenn die Struktur erst nach dem Aufbau eintrifft (später Ladevorgang, Reload, Deep-Link). */
 function bookWideRefresh(){
   if (typeof document === "undefined" || !document.querySelector || typeof S === "undefined") return false;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return false;
   const frame = document.querySelector("#gw-frame"); if (!frame) return false;
   const left = frame.querySelector(".gw-bw-left");
   if (!left){   // Aufbau kam vor den Kapiteln: Ansicht neu zeichnen, sobald es welche gibt (einmal, keine Schleife)
@@ -659,12 +782,11 @@ function bookWideRefresh(){
     }
     return true;
   }
-  left.querySelectorAll("button.gw-ch[data-id]").forEach(btn => {
-    const holder = btn.parentElement, box = holder && holder.nextElementSibling;   // bookAttachSections hängt die Liste hinter den Halter des Kapitels
-    if (box && box.classList && box.classList.contains("gw-bw-secs")) box.remove();
-    delete btn.dataset.bsecs;
-  });
-  bookAttachSections(left);
+  const main = frame.querySelector(".gw-bw-main"); if (!main) return true;
+  main.querySelectorAll(".gw-bw-secs").forEach(box => box.remove());
+  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => { delete btn.dataset.bsecs; });
+  bookSitemap(left, bookWideRows(), BOOK_WIDE.matter || []);
+  bookAttachSections(main);
   return true;
 }
 GW_PORTS.onBookStruct = () => bookWideRefresh();

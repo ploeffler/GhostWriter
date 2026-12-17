@@ -47,6 +47,7 @@ class WebBuild(unittest.TestCase):
         sources = {p.resolve() for p in WEB.glob('*.js') if p.name not in {'sw.js', 'sw.src.js'}}
         sources |= {p.resolve() for p in (WEB / 'ai').glob('*.js')}
         sources.add((WEB / 'web.css').resolve())
+        sources.add((WEB / 'buch-breit.css').resolve())
         self.assertEqual(sorted(map(str, sources - used)), [], 'Quelle nicht in index.src.html eingebunden')
         self.assertEqual(sorted(map(str, used - shared - sources)), [], 'Unbekannte Quelle in index.src.html')
 
