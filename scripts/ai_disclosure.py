@@ -324,7 +324,7 @@ def problems(config, has_part):
                    'oder „nur Mindestangabe“ wählen).')
     place = placement(config)
     if place == 'imprint' and not ((config.get('typesetting') or {}).get('imprint', True)):
-        out.append('KI-Angabe: Ort ist das Impressum, das Impressum ist aber ausgeschaltet (Projekteinstellungen).')
+        out.append('KI-Angabe: Ort ist das Impressum, das Impressum ist aber ausgeschaltet (Bucheinstellungen).')
     if place in ('foreword', 'afterword') and not has_part(place):
         name = 'Vorwort' if place == 'foreword' else 'Nachwort'
         out.append(f'KI-Angabe: Ort ist das {name}, es gibt aber kein freigegebenes {name}.')

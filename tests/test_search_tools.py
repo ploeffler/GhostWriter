@@ -85,6 +85,8 @@ class NetzfreigabeTest(unittest.TestCase):
         import search_http
         text = search_http.blocked_message('Wikipedia', ('*.wikipedia.org',))
         self.assertIn('*.wikipedia.org', text)
+        self.assertIn('Bucheinstellungen', text)
+        self.assertNotIn('Projekteinstellungen', text)
         self.assertIn('Allowed domains', text)
         self.assertIn('Allow package managers', text)
 

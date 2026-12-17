@@ -36,7 +36,7 @@ def blocked_message(label, hosts=()):
     """Meldung bei gesperrtem Netz: Dienst, Hosts und Ort der Einstellung (#958)."""
     host_text = ', '.join(hosts) if hosts else 'die Hosts des Dienstes (siehe docs/DIENSTE-NUTZEN.md)'
     return (f'{label}: Der Netzzugang ist gesperrt. Für {label} sind diese Hosts freizugeben: {host_text}. '
-            'Einstellung: Claude → Projekteinstellungen → Cloud-Umgebung → Zahnrad → Allowed domains; '
+            'Einstellung: Claude → Bucheinstellungen → Cloud-Umgebung → Zahnrad → Allowed domains; '
             'ChatGPT/Codex sinngemäß. „Allow package managers“ angehakt lassen; Unteradressen mit *., '
             'z. B. *.wikipedia.org. GitHub-Actions-Läufe haben offenes Netz und brauchen das nicht.')
 
