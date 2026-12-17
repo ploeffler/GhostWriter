@@ -633,11 +633,6 @@ function bookSources(){
   if (!bits.length) return null;
   const el = document.createElement("div"); el.className = "gw-bw-src"; el.innerHTML = `<div class="gw-lbl">Quellen</div><ul class="gw-info-l">${bits.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`; return el;
 }
-function bookHistory(){
-  const h = (S.projectGoal && S.projectGoal.PROGRESS && S.projectGoal.PROGRESS.history) || []; if (!h.length) return null;
-  const rows = h.slice(-6).reverse().map(x => `<li><b>${esc(typeof deDate === "function" ? deDate(x.date) : x.date || "")}</b>${x.words != null ? ` · ${esc(typeof fmtNum === "function" ? fmtNum(x.words) : x.words)} Wörter` : ""}</li>`);
-  const el = document.createElement("div"); el.className = "gw-bw-hist"; el.innerHTML = `<div class="gw-lbl">Verlauf</div><ul class="gw-info-l">${rows.join("")}</ul>`; return el;
-}
 function bookTab(frame, id){
   const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
   if (!tabs.length) return;
@@ -645,6 +640,7 @@ function bookTab(frame, id){
   BOOK_WIDE.tab = id;
   tabs.forEach(t => { const on = t.dataset.btab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
   panes.forEach(p => p.classList.toggle("on", p.dataset.bpane === id));
+  if (id === "history" && typeof bookVerlaufOpen === "function") bookVerlaufOpen(frame.querySelector('[data-bpane="history"]'));
 }
 function bookTabs(frame, right){
   const nodes = Array.from(right.children), tabs = document.createElement("div"), panes = new Map();
@@ -665,8 +661,8 @@ function bookTabs(frame, right){
     }
   });
   add("chars", "Figuren", "masks-theater", null);   // #1455: Liste statt Link mit Anzahl
+  add("history", "Verlauf", "history", null);       // #1457: Prüfungen und abgeschlossene Pakete, lädt beim Öffnen
   const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
-  const hist = bookHistory(); if (hist) add("history", "Verlauf", "history", hist);
   for (const [id, label, icon] of BOOK_TABS){
     const p = panes.get(id); if (!p) continue;
     const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.dataset.btab = id; t.id = "gw-btab-" + id;
@@ -676,6 +672,7 @@ function bookTabs(frame, right){
   }
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
+  if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
   const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
   right.insertBefore(tabs, right.firstChild);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
@@ -750,6 +747,7 @@ function bookWideApply(root){
     else if (ifv === "CHRONOLOGY_TEXT") right.appendChild(el);
     else main.appendChild(el);
   });
+  main.querySelectorAll('[data-gw-if="CHECKS_RECENT_TEXT"]').forEach(el => el.remove());   // #1457: nur breit, der Reiter ersetzt den Hinweis
   const goal = Array.from(root.children).find(el => el.hasAttribute && el.hasAttribute("data-gw-goal")); if (goal) main.appendChild(goal);
   if (one) Array.from(one.children).filter(el => el !== root && el.classList && el.classList.contains("card")).forEach(el => {
     const head = (el.querySelector("b") || {}).textContent || "";
