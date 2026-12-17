@@ -1,6 +1,12 @@
 import unittest
 
-from scripts.merge_watch import auto_merge_allowed, auto_ready, evaluate, needs_attention
+from scripts.merge_watch import (
+    AUTO_MERGE_BIS,
+    auto_merge_allowed,
+    auto_ready,
+    evaluate,
+    needs_attention,
+)
 
 
 def pr(**changes):
@@ -151,6 +157,16 @@ class AttentionTests(unittest.TestCase):
 
 
 class VersionBoundTests(unittest.TestCase):
+    def test_default_boundary_reaches_1_9_20(self):
+        self.assertEqual(AUTO_MERGE_BIS, "1.9.20")
+        self.assertTrue(auto_merge_allowed("1.9.20"))
+        self.assertFalse(auto_merge_allowed("1.9.21"))
+
+    def test_auto_ready_reports_default_boundary(self):
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.21")
+        self.assertFalse(ok)
+        self.assertIn("Auto-Merge endet mit 1.9.20", reason)
+
     def test_allowed_up_to_given_release(self):
         self.assertTrue(auto_merge_allowed("1.9.7", "1.9.10"))
         self.assertTrue(auto_merge_allowed("1.9.10", "1.9.10"))

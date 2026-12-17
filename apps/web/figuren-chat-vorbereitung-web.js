@@ -16,6 +16,7 @@ function figureVorbereitungPrompt(name, context){
     "Das ist ein technischer Vorlauf, keine Frage an dich. Antworte noch nicht in der Rolle und beginne keine Textarbeit.",
     "Lies zuerst den aktuellen Stand des Buch-Repositorys" + (repo ? " " + repo : "") + (branch ? " (Branch " + branch + ")" : "") + " neu.",
     "Lade die Figurenanleitung docs/start/figuren.md; fehlt sie noch, die Regeln für Buchtext aus START.md.",
+    "Ändere keine Dateien; lies nur.",
     "Warte danach auf die Frage des Autors. Wenn du bereit bist und nichts zu melden hast, antworte nur mit BEREIT.",
     "",
     context ? String(context).trim() : ""
