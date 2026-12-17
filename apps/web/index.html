@@ -1906,7 +1906,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "355ac5bafc5d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "045fb90fd425", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -5972,7 +5972,7 @@ async function kiFigurenStyleSave(form){
   const {style, problem} = kiFigurenStyleInputs(form); if (problem) return problem;
   let old = {}; try { old = window.jsyaml.load((await getFile("images/stil.yml", S.readRef, true)).text) || {}; } catch (e) {}
   const merged = Object.assign({}, old, style);
-  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Projekts gespeichert", {action:"figurenbild.stil.save"});
+  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Buchs gespeichert", {action:"figurenbild.stil.save"});
   KI.msg = "Bildstil gespeichert. Er gilt für neue Figurenbilder.";
   return "";
 }
@@ -8169,7 +8169,7 @@ function psSection(md, headRe, headNew, value){
   return md.replace(/\n*$/, "\n\n") + "## " + headNew + "\n\n" + value.trim() + "\n";
 }
 async function psSave(kind, d){
-  const label = kind === "settings" ? "Projekteinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
+  const label = kind === "settings" ? "Bucheinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
   busy("Wird gespeichert …");
   let ok = false;
   try {
@@ -8222,7 +8222,7 @@ async function psSave(kind, d){
   S.from = null; return show("project");
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
-  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Projekteinstellungen"),
+  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Bucheinstellungen"),
   "project.settings.update": data => psSave("settings", data),
   "project.output.open": () => psOpen("ausgabeoptionen", psOutputData, "Ausgabeoptionen"),
   "project.output.update": data => psSave("output", data)
@@ -8396,7 +8396,7 @@ function psExtraRender(st){
   if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Anbieter",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
-      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Projektwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Projektwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
+      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Buchwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Buchwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
       + psInput("parallel","Parallele Aufträge (1–16, leer = Vorgabe)",a.parallel,"number",'min="1" max="16" step="1"') + psInput("lt_language","LanguageTool-Sprache (leer = Buchsprache)",lt.language) + psArea("lt_words","Eigene Wörter (eines je Zeile)",(lt.words || []).join("\n")) + psArea("lt_rules","Ausgeschaltete LanguageTool-Regeln (eine je Zeile)",(lt.disabled_rules || []).join("\n"));
   } else if (kind === "rules"){
     html = '<p>Jede Stufe setzt die Regeln ihrer Gruppe gemeinsam. Lockern braucht einen zweiten, ausdrücklichen Klick. Abschnitt und Kapitel abschließen bleibt immer Pflicht.</p>';
@@ -8719,7 +8719,7 @@ async function timelineView(){
   S.chap = null; S.sec = null; crumbs(); busy("Zeitleiste wird geladen …");
   try {
     const d = await timelineData();
-    const hint = d.EMPTY_TEXT ? `<p class="dim" style="margin-top:10px">Gerade im Chat erstellt? Die Zeitleiste liest den Buch-Branch. Ein offenes Änderungspaket musst du zuerst übernehmen: in der Projektübersicht unter „Offene Pakete“, Gesprächssicherungen im Chat mit „Session übernehmen“.</p>` : "";
+    const hint = d.EMPTY_TEXT ? `<p class="dim" style="margin-top:10px">Gerade im Chat erstellt? Die Zeitleiste liest den Buch-Branch. Ein offenes Änderungspaket musst du zuerst übernehmen: in der Buchübersicht unter „Offene Pakete“, Gesprächssicherungen im Chat mit „Session übernehmen“.</p>` : "";
     return widget("zeitleiste", d, hint + `<p class="dim" style="margin-top:10px">Hinweise zur Chronologie (Überschneidungen, Lücken, Widersprüche) gibt es im Chat mit „Chronologie prüfen“.</p>`);
   }
   catch (e) { S.msg = {kind:"err", html:"<b>Die Zeitleiste ließ sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
@@ -12258,7 +12258,7 @@ const base = () => ({LANGUAGE:"de", HEAD_SHA:S.head});
 const shortTitle = () => (S.cfg.project || {}).title_short || S.book.title_short || S.book.title;
 /* Kosten nur fürs ganze Buch (#754): Gibt es Buchkosten, aber nirgends Kosten bei Kapiteln, ist „–“ dort kein Fehler. Gleiche Texte wie scripts/render_view.py. */
 const projectOnlyCosts = () => { const c = (S.idx.project || {}).cost; return !!(c && c.amount != null) && !(S.struct || []).some(x => x.cost && x.cost.amount != null); };
-const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Projektübersicht";
+const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Buchübersicht";
 const costShown = (k, only) => (k && k.text && k.text !== "–") ? k.text : only ? "– (nur Buch)" : "–";
 const costTip = (k, base, only) => (k && k.text && k.text !== "–") || !only ? base : COST_ONLY_HINT;
 async function chronologyText(){
@@ -12269,7 +12269,7 @@ async function chronologyText(){
   } catch (e) { return ""; }
 }
 async function projectData(){
-  await loadSecFiles(allSecs(), "Projektübersicht wird geladen");
+  await loadSecFiles(allSecs(), "Buchübersicht wird geladen");
   const p = S.cfg.project || {}, ix = S.idx.project || {};
   let totalWords = 0, totalSections = 0, totalWritten = 0, totalApproved = 0;
   const rows = chapters().map((c, i) => {
@@ -12455,7 +12455,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(arg); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Die Daten zum Buch werden geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
@@ -12998,7 +12998,7 @@ async function localCommit(files, message, opts){
 function savedMsg(what, r){
   if (r.nothing) return {kind:"info", html:"Keine Änderungen – nichts gespeichert."};
   if (r.local) return {kind:"warn", html:`<b>${esc(what)}</b> Nur auf diesem Gerät gespeichert, noch nicht hochgeladen. Es wird hochgeladen, sobald GitHub wieder erreichbar ist; oben steht, was wartet.`};
-  return r.pr ? {kind:"ok", html:`<b>${esc(what)}</b> Änderungspaket <a href="${esc(r.pr.url)}" target="_blank" rel="noopener">#${r.pr.number}</a> ist offen – übernehmen kannst du es in der Projektübersicht.`}
+  return r.pr ? {kind:"ok", html:`<b>${esc(what)}</b> Änderungspaket <a href="${esc(r.pr.url)}" target="_blank" rel="noopener">#${r.pr.number}</a> ist offen – übernehmen kannst du es in der Buchübersicht.`}
               : {kind:"warn", html:`<b>${esc(what)}</b> Gespeichert auf dem Arbeits-Branch. Das Änderungspaket konnte nicht angelegt werden: ${esc(r.note)}`};
 }
 const failMsg = e => ({kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e)) + (e && (e.code === "server_unavailable" || e.code === "upstream_error") ? " Möglicherweise ist es trotzdem angekommen – lade neu, bevor du es nochmals versuchst." : "")});
@@ -13314,8 +13314,8 @@ async function projectUpdate(d){
     if (d.language) t = projectSet(t, "language", yq(d.language));
     if (d.language === (S.cfg.project || {}).language) delete d.language;
     if (Array.isArray(d.translations_planned) && d.translations_planned.join(",") !== ((S.cfg.project || {}).translations_planned || []).join(",")) t = projectSet(t, "translations_planned", "[" + d.translations_planned.join(", ") + "]");
-    const r = await commit(t === cur ? [] : [{path:"ghostwriter.yml", content:t}], "Projektdaten geändert", {action:"project.update"});
-    S.msg = savedMsg("Projektdaten gespeichert.", r);
+    const r = await commit(t === cur ? [] : [{path:"ghostwriter.yml", content:t}], "Buchdaten geändert", {action:"project.update"});
+    S.msg = savedMsg("Buchdaten gespeichert.", r);
   } catch (e) { S.msg = failMsg(e); }
   S.from = null; show("project");
 }
@@ -14445,7 +14445,7 @@ async function webCheck(id){
   const pending = jobs.some(j => j.state === "open"), missing = gone.length > done.length;
   if (done.length){ S.webJobs[id] = mine.filter(n => names.includes(n)); await loadBookData(work); }
   if (!lines.length) lines.push(missing ? "<b>Noch kein Ergebnis.</b>" : "<b>Keine Rechercheaufträge zu diesem Abschnitt.</b>");
-  if (done.length) lines.push("Übernehmen kannst du Ergebnisse mit dem Änderungspaket in der Projektübersicht.");
+  if (done.length) lines.push("Übernehmen kannst du Ergebnisse mit dem Änderungspaket in der Buchübersicht.");
   if (pending || missing) btns.add(again);
   const kind = jobs.some(j => j.state === "failed") ? "err" : done.length && !pending ? "ok" : "info";
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};
@@ -14932,7 +14932,7 @@ function skillGuide(){
 Skillauswahl: Nenne zu Beginn einer Aufgabe in einem Satz, welchen Skill du verwendest (oder dass keiner passt); der persönliche Skill geht vor.
 Auswahlfragen: Biete bei passenden Entscheidungen wenige verständliche Optionen und eine eigene Antwort an; dazwischen sprich frei, keine Durchklickstrecke.
 Verständliche Ausgaben: Antworte im einfachen Modus in Alltagssprache und kurz, ohne unnötige Git-Fachbegriffe; Fehler, Risiken und ausstehende Freigaben nie verschweigen.
-Qualitätssicherung: Lies vor dem Abschluss einer Schreib- oder Überarbeitungsaufgabe die ganze betroffene Einheit; prüfe Logik, Chronologie, Kontinuität, Perspektive, Ton und Sprache gegen die Projektvorgaben; vermeide KI-typische Muster (kein ankündigender Schlusssatz, keine zusammenfassenden Formeln, keine Moral am Absatzende); kein Pathos, nichts von anderen Autoren oder aus anderen Büchern übernehmen, Figuren in sexuellen Szenen immer eindeutig erwachsen; leite eine Freigabe nie aus einem Prüfergebnis ab.`);
+Qualitätssicherung: Lies vor dem Abschluss einer Schreib- oder Überarbeitungsaufgabe die ganze betroffene Einheit; prüfe Logik, Chronologie, Kontinuität, Perspektive, Ton und Sprache gegen die Vorgaben des Buchs; vermeide KI-typische Muster (kein ankündigender Schlusssatz, keine zusammenfassenden Formeln, keine Moral am Absatzende); kein Pathos, nichts von anderen Autoren oder aus anderen Büchern übernehmen, Figuren in sexuellen Szenen immer eindeutig erwachsen; leite eine Freigabe nie aus einem Prüfergebnis ab.`);
   }
   if (g){
     used.push("ghostwriter");

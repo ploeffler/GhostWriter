@@ -45,7 +45,7 @@ async function kiFigurenStyleSave(form){
   const {style, problem} = kiFigurenStyleInputs(form); if (problem) return problem;
   let old = {}; try { old = window.jsyaml.load((await getFile("images/stil.yml", S.readRef, true)).text) || {}; } catch (e) {}
   const merged = Object.assign({}, old, style);
-  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Projekts gespeichert", {action:"figurenbild.stil.save"});
+  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Buchs gespeichert", {action:"figurenbild.stil.save"});
   KI.msg = "Bildstil gespeichert. Er gilt für neue Figurenbilder.";
   return "";
 }

@@ -155,7 +155,7 @@ function psSection(md, headRe, headNew, value){
   return md.replace(/\n*$/, "\n\n") + "## " + headNew + "\n\n" + value.trim() + "\n";
 }
 async function psSave(kind, d){
-  const label = kind === "settings" ? "Projekteinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
+  const label = kind === "settings" ? "Bucheinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
   busy("Wird gespeichert …");
   let ok = false;
   try {
@@ -208,7 +208,7 @@ async function psSave(kind, d){
   S.from = null; return show("project");
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
-  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Projekteinstellungen"),
+  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Bucheinstellungen"),
   "project.settings.update": data => psSave("settings", data),
   "project.output.open": () => psOpen("ausgabeoptionen", psOutputData, "Ausgabeoptionen"),
   "project.output.update": data => psSave("output", data)
@@ -382,7 +382,7 @@ function psExtraRender(st){
   if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Anbieter",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
-      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Projektwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Projektwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
+      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Buchwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Buchwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
       + psInput("parallel","Parallele Aufträge (1–16, leer = Vorgabe)",a.parallel,"number",'min="1" max="16" step="1"') + psInput("lt_language","LanguageTool-Sprache (leer = Buchsprache)",lt.language) + psArea("lt_words","Eigene Wörter (eines je Zeile)",(lt.words || []).join("\n")) + psArea("lt_rules","Ausgeschaltete LanguageTool-Regeln (eine je Zeile)",(lt.disabled_rules || []).join("\n"));
   } else if (kind === "rules"){
     html = '<p>Jede Stufe setzt die Regeln ihrer Gruppe gemeinsam. Lockern braucht einen zweiten, ausdrücklichen Klick. Abschnitt und Kapitel abschließen bleibt immer Pflicht.</p>';
