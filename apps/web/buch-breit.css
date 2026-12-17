@@ -48,6 +48,27 @@
   .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:12px}
   .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:12px;text-align:right;overflow-wrap:anywhere}
 
+  /* Verlauf: Prüfungen und abgeschlossene Pakete (#1457) */
+  .gw-vh{display:flex;flex-direction:column;gap:14px}
+  .gw-vh-grp{display:flex;flex-direction:column;gap:6px}
+  .gw-vh-h{margin:0;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+  .gw-vh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-vh-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+  a.gw-vh-row:hover,button.gw-vh-row:hover{background:var(--surface-2)}
+  .gw-vh-row.is-static{cursor:default}
+  .gw-vh-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-vh-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+  .gw-vh-main b{font-weight:600;overflow-wrap:anywhere}
+  .gw-vh-title{color:var(--text-secondary);overflow-wrap:anywhere}
+  .gw-vh-res{font-size:12px}
+  .gw-vh-res.ok{color:var(--text-success)}
+  .gw-vh-res.warn{color:var(--text-warning)}
+  .gw-vh-res.err{color:var(--text-danger)}
+  .gw-vh-res.dim{color:var(--text-muted)}
+  .gw-vh-meta{flex:none;max-width:45%;font-size:11px;color:var(--text-muted);text-align:right;overflow-wrap:anywhere}
+  .gw-vh-row>.ti{flex:none;margin-top:2px;font-size:15px;color:var(--text-muted)}
+  .gw-vh .btn{align-self:flex-start}
+
   /* Eingeklappt: keine Spur und kein Trenner für die rechte Spalte; der Knopf steht in der Mitte */
   #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
   #gw-frame.gw-book-wide.gw-side-off>.gw-bw-right,

@@ -125,6 +125,29 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-goal-spark{display:block;margin-top:6px;max-width:100%;height:28px}
 .gw-goal-spark polyline{fill:none;stroke:var(--text-accent,#b45309);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .gw-book>.gw-goal{margin:8px 0 0;padding:8px 0 0;border:0;border-top:.5px solid var(--border,#d6d9db);border-radius:0;background:transparent}
+/* Abstands- und Schriftskala (#1445): benannte Tokens für die heute verwendeten Werte.
+   Die Tokens bilden die vorhandenen px-Werte 1:1 ab; 4/8/12/16 px entsprechen den
+   vorhandenen --gap- und --pad-Werten. Keine neuen Größen, keine Umgestaltung. */
+:root{
+  --space-0:0px;
+  --space-2:2px;
+  --space-4:4px;
+  --space-5:5px;
+  --space-6:6px;
+  --space-8:8px;
+  --space-10:10px;
+  --space-12:12px;
+  --space-16:16px;
+  --space-18:18px;
+  --space-24:24px;
+  --space-28:28px;
+  --font-11:11px;
+  --font-12:12px;
+  --font-13:13px;
+  --font-14:14px;
+  --gw-chapter-title-grow:12ch;
+  --gw-chapter-title-min:8ch;
+}
 .netbar{padding:8px 16px;font-size:13px;text-align:center;background:var(--surface-2,#f1efe7);border-bottom:.5px solid var(--border,#d6d3c8);color:var(--text-primary,#222)}
 .netbar.off{background:light-dark(#fdecc8,#3a2d0f);color:light-dark(#5c3d00,#f5d08a)}
 .netbar[hidden]{display:none}
@@ -170,7 +193,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 @media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
 .vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
 #ohquota{font-size:11px;color:var(--text-3,#777);white-space:nowrap}#ohquota.quota-low{color:#b91c1c;font-weight:600}
-.kistatus{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:230px;padding:5px 8px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
 .kistatus:hover{background:var(--surface-2,#f1efe7)}
 .kistatus:focus-visible{outline:2px solid var(--border-accent,#e8731c);outline-offset:1px}
 .kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -182,7 +205,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .kistatus[data-state="warn"]{color:#8a4b00}
 .kistatus[data-state="warn"] .kistatus-lamp{background:#d99400;box-shadow:0 0 0 3px rgba(217,148,0,.22)}
 .kistatus[data-state="busy"] .kistatus-lamp{background:#1565c0;box-shadow:0 0 0 3px rgba(21,101,192,.2)}
-@media (max-width:700px){.kistatus{max-width:36px;padding:6px 8px}.kistatus-text{display:none}}
+@media (max-width:700px){.kistatus{max-width:36px;padding:var(--space-6) var(--space-8)}.kistatus-text{display:none}}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
@@ -208,7 +231,7 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:0;gap:0}
   .vers{display:none}
-  #kistatus{order:1;padding:6px 8px}
+  #kistatus{order:1;padding:var(--space-6) var(--space-8)}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
   .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
   .crumbs::-webkit-scrollbar{display:none}
@@ -262,12 +285,12 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
 /* Äußerer Abstand des Buchinhalts (#1383): --gw-margin steht an der Wurzel und gilt damit in Buch-, Abschnitts-
    und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
-:root{--gw-margin:24px}
-.one{max-width:none;padding-inline:var(--gw-margin,24px)}
+:root{--gw-margin:var(--space-24)}
+.one{max-width:none;padding-inline:var(--gw-margin,var(--space-24))}
 /* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
-main:has(>.one){max-width:none;padding-inline:0}
+main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 /* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
-.gw-ch .gw-r>span:nth-child(2){flex:1 1 12ch!important;min-width:8ch!important;overflow-wrap:break-word!important}
+.gw-ch .gw-r>span:nth-child(2){flex:1 1 var(--gw-chapter-title-grow)!important;min-width:var(--gw-chapter-title-min)!important;overflow-wrap:break-word!important}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
@@ -310,11 +333,11 @@ main:has(>.one){max-width:none;padding-inline:0}
   .gw-side-off .gw-tab-i{display:inline-block}
   .gw-side-off .gw-tab .gw-tab-i{font-size:18px}
 }
-.gw-sn-chap{display:block;margin:0 0 8px;text-align:left;font-size:14px;font-weight:600}
+.gw-sn-chap{display:block;margin:0 0 var(--space-8);text-align:left;font-size:var(--font-14);font-weight:600}
 .gw-sn-prog{height:5px;background:var(--border);overflow:hidden}.gw-sn-prog i{display:block;height:100%;background:var(--text-accent)}
-.gw-sn-count{margin:4px 0 10px;font-size:12px}
+.gw-sn-count{margin:var(--space-4) 0 var(--space-10);font-size:var(--font-12)}
 .gw-sn-list{list-style:none;margin:0 0 10px;padding:0}
-.gw-sn-item{display:flex;align-items:baseline;gap:8px;width:100%;min-height:36px;padding:6px 8px;border:0;border-left:3px solid transparent;background:transparent;color:var(--text-primary);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.gw-sn-item{display:flex;align-items:baseline;gap:var(--space-8);width:100%;min-height:36px;padding:var(--space-6) var(--space-8);border:0;border-left:3px solid transparent;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-14);text-align:left;cursor:pointer}
 .gw-sn-item:hover{background:var(--surface-2)}
 .gw-sn-item.cur{background:var(--bg-accent);border-left-color:var(--text-accent);font-weight:600;cursor:default}
 .gw-sn-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
@@ -323,17 +346,17 @@ main:has(>.one){max-width:none;padding-inline:0}
 .gw-dot-ok{background:#2e7d32}.gw-dot-ready{background:#b7791f}.gw-dot-work{background:#e8731c}.gw-dot-plan{background:var(--border-strong)}
 .gw-sn-step{display:flex;gap:8px}.gw-sn-step .btn{flex:1}
 /* Q180 (#1086): Unterabschnitte in der linken Spalte, Einfügen und Medienwarnung */
-.gw-sn-sub{list-style:none;margin:2px 0 6px;padding:0 0 0 10px;border-left:.5px solid var(--border)}
-.gw-sn-subitem{display:flex;align-items:baseline;gap:8px;width:100%;min-height:30px;padding:4px 8px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.gw-sn-sub{list-style:none;margin:var(--space-2) 0 var(--space-6);padding:0 0 0 var(--space-10);border-left:.5px solid var(--border)}
+.gw-sn-subitem{display:flex;align-items:baseline;gap:var(--space-8);width:100%;min-height:30px;padding:var(--space-4) var(--space-8);border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
 .gw-sn-subitem:hover{background:var(--surface-2);color:var(--text-primary)}
 .gw-sn-subt{min-width:0;overflow-wrap:anywhere}
 .gw-sn-subm{flex:none;margin-left:auto;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .gw-sn-subitem.warn .gw-sn-subt,.gw-sn-subm.warn{color:#b7791f}
 .gw-sn-add{margin:0 0 10px}
-.gw-sn-form{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.gw-sn-form input{flex:1 1 100%;min-height:32px;padding:4px 8px;border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary);font:inherit}
+.gw-sn-form{display:flex;flex-wrap:wrap;gap:var(--space-6);margin:0 0 var(--space-10)}
+.gw-sn-form input{flex:1 1 100%;min-height:32px;padding:var(--space-4) var(--space-8);border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary);font:inherit}
 .gw-sn-form .btn{flex:1}
-.gw-wsub-warn{margin:6px 0 0;font-size:13px;color:#b7791f}
+.gw-wsub-warn{margin:var(--space-6) 0 0;font-size:var(--font-13);color:#b7791f}
 /* B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle */
 .gw-jump{cursor:pointer}.gw-jump:hover{background:var(--surface-2)}
 .gw-info-l{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
@@ -346,36 +369,36 @@ main:has(>.one){max-width:none;padding-inline:0}
 /* Q244 (#1052): Chat unten in der mittleren Spalte, Höhe begrenzt, Tastatur über details/summary.
    Auf schmalen Geräten steht dasselbe Panel unter dem Editor; es lädt erst beim Aufklappen. */
 .gw-wchat{display:block;border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary)}
-.gw-wchat summary{display:flex;align-items:baseline;gap:8px;min-height:40px;padding:8px 12px;cursor:pointer;font-size:14px}
+.gw-wchat summary{display:flex;align-items:baseline;gap:var(--space-8);min-height:40px;padding:var(--space-8) var(--space-12);cursor:pointer;font-size:var(--font-14)}
 .gw-wchat details[open] summary{border-bottom:.5px solid var(--border)}
-.gw-wchat-ctx{margin:8px 12px 0;font-size:13px}
-.gw-wchat-hint{margin:6px 12px;font-size:13px;color:var(--text-secondary)}
-.gw-wchat-log{max-height:260px;overflow:auto;margin:0 12px;padding:6px 0;border-top:.5px solid var(--border);border-bottom:.5px solid var(--border)}
-.gw-wchat-m{padding:6px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
-.gw-wchat-m b{display:block;font-size:12px;color:var(--text-secondary)}
+.gw-wchat-ctx{margin:var(--space-8) var(--space-12) 0;font-size:var(--font-13)}
+.gw-wchat-hint{margin:var(--space-6) var(--space-12);font-size:var(--font-13);color:var(--text-secondary)}
+.gw-wchat-log{max-height:260px;overflow:auto;margin:0 var(--space-12);padding:var(--space-6) 0;border-top:.5px solid var(--border);border-bottom:.5px solid var(--border)}
+.gw-wchat-m{padding:var(--space-6) 0;font-size:var(--font-13);line-height:1.5;overflow-wrap:anywhere}
+.gw-wchat-m b{display:block;font-size:var(--font-12);color:var(--text-secondary)}
 .gw-wchat-m>div{white-space:pre-wrap}
-.gw-wchat-m.agent{border-left:3px solid var(--border-strong);padding-left:8px}
-.gw-wchat-a{padding:2px 0;font-size:12px}
-.gw-wchat-cost{margin:6px 12px;font-size:12px}
-.gw-wchat-in{display:block;margin:8px 12px}
-.gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:14px;resize:vertical}
-.gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 12px 8px}
-.gw-wchat-msg{margin:0 12px 10px;font-size:12px}
-.gw-figchat-head{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;min-height:44px;overflow:hidden}
-.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--text-secondary);overflow:hidden}
+.gw-wchat-m.agent{border-left:3px solid var(--border-strong);padding-left:var(--space-8)}
+.gw-wchat-a{padding:var(--space-2) 0;font-size:var(--font-12)}
+.gw-wchat-cost{margin:var(--space-6) var(--space-12);font-size:var(--font-12)}
+.gw-wchat-in{display:block;margin:var(--space-8) var(--space-12)}
+.gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:var(--space-8);border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:var(--font-14);resize:vertical}
+.gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);margin:0 var(--space-12) var(--space-8)}
+.gw-wchat-msg{margin:0 var(--space-12) var(--space-10);font-size:var(--font-12)}
+.gw-figchat-head{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-10) var(--space-12) var(--space-8);min-height:44px;overflow:hidden}
+.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:var(--font-14);font-weight:600;color:var(--text-secondary);overflow:hidden}
 .gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
-.gw-figchat-meta{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1;flex-wrap:wrap;font-size:13px}
-.gw-figchat-meta b{font-size:14px;overflow-wrap:anywhere}
-.gw-figchat-meta span{font-size:12px;color:var(--text-secondary)}
-.gw-figchat-meta b+span::before{content:"·";margin-right:6px}
-.gw-figchat-state{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.gw-figchat-meta{display:flex;align-items:baseline;gap:var(--space-6);min-width:0;flex:1;flex-wrap:wrap;font-size:var(--font-13)}
+.gw-figchat-meta b{font-size:var(--font-14);overflow-wrap:anywhere}
+.gw-figchat-meta span{font-size:var(--font-12);color:var(--text-secondary)}
+.gw-figchat-meta b+span::before{content:"·";margin-right:var(--space-6)}
+.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap}
 .gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
 .gw-figchat-lamp[data-state="ok"]{background:#2f9e62;box-shadow:0 0 0 3px rgba(47,158,98,.18)}
 .gw-figchat-lamp[data-state="busy"]{background:#d9a514;box-shadow:0 0 0 3px rgba(217,165,20,.2)}
 .gw-figchat-lamp[data-state="err"]{background:#c43d3d;box-shadow:0 0 0 3px rgba(196,61,61,.18)}
-.gw-wchat-m>div p{margin:0 0 4px}
+.gw-wchat-m>div p{margin:0 0 var(--space-4)}
 .gw-wchat-m>div p:last-child{margin-bottom:0}
-@media (max-width:640px){.gw-figchat-state{font-size:11px}.gw-figchat-head{padding:8px 10px 6px}.gw-figchat-meta{font-size:12px}.gw-figchat-meta span{font-size:11px}.gw-wchat-cost{font-size:11px;line-height:1.4}}
+@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}.gw-figchat-head{padding:var(--space-8) var(--space-10) var(--space-6)}.gw-figchat-meta{font-size:var(--font-12)}.gw-figchat-meta span{font-size:var(--font-11)}.gw-wchat-cost{font-size:var(--font-11);line-height:1.4}}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
 .gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
 .gw-selbar[hidden]{display:none}
@@ -412,11 +435,11 @@ main:has(>.one){max-width:none;padding-inline:0}
 .gw-mem-pr{display:block;margin:0 0 10px;font-size:13px}
 #memBtn.has{color:var(--text-warning,#c25a00)}
 /* Q247 (#1159): „Gleich jetzt“ – Modal und kurze Meldung, blockiert die App-Navigation */
-.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)}
+.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:var(--space-16);background:rgba(0,0,0,.45)}
 .ki-modal[hidden]{display:none}
-.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:16px 18px;border:.5px solid var(--border-strong,#b9bfc2);border-radius:10px;background:var(--surface-1,#fff);color:var(--text-primary,#263238);box-shadow:0 8px 30px rgba(0,0,0,.25)}
-.ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
-.ki-modal-box progress{width:100%;margin:8px 0}
+.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:var(--space-16) var(--space-18);border:.5px solid var(--border-strong,#b9bfc2);border-radius:10px;background:var(--surface-1,#fff);color:var(--text-primary,#263238);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-10);margin-bottom:var(--space-6)}
+.ki-modal-box progress{width:100%;margin:var(--space-8) 0}
 .ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:0 2px 12px rgba(0,0,0,.2)}
 .ki-toast[hidden]{display:none}
 body.ki-modal-open{overflow:hidden}
@@ -425,10 +448,10 @@ body.ki-modal-open{overflow:hidden}
 /* Breite Buchansicht (#1300): ab 1400 px Kapitel | Buchkarte | Reiter; darunter wie bisher gestapelt.
    Die Hüllen stehen unter 1400 px auf display:contents, die vorhandenen Blöcke behalten per order ihre Reihenfolge. */
 .gw-bw-col{display:contents}
-.gw-bw-secs{margin:2px 0 10px 28px;padding:0 0 0 8px;border-left:.5px solid var(--border)}
-.gw-bw-secs-h{font-size:12px;margin:2px 0 4px}
+.gw-bw-secs{margin:var(--space-2) 0 var(--space-10) var(--space-28);padding:0 0 0 var(--space-8);border-left:.5px solid var(--border)}
+.gw-bw-secs-h{font-size:var(--font-12);margin:var(--space-2) 0 var(--space-4)}
 .gw-bw-secs ul{list-style:none;margin:0;padding:0}
-.gw-bw-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:32px;padding:4px 6px;border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.gw-bw-sec{display:flex;align-items:baseline;gap:var(--space-6);width:100%;min-height:32px;padding:var(--space-4) var(--space-6);border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
 .gw-bw-sec:hover{background:var(--surface-2)}
 .gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .gw-bw-sec-t{min-width:0;overflow-wrap:anywhere}
@@ -497,6 +520,27 @@ body.ki-modal-open{overflow:hidden}
   .gw-bw-fig-n{flex:1 1 auto;min-width:0;font-weight:500;overflow-wrap:anywhere}
   .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:12px}
   .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:12px;text-align:right;overflow-wrap:anywhere}
+
+  /* Verlauf: Prüfungen und abgeschlossene Pakete (#1457) */
+  .gw-vh{display:flex;flex-direction:column;gap:14px}
+  .gw-vh-grp{display:flex;flex-direction:column;gap:6px}
+  .gw-vh-h{margin:0;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+  .gw-vh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-vh-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+  a.gw-vh-row:hover,button.gw-vh-row:hover{background:var(--surface-2)}
+  .gw-vh-row.is-static{cursor:default}
+  .gw-vh-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-vh-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+  .gw-vh-main b{font-weight:600;overflow-wrap:anywhere}
+  .gw-vh-title{color:var(--text-secondary);overflow-wrap:anywhere}
+  .gw-vh-res{font-size:12px}
+  .gw-vh-res.ok{color:var(--text-success)}
+  .gw-vh-res.warn{color:var(--text-warning)}
+  .gw-vh-res.err{color:var(--text-danger)}
+  .gw-vh-res.dim{color:var(--text-muted)}
+  .gw-vh-meta{flex:none;max-width:45%;font-size:11px;color:var(--text-muted);text-align:right;overflow-wrap:anywhere}
+  .gw-vh-row>.ti{flex:none;margin-top:2px;font-size:15px;color:var(--text-muted)}
+  .gw-vh .btn{align-self:flex-start}
 
   /* Eingeklappt: keine Spur und kein Trenner für die rechte Spalte; der Knopf steht in der Mitte */
   #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
@@ -943,8 +987,8 @@ const GW_PORTS = {
     },
     async listDir(path, ref){ const r = await rest("GET", `${repoBase()}/contents/${encPath(path)}${ref ? "?ref=" + encodeURIComponent(ref) : ""}`); return Array.isArray(r) ? r : []; },
     async listPRs(q){
-      q = q || {}; const o = q.owner || S.owner;
-      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=open&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
+      q = q || {}; const o = q.owner || S.owner, state = q.state === "closed" ? "closed" : "open";   // #1457: Standard bleibt open
+      const r = await rest("GET", `${repoBase(o, q.repo)}/pulls?state=${state}&per_page=${q.perPage || 5}${q.page > 1 ? "&page=" + q.page : ""}${q.head ? "&head=" + encodeURIComponent(o + ":" + q.head) : ""}${q.base ? "&base=" + encodeURIComponent(q.base) : ""}`);
       return Array.isArray(r) ? r : [];
     },
     async prState(nr){   // Zustand eines Pakets (#985): zusammenführbar nur bei mergeable === true und mergeable_state "clean" (keine Konflikte, Prüfungen grün)
@@ -1845,7 +1889,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "70290b330c6f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "6da722b8c38f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10185,11 +10229,6 @@ function bookSources(){
   if (!bits.length) return null;
   const el = document.createElement("div"); el.className = "gw-bw-src"; el.innerHTML = `<div class="gw-lbl">Quellen</div><ul class="gw-info-l">${bits.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`; return el;
 }
-function bookHistory(){
-  const h = (S.projectGoal && S.projectGoal.PROGRESS && S.projectGoal.PROGRESS.history) || []; if (!h.length) return null;
-  const rows = h.slice(-6).reverse().map(x => `<li><b>${esc(typeof deDate === "function" ? deDate(x.date) : x.date || "")}</b>${x.words != null ? ` · ${esc(typeof fmtNum === "function" ? fmtNum(x.words) : x.words)} Wörter` : ""}</li>`);
-  const el = document.createElement("div"); el.className = "gw-bw-hist"; el.innerHTML = `<div class="gw-lbl">Verlauf</div><ul class="gw-info-l">${rows.join("")}</ul>`; return el;
-}
 function bookTab(frame, id){
   const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
   if (!tabs.length) return;
@@ -10197,6 +10236,7 @@ function bookTab(frame, id){
   BOOK_WIDE.tab = id;
   tabs.forEach(t => { const on = t.dataset.btab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
   panes.forEach(p => p.classList.toggle("on", p.dataset.bpane === id));
+  if (id === "history" && typeof bookVerlaufOpen === "function") bookVerlaufOpen(frame.querySelector('[data-bpane="history"]'));
 }
 function bookTabs(frame, right){
   const nodes = Array.from(right.children), tabs = document.createElement("div"), panes = new Map();
@@ -10217,8 +10257,8 @@ function bookTabs(frame, right){
     }
   });
   add("chars", "Figuren", "masks-theater", null);   // #1455: Liste statt Link mit Anzahl
+  add("history", "Verlauf", "history", null);       // #1457: Prüfungen und abgeschlossene Pakete, lädt beim Öffnen
   const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
-  const hist = bookHistory(); if (hist) add("history", "Verlauf", "history", hist);
   for (const [id, label, icon] of BOOK_TABS){
     const p = panes.get(id); if (!p) continue;
     const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.dataset.btab = id; t.id = "gw-btab-" + id;
@@ -10228,6 +10268,7 @@ function bookTabs(frame, right){
   }
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
+  if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
   const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
   right.insertBefore(tabs, right.firstChild);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
@@ -10302,6 +10343,7 @@ function bookWideApply(root){
     else if (ifv === "CHRONOLOGY_TEXT") right.appendChild(el);
     else main.appendChild(el);
   });
+  main.querySelectorAll('[data-gw-if="CHECKS_RECENT_TEXT"]').forEach(el => el.remove());   // #1457: nur breit, der Reiter ersetzt den Hinweis
   const goal = Array.from(root.children).find(el => el.hasAttribute && el.hasAttribute("data-gw-goal")); if (goal) main.appendChild(goal);
   if (one) Array.from(one.children).filter(el => el !== root && el.classList && el.classList.contains("card")).forEach(el => {
     const head = (el.querySelector("b") || {}).textContent || "";
@@ -10347,6 +10389,139 @@ GW_PORTS.onBookStruct = () => bookWideRefresh();
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
   else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }
+/* ---------- Buchverlauf (#1457): Prüfungen und abgeschlossene Änderungspakete ----------
+   Der Verlauf-Reiter lädt erst beim Öffnen. Prüfungen kommen aus dem bereits geladenen Prüfprotokoll
+   (S.checks), Pakete einmal je Sitzung/Konto/Repository/Buchbranch über GW_PORTS.git.listPRs.
+   Ein später eintreffendes Ergebnis eines gewechselten Buchs wird verworfen. */
+const VERLAUF_MAX = 15;
+const VERLAUF_CACHE = new Map(), VERLAUF_INFLIGHT = new Map();
+
+function verlaufEsc(s){
+  if (typeof esc === "function") return esc(s);
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function verlaufDate(v){
+  const d = String(v || "").slice(0, 10); if (!d) return "";
+  if (typeof deDate === "function"){ try { const x = deDate(d); if (x) return x; } catch (e) {} }
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}.${m[2]}.${m[1]}` : d;
+}
+function verlaufKey(){
+  const b = (typeof S !== "undefined" && S && S.book && S.book.branch) || (typeof S !== "undefined" && S && S.readRef) || "";
+  const o = (typeof S !== "undefined" && S && S.owner) || "", r = (typeof S !== "undefined" && S && S.repo) || "", a = (typeof S !== "undefined" && S && S.login) || "";
+  return [a, o, r, b].join("|");
+}
+function verlaufScope(e){
+  const sc = Array.isArray(e.scope) ? e.scope : e.scope ? [e.scope] : [];
+  if (!sc.length || sc.includes("book")) return "Buch";
+  const out = [];
+  for (const id of sc){
+    let name = "";
+    for (const [ci, c] of ((typeof S !== "undefined" && S && Array.isArray(S.struct)) ? S.struct : []).entries()){
+      if (c.id === id){ name = `Kapitel ${ci + 1}`; break; }
+      const si = (c.sections || []).findIndex(s => s.id === id);
+      if (si >= 0){ name = `${ci + 1}.${si + 1}${c.sections[si].title ? " " + c.sections[si].title : ""}`; break; }
+    }
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out.length ? out.slice(0, 2).join(" · ") + (out.length > 2 ? ` +${out.length - 2}` : "") : "Buch";
+}
+function verlaufCheckRows(){
+  const list = (typeof S !== "undefined" && S && Array.isArray(S.checks)) ? S.checks : [];
+  const rank = (e, i) => typeof rankOf === "function" ? rankOf(e, i) : `${e.date || ""}|${e.time || ""}|${String(i).padStart(6, "0")}`;
+  return list.map((e, i) => ({e, i})).sort((a, b) => rank(b.e, b.i).localeCompare(rank(a.e, a.i))).slice(0, VERLAUF_MAX);
+}
+function verlaufCheckHTML(rows){
+  if (!rows.length) return `<p class="dim">Noch keine Prüfungen.</p>`;
+  return `<ul class="gw-vh-list">${rows.map(({e}) => {
+    const art = typeof label === "function" ? label(e.kind)[0] : (e.kind || "");
+    const res = (typeof RES !== "undefined" && RES[e.result]) || e.result || "";
+    const cls = e.result === "passed" ? "ok" : e.result === "passed_with_notes" ? "warn" : e.result === "failed" ? "err" : "dim";
+    const meta = [verlaufDate(e.date), e.time, verlaufScope(e)].filter(Boolean).map(verlaufEsc).join(" · ");
+    const body = `<span class="gw-vh-main"><b>${verlaufEsc(art)}</b><span class="gw-vh-res ${cls}">${verlaufEsc(res)}</span></span><span class="gw-vh-meta">${meta}</span>`;
+    return `<li>${e.report ? `<button type="button" class="gw-vh-row" data-report="${verlaufEsc(e.report)}" title="Bericht öffnen">${body}<i class="ti ti-file-text" aria-hidden="true"></i></button>` : `<div class="gw-vh-row is-static">${body}</div>`}</li>`;
+  }).join("")}</ul>`;
+}
+function verlaufPRs(list){
+  const base = (typeof S !== "undefined" && S && S.book && S.book.branch) || "";
+  return (Array.isArray(list) ? list : []).filter(pr => {
+    if (!pr || !pr.number) return false;
+    if (pr.state === "open") return false;
+    if (!(pr.merged_at || pr.closed_at || pr.state === "closed")) return false;
+    if (base && pr.base && pr.base.ref && pr.base.ref !== base) return false;
+    return true;
+  }).sort((a, b) => String(b.merged_at || b.closed_at || b.updated_at || "").localeCompare(String(a.merged_at || a.closed_at || a.updated_at || ""))).slice(0, VERLAUF_MAX);
+}
+function verlaufErrText(code){
+  if (code === "no_token" || code === "http_401") return "Für abgeschlossene Pakete bitte bei GitHub anmelden.";
+  if (code === "offline" || code === "server_unavailable") return "Ohne Verbindung zu GitHub werden abgeschlossene Pakete nicht geladen.";
+  if (code === "http_403") return "GitHub verweigert den Zugriff auf die abgeschlossenen Pakete.";
+  if (code === "no_port") return "Abgeschlossene Pakete sind in dieser Ansicht nicht verfügbar.";
+  return "Abgeschlossene Pakete konnten nicht geladen werden.";
+}
+function verlaufPRHTML(state){
+  if (state.loading) return `<p class="dim">Pakete werden geladen …</p>`;
+  if (state.error) return `<p class="dim">${verlaufEsc(verlaufErrText(state.error))}</p><button type="button" class="btn" data-vretry>Erneut versuchen</button>`;
+  if (!state.prs.length) return `<p class="dim">Noch keine abgeschlossenen Pakete.</p>`;
+  return `<ul class="gw-vh-list">${state.prs.map(pr => {
+    const merged = !!pr.merged_at, when = pr.merged_at || pr.closed_at || pr.updated_at || "";
+    const body = `<span class="gw-vh-main"><b>#${verlaufEsc(pr.number)}</b><span class="gw-vh-title">${verlaufEsc(pr.title || "")}</span></span><span class="gw-vh-meta">${verlaufEsc(verlaufDate(when))} · ${merged ? "zusammengeführt" : "geschlossen ohne Übernahme"}</span>`;
+    const url = typeof pr.html_url === "string" && /^https:\/\/github\.com\//.test(pr.html_url) ? pr.html_url : "";
+    return `<li>${url ? `<a class="gw-vh-row" href="${verlaufEsc(url)}" target="_blank" rel="noopener" title="Paket auf GitHub öffnen">${body}<i class="ti ti-external-link" aria-hidden="true"></i></a>` : `<div class="gw-vh-row is-static">${body}</div>`}</li>`;
+  }).join("")}</ul>`;
+}
+function verlaufBox(pane){
+  let box = pane.querySelector && pane.querySelector("[data-vh]");
+  if (!box){ box = document.createElement("div"); box.className = "gw-vh"; box.dataset.vh = "1"; pane.appendChild(box); }
+  return box;
+}
+function verlaufRender(pane, state){
+  if (pane.dataset.vkey && pane.dataset.vkey !== verlaufKey()) return;
+  if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+  const rows = verlaufCheckRows();
+  if (!rows.length && state && !state.loading && !state.error && !(state.prs || []).length){
+    verlaufBox(pane).innerHTML = `<p class="dim">Noch keine Prüfungen und keine abgeschlossenen Pakete.</p>`;
+    return;
+  }
+  verlaufBox(pane).innerHTML = `<section class="gw-vh-grp"><h3 class="gw-vh-h">Prüfungen</h3>${verlaufCheckHTML(rows)}</section><section class="gw-vh-grp"><h3 class="gw-vh-h">Änderungspakete</h3>${state ? verlaufPRHTML(state) : `<p class="dim">Pakete werden geladen …</p>`}</section>`;
+}
+function verlaufLoad(key){
+  if (VERLAUF_CACHE.has(key)) return Promise.resolve(VERLAUF_CACHE.get(key));
+  if (VERLAUF_INFLIGHT.has(key)) return VERLAUF_INFLIGHT.get(key);
+  const p = (async () => {
+    const git = typeof GW_PORTS !== "undefined" && GW_PORTS && GW_PORTS.git;
+    if (!git || typeof git.listPRs !== "function") return {prs: [], error: "no_port", loading: false};
+    try {
+      const list = await git.listPRs({state: "closed", base: (S.book || {}).branch, owner: S.owner, repo: S.repo, perPage: 100});
+      return {prs: verlaufPRs(list), error: null, loading: false};
+    } catch (e) { return {prs: [], error: (e && e.code) || "error", loading: false}; }
+  })();
+  VERLAUF_INFLIGHT.set(key, p);
+  p.then(v => { if (VERLAUF_INFLIGHT.get(key) === p) VERLAUF_INFLIGHT.delete(key); VERLAUF_CACHE.set(key, v); });
+  return p;
+}
+function bookVerlaufInit(pane){
+  if (!pane) return;
+  pane.dataset.vkey = verlaufKey();
+  const box = verlaufBox(pane);
+  if (!box.innerHTML) box.innerHTML = `<p class="dim">Verlauf wird beim Öffnen geladen.</p>`;
+  if (!pane.dataset.vinit){
+    pane.dataset.vinit = "1";
+    if (pane.addEventListener) pane.addEventListener("click", ev => {
+      const b = ev.target.closest && ev.target.closest("[data-vretry]"); if (!b) return;
+      const key = pane.dataset.vkey; VERLAUF_CACHE.delete(key); VERLAUF_INFLIGHT.delete(key); bookVerlaufOpen(pane);
+    });
+  }
+}
+function bookVerlaufOpen(pane){
+  if (!pane) return;
+  const key = verlaufKey();
+  pane.dataset.vkey = key;
+  const cached = VERLAUF_CACHE.get(key);
+  if (cached){ verlaufRender(pane, cached); return; }
+  const p = VERLAUF_INFLIGHT.get(key) || verlaufLoad(key);
+  verlaufRender(pane, {prs: [], error: null, loading: true});
+  p.then(v => { if (pane.dataset.vkey === key) verlaufRender(pane, v); });
+}
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
    die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. */
@@ -10433,28 +10608,18 @@ async function ohFigureLanded(id, name){
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || "", at:Date.now(), profile:ohProfileGet(book), name:String(name || "Figur")});
   return run.id;
 }
-async function ohStartFigureLocked(id, name, text, context){
-  const msg = String(text || "").trim();
-  if (!msg) throw {message:"Bitte eine Frage an die Figur eintragen."};
-  if (!S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
-  if (typeof ohConsentLoad === "function") await ohConsentLoad();
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
-  const key = ohFigureKey(id), book = ohConsentBook(), rec = ohFigureGet(id);
-  let prompt = figureChatPrompt(name, msg, rec ? "" : context);
-  if (rec && rec.conversation_id){
-    let item = null;
-    try { item = await ohSessionRecord(rec.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
-    if (item){
-      if (ohRunning(item.execution_status)) throw {message:"Diese Figur antwortet noch. Bitte warten oder „Neuer Chat“ wählen.", running:true};
-      await ohSend(rec.conversation_id, prompt, item);
-      ohFigureSet(id, Object.assign({}, rec, {at:Date.now(), profile:rec.profile || ""}));
-      return rec.conversation_id;
-    }
-    ohFigureDel(id);
-  }
-  prompt = figureChatPrompt(name, msg, context);
+/* Neuer Figurenraum auf der Bibliotheks-Sandbox (#1327, #1452): vorhandenen Anker nutzen oder anlegen,
+   pausierte Sandbox fortsetzen, Konversation mit dem übergebenen Startinhalt beginnen. Es entsteht nie
+   eine zweite Sandbox. `opts.phase` meldet die Stufe für die ehrliche Lampe. */
+async function ohFigureStartNew(id, name, prompt, opts){
+  opts = opts || {};
+  const phase = opts.phase || (() => {}), key = ohFigureKey(id), book = ohConsentBook(),
+    account = typeof accActiveId === "function" ? accActiveId() : "";
+  phase("sandbox");
   let anchor = await ohAnchorResolve();
   if (!anchor){
+    if (typeof ohQuotaBlocksNewSandbox === "function" && ohQuotaBlocksNewSandbox())
+      throw {message:"Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Bestehende Sitzungen bleiben nutzbar."};
     await ohSandboxCreate();
     anchor = await ohAnchorResolve();
   }
@@ -10468,6 +10633,7 @@ async function ohStartFigureLocked(id, name, text, context){
       throw {message:"Die Sandbox ist nach dem Fortsetzen nicht bereit (" + ohSandboxText(after && after.state) + ")."};
   }
   const ai = await ohAiConfig();
+  phase("init");
   const body = {title:"Figur: " + String(name || "Figur"), initial_message:{content:[{type:"text", text:prompt}]},
     selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model,
     source_conversation_id:anchor.conversation_id, sandbox_workspace:"new"};
@@ -10475,12 +10641,36 @@ async function ohStartFigureLocked(id, name, text, context){
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
   const run = await ohWaitStart(started, {key, book, kind:"figure", sandbox_id:anchor.sandbox_id});
   if (!run.id) throw {message:"Die Figuren-Konversation startet noch. Bitte erneut prüfen; es wird kein zweiter Start gesendet.", pending:true, task:run.task, sandbox_id:run.sandbox};
+  if (ohConsentBook() !== book || (typeof accActiveId === "function" && accActiveId() !== account)) throw {stale:true};   // Konto/Buch gewechselt: nichts unter dem neuen Schlüssel ablegen
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur")});
   return run.id;
 }
+async function ohStartFigureLocked(id, name, text, context){
+  const msg = String(text || "").trim();
+  if (!msg) throw {message:"Bitte eine Frage an die Figur eintragen."};
+  if (!S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (typeof ohConsentLoad === "function") await ohConsentLoad();
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
+  const rec = ohFigureGet(id);
+  if (rec && rec.conversation_id){
+    let item = null;
+    try { item = await ohSessionRecord(rec.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+    if (item){
+      if (ohRunning(item.execution_status)) throw {message:"Diese Figur antwortet noch. Bitte warten oder „Neuer Chat“ wählen.", running:true};
+      await ohSend(rec.conversation_id, figureChatPrompt(name, msg, ""), item);
+      ohFigureSet(id, Object.assign({}, rec, {at:Date.now(), profile:rec.profile || ""}));
+      return rec.conversation_id;
+    }
+    ohFigureDel(id);
+  }
+  return ohFigureStartNew(id, name, figureChatPrompt(name, msg, context));
+}
 function figureChatVisible(m){
-  if (!m || m.kind !== "message" || m.from !== "du") return m;
-  const s = String(m.text || ""), marker = "\n\nFrage:\n";
+  if (!m || m.kind !== "message") return m;
+  const s = String(m.text || "");
+  if (m.from !== "du") return /^BEREIT$/.test(s.trim()) ? null : m;   // Quittung des technischen Vorlaufs
+  const marker = "\n\nFrage:\n";
+  if (s.startsWith("Vorbereitung Figurengespräch ")) return null;   // technischer Vorlauf, keine Benutzerfrage
   if (s.startsWith("Figurengespräch ") && s.includes(marker)) return Object.assign({}, m, {text:s.slice(s.lastIndexOf(marker) + marker.length)});
   if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
   return m;
@@ -10493,13 +10683,21 @@ function figureChatMarkdown(text){
   if (typeof mdDoc === "function") return mdDoc(t);
   return esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
 }
-function figureChatLamp(st){
+/* Ehrliche Lampe (#1452): Sandbox-Vorbereitung, Start der Konversation, bereit und Fehler sind getrennt.
+   „bereit“ erst, wenn der Vorlauf belegt abgeschlossen ist (prep.state === "ready") oder eine bestehende
+   Sitzung nachweislich untätig ist. */
+function figureChatLamp(st, prep){
   if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
   if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung der Bibliothek fehlt"};
+  if (prep && prep.state === "sandbox") return {state:"busy", text:prep.text || "Sandbox wird vorbereitet …"};
+  if (prep && prep.state === "init") return {state:"init", text:prep.text || "Gespräch startet …"};
+  if (prep && prep.state === "err") return {state:"err", text:prep.text || "Gesprächsraum nicht bereit"};
   if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
   if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
+  if (prep && prep.state === "ready") return {state:"ok", text:"bereit"};
+  if (st && st.state && st.state !== "none") return {state:"ok", text:"bereit"};
   if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
-  return {state:"ok", text:"bereit"};
+  return {state:"busy", text:"Gesprächsraum wird vorbereitet …"};
 }
 function figureChatPanel(root){
   const box = root && root.querySelector && root.querySelector("#gw-figur");
@@ -10528,9 +10726,28 @@ function figureChatPanel(root){
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
     recover = panel.querySelector("[data-figchat-recover]");
-  let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
+  let busy = false, loaded = false, loading = false, prep = typeof figureVorbereitungState === "function" ? figureVorbereitungState(id) : null,
+    last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
-  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
+  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim()
+    || (typeof figureVorbereitungSendbar === "function" && !figureVorbereitungSendbar(id)); };
+  const paintLamp = () => {
+    const l = figureChatLamp(last, prep);
+    if (lamp){ lamp.dataset.state = l.state; lamp.title = l.text; lamp.setAttribute("aria-label", l.text); }
+    if (state) state.textContent = l.text;
+    return l;
+  };
+  const paintHint = () => {
+    const quota = ohQuotaBlocked() && !(prep && prep.state === "ready") && !(last && last.state === "ok");
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI."
+      : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.")
+      : prep && prep.state === "err" ? prep.text
+      : quota ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.")
+      : prep && (prep.state === "sandbox" || prep.state === "init") ? prep.text
+      : last.state === "err" ? ((last.text || "Nicht erreichbar.") + (last.error ? " · " + last.error : "") + " Bitte die Warteschlange nutzen.")
+      : last.state === "none" ? (prep && prep.state === "ready" ? "Bereit. Die erste Frage geht an dieses Gespräch." : "Gesprächsraum wird vorbereitet …")
+      : ohRunning(last.text) ? "Läuft …" : "Bereit.";
+  };
   const render = st => {
     loaded = true;
     last = st;
@@ -10539,15 +10756,13 @@ function figureChatPanel(root){
       ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${m.from === "du" ? esc(m.text) : figureChatMarkdown(m.text)}</div></div>`
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
-    const lampState = figureChatLamp(st);
-    if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
-    if (state) state.textContent = lampState.text;
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
+    paintLamp(); paintHint();
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
-    if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
-      : st.state === "none" ? "Noch keine Sitzung für diese Figur. Die erste Nachricht startet sie."
-      : ohRunning(st.text) ? "Läuft …" : "Bereit.";
     sync();
+  };
+  const prepare = () => {
+    if (typeof figureVorbereitungStart !== "function" || !ohKey() || !ohConsentOk()) return;
+    figureVorbereitungStart(id, name, context).catch(() => {});
   };
   const load = async () => {
     if (loading) return; loading = true;
@@ -10555,6 +10770,7 @@ function figureChatPanel(root){
     try { const [st] = await Promise.all([ohStatusFigure(id), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]); render(st); }
     catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
     loading = false;
+    prepare();
   };
   const wait = async () => {
     for (let i = 0; i < 40; i++){
@@ -10567,7 +10783,7 @@ function figureChatPanel(root){
   };
   const showRecover = on => { if (recover) recover.hidden = !on; };
   const start = async () => {
-    const text = ta.value.trim(); if (!text) return;
+    const text = ta.value.trim(); if (!text || send.disabled) return;
     busy = true; sync(); say("Wird gesendet …"); showRecover(false);
     try { await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait(); }
     catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted)); }
@@ -10595,12 +10811,178 @@ function figureChatPanel(root){
     if (b.dataset.figchat === "settings") return GW_PORTS.views && GW_PORTS.views.settings ? GW_PORTS.views.settings("ki") : show("settings", "ki");
   });
   ta.addEventListener("input", sync); ta.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); start(); } });
+  if (typeof figureVorbereitungWatch === "function"){
+    const unwatch = figureVorbereitungWatch((key, st) => {
+      if (key !== figureVorbereitungKey(id)) return;
+      if (!panel.isConnected){ unwatch(); return; }
+      prep = st; paintLamp(); paintHint(); sync();
+    });
+  }
   sync();
   const det = panel.querySelector("details");
   det.addEventListener("toggle", () => { if (det.open && !loaded) load(); });
   if (det.open) load();
 }
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "figur-bearbeiten") figureChatPanel(root); }; }
+/* Figurengespräch vorbereiten (#1452): Beim Öffnen der Figurenseite den vorhandenen Gesprächsraum
+   reaktivieren oder auf der Bibliotheks-Sandbox anlegen und den technischen Vorlauf starten. Die
+   Benutzerfrage geht danach über denselben Nachrichtenpfad an dieselbe Konversation. Der Vorlauf ist
+   vom Benutzerauftrag getrennt; verspätete Ergebnisse eines alten Kontos oder Buchs werden verworfen. */
+const FIG_VORBEREITUNG = new Map();
+const FIG_VORBEREITUNG_WATCH = new Set();
+const FIG_VORBEREITUNG_WAIT = 3000, FIG_VORBEREITUNG_TRIES = 40;
+
+function figureVorbereitungPrompt(name, context){
+  const who = String(name || "").trim() || "Figur";
+  const repo = typeof S !== "undefined" && S.owner && S.repo ? S.owner + "/" + S.repo : "";
+  const branch = typeof S !== "undefined" && S.book && S.book.branch ? S.book.branch : "";
+  const lines = [
+    "Vorbereitung Figurengespräch " + who,
+    "",
+    "Das ist ein technischer Vorlauf, keine Frage an dich. Antworte noch nicht in der Rolle und beginne keine Textarbeit.",
+    "Lies zuerst den aktuellen Stand des Buch-Repositorys" + (repo ? " " + repo : "") + (branch ? " (Branch " + branch + ")" : "") + " neu.",
+    "Lade die Figurenanleitung docs/start/figuren.md; fehlt sie noch, die Regeln für Buchtext aus START.md.",
+    "Warte danach auf die Frage des Autors. Wenn du bereit bist und nichts zu melden hast, antworte nur mit BEREIT.",
+    "",
+    context ? String(context).trim() : ""
+  ];
+  return lines.filter((l, i) => l !== "" || i === 1).join("\n");
+}
+function figureVorbereitungGen(){
+  const account = typeof accActiveId === "function" ? accActiveId() : "";
+  const book = typeof ohConsentBook === "function" ? ohConsentBook() : "";
+  const sandbox = typeof ohSandboxKey === "function" ? ohSandboxKey() : "";
+  return account + "|" + book + "|" + sandbox;
+}
+function figureVorbereitungKey(id){ return ohFigureKey(id); }
+function figureVorbereitungState(id){
+  const e = FIG_VORBEREITUNG.get(figureVorbereitungKey(id));
+  return e ? {state:e.state, text:e.text, at:e.at || 0} : {state:"idle", text:"Gesprächsraum wird vorbereitet …", at:0};
+}
+function figureVorbereitungNotify(key, e){
+  const st = {state:e.state, text:e.text, at:e.at || 0};
+  FIG_VORBEREITUNG_WATCH.forEach(fn => { try { fn(key, st); } catch (err) {} });
+}
+function figureVorbereitungSet(key, state, text, gen){
+  let e = FIG_VORBEREITUNG.get(key);
+  if (!e){ e = {key:key}; FIG_VORBEREITUNG.set(key, e); }
+  if (gen && e.gen && e.gen !== gen) return false;   // verspätetes Ergebnis eines alten Kontos/Buchs
+  e.key = key; e.state = state; e.text = text; e.at = Date.now();
+  if (gen) e.gen = gen;
+  figureVorbereitungNotify(key, e);
+  return true;
+}
+function figureVorbereitungWatch(fn){
+  FIG_VORBEREITUNG_WATCH.add(fn);
+  return () => FIG_VORBEREITUNG_WATCH.delete(fn);
+}
+function figureVorbereitungSendbar(id){
+  const st = figureVorbereitungState(id);
+  return st.state === "ready" || st.state === "err";
+}
+function figureVorbereitungChain(e, work){
+  const p = work().catch(err => figureVorbereitungFail(e, err));
+  e.promise = p;
+  p.then(() => { if (e.promise === p) e.promise = null; });
+  return p;
+}
+/* Eine laufende Vorbereitung je Figur: mehrere Render und parallele Aktionen teilen sich den Versuch.
+   Wechselt Konto oder Buch, werden die alten Ergebnisse verworfen und der neue Lauf schließt sich an. */
+function figureVorbereitungStart(id, name, context){
+  const key = figureVorbereitungKey(id), gen = figureVorbereitungGen(), cur = FIG_VORBEREITUNG.get(key);
+  if (typeof ohKey === "function" && !ohKey()){
+    figureVorbereitungSet(key, "none", "nicht verbunden", gen);
+    return Promise.resolve(figureVorbereitungState(id));
+  }
+  if (cur && cur.promise){
+    if (cur.gen === gen) return cur.promise;
+    figureVorbereitungSet(key, "sandbox", "Gesprächsraum wird hergestellt …", gen);
+    const previous = cur.promise.catch(() => {});
+    return figureVorbereitungChain(cur, () => previous.then(() => ohWithLock(() => figureVorbereitungRun(key, id, name, context, gen))));
+  }
+  if (cur && cur.state === "ready" && cur.gen === gen) return Promise.resolve(figureVorbereitungState(id));
+  if (cur && cur.state === "init" && cur.conv && cur.gen === gen)
+    return figureVorbereitungChain(cur, () => ohWithLock(() => figureVorbereitungWait(key, cur.conv, gen, FIG_VORBEREITUNG_WAIT)));
+  const e = cur || {};
+  FIG_VORBEREITUNG.set(key, e);
+  figureVorbereitungSet(key, "sandbox", "Gesprächsraum wird hergestellt …", gen);
+  return figureVorbereitungChain(e, () => ohWithLock(() => figureVorbereitungRun(key, id, name, context, gen)));
+}
+function figureVorbereitungFail(e, err){
+  if (err && err.stale) return;
+  if (err && err.pending){ figureVorbereitungSet(e.key, "init", "Gespräch startet noch …", e.gen); return; }
+  figureVorbereitungSet(e.key, "err", (err && err.message) || "Gesprächsraum nicht bereit.", e.gen);
+}
+async function figureVorbereitungRun(key, id, name, context, gen){
+  const stale = () => figureVorbereitungGen() !== gen;
+  if (typeof ohConsentLoad === "function") await ohConsentLoad();
+  if (stale()) throw {stale:true};
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) throw {message:"Ohne Zustimmung der Bibliothek wird nichts vorbereitet. Einstellungen › KI."};
+  if (typeof S !== "undefined" && !S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  const rec = ohFigureGet(id);
+  if (rec && rec.conversation_id){
+    let item = null;
+    try { item = await ohSessionRecord(rec.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+    if (stale()) throw {stale:true};
+    if (item){
+      if (ohRunning(item.execution_status)){
+        figureVorbereitungSet(key, "init", "Gespräch läuft …", gen);
+        await figureVorbereitungWait(key, rec.conversation_id, gen);
+        return;
+      }
+      figureVorbereitungSet(key, "init", "Gespräch wird vorbereitet …", gen);
+      const entry = FIG_VORBEREITUNG.get(key); if (entry) entry.conv = rec.conversation_id;
+      await ohSend(rec.conversation_id, figureVorbereitungPrompt(name, context), item);
+      if (stale()) throw {stale:true};
+      await figureVorbereitungWait(key, rec.conversation_id, gen, FIG_VORBEREITUNG_WAIT);
+      return;
+    }
+    ohFigureDel(id);
+  }
+  const prompt = figureVorbereitungPrompt(name, context);
+  let budget = 1, conv;
+  for (;;){
+    try { conv = await ohFigureStartNew(id, name, prompt, {phase:phase => {
+      figureVorbereitungSet(key, phase === "sandbox" ? "sandbox" : "init",
+        phase === "sandbox" ? "Sandbox wird vorbereitet …" : "Gespräch startet …", gen);
+    }}); break; }
+    catch (e){
+      const retry = budget > 0 && ((typeof aiLaufTransient === "function" && aiLaufTransient(e))
+        || (typeof ohFigureCloneFailure === "function" && ohFigureCloneFailure(e)));
+      if (!retry) throw e;
+      budget--;
+      if (typeof aiLaufPause === "function") await aiLaufPause(typeof AI_LAUF_WAIT !== "undefined" ? AI_LAUF_WAIT : 0);
+      const landed = await ohFigureLanded(id, name).catch(() => "");
+      if (landed){ conv = landed; break; }
+    }
+  }
+  const entry = FIG_VORBEREITUNG.get(key); if (entry) entry.conv = conv;
+  if (stale()) throw {stale:true};
+  await figureVorbereitungWait(key, conv, gen, FIG_VORBEREITUNG_WAIT);
+}
+/* „bereit“ erst nach belegtem Abschluss des Vorlaufs. Bleibt der Lauf offen, bleibt die Lampe im
+   Startzustand und behauptet nichts. */
+async function figureVorbereitungWait(key, conv, gen, pause){
+  for (let i = 0; i < FIG_VORBEREITUNG_TRIES; i++){
+    const wait = i === 0 ? (pause || 0) : FIG_VORBEREITUNG_WAIT;
+    if (wait) await new Promise(done => setTimeout(done, wait));
+    if (figureVorbereitungGen() !== gen) throw {stale:true};
+    let item;
+    try { item = await ohSessionRecord(conv); }
+    catch (e){
+      if (e.status === 404 || e.status === 410){ figureVorbereitungSet(key, "err", "Das Figurengespräch ist nicht mehr vorhanden.", gen); return; }
+      throw e;
+    }
+    if (figureVorbereitungGen() !== gen) throw {stale:true};
+    if (!ohRunning(item.execution_status)){
+      const status = String(item.execution_status || "").toLowerCase();
+      if (status === "error" || status === "failed") figureVorbereitungSet(key, "err", "Der Vorlauf ist mit einem Fehler beendet. Bitte „Verlauf neu laden“.", gen);
+      else figureVorbereitungSet(key, "ready", "bereit", gen);
+      return;
+    }
+  }
+  figureVorbereitungSet(key, "init", "Gespräch startet noch …", gen);
+}
 /* ---------- Markieren im Editor und „Marker setzen“ (#756 Teil 1, B3 = Q92) ----------
    Eine Auswahl im Editor zeigt eine kleine Leiste über dem Editor mit Aufträgen an die Markierung. Der erste Auftrag ist „Marker setzen“ (ohne KI): Art wählen
    (Quelle, Medizin, Recht, Kontinuität prüfen, Platzhalter-Anekdote), freiwillige Notiz, der Marker `[QUELLE PRÜFEN: Notiz]` steht danach hinter der Markierung. Weitere
