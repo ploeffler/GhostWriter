@@ -133,6 +133,7 @@ async function gwDesignRefresh(force){
   } catch (e) {
     if (gwDesignInstance() !== inst) return gwDesignApply();
     GW_DESIGN.error = typeof errText === "function" ? errText(e) : (e && e.message) || "Profil-Vorgabe nicht erreichbar";
+    GW_DESIGN.loaded = true;
   } finally { GW_DESIGN.loading = false; }
   const on = gwDesignApply();
   if (typeof document !== "undefined" && document.getElementById && document.getElementById("gw-design-state")) gwDesignCardRefresh();

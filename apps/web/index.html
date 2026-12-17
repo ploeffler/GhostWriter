@@ -2143,7 +2143,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "23a340fa24c6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "033a0aaf0fd5", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -12771,6 +12771,7 @@ async function gwDesignRefresh(force){
   } catch (e) {
     if (gwDesignInstance() !== inst) return gwDesignApply();
     GW_DESIGN.error = typeof errText === "function" ? errText(e) : (e && e.message) || "Profil-Vorgabe nicht erreichbar";
+    GW_DESIGN.loaded = true;
   } finally { GW_DESIGN.loading = false; }
   const on = gwDesignApply();
   if (typeof document !== "undefined" && document.getElementById && document.getElementById("gw-design-state")) gwDesignCardRefresh();
