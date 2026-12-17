@@ -230,7 +230,7 @@ async function probelaufView(){
       <p class="dim">Kaltlauf heißt: erster Generierungslauf nach frisch geladener Seite und Modell (Gewichte schon im Cache). Für einen neuen Kaltlauf die Seite neu laden und das Modell neu laden.</p>
       ${PLB.text ? `<section class="card"><b>Ergebnis</b><pre id="plbtext" style="white-space:pre-wrap">${esc(PLB.text)}</pre><button class="btn" data-plb="copy">Ergebnis kopieren</button> <span class="dim">Nichts wird hochgeladen. Füge den Text als Kommentar in #525 oder #878 ein.</span></section>` : ""}
       ${PLB.raw && PLB.raw.length ? `<section class="card"><b>Roh-Antworten (erste drei)</b>${PLB.raw.map(x => `<div style="margin:8px 0"><div class="dim">${esc(x.id)}${x.gruppe === "warm" ? " (Warmlauf)" : ""}</div><pre style="white-space:pre-wrap">${esc(x.text)}</pre></div>`).join("")}</section>` : ""}`;
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Messseite</b><button class="btn" data-plb="back">Zurück</button></div>${msgBox()}${body}<p class="dim">Das Modell läuft auf diesem Gerät; die Aufgaben sind fest vorgegeben und enthalten keinen Buchtext.</p></div>`;
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Messseite</b><button class="btn" data-plb="back">Zurück</button></div>${msgBox()}${body}<p class="dim">Das Modell läuft auf diesem Gerät; die Aufgaben sind fest vorgegeben und enthalten keinen Buchtext.</p></div>`;
   window.scrollTo(0, 0);
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {probelauf:probelaufView});

@@ -27,8 +27,8 @@ async function projectUpdate(d){
     if (d.language) t = projectSet(t, "language", yq(d.language));
     if (d.language === (S.cfg.project || {}).language) delete d.language;
     if (Array.isArray(d.translations_planned) && d.translations_planned.join(",") !== ((S.cfg.project || {}).translations_planned || []).join(",")) t = projectSet(t, "translations_planned", "[" + d.translations_planned.join(", ") + "]");
-    const r = await commit(t === cur ? [] : [{path:"ghostwriter.yml", content:t}], "Projektdaten geändert", {action:"project.update"});
-    S.msg = savedMsg("Projektdaten gespeichert.", r);
+    const r = await commit(t === cur ? [] : [{path:"ghostwriter.yml", content:t}], "Buchdaten geändert", {action:"project.update"});
+    S.msg = savedMsg("Buchdaten gespeichert.", r);
   } catch (e) { S.msg = failMsg(e); }
   S.from = null; show("project");
 }

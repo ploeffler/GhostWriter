@@ -48,7 +48,7 @@ async function ansData(){
 }
 function ansCard(d){
   if (!d) return "";
-  const box = `<label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" data-act="set-answer-style" ${d.on ? "checked" : ""} ${d.state === "ok" ? "" : "disabled"}><span><b>Kurz und klar</b><div class="dim">${esc(ANS_HELP)}</div></span></label>`;
+  const box = `<label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-answer-style" ${d.on ? "checked" : ""} ${d.state === "ok" ? "" : "disabled"}><span><b>Kurz und klar</b><div class="dim">${esc(ANS_HELP)}</div></span></label>`;
   return `<section class="card"><b>Antworten</b><div style="margin-top:8px">${box}</div>${d.why ? `<p class="dim" style="margin:6px 0 0">${esc(d.why)}</p>` : ""}<div id="setans" class="dim" style="margin-top:6px"></div></section>`;
 }
 /* Umschalten: ein Commit mit beiden Dateien auf den Standard-Branch, wie „Kurz und klar dauerhaft“ im Chat */

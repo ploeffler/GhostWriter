@@ -144,7 +144,7 @@ async function webCheck(id){
   const pending = jobs.some(j => j.state === "open"), missing = gone.length > done.length;
   if (done.length){ S.webJobs[id] = mine.filter(n => names.includes(n)); await loadBookData(work); }
   if (!lines.length) lines.push(missing ? "<b>Noch kein Ergebnis.</b>" : "<b>Keine Rechercheaufträge zu diesem Abschnitt.</b>");
-  if (done.length) lines.push("Übernehmen kannst du Ergebnisse mit dem Änderungspaket in der Projektübersicht.");
+  if (done.length) lines.push("Übernehmen kannst du Ergebnisse mit dem Änderungspaket in der Buchübersicht.");
   if (pending || missing) btns.add(again);
   const kind = jobs.some(j => j.state === "failed") ? "err" : done.length && !pending ? "ok" : "info";
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};

@@ -64,8 +64,8 @@ function setStructureFields(text, fields){
 /* Feingliederung (#707): Zusatzfeld unter dem Buchformular; der Wert wird beim Anlegen in structure.subsections geschrieben. */
 function bookSubsectionsExtra(checked){
   return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">`
-    + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:14px;cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
-    + `<span><b>Feingliederung</b><br><span style="font-size:12px;color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
+    + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:var(--font-14);cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
+    + `<span><b>Feingliederung</b><br><span style="font-size:var(--font-12);color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
 }
 function bookShowForm(data){
   S.bookSubsections = !!(data && data.SUBSECTIONS);

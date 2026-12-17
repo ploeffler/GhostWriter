@@ -27,15 +27,35 @@
   --text-success:light-dark(#1f7a4a,#6fd39d);--bg-success:light-dark(#e8f6ee,#17301f);--border-success:light-dark(#8fd0ab,#2f6b46);
   --radius:0;--gap-xs:4px;--gap-sm:8px;--gap-md:12px;--gap-lg:20px;--pad-sm:8px;--pad-md:12px;--pad-lg:16px;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* Design-Vertrag (#1446): Farben, Flächen, Schriften und Zustände an einer Stelle.
+   Die Werte sind die bisher sichtbaren Werte; ein Design tauscht nur diese Tokens. */
+:root{
+  --font-0:0px;--font-11:11px;--font-12:12px;--font-13:13px;--font-14:14px;--font-15:15px;
+  --font-16:16px;--font-17:17px;--font-18:18px;--font-19:19px;--font-20:20px;--font-22:22px;--font-26:26px;
+  --font-ui:system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono-plain:ui-monospace,monospace;
+  --brand:#e8731c;--text-inverse:#fff;--text-faint:#777;--text-accent-strong:#b45309;
+  --text-danger-strong:#b91c1c;--text-warning-strong:#c25a00;--text-warning-soft:#9a6b00;--text-editor:#263238;
+  --surface-chat:#f4f1e8;--surface-lock:#fbfaf7;--surface-toast:#3d1f0a;--text-toast-link:#ffd9b8;
+  --status-ok:#2e7d32;--status-ok-ring:rgba(46,125,50,.18);--status-ok-alt:#2f9e62;--status-ok-alt-ring:rgba(47,158,98,.18);
+  --status-err:#c62828;--status-err-ring:rgba(198,40,40,.18);--status-err-alt:#c43d3d;--status-err-alt-ring:rgba(196,61,61,.18);
+  --status-warn:#e0a100;--status-warn-strong:#d99400;--status-warn-ring:rgba(217,148,0,.22);--status-warn-text:#8a4b00;
+  --status-busy:#1565c0;--status-busy-ring:rgba(21,101,192,.2);--status-busy-alt:#d9a514;--status-busy-alt-ring:rgba(217,165,20,.2);
+  --status-ready:#b7791f;--status-ki-ok:#15803d;--status-ki-idle:#6b7280;--status-recording:#c0392b;--status-goal-done:#3f8f5f;
+  --shadow-panel:0 2px 10px rgba(0,0,0,.18);--shadow-modal:0 8px 30px rgba(0,0,0,.25);--shadow-toast:0 2px 12px rgba(0,0,0,.2);--overlay-scrim:rgba(0,0,0,.45);
+  --update-bg:light-dark(#e8f1ff,#1b2a40);--update-text:light-dark(#173b68,#d6e6ff);--update-border:light-dark(#b5c9e8,#3a5580);
+  --netbar-off-bg:light-dark(#fdecc8,#3a2d0f);--netbar-off-text:light-dark(#5c3d00,#f5d08a);
+  --unsaved-bg:light-dark(#fde4d3,#3d2210);--unsaved-text:light-dark(#5a2200,#ffd9bf);--unsaved-border:light-dark(#e8731c,#b4561a);
+  --logo-a:light-dark(#6B7280,#D1D5DB);--logo-b:#F07F2E;--logo-c:light-dark(#374151,#F3F4F6);--logo-w:light-dark(#4F9D69,#6FBF8A);--logo-d:light-dark(#F3F4F6,#374151);
+}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg-page);color:var(--text-primary);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg-page);color:var(--text-primary);font:var(--font-16)/1.5 var(--font-ui);overflow-x:clip}
 a{color:var(--text-accent)}
 button,input,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
-.brand{display:flex;gap:8px;align-items:center;font-weight:600;font-size:17px;border:0;background:none;padding:0;cursor:pointer}
-.brand svg{width:30px;height:30px;flex:none;margin:-3px 0}.logo-a{fill:light-dark(#6B7280,#D1D5DB)}.logo-b{fill:#F07F2E}.logo-c{fill:light-dark(#374151,#F3F4F6)}.logo-w{fill:none;stroke:light-dark(#4F9D69,#6FBF8A);stroke-width:4.5;stroke-linecap:round}.logo-d{fill:light-dark(#F3F4F6,#374151)}
-.crumbs{display:flex;flex-wrap:wrap;gap:2px;align-items:center;color:var(--text-muted);font-size:14px;flex:1}
+.brand{display:flex;gap:8px;align-items:center;font-weight:600;font-size:var(--font-17);border:0;background:none;padding:0;cursor:pointer}
+.brand svg{width:30px;height:30px;flex:none;margin:-3px 0}.logo-a{fill:var(--logo-a)}.logo-b{fill:var(--logo-b)}.logo-c{fill:var(--logo-c)}.logo-w{fill:none;stroke:var(--logo-w);stroke-width:4.5;stroke-linecap:round}.logo-d{fill:var(--logo-d)}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px;align-items:center;color:var(--text-muted);font-size:var(--font-14);flex:1}
 .crumbs button{min-height:34px;border:0;padding:0 6px;background:none;color:var(--text-muted);cursor:pointer}
 .crumbs button:hover{color:var(--text-primary)}
 main{max-width:1320px;margin:0 auto;padding:clamp(16px,3vw,32px) max(3vw,14px) 60px}
@@ -44,43 +64,43 @@ main{max-width:1320px;margin:0 auto;padding:clamp(16px,3vw,32px) max(3vw,14px) 6
 @media(max-width:1100px){.desk{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--surface-1);border:.5px solid var(--border);padding:var(--pad-lg)}
 .btn{min-height:40px;border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);padding:0 14px;cursor:pointer}
-.btn.pri{background:#e8731c;border-color:#e8731c;color:#fff;font-weight:600}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--text-inverse);font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
-.link{border:0;background:none;padding:0;color:var(--text-accent);text-decoration:underline;cursor:pointer;font-size:14px}
-:focus-visible{outline:2px solid #e8731c;outline-offset:2px}
-input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);background:var(--surface-1);padding:10px 12px;font-size:16px}
-.note{padding:10px 14px;margin:0 0 14px;font-size:14px;border:.5px solid}
+.link{border:0;background:none;padding:0;color:var(--text-accent);text-decoration:underline;cursor:pointer;font-size:var(--font-14)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);background:var(--surface-1);padding:10px 12px;font-size:var(--font-16)}
+.note{padding:10px 14px;margin:0 0 14px;font-size:var(--font-14);border:.5px solid}
 .note.ok{background:var(--bg-success);color:var(--text-success);border-color:var(--border-success)}
 .note.warn{background:var(--bg-warning);color:var(--text-warning);border-color:var(--border-warning)}
 .note.err{background:var(--bg-danger);color:var(--text-danger);border-color:var(--border-danger)}
 .note.info{background:var(--surface-2);color:var(--text-secondary);border-color:var(--border)}
-.note pre{white-space:pre-wrap;font:12px/1.45 var(--font-mono);background:var(--surface-1);border:.5px solid var(--border);padding:8px;margin:8px 0 0;color:var(--text-secondary)}
-.dim{color:var(--text-muted);font-size:14px}
+.note pre{white-space:pre-wrap;font:var(--font-12)/1.45 var(--font-mono);background:var(--surface-1);border:.5px solid var(--border);padding:8px;margin:8px 0 0;color:var(--text-secondary)}
+.dim{color:var(--text-muted);font-size:var(--font-14)}
 .chk{list-style:none;margin:0;padding:0}
 .chk li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-top:.5px solid var(--border)}
 .chk li:first-child{border-top:0}
-.chk .w{font-size:13px;color:var(--text-muted)}.chk .nt{grid-column:1/-1;font-size:13px;color:var(--text-muted)}
-.res{font-size:12px;font-weight:600;white-space:nowrap;padding:1px 7px;border:.5px solid currentColor;align-self:start}
+.chk .w{font-size:var(--font-13);color:var(--text-muted)}.chk .nt{grid-column:1/-1;font-size:var(--font-13);color:var(--text-muted)}
+.res{font-size:var(--font-12);font-weight:600;white-space:nowrap;padding:1px 7px;border:.5px solid currentColor;align-self:start}
 .res.passed{color:var(--text-success)}.res.passed_with_notes{color:var(--text-accent)}.res.failed{color:var(--text-danger)}.res.incomplete,.res.unknown{color:var(--text-muted)}
 .chk-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.chk-scope{font:inherit;font-size:13px;padding:4px 8px;border:.5px solid var(--border);background:var(--surface-2);color:var(--text-primary);max-width:100%}
-.chk-hint{font-size:12px;line-height:1.45;margin:4px 0 8px}
+.chk-scope{font:inherit;font-size:var(--font-13);padding:4px 8px;border:.5px solid var(--border);background:var(--surface-2);color:var(--text-primary);max-width:100%}
+.chk-hint{font-size:var(--font-12);line-height:1.45;margin:4px 0 8px}
 .chk-wrap{overflow-x:auto}
 .chk-table{width:100%;border-collapse:collapse;margin:0}
-.chk-table th,.chk-table td{padding:7px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:13px;text-align:left}
-.chk-table th{font-size:11px;letter-spacing:.04em;color:var(--text-muted);font-weight:600;white-space:nowrap}
+.chk-table th,.chk-table td{padding:7px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
+.chk-table th{font-size:var(--font-11);letter-spacing:.04em;color:var(--text-muted);font-weight:600;white-space:nowrap}
 .chk-table td:first-child{min-width:130px}.chk-table td:last-child{min-width:150px}
-.chk-table .nt{font-size:12px;color:var(--text-muted);margin-top:2px}
-.chk-table .btn{font-size:12px;padding:4px 8px;white-space:nowrap}
+.chk-table .nt{font-size:var(--font-12);color:var(--text-muted);margin-top:2px}
+.chk-table .btn{font-size:var(--font-12);padding:4px 8px;white-space:nowrap}
 .chk-table .btn[disabled]{opacity:.55;cursor:not-allowed}
 .chk-table tr.is-queued td{background:var(--bg-accent)}
 .chk-table tr.chk-flash td{background:var(--bg-warning);transition:background .3s}
 /* KI-Aktionen als Akkordeon in der Prüfungen-Karte (#1326); die Tabelle bleibt unverändert. */
 .chk-ki{margin-top:12px;border-top:.5px solid var(--border);padding-top:8px}
-.chk-ki>summary{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;font-size:14px;font-weight:500;list-style:none}
+.chk-ki>summary{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;font-size:var(--font-14);font-weight:500;list-style:none}
 .chk-ki>summary::-webkit-details-marker{display:none}
 .chk-ki>summary:focus-visible{outline:2px solid var(--border-accent);outline-offset:2px}
-.chk-ki>summary::before{content:"▸";font-size:12px;color:var(--text-secondary);transition:transform .15s}
+.chk-ki>summary::before{content:"▸";font-size:var(--font-12);color:var(--text-secondary);transition:transform .15s}
 .chk-ki[open]>summary::before{transform:rotate(90deg)}
 .chk-ki-body{padding-top:6px}
 .ki-tabs{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
@@ -91,43 +111,44 @@ input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);backgroun
   .chk-table,.chk-table tbody,.chk-table tr,.chk-table td{display:block;width:100%}
   .chk-table tr{border-top:.5px solid var(--border);padding:6px 0}
   .chk-table td{border:0;padding:3px 0;display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
-  .chk-table td::before{content:attr(data-label);flex:0 0 40%;font-size:11px;font-weight:600;color:var(--text-muted)}
+  .chk-table td::before{content:attr(data-label);flex:0 0 40%;font-size:var(--font-11);font-weight:600;color:var(--text-muted)}
   .chk-table td:first-child{min-width:0}.chk-table td:last-child{min-width:0}
 }
-.report h1{font-size:26px;line-height:1.15;margin:0 0 12px}.report h2{font-size:19px;margin:20px 0 6px}.report h3{font-size:16px;margin:14px 0 4px}
-.report p,.report li{max-width:76ch}.report blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid #e8731c}
+.report h1{font-size:var(--font-26);line-height:1.15;margin:0 0 12px}.report h2{font-size:var(--font-19);margin:20px 0 6px}.report h3{font-size:var(--font-16);margin:14px 0 4px}
+.report p,.report li{max-width:76ch}.report blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid var(--brand)}
 aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-height:calc(100vh - 90px);background:var(--surface-1);border:.5px solid var(--border)}
 @media(max-width:1100px){aside.claude{position:static;max-height:none}}
-.ch-head{padding:12px 14px;border-bottom:.5px solid var(--border)}.ch-head b{font-size:15px}.ch-head p{margin:2px 0 0;font-size:12px;color:var(--text-muted)}
+.ch-head{padding:12px 14px;border-bottom:.5px solid var(--border)}.ch-head b{font-size:var(--font-15)}.ch-head p{margin:2px 0 0;font-size:var(--font-12);color:var(--text-muted)}
 .msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:140px}
-.msg{font-size:14px;line-height:1.55}.msg.u{align-self:flex-end;background:var(--bg-accent);padding:7px 11px;max-width:90%}
-.msg.a p{margin:0 0 7px}.msg.a ul,.msg.a ol{margin:0 0 7px;padding-left:20px}.msg.a h4{margin:8px 0 3px;font-size:14px}
-.msg.a code{background:var(--surface-2);padding:0 4px}.msg.a blockquote{margin:0 0 7px;padding:6px 10px;border-left:3px solid #e8731c;background:var(--surface-2);white-space:pre-wrap}
+.msg{font-size:var(--font-14);line-height:1.55}.msg.u{align-self:flex-end;background:var(--bg-accent);padding:7px 11px;max-width:90%}
+.msg.a p{margin:0 0 7px}.msg.a ul,.msg.a ol{margin:0 0 7px;padding-left:20px}.msg.a h4{margin:8px 0 3px;font-size:var(--font-14)}
+.msg.a code{background:var(--surface-2);padding:0 4px}.msg.a blockquote{margin:0 0 7px;padding:6px 10px;border-left:3px solid var(--brand);background:var(--surface-2);white-space:pre-wrap}
 .quick{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px}
-.quick button{min-height:32px;font-size:12px;border:.5px solid var(--border-strong);background:var(--surface-1);padding:0 10px;cursor:pointer}
+.quick button{min-height:32px;font-size:var(--font-12);border:.5px solid var(--border-strong);background:var(--surface-1);padding:0 10px;cursor:pointer}
 .ask{display:flex;gap:8px;padding:10px 14px;border-top:.5px solid var(--border)}
 .ask textarea{min-height:40px;max-height:150px;resize:vertical}
 #gw *:not(.spin){border-radius:0 !important}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:#e8731c;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px;margin-right:6px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--brand);border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px;margin-right:6px}
 .crumbs .reload{width:34px;padding:0;margin-left:4px;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}.crumbs .reload:disabled{opacity:.6;cursor:default}.spinning{animation:r .8s linear infinite}
 @keyframes r{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin,.spinning{animation:none}}
 .gw-na{opacity:.5;cursor:not-allowed}
 /* Schreibziele und Fortschritt (#656) */
-.gw-goal{margin-top:8px;padding:8px 10px;border:.5px solid var(--border,#d6d9db);border-left:3px solid var(--text-accent,#b45309);background:var(--surface-2,#f7f6f3);font-size:12px;line-height:1.45}
+.gw-goal{margin-top:8px;padding:8px 10px;border:.5px solid var(--border);border-left:3px solid var(--text-accent);background:var(--surface-2);font-size:var(--font-12);line-height:1.45}
 .gw-goal-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.gw-goal-head b{font-size:12px}
+.gw-goal-head b{font-size:var(--font-12)}
 .gw-goal-meta{margin-top:4px;overflow-wrap:anywhere}
-.gw-goal-bar{height:5px;margin:6px 0 2px;background:var(--border,#d6d9db);border-radius:99px;overflow:hidden}
-.gw-goal-bar i{display:block;height:100%;background:var(--text-accent,#b45309)}
-.gw-goal.done .gw-goal-bar i{background:#3f8f5f}
-.gw-goal.behind .gw-goal-bar i{background:#c25a00}
+.gw-goal-bar{height:5px;margin:6px 0 2px;background:var(--border);border-radius:99px;overflow:hidden}
+.gw-goal-bar i{display:block;height:100%;background:var(--text-accent)}
+.gw-goal.done .gw-goal-bar i{background:var(--status-goal-done)}
+.gw-goal.behind .gw-goal-bar i{background:var(--text-warning-strong)}
 .gw-goal-spark{display:block;margin-top:6px;max-width:100%;height:28px}
-.gw-goal-spark polyline{fill:none;stroke:var(--text-accent,#b45309);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-.gw-book>.gw-goal{margin:8px 0 0;padding:8px 0 0;border:0;border-top:.5px solid var(--border,#d6d9db);border-radius:0;background:transparent}
-/* Abstands- und Schriftskala (#1445): benannte Tokens für die heute verwendeten Werte.
+.gw-goal-spark polyline{fill:none;stroke:var(--text-accent);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.gw-book>.gw-goal{margin:8px 0 0;padding:8px 0 0;border:0;border-top:.5px solid var(--border);border-radius:0;background:transparent}
+/* Abstands-Skala (#1445): benannte Tokens für die heute verwendeten Werte.
    Die Tokens bilden die vorhandenen px-Werte 1:1 ab; 4/8/12/16 px entsprechen den
-   vorhandenen --gap- und --pad-Werten. Keine neuen Größen, keine Umgestaltung. */
+   vorhandenen --gap- und --pad-Werten. Die Schriftskala steht im Design-Vertrag (#1446)
+   in apps/shared/app.css. Keine neuen Größen, keine Umgestaltung. */
 :root{
   --space-0:0px;
   --space-2:2px;
@@ -141,95 +162,91 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   --space-18:18px;
   --space-24:24px;
   --space-28:28px;
-  --font-11:11px;
-  --font-12:12px;
-  --font-13:13px;
-  --font-14:14px;
   --gw-chapter-title-grow:12ch;
   --gw-chapter-title-min:8ch;
 }
-.netbar{padding:8px 16px;font-size:13px;text-align:center;background:var(--surface-2,#f1efe7);border-bottom:.5px solid var(--border,#d6d3c8);color:var(--text-primary,#222)}
-.netbar.off{background:light-dark(#fdecc8,#3a2d0f);color:light-dark(#5c3d00,#f5d08a)}
+.netbar{padding:8px 16px;font-size:var(--font-13);text-align:center;background:var(--surface-2);border-bottom:.5px solid var(--border);color:var(--text-primary)}
+.netbar.off{background:var(--netbar-off-bg);color:var(--netbar-off-text)}
 .netbar[hidden]{display:none}
-.updatebar{padding:8px 16px;font-size:13px;text-align:center;background:light-dark(#e8f1ff,#1b2a40);color:light-dark(#173b68,#d6e6ff);border-bottom:.5px solid light-dark(#b5c9e8,#3a5580)}
+.updatebar{padding:8px 16px;font-size:var(--font-13);text-align:center;background:var(--update-bg);color:var(--update-text);border-bottom:.5px solid var(--update-border)}
 .updatebar[hidden]{display:none}
 .updatebar .btn,.netbar .btn{margin-left:8px;background:var(--surface-1);color:var(--text-primary)}
 .updatebar .link,.netbar .link{color:inherit}
-.unsavedbar{padding:10px 16px;font-size:13px;background:light-dark(#fde4d3,#3d2210);color:light-dark(#5a2200,#ffd9bf);border-bottom:1px solid light-dark(#e8731c,#b4561a);position:sticky;top:0;z-index:5}
+.unsavedbar{padding:10px 16px;font-size:var(--font-13);background:var(--unsaved-bg);color:var(--unsaved-text);border-bottom:1px solid var(--unsaved-border);position:sticky;top:0;z-index:5}
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
-.gear{background:none;border:0;cursor:pointer;font-size:20px;padding:6px 10px;color:inherit}
-#errtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;background:#3d1f0a;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;z-index:20}
-#errtoast .link{color:#ffd9b8}
-.gw-acc{margin:10px 0;border:.5px solid var(--border,#d6d3c8);border-radius:8px;background:var(--surface-1,#fff)}
-.gw-acc>summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;cursor:pointer;list-style:none;font-size:15px}
+.gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
+#errtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;background:var(--surface-toast);color:var(--text-inverse);padding:10px 14px;border-radius:8px;font-size:var(--font-13);z-index:20}
+#errtoast .link{color:var(--text-toast-link)}
+.gw-acc{margin:10px 0;border:.5px solid var(--border);border-radius:8px;background:var(--surface-1)}
+.gw-acc>summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;cursor:pointer;list-style:none;font-size:var(--font-15)}
 .gw-acc>summary::-webkit-details-marker{display:none}
-.gw-acc>summary::before{content:"▸";font-size:12px;color:var(--text-secondary,#666);transition:transform .15s}
+.gw-acc>summary::before{content:"▸";font-size:var(--font-12);color:var(--text-secondary);transition:transform .15s}
 .gw-acc[open]>summary::before{transform:rotate(90deg)}
 .gw-acct{font-weight:600}
-.gw-accm{font-size:12px;color:var(--text-secondary,#666)}
-.gw-accbar{display:inline-block;width:90px;height:5px;background:var(--border,#d6d3c8);border-radius:3px;overflow:hidden}
-.gw-accbar i{display:block;height:100%;background:var(--text-accent,#b45309)}
+.gw-accm{font-size:var(--font-12);color:var(--text-secondary)}
+.gw-accbar{display:inline-block;width:90px;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.gw-accbar i{display:block;height:100%;background:var(--text-accent)}
 .gw-accopen{margin-left:auto}
 .gw-acc>.gw-shelf{padding:0 14px 14px}
 /* Einstellungen als Akkordeon (#1057): eine Gruppe je Zweck, Kurzstatus in der Kopfzeile */
 .set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.set-head b{font-size:20px}
+.set-head b{font-size:var(--font-20)}
 .set-acc{margin:0 0 10px}
-.set-ic{font-size:17px;line-height:1;color:var(--text-secondary,#666)}
-.set-st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary,#666);max-width:62%;text-align:right}
-.set-dot{width:8px;height:8px;border-radius:50%;background:var(--text-secondary,#999);flex:none}
-.set-st.ok .set-dot{background:#2e7d32}
-.set-st.warn .set-dot{background:#e0a100}
-.set-st.err .set-dot{background:#c62828}
+.set-ic{font-size:var(--font-17);line-height:1;color:var(--text-secondary)}
+.set-st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:var(--font-12);color:var(--text-secondary);max-width:62%;text-align:right}
+.set-dot{width:8px;height:8px;border-radius:50%;background:var(--text-secondary);flex:none}
+.set-st.ok .set-dot{background:var(--status-ok)}
+.set-st.warn .set-dot{background:var(--status-warn)}
+.set-st.err .set-dot{background:var(--status-err)}
 .set-body>.card{margin:0 0 10px}
 .set-body>.card:last-child{margin-bottom:0}
 .kv{width:100%;border-collapse:collapse;margin:6px 0}
-.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border,#d6d3c8);vertical-align:top;font-size:13px;text-align:left}
+.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
 .kv td:first-child{width:38%}
 .card{margin-bottom:12px}
 @media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
-.vers{font-size:11px;color:var(--text-3,#777);white-space:nowrap}.vers.warn{color:#9a6b00;font-weight:600}
-#ohquota{font-size:11px;color:var(--text-3,#777);white-space:nowrap}#ohquota.quota-low{color:#b91c1c;font-weight:600}
+.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
+#ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 .kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
-.kistatus:hover{background:var(--surface-2,#f1efe7)}
-.kistatus:focus-visible{outline:2px solid var(--border-accent,#e8731c);outline-offset:1px}
+.kistatus:hover{background:var(--surface-2)}
+.kistatus:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 .kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted,#999);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted,#999) 18%,transparent)}
+.kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted) 18%,transparent)}
 /* #1386: vier Zustände auf einen Blick. Grau = bereit, nicht gestartet (Vorgabe der Lampe oben);
    gelb = nicht eingerichtet, grün = läuft, rot = Fehler, blau = startet oder wird geprüft. */
-.kistatus[data-state="ok"] .kistatus-lamp{background:#2e7d32;box-shadow:0 0 0 3px rgba(46,125,50,.18)}
-.kistatus[data-state="err"] .kistatus-lamp{background:#c62828;box-shadow:0 0 0 3px rgba(198,40,40,.18)}
-.kistatus[data-state="warn"]{color:#8a4b00}
-.kistatus[data-state="warn"] .kistatus-lamp{background:#d99400;box-shadow:0 0 0 3px rgba(217,148,0,.22)}
-.kistatus[data-state="busy"] .kistatus-lamp{background:#1565c0;box-shadow:0 0 0 3px rgba(21,101,192,.2)}
+.kistatus[data-state="ok"] .kistatus-lamp{background:var(--status-ok);box-shadow:0 0 0 3px var(--status-ok-ring)}
+.kistatus[data-state="err"] .kistatus-lamp{background:var(--status-err);box-shadow:0 0 0 3px var(--status-err-ring)}
+.kistatus[data-state="warn"]{color:var(--status-warn-text)}
+.kistatus[data-state="warn"] .kistatus-lamp{background:var(--status-warn-strong);box-shadow:0 0 0 3px var(--status-warn-ring)}
+.kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy);box-shadow:0 0 0 3px var(--status-busy-ring)}
 @media (max-width:700px){.kistatus{max-width:36px;padding:var(--space-6) var(--space-8)}.kistatus-text{display:none}}
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
 .gw-card:has(>.gw-eds2:not([hidden]))>.gw-book{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent}
-.gw-card>.gw-eds2{margin:0;font-size:13px;border:0;border-left:4px solid var(--text-accent,#b45309);border-right:.5px solid var(--border,#d6d3c8);border-bottom:.5px solid var(--border,#d6d3c8);border-radius:0 0 var(--radius,8px) var(--radius,8px);background:var(--surface-2,#f5f3ec)}
-.gw-card>.gw-eds2>summary{padding:6px var(--pad-md,14px) 8px;font-size:13px;border-top:.5px dashed var(--border,#d6d3c8)}
+.gw-card>.gw-eds2{margin:0;font-size:var(--font-13);border:0;border-left:4px solid var(--text-accent);border-right:.5px solid var(--border);border-bottom:.5px solid var(--border);border-radius:0 0 var(--radius,8px) var(--radius,8px);background:var(--surface-2)}
+.gw-card>.gw-eds2>summary{padding:6px var(--pad-md,14px) 8px;font-size:var(--font-13);border-top:.5px dashed var(--border)}
 .gw-edlist{margin:0;padding:2px 14px 10px 32px}
 .gw-edlist li{margin:3px 0}
 /* Bücherregal-Kopf (#1323): Daten, Neue Serie, Neues Buch und Bibliothek-Einstellungen als eine Knopf-Familie.
    Das Widget bringt die drei Aktionsknöpfe mit Inline-Stilen; diese Regeln vereinheitlichen Form und Rangfolge. */
 #gw-regal [data-gw-head]{gap:8px}
-#gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:13px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
-#gw-regal [data-gw-head] .gw-regal-btn i{font-size:16px;width:16px;height:16px}
+#gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:var(--font-13);font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+#gw-regal [data-gw-head] .gw-regal-btn i{font-size:var(--font-16);width:16px;height:16px}
 #gw-regal [data-gw-head] .gw-regal-btn:not(.gw-regal-primary){border:.5px solid var(--border-strong)!important;background:var(--surface-1)!important;color:var(--text-primary)!important}
-#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid #e8731c!important;background:#e8731c!important;color:#fff!important;font-weight:600}
+#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid var(--brand)!important;background:var(--brand)!important;color:var(--text-inverse)!important;font-weight:600}
 #gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 #gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
 @media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
-.gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:#e0a100}
+.gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
 @media (max-width:600px){
   header{gap:4px 6px;padding:6px max(3vw,10px)}
-  .brand{font-size:0;gap:0}
+  .brand{font-size:var(--font-0);gap:0}
   .vers{display:none}
   #kistatus{order:1;padding:var(--space-6) var(--space-8)}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
@@ -239,15 +256,15 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 }
 
 /* EasyMDE für die Abschnittsseite; einfaches Textfeld mit ?editor=text. */
-.EasyMDEContainer{min-width:0;color:var(--ink,#263238)}
+.EasyMDEContainer{min-width:0;color:var(--text-editor)}
 .EasyMDEContainer .CodeMirror{font:inherit;line-height:1.7;overflow-wrap:anywhere}
 /* Markdown-Leiste im Milkdown-Editor (#1307): 36-px-Ziele, Zustand über aria-pressed, am Handy waagerecht scrollbar */
 .gw-md-toolbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px 0;border-bottom:.5px solid var(--border)}
-.gw-md-toolbar .gw-md-tool,.gw-md-toolbar .gw-bs-btn{min-width:36px;min-height:36px;padding:0 8px;border:.5px solid var(--border);border-radius:6px;background:var(--surface-1,#fff);color:var(--text-primary);font:inherit;font-size:14px;cursor:pointer}
-.gw-md-toolbar .gw-md-tool:hover{background:var(--surface-2,#f7f6f3);border-color:var(--border-strong)}
-.gw-md-toolbar .gw-md-tool[aria-pressed=true]{background:var(--bg-accent,#e8f0fe);border-color:var(--text-accent,#2563eb);font-weight:600}
-.gw-md-toolbar .gw-md-head{min-height:36px;padding:0 6px;border:.5px solid var(--border);border-radius:6px;background:var(--surface-1,#fff);color:var(--text-primary);font:inherit;font-size:13px}
-.gw-md-toolbar .gw-md-tool:focus-visible,.gw-md-toolbar .gw-md-head:focus-visible{outline:2px solid var(--text-accent,#2563eb);outline-offset:1px}
+.gw-md-toolbar .gw-md-tool,.gw-md-toolbar .gw-bs-btn{min-width:36px;min-height:36px;padding:0 8px;border:.5px solid var(--border);border-radius:6px;background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:var(--font-14);cursor:pointer}
+.gw-md-toolbar .gw-md-tool:hover{background:var(--surface-2);border-color:var(--border-strong)}
+.gw-md-toolbar .gw-md-tool[aria-pressed=true]{background:var(--bg-accent);border-color:var(--text-accent);font-weight:600}
+.gw-md-toolbar .gw-md-head{min-height:36px;padding:0 6px;border:.5px solid var(--border);border-radius:6px;background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:var(--font-13)}
+.gw-md-toolbar .gw-md-tool:focus-visible,.gw-md-toolbar .gw-md-head:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
 .gw-md-toolbar .gw-md-tool:disabled,.gw-md-toolbar .gw-md-head:disabled{opacity:.4;pointer-events:none}
 @media (max-width:700px){.gw-md-toolbar{flex-wrap:nowrap;overflow-x:auto}}
 .EasyMDEContainer .editor-toolbar{display:flex;flex-wrap:wrap;gap:4px}
@@ -256,32 +273,32 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .EasyMDEContainer .editor-preview{overflow-wrap:anywhere}
 .EasyMDEContainer .CodeMirror-fullscreen{z-index:101}
 .EasyMDEContainer .editor-toolbar.fullscreen{z-index:102}
-@media(max-width:600px){.EasyMDEContainer .CodeMirror{font-size:16px}}
-.EasyMDEContainer .CodeMirror,.EasyMDEContainer .editor-toolbar,.EasyMDEContainer .editor-preview{background:var(--surface-1,#fff);color:var(--text-primary,#263238);border-color:var(--border-strong,#b9bfc2)}
-.EasyMDEContainer .editor-toolbar button{color:var(--text-primary,#263238)}
-.EasyMDEContainer .editor-toolbar button.active,.EasyMDEContainer .editor-toolbar button:hover{background:var(--surface-2,#f7f6f3);border-color:var(--border-strong,#b9bfc2)}
-.EasyMDEContainer .CodeMirror-cursor{border-left-color:var(--text-primary,#263238)}
-.EasyMDEContainer .CodeMirror-selected{background:var(--bg-accent,#fdf0e4)}
+@media(max-width:600px){.EasyMDEContainer .CodeMirror{font-size:var(--font-16)}}
+.EasyMDEContainer .CodeMirror,.EasyMDEContainer .editor-toolbar,.EasyMDEContainer .editor-preview{background:var(--surface-1);color:var(--text-primary);border-color:var(--border-strong)}
+.EasyMDEContainer .editor-toolbar button{color:var(--text-primary)}
+.EasyMDEContainer .editor-toolbar button.active,.EasyMDEContainer .editor-toolbar button:hover{background:var(--surface-2);border-color:var(--border-strong)}
+.EasyMDEContainer .CodeMirror-cursor{border-left-color:var(--text-primary)}
+.EasyMDEContainer .CodeMirror-selected{background:var(--bg-accent)}
 /* #838: Quelltext bleibt lesbar; Markdown-Syntax tritt optisch zurück. */
 .EasyMDEContainer .CodeMirror .cm-header-1,.EasyMDEContainer .CodeMirror .cm-header-2,.EasyMDEContainer .CodeMirror .cm-header-3,.EasyMDEContainer .CodeMirror .cm-header-4,.EasyMDEContainer .CodeMirror .cm-header-5,.EasyMDEContainer .CodeMirror .cm-header-6{font-size:inherit!important;line-height:inherit!important;margin:0}
-.EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary,#6b7378);opacity:.7}
+.EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary);opacity:.7}
 .gear[hidden]{display:none}
 /* Bausteine (#792): Formular unter der Editorleiste, Platzhalter-Karte; keine runden Ecken */
-.gw-bs{margin:0 0 12px;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3);color:var(--text-primary,#263238)}
+.gw-bs{margin:0 0 12px;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary)}
 .gw-bs-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .gw-bs-row{display:block;margin:0 0 10px}
-.gw-bs-row>span:first-child{display:block;margin-bottom:3px;font-size:13px;font-weight:600}
-.gw-bs-hint{display:block;margin-top:2px;font-size:12px}
+.gw-bs-row>span:first-child{display:block;margin-bottom:3px;font-size:var(--font-13);font-weight:600}
+.gw-bs-hint{display:block;margin-top:2px;font-size:var(--font-12)}
 .gw-bs select.in,.gw-bs input.in,.gw-bs textarea.in{width:100%;box-sizing:border-box}
-.gw-bs-err{margin:0 0 10px;padding-left:18px;color:var(--text-danger,#9b1c1c);font-size:13px}
-.gw-bs-warn{margin:0 0 10px;padding:8px 10px;font-size:13px;background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00);border:.5px solid var(--border-warning,#e0b24a)}
-.gw-bs-card{margin:0 0 8px;padding:10px 12px;border:.5px dashed var(--border-strong,#b9bfc2);background:var(--surface-1,#fff)}
-.gw-bs-card table{border-collapse:collapse;margin:6px 0;font-size:13px}
+.gw-bs-err{margin:0 0 10px;padding-left:18px;color:var(--text-danger);font-size:var(--font-13)}
+.gw-bs-warn{margin:0 0 10px;padding:8px 10px;font-size:var(--font-13);background:var(--bg-warning);color:var(--text-warning);border:.5px solid var(--border-warning)}
+.gw-bs-card{margin:0 0 8px;padding:10px 12px;border:.5px dashed var(--border-strong);background:var(--surface-1)}
+.gw-bs-card table{border-collapse:collapse;margin:6px 0;font-size:var(--font-13)}
 .gw-bs-card th{text-align:left;padding:2px 12px 2px 0;font-weight:600;vertical-align:top}
 .gw-bs-card td{padding:2px 0;overflow-wrap:anywhere}
-.gw-bs-card-content{margin:6px 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
-.gw-bs-card-note{margin:6px 0 0;font-size:12px}
-.gw-bs-src{margin:0 0 10px;padding:8px;font:12px/1.45 var(--font-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1,#fff);border:.5px solid var(--border,#d6d3c8)}
+.gw-bs-card-content{margin:6px 0;font-size:var(--font-13);white-space:pre-wrap;overflow-wrap:anywhere}
+.gw-bs-card-note{margin:6px 0 0;font-size:var(--font-12)}
+.gw-bs-src{margin:0 0 10px;padding:8px;font:var(--font-12)/1.45 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1);border:.5px solid var(--border)}
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
 /* Äußerer Abstand des Buchinhalts (#1383): --gw-margin steht an der Wurzel und gilt damit in Buch-, Abschnitts-
    und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
@@ -297,14 +314,14 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 @media (min-width:1400px){
   #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
   #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
-  #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:var(--font-14);border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
   #gw-abschnitt.gw-wide>.gw-lockable{grid-column:3;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
   #gw-abschnitt.gw-wide.gw-side-off>.gw-lockable{grid-template-columns:minmax(0,1fr) 10px 48px}
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
   .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
   .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
   .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
-  .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;cursor:pointer}
+  .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
   .gw-pane{display:none;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
   .gw-pane.on{display:flex}
@@ -319,19 +336,19 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
   #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
   .gw-lockable>.gw-sep{grid-column:2;grid-row:1}
   .gw-sep::before{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:var(--border);border-radius:1px}
-  .gw-sep::after{content:"⋯";position:absolute;top:50%;left:5px;transform:translate(-50%,-50%);font-size:14px;line-height:1;color:var(--text-secondary);pointer-events:none}   /* sichtbarer Griff (#1306) */
-  .gw-sep:hover::before,.gw-sep:focus-visible::before,.gw-sep.drag::before{background:var(--text-accent,#2563eb)}
-  .gw-sep:hover::after,.gw-sep:focus-visible::after,.gw-sep.drag::after{color:var(--text-accent,#2563eb)}
-  .gw-drag-hint{margin:6px 0 0;font-size:12px}
-  .gw-sep:focus-visible{outline:2px solid var(--text-accent,#2563eb);outline-offset:-2px}
+  .gw-sep::after{content:"⋯";position:absolute;top:50%;left:5px;transform:translate(-50%,-50%);font-size:var(--font-14);line-height:1;color:var(--text-secondary);pointer-events:none}   /* sichtbarer Griff (#1306) */
+  .gw-sep:hover::before,.gw-sep:focus-visible::before,.gw-sep.drag::before{background:var(--text-accent)}
+  .gw-sep:hover::after,.gw-sep:focus-visible::after,.gw-sep.drag::after{color:var(--text-accent)}
+  .gw-drag-hint{margin:6px 0 0;font-size:var(--font-12)}
+  .gw-sep:focus-visible{outline:2px solid var(--text-accent);outline-offset:-2px}
   .gw-tab-i,.gw-fold{display:none}
   .gw-tabs{align-items:center}
-  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:16px;cursor:pointer}
+  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-16);cursor:pointer}
   .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:var(--pad-md,12px)}
   .gw-side-off .gw-tab{flex:none;display:flex;justify-content:center;border:.5px solid var(--border);border-bottom:.5px solid var(--border);padding:0}
   .gw-side-off .gw-tab-l,.gw-side-off .gw-pane,.gw-side-off .gw-pane.on{display:none}
   .gw-side-off .gw-tab-i{display:inline-block}
-  .gw-side-off .gw-tab .gw-tab-i{font-size:18px}
+  .gw-side-off .gw-tab .gw-tab-i{font-size:var(--font-18)}
 }
 .gw-sn-chap{display:block;margin:0 0 var(--space-8);text-align:left;font-size:var(--font-14);font-weight:600}
 .gw-sn-prog{height:5px;background:var(--border);overflow:hidden}.gw-sn-prog i{display:block;height:100%;background:var(--text-accent)}
@@ -343,7 +360,7 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 .gw-sn-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .gw-sn-t{min-width:0;overflow-wrap:anywhere}
 .gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
-.gw-dot-ok{background:#2e7d32}.gw-dot-ready{background:#b7791f}.gw-dot-work{background:#e8731c}.gw-dot-plan{background:var(--border-strong)}
+.gw-dot-ok{background:var(--status-ok)}.gw-dot-ready{background:var(--status-ready)}.gw-dot-work{background:var(--brand)}.gw-dot-plan{background:var(--border-strong)}
 .gw-sn-step{display:flex;gap:8px}.gw-sn-step .btn{flex:1}
 /* Q180 (#1086): Unterabschnitte in der linken Spalte, Einfügen und Medienwarnung */
 .gw-sn-sub{list-style:none;margin:var(--space-2) 0 var(--space-6);padding:0 0 0 var(--space-10);border-left:.5px solid var(--border)}
@@ -351,20 +368,20 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 .gw-sn-subitem:hover{background:var(--surface-2);color:var(--text-primary)}
 .gw-sn-subt{min-width:0;overflow-wrap:anywhere}
 .gw-sn-subm{flex:none;margin-left:auto;color:var(--text-secondary);font-variant-numeric:tabular-nums}
-.gw-sn-subitem.warn .gw-sn-subt,.gw-sn-subm.warn{color:#b7791f}
+.gw-sn-subitem.warn .gw-sn-subt,.gw-sn-subm.warn{color:var(--status-ready)}
 .gw-sn-add{margin:0 0 10px}
 .gw-sn-form{display:flex;flex-wrap:wrap;gap:var(--space-6);margin:0 0 var(--space-10)}
 .gw-sn-form input{flex:1 1 100%;min-height:32px;padding:var(--space-4) var(--space-8);border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary);font:inherit}
 .gw-sn-form .btn{flex:1}
-.gw-wsub-warn{margin:var(--space-6) 0 0;font-size:var(--font-13);color:#b7791f}
+.gw-wsub-warn{margin:var(--space-6) 0 0;font-size:var(--font-13);color:var(--status-ready)}
 /* B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle */
 .gw-jump{cursor:pointer}.gw-jump:hover{background:var(--surface-2)}
-.gw-info-l{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
-.gw-nb-t{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+.gw-info-l{margin:4px 0 0;padding-left:18px;font-size:var(--font-13);line-height:1.5}
+.gw-nb-t{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--font-14);line-height:1.6}
 .gw-nb-empty{font-style:italic}
 @media (min-width:1400px){
-  .gw-nb{display:block;padding:8px 12px;border-left:3px solid var(--border-strong);background:var(--surface-2);color:var(--text-secondary);font-size:13px}
-  .gw-nb-h .link{font-size:13px}
+  .gw-nb{display:block;padding:8px 12px;border-left:3px solid var(--border-strong);background:var(--surface-2);color:var(--text-secondary);font-size:var(--font-13)}
+  .gw-nb-h .link{font-size:var(--font-13)}
 }
 /* Q244 (#1052): Chat unten in der mittleren Spalte, Höhe begrenzt, Tastatur über details/summary.
    Auf schmalen Geräten steht dasselbe Panel unter dem Editor; es lädt erst beim Aufklappen. */
@@ -393,54 +410,54 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 .gw-figchat-meta b+span::before{content:"·";margin-right:var(--space-6)}
 .gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap}
 .gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
-.gw-figchat-lamp[data-state="ok"]{background:#2f9e62;box-shadow:0 0 0 3px rgba(47,158,98,.18)}
-.gw-figchat-lamp[data-state="busy"]{background:#d9a514;box-shadow:0 0 0 3px rgba(217,165,20,.2)}
-.gw-figchat-lamp[data-state="err"]{background:#c43d3d;box-shadow:0 0 0 3px rgba(196,61,61,.18)}
+.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 3px var(--status-ok-alt-ring)}
+.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 3px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="err"]{background:var(--status-err-alt);box-shadow:0 0 0 3px var(--status-err-alt-ring)}
 .gw-wchat-m>div p{margin:0 0 var(--space-4)}
 .gw-wchat-m>div p:last-child{margin-bottom:0}
 @media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}.gw-figchat-head{padding:var(--space-8) var(--space-10) var(--space-6)}.gw-figchat-meta{font-size:var(--font-12)}.gw-figchat-meta span{font-size:var(--font-11)}.gw-wchat-cost{font-size:var(--font-11);line-height:1.4}}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
-.gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-2,#f7f6f3)}
+.gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong);background:var(--surface-2)}
 .gw-selbar[hidden]{display:none}
-.gw-selbar-q{flex:1 1 160px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.gw-selbar-q{flex:1 1 160px;min-width:0;overflow-wrap:anywhere;font-size:var(--font-13)}
 .gw-selbar .btn{min-height:36px}
-.gw-mkp-q{margin:0 0 8px;font-size:13px;overflow-wrap:anywhere}
+.gw-mkp-q{margin:0 0 8px;font-size:var(--font-13);overflow-wrap:anywhere}
 .gw-mkp-prev{min-height:1.4em}
-.EasyMDEContainer .CodeMirror .cm-gw-marker{background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00)}
+.EasyMDEContainer .CodeMirror .cm-gw-marker{background:var(--bg-warning);color:var(--text-warning)}
 /* Hinweisliste je Abschnitt (#1031, Q166) */
-.gw-hw{margin:12px 0;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-1,#fff)}
+.gw-hw{margin:12px 0;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-1)}
 .gw-hw-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-bottom:8px}
 .gw-hw-l{list-style:none;margin:0 0 10px;padding:0}
-.gw-hw-i{margin:0 0 10px;padding:8px 10px;border:.5px solid var(--border,#d6d9db);background:var(--surface-2,#f7f6f3)}
+.gw-hw-i{margin:0 0 10px;padding:8px 10px;border:.5px solid var(--border);background:var(--surface-2)}
 .gw-hw-i.done{opacity:.75}
-.gw-hw-top{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:13px}
+.gw-hw-top{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:var(--font-13)}
 .gw-hw-t{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.gw-hw-q{margin:2px 0;font-size:12px;overflow-wrap:anywhere}
-.gw-hw-w{margin:4px 0;padding:4px 8px;font-size:13px;background:var(--bg-warning,#fdf1d6);color:var(--text-warning,#5c3d00);border:.5px solid var(--border-warning,#e2c36e)}
+.gw-hw-q{margin:2px 0;font-size:var(--font-12);overflow-wrap:anywhere}
+.gw-hw-w{margin:4px 0;padding:4px 8px;font-size:var(--font-13);background:var(--bg-warning);color:var(--text-warning);border:.5px solid var(--border-warning)}
 .gw-hw-a{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
 .gw-hw-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-.gw-hw-dn{font-size:13px}
-.gw-hw-m{margin:8px 0 0;font-size:13px}
-.gw-hw-m.err{color:var(--text-danger,#9b1c1c)}
-.gw-hw-m.warn{color:var(--text-warning,#5c3d00)}
+.gw-hw-dn{font-size:var(--font-13)}
+.gw-hw-m{margin:8px 0 0;font-size:var(--font-13)}
+.gw-hw-m.err{color:var(--text-danger)}
+.gw-hw-m.warn{color:var(--text-warning)}
 /* Für später merken (#1032, Q167) */
-.gw-mem{position:fixed;top:56px;right:12px;z-index:60;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:.5px solid var(--border-strong,#b9bfc2);background:var(--surface-1,#fff);box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.gw-mem{position:fixed;top:56px;right:12px;z-index:60;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-1);box-shadow:var(--shadow-panel)}
 .gw-mem textarea.in,.gw-mem select.in{width:100%;box-sizing:border-box}
-.gw-mem-s{margin:0 0 8px;font-size:12px}
+.gw-mem-s{margin:0 0 8px;font-size:var(--font-12)}
 .gw-mem-g{margin:10px 0 0}
-.gw-mem-i{margin:0 0 8px;padding:6px 8px;border:.5px solid var(--border,#d6d9db);background:var(--surface-2,#f7f6f3)}
+.gw-mem-i{margin:0 0 8px;padding:6px 8px;border:.5px solid var(--border);background:var(--surface-2)}
 .gw-mem-i.done .gw-mem-t{text-decoration:line-through}
 .gw-mem-c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
-.gw-mem-m{margin:2px 0 0 24px;font-size:12px}
-.gw-mem-pr{display:block;margin:0 0 10px;font-size:13px}
-#memBtn.has{color:var(--text-warning,#c25a00)}
+.gw-mem-m{margin:2px 0 0 24px;font-size:var(--font-12)}
+.gw-mem-pr{display:block;margin:0 0 10px;font-size:var(--font-13)}
+#memBtn.has{color:var(--text-warning)}
 /* Q247 (#1159): „Gleich jetzt“ – Modal und kurze Meldung, blockiert die App-Navigation */
-.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:var(--space-16);background:rgba(0,0,0,.45)}
+.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:var(--space-16);background:var(--overlay-scrim)}
 .ki-modal[hidden]{display:none}
-.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:var(--space-16) var(--space-18);border:.5px solid var(--border-strong,#b9bfc2);border-radius:10px;background:var(--surface-1,#fff);color:var(--text-primary,#263238);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:var(--space-16) var(--space-18);border:.5px solid var(--border-strong);border-radius:10px;background:var(--surface-1);color:var(--text-primary);box-shadow:var(--shadow-modal)}
 .ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-10);margin-bottom:var(--space-6)}
 .ki-modal-box progress{width:100%;margin:var(--space-8) 0}
-.ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:0 2px 12px rgba(0,0,0,.2)}
+.ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:var(--shadow-toast)}
 .ki-toast[hidden]{display:none}
 body.ki-modal-open{overflow:hidden}
 /* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
@@ -475,7 +492,7 @@ body.ki-modal-open{overflow:hidden}
    Figurenliste im rechten Reiter. Unter 1400 px baut abschnitt-breit-web.js die Ansicht nicht um. */
 @media (min-width:1400px){
   /* Linke Spalte: reine Navigation, keine Kapitelboxen */
-  #gw-frame.gw-book-wide>.gw-bw-left>.gw-bw-sn{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0}
+  #gw-frame.gw-book-wide>.gw-bw-left>.gw-bw-sn{display:flex;flex-direction:column;gap:2px;font-size:var(--font-14);min-width:0}
   .gw-bw-sn [data-gw-if="MATTER_FRONT"],.gw-bw-sn [data-gw-if="MATTER_BACK"]{border:0;padding:0 0 6px}
   .gw-bw-sn .gw-mt{border:0;background:transparent;padding:4px 6px;min-height:32px;border-radius:6px}
   .gw-bw-sn .gw-mt:hover{background:var(--surface-2)}
@@ -492,18 +509,18 @@ body.ki-modal-open{overflow:hidden}
   .gw-bw-sn-t{min-width:0;overflow-wrap:anywhere}
   .gw-bw-sn-secs{margin:0 0 4px 22px;padding-left:6px;border-left:.5px solid var(--border)}
   .gw-bw-sn-secs ul,.gw-bw-sn-sub{list-style:none;margin:0;padding:0}
-  .gw-bw-sn-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:30px;padding:3px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-sn-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:30px;padding:3px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
   .gw-bw-sn-sec:hover{background:var(--surface-2)}
   .gw-bw-sn-sec:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
   .gw-bw-sn-sno{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
   .gw-bw-sn-st{min-width:0;overflow-wrap:anywhere}
   .gw-bw-sn-sub{margin:0 0 2px 14px}
-  .gw-bw-sn-subitem{display:block;width:100%;padding:2px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+  .gw-bw-sn-subitem{display:block;width:100%;padding:2px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-12);text-align:left;cursor:pointer;overflow-wrap:anywhere}
   .gw-bw-sn-subitem:hover{background:var(--surface-2);color:var(--text-primary)}
 
   /* Prüfungen als Akkordeon, zugeklappt; der Zustand steht je Gerät in localStorage */
   #gw-frame.gw-book-wide>.gw-bw-main>.gw-bw-checkacc{margin:0}
-  .gw-bw-checkacc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:15px;font-weight:600;cursor:pointer;list-style:none}
+  .gw-bw-checkacc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:var(--font-15);font-weight:600;cursor:pointer;list-style:none}
   .gw-bw-checkacc>summary::-webkit-details-marker{display:none}
   .gw-bw-checkacc>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
   .gw-bw-checkacc .gw-bw-acc-i{transition:transform .15s}
@@ -514,32 +531,32 @@ body.ki-modal-open{overflow:hidden}
 
   /* Figuren-Reiter: Liste mit Name, Rolle und Status */
   .gw-bw-figs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-  .gw-bw-fig{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-fig{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
   .gw-bw-fig:hover{background:var(--surface-2)}
   .gw-bw-fig:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
   .gw-bw-fig-n{flex:1 1 auto;min-width:0;font-weight:500;overflow-wrap:anywhere}
-  .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:12px}
-  .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:12px;text-align:right;overflow-wrap:anywhere}
+  .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:var(--font-12)}
+  .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:var(--font-12);text-align:right;overflow-wrap:anywhere}
 
   /* Verlauf: Prüfungen und abgeschlossene Pakete (#1457) */
   .gw-vh{display:flex;flex-direction:column;gap:14px}
   .gw-vh-grp{display:flex;flex-direction:column;gap:6px}
-  .gw-vh-h{margin:0;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+  .gw-vh-h{margin:0;font-size:var(--font-12);font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
   .gw-vh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-  .gw-vh-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer}
+  .gw-vh-row{display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;text-decoration:none;cursor:pointer}
   a.gw-vh-row:hover,button.gw-vh-row:hover{background:var(--surface-2)}
   .gw-vh-row.is-static{cursor:default}
   .gw-vh-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
   .gw-vh-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
   .gw-vh-main b{font-weight:600;overflow-wrap:anywhere}
   .gw-vh-title{color:var(--text-secondary);overflow-wrap:anywhere}
-  .gw-vh-res{font-size:12px}
+  .gw-vh-res{font-size:var(--font-12)}
   .gw-vh-res.ok{color:var(--text-success)}
   .gw-vh-res.warn{color:var(--text-warning)}
   .gw-vh-res.err{color:var(--text-danger)}
   .gw-vh-res.dim{color:var(--text-muted)}
-  .gw-vh-meta{flex:none;max-width:45%;font-size:11px;color:var(--text-muted);text-align:right;overflow-wrap:anywhere}
-  .gw-vh-row>.ti{flex:none;margin-top:2px;font-size:15px;color:var(--text-muted)}
+  .gw-vh-meta{flex:none;max-width:45%;font-size:var(--font-11);color:var(--text-muted);text-align:right;overflow-wrap:anywhere}
+  .gw-vh-row>.ti{flex:none;margin-top:2px;font-size:var(--font-15);color:var(--text-muted)}
   .gw-vh .btn{align-self:flex-start}
 
   /* Eingeklappt: keine Spur und kein Trenner für die rechte Spalte; der Knopf steht in der Mitte */
@@ -1124,11 +1141,11 @@ function connectView(retry){
   const options = history.map(({repo}) => `<option value="${esc(repo)}"${repo === selected ? " selected" : ""}>${esc(repo)}</option>`).join("");
   const repo = `<p class="dim" style="margin:0 0 10px">Angemeldet als <b id="gwWho">${esc(who || "…")}</b>. <button class="link" data-act="logout">Abmelden</button></p>
     <form id="fConnect" style="display:grid;gap:8px;justify-items:start">
-      ${history.length ? `<label for="repoPick">Bekannte Repositories</label><select class="in" id="repoPick" style="max-width:100%;min-height:40px;font-size:16px">${options}<option value=""${selected ? "" : " selected"}>Anderes Repository …</option></select>` : ""}
+      ${history.length ? `<label for="repoPick">Bekannte Repositories</label><select class="in" id="repoPick" style="max-width:100%;min-height:40px;font-size:var(--font-16)">${options}<option value=""${selected ? "" : " selected"}>Anderes Repository …</option></select>` : ""}
       <div id="repoManual" style="width:100%"${selected ? " hidden" : ""}><label for="repoIn">Repository (owner/repo)</label><input class="in" id="repoIn" style="width:100%;margin-top:4px" placeholder="owner/repo" value="${esc(value)}" autocomplete="off"></div>
       <div class="row" style="gap:8px"><button class="btn pri" type="submit">Öffnen</button>${history.length ? `<button class="btn" id="repoForget" type="button"${selected ? "" : " hidden"}>Aus Liste entfernen</button>` : ""}</div>
     </form>`;
-  $("app").innerHTML = `<div class="one"><div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><i class="ti ti-books" style="font-size:22px;color:#e8731c"></i><b style="font-size:20px">GhostWriter öffnen</b></div>
+  $("app").innerHTML = `<div class="one"><div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><i class="ti ti-books" style="font-size:var(--font-22);color:var(--brand)"></i><b style="font-size:var(--font-20)">GhostWriter öffnen</b></div>
     <p class="dim" style="margin:0 0 14px">Deine GhostWriter-Bibliothek auf GitHub – mit denselben Ansichten wie im Chat, aber ohne Chat. Gelesen und gespeichert wird direkt über GitHub mit deinem Token.</p>
     ${msgBox()}${t ? repo : login}
     ${t ? "" : '<p style="margin:12px 0 0"><button class="btn" data-act="wiz-start">Geführte Einrichtung starten</button></p>'}
@@ -1732,7 +1749,7 @@ async function obRender(){
     const sync = await obSyncGet(obRepo(), account);
     if (sync && sync.at){
       el.hidden = false; el.className = "unsavedbar ok";
-      if (el.style){ el.style.background = "var(--surface-2,#f1efe7)"; el.style.color = "var(--text-primary,#222)"; el.style.borderBottomColor = "var(--border,#d6d3c8)"; }
+      if (el.style){ el.style.background = "var(--surface-2)"; el.style.color = "var(--text-primary)"; el.style.borderBottomColor = "var(--border)"; }
       el.textContent = "Abgeglichen um " + obClock(sync.at) + (sync.login ? " · " + sync.login : "") + ".";
     } else { el.hidden = true; el.textContent = ""; plain(); }
     return;
@@ -1834,12 +1851,12 @@ function kfRender(e, remote, local){
     body = `<p class="dim">${done} Absätze sind schon zusammengeführt. An ${m3Conflicts(KF.chunks)} ${m3Conflicts(KF.chunks) === 1 ? "Stelle" : "Stellen"} wurde derselbe Bereich auf beiden Seiten verschieden geändert:</p>` +
       KF.chunks.filter(c => typeof c !== "string").map(c => { const i = n++; return `<section class="kfc" data-i="${i}"><div class="kfcols"><div><b>Dieses Gerät</b><pre>${esc(c.conflict.local.join("\n\n") || "(gelöscht)")}</pre></div><div><b>GitHub</b><pre>${esc(c.conflict.remote.join("\n\n") || "(gelöscht)")}</pre></div></div>${opts(i)}<textarea class="in kfhand" rows="6" hidden>${esc(c.conflict.local.join("\n\n"))}</textarea></section>`; }).join("");
   }
-  $("app").innerHTML = `<div class="one"><div class="card"><b style="font-size:18px">Konflikt in ${esc(place)}</b>
+  $("app").innerHTML = `<div class="one"><div class="card"><b style="font-size:var(--font-18)">Konflikt in ${esc(place)}</b>
     <p class="dim">Dieselbe Stelle wurde auf diesem Gerät und auf GitHub verschieden geändert. Nichts wird überschrieben, bis du entschieden hast.</p>
     ${approved ? '<div class="note warn">Auf GitHub ist dieser Abschnitt inzwischen <b>abgeschlossen</b>. Nach dem Zusammenführen weicht der Text von der Freigabe ab und muss neu abgeschlossen werden.</div>' : ""}
     <form id="fKonflikt">${body}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn pri" data-kf="apply">Zusammenführen und hochladen</button><button type="button" class="btn" data-kf="later">Später – nichts verlieren</button><button type="button" class="btn" data-kf="cancel">Zurück</button></div></form>
     <div id="kfmsg" class="dim" style="margin-top:8px"></div></div></div>
-    <style>.kfcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:700px){.kfcols{grid-template-columns:1fr}}.kfcols pre{white-space:pre-wrap;background:var(--surface-2,#f1efe7);padding:8px;border-radius:6px;font-size:13px}.kfc{border-top:.5px solid var(--border,#d6d3c8);padding:10px 0}.kfopt label{margin-right:12px;font-size:13px}</style>`;
+    <style>.kfcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:700px){.kfcols{grid-template-columns:1fr}}.kfcols pre{white-space:pre-wrap;background:var(--surface-2);padding:8px;border-radius:6px;font-size:var(--font-13)}.kfc{border-top:.5px solid var(--border);padding:10px 0}.kfopt label{margin-right:12px;font-size:var(--font-13)}</style>`;
 }
 async function kfApply(){
   const e = (await OB.all()).find(x => x.id === KF.id); if (!e) return;
@@ -1892,7 +1909,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "21a16c9925a9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "eb3f7ef66224", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3066,13 +3083,13 @@ function ohBody(){
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
   const pending = ohPendingGet(ohSandboxKey(), ohConsentBook());
   const ai = SET.aiLib || {}, aiModel = ai.default_model ? (String(ai.default_provider || "") ? String(ai.default_provider) + "/" : "") + String(ai.default_model) : "";
-  const quotaHint = quota ? `<p class="dim" role="status" style="margin:6px 0;color:#b91c1c">Sandbox-Kontingent erschöpft${reset ? ", zurückgesetzt um " + esc(reset) : ""}. ${blocked ? "Eine neue Sandbox ist gesperrt; bitte später oder die Warteschlange nutzen." : quotaKnown ? "Bestehende Sitzungen bleiben nutzbar." : "Bestehende Sitzungen bleiben nutzbar; eine neue Sandbox wird beim Start geprüft."}</p>` : "";
+  const quotaHint = quota ? `<p class="dim" role="status" style="margin:6px 0;color:var(--text-danger-strong)">Sandbox-Kontingent erschöpft${reset ? ", zurückgesetzt um " + esc(reset) : ""}. ${blocked ? "Eine neue Sandbox ist gesperrt; bitte später oder die Warteschlange nutzen." : quotaKnown ? "Bestehende Sitzungen bleiben nutzbar." : "Bestehende Sitzungen bleiben nutzbar; eine neue Sandbox wird beim Start geprüft."}</p>` : "";
   const pendingHint = pending ? `<p class="dim" role="status" style="margin:6px 0">Ein Start wartet noch (${esc(pending.status || "offen")}). <button class="link" data-act="set-oh-pending-clear">Wartenden Start aufheben</button></p>` : "";
   const start = `<section class="card"><b>Auftrag</b>${consent}${S.book ? `
     <p class="dim" style="margin:6px 0">Ein Auftrag geht in die vorhandene Sitzung dieses Buchs. Läuft dort noch einer, fragt die App nach. Eine neue Sitzung entsteht nur ohne Eintrag oder mit „Neue Sitzung“.</p>
     <p class="dim" style="margin:6px 0">Modell aus <code>ai.yml</code>: ${aiModel ? `<b>${esc(aiModel)}</b>` : '<b>keine Angabe</b> – der Start ist gesperrt, bis Anbieter und Modell in Einstellungen › KI gesetzt sind.'} Kein Anbieterschlüssel im Browser und keine <code>secrets</code> beim Start; die Sandbox-Laufzeit kostet Guthaben.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
-    <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
     ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
@@ -3177,11 +3194,11 @@ function kiAccessModelOptions(c){
 }
 function kiAccessCard(){
   const rows = kiAccessList().map(c => {
-    const st = kiAccessStatus(c), color = st.tone === "ok" ? "#15803d" : st.tone === "warn" ? "#b91c1c" : "#6b7280";
-    return `<tr><td><label style="display:block;font-size:13px"><input type="checkbox" id="ki-access-on-${c.id}"${c.enabled ? " checked" : ""}> ${esc(c.name)}</label><div class="dim">${esc(c.key_name)}</div></td>
+    const st = kiAccessStatus(c), color = st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)";
+    return `<tr><td><label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="ki-access-on-${c.id}"${c.enabled ? " checked" : ""}> ${esc(c.name)}</label><div class="dim">${esc(c.key_name)}</div></td>
       <td><select id="ki-access-model-${c.id}" style="width:100%">${kiAccessModelOptions(c)}</select><div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="ki-access-models" data-id="${c.id}">Modelle holen</button>${c.id === "local" ? `<input id="ki-access-url-${c.id}" type="url" value="${esc(c.base_url)}" placeholder="${KI_SRV_DEFAULT}" style="min-width:180px">` : ""}</div></td>
       <td><input id="ki-access-key-${c.id}" type="text" value="${esc(c.key_name)}" placeholder="KEY_NAME" style="width:100%"></td>
-      <td><label style="display:block;font-size:13px"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
+      <td><label style="display:block;font-size:var(--font-13)"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
       <td><span style="color:${color}">●</span> <span class="dim">${esc(st.text)}</span></td></tr>`;
   }).join("");
   return `<section class="card"><b>KI-Zugänge der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der eigene Server (OpenAI-kompatibel). Je Zugang Modell und <code>KEY_NAME</code>; der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Ein Buch kann nur Modell und Schlüssel überschreiben und der Cloud-Übertragung widersprechen.</p>
@@ -3281,7 +3298,7 @@ function kiLegacyHint(){
   if (KI_EXECUTOR_NAMES.includes(libModel)) bad.push(`ai.yml: Modell „${libModel}“`);
   if (!bad.length && KI_EXECUTOR_NAMES.includes(p.provider)) bad.push(`Buch: Anbieter „${p.provider}“`);
   if (!bad.length) return "";
-  return `<p class="dim" role="status" style="margin:6px 0;color:#b45309">Kein Modellanbieter: ${esc(bad.join(", "))}. Der Eintrag bleibt unverändert; bitte einen Modellanbieter wählen, gespeichert wird erst mit Klick.</p>`;
+  return `<p class="dim" role="status" style="margin:6px 0;color:var(--text-accent-strong)">Kein Modellanbieter: ${esc(bad.join(", "))}. Der Eintrag bleibt unverändert; bitte einen Modellanbieter wählen, gespeichert wird erst mit Klick.</p>`;
 }
 function kiLibraryProviderCard(){
   const p = kiProvider(), srvLib = kiLibServer(), lib = kiLibAi();
@@ -3289,10 +3306,10 @@ function kiLibraryProviderCard(){
   const libProv = String(lib.default_provider || ""), libModel = String(lib.default_model || "");
   const gilt = (p.origin === "library" || p.origin === "none") ? "" : `<p class="dim" style="margin:6px 0" data-ki-gilt="1">Gilt derzeit: ${esc(kiProviderName(p.provider))}${p.model ? " · " + esc(p.model) : ""}, ${esc(kiOriginText(p.origin))}. Der Standard der Bibliothek greift dort, wo das Buch nichts eigenes einträgt.</p>`;
   return kiExecutorCard() + `<section class="card"><b>Modellanbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
-    <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions(libProv)}</select></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell ${kiModelBox(libProv, libModel)}</label>
-    <label style="display:block;margin:6px 0;font-size:13px">Eigener Server (OpenAI-kompatibel) für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell am eigenen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions(libProv)}</select></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell ${kiModelBox(libProv, libModel)}</label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Eigener Server (OpenAI-kompatibel) für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell am eigenen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
     <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
     <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
     ${kiKeysBlock()}
@@ -3317,9 +3334,9 @@ function kiKeysBlock(){
 function kiBody(){
   const srv = kiServer();
   const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Für Fachleute › Herkunft dieser App</b>.</p></section>`;
@@ -3425,11 +3442,11 @@ function pluginFieldHtml(name, key, sc, value, required, disabled){
   const hint = (required ? '<div class="dim">Pflichtfeld</div>' : "") + (help ? `<div class="dim">${esc(help)}</div>` : "");
   const kind = Array.isArray(sc.enum) ? "enum" : sc.type === "boolean" ? "bool" : sc.type === "integer" || sc.type === "number" ? "number" : sc.type === "object" || sc.type === "array" ? "json" : "text";
   const empty = value === undefined || value === null ? "" : value, common = `id="${esc(id)}" data-plugin-field="${esc(key)}" data-plugin-kind="${kind}"${disabled ? " disabled" : ""}`;
-  if (kind === "enum") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option>${sc.enum.map(v => `<option value="${esc(String(v))}"${String(empty) === String(v) ? " selected" : ""}>${esc(String(v))}</option>`).join("")}</select>${hint}</label>`;
-  if (kind === "bool") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option><option value="true"${empty === true ? " selected" : ""}>an</option><option value="false"${empty === false ? " selected" : ""}>aus</option></select>${hint}</label>`;
-  if (kind === "number") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<input type="number" ${common} value="${esc(empty)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">${hint}</label>`;
-  if (kind === "json") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<textarea ${common} rows="4" style="width:100%" placeholder="JSON oder leer">${esc(empty === "" ? "" : JSON.stringify(empty, null, 2))}</textarea>${hint}</label>`;
-  return `<label style="display:block;margin:6px 0;font-size:13px">${title}<input type="text" ${common} value="${esc(empty)}"${sc.pattern ? ` pattern="${esc(sc.pattern)}"` : ""} style="width:100%">${hint}</label>`;
+  if (kind === "enum") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option>${sc.enum.map(v => `<option value="${esc(String(v))}"${String(empty) === String(v) ? " selected" : ""}>${esc(String(v))}</option>`).join("")}</select>${hint}</label>`;
+  if (kind === "bool") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option><option value="true"${empty === true ? " selected" : ""}>an</option><option value="false"${empty === false ? " selected" : ""}>aus</option></select>${hint}</label>`;
+  if (kind === "number") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<input type="number" ${common} value="${esc(empty)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">${hint}</label>`;
+  if (kind === "json") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<textarea ${common} rows="4" style="width:100%" placeholder="JSON oder leer">${esc(empty === "" ? "" : JSON.stringify(empty, null, 2))}</textarea>${hint}</label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<input type="text" ${common} value="${esc(empty)}"${sc.pattern ? ` pattern="${esc(sc.pattern)}"` : ""} style="width:100%">${hint}</label>`;
 }
 function pluginSettingsForm(r){
   const props = pluginSchemaProps(r.schema), keys = Object.keys(props);
@@ -3588,7 +3605,7 @@ const WIDE_TEXT_KEY = "gw.wide.text";
 function setColumnsOn(){ return store.get(WIDE_TEXT_KEY) === "1"; }
 function setColumnsCard(){
   return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: an = nur der Text in Lesebreite, aus = Abschnittsliste und Reiter bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
 }
 function setColumnsToggle(on){
   store.set(WIDE_TEXT_KEY, on ? "1" : "");
@@ -3612,7 +3629,7 @@ function setMarginApply(v){
 function setMarginCard(){
   const cur = setMarginOn();
   return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für Buch, Abschnitt und Einstellungen: links und rechts gleich, mindestens 15 px. Der Zustand bleibt auf diesem Gerät.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Abstand <input type="range" id="setmargin" data-act="set-margin" min="${SET_MARGIN_MIN}" max="${SET_MARGIN_MAX}" step="1" value="${cur}" style="width:min(320px,60%);vertical-align:middle"> <output id="setmarginval" for="setmargin">${cur} px</output></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Abstand <input type="range" id="setmargin" data-act="set-margin" min="${SET_MARGIN_MIN}" max="${SET_MARGIN_MAX}" step="1" value="${cur}" style="width:min(320px,60%);vertical-align:middle"> <output id="setmarginval" for="setmargin">${cur} px</output></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
 }
 function setMarginToggle(v){
   const use = setMarginClamp(v);
@@ -3810,13 +3827,13 @@ function libYamlBlock(text, key, value){
   return L.join("\n");
 }
 function libField(label, id, value, type, hint){
-  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<input id="${id}" type="${type || "text"}" value="${esc(value == null ? "" : value)}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}></label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<input id="${id}" type="${type || "text"}" value="${esc(value == null ? "" : value)}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}></label>`;
 }
 function libArea(label, id, value, rows, hint){
-  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<textarea id="${id}" rows="${rows || 3}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}>${esc(value == null ? "" : value)}</textarea></label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<textarea id="${id}" rows="${rows || 3}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}>${esc(value == null ? "" : value)}</textarea></label>`;
 }
 function libSelect(label, id, value, options){
-  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
 }
 function libCloudConsentCard(){
   const c = ohConsentLib(), granted = !!(c && c.granted === true), denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : "";
@@ -3824,7 +3841,7 @@ function libCloudConsentCard(){
   return `<section class="card"><b>Zustimmung zur Cloud-Übertragung</b>
     <p class="dim" style="margin:6px 0">Gilt für alle Bücher dieser Bibliothek. Übertragen werden Buchinhalte, der Auftrag und der Sitzungsverlauf an OpenHands Cloud; die Sandbox-Laufzeit kostet Guthaben. Ein Buch kann mit <code>cloud_consent: false</code> in <code>ghostwriter.yml</code> widersprechen, nie aber erlauben, was hier verboten ist.</p>
     <table class="kv"><tr><td>Zustimmung</td><td><b>${state}</b></td></tr>${c && c.granted_at ? `<tr><td>Erteilt</td><td>${esc(c.granted_at)}${c.granted_by ? " · " + esc(c.granted_by) : ""}</td></tr>` : ""}${c && c.revoked_at ? `<tr><td>Widerrufen</td><td>${esc(c.revoked_at)}${c.revoked_by ? " · " + esc(c.revoked_by) : ""}</td></tr>` : ""}</table>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-13);margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
     ${denied ? `<p class="note warn" role="status" style="margin:6px 0">${esc(denied)}</p>` : ""}
     <p class="dim" style="margin:6px 0">Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang. Ohne Zustimmung der Bibliothek startet nichts.</p></section>`;
 }
@@ -3862,7 +3879,7 @@ function libAssistantCard(){
     ${missing ? '<p class="note warn" role="status">Noch kein Profil vorhanden. Mit dem Formular wird ein Minimalprofil angelegt; den Skill danach im Chat mit „Profil“ erzeugen.</p>' : ""}
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <div style="flex:1;min-width:220px">${libField("Git-Benutzer (Name)", "lib-a-git-name", git.name)}${libField("Git-E-Mail", "lib-a-git-email", git.email, "email")}</div>
-      <div style="flex:1;min-width:220px">${libField("Autor", "lib-a-author", a.author)}${a.skill ? `<p class="dim" style="margin:6px 0;font-size:13px">Persönlicher Skill: <code>${esc(a.skill)}</code> (Name nur im Chat ändern)</p>` : libField("Skill-Name", "lib-a-skill", libSkillSlug(), "text", "wird im Chat erzeugt")}</div>
+      <div style="flex:1;min-width:220px">${libField("Autor", "lib-a-author", a.author)}${a.skill ? `<p class="dim" style="margin:6px 0;font-size:var(--font-13)">Persönlicher Skill: <code>${esc(a.skill)}</code> (Name nur im Chat ändern)</p>` : libField("Skill-Name", "lib-a-skill", libSkillSlug(), "text", "wird im Chat erzeugt")}</div>
     </div>
     ${libArea("Standard-Erzählstimme", "lib-a-voice", voice.text, 5, "Beschreibung der Stimme; kein Manuskripttext")}
     <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -3881,7 +3898,7 @@ function libAssistantCard(){
       <div style="flex:1;min-width:180px">${libSelect("Antwortsicherung", "lib-a-answer-backup", a.answer_backup || "vor_antwort", [["vor_antwort", "vor der Antwort"], ["hintergrund", "im Hintergrund"]])}</div>
       <div style="flex:1;min-width:180px">${libSelect("Sprache der Bedienung", "lib-a-interface", a.interface_language || "de", [["de", "Deutsch"], ["en", "Englisch"]])}</div>
     </div>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="lib-a-series-confirm"${confirm.series_create === false ? " checked" : ""}><span>Serien ohne Rückfrage speichern<div class="dim">Gilt nur für das Speichern einer Serie; Freigaben bleiben eigene Schritte.</div></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-13);margin:8px 0"><input type="checkbox" id="lib-a-series-confirm"${confirm.series_create === false ? " checked" : ""}><span>Serien ohne Rückfrage speichern<div class="dim">Gilt nur für das Speichern einer Serie; Freigaben bleiben eigene Schritte.</div></span></label>
     <button class="btn" data-act="lib-assistant-save">Assistenten-Profil speichern</button>
     <div id="lib-assistant-msg" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
@@ -3891,7 +3908,7 @@ function libFileCard(kind, title, path, help, file){
     ${file && file.error ? `<p class="note err" role="status">${esc(file.error)}</p>` : ""}
     ${file && !file.error ? `<details><summary>${esc(path)} ansehen und bearbeiten</summary>
       <p class="dim">Nur ändern, wenn du die Datei kennst. Gespeichert wird als ein Commit auf dem Standard-Branch.</p>
-      <textarea id="lib-file-${kind}" rows="12" style="width:100%;font-family:ui-monospace,monospace;font-size:12px">${esc(text)}</textarea>
+      <textarea id="lib-file-${kind}" rows="12" style="width:100%;font-family:var(--font-mono-plain);font-size:var(--font-12)">${esc(text)}</textarea>
       <button class="btn" data-act="lib-file-save" data-kind="${kind}" style="margin-top:6px">Datei speichern</button>
       <div id="lib-file-msg-${kind}" class="dim" role="status" style="margin-top:6px"></div></details>` : `<p class="dim">Datei fehlt; sie wird beim nächsten Update bzw. durch den Chat angelegt.</p>`}</section>`;
 }
@@ -4031,7 +4048,7 @@ async function settingsView(openGroup){
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
   const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
   const editorCard = `<section class="card"><b>Editor</b><p class="dim" style="margin:6px 0">Gilt für das Manuskriptfeld und wird beim nächsten Abschnitt wirksam. Ein Link mit <code>?editor=…</code> hat Vorrang und wird nicht gespeichert. Milkdown ist eine Vorschau; GhostWriter-Syntax und Roundtrip-Guard folgen in #1156.</p>
-    <label style="display:block;font-size:13px">Editor <select data-act="set-editor" aria-label="Editor für Manuskripte">
+    <label style="display:block;font-size:var(--font-13)">Editor <select data-act="set-editor" aria-label="Editor für Manuskripte">
       <option value="easymde"${edMode === "easymde" ? " selected" : ""}>EasyMDE (Standard)</option>
       <option value="milkdown"${edMode === "milkdown" ? " selected" : ""}>Milkdown (Vorschau)</option>
       <option value="text"${edMode === "text" ? " selected" : ""}>Einfaches Textfeld</option>
@@ -4048,7 +4065,7 @@ async function settingsView(openGroup){
     ${rm ? `<div class="note ${rm.kind === "err" ? "err" : "ok"}" role="status" style="margin:6px 0">${rm.html}</div>` : ""}${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "backup") : ""}</section>`;
   const errs = errList(), fehler = `<section class="card"><b>Fehlermeldungen</b><p class="dim" style="margin:6px 0">Fehler, die diese App zeigt, merkt sie sich hier (nur Technisches, ohne Repository-, Buch- und Textnamen). „Melden“ öffnet bei GitHub ein vorausgefülltes Issue; du schickst es selbst ab. Deine Arbeit geht dabei nie verloren.</p>
     ${errs.length ? `<table class="kv">${errs.map(r => `<tr><td>${esc(fmtTime(r.zuletzt))}<div class="dim">${esc(r.klasse)} · ${r.n}×</div></td><td>${esc(r.meldung || r.schritt)}<div class="dim"><code>${esc(r.fp)}</code></div></td><td><button class="btn" data-act="err-report" data-fp="${esc(r.fp)}">Melden</button></td></tr>`).join("")}</table>` : '<p class="dim">Keine Fehler gemerkt.</p>'}
-    <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
+    <label style="display:block;margin-top:8px;font-size:var(--font-13)"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
   const ver = typeof verText === "function" ? verText(APP_VERSION, VER.ver, VER.repo) : null;
   const status = setStatus({conn, st, errs, ans, ver});
   const stored = store.get(SET_OPEN_KEY);
@@ -4476,7 +4493,7 @@ async function ansData(){
 }
 function ansCard(d){
   if (!d) return "";
-  const box = `<label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" data-act="set-answer-style" ${d.on ? "checked" : ""} ${d.state === "ok" ? "" : "disabled"}><span><b>Kurz und klar</b><div class="dim">${esc(ANS_HELP)}</div></span></label>`;
+  const box = `<label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-answer-style" ${d.on ? "checked" : ""} ${d.state === "ok" ? "" : "disabled"}><span><b>Kurz und klar</b><div class="dim">${esc(ANS_HELP)}</div></span></label>`;
   return `<section class="card"><b>Antworten</b><div style="margin-top:8px">${box}</div>${d.why ? `<p class="dim" style="margin:6px 0 0">${esc(d.why)}</p>` : ""}<div id="setans" class="dim" style="margin-top:6px"></div></section>`;
 }
 /* Umschalten: ein Commit mit beiden Dateien auf den Standard-Branch, wie „Kurz und klar dauerhaft“ im Chat */
@@ -4610,11 +4627,11 @@ async function accountsView(){
   const list = accPublic(), nOb = (await OB.all().catch(() => [])).length;
   const rows = list.map(a => `<tr><td><b>${esc(a.login)}</b>${a.active ? ' <span class="dim">· aktiv</span>' : ""}<div class="dim">GitHub-Kennung ${a.user_id}${accExpiry(a.expires) ? " · Token läuft ab am " + esc(accExpiry(a.expires)) : ""}${a.added ? " · hinzugefügt " + esc(accDate(a.added)) : ""}</div></td>
     <td style="text-align:right;white-space:nowrap">${a.active ? "" : `<button class="btn" data-act="acc-switch" data-id="${a.user_id}">Wechseln</button> `}<button class="btn" data-act="acc-remove" data-id="${a.user_id}">Entfernen</button></td></tr>`).join("");
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Konten auf diesem Gerät</b><button class="btn" data-act="acc-back">Zurück</button></div>${msgBox()}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Konten auf diesem Gerät</b><button class="btn" data-act="acc-back">Zurück</button></div>${msgBox()}
     <section class="card">${list.length ? `<table class="kv">${rows}</table>` : '<p class="dim">Noch kein Konto gespeichert. Melde dich an.</p>'}
       <div style="margin-top:12px"><button class="btn pri" data-act="acc-add">Konto hinzufügen</button></div>
-      <p class="dim" style="font-size:12px;margin:10px 0 0">Der Wechsel geht ohne Abmelden. Der Offline-Bestand jedes Kontos bleibt erhalten; wartende Änderungen${nOb ? " (" + nOb + " auf diesem Gerät)" : ""} werden nur unter dem Konto hochgeladen, unter dem sie entstanden sind. „Entfernen“ löscht den Token, den Repository-Verlauf und den Offline-Bestand dieses Kontos.</p></section>
-    <section class="card"><b>Sicherheit</b><p class="dim" style="font-size:13px;margin:6px 0 0">Jeder weitere Token liegt in diesem Browser auf diesem Gerät. Wer das Gerät oder den Browser nutzen kann, kann ihn verwenden. Wähle eine kurze Ablaufzeit (zum Beispiel 30 Tage) und gib nur die Repositories frei, die du brauchst. Ein klassischer Token ist nur für Repositories fremder Konten nötig, bei denen du Mitarbeiter bist. Entferne Konten, die du nicht mehr brauchst. Tokens werden nie angezeigt oder protokolliert.</p></section></div>`;
+      <p class="dim" style="font-size:var(--font-12);margin:10px 0 0">Der Wechsel geht ohne Abmelden. Der Offline-Bestand jedes Kontos bleibt erhalten; wartende Änderungen${nOb ? " (" + nOb + " auf diesem Gerät)" : ""} werden nur unter dem Konto hochgeladen, unter dem sie entstanden sind. „Entfernen“ löscht den Token, den Repository-Verlauf und den Offline-Bestand dieses Kontos.</p></section>
+    <section class="card"><b>Sicherheit</b><p class="dim" style="font-size:var(--font-13);margin:6px 0 0">Jeder weitere Token liegt in diesem Browser auf diesem Gerät. Wer das Gerät oder den Browser nutzen kann, kann ihn verwenden. Wähle eine kurze Ablaufzeit (zum Beispiel 30 Tage) und gib nur die Repositories frei, die du brauchst. Ein klassischer Token ist nur für Repositories fremder Konten nötig, bei denen du Mitarbeiter bist. Entferne Konten, die du nicht mehr brauchst. Tokens werden nie angezeigt oder protokolliert.</p></section></div>`;
   window.scrollTo(0, 0);
 }
 const ACC_VIEW = {back:null};
@@ -4716,8 +4733,8 @@ function sitzungAbschirmen(){
   const min = sitzungMinuten(), el = document.createElement("div");
   el.id = "gw-sitzung-schirm";
   el.setAttribute("role", "alertdialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-live", "assertive");
-  el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#fbfaf7);color:var(--text-primary,#222)";
-  el.innerHTML = `<div style="max-width:420px;text-align:center"><b style="font-size:18px">Sitzung abgelaufen</b>
+  el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--surface-lock);color:var(--text-primary)";
+  el.innerHTML = `<div style="max-width:420px;text-align:center"><b style="font-size:var(--font-18)">Sitzung abgelaufen</b>
     <p style="margin:10px 0 0">${min ? `Nach ${esc(sitzungText(min))} ohne Eingabe wird abgemeldet.` : "Die Sitzung wird abgemeldet."} Die Ansicht ist gesperrt; ungesicherte Entwürfe bleiben auf diesem Gerät.</p></div>`;
   const host = document.body || document.documentElement;
   if (!host || !host.appendChild) return;
@@ -4933,7 +4950,7 @@ function sitzungKarteHtml(){
   return `<section class="card" id="gw-sitzung"><b>Sitzung auf diesem Gerät</b>
     <p class="dim" style="margin:6px 0">${a ? `Angemeldet als <b>${esc(a.login)}</b> (GitHub-Kennung ${a.user_id}). ` : ""}Nach dieser Zeit ohne Eingabe wird abgemeldet: Token, Repository-Verlauf und Offline-Bestand dieses Kontos verschwinden, das Buch ist nicht mehr zu sehen. Ungesicherte Änderungen und Entwürfe bleiben und sind nur unter demselben Konto sichtbar.</p>
     <label for="gw-sitzung-frist">Automatisch abmelden nach</label>
-    <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:16px">${opt}</select>
+    <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:var(--font-16)">${opt}</select>
     <p class="dim" style="margin:10px 0 0"><b>Auf allen Geräten abmelden</b> – dieser Knopf meldet nur dieses Gerät ab. Andere Geräte lassen sich hier nicht abmelden:
       Ein persönlicher Token wird bei GitHub widerrufen (<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Fine-grained tokens</a>,
       <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">klassische Tokens</a>); ein OpenHands-Schlüssel in den
@@ -5116,7 +5133,7 @@ async function wizardView(){
       <div style="margin-top:14px"><b>${esc(wt("langH"))}</b><div class="row" style="gap:8px;margin-top:6px"><button class="btn${L === "de" ? " pri" : ""}" data-act="wiz-lang" data-lang="de">Deutsch</button><button class="btn${L === "en" ? " pri" : ""}" data-act="wiz-lang" data-lang="en">English</button></div>${wt("langNote") ? `<p class="dim" style="margin:6px 0 0">${esc(wt("langNote"))}</p>` : ""}</div>`;
   }
   if (key === "account") body = `<p>${esc(wt("accountText"))}</p><p><a href="https://github.com/settings/profile" target="_blank" rel="noopener">${esc(wt("accountLink"))}</a></p>
-      <label style="display:block;font-size:13px">${esc(wt("expectL"))}<br><input class="in" id="wizExpect" style="width:100%;max-width:320px;margin-top:4px" placeholder="${esc(wt("expectPh"))}" value="${esc(WIZ.expect)}" autocomplete="off"></label>`;
+      <label style="display:block;font-size:var(--font-13)">${esc(wt("expectL"))}<br><input class="in" id="wizExpect" style="width:100%;max-width:320px;margin-top:4px" placeholder="${esc(wt("expectPh"))}" value="${esc(WIZ.expect)}" autocomplete="off"></label>`;
   if (key === "token"){
     if (token() && !WIZ.login && !WIZ.retoken) WIZ.login = S.login && S.login !== "chat" ? S.login : await GW_PORTS.git.me().catch(() => "");
     const who = WIZ.login ? `<div class="row" style="gap:10px;align-items:center;margin-top:12px">${WIZ.avatar ? `<img src="${esc(WIZ.avatar)}&s=64" alt="" width="40" height="40" style="border-radius:50%">` : ""}<b>${esc(wt("signedIn", {login:WIZ.login}))}</b></div>
@@ -5132,7 +5149,7 @@ async function wizardView(){
     if (token()){
       const kinds = wt("libKind"), list = WIZ.repos.length ? `<p>${esc(wt("libText"))}</p><div>${WIZ.repos.map(r => `<label style="display:block;padding:6px 0"><input type="radio" name="wizRepo" value="${esc(r.name)}"${WIZ.pick === r.name ? " checked" : ""}> <b>${esc(r.name)}</b> <span class="dim">(${esc(kinds[r.kind] || r.kind)}${r.priv ? ", " + esc(wt("priv")) : ""})</span></label>`).join("")}</div>${WIZ.more ? `<p class="dim">${esc(wt("libMore", {n:WIZ.scanned}))}</p>` : ""}`
         : `<p>${esc(wt("libNone"))}</p>${wizList(wt("libNoneHow"))}<p><a href="https://github.com/ploeffler/GhostWriter/blob/main/docs/${wizLang() === "en" ? "USER-GUIDE.en.md" : "ANLEITUNG.md"}" target="_blank" rel="noopener">${esc(wt("libGuide"))}</a></p>`;
-      body = list + `<label style="display:block;font-size:13px;margin-top:10px">${esc(wt("libManual"))}<br><input class="in" id="wizRepoIn" style="width:100%;max-width:320px;margin-top:4px" placeholder="owner/repo" autocomplete="off" value="${esc(WIZ.repos.some(r => r.name === WIZ.pick) ? "" : WIZ.pick)}"></label>
+      body = list + `<label style="display:block;font-size:var(--font-13);margin-top:10px">${esc(wt("libManual"))}<br><input class="in" id="wizRepoIn" style="width:100%;max-width:320px;margin-top:4px" placeholder="owner/repo" autocomplete="off" value="${esc(WIZ.repos.some(r => r.name === WIZ.pick) ? "" : WIZ.pick)}"></label>
         <div class="row" style="gap:8px;margin-top:10px"><button class="btn pri" data-act="wiz-take">${esc(wt("libTake"))}</button></div>${store.get("gw.repo") ? `<p class="dim" style="margin:6px 0 0">${esc(wt("libChosen", {repo:store.get("gw.repo")}))}</p>` : ""}`;
     }
   }
@@ -5162,10 +5179,10 @@ function wizOpen(n){ const k = WIZ_STEPS[n]; return (k === "token" && !WIZ.login
 function wizFrame(n, body, last){
   const err = WIZ.err ? `<div class="note err" role="alert" style="margin:8px 0">${esc(WIZ.err)}</div>` : "";
   const nav = last ? "" : `<div class="row" style="gap:8px;margin-top:16px;flex-wrap:wrap">${n ? `<button class="btn" data-act="wiz-prev">${esc(wt("back"))}</button>` : ""}${wizOpen(n) ? `<button class="btn" data-act="wiz-next">${esc(wt("skip"))}</button>` : `<button class="btn pri" data-act="wiz-next">${esc(wt("next"))}</button>`}<button class="link" style="margin-left:auto" data-act="wiz-quit">${esc(wt("quit"))}</button></div>`;
-  const dots = WIZ_STEPS.map((s, i) => `<span style="display:inline-block;width:22px;height:4px;margin-right:4px;background:${i <= n ? "#e8731c" : "var(--border,#d6d3c8)"}"></span>`).join("");
-  return `<div class="one"><div class="card"><div class="dim" style="font-size:12px">${esc(wt("title"))} · ${esc(wt("step", {n:n + 1}))}</div><div style="margin:6px 0 10px">${dots}</div>
-    <b style="font-size:20px;display:block;margin-bottom:8px">${esc(wt(WIZ_STEPS[n]))}</b>${err}${body}${nav}</div></div>
-    <style>.kv{width:100%;border-collapse:collapse;margin:6px 0}.kv td{padding:5px 8px;border-top:.5px solid var(--border,#d6d3c8);vertical-align:top;font-size:13px}.kv td:first-child{width:45%}</style>`;
+  const dots = WIZ_STEPS.map((s, i) => `<span style="display:inline-block;width:22px;height:4px;margin-right:4px;background:${i <= n ? "var(--brand)" : "var(--border)"}"></span>`).join("");
+  return `<div class="one"><div class="card"><div class="dim" style="font-size:var(--font-12)">${esc(wt("title"))} · ${esc(wt("step", {n:n + 1}))}</div><div style="margin:6px 0 10px">${dots}</div>
+    <b style="font-size:var(--font-20);display:block;margin-bottom:8px">${esc(wt(WIZ_STEPS[n]))}</b>${err}${body}${nav}</div></div>
+    <style>.kv{width:100%;border-collapse:collapse;margin:6px 0}.kv td{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13)}.kv td:first-child{width:45%}</style>`;
 }
 function wizLeave(){ store.set("gw.wizard", "1"); const k = WIZ.back; WIZ.back = null; if (k && k.view !== "wizard" && k.view !== "connect") return show(k.view, k.arg); return show("connect"); }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {wizard:wizardView});
@@ -5231,19 +5248,19 @@ function runErr(e, kind){
   if (c === "http_422") return "GitHub hat den Start nicht angenommen: " + String((e && e.message) || "").slice(0, 200);
   return errText(e);
 }
-function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:13px"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
+function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:var(--font-13)"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
 /* Gesamtsicherung und „Bibliothek aktualisieren“ gelten für das ganze Repository, nicht für ein Buch: die Formulare stehen in Einstellungen › Konto und Repository bzw. Aktualisieren (#1056, #1298);
    Start, Rückfrage und Fehlerbehandlung bleiben hier (derselbe Klick-Handler unten), die Läufe stehen weiter unter „Alle Läufe der Bibliothek“. */
 function runRepoForms(open, only){
   open = open || (() => "");
   const backup = `
     <details ${open("backup")}><summary><b>Gesamtsicherung</b> <span class="dim">· Sicherung der ganzen Bibliothek als privates Artefakt</span></summary><form data-run="backup" style="margin:8px 0">
-      <div class="dim" style="font-size:12px;margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
+      <div class="dim" style="font-size:var(--font-12);margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
       <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>`;
   const update = `
     <details ${open("update")}><summary><b>Bibliothek aktualisieren</b> <span class="dim">· spielt die neue Programmfassung ein</span></summary><form data-run="update" style="margin:8px 0">
-      <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
-      <div class="dim" style="font-size:12px;margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
+      <label style="font-size:var(--font-13)"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
+      <div class="dim" style="font-size:var(--font-12);margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
       <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">Bibliothek aktualisieren</button></form></details>`;
   return (only === "update" ? "" : backup) + (only === "backup" ? "" : update);
 }
@@ -5259,22 +5276,22 @@ async function runsView(){
     <details ${open("proof")}><summary><b>Probedruck</b> <span class="dim">· PDF zum Prüfen des Satzes, nichts wird veröffentlicht</span></summary><form data-run="proof" style="margin:8px 0">${runFormats("proof", ["pdf"])}
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><button class="btn pri" data-run-start="proof">Probedruck starten</button></form></details>
     <details ${open("preview")}><summary><b>Vorabfassung</b> <span class="dim">· legt einen Tag und ein Pre-Release an</span></summary><form data-run="preview" style="margin:8px 0">${runFormats("preview", [])}
-      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><div class="dim" style="font-size:12px;margin-bottom:6px">Ohne Auswahl gelten die Formate aus den Einstellungen des Buchs.</div>
+      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><div class="dim" style="font-size:var(--font-12);margin-bottom:6px">Ohne Auswahl gelten die Formate aus den Einstellungen des Buchs.</div>
       <button class="btn pri" data-run-start="preview" data-run-confirm="Es entsteht ein Tag <kurztitel>-vorab-N und ein im Repository sichtbares Pre-Release.">Vorabfassung anlegen</button></form></details>
     <details ${open("manuscript")}><summary><b>Manuskript ausgeben</b> <span class="dim">· PDF oder Lesefassung</span></summary><form data-run="manuscript" style="margin:8px 0">
       <select class="in" name="format" style="max-width:260px"><option value="pdf">PDF (ganzes Buch oder ein Kapitel)</option><option value="md">Lesefassung (Kapitel oder Abschnitt, Pflicht)</option></select>
       <div style="margin:6px 0"><input class="in" name="chapter" placeholder="Kapitel (5) oder Abschnitt (5.1); leer = ganzes Buch" style="max-width:340px"></div><button class="btn pri" data-run-start="manuscript">Manuskript ausgeben</button></form></details>
     <details ${open("checkout")}><summary><b>Auschecken zum Gegenlesen</b> <span class="dim">· sperrt den Bereich und baut DOCX und PDF</span></summary><form data-run="checkout" style="margin:8px 0">
-      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:13px"><input type="checkbox" name="book"> ganzes Buch</label></div>
+      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:var(--font-13)"><input type="checkbox" name="book"> ganzes Buch</label></div>
       <div style="margin:6px 0"><input class="in" name="reader" placeholder="Gegenleser (GitHub-Login oder Name) – Pflicht" style="max-width:340px"> <input class="in" name="until" placeholder="Frist JJJJ-MM-TT (optional)" style="max-width:200px"></div>
-      <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
+      <label style="font-size:var(--font-13)"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
       <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${toSet}`;
-  const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:12px">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
+  const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:var(--font-12)">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
   const rel = rels.length ? `<table class="kv">${rels.map(r => `<tr><td>${esc(r.name)}${r.pre ? ' <span class="dim">(Vorabfassung)</span>' : ""}<div class="dim">${esc(fmtTime(Date.parse(r.date)))}</div></td><td>${r.assets.length ? r.assets.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a> <span class="dim">${fmtBytes(a.size)}</span>`).join("<br>") : `<a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a>`}</td></tr>`).join("")}</table>` : '<p class="dim">Noch keine Auflagen oder Vorabfassungen.</p>';
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:14px;font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
     <section class="card"><b>Starten</b><p class="dim" style="margin:6px 0">Startet eine Action im Buch-Repository. Der Token braucht dafür zusätzlich das Recht „Actions“ (Lesen und Schreiben). Ohne dieses Recht kannst du die Läufe nur ansehen.${RUN.msg ? `<br><b>${esc(RUN.msg)}</b>` : ""}</p>${forms}</section>
     <section class="card"><div style="display:flex;justify-content:space-between"><b>${lib ? "Letzte Läufe der Bibliothek" : "Letzte Läufe dieses Buchs"}</b><button class="btn" data-act="runs-refresh" title="Neu laden"><i class="ti ti-refresh"></i></button></div>${rows}</section>
-    <section class="card"><b>${lib ? "Auflagen und Vorabfassungen der Bibliothek" : "Auflagen und Vorabfassungen dieses Buchs"}</b>${rel}<p class="dim" style="font-size:12px">Eine neue <b>Auflage</b> (Auflagen-Änderungspaket mit Freigaben) legst du in dieser Fassung noch im Chat mit GhostWriter an; danach baut die Action „Auflage veröffentlichen“ und das Ergebnis erscheint hier.</p></section></div>`;
+    <section class="card"><b>${lib ? "Auflagen und Vorabfassungen der Bibliothek" : "Auflagen und Vorabfassungen dieses Buchs"}</b>${rel}<p class="dim" style="font-size:var(--font-12)">Eine neue <b>Auflage</b> (Auflagen-Änderungspaket mit Freigaben) legst du in dieser Fassung noch im Chat mit GhostWriter an; danach baut die Action „Auflage veröffentlichen“ und das Ergebnis erscheint hier.</p></section></div>`;
   window.scrollTo(0, 0);
   runsWatch(runs);
 }
@@ -5344,7 +5361,7 @@ document.addEventListener("click", async ev => {
   const kind = b.dataset.runStart, form = b.closest("form"), hint = b.dataset.runConfirm;
   if (hint && b.dataset.armed !== "1"){   // zweiter Klick ist die ausdrückliche Bestätigung
     b.dataset.armed = "1"; b.dataset.label = b.textContent; b.textContent = "Ja, jetzt starten";
-    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:12px;margin-top:4px"; n.textContent = hint; n.setAttribute("data-run-hint", ""); b.parentNode.insertBefore(n, b.nextSibling); return;
+    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:var(--font-12);margin-top:4px"; n.textContent = hint; n.setAttribute("data-run-hint", ""); b.parentNode.insertBefore(n, b.nextSibling); return;
   }
   b.disabled = true; b.textContent = "Wird gestartet …";
   try { const problem = await runDispatch(kind, form); if (problem){ b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = ""; const h = form.querySelector("[data-run-hint]"); if (h) h.remove(); RUN.msg = ""; alert(problem); return; }
@@ -5396,7 +5413,7 @@ document.addEventListener("click", ev => {
   if (b.dataset.clean === "dry") return cleanStart(box, true);
   if (b.dataset.armed !== "1"){
     b.dataset.armed = "1"; b.textContent = "Ja, jetzt aufräumen";
-    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:12px;margin-top:4px"; n.textContent = "Gelöscht werden nur erledigte Arbeits-Branches (Änderungspaket übernommen oder vollständig im Buch enthalten). Branches mit offenem Änderungspaket oder eigenen Commits bleiben.";
+    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:var(--font-12);margin-top:4px"; n.textContent = "Gelöscht werden nur erledigte Arbeits-Branches (Änderungspaket übernommen oder vollständig im Buch enthalten). Branches mit offenem Änderungspaket oder eigenen Commits bleiben.";
     box.appendChild(n); return;
   }
   cleanStart(box, false);
@@ -5477,17 +5494,17 @@ function wholeBookPanel(){
   const elapsed = wbDuration(Date.now() - WB.started), running = WB.active && WB.status !== "completed";
   const steps = (WB.steps || []).map(j => {
     const icon = j.status !== "completed" ? "ti-loader-2" : j.conclusion === "success" ? "ti-check" : j.conclusion === "skipped" ? "ti-minus" : "ti-x";
-    return `<div style="display:flex;gap:6px;align-items:flex-start;font-size:13px"><i class="ti ${icon}" aria-hidden="true"></i><span><b style="font-weight:500">${esc(j.name)}</b> <span class="dim">${esc(j.status === "completed" ? (j.conclusion || "fertig") : j.status)}</span></span></div>`;
+    return `<div style="display:flex;gap:6px;align-items:flex-start;font-size:var(--font-13)"><i class="ti ${icon}" aria-hidden="true"></i><span><b style="font-weight:500">${esc(j.name)}</b> <span class="dim">${esc(j.status === "completed" ? (j.conclusion || "fertig") : j.status)}</span></span></div>`;
   }).join("");
-  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:12px">${running ? "läuft" : "beendet"}</span></div>
+  return `<section class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Ganzes Buch jetzt</b><span class="dim" style="font-size:var(--font-12)">${running ? "läuft" : "beendet"}</span></div>
     <p class="dim" style="margin:6px 0">Ein Lauf über alle Abschnitte. Die App muss offen bleiben; es gibt keinen dauerhaften Hintergrundlauf. Für große Bücher bleibt die Warteschlange der robuste Weg.</p>
     <progress max="100" value="${pct}" style="width:100%"></progress>
-    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin:4px 0 8px"><span>${p.done} von ${p.total || "?"} Einheiten (geschätzt aus dem Zwischenspeicher)</span><span>Dauer ${esc(elapsed)}</span></div>
-    <div style="font-size:13px;margin-bottom:6px">Kosten: ${esc(WB.cost || "werden nach dem Lauf aus den Kostendateien gelesen")}</div>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:var(--font-13);margin:4px 0 8px"><span>${p.done} von ${p.total || "?"} Einheiten (geschätzt aus dem Zwischenspeicher)</span><span>Dauer ${esc(elapsed)}</span></div>
+    <div style="font-size:var(--font-13);margin-bottom:6px">Kosten: ${esc(WB.cost || "werden nach dem Lauf aus den Kostendateien gelesen")}</div>
     ${WB.msg ? `<div class="note ${WB.error ? "err" : running ? "info" : "ok"}" role="status">${esc(WB.msg)}</div>` : ""}
     ${steps ? `<div style="display:flex;flex-direction:column;gap:4px;margin:8px 0">${steps}</div>` : ""}
     ${running ? `<button class="btn" data-act="wb-cancel"${WB.canceled ? " disabled" : ""}>${WB.canceled ? "Abbruch angefordert …" : "Abbrechen"}</button>` : `<button class="btn" data-act="wb-restart">Erneut starten</button>`}
-    <p class="dim" style="font-size:12px;margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
+    <p class="dim" style="font-size:var(--font-12);margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
 }
 function kiResearchInputs(form){
   const section = ((form.querySelector('[name="section"]') || {}).value || "").trim();
@@ -5584,23 +5601,23 @@ async function kiPanel(){
   if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);   // #1430: der Weg hängt an der Zustimmung der Bibliothek
   if (KI.tab === "revision") await loadSecFiles(allSecs(), "Kapitel werden geprüft");
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : {runs:[], review:""};
-  const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:13px"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
+  const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:var(--font-13)"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
   const scope = KI.scope === "book" ? "book" : (chkScopeNumber(KI.scope) || "book");
   const aiHint = kiAiPath() === "openhands" ? ""
-    : `<p class="dim" style="font-size:12px;margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundenem Zugang und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
+    : `<p class="dim" style="font-size:var(--font-12);margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundenem Zugang und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
   const analysisForm = `<form data-ki="analysis">
     <div>${kindBoxes}</div>
     <div style="margin:8px 0"><label class="dim" for="ki-scope">Bereich</label> <select id="ki-scope" class="in" name="scope" style="max-width:320px">${kiOptions([["book", "Ganzes Buch"], ...kiChapterOptions()], scope)}</select>
-      <span class="dim" style="font-size:12px;margin-left:8px">Figuren, Stil, Zeitleiste und verwandte Arten laufen immer über das ganze Buch.</span></div>
-    <label style="display:block;font-size:13px"><input type="checkbox" name="prompt_profile"> Prompt-Profil erstellen (nur Metadaten im Laufprotokoll)</label>
-    <label style="display:block;font-size:13px"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
+      <span class="dim" style="font-size:var(--font-12);margin-left:8px">Figuren, Stil, Zeitleiste und verwandte Arten laufen immer über das ganze Buch.</span></div>
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="prompt_profile"> Prompt-Profil erstellen (nur Metadaten im Laufprotokoll)</label>
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
     <button class="btn pri" data-ki-start="analysis" style="margin-top:8px">Analyse starten</button>${aiHint}</form>`;
   const researchForm = `<form data-ki="research">
     <div style="margin:6px 0"><label class="dim" for="ki-section">Abschnitt</label> <select id="ki-section" class="in" name="section" style="max-width:420px">${kiOptions(kiSectionOptions(), KI.section)}</select></div>
     <div style="margin:6px 0"><textarea class="in" name="question" rows="2" placeholder="Fragestellung (leer = aus Ziel und Kurzbeschreibung des Abschnitts)" style="width:100%;max-width:720px"></textarea></div>
     <div style="margin:6px 0"><label class="dim">Anbieter</label> <select class="in" name="provider" style="max-width:220px">${kiOptions([["", "Einstellung des Buchs"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google", "Google Gemini"]], "")}</select>
       <input class="in" name="model" placeholder="Modell (leer = Einstellung)" style="max-width:280px;margin-left:8px"></div>
-    <label style="display:block;font-size:13px"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
     <button class="btn pri" data-ki-start="research" style="margin-top:8px">Recherche starten</button></form>`;
   const revRows = chapters().map((c, i) => {
     const issues = kiRevisionIssues(c);
@@ -5608,17 +5625,17 @@ async function kiPanel(){
   }).join("");
   const revForm = `<form data-ki="revision">
     <div style="margin:6px 0"><label class="dim" for="ki-chapter">Kapitel</label> <select id="ki-chapter" class="in" name="chapter" style="max-width:360px">${kiOptions(kiChapterOptions(), KI.chapter)}</select></div>
-    <div class="dim" style="font-size:12px;margin:6px 0">Die Rundumprüfung prüft Verfügbarkeit, Freigaben, Veraltet-Markierungen und Sprache ohne KI. Die eigentliche Überarbeitung mit KI bleibt im Chat.</div>
+    <div class="dim" style="font-size:var(--font-12);margin:6px 0">Die Rundumprüfung prüft Verfügbarkeit, Freigaben, Veraltet-Markierungen und Sprache ohne KI. Die eigentliche Überarbeitung mit KI bleibt im Chat.</div>
     <button class="btn pri" data-ki-start="revision">Rundumprüfung einreihen</button></form>`;
   const runRows = results.runs.map(r => {
     const when = String(r.at || "").slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(when) ? when.split("-").reverse().join(".") : "";
     const scopeText = r.scope && r.scope !== "book" ? `Kapitel ${r.scope}` : "ganzes Buch";
-    return `<tr><td><b>${esc(r.label)}</b><div class="dim" style="font-size:12px">${esc(scopeText)}${day ? " · " + esc(day) : ""}</div></td>
+    return `<tr><td><b>${esc(r.label)}</b><div class="dim" style="font-size:var(--font-12)">${esc(scopeText)}${day ? " · " + esc(day) : ""}</div></td>
       <td>${esc(kiRunCountText(r))}</td><td class="dim">${esc(r.name)}</td>
       <td><a href="${esc(kiGhUrl(r.path))}" target="_blank" rel="noopener">Auf GitHub</a>${results.review ? ` · <button class="btn" data-act="review" data-f="${esc(results.review)}">Durchsicht</button>` : ""}</td></tr>`;
   }).join("");
   const resultHtml = results.runs.length ? `<table class="kv"><thead><tr><th>Art</th><th>Befunde</th><th>Lauf</th><th></th></tr></thead><tbody>${runRows}</tbody></table>
-      <p class="dim" style="font-size:12px;margin:8px 0 0">Der Zähler kommt aus dem neuesten Lauf im Repository; nach einem Neuladen steht er genauso da.${results.review ? " Antworten stehen in der Hinweisdurchsicht." : " Die Durchsicht entsteht, sobald ein Lauf Befunde liefert."}</p>`
+      <p class="dim" style="font-size:var(--font-12);margin:8px 0 0">Der Zähler kommt aus dem neuesten Lauf im Repository; nach einem Neuladen steht er genauso da.${results.review ? " Antworten stehen in der Hinweisdurchsicht." : " Die Durchsicht entsteht, sobald ein Lauf Befunde liefert."}</p>`
     : '<p class="dim">Noch keine Analyse in diesem Buch. Starte oben eine Analyse; der Stand erscheint nach dem Lauf und bleibt nach einem Neuladen.</p>';
   const tabs = [["analysis", "Analyse"], ["research", "Recherche"], ["revision", "Kapitelüberarbeitung"]];
   if (typeof lektoratPanel === "function") tabs.push(["lektorat", "Lektorat"]);
@@ -5870,15 +5887,15 @@ async function kiImportPanel(){
   const original = `<section class="card"><b>1. Original ablegen</b><p class="dim" style="margin:6px 0">Der Text bleibt unverändert unter <code>import/original/</code>. DOCX, ODT, EPUB, HTML, Markdown und Text wandelt die Action um; für PDF braucht sie <code>pdftotext</code>.</p>
     <form data-ki-import="save"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="name" placeholder="roman.md" style="max-width:220px"><button class="btn" data-ki-import-save>Text als Original ablegen</button></div>
     <textarea class="in" name="text" rows="6" placeholder="Manuskripttext hier einfügen (Markdown oder reiner Text)" style="width:100%;max-width:760px"></textarea></form>
-    ${originals.length ? `<p class="dim" style="font-size:12px;margin-top:8px">Vorhanden: ${originals.map(n => `<code>${esc(n)}</code>`).join(", ")}</p>` : ""}</section>`;
+    ${originals.length ? `<p class="dim" style="font-size:var(--font-12);margin-top:8px">Vorhanden: ${originals.map(n => `<code>${esc(n)}</code>`).join(", ")}</p>` : ""}</section>`;
   const convert = `<section class="card"><b>2. Umwandeln und Gliederung prüfen</b><p class="dim" style="margin:6px 0">„Umwandeln“ liest das Original und legt einen Vorschlag unter <code>import/proposal.json</code> ab. Hat der Text keine Gliederung, schlägt die Action mit KI eine vor.</p>
     <form data-ki-import="convert"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="file" list="ki-import-files" placeholder="import/original/roman.md" style="max-width:360px"><datalist id="ki-import-files">${fileOpts}</datalist><button class="btn pri" data-ki-import-step="convert">Umwandeln</button><button class="btn" data-ki-import-step="outline">Gliederung vorschlagen</button></div></form>
-    ${chapters.length ? `<details style="margin-top:8px"><summary><b>Vorschlag ansehen</b> <span class="dim">· ${chapters.length} Kapitel</span></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc(JSON.stringify(prop, null, 2).slice(0, 12000))}</pre></details>` : ""}
-    ${d.outline ? `<details style="margin-top:8px"><summary><b>Gliederungsvorschlag ansehen</b></summary><pre style="white-space:pre-wrap;font-size:12px;max-height:360px;overflow:auto">${esc(JSON.stringify(d.outline, null, 2).slice(0, 12000))}</pre></details><button class="btn" data-ki-import-outline-apply style="margin-top:6px">Gliederungsvorschlag übernehmen</button>` : ""}</section>`;
+    ${chapters.length ? `<details style="margin-top:8px"><summary><b>Vorschlag ansehen</b> <span class="dim">· ${chapters.length} Kapitel</span></summary><pre style="white-space:pre-wrap;font-size:var(--font-12);max-height:360px;overflow:auto">${esc(JSON.stringify(prop, null, 2).slice(0, 12000))}</pre></details>` : ""}
+    ${d.outline ? `<details style="margin-top:8px"><summary><b>Gliederungsvorschlag ansehen</b></summary><pre style="white-space:pre-wrap;font-size:var(--font-12);max-height:360px;overflow:auto">${esc(JSON.stringify(d.outline, null, 2).slice(0, 12000))}</pre></details><button class="btn" data-ki-import-outline-apply style="margin-top:6px">Gliederungsvorschlag übernehmen</button>` : ""}</section>`;
   const edit = `<section class="card"><b>3. Vorschlag ändern</b><p class="dim" style="margin:6px 0">Änderungen als JSON-Liste, z. B. <code>[{"op":"rename_chapter","chapter":1,"title":"Ankunft"}]</code>. Erlaubt sind <code>rename_chapter</code>, <code>rename_section</code>, <code>split_scenes</code>, <code>merge_sections</code>, <code>merge_chapters</code>, <code>split_chapter</code>, <code>to_matter</code>, <code>to_chapter</code>, <code>outline</code>, <code>discard_outline</code>.</p>
     <form data-ki-import="edit"><textarea class="in" name="ops" rows="3" style="width:100%;max-width:760px" placeholder='[{"op":"rename_chapter","chapter":1,"title":"Ankunft"}]'>[]</textarea><button class="btn" data-ki-import-step="edit" style="margin-top:6px">Änderungen anwenden</button></form></section>`;
   const apply = `<section class="card"><b>4. Kapitel anlegen</b><p class="dim" style="margin:6px 0">Legt Kapitel und Abschnitte im Status „Überarbeitung“ an. Die Schreibfreigabe ist ein eigener, ausdrücklicher Schritt.</p>
-    <form data-ki-import="apply"><label style="display:block;font-size:13px"><input type="checkbox" name="writing_approval"> Schreibfreigabe für alle importierten Abschnitte erteilen (als <b>${esc(S.login || "angemeldetes Konto")}</b>)</label><button class="btn pri" data-ki-import-step="apply" style="margin-top:8px">Kapitel anlegen</button></form></section>`;
+    <form data-ki-import="apply"><label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="writing_approval"> Schreibfreigabe für alle importierten Abschnitte erteilen (als <b>${esc(S.login || "angemeldetes Konto")}</b>)</label><button class="btn pri" data-ki-import-step="apply" style="margin-top:8px">Kapitel anlegen</button></form></section>`;
   return `<section class="card"><b>Manuskript importieren</b>${status}</section>${original}${convert}${edit}${apply}`;
 }
 async function kiImportOutlineApply(){
@@ -5958,15 +5975,15 @@ async function kiFigurenStyleSave(form){
   const {style, problem} = kiFigurenStyleInputs(form); if (problem) return problem;
   let old = {}; try { old = window.jsyaml.load((await getFile("images/stil.yml", S.readRef, true)).text) || {}; } catch (e) {}
   const merged = Object.assign({}, old, style);
-  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Projekts gespeichert", {action:"figurenbild.stil.save"});
+  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Buchs gespeichert", {action:"figurenbild.stil.save"});
   KI.msg = "Bildstil gespeichert. Er gilt für neue Figurenbilder.";
   return "";
 }
 async function kiFigurenPanel(){
   const items = await kiFigurenData(), style = await kiFigurenStyle();
   const rows = items.map(c => {
-    const variants = c.bilder.length ? c.bilder.map(b => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:13px"><code>${esc(b.id)}</code> <span class="res ${b.status === "gewaehlt" ? "passed" : ""}">${esc(b.status || "idee")}</span><span class="dim">${esc((b.prompt || "").slice(0, 90))}${(b.prompt || "").length > 90 ? " …" : ""}</span>${b.status !== "gewaehlt" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="gewaehlt">Als gewählt</button>` : ""}${b.status !== "idee" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="idee">Als Idee</button>` : ""}</div>`).join("")
-      : '<p class="dim" style="font-size:13px;margin:4px 0">Noch keine Variante. Neue Bilder entstehen im Chat.</p>';
+    const variants = c.bilder.length ? c.bilder.map(b => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:var(--font-13)"><code>${esc(b.id)}</code> <span class="res ${b.status === "gewaehlt" ? "passed" : ""}">${esc(b.status || "idee")}</span><span class="dim">${esc((b.prompt || "").slice(0, 90))}${(b.prompt || "").length > 90 ? " …" : ""}</span>${b.status !== "gewaehlt" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="gewaehlt">Als gewählt</button>` : ""}${b.status !== "idee" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="idee">Als Idee</button>` : ""}</div>`).join("")
+      : '<p class="dim" style="font-size:var(--font-13);margin:4px 0">Noch keine Variante. Neue Bilder entstehen im Chat.</p>';
     return `<details style="margin:8px 0"><summary><b>${esc(c.name)}</b> <span class="dim">· ${c.bilder.length} Variante${c.bilder.length === 1 ? "" : "n"}</span></summary>${variants}</details>`;
   }).join("");
   const styleForm = `<form data-ki-fig-style><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><label class="dim">Medium</label><select class="in" name="medium" style="max-width:200px">${kiOptions(KI_FIG_MEDIA, style.medium || "")}</select></div>
@@ -6051,7 +6068,7 @@ async function kiAnekdotenMarkers(){
 }
 async function kiAnekdotenPanel(){
   const items = await kiAnekdotenData(), markers = await kiAnekdotenMarkers(), next = kiAnekdotenNextId(items);
-  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:13px">${esc(a.text || "")}</p><p class="dim" style="font-size:12px">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p></details>`).join("")
+  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:var(--font-13)">${esc(a.text || "")}</p><p class="dim" style="font-size:var(--font-12)">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p></details>`).join("")
     : '<p class="dim">Noch keine Anekdote erfasst.</p>';
   const capture = `<section class="card"><b>Anekdote erfassen</b><p class="dim" style="margin:6px 0">Im Original mit echten Namen, Orten und Zeit. Anonymisiert oder abgewandelt wird erst beim Einbau im Chat.</p>
     <form data-ki-anek="capture"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="titel" placeholder="Titel" style="max-width:320px"><input class="in" name="ort" placeholder="Ort" style="max-width:180px"><input class="in" name="zeit" placeholder="Zeit (ungenau erlaubt)" style="max-width:200px"></div>
@@ -6061,7 +6078,7 @@ async function kiAnekdotenPanel(){
     <button class="btn pri" data-ki-anek-save style="margin-top:6px">Anekdote ${esc(next)} erfassen</button></form></section>`;
   const markerRows = markers.length ? markers.map(m => `<tr><td><code>${esc(m.section)}</code></td><td>${esc(m.title)}</td><td class="dim">${esc(m.hint || "ohne Hinweis")}</td></tr>`).join("") : '<tr><td colspan="3" class="dim">Keine offenen Anekdoten-Platzhalter.</td></tr>';
   return `<section class="card"><b>Anekdoten</b>${list}</section>${capture}
-    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:12px;margin-top:6px">Der Einbau mit Fassung, Wahrheit und Einverständnis bleibt im Chat.</p></section>`;
+    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:var(--font-12);margin-top:6px">Der Einbau mit Fassung, Wahrheit und Einverständnis bleibt im Chat.</p></section>`;
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "anecdote.capture": d => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
@@ -6157,13 +6174,13 @@ async function voiceView(){
   S.view = "voice"; crumbs();
   const notes = (await VS.all().catch(() => [])).slice().reverse(), ctx = voiceContext(), recording = !!VOICE.rec, can = voiceCan();
   let free = ""; try { const e = await navigator.storage.estimate(); const f = (e.quota - (e.usage || 0)); free = f < 100 * 1048576 ? ` <b>Wenig Speicher frei (${fmtBytes(f)}).</b>` : ""; } catch (e) {}
-  const rec = recording ? `<div style="display:flex;align-items:center;gap:12px"><span style="color:#c0392b;font-size:22px">●</span><b id="voicetime" style="font-size:22px">${voiceDur(Date.now() - VOICE.t0)}</b><button class="btn pri" data-voice="stop">Aufnahme beenden und speichern</button></div><div class="dim" style="margin-top:6px">Aufgenommen wird für: ${esc(VOICE.ctx.label)}${VOICE.ctx.book ? " (" + esc(VOICE.ctx.book) + ")" : ""}. Höchstens ${VOICE_MAX / 60000} Minuten.</div>`
+  const rec = recording ? `<div style="display:flex;align-items:center;gap:12px"><span style="color:var(--status-recording);font-size:var(--font-22)">●</span><b id="voicetime" style="font-size:var(--font-22)">${voiceDur(Date.now() - VOICE.t0)}</b><button class="btn pri" data-voice="stop">Aufnahme beenden und speichern</button></div><div class="dim" style="margin-top:6px">Aufgenommen wird für: ${esc(VOICE.ctx.label)}${VOICE.ctx.book ? " (" + esc(VOICE.ctx.book) + ")" : ""}. Höchstens ${VOICE_MAX / 60000} Minuten.</div>`
     : `<button class="btn pri" data-voice="start" ${can ? "" : "disabled title='braucht Mikrofon und Aufnahme im Browser'"}>● Aufnahme starten</button> <span class="dim">für: ${esc(ctx.label)}${ctx.book ? " (" + esc(ctx.book) + ")" : ""}</span>${can ? "" : '<div class="dim">Dieser Browser kann nicht aufnehmen (braucht Mikrofon und Aufnahme).</div>'}${free}`;
   const rescue = VOICE.rescue ? `<div class="note err"><b>Nicht gespeichert.</b> <button class="link" data-voice="rescue">Aufnahme jetzt herunterladen</button></div>` : "";
   const list = notes.length ? `<table class="kv">${notes.map(n => `<tr><td>${esc(fmtTime(n.created))}<div class="dim">${voiceDur(n.duration)} · ${fmtBytes(n.size)} · ${esc((n.ctx && n.ctx.label) || "")}${n.ctx && n.ctx.book ? " · " + esc(n.ctx.book) : ""}</div></td>
     <td>${n.state === "abgeschrieben" ? '<span class="dim">im Chat abgeschrieben</span>' : '<b>wartet auf Abschrift</b>'}<div><audio controls preload="none" data-voice-audio="${n.id}" style="max-width:260px;height:32px"></audio></div></td>
     <td style="white-space:nowrap"><button class="btn" data-voice="download" data-id="${n.id}">Herunterladen</button> ${n.state === "abgeschrieben" ? "" : `<button class="btn" data-voice="done" data-id="${n.id}">Im Chat abgeschrieben</button> `}<button class="btn" data-voice="discard" data-id="${n.id}">Verwerfen</button></td></tr>`).join("")}</table>` : '<p class="dim">Noch keine Sprachnotizen.</p>';
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Sprachnotizen</b><button class="btn" data-act="voice-back">Zurück</button></div>${msgBox()}${rescue}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Sprachnotizen</b><button class="btn" data-act="voice-back">Zurück</button></div>${msgBox()}${rescue}
     <section class="card"><b>Aufnehmen</b><p class="dim" style="margin:6px 0">Die Aufnahme bleibt <b>nur auf diesem Gerät</b>. Sie wird nicht hochgeladen und nicht ins Buch gelegt; im Buch landet erst die Abschrift, die du im Chat mit GhostWriter erstellst. Zum Diktieren in ein Textfeld genügt das Mikrofon deiner Handy-Tastatur.</p>${rec}</section>
     <section class="card"><b>Aufnahmen auf diesem Gerät</b><p class="dim" style="margin:6px 0">Zum Abschreiben: <b>Herunterladen</b>, die Datei im Chat mit GhostWriter hochladen („Sprachnotiz“), danach hier <b>Im Chat abgeschrieben</b> wählen. Die Aufnahme bleibt dann weiter hier, bis du sie herunterlädst oder verwirfst; es gibt keine zweite Kopie.</p>${list}</section></div>`;
   notes.forEach(n => { const a = document.querySelector(`[data-voice-audio="${n.id}"]`); if (a) a.src = URL.createObjectURL(n.blob); });
@@ -6553,7 +6570,7 @@ async function pdfstilView(){
     <section class="card"><b>Stil wählen</b><p class="dim">Der Stil gilt für dieses Buch. Bibliothek und Serie können eine Vorgabe führen; eigene Werte in <code>${PDS_FILE}</code> bleiben beim Wechsel erhalten.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap">${d.cat.styles.map(n => `<button class="btn ${n === d.chosen ? "pri" : ""}" data-pds="pick" data-name="${esc(n)}">${esc(n)}</button>`).join(" ")}<button class="btn" data-pds="inherit">Wieder erben</button></div></section>
     <p class="dim">Der Probedruck zeigt den Stil sofort: <code>python3 scripts/build_edition.py &lt;buch&gt; --formats pdf,pdf_print --proof</code>.</p>`;
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">PDF-Stil</b><button class="btn" data-pds="back">Zurück</button></div>${msgBox()}${body}</div>`;
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">PDF-Stil</b><button class="btn" data-pds="back">Zurück</button></div>${msgBox()}${body}</div>`;
   window.scrollTo(0, 0);
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {pdfstil:pdfstilView});
@@ -6890,7 +6907,7 @@ async function modelView(){
   }
   const p = MDL.progress, prog = MDL.busy ? `<div style="margin:8px 0">${MDL.starting ? '<progress id="mdlprog" style="width:100%"></progress>' : `<progress id="mdlprog" max="100" value="${p.pct || 0}" style="width:100%"></progress>`}<div class="dim" id="mdlproglabel">${MDL.starting && p.file ? `lädt nach: ${esc(p.file)}` : mdlProgLabel(p)}</div><div class="dim">App offen und Bildschirm an lassen, bis der Download fertig ist.</div><button class="btn" data-mdl="cancel">Abbrechen</button></div>` : "";
   const chat = MDL.loaded ? mdlChatHtml() : '<p class="dim">Zum Chatten zuerst ein Modell laden.</p>';
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Modell im Browser</b><button class="btn" data-act="mdl-back">Zurück</button></div>${msgBox()}${mdlNoModelHint(l.models, dev)}${MDL.msg && !MDL.msg.startCrash && !MDL.msg.startMemory ? `<div class="note ${MDL.msg.kind}">${MDL.msg.html}</div>` : ""}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Modell im Browser</b><button class="btn" data-act="mdl-back">Zurück</button></div>${msgBox()}${mdlNoModelHint(l.models, dev)}${MDL.msg && !MDL.msg.startCrash && !MDL.msg.startMemory ? `<div class="note ${MDL.msg.kind}">${MDL.msg.html}</div>` : ""}
     <section class="card"><b>Wie das funktioniert</b><p class="dim" style="margin:6px 0">Das Modell läuft auf diesem Gerät. Dein Text wird <b>nicht ins Netz geschickt</b>. Heruntergeladen werden nur das Programm für das Modell (von ${esc((l.runtime && l.runtime.host) || "cdn.jsdelivr.net")}) und die Modelldatei (von huggingface.co), und zwar erst, wenn du auf „Herunterladen“ klickst. Das Modell schlägt nur vor; gespeichert wird nichts von allein.</p>
     ${webgpu ? "" : '<div class="note warn">Dieses Gerät meldet kein WebGPU. Ohne WebGPU läuft das Modell nicht oder sehr langsam; nutze dann den Chat mit GhostWriter.</div>'}${dev.shaderF16 ? "" : webgpu ? '<div class="note warn">WebGPU ohne „shader-f16“: die kleinen Modelle brauchen es.</div>' : ""}</section>
     <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}${hid.blocked.length ? mdlBlockLine(hid.blocked.length, showBlocked) : ""}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span>
@@ -6898,7 +6915,7 @@ async function modelView(){
   window.scrollTo(0, 0);
 }
 function mdlChatHtml(){
-  const hist = MDL.chat.map(c => `<div style="margin:8px 0"><div class="dim">${c.role === "user" ? "Du (" + esc(MDL_TASKS[c.task] ? MDL_TASKS[c.task].de : "Frage") + ")" : "Vorschlag des Modells – bitte prüfen"}</div><div ${c.live ? "data-live" : ""} style="white-space:pre-wrap;${c.role === "user" ? "" : "background:var(--card2,#f4f1e8);padding:8px;border-radius:6px"}">${esc(c.text)}</div>${c.role === "ai" && !c.live ? `<button class="btn" data-mdl="copy" data-i="${MDL.chat.indexOf(c)}">Vorschlag kopieren</button>` : ""}</div>`).join("");
+  const hist = MDL.chat.map(c => `<div style="margin:8px 0"><div class="dim">${c.role === "user" ? "Du (" + esc(MDL_TASKS[c.task] ? MDL_TASKS[c.task].de : "Frage") + ")" : "Vorschlag des Modells – bitte prüfen"}</div><div ${c.live ? "data-live" : ""} style="white-space:pre-wrap;${c.role === "user" ? "" : "background:var(--card2,var(--surface-chat));padding:8px;border-radius:6px"}">${esc(c.text)}</div>${c.role === "ai" && !c.live ? `<button class="btn" data-mdl="copy" data-i="${MDL.chat.indexOf(c)}">Vorschlag kopieren</button>` : ""}</div>`).join("");
   return `${hist}<form id="fMdl"><select id="mdlTask">${Object.entries(MDL_TASKS).map(([k, v]) => `<option value="${k}">${v.de}</option>`).join("")}</select> <input id="mdlExtra" placeholder="Hinweis, z. B. Zielsprache" style="width:40%"><textarea id="mdlText" rows="5" style="width:100%;margin-top:6px" placeholder="Text einfügen …"></textarea>
     <div class="row" style="gap:8px;margin-top:6px"><button class="btn pri" type="submit" ${MDL.busy ? "disabled" : ""}>Vorschlag erzeugen</button> ${MDL.abort ? '<button class="btn" type="button" data-mdl="stop">Anhalten</button>' : ""}</div><div class="dim">Das Modell kann Fehler machen und Angaben erfinden. Nichts wird automatisch ins Buch übernommen.</div></form>`;
 }
@@ -7173,7 +7190,7 @@ async function probelaufView(){
       <p class="dim">Kaltlauf heißt: erster Generierungslauf nach frisch geladener Seite und Modell (Gewichte schon im Cache). Für einen neuen Kaltlauf die Seite neu laden und das Modell neu laden.</p>
       ${PLB.text ? `<section class="card"><b>Ergebnis</b><pre id="plbtext" style="white-space:pre-wrap">${esc(PLB.text)}</pre><button class="btn" data-plb="copy">Ergebnis kopieren</button> <span class="dim">Nichts wird hochgeladen. Füge den Text als Kommentar in #525 oder #878 ein.</span></section>` : ""}
       ${PLB.raw && PLB.raw.length ? `<section class="card"><b>Roh-Antworten (erste drei)</b>${PLB.raw.map(x => `<div style="margin:8px 0"><div class="dim">${esc(x.id)}${x.gruppe === "warm" ? " (Warmlauf)" : ""}</div><pre style="white-space:pre-wrap">${esc(x.text)}</pre></div>`).join("")}</section>` : ""}`;
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Messseite</b><button class="btn" data-plb="back">Zurück</button></div>${msgBox()}${body}<p class="dim">Das Modell läuft auf diesem Gerät; die Aufgaben sind fest vorgegeben und enthalten keinen Buchtext.</p></div>`;
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Messseite</b><button class="btn" data-plb="back">Zurück</button></div>${msgBox()}${body}<p class="dim">Das Modell läuft auf diesem Gerät; die Aufgaben sind fest vorgegeben und enthalten keinen Buchtext.</p></div>`;
   window.scrollTo(0, 0);
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {probelauf:probelaufView});
@@ -7623,8 +7640,8 @@ function setStructureFields(text, fields){
 /* Feingliederung (#707): Zusatzfeld unter dem Buchformular; der Wert wird beim Anlegen in structure.subsections geschrieben. */
 function bookSubsectionsExtra(checked){
   return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">`
-    + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:14px;cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
-    + `<span><b>Feingliederung</b><br><span style="font-size:12px;color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
+    + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:var(--font-14);cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
+    + `<span><b>Feingliederung</b><br><span style="font-size:var(--font-12);color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
 }
 function bookShowForm(data){
   S.bookSubsections = !!(data && data.SUBSECTIONS);
@@ -8155,7 +8172,7 @@ function psSection(md, headRe, headNew, value){
   return md.replace(/\n*$/, "\n\n") + "## " + headNew + "\n\n" + value.trim() + "\n";
 }
 async function psSave(kind, d){
-  const label = kind === "settings" ? "Projekteinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
+  const label = kind === "settings" ? "Bucheinstellungen" : "Ausgabeoptionen", action = `project.${kind === "settings" ? "settings" : "output"}.update`;
   busy("Wird gespeichert …");
   let ok = false;
   try {
@@ -8208,7 +8225,7 @@ async function psSave(kind, d){
   S.from = null; return show("project");
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
-  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Projekteinstellungen"),
+  "project.settings.open": () => psOpen("projekteinstellungen", psSettingsData, "Bucheinstellungen"),
   "project.settings.update": data => psSave("settings", data),
   "project.output.open": () => psOpen("ausgabeoptionen", psOutputData, "Ausgabeoptionen"),
   "project.output.update": data => psSave("output", data)
@@ -8382,7 +8399,7 @@ function psExtraRender(st){
   if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Anbieter",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
-      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Projektwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Projektwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
+      + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Buchwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Buchwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
       + psInput("parallel","Parallele Aufträge (1–16, leer = Vorgabe)",a.parallel,"number",'min="1" max="16" step="1"') + psInput("lt_language","LanguageTool-Sprache (leer = Buchsprache)",lt.language) + psArea("lt_words","Eigene Wörter (eines je Zeile)",(lt.words || []).join("\n")) + psArea("lt_rules","Ausgeschaltete LanguageTool-Regeln (eine je Zeile)",(lt.disabled_rules || []).join("\n"));
   } else if (kind === "rules"){
     html = '<p>Jede Stufe setzt die Regeln ihrer Gruppe gemeinsam. Lockern braucht einen zweiten, ausdrücklichen Klick. Abschnitt und Kapitel abschließen bleibt immer Pflicht.</p>';
@@ -8705,7 +8722,7 @@ async function timelineView(){
   S.chap = null; S.sec = null; crumbs(); busy("Zeitleiste wird geladen …");
   try {
     const d = await timelineData();
-    const hint = d.EMPTY_TEXT ? `<p class="dim" style="margin-top:10px">Gerade im Chat erstellt? Die Zeitleiste liest den Buch-Branch. Ein offenes Änderungspaket musst du zuerst übernehmen: in der Projektübersicht unter „Offene Pakete“, Gesprächssicherungen im Chat mit „Session übernehmen“.</p>` : "";
+    const hint = d.EMPTY_TEXT ? `<p class="dim" style="margin-top:10px">Gerade im Chat erstellt? Die Zeitleiste liest den Buch-Branch. Ein offenes Änderungspaket musst du zuerst übernehmen: in der Buchübersicht unter „Offene Pakete“, Gesprächssicherungen im Chat mit „Session übernehmen“.</p>` : "";
     return widget("zeitleiste", d, hint + `<p class="dim" style="margin-top:10px">Hinweise zur Chronologie (Überschneidungen, Lücken, Widersprüche) gibt es im Chat mit „Chronologie prüfen“.</p>`);
   }
   catch (e) { S.msg = {kind:"err", html:"<b>Die Zeitleiste ließ sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
@@ -9251,7 +9268,7 @@ function dlgOwnerAccount(info){
 async function dlgView(){
   if (!DLG.back || S.view !== "deleg") DLG.back = {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "deleg"; crumbs(); busy("Bevollmächtigungen werden gelesen …");
-  const st = await dlgState(), head = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Bevollmächtigungen</b><button class="btn" data-act="dlg-back">Zurück</button></div>`;
+  const st = await dlgState(), head = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Bevollmächtigungen</b><button class="btn" data-act="dlg-back">Zurück</button></div>`;
   if (!S.owner || !token()){ $("app").innerHTML = `<div class="one">${head}<p class="dim">Zuerst anmelden und ein Repository öffnen.</p></div>`; return; }
   DLG.books = dlgBooks();
   const books = DLG.books.length ? dlgSelTree()
@@ -9268,12 +9285,12 @@ async function dlgView(){
   const form = `<section class="card"><b>1. Bücher wählen</b>${books}<b style="display:block;margin-top:14px">2. Zielkonto</b>
     <form id="fDlgTarget" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" id="dlgLogin" style="flex:1 1 220px" placeholder="GitHub-Login des Bevollmächtigten" value="${esc(DLG.login)}" autocomplete="off"><button class="btn">Konto prüfen</button></form>${target}
     <div style="margin-top:14px"><button class="btn pri" data-act="dlg-go" ${DLG.target && DLG.sel.size && !DLG.busy ? "" : "disabled"}>Bevollmächtigen</button> <span class="dim" data-dlg-count="1">${DLG.sel.size ? dlgBookCount(DLG.sel.size) + " gewählt" : "Kein Buch gewählt"}</span></div>
-    <p class="dim" style="margin:8px 0 0;font-size:12px">Beim Klick gibst du für jedes gewählte Buch einen Review mit deinem Token ab. Er erteilt dem Konto das Recht, in genau diesem Buch abzuschließen (weiterdelegieren geht nicht). Dazu entsteht ein Träger-PR ohne Änderung am Buch; bitte nicht mergen.</p></section>`;
+    <p class="dim" style="margin:8px 0 0;font-size:var(--font-12)">Beim Klick gibst du für jedes gewählte Buch einen Review mit deinem Token ab. Er erteilt dem Konto das Recht, in genau diesem Buch abzuschließen (weiterdelegieren geht nicht). Dazu entsteht ein Träger-PR ohne Änderung am Buch; bitte nicht mergen.</p></section>`;
   const res = DLG.result ? `<section class="card"><b>Ergebnis für ${esc(DLG.result.user.login)}</b> <span class="dim">· Träger-PR <a href="${esc(DLG.result.url || "#")}" target="_blank" rel="noopener">#${DLG.result.pr}</a></span>
     <p class="dim" style="margin:6px 0">${DLG.result.written === undefined ? "" : `${DLG.result.written} von ${DLG.result.total} abgegeben · ${DLG.result.checked} von ${DLG.result.written} geprüft${DLG.result.phase === "done" ? "" : " (läuft oder abgebrochen)"}`}</p>
     ${dlgGroups(DLG.result.rows).map(g => { const bad = g.items.filter(r => !r.ok).length;
       return dlgFolder("res." + g.id, bad > 0, `<b>${esc(g.title)}</b> <span class="dim">${dlgBookCount(g.items.length)}${bad ? ` · ${bad} mit Problem` : " · alle gültig"}</span>${bad ? ' <span title="Probleme">⚠</span>' : ""}`, `<table class="kv"><tr><th>Buch</th><th>Review</th><th>Prüfung</th></tr>${g.items.map(r => `<tr><td>${esc(r.branch)}</td><td>${r.review ? "#" + r.review : "–"}</td><td>${r.ok ? DLG_STATE.valid : (DLG_STATE[r.state] || DLG_STATE.invalid) + " " + esc(r.grund)}${r.ok ? `<div class="dim">Beim Nachweis: <code>${esc(dlgAttach({pr:DLG.result.pr, review:r.review}))}</code> <button class="btn" data-act="dlg-copy" data-text="${esc(dlgAttach({pr:DLG.result.pr, review:r.review}))}">Kopieren</button></div>` : ""}</td></tr>`).join("")}</table>`); }).join("")}
-    <p class="dim" style="font-size:12px;margin:6px 0 0">Beim Freigabenachweis (<code>attach</code>) gibt der Bevollmächtigte die Zeile oben an. Der Review lässt sich wieder entziehen, indem man seinen Text auf GitHub ändert; die Prüfung erkennt das als ungültig.</p></section>` : "";
+    <p class="dim" style="font-size:var(--font-12);margin:6px 0 0">Beim Freigabenachweis (<code>attach</code>) gibt der Bevollmächtigte die Zeile oben an. Der Review lässt sich wieder entziehen, indem man seinen Text auf GitHub ändert; die Prüfung erkennt das als ungültig.</p></section>` : "";
   const ex = DLG.existing || [], sc = DLG.scan, shelf = new Set(dlgBooks().map(b => b.branch));
   const done = !!sc && sc.complete && !sc.error && !DLG.existingErr, partial = !done;
   const note = DLG.existingErr ? `<p class="note warn">${esc(DLG.existingErr)}</p>` : sc && sc.error ? `<p class="note warn">Unvollständig: ${esc(sc.error)} Die bisher gefundenen Einträge stehen unten; „Weiterladen“ versucht es erneut.</p>` : sc && !sc.complete ? `<p class="note info">Unvollständig: ${sc.prsRead} Pull Requests gelesen, ${sc.carriers} Träger gefunden. Es gibt weitere Seiten.</p>` : "";
@@ -9283,7 +9300,7 @@ async function dlgView(){
     ${ex.length ? dlgLogins(ex).map(l => { const bad = l.items.filter(x => !x.ok).length;
       return dlgFolder("ex." + l.login, bad > 0, `<b>${esc(l.login)}</b> <span class="dim">${dlgBookCount(l.items.length)}${bad ? ` · ${bad} mit Problem` : " · alle gültig"}</span>${bad ? ' <span title="Probleme">⚠</span>' : ""}`,
         dlgGroups(l.items).map(g => { const gb = g.items.filter(x => !x.ok).length;
-          return dlgFolder("ex." + l.login + "." + g.id, gb > 0, `<b>${esc(g.title)}</b> <span class="dim">${dlgBookCount(g.items.length)}${gb ? ` · ${gb} mit Problem` : ""}</span>`, `<table class="kv"><tr><th>Buch</th><th>Stand</th></tr>${g.items.map(x => `<tr><td>${esc(x.branch)}${hist(x)}<div class="dim">PR #${x.pr} · Review #${x.review}${x.date ? " · " + esc(deDate(x.date)) : ""}</div></td><td>${DLG_STATE[x.state] || (x.ok ? DLG_STATE.valid : DLG_STATE.invalid)}${x.ok ? "" : `<div class="dim">${esc(x.grund)}</div>`}</td></tr>`).join("")}</table>`, "", 0); }).join(""), "", 0); }).join("") : done ? '<p class="dim">Keine Bevollmächtigungen gefunden (' + (sc.mode === "search" ? sc.carriers + ' Träger-PRs durchsucht' : 'alle ' + sc.prsRead + ' Pull Requests gelesen') + ', gesucht mit dem Titelanfang „' + esc(DLG_TITLE) + '“).</p>' : '<p class="dim">Noch keine Bevollmächtigung gefunden; der Bestand ist nicht vollständig gelesen. „Keine vorhanden“ lässt sich daraus nicht schließen.</p>'}${more}${ex.length ? '<p class="dim" style="font-size:12px;margin:6px 0 0">Ein Nachweis gilt nur für das genannte Buch. Alte Nachweise für Branches, die es nicht mehr gibt, übertragen sich nicht auf neue Bücher.</p>' : ""}</section>`;
+          return dlgFolder("ex." + l.login + "." + g.id, gb > 0, `<b>${esc(g.title)}</b> <span class="dim">${dlgBookCount(g.items.length)}${gb ? ` · ${gb} mit Problem` : ""}</span>`, `<table class="kv"><tr><th>Buch</th><th>Stand</th></tr>${g.items.map(x => `<tr><td>${esc(x.branch)}${hist(x)}<div class="dim">PR #${x.pr} · Review #${x.review}${x.date ? " · " + esc(deDate(x.date)) : ""}</div></td><td>${DLG_STATE[x.state] || (x.ok ? DLG_STATE.valid : DLG_STATE.invalid)}${x.ok ? "" : `<div class="dim">${esc(x.grund)}</div>`}</td></tr>`).join("")}</table>`, "", 0); }).join(""), "", 0); }).join("") : done ? '<p class="dim">Keine Bevollmächtigungen gefunden (' + (sc.mode === "search" ? sc.carriers + ' Träger-PRs durchsucht' : 'alle ' + sc.prsRead + ' Pull Requests gelesen') + ', gesucht mit dem Titelanfang „' + esc(DLG_TITLE) + '“).</p>' : '<p class="dim">Noch keine Bevollmächtigung gefunden; der Bestand ist nicht vollständig gelesen. „Keine vorhanden“ lässt sich daraus nicht schließen.</p>'}${more}${ex.length ? '<p class="dim" style="font-size:var(--font-12);margin:6px 0 0">Ein Nachweis gilt nur für das genannte Buch. Alte Nachweise für Branches, die es nicht mehr gibt, übertragen sich nicht auf neue Bücher.</p>' : ""}</section>`;
   $("app").innerHTML = `<div class="one">${head}${msgBox()}${requests}${form}${res}${exist}</div>`;
   window.scrollTo(0, 0);
   dlgSelRefresh(); dlgFilterApply();
@@ -12318,7 +12335,7 @@ const base = () => ({LANGUAGE:"de", HEAD_SHA:S.head});
 const shortTitle = () => (S.cfg.project || {}).title_short || S.book.title_short || S.book.title;
 /* Kosten nur fürs ganze Buch (#754): Gibt es Buchkosten, aber nirgends Kosten bei Kapiteln, ist „–“ dort kein Fehler. Gleiche Texte wie scripts/render_view.py. */
 const projectOnlyCosts = () => { const c = (S.idx.project || {}).cost; return !!(c && c.amount != null) && !(S.struct || []).some(x => x.cost && x.cost.amount != null); };
-const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Projektübersicht";
+const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Buchübersicht";
 const costShown = (k, only) => (k && k.text && k.text !== "–") ? k.text : only ? "– (nur Buch)" : "–";
 const costTip = (k, base, only) => (k && k.text && k.text !== "–") || !only ? base : COST_ONLY_HINT;
 async function chronologyText(){
@@ -12329,7 +12346,7 @@ async function chronologyText(){
   } catch (e) { return ""; }
 }
 async function projectData(){
-  await loadSecFiles(allSecs(), "Projektübersicht wird geladen");
+  await loadSecFiles(allSecs(), "Buchübersicht wird geladen");
   const p = S.cfg.project || {}, ix = S.idx.project || {};
   let totalWords = 0, totalSections = 0, totalWritten = 0, totalApproved = 0;
   const rows = chapters().map((c, i) => {
@@ -12430,7 +12447,7 @@ function mergeNote(){
     + `<div style="margin-top:8px"><button class="btn pri" data-act="pr-ready">Als fertig markieren</button>${link}</div></div>` : "";
   const n = S.mergeNote || {text:"", tags:[]};   // Bemerkung und Schlagwörter (#1030): freiwillig, als Kommentar am Paket
   const form = GW_PORTS.git && GW_PORTS.git.saveMergeNote ? `<section class="card" style="margin-top:12px"><b>Bemerkung zur Übernahme</b> <span class="dim">(freiwillig)</span>
-    <p class="dim" style="margin:4px 0 8px;font-size:13px">Wird als Kommentar am Paket #${esc(S.pr.number)} gespeichert und bleibt auch nach der Übernahme lesbar, z. B. für die Fortsetzung im Chat. Sie ersetzt keine Prüfung.</p>
+    <p class="dim" style="margin:4px 0 8px;font-size:var(--font-13)">Wird als Kommentar am Paket #${esc(S.pr.number)} gespeichert und bleibt auch nach der Übernahme lesbar, z. B. für die Fortsetzung im Chat. Sie ersetzt keine Prüfung.</p>
     <textarea class="in" id="gwMergeNote" rows="3" maxlength="2000" style="width:100%" placeholder="z. B. Übergänge geändert, bitte im Chat prüfen.">${esc(n.text)}</textarea>
     <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 16px">${MERGE_TAGS.map(t => `<label><input type="checkbox" data-gw-tag="${t[0]}" ${(n.tags || []).includes(t[0]) ? "checked" : ""}> ${esc(t[1])}</label>`).join("")}</div></section>` : "";
   return draft + form;
@@ -12497,10 +12514,10 @@ function patchRun(){
     const card = gw.querySelector('.gw-card[data-task="Recherche"]'); if (!w || !card || !gw.isConnected) return;
     const swap = (b, html, on) => { const n = b.cloneNode(false); n.innerHTML = html; n.dataset.available = on ? "true" : "false"; n.disabled = !on; b.replaceWith(n); return n; };
     const sched = card.querySelector('.gw-opt[data-mode="zeitgesteuert"]'), now = card.querySelector('.gw-opt[data-mode="sofort"]');
-    if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:16px;color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:13px"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
+    if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
       n.title = "Recherche mit Websuche über " + w.name + " in der Action „Recherche“";
       n.addEventListener("click", () => runStart({section_id:(S.sec && S.sec.id) || "", task:"research", mode:"web"})); }
-    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:16px;color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:13px"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
+    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
       n.title = "Claude hat in der App keine Websuche: Recherche mit Internet über den Knopf darüber."; }
   });
 }
@@ -12515,7 +12532,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(arg); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Projektübersicht wird geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Die Daten zum Buch werden geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
@@ -13058,7 +13075,7 @@ async function localCommit(files, message, opts){
 function savedMsg(what, r){
   if (r.nothing) return {kind:"info", html:"Keine Änderungen – nichts gespeichert."};
   if (r.local) return {kind:"warn", html:`<b>${esc(what)}</b> Nur auf diesem Gerät gespeichert, noch nicht hochgeladen. Es wird hochgeladen, sobald GitHub wieder erreichbar ist; oben steht, was wartet.`};
-  return r.pr ? {kind:"ok", html:`<b>${esc(what)}</b> Änderungspaket <a href="${esc(r.pr.url)}" target="_blank" rel="noopener">#${r.pr.number}</a> ist offen – übernehmen kannst du es in der Projektübersicht.`}
+  return r.pr ? {kind:"ok", html:`<b>${esc(what)}</b> Änderungspaket <a href="${esc(r.pr.url)}" target="_blank" rel="noopener">#${r.pr.number}</a> ist offen – übernehmen kannst du es in der Buchübersicht.`}
               : {kind:"warn", html:`<b>${esc(what)}</b> Gespeichert auf dem Arbeits-Branch. Das Änderungspaket konnte nicht angelegt werden: ${esc(r.note)}`};
 }
 const failMsg = e => ({kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e)) + (e && (e.code === "server_unavailable" || e.code === "upstream_error") ? " Möglicherweise ist es trotzdem angekommen – lade neu, bevor du es nochmals versuchst." : "")});
@@ -13374,8 +13391,8 @@ async function projectUpdate(d){
     if (d.language) t = projectSet(t, "language", yq(d.language));
     if (d.language === (S.cfg.project || {}).language) delete d.language;
     if (Array.isArray(d.translations_planned) && d.translations_planned.join(",") !== ((S.cfg.project || {}).translations_planned || []).join(",")) t = projectSet(t, "translations_planned", "[" + d.translations_planned.join(", ") + "]");
-    const r = await commit(t === cur ? [] : [{path:"ghostwriter.yml", content:t}], "Projektdaten geändert", {action:"project.update"});
-    S.msg = savedMsg("Projektdaten gespeichert.", r);
+    const r = await commit(t === cur ? [] : [{path:"ghostwriter.yml", content:t}], "Buchdaten geändert", {action:"project.update"});
+    S.msg = savedMsg("Buchdaten gespeichert.", r);
   } catch (e) { S.msg = failMsg(e); }
   S.from = null; show("project");
 }
@@ -14505,7 +14522,7 @@ async function webCheck(id){
   const pending = jobs.some(j => j.state === "open"), missing = gone.length > done.length;
   if (done.length){ S.webJobs[id] = mine.filter(n => names.includes(n)); await loadBookData(work); }
   if (!lines.length) lines.push(missing ? "<b>Noch kein Ergebnis.</b>" : "<b>Keine Rechercheaufträge zu diesem Abschnitt.</b>");
-  if (done.length) lines.push("Übernehmen kannst du Ergebnisse mit dem Änderungspaket in der Projektübersicht.");
+  if (done.length) lines.push("Übernehmen kannst du Ergebnisse mit dem Änderungspaket in der Buchübersicht.");
   if (pending || missing) btns.add(again);
   const kind = jobs.some(j => j.state === "failed") ? "err" : done.length && !pending ? "ok" : "info";
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};
@@ -14992,7 +15009,7 @@ function skillGuide(){
 Skillauswahl: Nenne zu Beginn einer Aufgabe in einem Satz, welchen Skill du verwendest (oder dass keiner passt); der persönliche Skill geht vor.
 Auswahlfragen: Biete bei passenden Entscheidungen wenige verständliche Optionen und eine eigene Antwort an; dazwischen sprich frei, keine Durchklickstrecke.
 Verständliche Ausgaben: Antworte im einfachen Modus in Alltagssprache und kurz, ohne unnötige Git-Fachbegriffe; Fehler, Risiken und ausstehende Freigaben nie verschweigen.
-Qualitätssicherung: Lies vor dem Abschluss einer Schreib- oder Überarbeitungsaufgabe die ganze betroffene Einheit; prüfe Logik, Chronologie, Kontinuität, Perspektive, Ton und Sprache gegen die Projektvorgaben; vermeide KI-typische Muster (kein ankündigender Schlusssatz, keine zusammenfassenden Formeln, keine Moral am Absatzende); kein Pathos, nichts von anderen Autoren oder aus anderen Büchern übernehmen, Figuren in sexuellen Szenen immer eindeutig erwachsen; leite eine Freigabe nie aus einem Prüfergebnis ab.`);
+Qualitätssicherung: Lies vor dem Abschluss einer Schreib- oder Überarbeitungsaufgabe die ganze betroffene Einheit; prüfe Logik, Chronologie, Kontinuität, Perspektive, Ton und Sprache gegen die Vorgaben des Buchs; vermeide KI-typische Muster (kein ankündigender Schlusssatz, keine zusammenfassenden Formeln, keine Moral am Absatzende); kein Pathos, nichts von anderen Autoren oder aus anderen Büchern übernehmen, Figuren in sexuellen Szenen immer eindeutig erwachsen; leite eine Freigabe nie aus einem Prüfergebnis ab.`);
   }
   if (g){
     used.push("ghostwriter");

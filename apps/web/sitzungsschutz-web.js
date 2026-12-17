@@ -78,8 +78,8 @@ function sitzungAbschirmen(){
   const min = sitzungMinuten(), el = document.createElement("div");
   el.id = "gw-sitzung-schirm";
   el.setAttribute("role", "alertdialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-live", "assertive");
-  el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#fbfaf7);color:var(--text-primary,#222)";
-  el.innerHTML = `<div style="max-width:420px;text-align:center"><b style="font-size:18px">Sitzung abgelaufen</b>
+  el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--surface-lock);color:var(--text-primary)";
+  el.innerHTML = `<div style="max-width:420px;text-align:center"><b style="font-size:var(--font-18)">Sitzung abgelaufen</b>
     <p style="margin:10px 0 0">${min ? `Nach ${esc(sitzungText(min))} ohne Eingabe wird abgemeldet.` : "Die Sitzung wird abgemeldet."} Die Ansicht ist gesperrt; ungesicherte Entwürfe bleiben auf diesem Gerät.</p></div>`;
   const host = document.body || document.documentElement;
   if (!host || !host.appendChild) return;
@@ -295,7 +295,7 @@ function sitzungKarteHtml(){
   return `<section class="card" id="gw-sitzung"><b>Sitzung auf diesem Gerät</b>
     <p class="dim" style="margin:6px 0">${a ? `Angemeldet als <b>${esc(a.login)}</b> (GitHub-Kennung ${a.user_id}). ` : ""}Nach dieser Zeit ohne Eingabe wird abgemeldet: Token, Repository-Verlauf und Offline-Bestand dieses Kontos verschwinden, das Buch ist nicht mehr zu sehen. Ungesicherte Änderungen und Entwürfe bleiben und sind nur unter demselben Konto sichtbar.</p>
     <label for="gw-sitzung-frist">Automatisch abmelden nach</label>
-    <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:16px">${opt}</select>
+    <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:var(--font-16)">${opt}</select>
     <p class="dim" style="margin:10px 0 0"><b>Auf allen Geräten abmelden</b> – dieser Knopf meldet nur dieses Gerät ab. Andere Geräte lassen sich hier nicht abmelden:
       Ein persönlicher Token wird bei GitHub widerrufen (<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Fine-grained tokens</a>,
       <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">klassische Tokens</a>); ein OpenHands-Schlüssel in den
