@@ -15,7 +15,7 @@ function run(ctx, files) {
 }
 
 function settings(ctx, apiExpr, before, after) {
-  run(ctx, [...(before || []), "ai/provider-core-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js", ...(after || [])]);
+  run(ctx, [...(before || []), "ki-zugangszeilen-web.js", "ai/provider-core-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js", ...(after || [])]);
   if (apiExpr) vm.runInContext("this.api = {" + apiExpr + "};", ctx);
   return ctx.api;
 }

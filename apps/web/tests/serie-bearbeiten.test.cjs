@@ -14,7 +14,7 @@ function make(o){
       repoInfo: async () => ({permissions:{push:o.push !== false}}),
       pushFiles: async (b, f, m, a) => { calls.push({pushFiles:b, files:f, message:m, action:a}); if (o.pushFail) throw {message:"geschützter Branch"}; }}}, console};
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/buch-anlegen-web.js") + "\n" + read("web/serie-bearbeiten-web.js") + "\nthis.api = {serIdFromTitle, serDump, serFormData, serSubmit, serCreateOpen, serUpdateOpen, serFields};", ctx);
+  vm.runInContext(read("web/buch-anlegen-web.js") + "\n" + read("web/serie-bearbeiten-web.js") + "\nthis.api = {serIdFromTitle, serDump, serFormData, serSubmit, serCreateOpen, serUpdateOpen, serFields, serAiLoad, serAiSave, GW_PORTS};", ctx);
   return {ctx, calls};
 }
 const A = {"series/ser-alt/series.yml":{id:"ser-alt", title:"Alte Reihe", subtitle:"U", kind:"standalone", description:"Text", issn:"1234-5679", also_in_series:false, volumes:["buch/a", "buch/b"], eigen:"bleibt"}};
@@ -50,5 +50,22 @@ const A = {"series/ser-alt/series.yml":{id:"ser-alt", title:"Alte Reihe", subtit
   ({ctx, calls} = make({single:true})); await ctx.api.serSubmit({title:"X", kind:"continuous"}, ""); assert.equal(calls.some(c => c.pushFiles), false); assert.equal(ctx.S.msg.kind, "err"); assert.match(ctx.S.msg.html, /nur in einer Bibliothek/);
   ({ctx, calls} = make({push:false})); await ctx.api.serSubmit({title:"X", kind:"continuous"}, ""); assert.match(ctx.S.msg.html, /kein Schreibrecht/);
   ({ctx, calls} = make({pushFail:true})); await ctx.api.serSubmit({title:"X", kind:"continuous"}, ""); assert.match(ctx.S.msg.html, /geschützter Branch/); assert.equal(ctx.S.lib.series.length, 0);
+  // KI-Zugänge der Serie (#1440, Q346): ai-Block in series.yml, andere Felder bleiben, leer entfernt ihn
+  ({ctx, calls} = make({series:A}));
+  assert.equal(typeof ctx.api.GW_PORTS.series.ai, "function"); assert.equal(typeof ctx.api.GW_PORTS.series.aiSave, "function");
+  let ai = await ctx.api.serAiLoad("ser-alt"); assert.deepEqual(JSON.parse(JSON.stringify(ai)), {accesses:{}, default_provider:""}, "ohne Block erbt die Serie");
+  const zurueck = await ctx.api.serAiSave("ser-alt", {accesses:{openhands:{model:"neu"}, local:{enabled:false}}, default_provider:"openhands"});
+  pf = calls.find(c => c.pushFiles);
+  assert.equal(pf.files[0].path, "series/ser-alt/series.yml");
+  assert.equal(pf.files[0].content, "id: ser-alt\ntitle: Alte Reihe\nsubtitle: U\nkind: standalone\ndescription: Text\nissn: 1234-5679\nalso_in_series: false\nai:\n  accesses:\n    openhands:\n      model: neu\n    local:\n      enabled: false\n  default_provider: openhands\nvolumes:\n  - buch/a\n  - buch/b\neigen: bleibt\n");
+  assert.equal(pf.message, "KI-Zugänge der Serie „Alte Reihe“ geändert"); assert.equal(pf.action, "series.update");
+  assert.equal(zurueck.default_provider, "openhands");
+  // frisch geöffnet steht derselbe Block bereit
+  ({ctx, calls} = make({series:{"series/ser-alt/series.yml":Object.assign({}, A, {ai:{accesses:{openhands:{model:"neu"}, local:{enabled:false}}, default_provider:"openhands"}})}}));
+  ai = await ctx.api.serAiLoad("ser-alt"); assert.equal(ai.default_provider, "openhands"); assert.equal(ai.accesses.local.enabled, false); assert.equal(ai.accesses.openhands.model, "neu");
+  // leerer Block entfernt den Schlüssel vollständig (fehlt = erben)
+  ({ctx, calls} = make({series:Object.assign({"series/ser-alt/series.yml":Object.assign({}, A, {ai:{accesses:{openhands:{model:"x"}}}})}, {})}));
+  await ctx.api.serAiSave("ser-alt", {accesses:{}, default_provider:""});
+  pf = calls.find(c => c.pushFiles); assert.equal(/\nai:/.test(pf.files[0].content), false, "ohne Überschreibung kein ai-Block");
   console.log("serie-bearbeiten ok");
 })().catch(e => { console.error(e); process.exit(1); });
