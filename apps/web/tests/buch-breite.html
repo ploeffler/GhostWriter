@@ -11,6 +11,7 @@
     <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1</button><button type="button" class="gw-ed">bearbeiten</button></div><div><button type="button" class="gw-ch gw-card" data-id="c2" data-number="2" data-title="Kapitel 2">Kapitel 2</button></div></div>
     <div data-gw-if="MATTER_BACK"><div>Nachwort</div></div>
     <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 2 Einträge</div>
+    <div data-gw-if="CHECKS_RECENT_TEXT">Letzte Prüfungen: Sprache ✓</div>
   </div>
   <div data-gw-goal="1">Schreibziel</div>
 </div>
@@ -20,8 +21,8 @@
 </div></div>
 <p id="result">…</p>
 <script>
-window.GW_PORTS = {};
-window.S = {chap:0, struct:[
+window.GW_PORTS = {git:{listPRs:async q => { window.prArgs = q; return [{number:7, title:"Paket im Buch", state:"closed", merged_at:"2026-12-16T10:00:00Z", html_url:"https://github.com/o/r/pull/7", base:{ref:"buch/x"}}]; }}};
+window.S = {chap:0, owner:"o", repo:"r", login:"p", book:{branch:"buch/x"}, checks:[{kind:"language", result:"passed", date:"2026-12-10", scope:["s1"]}], struct:[
     {id:"c1", title:"Kapitel 1", sections:[{id:"s1", title:"Abschnitt 1", path:"p1", status:"writing"}, {id:"s2", title:"Abschnitt 2", path:"p2", status:"planned"}]},
     {id:"c2", title:"Kapitel 2", sections:[{id:"s3", title:"Abschnitt 3", path:"p3", status:"approved"}]}],
   cfg:{structure:{subsections:true}, sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}}},
@@ -39,6 +40,7 @@ window.charListData = async () => ({CHARACTERS:[
   {C_ID:"char-b", C_NAME:"Berta", C_ROLE:"Nebenfigur", C_USED:"1 Abschnitt"}]});
 </script>
 <script src="../abschnitt-breit-web.js"></script>
+<script src="../buch-verlauf-web.js"></script>
 <script>
 (async () => {
   try {
@@ -82,6 +84,15 @@ window.charListData = async () => ({CHARACTERS:[
       ok(window.action === "view.chapter" && window.opened === "c2", "Kapiteltitel öffnet das Kapitel");
       nodes[0].querySelector('[data-bsec="s1"]').click();
       ok(window.opened === "s1", "Abschnitt öffnet");
+      ok(!q('[data-gw-if="CHECKS_RECENT_TEXT"]'), "Hinweis „Letzte Prüfungen“ ist breit ausgeblendet");
+      // Verlauf-Reiter: Prüfungen und Pakete statt Wortständen
+      q('[data-btab="history"]').click();
+      await new Promise(done => setTimeout(done, 10));
+      const hist = q('[data-bpane="history"]');
+      ok(hist && /Prüfungen/.test(hist.textContent) && /Änderungspakete/.test(hist.textContent), "Verlauf zeigt beide Gruppen");
+      ok(/#7/.test(hist.textContent) && /Paket im Buch/.test(hist.textContent), "abgeschlossenes Paket steht im Verlauf");
+      ok(!/Wörter/.test(hist.textContent), "keine Wortstände im Verlauf");
+      ok(window.prArgs && window.prArgs.state === "closed" && window.prArgs.base === "buch/x", "Verlauf fragt geschlossene Pakete des Buchbranches ab");
       // Figuren-Reiter als Liste
       await new Promise(done => setTimeout(done, 10));
       ok(q('[data-btab="chars"]'), "Figuren-Reiter vorhanden");
@@ -105,6 +116,7 @@ window.charListData = async () => ({CHARACTERS:[
       ok(!q(".gw-bw-left") && !q(".gw-bw-right"), "schmal keine Seitenspalten");
       ok(q('[data-gw-if="CHAPTERS"] [data-id="c1"]'), "schmal bleiben die Kapitel an ihrem Platz");
       ok(!q(".one").classList.contains("one-wide"), "schmal kein one-wide");
+      ok(q('[data-gw-if="CHECKS_RECENT_TEXT"]'), "schmal bleibt der Hinweis „Letzte Prüfungen“");
       document.getElementById("result").textContent = "PASS: schmale Ansicht unverändert";
     }
   } catch (e) { document.getElementById("result").textContent = "FAIL: " + (e && e.message || e); }
