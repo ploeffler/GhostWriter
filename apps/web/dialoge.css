@@ -1,0 +1,23 @@
+/* Dialoge und Meldungen (#1408, Q352): Fehlermeldung, Merkzettel, Modal und Toast. */
+#errtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;background:var(--surface-toast);color:var(--text-inverse);padding:10px 14px;border-radius:8px;font-size:var(--font-13);z-index:20}
+#errtoast .link{color:var(--text-toast-link)}
+/* Für später merken (#1032, Q167) */
+.gw-mem{position:fixed;top:56px;right:12px;z-index:60;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-1);box-shadow:var(--shadow-panel)}
+.gw-mem textarea.in,.gw-mem select.in{width:100%;box-sizing:border-box}
+.gw-mem-s{margin:0 0 8px;font-size:var(--font-12)}
+.gw-mem-g{margin:10px 0 0}
+.gw-mem-i{margin:0 0 8px;padding:6px 8px;border:.5px solid var(--border);background:var(--surface-2)}
+.gw-mem-i.done .gw-mem-t{text-decoration:line-through}
+.gw-mem-c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.gw-mem-m{margin:2px 0 0 24px;font-size:var(--font-12)}
+.gw-mem-pr{display:block;margin:0 0 10px;font-size:var(--font-13)}
+#memBtn.has{color:var(--text-warning)}
+/* Q247 (#1159): „Gleich jetzt“ – Modal und kurze Meldung, blockiert die App-Navigation */
+.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:var(--space-16);background:var(--overlay-scrim)}
+.ki-modal[hidden]{display:none}
+.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:var(--space-16) var(--space-18);border:.5px solid var(--border-strong);border-radius:10px;background:var(--surface-1);color:var(--text-primary);box-shadow:var(--shadow-modal)}
+.ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-10);margin-bottom:var(--space-6)}
+.ki-modal-box progress{width:100%;margin:var(--space-8) 0}
+.ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:var(--shadow-toast)}
+.ki-toast[hidden]{display:none}
+body.ki-modal-open{overflow:hidden}

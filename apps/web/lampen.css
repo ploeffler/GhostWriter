@@ -1,0 +1,28 @@
+/* Statuslampen und -punkte (#1408, Q352): KI-Status in der Kopfzeile, Punkt in den
+   Einstellungen, Punkte der Abschnittsliste, Lampe im Figurengespräch. */
+.set-dot{width:8px;height:8px;border-radius:50%;background:var(--text-secondary);flex:none}
+.set-st.ok .set-dot{background:var(--status-ok)}
+.set-st.warn .set-dot{background:var(--status-warn)}
+.set-st.err .set-dot{background:var(--status-err)}
+.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus:hover{background:var(--surface-2)}
+.kistatus:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+.kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted) 18%,transparent)}
+/* #1386: vier Zustände auf einen Blick. Grau = bereit, nicht gestartet (Vorgabe der Lampe oben);
+   gelb = nicht eingerichtet, grün = läuft, rot = Fehler, blau = startet oder wird geprüft. */
+.kistatus[data-state="ok"] .kistatus-lamp{background:var(--status-ok);box-shadow:0 0 0 3px var(--status-ok-ring)}
+.kistatus[data-state="err"] .kistatus-lamp{background:var(--status-err);box-shadow:0 0 0 3px var(--status-err-ring)}
+.kistatus[data-state="warn"]{color:var(--status-warn-text)}
+.kistatus[data-state="warn"] .kistatus-lamp{background:var(--status-warn-strong);box-shadow:0 0 0 3px var(--status-warn-ring)}
+.kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy);box-shadow:0 0 0 3px var(--status-busy-ring)}
+@media (max-width:700px){.kistatus{max-width:36px;padding:var(--space-6) var(--space-8)}.kistatus-text{display:none}}
+@media (max-width:600px){
+  #kistatus{order:1;padding:var(--space-6) var(--space-8)}
+}
+.gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
+.gw-dot-ok{background:var(--status-ok)}.gw-dot-ready{background:var(--status-ready)}.gw-dot-work{background:var(--brand)}.gw-dot-plan{background:var(--border-strong)}
+.gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
+.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 3px var(--status-ok-alt-ring)}
+.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 3px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="err"]{background:var(--status-err-alt);box-shadow:0 0 0 3px var(--status-err-alt-ring)}

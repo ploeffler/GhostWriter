@@ -4,7 +4,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "kopf-status-web.js"), "utf8");
-const css = fs.readFileSync(path.join(__dirname, "..", "web.css"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "..", "lampen.css"), "utf8");
 const appCss = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "app.css"), "utf8");
 const tokenValue = name => { const m = new RegExp("--" + name + ":([^;]+);").exec(appCss); assert.ok(m, "Token fehlt: " + name); return m[1]; };
 
