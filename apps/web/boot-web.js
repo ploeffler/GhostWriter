@@ -1,3 +1,4 @@
+if (typeof gwDesignStart === "function") gwDesignStart();   // #1448: lokale Designwahl und Helligkeit vor dem ersten Rendern anwenden
 if (typeof gwDichteStart === "function") gwDichteStart();   // #1450: Gerätewert vor dem ersten Rendern anwenden
 S.mcp = null; S.sample = null; S.ready = true;   // kein Konnektor, keine KI in dieser Fassung (Stufe 1, #662)
 if (typeof sitzungStart === "function") sitzungStart();   // #1460: Frist ab letzter Bedienung, Prüfung bei der Rückkehr, Abschirmen beim Ablauf; bei 401 und abgelaufenem Token zur Anmeldung
@@ -31,6 +32,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && NE
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
 /* Cloud-Zustimmung der Bibliothek (#1384): einmal je Repository lesen, sobald eines geöffnet ist, damit ein Lauf
    nicht auf einem leeren SET.aiLib entscheidet. Lesen braucht keine Zustimmung, erst ein Lauf ist Nutzung. */
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); }; }
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });

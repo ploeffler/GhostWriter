@@ -45,6 +45,39 @@ class HistoricalApprovalTest(unittest.TestCase):
         self.assertTrue(any('doppelt' in e for e in self.check([self.ref, self.ref])))
 
 
+class ProfileDesignTest(unittest.TestCase):
+    """#1448: profil/<login>.yml trägt nur design und updated; alles andere wird abgelehnt."""
+    def setUp(self):
+        self.tmp = __import__('tempfile').TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        shutil.copytree(FIXTURE, self.project, dirs_exist_ok=True)
+        (self.project / 'profil').mkdir()
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import validate_project
+        self.validate = validate_project.check_project
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def profile_errors(self, name, text):
+        path = self.project / 'profil' / name
+        path.write_text(text, encoding='utf-8')
+        return [e for e in self.validate(self.project) if str(path) in e]
+
+    def test_valid_profile_is_accepted(self):
+        self.assertEqual(self.profile_errors('peter.yml', 'design: papier\nupdated: "2026-12-17T12:00:00Z"\n'), [])
+
+    def test_unknown_field_and_design_are_rejected(self):
+        errors = self.profile_errors('peter.yml', 'design: papier\nupdated: "2026-12-17T12:00:00Z"\nsecret: x\n')
+        self.assertTrue(any('secret' in e for e in errors), errors)
+        errors = self.profile_errors('peter.yml', 'design: alt\nupdated: "2026-12-17T12:00:00Z"\n')
+        self.assertTrue(any('alt' in e for e in errors), errors)
+
+    def test_filename_is_the_lowercase_login(self):
+        errors = self.profile_errors('Peter.yml', 'design: papier\nupdated: "2026-12-17T12:00:00Z"\n')
+        self.assertTrue(any('Dateiname' in e for e in errors), errors)
+
+
 class MissingSectionFileTest(unittest.TestCase):
     def setUp(self):
         self.tmp = __import__('tempfile').TemporaryDirectory()
@@ -115,3 +148,37 @@ class ManuscriptNoteWarningTest(unittest.TestCase):
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn('⚠', run.stdout)
+
+
+class AccessProviderTest(unittest.TestCase):
+    """#1436: `provider: openhands` ist ein Zugang (ai.accesses), kein Dienst aus providers.yml."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        shutil.copytree(FIXTURE, self.project, dirs_exist_ok=True)
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import validate_project
+        self.validate = validate_project.check_project
+        self.config_path = self.project / 'ghostwriter.yml'
+        self.config = yaml.safe_load(self.config_path.read_text(encoding='utf-8'))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def errors_with(self, provider):
+        self.config['ai_providers']['available'] = ['tavily']
+        self.config['ai_providers']['default']['provider'] = provider
+        self.config_path.write_text(yaml.safe_dump(self.config, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        return self.validate(self.project)
+
+    def test_access_providers_need_no_entry_in_available(self):
+        for provider in ('openhands', 'anthropic', 'google', 'openai', 'local'):
+            with self.subTest(provider=provider):
+                errors = self.errors_with(provider)
+                self.assertFalse([e for e in errors if 'steht nicht in available' in e], errors)
+
+    def test_unknown_provider_is_still_rejected(self):
+        errors = self.errors_with('unbekannt')
+        self.assertTrue(any('ai_providers.default.provider unbekannt steht nicht in available' in e for e in errors), errors)
