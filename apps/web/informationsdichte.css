@@ -1,0 +1,3 @@
+/* Informationsdichte (#1450): „ruhig“ blendet nur ausdrücklich markierte Zusatzhilfe aus.
+   Fehler, Freigaben, Risiken, Kosten und ungesicherte Änderungen tragen die Markierung nie. */
+html[data-gw-dichte="ruhig"] [data-gw-hilfe="1"]{display:none}
