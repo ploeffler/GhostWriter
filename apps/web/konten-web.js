@@ -12,6 +12,8 @@ function accRead(){
 const accWrite = list => store.set(ACC_KEY, JSON.stringify(list));
 const accActiveEntry = () => { const t = token(); return t ? accRead().find(x => x.token === t) || null : null; };
 const accActiveId = () => { const a = accActiveEntry(); return a ? a.user_id : 0; };
+/* Aktives Konto für Sitzungsschutz und Prüfungen (#1460): Login und Kennung, nie der Token */
+const accActive = () => { const a = accActiveEntry(); return a ? {login:a.login, user_id:a.user_id} : null; };
 const accReposKey = id => "gw.repos." + id;
 function accRepos(){
   const id = accActiveId();

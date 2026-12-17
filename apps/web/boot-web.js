@@ -1,4 +1,5 @@
 S.mcp = null; S.sample = null; S.ready = true;   // kein Konnektor, keine KI in dieser Fassung (Stufe 1, #662)
+if (typeof sitzungStart === "function") sitzungStart();   // #1460: Frist ab letzter Bedienung, Prüfung bei der Rückkehr, Abschirmen beim Ablauf; bei 401 und abgelaufenem Token zur Anmeldung
 document.addEventListener("submit", async ev => {
   if (ev.target.id !== "fToken") return;
   ev.preventDefault();
