@@ -42,6 +42,8 @@ Geprüft werden:
   schemas/findings.schema.json bzw. schemas/notes-review.schema.json, IDs eindeutig, Abschnitte bekannt
 - assistant.yml (falls vorhanden, #136) gegen schemas/assistant.schema.json; der
   persönliche Skill .claude/skills/<skill>/SKILL.md passt dazu (scripts/assistant.py check)
+- profil/<login>.yml (falls vorhanden, #1448) gegen schemas/profile.schema.json:
+  nur design und updated, Dateiname der klein geschriebene Login
 - Plugins (ghostwriter-plugins#2, docs/PLUGINS.md): plugins.<name> gegen das Schema aus
   .ghostwriter/plugins/<name>/plugin.yml (settings), eingespieltes Plugin im gültigen Format
 - approvals.yml (falls vorhanden) gegen schemas/approvals.schema.json, IDs bekannt
@@ -83,6 +85,7 @@ COSTS = validator('costs.schema.json')
 APPROVALS = validator('approvals.schema.json')
 MATTER_HEAD = validator('matter.schema.json')
 CHARACTER_HEAD = validator('character.schema.json')
+PROFILE = validator('profile.schema.json')
 IMAGE_META = validator('image.schema.json')
 REFERENCE_IMAGE_META = validator('reference-image.schema.json')
 IMAGE_STYLE = validator('image-style.schema.json')
@@ -262,6 +265,13 @@ def check_project(project_dir):
     if (base / 'assistant.yml').is_file():   # Assistenten-Profil und persönlicher Skill (#136)
         import assistant
         errors += [f'{base}/{e}' for e in assistant.check(base)]
+    if (base / 'profil').is_dir():   # persönliche Designvorgabe je Login (#1448)
+        for path in sorted((base / 'profil').glob('*.yml')):
+            if not re.fullmatch(r'[a-z0-9-]+', path.stem):
+                errors.append(f'{path}: Dateiname muss der klein geschriebene GitHub-Login sein')
+            data = load_yaml(path, errors)
+            if data is not None:
+                errors += schema_errors(PROFILE, data, path)
 
     if config.get('plugins') or (base / 'plugins').is_dir():   # Plugins (ghostwriter-plugins#2)
         import plugins

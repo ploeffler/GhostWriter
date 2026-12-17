@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/profile.schema.json",
+  "title": "GhostWriter-Profilvorgabe",
+  "description": "Persönliche Designvorgabe je Login im Bibliotheks-Repository. Nur design und updated; keine Geheimnisse, keine weiteren Felder.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["design", "updated"],
+  "properties": {
+    "design": {
+      "description": "Design-ID aus apps/web/design-varianten.css",
+      "enum": ["standard", "papier", "kontrast", "ozean"]
+    },
+    "updated": {
+      "description": "Zeitpunkt der letzten bestätigten Änderung",
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
