@@ -1866,7 +1866,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "e66a42d81994", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "0d8ddf2491f8", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10504,7 +10504,7 @@ function bookVerlaufOpen(pane){
    die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. */
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
-  const base = `Figurengespräch ${who}\n\nAntworte in der Rolle von ${who}. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
+  const base = `Figurengespräch ${who}\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von ${who} und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
   return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
 }
 function figureChatContext(box, name){
