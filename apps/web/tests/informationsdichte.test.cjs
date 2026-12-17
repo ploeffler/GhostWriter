@@ -4,6 +4,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "informationsdichte-web.js"), "utf8");
+const settingsSrc = fs.readFileSync(path.join(__dirname, "..", "einstellungen-web.js"), "utf8");
 const css = fs.readFileSync(path.join(__dirname, "..", "informationsdichte.css"), "utf8").replace(/\s+/g, " ");
 
 function matches(el, sel){
@@ -81,16 +82,19 @@ function load(store, doc){
   const late = makeEl("span", "gw-hint"), view = makeEl("div", "", [late]);
   ctx.GW_PORTS.afterRender("figur", view);
   assert.equal(late.getAttribute("data-gw-hilfe"), "1");
-  assert.equal(doc.querySelectorAll("[data-gw-dichte-einstellung]").length, 0, "Einstellungszeile wird noch nicht eingehängt");
+  assert.match(settingsSrc, /antworten:[^\n]*setMarginCard\(\)\s*\+\s*\(typeof gwDichteEinstellungHtml === "function" \? gwDichteEinstellungHtml\(\) : ""\)/, "Einstellungszeile hängt in der Gruppe Darstellung und Antworten");
   const line = ctx.api.gwDichteEinstellungHtml();
-  assert.match(line, /Informationsdichte/);
+  assert.match(line, /data-gw-dichte-einstellung="1"/);
+  assert.match(line, /<b>Informationsdichte<\/b>/);
   assert.match(line, /value="voll"/);
   assert.match(line, /value="ruhig"/);
   assert.match(line, /data-act="gw-dichte"/);
+  assert.match(line, /value="voll" data-act="gw-dichte" checked/, "Startwert voll ist markiert");
 
   doc.listeners.change({target:{closest:() => ({value:"ruhig"})}});
   assert.equal(store.get("gw.dichte"), "ruhig");
   assert.equal(doc.getAttribute("data-gw-dichte"), "ruhig");
+  assert.match(ctx.api.gwDichteEinstellungHtml(), /value="ruhig" data-act="gw-dichte" checked/, "Umschalten markiert ruhig");
 
   doc.setAttribute("data-theme", "dark");
   assert.equal(ctx.api.gwDichteSet("voll"), "voll");
@@ -106,5 +110,6 @@ function load(store, doc){
   ctx2.api.gwDichteStart();
   assert.equal(doc2.getAttribute("data-gw-dichte"), "ruhig");
   assert.equal(ctx2.api.gwDichteOn(), "ruhig");
+  assert.match(ctx2.api.gwDichteEinstellungHtml(), /value="ruhig" data-act="gw-dichte" checked/, "Neustart zeigt den gespeicherten Wert");
   console.log("informationsdichte.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
