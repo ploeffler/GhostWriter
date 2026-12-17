@@ -204,7 +204,7 @@ class EnglishCoreViewsTest(unittest.TestCase):
         self.save()
         before = (self.base / 'ghostwriter.yml').read_bytes()
         text = self.run_view('project-settings', '--text', '--language', 'en').stdout
-        self.assertIn('Project settings', text)
+        self.assertIn('Book settings', text)
         self.assertIn('relaxing requires explicit confirmation', text)
         self.assertIn('| Allow writing per section | required |', text)
         self.assertIn('| Fact check | requested |', text)
@@ -213,10 +213,10 @@ class EnglishCoreViewsTest(unittest.TestCase):
         self.assertIn('| References in the text | footnotes |', text)
         self.assertIn('| Citation style | footnote citations |', text)
         self.assertIn('| Bibliography scope | only cited works |', text)
-        self.assertNotIn('Projekteinstellungen', text)
+        self.assertNotIn('Bucheinstellungen', text)
         self.assertNotIn('Mögliche Werte', text)
         self.assertEqual(before, (self.base / 'ghostwriter.yml').read_bytes())
-        self.assertIn('Projektdaten', self.run_view('project-edit', '--text', '--language', 'de').stdout)
+        self.assertIn('Buchdaten', self.run_view('project-edit', '--text', '--language', 'de').stdout)
 
     def test_all_template_preview_keeps_raw_project_settings(self):
         before = (self.base / 'ghostwriter.yml').read_bytes()

@@ -39,7 +39,7 @@ const base = () => ({LANGUAGE:"de", HEAD_SHA:S.head});
 const shortTitle = () => (S.cfg.project || {}).title_short || S.book.title_short || S.book.title;
 /* Kosten nur fürs ganze Buch (#754): Gibt es Buchkosten, aber nirgends Kosten bei Kapiteln, ist „–“ dort kein Fehler. Gleiche Texte wie scripts/render_view.py. */
 const projectOnlyCosts = () => { const c = (S.idx.project || {}).cost; return !!(c && c.amount != null) && !(S.struct || []).some(x => x.cost && x.cost.amount != null); };
-const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Projektübersicht";
+const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Buchübersicht";
 const costShown = (k, only) => (k && k.text && k.text !== "–") ? k.text : only ? "– (nur Buch)" : "–";
 const costTip = (k, base, only) => (k && k.text && k.text !== "–") || !only ? base : COST_ONLY_HINT;
 async function chronologyText(){
@@ -50,7 +50,7 @@ async function chronologyText(){
   } catch (e) { return ""; }
 }
 async function projectData(){
-  await loadSecFiles(allSecs(), "Projektübersicht wird geladen");
+  await loadSecFiles(allSecs(), "Buchübersicht wird geladen");
   const p = S.cfg.project || {}, ix = S.idx.project || {};
   let totalWords = 0, totalSections = 0, totalWritten = 0, totalApproved = 0;
   const rows = chapters().map((c, i) => {
