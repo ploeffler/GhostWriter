@@ -2327,3 +2327,127 @@ function kiConfigCard(){
     <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
     <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch in den Bucheinstellungen unter „Modellanbieter (Buch)“, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
 }
+
+/* ---------- „Session sichern“ vor dem Abmelden (#1460, Teil 2) ----------
+   Kein zweiter Sicherungsweg: derselbe Kanal wie jede Formularaktion. Gesendet wird genau ein Prompt
+   „Session sichern“ an die vorhandene Sitzung des offenen Buchs, sonst an den Anker der Bibliothek; eine
+   neue Sitzung oder Sandbox entsteht dabei nie. Danach wird begrenzt auf die Bestätigung des Assistenten
+   gewartet: Erfolg nur, wenn sie eine Speicherung mit Commit im Ziel dieses Buchs nennt. Ein bloßer
+   Sendestatus (success: true) genügt nie. Ohne Sitzung, Zustimmung, bei Konflikt oder öffentlichem Ziel
+   wird nichts gesendet; abgemeldet wird in jedem Fall (sitzungsschutz-web.js).
+   Die Sperre im Browserspeicher verhindert eine zweite Sendung aus einem zweiten Tab. */
+const SITZUNG_SICHERN_TEXT = "Session sichern", SITZUNG_SICHERN_SPERRE = "gw.sitzung.sichern";
+const SITZUNG_SICHERN_FRIST = 120000, SITZUNG_SICHERN_WARTE = 15000, SITZUNG_SICHERN_TAKT = 1500;
+const SITZUNG_SICHERN_JA = /session\s+gesichert/i;
+const SITZUNG_SICHERN_NEIN = /nicht\s+gesichert|nicht\s+bestätigt|fehlgeschlagen|gescheitert/i;
+const SITZUNG_SICHERN_COMMIT = /\b[0-9a-f]{7,40}\b/i;
+const SITZUNG_SICHERN_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let SITZUNG_SICHERN_WARTE_MS = SITZUNG_SICHERN_WARTE, SITZUNG_SICHERN_TAKT_MS = SITZUNG_SICHERN_TAKT;
+function sitzungSichernWarteSet(ms){ SITZUNG_SICHERN_WARTE_MS = Math.max(0, Number(ms) || 0); }
+function sitzungSichernTaktSet(ms){ SITZUNG_SICHERN_TAKT_MS = Math.max(0, Number(ms) || 0); }
+/* Ziel dieses Kontexts: Buchbranch, sonst das Repository der Bibliothek. */
+function sitzungSichernZiel(){
+  const repo = S.owner && S.repo ? S.owner + "/" + S.repo : "", branch = (S.book && S.book.branch) || "";
+  return {repo, branch, book:repo && branch ? repo + "#" + branch : ""};
+}
+function sitzungSichernSperreLesen(){
+  try { const o = JSON.parse(store.get(SITZUNG_SICHERN_SPERRE) || "null"); return o && o.at ? o : null; } catch (e) { return null; }
+}
+/* Genau eine Sendung: hält ein anderer Tab die Sperre, wird nicht gesendet. */
+function sitzungSichernSperreHalten(){
+  const alt = sitzungSichernSperreLesen();
+  if (alt && alt.id !== SITZUNG_SICHERN_ID && Date.now() - Number(alt.at || 0) < SITZUNG_SICHERN_FRIST) return false;
+  store.set(SITZUNG_SICHERN_SPERRE, JSON.stringify({id:SITZUNG_SICHERN_ID, at:Date.now()}));
+  return true;
+}
+function sitzungSichernSperreFrei(){
+  const alt = sitzungSichernSperreLesen();
+  if (alt && alt.id === SITZUNG_SICHERN_ID) store.set(SITZUNG_SICHERN_SPERRE, "");
+}
+/* Die vorhandene Sitzung des Kontexts; ohne Buch nur der Bibliotheks-Anker. Legt nichts an. */
+async function sitzungSichernSitzung(ziel){
+  if (ziel.book){
+    const own = ohBookGet(ziel.book);
+    if (own && own.conversation_id) return {id:own.conversation_id};
+    const last = ohConv();
+    if (last && last.id && last.book === ziel.book) return {id:last.id};
+  }
+  const anchor = await ohAnchorResolve();
+  return anchor && anchor.conversation_id ? {id:anchor.conversation_id} : {reason:"keine_sitzung"};
+}
+/* Schon vorhandene Beiträge vor dem Senden merken: eine ältere Bestätigung darf nicht als neue gelten. */
+async function sitzungSichernVorher(id){
+  const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
+  return new Set(ohEventList(ev).map(e => String((e && (e.id || e.event_id)) || "")).filter(Boolean));
+}
+/* Neue Beiträge des Assistenten seit dem Senden; der eigene Prompt zählt nicht als Bestätigung. */
+function sitzungSichernNeue(events, seit, vorher){
+  return (events || []).filter(e => {
+    if (ohEventKind(e) !== "message") return false;
+    const id = String((e && (e.id || e.event_id)) || ""), at = Date.parse((e && (e.created_at || e.timestamp)) || "") || 0;
+    const m = (e && (e.llm_message || e.message)) || {};
+    if ((e.source || m.role) === "user") return false;
+    return id ? !(vorher && vorher.has(id)) : at >= seit;   // ohne Kennung bleibt der Zeitpunkt die Grenze
+  }).map(e => ohMessageText(e)).filter(Boolean);
+}
+/* Bestätigung: „Session gesichert“ mit Commit und dem Ziel dieses Buchs – sonst gilt nichts als gesichert. */
+function sitzungSichernBestaetigung(text, ziel){
+  const t = String(text || "");
+  if (!SITZUNG_SICHERN_JA.test(t)) return null;
+  const commit = (t.match(SITZUNG_SICHERN_COMMIT) || [""])[0];
+  if (!commit) return {ok:false, reason:"ohne_commit"};
+  if ((ziel.branch && t.includes(ziel.branch)) || (ziel.repo && t.includes(ziel.repo))) return {ok:true, commit};
+  return {ok:false, reason:"falsches_ziel"};
+}
+async function sitzungSichernWarten(id, seit, ziel, vorher){
+  const ende = Date.now() + SITZUNG_SICHERN_WARTE_MS;
+  let offen = "";
+  for (;;){
+    const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
+    for (const text of sitzungSichernNeue(ohEventList(ev), seit, vorher)){
+      const b = sitzungSichernBestaetigung(text, ziel);
+      if (b && b.ok) return b;
+      if (SITZUNG_SICHERN_NEIN.test(text)) return {ok:false, reason:"fehlgeschlagen", text:"Die Sitzung meldet, dass nichts gesichert wurde."};
+      if (b) offen = b.reason;
+    }
+    if (Date.now() >= ende) return {ok:false, reason:offen || "timeout"};
+    await new Promise(done => setTimeout(done, SITZUNG_SICHERN_TAKT_MS));
+  }
+}
+function sitzungSichernFehlerGrund(e){
+  const st = Number(e && e.status);
+  if (st === 401 || st === 403) return "oh_abgelehnt";
+  if (st === 404 || st === 410) return "keine_sitzung";
+  if (st === 409) return "laeuft";
+  return "fehlgeschlagen";
+}
+async function sitzungSichernAnschluss(){
+  const ziel = sitzungSichernZiel();
+  if (!ziel.repo) return {ok:false, reason:"ohne_kontext", text:"Ohne geöffnetes Repository wird nichts gesendet."};
+  if (typeof ohKey !== "function" || !ohKey()) return {ok:false, reason:"keine_sitzung", text:"Ohne OpenHands-Schlüssel gibt es keine Sitzung; es wird nichts gesendet."};
+  await ohConsentLoad();
+  if (!ohConsentOk()) return {ok:false, reason:"ohne_zustimmung", text:"Ohne Zustimmung zur Cloud-Übertragung wird nichts gesendet."};
+  let info = null;
+  try { info = await GW_PORTS.git.repoInfo(S.owner, S.repo); } catch (e) { info = null; }
+  if (info && info.private === false) return {ok:false, reason:"oeffentlich", text:"Das Repository ist öffentlich; Gesprächsinhalte werden dort nicht abgelegt."};
+  if (!sitzungSichernSperreHalten()) return {ok:false, reason:"laeuft", text:"Eine Sicherung läuft bereits; es wird nichts ein zweites Mal gesendet."};
+  try {
+    const sitzung = await sitzungSichernSitzung(ziel);
+    if (!sitzung.id) return {ok:false, reason:sitzung.reason || "keine_sitzung", text:"Für diesen Kontext gibt es keine offene Sitzung; es wird nichts gesendet."};
+    const seit = Date.now() - 2000, vorher = await sitzungSichernVorher(sitzung.id);
+    try { await ohSend(sitzung.id, SITZUNG_SICHERN_TEXT); }
+    catch (e){
+      const grund = sitzungSichernFehlerGrund(e);
+      if (grund === "oh_abgelehnt" && typeof sitzungOhMerken === "function") sitzungOhMerken(true);
+      return {ok:false, reason:grund, text:"Die Sitzung hat den Auftrag nicht angenommen (" + ((e && e.message) || "Fehler") + ")."};
+    }
+    const b = await sitzungSichernWarten(sitzung.id, seit, ziel, vorher);
+    if (!b.ok) return b.text ? {ok:false, reason:b.reason, text:b.text} : {ok:false, reason:b.reason};
+    return {ok:true, commit:b.commit, ziel:ziel.branch || ziel.repo,
+      text:"Die Sitzung wurde gesichert: Commit " + b.commit + " in " + (ziel.branch || ziel.repo) + "."};
+  } catch (e) {
+    const konflikt = !!(e && (e.conflict || /Anker/i.test(String(e.message || ""))));
+    return {ok:false, reason:konflikt ? "unklar" : "fehler", text:(e && e.message) || "Die Sicherung war nicht möglich."};
+  } finally { sitzungSichernSperreFrei(); }
+}
+if (typeof GW_PORTS !== "undefined" && GW_PORTS.sitzung) GW_PORTS.sitzung.sichern = sitzungSichernAnschluss;

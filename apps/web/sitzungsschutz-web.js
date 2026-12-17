@@ -147,8 +147,13 @@ function sitzungSicherungGrund(){
 }
 const SITZUNG_GRUND = {
   no_token:"nicht angemeldet", ablauf:"Token abgelaufen", oh_abgelehnt:"KI-Schlüssel abgelehnt", offline:"keine Verbindung",
-  kein_anschluss:"Sicherung noch nicht angeschlossen", timeout:"Zeitüberschreitung", fehler:"Fehler bei der Sicherung", fehlgeschlagen:"nicht bestätigt"
+  kein_anschluss:"Sicherung noch nicht angeschlossen", timeout:"Zeitüberschreitung", fehler:"Fehler bei der Sicherung", fehlgeschlagen:"nicht bestätigt",
+  keine_sitzung:"keine offene Sitzung", ohne_zustimmung:"keine Zustimmung zur Cloud-Übertragung", ohne_kontext:"kein Buch geöffnet",
+  oeffentlich:"öffentliches Repository", laeuft:"Sicherung läuft bereits", unklar:"Ziel unklar", falsches_ziel:"anderes Ziel gesichert",
+  ohne_commit:"Bestätigung ohne Commit"
 };
+/* Ein abgelehnter KI-Schlüssel wird gemerkt, damit kein zweiter Versuch startet (Teil 2 meldet ihn hierher). */
+function sitzungOhMerken(v){ SITZUNG.ohAbgelehnt = !!v; store.set(SITZUNG_OH, v ? "1" : ""); }
 /* Begrenzt warten: die Abschirmung darf nicht auf das Netz warten. */
 function sitzungWettlauf(p, ms){
   return new Promise(resolve => {
@@ -347,7 +352,9 @@ GW_PORTS.sitzung = {
   start: sitzungStart, tick: sitzungTick, pruefen: sitzungZugangPruefen, abmelden: sitzungAbmelden, zurueck: sitzungZurueck,
   minuten: sitzungMinuten, setzen: sitzungMinutenSet, text: sitzungText, abgelaufen: sitzungAbgelaufen, ablauf: sitzungAblauf,
   entwuerfe: sitzungEntwuerfe, entwurfSichern: sitzungEntwurfSichern, entwurfNehmen: sitzungEntwurfNehmen, entwurfVerwerfen: sitzungEntwurfVerwerfen,
-  karte: sitzungKarteHtml, grenze: ms => (SITZUNG.grenze = Math.max(0, Number(ms) || 0)), sichern: null
+  karte: sitzungKarteHtml, grenze: ms => (SITZUNG.grenze = Math.max(0, Number(ms) || 0)),
+  /* Der Sicherungsanschluss kommt aus einstellungen-web.js (Teil 2); ohne ihn wird trotzdem abgemeldet. */
+  sichern: typeof sitzungSichernAnschluss === "function" ? sitzungSichernAnschluss : null, ohAbgelehnt: sitzungOhMerken
 };
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "abschnitt-bearbeiten") sitzungEntwurfAngebot(); }; }
 { const prev = GW_PORTS.views && GW_PORTS.views.konten;   // Karte in der Kontenansicht, ohne konten-web.js umzubauen
