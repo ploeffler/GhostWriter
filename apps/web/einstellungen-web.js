@@ -1095,13 +1095,13 @@ function ohBody(){
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
   const pending = ohPendingGet(ohSandboxKey(), ohConsentBook());
   const ai = SET.aiLib || {}, aiModel = ai.default_model ? (String(ai.default_provider || "") ? String(ai.default_provider) + "/" : "") + String(ai.default_model) : "";
-  const quotaHint = quota ? `<p class="dim" role="status" style="margin:6px 0;color:#b91c1c">Sandbox-Kontingent erschöpft${reset ? ", zurückgesetzt um " + esc(reset) : ""}. ${blocked ? "Eine neue Sandbox ist gesperrt; bitte später oder die Warteschlange nutzen." : quotaKnown ? "Bestehende Sitzungen bleiben nutzbar." : "Bestehende Sitzungen bleiben nutzbar; eine neue Sandbox wird beim Start geprüft."}</p>` : "";
+  const quotaHint = quota ? `<p class="dim" role="status" style="margin:6px 0;color:var(--text-danger-strong)">Sandbox-Kontingent erschöpft${reset ? ", zurückgesetzt um " + esc(reset) : ""}. ${blocked ? "Eine neue Sandbox ist gesperrt; bitte später oder die Warteschlange nutzen." : quotaKnown ? "Bestehende Sitzungen bleiben nutzbar." : "Bestehende Sitzungen bleiben nutzbar; eine neue Sandbox wird beim Start geprüft."}</p>` : "";
   const pendingHint = pending ? `<p class="dim" role="status" style="margin:6px 0">Ein Start wartet noch (${esc(pending.status || "offen")}). <button class="link" data-act="set-oh-pending-clear">Wartenden Start aufheben</button></p>` : "";
   const start = `<section class="card"><b>Auftrag</b>${consent}${S.book ? `
     <p class="dim" style="margin:6px 0">Ein Auftrag geht in die vorhandene Sitzung dieses Buchs. Läuft dort noch einer, fragt die App nach. Eine neue Sitzung entsteht nur ohne Eintrag oder mit „Neue Sitzung“.</p>
     <p class="dim" style="margin:6px 0">Modell aus <code>ai.yml</code>: ${aiModel ? `<b>${esc(aiModel)}</b>` : '<b>keine Angabe</b> – der Start ist gesperrt, bis Anbieter und Modell in Einstellungen › KI gesetzt sind.'} Kein Anbieterschlüssel im Browser und keine <code>secrets</code> beim Start; die Sandbox-Laufzeit kostet Guthaben.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
-    <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
     ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
@@ -1206,11 +1206,11 @@ function kiAccessModelOptions(c){
 }
 function kiAccessCard(){
   const rows = kiAccessList().map(c => {
-    const st = kiAccessStatus(c), color = st.tone === "ok" ? "#15803d" : st.tone === "warn" ? "#b91c1c" : "#6b7280";
-    return `<tr><td><label style="display:block;font-size:13px"><input type="checkbox" id="ki-access-on-${c.id}"${c.enabled ? " checked" : ""}> ${esc(c.name)}</label><div class="dim">${esc(c.key_name)}</div></td>
+    const st = kiAccessStatus(c), color = st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)";
+    return `<tr><td><label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="ki-access-on-${c.id}"${c.enabled ? " checked" : ""}> ${esc(c.name)}</label><div class="dim">${esc(c.key_name)}</div></td>
       <td><select id="ki-access-model-${c.id}" style="width:100%">${kiAccessModelOptions(c)}</select><div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="ki-access-models" data-id="${c.id}">Modelle holen</button>${c.id === "local" ? `<input id="ki-access-url-${c.id}" type="url" value="${esc(c.base_url)}" placeholder="${KI_SRV_DEFAULT}" style="min-width:180px">` : ""}</div></td>
       <td><input id="ki-access-key-${c.id}" type="text" value="${esc(c.key_name)}" placeholder="KEY_NAME" style="width:100%"></td>
-      <td><label style="display:block;font-size:13px"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
+      <td><label style="display:block;font-size:var(--font-13)"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
       <td><span style="color:${color}">●</span> <span class="dim">${esc(st.text)}</span></td></tr>`;
   }).join("");
   return `<section class="card"><b>KI-Zugänge der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der eigene Server (OpenAI-kompatibel). Je Zugang Modell und <code>KEY_NAME</code>; der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Ein Buch kann nur Modell und Schlüssel überschreiben und der Cloud-Übertragung widersprechen.</p>
@@ -1310,7 +1310,7 @@ function kiLegacyHint(){
   if (KI_EXECUTOR_NAMES.includes(libModel)) bad.push(`ai.yml: Modell „${libModel}“`);
   if (!bad.length && KI_EXECUTOR_NAMES.includes(p.provider)) bad.push(`Buch: Anbieter „${p.provider}“`);
   if (!bad.length) return "";
-  return `<p class="dim" role="status" style="margin:6px 0;color:#b45309">Kein Modellanbieter: ${esc(bad.join(", "))}. Der Eintrag bleibt unverändert; bitte einen Modellanbieter wählen, gespeichert wird erst mit Klick.</p>`;
+  return `<p class="dim" role="status" style="margin:6px 0;color:var(--text-accent-strong)">Kein Modellanbieter: ${esc(bad.join(", "))}. Der Eintrag bleibt unverändert; bitte einen Modellanbieter wählen, gespeichert wird erst mit Klick.</p>`;
 }
 function kiLibraryProviderCard(){
   const p = kiProvider(), srvLib = kiLibServer(), lib = kiLibAi();
@@ -1318,10 +1318,10 @@ function kiLibraryProviderCard(){
   const libProv = String(lib.default_provider || ""), libModel = String(lib.default_model || "");
   const gilt = (p.origin === "library" || p.origin === "none") ? "" : `<p class="dim" style="margin:6px 0" data-ki-gilt="1">Gilt derzeit: ${esc(kiProviderName(p.provider))}${p.model ? " · " + esc(p.model) : ""}, ${esc(kiOriginText(p.origin))}. Der Standard der Bibliothek greift dort, wo das Buch nichts eigenes einträgt.</p>`;
   return kiExecutorCard() + `<section class="card"><b>Modellanbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Standard-Anbieter und Modell für alle Bücher aus <code>ai.yml</code> auf dem Standard-Branch; ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben. Wer ausführt, steht oben. Gespeichert wird erst nach der Freigabefrage als Commit.</p>${kiLegacyHint()}
-    <label style="display:block;margin:6px 0;font-size:13px">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions(libProv)}</select></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell ${kiModelBox(libProv, libModel)}</label>
-    <label style="display:block;margin:6px 0;font-size:13px">Eigener Server (OpenAI-kompatibel) für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell am eigenen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modellanbieter <select id="ki-prov" style="width:100%">${kiProviderOptions(libProv)}</select></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell ${kiModelBox(libProv, libModel)}</label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Eigener Server (OpenAI-kompatibel) für die Bibliothek <input id="ki-lib-srv-url" type="url" value="${esc(srvLib.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell am eigenen Server <input id="ki-lib-srv-model" type="text" value="${esc(srvLib.model)}" placeholder="Modellname" style="width:100%"></label>
     <button class="btn" data-act="set-ki-prov-save">Standard der Bibliothek speichern</button>
     <div id="setkiprov" class="dim" role="status" style="margin-top:6px"></div>
     ${kiKeysBlock()}
@@ -1346,9 +1346,9 @@ function kiKeysBlock(){
 function kiBody(){
   const srv = kiServer();
   const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
-    <label style="display:block;margin:6px 0;font-size:13px">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Für Fachleute › Herkunft dieser App</b>.</p></section>`;
@@ -1454,11 +1454,11 @@ function pluginFieldHtml(name, key, sc, value, required, disabled){
   const hint = (required ? '<div class="dim">Pflichtfeld</div>' : "") + (help ? `<div class="dim">${esc(help)}</div>` : "");
   const kind = Array.isArray(sc.enum) ? "enum" : sc.type === "boolean" ? "bool" : sc.type === "integer" || sc.type === "number" ? "number" : sc.type === "object" || sc.type === "array" ? "json" : "text";
   const empty = value === undefined || value === null ? "" : value, common = `id="${esc(id)}" data-plugin-field="${esc(key)}" data-plugin-kind="${kind}"${disabled ? " disabled" : ""}`;
-  if (kind === "enum") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option>${sc.enum.map(v => `<option value="${esc(String(v))}"${String(empty) === String(v) ? " selected" : ""}>${esc(String(v))}</option>`).join("")}</select>${hint}</label>`;
-  if (kind === "bool") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option><option value="true"${empty === true ? " selected" : ""}>an</option><option value="false"${empty === false ? " selected" : ""}>aus</option></select>${hint}</label>`;
-  if (kind === "number") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<input type="number" ${common} value="${esc(empty)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">${hint}</label>`;
-  if (kind === "json") return `<label style="display:block;margin:6px 0;font-size:13px">${title}<textarea ${common} rows="4" style="width:100%" placeholder="JSON oder leer">${esc(empty === "" ? "" : JSON.stringify(empty, null, 2))}</textarea>${hint}</label>`;
-  return `<label style="display:block;margin:6px 0;font-size:13px">${title}<input type="text" ${common} value="${esc(empty)}"${sc.pattern ? ` pattern="${esc(sc.pattern)}"` : ""} style="width:100%">${hint}</label>`;
+  if (kind === "enum") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option>${sc.enum.map(v => `<option value="${esc(String(v))}"${String(empty) === String(v) ? " selected" : ""}>${esc(String(v))}</option>`).join("")}</select>${hint}</label>`;
+  if (kind === "bool") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option><option value="true"${empty === true ? " selected" : ""}>an</option><option value="false"${empty === false ? " selected" : ""}>aus</option></select>${hint}</label>`;
+  if (kind === "number") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<input type="number" ${common} value="${esc(empty)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">${hint}</label>`;
+  if (kind === "json") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<textarea ${common} rows="4" style="width:100%" placeholder="JSON oder leer">${esc(empty === "" ? "" : JSON.stringify(empty, null, 2))}</textarea>${hint}</label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<input type="text" ${common} value="${esc(empty)}"${sc.pattern ? ` pattern="${esc(sc.pattern)}"` : ""} style="width:100%">${hint}</label>`;
 }
 function pluginSettingsForm(r){
   const props = pluginSchemaProps(r.schema), keys = Object.keys(props);
@@ -1617,7 +1617,7 @@ const WIDE_TEXT_KEY = "gw.wide.text";
 function setColumnsOn(){ return store.get(WIDE_TEXT_KEY) === "1"; }
 function setColumnsCard(){
   return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: an = nur der Text in Lesebreite, aus = Abschnittsliste und Reiter bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
 }
 function setColumnsToggle(on){
   store.set(WIDE_TEXT_KEY, on ? "1" : "");
@@ -1641,7 +1641,7 @@ function setMarginApply(v){
 function setMarginCard(){
   const cur = setMarginOn();
   return `<section class="card"><b>Abstand zum Fensterrand</b><p class="dim" style="margin:6px 0">Gilt für Buch, Abschnitt und Einstellungen: links und rechts gleich, mindestens 15 px. Der Zustand bleibt auf diesem Gerät.</p>
-    <label style="display:block;margin:6px 0;font-size:13px">Abstand <input type="range" id="setmargin" data-act="set-margin" min="${SET_MARGIN_MIN}" max="${SET_MARGIN_MAX}" step="1" value="${cur}" style="width:min(320px,60%);vertical-align:middle"> <output id="setmarginval" for="setmargin">${cur} px</output></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
+    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Abstand <input type="range" id="setmargin" data-act="set-margin" min="${SET_MARGIN_MIN}" max="${SET_MARGIN_MAX}" step="1" value="${cur}" style="width:min(320px,60%);vertical-align:middle"> <output id="setmarginval" for="setmargin">${cur} px</output></label><div id="setmarginmsg" class="dim" style="margin-top:6px" role="status"></div></section>`;
 }
 function setMarginToggle(v){
   const use = setMarginClamp(v);
@@ -1839,13 +1839,13 @@ function libYamlBlock(text, key, value){
   return L.join("\n");
 }
 function libField(label, id, value, type, hint){
-  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<input id="${id}" type="${type || "text"}" value="${esc(value == null ? "" : value)}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}></label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<input id="${id}" type="${type || "text"}" value="${esc(value == null ? "" : value)}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}></label>`;
 }
 function libArea(label, id, value, rows, hint){
-  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<textarea id="${id}" rows="${rows || 3}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}>${esc(value == null ? "" : value)}</textarea></label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<textarea id="${id}" rows="${rows || 3}" style="width:100%"${hint ? ` placeholder="${esc(hint)}"` : ""}>${esc(value == null ? "" : value)}</textarea></label>`;
 }
 function libSelect(label, id, value, options){
-  return `<label style="display:block;margin:6px 0;font-size:13px">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
 }
 function libCloudConsentCard(){
   const c = ohConsentLib(), granted = !!(c && c.granted === true), denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : "";
@@ -1853,7 +1853,7 @@ function libCloudConsentCard(){
   return `<section class="card"><b>Zustimmung zur Cloud-Übertragung</b>
     <p class="dim" style="margin:6px 0">Gilt für alle Bücher dieser Bibliothek. Übertragen werden Buchinhalte, der Auftrag und der Sitzungsverlauf an OpenHands Cloud; die Sandbox-Laufzeit kostet Guthaben. Ein Buch kann mit <code>cloud_consent: false</code> in <code>ghostwriter.yml</code> widersprechen, nie aber erlauben, was hier verboten ist.</p>
     <table class="kv"><tr><td>Zustimmung</td><td><b>${state}</b></td></tr>${c && c.granted_at ? `<tr><td>Erteilt</td><td>${esc(c.granted_at)}${c.granted_by ? " · " + esc(c.granted_by) : ""}</td></tr>` : ""}${c && c.revoked_at ? `<tr><td>Widerrufen</td><td>${esc(c.revoked_at)}${c.revoked_by ? " · " + esc(c.revoked_by) : ""}</td></tr>` : ""}</table>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-13);margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${denied ? " disabled" : ""}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
     ${denied ? `<p class="note warn" role="status" style="margin:6px 0">${esc(denied)}</p>` : ""}
     <p class="dim" style="margin:6px 0">Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang. Ohne Zustimmung der Bibliothek startet nichts.</p></section>`;
 }
@@ -1891,7 +1891,7 @@ function libAssistantCard(){
     ${missing ? '<p class="note warn" role="status">Noch kein Profil vorhanden. Mit dem Formular wird ein Minimalprofil angelegt; den Skill danach im Chat mit „Profil“ erzeugen.</p>' : ""}
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <div style="flex:1;min-width:220px">${libField("Git-Benutzer (Name)", "lib-a-git-name", git.name)}${libField("Git-E-Mail", "lib-a-git-email", git.email, "email")}</div>
-      <div style="flex:1;min-width:220px">${libField("Autor", "lib-a-author", a.author)}${a.skill ? `<p class="dim" style="margin:6px 0;font-size:13px">Persönlicher Skill: <code>${esc(a.skill)}</code> (Name nur im Chat ändern)</p>` : libField("Skill-Name", "lib-a-skill", libSkillSlug(), "text", "wird im Chat erzeugt")}</div>
+      <div style="flex:1;min-width:220px">${libField("Autor", "lib-a-author", a.author)}${a.skill ? `<p class="dim" style="margin:6px 0;font-size:var(--font-13)">Persönlicher Skill: <code>${esc(a.skill)}</code> (Name nur im Chat ändern)</p>` : libField("Skill-Name", "lib-a-skill", libSkillSlug(), "text", "wird im Chat erzeugt")}</div>
     </div>
     ${libArea("Standard-Erzählstimme", "lib-a-voice", voice.text, 5, "Beschreibung der Stimme; kein Manuskripttext")}
     <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -1910,7 +1910,7 @@ function libAssistantCard(){
       <div style="flex:1;min-width:180px">${libSelect("Antwortsicherung", "lib-a-answer-backup", a.answer_backup || "vor_antwort", [["vor_antwort", "vor der Antwort"], ["hintergrund", "im Hintergrund"]])}</div>
       <div style="flex:1;min-width:180px">${libSelect("Sprache der Bedienung", "lib-a-interface", a.interface_language || "de", [["de", "Deutsch"], ["en", "Englisch"]])}</div>
     </div>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="lib-a-series-confirm"${confirm.series_create === false ? " checked" : ""}><span>Serien ohne Rückfrage speichern<div class="dim">Gilt nur für das Speichern einer Serie; Freigaben bleiben eigene Schritte.</div></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-13);margin:8px 0"><input type="checkbox" id="lib-a-series-confirm"${confirm.series_create === false ? " checked" : ""}><span>Serien ohne Rückfrage speichern<div class="dim">Gilt nur für das Speichern einer Serie; Freigaben bleiben eigene Schritte.</div></span></label>
     <button class="btn" data-act="lib-assistant-save">Assistenten-Profil speichern</button>
     <div id="lib-assistant-msg" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
@@ -1920,7 +1920,7 @@ function libFileCard(kind, title, path, help, file){
     ${file && file.error ? `<p class="note err" role="status">${esc(file.error)}</p>` : ""}
     ${file && !file.error ? `<details><summary>${esc(path)} ansehen und bearbeiten</summary>
       <p class="dim">Nur ändern, wenn du die Datei kennst. Gespeichert wird als ein Commit auf dem Standard-Branch.</p>
-      <textarea id="lib-file-${kind}" rows="12" style="width:100%;font-family:ui-monospace,monospace;font-size:12px">${esc(text)}</textarea>
+      <textarea id="lib-file-${kind}" rows="12" style="width:100%;font-family:var(--font-mono-plain);font-size:var(--font-12)">${esc(text)}</textarea>
       <button class="btn" data-act="lib-file-save" data-kind="${kind}" style="margin-top:6px">Datei speichern</button>
       <div id="lib-file-msg-${kind}" class="dim" role="status" style="margin-top:6px"></div></details>` : `<p class="dim">Datei fehlt; sie wird beim nächsten Update bzw. durch den Chat angelegt.</p>`}</section>`;
 }
@@ -2060,7 +2060,7 @@ async function settingsView(openGroup){
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
   const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
   const editorCard = `<section class="card"><b>Editor</b><p class="dim" style="margin:6px 0">Gilt für das Manuskriptfeld und wird beim nächsten Abschnitt wirksam. Ein Link mit <code>?editor=…</code> hat Vorrang und wird nicht gespeichert. Milkdown ist eine Vorschau; GhostWriter-Syntax und Roundtrip-Guard folgen in #1156.</p>
-    <label style="display:block;font-size:13px">Editor <select data-act="set-editor" aria-label="Editor für Manuskripte">
+    <label style="display:block;font-size:var(--font-13)">Editor <select data-act="set-editor" aria-label="Editor für Manuskripte">
       <option value="easymde"${edMode === "easymde" ? " selected" : ""}>EasyMDE (Standard)</option>
       <option value="milkdown"${edMode === "milkdown" ? " selected" : ""}>Milkdown (Vorschau)</option>
       <option value="text"${edMode === "text" ? " selected" : ""}>Einfaches Textfeld</option>
@@ -2077,7 +2077,7 @@ async function settingsView(openGroup){
     ${rm ? `<div class="note ${rm.kind === "err" ? "err" : "ok"}" role="status" style="margin:6px 0">${rm.html}</div>` : ""}${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "backup") : ""}</section>`;
   const errs = errList(), fehler = `<section class="card"><b>Fehlermeldungen</b><p class="dim" style="margin:6px 0">Fehler, die diese App zeigt, merkt sie sich hier (nur Technisches, ohne Repository-, Buch- und Textnamen). „Melden“ öffnet bei GitHub ein vorausgefülltes Issue; du schickst es selbst ab. Deine Arbeit geht dabei nie verloren.</p>
     ${errs.length ? `<table class="kv">${errs.map(r => `<tr><td>${esc(fmtTime(r.zuletzt))}<div class="dim">${esc(r.klasse)} · ${r.n}×</div></td><td>${esc(r.meldung || r.schritt)}<div class="dim"><code>${esc(r.fp)}</code></div></td><td><button class="btn" data-act="err-report" data-fp="${esc(r.fp)}">Melden</button></td></tr>`).join("")}</table>` : '<p class="dim">Keine Fehler gemerkt.</p>'}
-    <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
+    <label style="display:block;margin-top:8px;font-size:var(--font-13)"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
   const ver = typeof verText === "function" ? verText(APP_VERSION, VER.ver, VER.repo) : null;
   const status = setStatus({conn, st, errs, ans, ver});
   const stored = store.get(SET_OPEN_KEY);

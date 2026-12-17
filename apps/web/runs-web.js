@@ -31,19 +31,19 @@ function runErr(e, kind){
   if (c === "http_422") return "GitHub hat den Start nicht angenommen: " + String((e && e.message) || "").slice(0, 200);
   return errText(e);
 }
-function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:13px"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
+function runFormats(prefix, def){ return RUN_FORMATS.map(f => `<label style="margin-right:10px;font-size:var(--font-13)"><input type="checkbox" name="${prefix}-fmt" value="${f[0]}" ${def.includes(f[0]) ? "checked" : ""}> ${f[1]}</label>`).join(""); }
 /* Gesamtsicherung und „Bibliothek aktualisieren“ gelten für das ganze Repository, nicht für ein Buch: die Formulare stehen in Einstellungen › Konto und Repository bzw. Aktualisieren (#1056, #1298);
    Start, Rückfrage und Fehlerbehandlung bleiben hier (derselbe Klick-Handler unten), die Läufe stehen weiter unter „Alle Läufe der Bibliothek“. */
 function runRepoForms(open, only){
   open = open || (() => "");
   const backup = `
     <details ${open("backup")}><summary><b>Gesamtsicherung</b> <span class="dim">· Sicherung der ganzen Bibliothek als privates Artefakt</span></summary><form data-run="backup" style="margin:8px 0">
-      <div class="dim" style="font-size:12px;margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
+      <div class="dim" style="font-size:var(--font-12);margin-bottom:6px">Die Datei enthält private Bucharbeit und liegt nur als privates Artefakt am Lauf (nie als Release). Sie kostet Actions-Minuten.</div>
       <button class="btn pri" data-run-start="backup" data-run-confirm="Die Gesamtsicherung enthält private Bucharbeit und liegt als privates Artefakt am Lauf; sie verbraucht Actions-Minuten.">Gesamtsicherung erstellen</button></form></details>`;
   const update = `
     <details ${open("update")}><summary><b>Bibliothek aktualisieren</b> <span class="dim">· spielt die neue Programmfassung ein</span></summary><form data-run="update" style="margin:8px 0">
-      <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
-      <div class="dim" style="font-size:12px;margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
+      <label style="font-size:var(--font-13)"><input type="checkbox" name="dry_run"> Probelauf (nur anzeigen, nichts einspielen)</label>
+      <div class="dim" style="font-size:var(--font-12);margin:6px 0">Das Update kommt als Änderungspaket; gemergt wird nichts von selbst. Das ist nicht die Aktualisierung dieser App (dafür Einstellungen › „Auf Updates prüfen“).</div>
       <button class="btn pri" data-run-start="update" data-run-confirm="Die Action ändert Programmdateien im Buch-Repository und legt dafür ein Änderungspaket an.">Bibliothek aktualisieren</button></form></details>`;
   return (only === "update" ? "" : backup) + (only === "backup" ? "" : update);
 }
@@ -59,22 +59,22 @@ async function runsView(){
     <details ${open("proof")}><summary><b>Probedruck</b> <span class="dim">· PDF zum Prüfen des Satzes, nichts wird veröffentlicht</span></summary><form data-run="proof" style="margin:8px 0">${runFormats("proof", ["pdf"])}
       <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><button class="btn pri" data-run-start="proof">Probedruck starten</button></form></details>
     <details ${open("preview")}><summary><b>Vorabfassung</b> <span class="dim">· legt einen Tag und ein Pre-Release an</span></summary><form data-run="preview" style="margin:8px 0">${runFormats("preview", [])}
-      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><div class="dim" style="font-size:12px;margin-bottom:6px">Ohne Auswahl gelten die Formate aus den Einstellungen des Buchs.</div>
+      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 1-4 oder 1,3 (leer = alle)" style="max-width:340px"></div><div class="dim" style="font-size:var(--font-12);margin-bottom:6px">Ohne Auswahl gelten die Formate aus den Einstellungen des Buchs.</div>
       <button class="btn pri" data-run-start="preview" data-run-confirm="Es entsteht ein Tag <kurztitel>-vorab-N und ein im Repository sichtbares Pre-Release.">Vorabfassung anlegen</button></form></details>
     <details ${open("manuscript")}><summary><b>Manuskript ausgeben</b> <span class="dim">· PDF oder Lesefassung</span></summary><form data-run="manuscript" style="margin:8px 0">
       <select class="in" name="format" style="max-width:260px"><option value="pdf">PDF (ganzes Buch oder ein Kapitel)</option><option value="md">Lesefassung (Kapitel oder Abschnitt, Pflicht)</option></select>
       <div style="margin:6px 0"><input class="in" name="chapter" placeholder="Kapitel (5) oder Abschnitt (5.1); leer = ganzes Buch" style="max-width:340px"></div><button class="btn pri" data-run-start="manuscript">Manuskript ausgeben</button></form></details>
     <details ${open("checkout")}><summary><b>Auschecken zum Gegenlesen</b> <span class="dim">· sperrt den Bereich und baut DOCX und PDF</span></summary><form data-run="checkout" style="margin:8px 0">
-      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:13px"><input type="checkbox" name="book"> ganzes Buch</label></div>
+      <div style="margin:6px 0"><input class="in" name="chapters" placeholder="Kapitel, z. B. 3-5 oder 1,3" style="max-width:340px"> <label style="font-size:var(--font-13)"><input type="checkbox" name="book"> ganzes Buch</label></div>
       <div style="margin:6px 0"><input class="in" name="reader" placeholder="Gegenleser (GitHub-Login oder Name) – Pflicht" style="max-width:340px"> <input class="in" name="until" placeholder="Frist JJJJ-MM-TT (optional)" style="max-width:200px"></div>
-      <label style="font-size:13px"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
+      <label style="font-size:var(--font-13)"><input type="checkbox" name="dry_run"> Probelauf (nichts sperren, nichts committen)</label>
       <div style="margin-top:6px"><button class="btn pri" data-run-start="checkout" data-run-confirm="Der Bereich wird gesperrt und es werden Dateien im Buch abgelegt.">Auschecken</button></div></form></details>${toSet}`;
-  const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:12px">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
+  const rows = runs.length ? `<table class="kv">${runs.map(r => { const s = RUN_STATE(r); return `<tr><td>${s[1]} ${s[0]}</td><td>${esc(r.name)}<div class="dim">${esc(lib && runBookOf(r) ? (runBookOf(r).title_short || runBookOf(r).title) : (r.branch || ""))}${lib && runBookOf(r) ? " · " + esc(r.branch || "") : ""} · ${esc(fmtTime(Date.parse(r.created)))}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a></td></tr>`; }).join("")}</table><p class="dim" style="font-size:var(--font-12)">Ergebnisse (PDF, DOCX …) stehen auf der Laufseite unter „Artifacts“ und bleiben 14 Tage.</p>` : `<p class="dim">${err ? esc(err) : "Noch keine Läufe."}</p>`;
   const rel = rels.length ? `<table class="kv">${rels.map(r => `<tr><td>${esc(r.name)}${r.pre ? ' <span class="dim">(Vorabfassung)</span>' : ""}<div class="dim">${esc(fmtTime(Date.parse(r.date)))}</div></td><td>${r.assets.length ? r.assets.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a> <span class="dim">${fmtBytes(a.size)}</span>`).join("<br>") : `<a href="${esc(r.url)}" target="_blank" rel="noopener">Öffnen</a>`}</td></tr>`).join("")}</table>` : '<p class="dim">Noch keine Auflagen oder Vorabfassungen.</p>';
-  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:20px">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:14px;font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
     <section class="card"><b>Starten</b><p class="dim" style="margin:6px 0">Startet eine Action im Buch-Repository. Der Token braucht dafür zusätzlich das Recht „Actions“ (Lesen und Schreiben). Ohne dieses Recht kannst du die Läufe nur ansehen.${RUN.msg ? `<br><b>${esc(RUN.msg)}</b>` : ""}</p>${forms}</section>
     <section class="card"><div style="display:flex;justify-content:space-between"><b>${lib ? "Letzte Läufe der Bibliothek" : "Letzte Läufe dieses Buchs"}</b><button class="btn" data-act="runs-refresh" title="Neu laden"><i class="ti ti-refresh"></i></button></div>${rows}</section>
-    <section class="card"><b>${lib ? "Auflagen und Vorabfassungen der Bibliothek" : "Auflagen und Vorabfassungen dieses Buchs"}</b>${rel}<p class="dim" style="font-size:12px">Eine neue <b>Auflage</b> (Auflagen-Änderungspaket mit Freigaben) legst du in dieser Fassung noch im Chat mit GhostWriter an; danach baut die Action „Auflage veröffentlichen“ und das Ergebnis erscheint hier.</p></section></div>`;
+    <section class="card"><b>${lib ? "Auflagen und Vorabfassungen der Bibliothek" : "Auflagen und Vorabfassungen dieses Buchs"}</b>${rel}<p class="dim" style="font-size:var(--font-12)">Eine neue <b>Auflage</b> (Auflagen-Änderungspaket mit Freigaben) legst du in dieser Fassung noch im Chat mit GhostWriter an; danach baut die Action „Auflage veröffentlichen“ und das Ergebnis erscheint hier.</p></section></div>`;
   window.scrollTo(0, 0);
   runsWatch(runs);
 }
@@ -144,7 +144,7 @@ document.addEventListener("click", async ev => {
   const kind = b.dataset.runStart, form = b.closest("form"), hint = b.dataset.runConfirm;
   if (hint && b.dataset.armed !== "1"){   // zweiter Klick ist die ausdrückliche Bestätigung
     b.dataset.armed = "1"; b.dataset.label = b.textContent; b.textContent = "Ja, jetzt starten";
-    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:12px;margin-top:4px"; n.textContent = hint; n.setAttribute("data-run-hint", ""); b.parentNode.insertBefore(n, b.nextSibling); return;
+    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:var(--font-12);margin-top:4px"; n.textContent = hint; n.setAttribute("data-run-hint", ""); b.parentNode.insertBefore(n, b.nextSibling); return;
   }
   b.disabled = true; b.textContent = "Wird gestartet …";
   try { const problem = await runDispatch(kind, form); if (problem){ b.disabled = false; b.textContent = b.dataset.label || "Starten"; b.dataset.armed = ""; const h = form.querySelector("[data-run-hint]"); if (h) h.remove(); RUN.msg = ""; alert(problem); return; }
@@ -196,7 +196,7 @@ document.addEventListener("click", ev => {
   if (b.dataset.clean === "dry") return cleanStart(box, true);
   if (b.dataset.armed !== "1"){
     b.dataset.armed = "1"; b.textContent = "Ja, jetzt aufräumen";
-    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:12px;margin-top:4px"; n.textContent = "Gelöscht werden nur erledigte Arbeits-Branches (Änderungspaket übernommen oder vollständig im Buch enthalten). Branches mit offenem Änderungspaket oder eigenen Commits bleiben.";
+    const n = document.createElement("div"); n.className = "dim"; n.style.cssText = "font-size:var(--font-12);margin-top:4px"; n.textContent = "Gelöscht werden nur erledigte Arbeits-Branches (Änderungspaket übernommen oder vollständig im Buch enthalten). Branches mit offenem Änderungspaket oder eigenen Commits bleiben.";
     box.appendChild(n); return;
   }
   cleanStart(box, false);

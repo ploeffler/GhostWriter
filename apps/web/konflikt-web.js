@@ -34,12 +34,12 @@ function kfRender(e, remote, local){
     body = `<p class="dim">${done} Absätze sind schon zusammengeführt. An ${m3Conflicts(KF.chunks)} ${m3Conflicts(KF.chunks) === 1 ? "Stelle" : "Stellen"} wurde derselbe Bereich auf beiden Seiten verschieden geändert:</p>` +
       KF.chunks.filter(c => typeof c !== "string").map(c => { const i = n++; return `<section class="kfc" data-i="${i}"><div class="kfcols"><div><b>Dieses Gerät</b><pre>${esc(c.conflict.local.join("\n\n") || "(gelöscht)")}</pre></div><div><b>GitHub</b><pre>${esc(c.conflict.remote.join("\n\n") || "(gelöscht)")}</pre></div></div>${opts(i)}<textarea class="in kfhand" rows="6" hidden>${esc(c.conflict.local.join("\n\n"))}</textarea></section>`; }).join("");
   }
-  $("app").innerHTML = `<div class="one"><div class="card"><b style="font-size:18px">Konflikt in ${esc(place)}</b>
+  $("app").innerHTML = `<div class="one"><div class="card"><b style="font-size:var(--font-18)">Konflikt in ${esc(place)}</b>
     <p class="dim">Dieselbe Stelle wurde auf diesem Gerät und auf GitHub verschieden geändert. Nichts wird überschrieben, bis du entschieden hast.</p>
     ${approved ? '<div class="note warn">Auf GitHub ist dieser Abschnitt inzwischen <b>abgeschlossen</b>. Nach dem Zusammenführen weicht der Text von der Freigabe ab und muss neu abgeschlossen werden.</div>' : ""}
     <form id="fKonflikt">${body}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn pri" data-kf="apply">Zusammenführen und hochladen</button><button type="button" class="btn" data-kf="later">Später – nichts verlieren</button><button type="button" class="btn" data-kf="cancel">Zurück</button></div></form>
     <div id="kfmsg" class="dim" style="margin-top:8px"></div></div></div>
-    <style>.kfcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:700px){.kfcols{grid-template-columns:1fr}}.kfcols pre{white-space:pre-wrap;background:var(--surface-2,#f1efe7);padding:8px;border-radius:6px;font-size:13px}.kfc{border-top:.5px solid var(--border,#d6d3c8);padding:10px 0}.kfopt label{margin-right:12px;font-size:13px}</style>`;
+    <style>.kfcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:700px){.kfcols{grid-template-columns:1fr}}.kfcols pre{white-space:pre-wrap;background:var(--surface-2);padding:8px;border-radius:6px;font-size:var(--font-13)}.kfc{border-top:.5px solid var(--border);padding:10px 0}.kfopt label{margin-right:12px;font-size:var(--font-13)}</style>`;
 }
 async function kfApply(){
   const e = (await OB.all()).find(x => x.id === KF.id); if (!e) return;
