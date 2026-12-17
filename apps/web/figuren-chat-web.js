@@ -84,28 +84,18 @@ async function ohFigureLanded(id, name){
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || "", at:Date.now(), profile:ohProfileGet(book), name:String(name || "Figur")});
   return run.id;
 }
-async function ohStartFigureLocked(id, name, text, context){
-  const msg = String(text || "").trim();
-  if (!msg) throw {message:"Bitte eine Frage an die Figur eintragen."};
-  if (!S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
-  if (typeof ohConsentLoad === "function") await ohConsentLoad();
-  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
-  const key = ohFigureKey(id), book = ohConsentBook(), rec = ohFigureGet(id);
-  let prompt = figureChatPrompt(name, msg, rec ? "" : context);
-  if (rec && rec.conversation_id){
-    let item = null;
-    try { item = await ohSessionRecord(rec.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
-    if (item){
-      if (ohRunning(item.execution_status)) throw {message:"Diese Figur antwortet noch. Bitte warten oder „Neuer Chat“ wählen.", running:true};
-      await ohSend(rec.conversation_id, prompt, item);
-      ohFigureSet(id, Object.assign({}, rec, {at:Date.now(), profile:rec.profile || ""}));
-      return rec.conversation_id;
-    }
-    ohFigureDel(id);
-  }
-  prompt = figureChatPrompt(name, msg, context);
+/* Neuer Figurenraum auf der Bibliotheks-Sandbox (#1327, #1452): vorhandenen Anker nutzen oder anlegen,
+   pausierte Sandbox fortsetzen, Konversation mit dem übergebenen Startinhalt beginnen. Es entsteht nie
+   eine zweite Sandbox. `opts.phase` meldet die Stufe für die ehrliche Lampe. */
+async function ohFigureStartNew(id, name, prompt, opts){
+  opts = opts || {};
+  const phase = opts.phase || (() => {}), key = ohFigureKey(id), book = ohConsentBook(),
+    account = typeof accActiveId === "function" ? accActiveId() : "";
+  phase("sandbox");
   let anchor = await ohAnchorResolve();
   if (!anchor){
+    if (typeof ohQuotaBlocksNewSandbox === "function" && ohQuotaBlocksNewSandbox())
+      throw {message:"Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Bestehende Sitzungen bleiben nutzbar."};
     await ohSandboxCreate();
     anchor = await ohAnchorResolve();
   }
@@ -119,6 +109,7 @@ async function ohStartFigureLocked(id, name, text, context){
       throw {message:"Die Sandbox ist nach dem Fortsetzen nicht bereit (" + ohSandboxText(after && after.state) + ")."};
   }
   const ai = await ohAiConfig();
+  phase("init");
   const body = {title:"Figur: " + String(name || "Figur"), initial_message:{content:[{type:"text", text:prompt}]},
     selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model,
     source_conversation_id:anchor.conversation_id, sandbox_workspace:"new"};
@@ -126,12 +117,36 @@ async function ohStartFigureLocked(id, name, text, context){
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
   const run = await ohWaitStart(started, {key, book, kind:"figure", sandbox_id:anchor.sandbox_id});
   if (!run.id) throw {message:"Die Figuren-Konversation startet noch. Bitte erneut prüfen; es wird kein zweiter Start gesendet.", pending:true, task:run.task, sandbox_id:run.sandbox};
+  if (ohConsentBook() !== book || (typeof accActiveId === "function" && accActiveId() !== account)) throw {stale:true};   // Konto/Buch gewechselt: nichts unter dem neuen Schlüssel ablegen
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur")});
   return run.id;
 }
+async function ohStartFigureLocked(id, name, text, context){
+  const msg = String(text || "").trim();
+  if (!msg) throw {message:"Bitte eine Frage an die Figur eintragen."};
+  if (!S.book) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (typeof ohConsentLoad === "function") await ohConsentLoad();
+  if (!ohConsentOk()) throw {message:"Ohne Zustimmung startet nichts: Buchinhalte und der Auftrag gehen an OpenHands Cloud."};
+  const rec = ohFigureGet(id);
+  if (rec && rec.conversation_id){
+    let item = null;
+    try { item = await ohSessionRecord(rec.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+    if (item){
+      if (ohRunning(item.execution_status)) throw {message:"Diese Figur antwortet noch. Bitte warten oder „Neuer Chat“ wählen.", running:true};
+      await ohSend(rec.conversation_id, figureChatPrompt(name, msg, ""), item);
+      ohFigureSet(id, Object.assign({}, rec, {at:Date.now(), profile:rec.profile || ""}));
+      return rec.conversation_id;
+    }
+    ohFigureDel(id);
+  }
+  return ohFigureStartNew(id, name, figureChatPrompt(name, msg, context));
+}
 function figureChatVisible(m){
-  if (!m || m.kind !== "message" || m.from !== "du") return m;
-  const s = String(m.text || ""), marker = "\n\nFrage:\n";
+  if (!m || m.kind !== "message") return m;
+  const s = String(m.text || "");
+  if (m.from !== "du") return /^BEREIT$/.test(s.trim()) ? null : m;   // Quittung des technischen Vorlaufs
+  const marker = "\n\nFrage:\n";
+  if (s.startsWith("Vorbereitung Figurengespräch ")) return null;   // technischer Vorlauf, keine Benutzerfrage
   if (s.startsWith("Figurengespräch ") && s.includes(marker)) return Object.assign({}, m, {text:s.slice(s.lastIndexOf(marker) + marker.length)});
   if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
   return m;
@@ -144,13 +159,21 @@ function figureChatMarkdown(text){
   if (typeof mdDoc === "function") return mdDoc(t);
   return esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
 }
-function figureChatLamp(st){
+/* Ehrliche Lampe (#1452): Sandbox-Vorbereitung, Start der Konversation, bereit und Fehler sind getrennt.
+   „bereit“ erst, wenn der Vorlauf belegt abgeschlossen ist (prep.state === "ready") oder eine bestehende
+   Sitzung nachweislich untätig ist. */
+function figureChatLamp(st, prep){
   if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
   if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung der Bibliothek fehlt"};
+  if (prep && prep.state === "sandbox") return {state:"busy", text:prep.text || "Sandbox wird vorbereitet …"};
+  if (prep && prep.state === "init") return {state:"init", text:prep.text || "Gespräch startet …"};
+  if (prep && prep.state === "err") return {state:"err", text:prep.text || "Gesprächsraum nicht bereit"};
   if (st && st.state === "err") return {state:"err", text:st.text || "Fehler"};
   if (st && ohRunning(st.text)) return {state:"busy", text:"startet"};
+  if (prep && prep.state === "ready") return {state:"ok", text:"bereit"};
+  if (st && st.state && st.state !== "none") return {state:"ok", text:"bereit"};
   if (typeof ohQuotaBlocked === "function" && ohQuotaBlocked()) return {state:"err", text:"Kontingent erschöpft"};
-  return {state:"ok", text:"bereit"};
+  return {state:"busy", text:"Gesprächsraum wird vorbereitet …"};
 }
 function figureChatPanel(root){
   const box = root && root.querySelector && root.querySelector("#gw-figur");
@@ -179,9 +202,28 @@ function figureChatPanel(root){
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
     recover = panel.querySelector("[data-figchat-recover]");
-  let busy = false, loaded = false, loading = false, last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
+  let busy = false, loaded = false, loading = false, prep = typeof figureVorbereitungState === "function" ? figureVorbereitungState(id) : null,
+    last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
   const say = t => { if (msg) msg.textContent = t; };
-  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
+  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim()
+    || (typeof figureVorbereitungSendbar === "function" && !figureVorbereitungSendbar(id)); };
+  const paintLamp = () => {
+    const l = figureChatLamp(last, prep);
+    if (lamp){ lamp.dataset.state = l.state; lamp.title = l.text; lamp.setAttribute("aria-label", l.text); }
+    if (state) state.textContent = l.text;
+    return l;
+  };
+  const paintHint = () => {
+    const quota = ohQuotaBlocked() && !(prep && prep.state === "ready") && !(last && last.state === "ok");
+    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI."
+      : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.")
+      : prep && prep.state === "err" ? prep.text
+      : quota ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.")
+      : prep && (prep.state === "sandbox" || prep.state === "init") ? prep.text
+      : last.state === "err" ? ((last.text || "Nicht erreichbar.") + (last.error ? " · " + last.error : "") + " Bitte die Warteschlange nutzen.")
+      : last.state === "none" ? (prep && prep.state === "ready" ? "Bereit. Die erste Frage geht an dieses Gespräch." : "Gesprächsraum wird vorbereitet …")
+      : ohRunning(last.text) ? "Läuft …" : "Bereit.";
+  };
   const render = st => {
     loaded = true;
     last = st;
@@ -190,15 +232,13 @@ function figureChatPanel(root){
       ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${m.from === "du" ? esc(m.text) : figureChatMarkdown(m.text)}</div></div>`
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
-    const lampState = figureChatLamp(st);
-    if (lamp){ lamp.dataset.state = lampState.state; lamp.title = lampState.text; lamp.setAttribute("aria-label", lampState.text); }
-    if (state) state.textContent = lampState.text;
-    hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
+    paintLamp(); paintHint();
     cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
-    if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
-      : st.state === "none" ? "Noch keine Sitzung für diese Figur. Die erste Nachricht startet sie."
-      : ohRunning(st.text) ? "Läuft …" : "Bereit.";
     sync();
+  };
+  const prepare = () => {
+    if (typeof figureVorbereitungStart !== "function" || !ohKey() || !ohConsentOk()) return;
+    figureVorbereitungStart(id, name, context).catch(() => {});
   };
   const load = async () => {
     if (loading) return; loading = true;
@@ -206,6 +246,7 @@ function figureChatPanel(root){
     try { const [st] = await Promise.all([ohStatusFigure(id), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]); render(st); }
     catch (e) { hint.textContent = (e && e.message) || "Verlauf nicht erreichbar. Bitte die Warteschlange nutzen."; }
     loading = false;
+    prepare();
   };
   const wait = async () => {
     for (let i = 0; i < 40; i++){
@@ -218,7 +259,7 @@ function figureChatPanel(root){
   };
   const showRecover = on => { if (recover) recover.hidden = !on; };
   const start = async () => {
-    const text = ta.value.trim(); if (!text) return;
+    const text = ta.value.trim(); if (!text || send.disabled) return;
     busy = true; sync(); say("Wird gesendet …"); showRecover(false);
     try { await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait(); }
     catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted)); }
@@ -246,6 +287,13 @@ function figureChatPanel(root){
     if (b.dataset.figchat === "settings") return GW_PORTS.views && GW_PORTS.views.settings ? GW_PORTS.views.settings("ki") : show("settings", "ki");
   });
   ta.addEventListener("input", sync); ta.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); start(); } });
+  if (typeof figureVorbereitungWatch === "function"){
+    const unwatch = figureVorbereitungWatch((key, st) => {
+      if (key !== figureVorbereitungKey(id)) return;
+      if (!panel.isConnected){ unwatch(); return; }
+      prep = st; paintLamp(); paintHint(); sync();
+    });
+  }
   sync();
   const det = panel.querySelector("details");
   det.addEventListener("toggle", () => { if (det.open && !loaded) load(); });
