@@ -18,7 +18,7 @@ import build_start
 
 class CheckDocsTest(unittest.TestCase):
     def test_upstream_only_workflows_match_the_manifest(self):
-        """#1380: Jeder Workflow mit `github.repository == 'ploeffler/GhostWriter'` steht im Manifest unter upstream_only."""
+        """#1380: Jeder Workflow, dessen Jobs alle die Bedingung tragen, steht im Manifest unter upstream_only."""
         problems = []
         check_docs.check_upstream_only(problems)
         self.assertEqual(problems, [])
@@ -28,6 +28,36 @@ class CheckDocsTest(unittest.TestCase):
             problems = []
             check_docs.check_upstream_only(problems)
         self.assertTrue(any('upstream_only' in p and 'queue-watch.yml' in p for p in problems), problems)
+
+    def test_step_condition_does_not_make_a_workflow_upstream_only(self):
+        """#1495: cleanup.yml trägt die Bedingung nur am Step „Namen“; der Workflow läuft auch in Bibliotheken."""
+        text = (ROOT / '.github/workflows/cleanup.yml').read_text(encoding='utf-8')
+        self.assertFalse(check_docs.is_upstream_only_workflow(text))
+        manifest = yaml.safe_load((ROOT / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'))
+        self.assertNotIn('.github/workflows/cleanup.yml', manifest.get('upstream_only') or [])
+
+    def test_job_condition_marks_a_workflow_upstream_only(self):
+        text = ("jobs:\n  x:\n    if: github.repository == 'ploeffler/GhostWriter'\n"
+                "    runs-on: ubuntu-latest\n    steps: []\n")
+        self.assertTrue(check_docs.is_upstream_only_workflow(text))
+
+    def test_local_workflow_calls_are_found_and_checked(self):
+        """#1495: update.yml ruft cleanup.yml auf; der Aufruf muss auf einen ausgelieferten Workflow zeigen."""
+        text = "jobs:\n  cleanup:\n    uses: ./.github/workflows/cleanup.yml\n"
+        self.assertEqual(check_docs.local_workflow_calls(text), ['cleanup.yml'])
+        problems = []
+        check_docs.check_local_workflow_calls(problems)
+        self.assertEqual(problems, [])
+
+    def test_local_call_to_an_upstream_only_workflow_is_reported(self):
+        """#1495: Wird der aufgerufene Workflow im Buch entfernt, bleibt update.yml dort ungültig (HTTP 422)."""
+        real = check_docs.read
+        with patch.object(check_docs, 'read',
+                          lambda rel: 'upstream_only:\n  - .github/workflows/cleanup.yml\n'
+                          if rel == 'ghostwriter-manifest.yml' else real(rel)):
+            problems = []
+            check_docs.check_local_workflow_calls(problems)
+        self.assertTrue(any('update.yml' in p and 'cleanup.yml' in p for p in problems), problems)
 
     def test_upstream_only_entries_without_the_condition_are_reported(self):
         real = check_docs.read
