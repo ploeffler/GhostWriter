@@ -3,7 +3,7 @@
    die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. */
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
-  const base = `Figurengespräch ${who}\n\nAntworte in der Rolle von ${who}. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
+  const base = `Figurengespräch ${who}\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von ${who} und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
   return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
 }
 function figureChatContext(box, name){
