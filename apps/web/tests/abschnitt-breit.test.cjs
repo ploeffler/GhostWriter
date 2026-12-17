@@ -124,7 +124,7 @@ assert.match(bwCss, /#gw-frame\.gw-book-wide\.gw-texton\{grid-template-columns:m
 assert.match(bwCss, /#gw-frame\.gw-book-wide\.gw-side-off\{grid-template-columns:var\(--gw-list,250px\) 10px minmax\(0,1fr\) 10px 48px\}/);
 assert.match(breitSrc, /name === "projektuebersicht"[\s\S]*bookWideApply\(root\)/, "Projektübersicht wird breit aufgebaut");
 assert.match(breitSrc, /ifv === "CHAPTERS"[\s\S]*left/, "Kapitel kommen in die linke Spalte");
-assert.match(breitSrc, /bookAttachSections\(left\)/, "Abschnitte werden unter den Kapiteln ergänzt");
+assert.match(breitSrc, /bookAttachSections\(main\)/, "Abschnitte werden unter den Kapitelboxen in der Mitte ergänzt");
 assert.match(breitSrc, /bookTabs\(frame, right\)/, "rechte Spalte bekommt Reiter");
 assert.match(breitSrc, /data-bsec=/, "Abschnittsknöpfe in der linken Spalte");
 assert.match(breitSrc, /dataset\.btab/, "Reiterknöpfe rechts");

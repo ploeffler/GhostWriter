@@ -1,63 +1,113 @@
 <!doctype html>
-<html lang="de"><meta charset="utf-8"><title>Breite Buchansicht (#1300)</title>
+<html lang="de"><meta charset="utf-8"><title>Breite Buchansicht (#1300, #1455)</title>
 <link rel="stylesheet" href="../web.css">
+<link rel="stylesheet" href="../buch-breit.css">
 <body>
 <div id="app"><div class="one"><div id="gw">
   <div id="gw-frame" data-slice="buch" style="display:flex;flex-direction:column;gap:12px">
     <div data-gw-head><b>Buch</b><button type="button" id="gw-chars">Figuren</button></div>
-    <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1</button><button type="button" class="gw-ed">bearbeiten</button></div></div>
-    <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 2 Einträge</div>
     <p data-gw-head>Kurzbeschreibung</p>
+    <div data-gw-if="MATTER_FRONT"><div>Vorwort</div><button type="button" class="gw-ch gw-mt" data-id="m1" data-title="Vorwort">Vorwort</button></div>
+    <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1</button><button type="button" class="gw-ed">bearbeiten</button></div><div><button type="button" class="gw-ch gw-card" data-id="c2" data-number="2" data-title="Kapitel 2">Kapitel 2</button></div></div>
+    <div data-gw-if="MATTER_BACK"><div>Nachwort</div></div>
+    <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 2 Einträge</div>
   </div>
   <div data-gw-goal="1">Schreibziel</div>
 </div>
-<div class="card chk-card"><b>Prüfungen</b></div>
+<div class="card chk-card"><div class="chk-top"><b>Prüfungen</b><select aria-label="Bereich"><option>Buch</option></select></div><p>Prüfungsinhalt</p></div>
 <div class="card"><b>Hintergrund-Warteschlange</b></div>
 <div class="card" id="gw-review-card"><b>Hinweisdurchsicht</b></div>
 </div></div>
 <p id="result">…</p>
 <script>
 window.GW_PORTS = {};
-window.S = {struct:[{id:"c1", title:"Kapitel 1", sections:[{id:"s1", title:"Abschnitt 1", path:"p1", status:"writing"}]}],
-  cfg:{sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}}},
+window.S = {chap:0, struct:[
+    {id:"c1", title:"Kapitel 1", sections:[{id:"s1", title:"Abschnitt 1", path:"p1", status:"writing"}, {id:"s2", title:"Abschnitt 2", path:"p2", status:"planned"}]},
+    {id:"c2", title:"Kapitel 2", sections:[{id:"s3", title:"Abschnitt 3", path:"p3", status:"approved"}]}],
+  cfg:{structure:{subsections:true}, sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}}},
   projectGoal:{PROGRESS:{history:[{date:"2026-12-13", words:1200}]}}};
-window.store = {get(){ return ""; }, set(){}};
+const storeData = {};
+window.store = {get:k => storeData[k] || "", set:(k, v) => { if (v === "") delete storeData[k]; else storeData[k] = v; }};
 window.esc = s => String(s == null ? "" : s);
-window.cached = p => p === "p1" ? {text:"status: approved"} : null;
+window.cached = p => p === "p1" ? {text:"status: approved\n\n### Unterpunkt"} : (p === "p3" ? {text:"status: approved"} : null);
 window.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
 window.ST = s => ({planned:"geplant", writing:"schreiben", approved:"freigegeben"}[s] || s);
-window.sendPrompt = msg => { window.opened = msg && msg.args && msg.args.section_id; };
+window.sendPrompt = msg => { window.opened = msg && msg.args && (msg.args.section_id || msg.args.chapter_id); window.action = msg && msg.action; };
 window.GW = {message:(text, action, args) => ({text, action, args})};
+window.charListData = async () => ({CHARACTERS:[
+  {C_ID:"char-a", C_NAME:"Ada", C_ROLE:"Hauptfigur", C_USED:"2 Abschnitte"},
+  {C_ID:"char-b", C_NAME:"Berta", C_ROLE:"Nebenfigur", C_USED:"1 Abschnitt"}]});
 </script>
 <script src="../abschnitt-breit-web.js"></script>
 <script>
-try {
-  const q = s => document.querySelector(s), frame = q("#gw-frame");
-  bookWideApply(document.getElementById("gw"));
-  const ok = (v, m) => { if (!v) throw new Error(m); };
-  ok(frame.classList.contains("gw-book-wide"), "Buchansicht ist breit");
-  if (window.innerWidth >= 1400){
-    ok(getComputedStyle(frame).display === "grid", "Buchansicht ist ein Raster");
-    ok(getComputedStyle(q(".gw-bw-left")).display === "flex" && getComputedStyle(q(".gw-bw-right")).display === "flex", "Seitenspalten sind Spalten");
-  } else {
-    ok(getComputedStyle(frame).display === "flex", "schmal bleibt gestapelt");
-    ok(getComputedStyle(q(".gw-bw-left")).display === "contents" && getComputedStyle(q(".gw-bw-right")).display === "contents", "Hüllen lösen sich schmal auf");
-  }
-  ok(q(".one").classList.contains("one-wide"), "one-wide gesetzt");
-  ok(q(".gw-bw-left") && q(".gw-bw-left").contains(q('[data-id="c1"]')), "Kapitel links");
-  ok(q(".gw-bw-left .gw-bw-secs [data-bsec]"), "Abschnitte links");
-  ok(q(".gw-bw-main") && q(".gw-bw-main").contains(q("[data-gw-goal]")), "Schreibziel in der Mitte");
-  ok(q(".gw-bw-main").contains(q(".chk-card")), "Prüfungen in der Mitte");
-  ok(q(".gw-bw-right .gw-tabs"), "Reiter rechts");
-  ["chron", "chars", "sources", "queue", "history"].forEach(id => ok(q('[data-btab="' + id + '"]'), "Reiter " + id));
-  ok(q(".gw-bw-right [data-bchars]"), "Figuren-Knopf im Reiter");
-  ok(!q(".gw-bw-right #gw-chars"), "keine doppelte ID");
-  ok(q('.gw-sep[data-sep="list"]') && q('.gw-sep[data-sep="side"]'), "beide Trenngriffe");
-  q("[data-bsec]").click(); ok(window.opened === "s1", "Abschnitt öffnet");
-  q('[data-btab="queue"]').click(); ok(q('[data-bpane="queue"]').classList.contains("on"), "Reiter wechselt");
-  q("[data-bfold]").click(); ok(frame.classList.contains("gw-side-off"), "Reiterspalte klappt ein");
-  q('[data-btab="chron"]').click(); ok(!frame.classList.contains("gw-side-off"), "Klick klappt wieder aus");
-  document.getElementById("result").textContent = "PASS: Buchansicht breit, Abschnitte, Reiter und Trenngriffe";
-} catch (e) { document.getElementById("result").textContent = "FAIL: " + (e && e.message || e); }
+(async () => {
+  try {
+    const q = s => document.querySelector(s), frame = q("#gw-frame");
+    bookWideApply(document.getElementById("gw"));
+    const ok = (v, m) => { if (!v) throw new Error(m); };
+    if (window.innerWidth >= 1400){
+      ok(frame.classList.contains("gw-book-wide"), "Buchansicht ist breit");
+      ok(getComputedStyle(frame).display === "grid", "Buchansicht ist ein Raster");
+      ok(q(".one").classList.contains("one-wide"), "one-wide gesetzt");
+      // Kopf → Schreibziel → Prüfungen → Kapitelboxen
+      const main = q(".gw-bw-main"), kids = Array.from(main.children);
+      const at = sel => kids.findIndex(el => el.matches(sel));
+      const iHead = at("[data-gw-head]"), iGoal = at("[data-gw-goal]"), iChecks = at(".gw-bw-checkacc"), iChap = at('[data-gw-if="CHAPTERS"]');
+      ok(iHead >= 0 && iHead < iGoal && iGoal < iChecks && iChecks < iChap, "Reihenfolge Kopf, Schreibziel, Prüfungen, Kapitel");
+      ok(main.contains(q('[data-id="c1"]')), "Kapitelboxen stehen in der Mitte");
+      ok(main.querySelector('.gw-bw-secs [data-bsec="s1"]'), "Abschnitte stehen unter den Kapitelboxen");
+      // Prüfungs-Akkordeon zugeklappt
+      const acc = q(".gw-bw-checkacc");
+      ok(acc && acc.tagName === "DETAILS" && !acc.open, "Prüfungen sind zugeklappt");
+      ok(/Prüfungen/.test(acc.querySelector("summary").textContent), "Akkordeon ist beschriftet");
+      ok(acc.contains(q(".chk-card")) && acc.contains(q(".chk-card select")), "Prüfungsinhalt bleibt vollständig");
+      acc.querySelector("summary").click();
+      await new Promise(done => setTimeout(done, 0));
+      ok(acc.open && store.get("gw.book.checks") === "1", "Akkordeon-Zustand wird gemerkt");
+      // Sitemap links
+      const nav = q(".gw-bw-left .gw-bw-sn");
+      ok(nav, "Sitemap steht links");
+      ok(nav.querySelector('[data-gw-if="MATTER_FRONT"]'), "Vor- und Nachspann stehen oben");
+      const nodes = nav.querySelectorAll(".gw-bw-sn-node");
+      ok(nodes.length === 2, "beide Kapitel in der Sitemap");
+      ok(nodes[0].querySelector("[data-bchapter]").getAttribute("aria-current") === "page", "aktuelles Kapitel markiert");
+      ok(nodes[0].querySelector("[data-btog]").getAttribute("aria-expanded") === "true", "aktuelles Kapitel offen");
+      ok(nodes[1].querySelector("[data-btog]").getAttribute("aria-expanded") === "false", "anderes Kapitel zu");
+      ok(nodes[1].querySelector(".gw-bw-sn-secs").hidden, "Abschnitte des anderen Kapitels verborgen");
+      ok(nodes[0].querySelector(".gw-bw-sn-subitem"), "Unterabschnitt eine Ebene tiefer");
+      nodes[1].querySelector("[data-btog]").click();
+      ok(nodes[1].querySelector("[data-btog]").getAttribute("aria-expanded") === "true", "Pfeil klappt Abschnitte auf");
+      ok(!nodes[1].querySelector(".gw-bw-sn-secs").hidden, "Abschnitte sind sichtbar");
+      nodes[1].querySelector("[data-bchapter]").click();
+      ok(window.action === "view.chapter" && window.opened === "c2", "Kapiteltitel öffnet das Kapitel");
+      nodes[0].querySelector('[data-bsec="s1"]').click();
+      ok(window.opened === "s1", "Abschnitt öffnet");
+      // Figuren-Reiter als Liste
+      await new Promise(done => setTimeout(done, 10));
+      ok(q('[data-btab="chars"]'), "Figuren-Reiter vorhanden");
+      ok(q('[data-bpane="chars"] [data-bfig="char-a"]'), "Figur ist eine Zeile");
+      ok(/Hauptfigur/.test(q('[data-bpane="chars"]').textContent) && /2 Abschnitte/.test(q('[data-bpane="chars"]').textContent), "Name, Rolle und Status");
+      ok(!q("[data-bchars]"), "kein alter Figuren-Knopf");
+      // Rechte Spalte einklappen: keine Rasterspur, kein Trenner, Knopf bleibt in der Mitte
+      q("[data-bfold]").click();
+      ok(frame.classList.contains("gw-side-off"), "Reiterspalte klappt ein");
+      ok(getComputedStyle(frame).gridTemplateColumns.split(" ").length === 3, "eingeklappt bleiben drei Rasterspuren");
+      ok(getComputedStyle(q(".gw-bw-right")).display === "none", "rechte Spalte entfällt");
+      ok(getComputedStyle(q('.gw-sep[data-sep="side"]')).display === "none", "rechter Trenner entfällt");
+      ok(q(".gw-bw-main > [data-bfold]"), "Ausklappknopf steht in der Mitte");
+      q("[data-bfold]").click();
+      ok(!frame.classList.contains("gw-side-off"), "Reiterspalte klappt wieder aus");
+      ok(getComputedStyle(q(".gw-bw-right")).display === "flex", "rechte Spalte ist wieder da");
+      document.getElementById("result").textContent = "PASS: Buchansicht breit, Reihenfolge, Sitemap, Prüfungen, Figuren, Einklappen";
+    } else {
+      ok(!frame.classList.contains("gw-book-wide"), "schmal kein Umbau");
+      ok(getComputedStyle(frame).display === "flex", "schmal bleibt gestapelt");
+      ok(!q(".gw-bw-left") && !q(".gw-bw-right"), "schmal keine Seitenspalten");
+      ok(q('[data-gw-if="CHAPTERS"] [data-id="c1"]'), "schmal bleiben die Kapitel an ihrem Platz");
+      ok(!q(".one").classList.contains("one-wide"), "schmal kein one-wide");
+      document.getElementById("result").textContent = "PASS: schmale Ansicht unverändert";
+    }
+  } catch (e) { document.getElementById("result").textContent = "FAIL: " + (e && e.message || e); }
+})();
 </script>
 </body></html>

@@ -448,6 +448,66 @@ body.ki-modal-open{overflow:hidden}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
+/* #1455: Breite Buchansicht ab 1400 px – Sitemap links, Kopf/Schreibziel/Prüfungen/Kapitel in der Mitte,
+   Figurenliste im rechten Reiter. Unter 1400 px baut abschnitt-breit-web.js die Ansicht nicht um. */
+@media (min-width:1400px){
+  /* Linke Spalte: reine Navigation, keine Kapitelboxen */
+  #gw-frame.gw-book-wide>.gw-bw-left>.gw-bw-sn{display:flex;flex-direction:column;gap:2px;font-size:14px;min-width:0}
+  .gw-bw-sn [data-gw-if="MATTER_FRONT"],.gw-bw-sn [data-gw-if="MATTER_BACK"]{border:0;padding:0 0 6px}
+  .gw-bw-sn .gw-mt{border:0;background:transparent;padding:4px 6px;min-height:32px;border-radius:6px}
+  .gw-bw-sn .gw-mt:hover{background:var(--surface-2)}
+  .gw-bw-sn-node{min-width:0}
+  .gw-bw-sn-head{display:flex;align-items:center;gap:2px;min-width:0}
+  .gw-bw-sn-tog{flex:none;width:28px;height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+  .gw-bw-sn-tog:hover{background:var(--surface-2);color:var(--text-primary)}
+  .gw-bw-sn-tog:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-title{display:flex;align-items:baseline;gap:6px;flex:1;min-width:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+  .gw-bw-sn-title:hover{background:var(--surface-2)}
+  .gw-bw-sn-title[aria-current="page"]{background:var(--bg-accent);color:var(--text-accent)}
+  .gw-bw-sn-title:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-no{flex:none;color:var(--text-muted);font-variant-numeric:tabular-nums;font-weight:400}
+  .gw-bw-sn-t{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-sn-secs{margin:0 0 4px 22px;padding-left:6px;border-left:.5px solid var(--border)}
+  .gw-bw-sn-secs ul,.gw-bw-sn-sub{list-style:none;margin:0;padding:0}
+  .gw-bw-sn-sec{display:flex;align-items:baseline;gap:6px;width:100%;min-height:30px;padding:3px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-sn-sec:hover{background:var(--surface-2)}
+  .gw-bw-sn-sec:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-sn-sno{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+  .gw-bw-sn-st{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-sn-sub{margin:0 0 2px 14px}
+  .gw-bw-sn-subitem{display:block;width:100%;padding:2px 6px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+  .gw-bw-sn-subitem:hover{background:var(--surface-2);color:var(--text-primary)}
+
+  /* Prüfungen als Akkordeon, zugeklappt; der Zustand steht je Gerät in localStorage */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-bw-checkacc{margin:0}
+  .gw-bw-checkacc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:15px;font-weight:600;cursor:pointer;list-style:none}
+  .gw-bw-checkacc>summary::-webkit-details-marker{display:none}
+  .gw-bw-checkacc>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+  .gw-bw-checkacc .gw-bw-acc-i{transition:transform .15s}
+  .gw-bw-checkacc[open] .gw-bw-acc-i{transform:rotate(90deg)}
+  .gw-bw-checkacc[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
+  .gw-bw-checkacc>.chk-card{margin-top:0!important;border-top-left-radius:0;border-top-right-radius:0}
+  .gw-bw-checkacc .chk-top>b{display:none}
+
+  /* Figuren-Reiter: Liste mit Name, Rolle und Status */
+  .gw-bw-figs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+  .gw-bw-fig{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+  .gw-bw-fig:hover{background:var(--surface-2)}
+  .gw-bw-fig:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-fig-n{flex:1 1 auto;min-width:0;font-weight:500;overflow-wrap:anywhere}
+  .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:12px}
+  .gw-bw-fig-s{flex:none;max-width:40%;color:var(--text-secondary);font-size:12px;text-align:right;overflow-wrap:anywhere}
+
+  /* Eingeklappt: keine Spur und kein Trenner für die rechte Spalte; der Knopf steht in der Mitte */
+  #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-side-off>.gw-bw-right,
+  #gw-frame.gw-book-wide.gw-side-off>.gw-sep[data-sep="side"]{display:none}
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{align-self:flex-end;min-width:32px;min-height:36px;margin:0 0 2px}
+
+  /* Lesemodus „Nur Text“ bleibt einspaltig, auch wenn die Reiterspalte zugeklappt war */
+  #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
+}
 </style>
 </head>
 <body>
@@ -1750,7 +1810,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "84137d4cf218", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "a12487d6c24d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9514,7 +9574,7 @@ function wideNav(d){
   nav.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("button"); if (!b || b.disabled) return;
     if (b.dataset.wsecChapter) return window.sendPrompt(GW.message(`Kapitel ${d.chapterNo} „${d.chapterTitle}“ öffnen`, "view.chapter", {chapter_id: b.dataset.wsecChapter}));
-    const s = byId.get(b.dataset.wsec); if (s && !s.current) wideOpen(s.id, s.no, s.title);
+    const s = byId.get(b.dataset.wsec); if (s && !s.current){ store.set("gw.book.chap", d.chapterId); wideOpen(s.id, s.no, s.title); }
   });
   nav.addEventListener("click", ev => {
     const sub = ev.target.closest && ev.target.closest("[data-wsub]");
@@ -9970,17 +10030,117 @@ function bookSectionList(row){
   box.innerHTML = `<div class="gw-bw-secs-h dim">Abschnitte · ${row.done} von ${row.total}</div><ul>${row.secs.map(s => `<li><button type="button" class="gw-bw-sec" data-bsec="${esc(s.id)}" data-no="${esc(s.no)}" title="${esc(typeof ST === "function" ? ST(s.status) : s.status)}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-bw-sec-no">${esc(s.no)}</span><span class="gw-bw-sec-t">${esc(s.title)}</span></button></li>`).join("")}</ul>`;
   box.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("[data-bsec]"); if (!b) return;
-    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s) wideOpen(s.id, s.no, s.title);
+    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s){ store.set("gw.book.chap", row.id); wideOpen(s.id, s.no, s.title); }
   });
   return box;
 }
-function bookAttachSections(left){
+function bookAttachSections(main){
   const byId = new Map(bookWideRows().map(r => [r.id, r]));
-  left.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
+  main.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
     if (btn.dataset.bsecs) return;
     const row = byId.get(btn.dataset.id); if (!row || !row.secs.length) return;
     const box = bookSectionList(row); btn.dataset.bsecs = "1"; btn.parentElement.insertAdjacentElement("afterend", box);
   });
+}
+/* #1455: Linke Spalte als Sitemap. Kapitel sind Überschriften, ihre Abschnitte zugeklappt; das aktuelle Kapitel
+   ist offen und markiert. Der Kapiteltitel öffnet das Kapitel, das Pfeilchen klappt nur die Abschnitte auf und zu. */
+function bookOpenMap(){
+  try { const v = JSON.parse(store.get("gw.book.open") || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+}
+function bookCurrentChapter(rows){
+  if (typeof S !== "undefined" && S && S.chap != null && rows[S.chap]) return rows[S.chap].id;
+  return (typeof store !== "undefined" && store.get("gw.book.chap")) || "";
+}
+function bookSubs(s){
+  if (!WSUB_ON()) return [];
+  const f = typeof cached === "function" ? cached(s.path) : null;
+  const t = f && f.text ? (typeof msOf === "function" ? msOf(f.text) : f.text) : "";
+  return t ? wsubUnits(t).filter(u => u.title) : [];
+}
+function bookSitemap(left, rows, matter){
+  const cur = bookCurrentChapter(rows), openMap = bookOpenMap(), old = left.querySelector(".gw-bw-sn");
+  (matter || []).forEach(m => { if (m.parentElement) m.parentElement.removeChild(m); });
+  if (old) old.remove();
+  const nav = document.createElement("nav"); nav.className = "gw-bw-sn"; nav.setAttribute("aria-label", "Buchnavigation");
+  (matter || []).forEach(m => nav.appendChild(m));
+  rows.forEach(row => {
+    const node = document.createElement("div"); node.className = "gw-bw-sn-node"; if (row.id === cur) node.classList.add("cur");
+    const head = document.createElement("div"); head.className = "gw-bw-sn-head";
+    const open = openMap[row.id] != null ? openMap[row.id] === "1" : row.id === cur;
+    const tog = document.createElement("button"); tog.type = "button"; tog.className = "gw-bw-sn-tog"; tog.dataset.btog = row.id;
+    tog.setAttribute("aria-expanded", String(open)); tog.setAttribute("aria-controls", "gw-bw-sn-secs-" + row.id);
+    tog.title = open ? "Abschnitte ausblenden" : "Abschnitte anzeigen";
+    const ti = document.createElement("i"); ti.className = "ti ti-chevron-" + (open ? "down" : "right"); ti.setAttribute("aria-hidden", "true"); tog.appendChild(ti);
+    const title = document.createElement("button"); title.type = "button"; title.className = "gw-bw-sn-title"; title.dataset.bchapter = row.id; title.title = "Kapitel öffnen";
+    if (row.id === cur) title.setAttribute("aria-current", "page");
+    const no = document.createElement("span"); no.className = "gw-bw-sn-no"; no.textContent = String(row.no);
+    const tt = document.createElement("span"); tt.className = "gw-bw-sn-t"; tt.textContent = row.title;
+    title.appendChild(no); title.appendChild(tt); head.appendChild(tog); head.appendChild(title);
+    const box = document.createElement("div"); box.className = "gw-bw-sn-secs"; box.id = "gw-bw-sn-secs-" + row.id; box.hidden = !open;
+    if (!row.secs.length){ const p = document.createElement("p"); p.className = "dim"; p.textContent = "Noch keine Abschnitte."; box.appendChild(p); }
+    const ul = document.createElement("ul");
+    row.secs.forEach(s => {
+      const li = document.createElement("li");
+      const b = document.createElement("button"); b.type = "button"; b.className = "gw-bw-sn-sec"; b.dataset.bsec = s.id; b.dataset.bno = s.no;
+      b.dataset.bch = row.id; b.dataset.btitle = s.title; b.title = typeof ST === "function" ? ST(s.status) : s.status;
+      const dot = document.createElement("span"); dot.className = "gw-dot gw-dot-" + wideDot(s.status); dot.setAttribute("aria-hidden", "true");
+      const sno = document.createElement("span"); sno.className = "gw-bw-sn-sno"; sno.textContent = s.no;
+      const st = document.createElement("span"); st.className = "gw-bw-sn-st"; st.textContent = s.title;
+      b.appendChild(dot); b.appendChild(sno); b.appendChild(st); li.appendChild(b);
+      const subs = bookSubs(s);
+      if (subs.length){
+        const sul = document.createElement("ul"); sul.className = "gw-bw-sn-sub";
+        subs.forEach(u => {
+          const sli = document.createElement("li"), sb = document.createElement("button"); sb.type = "button"; sb.className = "gw-bw-sn-subitem";
+          sb.dataset.bsec = s.id; sb.dataset.bno = s.no; sb.dataset.bch = row.id; sb.dataset.btitle = s.title; sb.textContent = u.title;
+          sli.appendChild(sb); sul.appendChild(sli);
+        });
+        li.appendChild(sul);
+      }
+      ul.appendChild(li);
+    });
+    box.appendChild(ul); node.appendChild(head); node.appendChild(box); nav.appendChild(node);
+  });
+  nav.addEventListener("click", ev => {
+    const t = ev.target.closest && ev.target.closest("[data-btog]");
+    if (t){
+      const on = t.getAttribute("aria-expanded") !== "true", box = t.closest(".gw-bw-sn-node").querySelector(".gw-bw-sn-secs");
+      t.setAttribute("aria-expanded", String(on)); t.title = on ? "Abschnitte ausblenden" : "Abschnitte anzeigen";
+      const icon = t.querySelector(".ti"); if (icon) icon.className = "ti ti-chevron-" + (on ? "down" : "right");
+      if (box) box.hidden = !on;
+      openMap[t.dataset.btog] = on ? "1" : "0"; store.set("gw.book.open", JSON.stringify(openMap)); return;
+    }
+    const b = ev.target.closest && ev.target.closest("[data-bchapter]");
+    if (b){ store.set("gw.book.chap", b.dataset.bchapter); return window.sendPrompt(GW.message(`Kapitel „${b.querySelector(".gw-bw-sn-t").textContent}“ öffnen`, "view.chapter", {chapter_id:b.dataset.bchapter})); }
+    const s = ev.target.closest && ev.target.closest("[data-bsec]");
+    if (s){ store.set("gw.book.chap", s.dataset.bch); wideOpen(s.dataset.bsec, s.dataset.bno, s.dataset.btitle); }
+  });
+  left.appendChild(nav); BOOK_WIDE.matter = matter || [];
+}
+function bookChecksAcc(card){
+  const d = document.createElement("details"); d.className = "gw-bw-checkacc";
+  const s = document.createElement("summary"), i = document.createElement("i"), l = document.createElement("span");
+  i.className = "ti ti-chevron-right gw-bw-acc-i"; i.setAttribute("aria-hidden", "true"); l.textContent = "Prüfungen";
+  s.appendChild(i); s.appendChild(l); d.appendChild(s); d.appendChild(card);
+  d.open = store.get("gw.book.checks") === "1";
+  d.addEventListener("toggle", () => store.set("gw.book.checks", d.open ? "1" : ""));
+  return d;
+}
+function bookCharList(pane){
+  pane.innerHTML = `<p class="dim">Figuren werden geladen …</p>`;
+  const render = (rows, err) => {
+    if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+    if (err){ pane.innerHTML = `<p class="dim">Figuren konnten nicht geladen werden.</p>`; return; }
+    if (!rows || !rows.length){
+      pane.innerHTML = `<p class="dim">Noch keine Figuren.</p><button type="button" class="btn" data-bfig-open>Figuren öffnen und anlegen</button>`;
+      const b = pane.querySelector("[data-bfig-open]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Figuren öffnen", "view.characters", {})));
+      return;
+    }
+    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}"><span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
+    pane.querySelectorAll("[data-bfig]").forEach(b => b.addEventListener("click", () => window.sendPrompt(GW.message(`Figur „${b.querySelector(".gw-bw-fig-n").textContent}“ öffnen`, "view.character", {character_id:b.dataset.bfig}))));
+  };
+  if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => render([], true));
+  else render([]);
 }
 function bookSources(){
   const src = (S.cfg && S.cfg.sources) || {}, bits = [];
@@ -9994,10 +10154,6 @@ function bookHistory(){
   const h = (S.projectGoal && S.projectGoal.PROGRESS && S.projectGoal.PROGRESS.history) || []; if (!h.length) return null;
   const rows = h.slice(-6).reverse().map(x => `<li><b>${esc(typeof deDate === "function" ? deDate(x.date) : x.date || "")}</b>${x.words != null ? ` · ${esc(typeof fmtNum === "function" ? fmtNum(x.words) : x.words)} Wörter` : ""}</li>`);
   const el = document.createElement("div"); el.className = "gw-bw-hist"; el.innerHTML = `<div class="gw-lbl">Verlauf</div><ul class="gw-info-l">${rows.join("")}</ul>`; return el;
-}
-function bookCharButton(frame){
-  const src = frame.querySelector("#gw-chars"); if (!src) return null;
-  const b = src.cloneNode(true); b.removeAttribute("id"); b.dataset.bchars = "1"; b.addEventListener("click", () => src.click()); return b;
 }
 function bookTab(frame, id){
   const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
@@ -10017,7 +10173,6 @@ function bookTabs(frame, right){
   };
   nodes.forEach(node => {
     if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')) add("chron", "Chronologie", "timeline", node);
-    else if (node.dataset && node.dataset.bchars) add("chars", "Figuren", "masks-theater", node);
     else {
       const head = (node.querySelector && node.querySelector("b") || {}).textContent || "";
       if (/Hintergrund-Warteschlange/.test(head)) add("queue", "Warteschlange", "list-check", node);
@@ -10026,7 +10181,7 @@ function bookTabs(frame, right){
       else add("history", "Verlauf", "history", node);
     }
   });
-  const ch = bookCharButton(frame); if (ch) add("chars", "Figuren", "masks-theater", ch);
+  add("chars", "Figuren", "masks-theater", null);   // #1455: Liste statt Link mit Anzahl
   const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
   const hist = bookHistory(); if (hist) add("history", "Verlauf", "history", hist);
   for (const [id, label, icon] of BOOK_TABS){
@@ -10037,8 +10192,10 @@ function bookTabs(frame, right){
     tabs.appendChild(t); right.appendChild(p);
   }
   if (!tabs.children.length) return;
+  bookCharList(panes.get("chars"));
   const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
   right.insertBefore(tabs, right.firstChild);
+  BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
     const ids = Array.from(tabs.querySelectorAll(".gw-tab")).map(t => t.dataset.btab), at = ids.indexOf(BOOK_WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
@@ -10067,8 +10224,13 @@ function bookSep(frame, left, right, kind, label){
 }
 function bookFold(frame, off){
   frame.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  foldSet(frame.querySelector("[data-bfold]"), off);
+  const b = frame.querySelector("[data-bfold]"); foldSet(b, off);
   const sep = frame.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+  // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
+  if (b){
+    if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
+    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+  }
 }
 function bookRestore(frame){
   const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
@@ -10077,26 +10239,46 @@ function bookRestore(frame){
   for (const k of Object.keys(WIDE_COLS)) wideSet(frame, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
   bookFold(frame, store.get("gw.wide.sideoff") === "1");
 }
+function bookWatchWidth(){
+  if (typeof window === "undefined" || typeof matchMedia !== "function" || BOOK_WIDE.mq) return;
+  BOOK_WIDE.mq = matchMedia("(min-width:1400px)");
+  const on = () => {
+    if (S.view !== "project" || typeof show !== "function" || BOOK_WIDE.resize) return;
+    BOOK_WIDE.resize = true;
+    Promise.resolve(show("project")).finally(() => { BOOK_WIDE.resize = false; });
+  };
+  if (BOOK_WIDE.mq.addEventListener) BOOK_WIDE.mq.addEventListener("change", on);
+}
 function bookWideApply(root){
+  bookWatchWidth();
   const frame = root.querySelector ? root.querySelector("#gw-frame") : null; if (!frame || frame.dataset.bookwide) return;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return;   // unter 1400 px bleibt die gestapelte Ansicht unverändert
   const one = root.closest ? root.closest(".one") : null, left = document.createElement("div"), main = document.createElement("div"), right = document.createElement("div");
   left.className = "gw-bw-col gw-bw-left"; main.className = "gw-bw-col gw-bw-main"; right.className = "gw-bw-col gw-bw-right";
-  const kids = Array.from(frame.children);
+  const kids = Array.from(frame.children), matter = [], chapters = [];
   // #1381: Spalten zuerst anhängen, dann füllen. Bricht danach etwas ab, bleiben Kapitel und Abschnitte sichtbar,
   // statt in Containern zu hängen, die nie im Dokument landen.
   frame.appendChild(left); frame.appendChild(main); frame.appendChild(right);
-  kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+  kids.forEach(el => { el.style.order = ""; });
   kids.forEach(el => {
     const ifv = el.getAttribute("data-gw-if") || "";
-    (ifv === "CHAPTERS" || ifv === "MATTER_FRONT" || ifv === "MATTER_BACK" ? left : ifv === "CHRONOLOGY_TEXT" ? right : main).appendChild(el);
+    if (ifv === "CHAPTERS") chapters.push(el);
+    else if (ifv === "MATTER_FRONT" || ifv === "MATTER_BACK") matter.push(el);
+    else if (ifv === "CHRONOLOGY_TEXT") right.appendChild(el);
+    else main.appendChild(el);
   });
   const goal = Array.from(root.children).find(el => el.hasAttribute && el.hasAttribute("data-gw-goal")); if (goal) main.appendChild(goal);
   if (one) Array.from(one.children).filter(el => el !== root && el.classList && el.classList.contains("card")).forEach(el => {
     const head = (el.querySelector("b") || {}).textContent || "";
-    if (el.classList.contains("chk-card")) main.appendChild(el);
+    if (el.classList.contains("chk-card")) main.appendChild(bookChecksAcc(el));
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
-  bookAttachSections(left); bookTabs(frame, right);
+  const rows = bookWideRows();
+  bookSitemap(left, rows, matter);
+  chapters.forEach(el => main.appendChild(el));   // #1455: Kapitelboxen unter die Prüfungen
+  bookAttachSections(main);
+  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => btn.addEventListener("click", () => store.set("gw.book.chap", btn.dataset.id)));
+  bookTabs(frame, right);
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
   frame.insertBefore(sepL, main); frame.insertBefore(sepS, right);
   frame.classList.add("gw-book-wide"); frame.dataset.bookwide = "on";
@@ -10107,6 +10289,7 @@ function bookWideApply(root){
 /* #1381: Die Buchansicht zeichnet nach, wenn die Struktur erst nach dem Aufbau eintrifft (später Ladevorgang, Reload, Deep-Link). */
 function bookWideRefresh(){
   if (typeof document === "undefined" || !document.querySelector || typeof S === "undefined") return false;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return false;
   const frame = document.querySelector("#gw-frame"); if (!frame) return false;
   const left = frame.querySelector(".gw-bw-left");
   if (!left){   // Aufbau kam vor den Kapiteln: Ansicht neu zeichnen, sobald es welche gibt (einmal, keine Schleife)
@@ -10116,12 +10299,11 @@ function bookWideRefresh(){
     }
     return true;
   }
-  left.querySelectorAll("button.gw-ch[data-id]").forEach(btn => {
-    const holder = btn.parentElement, box = holder && holder.nextElementSibling;   // bookAttachSections hängt die Liste hinter den Halter des Kapitels
-    if (box && box.classList && box.classList.contains("gw-bw-secs")) box.remove();
-    delete btn.dataset.bsecs;
-  });
-  bookAttachSections(left);
+  const main = frame.querySelector(".gw-bw-main"); if (!main) return true;
+  main.querySelectorAll(".gw-bw-secs").forEach(box => box.remove());
+  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => { delete btn.dataset.bsecs; });
+  bookSitemap(left, bookWideRows(), BOOK_WIDE.matter || []);
+  bookAttachSections(main);
   return true;
 }
 GW_PORTS.onBookStruct = () => bookWideRefresh();
