@@ -19,11 +19,14 @@ const html = JSON.parse('"' + row[0].replace(/"/g, '\\"').replace(/\\\\"/g, '\\"
         const box = document.createElement("div"); box.style.cssText = "width:" + col + "px"; document.body.appendChild(box);
         box.innerHTML = markup.replace(/\{\{CHAPTER_NUMBER\}\}/g, "7").replace(/\{\{CHAPTER_TITLE\}\}/g, "Herunterladen Ariovist").replace(/\{\{[A-Z_]+\}\}/g, "abgeschlossen").replace(/\{\{t:[^}]*\}\}/g, "x");
         const title = box.querySelector(".gw-r").children[1], rect = title.getBoundingClientRect(), lh = parseFloat(getComputedStyle(title).lineHeight) || 20;
-        return {width:rect.width, lines:Math.round(rect.height / lh), chars:title.textContent.length};
+        const root = getComputedStyle(document.documentElement);
+        return {width:rect.width, lines:Math.round(rect.height / lh), chars:title.textContent.length,
+          grow:root.getPropertyValue("--gw-chapter-title-grow").trim(), min:root.getPropertyValue("--gw-chapter-title-min").trim()};
       }, [html, col]);
       const ch8 = 8 * 7; // 8 Zeichen bei 14 px, grob
       if (r.width < ch8) throw Error(col + " px: Titel nur " + r.width + " px breit (zeichenweise Umbruch)");
       if (r.lines > 3) throw Error(col + " px: Titel läuft über " + r.lines + " Zeilen");
+      if (r.grow !== "12ch" || r.min !== "8ch") throw Error(col + " px: Kapitel-Tokens " + r.grow + "/" + r.min + " statt 12ch/8ch");
       await page.close();
     }
     console.log("PASS: Kapiteltitel bleibt lesbar bei 200, 250 und 400 px Spaltenbreite");

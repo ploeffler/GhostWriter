@@ -12,12 +12,17 @@ assert.equal(/\.gw-textbar/.test(read("web.css")), false, "keine Leiste über de
 // #1306: Seite nutzt den Platz abzüglich des gewählten Rands; Griff sichtbar; zu breite Altwerte fallen zurück
 const css = read("web.css");
 // #1383: äußerer Abstand an der Wurzel, beide Seiten gleich, mindestens 15 px; Lesebreite 48rem entfällt
-assert.match(css, /:root\{--gw-margin:24px\}/, "Rand-Vorgabe steht an der Wurzel");
-assert.match(css, /\.one\{max-width:none;padding-inline:var\(--gw-margin,24px\)\}/, "Inhaltsblock ohne Deckel, Rand auf beiden Seiten");
-assert.match(css, /main:has\(>\.one\)\{max-width:none;padding-inline:0\}/, "main gibt Deckel und Querrand ab, wenn .one darin liegt (#1426)");
+assert.match(css, /:root\{--gw-margin:var\(--space-24\)\}/, "Rand-Vorgabe steht an der Wurzel");
+assert.match(css, /\.one\{max-width:none;padding-inline:var\(--gw-margin,var\(--space-24\)\)\}/, "Inhaltsblock ohne Deckel, Rand auf beiden Seiten");
+assert.match(css, /main:has\(>\.one\)\{max-width:none;padding-inline:var\(--space-0\)\}/, "main gibt Deckel und Querrand ab, wenn .one darin liegt (#1426)");
+// #1445: Skala an einer Stelle; die Randlogik und die Kapitelzeile nutzen sie
+assert.match(css, /--space-0:0px/, "Abstand 0 als Token");
+assert.match(css, /--space-24:24px/, "Abstand 24 als Token");
+assert.match(css, /--gw-chapter-title-grow:12ch/, "Kapitelwachstum als Token");
+assert.match(css, /--gw-chapter-title-min:8ch/, "Kapitelminimum als Token");
 // #1431: kein fest geschriebener Anbietername im Markup der Chats
 for (const f of ["abschnitt-breit-web.js", "figuren-chat-web.js"]) assert.equal(/>\s*OpenHands\s*</.test(read(f)) || /Nachricht an OpenHands/.test(read(f)), false, "kein Anbieter-Literal in " + f);
-assert.match(css, /\.gw-ch \.gw-r>span:nth-child\(2\)\{flex:1 1 12ch!important;min-width:8ch!important;overflow-wrap:break-word!important\}/, "Kapiteltitel bleibt lesbar (#1429)");
+assert.match(css, /\.gw-ch \.gw-r>span:nth-child\(2\)\{flex:1 1 var\(--gw-chapter-title-grow\)!important;min-width:var\(--gw-chapter-title-min\)!important;overflow-wrap:break-word!important\}/, "Kapiteltitel bleibt lesbar (#1429)");
 assert.equal(/max-width:48rem/.test(css), false, "Lesebreite 48rem entfällt");
 assert.match(css, /\.gw-sep::after\{content:"⋯"/, "sichtbarer Griff am Trenner");
 assert.match(css, /\.gw-sep:hover::after/, "Griff hebt sich beim Überfahren hervor");
