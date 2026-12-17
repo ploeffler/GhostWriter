@@ -65,7 +65,7 @@ function gwDichteStart(){
 /* Einstellungszeile (#1450), fertig für die Einhängung in einstellungen-web.js. */
 function gwDichteEinstellungHtml(){
   const cur = gwDichteOn();
-  const row = (v, t, d) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="radio" name="gw-dichte" value="${v}" data-act="gw-dichte" ${cur === v ? "checked" : ""}><span><b>${t}</b><div class="dim">${d}</div></span></label>`;
+  const row = (v, t, d) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="radio" name="gw-dichte" value="${v}" data-act="gw-dichte" ${cur === v ? "checked" : ""}><span><b>${t}</b><div class="dim">${d}</div></span></label>`;
   return `<section class="card" data-gw-dichte-einstellung="1"><b>Informationsdichte</b>`
     + `<p class="dim" style="margin:6px 0">Gilt nur auf diesem Gerät. „Ruhig“ blendet ergänzende Hilfetexte aus; Status, Kosten, Freigaben, Fehler, Risiken und ungesicherte Änderungen bleiben sichtbar.</p>`
     + row(GW_DICHTE_VOLL, "Voll", "Alle Hilfetexte und Erläuterungen.")

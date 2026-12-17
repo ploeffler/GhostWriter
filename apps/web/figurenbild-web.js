@@ -45,15 +45,15 @@ async function kiFigurenStyleSave(form){
   const {style, problem} = kiFigurenStyleInputs(form); if (problem) return problem;
   let old = {}; try { old = window.jsyaml.load((await getFile("images/stil.yml", S.readRef, true)).text) || {}; } catch (e) {}
   const merged = Object.assign({}, old, style);
-  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Projekts gespeichert", {action:"figurenbild.stil.save"});
+  await commit([{path:"images/stil.yml", content:window.jsyaml.dump(merged, {lineWidth:-1})}], "Bildstil des Buchs gespeichert", {action:"figurenbild.stil.save"});
   KI.msg = "Bildstil gespeichert. Er gilt für neue Figurenbilder.";
   return "";
 }
 async function kiFigurenPanel(){
   const items = await kiFigurenData(), style = await kiFigurenStyle();
   const rows = items.map(c => {
-    const variants = c.bilder.length ? c.bilder.map(b => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:13px"><code>${esc(b.id)}</code> <span class="res ${b.status === "gewaehlt" ? "passed" : ""}">${esc(b.status || "idee")}</span><span class="dim">${esc((b.prompt || "").slice(0, 90))}${(b.prompt || "").length > 90 ? " …" : ""}</span>${b.status !== "gewaehlt" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="gewaehlt">Als gewählt</button>` : ""}${b.status !== "idee" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="idee">Als Idee</button>` : ""}</div>`).join("")
-      : '<p class="dim" style="font-size:13px;margin:4px 0">Noch keine Variante. Neue Bilder entstehen im Chat.</p>';
+    const variants = c.bilder.length ? c.bilder.map(b => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:var(--font-13)"><code>${esc(b.id)}</code> <span class="res ${b.status === "gewaehlt" ? "passed" : ""}">${esc(b.status || "idee")}</span><span class="dim">${esc((b.prompt || "").slice(0, 90))}${(b.prompt || "").length > 90 ? " …" : ""}</span>${b.status !== "gewaehlt" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="gewaehlt">Als gewählt</button>` : ""}${b.status !== "idee" ? `<button class="btn" data-ki-fig-pick data-figure="${esc(c.id)}" data-image="${esc(b.id)}" data-status="idee">Als Idee</button>` : ""}</div>`).join("")
+      : '<p class="dim" style="font-size:var(--font-13);margin:4px 0">Noch keine Variante. Neue Bilder entstehen im Chat.</p>';
     return `<details style="margin:8px 0"><summary><b>${esc(c.name)}</b> <span class="dim">· ${c.bilder.length} Variante${c.bilder.length === 1 ? "" : "n"}</span></summary>${variants}</details>`;
   }).join("");
   const styleForm = `<form data-ki-fig-style><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><label class="dim">Medium</label><select class="in" name="medium" style="max-width:200px">${kiOptions(KI_FIG_MEDIA, style.medium || "")}</select></div>

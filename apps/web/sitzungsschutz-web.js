@@ -78,8 +78,8 @@ function sitzungAbschirmen(){
   const min = sitzungMinuten(), el = document.createElement("div");
   el.id = "gw-sitzung-schirm";
   el.setAttribute("role", "alertdialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-live", "assertive");
-  el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#fbfaf7);color:var(--text-primary,#222)";
-  el.innerHTML = `<div style="max-width:420px;text-align:center"><b style="font-size:18px">Sitzung abgelaufen</b>
+  el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--surface-lock);color:var(--text-primary)";
+  el.innerHTML = `<div style="max-width:420px;text-align:center"><b style="font-size:var(--font-18)">Sitzung abgelaufen</b>
     <p style="margin:10px 0 0">${min ? `Nach ${esc(sitzungText(min))} ohne Eingabe wird abgemeldet.` : "Die Sitzung wird abgemeldet."} Die Ansicht ist gesperrt; ungesicherte Entwürfe bleiben auf diesem Gerät.</p></div>`;
   const host = document.body || document.documentElement;
   if (!host || !host.appendChild) return;
@@ -147,8 +147,13 @@ function sitzungSicherungGrund(){
 }
 const SITZUNG_GRUND = {
   no_token:"nicht angemeldet", ablauf:"Token abgelaufen", oh_abgelehnt:"KI-Schlüssel abgelehnt", offline:"keine Verbindung",
-  kein_anschluss:"Sicherung noch nicht angeschlossen", timeout:"Zeitüberschreitung", fehler:"Fehler bei der Sicherung", fehlgeschlagen:"nicht bestätigt"
+  kein_anschluss:"Sicherung noch nicht angeschlossen", timeout:"Zeitüberschreitung", fehler:"Fehler bei der Sicherung", fehlgeschlagen:"nicht bestätigt",
+  keine_sitzung:"keine offene Sitzung", ohne_zustimmung:"keine Zustimmung zur Cloud-Übertragung", ohne_kontext:"kein Buch geöffnet",
+  oeffentlich:"öffentliches Repository", laeuft:"Sicherung läuft bereits", unklar:"Ziel unklar", falsches_ziel:"anderes Ziel gesichert",
+  ohne_commit:"Bestätigung ohne Commit"
 };
+/* Ein abgelehnter KI-Schlüssel wird gemerkt, damit kein zweiter Versuch startet (Teil 2 meldet ihn hierher). */
+function sitzungOhMerken(v){ SITZUNG.ohAbgelehnt = !!v; store.set(SITZUNG_OH, v ? "1" : ""); }
 /* Begrenzt warten: die Abschirmung darf nicht auf das Netz warten. */
 function sitzungWettlauf(p, ms){
   return new Promise(resolve => {
@@ -295,7 +300,7 @@ function sitzungKarteHtml(){
   return `<section class="card" id="gw-sitzung"><b>Sitzung auf diesem Gerät</b>
     <p class="dim" style="margin:6px 0">${a ? `Angemeldet als <b>${esc(a.login)}</b> (GitHub-Kennung ${a.user_id}). ` : ""}Nach dieser Zeit ohne Eingabe wird abgemeldet: Token, Repository-Verlauf und Offline-Bestand dieses Kontos verschwinden, das Buch ist nicht mehr zu sehen. Ungesicherte Änderungen und Entwürfe bleiben und sind nur unter demselben Konto sichtbar.</p>
     <label for="gw-sitzung-frist">Automatisch abmelden nach</label>
-    <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:16px">${opt}</select>
+    <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:var(--font-16)">${opt}</select>
     <p class="dim" style="margin:10px 0 0"><b>Auf allen Geräten abmelden</b> – dieser Knopf meldet nur dieses Gerät ab. Andere Geräte lassen sich hier nicht abmelden:
       Ein persönlicher Token wird bei GitHub widerrufen (<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Fine-grained tokens</a>,
       <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">klassische Tokens</a>); ein OpenHands-Schlüssel in den
@@ -347,7 +352,9 @@ GW_PORTS.sitzung = {
   start: sitzungStart, tick: sitzungTick, pruefen: sitzungZugangPruefen, abmelden: sitzungAbmelden, zurueck: sitzungZurueck,
   minuten: sitzungMinuten, setzen: sitzungMinutenSet, text: sitzungText, abgelaufen: sitzungAbgelaufen, ablauf: sitzungAblauf,
   entwuerfe: sitzungEntwuerfe, entwurfSichern: sitzungEntwurfSichern, entwurfNehmen: sitzungEntwurfNehmen, entwurfVerwerfen: sitzungEntwurfVerwerfen,
-  karte: sitzungKarteHtml, grenze: ms => (SITZUNG.grenze = Math.max(0, Number(ms) || 0)), sichern: null
+  karte: sitzungKarteHtml, grenze: ms => (SITZUNG.grenze = Math.max(0, Number(ms) || 0)),
+  /* Der Sicherungsanschluss kommt aus einstellungen-web.js (Teil 2); ohne ihn wird trotzdem abgemeldet. */
+  sichern: typeof sitzungSichernAnschluss === "function" ? sitzungSichernAnschluss : null, ohAbgelehnt: sitzungOhMerken
 };
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "abschnitt-bearbeiten") sitzungEntwurfAngebot(); }; }
 { const prev = GW_PORTS.views && GW_PORTS.views.konten;   // Karte in der Kontenansicht, ohne konten-web.js umzubauen

@@ -56,7 +56,7 @@ function buch(o){
   // Speichern: nur das geänderte Feld, ein Commit, Kommentare bleiben
   const send = {fact_checking_default:"optional", typesetting:{page_size:"a5", font:"serif", font_size:11, title_page:true, imprint:true, toc:true, toc_depth:1}, updates:{auto:true}, changes:{auto_merge:false}, limits:{ai_budget_monthly:10, actions_minutes_monthly:null, actions_budget_monthly:null}};
   await A().psSave("settings", Object.assign(J(send), {typesetting:Object.assign(J(send.typesetting), {toc_depth:2})}));
-  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Projekteinstellungen geändert", action:"project.settings.update"});
+  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Bucheinstellungen geändert", action:"project.settings.update"});
   assert.equal(files["ghostwriter.yml"], GY0.replace("  formats:\n", "  toc_depth: 2\n  formats:\n").replace("  page_size: a5\n  font_size", "  page_size: a5\n  font_size") .replace("  toc_depth: 2\n  formats:\n  - pdf\n  - epub\n", "  formats:\n  - pdf\n  - epub\n  toc_depth: 2\n"));
   assert.deepEqual(J(calls.at(-1)), {show:"project"}); assert.equal(ctx.S.msg.kind, "ok");
   // Nichts geändert: kein Commit, Hinweis
@@ -72,7 +72,7 @@ function buch(o){
   // Quellen: Werte lesen, nur geänderte Felder schreiben, Verzeichnis-Optionen erhalten
   ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); d = await A().psSettingsData(); assert.deepEqual([d.SOURCES_NOTES, d.SOURCES_STYLE, d.SOURCES_BIB_GROUP, d.SOURCES_BIB_SCOPE], ["footnotes", "notes", "book", "cited"]);
   await A().psSave("settings", {sources:{notes:"none", style:"numeric", bibliography:{scope:"all", group:"chapter"}}});
-  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Projekteinstellungen geändert", action:"project.settings.update"});
+  assert.deepEqual(J(calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"Bucheinstellungen geändert", action:"project.settings.update"});
   const srcCfg = ctx.window.jsyaml.load(files["ghostwriter.yml"]); assert.deepEqual(J(srcCfg.sources), {notes:"none", style:"numeric", bibliography:{enabled:true, scope:"all", group:"chapter", title:"Literatur"}}); assert.match(files["ghostwriter.yml"], /^# Quellen bleiben kommentiert\n/);
   // Quellen: Standardwerte schreiben nichts, unbekannte Werte werden abgewiesen
   ({ctx, files, calls} = make({files:{"ghostwriter.yml":GY_SRC}})); await A().psSettingsData(); await A().psSave("settings", {sources:{notes:"footnotes", style:"notes", bibliography:{scope:"cited", group:"book"}}}); assert.equal(calls.some(c => c.files), false); assert.match(ctx.S.msg.html, /Keine Änderungen/);

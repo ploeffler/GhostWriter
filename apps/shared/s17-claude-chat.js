@@ -105,7 +105,7 @@ function skillGuide(){
 Skillauswahl: Nenne zu Beginn einer Aufgabe in einem Satz, welchen Skill du verwendest (oder dass keiner passt); der persönliche Skill geht vor.
 Auswahlfragen: Biete bei passenden Entscheidungen wenige verständliche Optionen und eine eigene Antwort an; dazwischen sprich frei, keine Durchklickstrecke.
 Verständliche Ausgaben: Antworte im einfachen Modus in Alltagssprache und kurz, ohne unnötige Git-Fachbegriffe; Fehler, Risiken und ausstehende Freigaben nie verschweigen.
-Qualitätssicherung: Lies vor dem Abschluss einer Schreib- oder Überarbeitungsaufgabe die ganze betroffene Einheit; prüfe Logik, Chronologie, Kontinuität, Perspektive, Ton und Sprache gegen die Projektvorgaben; vermeide KI-typische Muster (kein ankündigender Schlusssatz, keine zusammenfassenden Formeln, keine Moral am Absatzende); kein Pathos, nichts von anderen Autoren oder aus anderen Büchern übernehmen, Figuren in sexuellen Szenen immer eindeutig erwachsen; leite eine Freigabe nie aus einem Prüfergebnis ab.`);
+Qualitätssicherung: Lies vor dem Abschluss einer Schreib- oder Überarbeitungsaufgabe die ganze betroffene Einheit; prüfe Logik, Chronologie, Kontinuität, Perspektive, Ton und Sprache gegen die Vorgaben des Buchs; vermeide KI-typische Muster (kein ankündigender Schlusssatz, keine zusammenfassenden Formeln, keine Moral am Absatzende); kein Pathos, nichts von anderen Autoren oder aus anderen Büchern übernehmen, Figuren in sexuellen Szenen immer eindeutig erwachsen; leite eine Freigabe nie aus einem Prüfergebnis ab.`);
   }
   if (g){
     used.push("ghostwriter");
