@@ -81,7 +81,7 @@ Die folgende Folge beruht auf der Feinplanung 1.9.6–1.9.10 vom 14. Dezember 20
 | **Später** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
 | **2.0 · Figurengespräch** | Stufe 3 (#431) und zugehörige Gesprächsaktionen |
 | **2.1 · Veröffentlichen** | Plugins „Guide“ und „Veröffentlichen“, Trailer-Export im Plugin „Film“ |
-| **2.2 · Gestaltung** | Designs: Gestaltung der Web-App-Oberfläche (#1033, spätestens für diese Version); Vorarbeiten sind die Gestaltungswerte als Tokens (#1445, v1.9.19) und die Aufteilung des CSS nach Ansicht (#1408) |
+| **2.2 · Gestaltung** | Designs: Gestaltung der Web-App-Oberfläche (#1033, spätestens für diese Version); Vorarbeiten sind die Gestaltungswerte als Tokens (#1445, v1.9.19) und die Aufteilung des CSS nach Ansicht (#1408). Davon getrennt: Website-Thema in der Web-App wählen, also das Aussehen der Bibliothek-Website (#972; Kacheln mit Vorschau, Speichern in `ghostwriter.yml` als `public.theme`, spätestens für diese Version) |
 | **2.5 · Übersetzung** | Übersetzung des Buchs (#75) |
 
 Aus der Planung für 1.9.6 bleibt nichts offen; der Editor-Spike (#1144) wurde als nicht geplant geschlossen. Offen aus der früheren Planung für 1.9.5: Modelle/Preise (#661) und Fehlermeldungen aus Forks (#660). Offen aus der früheren Planung für 1.9.4: Assistenten-Grundsatz (#659) und Self-Publishing-Prüfung (#655). Die Upload-Architektur (#616) ist entschieden: keine eigene API und kein eigener Speicher.

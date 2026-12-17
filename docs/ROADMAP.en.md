@@ -81,7 +81,7 @@ This sequence follows the 1.9.6–1.9.10 fine planning of 14 December 2026 and t
 | **Later** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
 | **2.0 · Character conversation** | Stage 3 (#431) and related conversation actions |
 | **2.1 · Publishing** | “Guide” and “Publishing” plugins, trailer export in the “Film” plugin |
-| **2.2 · Appearance** | Designs: appearance of the web app interface (#1033, no later than this version); groundwork is the design values as tokens (#1445, v1.9.19) and splitting the CSS by view (#1408) |
+| **2.2 · Appearance** | Designs: appearance of the web app interface (#1033, no later than this version); groundwork is the design values as tokens (#1445, v1.9.19) and splitting the CSS by view (#1408). Separate from that: choosing the website theme in the web app, meaning the look of the library website (#972; tiles with preview, saved in `ghostwriter.yml` as `public.theme`, no later than this version) |
 | **2.5 · Translation** | Translation of the book (#75) |
 
 Nothing remains open from the 1.9.6 planning; the editor spike (#1144) was closed as not planned. Open from the earlier 1.9.5 planning: models/prices (#661) and error reports from forks (#660). Open from the earlier 1.9.4 planning: assistant principles (#659) and the self-publishing check (#655). The upload architecture (#616) is decided: no separate API and no separate storage.
