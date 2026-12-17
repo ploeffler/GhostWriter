@@ -15,7 +15,7 @@ function make(o){
   const head = el(), inserted = [];
   const box = {dataset:{id:"anna", role:"main"}, querySelector:sel => sel === "[data-figchat]" ? (inserted[0] || null) : (fields[sel] || null),
     insertBefore(node){ inserted.push(node); }};
-  const statusStub = async () => ({state:"ok", text:"idle", profile:"openhands/deepseek", cost:"Kosten: 0,0100 USD · 12 Tokens", messages:[
+  const statusStub = async () => o.status || ({state:"ok", text:"idle", profile:"openhands/deepseek", cost:"Kosten: 0,0100 USD · 12 Tokens", messages:[
       {kind:"message", from:"du", text:"Figurengespräch Anna Beispiel\n\nAntworte in der Rolle von Anna Beispiel. Bleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nName: Anna Beispiel\nRolle: Hauptfigur\n\nFrage:\nWie geht es dir?"},
       {kind:"message", from:"Agent", text:"*Szerwusz, servusz.* **Willkommen.**"}
     ]});
@@ -28,7 +28,15 @@ function make(o){
   vm.createContext(ctx);
   vm.runInContext(src + "\nthis.api = {figureChatPrompt, figureChatVisible, figureChatMarkdown, figureChatLamp, figureChatInitials, figureChatPanel, GW_PORTS};", ctx);
   ctx.ohStatusFigure = statusStub;
-  return {ctx, api:ctx.api, panel, parts, inserted, box};
+  let watch = null, prepStarts = 0;
+  if (o.prep){
+    ctx.figureVorbereitungKey = id => "k:" + id;
+    ctx.figureVorbereitungState = () => o.prep.state;
+    ctx.figureVorbereitungStart = async () => { prepStarts++; return o.prep.state; };
+    ctx.figureVorbereitungWatch = fn => { watch = fn; return () => {}; };
+    ctx.figureVorbereitungSendbar = () => o.prep.state.state !== "sandbox";
+  }
+  return {ctx, api:ctx.api, panel, parts, inserted, box, prep:() => ({watch, prepStarts})};
 }
 
 (async () => {
@@ -40,6 +48,12 @@ function make(o){
   assert.equal(api.figureChatLamp({state:"err", text:"HTTP 500"}).state, "err");
   assert.equal(api.figureChatLamp({state:"ok", text:"running"}).state, "busy");
   assert.equal(api.figureChatLamp({state:"ok", text:"idle"}).state, "ok");
+  // #1452: ohne Vorlauf nicht grün; Sandbox, Start, bereit und Fehler getrennt.
+  assert.equal(api.figureChatLamp({state:"none"}, null).state, "busy");
+  assert.equal(api.figureChatLamp({state:"none"}, {state:"sandbox", text:"Sandbox wird vorbereitet …"}).state, "busy");
+  assert.equal(api.figureChatLamp({state:"none"}, {state:"init", text:"Gespräch startet …"}).state, "init");
+  assert.equal(api.figureChatLamp({state:"none"}, {state:"err", text:"Kontingent erschöpft"}).state, "err");
+  assert.equal(api.figureChatLamp({state:"none"}, {state:"ready", text:"bereit"}).state, "ok");
 
   ({api, panel, parts, inserted} = make());
   api.figureChatPanel({querySelector:sel => sel === "#gw-figur" ? ({dataset:{id:"anna", role:"main"}, querySelector:sel2 => sel2 === "[data-figchat]" ? (inserted[0] || null) : sel2 === "#f-name" ? {value:"Anna Beispiel"} : sel2 === "#f-role" ? {value:"main"} : sel2 === "figure img" ? {src:"data:image/jpeg;base64,abc"} : null, insertBefore(node){ inserted.push(node); }}) : null});
@@ -61,6 +75,32 @@ function make(o){
   noPic.api.figureChatPanel({querySelector:sel => sel === "#gw-figur" ? ({dataset:{id:"anna"}, querySelector:sel2 => sel2 === "[data-figchat]" ? null : sel2 === "#f-name" ? {value:"Anna Beispiel"} : sel2 === "#f-role" ? {value:"main"} : sel2 === "figure img" ? null : null, insertBefore(node){ noPic.inserted.push(node); }}) : null});
   assert.match(noPic.panel.innerHTML, />AB</);
   assert.doesNotMatch(noPic.panel.innerHTML, /<img/);
+
+  // #1452: Beim Öffnen läuft der Vorlauf; „bereit“ erst nach seinem belegten Abschluss.
+  const prep = {state:{state:"sandbox", text:"Sandbox wird vorbereitet …"}};
+  const withPrep = make({prep});
+  withPrep.api.figureChatPanel({querySelector:sel => sel === "#gw-figur" ? ({dataset:{id:"anna", role:"main"}, querySelector:sel2 => sel2 === "[data-figchat]" ? (withPrep.inserted[0] || null) : sel2 === "#f-name" ? {value:"Anna Beispiel"} : sel2 === "#f-role" ? {value:"main"} : sel2 === "figure img" ? {src:"data:image/jpeg;base64,abc"} : null, insertBefore(node){ withPrep.inserted.push(node); }}) : null});
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(withPrep.prep().prepStarts, 1, "Vorlauf startet beim Öffnen");
+  assert.equal(withPrep.parts[".gw-figchat-state"].textContent, "Sandbox wird vorbereitet …");
+  assert.equal(withPrep.parts[".gw-figchat-lamp"].dataset.state, "busy");
+  assert.match(withPrep.parts[".gw-wchat-hint"].textContent, /Sandbox wird vorbereitet/);
+  prep.state = {state:"ready", text:"bereit"};
+  withPrep.prep().watch("k:anna", prep.state);
+  assert.equal(withPrep.parts[".gw-figchat-state"].textContent, "bereit");
+  assert.equal(withPrep.parts[".gw-figchat-lamp"].dataset.state, "ok");
+  assert.equal(withPrep.parts[".gw-wchat-hint"].textContent, "Bereit.");
+  assert.doesNotMatch(withPrep.parts[".gw-wchat-hint"].textContent, /Die erste Nachricht startet sie/);
+
+  // Ohne vorhandene Sitzung nennt der Hinweis den vorbereiteten Raum statt „Die erste Nachricht startet sie“.
+  const prepLeer = {state:{state:"sandbox", text:"Sandbox wird vorbereitet …"}};
+  const leer = make({prep:prepLeer, status:{state:"none", text:"keine Sitzung", messages:[]}});
+  leer.api.figureChatPanel({querySelector:sel => sel === "#gw-figur" ? ({dataset:{id:"anna", role:"main"}, querySelector:sel2 => sel2 === "[data-figchat]" ? (leer.inserted[0] || null) : sel2 === "#f-name" ? {value:"Anna Beispiel"} : sel2 === "#f-role" ? {value:"main"} : sel2 === "figure img" ? {src:"data:image/jpeg;base64,abc"} : null, insertBefore(node){ leer.inserted.push(node); }}) : null});
+  await new Promise(r => setTimeout(r, 10));
+  prepLeer.state = {state:"ready", text:"bereit"};
+  leer.prep().watch("k:anna", prepLeer.state);
+  assert.equal(leer.parts[".gw-wchat-hint"].textContent, "Bereit. Die erste Frage geht an dieses Gespräch.");
+  assert.doesNotMatch(leer.parts[".gw-wchat-hint"].textContent, /Die erste Nachricht startet sie/);
 
   console.log("figuren-chat-kopf.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
