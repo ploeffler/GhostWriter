@@ -347,6 +347,9 @@ const OH_BASE = "https://app.all-hands.dev", OH_KEY_KEY = "gw.ki.openhands", OH_
 function ohKey(){ return store.get(OH_KEY_KEY) || ""; }
 function ohKeyWrite(v){ store.set(OH_KEY_KEY, v || ""); ohCheckClear(); }
 const OH_PENDING_TTL = 15 * 60 * 1000, OH_PENDING_NOTASK_TTL = 60 * 1000;
+/* #1458: Die Plattform verschweigt die Git-Ausgabe und meldet immer denselben Klonfehler (OpenHands #20128).
+   Er ist meist vorübergehend; erkannt wird nur dieser eindeutige Text, nicht „Branch fehlt“ oder „kein Zugriff“. */
+const OH_CLONE_FAILURE = /could not clone the selected repository/i;
 let OH_SERVER_ANCHOR = null, OH_SERVER_ANCHOR_KEY = "", OH_SERVER_ANCHOR_KNOWN = false;
 function ohAnchors(){ try { const o = JSON.parse(store.get(OH_ANCHOR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function ohAnchorGet(book){ return ohAnchors()[book] || null; }
@@ -796,9 +799,19 @@ async function ohBookCheck(opts){
   return OH_CHECK;
 }
 function ohStartTaskError(t){
-  if (!(t && (t.status === "ERROR" || t.status === "FAILED"))) return "";
+  const fail = ohStartTaskFailure(t);
+  return fail ? fail.message : "";
+}
+/* #1458: Ein bestätigter Fehlstart bleibt auswertbar – Status, Task, Originaldetail und eine bereits
+   vorhandene Konversations-ID. `clone` kennzeichnet den eindeutigen Klonfehler; Pending und Netzfehler
+   tragen kein `terminal` und lösen keinen zweiten Start aus. */
+function ohStartTaskFailure(t, task, conversation_id){
+  if (!(t && (t.status === "ERROR" || t.status === "FAILED"))) return null;
   const detail = String(t.detail || "").trim(), plain = typeof aiLaufPlain === "function" ? aiLaufPlain(detail) : "";
-  return "OpenHands konnte die Sitzung nicht starten (" + t.status + ")." + (plain ? " " + plain : "") + (detail ? " Originaltext: " + detail : "");
+  return {terminal:true, status:t.status, task:String(task || ""), detail,
+    conversation_id:String(conversation_id || t.app_conversation_id || ""),
+    clone:OH_CLONE_FAILURE.test(detail),
+    message:"OpenHands konnte die Sitzung nicht starten (" + t.status + ")." + (plain ? " " + plain : "") + (detail ? " Originaltext: " + detail : "")};
 }
 async function ohWaitStart(started, ctx){
   ctx = ctx || {};
@@ -815,8 +828,8 @@ async function ohWaitStart(started, ctx){
       reuseFallback = reuseFallback || !!t.sandbox_reuse_fallback;
       warmPool = warmPool || !!t.sandbox_from_warm_pool;
       ohPendingSet(key, {task, conversation_id:id || ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:t.status || "pending"});
-      const err = ohStartTaskError(t);
-      if (err){ ohPendingDrop(key, ctx.book); throw {message:err, status:t.status}; }
+      const fail = ohStartTaskFailure(t, task, id || ctx.conversation_id);
+      if (fail){ ohPendingDrop(key, ctx.book); throw fail; }
     }
     if (!id) await new Promise(done => setTimeout(done, 1500));
   }
@@ -833,8 +846,8 @@ async function ohPendingResolve(key, book){
   }
   const r = await ohFetch("/api/v1/app-conversations/start-tasks?ids=" + encodeURIComponent(p.task));
   const t = Array.isArray(r) ? r[0] : (r && (r.items || r.start_tasks) ? (r.items || r.start_tasks)[0] : r);
-  const err = ohStartTaskError(t);
-  if (err){ ohPendingDrop(key, book); throw {message:err, status:t.status}; }
+  const fail = ohStartTaskFailure(t, p.task, p.conversation_id);
+  if (fail){ ohPendingDrop(key, book); throw fail; }
   if (t && t.app_conversation_id){
     ohPendingDrop(key, book);
     return {id:t.app_conversation_id, sandbox:t.sandbox_id || p.sandbox_id || "", task:p.task, conversation_id:p.conversation_id || "",
