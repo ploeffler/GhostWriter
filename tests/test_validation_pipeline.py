@@ -45,6 +45,39 @@ class HistoricalApprovalTest(unittest.TestCase):
         self.assertTrue(any('doppelt' in e for e in self.check([self.ref, self.ref])))
 
 
+class ProfileDesignTest(unittest.TestCase):
+    """#1448: profil/<login>.yml trägt nur design und updated; alles andere wird abgelehnt."""
+    def setUp(self):
+        self.tmp = __import__('tempfile').TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        shutil.copytree(FIXTURE, self.project, dirs_exist_ok=True)
+        (self.project / 'profil').mkdir()
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import validate_project
+        self.validate = validate_project.check_project
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def profile_errors(self, name, text):
+        path = self.project / 'profil' / name
+        path.write_text(text, encoding='utf-8')
+        return [e for e in self.validate(self.project) if str(path) in e]
+
+    def test_valid_profile_is_accepted(self):
+        self.assertEqual(self.profile_errors('peter.yml', 'design: papier\nupdated: "2026-12-17T12:00:00Z"\n'), [])
+
+    def test_unknown_field_and_design_are_rejected(self):
+        errors = self.profile_errors('peter.yml', 'design: papier\nupdated: "2026-12-17T12:00:00Z"\nsecret: x\n')
+        self.assertTrue(any('secret' in e for e in errors), errors)
+        errors = self.profile_errors('peter.yml', 'design: alt\nupdated: "2026-12-17T12:00:00Z"\n')
+        self.assertTrue(any('alt' in e for e in errors), errors)
+
+    def test_filename_is_the_lowercase_login(self):
+        errors = self.profile_errors('Peter.yml', 'design: papier\nupdated: "2026-12-17T12:00:00Z"\n')
+        self.assertTrue(any('Dateiname' in e for e in errors), errors)
+
+
 class MissingSectionFileTest(unittest.TestCase):
     def setUp(self):
         self.tmp = __import__('tempfile').TemporaryDirectory()
