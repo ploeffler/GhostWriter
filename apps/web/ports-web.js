@@ -82,10 +82,12 @@ async function rest(method, path, body, accept){
   } catch (e) { if (typeof netFailed === "function") netFailed(); throw {code:"offline", message:"Keine Verbindung zu GitHub."}; }
   const text = await res.text(); if (guard) guard();
   if (!res.ok){
+    if (res.status >= 500 && typeof netFailed === "function") netFailed();   // GitHub antwortet mit Fehler: nachprüfen lassen, nicht sofort melden (#1454)
     let msg = ""; try { msg = (JSON.parse(text) || {}).message || ""; } catch (e) {}
     let retryAfter = 0; try { retryAfter = Number(res.headers && res.headers.get && res.headers.get("retry-after")) || 0; } catch (e) {}   // Sekunden, nur bei Begrenzung (#1025)
     throw Object.assign({code:res.status >= 500 ? "server_unavailable" : "http_" + res.status, status:res.status, message:msg || res.statusText || ("HTTP " + res.status), endpoint:typeof errEndpoint === "function" ? errEndpoint(method, path) : ""}, retryAfter ? {retryAfter} : {});
   }
+  if (typeof netOk === "function") netOk();   // jede erfolgreiche Antwort belegt Erreichbarkeit, auch beim Schreiben (#1454); 401/403 zählt weder als Erfolg noch als Ausfall
   try { const x = res.headers && res.headers.get && res.headers.get("github-authentication-token-expiration"); if (x && typeof LAST_HDR !== "undefined") LAST_HDR.expires = x; } catch (e) {}
   if (accept && !/json/.test(accept)) return text;       // roher Text (Datei, Commit-Kennung)
   try { return text ? JSON.parse(text) : null; } catch (e) { return text; }
