@@ -1,0 +1,14 @@
+/* Einstellungen (#1408, Q352): Akkordeon-Gruppen, Kurzstatus und Wertetabelle. */
+/* Einstellungen als Akkordeon (#1057): eine Gruppe je Zweck, Kurzstatus in der Kopfzeile */
+.set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.set-head b{font-size:var(--font-20)}
+.set-acc{margin:0 0 10px}
+.set-ic{font-size:var(--font-17);line-height:1;color:var(--text-secondary)}
+.set-st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:var(--font-12);color:var(--text-secondary);max-width:62%;text-align:right}
+.set-body>.card{margin:0 0 10px}
+.set-body>.card:last-child{margin-bottom:0}
+.kv{width:100%;border-collapse:collapse;margin:6px 0}
+.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
+.kv td:first-child{width:38%}
+.card{margin-bottom:12px}
+@media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}

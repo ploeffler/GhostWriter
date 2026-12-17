@@ -3,14 +3,14 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const css = ["web.css","kopfzeile.css","lampen.css","konten.css","einstellungen.css","regal.css","abschnitt.css","kapitel.css","buch.css","figuren.css","laeufe.css","dialoge.css","spaltengeruest.css","kapitel-tags.css","figur-kopf.css","figur-breit.css","beziehungen.css","figuren-chips.css","buch-chronologie.css","sandbox-wach.css","gespraeche-aufraeumen.css","fortschritt.css"].map(read).join("\n");
 // Vorlage aus der Laufzeit holen (ein JS-Zeichenfolgenliteral)
 // #1308: kein „Nur Text“-Knopf mehr über dem Manuskript; der Zustand kommt aus den Einstellungen
 const breitSrc = read("abschnitt-breit-web.js");
 assert.equal(/data-wtext|Nur Text/.test(breitSrc), false, "kein Nur-Text-Knopf auf der Abschnittsseite");
 assert.match(breitSrc, /gw-texton", store\.get\("gw\.wide\.text"\) === "1"/, "beim Aufbau aus dem gemerkten Zustand");
-assert.equal(/\.gw-textbar/.test(read("web.css")), false, "keine Leiste über dem Text mehr");
+assert.equal(/\.gw-textbar/.test(css), false, "keine Leiste über dem Text mehr");
 // #1306: Seite nutzt den Platz abzüglich des gewählten Rands; Griff sichtbar; zu breite Altwerte fallen zurück
-const css = read("web.css");
 // #1383: äußerer Abstand an der Wurzel, beide Seiten gleich, mindestens 15 px; Lesebreite 48rem entfällt
 assert.match(css, /:root\{--gw-margin:var\(--space-24\)\}/, "Rand-Vorgabe steht an der Wurzel");
 assert.match(css, /\.one\{max-width:none;padding-inline:var\(--gw-margin,var\(--space-24\)\)\}/, "Inhaltsblock ohne Deckel, Rand auf beiden Seiten");
@@ -121,7 +121,7 @@ assert.match(src, /send\.disabled = !loaded \|\| busy \|\| !ohKey\(\) \|\| !ohCo
 assert.doesNotMatch(src, /send\.disabled = .*ohQuotaBlocked\(\)/);
 assert.match(src, /bestehende Sandbox wird weiter genutzt/);
 // #1300: breite Buchansicht mit Kapiteln/Abschnitten links und Reitern rechts
-const bwCss = read("web.css");
+const bwCss = read("buch.css");
 assert.match(bwCss, /#gw-frame\.gw-book-wide\{display:grid!important;grid-template-columns:var\(--gw-list,250px\) 10px minmax\(0,1fr\) 10px var\(--gw-side,360px\)/);
 assert.match(bwCss, /#gw-frame\.gw-book-wide>\.gw-bw-left\{grid-column:1/);
 assert.match(bwCss, /#gw-frame\.gw-book-wide>\.gw-bw-right\{grid-column:5/);

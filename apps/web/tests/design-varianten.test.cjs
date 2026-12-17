@@ -57,7 +57,7 @@ test("Acht Kombinationen hell/dunkel: Text, Bedienung, Fokus, Auswahl, Markierun
   let browser;
   try { browser = await chromium.launch({executablePath: process.env.GW_TEST_BROWSER || "/usr/bin/chromium", args:["--no-sandbox"]}); }
   catch { return t.skip("Chromium fehlt; Browsermessung mit GW_TEST_BROWSER ausführen"); }
-  const css = [appCss, read("web.css"), read("buch-breit.css"), variants, read("vendor/easymde.min.css")].join("\n");
+  const css = [appCss, ...["web.css","kopfzeile.css","lampen.css","konten.css","einstellungen.css","regal.css","abschnitt.css","kapitel.css","buch.css","figuren.css","laeufe.css","dialoge.css","spaltengeruest.css","kapitel-tags.css","figur-kopf.css","figur-breit.css","beziehungen.css","figuren-chips.css","buch-chronologie.css","sandbox-wach.css","gespraeche-aufraeumen.css","fortschritt.css"].map(read), read("buch-breit.css"), variants, read("vendor/easymde.min.css")].join("\n");
   const get = (page, sel, props) => page.locator(sel).first().evaluate((n, p) => { const s = getComputedStyle(n); return Object.fromEntries(p.map(k => [k, s[k]])); }, props);
   const pairs = [
     ["body", "body", "color", "backgroundColor", "text"],

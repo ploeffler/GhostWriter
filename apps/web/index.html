@@ -145,6 +145,10 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-goal-spark{display:block;margin-top:6px;max-width:100%;height:28px}
 .gw-goal-spark polyline{fill:none;stroke:var(--text-accent);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .gw-book>.gw-goal{margin:8px 0 0;padding:8px 0 0;border:0;border-top:.5px solid var(--border);border-radius:0;background:transparent}
+/* Grundlagen der Web-App (#1408, Q352): Tokens, Maße und das gemeinsame App-Gerüst.
+   Die Ansichten liegen in eigenen Dateien neben ihrem *-web.js; index.src.html setzt sie
+   zusammen: Grundlagen, Ansichten, danach buch-breit.css, design-varianten.css und
+   informationsdichte.css. Keine Gestaltungsänderung, nur Aufteilung. */
 /* Abstands-Skala (#1445): benannte Tokens für die heute verwendeten Werte.
    Die Tokens bilden die vorhandenen px-Werte 1:1 ab; 4/8/12/16 px entsprechen den
    vorhandenen --gap- und --pad-Werten. Die Schriftskala steht im Design-Vertrag (#1446)
@@ -165,6 +169,14 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
   --gw-chapter-title-grow:12ch;
   --gw-chapter-title-min:8ch;
 }
+/* Äußerer Abstand des Buchinhalts (#1383): --gw-margin steht an der Wurzel und gilt damit in Buch-, Abschnitts-
+   und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
+:root{--gw-margin:var(--space-24)}
+.one{max-width:none;padding-inline:var(--gw-margin,var(--space-24))}
+/* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
+main:has(>.one){max-width:none;padding-inline:var(--space-0)}
+/* Kopfzeile und obere Leisten (#1408, Q352): Marke, Version, Kontingent, Pfad,
+   Zahnrad-Knöpfe, Netz-, Update- und Ungesichert-Leiste. Aus web.css herausgelöst. */
 .netbar{padding:8px 16px;font-size:var(--font-13);text-align:center;background:var(--surface-2);border-bottom:.5px solid var(--border);color:var(--text-primary)}
 .netbar.off{background:var(--netbar-off-bg);color:var(--netbar-off-text)}
 .netbar[hidden]{display:none}
@@ -178,38 +190,27 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
-#errtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;background:var(--surface-toast);color:var(--text-inverse);padding:10px 14px;border-radius:8px;font-size:var(--font-13);z-index:20}
-#errtoast .link{color:var(--text-toast-link)}
-.gw-acc{margin:10px 0;border:.5px solid var(--border);border-radius:8px;background:var(--surface-1)}
-.gw-acc>summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;cursor:pointer;list-style:none;font-size:var(--font-15)}
-.gw-acc>summary::-webkit-details-marker{display:none}
-.gw-acc>summary::before{content:"▸";font-size:var(--font-12);color:var(--text-secondary);transition:transform .15s}
-.gw-acc[open]>summary::before{transform:rotate(90deg)}
-.gw-acct{font-weight:600}
-.gw-accm{font-size:var(--font-12);color:var(--text-secondary)}
-.gw-accbar{display:inline-block;width:90px;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
-.gw-accbar i{display:block;height:100%;background:var(--text-accent)}
-.gw-accopen{margin-left:auto}
-.gw-acc>.gw-shelf{padding:0 14px 14px}
-/* Einstellungen als Akkordeon (#1057): eine Gruppe je Zweck, Kurzstatus in der Kopfzeile */
-.set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.set-head b{font-size:var(--font-20)}
-.set-acc{margin:0 0 10px}
-.set-ic{font-size:var(--font-17);line-height:1;color:var(--text-secondary)}
-.set-st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:var(--font-12);color:var(--text-secondary);max-width:62%;text-align:right}
+.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
+#ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
+/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
+.gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
+@media (max-width:600px){
+  header{gap:4px 6px;padding:6px max(3vw,10px)}
+  .brand{font-size:var(--font-0);gap:0}
+  .vers{display:none}
+  header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
+  .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+  .crumbs::-webkit-scrollbar{display:none}
+  .crumbs>*{flex:none;white-space:nowrap}
+}
+
+.gear[hidden]{display:none}
+/* Statuslampen und -punkte (#1408, Q352): KI-Status in der Kopfzeile, Punkt in den
+   Einstellungen, Punkte der Abschnittsliste, Lampe im Figurengespräch. */
 .set-dot{width:8px;height:8px;border-radius:50%;background:var(--text-secondary);flex:none}
 .set-st.ok .set-dot{background:var(--status-ok)}
 .set-st.warn .set-dot{background:var(--status-warn)}
 .set-st.err .set-dot{background:var(--status-err)}
-.set-body>.card{margin:0 0 10px}
-.set-body>.card:last-child{margin-bottom:0}
-.kv{width:100%;border-collapse:collapse;margin:6px 0}
-.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
-.kv td:first-child{width:38%}
-.card{margin-bottom:12px}
-@media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
-.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
-#ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 .kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
 .kistatus:hover{background:var(--surface-2)}
 .kistatus:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
@@ -223,6 +224,42 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .kistatus[data-state="warn"] .kistatus-lamp{background:var(--status-warn-strong);box-shadow:0 0 0 3px var(--status-warn-ring)}
 .kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy);box-shadow:0 0 0 3px var(--status-busy-ring)}
 @media (max-width:700px){.kistatus{max-width:36px;padding:var(--space-6) var(--space-8)}.kistatus-text{display:none}}
+@media (max-width:600px){
+  #kistatus{order:1;padding:var(--space-6) var(--space-8)}
+}
+.gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
+.gw-dot-ok{background:var(--status-ok)}.gw-dot-ready{background:var(--status-ready)}.gw-dot-work{background:var(--brand)}.gw-dot-plan{background:var(--border-strong)}
+.gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
+.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 3px var(--status-ok-alt-ring)}
+.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 3px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="err"]{background:var(--status-err-alt);box-shadow:0 0 0 3px var(--status-err-alt-ring)}
+/* Konten (#1408, Q352): Akkordeon der Kontenliste in der Kopfzeile. */
+.gw-acc{margin:10px 0;border:.5px solid var(--border);border-radius:8px;background:var(--surface-1)}
+.gw-acc>summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;cursor:pointer;list-style:none;font-size:var(--font-15)}
+.gw-acc>summary::-webkit-details-marker{display:none}
+.gw-acc>summary::before{content:"▸";font-size:var(--font-12);color:var(--text-secondary);transition:transform .15s}
+.gw-acc[open]>summary::before{transform:rotate(90deg)}
+.gw-acct{font-weight:600}
+.gw-accm{font-size:var(--font-12);color:var(--text-secondary)}
+.gw-accbar{display:inline-block;width:90px;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.gw-accbar i{display:block;height:100%;background:var(--text-accent)}
+.gw-accopen{margin-left:auto}
+.gw-acc>.gw-shelf{padding:0 14px 14px}
+/* Einstellungen (#1408, Q352): Akkordeon-Gruppen, Kurzstatus und Wertetabelle. */
+/* Einstellungen als Akkordeon (#1057): eine Gruppe je Zweck, Kurzstatus in der Kopfzeile */
+.set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.set-head b{font-size:var(--font-20)}
+.set-acc{margin:0 0 10px}
+.set-ic{font-size:var(--font-17);line-height:1;color:var(--text-secondary)}
+.set-st{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:var(--font-12);color:var(--text-secondary);max-width:62%;text-align:right}
+.set-body>.card{margin:0 0 10px}
+.set-body>.card:last-child{margin-bottom:0}
+.kv{width:100%;border-collapse:collapse;margin:6px 0}
+.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
+.kv td:first-child{width:38%}
+.card{margin-bottom:12px}
+@media (max-width:600px){.set-st{max-width:100%;flex-basis:100%;margin-left:0;text-align:left}}
+/* Bücherregal (#1408, Q352): Auflagen-Akkordeon an der Karte und Kopfzeile des Regals. */
 .gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
 /* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
 .gw-card:has(>.gw-eds2:not([hidden])){gap:0}
@@ -242,19 +279,10 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 #gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
 @media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
-/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
-.gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
-@media (max-width:600px){
-  header{gap:4px 6px;padding:6px max(3vw,10px)}
-  .brand{font-size:var(--font-0);gap:0}
-  .vers{display:none}
-  #kistatus{order:1;padding:var(--space-6) var(--space-8)}
-  header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
-  .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
-  .crumbs::-webkit-scrollbar{display:none}
-  .crumbs>*{flex:none;white-space:nowrap}
-}
-
+/* Spaltengerüst (#1488, Q363): Platzhalter aus Q352 (#1408).
+   Raster, Trenngriffe und Einklappen folgen in Q363. */
+/* Abschnittsansicht (#1408, Q352): Editor, Bausteine, breite Ansicht mit Abschnittsliste,
+   Nachbarabsätzen, Hinweisen, Auswahlleiste und Chat in der mittleren Spalte. */
 /* EasyMDE für die Abschnittsseite; einfaches Textfeld mit ?editor=text. */
 .EasyMDEContainer{min-width:0;color:var(--text-editor)}
 .EasyMDEContainer .CodeMirror{font:inherit;line-height:1.7;overflow-wrap:anywhere}
@@ -282,7 +310,6 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 /* #838: Quelltext bleibt lesbar; Markdown-Syntax tritt optisch zurück. */
 .EasyMDEContainer .CodeMirror .cm-header-1,.EasyMDEContainer .CodeMirror .cm-header-2,.EasyMDEContainer .CodeMirror .cm-header-3,.EasyMDEContainer .CodeMirror .cm-header-4,.EasyMDEContainer .CodeMirror .cm-header-5,.EasyMDEContainer .CodeMirror .cm-header-6{font-size:inherit!important;line-height:inherit!important;margin:0}
 .EasyMDEContainer .CodeMirror .cm-formatting{color:var(--text-secondary);opacity:.7}
-.gear[hidden]{display:none}
 /* Bausteine (#792): Formular unter der Editorleiste, Platzhalter-Karte; keine runden Ecken */
 .gw-bs{margin:0 0 12px;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-2);color:var(--text-primary)}
 .gw-bs-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
@@ -300,14 +327,6 @@ aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-hei
 .gw-bs-card-note{margin:6px 0 0;font-size:var(--font-12)}
 .gw-bs-src{margin:0 0 10px;padding:8px;font:var(--font-12)/1.45 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-1);border:.5px solid var(--border)}
 .gw-bs-actions{display:flex;flex-wrap:wrap;gap:8px}
-/* Äußerer Abstand des Buchinhalts (#1383): --gw-margin steht an der Wurzel und gilt damit in Buch-, Abschnitts-
-   und Einstellungsansicht. Der Inhaltsblock hat keinen eigenen Deckel mehr; beide Seiten bekommen denselben Rand. */
-:root{--gw-margin:var(--space-24)}
-.one{max-width:none;padding-inline:var(--gw-margin,var(--space-24))}
-/* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
-main:has(>.one){max-width:none;padding-inline:var(--space-0)}
-/* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
-.gw-ch .gw-r>span:nth-child(2){flex:1 1 var(--gw-chapter-title-grow)!important;min-width:var(--gw-chapter-title-min)!important;overflow-wrap:break-word!important}
 /* Breite Abschnittsseite (#756 B1): ab 1400 px Abschnitte | Text | Reiter; darunter wie bisher. Hüllen stehen darunter auf display:contents, die Blöcke behalten per order ihre Reihenfolge. */
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
@@ -359,8 +378,6 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 .gw-sn-item.cur{background:var(--bg-accent);border-left-color:var(--text-accent);font-weight:600;cursor:default}
 .gw-sn-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .gw-sn-t{min-width:0;overflow-wrap:anywhere}
-.gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
-.gw-dot-ok{background:var(--status-ok)}.gw-dot-ready{background:var(--status-ready)}.gw-dot-work{background:var(--brand)}.gw-dot-plan{background:var(--border-strong)}
 .gw-sn-step{display:flex;gap:8px}.gw-sn-step .btn{flex:1}
 /* Q180 (#1086): Unterabschnitte in der linken Spalte, Einfügen und Medienwarnung */
 .gw-sn-sub{list-style:none;margin:var(--space-2) 0 var(--space-6);padding:0 0 0 var(--space-10);border-left:.5px solid var(--border)}
@@ -401,21 +418,9 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 .gw-wchat-in textarea{width:100%;box-sizing:border-box;min-height:64px;padding:var(--space-8);border:.5px solid var(--border-strong);background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:var(--font-14);resize:vertical}
 .gw-wchat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);margin:0 var(--space-12) var(--space-8)}
 .gw-wchat-msg{margin:0 var(--space-12) var(--space-10);font-size:var(--font-12)}
-.gw-figchat-head{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-10) var(--space-12) var(--space-8);min-height:44px;overflow:hidden}
-.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:var(--font-14);font-weight:600;color:var(--text-secondary);overflow:hidden}
-.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
-.gw-figchat-meta{display:flex;align-items:baseline;gap:var(--space-6);min-width:0;flex:1;flex-wrap:wrap;font-size:var(--font-13)}
-.gw-figchat-meta b{font-size:var(--font-14);overflow-wrap:anywhere}
-.gw-figchat-meta span{font-size:var(--font-12);color:var(--text-secondary)}
-.gw-figchat-meta b+span::before{content:"·";margin-right:var(--space-6)}
-.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap}
-.gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
-.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 3px var(--status-ok-alt-ring)}
-.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 3px var(--status-busy-alt-ring)}
-.gw-figchat-lamp[data-state="err"]{background:var(--status-err-alt);box-shadow:0 0 0 3px var(--status-err-alt-ring)}
 .gw-wchat-m>div p{margin:0 0 var(--space-4)}
 .gw-wchat-m>div p:last-child{margin-bottom:0}
-@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}.gw-figchat-head{padding:var(--space-8) var(--space-10) var(--space-6)}.gw-figchat-meta{font-size:var(--font-12)}.gw-figchat-meta span{font-size:var(--font-11)}.gw-wchat-cost{font-size:var(--font-11);line-height:1.4}}
+@media (max-width:640px){.gw-wchat-cost{font-size:var(--font-11);line-height:1.4}}
 /* B3 (Q92): Leiste für die Auswahl, Marker im Editor hervorgehoben */
 .gw-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:.5px solid var(--border-strong);background:var(--surface-2)}
 .gw-selbar[hidden]{display:none}
@@ -440,28 +445,13 @@ main:has(>.one){max-width:none;padding-inline:var(--space-0)}
 .gw-hw-m{margin:8px 0 0;font-size:var(--font-13)}
 .gw-hw-m.err{color:var(--text-danger)}
 .gw-hw-m.warn{color:var(--text-warning)}
-/* Für später merken (#1032, Q167) */
-.gw-mem{position:fixed;top:56px;right:12px;z-index:60;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-1);box-shadow:var(--shadow-panel)}
-.gw-mem textarea.in,.gw-mem select.in{width:100%;box-sizing:border-box}
-.gw-mem-s{margin:0 0 8px;font-size:var(--font-12)}
-.gw-mem-g{margin:10px 0 0}
-.gw-mem-i{margin:0 0 8px;padding:6px 8px;border:.5px solid var(--border);background:var(--surface-2)}
-.gw-mem-i.done .gw-mem-t{text-decoration:line-through}
-.gw-mem-c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
-.gw-mem-m{margin:2px 0 0 24px;font-size:var(--font-12)}
-.gw-mem-pr{display:block;margin:0 0 10px;font-size:var(--font-13)}
-#memBtn.has{color:var(--text-warning)}
-/* Q247 (#1159): „Gleich jetzt“ – Modal und kurze Meldung, blockiert die App-Navigation */
-.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:var(--space-16);background:var(--overlay-scrim)}
-.ki-modal[hidden]{display:none}
-.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:var(--space-16) var(--space-18);border:.5px solid var(--border-strong);border-radius:10px;background:var(--surface-1);color:var(--text-primary);box-shadow:var(--shadow-modal)}
-.ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-10);margin-bottom:var(--space-6)}
-.ki-modal-box progress{width:100%;margin:var(--space-8) 0}
-.ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:var(--shadow-toast)}
-.ki-toast[hidden]{display:none}
-body.ki-modal-open{overflow:hidden}
-/* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
-#gw-figuren .gw-av{width:80px;height:80px}
+/* Kapitelansicht (#1408, Q352): Platz für die Ansicht aus Q363 (#1488).
+   Noch keine Regeln; die Aufteilung ändert die Gestaltung nicht. */
+/* Kapitel-Schlagworte: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Buchansicht (#1408, Q352): Kapitelzeile und breites Gerüst ab 1400 px.
+   buch-breit.css bleibt unverändert und wird danach eingebunden. */
+/* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
+.gw-ch .gw-r>span:nth-child(2){flex:1 1 var(--gw-chapter-title-grow)!important;min-width:var(--gw-chapter-title-min)!important;overflow-wrap:break-word!important}
 /* Breite Buchansicht (#1300): ab 1400 px Kapitel | Buchkarte | Reiter; darunter wie bisher gestapelt.
    Die Hüllen stehen unter 1400 px auf display:contents, die vorhandenen Blöcke behalten per order ihre Reihenfolge. */
 .gw-bw-col{display:contents}
@@ -488,6 +478,50 @@ body.ki-modal-open{overflow:hidden}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
+/* Buchchronologie: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Figuren (#1408, Q352): Figurenliste und Kopf des Figurengesprächs. */
+.gw-figchat-head{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-10) var(--space-12) var(--space-8);min-height:44px;overflow:hidden}
+.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:var(--font-14);font-weight:600;color:var(--text-secondary);overflow:hidden}
+.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.gw-figchat-meta{display:flex;align-items:baseline;gap:var(--space-6);min-width:0;flex:1;flex-wrap:wrap;font-size:var(--font-13)}
+.gw-figchat-meta b{font-size:var(--font-14);overflow-wrap:anywhere}
+.gw-figchat-meta span{font-size:var(--font-12);color:var(--text-secondary)}
+.gw-figchat-meta b+span::before{content:"·";margin-right:var(--space-6)}
+.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap}
+@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}.gw-figchat-head{padding:var(--space-8) var(--space-10) var(--space-6)}.gw-figchat-meta{font-size:var(--font-12)}.gw-figchat-meta span{font-size:var(--font-11)}}
+/* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
+#gw-figuren .gw-av{width:80px;height:80px}
+/* Figurenkopf (#1494, Q362): Platzhalter aus Q352 (#1408); Regeln folgen in Q362. */
+/* Figurenansicht breit: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Figuren-Chips: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Ausgabe und Läufe (#1408, Q352): Platz für die Ansicht; noch keine Regeln. */
+/* Dialoge und Meldungen (#1408, Q352): Fehlermeldung, Merkzettel, Modal und Toast. */
+#errtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;background:var(--surface-toast);color:var(--text-inverse);padding:10px 14px;border-radius:8px;font-size:var(--font-13);z-index:20}
+#errtoast .link{color:var(--text-toast-link)}
+/* Für später merken (#1032, Q167) */
+.gw-mem{position:fixed;top:56px;right:12px;z-index:60;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-1);box-shadow:var(--shadow-panel)}
+.gw-mem textarea.in,.gw-mem select.in{width:100%;box-sizing:border-box}
+.gw-mem-s{margin:0 0 8px;font-size:var(--font-12)}
+.gw-mem-g{margin:10px 0 0}
+.gw-mem-i{margin:0 0 8px;padding:6px 8px;border:.5px solid var(--border);background:var(--surface-2)}
+.gw-mem-i.done .gw-mem-t{text-decoration:line-through}
+.gw-mem-c{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.gw-mem-m{margin:2px 0 0 24px;font-size:var(--font-12)}
+.gw-mem-pr{display:block;margin:0 0 10px;font-size:var(--font-13)}
+#memBtn.has{color:var(--text-warning)}
+/* Q247 (#1159): „Gleich jetzt“ – Modal und kurze Meldung, blockiert die App-Navigation */
+.ki-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:var(--space-16);background:var(--overlay-scrim)}
+.ki-modal[hidden]{display:none}
+.ki-modal-box{width:min(760px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:var(--space-16) var(--space-18);border:.5px solid var(--border-strong);border-radius:10px;background:var(--surface-1);color:var(--text-primary);box-shadow:var(--shadow-modal)}
+.ki-modal-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-10);margin-bottom:var(--space-6)}
+.ki-modal-box progress{width:100%;margin:var(--space-8) 0}
+.ki-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1300;max-width:min(680px,calc(100vw - 24px));margin:0;box-shadow:var(--shadow-toast)}
+.ki-toast[hidden]{display:none}
+body.ki-modal-open{overflow:hidden}
+/* Fortschrittsseite (#1395, Q381a): Platzhalter aus Q352 (#1408); Regeln folgen in Q381a. */
 /* #1455: Breite Buchansicht ab 1400 px – Sitemap links, Kopf/Schreibziel/Prüfungen/Kapitel in der Mitte,
    Figurenliste im rechten Reiter. Unter 1400 px baut abschnitt-breit-web.js die Ansicht nicht um. */
 @media (min-width:1400px){
@@ -2143,7 +2177,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.19", APP_BUILD = "d851b9e4a013", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.19", APP_BUILD = "df2d87ad06eb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7763,6 +7797,8 @@ document.addEventListener("DOMContentLoaded", verShow); verShow();
 /* Pfad am Handy: das letzte Glied bleibt sichtbar (vorne kürzen statt umbrechen, #743) */
 { const c = document.getElementById && document.getElementById("crumbs"); if (c && typeof MutationObserver !== "undefined") new MutationObserver(() => { c.scrollLeft = c.scrollWidth; }).observe(c, {childList:true, subtree:true}); }
 function verRows(){ const v = verText(APP_VERSION, VER.ver, VER.repo); return [["Version dieser App", `${esc(APP_VERSION)} (Bau ${esc(APP_BUILD)})`], ["GhostWriter im Repository", VER.repo ? (VER.ver ? esc(VER.ver) : '<span class="dim">nicht lesbar</span>') : '<span class="dim">kein Repository geöffnet</span>'], ...(v.warn ? [["Hinweis", esc(v.title)]] : [])]; }
+/* Fortschrittsseite (#1395, Q381a): sechs Abschnitte mit Live-Zustand je Issue.
+   Platzhalter aus Q352 (#1408); die Umsetzung folgt in Q381a. */
 /* ---------- Bücherregal: Karten aufgeräumt, Auflagen als Akkordeon, Serien als Akkordeon (#662) ----------
    Karten: „eingerichtet“ und der Branch stehen nicht mehr auf der Karte („im Aufbau“ bleibt). Unter jeder Karte klappt „Auflagen und Vorabfassungen“ auf:
    Links zu den erzeugten Auflagen (aus library.json, Release-Seite auf GitHub) und zu den Vorabfassungen (Pre-Releases des Repositorys, einmal gelesen). Ohne Einträge fehlt das Akkordeon.
@@ -10160,6 +10196,8 @@ function bsAttach(ed){
   ed.codemirror.on("cursorActivity", () => bsLabel(ed)); bsLabel(ed);
   return () => { if (BS_UI.panel) BS_UI.panel.remove(); BS_UI.panel = null; BS_UI.ed = null; BS_UI.st = null; };
 }
+/* Spaltengerüst (#1488, Q363): Raster, Trenngriffe, Einklappen und „Seitenspalten ausblenden“.
+   Platzhalter aus Q352 (#1408); die Auslagerung aus abschnitt-breit-web.js folgt in Q363. */
 /* ---------- Breite Abschnittsseite (#756 Teil 1: B1 = Q90, B2 = Q91, B3 = Q92) ----------
    Ab 1400 px bekommt die Abschnittsseite drei Spalten: links die Abschnitte des Kapitels (Status-Punkt, Fortschritt, Vor/Zurück), in der Mitte der Text in Lesebreite,
    rechts Reiter (Infos, Hinweise, Figuren & Orte). „Seitenspalten ausblenden“ in den Einstellungen (#1308) blendet beide Seiten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
@@ -10955,6 +10993,9 @@ GW_PORTS.onBookStruct = () => bookWideRefresh();
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
   else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }
+/* Kapitelansicht ab 1400 px (#1488, Q363): Sitemap links, Kapitel in der Mitte, Reiter rechts.
+   Platzhalter aus Q352 (#1408); der Aufbau folgt in Q363. */
+/* Kapitel-Schlagworte: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* ---------- Buchverlauf (#1457): Prüfungen und abgeschlossene Änderungspakete ----------
    Der Verlauf-Reiter lädt erst beim Öffnen. Prüfungen kommen aus dem bereits geladenen Prüfprotokoll
    (S.checks), Pakete einmal je Sitzung/Konto/Repository/Buchbranch über GW_PORTS.git.listPRs.
@@ -11088,6 +11129,12 @@ function bookVerlaufOpen(pane){
   verlaufRender(pane, {prs: [], error: null, loading: true});
   p.then(v => { if (pane.dataset.vkey === key) verlaufRender(pane, v); });
 }
+/* Buchchronologie: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Figurenkopf (#1494, Q362): Foto und „kommt vor in“ als Chips nach Kapiteln.
+   Platzhalter aus Q352 (#1408); die Umsetzung folgt in Q362. */
+/* Figurenansicht breit: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Figuren-Chips: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
    die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. Seit #1505 teilen sich die
@@ -11554,6 +11601,8 @@ async function figureVorbereitungWait(key, conv, gen, pause){
   }
   figureVorbereitungSet(key, "init", "Gespräch startet noch …", gen);
 }
+/* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* ---------- Markieren im Editor und „Marker setzen“ (#756 Teil 1, B3 = Q92) ----------
    Eine Auswahl im Editor zeigt eine kleine Leiste über dem Editor mit Aufträgen an die Markierung. Der erste Auftrag ist „Marker setzen“ (ohne KI): Art wählen
    (Quelle, Medizin, Recht, Kontinuität prüfen, Platzhalter-Anekdote), freiwillige Notiz, der Marker `[QUELLE PRÜFEN: Notiz]` steht danach hinter der Markierung. Weitere
