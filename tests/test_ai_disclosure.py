@@ -108,7 +108,7 @@ class AiDisclosureTest(Base):
         cfg_path.write_text(cfg_path.read_text(encoding='utf-8') + 'typesetting:\n  imprint: false\n', encoding='utf-8')
         ai_disclosure.apply(self.base, placement='imprint')
         self.assertEqual(found(), ['KI-Angabe: Ort ist das Impressum, das Impressum ist aber ausgeschaltet '
-                                   '(Projekteinstellungen).'])
+                                   '(Bucheinstellungen).'])
 
     def test_body_placement(self):
         approve_chapter_1(self.base)

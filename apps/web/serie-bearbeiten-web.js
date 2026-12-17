@@ -4,7 +4,7 @@
    („ser-“ + Kurzform, höchstens 40 Zeichen) und bleibt beim Bearbeiten. Serien gibt es nur in Bibliotheken: In einem Einzelbuch kommt statt des Formulars der Hinweis auf die Umwandlung.
    Gemeinsam genutzt von den Bandaktionen (serSave, serLoad): Lesen frisch vom Standard-Branch, Schreiben mit einem Commit. */
 const SER_KINDS = ["continuous", "standalone"];
-const SER_KEYS = ["id", "title", "subtitle", "kind", "description", "issn", "also_in_series", "volumes"];
+const SER_KEYS = ["id", "title", "subtitle", "kind", "description", "issn", "also_in_series", "ai", "volumes"];
 /* ID aus dem Titel wie scripts/series.py create(): ser- + Slug (höchstens 40 Zeichen, ohne Randstriche) */
 function serIdFromTitle(title){ return "ser-" + (bookSlug(title).slice(0, 40).replace(/^-+|-+$/g, "") || "serie"); }
 /* Datei wie series.py save(): feste Schlüsselfolge, leere optionale Felder entfallen, Unbekanntes bleibt hinten */
@@ -89,5 +89,26 @@ async function serSubmit(d, sid){
     S.msg = {kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e))}; const f2 = S.from; S.from = null; return show((f2 && f2.view) || "library", f2 && f2.arg);
   }
 }
+/* KI-Zugänge der Serie (#1440, Q346): series/<id>/series.yml → ai.accesses und ai.default_provider.
+   Fehlt der Block, erbt die Serie von der Bibliothek; ausdrücklich leer heißt „nichts“ (enabled:false, leere Werte). */
+async function serAiLoad(sid){
+  const y = await serYaml(`series/${sid}/series.yml`), ai = y && y.ai && typeof y.ai === "object" && !Array.isArray(y.ai) ? y.ai : {};
+  return {accesses:ai.accesses && typeof ai.accesses === "object" && !Array.isArray(ai.accesses) ? ai.accesses : {}, default_provider:String(ai.default_provider || "")};
+}
+async function serAiSave(sid, block){
+  const {def, s:old} = await serLoad(sid), s = Object.assign({}, old);
+  block = block || {};
+  const accesses = block.accesses && typeof block.accesses === "object" ? block.accesses : {};
+  if (!Object.keys(accesses).length && !block.default_provider) delete s.ai;
+  else {
+    const ai = {};
+    if (Object.keys(accesses).length) ai.accesses = accesses;
+    if (block.default_provider) ai.default_provider = block.default_provider;
+    s.ai = ai;
+  }
+  await serSave(def, s, `KI-Zugänge der Serie „${s.title}“ geändert`, "series.update");
+  return s.ai || {};
+}
+GW_PORTS.series = Object.assign(GW_PORTS.series || {}, {ai:serAiLoad, aiSave:serAiSave});
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"series.create.open": () => serCreateOpen(), "series.create": data => serSubmit(data || {}, ""),
   "series.edit.open": data => serUpdateOpen(data), "series.update": data => serSubmit(data || {}, String((data && data.series_id) || ""))});

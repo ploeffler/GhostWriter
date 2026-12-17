@@ -2143,7 +2143,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.18", APP_BUILD = "83d563f7d684", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.18", APP_BUILD = "23a340fa24c6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2220,6 +2220,123 @@ document.addEventListener("click", ev => {
   if (a === "err-close"){ const el = $("errtoast"); if (el) el.hidden = true; return; }
   if (a === "err-report" || a === "err-report-last"){ ev.preventDefault(); errReport(errList().find(x => x.fp === b.dataset.fp) || errList()[0]); }
 });
+/* ---------- KI-Zugangszeilen für Bibliothek, Serie und Buch (#1440, Q346) ----------
+   Dieselbe Zeile je Ebene: Zugang, Modell, KEY_NAME, Chef und Status – beim eigenen Server steht die URL in
+   derselben Zeile. Die Bibliothek ist die Basis (ai.yml → ai.accesses). Die Serie überschreibt einzelne Felder
+   (series/<id>/series.yml → ai.accesses, ai.default_provider, #1440): fehlt ein Schlüssel, gilt die Bibliothek;
+   steht er ausdrücklich leer (oder enabled:false), gilt „nichts“. Das Buch zeigt dieselben Zeilen mit Herkunft,
+   überschreibt aber wie bisher nur Anbieter und Modell (ghostwriter.yml → ai_providers.default).
+   Aufgelöst wird feldweise: eigener Wert (auch leer) vor geerbtem vor der Vorgabe des Zugangs. */
+const KIZ_FELDER = ["enabled", "model", "key_name", "base_url", "boss"];
+function kizHat(o, k){ return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+/* Vorgabe eines Zugangs, wenn keine Ebene etwas sagt. */
+function kizVorgabe(def, f){
+  if (f === "enabled" || f === "boss") return false;
+  if (f === "key_name") return String(def.key_name || "");
+  if (f === "base_url") return String(def.base_url || "");
+  if (f === "model") return String(def.model || "");
+  return "";
+}
+/* Eine Zeile: eigenes Feld (auch leer) vor geerbtem vor Vorgabe; `origin` nennt je Feld die Herkunft. */
+function kizReihe(def, eigen, geerbt){
+  eigen = eigen || {}; geerbt = geerbt || {};
+  const out = {id:def.id, name:def.name, origin:{}, eigen};
+  for (const f of KIZ_FELDER){
+    if (kizHat(eigen, f)){ out[f] = eigen[f]; out.origin[f] = "own"; }
+    else if (kizHat(geerbt, f)){ out[f] = geerbt[f]; out.origin[f] = "inherit"; }
+    else { out[f] = kizVorgabe(def, f); out.origin[f] = "default"; }
+  }
+  return out;
+}
+function kizReihen(defs, eigen, geerbt){
+  const out = {};
+  for (const def of defs || []) out[def.id] = kizReihe(def, (eigen || {})[def.id] || {}, (geerbt || {})[def.id] || {});
+  return out;
+}
+/* Wirksame Zeilen im Buch-Kontext: Buch vor Serie vor Bibliothek, feldweise. */
+function kizEbene(o){
+  o = o || {};
+  const defs = o.defs || [], lib = kizReihen(defs, o.lib || {}, {}), ser = kizReihen(defs, o.serie || {}, lib);
+  return kizReihen(defs, o.buch || {}, ser);
+}
+/* Der Zugang, der wirklich antwortet: Chef, sonst der erste eingeschaltete. */
+function kizWirksam(reihen, defs){
+  const list = (defs || []).map(d => reihen[d.id]).filter(Boolean), on = list.filter(r => r.enabled);
+  const chef = on.find(r => r.boss) || on[0] || null;
+  return chef ? {id:chef.id, name:chef.name, model:String(chef.model || ""), base_url:String(chef.base_url || ""),
+    key_name:String(chef.key_name || ""), origin:chef.origin} : null;
+}
+function kizHerkunftText(o, level){
+  if (o === "inherit") return level === "book" ? "aus Serie oder Bibliothek" : "aus Bibliothek";
+  if (o === "own") return level === "library" ? "hier gesetzt" : "hier überschrieben";
+  return "Vorgabe";
+}
+function kizText(v){ return v === "" || v == null ? '<span class="dim">–</span>' : esc(String(v)); }
+/* Eine Tabelle für alle drei Ebenen. `level`: library (Basis, an/aus) | series (erben/an/aus) | book (Anzeige).
+   `prefix` bestimmt die Feldkennungen (Vorgabe kiz), `models` die geholten Modellnamen, `status(zeile)` liefert Punkt und Text. */
+function kizTabelle(o){
+  o = o || {};
+  const level = o.level || "library", defs = o.defs || [], eigen = o.eigen || {}, geerbt = o.geerbt || {}, pre = o.prefix || "kiz";
+  const sperre = o.sperre ? " disabled" : "", models = o.models || {};
+  const rows = defs.map(def => {
+    const own = eigen[def.id] || {}, r = kizReihe(def, own, geerbt[def.id] || {});
+    const hinweis = f => r.origin[f] === "inherit" && level !== "library" ? `<div class="dim">${esc(kizHerkunftText(r.origin[f], level))}: ${kizText(r[f])}</div>` : "";
+    const steuerung = level === "library"
+      ? `<label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="${pre}-on-${def.id}"${r.enabled ? " checked" : ""}${sperre}> ${esc(def.name)}</label>`
+      : level === "series"
+      ? `<label style="display:block;font-size:var(--font-13)">${esc(def.name)}<select id="${pre}-on-${def.id}" style="display:block;width:100%;margin-top:4px"${sperre}>
+          <option value=""${kizHat(own, "enabled") ? "" : " selected"}>erben (${r.enabled ? "an" : "aus"})</option>
+          <option value="an"${own.enabled === true ? " selected" : ""}>an</option>
+          <option value="aus"${own.enabled === false ? " selected" : ""}>aus</option></select></label>`
+      : `<div style="font-size:var(--font-13)">${esc(def.name)}<div class="dim">${r.enabled ? "an" : "aus"} · ${esc(kizHerkunftText(r.origin.enabled, level))}</div></div>`;
+    const modell = level === "book"
+      ? `${kizText(r.model)}<div class="dim">${esc(kizHerkunftText(r.origin.model, level))}</div>`
+      : `<input id="${pre}-model-${def.id}" type="text" list="${pre}-models-${def.id}" value="${esc(kizHat(own, "model") ? own.model : "")}" placeholder="${esc(r.origin.model === "inherit" ? r.model : "Modellname")}" style="width:100%"${sperre}><datalist id="${pre}-models-${def.id}">${((models[def.id] || [])).map(m => `<option value="${esc(m)}">`).join("")}</datalist>${hinweis("model")}`;
+    /* Die URL des eigenen Servers steht in derselben Zeile wie sein Modell (#1440). */
+    const url = level === "book"
+      ? (def.id !== "local" ? "" : `<div style="margin-top:4px">${kizText(r.base_url)}<div class="dim">${esc(kizHerkunftText(r.origin.base_url, level))}</div></div>`)
+      : `<div class="row" style="gap:6px;margin-top:4px">${def.id === "local" ? `<input id="${pre}-url-${def.id}" type="url" value="${esc(kizHat(own, "base_url") ? own.base_url : "")}" placeholder="${esc(r.origin.base_url === "inherit" ? r.base_url : KI_SRV_DEFAULT)}" style="min-width:180px"${sperre}>` : ""}<button class="btn" data-act="ki-access-models" data-id="${def.id}"${sperre}>Modelle holen</button></div>${def.id === "local" ? hinweis("base_url") : ""}`;
+    const key = level === "book"
+      ? `${kizText(r.key_name)}<div class="dim">${esc(kizHerkunftText(r.origin.key_name, level))}</div>`
+      : `<input id="${pre}-key-${def.id}" type="text" value="${esc(kizHat(own, "key_name") ? own.key_name : "")}" placeholder="${esc(r.origin.key_name === "inherit" ? r.key_name : "KEY_NAME")}" style="width:100%"${sperre}>${hinweis("key_name")}`;
+    const chef = level === "book"
+      ? `${r.boss ? "Chef" : '<span class="dim">–</span>'}<div class="dim">${esc(kizHerkunftText(r.origin.boss, level))}</div>`
+      : `<label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="${pre}-boss-${def.id}"${r.boss ? " checked" : ""}${sperre}> Chef</label>`;
+    const st = typeof o.status === "function" ? o.status(r) : null;
+    const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
+    return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${chef}</td><td>${status}</td></tr>`;
+  }).join("");
+  return `<table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>`;
+}
+/* Eingaben lesen: nur gesetzte Felder kommen zurück (fehlt = erben). `leser(id)` liefert Wert bzw. checked. */
+function kizWerte(o){
+  o = o || {};
+  const level = o.level || "library", pre = o.prefix || "kiz", leser = o.leser || (() => ""), geerbt = o.geerbt || {}, out = {};
+  for (const def of o.defs || []){
+    const on = leser(pre + "-on-" + def.id), row = {};
+    if (level === "library") row.enabled = !!on;
+    else if (on === "an") row.enabled = true; else if (on === "aus") row.enabled = false;
+    const model = String(leser(pre + "-model-" + def.id) || "").trim(); if (model) row.model = model;
+    const key = String(leser(pre + "-key-" + def.id) || "").trim().toUpperCase(); if (key) row.key_name = key;
+    const url = String(leser(pre + "-url-" + def.id) || "").trim(); if (url) row.base_url = url;
+    /* Chef nur schreiben, wenn er sich ändert; die Bibliothek schreibt ihn immer. */
+    const geerbtChef = (geerbt[def.id] || {}).boss === true, eigenerChef = !!leser(pre + "-boss-" + def.id);
+    if (level === "library") row.boss = eigenerChef;
+    else if (eigenerChef && !geerbtChef) row.boss = true;
+    else if (!eigenerChef && geerbtChef) row.boss = false;
+    out[def.id] = row;
+  }
+  return out;
+}
+/* Der ai-Block einer Serie: nur die überschriebenen Zugänge, `default_provider` nur bei eigener Wahl. */
+function kizBlock(defs, werte, geerbt){
+  const accesses = {}, out = {accesses};
+  for (const def of defs || []){ const w = (werte || {})[def.id] || {}; if (Object.keys(w).length) accesses[def.id] = w; }
+  /* Chef nur schreiben, wenn die Serie selbst einen anderen wählt; sonst gilt der geerbte. */
+  const gewaehlt = (defs || []).find(d => ((werte || {})[d.id] || {}).boss === true), ererbt = kizWirksam(geerbt || {}, defs);
+  if (gewaehlt && (!ererbt || ererbt.id !== gewaehlt.id)) out.default_provider = gewaehlt.id;
+  return out;
+}
 /* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112, #1298) ----------
    Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Darstellung und Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
    Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf).
@@ -3422,22 +3539,46 @@ function kiAccessStatus(c){
   if (kiKeySet(c.key_name)) return {tone:"ok", text:"Schlüssel gesetzt"};
   return {tone:"warn", text:"Schlüssel fehlt"};
 }
-function kiAccessModelOptions(c){
-  const fetched = (SET.accessModels || {})[c.id] || [], list = [...new Set([c.model, ...fetched].filter(Boolean))];
-  return `<option value="">– Modell –</option>` + list.map(m => `<option value="${esc(m)}"${m === c.model ? " selected" : ""}>${esc(m)}</option>`).join("");
-}
 function kiAccessCard(){
-  const rows = kiAccessList().map(c => {
-    const st = kiAccessStatus(c), color = st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)";
-    return `<tr><td><label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="ki-access-on-${c.id}"${c.enabled ? " checked" : ""}> ${esc(c.name)}</label><div class="dim">${esc(c.key_name)}</div></td>
-      <td><select id="ki-access-model-${c.id}" style="width:100%">${kiAccessModelOptions(c)}</select><div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="ki-access-models" data-id="${c.id}">Modelle holen</button>${c.id === "local" ? `<input id="ki-access-url-${c.id}" type="url" value="${esc(c.base_url)}" placeholder="${KI_SRV_DEFAULT}" style="min-width:180px">` : ""}</div></td>
-      <td><input id="ki-access-key-${c.id}" type="text" value="${esc(c.key_name)}" placeholder="KEY_NAME" style="width:100%"></td>
-      <td><label style="display:block;font-size:var(--font-13)"><input type="radio" name="ki-access-boss" id="ki-access-boss-${c.id}"${c.boss ? " checked" : ""}> Chef</label></td>
-      <td><span style="color:${color}">●</span> <span class="dim">${esc(st.text)}</span></td></tr>`;
-  }).join("");
-  return `<section class="card"><b>KI-Zugänge der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der eigene Server (OpenAI-kompatibel). Je Zugang Modell und <code>KEY_NAME</code>; der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Ein Buch kann nur Modell und Schlüssel überschreiben und der Cloud-Übertragung widersprechen.</p>
-    <table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>
+  return `<section class="card"><b>KI-Zugänge der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Zugänge: OpenHands, Anthropic, Google, OpenAI und der eigene Server (OpenAI-kompatibel). Je Zugang Modell und <code>KEY_NAME</code>; beim eigenen Server steht die URL in derselben Zeile. Der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Serie und Buch sehen dieselben Zeilen; die Serie überschreibt einzelne Felder, das Buch nur Anbieter und Modell.</p>
+    ${kizTabelle({level:"library", defs:KI_ACCESS_DEFS, eigen:kiAccessRaw(), prefix:"ki-access", models:SET.accessModels, status:kiAccessStatus})}
     <button class="btn pri" data-act="ki-access-save">Zugänge speichern</button><div id="setkiaccess" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+/* ---------- Serie und Buch: dieselben Zeilen (#1440, Q346) ----------
+   Die Serie überschreibt einzelne Felder in series/<id>/series.yml (ai.accesses, ai.default_provider); fehlt ein
+   Schlüssel, gilt die Bibliothek, ausdrücklich leer heißt „nichts“. Das Buch zeigt die wirksamen Werte mit Herkunft
+   und überschreibt wie bisher nur Anbieter und Modell (ghostwriter.yml, ai_providers.default). */
+function kiSeriesAi(){ const a = SET.aiSeries || {}; return a.ai && typeof a.ai === "object" && !Array.isArray(a.ai) ? a.ai : {}; }
+function kiSeriesCard(){
+  const sid = kiSeriesId();
+  if (!sid) return `<section class="card"><b>KI-Zugänge der Serie</b><p class="dim" style="margin:6px 0">Keine Serie geöffnet. Öffne eine Serie, um ihre Zugänge zu sehen; ohne Serie gilt der Bibliotheksstandard.</p></section>`;
+  const geerbt = kizReihen(KI_ACCESS_DEFS, kiAccessRaw(), {});
+  return `<section class="card"><b>KI-Zugänge der Serie „${esc(sid)}“</b><p class="dim" style="margin:6px 0">Dieselben Zeilen wie in der Bibliothek. „erben“ übernimmt den Wert der Bibliothek; „aus“ heißt: die Serie nutzt diesen Zugang nicht. Gespeichert wird in <code>series/${esc(sid)}/series.yml</code> unter <code>ai</code>.</p>
+    ${kizTabelle({level:"series", defs:KI_ACCESS_DEFS, eigen:kiSeriesAi().accesses || {}, geerbt, prefix:"ki-ser", models:SET.accessModels, status:kiAccessStatus})}
+    <button class="btn pri" data-act="ki-series-save">Zugänge der Serie speichern</button><div id="setkiseries" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+function kiSeriesLesen(){
+  return id => { const el = $(id); return el ? (el.type === "checkbox" ? !!el.checked : String(el.value || "")) : ""; };
+}
+async function kiSaveSeriesAccesses(){
+  const sid = kiSeriesId(); if (!sid) throw {message:"Keine Serie geöffnet; nichts gespeichert."};
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("series.update") : ""; if (denied) throw {message:denied};
+  if (!GW_PORTS.series || typeof GW_PORTS.series.aiSave !== "function") throw {message:"Serien lassen sich hier nicht speichern."};
+  const geerbt = kizReihen(KI_ACCESS_DEFS, kiAccessRaw(), {});
+  const werte = kizWerte({level:"series", defs:KI_ACCESS_DEFS, geerbt, prefix:"ki-ser", leser:kiSeriesLesen()});
+  const block = kizBlock(KI_ACCESS_DEFS, werte, geerbt);
+  const w = kizWirksam(kizReihen(KI_ACCESS_DEFS, werte, geerbt), KI_ACCESS_DEFS);
+  if (!confirm("KI-Zugänge der Serie „" + sid + "“ speichern?\n\n" + KI_ACCESS_DEFS.map(d => {
+      const row = werte[d.id] || {};
+      const state = row.enabled === undefined ? "erbt" : row.enabled ? "an" : "aus";
+      return d.name + ": " + state + (row.model ? ", " + row.model : "") + (row.boss ? " (Chef)" : "");
+    }).join("\n") + "\n\nDie Änderung wird als Commit in series/" + sid + "/series.yml geschrieben; Schlüsselwerte bleiben auf diesem Gerät.")) return;
+  await GW_PORTS.series.aiSave(sid, block);
+  const leer = !Object.keys(block.accesses).length && !block.default_provider;
+  if (leer){ const rest = Object.assign({}, SET.aiSeries || {}); delete rest.ai; SET.aiSeries = rest; }
+  else SET.aiSeries = Object.assign({}, SET.aiSeries || {}, {ai:block});
+  S.msg = {kind:"ok", html:`<b>KI-Zugänge der Serie „${esc(sid)}“ gespeichert.</b> Wirksam: ${w ? esc(w.name) + (w.model ? " · " + esc(w.model) : "") + (w.id === "local" && w.base_url ? " · " + esc(w.base_url) : "") : "kein Zugang"}.`};
+  return librarySettingsView();
 }
 function kiKeyNamesCard(){
   const names = [...new Set([...KI_ACCESS_DEFS.map(d => d.key_name), ...Object.keys(kiKeys())])].sort();
@@ -3579,7 +3720,7 @@ function kiBody(){
   const provider = S.book
     ? `<p class="dim" style="margin:6px 0">Modellanbieter und Modell des offenen Buchs stehen in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-provider">Modellanbieter (Buch)</button></p>`
     : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
-  return local + kiExecutorCard() + provider + kiConfigCard() + ohBody();
+  return local + kiExecutorCard() + provider + kiSeriesCard() + kiConfigCard() + ohBody();
 }
 const fmtBytes = n => n == null ? "unbekannt" : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const fmtTime = ms => new Date(ms).toLocaleString("de-AT", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
@@ -4408,8 +4549,10 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-forget"){ ev.preventDefault(); ohForget(b.dataset.id); OH_SESSIONS_MSG = "Eintrag verworfen."; return settingsView("ki"); }
   if (a === "ki-access-save"){ ev.preventDefault(); const el = $("setkiaccess"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
-  if (a === "ki-access-models"){ ev.preventDefault(); const el = $("setkiaccess"); if (el) el.textContent = "Modelle werden geholt …";
+  if (a === "ki-access-models"){ ev.preventDefault(); const el = $("setkiaccess") || $("setkiseries"); if (el) el.textContent = "Modelle werden geholt …";
     try { await kiFetchAccessModels(b.dataset.id); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
+  if (a === "ki-series-save"){ ev.preventDefault(); const el = $("setkiseries"); if (el) el.textContent = "Wird gespeichert …";
+    try { await kiSaveSeriesAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "lib-key-save"){ ev.preventDefault();
     try { const name = (($("ki-key-name") || {}).value || "").trim().toUpperCase(), value = (($("ki-key-value") || {}).value || "").trim();
       if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw {message:"KEY_NAME muss mit einem Buchstaben beginnen und darf nur A–Z, 0–9 und _ enthalten."};
@@ -4481,7 +4624,11 @@ function kiRoleEntry(obj, role){
   return {provider:String((v && v.provider) || ""), model:String((v && v.model) || "")};
 }
 function kiBookRole(role){ return kiRoleEntry((S.cfg || {}).ai_providers || {}, role); }
-function kiSeriesRole(role){ const a = SET.aiSeries || {}; return kiRoleEntry(a.ai_providers || a.ai || {}, role); }
+function kiSeriesRole(role){
+  const a = SET.aiSeries || {}, ai = kiSeriesAi(), boss = String(ai.default_provider || ""), acc = ai.accesses || {};
+  if (role === "default" && boss && acc[boss]) return {provider:boss, model:String(acc[boss].model || "")};
+  return kiRoleEntry(a.ai_providers || ai, role);
+}
 function kiRepoRole(role){
   const a = SET.aiLib || {};
   if (role === "default") return {provider:String(a.default_provider || ""), model:String(a.default_model || "")};
@@ -4532,11 +4679,19 @@ function kiConfigWarnings(){
   const ai = SET.aiLib || {};
   if (!String(ai.default_provider || "").trim() || !String(ai.default_model || "").trim()) out.push("Bibliotheksstandard fehlt: Bitte in Einstellungen › KI Anbieter und Modell setzen.");
   const seriesAi = (SET.aiSeries && (SET.aiSeries.ai_providers || SET.aiSeries.ai)) || {};
-  const unknown = kiUnknownAiFields(seriesAi, KI_ROLES.concat(["limits", "available", "services", "rules"]));
+  const unknown = kiUnknownAiFields(seriesAi, KI_ROLES.concat(["limits", "available", "services", "rules", "accesses", "default_provider"]));
   if (unknown.length) out.push(`series/<id>/series.yml: unbekannte KI-Felder: ${unknown.join(", ")}`);
   const libUnknown = kiUnknownAiFields(SET.aiLib || {}, KI_AI_KEYS);
   if (libUnknown.length) out.push(`ai.yml: unbekannte KI-Felder: ${libUnknown.join(", ")}`);
   return out;
+}
+/* Wirksame Verbindung (#1440): welcher Zugang antwortet, mit welchem Modell und welcher URL – und woher. */
+function kiWirksamText(){
+  const reihen = kizEbene({defs:KI_ACCESS_DEFS, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}, buch:{}});
+  const w = kizWirksam(reihen, KI_ACCESS_DEFS);
+  if (!w) return "Kein Zugang eingeschaltet – Läufe brauchen einen Zugang in der Bibliothek oder in der Serie.";
+  return `Wirksam: <b>${esc(w.name)}</b>` + (w.model ? " · Modell " + esc(w.model) + " (" + esc(kiOriginText(w.origin.model === "own" ? "series" : "library")) + ")" : "")
+    + (w.id === "local" && w.base_url ? " · " + esc(w.base_url) : "");
 }
 function kiConfigCard(){
   const rows = kiResolveAll().map(r => `<tr><td>${esc(KI_ROLE_LABEL[r.role] || r.role)}</td>
@@ -4546,6 +4701,7 @@ function kiConfigCard(){
   const warns = kiConfigWarnings().map(w => `<div class="note warn" role="status" style="margin:6px 0">${esc(w)}</div>`).join("");
   return `<section class="card"><b>KI-Konfiguration: Repository → Serie → Buch</b>
     <p class="dim" style="margin:6px 0">Kanonisch ist <code>ai.yml</code> auf dem Standard-Branch. <code>ghostwriter.yml</code> (Buch) und ${sid ? `<code>series/${esc(sid)}/series.yml</code>` : "eine Serie"} überschreiben nur fehlende Felder; ein Modell wird nie von einem anderen Anbieter geerbt. Ältere Angaben in <code>ghostwriter.yml</code> werden weiter gelesen, sind aber Buch-Ebene – der Repository-Standard gehört in <code>ai.yml</code>.</p>
+    <p class="dim" style="margin:6px 0" id="ki-wirksam">${kiWirksamText()}</p>
     <table class="kv"><tr><th>Aufgabe</th><th>Anbieter</th><th>Modell</th></tr>${rows}</table>
     <p class="dim" style="margin:6px 0">${sid ? "Serie: <b>" + esc(sid) + "</b>." : "Keine Serie geöffnet; die Serie-Ebene fehlt."} Ändern: Buch in den Bucheinstellungen unter „Modellanbieter (Buch)“, Serie in <code>series/&lt;id&gt;/series.yml</code>, Repository in <code>ai.yml</code>.</p>${warns}</section>`;
 }
@@ -7744,7 +7900,7 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.series": data =>
    („ser-“ + Kurzform, höchstens 40 Zeichen) und bleibt beim Bearbeiten. Serien gibt es nur in Bibliotheken: In einem Einzelbuch kommt statt des Formulars der Hinweis auf die Umwandlung.
    Gemeinsam genutzt von den Bandaktionen (serSave, serLoad): Lesen frisch vom Standard-Branch, Schreiben mit einem Commit. */
 const SER_KINDS = ["continuous", "standalone"];
-const SER_KEYS = ["id", "title", "subtitle", "kind", "description", "issn", "also_in_series", "volumes"];
+const SER_KEYS = ["id", "title", "subtitle", "kind", "description", "issn", "also_in_series", "ai", "volumes"];
 /* ID aus dem Titel wie scripts/series.py create(): ser- + Slug (höchstens 40 Zeichen, ohne Randstriche) */
 function serIdFromTitle(title){ return "ser-" + (bookSlug(title).slice(0, 40).replace(/^-+|-+$/g, "") || "serie"); }
 /* Datei wie series.py save(): feste Schlüsselfolge, leere optionale Felder entfallen, Unbekanntes bleibt hinten */
@@ -7829,6 +7985,27 @@ async function serSubmit(d, sid){
     S.msg = {kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e))}; const f2 = S.from; S.from = null; return show((f2 && f2.view) || "library", f2 && f2.arg);
   }
 }
+/* KI-Zugänge der Serie (#1440, Q346): series/<id>/series.yml → ai.accesses und ai.default_provider.
+   Fehlt der Block, erbt die Serie von der Bibliothek; ausdrücklich leer heißt „nichts“ (enabled:false, leere Werte). */
+async function serAiLoad(sid){
+  const y = await serYaml(`series/${sid}/series.yml`), ai = y && y.ai && typeof y.ai === "object" && !Array.isArray(y.ai) ? y.ai : {};
+  return {accesses:ai.accesses && typeof ai.accesses === "object" && !Array.isArray(ai.accesses) ? ai.accesses : {}, default_provider:String(ai.default_provider || "")};
+}
+async function serAiSave(sid, block){
+  const {def, s:old} = await serLoad(sid), s = Object.assign({}, old);
+  block = block || {};
+  const accesses = block.accesses && typeof block.accesses === "object" ? block.accesses : {};
+  if (!Object.keys(accesses).length && !block.default_provider) delete s.ai;
+  else {
+    const ai = {};
+    if (Object.keys(accesses).length) ai.accesses = accesses;
+    if (block.default_provider) ai.default_provider = block.default_provider;
+    s.ai = ai;
+  }
+  await serSave(def, s, `KI-Zugänge der Serie „${s.title}“ geändert`, "series.update");
+  return s.ai || {};
+}
+GW_PORTS.series = Object.assign(GW_PORTS.series || {}, {ai:serAiLoad, aiSave:serAiSave});
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"series.create.open": () => serCreateOpen(), "series.create": data => serSubmit(data || {}, ""),
   "series.edit.open": data => serUpdateOpen(data), "series.update": data => serSubmit(data || {}, String((data && data.series_id) || ""))});
 /* ---------- Bände der Serie (#951 1c, series.volume.add, series.volume.remove, series.reorder) ----------
@@ -8772,9 +8949,13 @@ function psExtraRender(st){
   } else if (kind === "provider"){
     /* Buchwert aus ghostwriter.yml; gespeichert wird mit der Buch-Logik in einstellungen-web.js (project.providers.update). */
     const p = kiProvider();
+    /* Dieselben Zeilen wie Bibliothek und Serie (#1440): das Buch sieht die wirksamen Werte mit Herkunft und
+       überschreibt nur Anbieter und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
+    const zeilen = `<div style="margin-top:10px"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Anbieter und Modell, Zugang und URL kommen aus Serie oder Bibliothek.</p>
+        ${kizTabelle({level:"book", defs:KI_ACCESS_DEFS, eigen:{}, geerbt:kizEbene({defs:KI_ACCESS_DEFS, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
     html = `<p class="dim">Anbieter und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek; wer einen Lauf ausführt, steht in den allgemeinen Einstellungen unter „Ausführender Dienst“.</p>${kiLegacyHint()}
       <label>Modellanbieter<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
-      <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>`;
+      <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
   } else if (kind === "consent"){
     /* Widerspruch des Buchs (#1301, #1382): Zustimmung der Bibliothek bleibt in ai.yml, hier steht nur das Buch. */
     const lib = ohConsentLib(), libText = !lib ? "noch nicht erteilt" : lib.granted === true ? `erteilt${lib.granted_at ? " am " + esc(lib.granted_at) : ""}${lib.granted_by ? " von " + esc(lib.granted_by) : ""}` : `widerrufen${lib.revoked_at ? " am " + esc(lib.revoked_at) : ""}${lib.revoked_by ? " von " + esc(lib.revoked_by) : ""}`;
