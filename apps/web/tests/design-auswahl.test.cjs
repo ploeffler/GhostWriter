@@ -38,7 +38,7 @@ function load(opts){
         if (opts.pushError) throw opts.pushError;
         files[list[0].path] = list[0].content;
       }
-    }},
+    }, outbox:opts.outbox || null},
     accActiveId:() => opts.acc || 0,
     accActive:() => ({login:opts.login || "peter", user_id:opts.acc || 0}),
     defaultBranch:async () => "main",
@@ -121,6 +121,21 @@ function load(opts){
   await offline.ctx.api.gwDesignRefresh();
   assert.equal(offline.ctx.api.gwDesignOn().design, "kontrast");
   assert.match(offline.ctx.api.gwDesignStatusHtml(), /nicht gelesen/);
+
+  const queued = [];
+  const offlineSave = load({acc:1, files:{"profil/peter.yml":profileText, "ghostwriter.yml":"structure: {}\n"}, pushError:{code:"offline", message:"Keine Verbindung"},
+    outbox:{add:async e => { queued.push(e); return 1; }}});
+  offlineSave.ctx.api.gwDesignSetLocal("ozean");
+  const queuedResult = await offlineSave.ctx.api.gwDesignProfileSave("ozean");
+  assert.equal(queuedResult.queued, true);
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].book.branch, "main");
+  assert.equal(queued[0].book.work_branch, "main");
+  assert.equal(queued[0].files[0].path, "profil/peter.yml");
+  assert.equal(queued[0].seen["profil/peter.yml"], "blob-profil/peter.yml");
+  assert.equal(queued[0].base["profil/peter.yml"], profileText);
+  assert.equal(offlineSave.ctx.api.gwDesignOn().source, "local", "vorgemerkte Profil-Vorgabe lässt die lokale Wahl stehen");
+  assert.equal(offlineSave.ctx.api.gwDesignOn().design, "ozean");
 
   const conflict = load({acc:1, pushError:{code:"http_409", message:"changed"}});
   conflict.ctx.api.gwDesignSetLocal("ozean");

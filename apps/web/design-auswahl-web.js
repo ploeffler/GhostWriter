@@ -43,7 +43,7 @@ function gwDesignProfileCached(){
   return o && GW_DESIGN_IDS.includes(o.design) ? o : null;
 }
 function gwDesignProfileCache(p){
-  gwDesignWrite(GW_DESIGN_PROFILE_KEY + gwDesignInstance(), p ? JSON.stringify({design:p.design, updated:p.updated || "", at:p.at || Date.now()}) : "");
+  gwDesignWrite(GW_DESIGN_PROFILE_KEY + gwDesignInstance(), p ? JSON.stringify({design:p.design, updated:p.updated || "", at:p.at || Date.now(), sha:p.sha || ""}) : "");
 }
 function gwDesignProfile(){
   const inst = gwDesignInstance();
@@ -113,7 +113,7 @@ async function gwDesignProfileRead(){
   if (!file){ gwDesignProfileCache(null); return null; }
   const parsed = gwDesignProfileParse(file.text);
   if (parsed.error) return {error:parsed.error, path};
-  const out = {design:parsed.design, updated:parsed.updated, at:Date.now(), path};
+  const out = {design:parsed.design, updated:parsed.updated, at:Date.now(), path, sha:file.sha || ""};
   gwDesignProfileCache(out);
   return out;
 }
@@ -145,16 +145,24 @@ async function gwDesignProfileSave(design){
   const path = gwDesignProfilePath(gwDesignLogin());
   if (!path) throw {message:"Zum Speichern der Profil-Vorgabe bitte anmelden."};
   const branch = await defaultBranch();
+  const current = await GW_PORTS.git.getFile(path, branch, {optional:true}).catch(() => null);
   const head = await GW_PORTS.git.getFile("ghostwriter.yml", branch, {optional:true}).catch(() => null);
   const updated = new Date().toISOString();
   const text = "design: " + design + "\nupdated: \"" + updated + "\"\n";
   try {
-    await GW_PORTS.git.pushFiles(branch, [{path, content:text}], "Profil-Vorgabe Design: " + design, "profile.design.update", undefined, head && head.commit);
+    await GW_PORTS.git.pushFiles(branch, [{path, content:text}], "Profil-Vorgabe Design: " + design, "profile.design.update", undefined, current ? current.commit : head && head.commit);
   } catch (e) {
+    if (e && (e.code === "offline" || e.code === "server_unavailable") && GW_PORTS.outbox && GW_PORTS.outbox.add){
+      const known = gwDesignProfile();
+      const pending = await GW_PORTS.outbox.add({repo:S.owner + "/" + S.repo, book:{branch, work_branch:branch}, files:[{path, content:text}],
+        message:"Profil-Vorgabe Design: " + design, action:"profile.design.update",
+        seen:{[path]:(current && current.sha) || (known && known.sha) || null}, base:{[path]:current ? current.text : null}});
+      return {queued:true, pending, design};
+    }
     if (e && (e.code === "http_409" || e.code === "http_422")) throw {code:"conflict", message:"Die Profil-Vorgabe wurde inzwischen geändert. Deine lokale Wahl bleibt erhalten; lade die Einstellungen neu."};
     throw e;
   }
-  const p = {design, updated, at:Date.now(), path};
+  const p = {design, updated, at:Date.now(), path, sha:""};
   GW_DESIGN.inst = gwDesignInstance(); GW_DESIGN.profile = p; GW_DESIGN.loaded = true; GW_DESIGN.error = "";
   gwDesignProfileCache(p);
   gwDesignResetLocal();
@@ -215,7 +223,7 @@ function gwDesignBind(){
     if (act === "gw-design-profile"){
       gwDesignMsg("Profil-Vorgabe wird gespeichert …");
       gwDesignProfileSave(gwDesignOn().design)
-        .then(() => { gwDesignCardRefresh(); gwDesignMsg("Profil-Vorgabe gespeichert. Sie gilt auf allen Geräten ohne eigene Wahl."); })
+        .then(p => { gwDesignCardRefresh(); gwDesignMsg(p && p.queued ? "Profil-Vorgabe ist vorgemerkt und wird hochgeladen, sobald Netz da ist. Die lokale Wahl bleibt." : "Profil-Vorgabe gespeichert. Sie gilt auf allen Geräten ohne eigene Wahl."); })
         .catch(e => gwDesignMsg(typeof errText === "function" ? errText(e) : (e && e.message) || "Nicht gespeichert.", "err"));
     } else if (act === "gw-design-reset"){
       gwDesignResetLocal();
