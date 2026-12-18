@@ -64,6 +64,7 @@ q('#gw-chars .gw-chip-x[aria-label="Anna entfernen"]').click(); assert(chipNames
 combo.value='Anna'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
 assert(chipNames().join('|')==='Anna|Bernd','Hinzufügen per Eingabetaste: '+chipNames());
 combo.value='Zoe'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); assert(qa('#gw-char-sug [role=option]').some(x=>/Neue Figur anlegen/.test(x.textContent)),'Anlegen-Vorschlag fehlt'); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+q('#gw-chars .gw-chip-x[aria-label="Bernd entfernen"]').click(); assert(chipNames().join('|')==='Anna'&&!q('#gw-chars input[value=c2]').checked,'Bernd bleibt gewählt: '+chipNames());   // die Chronologie unten prüft weiter nur Annas Einträge
 // Blockfolge wie bisher von oben nach unten
 const ids=['#gw-goal','[data-gw-if=MARKERS]','[data-gw-if=CHECKS_JSON]','[data-gw-if=HINTS]','#gw-chars','.EasyMDEContainer','#gw-fc','[data-task=Recherche]','#gw-save'];
 if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) assert(tops[i]>tops[i-1],'Reihenfolge unter 1400 px verändert: '+ids[i]+' '+JSON.stringify(tops));
@@ -95,7 +96,9 @@ if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) as
   qa('[data-gw-if=HINTS] .gw-jump')[0].click(); assert(q('.CodeMirror').CodeMirror.getSelection()==='ein Satz am Ende','Sprung zum Hinweis: '+q('.CodeMirror').CodeMirror.getSelection());
   // Chronologie im Reiter Figuren & Orte
   assert(!q('.gw-chron'),'Chronologie wird zu früh gelesen'); qa('.gw-tab')[1].click(); await tick(); await tick(); const ch=q('.gw-chron'); assert(ch&&/Ankunft im Hafen/.test(ch.textContent)&&/Vorgeschichte der Anna/.test(ch.textContent)&&!/Später/.test(ch.textContent),'Chronologie: '+(ch&&ch.textContent)); assert(/Anna · Triest/.test(ch.textContent),'Chronologie ohne Namen: '+ch.textContent);
-  ch.querySelector('[data-wtimeline]').click(); assert(/view\.timeline/.test(sent[sent.length-1]),'Ganze Zeitleiste'); qa('.gw-tab')[0].click();
+  ch.querySelector('[data-wtimeline]').click(); assert(/view\.timeline/.test(sent[sent.length-1]),'Ganze Zeitleiste');
+  {const cb=q('#gw-chars [role=combobox]'); cb.value='Bernd'; cb.dispatchEvent(new Event('input',{bubbles:true})); await tick(); cb.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); assert(q('#gw-chars input[value=c2]').checked,'Bernd nicht wieder gewählt: '+chipNames());}   // Ausgangslage für Zähler und Speichern wiederherstellen
+  qa('.gw-tab')[0].click();
   // Reiter
   const tabs=qa('.gw-tab'); assert(tabs.map(t=>t.textContent).join('|')==='Hinweise (2)|Figuren & Orte (2)','Reiter: '+tabs.map(t=>t.textContent)); assert(tabs[0].getAttribute('aria-selected')==='true','erster Reiter nicht aktiv');
   assert(shown('#gw-goal')&&shown('#gw-fc')&&!shown('#gw-chars'),'Ziel und Freigaben stehen nicht neben dem Text');
