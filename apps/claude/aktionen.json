@@ -696,6 +696,22 @@
         "de": "Das geht im Chat.",
         "en": "Available in the chat."
       }
+    },
+    "character.talk.capture": {
+      "state": "spaeter",
+      "version": "1.9.21",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "This does not work in this app yet."
+      }
+    },
+    "character.talk.evaluate": {
+      "state": "spaeter",
+      "version": "1.9.21",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "This does not work in this app yet."
+      }
     }
   }
 }
