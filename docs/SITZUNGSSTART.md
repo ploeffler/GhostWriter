@@ -35,7 +35,7 @@ Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.
 
 ## Lebenszeit einer Sitzung
 
-Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild gilt für GW-CODE, GW-CODE-2, GW-AGENT und GW-MERGE gleich; es sagt, in welchem Zustand die Sitzung ist und was als Nächstes zu tun ist.
+Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild gilt für GW-CODE, GW-CODE-2, GW-AGENT und GW-MERGE gleich; es sagt, in welchem Zustand die Sitzung ist und was als Nächstes zu tun ist. Englische Fassung: [Session lifetime](SESSION-LIFETIME.en.md).
 
 | Zustand | Bedeutung |
 |---|---|
