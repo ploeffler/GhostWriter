@@ -2213,7 +2213,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "a55e4f475b8a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "92c2b6af7c6b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3553,6 +3553,9 @@ function ohBody(){
   const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
     <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
+    ${typeof gwCleanText === "function" ? `<p class="dim" style="margin:6px 0">Gespräche sind flüchtig, die Buchinhalte bleiben im Repository. ${esc(gwCleanText())} Der Anker (Buchchat und Griff zur Sandbox) bleibt; Sandboxes und Sitzungssicherungen werden nie gelöscht.</p>
+    <div class="row" style="gap:6px">${[30, 90, 180, 0].map(d => `<button class="btn" data-act="set-oh-clean-days" data-days="${d}"${gwCleanDays() === d ? ' aria-pressed="true"' : ""}>${d ? d + " Tage" : "nie"}</button>`).join("")}<button class="btn" data-act="set-oh-clean-run">Jetzt aufräumen</button></div>
+    <p id="setohclean" class="dim" role="status" style="margin:6px 0">${esc(gwCleanMessage() || "")}</p>` : ""}
     ${rows ? `<table class="kv"><tr><td class="dim">Buch</td><td class="dim">Status</td><td class="dim">Gestartet</td><td></td></tr>${rows}</table>` : ""}</section>`;
   return head + check + start + clean;
 }
@@ -4594,6 +4597,9 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
   if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
   if (a === "set-oh-check"){ ev.preventDefault(); const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …"; await ohBookCheck({force:true}); return settingsView("ki"); }
+  if (a === "set-oh-clean-days"){ ev.preventDefault(); if (typeof gwCleanSetDays === "function") gwCleanSetDays(b.dataset.days); return settingsView("ki"); }
+  if (a === "set-oh-clean-run"){ ev.preventDefault(); const el = $("setohclean"); if (el) el.textContent = "Wird aufgeräumt …";
+    try { const n = await gwCleanRun(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); } }
   if (a === "set-oh-sandbox-new"){ ev.preventDefault();
     const what = "die Bibliothek " + S.owner + "/" + S.repo;
     const ok = confirm("Sandbox für " + what + " anlegen?\n\nBuch: " + ((S.book && (S.book.title || S.book.branch)) || "–") + "\nRepository: " + S.owner + "/" + S.repo + "\nBranch: " + ((S.book && S.book.branch) || "–") + "\n\nInhalte gehen an OpenHands Cloud. Die Sandbox verbraucht Guthaben, solange sie läuft, und gilt für alle Bücher der Bibliothek.");
@@ -11918,7 +11924,79 @@ async function figureVorbereitungWait(key, conv, gen, pause){
   figureVorbereitungSet(key, "init", "Gespräch startet noch …", gen);
 }
 /* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
-/* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Alte Gespräche nach Frist löschen (#1509). Gespräche sind flüchtig, Buchinhalte bleiben im Repository:
+   gelöscht wird nur, was zur Bibliothek gehört, älter als die Frist und nicht in Arbeit ist. Der Anker bleibt
+   der Griff zur Sandbox und wird ausgenommen; Sandboxes und Sitzungssicherungen in Git bleiben unberührt. */
+const GW_CLEAN_DAYS_KEY = "gw.ki.cleanup.days", GW_CLEAN_AT_KEY = "gw.ki.cleanup.at", GW_CLEAN_FRISTEN = [30, 90, 180, 0];
+let GW_CLEAN_MSG = "", GW_CLEAN_RUN = null;
+function gwCleanDays(){ const raw = store.get(GW_CLEAN_DAYS_KEY); if (raw == null || raw === "") return 30; const n = Number(raw); return GW_CLEAN_FRISTEN.includes(n) ? n : 30; }
+function gwCleanSetDays(n){ const v = Number(n); store.set(GW_CLEAN_DAYS_KEY, String(GW_CLEAN_FRISTEN.includes(v) ? v : 30)); return gwCleanDays(); }
+function gwCleanText(){ return gwCleanDays() ? "Gespräche älter als " + gwCleanDays() + " Tage werden aufgeräumt." : "Gespräche werden nie automatisch gelöscht."; }
+function gwCleanMessage(){ return GW_CLEAN_MSG; }
+function gwCleanAt(c){
+  const t = Date.parse((c && (c.updated_at || c.last_activity_at || c.created_at)) || 0);
+  return Number.isFinite(t) ? t : 0;
+}
+function gwCleanRunning(c){ return /^(running|pending|starting|queued|waiting)$/i.test(String((c && (c.execution_status || c.status)) || "")); }
+function gwCleanForeign(c){
+  const repo = String((c && (c.selected_repository || (c.repository && c.repository.full_name))) || "");
+  return !!repo && repo !== ohSandboxKey();
+}
+/* Auswahl ohne Netz: nur alte, unbenutzte Gespräche der Bibliothek; der Anker bleibt. */
+function gwCleanPick(items, now, anchorId){
+  const days = gwCleanDays();
+  if (!days) return [];
+  const frist = now - days * 86400000;
+  return (items || []).filter(c => {
+    const id = c && (c.id || c.app_conversation_id);
+    if (!id || id === anchorId) return false;
+    if (gwCleanRunning(c) || gwCleanForeign(c)) return false;
+    const at = gwCleanAt(c);
+    return !!at && at < frist;
+  });
+}
+async function gwCleanRun(){
+  if (!ohKey() || !S.book) return 0;
+  await ohConsentLoad();
+  if (!ohConsentOk()) return 0;
+  const anchor = ohAnchorGet(ohSandboxKey());
+  if (!anchor || !anchor.sandbox_id) return 0;
+  const items = await ohSandboxSessionList(anchor.sandbox_id);
+  let n = 0;
+  for (const c of gwCleanPick(items, Date.now(), anchor.conversation_id)){
+    const id = c.id || c.app_conversation_id;
+    try { await ohFetch("/api/v1/app-conversations/" + encodeURIComponent(id), {method:"DELETE"}); }
+    catch (e) { continue; }   // still: der Eintrag bleibt für den nächsten Versuch
+    if (typeof ohForget === "function") ohForget(id);
+    if (typeof ohFigureDel === "function") ohFigureDel(id);
+    n++;
+  }
+  if (n) GW_CLEAN_MSG = n === 1 ? "1 altes Gespräch gelöscht; die Buchinhalte bleiben im Repository."
+    : n + " alte Gespräche gelöscht; die Buchinhalte bleiben im Repository.";
+  store.set(GW_CLEAN_AT_KEY, String(Date.now()));
+  return n;
+}
+function gwCleanDue(now){
+  const at = Number(store.get(GW_CLEAN_AT_KEY));
+  return !(Number.isFinite(at) && at > 0 && (now || Date.now()) - at < 86400000);
+}
+/* Nach dem Anmelden einmal pro Tag im Hintergrund; Login und Oberfläche warten nicht. */
+function gwCleanMaybe(){
+  if (typeof S === "undefined" || !S.book || !ohKey()) return Promise.resolve(0);
+  if (typeof document !== "undefined" && document.hidden) return Promise.resolve(0);
+  if (!ohConsentOk() || !gwCleanDue()) return Promise.resolve(0);
+  if (GW_CLEAN_RUN) return GW_CLEAN_RUN;
+  const start = () => {
+    GW_CLEAN_RUN = gwCleanRun().catch(() => 0).then(n => { GW_CLEAN_RUN = null; return n; });
+    return GW_CLEAN_RUN;
+  };
+  if (typeof requestIdleCallback === "function") return new Promise(r => requestIdleCallback(() => r(start()), {timeout:5000}));
+  return new Promise(r => setTimeout(() => r(start()), 3000));
+}
+if (typeof GW_PORTS !== "undefined"){
+  const prev = GW_PORTS.afterRender;
+  GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); gwCleanMaybe(); };
+}
 /* ---------- Markieren im Editor und „Marker setzen“ (#756 Teil 1, B3 = Q92) ----------
    Eine Auswahl im Editor zeigt eine kleine Leiste über dem Editor mit Aufträgen an die Markierung. Der erste Auftrag ist „Marker setzen“ (ohne KI): Art wählen
    (Quelle, Medizin, Recht, Kontinuität prüfen, Platzhalter-Anekdote), freiwillige Notiz, der Marker `[QUELLE PRÜFEN: Notiz]` steht danach hinter der Markierung. Weitere

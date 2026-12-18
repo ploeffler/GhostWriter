@@ -1144,6 +1144,9 @@ function ohBody(){
   const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
     <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
+    ${typeof gwCleanText === "function" ? `<p class="dim" style="margin:6px 0">Gespräche sind flüchtig, die Buchinhalte bleiben im Repository. ${esc(gwCleanText())} Der Anker (Buchchat und Griff zur Sandbox) bleibt; Sandboxes und Sitzungssicherungen werden nie gelöscht.</p>
+    <div class="row" style="gap:6px">${[30, 90, 180, 0].map(d => `<button class="btn" data-act="set-oh-clean-days" data-days="${d}"${gwCleanDays() === d ? ' aria-pressed="true"' : ""}>${d ? d + " Tage" : "nie"}</button>`).join("")}<button class="btn" data-act="set-oh-clean-run">Jetzt aufräumen</button></div>
+    <p id="setohclean" class="dim" role="status" style="margin:6px 0">${esc(gwCleanMessage() || "")}</p>` : ""}
     ${rows ? `<table class="kv"><tr><td class="dim">Buch</td><td class="dim">Status</td><td class="dim">Gestartet</td><td></td></tr>${rows}</table>` : ""}</section>`;
   return head + check + start + clean;
 }
@@ -2185,6 +2188,9 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
   if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
   if (a === "set-oh-check"){ ev.preventDefault(); const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …"; await ohBookCheck({force:true}); return settingsView("ki"); }
+  if (a === "set-oh-clean-days"){ ev.preventDefault(); if (typeof gwCleanSetDays === "function") gwCleanSetDays(b.dataset.days); return settingsView("ki"); }
+  if (a === "set-oh-clean-run"){ ev.preventDefault(); const el = $("setohclean"); if (el) el.textContent = "Wird aufgeräumt …";
+    try { const n = await gwCleanRun(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); } }
   if (a === "set-oh-sandbox-new"){ ev.preventDefault();
     const what = "die Bibliothek " + S.owner + "/" + S.repo;
     const ok = confirm("Sandbox für " + what + " anlegen?\n\nBuch: " + ((S.book && (S.book.title || S.book.branch)) || "–") + "\nRepository: " + S.owner + "/" + S.repo + "\nBranch: " + ((S.book && S.book.branch) || "–") + "\n\nInhalte gehen an OpenHands Cloud. Die Sandbox verbraucht Guthaben, solange sie läuft, und gilt für alle Bücher der Bibliothek.");
