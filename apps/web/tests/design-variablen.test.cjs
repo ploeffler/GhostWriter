@@ -47,7 +47,7 @@ const required = {
   "--brand":"#e8731c", "--text-inverse":"#fff", "--text-on-brand":"#fff", "--text-faint":"#777", "--text-accent-strong":"#b45309",
   "--text-danger-strong":"#b91c1c", "--text-warning-strong":"#c25a00", "--text-warning-soft":"#9a6b00", "--text-editor":"#263238",
   "--surface-chat":"#f4f1e8", "--surface-lock":"#fbfaf7", "--surface-toast":"#3d1f0a", "--text-toast-link":"#ffd9b8",
-  "--status-ok":"#2e7d32", "--status-ok-ring":"rgba(46,125,50,.18)", "--status-ok-alt":"#2f9e62", "--status-ok-alt-ring":"rgba(47,158,98,.18)",
+  "--status-ok":"#1e8e3e", "--status-ok-ring":"rgba(30,142,62,.3)", "--status-ok-alt":"#0f8a43", "--status-ok-alt-ring":"rgba(15,138,67,.3)",
   "--status-err":"#c62828", "--status-err-ring":"rgba(198,40,40,.18)", "--status-err-alt":"#c43d3d", "--status-err-alt-ring":"rgba(196,61,61,.18)",
   "--status-warn":"#e0a100", "--status-warn-strong":"#d99400", "--status-warn-ring":"rgba(217,148,0,.22)", "--status-warn-text":"#8a4b00",
   "--status-busy":"#1565c0", "--status-busy-ring":"rgba(21,101,192,.2)", "--status-busy-alt":"#d9a514", "--status-busy-alt-ring":"rgba(217,165,20,.2)",
