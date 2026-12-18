@@ -67,6 +67,26 @@ Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysi
 
 
 
+## Einstieg mit OpenHands (#1373)
+
+OpenHands ist der agentische Zugang: Es arbeitet direkt im Repository, liest und schreibt Dateien, öffnet Pull Requests und führt Tests aus. Eine lokale Installation ist dafür nicht nötig; du brauchst ein GitHub-Konto, ein Repository aus der GhostWriter-Vorlage und einen OpenHands-Zugang.
+
+**In fünf Schritten:**
+
+1. **Repository verbinden:** Öffne das Buch-Repository in OpenHands und gib nur dieses Repository frei.
+2. **Startprompt aus `START.md`:** Schicke den Link zum Repository. Der Assistent liest `START.md` und nennt, was er in dieser Sitzung kann.
+3. **Erste Sitzung:** Beginne mit `Neues Buch: <Titel>` oder öffne ein vorhandenes Buch. Die erste Antwort zeigt das Bücherregal und die nächsten Schritte.
+4. **Buch öffnen:** Wähle das Buch und den Abschnitt. Ohne Schreibrecht liest der Assistent nur und gibt Änderungen als Dateien aus.
+5. **Loslegen:** Arbeite im Chat oder in der Web-App. Jede Freigabe und jeder Speicherauftrag bleibt ein eigener, bestätigter Schritt.
+
+**Was OpenHands übernimmt:** Chat und Verlauf, Dateien lesen und schreiben, GitHub (Branch, Commit, Pull Request), Tests und Vorschauen. Die Arbeit läuft in einer Sandbox; das Repository bleibt die Quelle.
+
+**Rollen:** `GW-PLAN` plant und pflegt die Queue, `GW-CODEBOSS` führt eine Code-Sitzung, `GW-CODE` und weitere Code-Spuren setzen je Issue einen Pull Request um, `GW-MERGE` mergt nach ausdrücklicher Freigabe. Für den Einstieg reicht: Du sprichst mit dem Assistenten, Freigaben gibst du selbst.
+
+**Kosten:** GhostWriter selbst berechnet keine zusätzlichen Kosten. Es gilt der Tarif deines OpenHands-Zugangs; Verbrauch und Guthaben zeigt OpenHands, die Web-App zeigt die Kosten der Sitzung. Eine pauschale Aussage „alles kostenlos“ wäre falsch, wenn OpenHands selbst abgerechnet wird.
+
+**Grenzen:** Ohne OpenHands oder eine andere GitHub-Verbindung bleibt die Arbeit im Chat mit Dateiausgabe. Lesen ist ohne Schreibrecht möglich, Änderungen und Pull Requests nicht. Buchinhalte und Secrets gehören nicht in den Chat; Freigaben nur mit ausdrücklicher Bestätigung.
+
 ## OpenHands ohne Anbieterschlüssel (#1173)
 
 OpenHands-Aufträge nutzen die Anbieter-Konfiguration der Bibliothek aus `ai.yml` (`ai.default_provider`, `ai.default_model`). Die App bildet daraus `llm_model` im Format `provider/model` und übergibt es beim Start; ein Anbieterschlüssel wird nicht aus dem Browser mitgegeben, und der Start enthält keine `secrets`. Der OpenHands-Schlüssel für die Verbindung zum Konto bleibt davon getrennt in `gw.ki.openhands`; `gw.ki.keys` ist für andere KI-Dienste da und wird von OpenHands nicht gelesen. Fehlt `ai.yml`, der Anbieter oder das Modell, nennt die App den Grund und startet nichts. Die Oberfläche zeigt nur das aufgelöste Modell, nie einen Schlüssel; Verlauf, Log und Sandbox erhalten keinen Anbieterschlüssel.
