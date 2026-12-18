@@ -65,9 +65,12 @@ if (process.argv.includes("--neu")) {
 // #1493 ergänzt die Warte-Bewegung (Lampe atmet, drei Punkte) mit Keyframes und der Ruhigstellung, daher 339;
 // danach nur Deklarationen (Abschneiden des Zustandstexts, Kontrastfarben), Regelzahl bleibt 339.
 // #1395 ergänzt Fortschrittsseite und Release-Karte.
+// #1395 ergänzt Fortschrittsseite und Release-Karte.
+// #1489 ergänzt drei Regeln für die Tag-Erklärung.
+// #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 405, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "92980b10f495334c",
+assert.equal(regeln.length, 429, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "af73b499cd28a13d",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

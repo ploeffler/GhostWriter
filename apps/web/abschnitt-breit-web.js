@@ -106,82 +106,6 @@ function wideApply(root){
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
 }
 
-/* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
-const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
-   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
-function foldSet(button, off){
-  if (!button) return;
-  const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
-  button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
-}
-function foldButton(onclick){
-  const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.addEventListener("click", onclick);
-  return b;
-}
-/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
-function foldRow(button){
-  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
-  return r;
-}
-const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
-function wideSet(wrap, kind, v, save){
-  const c = WIDE_COLS[kind], n = wideClamp(c, v); wrap.style.setProperty(c.cls, n + "px"); if (save) store.set(c.key, n === c.def ? "" : String(n));
-  const sep = wrap.querySelector(`.gw-sep[data-sep="${kind}"]`); if (sep) sep.setAttribute("aria-valuenow", String(n)); return n;
-}
-function wideFold(wrap, off){
-  wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  foldSet(wrap.querySelector("[data-wfold]"), off);
-  const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
-}
-/* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
-   Gesetzt wird er dort an der Wurzel (--gw-margin); hier wird er nur gelesen, um die Spaltenbreiten zu prüfen. */
-const WIDE_MARGIN_KEY = "gw.margin", WIDE_MARGIN_OLD = "gw.wide.margin", WIDE_MARGIN_MIN = 15, WIDE_MARGIN_MAX = 240, WIDE_MARGIN_DEF = 24;
-function wideMargin(){
-  const raw = store.get(WIDE_MARGIN_KEY), old = raw == null || raw === "" ? store.get(WIDE_MARGIN_OLD) : raw;
-  if (old == null || old === "") return WIDE_MARGIN_DEF;
-  const v = Math.round(Number(old));
-  return Number.isFinite(v) ? Math.min(WIDE_MARGIN_MAX, Math.max(WIDE_MARGIN_MIN, v)) : WIDE_MARGIN_DEF;
-}
-/* Gespeicherte Spaltenbreiten fallen auf die Vorgaben zurück, wenn der Text zu schmal würde (#1306).
-   Abgezogen werden zwei Griffe (je 10 px) und zwei Spaltenabstände (je 12 px). */
-const WIDE_TEXT_MIN = 560;
-function wideFit(width, list, side){ return (Number(width) || 0) - list - side - 44 >= WIDE_TEXT_MIN; }
-function wideRestore(wrap){
-  const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
-  const box = wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : null, width = box && box.width ? box.width - 2 * wideMargin() : 0;
-  const fit = !width || wideFit(width, list, side);
-  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
-  wideFold(wrap, store.get("gw.wide.sideoff") === "1");
-}
-/* Einmaliger Hinweis auf das Ziehen der Spalten (#1306). */
-function wideDragHint(){
-  if (store.get("gw.wide.hint") === "1") return null;
-  store.set("gw.wide.hint", "1");
-  const p = document.createElement("p"); p.className = "gw-drag-hint dim"; p.textContent = "Spalten lassen sich ziehen."; return p;
-}
-function wideSep(wrap, kind, label){
-  const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
-  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.setAttribute("aria-label", label + " (Pfeiltasten ändern, Doppelklick setzt zurück)");
-  el.setAttribute("aria-valuemin", String(c.min)); el.setAttribute("aria-valuemax", String(c.max)); el.setAttribute("aria-valuenow", String(c.def));
-  const cur = () => Number(el.getAttribute("aria-valuenow")) || c.def;
-  el.addEventListener("keydown", ev => {
-    const step = ev.shiftKey ? 48 : 16, dir = kind === "list" ? 1 : -1;   // rechts = Liste breiter, Reiter schmaler
-    const d = ev.key === "ArrowRight" ? step * dir : ev.key === "ArrowLeft" ? -step * dir : ev.key === "Home" ? null : ev.key === "End" ? null : undefined; if (d === undefined) return;
-    ev.preventDefault(); wideSet(wrap, kind, d === null ? (ev.key === "Home" ? c.min : c.max) : cur() + d, true);
-  });
-  el.addEventListener("dblclick", () => wideSet(wrap, kind, c.def, true));
-  el.addEventListener("pointerdown", ev => {
-    if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
-    const lock = wrap.querySelector(":scope > .gw-lockable"), nav = wrap.querySelector(":scope > .gw-secnav");
-    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (lock ? lock.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
-    const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(wrap, kind, cur(), true); };
-    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-  });
-  return el;
-}
-
 /* ----- B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle ----- */
 const wideIsWide = () => typeof matchMedia === "function" && matchMedia("(min-width:1400px)").matches;
 /* erster bzw. letzter Absatz eines Manuskripts (Kommentare zählen nicht); leer, wenn es keinen Text gibt */
@@ -614,6 +538,11 @@ function bookChecksAcc(card){
   d.addEventListener("toggle", () => store.set("gw.book.checks", d.open ? "1" : ""));
   return d;
 }
+function bookFigureInitials(name){ return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase() || "?"; }
+function bookFigureAvatar(r){
+  if (r && r.C_PORTRAIT) return `<img class="gw-bw-fig-av" src="${esc(r.C_PORTRAIT)}" alt="" loading="lazy">`;
+  return `<span class="gw-bw-fig-av gw-bw-fig-av-ph" aria-hidden="true">${esc(bookFigureInitials(r && r.C_NAME))}</span>`;
+}
 function bookCharList(pane){
   pane.innerHTML = `<p class="dim">Figuren werden geladen …</p>`;
   const render = (rows, err) => {
@@ -624,7 +553,7 @@ function bookCharList(pane){
       const b = pane.querySelector("[data-bfig-open]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Figuren öffnen", "view.characters", {})));
       return;
     }
-    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}"><span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
+    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}">${bookFigureAvatar(r)}<span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
     pane.querySelectorAll("[data-bfig]").forEach(b => b.addEventListener("click", () => window.sendPrompt(GW.message(`Figur „${b.querySelector(".gw-bw-fig-n").textContent}“ öffnen`, "view.character", {character_id:b.dataset.bfig}))));
   };
   if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => render([], true));

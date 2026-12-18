@@ -41,8 +41,10 @@
 
   /* Figuren-Reiter: Liste mit Name, Rolle und Status */
   .gw-bw-figs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-  .gw-bw-fig{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
+  .gw-bw-fig{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
   .gw-bw-fig:hover{background:var(--surface-2)}
+  .gw-bw-fig-av{width:28px;height:28px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--border);background:var(--surface-2)}
+  .gw-bw-fig-av-ph{display:inline-flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:var(--font-11);font-weight:600}
   .gw-bw-fig:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
   .gw-bw-fig-n{flex:1 1 auto;min-width:0;font-weight:500;overflow-wrap:anywhere}
   .gw-bw-fig-r{flex:none;color:var(--text-muted);font-size:var(--font-12)}
