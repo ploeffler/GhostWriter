@@ -54,9 +54,10 @@ if (process.argv.includes("--neu")) {
   process.exit(0);
 }
 
-// Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln.
-assert.equal(regeln.length, 302, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "9d08bab039c9da9d",
+// Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln; #1490 entfernt die drei
+// Regeln der Abschnittsliste (.gw-bw-secs), daher 299. Weitere gewollte Änderungen: --neu.
+assert.equal(regeln.length, 299, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "ee45128e2d00632a",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

@@ -29,7 +29,7 @@
     <div data-gw-head><b>Buch</b><button type="button" id="gw-chars">Figuren</button></div>
     <p data-gw-head>Kurzbeschreibung</p>
     <div data-gw-if="MATTER_FRONT"><div>Vorwort</div><button type="button" class="gw-ch gw-mt" data-id="m1" data-title="Vorwort">Vorwort</button></div>
-    <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1</button><button type="button" class="gw-ed">bearbeiten</button></div><div><button type="button" class="gw-ch gw-card" data-id="c2" data-number="2" data-title="Kapitel 2">Kapitel 2</button></div></div>
+    <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1<span class="gw-e">1 von 2</span></button><button type="button" class="gw-ed">bearbeiten</button></div><div><button type="button" class="gw-ch gw-card" data-id="c2" data-number="2" data-title="Kapitel 2">Kapitel 2</button></div></div>
     <div data-gw-if="MATTER_BACK"><div>Nachwort</div></div>
     <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 2 Einträge</div>
     <div data-gw-if="CHECKS_RECENT_TEXT">Letzte Prüfungen: Sprache ✓</div>
@@ -78,7 +78,8 @@ window.charListData = async () => ({CHARACTERS:[
       const iHead = at("[data-gw-head]"), iGoal = at("[data-gw-goal]"), iChecks = at(".gw-bw-checkacc"), iChap = at('[data-gw-if="CHAPTERS"]');
       ok(iHead >= 0 && iHead < iGoal && iGoal < iChecks && iChecks < iChap, "Reihenfolge Kopf, Schreibziel, Prüfungen, Kapitel");
       ok(main.contains(q('[data-id="c1"]')), "Kapitelboxen stehen in der Mitte");
-      ok(main.querySelector('.gw-bw-secs [data-bsec="s1"]'), "Abschnitte stehen unter den Kapitelboxen");
+      ok(!main.querySelector(".gw-bw-secs"), "keine Abschnittsliste unter den Kapitelboxen (#1490)");
+      ok(/1 von 2/.test(q('[data-id="c1"]').textContent), "Fortschritt x von y bleibt im Kapitelblock");
       // Prüfungs-Akkordeon zugeklappt
       const acc = q(".gw-bw-checkacc");
       ok(acc && acc.tagName === "DETAILS" && !acc.open, "Prüfungen sind zugeklappt");
