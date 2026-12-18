@@ -48,14 +48,16 @@
 .gw-col,.gw-pane{display:contents}
 .gw-secnav,.gw-tabs,.gw-pane-empty,.gw-nb,.gw-sep,.gw-fold,.gw-tab-i{display:none}
 @media (min-width:1400px){
-  #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr);column-gap:var(--gap-md,12px);align-items:start}
-  #gw-abschnitt.gw-wide>:first-child{grid-column:1/-1}
-  #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:var(--font-14);border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
-  #gw-abschnitt.gw-wide>.gw-lockable{grid-column:3;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
-  #gw-abschnitt.gw-wide.gw-side-off>.gw-lockable{grid-template-columns:minmax(0,1fr) 10px 48px}
+  .gw-wrap.locked .gw-lockable{opacity:1!important;pointer-events:none}
+  .gw-wrap.locked .gw-lockable>.gw-col-main>*,.gw-wrap.locked .gw-lockable>.gw-col-side>*{opacity:.5;pointer-events:none}
+  #gw-abschnitt.gw-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);row-gap:var(--gap-md,12px);align-items:start}
+  #gw-abschnitt.gw-wide>.gw-sec-head{grid-column:3;grid-row:1}
+  #gw-abschnitt.gw-wide>.gw-secnav{display:block;grid-column:1;grid-row:1/span 2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:var(--font-14);border-top:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  #gw-abschnitt.gw-wide>.gw-lockable{display:contents!important}
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
-  .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
-  .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .gw-col-main{grid-column:3;grid-row:2;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
+  .gw-col-side{grid-column:5;grid-row:1/span 2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  #gw-abschnitt.gw-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px 48px}
   .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:4px}
   .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
@@ -64,13 +66,13 @@
   .gw-pane-empty{display:block;margin:6px 0}
   .gw-col-side .gw-two{grid-template-columns:1fr!important}
   #gw-abschnitt.gw-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-abschnitt.gw-wide.gw-texton>.gw-sec-head{grid-column:1;grid-row:1}
   #gw-abschnitt.gw-wide.gw-texton>.gw-secnav,#gw-abschnitt.gw-wide.gw-texton .gw-col-side,#gw-abschnitt.gw-wide.gw-texton .gw-sep{display:none}
-  #gw-abschnitt.gw-wide.gw-texton>.gw-lockable{grid-column:1;grid-template-columns:minmax(0,1fr)}
-  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1}   /* „Seitenspalten ausblenden“: der Text nutzt den Platz bis zum Rand (#1383, Lesebreite 48rem entfällt) */
+  #gw-abschnitt.gw-wide.gw-texton .gw-col-main{grid-column:1;grid-row:2}   /* „Seitenspalten ausblenden“: der Text nutzt den Platz bis zum Rand (#1383, Lesebreite 48rem entfällt) */
   /* Trenngriffe und einklappbare Reiterspalte (#1050) */
   .gw-sep{display:block;grid-row:2;align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;position:relative;outline:none}
-  #gw-abschnitt.gw-wide>.gw-sep{grid-column:2}
-  .gw-lockable>.gw-sep{grid-column:2;grid-row:1}
+  #gw-abschnitt.gw-wide>.gw-sep{grid-column:2;grid-row:1/span 2}
+  .gw-lockable>.gw-sep{grid-column:4;grid-row:1/span 2}
   .gw-sep::before{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:var(--border);border-radius:1px}
   .gw-sep::after{content:"⋯";position:absolute;top:50%;left:5px;transform:translate(-50%,-50%);font-size:var(--font-14);line-height:1;color:var(--text-secondary);pointer-events:none}   /* sichtbarer Griff (#1306) */
   .gw-sep:hover::before,.gw-sep:focus-visible::before,.gw-sep.drag::before{background:var(--text-accent)}
@@ -174,3 +176,6 @@
 .gw-hw-m{margin:8px 0 0;font-size:var(--font-13)}
 .gw-hw-m.err{color:var(--text-danger)}
 .gw-hw-m.warn{color:var(--text-warning)}
+
+/* #1501: Die Manuskript-Beschriftung aus dem Widget bleibt für Screenreader da, nimmt aber keinen Platz ein. */
+#gw-abschnitt label[for="gw-ms"]{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

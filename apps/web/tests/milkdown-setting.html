@@ -22,6 +22,7 @@
       assert(!GW_EDITOR.active, 'URL-Override text wurde ignoriert');
       assert(!document.querySelector('.gw-milkdown'), 'Milkdown trotz URL-Override text');
       assert(!document.getElementById('gw-ms').hidden, 'Textfeld trotz URL-Override text verborgen');
+      assert(document.getElementById('gw-ms').getAttribute('aria-label') === 'Manuskript', 'Textfeld ohne aria-label');
       result.textContent = 'PASS: URL-Override text hat Vorrang vor gw.editor.';
       return;
     }
