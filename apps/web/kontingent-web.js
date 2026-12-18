@@ -16,7 +16,12 @@ function ohQuotaRemaining(q){
 function ohQuotaText(q){
   const w = kontingentWerte(q);
   if (w.limit == null || w.used == null || w.remaining == null) return "Kontingent unbekannt";
-  const reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
-  return Math.max(0, w.used) + "/" + w.limit + " verbraucht · " + Math.max(0, w.remaining) + " frei" + (reset ? " · Reset: " + reset : "");
+  return Math.max(0, w.used) + "/" + w.limit + " verbraucht";
+}
+/* #1486: Der freie Rest bleibt im Tooltip, damit die Kopfzeile kurz bleibt. */
+function ohQuotaTitle(q){
+  const w = kontingentWerte(q), reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
+  const free = w.limit != null && w.remaining != null ? Math.max(0, w.remaining) + " von " + w.limit + " Sandbox-Starts heute frei" : "";
+  return [free, reset ? "Zurückgesetzt um " + reset : ""].filter(Boolean).join(" · ");
 }
 if (typeof ohQuotaShow === "function"){ try { ohQuotaShow(); } catch (e) {} }
