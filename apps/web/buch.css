@@ -5,9 +5,6 @@
 /* Breite Buchansicht (#1300): ab 1400 px Kapitel | Buchkarte | Reiter; darunter wie bisher gestapelt.
    Die Hüllen stehen unter 1400 px auf display:contents, die vorhandenen Blöcke behalten per order ihre Reihenfolge. */
 .gw-bw-col{display:contents}
-.gw-bw-secs{margin:var(--space-2) 0 var(--space-10) var(--space-28);padding:0 0 0 var(--space-8);border-left:.5px solid var(--border)}
-.gw-bw-secs-h{font-size:var(--font-12);margin:var(--space-2) 0 var(--space-4)}
-.gw-bw-secs ul{list-style:none;margin:0;padding:0}
 .gw-bw-sec{display:flex;align-items:baseline;gap:var(--space-6);width:100%;min-height:32px;padding:var(--space-4) var(--space-6);border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
 .gw-bw-sec:hover{background:var(--surface-2)}
 .gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}

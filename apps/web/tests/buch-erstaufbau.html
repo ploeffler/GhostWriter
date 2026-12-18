@@ -47,17 +47,18 @@ try {
   const q = s => document.querySelector(s), ok = (v, m) => { if (!v) throw new Error(m); };
   bookWideApply(document.getElementById("gw"));
   ok(q("#gw-frame").classList.contains("gw-book-wide"), "breite Buchansicht steht");
-  ok(!q(".gw-bw-secs"), "ohne Struktur noch keine Abschnitte");
+  ok(!q(".gw-bw-secs"), "ohne Struktur noch keine Abschnittsliste");
   // Daten treffen nach dem Aufbau ein: buildStruct meldet sie, die Ansicht zieht nach
   window.S.struct = [{id:"c1", title:"Kapitel 1", sections:[{id:"s1", title:"Abschnitt 1", path:"p1"}, {id:"s2", title:"Abschnitt 2", path:"p2"}]}];
   window.GW_PORTS.onBookStruct();
-  const list = q(".gw-bw-left .gw-bw-secs");
-  ok(list, "Abschnitte erscheinen nach dem Eintreffen der Struktur");
-  ok(list.querySelectorAll("[data-bsec]").length === 2, "beide Abschnitte sind da");
-  ok(q('.gw-bw-left [data-bsec="s1"]'), "Abschnitt 1.1 hängt unter Kapitel 1");
+  ok(!document.querySelector(".gw-bw-secs"), "die Abschnittsliste in der Mitte entfällt (#1490)");
+  const nav = q(".gw-bw-left .gw-bw-sn");
+  ok(nav, "Sitemap erscheint nach dem Eintreffen der Struktur");
+  ok(nav.querySelectorAll("[data-bsec]").length === 2, "beide Abschnitte stehen in der Sitemap");
+  ok(q('.gw-bw-left [data-bsec="s1"]'), "Abschnitt 1.1 steht in der Sitemap");
   window.GW_PORTS.onBookStruct();
-  ok(document.querySelectorAll(".gw-bw-secs").length === 1, "zweiter Aufruf hängt nichts doppelt an");
-  ok(document.querySelectorAll(".gw-bw-secs [data-bsec]").length === 2, "Abschnitte bleiben einmalig");
-  document.getElementById("result").textContent = "PASS: Erstaufbau, Abschnitte kommen nach, keine Doppelung";
+  ok(document.querySelectorAll(".gw-bw-sn").length === 1, "zweiter Aufruf hängt keine zweite Sitemap an");
+  ok(document.querySelectorAll(".gw-bw-sn [data-bsec]").length === 2, "Abschnitte bleiben einmalig");
+  document.getElementById("result").textContent = "PASS: Erstaufbau, Sitemap kommt nach, keine Doppelung";
 } catch (e) { document.getElementById("result").textContent = "FAIL: " + (e && e.message || e); }
 </script>
