@@ -36,6 +36,7 @@ RUHE_SEKUNDEN = 600
 MAX_WECKEN = 6
 ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-AGENT", "GW-MERGE")
 LABEL_PRAEFIX = "in-arbeit:"
+CODER = ("GW-CODE", "GW-CODE-2", "GW-CODE-3")
 
 
 def rolle_aus_titel(titel):
@@ -209,16 +210,34 @@ def meilenstein_offen(repo, version):
     return 0
 
 
+def verteilung_schief(haelt):
+    """True, wenn eine Spur mehr als zwei Zeilen hält und eine andere leer ist."""
+    if not haelt:
+        return False
+    return max(len(v) for v in haelt.values()) > 2 and any(r not in haelt for r in CODER)
+
+
 def boss_auftrag(haelt, offen, version):
-    """Auftrag an den CODEBOSS: verteilen, wenn Zeilen offen und keine verteilt sind."""
-    if haelt or not offen:
+    """Auftrag an den CODEBOSS: verteilen, wenn Zeilen offen und keine verteilt sind,
+    oder wenn die Zeilen schief liegen (eine Spur alles, andere leer)."""
+    if haelt and not verteilung_schief(haelt):
         return None
+    if not haelt and not offen:
+        return None
+    if not haelt:
+        return (
+            f"Verteile jetzt die {offen} offenen Zeilen des Meilensteins {version} auf "
+            "GW-CODE, GW-CODE-2 und GW-CODE-3: Fundstellen prüfen, Label "
+            "in-arbeit:<rolle> setzen, Zeilen mit gemeinsamen Dateien nacheinander "
+            "statt parallel. Danach automerge bis der Meilenstein leer ist, erst dann "
+            "den Release. Kein Bericht, keine Rückfrage."
+        )
+    verteilt = ", ".join(f"{rolle} {len(nummern)}" for rolle, nummern in sorted(haelt.items()))
     return (
-        f"Verteile jetzt die {offen} offenen Zeilen des Meilensteins {version} auf "
-        "GW-CODE, GW-CODE-2 und GW-CODE-3: Fundstellen prüfen, Label "
-        "in-arbeit:<rolle> setzen, Zeilen mit gemeinsamen Dateien nacheinander "
-        "statt parallel. Danach automerge bis der Meilenstein leer ist, erst dann "
-        "den Release. Kein Bericht, keine Rückfrage."
+        f"Die Zeilen des Meilensteins {version} liegen schief: {verteilt}. "
+        "Verteile sie gleichmäßig auf GW-CODE, GW-CODE-2 und GW-CODE-3 um "
+        "(Label in-arbeit:<rolle>), damit die ruhenden Spuren arbeiten. "
+        "Kein Bericht, keine Rückfrage."
     )
 
 
@@ -228,7 +247,7 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     sitzungen = sitzungen_laden(schluessel)
     haelt = haltende_rollen(offene_issues(repo))
     version = version_aus_manifest()
-    offen = 0 if haelt or not version else meilenstein_offen(repo, version)
+    offen = 0 if not version else meilenstein_offen(repo, version)
     protokoll, geweckt = [], 0
     for rolle in ROLLEN:
         if nur_rolle and rolle != nur_rolle:
