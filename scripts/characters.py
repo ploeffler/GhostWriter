@@ -9,6 +9,7 @@ Aufruf:
   python scripts/characters.py <projektordner> update <figur> '<json>'
   python scripts/characters.py <projektordner> profile <figur>
   python scripts/characters.py <projektordner> interview <figur> --bis <stelle> [--max-chars 12000]
+  python scripts/characters.py <projektordner> relations <figur>
 Figuren aus dem Text vorschlagen:
   python scripts/characters.py <buch> scan [book|<kapitel N>|<abschnitt N.M>|<teil>] [--part K]
   python scripts/characters.py <buch> apply vorschlaege.json [--series-repo <standard>]
@@ -52,6 +53,13 @@ stimmig bleiben. Figuren kommen nie ins Buch.
 profile gibt eine Figur mit Beschreibung und den Abschnitten aus, in denen sie
 vorkommt: die Grundlage für das Figurengespräch (START.md, „Figuren“, Schritt 8).
 Nur lesend.
+
+relations löst die Beziehungen einer Figur auf: eigene Angaben und die
+Gegenrichtung aus den Profilen der anderen Figuren (abgeleitet gekennzeichnet).
+Gleiche Bedeutung ergibt eine Zeile; bekannte, aber unvereinbare Angaben bekommen
+„?“ und lassen den Aufruf mit Code 1 enden. Die Arten und ihre Gegenrichtung
+stehen in templates/figuren/beziehungsarten.yml – dieselbe Datei nutzt die
+Web-App. Unbekannte Arten bleiben „Beziehung zu …“. Nur lesend.
 
 Den Commit schreibt der Assistent (START.md, „Figuren“).
 """
@@ -303,6 +311,106 @@ def interview(base, key, until, max_chars=12000):
 
 
 HEAD_FIELDS = ['id', 'name', 'role', 'short', 'age', 'appearance', 'traits', 'voice', 'visual', 'portrait', 'relations']
+
+
+BEZIEHUNGSARTEN_FILE = ROOT / 'templates/figuren/beziehungsarten.yml'
+
+
+def relation_norm(kind):
+    """Art vergleichbar machen: Kleinschreibung, einfache Leerzeichen, ohne Schlusspunkt."""
+    return re.sub(r'\s+', ' ', str(kind or '').strip().rstrip('.').lower())
+
+
+def relation_table(path=None):
+    """Arten aus templates/figuren/beziehungsarten.yml: normalisierte Art → Anzeige, Gegenrichtung, Bedeutung."""
+    p = Path(path) if path else BEZIEHUNGSARTEN_FILE
+    data = yaml.safe_load(p.read_text(encoding='utf-8')) or {}
+    out = {}
+    for row in data.get('arten') or []:
+        art, gegen, bed = row.get('art'), row.get('gegen'), row.get('bedeutung')
+        if not (art and gegen and bed):
+            continue
+        out[relation_norm(art)] = {'art': str(art), 'gegen': str(gegen), 'bedeutung': str(bed)}
+    return out
+
+
+def relation_chips(char_id, heads, table=None):
+    """Beziehungen einer Figur als Chips: eigene Angaben und eingehende (abgeleitete) der anderen.
+
+    heads: {id: {'name': …, 'relations': [{'to': …, 'kind': …}]}} aller Figuren.
+    Jeder Chip hat to, name, label, derived, conflict, aria, title. Gleiche Bedeutung ergibt
+    eine Zeile; bekannte, aber unvereinbare Angaben bekommen „?“ vorn und hinten; unbekannte
+    Arten bleiben „Beziehung zu …“.
+    """
+    table = relation_table() if table is None else table
+    me = heads.get(char_id) or {}
+    own = [r for r in me.get('relations') or [] if r.get('to') and r.get('kind')]
+    incoming = {}
+    for oid, h in heads.items():
+        if oid == char_id:
+            continue
+        for r in h.get('relations') or []:
+            if r.get('to') == char_id and r.get('kind'):
+                incoming.setdefault(str(oid), []).append(str(r['kind']))
+    targets = []
+    for r in own:
+        if str(r['to']) not in targets:
+            targets.append(str(r['to']))
+    for oid in incoming:
+        if oid not in targets:
+            targets.append(oid)
+    chips, seen = [], set()
+    for to in targets:
+        name = str((heads.get(to) or {}).get('name') or to)
+        own_kinds = [str(r['kind']) for r in own if str(r['to']) == to]
+        inc_kinds = list(incoming.get(to) or [])
+        used, seen_own = set(), set()
+        for kind in own_kinds:
+            row = table.get(relation_norm(kind))
+            mkey = (to, row['bedeutung']) if row else (to, 'art:' + relation_norm(kind))
+            if mkey in seen_own:
+                continue
+            seen_own.add(mkey)
+            match = None
+            for i, k in enumerate(inc_kinds):
+                if i in used:
+                    continue
+                krow = table.get(relation_norm(k))
+                conv = table.get(relation_norm(krow['gegen'])) if krow else None
+                if row and conv and conv['bedeutung'] == row['bedeutung']:
+                    match = i
+                    break
+            if match is not None:
+                used.add(match)
+                chips.append(chip(to, name, row['art'], False, False))
+                continue
+            known_inc = [k for k in inc_kinds if relation_norm(k) in table]
+            chips.append(chip(to, name, row['art'] if row else 'Beziehung zu ' + name, False, bool(row and known_inc)))
+        seen_in = set()
+        for i, k in enumerate(inc_kinds):
+            if i in used:
+                continue
+            row = table.get(relation_norm(k))
+            mkey = (to, row['bedeutung']) if row else (to, 'art:' + relation_norm(k))
+            if mkey in seen or mkey in seen_in:
+                continue
+            seen_in.add(mkey)
+            known_own = [x for x in own_kinds if relation_norm(x) in table]
+            chips.append(chip(to, name, row['gegen'] if row else 'Beziehung zu ' + name, True, bool(row and known_own)))
+        seen |= seen_own | seen_in
+    return chips
+
+
+def chip(to, name, label, derived, conflict):
+    mark = '?' if conflict else ''
+    if conflict:
+        title = f'Widersprüchliche Angaben zu {name}: {label}'
+    elif derived:
+        title = f'Aus dem Profil von {name} abgeleitet'
+    else:
+        title = f'{label} {name}'
+    return {'to': to, 'name': name, 'label': label, 'derived': derived, 'conflict': conflict,
+            'aria': f'{mark}{label} {name}{mark}, Figur öffnen', 'title': title}
 
 
 def apply(head, desc, notes, data):
@@ -589,7 +697,8 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('project')
     ap.add_argument('cmd', choices=['list', 'add', 'assign', 'context', 'update', 'detach', 'align', 'adopt',
-                                    'series-add', 'series-update', 'scan', 'apply', 'profile', 'interview'])
+                                    'series-add', 'series-update', 'scan', 'apply', 'profile', 'interview',
+                                    'relations'])
     ap.add_argument('--part', type=int, help='bei scan: Teil (bei langen Bereichen)')
     ap.add_argument('--run', help='bei apply: Lauf der Analyse im Hintergrund (run-NNN), danach als erledigt vermerkt')
     ap.add_argument('--series-repo', help='bei adopt, series-add, series-update: Ordner mit dem Standard-Branch (series/)')
@@ -618,6 +727,29 @@ def main(argv):
         sys.stdout.write(text)
         if k < n:
             print(f'\n---\nWeiter mit: python scripts/characters.py {a.project} scan {a.args[0] if a.args else "book"} --part {k + 1}')
+        return 0
+    if a.cmd == 'relations':
+        if len(a.args) != 1:
+            ap.error('relations braucht genau eine Figur (Name oder ID)')
+        _, config = load(base)
+        it = find_character(config, a.args[0])
+        if not it:
+            raise SystemExit(f'Figur „{a.args[0]}“ nicht gefunden')
+        heads = {}
+        for i in character_items(config):
+            heads[i['id']] = {'name': i['name'], 'relations': character_file(base, i)[0].get('relations') or []}
+        chips = relation_chips(it['id'], heads)
+        if not chips:
+            print(f'„{it["name"]}“ hat keine Beziehungen.')
+            return 0
+        for c in chips:
+            mark = '?' if c['conflict'] else ''
+            extra = ' (abgeleitet)' if c['derived'] else ''
+            print(f'{mark}{c["label"]} · {c["name"]}{mark}{extra}')
+        bad = [c for c in chips if c['conflict']]
+        if bad:
+            print(f'\n{len(bad)} widersprüchliche Angabe(n) – im Profil der Figuren prüfen.', file=sys.stderr)
+            return 1
         return 0
     if a.cmd == 'profile':
         if len(a.args) != 1:
