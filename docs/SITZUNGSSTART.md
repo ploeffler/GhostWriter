@@ -75,7 +75,7 @@ Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild
 | Lage | Was die Sitzung tut |
 |---|---|
 | Sandbox `PAUSED` | Beim Senden fortsetzen; kein neuer Anker, keine neue Sandbox |
-| Sandbox `MISSING` | Nichts automatisch anlegen; „Neu initialisieren“ anbieten ([Einstellungen](../apps/web/einstellungen-web.js), Karte „Sandbox und Verbindungscheck“) |
+| Sandbox `MISSING` | Nichts automatisch anlegen; „Neu initialisieren“ anbieten (Karte „Sandbox und Verbindungscheck“ in den Einstellungen) |
 | Meldung und Repository widersprechen sich | Dem Repository glauben; den Widerspruch in der Übergabe nennen, statt ihn still zu glätten |
 | Sandbox-Kontingent erschöpft | Kein neuer Start; Auftrag aufnehmen, wenn das Kontingent wieder frei ist, und das in der Übergabe sagen |
 
