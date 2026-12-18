@@ -56,10 +56,11 @@ if (process.argv.includes("--neu")) {
 
 // Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln; #1490 entfernt die drei
 // Regeln der Abschnittsliste (.gw-bw-secs), daher 299; #1426 ergänzt zwei Grundlagenregeln für .desk, daher 301;
-// #1492 entfernt den Info-Bereich und benennt die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt.
+// #1492 entfernt den Info-Bereich und benennt die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt;
+// #1494 verschlankt die Titelzeile des Figurengesprächs und ergänzt Bild und Vorkommen-Chips, daher 304.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 301, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "e6e62fc091c1372b",
+assert.equal(regeln.length, 304, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "2ae19a5e7db8b5c7",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
