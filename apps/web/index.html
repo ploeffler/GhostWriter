@@ -346,7 +346,7 @@ header .gear>span{line-height:1}
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
   .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
   .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:4px}
   .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
   .gw-pane{display:none;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
@@ -369,8 +369,20 @@ header .gear>span{line-height:1}
   .gw-sep:focus-visible{outline:2px solid var(--text-accent);outline-offset:-2px}
   .gw-tab-i,.gw-fold{display:none}
   .gw-tabs{align-items:center}
-  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-16);cursor:pointer}
-  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:var(--pad-md,12px)}
+  /* Einklappknopf der Reiterspalte (#1497): eigene Zeile über den Reitern, sichtbarer Knopf ganz rechts,
+     Seitenleisten-Symbol statt Pfeil. Die Reiterreihe scrollt waagerecht und nimmt den Knopf nicht mehr auf. */
+  .gw-fold-row{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px)}
+  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:36px;min-height:36px;margin-left:auto;padding:0 6px;border:.5px solid var(--border-strong);border-radius:6px;background:var(--surface-2);color:var(--text-secondary);font:inherit;cursor:pointer}
+  .gw-fold:hover{background:var(--surface-1);color:var(--text-primary)}
+  .gw-fold:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-fold::before{content:"";width:15px;height:12px;border:1.5px solid currentColor;border-radius:2px}
+  .gw-fold[aria-expanded=true]::before{background:linear-gradient(to left,currentColor 0 4px,transparent 4px)}
+  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:4px}
+  .gw-side-off .gw-fold-row{justify-content:center}
+  .gw-side-off .gw-fold{margin-left:0}
+  /* Buchansicht (#1497): ausgeklappt steht der Knopf oben rechts im Textbereich, im Lesemodus „Nur Text“ entfällt er. */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{display:flex;margin:0 0 2px auto}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
   .gw-side-off .gw-tab{flex:none;display:flex;justify-content:center;border:.5px solid var(--border);border-bottom:.5px solid var(--border);padding:0}
   .gw-side-off .gw-tab-l,.gw-side-off .gw-pane,.gw-side-off .gw-pane.on{display:none}
   .gw-side-off .gw-tab-i{display:inline-block}
@@ -497,7 +509,20 @@ header .gear>span{line-height:1}
 #gw-figuren .gw-av{width:80px;height:80px}
 /* Figurenkopf (#1494, Q362): Platzhalter aus Q352 (#1408); Regeln folgen in Q362. */
 /* Figurenansicht breit: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
-/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Beziehungen als Chips im Figurenkopf (#1499, Q370). Abgeleitete Angaben gestrichelt,
+   Widersprüche in der Warnfarbe mit „?“; die Chips sind Links zur anderen Figur. */
+.gw-bez{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6);font-size:var(--font-12);margin-top:var(--space-6)}
+.gw-bez-row{display:inline-flex;flex-wrap:wrap;gap:var(--space-6)}
+.gw-bez-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 9px;border-radius:999px;border:.5px solid var(--border-accent);background:var(--bg-accent);color:var(--text-accent);text-decoration:none;line-height:1.4}
+.gw-bez-chip:hover{border-color:var(--border-strong)}
+.gw-bez-chip:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+.gw-bez-chip.derived{border-style:dashed;border-color:var(--border);background:var(--surface-2);color:var(--text-secondary)}
+.gw-bez-chip.conflict{border-color:var(--border-warning);background:var(--bg-warning);color:var(--text-warning)}
+.gw-bez-d{font-size:var(--font-11);opacity:.85}
+.gw-bez-more summary{cursor:pointer;font-size:var(--font-12);color:var(--text-secondary)}
+.gw-bez-more .gw-bez-row{margin-top:var(--space-6)}
+.gw-bez-empty{margin:0;font-size:var(--font-12);color:var(--text-muted)}
+.gw-bez-add{color:var(--text-accent)}
 /* Figuren-Chips: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
@@ -2181,7 +2206,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "fb7556605b66", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "ea39f62861ca", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2793,6 +2818,8 @@ function ohBooks(){ try { const o = JSON.parse(store.get(OH_BOOK_KEY) || "{}"); 
 function ohBookGet(book){ return book ? (ohBooks()[book] || null) : null; }
 function ohBookSet(book, o){ if (!book || !o || !o.conversation_id) return; const m = ohBooks(); m[book] = o; store.set(OH_BOOK_KEY, JSON.stringify(m)); }
 function ohBookDel(book){ const m = ohBooks(); if (m[book]){ delete m[book]; store.set(OH_BOOK_KEY, JSON.stringify(m)); } }
+/* #1413: Nach „Neu initialisieren“ zeigt kein Buch mehr auf die alte Sandbox. */
+function ohSessionForget(){ store.set(OH_BOOK_KEY, ""); store.set(OH_CONV_KEY, ""); }
 function ohBookFor(id){ const m = ohBooks(); return Object.keys(m).find(k => m[k] && m[k].conversation_id === id) || ""; }
 /* Sitzung des offenen Buchs; ohne Eintrag die zuletzt gestartete, als solche gekennzeichnet.
    Figuren-Konversationen gehören zur Figurenseite (#1502). OpenHands vergibt die Titel selbst, „Figur: “ taugt
@@ -3351,11 +3378,29 @@ async function ohSandboxDeleteLocked(){
   }
   ohAnchorDel(key); OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"none", since:0, text:"Sandbox verworfen."}); ohCheckWrite(OH_CHECK); return true;
 }
+/* „Neu initialisieren“ (#1413): harter Neustart aus jedem Zustand – ohne Anker, mit pausierter, fehlender oder
+   hängender Sandbox. Die alte Sitzung bleibt lesbar, wird aber nicht mehr angesprochen; nichts aus der alten
+   Sandbox wandert mit. Das Tageskontingent gilt weiter: es steht vor dem Klick, gesperrt wird nicht. */
 async function ohSandboxRebuild(){
   return ohWithLock(async () => {
-    if (ohQuotaBlocksNewSandbox()) throw {message:"Sandbox-Kontingent erschöpft: Neu aufbauen kostet einen Sandbox-Start und ist heute gesperrt."};
-    if (!await ohSandboxDelete({locked:true})) return false;
-    return ohSandboxCreate({locked:true});
+    if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
+    await ohConsentLoad();
+    if (!ohConsentOk()) throw {message:"Ohne Zustimmung der Bibliothek (oder mit Widerspruch des Buchs) wird nichts neu angelegt. Die Zustimmung steht in den Bibliothek-Einstellungen."};
+    const key = ohSandboxKey(), book = ohConsentBook(), old = ohAnchorGet(key);
+    const oldBooks = store.get(OH_BOOK_KEY), oldConv = store.get(OH_CONV_KEY);
+    ohPendingClear(key, book);   // ein hängender Start (etwa „starting“) fällt weg
+    const info = await ohFetch("/api/v1/sandboxes", {method:"POST"});
+    const sandbox_id = info && info.id;
+    if (!sandbox_id) throw {message:"OpenHands hat keine Sandbox-Kennung zurückgegeben. Der bisherige Anker bleibt erhalten."};
+    ohAnchorDel(key); ohSessionForget();
+    try {
+      const run = await ohSandboxAnchorStart(sandbox_id, key, book);
+      return {id:run.id, sandbox_id, previous:(old && old.sandbox_id) || ""};
+    } catch (e) {
+      if (old) ohAnchorSet(key, old);
+      store.set(OH_BOOK_KEY, oldBooks || ""); store.set(OH_CONV_KEY, oldConv || "");
+      throw e;
+    }
   });
 }
 /* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
@@ -3488,11 +3533,14 @@ function ohBody(){
     ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
-  const sbButtons = !S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
-    : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button><button class="btn" data-act="set-oh-sandbox-rebuild"${quota ? " disabled" : ""}>Neu aufbauen</button>`;
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts.</p>
+  /* #1413: „Neu initialisieren“ steht immer da – auch ohne Anker und ohne Zustimmung, nie gesperrt. */
+  const reinit = S.book ? `<button class="btn" data-act="set-oh-sandbox-reinit">Neu initialisieren</button>${yes ? '<button class="link" data-act="set-oh-secure-first" title="Setzt „stop, gesichert übergeben“ in den Auftrag">Vorher sichern</button>' : ""}` : "";
+  const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
+    : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button>`) + reinit;
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
+    ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
   const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
@@ -3518,7 +3566,7 @@ function ohWatchCard(){
 }
 const OH_LAST = {text:"", messages:[], ui_url:"", error:"", warn:"", cost:"", tokens:null, profile:"", sandbox_id:""};
 let OH_CHECK = ohCheckGet() || {state:"none", text:"noch nicht geprüft", at:0, book:""};
-let OH_SESSIONS = [], OH_SESSIONS_MSG = "";
+let OH_SESSIONS = [], OH_SESSIONS_MSG = "", OH_REINIT = "";
 let OH_CREDITS = null, OH_QUOTA = null, OH_SENDING = false;
 
 /* Wer ausführt (Executor), ist keine Anbietername (#1305): OpenHands führt Agentenläufe in einer Sandbox aus,
@@ -4553,12 +4601,25 @@ document.addEventListener("click", async ev => {
     if (!ok) return;
     try { await ohSandboxDelete(); } catch (e) { const el = $("setohsandbox"); if (el) el.textContent = errText(e); } return settingsView("ki");
   }
-  if (a === "set-oh-sandbox-rebuild"){ ev.preventDefault();
-    const what = "die Bibliothek";
-    const ok = confirm("Sandbox für " + what + " neu aufbauen? Die vorhandene Sandbox wird gelöscht und neu angelegt. Der Verlauf bleibt lesbar.");
+  if (a === "set-oh-sandbox-reinit"){ ev.preventDefault();
+    const rem = ohQuotaRemaining(OH_QUOTA), lim = Number(OH_QUOTA && (OH_QUOTA.daily_limit != null ? OH_QUOTA.daily_limit : OH_QUOTA.limit));
+    const used = rem != null && Number.isFinite(lim) ? (lim - rem) + " von " + lim + " Sandbox-Starts heute verbraucht" : "Sandbox-Kontingent unbekannt";
+    const ok = confirm("Neu initialisieren?\n\nNeue Sandbox, frischer Klon: nichts aus der alten Sandbox wandert mit. Die alte Sitzung bleibt lesbar und wird nicht mehr geweckt.\n\nUngesichertes im Sandbox-Klon (nicht committete Dateien, ungepushter Branch) geht verloren; „Vorher sichern“ setzt den Kurzbefehl „stop, gesichert übergeben“ in den Auftrag.\n\n" + used + ".");
     if (!ok) return;
-    const el = $("setohsandbox"); if (el) el.textContent = "Sandbox wird neu aufgebaut …";
-    try { await ohSandboxRebuild(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); }
+    OH_REINIT = "Wird neu initialisiert …"; const el = $("setohsandbox"); if (el) el.textContent = OH_REINIT;
+    try {
+      const r = await ohSandboxRebuild(), after = await ohQuotaLoad();
+      OH_REINIT = "Neu initialisiert: Sandbox " + r.sandbox_id + ", Sitzung " + r.id + "." + (ohQuotaText(after) ? " Kontingent danach: " + ohQuotaText(after) + "." : "");
+      return settingsView("ki");
+    } catch (e) {
+      OH_REINIT = errText(e) + (ohAnchorGet(ohSandboxKey()) ? " Der bisherige Anker bleibt erhalten." : " Es bleibt kein Anker; bitte erneut versuchen.");
+      if (el) el.textContent = OH_REINIT;
+      return settingsView("ki");
+    }
+  }
+  if (a === "set-oh-secure-first"){ ev.preventDefault();
+    const t = $("oh-task"); if (t){ t.value = "stop, gesichert übergeben"; if (t.focus) t.focus(); }
+    const el = $("setohsandbox"); if (el) el.textContent = "Kurzbefehl „stop, gesichert übergeben“ steht im Auftrag. Erst senden, dann neu initialisieren.";
   }
   if (a === "set-ai-setup"){ ev.preventDefault(); return settingsView("ki"); }
   if (a === "set-oh-pending-clear"){ ev.preventDefault();
@@ -10315,8 +10376,8 @@ function wideApply(root){
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
-  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1"; tabs.appendChild(fold);
-  side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
+  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1";
+  side.appendChild(foldRow(fold)); side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
@@ -10332,22 +10393,22 @@ function wideApply(root){
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
 const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1456: Eindeutiges Symbol für Ein-/Ausklappen der rechten Spalte, in Buch- und Abschnittsansicht gleich.
-   Die früheren Doppelwinkel lasen sich wie „weitere Reiter“; jetzt zeigt ein Pfeil mit Rand die Richtung. */
-const FOLD_ICON = "ti-arrow-right";
+/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
+   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
 function foldSet(button, off){
   if (!button) return;
-  const icon = button.querySelector(".gw-fold-i");
-  if (icon){ icon.className = "ti gw-fold-i " + FOLD_ICON; icon.style.transform = off ? "rotate(180deg)" : ""; }
   const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
   button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
 }
 function foldButton(onclick){
   const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.style.border = ".5px solid var(--border)"; b.style.borderRadius = "6px";
-  b.innerHTML = `<i class="ti gw-fold-i ${FOLD_ICON}" aria-hidden="true"></i>`;
   b.addEventListener("click", onclick);
   return b;
+}
+/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
+function foldRow(button){
+  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
+  return r;
 }
 const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
 function wideSet(wrap, kind, v, save){
@@ -10893,8 +10954,9 @@ function bookTabs(frame, right){
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
   if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
-  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
-  right.insertBefore(tabs, right.firstChild);
+  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1";
+  BOOK_WIDE.foldRow = foldRow(fold);
+  right.insertBefore(BOOK_WIDE.foldRow, right.firstChild); right.insertBefore(tabs, BOOK_WIDE.foldRow.nextSibling);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
@@ -10929,7 +10991,7 @@ function bookFold(frame, off){
   // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
   if (b){
     if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
-    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+    else if (BOOK_WIDE.foldRow && b.parentElement !== BOOK_WIDE.foldRow) BOOK_WIDE.foldRow.appendChild(b);
   }
 }
 function bookRestore(frame){
@@ -11149,7 +11211,131 @@ function bookVerlaufOpen(pane){
 /* Figurenkopf (#1494, Q362): Foto und „kommt vor in“ als Chips nach Kapiteln.
    Platzhalter aus Q352 (#1408); die Umsetzung folgt in Q362. */
 /* Figurenansicht breit: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
-/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Beziehungen zwischen Figuren als Chips im Kopf der Figurenseite (#1499, Q370).
+   Quelle der Arten ist templates/figuren/beziehungsarten.yml (dieselbe Datei nutzt scripts/characters.py).
+   Eigene Angaben stehen im Profil, die Gegenrichtung wird aus den Profilen der anderen Figuren
+   abgeleitet und gekennzeichnet; gleiche Bedeutung ergibt eine Zeile, Widersprüche bekommen „?“. */
+const BEZ_FILE = "templates/figuren/beziehungsarten.yml", BEZ_MAX = 5;
+const BEZ_CACHE = {table:null, heads:null, for:""};
+
+function bezNorm(s){ return String(s == null ? "" : s).trim().replace(/\.+$/, "").replace(/\s+/g, " ").toLowerCase(); }
+
+function bezChip(to, name, label, derived, conflict){
+  const mark = conflict ? "?" : "";
+  const title = conflict ? `Widersprüchliche Angaben zu ${name}: ${label}`
+    : derived ? `Aus dem Profil von ${name} abgeleitet` : `${label} ${name}`;
+  return {to, name, label, derived, conflict, aria:`${mark}${label} ${name}${mark}, Figur öffnen`, title};
+}
+
+/* Eigene und eingehende Beziehungen einer Figur zu Chips auflösen. heads: {id: {name, relations}} */
+function bezChips(id, heads, table){
+  id = String(id || ""); heads = heads || {}; table = table || {};
+  const own = ((heads[id] || {}).relations || []).filter(r => r && r.to && r.kind);
+  const incoming = {};
+  Object.keys(heads).forEach(oid => {
+    if (oid === id) return;
+    ((heads[oid] || {}).relations || []).forEach(r => {
+      if (r && String(r.to) === id && r.kind) (incoming[oid] = incoming[oid] || []).push(String(r.kind));
+    });
+  });
+  const targets = [];
+  own.forEach(r => { const t = String(r.to); if (targets.indexOf(t) < 0) targets.push(t); });
+  Object.keys(incoming).forEach(oid => { if (targets.indexOf(oid) < 0) targets.push(oid); });
+  const chips = [], seen = {};
+  targets.forEach(to => {
+    const name = String((heads[to] || {}).name || to);
+    const ownKinds = own.filter(r => String(r.to) === to).map(r => String(r.kind)), incKinds = (incoming[to] || []).slice();
+    const used = {}, seenOwn = {}, seenIn = {};
+    ownKinds.forEach(kind => {
+      const row = table[bezNorm(kind)], mkey = to + "|" + (row ? row.bedeutung : "art:" + bezNorm(kind));
+      if (seenOwn[mkey]) return;
+      seenOwn[mkey] = 1;
+      let match = -1;
+      incKinds.forEach((k, i) => {
+        if (match >= 0 || used[i]) return;
+        const krow = table[bezNorm(k)], conv = krow ? table[bezNorm(krow.gegen)] : null;
+        if (row && conv && conv.bedeutung === row.bedeutung) match = i;
+      });
+      if (match >= 0){ used[match] = 1; chips.push(bezChip(to, name, row.art, false, false)); return; }
+      const knownInc = incKinds.some(k => table[bezNorm(k)]);
+      chips.push(bezChip(to, name, row ? row.art : "Beziehung zu " + name, false, !!(row && knownInc)));
+    });
+    incKinds.forEach((k, i) => {
+      if (used[i]) return;
+      const row = table[bezNorm(k)], mkey = to + "|" + (row ? row.bedeutung : "art:" + bezNorm(k));
+      if (seen[mkey] || seenIn[mkey]) return;
+      seenIn[mkey] = 1;
+      const knownOwn = ownKinds.some(x => table[bezNorm(x)]);
+      chips.push(bezChip(to, name, row ? row.gegen : "Beziehung zu " + name, true, !!(row && knownOwn)));
+    });
+    Object.keys(seenOwn).concat(Object.keys(seenIn)).forEach(k => { seen[k] = 1; });
+  });
+  return chips;
+}
+
+async function bezTable(){
+  if (BEZ_CACHE.table) return BEZ_CACHE.table;
+  const f = await getFile(BEZ_FILE, null, true).catch(() => null);
+  const d = f && window.jsyaml && window.jsyaml.load ? window.jsyaml.load(f.text || "") : null, t = {};
+  ((d && d.arten) || []).forEach(row => {
+    if (row && row.art && row.gegen && row.bedeutung) t[bezNorm(row.art)] = {art:String(row.art), gegen:String(row.gegen), bedeutung:String(row.bedeutung)};
+  });
+  BEZ_CACHE.table = t;
+  return t;
+}
+
+/* Figuren des Bandes samt Beziehungen; einmal je Branch und Lesestand. */
+async function bezHeads(){
+  const key = S.book.branch + "|" + S.readRef;
+  if (BEZ_CACHE.for === key && BEZ_CACHE.heads) return BEZ_CACHE.heads;
+  const {items:all} = await allChars(), heads = {};
+  await Promise.all(all.map(async it => {
+    const head = it._series ? charParts(it._text).head : charParts(await charFile(it)).head;
+    heads[it.id] = {name:it.name, relations:head.relations || []};
+  }));
+  BEZ_CACHE.heads = heads; BEZ_CACHE.for = key;
+  return heads;
+}
+
+function bezChipHtml(c){
+  const mark = c.conflict ? "?" : "";
+  return `<a class="gw-bez-chip${c.derived ? " derived" : ""}${c.conflict ? " conflict" : ""}" href="#gw-rels" data-bez="${esc(c.to)}" aria-label="${esc(c.aria)}" title="${esc(c.title)}">`
+    + (c.derived ? '<span class="gw-bez-d" aria-hidden="true">↩</span>' : "")
+    + `<span>${esc(mark + c.label + " · " + c.name + mark)}</span></a>`;
+}
+
+function bezHtml(chips){
+  if (!chips.length) return '<p class="gw-bez-empty">Noch keine Beziehungen. <a class="gw-bez-add" href="#gw-rels">Beziehung eintragen</a></p>';
+  const rest = chips.slice(BEZ_MAX);
+  return '<span class="gw-bez-row">' + chips.slice(0, BEZ_MAX).map(bezChipHtml).join("") + "</span>"
+    + (rest.length ? `<details class="gw-bez-more"><summary>+${rest.length} mehr</summary><span class="gw-bez-row">${rest.map(bezChipHtml).join("")}</span></details>` : "");
+}
+
+/* Chips in den Kopf der Figurenseite setzen (nach der Kopfzeile mit Foto, Name und Buttons). */
+async function bezPanel(root){
+  const box = root && root.querySelector ? root.querySelector("#gw-figur") : null;
+  if (!box || !box.dataset || !box.dataset.id || box.querySelector("[data-bezblock]")) return;
+  const id = String(box.dataset.id);
+  const [table, heads] = await Promise.all([bezTable().catch(() => ({})), bezHeads().catch(() => ({}))]);
+  if (!box.isConnected || box.querySelector("[data-bezblock]")) return;
+  const block = document.createElement("div");
+  block.className = "gw-bez"; block.dataset.bezblock = "1";
+  block.setAttribute("role", "group"); block.setAttribute("aria-label", "Beziehungen");
+  block.innerHTML = bezHtml(bezChips(id, heads, table));
+  block.addEventListener("click", ev => {
+    const a = ev.target.closest && ev.target.closest("[data-bez]");
+    if (!a || typeof act !== "function") return;
+    ev.preventDefault();
+    act({action:"view.character", data:{character_id:a.dataset.bez}, text:"Figur öffnen"});
+  });
+  const head = box.firstElementChild;
+  if (head) box.insertBefore(block, head.nextSibling); else box.appendChild(block);
+}
+
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+    if (prev) prev(name, root);
+    if (name === "figur-bearbeiten") bezPanel(root).catch(() => {});
+  }; }
 /* Figuren-Chips: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
