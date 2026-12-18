@@ -1001,6 +1001,50 @@ async function ohSandboxRebuild(){
     }
   });
 }
+/* Nach der Anmeldung selbst verbinden (#1415): Anker serverseitig suchen, pausierte Sandbox fortsetzen,
+   sonst einmal anlegen. Ohne Rückfrage und ohne Meldung über der Bibliothek; der Stand steht im KI-Bereich. */
+let OH_AUTO = {state:"", text:"", at:0}, OH_AUTO_RUN = null;
+function ohAutoShow(){ const el = typeof $ === "function" ? $("setohauto") : null; if (el) el.textContent = OH_AUTO.text || ""; }
+function ohAutoConnect(opts){
+  opts = opts || {};
+  if (!S.book) return Promise.resolve(OH_AUTO);
+  if (!opts.force && OH_AUTO.at && Date.now() - OH_AUTO.at < 60000 && OH_AUTO.state !== "error") return Promise.resolve(OH_AUTO);
+  if (OH_AUTO_RUN) return OH_AUTO_RUN;   // ein Lauf zur Zeit, auch bei mehreren Ansichten
+  OH_AUTO_RUN = ohAutoConnectRun()
+    .catch(e => { OH_AUTO = {state:"error", text:errText(e) + " Die Bibliothek bleibt nutzbar.", at:Date.now()}; return OH_AUTO; })
+    .then(r => { OH_AUTO_RUN = null; ohAutoShow(); return r; });
+  return OH_AUTO_RUN;
+}
+async function ohAutoConnectRun(){
+  if (!ohKey()){ OH_AUTO = {state:"off", text:"", at:Date.now()}; return OH_AUTO; }
+  await ohConsentLoad();
+  if (!ohConsentOk()){ OH_AUTO = {state:"off", text:"KI nicht verbunden: die Zustimmung der Bibliothek fehlt (Bibliothek-Einstellungen).", at:Date.now()}; return OH_AUTO; }
+  const key = ohSandboxKey();
+  const found = await ohAnchorFind();
+  if (found.conflict){ OH_AUTO = {state:"conflict", text:"Zwei Sandbox-Anker für diese Bibliothek: es wird nichts angelegt. Bitte im Abschnitt OpenHands prüfen.", at:Date.now()}; return OH_AUTO; }
+  const anchor = found.anchor || ohAnchorGet(key) || null;
+  if (found.anchor) ohAnchorSet(key, found.anchor);   // der Server-Anker ist der richtige, auch auf dem zweiten Gerät
+  if (anchor){
+    const st = await ohSandboxState(anchor);
+    if (st.sandbox_id && !anchor.sandbox_id){ anchor.sandbox_id = st.sandbox_id; ohAnchorSet(key, anchor); }
+    if (st.state === "paused"){
+      OH_AUTO = {state:"connecting", text:"Sandbox pausiert; wird fortgesetzt …", at:Date.now()}; ohAutoShow();
+      await ohSandboxResume(anchor.sandbox_id);
+      OH_AUTO = {state:"connected", text:"Verbunden: pausierte Sandbox fortgesetzt.", at:Date.now()};
+      return OH_AUTO;
+    }
+    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; return OH_AUTO; }
+    if (st.state !== "missing"){ OH_AUTO = {state:"unknown", text:"Sandbox-Zustand unbekannt; nichts geändert.", at:Date.now()}; return OH_AUTO; }
+  }
+  /* Kein Anker oder Sandbox verschwunden: genau hier entsteht eine neue – einmal, mit Hinweis, ohne Rückfrage. */
+  if (ohQuotaBlocksNewSandbox()){ OH_AUTO = {state:"quota", text:"Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt. Bestehende Sitzungen bleiben nutzbar.", at:Date.now()}; return OH_AUTO; }
+  const erste = !anchor && !(found.candidates || []).length;
+  OH_AUTO = {state:"creating", text:erste ? "Erste Verbindung: Sandbox wird angelegt …" : "Sandbox verschwunden; sie wird neu aufgebaut …", at:Date.now()}; ohAutoShow();
+  if (!erste) ohAnchorDel(key);
+  const r = await ohSandboxCreate({locked:true});
+  OH_AUTO = {state:"connected", text:"Verbunden: " + (erste ? "Sandbox " + r.sandbox_id + " angelegt." : "Sandbox verschwunden, Sandbox " + r.sandbox_id + " neu aufgebaut."), at:Date.now()};
+  return OH_AUTO;
+}
 /* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
    Eine Sitzung je Buch (`gw.ki.openhands.book`); der Anker bleibt Halter der Bibliotheks-Sandbox.
    Der Wiederholversuch bei der vorübergehenden Meldung (#1387) steht in der Anschlussschicht (#1390). */
@@ -1139,11 +1183,15 @@ function ohBody(){
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
+    ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
   const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
     <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
+    ${typeof gwCleanText === "function" ? `<p class="dim" style="margin:6px 0">Gespräche sind flüchtig, die Buchinhalte bleiben im Repository. ${esc(gwCleanText())} Der Anker (Buchchat und Griff zur Sandbox) bleibt; Sandboxes und Sitzungssicherungen werden nie gelöscht.</p>
+    <div class="row" style="gap:6px">${[30, 90, 180, 0].map(d => `<button class="btn" data-act="set-oh-clean-days" data-days="${d}"${gwCleanDays() === d ? ' aria-pressed="true"' : ""}>${d ? d + " Tage" : "nie"}</button>`).join("")}<button class="btn" data-act="set-oh-clean-run">Jetzt aufräumen</button></div>
+    <p id="setohclean" class="dim" role="status" style="margin:6px 0">${esc(gwCleanMessage() || "")}</p>` : ""}
     ${rows ? `<table class="kv"><tr><td class="dim">Buch</td><td class="dim">Status</td><td class="dim">Gestartet</td><td></td></tr>${rows}</table>` : ""}</section>`;
   return head + check + start + clean;
 }
@@ -2185,6 +2233,9 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
   if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
   if (a === "set-oh-check"){ ev.preventDefault(); const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …"; await ohBookCheck({force:true}); return settingsView("ki"); }
+  if (a === "set-oh-clean-days"){ ev.preventDefault(); if (typeof gwCleanSetDays === "function") gwCleanSetDays(b.dataset.days); return settingsView("ki"); }
+  if (a === "set-oh-clean-run"){ ev.preventDefault(); const el = $("setohclean"); if (el) el.textContent = "Wird aufgeräumt …";
+    try { const n = await gwCleanRun(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); } }
   if (a === "set-oh-sandbox-new"){ ev.preventDefault();
     const what = "die Bibliothek " + S.owner + "/" + S.repo;
     const ok = confirm("Sandbox für " + what + " anlegen?\n\nBuch: " + ((S.book && (S.book.title || S.book.branch)) || "–") + "\nRepository: " + S.owner + "/" + S.repo + "\nBranch: " + ((S.book && S.book.branch) || "–") + "\n\nInhalte gehen an OpenHands Cloud. Die Sandbox verbraucht Guthaben, solange sie läuft, und gilt für alle Bücher der Bibliothek.");

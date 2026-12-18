@@ -1,0 +1,54 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Abschnitts-Layout ohne Leerfläche (#1501)</title><base href="../">
+<link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css"><link rel="stylesheet" href="abschnitt.css"><link rel="stylesheet" href="figuren-chips.css">
+<main id="app"><div class="one"><div id="gw"></div></div></main><p id="result">Wartet</p>
+<script>
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
+const GW_PORTS={};
+</script>
+<script src="../shared/s01-kern.js"></script><script src="../shared/s03-abschnittsdateien.js"></script>
+<script src="zeitleiste-web.js"></script><script src="spaltengeruest-web.js"></script><script src="abschnitt-breit-web.js"></script><script src="vendor/gw-lite.js"></script>
+<script>
+const sent=[]; window.sendPrompt=t=>sent.push(t);
+const ST=s=>({planned:"geplant",writing:"Schreiben",approved:"abgeschlossen",ready_for_approval:"bereit zum Abschluss"}[s]||s);
+S.cfg={characters:[{id:"c1",name:"Anna"}]};
+S.struct=[{id:"ch-1",title:"Anfang",sections:[{id:"s1",title:"Ankunft",path:"p1",status:"writing"}]}];
+S.chap=0; S.sec=S.struct[0].sections[0]; S.secFile={text:"---\nstatus: writing\n---\n"};
+const DATA={SECTION_ID:"s1",SECTION_NUMBER:"1.1",SECTION_TITLE:"Ein längerer Abschnittstitel für die Prüfung",SECTION_MANUSCRIPT:"Text.",APPROVAL_WRITING:"true",APPROVAL_SECTION:"false",FACT_CHECK:"disabled",
+  CHARACTERS_ENABLED:"1",ALL_CHARACTERS:[{C_ID:"c1",C_NAME:"Anna",C_ON:"1"}],SECTION_GOAL:"Ziel",SECTION_SUMMARY:"Kurz"};
+const q=s=>document.querySelector(s), assert=(v,m)=>{if(!v)throw Error(m);};
+const rect=s=>{const e=typeof s==="string"?q(s):s;return e.getBoundingClientRect();};
+(async()=>{try{
+  const root=q("#gw"); GW.render("abschnitt-bearbeiten",DATA,root,"de"); GW_PORTS.afterRender("abschnitt-bearbeiten",root);
+  const wrap=q("#gw-abschnitt"); assert(wrap.dataset.wide==="on","breite Ansicht fehlt");
+  const head=q(".gw-sec-head"), side=q(".gw-col-side"), nav=q(".gw-secnav"), main=q(".gw-col-main");
+  assert(head&&!head.closest(".gw-lockable"),"Titelblock fehlt oder liegt im sperrbaren Bereich");
+  assert(head.textContent.includes("Ein längerer Abschnittstitel"),"Titelblock ist nicht der Seitentitel");
+  const lbl=q('label[for="gw-ms"]'); assert(lbl&&getComputedStyle(lbl).position==="absolute"&&lbl.textContent.includes("Manuskript"),"Manuskript-Beschriftung nicht nur visuell verborgen");
+  q("#gw-lock").click(); assert(q("#gw-abschnitt").classList.contains("locked")&&getComputedStyle(q("#gw-goal")).pointerEvents==="none","Sperren erfasst den Editor nicht");
+  assert(!head.closest(".gw-lockable"),"Titelblock wird beim Sperren mitgesperrt"); q("#gw-lock").click();
+  if(window.innerWidth>=1400){
+    const hr=rect(head), sr=rect(side), nr=rect(nav), wr=rect(wrap);
+    assert(hr.width<wr.width-100,"Titelblock läuft über die ganze Breite: "+hr.width+"/"+wr.width);
+    assert(hr.left>nr.right,"Titelblock beginnt nicht in der mittleren Spalte");
+    assert(hr.right<=sr.left+1,"Titelblock reicht in die Reiterspalte");
+    assert(Math.abs(hr.top-sr.top)<24,"Reiterspalte beginnt nicht auf Titelhöhe: "+hr.top+"/"+sr.top);
+    assert(rect(main).top>hr.bottom-1,"Textspalte beginnt nicht unter dem Titel");
+    assert(rect("#gw-goal").top>hr.bottom-1,"Editorinhalt beginnt nicht unter dem Titel");
+    const sep=q('.gw-sep[data-sep=side]'), sw=rect(side).width;
+    sep.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true})); assert(rect(side).width>sw,"Trenngriff ändert die Reiterspalte nicht");
+    const before=Number(sep.getAttribute("aria-valuenow")), sx=rect(sep).left;
+    sep.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,pointerId:1,clientX:sx}));
+    sep.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerId:1,clientX:sx-16}));
+    sep.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:1,clientX:sx-16}));
+    assert(Number(sep.getAttribute("aria-valuenow"))>before,"Ziehen der Reiterspalte ändert die Breite nicht: "+before+" -> "+sep.getAttribute("aria-valuenow")+" side="+JSON.stringify(rect(side))+" sep="+JSON.stringify(rect(sep)));
+    q("[data-wfold]").click(); assert(wrap.classList.contains("gw-side-off")&&rect(side).width<80,"Einklappen der Reiterspalte wirkt nicht");
+    q(".gw-tab").click(); assert(!wrap.classList.contains("gw-side-off"),"Klick auf Reiter klappt nicht auf");
+  } else {
+    assert(rect(head).top<rect(".gw-lockable").top,"Titelblock steht schmal nicht oben");
+  }
+  const root2=document.createElement("div"); root2.id="gw2"; document.body.appendChild(root2);
+  GW.render("abschnitt-bearbeiten",Object.assign({},DATA,{SECTION_TITLE:"Kurz",MARKERS:[{MARKER_TYPE:"quelle",MARKER_LABEL:"Quelle prüfen",MARKER_TEXT:"Beleg"}]}),root2,"de"); GW_PORTS.afterRender("abschnitt-bearbeiten",root2);
+  assert(root2.querySelector(".gw-sec-head")?.textContent.includes("Kurz"),"kurzer Titel fehlt");
+  document.getElementById("result").textContent="PASS: "+(window.innerWidth>=1400?"breit":"schmal");
+}catch(e){document.getElementById("result").textContent="FAIL: "+(e.stack||e.message)+" "+JSON.stringify(errors);}})();
+</script></html>

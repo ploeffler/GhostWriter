@@ -67,18 +67,58 @@ class TalkCardTest(unittest.TestCase):
         draft = json.dumps({'phase': 'insights', 'insights': [{'field': 'traits', 'text': 'geduldig'}]})
         de = self.view('Opi', '--text', '--draft', draft)
         en = self.view('Opi', '--text', '--language', 'en', '--draft', draft)
-        self.assertIn('Erkenntnisse', de)
-        self.assertIn('Insights', en)
-        self.assertIn('nichts ist übernommen', de)
+        self.assertIn('Ausbeute', de)
+        self.assertIn('Results of the conversation', en)
+        self.assertIn('nichts übernommen', de)
         self.assertIn('nothing is applied', en)
+        self.assertIn('Gespräch sichern', de)
+        self.assertIn('Save conversation', en)
         self.assertNotIn('{{', de + en)
         self.assertIn('Gespräch beenden', self.view('Opi', '--text', '--draft', json.dumps({'phase': 'active'})))
+
+    def test_fund_shows_kind_target_source_and_changes_nothing(self):
+        before = (self.base / 'characters/char-opi.md').read_text()
+        d = self.data('Opi', '--draft', json.dumps({'phase': 'fund', 'fund': {
+            'kind': 'anekdote', 'text': 'Streit am Zaun', 'source': 'Gespräch mit Opi, 17.12.2026'}}))
+        self.assertEqual(d['TALK_PHASE'], 'fund')
+        self.assertEqual((d['FUND_KIND'], d['FUND_KIND_TEXT'], d['FUND_TARGET'], d['FUND_TARGET_TEXT']),
+                         ('anekdote', 'Anekdote', 'anekdoten/', 'anekdoten/'))
+        self.assertEqual((d['FUND_SOURCE'], d['FUND_TEXT']), ('Gespräch mit Opi, 17.12.2026', 'Streit am Zaun'))
+        self.assertEqual((self.base / 'characters/char-opi.md').read_text(), before)      # nichts geschrieben
+        # Art bestimmt das Ziel, Feldnamen werden lesbar
+        d = self.data('Opi', '--draft', json.dumps({'phase': 'fund', 'fund': {'kind': 'chronologie', 'text': 'x'}}))
+        self.assertEqual((d['FUND_TARGET'], d['FUND_TARGET_TEXT']), ('story/timeline.yml', 'story/timeline.yml (Vorschlag)'))
+        d = self.data('Opi', '--draft', json.dumps({'phase': 'fund', 'fund': {'kind': 'eigenschaft', 'target': 'voice', 'text': 'leise'}}))
+        self.assertEqual(d['FUND_TARGET_TEXT'], 'Sprechweise')
+        # Quelle hat eine Vorgabe mit Figur und Datum
+        d = self.data('Opi', '--draft', json.dumps({'phase': 'fund', 'fund': {'kind': 'recherche', 'text': 'x'}}))
+        self.assertTrue(d['FUND_SOURCE'].startswith('Gespräch mit Opi, '))
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(self.base), 'character-talk', 'Opi', '--draft',
+                            json.dumps({'phase': 'fund', 'fund': {'kind': 'nonsense'}}), '--repo', 'o/r'], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)                                              # unbekannte Art
+
+    def test_fund_text_version_numbered_and_in_both_languages(self):
+        draft = json.dumps({'phase': 'fund', 'fund': {'kind': 'anekdote', 'text': 'Streit am Zaun'}})
+        de = self.view('Opi', '--text', '--draft', draft)
+        en = self.view('Opi', '--text', '--language', 'en', '--draft', draft)
+        self.assertIn('1 Übernehmen · 2 Nur im Gespräch lassen · 3 Später · 4 Verwerfen', de)
+        self.assertIn('1 Apply · 2 Keep in conversation only · 3 Later · 4 Discard', en)
+        self.assertIn('Nur „Übernehmen“ schreibt etwas.', de)
+        self.assertNotIn('{{', de + en)
+
+    def test_switches_start_unchecked_and_follow_the_draft(self):
+        d = self.data('Opi', '--draft', json.dumps({'phase': 'active'}))
+        self.assertEqual((d['TALK_EVAL'], d['TALK_SAVE'], d['TALK_TAKE']), ('', '', ''))
+        d = self.data('Opi', '--draft', json.dumps({'phase': 'insights', 'eval': 1, 'save': 1, 'take': 1}))
+        self.assertEqual((d['TALK_EVAL'], d['TALK_SAVE'], d['TALK_TAKE']), ('1', '1', '1'))
 
     def test_card_mentioned_in_docs(self):
         start = (ROOT / 'START.md').read_text(encoding='utf-8')
         befuellung = (ROOT / 'templates/ui/BEFUELLUNG.md').read_text(encoding='utf-8')
-        for action in ('character.talk.start', 'character.talk.end', 'character.talk.until', 'character.talk.switch', 'character.talk.apply'):
+        for action in ('character.talk.start', 'character.talk.end', 'character.talk.until', 'character.talk.switch', 'character.talk.apply',
+                       'character.talk.capture', 'character.talk.evaluate', 'character.talk.save'):
             self.assertIn(action, befuellung)
+        self.assertIn('Fundstück', start)
         self.assertIn('character-talk', start)
 
 

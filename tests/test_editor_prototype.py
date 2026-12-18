@@ -35,6 +35,18 @@ class EditorPrototype(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
 
+    def test_abschnittstitel_und_editor_ohne_leerflaeche_breit(self):   # #1501
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'abschnitt-layout-flow.html', extra=('--window-size=1600,1000',))
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    def test_abschnittstitel_und_editor_ohne_leerflaeche_schmal(self):   # #1501
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'abschnitt-layout-flow.html', extra=('--window-size=1000,900',))
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
     def test_milkdown_modus_ist_optional(self):   # #1154
         html = self.browser('?editor=milkdown', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-mode.html')
         result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
@@ -146,6 +158,12 @@ class EditorPrototype(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
 
+    def test_figuren_und_orte_chips_mit_suchfeld(self):   # #1498
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'figuren-chips-flow.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
     @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
     def test_breite_abschnittsseite(self):   # #756 B1, Q90: 390, 1100, 1399, 1400 und 1600 px
         runner = ROOT / 'apps' / 'web' / 'tests' / 'breit-browser.cjs'
@@ -153,3 +171,10 @@ class EditorPrototype(unittest.TestCase):
         r = subprocess.run([shutil.which('node'), str(runner), page.as_uri()], capture_output=True, text=True, timeout=90)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.startswith('PASS:'), r.stdout)
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_abstand_zum_fensterrand(self):   # #1426, #1383: der Regler ist der Abstand zum Fensterrand, kein Gerüst rechnet davor
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'abstand-fensterrand-browser.cjs'
+        r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('PASS:', r.stdout)

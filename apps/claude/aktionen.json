@@ -712,6 +712,14 @@
         "de": "Das geht in dieser App noch nicht.",
         "en": "This does not work in this app yet."
       }
+    },
+    "character.talk.save": {
+      "state": "spaeter",
+      "version": "1.9.21",
+      "reason": {
+        "de": "Das geht in dieser App noch nicht.",
+        "en": "This does not work in this app yet."
+      }
     }
   }
 }

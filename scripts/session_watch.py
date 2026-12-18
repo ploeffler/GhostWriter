@@ -36,6 +36,7 @@ RUHE_SEKUNDEN = 600
 MAX_WECKEN = 6
 ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-AGENT", "GW-MERGE")
 LABEL_PRAEFIX = "in-arbeit:"
+CODER = ("GW-CODE", "GW-CODE-2", "GW-CODE-3")
 
 
 def rolle_aus_titel(titel):
@@ -54,6 +55,19 @@ def rolle_aus_label(label):
         return None
     rolle = wert.upper() if wert.startswith("gw-") else "GW-" + wert.upper()
     return rolle if rolle in ROLLEN else None
+
+
+def gruene_prs(repo):
+    """Nummern offener PRs mit grünen Prüfungen (CLEAN)."""
+    out = subprocess.run(['gh', 'pr', 'list', '--repo', repo, '--state', 'open', '--limit', '50',
+                          '--json', 'number,mergeStateStatus'], capture_output=True, text=True)
+    if out.returncode != 0:
+        return []
+    try:
+        return [pr['number'] for pr in json.loads(out.stdout or '[]')
+                if pr.get('mergeStateStatus') == 'CLEAN']
+    except ValueError:
+        return []
 
 
 def haltende_rollen(issues):
@@ -95,8 +109,13 @@ def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
         return False, "keine Sitzung"
     if not haelt:
         return False, "hält keine Zeile"
-    if (sitzung.get("execution_status") or "").lower() == "running":
+    zustand = (sitzung.get("execution_status") or "").lower()
+    if zustand == "running":
         return False, "läuft"
+    if zustand == "finished":
+        return True, "ist fertig und hält noch eine Zeile"
+    if (sitzung.get("sandbox_status") or "").upper() != "RUNNING":
+        return True, "Sandbox ist pausiert und hält eine Zeile"
     alter = alter_sekunden(sitzung, jetzt)
     if alter is not None and alter < ruhe:
         return False, f"vor {int(alter)} s aktiv"
@@ -105,6 +124,12 @@ def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
 
 def wecktext(rolle, nummern):
     """Kurze Nachricht, die den nächsten Schritt verlangt, keinen Bericht."""
+    if rolle == "GW-MERGE":
+        liste = ", ".join(f"#{n}" for n in nummern[:8])
+        return (
+            f"{rolle}: {len(nummern)} grüne PRs warten: {liste}. Nacheinander mergen, "
+            "Konflikte an den Coder zurückgeben, Zeilen abgeben. Kein Bericht."
+        )
     zeilen = ", ".join(f"#{n}" for n in nummern[:6]) or "die laufende Zeile"
     return (
         f"Weiter im Auftrag: {rolle} hält {zeilen} (Label {LABEL_PRAEFIX}…). "
@@ -209,16 +234,38 @@ def meilenstein_offen(repo, version):
     return 0
 
 
+def verteilung_schief(haelt, offen=0):
+    """True, wenn Zeilen offen sind und eine Coder-Spur leer steht, oder wenn
+    eine Spur mehr als zwei Zeilen hält und eine andere leer ist."""
+    if not haelt:
+        return False
+    frei = [r for r in CODER if r not in haelt]
+    if offen and frei:
+        return True
+    return max(len(v) for v in haelt.values()) > 2 and bool(frei)
+
+
 def boss_auftrag(haelt, offen, version):
-    """Auftrag an den CODEBOSS: verteilen, wenn Zeilen offen und keine verteilt sind."""
-    if haelt or not offen:
+    """Auftrag an den CODEBOSS: verteilen, wenn Zeilen offen und keine verteilt sind,
+    oder wenn die Zeilen schief liegen (eine Spur alles, andere leer)."""
+    if haelt and not verteilung_schief(haelt, offen):
         return None
+    if not haelt and not offen:
+        return None
+    if not haelt:
+        return (
+            f"Verteile jetzt die {offen} offenen Zeilen des Meilensteins {version} auf "
+            "GW-CODE, GW-CODE-2 und GW-CODE-3: Fundstellen prüfen, Label "
+            "in-arbeit:<rolle> setzen, Zeilen mit gemeinsamen Dateien nacheinander "
+            "statt parallel. Danach automerge bis der Meilenstein leer ist, erst dann "
+            "den Release. Kein Bericht, keine Rückfrage."
+        )
+    verteilt = ", ".join(f"{rolle} {len(nummern)}" for rolle, nummern in sorted(haelt.items()))
     return (
-        f"Verteile jetzt die {offen} offenen Zeilen des Meilensteins {version} auf "
-        "GW-CODE, GW-CODE-2 und GW-CODE-3: Fundstellen prüfen, Label "
-        "in-arbeit:<rolle> setzen, Zeilen mit gemeinsamen Dateien nacheinander "
-        "statt parallel. Danach automerge bis der Meilenstein leer ist, erst dann "
-        "den Release. Kein Bericht, keine Rückfrage."
+        f"Die Zeilen des Meilensteins {version} liegen schief: {verteilt}. "
+        "Verteile sie gleichmäßig auf GW-CODE, GW-CODE-2 und GW-CODE-3 um "
+        "(Label in-arbeit:<rolle>), damit die ruhenden Spuren arbeiten. "
+        "Kein Bericht, keine Rückfrage."
     )
 
 
@@ -227,8 +274,11 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     sitzungen = sitzungen_laden(schluessel)
     haelt = haltende_rollen(offene_issues(repo))
+    gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
+    if gruene:
+        haelt["GW-MERGE"] = gruene
     version = version_aus_manifest()
-    offen = 0 if haelt or not version else meilenstein_offen(repo, version)
+    offen = 0 if not version else meilenstein_offen(repo, version)
     protokoll, geweckt = [], 0
     for rolle in ROLLEN:
         if nur_rolle and rolle != nur_rolle:

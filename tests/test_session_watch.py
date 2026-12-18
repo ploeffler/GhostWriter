@@ -8,6 +8,7 @@ from scripts.session_watch import (
     juengste,
     nachricht,
     boss_auftrag,
+    verteilung_schief,
     version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
@@ -22,8 +23,8 @@ def sitzung(**aenderungen):
     basis = {
         "id": "abc",
         "title": "GW-CODE: v1.9.20 Bereitschaft",
-        "execution_status": "finished",
-        "sandbox_status": "PAUSED",
+        "execution_status": "paused",
+        "sandbox_status": "RUNNING",
         "sandbox_id": "sb1",
         "updated_at": (JETZT - timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
     }
@@ -32,6 +33,19 @@ def sitzung(**aenderungen):
 
 
 class TitelTests(unittest.TestCase):
+    def test_pausierte_sandbox_wird_sofort_geweckt(self):
+        s = sitzung(execution_status=None, sandbox_status="PAUSED",
+                    updated_at="2026-12-18T14:08:47Z")
+        wecken, grund = entscheide(s, [1501], datetime(2026, 12, 18, 14, 11, tzinfo=timezone.utc))
+        self.assertTrue(wecken)
+        self.assertIn("pausiert", grund)
+
+    def test_fertige_sitzung_wird_sofort_geweckt(self):
+        s = sitzung(execution_status="finished", updated_at="2026-12-18T13:34:00Z")
+        wecken, grund = entscheide(s, [1501], datetime(2026, 12, 18, 13, 41, tzinfo=timezone.utc))
+        self.assertTrue(wecken)
+        self.assertIn("fertig", grund)
+
     def test_rolle_aus_titel(self):
         self.assertEqual(rolle_aus_titel("GW-CODE-2: v1.9.20"), "GW-CODE-2")
         self.assertEqual(rolle_aus_titel("GW-CODEBOSS: Role Assignment"), "GW-CODEBOSS")
@@ -91,6 +105,12 @@ class EntscheidungsTests(unittest.TestCase):
 
 
 class WecktextTests(unittest.TestCase):
+    def test_merge_rolle_bekommt_merge_auftrag(self):
+        text = wecktext("GW-MERGE", [1540, 1543])
+        self.assertIn("2 grüne PRs", text)
+        self.assertIn("#1540", text)
+        self.assertIn("mergen", text)
+
     def test_nennt_zeilen_und_verlangt_schritt(self):
         text = wecktext("GW-CODE", [1505, 1506])
         self.assertIn("#1505", text)
@@ -106,8 +126,28 @@ class BossTests(unittest.TestCase):
         self.assertIn("1.9.20", text)
         self.assertIn("in-arbeit:", text)
 
-    def test_boss_bleibt_still_wenn_arbeit_verteilt_ist(self):
-        self.assertIsNone(boss_auftrag({"GW-CODE": [1]}, 25, "1.9.20"))
+    def test_boss_weckt_wenn_zeilen_offen_und_eine_spur_frei(self):
+        haelt = {"GW-CODE-3": [1501, 1498]}
+        self.assertTrue(verteilung_schief(haelt, 7))
+        text = boss_auftrag(haelt, 7, "1.9.20")
+        self.assertIn("schief", text)
+
+    def test_boss_schweigt_wenn_alle_spuren_besetzt_und_keine_zeile_offen(self):
+        haelt = {"GW-CODE": [1], "GW-CODE-2": [2], "GW-CODE-3": [3]}
+        self.assertFalse(verteilung_schief(haelt, 0))
+        self.assertIsNone(boss_auftrag(haelt, 0, "1.9.20"))
+
+    def test_boss_bleibt_still_wenn_arbeit_gleichmaessig_verteilt_ist(self):
+        haelt = {"GW-CODE": [1], "GW-CODE-2": [2], "GW-CODE-3": [3]}
+        self.assertFalse(verteilung_schief(haelt))
+        self.assertIsNone(boss_auftrag(haelt, 25, "1.9.20"))
+
+    def test_boss_verteilt_um_wenn_eine_spur_alles_haelt(self):
+        haelt = {"GW-CODE": [1, 2, 3, 4, 5]}
+        self.assertTrue(verteilung_schief(haelt))
+        text = boss_auftrag(haelt, 25, "1.9.20")
+        self.assertIn("schief", text)
+        self.assertIn("GW-CODE 5", text)
 
     def test_boss_bleibt_still_ohne_offene_zeilen(self):
         self.assertIsNone(boss_auftrag({}, 0, "1.9.20"))
