@@ -3,7 +3,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "figuren-chat-web.js"), "utf8");
-const el = (extra) => Object.assign({textContent:"", innerHTML:"", dataset:{}, style:{}, disabled:false, scrollTop:0, isConnected:true, open:true, addEventListener(){}, setAttribute(){}}, extra);
+const el = (extra) => Object.assign({textContent:"", innerHTML:"", dataset:{}, style:{}, disabled:false, scrollTop:0, isConnected:true, open:true, kids:[], addEventListener(){}, setAttribute(){}, appendChild(n){ this.kids.push(n); }}, extra);
 
 function make(o){
   o = o || {};
@@ -80,11 +80,18 @@ function make(o){
   assert.equal(withPrep.prep().prepStarts, 1, "Vorlauf startet beim Öffnen");
   assert.equal(withPrep.parts[".gw-figchat-state"].textContent, "Sandbox wird vorbereitet …");
   assert.equal(withPrep.parts[".gw-figchat-lamp"].dataset.state, "busy");
+  // #1493: solange es verbindet, laufen drei Punkte am Zustandstext; danach nicht mehr.
+  assert.equal(withPrep.parts[".gw-figchat-state"].dataset.wait, "1");
+  assert.equal(withPrep.parts[".gw-figchat-state"].kids.length, 1, "drei Punkte beim Warten");
+  assert.equal(withPrep.parts[".gw-figchat-state"].kids[0].className, "gw-dots");
+  assert.equal(withPrep.parts[".gw-figchat-state"].kids[0].innerHTML, "<i></i><i></i><i></i>", "drei Punkte, ohne Text (aria-hidden)");
   assert.match(withPrep.parts[".gw-wchat-hint"].textContent, /Sandbox wird vorbereitet/);
   prep.state = {state:"ready", text:"bereit"};
   withPrep.prep().watch("k:anna", prep.state);
   assert.equal(withPrep.parts[".gw-figchat-state"].textContent, "bereit");
   assert.equal(withPrep.parts[".gw-figchat-lamp"].dataset.state, "ok");
+  assert.equal(withPrep.parts[".gw-figchat-state"].dataset.wait, "", "keine Punkte mehr, wenn es bereit ist");
+  assert.equal(withPrep.parts[".gw-figchat-state"].kids.length, 1, "kein weiterer Punkt nach dem Warten");
   assert.equal(withPrep.parts[".gw-wchat-hint"].textContent, "Bereit.");
   assert.doesNotMatch(withPrep.parts[".gw-wchat-hint"].textContent, /Die erste Nachricht startet sie/);
 
