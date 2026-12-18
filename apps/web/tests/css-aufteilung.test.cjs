@@ -61,11 +61,13 @@ if (process.argv.includes("--neu")) {
 // #1497 ergänzt neun Regeln für Knopfzeile, Seitenleisten-Symbol und die Lage in der Buchansicht, daher 322.
 // #1486 ergänzt zwei Kopfzeilen-Regeln (header .gear, header .gear>span), daher 324;
 // #1494 verschlankt die Titelzeile des Figurengesprächs und ergänzt Bild und Vorkommen-Chips, daher 327.
-// #1487 ändert nur eine Deklaration (.kistatus ohne max-width), Regelzahl bleibt 327;
-// #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur, daher 348.
+// #1487 ändert nur eine Deklaration (.kistatus ohne max-width), Regelzahl bleibt 327.
+// #1493 ergänzt die Warte-Bewegung (Lampe atmet, drei Punkte) mit Keyframes und der Ruhigstellung, daher 339;
+// danach nur Deklarationen (Abschneiden des Zustandstexts, Kontrastfarben), Regelzahl bleibt 339.
+// #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur, daher 360.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 348, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "75d2769fe1d7e29c",
+assert.equal(regeln.length, 360, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "20625adcfa1dcbf2",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
