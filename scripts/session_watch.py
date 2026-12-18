@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Sitzungs-Wecker: weckt ruhende Arbeitssitzungen, solange sie eine Zeile halten.
+
+Eine OpenHands-Sitzung läuft nur, solange eine Nachricht eintrifft. Nach dem
+Zugende bleibt sie liegen, die Sandbox pausiert nach rund 20 Minuten. Ohne
+Wecker steht die Arbeit über Nacht still (#1393).
+
+Das Skript prüft je Rolle, ob sie laut `in-arbeit:`-Label noch eine Zeile hält,
+und weckt genau dann: `resume` bei pausierter Sandbox, danach eine Nachricht mit
+`run`. Kein neuer Lauf, keine neue Sitzung, kein neuer Sandbox-Start.
+
+Regeln:
+
+- Rollen kommen aus dem Titel der Sitzung ("GW-CODE: ..."); die jüngste je Rolle
+  zählt.
+- Geweckt wird nur, wenn ein offenes Issue ein `in-arbeit:<rolle>`-Label trägt.
+- Nicht geweckt wird, wenn die Sitzung läuft oder in den letzten `RUHE_SEKUNDEN`
+  aktiv war.
+- Höchstens `MAX_WECKEN` Wecken je Lauf, jede Rolle höchstens einmal.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+API = os.environ.get("GW_OPENHANDS_API", "https://app.all-hands.dev/api/v1")
+RUHE_SEKUNDEN = 600
+MAX_WECKEN = 6
+ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-AGENT", "GW-MERGE")
+LABEL_PRAEFIX = "in-arbeit:"
+
+
+def rolle_aus_titel(titel):
+    """Rolle aus dem Sitzungstitel ("GW-CODE-2: v1.9.19 Bereitschaft")."""
+    kopf = (titel or "").split(":", 1)[0].strip()
+    return kopf if kopf in ROLLEN else None
+
+
+def rolle_aus_label(label):
+    """Rolle aus einem `in-arbeit:`-Label ("in-arbeit:code" -> GW-CODE)."""
+    name = label.get("name") if isinstance(label, dict) else str(label)
+    if not name or not name.startswith(LABEL_PRAEFIX):
+        return None
+    wert = name[len(LABEL_PRAEFIX):].strip().lower()
+    if not wert:
+        return None
+    rolle = wert.upper() if wert.startswith("gw-") else "GW-" + wert.upper()
+    return rolle if rolle in ROLLEN else None
+
+
+def haltende_rollen(issues):
+    """Rollen mit offener Zeile: {Rolle: [Issue-Nummern]}."""
+    haelt = {}
+    for issue in issues or ():
+        if "pull_request" in issue:
+            continue
+        for label in issue.get("labels") or ():
+            rolle = rolle_aus_label(label)
+            if rolle:
+                haelt.setdefault(rolle, []).append(issue.get("number"))
+    return {rolle: sorted(n for n in nummern if n) for rolle, nummern in haelt.items()}
+
+
+def juengste(sitzungen, rolle):
+    """Jüngste Sitzung der Rolle nach `updated_at`."""
+    treffer = [s for s in sitzungen or () if rolle_aus_titel(s.get("title")) == rolle]
+    if not treffer:
+        return None
+    return max(treffer, key=lambda s: s.get("updated_at") or "")
+
+
+def alter_sekunden(sitzung, jetzt):
+    """Sekunden seit der letzten Aktivität; None, wenn unbekannt."""
+    wert = (sitzung or {}).get("updated_at")
+    if not wert:
+        return None
+    try:
+        zeit = datetime.fromisoformat(wert.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (jetzt - zeit).total_seconds()
+
+
+def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
+    """(wecken, Grund) für eine Sitzung."""
+    if not sitzung:
+        return False, "keine Sitzung"
+    if not haelt:
+        return False, "hält keine Zeile"
+    if (sitzung.get("execution_status") or "").lower() == "running":
+        return False, "läuft"
+    alter = alter_sekunden(sitzung, jetzt)
+    if alter is not None and alter < ruhe:
+        return False, f"vor {int(alter)} s aktiv"
+    return True, "ruht mit offener Zeile"
+
+
+def wecktext(rolle, nummern):
+    """Kurze Nachricht, die den nächsten Schritt verlangt, keinen Bericht."""
+    zeilen = ", ".join(f"#{n}" for n in nummern[:6]) or "die laufende Zeile"
+    return (
+        f"Weiter im Auftrag: {rolle} hält {zeilen} (Label {LABEL_PRAEFIX}…). "
+        "Bitte den nächsten Schritt ausführen, nicht berichten. "
+        "Bei Blockade einen Übergabe-Kommentar schreiben und das Label abgeben."
+    )
+
+
+def _request(methode, pfad, schluessel, daten=None):
+    """Aufruf an die OpenHands-API; gibt (Status, Antworttext) zurück."""
+    url = API.rstrip("/") + pfad
+    körper = json.dumps(daten).encode() if daten is not None else None
+    anfrage = urllib.request.Request(url, data=körper, method=methode)
+    anfrage.add_header("Authorization", f"Bearer {schluessel}")
+    anfrage.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(anfrage, timeout=60) as antwort:
+            return antwort.status, antwort.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as fehler:
+        return fehler.code, fehler.read().decode("utf-8", "replace")
+    except OSError as fehler:
+        return 0, str(fehler)
+
+
+def wecken(sitzung, text, schluessel, dry_run=False):
+    """Sandbox fortsetzen (falls pausiert) und Nachricht mit `run` senden."""
+    kennung = sitzung.get("id")
+    if dry_run:
+        return True, "Trockenlauf: würde wecken"
+    sandbox = sitzung.get("sandbox_id")
+    if sandbox and (sitzung.get("sandbox_status") or "").upper() == "PAUSED":
+        status, _ = _request("POST", f"/sandboxes/{sandbox}/resume", schluessel)
+        if status not in (200, 201, 202, 409):
+            return False, f"resume fehlgeschlagen ({status})"
+    status, antwort = _request(
+        "POST", f"/app-conversations/{kennung}/send-message", schluessel,
+        {"message": text, "run": True},
+    )
+    if status == 409 and sandbox:
+        _request("POST", f"/sandboxes/{sandbox}/resume", schluessel)
+        status, antwort = _request(
+            "POST", f"/app-conversations/{kennung}/send-message", schluessel,
+            {"message": text, "run": True},
+        )
+    if status in (200, 201, 202):
+        return True, "geweckt"
+    return False, f"send-message fehlgeschlagen ({status}): {antwort[:160]}"
+
+
+def sitzungen_laden(schluessel):
+    status, antwort = _request("GET", "/app-conversations/search?limit=50", schluessel)
+    if status != 200:
+        raise SystemExit(f"Sitzungen nicht lesbar ({status}): {antwort[:200]}")
+    return json.loads(antwort).get("items", [])
+
+
+def offene_issues(repo):
+    """Alle offenen Issues mit Labels (ohne Pull Requests)."""
+    issues, seite = [], 1
+    while seite <= 5:
+        ergebnis = subprocess.run(
+            ["gh", "api", f"repos/{repo}/issues?state=open&per_page=100&page={seite}"],
+            capture_output=True, text=True, check=False,
+        )
+        if ergebnis.returncode != 0:
+            raise SystemExit(f"Issues nicht lesbar: {ergebnis.stderr[:200]}")
+        teil = json.loads(ergebnis.stdout or "[]")
+        issues.extend(teil)
+        if len(teil) < 100:
+            break
+        seite += 1
+    return issues
+
+
+def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
+    """Weckt alle ruhenden Rollen mit offener Zeile; gibt das Protokoll zurück."""
+    jetzt = jetzt or datetime.now(timezone.utc)
+    sitzungen = sitzungen_laden(schluessel)
+    haelt = haltende_rollen(offene_issues(repo))
+    protokoll, geweckt = [], 0
+    for rolle in ROLLEN:
+        if nur_rolle and rolle != nur_rolle:
+            continue
+        nummern = haelt.get(rolle) or []
+        sitzung = juengste(sitzungen, rolle)
+        wecken_ja, grund = entscheide(sitzung, bool(nummern), jetzt)
+        if not wecken_ja:
+            protokoll.append(f"{rolle}: nicht geweckt ({grund})")
+            continue
+        if geweckt >= MAX_WECKEN:
+            protokoll.append(f"{rolle}: übersprungen (Grenze {MAX_WECKEN} erreicht)")
+            continue
+        ok, meldung = wecken(sitzung, wecktext(rolle, nummern), schluessel, dry_run)
+        geweckt += 1 if ok else 0
+        protokoll.append(f"{rolle}: {meldung} – Zeilen {', '.join(f'#{n}' for n in nummern)}")
+    return protokoll
+
+
+def main(argv=None):
+    zerleger = argparse.ArgumentParser(description="Ruhende Arbeitssitzungen wecken (#1393)")
+    zerleger.add_argument("--repo", required=True, help="owner/repo")
+    zerleger.add_argument("--rolle", choices=ROLLEN, help="nur diese Rolle prüfen")
+    zerleger.add_argument("--dry-run", action="store_true", help="nur prüfen, nichts senden")
+    argumente = zerleger.parse_args(argv)
+    schluessel = os.environ.get("OPENHANDS_API_KEY")
+    if not schluessel:
+        print("OPENHANDS_API_KEY fehlt; Wecker kann nicht senden.", file=sys.stderr)
+        return 2
+    protokoll = lauf(argumente.repo, schluessel, argumente.dry_run, argumente.rolle)
+    for zeile in protokoll:
+        print(zeile)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
