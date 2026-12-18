@@ -21,6 +21,8 @@
 
 <p align="center"><a href="README.md">Deutsch</a> · <a href="docs/GETTING-STARTED.en.md">Getting started</a> · <a href="docs/USER-GUIDE.en.md">User guide</a> · <a href="docs/USER-GLOSSARY.en.md">User glossary</a> · <a href="https://ploeffler.github.io/GhostWriter/app/">Web app</a></p>
 
+**Getting started with OpenHands:** connect the repository, send the start prompt from `START.md`, start the first session, open the book and begin. GhostWriter charges nothing extra; your OpenHands plan applies. [Short route and limits](docs/CHAT-APPS.en.md#getting-started-with-openhands-1373)
+
 ---
 
 <p align="right"><sub>Developed with support from Claude (Anthropic) · <a href="https://claude.ai">claude.ai</a><br>Developed with support from Codex (OpenAI)</sub>&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" alt="GhostWriter" height="22" align="absmiddle"></picture></p>
