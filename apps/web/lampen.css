@@ -4,7 +4,7 @@
 .set-st.ok .set-dot{background:var(--status-ok)}
 .set-st.warn .set-dot{background:var(--status-warn)}
 .set-st.err .set-dot{background:var(--status-err)}
-.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:none;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
 .kistatus:hover{background:var(--surface-2)}
 .kistatus:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 .kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}

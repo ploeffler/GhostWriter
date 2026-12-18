@@ -26,7 +26,7 @@ function make(o){
     ohRunning:st => st === "running", ohCreditText:() => "12,00 USD", mdDoc:t => String(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\n]+)\*/g, "<i>$1</i>"),
     ohStartFigure:async () => "conv-1"};
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.api = {figureChatPrompt, figureChatVisible, figureChatMarkdown, figureChatLamp, figureChatInitials, figureChatPanel, GW_PORTS};", ctx);
+  vm.runInContext(src + "\nthis.api = {figureChatPrompt, figureChatVisible, figureChatMarkdown, figureChatLamp, figureChatPanel, GW_PORTS};", ctx);
   ctx.ohStatusFigure = statusStub;
   let watch = null, prepStarts = 0;
   if (o.prep){
@@ -43,7 +43,6 @@ function make(o){
   let {api, panel, parts, inserted} = make();
   assert.equal(api.figureChatVisible({kind:"message", from:"du", text:api.figureChatPrompt("Anna Beispiel", "Wie geht es dir?")}).text, "Wie geht es dir?");
   assert.equal(api.figureChatVisible({kind:"message", from:"du", text:"normale Frage"}).text, "normale Frage");
-  assert.equal(api.figureChatInitials("Anna Beispiel"), "AB");
   assert.equal(api.figureChatMarkdown("*kursiv* **fett**"), "<i>kursiv</i> <b>fett</b>");
   assert.equal(api.figureChatLamp({state:"err", text:"HTTP 500"}).state, "err");
   assert.equal(api.figureChatLamp({state:"ok", text:"running"}).state, "busy");
@@ -59,10 +58,12 @@ function make(o){
   api.figureChatPanel({querySelector:sel => sel === "#gw-figur" ? ({dataset:{id:"anna", role:"main"}, querySelector:sel2 => sel2 === "[data-figchat]" ? (inserted[0] || null) : sel2 === "#f-name" ? {value:"Anna Beispiel"} : sel2 === "#f-role" ? {value:"main"} : sel2 === "figure img" ? {src:"data:image/jpeg;base64,abc"} : null, insertBefore(node){ inserted.push(node); }}) : null});
   await new Promise(r => setTimeout(r, 10));
   assert.equal(inserted.length, 1);
-  assert.match(panel.innerHTML, /Anna Beispiel/);
-  assert.match(panel.innerHTML, /Hauptfigur/);
+  const title = panel.innerHTML.split("</summary>")[0];
+  assert.match(title, /Figurengespräch/);
+  assert.doesNotMatch(title, /Anna Beispiel/, "kein Name im Chatkopf (#1494)");
+  assert.doesNotMatch(title, /Hauptfigur/, "keine Rolle im Chatkopf (#1494)");
+  assert.doesNotMatch(panel.innerHTML, /<img/, "kein Foto im Chatkopf (#1494)");
   assert.equal(/OpenHands/.test(panel.innerHTML), false, "kein Anbietername in der Kopfzeile (#1431)");
-  assert.match(panel.innerHTML, /data:image\/jpeg/);
   assert.match(parts[".gw-wchat-log"].innerHTML, /Wie geht es dir\?/);
   assert.doesNotMatch(parts[".gw-wchat-log"].innerHTML, /Figurengespräch Anna Beispiel/);
   assert.match(parts[".gw-wchat-log"].innerHTML, /<i>Szerwusz, servusz\.<\/i>/);
@@ -70,11 +71,6 @@ function make(o){
   assert.equal(parts[".gw-figchat-lamp"].dataset.state, "ok");
   assert.equal(parts[".gw-figchat-state"].textContent, "bereit");
 
-  // Ohne Profilfoto: Initialen statt Bild
-  const noPic = make({portrait:false});
-  noPic.api.figureChatPanel({querySelector:sel => sel === "#gw-figur" ? ({dataset:{id:"anna"}, querySelector:sel2 => sel2 === "[data-figchat]" ? null : sel2 === "#f-name" ? {value:"Anna Beispiel"} : sel2 === "#f-role" ? {value:"main"} : sel2 === "figure img" ? null : null, insertBefore(node){ noPic.inserted.push(node); }}) : null});
-  assert.match(noPic.panel.innerHTML, />AB</);
-  assert.doesNotMatch(noPic.panel.innerHTML, /<img/);
 
   // #1452: Beim Öffnen läuft der Vorlauf; „bereit“ erst nach seinem belegten Abschluss.
   const prep = {state:{state:"sandbox", text:"Sandbox wird vorbereitet …"}};

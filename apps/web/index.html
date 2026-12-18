@@ -218,7 +218,7 @@ header .gear>span{line-height:1}
 .set-st.ok .set-dot{background:var(--status-ok)}
 .set-st.warn .set-dot{background:var(--status-warn)}
 .set-st.err .set-dot{background:var(--status-err)}
-.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:none;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
 .kistatus:hover{background:var(--surface-2)}
 .kistatus:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 .kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -495,16 +495,23 @@ header .gear>span{line-height:1}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
 /* Buchchronologie: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
-/* Figuren (#1408, Q352): Figurenliste und Kopf des Figurengesprächs. */
-.gw-figchat-head{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-10) var(--space-12) var(--space-8);min-height:44px;overflow:hidden}
-.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:var(--font-14);font-weight:600;color:var(--text-secondary);overflow:hidden}
-.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
-.gw-figchat-meta{display:flex;align-items:baseline;gap:var(--space-6);min-width:0;flex:1;flex-wrap:wrap;font-size:var(--font-13)}
-.gw-figchat-meta b{font-size:var(--font-14);overflow-wrap:anywhere}
-.gw-figchat-meta span{font-size:var(--font-12);color:var(--text-secondary)}
-.gw-figchat-meta b+span::before{content:"·";margin-right:var(--space-6)}
-.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap}
-@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}.gw-figchat-head{padding:var(--space-8) var(--space-10) var(--space-6)}.gw-figchat-meta{font-size:var(--font-12)}.gw-figchat-meta span{font-size:var(--font-11)}}
+/* Figuren (#1408, Q352): Figurenliste und Titelzeile des Figurengesprächs. */
+.gw-figchat-title{display:flex;align-items:center;gap:var(--space-8);min-height:32px;overflow:hidden}
+.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap;margin-left:auto}
+@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}}
+/* Figurenkopf (#1494, Q362): Profilbild 144 px (am Handy begrenzt), „kommt vor in“ als Chips nach Kapiteln.
+   Die Breite steht im Bild als Inline-Stil der Vorlage; darum hier mit !important. */
+#gw-figur figure.gw-figur-bild img{width:144px!important;height:144px!important}
+#gw-figur figure.gw-figur-bild figcaption{max-width:144px}
+@media (max-width:520px){#gw-figur figure.gw-figur-bild img{width:112px!important;height:112px!important}#gw-figur figure.gw-figur-bild figcaption{max-width:112px}}
+.gw-figur-vork{display:flex;flex-direction:column;gap:var(--space-4);margin-top:var(--space-6)}
+.gw-figur-vork-lbl{font-size:var(--font-11);color:var(--text-muted)}
+.gw-figur-vork-g{display:flex;flex-direction:column;gap:2px}
+.gw-figur-vork-h{font-size:var(--font-11);color:var(--text-secondary)}
+.gw-figur-vork-row{display:flex;flex-wrap:wrap;gap:var(--space-4)}
+.gw-figur-chip{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:.5px solid var(--border);background:var(--surface-2);color:var(--text-secondary);font-size:var(--font-11);line-height:1.5;text-decoration:none}
+.gw-figur-chip:hover{border-color:var(--border-strong);color:var(--text-primary)}
+.gw-figur-chip:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 /* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
 #gw-figuren .gw-av{width:80px;height:80px}
 /* Figurenkopf (#1494, Q362): Platzhalter aus Q352 (#1408); Regeln folgen in Q362. */
@@ -2280,7 +2287,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "5add71ba7b35", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "fb83c7a1dfbd", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -5012,8 +5019,9 @@ if (typeof GW_PORTS !== "undefined" && GW_PORTS.sitzung) GW_PORTS.sitzung.sicher
 /* Kopfzeile: Status der KI-Verbindung (#1324, #1386). Quelle sind die Zustände der Verbindung aus
    `GW_PORTS.ai` (Q328/#1390) und der vorhandene Zustand aus `kiStatus()`; keine zusätzlichen Netzabfragen, keine Schlüssel.
    Vier Zustände auf einen Blick: nicht eingerichtet (gelb), bereit und nicht gestartet (grau), läuft (grün),
-   Fehler (rot); dazwischen „startet oder wird geprüft“ (blau). Die Textzeile trägt den Zustand mit.
-   Groß: Verbindung, Modell und Zustand, klein: nur die Lampe. */
+   Fehler (rot); dazwischen „startet oder wird geprüft“ (blau).
+   Die Textzeile nennt den Zustand kurz und vollständig (#1487): „OpenHands: verbunden, Sandbox schläft“.
+   Der Modellname steht nur im Tooltip, damit nichts abgeschnitten wird; groß: Text, klein: nur die Lampe. */
 function kiHeaderProvider(st){
   try { if (typeof kiProvider === "function"){ const p = kiProvider(); if (p && p.provider) return String(p.provider); } } catch (e) {}
   return /^OpenHands\b/i.test(String((st && st.text) || "")) ? "openhands" : "";
@@ -5047,27 +5055,30 @@ function kiHeaderSetupText(text){
 }
 /* Grün ist nur eine wache, aktive Konversation (#1324, Entscheidung 15.12.2026, #1386).
    Bereit ohne Sitzung ist grau; nicht eingerichtet ist gelb; starten/prüfen ist blau, Fehler rot. */
+/* Kurz und eindeutig (#1487): Zustand direkt nach dem Anbieternamen, Modell nur im Tooltip (`detail`). */
+function kiHeaderLine(phrase){ return "OpenHands: " + phrase; }
 function kiHeaderConversation(st, conn){
   const chk = kiHeaderCheck() || {}, text = String((st && st.text) || "OpenHands"), sb = String(chk.sandbox || "").toLowerCase();
-  if (chk.state === "busy") return {state:"busy", text:"OpenHands wird geprüft …"};
-  if (chk.state === "err") return {state:"err", text:"OpenHands: " + (chk.text || "Fehler")};
-  if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
-  if (sb === "error") return {state:"err", text:text + " · Fehler"};
-  if (sb === "missing") return {state:"warn", text:text + " · Sandbox fehlt"};
-  if (!kiHeaderConv()) return kiHeaderReady(conn) ? {state:"idle", text:text + " · bereit, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
-  if (sb === "running") return {state:"ok", text:text + " · läuft"};
-  if (sb === "paused") return {state:"idle", text:text + " · schlafend"};
-  if (sb === "starting") return {state:"busy", text:text + " · startet"};
-  if (sb === "none") return {state:"idle", text:text + " · bereit, nicht gestartet"};
-  return {state:"idle", text:text + " · Zustand unbekannt"};
+  const out = (state, phrase) => ({state, text:kiHeaderLine(phrase), detail:text + " · " + phrase});
+  if (chk.state === "busy") return out("busy", "wird geprüft");
+  if (chk.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (chk.text || "Fehler")};
+  if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
+  if (sb === "error") return out("err", "Fehler");
+  if (sb === "missing") return out("warn", "Sandbox fehlt");
+  if (!kiHeaderConv()) return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
+  if (sb === "running") return out("ok", "verbunden, Sandbox läuft");
+  if (sb === "paused") return out("idle", "verbunden, Sandbox schläft");
+  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
+  if (sb === "none") return out("idle", "verbunden, nicht gestartet");
+  return out("idle", "verbunden, Zustand unbekannt");
 }
 function kiHeaderState(){
   let st;
   try { st = typeof kiStatus === "function" ? kiStatus() : {state:"none", text:"KI nicht eingerichtet"}; }
   catch (e) { st = {state:"err", text:(e && e.message) || "KI-Status nicht lesbar"}; }
   const state = st && st.state ? st.state : "none", text = String((st && st.text) || ""), conn = kiHeaderConnection();
-  if (state === "err") return {state:"err", text:text || "KI-Fehler"};
-  if (state === "busy") return {state:"busy", text:text || "wird geprüft"};
+  if (state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text || "KI-Fehler"};
+  if (state === "busy") return {state:"busy", text:kiHeaderLine("wird geprüft"), detail:text || "wird geprüft"};
   if (state === "warn"){
     if (/kein Schlüssel|nicht konfiguriert|nicht eingerichtet|unbekannt|fehlt/i.test(text)) return {state:"warn", text:kiHeaderSetupText(text)};
     return {state:"err", text:text || "Fehler"};
@@ -5075,21 +5086,21 @@ function kiHeaderState(){
   if (state === "none") return {state:"warn", text:kiHeaderSetupText(text || "KI nicht eingerichtet")};
   if (state === "ok"){
     if (kiHeaderProvider(st) === "openhands") return kiHeaderConversation(st, conn);
-    return kiHeaderReady(conn) ? {state:"idle", text:text + " · bereit, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
+    return kiHeaderReady(conn) ? {state:"idle", text:text + " · verbunden, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
   }
   return {state:"warn", text:kiHeaderSetupText(text || "KI nicht eingerichtet")};
 }
 function kiHeaderLabel(state){
   return state === "ok" ? "läuft" : state === "err" ? "Fehler" : state === "busy" ? "startet oder wird geprüft"
-    : state === "warn" ? "nicht eingerichtet" : "bereit, nicht gestartet";
+    : state === "warn" ? "nicht eingerichtet" : "verbunden, nicht gestartet";
 }
 function kiHeaderRender(){
   const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
   if (!btn) return null;
-  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label;
+  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label, detail = h.detail || text;
   btn.dataset.state = h.state;
-  btn.title = "KI-Verbindung: " + label + " · " + text + " · Klicken für Einstellungen";
-  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + text + ". Klicken für die KI-Einstellungen.");
+  btn.title = "KI-Verbindung: " + label + " · " + detail + " · Klicken für Einstellungen";
+  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + detail + ". Klicken für die KI-Einstellungen.");
   const span = btn.querySelector && btn.querySelector(".kistatus-text");
   if (span) span.textContent = text;
   return h;
@@ -11583,7 +11594,55 @@ function bookVerlaufOpen(pane){
 }
 /* Buchchronologie: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Figurenkopf (#1494, Q362): Foto und „kommt vor in“ als Chips nach Kapiteln.
-   Platzhalter aus Q352 (#1408); die Umsetzung folgt in Q362. */
+   Das Profilbild wächst auf 144 px (figuren.css), die Vorkommen erscheinen nach Kapiteln gruppiert;
+   jeder Chip nennt den Abschnittsnamen, die Nummer steht im Tooltip, der Klick öffnet den Abschnitt. */
+function figurKopfGroups(id, struct){
+  const out = [];
+  (struct || []).forEach((c, ci) => {
+    const secs = [];
+    (c.sections || []).forEach((s, si) => {
+      const f = cached(s.path); if (!f) return;
+      const used = front(f.text).characters || [];
+      if (used.indexOf(id) >= 0) secs.push({id:s.id, no:`${ci + 1}.${si + 1}`, title:s.title || `Abschnitt ${ci + 1}.${si + 1}`});
+    });
+    if (secs.length) out.push({title:`Kapitel ${ci + 1}${c.title ? " · " + c.title : ""}`, secs});
+  });
+  return out;
+}
+
+function figurKopfHtml(groups){
+  const head = '<span class="gw-figur-vork-lbl">kommt vor in</span>';
+  if (!groups.length) return `<div class="gw-figur-vork">${head} <span class="dim">noch nirgends</span></div>`;
+  return `<div class="gw-figur-vork">${head}` + groups.map(g =>
+    `<div class="gw-figur-vork-g"><span class="gw-figur-vork-h">${esc(g.title)}</span><span class="gw-figur-vork-row">`
+    + g.secs.map(s => `<a class="gw-figur-chip" href="#" data-sec="${esc(s.id)}" title="${esc(s.no)}" aria-label="${esc(s.title + ", Abschnitt " + s.no + ", öffnen")}">${esc(s.title)}</a>`).join("")
+    + "</span></div>").join("") + "</div>";
+}
+
+/* Kopf der Figurenseite: Bildklasse setzen und die alte Zeile „kommt vor in: 1.1, …“ durch die Chips ersetzen. */
+function figurKopf(root){
+  const box = root && root.querySelector ? root.querySelector("#gw-figur") : null;
+  if (!box || !box.dataset || !box.dataset.id) return;
+  const fig = box.querySelector("figure");
+  if (fig) fig.classList.add("gw-figur-bild");
+  const old = [...box.querySelectorAll("div")].find(d => !d.children.length && /^kommt vor in/.test((d.textContent || "").trim()));
+  if (!old) return;
+  const wrap = document.createElement("div");
+  wrap.dataset.kopf = "1";
+  wrap.innerHTML = figurKopfHtml(figurKopfGroups(String(box.dataset.id), chapters()));
+  wrap.addEventListener("click", ev => {
+    const a = ev.target.closest && ev.target.closest("[data-sec]");
+    if (!a || typeof act !== "function") return;
+    ev.preventDefault();
+    act({action:"view.section", data:{section_id:a.dataset.sec}, text:"Abschnitt öffnen"});
+  });
+  old.replaceWith(wrap);
+}
+
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+    if (prev) prev(name, root);
+    if (name === "figur-bearbeiten") { try { figurKopf(root); } catch (e) {} }
+  }; }
 /* Figurenansicht breit: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Beziehungen zwischen Figuren als Chips im Kopf der Figurenseite (#1499, Q370).
    Quelle der Arten ist templates/figuren/beziehungsarten.yml (dieselbe Datei nutzt scripts/characters.py).
@@ -11902,9 +11961,6 @@ function figureChatVisible(m){
   if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
   return m;
 }
-function figureChatInitials(name){
-  return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
-}
 function figureChatMarkdown(text){
   const t = String(text || "");
   if (typeof mdDoc === "function") return mdDoc(t);
@@ -11932,15 +11988,11 @@ function figureChatPanel(root){
   const name = ((box.querySelector("#f-name") || {}).value || "").trim() || box.dataset.id || "Figur";
   const id = String((box.dataset && box.dataset.id) || name).trim() || name;
   const context = figureChatContext(box, name);
-  const role = ((box.querySelector("#f-role") || {}).value || "").trim() || box.dataset.role || "";
-  const roleText = typeof ROLE_DE !== "undefined" ? (ROLE_DE[role] || role) : role;
-  const img = box.querySelector("figure img"), portrait = (img && img.src) || "";
   const lamp0 = figureChatLamp(null);
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Figurengespräch"); panel.dataset.figchat = "1";
-  panel.innerHTML = `<details open><summary><b>Figurengespräch</b></summary>`
-    + `<div class="gw-figchat-head"><span class="gw-figchat-ava">${portrait ? `<img src="${esc(portrait)}" alt="${esc(name)}">` : `<span aria-hidden="true">${esc(figureChatInitials(name))}</span>`}</span>`
-    + `<div class="gw-figchat-meta"><b>${esc(name)}</b>${roleText ? `<span>${esc(roleText)}</span>` : ""}</div>`
-    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></div>`
+  // Foto, Name und Rolle stehen oben auf der Seite; die Lampe mit Zustandstext bleibt in der Titelzeile (#1494).
+  panel.innerHTML = `<details open><summary class="gw-figchat-title"><b>Figurengespräch</b>`
+    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></summary>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
@@ -13967,7 +14019,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
