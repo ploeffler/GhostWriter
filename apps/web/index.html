@@ -343,7 +343,7 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
   .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
   .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:4px}
   .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
   .gw-pane{display:none;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
@@ -366,8 +366,20 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
   .gw-sep:focus-visible{outline:2px solid var(--text-accent);outline-offset:-2px}
   .gw-tab-i,.gw-fold{display:none}
   .gw-tabs{align-items:center}
-  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-16);cursor:pointer}
-  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:var(--pad-md,12px)}
+  /* Einklappknopf der Reiterspalte (#1497): eigene Zeile über den Reitern, sichtbarer Knopf ganz rechts,
+     Seitenleisten-Symbol statt Pfeil. Die Reiterreihe scrollt waagerecht und nimmt den Knopf nicht mehr auf. */
+  .gw-fold-row{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px)}
+  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:36px;min-height:36px;margin-left:auto;padding:0 6px;border:.5px solid var(--border-strong);border-radius:6px;background:var(--surface-2);color:var(--text-secondary);font:inherit;cursor:pointer}
+  .gw-fold:hover{background:var(--surface-1);color:var(--text-primary)}
+  .gw-fold:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-fold::before{content:"";width:15px;height:12px;border:1.5px solid currentColor;border-radius:2px}
+  .gw-fold[aria-expanded=true]::before{background:linear-gradient(to left,currentColor 0 4px,transparent 4px)}
+  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:4px}
+  .gw-side-off .gw-fold-row{justify-content:center}
+  .gw-side-off .gw-fold{margin-left:0}
+  /* Buchansicht (#1497): ausgeklappt steht der Knopf oben rechts im Textbereich, im Lesemodus „Nur Text“ entfällt er. */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{display:flex;margin:0 0 2px auto}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
   .gw-side-off .gw-tab{flex:none;display:flex;justify-content:center;border:.5px solid var(--border);border-bottom:.5px solid var(--border);padding:0}
   .gw-side-off .gw-tab-l,.gw-side-off .gw-pane,.gw-side-off .gw-pane.on{display:none}
   .gw-side-off .gw-tab-i{display:inline-block}
@@ -2191,7 +2203,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "eef85c8acf3a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "23eef5c18cdf", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10348,8 +10360,8 @@ function wideApply(root){
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
-  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1"; tabs.appendChild(fold);
-  side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
+  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1";
+  side.appendChild(foldRow(fold)); side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
@@ -10365,22 +10377,22 @@ function wideApply(root){
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
 const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1456: Eindeutiges Symbol für Ein-/Ausklappen der rechten Spalte, in Buch- und Abschnittsansicht gleich.
-   Die früheren Doppelwinkel lasen sich wie „weitere Reiter“; jetzt zeigt ein Pfeil mit Rand die Richtung. */
-const FOLD_ICON = "ti-arrow-right";
+/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
+   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
 function foldSet(button, off){
   if (!button) return;
-  const icon = button.querySelector(".gw-fold-i");
-  if (icon){ icon.className = "ti gw-fold-i " + FOLD_ICON; icon.style.transform = off ? "rotate(180deg)" : ""; }
   const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
   button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
 }
 function foldButton(onclick){
   const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.style.border = ".5px solid var(--border)"; b.style.borderRadius = "6px";
-  b.innerHTML = `<i class="ti gw-fold-i ${FOLD_ICON}" aria-hidden="true"></i>`;
   b.addEventListener("click", onclick);
   return b;
+}
+/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
+function foldRow(button){
+  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
+  return r;
 }
 const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
 function wideSet(wrap, kind, v, save){
@@ -10926,8 +10938,9 @@ function bookTabs(frame, right){
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
   if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
-  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
-  right.insertBefore(tabs, right.firstChild);
+  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1";
+  BOOK_WIDE.foldRow = foldRow(fold);
+  right.insertBefore(BOOK_WIDE.foldRow, right.firstChild); right.insertBefore(tabs, BOOK_WIDE.foldRow.nextSibling);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
@@ -10962,7 +10975,7 @@ function bookFold(frame, off){
   // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
   if (b){
     if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
-    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+    else if (BOOK_WIDE.foldRow && b.parentElement !== BOOK_WIDE.foldRow) BOOK_WIDE.foldRow.appendChild(b);
   }
 }
 function bookRestore(frame){
