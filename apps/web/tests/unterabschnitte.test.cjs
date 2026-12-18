@@ -8,7 +8,7 @@ const ta = {value:"", selectionStart:0, selectionEnd:0, focus(){}, setSelectionR
 const ctx = {GW_PORTS:{}, S:{cfg:{structure:{subsections:true}}}, store:{get(){ return ""; }, set(){}}, esc:String,
   document:{getElementById:() => ta}, window:{}, console, Event:class{ constructor(t){ this.type = t; } }, GW_EDITOR:{active:null}};
 vm.createContext(ctx);
-vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wsubUnits, wsubMedia, wsubLabel, wideSubs, wsubList, wsubWarnings, wsubInsert, WSUB_ON};", ctx);
+vm.runInContext(read("spaltengeruest-web.js") + "\n" + read("abschnitt-breit-web.js") + "\nthis.api = {wsubUnits, wsubMedia, wsubLabel, wideSubs, wsubList, wsubWarnings, wsubInsert, WSUB_ON};", ctx);
 const A = ctx.api;
 
 // Einheiten wie images.subsection_units(): Überschriften 1–2 beenden einen Unterabschnitt, Text davor ist eine eigene Einheit

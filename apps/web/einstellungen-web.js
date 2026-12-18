@@ -1647,12 +1647,12 @@ async function savePluginSettings(name){
 const WIDE_TEXT_KEY = "gw.wide.text";
 function setColumnsOn(){ return store.get(WIDE_TEXT_KEY) === "1"; }
 function setColumnsCard(){
-  return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: an = nur der Text in Lesebreite, aus = Abschnittsliste und Reiter bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
+  return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnitts-, Kapitel- und Figurenseite: an = nur der Inhalt in der Mitte, aus = Seitenspalten bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Sitemap und Reiter aus; der Inhalt bekommt die volle Breite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
 }
 function setColumnsToggle(on){
   store.set(WIDE_TEXT_KEY, on ? "1" : "");
-  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide") : [];
+  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide, #gw-kapitel.gw-side-grid, #gw-figur.gw-side-grid") : [];
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }

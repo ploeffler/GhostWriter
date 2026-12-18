@@ -4,7 +4,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const WEB = path.join(__dirname, "..");
-const src = fs.readFileSync(path.join(WEB, "abschnitt-breit-web.js"), "utf8");
+const src = fs.readFileSync(path.join(WEB, "spaltengeruest-web.js"), "utf8") + "\n" + fs.readFileSync(path.join(WEB, "abschnitt-breit-web.js"), "utf8");
 
 assert.equal(/[«»]/.test(src), false, "kein »/« mehr im Modul");
 assert.match(src, /fold\.dataset\.wfold = "1"/, "Abschnittsansicht nutzt den gemeinsamen Klappknopf");
