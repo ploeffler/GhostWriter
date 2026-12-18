@@ -1,0 +1,22 @@
+{
+  "stand": "2026-12-18T11:03:23Z",
+  "regel": "Abstand über 5 Minuten gilt als Warten",
+  "auftraege": [],
+  "stufen": {
+    "gering": {
+      "anzahl": 0,
+      "median_s": null,
+      "median": "zu wenig Daten"
+    },
+    "mittel": {
+      "anzahl": 0,
+      "median_s": null,
+      "median": "zu wenig Daten"
+    },
+    "hoch": {
+      "anzahl": 0,
+      "median_s": null,
+      "median": "zu wenig Daten"
+    }
+  }
+}
