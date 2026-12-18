@@ -96,8 +96,11 @@ def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
         return False, "keine Sitzung"
     if not haelt:
         return False, "hält keine Zeile"
-    if (sitzung.get("execution_status") or "").lower() == "running":
+    zustand = (sitzung.get("execution_status") or "").lower()
+    if zustand == "running":
         return False, "läuft"
+    if zustand == "finished":
+        return True, "ist fertig und hält noch eine Zeile"
     alter = alter_sekunden(sitzung, jetzt)
     if alter is not None and alter < ruhe:
         return False, f"vor {int(alter)} s aktiv"

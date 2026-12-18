@@ -23,7 +23,7 @@ def sitzung(**aenderungen):
     basis = {
         "id": "abc",
         "title": "GW-CODE: v1.9.20 Bereitschaft",
-        "execution_status": "finished",
+        "execution_status": "paused",
         "sandbox_status": "PAUSED",
         "sandbox_id": "sb1",
         "updated_at": (JETZT - timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
@@ -33,6 +33,12 @@ def sitzung(**aenderungen):
 
 
 class TitelTests(unittest.TestCase):
+    def test_fertige_sitzung_wird_sofort_geweckt(self):
+        s = sitzung(execution_status="finished", updated_at="2026-12-18T13:34:00Z")
+        wecken, grund = entscheide(s, [1501], datetime(2026, 12, 18, 13, 41, tzinfo=timezone.utc))
+        self.assertTrue(wecken)
+        self.assertIn("fertig", grund)
+
     def test_rolle_aus_titel(self):
         self.assertEqual(rolle_aus_titel("GW-CODE-2: v1.9.20"), "GW-CODE-2")
         self.assertEqual(rolle_aus_titel("GW-CODEBOSS: Role Assignment"), "GW-CODEBOSS")
