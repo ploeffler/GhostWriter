@@ -113,6 +113,17 @@ class BossTests(unittest.TestCase):
         self.assertIn("1.9.20", text)
         self.assertIn("in-arbeit:", text)
 
+    def test_boss_weckt_wenn_zeilen_offen_und_eine_spur_frei(self):
+        haelt = {"GW-CODE-3": [1501, 1498]}
+        self.assertTrue(verteilung_schief(haelt, 7))
+        text = boss_auftrag(haelt, 7, "1.9.20")
+        self.assertIn("schief", text)
+
+    def test_boss_schweigt_wenn_alle_spuren_besetzt_und_keine_zeile_offen(self):
+        haelt = {"GW-CODE": [1], "GW-CODE-2": [2], "GW-CODE-3": [3]}
+        self.assertFalse(verteilung_schief(haelt, 0))
+        self.assertIsNone(boss_auftrag(haelt, 0, "1.9.20"))
+
     def test_boss_bleibt_still_wenn_arbeit_gleichmaessig_verteilt_ist(self):
         haelt = {"GW-CODE": [1], "GW-CODE-2": [2], "GW-CODE-3": [3]}
         self.assertFalse(verteilung_schief(haelt))

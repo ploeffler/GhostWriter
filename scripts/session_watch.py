@@ -213,17 +213,21 @@ def meilenstein_offen(repo, version):
     return 0
 
 
-def verteilung_schief(haelt):
-    """True, wenn eine Spur mehr als zwei Zeilen hält und eine andere leer ist."""
+def verteilung_schief(haelt, offen=0):
+    """True, wenn Zeilen offen sind und eine Coder-Spur leer steht, oder wenn
+    eine Spur mehr als zwei Zeilen hält und eine andere leer ist."""
     if not haelt:
         return False
-    return max(len(v) for v in haelt.values()) > 2 and any(r not in haelt for r in CODER)
+    frei = [r for r in CODER if r not in haelt]
+    if offen and frei:
+        return True
+    return max(len(v) for v in haelt.values()) > 2 and bool(frei)
 
 
 def boss_auftrag(haelt, offen, version):
     """Auftrag an den CODEBOSS: verteilen, wenn Zeilen offen und keine verteilt sind,
     oder wenn die Zeilen schief liegen (eine Spur alles, andere leer)."""
-    if haelt and not verteilung_schief(haelt):
+    if haelt and not verteilung_schief(haelt, offen):
         return None
     if not haelt and not offen:
         return None
