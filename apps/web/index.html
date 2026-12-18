@@ -36,10 +36,10 @@
   --brand:#e8731c;--text-inverse:#fff;--text-on-brand:#fff;--text-faint:#777;--text-accent-strong:#b45309;
   --text-danger-strong:#b91c1c;--text-warning-strong:#c25a00;--text-warning-soft:#9a6b00;--text-editor:#263238;
   --surface-chat:#f4f1e8;--surface-lock:#fbfaf7;--surface-toast:#3d1f0a;--text-toast-link:#ffd9b8;
-  --status-ok:#2e7d32;--status-ok-ring:rgba(46,125,50,.18);--status-ok-alt:#2f9e62;--status-ok-alt-ring:rgba(47,158,98,.18);
+  --status-ok:#1e8e3e;--status-ok-ring:rgba(30,142,62,.3);--status-ok-alt:#0f8a43;--status-ok-alt-ring:rgba(15,138,67,.3);
   --status-err:#c62828;--status-err-ring:rgba(198,40,40,.18);--status-err-alt:#c43d3d;--status-err-alt-ring:rgba(196,61,61,.18);
   --status-warn:#e0a100;--status-warn-strong:#d99400;--status-warn-ring:rgba(217,148,0,.22);--status-warn-text:#8a4b00;
-  --status-busy:#1565c0;--status-busy-ring:rgba(21,101,192,.2);--status-busy-alt:#d9a514;--status-busy-alt-ring:rgba(217,165,20,.2);
+  --status-busy:#1565c0;--status-busy-ring:rgba(21,101,192,.2);--status-busy-alt:light-dark(#a85a00,#e8a24a);--status-busy-alt-ring:light-dark(rgba(168,90,0,.3),rgba(232,162,74,.3));
   --status-ready:#b7791f;--status-ki-ok:#15803d;--status-ki-idle:#6b7280;--status-recording:#c0392b;--status-goal-done:#3f8f5f;
   --shadow-panel:0 2px 10px rgba(0,0,0,.18);--shadow-modal:0 8px 30px rgba(0,0,0,.25);--shadow-toast:0 2px 12px rgba(0,0,0,.2);--overlay-scrim:rgba(0,0,0,.45);
   --update-bg:light-dark(#e8f1ff,#1b2a40);--update-text:light-dark(#173b68,#d6e6ff);--update-border:light-dark(#b5c9e8,#3a5580);
@@ -225,11 +225,12 @@ header .gear>span{line-height:1}
 .kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted) 18%,transparent)}
 /* #1386: vier Zustände auf einen Blick. Grau = bereit, nicht gestartet (Vorgabe der Lampe oben);
    gelb = nicht eingerichtet, grün = läuft, rot = Fehler, blau = startet oder wird geprüft. */
-.kistatus[data-state="ok"] .kistatus-lamp{background:var(--status-ok);box-shadow:0 0 0 3px var(--status-ok-ring)}
+.kistatus[data-state="ok"] .kistatus-lamp{background:var(--status-ok);box-shadow:0 0 0 4px var(--status-ok-ring)}
 .kistatus[data-state="err"] .kistatus-lamp{background:var(--status-err);box-shadow:0 0 0 3px var(--status-err-ring)}
 .kistatus[data-state="warn"]{color:var(--status-warn-text)}
 .kistatus[data-state="warn"] .kistatus-lamp{background:var(--status-warn-strong);box-shadow:0 0 0 3px var(--status-warn-ring)}
-.kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy);box-shadow:0 0 0 3px var(--status-busy-ring)}
+/* #1493: „verbindet“ ist in Kopfzeile und Figurengespräch dieselbe Farbe (orange), nicht blau. */
+.kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy-alt);box-shadow:0 0 0 4px var(--status-busy-alt-ring)}
 @media (max-width:700px){.kistatus{max-width:36px;padding:var(--space-6) var(--space-8)}.kistatus-text{display:none}}
 @media (max-width:600px){
   #kistatus{order:1;padding:var(--space-6) var(--space-8)}
@@ -237,9 +238,23 @@ header .gear>span{line-height:1}
 .gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
 .gw-dot-ok{background:var(--status-ok)}.gw-dot-ready{background:var(--status-ready)}.gw-dot-work{background:var(--brand)}.gw-dot-plan{background:var(--border-strong)}
 .gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
-.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 3px var(--status-ok-alt-ring)}
-.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 3px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 4px var(--status-ok-alt-ring)}
+.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 4px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="init"]{background:var(--status-busy-alt);box-shadow:0 0 0 4px var(--status-busy-alt-ring)}
 .gw-figchat-lamp[data-state="err"]{background:var(--status-err-alt);box-shadow:0 0 0 3px var(--status-err-alt-ring)}
+/* #1493: Warten sichtbar machen – die Lampe atmet, der Zustandstext bekommt drei laufende Punkte.
+   Ohne Bewegung (prefers-reduced-motion) bleiben Farbe, Text und Tooltip unverändert. */
+.kistatus[data-state="busy"] .kistatus-lamp,.gw-figchat-lamp[data-state="busy"],.gw-figchat-lamp[data-state="init"]{animation:gw-lamp-pulse 1.4s ease-in-out infinite}
+@keyframes gw-lamp-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.gw-dots{display:inline-flex;gap:2px;margin-left:var(--space-4);vertical-align:middle}
+.gw-dots i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.3;animation:gw-dot-run 1.2s ease-in-out infinite}
+.gw-dots i:nth-child(2){animation-delay:.15s}
+.gw-dots i:nth-child(3){animation-delay:.3s}
+@keyframes gw-dot-run{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .kistatus[data-state="busy"] .kistatus-lamp,.gw-figchat-lamp[data-state="busy"],.gw-figchat-lamp[data-state="init"],.gw-dots i{animation:none}
+  .gw-dots i{opacity:.55}
+}
 /* Konten (#1408, Q352): Akkordeon der Kontenliste in der Kopfzeile. */
 .gw-acc{margin:10px 0;border:.5px solid var(--border);border-radius:8px;background:var(--surface-1)}
 .gw-acc>summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;cursor:pointer;list-style:none;font-size:var(--font-15)}
@@ -500,7 +515,7 @@ header .gear>span{line-height:1}
 /* Buchchronologie: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Figuren (#1408, Q352): Figurenliste und Titelzeile des Figurengesprächs. */
 .gw-figchat-title{display:flex;align-items:center;gap:var(--space-8);min-height:32px;overflow:hidden}
-.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap;margin-left:auto}
+.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}}
 /* Figurenkopf (#1494, Q362): Profilbild 144 px (am Handy begrenzt), „kommt vor in“ als Chips nach Kapiteln.
    Die Breite steht im Bild als Inline-Stil der Vorlage; darum hier mit !important. */
@@ -2216,7 +2231,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "5aea6f026fef", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "8f9c0b857ae4", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -11701,7 +11716,15 @@ function figureChatPanel(root){
   const paintLamp = () => {
     const l = figureChatLamp(last, prep);
     if (lamp){ lamp.dataset.state = l.state; lamp.title = l.text; lamp.setAttribute("aria-label", l.text); }
-    if (state) state.textContent = l.text;
+    if (state){
+      state.textContent = l.text;
+      const waiting = l.state === "busy" || l.state === "init";
+      if (waiting && typeof state.appendChild === "function"){
+        const dots = document.createElement("span"); dots.className = "gw-dots"; dots.setAttribute("aria-hidden", "true");
+        dots.innerHTML = "<i></i><i></i><i></i>"; state.appendChild(dots);
+      }
+      if (state.dataset) state.dataset.wait = waiting ? "1" : "";
+    }
     return l;
   };
   const paintHint = () => {
