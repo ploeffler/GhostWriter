@@ -146,6 +146,12 @@ class EditorPrototype(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
 
+    def test_figuren_und_orte_chips_mit_suchfeld(self):   # #1498
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'figuren-chips-flow.html')
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
     @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
     def test_breite_abschnittsseite(self):   # #756 B1, Q90: 390, 1100, 1399, 1400 und 1600 px
         runner = ROOT / 'apps' / 'web' / 'tests' / 'breit-browser.cjs'

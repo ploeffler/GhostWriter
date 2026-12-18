@@ -68,9 +68,10 @@ if (process.argv.includes("--neu")) {
 // #1395 ergänzt Fortschrittsseite und Release-Karte.
 // #1489 ergänzt drei Regeln für die Tag-Erklärung.
 // #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur.
+// #1498 ergänzt vierzehn Regeln für Figuren-Chips, zwei für den Ortsblock mit Suchfeld.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 429, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "af73b499cd28a13d",
+assert.equal(regeln.length, 445, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "322e73230c5cc3b5",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

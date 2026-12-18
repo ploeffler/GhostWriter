@@ -1,0 +1,40 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Figuren-Chips</title><base href="../">
+<link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="figuren-chips.css">
+<div id="gw"></div><p id="result">Wartet</p>
+<script>
+let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
+window.GW_PORTS={}; const sent=[]; window.sendPrompt=t=>sent.push(t);
+window.tlYaml=async p=>p==='story/places.yml'?{places:[{id:'pl1',name:'Triest',sections:['s1']},{id:'pl2',name:'Wien'}]}:null;
+</script>
+<script src="vendor/gw-lite.js"></script><script src="abschnitt-breit-web.js"></script>
+<script>
+const DATA={SECTION_ID:'s1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Ankunft',SECTION_MANUSCRIPT:'Text.',APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',
+  CHARACTERS_ENABLED:'1',ALL_CHARACTERS:[{C_ID:'c1',C_NAME:'Anna',C_ON:'1'},{C_ID:'c2',C_NAME:'Bernd',C_ON:'0'},{C_ID:'c3',C_NAME:'Carl',C_ON:'0'}],SECTION_GOAL:'Ziel',SECTION_SUMMARY:'Kurz'};
+const q=s=>document.querySelector(s), qa=s=>[...document.querySelectorAll(s)], tick=()=>new Promise(r=>setTimeout(r,20));
+const assert=(v,m)=>{if(!v)throw Error(m);};
+(async()=>{try{
+const root=q('#gw'); GW.render('abschnitt-bearbeiten',DATA,root,'de');
+const tab=document.createElement('button'); tab.className='gw-tab'; tab.dataset.tab='chars'; tab.innerHTML='<span class="gw-tab-l"></span>'; root.appendChild(tab);
+charPicker(root); await placePicker(root);
+const chips=()=>qa('#gw-chars .gw-chip-name').map(b=>b.textContent);
+assert(chips().join('|')==='Anna','Chips: '+chips()); assert(q('.gw-tab[data-tab=chars]').textContent==='Figuren & Orte (2)','Zähler: '+q('.gw-tab[data-tab=chars]').textContent);
+const combo=q('#gw-chars [role=combobox]'); assert(combo&&combo.getAttribute('aria-haspopup')==='listbox'&&q('#gw-char-hint').textContent==='Mit Kommas oder der Eingabetaste trennen','Combobox oder Hinweis fehlt');
+combo.value='Ber'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); assert(combo.getAttribute('aria-expanded')==='true','Liste nicht geöffnet'); assert(qa('#gw-char-sug [role=option]').some(x=>x.textContent==='Bernd'),'Vorschlag Bernd fehlt');
+combo.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); assert(combo.getAttribute('aria-activedescendant')==='gw-char-opt-c2','aktiver Vorschlag fehlt'); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+assert(chips().join('|')==='Anna|Bernd'&&q('#gw-chars input[value=c2]').checked,'Hinzufügen per Tastatur: '+chips()); assert(q('.gw-tab[data-tab=chars]').textContent==='Figuren & Orte (3)','Zähler nach Hinzufügen');
+q('#gw-chars .gw-chip-x[aria-label="Anna entfernen"]').click(); assert(chips().join('|')==='Bernd'&&!q('#gw-chars input[value=c1]').checked,'Entfernen per Kreuz: '+chips());
+combo.value='Anna'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); assert(chips().join('|')==='Anna|Bernd','Hinzufügen per Eingabetaste: '+chips());
+combo.value=''; combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true})); assert(chips().join('|')==='Anna'&&!q('#gw-chars input[value=c2]').checked,'Rücktaste entfernt nicht den letzten Chip: '+chips());
+combo.value='Zoe'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); const neu=qa('#gw-char-sug [role=option]').find(x=>/Neue Figur anlegen/.test(x.textContent)); assert(neu,'Anlegen-Vorschlag fehlt'); neu.click(); assert(/character\.create/.test(sent[sent.length-1])&&/Zoe/.test(sent[sent.length-1]),'Anlegen-Vorschlag: '+sent[sent.length-1]);
+combo.value='Ber'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); assert(combo.getAttribute('aria-expanded')==='false','Escape schließt nicht');
+const placeChips=()=>qa('#gw-places .gw-chip-name').map(b=>b.textContent); assert(q('#gw-places')&&placeChips().join('|')==='Triest','Orts-Chips: '+placeChips());
+const pcombo=q('#gw-places [role=combobox]'); pcombo.value='Wie'; pcombo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); assert(qa('#gw-place-sug [role=option]').some(x=>x.textContent==='Wien'),'Ortsvorschlag fehlt'); pcombo.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); pcombo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); assert(placeChips().join('|')==='Triest|Wien'&&q('#gw-chars input[value="place:pl2"]').checked,'Ort hinzufügen: '+placeChips());
+q('#gw-places .gw-chip-x[aria-label="Triest entfernen"]').click(); assert(placeChips().join('|')==='Wien'&&!q('#gw-chars input[value="place:pl1"]').checked,'Ort entfernen: '+placeChips()); assert(q('.gw-tab[data-tab=chars]').textContent==='Figuren & Orte (2)','Zähler mit Ort: '+q('.gw-tab[data-tab=chars]').textContent);
+sent.length=0; q('#gw-save').click(); const s=sent[sent.length-1]||''; assert(/section\.update/.test(s)&&/characters/.test(s)&&/c1/.test(s)&&!/c2/.test(s)&&/pl2/.test(s)&&/place/.test(s),'Speichern: '+s);
+const root2=document.createElement('div'); root2.id='gw2'; document.body.appendChild(root2);
+GW.render('abschnitt-bearbeiten',{...DATA,CHARACTERS_ENABLED:'',ALL_CHARACTERS:[]},root2,'de'); await placePicker(root2);
+const p2=root2.querySelector('#gw-places'); assert(p2&&[...p2.querySelectorAll('.gw-chip-name')].map(x=>x.textContent).join('|')==='Triest','Orte ohne Figuren: '+(p2?p2.textContent:'fehlt'));
+assert(root2.querySelector('#gw-chars input[value="place:pl1"]')?.checked,'Verstecktes Ortsfeld ohne Figuren fehlt');
+document.getElementById('result').textContent='PASS: Figuren-Chips';
+}catch(e){document.getElementById('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
+</script></html>

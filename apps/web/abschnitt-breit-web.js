@@ -78,7 +78,7 @@ function wideApply(root){
   const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div");
   main.className = "gw-col gw-col-main"; side.className = "gw-col gw-col-side"; tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Abschnitt");
   const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); byRole[c.roles[i]] = el; });
-  const count = {hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars label").length : 0};
+  const count = {hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars input:checked:not([data-place-sentinel])").length : 0};
   WIDE_TABS.forEach(([id, label, roles]) => {
     const p = document.createElement("div"); p.className = "gw-pane"; p.dataset.pane = id; p.id = "gw-pane-" + id; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "gw-tab-" + id); panes[id] = p;
     roles.forEach(r => { if (byRole[r]) p.appendChild(byRole[r]); });
@@ -339,14 +339,116 @@ function wideJumps(byRole){
     el.addEventListener("click", go); el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); go(); } });
   });
 }
-/* Figurenseite öffnen (#1049): neben jeder Figur der Auswahl ein kleiner Knopf, wie „Figur zeigen“ im Chat; die Auswahl selbst bleibt unberührt */
-function charLinks(root){
-  root.querySelectorAll("#gw-chars label").forEach(l => {
-    const i = l.querySelector("input"); if (!i || l.querySelector(".gw-charopen")) return;
-    const name = l.textContent.trim(), b = document.createElement("button"); b.type = "button"; b.className = "gw-charopen link"; b.title = `Figur „${name}“ öffnen`; b.setAttribute("aria-label", b.title); b.innerHTML = `<i class="ti ti-external-link" aria-hidden="true"></i>`;
-    b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); window.sendPrompt(GW.message(`Figur „${name}“ zeigen`, "view.character", {character_id:i.value})); });
-    l.appendChild(b);
+/* Figuren und Orte als Chips mit Suchfeld (#1498): Die vorhandenen Kontrollkästchen bleiben die Datenquelle für das Speichern,
+   sichtbar sind nur die gewählten Einträge. Vorschläge kommen lokal aus der Auswahl; unbekannte Figuren führen bewusst zum Anlegen. */
+function updateChipTab(root){
+  const t = root.querySelector('.gw-tab[data-tab="chars"] .gw-tab-l'); if (!t) return;
+  const n = root.querySelectorAll("#gw-chars input:checked:not([data-place-sentinel])").length, label = (WIDE_TABS.find(x => x[0] === "chars") || ["", "Figuren & Orte"])[1];
+  t.textContent = label + (n ? ` (${n})` : "");
+}
+function chipsField(box, cfg){
+  const {inputs, names, idPrefix, hint, placeholder, state, stateInBox, label, onOpen, onCreate, onChange} = cfg;
+  box.textContent = ""; box.style.display = "block"; box.style.gap = "0"; box.classList.add("gw-chipbox");
+  if (label){ const h = document.createElement("div"); h.className = "gw-lbl"; h.textContent = label; box.appendChild(h); }
+  const chips = document.createElement("div"); chips.className = "gw-chips"; chips.setAttribute("role", "list");
+  const input = document.createElement("input"); input.type = "text"; input.className = "gw-chip-in"; input.placeholder = placeholder; input.autocomplete = "off";
+  input.setAttribute("role", "combobox"); input.setAttribute("aria-label", label || placeholder); input.setAttribute("aria-haspopup", "listbox"); input.setAttribute("aria-autocomplete", "list"); input.setAttribute("aria-expanded", "false"); input.setAttribute("aria-controls", idPrefix + "-sug"); input.setAttribute("aria-describedby", idPrefix + "-hint");
+  const hintEl = document.createElement("span"); hintEl.id = idPrefix + "-hint"; hintEl.className = "gw-hint"; hintEl.textContent = hint;
+  const list = document.createElement("ul"); list.id = idPrefix + "-sug"; list.className = "gw-chip-sug"; list.setAttribute("role", "listbox"); list.hidden = true;
+  box.append(chips, input, hintEl, list); if (state && stateInBox) box.appendChild(state);
+
+  const selected = () => inputs.filter(i => i.checked), nameOf = i => names.get(i.value) || i.value;
+  let options = [], active = -1;
+  function drawChips(){
+    chips.textContent = "";
+    selected().forEach(i => {
+      const chip = document.createElement("span"); chip.className = "gw-chip"; chip.setAttribute("role", "listitem");
+      let name;
+      if (onOpen){
+        name = document.createElement("button"); name.type = "button"; name.className = "gw-chip-name"; name.textContent = nameOf(i); name.title = `Figur „${nameOf(i)}“ öffnen`; name.setAttribute("aria-label", name.title);
+        name.addEventListener("click", () => onOpen(i));
+      } else { name = document.createElement("span"); name.className = "gw-chip-name"; name.textContent = nameOf(i); }
+      const x = document.createElement("button"); x.type = "button"; x.className = "gw-chip-x"; x.textContent = "×"; x.setAttribute("aria-label", `${nameOf(i)} entfernen`);
+      x.addEventListener("click", () => { i.checked = false; drawChips(); input.focus(); });
+      chip.append(name, x); chips.append(chip);
+    });
+    if (onChange) onChange();
+  }
+  function hide(){ list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); options = []; active = -1; }
+  function choose(i){ i.checked = true; input.value = ""; hide(); drawChips(); input.focus(); }
+  function setActive(k){
+    if (!options.length) return;
+    active = (k + options.length) % options.length;
+    options.forEach((o, j) => { o.li.classList.toggle("on", j === active); o.li.setAttribute("aria-selected", String(j === active)); });
+    input.setAttribute("aria-activedescendant", options[active].li.id);
+  }
+  function renderSuggestions(){
+    const q = input.value.trim(), needle = q.toLocaleLowerCase("de");
+    list.textContent = ""; options = []; active = -1;
+    if (needle.length < 3){ hide(); return; }
+    const exact = inputs.some(i => nameOf(i).toLocaleLowerCase("de") === needle);
+    inputs.filter(i => !i.checked && nameOf(i).toLocaleLowerCase("de").includes(needle)).slice(0, 8).forEach(i => {
+      const li = document.createElement("li"); li.id = idPrefix + "-opt-" + String(i.value).replace(/[^a-z0-9-]/gi, "-"); li.setAttribute("role", "option"); li.textContent = nameOf(i);
+      li.addEventListener("mousedown", ev => ev.preventDefault()); li.addEventListener("click", () => choose(i));
+      list.appendChild(li); options.push({li, pick: () => choose(i)});
+    });
+    if (!exact && onCreate){
+      const li = document.createElement("li"); li.id = idPrefix + "-new"; li.setAttribute("role", "option"); li.textContent = `Neue Figur anlegen: „${q}“`;
+      li.addEventListener("mousedown", ev => ev.preventDefault());
+      li.addEventListener("click", () => { const n = input.value.trim(); if (!n) return; hide(); input.value = ""; onCreate(n); });
+      list.appendChild(li); options.push({li, pick: () => li.click()});
+    }
+    list.hidden = false; input.setAttribute("aria-expanded", "true");
+  }
+  input.addEventListener("input", renderSuggestions);
+  input.addEventListener("keydown", ev => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp"){
+      ev.preventDefault(); if (list.hidden) renderSuggestions(); setActive(active + (ev.key === "ArrowDown" ? 1 : -1)); return;
+    }
+    if (ev.key === "Enter" || ev.key === ","){
+      ev.preventDefault();
+      const q = input.value.trim(), exact = inputs.find(i => nameOf(i).toLocaleLowerCase("de") === q.toLocaleLowerCase("de"));
+      if (active >= 0) options[active].pick(); else if (exact) choose(exact); else renderSuggestions();
+      return;
+    }
+    if (ev.key === "Escape"){ hide(); return; }
+    if (ev.key === "Backspace" && !input.value){ const s = selected(); if (s.length){ s[s.length - 1].checked = false; drawChips(); } }
   });
+  input.addEventListener("blur", () => setTimeout(hide, 120));
+  drawChips();
+}
+function charPicker(root){
+  const box = root.querySelector("#gw-chars"); if (!box || box.dataset.chips) return;
+  const inputs = Array.from(box.querySelectorAll('input[type="checkbox"]')); if (!inputs.length) return;
+  box.dataset.chips = "1";
+  const names = new Map(inputs.map(i => { const l = i.closest("label"); return [i.value, (l ? l.textContent : i.value).trim() || i.value]; }));
+  const state = document.createElement("div"); state.className = "gw-chip-state"; state.hidden = true;
+  inputs.forEach(i => { const l = i.closest("label"); if (l) l.remove(); else i.remove(); i.tabIndex = -1; state.appendChild(i); });
+  chipsField(box, {inputs, names, idPrefix: "gw-char", hint: "Mit Kommas oder der Eingabetaste trennen", placeholder: "Figur suchen …", state, stateInBox: true,
+    onOpen: i => window.sendPrompt(GW.message(`Figur „${names.get(i.value) || i.value}“ zeigen`, "view.character", {character_id: i.value})),
+    onCreate: n => window.sendPrompt(GW.message(`Figur „${n}“ anlegen`, "character.create", {name: n, role: "supporting"})),
+    onChange: () => updateChipTab(root)});
+}
+async function placePicker(root){
+  let charsBox = root.querySelector("#gw-chars");
+  const pane = root.querySelector('.gw-pane[data-pane="chars"]'), ms = root.querySelector("#gw-ms");
+  if ((!charsBox && !pane && !ms) || (charsBox && charsBox.dataset.places)) return;
+  const wrap = root.querySelector("#gw-abschnitt"), sid = wrap && wrap.dataset.sectionId;
+  if (!sid || typeof tlYaml !== "function") return;
+  let data; try { data = await tlYaml("story/places.yml"); } catch (e) { return; }
+  const places = ((data && data.places) || []).filter(p => p && p.id); if (!places.length) return;
+  const box = document.createElement("div"); box.id = "gw-places"; box.className = "gw-places";
+  if (charsBox) charsBox.parentElement.insertBefore(box, charsBox.nextSibling);
+  else if (pane){ const chron = pane.querySelector(".gw-chron"); pane.insertBefore(box, chron || null); }
+  else ms.parentElement.parentElement.insertBefore(box, ms.parentElement);
+  if (!charsBox){ charsBox = document.createElement("div"); charsBox.id = "gw-chars"; charsBox.hidden = true; (box.parentElement || root).appendChild(charsBox); }
+  charsBox.dataset.places = "1";
+  let state = charsBox.querySelector(".gw-chip-state"); if (!state){ state = document.createElement("div"); state.className = "gw-chip-state"; state.hidden = true; charsBox.appendChild(state); }
+  const sentinel = document.createElement("input"); sentinel.type = "checkbox"; sentinel.value = "place:"; sentinel.checked = true; sentinel.dataset.placeSentinel = "1"; state.appendChild(sentinel);
+  const inputs = places.map(p => { const i = document.createElement("input"); i.type = "checkbox"; i.value = "place:" + p.id; i.dataset.place = "1"; i.checked = (p.sections || []).includes(sid); state.appendChild(i); return i; });
+  const names = new Map(places.map((p, k) => [inputs[k].value, p.name || p.id]));
+  chipsField(box, {inputs, names, idPrefix: "gw-place", hint: "Mit Kommas oder der Eingabetaste trennen", placeholder: "Ort suchen …", label: "Orte in diesem Abschnitt",
+    onChange: () => updateChipTab(root)});
 }
 /* ---------- Feingliederung in der linken Spalte und im Editor (#1086, Q180) ----------
    Nur wenn `structure.subsections` eingeschaltet ist (#707); sonst bleibt die Seite unverändert. Unterabschnitte (`###`)
@@ -762,6 +864,6 @@ function bookWideRefresh(){
 GW_PORTS.onBookStruct = () => bookWideRefresh();
 
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
-  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ wideApply(root); charPicker(root); placePicker(root).catch(() => {}); }
   else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }
