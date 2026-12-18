@@ -59,10 +59,11 @@ if (process.argv.includes("--neu")) {
 // #1492 entfernt den Info-Bereich und benennt die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt;
 // #1499 ergänzt die Chips der Beziehungen (beziehungen.css), daher 313.
 // #1497 ergänzt neun Regeln für Knopfzeile, Seitenleisten-Symbol und die Lage in der Buchansicht, daher 322.
-// #1486 ergänzt zwei Kopfzeilen-Regeln (header .gear, header .gear>span), daher 324.
+// #1486 ergänzt zwei Kopfzeilen-Regeln (header .gear, header .gear>span), daher 324;
+// #1494 verschlankt die Titelzeile des Figurengesprächs und ergänzt Bild und Vorkommen-Chips, daher 327.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 324, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "baddbce380b92f8c",
+assert.equal(regeln.length, 327, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "b4d3c9b34cda0f1f",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
