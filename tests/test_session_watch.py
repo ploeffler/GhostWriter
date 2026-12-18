@@ -1,0 +1,107 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from scripts.session_watch import (
+    ROLLEN,
+    entscheide,
+    haltende_rollen,
+    juengste,
+    rolle_aus_label,
+    rolle_aus_titel,
+    wecken,
+    wecktext,
+)
+
+JETZT = datetime(2026, 12, 18, 9, 0, tzinfo=timezone.utc)
+
+
+def sitzung(**aenderungen):
+    basis = {
+        "id": "abc",
+        "title": "GW-CODE: v1.9.20 Bereitschaft",
+        "execution_status": "finished",
+        "sandbox_status": "PAUSED",
+        "sandbox_id": "sb1",
+        "updated_at": (JETZT - timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+    }
+    basis.update(aenderungen)
+    return basis
+
+
+class TitelTests(unittest.TestCase):
+    def test_rolle_aus_titel(self):
+        self.assertEqual(rolle_aus_titel("GW-CODE-2: v1.9.20"), "GW-CODE-2")
+        self.assertEqual(rolle_aus_titel("GW-CODEBOSS: Role Assignment"), "GW-CODEBOSS")
+
+    def test_unbekannter_titel(self):
+        self.assertIsNone(rolle_aus_titel("Fehlersuche in laufender Autoren-Session"))
+        self.assertIsNone(rolle_aus_titel(""))
+
+    def test_rolle_aus_label(self):
+        self.assertEqual(rolle_aus_label("in-arbeit:code"), "GW-CODE")
+        self.assertEqual(rolle_aus_label("in-arbeit:gw-code-2"), "GW-CODE-2")
+        self.assertEqual(rolle_aus_label("in-arbeit:agent"), "GW-AGENT")
+        self.assertIsNone(rolle_aus_label("in-arbeit:quatsch"))
+        self.assertIsNone(rolle_aus_label("an:GW-CODE"))
+
+
+class HaltendeTests(unittest.TestCase):
+    def test_rollen_mit_zeilen(self):
+        issues = [
+            {"number": 5, "labels": [{"name": "in-arbeit:gw-code"}]},
+            {"number": 6, "labels": [{"name": "in-arbeit:gw-code"}, {"name": "in-arbeit:agent"}]},
+            {"number": 7, "labels": [{"name": "bug"}]},
+        ]
+        self.assertEqual(haltende_rollen(issues), {"GW-CODE": [5, 6], "GW-AGENT": [6]})
+
+    def test_pull_requests_zaehlen_nicht(self):
+        issues = [{"number": 9, "pull_request": {}, "labels": [{"name": "in-arbeit:code"}]}]
+        self.assertEqual(haltende_rollen(issues), {})
+
+
+class SitzungsAuswahlTests(unittest.TestCase):
+    def test_juengste_je_rolle(self):
+        alt = sitzung(id="alt", updated_at="2026-12-17T20:00:00Z")
+        neu = sitzung(id="neu", updated_at="2026-12-18T08:00:00Z")
+        self.assertEqual(juengste([alt, neu], "GW-CODE")["id"], "neu")
+        self.assertIsNone(juengste([alt], "GW-MERGE"))
+
+
+class EntscheidungsTests(unittest.TestCase):
+    def test_ruhende_sitzung_mit_zeile_wird_geweckt(self):
+        self.assertEqual(entscheide(sitzung(), True, JETZT), (True, "ruht mit offener Zeile"))
+
+    def test_ohne_zeile_kein_wecken(self):
+        self.assertFalse(entscheide(sitzung(), False, JETZT)[0])
+
+    def test_laufende_sitzung_wird_nicht_geweckt(self):
+        self.assertEqual(entscheide(sitzung(execution_status="running"), True, JETZT)[1], "läuft")
+
+    def test_frisch_aktive_sitzung_wird_nicht_geweckt(self):
+        frisch = sitzung(updated_at=(JETZT - timedelta(seconds=60)).isoformat().replace("+00:00", "Z"))
+        wecken_ja, grund = entscheide(frisch, True, JETZT)
+        self.assertFalse(wecken_ja)
+        self.assertIn("aktiv", grund)
+
+    def test_fehlende_sitzung(self):
+        self.assertEqual(entscheide(None, True, JETZT), (False, "keine Sitzung"))
+
+
+class WecktextTests(unittest.TestCase):
+    def test_nennt_zeilen_und_verlangt_schritt(self):
+        text = wecktext("GW-CODE", [1505, 1506])
+        self.assertIn("#1505", text)
+        self.assertIn("nicht berichten", text)
+        for rolle in ROLLEN:
+            self.assertIn(rolle, wecktext(rolle, []))
+
+
+class TrockenlaufTests(unittest.TestCase):
+    def test_trockenlauf_sendet_nichts(self):
+        ok, meldung = wecken(sitzung(), "text", "kein-schluessel", dry_run=True)
+        self.assertTrue(ok)
+        self.assertIn("Trockenlauf", meldung)
+
+
+if __name__ == "__main__":
+    unittest.main()

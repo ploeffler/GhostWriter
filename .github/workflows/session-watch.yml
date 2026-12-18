@@ -1,0 +1,52 @@
+name: Sitzungs-Wecker
+
+# Weckt ruhende Arbeitssitzungen, solange sie laut `in-arbeit:`-Label eine Zeile
+# halten (#1393). Eine Sitzung läuft nur, solange eine Nachricht eintrifft; ohne
+# Wecker steht die Arbeit über Nacht still.
+#
+# Kein Modell, keine Entscheidung: nur Zustand lesen, `resume` und eine
+# Nachricht mit `run`. Zeitplan UND Ereignisse, weil Zeitpläne in diesem
+# Repository nicht zuverlässig feuern (#1205) und bei Stille sonst nichts läuft.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_run:
+    workflows: ["Projektdateien prüfen", "Merge-Wächter", "Queue-Watch"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Nur prüfen, nichts senden'
+        type: boolean
+        default: true
+      rolle:
+        description: 'Nur diese Rolle prüfen (leer = alle)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: session-watch
+  cancel-in-progress: false
+
+jobs:
+  wecken:
+    # Läuft aus dem Standardbranch, nie aus dem Code eines Pull Requests.
+    if: github.repository == 'ploeffler/GhostWriter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Ruhende Sitzungen wecken
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
+        run: |
+          python scripts/session_watch.py --repo "$GITHUB_REPOSITORY" \
+            ${{ github.event.inputs.rolle != '' && format('--rolle {0}', github.event.inputs.rolle) || '' }} \
+            ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') && '--dry-run' || '' }}

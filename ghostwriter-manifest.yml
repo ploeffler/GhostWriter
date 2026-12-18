@@ -66,6 +66,7 @@ upstream_only:
   - .github/workflows/queue-watch.yml
   - .github/workflows/release-prepare.yml
   - .github/workflows/release.yml
+  - .github/workflows/session-watch.yml
 
 # Gehören dem Buch; werden beim Update nie geändert (außer durch Migrationen
 # in scripts/migrate_project.py und die Übersichtsdatei)
