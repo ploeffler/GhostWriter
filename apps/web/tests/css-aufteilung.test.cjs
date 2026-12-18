@@ -55,10 +55,11 @@ if (process.argv.includes("--neu")) {
 }
 
 // Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln; #1490 entfernt die drei
-// Regeln der Abschnittsliste (.gw-bw-secs), daher 299; #1492 entfernt den Info-Bereich und benennt
-// die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt. Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 299, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "9265f2031a1c0fdf",
+// Regeln der Abschnittsliste (.gw-bw-secs), daher 299; #1426 ergänzt zwei Grundlagenregeln für .desk, daher 301;
+// #1492 entfernt den Info-Bereich und benennt die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt.
+// Weitere gewollte Änderungen: --neu.
+assert.equal(regeln.length, 301, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "e6e62fc091c1372b",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
@@ -66,7 +67,7 @@ assert.equal(kennung, "9265f2031a1c0fdf",
 assert.equal(includes.filter(f => f === "web.css").length, 1, "web.css genau einmal einbinden");
 const grundlagen = rules(read("web.css"));
 assert.ok(grundlagen.length <= 10, "web.css enthält nur noch Grundlagen, gefunden: " + grundlagen.length + " Regeln");
-const nurGrundlagen = /^(:root|\.one|main:has\(>\.one\))/;
+const nurGrundlagen = /^(:root|\.one|\.desk|main:has\(>\.(one|desk)\))/;
 for (const r of grundlagen) assert.match(norm(r.selector), nurGrundlagen, "Ansichtsregel gehört nicht in web.css: " + r.selector);
 for (const f of teile) {
   assert.ok(fs.existsSync(path.join(root, f)), "eingebundene CSS-Datei fehlt: " + f);
