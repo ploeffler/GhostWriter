@@ -2181,7 +2181,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "e235675116a7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "fb7556605b66", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3755,6 +3755,7 @@ function kiBody(){
   const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
+    <p class="dim" style="margin:6px 0">Modelle mit Denkmodus (z. B. <code>qwen3</code>) antworten ein Vielfaches langsamer: ein Absatz auf der CPU rund 40 s statt 3 s. Über diese Schnittstelle lässt sich das Denken nicht abschalten; lege im Server ein Modell mit <code>think: false</code> an (Open WebUI: <b>Arbeitsbereich › Modelle</b>) und wähle es hier (#1391).</p>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
