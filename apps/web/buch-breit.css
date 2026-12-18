@@ -78,4 +78,18 @@
   /* Lesemodus „Nur Text“ bleibt einspaltig, auch wenn die Reiterspalte zugeklappt war */
   #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
+  /* Chronologie-Reiter (#1496): Liste statt Pfeil, Jahresgruppen, begrenzter Scrollbereich */
+  .gw-bw-chron{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .gw-bw-chron-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .gw-bw-chron-title{flex:1;min-width:0;margin:0;font-size:var(--font-14);font-weight:600;overflow-wrap:anywhere}
+  .gw-bw-chron-list{display:flex;flex-direction:column;gap:10px;max-height:min(60vh,520px);overflow:auto;padding-right:4px}
+  .gw-bw-chron-list:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+  .gw-bw-chron-year{position:sticky;top:0;margin:0 0 2px;padding:2px 0;background:var(--surface-1);color:var(--text-muted);font-size:var(--font-12);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+  .gw-bw-chron-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
+  .gw-bw-chron-row:hover{background:var(--surface-2)}
+  .gw-bw-chron-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-chron-row.is-static{cursor:default}
+  .gw-bw-chron-date{color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .gw-bw-chron-what{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-chron-ch{grid-column:2;color:var(--text-muted);font-size:var(--font-11)}
 }
