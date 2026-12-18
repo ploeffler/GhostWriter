@@ -1,5 +1,5 @@
 // Kopfzeile (#1324, #1386): vier Zustände auf einen Blick – nicht eingerichtet (gelb), bereit/nicht gestartet (grau),
-// läuft (grün), Fehler (rot); dazwischen „startet oder wird geprüft“ (blau). Text, Tooltip und aria-label nennen dasselbe.
+// läuft (grün), Fehler (rot); dazwischen „startet oder wird geprüft“ (orange, wie im Figurengespräch, #1493). Text, Tooltip und aria-label nennen dasselbe.
 // Aufruf: node apps/web/tests/kopfzeile-ki-status.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
@@ -36,7 +36,9 @@ function make(){
   let h = api.kiHeaderRender();
   assert.equal(h.state, "ok", "laufende Konversation ist grün");
   assert.equal(btn.dataset.state, "ok");
-  assert.equal(text.textContent, "OpenHands · deepseek-v4.1-flash · läuft");
+  assert.equal(text.textContent, "OpenHands: verbunden, Sandbox läuft", "kurz und ohne Modell (#1487)");
+  assert.equal(text.textContent.includes("deepseek"), false, "der Modellname wird nicht abgeschnitten, sondern steht im Tooltip");
+  assert.match(btn.title, /deepseek-v4\.1-flash/, "Modell im Tooltip");
   assert.match(btn.title, /läuft/);
   assert.match(btn["aria-label"], /läuft/);
   assert.match(btn["aria-label"], /Klicken für die KI-Einstellungen/);
@@ -47,10 +49,10 @@ function make(){
   h = api.kiHeaderRender();
   assert.equal(h.state, "idle", "bereit ohne Sitzung ist grau");
   assert.equal(btn.dataset.state, "idle");
-  assert.match(text.textContent, /bereit, nicht gestartet/);
-  assert.match(btn.title, /bereit, nicht gestartet/);
-  assert.match(btn["aria-label"], /bereit, nicht gestartet/);
-  assert.equal(api.kiHeaderLabel("idle"), "bereit, nicht gestartet");
+  assert.match(text.textContent, /verbunden, nicht gestartet/);
+  assert.match(btn.title, /verbunden, nicht gestartet/);
+  assert.match(btn["aria-label"], /verbunden, nicht gestartet/);
+  assert.equal(api.kiHeaderLabel("idle"), "verbunden, nicht gestartet");
 
   // 3) nicht eingerichtet: Warnfarbe gelb, Text nennt den Zustand, nicht nur den Schlüssel
   world.status = {state:"warn", text:"OpenHands · kein Schlüssel"};
@@ -74,24 +76,26 @@ function make(){
   h = api.kiHeaderRender();
   assert.equal(h.state, "err");
   assert.equal(btn.dataset.state, "err");
-  assert.match(text.textContent, /HTTP 401/);
+  assert.match(text.textContent, /OpenHands: Fehler/);
+  assert.match(btn.title, /HTTP 401/, "der Grund bleibt im Tooltip");
   assert.equal(api.kiHeaderLabel("err"), "Fehler");
   world.status = {state:"warn", text:"OpenHands-Prüfung: Fehler"};
   assert.equal(api.kiHeaderState().state, "err", "Prüffehler ist rot");
 
-  // 5) dazwischen: Prüfung und Start sind blau (busy), nicht gelb
+  // 5) dazwischen: Prüfung und Start sind orange (busy), nicht gelb
   world.status = {state:"ok", text:"OpenHands"}; world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"};
   world.check = {state:"busy", sandbox:"running"};
-  assert.equal(api.kiHeaderState().state, "busy", "während der Prüfung blau");
+  assert.equal(api.kiHeaderState().state, "busy", "während der Prüfung orange");
   world.check = {state:"ok", sandbox:"starting"};
-  assert.equal(api.kiHeaderState().state, "busy", "startende Konversation ist blau");
+  assert.equal(api.kiHeaderState().state, "busy", "startende Konversation ist orange");
   assert.match(api.kiHeaderState().text, /startet/);
 
   // 6) Sandbox- und Konversationszustände
   world.check = {state:"ok", sandbox:"paused"};
   h = api.kiHeaderState();
   assert.equal(h.state, "idle", "schlafende Konversation ist grau");
-  assert.match(h.text, /schlafend/);
+  assert.match(h.text, /schläft/);
+  assert.match(h.text, /verbunden/);
   world.check = {state:"ok", sandbox:"error"};
   assert.equal(api.kiHeaderState().state, "err", "Fehler der Konversation ist rot");
   world.check = {state:"ok", sandbox:"missing"};
@@ -105,7 +109,7 @@ function make(){
   world.status = {state:"ok", text:"Anthropic · claude"};
   h = api.kiHeaderState();
   assert.equal(h.state, "idle", "Schlüssel allein ist nicht grün");
-  assert.match(h.text, /bereit, nicht gestartet/);
+  assert.match(h.text, /verbunden, nicht gestartet/);
 
   // 8) gar keine KI eingerichtet
   world.provider = {provider:"openhands", model:"deepseek-v4.1-flash"};
@@ -118,12 +122,23 @@ function make(){
   // 9) CSS trennt die vier Zustände sichtbar
   const lamp = state => new RegExp('\\.kistatus\\[data-state="' + state + '"\\] \\.kistatus-lamp\\{[^}]*background:var\\(--([a-z0-9-]+)\\)').exec(css);
   const farbe = state => { const m = lamp(state); assert.ok(m, "Lampe für " + state + " fehlt in web.css"); return tokenValue(m[1]); };
-  assert.equal(farbe("ok"), "#2e7d32", "grün für läuft");
+  assert.equal(farbe("ok"), "#1e8e3e", "grün für läuft, kräftiger (#1493)");
   assert.equal(farbe("err"), "#c62828", "rot für Fehler");
   assert.equal(farbe("warn"), "#d99400", "gelb für nicht eingerichtet");
-  assert.equal(farbe("busy"), "#1565c0", "blau für startet oder wird geprüft");
+  assert.match(farbe("busy"), /#a85a00/, "orange für startet oder wird geprüft, wie im Figurengespräch (#1493), Kontrast > 3:1");
   assert.equal(new Set(["ok", "err", "warn", "busy"].map(farbe)).size, 4, "vier unterscheidbare Farben");
   assert.match(css, /\.kistatus-lamp\{[^}]*background:var\(--text-muted\)/, "grau bleibt die Vorgabe für bereit, nicht gestartet");
+  assert.match(css, /\.kistatus\{[^}]*max-width:none/, "die Textzeile wird nicht abgeschnitten (#1487)");
+
+  // 9b) jede Textzeile bleibt kurz genug für die Kopfzeile und beginnt mit dem Anbieter
+  world.provider = {provider:"openhands", model:"deepseek-v4.1-flash"}; world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"};
+  for (const sb of ["running", "paused", "starting", "none", "missing", "error", "unknown"]){
+    world.check = {state:"ok", sandbox:sb}; world.status = {state:"ok", text:"OpenHands · deepseek-v4.1-flash"};
+    const t = api.kiHeaderState().text;
+    assert.ok(t.length <= 40, "kurz genug (" + sb + "): " + t);
+    assert.match(t, /^OpenHands: /, "Anbieter zuerst (" + sb + ")");
+    assert.equal(t.includes("deepseek"), false, "kein Modell in der Textzeile (" + sb + ")");
+  }
 
   // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);

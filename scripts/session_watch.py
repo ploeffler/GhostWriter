@@ -26,6 +26,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -112,6 +113,11 @@ def wecktext(rolle, nummern):
     )
 
 
+def nachricht(text):
+    """Nutzlast für send-message: `content` ist eine Liste von Textblöcken."""
+    return {"content": [{"type": "text", "text": text}], "run": True}
+
+
 def _request(methode, pfad, schluessel, daten=None):
     """Aufruf an die OpenHands-API; gibt (Status, Antworttext) zurück."""
     url = API.rstrip("/") + pfad
@@ -140,13 +146,13 @@ def wecken(sitzung, text, schluessel, dry_run=False):
             return False, f"resume fehlgeschlagen ({status})"
     status, antwort = _request(
         "POST", f"/app-conversations/{kennung}/send-message", schluessel,
-        {"message": text, "run": True},
+        nachricht(text),
     )
     if status == 409 and sandbox:
         _request("POST", f"/sandboxes/{sandbox}/resume", schluessel)
         status, antwort = _request(
             "POST", f"/app-conversations/{kennung}/send-message", schluessel,
-            {"message": text, "run": True},
+            nachricht(text),
         )
     if status in (200, 201, 202):
         return True, "geweckt"
@@ -178,27 +184,75 @@ def offene_issues(repo):
     return issues
 
 
+def version_aus_manifest(pfad="ghostwriter-manifest.yml"):
+    """Programmversion aus dem Manifest; Grundlage für den Meilensteinnamen."""
+    try:
+        for zeile in Path(pfad).read_text(encoding="utf-8").splitlines():
+            if zeile.startswith("version:"):
+                return zeile.split(":", 1)[1].strip()
+    except OSError:
+        return None
+    return None
+
+
+def meilenstein_offen(repo, version):
+    """Offene Issues im Meilenstein der Version (0, wenn nicht gefunden)."""
+    ergebnis = subprocess.run(
+        ["gh", "api", f"repos/{repo}/milestones?state=open&per_page=100"],
+        capture_output=True, text=True, check=False,
+    )
+    if ergebnis.returncode != 0:
+        return 0
+    for meilenstein in json.loads(ergebnis.stdout or "[]"):
+        if meilenstein.get("title") in (version, f"v{version}"):
+            return int(meilenstein.get("open_issues") or 0)
+    return 0
+
+
+def boss_auftrag(haelt, offen, version):
+    """Auftrag an den CODEBOSS: verteilen, wenn Zeilen offen und keine verteilt sind."""
+    if haelt or not offen:
+        return None
+    return (
+        f"Verteile jetzt die {offen} offenen Zeilen des Meilensteins {version} auf "
+        "GW-CODE, GW-CODE-2 und GW-CODE-3: Fundstellen prüfen, Label "
+        "in-arbeit:<rolle> setzen, Zeilen mit gemeinsamen Dateien nacheinander "
+        "statt parallel. Danach automerge bis der Meilenstein leer ist, erst dann "
+        "den Release. Kein Bericht, keine Rückfrage."
+    )
+
+
 def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
-    """Weckt alle ruhenden Rollen mit offener Zeile; gibt das Protokoll zurück."""
+    """Weckt ruhende Rollen mit offener Zeile und den Boss bei unverteilter Arbeit."""
     jetzt = jetzt or datetime.now(timezone.utc)
     sitzungen = sitzungen_laden(schluessel)
     haelt = haltende_rollen(offene_issues(repo))
+    version = version_aus_manifest()
+    offen = 0 if haelt or not version else meilenstein_offen(repo, version)
     protokoll, geweckt = [], 0
     for rolle in ROLLEN:
         if nur_rolle and rolle != nur_rolle:
             continue
-        nummern = haelt.get(rolle) or []
         sitzung = juengste(sitzungen, rolle)
-        wecken_ja, grund = entscheide(sitzung, bool(nummern), jetzt)
+        if rolle == "GW-CODEBOSS":
+            auftrag = boss_auftrag(haelt, offen, version)
+            if not auftrag:
+                protokoll.append(f"{rolle}: nicht geweckt (keine unverteilten Zeilen)")
+                continue
+            wecken_ja, grund = entscheide(sitzung, True, jetzt)
+        else:
+            nummern = haelt.get(rolle) or []
+            auftrag = wecktext(rolle, nummern)
+            wecken_ja, grund = entscheide(sitzung, bool(nummern), jetzt)
         if not wecken_ja:
             protokoll.append(f"{rolle}: nicht geweckt ({grund})")
             continue
         if geweckt >= MAX_WECKEN:
             protokoll.append(f"{rolle}: übersprungen (Grenze {MAX_WECKEN} erreicht)")
             continue
-        ok, meldung = wecken(sitzung, wecktext(rolle, nummern), schluessel, dry_run)
+        ok, meldung = wecken(sitzung, auftrag, schluessel, dry_run)
         geweckt += 1 if ok else 0
-        protokoll.append(f"{rolle}: {meldung} – Zeilen {', '.join(f'#{n}' for n in nummern)}")
+        protokoll.append(f"{rolle}: {meldung}")
     return protokoll
 
 

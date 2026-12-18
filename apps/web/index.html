@@ -36,10 +36,10 @@
   --brand:#e8731c;--text-inverse:#fff;--text-on-brand:#fff;--text-faint:#777;--text-accent-strong:#b45309;
   --text-danger-strong:#b91c1c;--text-warning-strong:#c25a00;--text-warning-soft:#9a6b00;--text-editor:#263238;
   --surface-chat:#f4f1e8;--surface-lock:#fbfaf7;--surface-toast:#3d1f0a;--text-toast-link:#ffd9b8;
-  --status-ok:#2e7d32;--status-ok-ring:rgba(46,125,50,.18);--status-ok-alt:#2f9e62;--status-ok-alt-ring:rgba(47,158,98,.18);
+  --status-ok:#1e8e3e;--status-ok-ring:rgba(30,142,62,.3);--status-ok-alt:#0f8a43;--status-ok-alt-ring:rgba(15,138,67,.3);
   --status-err:#c62828;--status-err-ring:rgba(198,40,40,.18);--status-err-alt:#c43d3d;--status-err-alt-ring:rgba(196,61,61,.18);
   --status-warn:#e0a100;--status-warn-strong:#d99400;--status-warn-ring:rgba(217,148,0,.22);--status-warn-text:#8a4b00;
-  --status-busy:#1565c0;--status-busy-ring:rgba(21,101,192,.2);--status-busy-alt:#d9a514;--status-busy-alt-ring:rgba(217,165,20,.2);
+  --status-busy:#1565c0;--status-busy-ring:rgba(21,101,192,.2);--status-busy-alt:light-dark(#a85a00,#e8a24a);--status-busy-alt-ring:light-dark(rgba(168,90,0,.3),rgba(232,162,74,.3));
   --status-ready:#b7791f;--status-ki-ok:#15803d;--status-ki-idle:#6b7280;--status-recording:#c0392b;--status-goal-done:#3f8f5f;
   --shadow-panel:0 2px 10px rgba(0,0,0,.18);--shadow-modal:0 8px 30px rgba(0,0,0,.25);--shadow-toast:0 2px 12px rgba(0,0,0,.2);--overlay-scrim:rgba(0,0,0,.45);
   --update-bg:light-dark(#e8f1ff,#1b2a40);--update-text:light-dark(#173b68,#d6e6ff);--update-border:light-dark(#b5c9e8,#3a5580);
@@ -194,7 +194,10 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
-.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
+/* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
+header .gear{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-height:32px;line-height:1}
+header .gear>span{line-height:1}
+.vers{display:inline-block;font-size:var(--font-11);color:var(--text-faint);white-space:pre-line;line-height:1.15;vertical-align:middle}.vers.warn{color:var(--text-warning-soft);font-weight:600}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
@@ -215,18 +218,19 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 .set-st.ok .set-dot{background:var(--status-ok)}
 .set-st.warn .set-dot{background:var(--status-warn)}
 .set-st.err .set-dot{background:var(--status-err)}
-.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:230px;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
+.kistatus{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;max-width:none;padding:var(--space-5) var(--space-8);border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:var(--font-11);cursor:pointer;white-space:nowrap;overflow:hidden}
 .kistatus:hover{background:var(--surface-2)}
 .kistatus:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 .kistatus-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .kistatus-lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-muted) 18%,transparent)}
 /* #1386: vier Zustände auf einen Blick. Grau = bereit, nicht gestartet (Vorgabe der Lampe oben);
    gelb = nicht eingerichtet, grün = läuft, rot = Fehler, blau = startet oder wird geprüft. */
-.kistatus[data-state="ok"] .kistatus-lamp{background:var(--status-ok);box-shadow:0 0 0 3px var(--status-ok-ring)}
+.kistatus[data-state="ok"] .kistatus-lamp{background:var(--status-ok);box-shadow:0 0 0 4px var(--status-ok-ring)}
 .kistatus[data-state="err"] .kistatus-lamp{background:var(--status-err);box-shadow:0 0 0 3px var(--status-err-ring)}
 .kistatus[data-state="warn"]{color:var(--status-warn-text)}
 .kistatus[data-state="warn"] .kistatus-lamp{background:var(--status-warn-strong);box-shadow:0 0 0 3px var(--status-warn-ring)}
-.kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy);box-shadow:0 0 0 3px var(--status-busy-ring)}
+/* #1493: „verbindet“ ist in Kopfzeile und Figurengespräch dieselbe Farbe (orange), nicht blau. */
+.kistatus[data-state="busy"] .kistatus-lamp{background:var(--status-busy-alt);box-shadow:0 0 0 4px var(--status-busy-alt-ring)}
 @media (max-width:700px){.kistatus{max-width:36px;padding:var(--space-6) var(--space-8)}.kistatus-text{display:none}}
 @media (max-width:600px){
   #kistatus{order:1;padding:var(--space-6) var(--space-8)}
@@ -234,9 +238,23 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 .gw-dot{flex:none;width:9px;height:9px;background:var(--border-strong);align-self:center}
 .gw-dot-ok{background:var(--status-ok)}.gw-dot-ready{background:var(--status-ready)}.gw-dot-work{background:var(--brand)}.gw-dot-plan{background:var(--border-strong)}
 .gw-figchat-lamp{width:10px;height:10px;flex:none;border-radius:50%;background:var(--text-muted);box-shadow:0 0 0 3px color-mix(in srgb, var(--text-muted) 18%, transparent)}
-.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 3px var(--status-ok-alt-ring)}
-.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 3px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="ok"]{background:var(--status-ok-alt);box-shadow:0 0 0 4px var(--status-ok-alt-ring)}
+.gw-figchat-lamp[data-state="busy"]{background:var(--status-busy-alt);box-shadow:0 0 0 4px var(--status-busy-alt-ring)}
+.gw-figchat-lamp[data-state="init"]{background:var(--status-busy-alt);box-shadow:0 0 0 4px var(--status-busy-alt-ring)}
 .gw-figchat-lamp[data-state="err"]{background:var(--status-err-alt);box-shadow:0 0 0 3px var(--status-err-alt-ring)}
+/* #1493: Warten sichtbar machen – die Lampe atmet, der Zustandstext bekommt drei laufende Punkte.
+   Ohne Bewegung (prefers-reduced-motion) bleiben Farbe, Text und Tooltip unverändert. */
+.kistatus[data-state="busy"] .kistatus-lamp,.gw-figchat-lamp[data-state="busy"],.gw-figchat-lamp[data-state="init"]{animation:gw-lamp-pulse 1.4s ease-in-out infinite}
+@keyframes gw-lamp-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.gw-dots{display:inline-flex;gap:2px;margin-left:var(--space-4);vertical-align:middle}
+.gw-dots i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.3;animation:gw-dot-run 1.2s ease-in-out infinite}
+.gw-dots i:nth-child(2){animation-delay:.15s}
+.gw-dots i:nth-child(3){animation-delay:.3s}
+@keyframes gw-dot-run{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .kistatus[data-state="busy"] .kistatus-lamp,.gw-figchat-lamp[data-state="busy"],.gw-figchat-lamp[data-state="init"],.gw-dots i{animation:none}
+  .gw-dots i{opacity:.55}
+}
 /* Konten (#1408, Q352): Akkordeon der Kontenliste in der Kopfzeile. */
 .gw-acc{margin:10px 0;border:.5px solid var(--border);border-radius:8px;background:var(--surface-1)}
 .gw-acc>summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;cursor:pointer;list-style:none;font-size:var(--font-15)}
@@ -343,7 +361,7 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
   .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
   .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:4px}
   .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
   .gw-pane{display:none;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
@@ -366,8 +384,20 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
   .gw-sep:focus-visible{outline:2px solid var(--text-accent);outline-offset:-2px}
   .gw-tab-i,.gw-fold{display:none}
   .gw-tabs{align-items:center}
-  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-16);cursor:pointer}
-  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:var(--pad-md,12px)}
+  /* Einklappknopf der Reiterspalte (#1497): eigene Zeile über den Reitern, sichtbarer Knopf ganz rechts,
+     Seitenleisten-Symbol statt Pfeil. Die Reiterreihe scrollt waagerecht und nimmt den Knopf nicht mehr auf. */
+  .gw-fold-row{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px)}
+  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:36px;min-height:36px;margin-left:auto;padding:0 6px;border:.5px solid var(--border-strong);border-radius:6px;background:var(--surface-2);color:var(--text-secondary);font:inherit;cursor:pointer}
+  .gw-fold:hover{background:var(--surface-1);color:var(--text-primary)}
+  .gw-fold:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-fold::before{content:"";width:15px;height:12px;border:1.5px solid currentColor;border-radius:2px}
+  .gw-fold[aria-expanded=true]::before{background:linear-gradient(to left,currentColor 0 4px,transparent 4px)}
+  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:4px}
+  .gw-side-off .gw-fold-row{justify-content:center}
+  .gw-side-off .gw-fold{margin-left:0}
+  /* Buchansicht (#1497): ausgeklappt steht der Knopf oben rechts im Textbereich, im Lesemodus „Nur Text“ entfällt er. */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{display:flex;margin:0 0 2px auto}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
   .gw-side-off .gw-tab{flex:none;display:flex;justify-content:center;border:.5px solid var(--border);border-bottom:.5px solid var(--border);padding:0}
   .gw-side-off .gw-tab-l,.gw-side-off .gw-pane,.gw-side-off .gw-pane.on{display:none}
   .gw-side-off .gw-tab-i{display:inline-block}
@@ -480,16 +510,23 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
 }
 /* Buchchronologie: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
-/* Figuren (#1408, Q352): Figurenliste und Kopf des Figurengesprächs. */
-.gw-figchat-head{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-10) var(--space-12) var(--space-8);min-height:44px;overflow:hidden}
-.gw-figchat-ava{width:40px;height:40px;flex:none;border-radius:50%;border:.5px solid var(--border);background:var(--surface-1);display:flex;align-items:center;justify-content:center;font-size:var(--font-14);font-weight:600;color:var(--text-secondary);overflow:hidden}
-.gw-figchat-ava img{width:100%;height:100%;object-fit:cover;display:block}
-.gw-figchat-meta{display:flex;align-items:baseline;gap:var(--space-6);min-width:0;flex:1;flex-wrap:wrap;font-size:var(--font-13)}
-.gw-figchat-meta b{font-size:var(--font-14);overflow-wrap:anywhere}
-.gw-figchat-meta span{font-size:var(--font-12);color:var(--text-secondary)}
-.gw-figchat-meta b+span::before{content:"·";margin-right:var(--space-6)}
-.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap}
-@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}.gw-figchat-head{padding:var(--space-8) var(--space-10) var(--space-6)}.gw-figchat-meta{font-size:var(--font-12)}.gw-figchat-meta span{font-size:var(--font-11)}}
+/* Figuren (#1408, Q352): Figurenliste und Titelzeile des Figurengesprächs. */
+.gw-figchat-title{display:flex;align-items:center;gap:var(--space-8);min-height:32px;overflow:hidden}
+.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){.gw-figchat-state{font-size:var(--font-11)}}
+/* Figurenkopf (#1494, Q362): Profilbild 144 px (am Handy begrenzt), „kommt vor in“ als Chips nach Kapiteln.
+   Die Breite steht im Bild als Inline-Stil der Vorlage; darum hier mit !important. */
+#gw-figur figure.gw-figur-bild img{width:144px!important;height:144px!important}
+#gw-figur figure.gw-figur-bild figcaption{max-width:144px}
+@media (max-width:520px){#gw-figur figure.gw-figur-bild img{width:112px!important;height:112px!important}#gw-figur figure.gw-figur-bild figcaption{max-width:112px}}
+.gw-figur-vork{display:flex;flex-direction:column;gap:var(--space-4);margin-top:var(--space-6)}
+.gw-figur-vork-lbl{font-size:var(--font-11);color:var(--text-muted)}
+.gw-figur-vork-g{display:flex;flex-direction:column;gap:2px}
+.gw-figur-vork-h{font-size:var(--font-11);color:var(--text-secondary)}
+.gw-figur-vork-row{display:flex;flex-wrap:wrap;gap:var(--space-4)}
+.gw-figur-chip{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:.5px solid var(--border);background:var(--surface-2);color:var(--text-secondary);font-size:var(--font-11);line-height:1.5;text-decoration:none}
+.gw-figur-chip:hover{border-color:var(--border-strong);color:var(--text-primary)}
+.gw-figur-chip:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 /* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
 #gw-figuren .gw-av{width:80px;height:80px}
 /* Figurenkopf (#1494, Q362): Platzhalter aus Q352 (#1408); Regeln folgen in Q362. */
@@ -616,6 +653,20 @@ body.ki-modal-open{overflow:hidden}
   /* Lesemodus „Nur Text“ bleibt einspaltig, auch wenn die Reiterspalte zugeklappt war */
   #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
   #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
+  /* Chronologie-Reiter (#1496): Liste statt Pfeil, Jahresgruppen, begrenzter Scrollbereich */
+  .gw-bw-chron{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .gw-bw-chron-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .gw-bw-chron-title{flex:1;min-width:0;margin:0;font-size:var(--font-14);font-weight:600;overflow-wrap:anywhere}
+  .gw-bw-chron-list{display:flex;flex-direction:column;gap:10px;max-height:min(60vh,520px);overflow:auto;padding-right:4px}
+  .gw-bw-chron-list:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+  .gw-bw-chron-year{position:sticky;top:0;margin:0 0 2px;padding:2px 0;background:var(--surface-1);color:var(--text-muted);font-size:var(--font-12);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+  .gw-bw-chron-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
+  .gw-bw-chron-row:hover{background:var(--surface-2)}
+  .gw-bw-chron-row:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-bw-chron-row.is-static{cursor:default}
+  .gw-bw-chron-date{color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .gw-bw-chron-what{min-width:0;overflow-wrap:anywhere}
+  .gw-bw-chron-ch{grid-column:2;color:var(--text-muted);font-size:var(--font-11)}
 }
 /* Design-Varianten (#1447): reine Variablensätze, keine Struktur und keine Auswahl.
    Standard bleibt ohne data-design. Papier, Kontrast und Ozean überschreiben nur Tokens
@@ -2191,7 +2242,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "eef85c8acf3a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "34edc007c874", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2988,8 +3039,8 @@ async function ohAiConfig(){
 function ohQuotaRemaining(q){ if (!q || typeof q !== "object") return null; const n = Number(q.remaining != null ? q.remaining : q.remaining_runs); return Number.isFinite(n) ? n : null; }
 function ohQuotaText(q){
   const rem = ohQuotaRemaining(q), lim = Number(q && (q.daily_limit != null ? q.daily_limit : q.limit));
-  /* Der Zähler nennt den Rest, nicht den Verbrauch (#1295). */
-  return rem == null || !Number.isFinite(lim) ? "" : rem + " von " + lim + " Sandbox-Starts heute frei";
+  /* Im Kopf steht nur der Verbrauch (#1486); Rest und Reset stehen im Tooltip. */
+  return rem == null || !Number.isFinite(lim) ? "" : (lim - rem) + "/" + lim + " verbraucht";
 }
 function ohQuotaBlocked(){ const rem = ohQuotaRemaining(OH_QUOTA); return rem != null && rem <= 0; }
 function ohQuotaBlocksNewSandbox(){ return ohQuotaBlocked(); }
@@ -3016,7 +3067,7 @@ function ohQuotaShow(){
   if (!el) return;
   const text = ohKey() ? ohQuotaText(OH_QUOTA) : "";
   el.textContent = text;
-  el.title = text && OH_QUOTA && OH_QUOTA.reset_at ? "Zurückgesetzt um " + ohQuotaReset(OH_QUOTA) : "";
+  el.title = text && typeof ohQuotaTitle === "function" ? ohQuotaTitle(OH_QUOTA) : "";
   el.hidden = !text;
   if (el.classList && el.classList.toggle) el.classList.toggle("quota-low", !!text && ohQuotaRemaining(OH_QUOTA) <= 3);
 }
@@ -4923,8 +4974,9 @@ if (typeof GW_PORTS !== "undefined" && GW_PORTS.sitzung) GW_PORTS.sitzung.sicher
 /* Kopfzeile: Status der KI-Verbindung (#1324, #1386). Quelle sind die Zustände der Verbindung aus
    `GW_PORTS.ai` (Q328/#1390) und der vorhandene Zustand aus `kiStatus()`; keine zusätzlichen Netzabfragen, keine Schlüssel.
    Vier Zustände auf einen Blick: nicht eingerichtet (gelb), bereit und nicht gestartet (grau), läuft (grün),
-   Fehler (rot); dazwischen „startet oder wird geprüft“ (blau). Die Textzeile trägt den Zustand mit.
-   Groß: Verbindung, Modell und Zustand, klein: nur die Lampe. */
+   Fehler (rot); dazwischen „startet oder wird geprüft“ (blau).
+   Die Textzeile nennt den Zustand kurz und vollständig (#1487): „OpenHands: verbunden, Sandbox schläft“.
+   Der Modellname steht nur im Tooltip, damit nichts abgeschnitten wird; groß: Text, klein: nur die Lampe. */
 function kiHeaderProvider(st){
   try { if (typeof kiProvider === "function"){ const p = kiProvider(); if (p && p.provider) return String(p.provider); } } catch (e) {}
   return /^OpenHands\b/i.test(String((st && st.text) || "")) ? "openhands" : "";
@@ -4958,27 +5010,30 @@ function kiHeaderSetupText(text){
 }
 /* Grün ist nur eine wache, aktive Konversation (#1324, Entscheidung 15.12.2026, #1386).
    Bereit ohne Sitzung ist grau; nicht eingerichtet ist gelb; starten/prüfen ist blau, Fehler rot. */
+/* Kurz und eindeutig (#1487): Zustand direkt nach dem Anbieternamen, Modell nur im Tooltip (`detail`). */
+function kiHeaderLine(phrase){ return "OpenHands: " + phrase; }
 function kiHeaderConversation(st, conn){
   const chk = kiHeaderCheck() || {}, text = String((st && st.text) || "OpenHands"), sb = String(chk.sandbox || "").toLowerCase();
-  if (chk.state === "busy") return {state:"busy", text:"OpenHands wird geprüft …"};
-  if (chk.state === "err") return {state:"err", text:"OpenHands: " + (chk.text || "Fehler")};
-  if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
-  if (sb === "error") return {state:"err", text:text + " · Fehler"};
-  if (sb === "missing") return {state:"warn", text:text + " · Sandbox fehlt"};
-  if (!kiHeaderConv()) return kiHeaderReady(conn) ? {state:"idle", text:text + " · bereit, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
-  if (sb === "running") return {state:"ok", text:text + " · läuft"};
-  if (sb === "paused") return {state:"idle", text:text + " · schlafend"};
-  if (sb === "starting") return {state:"busy", text:text + " · startet"};
-  if (sb === "none") return {state:"idle", text:text + " · bereit, nicht gestartet"};
-  return {state:"idle", text:text + " · Zustand unbekannt"};
+  const out = (state, phrase) => ({state, text:kiHeaderLine(phrase), detail:text + " · " + phrase});
+  if (chk.state === "busy") return out("busy", "wird geprüft");
+  if (chk.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (chk.text || "Fehler")};
+  if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
+  if (sb === "error") return out("err", "Fehler");
+  if (sb === "missing") return out("warn", "Sandbox fehlt");
+  if (!kiHeaderConv()) return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
+  if (sb === "running") return out("ok", "verbunden, Sandbox läuft");
+  if (sb === "paused") return out("idle", "verbunden, Sandbox schläft");
+  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
+  if (sb === "none") return out("idle", "verbunden, nicht gestartet");
+  return out("idle", "verbunden, Zustand unbekannt");
 }
 function kiHeaderState(){
   let st;
   try { st = typeof kiStatus === "function" ? kiStatus() : {state:"none", text:"KI nicht eingerichtet"}; }
   catch (e) { st = {state:"err", text:(e && e.message) || "KI-Status nicht lesbar"}; }
   const state = st && st.state ? st.state : "none", text = String((st && st.text) || ""), conn = kiHeaderConnection();
-  if (state === "err") return {state:"err", text:text || "KI-Fehler"};
-  if (state === "busy") return {state:"busy", text:text || "wird geprüft"};
+  if (state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text || "KI-Fehler"};
+  if (state === "busy") return {state:"busy", text:kiHeaderLine("wird geprüft"), detail:text || "wird geprüft"};
   if (state === "warn"){
     if (/kein Schlüssel|nicht konfiguriert|nicht eingerichtet|unbekannt|fehlt/i.test(text)) return {state:"warn", text:kiHeaderSetupText(text)};
     return {state:"err", text:text || "Fehler"};
@@ -4986,21 +5041,21 @@ function kiHeaderState(){
   if (state === "none") return {state:"warn", text:kiHeaderSetupText(text || "KI nicht eingerichtet")};
   if (state === "ok"){
     if (kiHeaderProvider(st) === "openhands") return kiHeaderConversation(st, conn);
-    return kiHeaderReady(conn) ? {state:"idle", text:text + " · bereit, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
+    return kiHeaderReady(conn) ? {state:"idle", text:text + " · verbunden, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
   }
   return {state:"warn", text:kiHeaderSetupText(text || "KI nicht eingerichtet")};
 }
 function kiHeaderLabel(state){
   return state === "ok" ? "läuft" : state === "err" ? "Fehler" : state === "busy" ? "startet oder wird geprüft"
-    : state === "warn" ? "nicht eingerichtet" : "bereit, nicht gestartet";
+    : state === "warn" ? "nicht eingerichtet" : "verbunden, nicht gestartet";
 }
 function kiHeaderRender(){
   const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
   if (!btn) return null;
-  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label;
+  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label, detail = h.detail || text;
   btn.dataset.state = h.state;
-  btn.title = "KI-Verbindung: " + label + " · " + text + " · Klicken für Einstellungen";
-  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + text + ". Klicken für die KI-Einstellungen.");
+  btn.title = "KI-Verbindung: " + label + " · " + detail + " · Klicken für Einstellungen";
+  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + detail + ". Klicken für die KI-Einstellungen.");
   const span = btn.querySelector && btn.querySelector(".kistatus-text");
   if (span) span.textContent = text;
   return h;
@@ -5044,8 +5099,13 @@ function ohQuotaRemaining(q){
 function ohQuotaText(q){
   const w = kontingentWerte(q);
   if (w.limit == null || w.used == null || w.remaining == null) return "Kontingent unbekannt";
-  const reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
-  return Math.max(0, w.used) + "/" + w.limit + " verbraucht · " + Math.max(0, w.remaining) + " frei" + (reset ? " · Reset: " + reset : "");
+  return Math.max(0, w.used) + "/" + w.limit + " verbraucht";
+}
+/* #1486: Der freie Rest bleibt im Tooltip, damit die Kopfzeile kurz bleibt. */
+function ohQuotaTitle(q){
+  const w = kontingentWerte(q), reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
+  const free = w.limit != null && w.remaining != null ? Math.max(0, w.remaining) + " von " + w.limit + " Sandbox-Starts heute frei" : "";
+  return [free, reset ? "Zurückgesetzt um " + reset : ""].filter(Boolean).join(" · ");
 }
 if (typeof ohQuotaShow === "function"){ try { ohQuotaShow(); } catch (e) {} }
 /* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
@@ -7826,6 +7886,13 @@ document.addEventListener("click", async ev => {
     MDL.busy = false; return probelaufView();
   }
 });
+/* Kopfzeile (#1486): App und Repository stehen zweizeilig, damit die Zeile schmal bleibt.
+   Die Werte und den Tooltip liefert version-web.js; hier steht nur die zweizeilige Form. */
+function kopfzeileVersion(app, repo, name){
+  const v = verText(app, repo, name);
+  if (!name) return v;
+  return {text: "App " + app + "\nRepository " + (repo || "?"), title: v.title, warn: v.warn};
+}
 /* ---------- Versionen im Kopf (#735) ----------
    Zeigt die Version dieser App und, sobald ein Repository offen ist, die GhostWriter-Version dieses Repositorys (ghostwriter-manifest.yml → version).
    Weichen beide ab, steht ein ruhiger Hinweis im Tooltip und die Anzeige ist gelb. Das Manifest wird nur gelesen; ist es nicht lesbar (offline, fremdes Repository), steht nur die App-Version da. */
@@ -7846,7 +7913,8 @@ async function verLoad(){
 }
 function verShow(){
   const el = $("vers"); if (!el) return;
-  const v = verText(APP_VERSION, VER.ver, VER.repo); el.textContent = v.text; el.title = v.title; el.classList.toggle("warn", v.warn);
+  const v = typeof kopfzeileVersion === "function" ? kopfzeileVersion(APP_VERSION, VER.ver, VER.repo) : verText(APP_VERSION, VER.ver, VER.repo);
+  el.textContent = v.text; el.title = v.title; el.classList.toggle("warn", v.warn);
   const g = document.getElementById && document.getElementById("gear"); if (g){ g.classList.toggle("warn", v.warn); if (v.warn) g.title = "Einstellungen · " + v.title; else g.title = "Einstellungen"; }
 }
 setInterval(() => { const name = S.owner ? S.owner + "/" + S.repo : ""; if (name !== VER.repo) verLoad(); }, 1500);
@@ -10348,8 +10416,8 @@ function wideApply(root){
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
-  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1"; tabs.appendChild(fold);
-  side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
+  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1";
+  side.appendChild(foldRow(fold)); side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
@@ -10365,22 +10433,22 @@ function wideApply(root){
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
 const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1456: Eindeutiges Symbol für Ein-/Ausklappen der rechten Spalte, in Buch- und Abschnittsansicht gleich.
-   Die früheren Doppelwinkel lasen sich wie „weitere Reiter“; jetzt zeigt ein Pfeil mit Rand die Richtung. */
-const FOLD_ICON = "ti-arrow-right";
+/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
+   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
 function foldSet(button, off){
   if (!button) return;
-  const icon = button.querySelector(".gw-fold-i");
-  if (icon){ icon.className = "ti gw-fold-i " + FOLD_ICON; icon.style.transform = off ? "rotate(180deg)" : ""; }
   const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
   button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
 }
 function foldButton(onclick){
   const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.style.border = ".5px solid var(--border)"; b.style.borderRadius = "6px";
-  b.innerHTML = `<i class="ti gw-fold-i ${FOLD_ICON}" aria-hidden="true"></i>`;
   b.addEventListener("click", onclick);
   return b;
+}
+/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
+function foldRow(button){
+  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
+  return r;
 }
 const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
 function wideSet(wrap, kind, v, save){
@@ -10896,6 +10964,56 @@ function bookTab(frame, id){
   panes.forEach(p => p.classList.toggle("on", p.dataset.bpane === id));
   if (id === "history" && typeof bookVerlaufOpen === "function") bookVerlaufOpen(frame.querySelector('[data-bpane="history"]'));
 }
+function bookChronYear(e){
+  if (typeof tlRel === "function" && tlRel(e)) return "Erzählzeit";
+  const start = typeof tlBounds === "function" ? tlBounds(e)[0] : null;
+  return start ? String(new Date(start[0]).getUTCFullYear()) : "Ohne Datum";
+}
+function bookChronPanel(node){
+  const box = document.createElement("div"); box.className = "gw-bw-chron";
+  const title = (node.textContent || "Chronologie").trim();
+  box.innerHTML = `<div class="gw-bw-chron-h"><h3 class="gw-bw-chron-title"></h3><button type="button" class="link" data-bchron-open>Alle öffnen</button></div><p class="dim">Wird gelesen …</p>`;
+  box.querySelector(".gw-bw-chron-title").textContent = title;
+  box.querySelector("[data-bchron-open]").addEventListener("click", () => window.sendPrompt(GW.message("Zeitleiste zeigen", "view.timeline", {})));
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("[data-bchron-chapter]"); if (!b) return;
+    store.set("gw.book.chap", b.dataset.bchronChapter);
+    window.sendPrompt(GW.message(`Kapitel „${b.querySelector(".gw-bw-chron-ch").textContent}“ öffnen`, "view.chapter", {chapter_id:b.dataset.bchronChapter}));
+  });
+  bookChronFill(box);
+  return box;
+}
+async function bookChronFill(box){
+  const wait = box.querySelector("p.dim");
+  try {
+    if (typeof tlYaml !== "function") throw new Error("keine Zeitleiste");
+    const y = await tlYaml("story/chronology.yml");
+    if (typeof box.isConnected !== "undefined" && !box.isConnected) return;
+    const entries = ((y && y.entries) || []).filter(e => e && e.id);
+    if (!entries.length){ wait.textContent = y ? "Noch keine Einträge in der Chronologie." : "Noch keine Chronologie im Buch."; return; }
+    entries.sort(typeof tlSort === "function" ? tlSort : (a, b) => String(a.id).localeCompare(String(b.id)));
+    const chapters = new Map((S.struct || []).map((c, i) => [c.id, `Kapitel ${i + 1}${c.title ? " · " + c.title : ""}`]));
+    const groups = new Map();
+    for (const e of entries){
+      const year = bookChronYear(e); if (!groups.has(year)) groups.set(year, []);
+      groups.get(year).push(e);
+    }
+    const row = e => {
+      const label = typeof tlLabel === "function" ? tlLabel(e) : (e.date_text || e.date || "ohne Datum");
+      const what = e.what || "Ohne Beschreibung", ch = chapters.get(e.chapter);
+      const content = `<span class="gw-bw-chron-date">${esc(label)}</span><span class="gw-bw-chron-what">${esc(what)}</span>${ch ? `<span class="gw-bw-chron-ch">${esc(ch)}</span>` : ""}`;
+      return ch ? `<button type="button" class="gw-bw-chron-row" data-bchron-chapter="${esc(e.chapter)}">${content}</button>` : `<div class="gw-bw-chron-row is-static">${content}</div>`;
+    };
+    const list = document.createElement("div"); list.className = "gw-bw-chron-list"; list.tabIndex = 0; list.setAttribute("role", "region");
+    list.setAttribute("aria-label", box.querySelector(".gw-bw-chron-title").textContent);
+    for (const [year, rows] of groups){
+      const sec = document.createElement("section"), h = document.createElement("h4");
+      h.className = "gw-bw-chron-year"; h.textContent = year; sec.appendChild(h);
+      sec.insertAdjacentHTML("beforeend", rows.map(row).join("")); list.appendChild(sec);
+    }
+    wait.replaceWith(list);
+  } catch (e) { if (typeof box.isConnected !== "undefined" && box.isConnected) wait.textContent = "Chronologie konnte nicht gelesen werden."; }
+}
 function bookTabs(frame, right){
   const nodes = Array.from(right.children), tabs = document.createElement("div"), panes = new Map();
   tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Buch");
@@ -10905,7 +11023,7 @@ function bookTabs(frame, right){
     if (node) p.appendChild(node);
   };
   nodes.forEach(node => {
-    if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')) add("chron", "Chronologie", "timeline", node);
+    if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')){ const p = bookChronPanel(node); node.remove(); add("chron", "Chronologie", "timeline", p); }
     else {
       const head = (node.querySelector && node.querySelector("b") || {}).textContent || "";
       if (/Hintergrund-Warteschlange/.test(head)) add("queue", "Warteschlange", "list-check", node);
@@ -10926,8 +11044,9 @@ function bookTabs(frame, right){
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
   if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
-  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
-  right.insertBefore(tabs, right.firstChild);
+  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1";
+  BOOK_WIDE.foldRow = foldRow(fold);
+  right.insertBefore(BOOK_WIDE.foldRow, right.firstChild); right.insertBefore(tabs, BOOK_WIDE.foldRow.nextSibling);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
@@ -10962,7 +11081,7 @@ function bookFold(frame, off){
   // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
   if (b){
     if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
-    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+    else if (BOOK_WIDE.foldRow && b.parentElement !== BOOK_WIDE.foldRow) BOOK_WIDE.foldRow.appendChild(b);
   }
 }
 function bookRestore(frame){
@@ -11180,7 +11299,55 @@ function bookVerlaufOpen(pane){
 }
 /* Buchchronologie: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Figurenkopf (#1494, Q362): Foto und „kommt vor in“ als Chips nach Kapiteln.
-   Platzhalter aus Q352 (#1408); die Umsetzung folgt in Q362. */
+   Das Profilbild wächst auf 144 px (figuren.css), die Vorkommen erscheinen nach Kapiteln gruppiert;
+   jeder Chip nennt den Abschnittsnamen, die Nummer steht im Tooltip, der Klick öffnet den Abschnitt. */
+function figurKopfGroups(id, struct){
+  const out = [];
+  (struct || []).forEach((c, ci) => {
+    const secs = [];
+    (c.sections || []).forEach((s, si) => {
+      const f = cached(s.path); if (!f) return;
+      const used = front(f.text).characters || [];
+      if (used.indexOf(id) >= 0) secs.push({id:s.id, no:`${ci + 1}.${si + 1}`, title:s.title || `Abschnitt ${ci + 1}.${si + 1}`});
+    });
+    if (secs.length) out.push({title:`Kapitel ${ci + 1}${c.title ? " · " + c.title : ""}`, secs});
+  });
+  return out;
+}
+
+function figurKopfHtml(groups){
+  const head = '<span class="gw-figur-vork-lbl">kommt vor in</span>';
+  if (!groups.length) return `<div class="gw-figur-vork">${head} <span class="dim">noch nirgends</span></div>`;
+  return `<div class="gw-figur-vork">${head}` + groups.map(g =>
+    `<div class="gw-figur-vork-g"><span class="gw-figur-vork-h">${esc(g.title)}</span><span class="gw-figur-vork-row">`
+    + g.secs.map(s => `<a class="gw-figur-chip" href="#" data-sec="${esc(s.id)}" title="${esc(s.no)}" aria-label="${esc(s.title + ", Abschnitt " + s.no + ", öffnen")}">${esc(s.title)}</a>`).join("")
+    + "</span></div>").join("") + "</div>";
+}
+
+/* Kopf der Figurenseite: Bildklasse setzen und die alte Zeile „kommt vor in: 1.1, …“ durch die Chips ersetzen. */
+function figurKopf(root){
+  const box = root && root.querySelector ? root.querySelector("#gw-figur") : null;
+  if (!box || !box.dataset || !box.dataset.id) return;
+  const fig = box.querySelector("figure");
+  if (fig) fig.classList.add("gw-figur-bild");
+  const old = [...box.querySelectorAll("div")].find(d => !d.children.length && /^kommt vor in/.test((d.textContent || "").trim()));
+  if (!old) return;
+  const wrap = document.createElement("div");
+  wrap.dataset.kopf = "1";
+  wrap.innerHTML = figurKopfHtml(figurKopfGroups(String(box.dataset.id), chapters()));
+  wrap.addEventListener("click", ev => {
+    const a = ev.target.closest && ev.target.closest("[data-sec]");
+    if (!a || typeof act !== "function") return;
+    ev.preventDefault();
+    act({action:"view.section", data:{section_id:a.dataset.sec}, text:"Abschnitt öffnen"});
+  });
+  old.replaceWith(wrap);
+}
+
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+    if (prev) prev(name, root);
+    if (name === "figur-bearbeiten") { try { figurKopf(root); } catch (e) {} }
+  }; }
 /* Figurenansicht breit: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Beziehungen zwischen Figuren als Chips im Kopf der Figurenseite (#1499, Q370).
    Quelle der Arten ist templates/figuren/beziehungsarten.yml (dieselbe Datei nutzt scripts/characters.py).
@@ -11499,9 +11666,6 @@ function figureChatVisible(m){
   if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
   return m;
 }
-function figureChatInitials(name){
-  return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
-}
 function figureChatMarkdown(text){
   const t = String(text || "");
   if (typeof mdDoc === "function") return mdDoc(t);
@@ -11529,15 +11693,11 @@ function figureChatPanel(root){
   const name = ((box.querySelector("#f-name") || {}).value || "").trim() || box.dataset.id || "Figur";
   const id = String((box.dataset && box.dataset.id) || name).trim() || name;
   const context = figureChatContext(box, name);
-  const role = ((box.querySelector("#f-role") || {}).value || "").trim() || box.dataset.role || "";
-  const roleText = typeof ROLE_DE !== "undefined" ? (ROLE_DE[role] || role) : role;
-  const img = box.querySelector("figure img"), portrait = (img && img.src) || "";
   const lamp0 = figureChatLamp(null);
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Figurengespräch"); panel.dataset.figchat = "1";
-  panel.innerHTML = `<details open><summary><b>Figurengespräch</b></summary>`
-    + `<div class="gw-figchat-head"><span class="gw-figchat-ava">${portrait ? `<img src="${esc(portrait)}" alt="${esc(name)}">` : `<span aria-hidden="true">${esc(figureChatInitials(name))}</span>`}</span>`
-    + `<div class="gw-figchat-meta"><b>${esc(name)}</b>${roleText ? `<span>${esc(roleText)}</span>` : ""}</div>`
-    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></div>`
+  // Foto, Name und Rolle stehen oben auf der Seite; die Lampe mit Zustandstext bleibt in der Titelzeile (#1494).
+  panel.innerHTML = `<details open><summary class="gw-figchat-title"><b>Figurengespräch</b>`
+    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></summary>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
@@ -11558,7 +11718,15 @@ function figureChatPanel(root){
   const paintLamp = () => {
     const l = figureChatLamp(last, prep);
     if (lamp){ lamp.dataset.state = l.state; lamp.title = l.text; lamp.setAttribute("aria-label", l.text); }
-    if (state) state.textContent = l.text;
+    if (state){
+      state.textContent = l.text;
+      const waiting = l.state === "busy" || l.state === "init";
+      if (waiting && typeof state.appendChild === "function"){
+        const dots = document.createElement("span"); dots.className = "gw-dots"; dots.setAttribute("aria-hidden", "true");
+        dots.innerHTML = "<i></i><i></i><i></i>"; state.appendChild(dots);
+      }
+      if (state.dataset) state.dataset.wait = waiting ? "1" : "";
+    }
     return l;
   };
   const paintHint = () => {
@@ -13564,7 +13732,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 function applyNa(root){
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar

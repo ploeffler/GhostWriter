@@ -18,7 +18,8 @@ async function verLoad(){
 }
 function verShow(){
   const el = $("vers"); if (!el) return;
-  const v = verText(APP_VERSION, VER.ver, VER.repo); el.textContent = v.text; el.title = v.title; el.classList.toggle("warn", v.warn);
+  const v = typeof kopfzeileVersion === "function" ? kopfzeileVersion(APP_VERSION, VER.ver, VER.repo) : verText(APP_VERSION, VER.ver, VER.repo);
+  el.textContent = v.text; el.title = v.title; el.classList.toggle("warn", v.warn);
   const g = document.getElementById && document.getElementById("gear"); if (g){ g.classList.toggle("warn", v.warn); if (v.warn) g.title = "Einstellungen · " + v.title; else g.title = "Einstellungen"; }
 }
 setInterval(() => { const name = S.owner ? S.owner + "/" + S.repo : ""; if (name !== VER.repo) verLoad(); }, 1500);

@@ -40,6 +40,10 @@ jobs:
           python-version: '3.12'
       - name: Werkzeuge installieren
         run: pip install -r scripts/docsite/requirements.txt
+      - name: Meilenstein prüfen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/release.py milestone --version "$VERSION"
       - name: Release-Branch mit Version und Notes-Entwurf
         id: branch
         run: |
