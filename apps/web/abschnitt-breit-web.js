@@ -91,8 +91,8 @@ function wideApply(root){
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
-  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1"; tabs.appendChild(fold);
-  side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
+  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1";
+  side.appendChild(foldRow(fold)); side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
@@ -108,22 +108,22 @@ function wideApply(root){
 
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
 const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1456: Eindeutiges Symbol für Ein-/Ausklappen der rechten Spalte, in Buch- und Abschnittsansicht gleich.
-   Die früheren Doppelwinkel lasen sich wie „weitere Reiter“; jetzt zeigt ein Pfeil mit Rand die Richtung. */
-const FOLD_ICON = "ti-arrow-right";
+/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
+   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
 function foldSet(button, off){
   if (!button) return;
-  const icon = button.querySelector(".gw-fold-i");
-  if (icon){ icon.className = "ti gw-fold-i " + FOLD_ICON; icon.style.transform = off ? "rotate(180deg)" : ""; }
   const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
   button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
 }
 function foldButton(onclick){
   const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.style.border = ".5px solid var(--border)"; b.style.borderRadius = "6px";
-  b.innerHTML = `<i class="ti gw-fold-i ${FOLD_ICON}" aria-hidden="true"></i>`;
   b.addEventListener("click", onclick);
   return b;
+}
+/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
+function foldRow(button){
+  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
+  return r;
 }
 const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
 function wideSet(wrap, kind, v, save){
@@ -669,8 +669,9 @@ function bookTabs(frame, right){
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
   if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
-  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold);
-  right.insertBefore(tabs, right.firstChild);
+  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1";
+  BOOK_WIDE.foldRow = foldRow(fold);
+  right.insertBefore(BOOK_WIDE.foldRow, right.firstChild); right.insertBefore(tabs, BOOK_WIDE.foldRow.nextSibling);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
@@ -705,7 +706,7 @@ function bookFold(frame, off){
   // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
   if (b){
     if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
-    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+    else if (BOOK_WIDE.foldRow && b.parentElement !== BOOK_WIDE.foldRow) BOOK_WIDE.foldRow.appendChild(b);
   }
 }
 function bookRestore(frame){
