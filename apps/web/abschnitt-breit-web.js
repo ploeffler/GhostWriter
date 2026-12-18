@@ -75,6 +75,7 @@ function wideTab(wrap, id){
 function wideApply(root){
   const wrap = root.querySelector("#gw-abschnitt"), lock = wrap && wrap.querySelector(":scope > .gw-lockable"); if (!wrap || !lock) return;
   const c = wideClassify(lock); if (!c.ok){ wrap.dataset.wide = "off"; return; }
+  const head = wrap.firstElementChild; if (head && head !== lock) head.classList.add("gw-sec-head");   // #1501: Titelblock im Raster über der Textspalte
   const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div");
   main.className = "gw-col gw-col-main"; side.className = "gw-col gw-col-side"; tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Abschnitt");
   const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); byRole[c.roles[i]] = el; });

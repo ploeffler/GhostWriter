@@ -68,9 +68,10 @@ if (process.argv.includes("--neu")) {
 // #1395 ergänzt Fortschrittsseite und Release-Karte.
 // #1489 ergänzt drei Regeln für die Tag-Erklärung.
 // #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur.
+// #1501 legt den Titelblock ins Raster, blendet die Manuskript-Beschriftung visuell aus und dimmt gesperrte Spalten.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 429, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "af73b499cd28a13d",
+assert.equal(regeln.length, 432, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "1d8c1bcb48100ac8",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

@@ -28,7 +28,7 @@ function wideFold(wrap, off){
   wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
   const b = wrap.querySelector("[data-wfold]"); foldSet(b, off);
   const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
-  const home = b && b._gwFoldHome, main = wrap.querySelector(":scope > .gw-side-main, :scope > .gw-lockable");
+  const home = b && b._gwFoldHome, main = wrap.querySelector(":scope > .gw-side-main, :scope > .gw-lockable > .gw-col-main") || wrap.querySelector(":scope > .gw-lockable");
   if (b && home && main){ if (off && b.parentElement !== main) main.insertBefore(b, main.firstChild); else if (!off && b.parentElement !== home) home.appendChild(b); }
 }
 /* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
@@ -70,8 +70,8 @@ function wideSep(wrap, kind, label){
   el.addEventListener("dblclick", () => wideSet(wrap, kind, c.def, true));
   el.addEventListener("pointerdown", ev => {
     if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
-    const lock = wrap.querySelector(":scope > .gw-lockable, :scope > .gw-side-main"), nav = wrap.querySelector(":scope > .gw-secnav, :scope > .gw-side-left");
-    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (lock ? lock.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
+    const side = wrap.querySelector(":scope > .gw-side-right, :scope > .gw-lockable > .gw-col-side, :scope > .gw-side-main") || wrap.querySelector(":scope > .gw-lockable"), nav = wrap.querySelector(":scope > .gw-secnav, :scope > .gw-side-left");
+    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (side ? side.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
     const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(wrap, kind, cur(), true); };
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   });

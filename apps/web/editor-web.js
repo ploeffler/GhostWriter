@@ -28,6 +28,10 @@ function editorRelease(){
   if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
 }
+function editorLabel(area){
+  const l = area.labels && area.labels[0];
+  return ((l && l.textContent) || area.getAttribute("aria-label") || "Manuskript").trim() || "Manuskript";
+}
 function editorPreview(markdown){
   // Kein fremdes Bild laden; GhostWriter-Bildverweise bleiben im Manuskript unverändert.
   const safe = window.DOMPurify.sanitize(window.EasyMDE.prototype.markdown.call({options:{}}, markdown), {
@@ -43,7 +47,8 @@ async function editorAttach(name, root){
   editorSyncMode();
   if (name !== "abschnitt-bearbeiten") return;
   const area = root.querySelector("#gw-ms"); if (!area) return;
-  const initial = area.value;
+  const initial = area.value, label = editorLabel(area);
+  area.setAttribute("aria-label", label);   // #1501: sichtbare Manuskript-Beschriftung entfällt, der Name bleibt
   GW_EDITOR.field = {area, initial};
   if (!GW_EDITOR.enabled) return;
   try { await editorAssets(); } catch (_) {
@@ -54,9 +59,8 @@ async function editorAttach(name, root){
   if (GW_EDITOR.mode === "milkdown"){
     let md;
     try {
-      md = await milkdownCreate(area); const note = document.createElement("p"); note.className = "dim gw-editor-note";
-      note.textContent = "Milkdown · Markdown bleibt kanonisch; Speichern, Outbox und Freigaben laufen unverändert über das Textfeld.";
-      area.before(note);
+      md = await milkdownCreate(area);
+      md.host.setAttribute("aria-label", label);
       const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;
       const toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307)
       if (toolbar){
@@ -75,7 +79,7 @@ async function editorAttach(name, root){
         if (typeof markBarUpdate === "function") markBarUpdate(md);
       };
       const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-      GW_EDITOR.active = {area, initial, editor:md, observer, note, destroy:md.destroy,
+      GW_EDITOR.active = {area, initial, editor:md, observer, destroy:md.destroy,
         bsOff:bs ? bsAttach(md) : null, markOff:typeof markAttach === "function" ? markAttach(md) : null}; syncLock();
     } catch (e) {
       if (md) md.destroy();
@@ -96,6 +100,8 @@ async function editorAttach(name, root){
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
   note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
   editor.codemirror.getWrapperElement().parentNode.before(note);
+  const input = editor.codemirror.getInputField && editor.codemirror.getInputField();
+  if (input) input.setAttribute("aria-label", label);
   let syncing = false;
   editor.codemirror.on("change", () => {
     if (syncing) return; area.value = editor.value(); area.dispatchEvent(new Event("input", {bubbles:true}));

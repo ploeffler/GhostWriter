@@ -22,6 +22,8 @@
     assert(GW_EDITOR.mode === 'milkdown', 'Modus nicht erkannt');
     assert(first.area.hidden, 'Textfeld nicht verborgen');
     assert(first.editor.host.classList.contains('gw-milkdown'), 'Milkdown-Fläche fehlt');
+    assert(!gw.querySelector('.gw-editor-note'), 'Milkdown-Hinweis noch da');
+    assert(first.editor.host.getAttribute('aria-label') === 'Manuskript', 'Milkdown ohne aria-label');
     assert(first.editor.value().includes('# Erster Abschnitt'), 'Starttext fehlt');
     first.area.closest('.gw-lockable').classList.add('locked');
     await new Promise(r => setTimeout(r, 30));
