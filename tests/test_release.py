@@ -47,6 +47,21 @@ class ReleaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(release.check('1.0.0', '1.0.0', make_root(tmp)), [])
 
+    def test_check_refuses_open_milestone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            problems = ' '.join(release.check('1.0.0', '1.0.0', root, milestone=31))
+            self.assertIn('31 offene Issues', problems)
+            self.assertIn('Meilenstein 1.0.0', problems)
+
+    def test_check_accepts_empty_milestone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(release.check('1.0.0', '1.0.0', make_root(tmp), milestone=0), [])
+
+    def test_milestone_open_issues_uses_api(self):
+        self.assertEqual(release.milestone_open_issues('1.0.0', api=lambda v: 7), 7)
+        self.assertIsNone(release.milestone_open_issues('unsinn', api=lambda v: 7))
+
     def test_check_refuses_wrong_confirmation_version_or_missing_notes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_root(tmp, version='0.9.0', en=False)
