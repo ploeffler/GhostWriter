@@ -203,6 +203,8 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "der Check legt keine Sitzung an");
   assert.equal(seen.some(s => s.opts && s.opts.method === "DELETE"), false, "der Check löscht nichts");
   assert.match(api.ohBody(), /data-act="set-oh-sandbox-del"/, "vorhandene Sandbox lässt sich verwerfen");
+  assert.match(api.ohBody(), /data-act="set-oh-sandbox-reinit"/, "Neu initialisieren steht bei vorhandener Sandbox bereit");
+  assert.equal(api.ohBody().includes('data-act="set-oh-sandbox-rebuild"'), false, "der alte Knopf „Neu aufbauen“ ist ersetzt");
   const calls = seen.length;
   res = await api.ohBookCheck();
   assert.equal(res.state, "ok");
@@ -586,8 +588,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({}, 404)}}));
   await assert.rejects(() => api.ohSandboxDelete(), e => /Anker bleibt/.test(e.message));
   assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "einzelner DELETE-404 behält den Anker");
-  await assert.rejects(() => api.ohSandboxRebuild(), e => /Anker bleibt/.test(e.message));
-  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false, "Rebuild legt nach 404 nichts neu an");
+  // „Neu initialisieren“ (#1413) löscht nicht mehr und hängt nicht am alten Anker; eigene Prüfung: neu-initialisieren.test.cjs
 
   // Pending-Task: Timeout speichert Task und Conversation, zweiter Aufruf löst ohne zweiten POST
   const pendingRoute = "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-pend";
