@@ -57,6 +57,19 @@ def rolle_aus_label(label):
     return rolle if rolle in ROLLEN else None
 
 
+def gruene_prs(repo):
+    """Nummern offener PRs mit grünen Prüfungen (CLEAN)."""
+    out = subprocess.run(['gh', 'pr', 'list', '--repo', repo, '--state', 'open', '--limit', '50',
+                          '--json', 'number,mergeStateStatus'], capture_output=True, text=True)
+    if out.returncode != 0:
+        return []
+    try:
+        return [pr['number'] for pr in json.loads(out.stdout or '[]')
+                if pr.get('mergeStateStatus') == 'CLEAN']
+    except ValueError:
+        return []
+
+
 def haltende_rollen(issues):
     """Rollen mit offener Zeile: {Rolle: [Issue-Nummern]}."""
     haelt = {}
@@ -111,6 +124,12 @@ def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
 
 def wecktext(rolle, nummern):
     """Kurze Nachricht, die den nächsten Schritt verlangt, keinen Bericht."""
+    if rolle == "GW-MERGE":
+        liste = ", ".join(f"#{n}" for n in nummern[:8])
+        return (
+            f"{rolle}: {len(nummern)} grüne PRs warten: {liste}. Nacheinander mergen, "
+            "Konflikte an den Coder zurückgeben, Zeilen abgeben. Kein Bericht."
+        )
     zeilen = ", ".join(f"#{n}" for n in nummern[:6]) or "die laufende Zeile"
     return (
         f"Weiter im Auftrag: {rolle} hält {zeilen} (Label {LABEL_PRAEFIX}…). "
@@ -255,6 +274,9 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     sitzungen = sitzungen_laden(schluessel)
     haelt = haltende_rollen(offene_issues(repo))
+    gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
+    if gruene:
+        haelt["GW-MERGE"] = gruene
     version = version_aus_manifest()
     offen = 0 if not version else meilenstein_offen(repo, version)
     protokoll, geweckt = [], 0
