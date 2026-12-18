@@ -57,10 +57,12 @@ if (process.argv.includes("--neu")) {
 // Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln; #1490 entfernt die drei
 // Regeln der Abschnittsliste (.gw-bw-secs), daher 299; #1426 ergänzt zwei Grundlagenregeln für .desk, daher 301;
 // #1492 entfernt den Info-Bereich und benennt die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt;
-// #1494 verschlankt die Titelzeile des Figurengesprächs und ergänzt Bild und Vorkommen-Chips, daher 304.
+// #1499 ergänzt die Chips der Beziehungen (beziehungen.css), daher 313.
+// #1497 ergänzt neun Regeln für Knopfzeile, Seitenleisten-Symbol und die Lage in der Buchansicht, daher 322.
+// #1486 ergänzt zwei Kopfzeilen-Regeln (header .gear, header .gear>span), daher 324.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 304, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "2ae19a5e7db8b5c7",
+assert.equal(regeln.length, 324, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "baddbce380b92f8c",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

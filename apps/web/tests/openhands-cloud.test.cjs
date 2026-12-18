@@ -203,6 +203,8 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "der Check legt keine Sitzung an");
   assert.equal(seen.some(s => s.opts && s.opts.method === "DELETE"), false, "der Check löscht nichts");
   assert.match(api.ohBody(), /data-act="set-oh-sandbox-del"/, "vorhandene Sandbox lässt sich verwerfen");
+  assert.match(api.ohBody(), /data-act="set-oh-sandbox-reinit"/, "Neu initialisieren steht bei vorhandener Sandbox bereit");
+  assert.equal(api.ohBody().includes('data-act="set-oh-sandbox-rebuild"'), false, "der alte Knopf „Neu aufbauen“ ist ersetzt");
   const calls = seen.length;
   res = await api.ohBookCheck();
   assert.equal(res.state, "ok");
@@ -474,8 +476,9 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, used_today:4, remaining:16, reset_at:"2026-12-14T00:00:00+00:00"})}}));
   let q = await api.ohQuotaLoad();
   assert.equal(q.remaining, 16);
-  assert.equal(qel.textContent, "4/20 verbraucht · 16 frei · Reset: 14.12.2026, 00:00");
+  assert.equal(qel.textContent, "4/20 verbraucht");
   assert.equal(qel.hidden, false);
+  assert.match(qel.title, /16 von 20 Sandbox-Starts heute frei/);
   assert.match(qel.title, /Zurückgesetzt um/);
   assert.equal(qel.classList.contains("quota-low"), false);
   assert.equal(api.ohQuotaBlocked(), false);
@@ -483,7 +486,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   ({api} = make({store:{"gw.ki.openhands":KEY}, elements:{ohquota:qel},
     routes:{"https://app.all-hands.dev/api/quota/status": json({daily_limit:20, remaining:1})}}));
   await api.ohQuotaLoad();
-  assert.equal(qel.textContent, "19/20 verbraucht · 1 frei");
+  assert.equal(qel.textContent, "19/20 verbraucht");
   assert.equal(qel.classList.contains("quota-low"), true);
   qel = quotaEl();
   ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, elements:{ohquota:qel},
@@ -586,8 +589,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
     "https://app.all-hands.dev/api/v1/sandboxes/sb-d?sandbox_id=sb-d": json({}, 404)}}));
   await assert.rejects(() => api.ohSandboxDelete(), e => /Anker bleibt/.test(e.message));
   assert.ok(JSON.parse(mem.get("gw.ki.openhands.anchor"))["ploeffler/GhostWriter"], "einzelner DELETE-404 behält den Anker");
-  await assert.rejects(() => api.ohSandboxRebuild(), e => /Anker bleibt/.test(e.message));
-  assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), false, "Rebuild legt nach 404 nichts neu an");
+  // „Neu initialisieren“ (#1413) löscht nicht mehr und hängt nicht am alten Anker; eigene Prüfung: neu-initialisieren.test.cjs
 
   // Pending-Task: Timeout speichert Task und Conversation, zweiter Aufruf löst ohne zweiten POST
   const pendingRoute = "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-pend";

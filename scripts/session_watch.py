@@ -112,6 +112,11 @@ def wecktext(rolle, nummern):
     )
 
 
+def nachricht(text):
+    """Nutzlast für send-message: `content` ist eine Liste von Textblöcken."""
+    return {"content": [{"type": "text", "text": text}], "run": True}
+
+
 def _request(methode, pfad, schluessel, daten=None):
     """Aufruf an die OpenHands-API; gibt (Status, Antworttext) zurück."""
     url = API.rstrip("/") + pfad
@@ -140,13 +145,13 @@ def wecken(sitzung, text, schluessel, dry_run=False):
             return False, f"resume fehlgeschlagen ({status})"
     status, antwort = _request(
         "POST", f"/app-conversations/{kennung}/send-message", schluessel,
-        {"message": text, "run": True},
+        nachricht(text),
     )
     if status == 409 and sandbox:
         _request("POST", f"/sandboxes/{sandbox}/resume", schluessel)
         status, antwort = _request(
             "POST", f"/app-conversations/{kennung}/send-message", schluessel,
-            {"message": text, "run": True},
+            nachricht(text),
         )
     if status in (200, 201, 202):
         return True, "geweckt"

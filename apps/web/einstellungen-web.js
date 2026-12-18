@@ -416,6 +416,8 @@ function ohBooks(){ try { const o = JSON.parse(store.get(OH_BOOK_KEY) || "{}"); 
 function ohBookGet(book){ return book ? (ohBooks()[book] || null) : null; }
 function ohBookSet(book, o){ if (!book || !o || !o.conversation_id) return; const m = ohBooks(); m[book] = o; store.set(OH_BOOK_KEY, JSON.stringify(m)); }
 function ohBookDel(book){ const m = ohBooks(); if (m[book]){ delete m[book]; store.set(OH_BOOK_KEY, JSON.stringify(m)); } }
+/* #1413: Nach „Neu initialisieren“ zeigt kein Buch mehr auf die alte Sandbox. */
+function ohSessionForget(){ store.set(OH_BOOK_KEY, ""); store.set(OH_CONV_KEY, ""); }
 function ohBookFor(id){ const m = ohBooks(); return Object.keys(m).find(k => m[k] && m[k].conversation_id === id) || ""; }
 /* Sitzung des offenen Buchs; ohne Eintrag die zuletzt gestartete, als solche gekennzeichnet.
    Figuren-Konversationen gehören zur Figurenseite (#1502). OpenHands vergibt die Titel selbst, „Figur: “ taugt
@@ -599,8 +601,8 @@ async function ohAiConfig(){
 function ohQuotaRemaining(q){ if (!q || typeof q !== "object") return null; const n = Number(q.remaining != null ? q.remaining : q.remaining_runs); return Number.isFinite(n) ? n : null; }
 function ohQuotaText(q){
   const rem = ohQuotaRemaining(q), lim = Number(q && (q.daily_limit != null ? q.daily_limit : q.limit));
-  /* Der Zähler nennt den Rest, nicht den Verbrauch (#1295). */
-  return rem == null || !Number.isFinite(lim) ? "" : rem + " von " + lim + " Sandbox-Starts heute frei";
+  /* Im Kopf steht nur der Verbrauch (#1486); Rest und Reset stehen im Tooltip. */
+  return rem == null || !Number.isFinite(lim) ? "" : (lim - rem) + "/" + lim + " verbraucht";
 }
 function ohQuotaBlocked(){ const rem = ohQuotaRemaining(OH_QUOTA); return rem != null && rem <= 0; }
 function ohQuotaBlocksNewSandbox(){ return ohQuotaBlocked(); }
@@ -627,7 +629,7 @@ function ohQuotaShow(){
   if (!el) return;
   const text = ohKey() ? ohQuotaText(OH_QUOTA) : "";
   el.textContent = text;
-  el.title = text && OH_QUOTA && OH_QUOTA.reset_at ? "Zurückgesetzt um " + ohQuotaReset(OH_QUOTA) : "";
+  el.title = text && typeof ohQuotaTitle === "function" ? ohQuotaTitle(OH_QUOTA) : "";
   el.hidden = !text;
   if (el.classList && el.classList.toggle) el.classList.toggle("quota-low", !!text && ohQuotaRemaining(OH_QUOTA) <= 3);
 }
@@ -974,11 +976,29 @@ async function ohSandboxDeleteLocked(){
   }
   ohAnchorDel(key); OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:"none", since:0, text:"Sandbox verworfen."}); ohCheckWrite(OH_CHECK); return true;
 }
+/* „Neu initialisieren“ (#1413): harter Neustart aus jedem Zustand – ohne Anker, mit pausierter, fehlender oder
+   hängender Sandbox. Die alte Sitzung bleibt lesbar, wird aber nicht mehr angesprochen; nichts aus der alten
+   Sandbox wandert mit. Das Tageskontingent gilt weiter: es steht vor dem Klick, gesperrt wird nicht. */
 async function ohSandboxRebuild(){
   return ohWithLock(async () => {
-    if (ohQuotaBlocksNewSandbox()) throw {message:"Sandbox-Kontingent erschöpft: Neu aufbauen kostet einen Sandbox-Start und ist heute gesperrt."};
-    if (!await ohSandboxDelete({locked:true})) return false;
-    return ohSandboxCreate({locked:true});
+    if (!S.book) throw {message:"Bitte zuerst ein Buch öffnen."};
+    await ohConsentLoad();
+    if (!ohConsentOk()) throw {message:"Ohne Zustimmung der Bibliothek (oder mit Widerspruch des Buchs) wird nichts neu angelegt. Die Zustimmung steht in den Bibliothek-Einstellungen."};
+    const key = ohSandboxKey(), book = ohConsentBook(), old = ohAnchorGet(key);
+    const oldBooks = store.get(OH_BOOK_KEY), oldConv = store.get(OH_CONV_KEY);
+    ohPendingClear(key, book);   // ein hängender Start (etwa „starting“) fällt weg
+    const info = await ohFetch("/api/v1/sandboxes", {method:"POST"});
+    const sandbox_id = info && info.id;
+    if (!sandbox_id) throw {message:"OpenHands hat keine Sandbox-Kennung zurückgegeben. Der bisherige Anker bleibt erhalten."};
+    ohAnchorDel(key); ohSessionForget();
+    try {
+      const run = await ohSandboxAnchorStart(sandbox_id, key, book);
+      return {id:run.id, sandbox_id, previous:(old && old.sandbox_id) || ""};
+    } catch (e) {
+      if (old) ohAnchorSet(key, old);
+      store.set(OH_BOOK_KEY, oldBooks || ""); store.set(OH_CONV_KEY, oldConv || "");
+      throw e;
+    }
   });
 }
 /* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
@@ -1111,11 +1131,14 @@ function ohBody(){
     ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
   const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
-  const sbButtons = !S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
-    : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button><button class="btn" data-act="set-oh-sandbox-rebuild"${quota ? " disabled" : ""}>Neu aufbauen</button>`;
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts.</p>
+  /* #1413: „Neu initialisieren“ steht immer da – auch ohne Anker und ohne Zustimmung, nie gesperrt. */
+  const reinit = S.book ? `<button class="btn" data-act="set-oh-sandbox-reinit">Neu initialisieren</button>${yes ? '<button class="link" data-act="set-oh-secure-first" title="Setzt „stop, gesichert übergeben“ in den Auftrag">Vorher sichern</button>' : ""}` : "";
+  const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
+    : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button>`) + reinit;
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
+    ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
   const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
@@ -1141,7 +1164,7 @@ function ohWatchCard(){
 }
 const OH_LAST = {text:"", messages:[], ui_url:"", error:"", warn:"", cost:"", tokens:null, profile:"", sandbox_id:""};
 let OH_CHECK = ohCheckGet() || {state:"none", text:"noch nicht geprüft", at:0, book:""};
-let OH_SESSIONS = [], OH_SESSIONS_MSG = "";
+let OH_SESSIONS = [], OH_SESSIONS_MSG = "", OH_REINIT = "";
 let OH_CREDITS = null, OH_QUOTA = null, OH_SENDING = false;
 
 /* Wer ausführt (Executor), ist keine Anbietername (#1305): OpenHands führt Agentenläufe in einer Sandbox aus,
@@ -2176,12 +2199,25 @@ document.addEventListener("click", async ev => {
     if (!ok) return;
     try { await ohSandboxDelete(); } catch (e) { const el = $("setohsandbox"); if (el) el.textContent = errText(e); } return settingsView("ki");
   }
-  if (a === "set-oh-sandbox-rebuild"){ ev.preventDefault();
-    const what = "die Bibliothek";
-    const ok = confirm("Sandbox für " + what + " neu aufbauen? Die vorhandene Sandbox wird gelöscht und neu angelegt. Der Verlauf bleibt lesbar.");
+  if (a === "set-oh-sandbox-reinit"){ ev.preventDefault();
+    const rem = ohQuotaRemaining(OH_QUOTA), lim = Number(OH_QUOTA && (OH_QUOTA.daily_limit != null ? OH_QUOTA.daily_limit : OH_QUOTA.limit));
+    const used = rem != null && Number.isFinite(lim) ? (lim - rem) + " von " + lim + " Sandbox-Starts heute verbraucht" : "Sandbox-Kontingent unbekannt";
+    const ok = confirm("Neu initialisieren?\n\nNeue Sandbox, frischer Klon: nichts aus der alten Sandbox wandert mit. Die alte Sitzung bleibt lesbar und wird nicht mehr geweckt.\n\nUngesichertes im Sandbox-Klon (nicht committete Dateien, ungepushter Branch) geht verloren; „Vorher sichern“ setzt den Kurzbefehl „stop, gesichert übergeben“ in den Auftrag.\n\n" + used + ".");
     if (!ok) return;
-    const el = $("setohsandbox"); if (el) el.textContent = "Sandbox wird neu aufgebaut …";
-    try { await ohSandboxRebuild(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); }
+    OH_REINIT = "Wird neu initialisiert …"; const el = $("setohsandbox"); if (el) el.textContent = OH_REINIT;
+    try {
+      const r = await ohSandboxRebuild(), after = await ohQuotaLoad();
+      OH_REINIT = "Neu initialisiert: Sandbox " + r.sandbox_id + ", Sitzung " + r.id + "." + (ohQuotaText(after) ? " Kontingent danach: " + ohQuotaText(after) + "." : "");
+      return settingsView("ki");
+    } catch (e) {
+      OH_REINIT = errText(e) + (ohAnchorGet(ohSandboxKey()) ? " Der bisherige Anker bleibt erhalten." : " Es bleibt kein Anker; bitte erneut versuchen.");
+      if (el) el.textContent = OH_REINIT;
+      return settingsView("ki");
+    }
+  }
+  if (a === "set-oh-secure-first"){ ev.preventDefault();
+    const t = $("oh-task"); if (t){ t.value = "stop, gesichert übergeben"; if (t.focus) t.focus(); }
+    const el = $("setohsandbox"); if (el) el.textContent = "Kurzbefehl „stop, gesichert übergeben“ steht im Auftrag. Erst senden, dann neu initialisieren.";
   }
   if (a === "set-ai-setup"){ ev.preventDefault(); return settingsView("ki"); }
   if (a === "set-oh-pending-clear"){ ev.preventDefault();
