@@ -1,1 +1,14 @@
-/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Beziehungen als Chips im Figurenkopf (#1499, Q370). Abgeleitete Angaben gestrichelt,
+   Widersprüche in der Warnfarbe mit „?“; die Chips sind Links zur anderen Figur. */
+.gw-bez{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6);font-size:var(--font-12);margin-top:var(--space-6)}
+.gw-bez-row{display:inline-flex;flex-wrap:wrap;gap:var(--space-6)}
+.gw-bez-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 9px;border-radius:999px;border:.5px solid var(--border-accent);background:var(--bg-accent);color:var(--text-accent);text-decoration:none;line-height:1.4}
+.gw-bez-chip:hover{border-color:var(--border-strong)}
+.gw-bez-chip:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+.gw-bez-chip.derived{border-style:dashed;border-color:var(--border);background:var(--surface-2);color:var(--text-secondary)}
+.gw-bez-chip.conflict{border-color:var(--border-warning);background:var(--bg-warning);color:var(--text-warning)}
+.gw-bez-d{font-size:var(--font-11);opacity:.85}
+.gw-bez-more summary{cursor:pointer;font-size:var(--font-12);color:var(--text-secondary)}
+.gw-bez-more .gw-bez-row{margin-top:var(--space-6)}
+.gw-bez-empty{margin:0;font-size:var(--font-12);color:var(--text-muted)}
+.gw-bez-add{color:var(--text-accent)}
