@@ -2177,7 +2177,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.19", APP_BUILD = "df2d87ad06eb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.19", APP_BUILD = "bd2e2e844062", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -11168,6 +11168,37 @@ function ohFigureKey(id){ return ohConsentBook() + "#figur/" + encodeURIComponen
 function ohFigureGet(id){ return ohFigureAll()[ohFigureKey(id)] || null; }
 function ohFigureSet(id, o){ if (!id || !o || !o.conversation_id) return; const m = ohFigureAll(); m[ohFigureKey(id)] = o; store.set(OH_FIGURE_KEY, JSON.stringify(m)); }
 function ohFigureDel(id){ const m = ohFigureAll(), k = ohFigureKey(id); if (m[k]){ delete m[k]; store.set(OH_FIGURE_KEY, Object.keys(m).length ? JSON.stringify(m) : ""); } }
+/* #1506: Bremse für Gespräche, die erst in diesem Besuch angelegt und nie benutzt wurden. `used` steht
+   im lokalen Eintrag; nur Figuren, die hier neu entstanden sind, werden beim Verlassen gelöscht. */
+const FIGUR_BESUCH = new Map();
+function figureBesuchNeu(id, conv){
+  if (!id || !conv) return;
+  FIGUR_BESUCH.set(ohFigureKey(id), {id:String(id), conv:String(conv), used:false});
+}
+function figureBesuchUsed(id){
+  const rec = FIGUR_BESUCH.get(ohFigureKey(id));
+  if (rec) rec.used = true;
+  const e = ohFigureGet(id);
+  if (e && e.conversation_id) ohFigureSet(id, Object.assign({}, e, {used:true}));
+}
+async function figureChatBrake(id, opts){
+  if (!id) return;
+  const key = ohFigureKey(id);
+  let rec = FIGUR_BESUCH.get(key);
+  if (!rec && typeof figureVorbereitungLaeuft === "function"){
+    const pending = figureVorbereitungLaeuft(id);
+    if (pending){ try { await pending; } catch (e) {} rec = FIGUR_BESUCH.get(key); }
+  }
+  if (!rec || rec.used || !rec.conv) return;
+  const entry = ohFigureGet(id);
+  if (entry && entry.used === true) return;
+  try {
+    await ohFetch("/api/v1/app-conversations/" + encodeURIComponent(rec.conv), {method:"DELETE", keepalive:!!(opts && opts.keepalive)});
+  } catch (e) { return; }   // best effort: Eintrag bleibt für einen späteren Versuch, keine Meldung
+  ohFigureDel(id);
+  FIGUR_BESUCH.delete(key);
+  if (typeof figureVorbereitungReset === "function") figureVorbereitungReset(id);
+}
 async function ohStatusFigure(id){
   const rec = ohFigureGet(id);
   if (!rec || !rec.conversation_id) return {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
@@ -11203,14 +11234,15 @@ function ohFigureFinalError(e, prompt, retried){
 async function ohStartFigure(id, name, text, context){
   const prompt = figureChatPrompt(name, text, context), budget = {left:1};
   const run = () => ohWithLock(() => ohStartFigureLocked(id, name, text, context));
-  try { return await run(); }
+  const sent = conv => { figureBesuchUsed(id); return conv; };
+  try { return sent(await run()); }
   catch (e){
     if (!budget.left || !(aiLaufTransient(e) || ohFigureCloneFailure(e))) throw ohFigureFinalError(e, prompt, false);
     budget.left--;
     await aiLaufPause(AI_LAUF_WAIT);
     const landed = await ohFigureLanded(id, name).catch(() => "");
-    if (landed) return landed;
-    try { return await run(); }
+    if (landed) return sent(landed);
+    try { return sent(await run()); }
     catch (e2){ throw ohFigureFinalError(e2, prompt, true); }
   }
 }
@@ -11220,7 +11252,8 @@ async function ohFigureLanded(id, name){
   if (!p || !p.task) return "";
   const run = await ohPendingResolve(key, book).catch(() => null);
   if (!run || !run.id) return "";
-  ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || "", at:Date.now(), profile:ohProfileGet(book), name:String(name || "Figur")});
+  ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || "", at:Date.now(), profile:ohProfileGet(book), name:String(name || "Figur"), used:false});
+  figureBesuchNeu(id, run.id);
   return run.id;
 }
 /* Neuer Figurenraum auf der Bibliotheks-Sandbox (#1327, #1452): vorhandenen Anker nutzen oder anlegen,
@@ -11259,7 +11292,8 @@ async function ohFigureStartNew(id, name, prompt, opts){
   const run = await ohWaitStart(started, {key, book, kind:"figure", sandbox_id:anchor.sandbox_id});
   if (!run.id) throw {message:"Die Figuren-Konversation startet noch. Bitte erneut prüfen; es wird kein zweiter Start gesendet.", pending:true, task:run.task, sandbox_id:run.sandbox};
   if (ohConsentBook() !== book || (typeof accActiveId === "function" && accActiveId() !== account)) throw {stale:true};   // Konto/Buch gewechselt: nichts unter dem neuen Schlüssel ablegen
-  ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur")});
+  ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur"), used:false});
+  figureBesuchNeu(id, run.id);
   return run.id;
 }
 async function ohStartFigureLocked(id, name, text, context){
@@ -11378,6 +11412,7 @@ function figureChatPanel(root){
     sync();
   };
   const prepare = () => {
+    if (!panel.isConnected) return;   // Ansicht schon verlassen: kein Gespräch ohne Benutzer anlegen (#1506)
     if (typeof figureVorbereitungStart !== "function" || !ohKey() || !ohConsentOk()) return;
     figureVorbereitungStart(id, name, context).catch(() => {});
   };
@@ -11440,7 +11475,29 @@ function figureChatPanel(root){
   det.addEventListener("toggle", () => { if (det.open && !loaded) load(); });
   if (det.open) load();
 }
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "figur-bearbeiten") figureChatPanel(root); }; }
+/* #1506: Die zuletzt geöffnete Figur merken; beim Wechsel der Ansicht oder der Figur läuft die Bremse.
+   `pagehide` versucht dasselbe mit `keepalive`; scheitert der Aufruf, bleibt der Wechsel in der App. */
+let FIGUR_OFFEN = "";
+function figureChatOpenId(root){
+  const box = root && root.querySelector ? root.querySelector("#gw-figur") : null;
+  if (!box) return "";
+  const name = box.querySelector ? ((box.querySelector("#f-name") || {}).value || "") : "";
+  return String((box.dataset && box.dataset.id) || name || "").trim();
+}
+function figureChatLeave(name, root){
+  const id = name === "figur-bearbeiten" ? figureChatOpenId(root) : "";
+  const prev = FIGUR_OFFEN;
+  FIGUR_OFFEN = id;
+  if (prev && prev !== id) figureChatBrake(prev).catch(() => {});
+}
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+    if (prev) prev(name, root);
+    figureChatLeave(name, root);
+    if (name === "figur-bearbeiten") figureChatPanel(root);
+  };
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+    window.addEventListener("pagehide", () => { if (FIGUR_OFFEN) figureChatBrake(FIGUR_OFFEN, {keepalive:true}).catch(() => {}); });
+}
 /* Figurengespräch vorbereiten (#1452): Beim Öffnen der Figurenseite den vorhandenen Gesprächsraum
    reaktivieren oder auf der Bibliotheks-Sandbox anlegen und den technischen Vorlauf starten. Die
    Benutzerfrage geht danach über denselben Nachrichtenpfad an dieselbe Konversation. Der Vorlauf ist
@@ -11477,6 +11534,11 @@ function figureVorbereitungState(id){
   const e = FIG_VORBEREITUNG.get(figureVorbereitungKey(id));
   return e ? {state:e.state, text:e.text, at:e.at || 0} : {state:"idle", text:"Gesprächsraum wird vorbereitet …", at:0};
 }
+function figureVorbereitungLaeuft(id){
+  const e = FIG_VORBEREITUNG.get(figureVorbereitungKey(id));
+  return e && e.promise ? e.promise : null;
+}
+function figureVorbereitungReset(id){ FIG_VORBEREITUNG.delete(figureVorbereitungKey(id)); }
 function figureVorbereitungNotify(key, e){
   const st = {state:e.state, text:e.text, at:e.at || 0};
   FIG_VORBEREITUNG_WATCH.forEach(fn => { try { fn(key, st); } catch (err) {} });

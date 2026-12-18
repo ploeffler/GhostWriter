@@ -104,6 +104,7 @@ const existing = (conv) => ({store:{"gw.ki.openhands.figure":JSON.stringify({"o/
   assert.equal(body.sandbox_workspace, "same", "Figurengespräch teilt den Ordner des Buch-Ankers (#1505)");
   assert.equal(neu.calls.filter(c => c === "sandbox-create").length, 0, "Bibliotheks-Sandbox wird wiederverwendet");
   assert.equal(neu.api.ohFigureGet("anna").conversation_id, "conv-task-1");
+  assert.equal(neu.api.ohFigureGet("anna").used, false, "der Vorlauf zählt nicht als Benutzung (#1506)");
   assert.ok(neu.records.length >= 2, "bereit erst nach dem zweiten Status (Lauf beendet)");
   assert.equal(neu.api.figureVorbereitungState("anna").state, "ready");
 

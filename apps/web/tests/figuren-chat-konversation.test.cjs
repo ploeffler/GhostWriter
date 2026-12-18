@@ -84,6 +84,7 @@ const pending = r => r.mem.get("gw.ki.openhands.pending") || "";
   assert.match(body.initial_message.content[0].text, /Ändere keine Dateien/, "Start-Prompt schützt den geteilten Ordner");
   assert.equal(api.ohFigureKey("anna"), "o/r#buch/a#figur/anna");
   assert.ok(api.ohFigureGet("anna").conversation_id);
+  assert.equal(api.ohFigureGet("anna").used, true, "Autorennachricht setzt used (#1506)");
   assert.equal(mem.get("gw.ki.openhands.book"), undefined, "Buchchat wird nicht angelegt");
   assert.equal(mem.get("gw.ki.openhands.conv"), undefined, "Buchchat wird nicht verändert");
   assert.equal(calls.some(c => c === "sandbox-create"), false, "Sandbox der Bibliothek wird wiederverwendet");
