@@ -24,7 +24,7 @@ def sitzung(**aenderungen):
         "id": "abc",
         "title": "GW-CODE: v1.9.20 Bereitschaft",
         "execution_status": "paused",
-        "sandbox_status": "PAUSED",
+        "sandbox_status": "RUNNING",
         "sandbox_id": "sb1",
         "updated_at": (JETZT - timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
     }
@@ -33,6 +33,13 @@ def sitzung(**aenderungen):
 
 
 class TitelTests(unittest.TestCase):
+    def test_pausierte_sandbox_wird_sofort_geweckt(self):
+        s = sitzung(execution_status=None, sandbox_status="PAUSED",
+                    updated_at="2026-12-18T14:08:47Z")
+        wecken, grund = entscheide(s, [1501], datetime(2026, 12, 18, 14, 11, tzinfo=timezone.utc))
+        self.assertTrue(wecken)
+        self.assertIn("pausiert", grund)
+
     def test_fertige_sitzung_wird_sofort_geweckt(self):
         s = sitzung(execution_status="finished", updated_at="2026-12-18T13:34:00Z")
         wecken, grund = entscheide(s, [1501], datetime(2026, 12, 18, 13, 41, tzinfo=timezone.utc))
