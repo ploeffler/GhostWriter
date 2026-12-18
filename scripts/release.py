@@ -7,7 +7,8 @@ Phase 1 (.github/workflows/release-prepare.yml, ohne Freigabe):
   report     Gesamturteil „bereit zum Scharfschalten“ / „nicht bereit“ als Markdown.
 
 Phase 2 (.github/workflows/release.yml, nur nach Freigabe):
-  check   Freigabe prüfen: Version = Manifest = Bestätigung, Release Notes vorhanden, UI und Skills tragen die Release-Version (#837).
+  check   Freigabe prüfen: Version = Manifest = Bestätigung, Release Notes vorhanden, UI und Skills tragen die Release-Version (#837); mit --milestone-check zusätzlich, dass der Meilenstein leer ist.
+  milestone  Offene Issues im Meilenstein der Version; Rückgabe 1, solange Aufträge offen sind.
   pins    nur die Versionen von ghostwriter-ui und ghostwriter-skills prüfen (Schritt im Bericht von „Release vorbereiten“).
   tags    Warnung, wenn die Tags (v1.8) in ghostwriter-ui und ghostwriter-skills fehlen oder auf einem anderen Commit liegen.
   tag     Tag-Namen zur Version ausgeben (0.9.0 -> v0.9, 1.0.1 -> v1.0.1).
@@ -19,6 +20,7 @@ Veröffentlicht selbst nichts; Tag, Release und Website legt der Workflow
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -135,7 +137,32 @@ def _ls_remote_tags(repo):
     return tags
 
 
-def check(version, confirm, root=ROOT, prerelease='', ref=''):
+def _milestone_api(version):
+    """Offene Issues im Meilenstein der Version über die GitHub-API; None bei Fehler."""
+    repo = os.environ.get('GITHUB_REPOSITORY') or 'ploeffler/GhostWriter'
+    token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or ''
+    request = urllib.request.Request(
+        f'https://api.github.com/repos/{repo}/milestones?state=open&per_page=100',
+        headers={'Accept': 'application/vnd.github+json', 'Authorization': f'Bearer {token}'})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.load(response)
+    except Exception:
+        return None
+    for milestone in data:
+        if milestone.get('title') in (version, f'v{version}'):
+            return int(milestone.get('open_issues') or 0)
+    return 0
+
+
+def milestone_open_issues(version, api=None):
+    """Offene Issues im Meilenstein der Version; None, wenn nicht ermittelbar."""
+    if not VERSION_RE.match(version or ''):
+        return None
+    return (api or _milestone_api)(version)
+
+
+def check(version, confirm, root=ROOT, prerelease='', ref='', milestone=None):
     """Liste der Gründe, warum nicht veröffentlicht werden darf (leer = darf)."""
     problems = []
     if prerelease:
@@ -161,6 +188,10 @@ def check(version, confirm, root=ROOT, prerelease='', ref=''):
             problems.append(f'Release Notes für {version} in {name} sind noch ein Entwurf')
     if VERSION_RE.match(version or ''):
         problems += pin_problems(version, root, prerelease)
+        if milestone:
+            problems.append(
+                f'Meilenstein {version} hat noch {milestone} offene Issues; erst alle Aufträge mergen '
+                '(SITZUNGSSTART.md, „Release veröffentlichen“)')
     return problems
 
 
@@ -345,9 +376,11 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='cmd', required=True)
     c = sub.add_parser('check'); c.add_argument('--version', required=True); c.add_argument('--confirm', required=True)
     c.add_argument('--prerelease', default=''); c.add_argument('--ref', default='')
+    c.add_argument('--milestone-check', action='store_true', help='Meilenstein muss leer sein')
     t = sub.add_parser('tag'); t.add_argument('--version', required=True); t.add_argument('--prerelease', default='')
     n = sub.add_parser('notes'); n.add_argument('--version', required=True)
     p = sub.add_parser('prepare'); p.add_argument('--version', required=True)
+    m = sub.add_parser('milestone'); m.add_argument('--version', required=True)
     sub.add_parser('languages')
     v = sub.add_parser('pins'); v.add_argument('--version', required=True); v.add_argument('--prerelease', default='')
     g = sub.add_parser('tags'); g.add_argument('--version', required=True)
@@ -371,6 +404,14 @@ def main(argv=None):
         for warning in tag_warnings(args.version):
             print(f'::warning::{warning}')
         return 0
+    if args.cmd == 'milestone':
+        offen = milestone_open_issues(args.version)
+        if offen is None:
+            print('Meilenstein nicht prüfbar (GitHub-API nicht erreichbar)'); return 0
+        if offen:
+            print(f'Meilenstein {args.version} hat noch {offen} offene Issues; erst alle Aufträge mergen.',
+                  file=sys.stderr); return 1
+        print(f'Meilenstein {args.version} ist leer'); return 0
     if args.cmd == 'languages':
         print(json.dumps(languages(), ensure_ascii=False, indent=2)); return 0
     if args.cmd == 'report':
@@ -388,7 +429,12 @@ def main(argv=None):
         if not de:
             print(f'Release Notes für {args.version} fehlen', file=sys.stderr); return 1
         print(de + ('\n\n---\n\n' + en if en else '')); return 0
-    problems = check(args.version, args.confirm, prerelease=args.prerelease, ref=args.ref) if args.cmd == 'check' else check_site(args.url, args.version)
+    if args.cmd == 'check':
+        offen = milestone_open_issues(args.version) if args.milestone_check else None
+        problems = check(args.version, args.confirm, prerelease=args.prerelease, ref=args.ref,
+                         milestone=offen)
+    else:
+        problems = check_site(args.url, args.version)
     for problem in problems:
         print(f'- {problem}', file=sys.stderr)
     if problems:
