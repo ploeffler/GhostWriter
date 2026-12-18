@@ -137,29 +137,51 @@ def _ls_remote_tags(repo):
     return tags
 
 
-def _milestone_api(version):
-    """Offene Issues im Meilenstein der Version über die GitHub-API; None bei Fehler."""
+def _github(path):
     repo = os.environ.get('GITHUB_REPOSITORY') or 'ploeffler/GhostWriter'
     token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or ''
     request = urllib.request.Request(
-        f'https://api.github.com/repos/{repo}/milestones?state=open&per_page=100',
+        f'https://api.github.com/repos/{repo}{path}',
         headers={'Accept': 'application/vnd.github+json', 'Authorization': f'Bearer {token}'})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            data = json.load(response)
+            return json.load(response)
     except Exception:
         return None
-    for milestone in data:
-        if milestone.get('title') in (version, f'v{version}'):
-            return int(milestone.get('open_issues') or 0)
-    return 0
+
+
+def milestone_status(version, api=None):
+    """{'open', 'delivered', 'pending'} des Meilensteins; None, wenn nicht ermittelbar.
+
+    `delivered` sind offene Issues, auf die ein gemergter PR verweist. Sie zählen
+    nicht als offene Arbeit: geliefert ist geliefert, auch wenn die Abnahme fehlt.
+    """
+    if not VERSION_RE.match(version or ''):
+        return None
+    api = api or _github
+    milestones = api('/milestones?state=open&per_page=100')
+    if milestones is None:
+        return None
+    number = next((m['number'] for m in milestones if m.get('title') in (version, f'v{version}')), None)
+    if number is None:
+        return {'open': 0, 'delivered': 0, 'pending': 0}
+    issues = [i for i in (api(f'/issues?state=open&milestone={number}&per_page=100') or [])
+              if 'pull_request' not in i]
+    pulls = api('/pulls?state=closed&per_page=100&sort=updated&direction=desc') or []
+    merged = set()
+    for pull in pulls:
+        if not pull.get('merged_at'):
+            continue
+        text = (pull.get('title') or '') + ' ' + (pull.get('body') or '')
+        merged.update(int(n) for n in re.findall(r'(?i)(?:closes|refs)\s+#(\d+)', text))
+    delivered = [i for i in issues if i['number'] in merged]
+    return {'open': len(issues), 'delivered': len(delivered), 'pending': len(issues) - len(delivered)}
 
 
 def milestone_open_issues(version, api=None):
-    """Offene Issues im Meilenstein der Version; None, wenn nicht ermittelbar."""
-    if not VERSION_RE.match(version or ''):
-        return None
-    return (api or _milestone_api)(version)
+    """Offene, noch nicht gelieferte Issues im Meilenstein; None, wenn nicht ermittelbar."""
+    status = milestone_status(version, api)
+    return None if status is None else status['pending']
 
 
 def check(version, confirm, root=ROOT, prerelease='', ref='', milestone=None):
@@ -190,8 +212,8 @@ def check(version, confirm, root=ROOT, prerelease='', ref='', milestone=None):
         problems += pin_problems(version, root, prerelease)
         if milestone:
             problems.append(
-                f'Meilenstein {version} hat noch {milestone} offene Issues; erst alle Aufträge mergen '
-                '(SITZUNGSSTART.md, „Release veröffentlichen“)')
+                f'Meilenstein {version} hat noch {milestone} nicht gelieferte Issues; erst alle Aufträge '
+                'mergen (SITZUNGSSTART.md, „Release veröffentlichen“)')
     return problems
 
 
@@ -405,13 +427,15 @@ def main(argv=None):
             print(f'::warning::{warning}')
         return 0
     if args.cmd == 'milestone':
-        offen = milestone_open_issues(args.version)
-        if offen is None:
+        status = milestone_status(args.version)
+        if status is None:
             print('Meilenstein nicht prüfbar (GitHub-API nicht erreichbar)'); return 0
-        if offen:
-            print(f'Meilenstein {args.version} hat noch {offen} offene Issues; erst alle Aufträge mergen.',
-                  file=sys.stderr); return 1
-        print(f'Meilenstein {args.version} ist leer'); return 0
+        print(f"offen {status['open']}, davon geliefert {status['delivered']}, "
+              f"nicht geliefert {status['pending']}")
+        if status['pending']:
+            print(f"Meilenstein {args.version}: {status['pending']} Issues ohne gemergten PR; "
+                  "erst alle Aufträge mergen.", file=sys.stderr); return 1
+        return 0
     if args.cmd == 'languages':
         print(json.dumps(languages(), ensure_ascii=False, indent=2)); return 0
     if args.cmd == 'report':
