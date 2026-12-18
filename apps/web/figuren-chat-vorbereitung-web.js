@@ -34,6 +34,11 @@ function figureVorbereitungState(id){
   const e = FIG_VORBEREITUNG.get(figureVorbereitungKey(id));
   return e ? {state:e.state, text:e.text, at:e.at || 0} : {state:"idle", text:"Gesprächsraum wird vorbereitet …", at:0};
 }
+function figureVorbereitungLaeuft(id){
+  const e = FIG_VORBEREITUNG.get(figureVorbereitungKey(id));
+  return e && e.promise ? e.promise : null;
+}
+function figureVorbereitungReset(id){ FIG_VORBEREITUNG.delete(figureVorbereitungKey(id)); }
 function figureVorbereitungNotify(key, e){
   const st = {state:e.state, text:e.text, at:e.at || 0};
   FIG_VORBEREITUNG_WATCH.forEach(fn => { try { fn(key, st); } catch (err) {} });
