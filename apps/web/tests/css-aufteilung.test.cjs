@@ -1,4 +1,4 @@
-// CSS nach Ansicht aufgeteilt (#1408, Q352): Die Regelmenge des zusammengebauten CSS bleibt nachvollziehbar.
+// CSS nach Ansicht aufgeteilt (#1408, Q352): Die Regelmenge des zusammengebauten CSS bleibt gleich.
 // Aufruf: node apps/web/tests/css-aufteilung.test.cjs
 // Nach einer gewollten Regeländerung den Prüfwert neu erzeugen: node apps/web/tests/css-aufteilung.test.cjs --neu
 "use strict";
@@ -54,9 +54,11 @@ if (process.argv.includes("--neu")) {
   process.exit(0);
 }
 
-// Prüfwert: Stand nach der Aufteilung (302 Regeln) und der Randregel für .desk (#1426, 304 Regeln).
-assert.equal(regeln.length, 304, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "3114f86095beb1c5",
+// Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln; #1490 entfernt die drei
+// Regeln der Abschnittsliste (.gw-bw-secs), daher 299; #1426 ergänzt zwei Grundlagenregeln für .desk, daher 301.
+// Weitere gewollte Änderungen: --neu.
+assert.equal(regeln.length, 301, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "0fa942d359bfe197",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

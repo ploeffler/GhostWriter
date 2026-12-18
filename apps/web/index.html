@@ -459,9 +459,6 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 /* Breite Buchansicht (#1300): ab 1400 px Kapitel | Buchkarte | Reiter; darunter wie bisher gestapelt.
    Die Hüllen stehen unter 1400 px auf display:contents, die vorhandenen Blöcke behalten per order ihre Reihenfolge. */
 .gw-bw-col{display:contents}
-.gw-bw-secs{margin:var(--space-2) 0 var(--space-10) var(--space-28);padding:0 0 0 var(--space-8);border-left:.5px solid var(--border)}
-.gw-bw-secs-h{font-size:var(--font-12);margin:var(--space-2) 0 var(--space-4)}
-.gw-bw-secs ul{list-style:none;margin:0;padding:0}
 .gw-bw-sec{display:flex;align-items:baseline;gap:var(--space-6);width:100%;min-height:32px;padding:var(--space-4) var(--space-6);border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
 .gw-bw-sec:hover{background:var(--surface-2)}
 .gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
@@ -2181,7 +2178,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.19", APP_BUILD = "d4e4b88082ef", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.19", APP_BUILD = "bd3a7e7d4fcc", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10730,9 +10727,9 @@ function wideSubWatch(wrap, byRole){
 
 /* ---------- Breite Buchansicht (#1300): Kapitel | Buchkarte | Reiter ----------
    Dieselbe Bauart wie die Abschnittsseite: ab 1400 px drei Spalten, darunter gestapelt. Die vorhandenen
-   Blöcke der Projektübersicht werden nur verschoben; Kapitel bleiben bedienbar, Abschnitte kommen als
-   Liste darunter. Reiter rechts nehmen Chronologie, Figuren, Quellen, Warteschlange, Rückgaben, Stil und
-   Verlauf auf. Neue Inhalte entstehen nicht. */
+   Blöcke der Projektübersicht werden nur verschoben; Kapitel bleiben bedienbar. Die Abschnitte stehen links
+   in der Sitemap, der Fortschritt „x von y“ in der Kapitelzeile (#1490). Reiter rechts nehmen Chronologie,
+   Figuren, Quellen, Warteschlange, Rückgaben, Stil und Verlauf auf. Neue Inhalte entstehen nicht. */
 const BOOK_TABS = [["chron", "Chronologie", "timeline"], ["chars", "Figuren", "masks-theater"], ["sources", "Quellen", "books"],
   ["queue", "Warteschlange", "list-check"], ["checkin", "Rückgaben", "inbox"], ["style", "Stil", "palette"], ["history", "Verlauf", "history"]];
 const BOOK_WIDE = {tab:"chron"};
@@ -10745,23 +10742,6 @@ function bookWideRows(){
     });
     const done = secs.filter(s => s.status === "approved").length;
     return {id:c.id, no:ci + 1, title:c.title, secs, done, total:secs.length, pct:secs.length ? Math.round(100 * done / secs.length) : 0};
-  });
-}
-function bookSectionList(row){
-  const box = document.createElement("div"); box.className = "gw-bw-secs";
-  box.innerHTML = `<div class="gw-bw-secs-h dim">Abschnitte · ${row.done} von ${row.total}</div><ul>${row.secs.map(s => `<li><button type="button" class="gw-bw-sec" data-bsec="${esc(s.id)}" data-no="${esc(s.no)}" title="${esc(typeof ST === "function" ? ST(s.status) : s.status)}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-bw-sec-no">${esc(s.no)}</span><span class="gw-bw-sec-t">${esc(s.title)}</span></button></li>`).join("")}</ul>`;
-  box.addEventListener("click", ev => {
-    const b = ev.target.closest && ev.target.closest("[data-bsec]"); if (!b) return;
-    const s = row.secs.find(x => x.id === b.dataset.bsec); if (s){ store.set("gw.book.chap", row.id); wideOpen(s.id, s.no, s.title); }
-  });
-  return box;
-}
-function bookAttachSections(main){
-  const byId = new Map(bookWideRows().map(r => [r.id, r]));
-  main.querySelectorAll("button.gw-ch[data-id][data-number]").forEach(btn => {
-    if (btn.dataset.bsecs) return;
-    const row = byId.get(btn.dataset.id); if (!row || !row.secs.length) return;
-    const box = bookSectionList(row); btn.dataset.bsecs = "1"; btn.parentElement.insertAdjacentElement("afterend", box);
   });
 }
 /* #1455: Linke Spalte als Sitemap. Kapitel sind Überschriften, ihre Abschnitte zugeklappt; das aktuelle Kapitel
@@ -10996,7 +10976,6 @@ function bookWideApply(root){
   const rows = bookWideRows();
   bookSitemap(left, rows, matter);
   chapters.forEach(el => main.appendChild(el));   // #1455: Kapitelboxen unter die Prüfungen
-  bookAttachSections(main);
   main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => btn.addEventListener("click", () => store.set("gw.book.chap", btn.dataset.id)));
   bookTabs(frame, right);
   const sepL = bookSep(frame, left, right, "list", "Breite der Kapitelspalte"), sepS = bookSep(frame, left, right, "side", "Breite der Reiterspalte");
@@ -11020,10 +10999,7 @@ function bookWideRefresh(){
     return true;
   }
   const main = frame.querySelector(".gw-bw-main"); if (!main) return true;
-  main.querySelectorAll(".gw-bw-secs").forEach(box => box.remove());
-  main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => { delete btn.dataset.bsecs; });
   bookSitemap(left, bookWideRows(), BOOK_WIDE.matter || []);
-  bookAttachSections(main);
   return true;
 }
 GW_PORTS.onBookStruct = () => bookWideRefresh();
