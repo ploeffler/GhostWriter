@@ -364,9 +364,10 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   let quota = await api.ohQuotaLoad();
-  assert.equal(api.ohQuotaText(quota), "4/20 verbraucht · 16 frei · Reset: 14.12.2026, 00:00");
-  assert.equal(el.textContent, "4/20 verbraucht · 16 frei · Reset: 14.12.2026, 00:00");
+  assert.equal(api.ohQuotaText(quota), "4/20 verbraucht");
+  assert.equal(el.textContent, "4/20 verbraucht");
   assert.equal(el.hidden, false);
+  assert.match(el.title, /16 von 20 Sandbox-Starts heute frei/);
   assert.match(el.title, /Zurückgesetzt um/);
   assert.equal(el.classList.contains("quota-low"), false);
   el = qel();
@@ -375,7 +376,7 @@ function make(o){
     return {status:200, ok:true, json: async () => ({})};
   }}));
   quota = await api.ohQuotaLoad();
-  assert.equal(el.textContent, "19/20 verbraucht · 1 frei");
+  assert.equal(el.textContent, "19/20 verbraucht");
   assert.equal(el.classList.contains("quota-low"), true, "rot ab drei übrigen");
   assert.equal(api.ohQuotaBlocked(), false);
   el = qel();

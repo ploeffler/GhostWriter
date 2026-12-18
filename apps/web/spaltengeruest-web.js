@@ -2,22 +2,22 @@
    Ausgelagert aus abschnitt-breit-web.js, damit Kapitel- und Figurenseite dieselbe Mechanik nutzen. */
 /* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
 const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1456: Eindeutiges Symbol für Ein-/Ausklappen der rechten Spalte, in Buch- und Abschnittsansicht gleich.
-   Die früheren Doppelwinkel lasen sich wie „weitere Reiter“; jetzt zeigt ein Pfeil mit Rand die Richtung. */
-const FOLD_ICON = "ti-arrow-right";
+/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
+   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
 function foldSet(button, off){
   if (!button) return;
-  const icon = button.querySelector(".gw-fold-i");
-  if (icon){ icon.className = "ti gw-fold-i " + FOLD_ICON; icon.style.transform = off ? "rotate(180deg)" : ""; }
   const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
   button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
 }
 function foldButton(onclick){
   const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.style.border = ".5px solid var(--border)"; b.style.borderRadius = "6px";
-  b.innerHTML = `<i class="ti gw-fold-i ${FOLD_ICON}" aria-hidden="true"></i>`;
   b.addEventListener("click", onclick);
   return b;
+}
+/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
+function foldRow(button){
+  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
+  return r;
 }
 const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
 function wideSet(wrap, kind, v, save){

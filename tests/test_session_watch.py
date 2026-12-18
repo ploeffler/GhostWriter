@@ -6,6 +6,9 @@ from scripts.session_watch import (
     entscheide,
     haltende_rollen,
     juengste,
+    nachricht,
+    boss_auftrag,
+    version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
     wecken,
@@ -94,6 +97,31 @@ class WecktextTests(unittest.TestCase):
         self.assertIn("nicht berichten", text)
         for rolle in ROLLEN:
             self.assertIn(rolle, wecktext(rolle, []))
+
+
+class BossTests(unittest.TestCase):
+    def test_boss_verteilt_wenn_nichts_verteilt_ist(self):
+        text = boss_auftrag({}, 25, "1.9.20")
+        self.assertIn("25", text)
+        self.assertIn("1.9.20", text)
+        self.assertIn("in-arbeit:", text)
+
+    def test_boss_bleibt_still_wenn_arbeit_verteilt_ist(self):
+        self.assertIsNone(boss_auftrag({"GW-CODE": [1]}, 25, "1.9.20"))
+
+    def test_boss_bleibt_still_ohne_offene_zeilen(self):
+        self.assertIsNone(boss_auftrag({}, 0, "1.9.20"))
+
+    def test_version_aus_manifest(self):
+        self.assertRegex(version_aus_manifest(), r"^\d+\.\d+\.\d+$")
+
+
+class NachrichtTests(unittest.TestCase):
+    def test_content_ist_eine_blockliste(self):
+        nutzlast = nachricht("hallo")
+        self.assertEqual(nutzlast["content"], [{"type": "text", "text": "hallo"}])
+        self.assertTrue(nutzlast["run"])
+        self.assertNotIn("message", nutzlast)
 
 
 class TrockenlaufTests(unittest.TestCase):

@@ -1,0 +1,105 @@
+# Beziehungsarten zwischen Figuren (#1499, Q370).
+#
+# Eine Zeile = eine Bedeutung. `art` steht so im Profil der Figur, `gegen` ist die
+# Gegenrichtung im Profil der anderen Figur. `bedeutung` gruppiert gleichwertige
+# Angaben: „Mutter von“ und „Kind von“ beschreiben dieselbe Beziehung, „Mutter von“
+# und „Vater von“ widersprechen sich. Web-App (apps/web/beziehungen-web.js) und
+# scripts/characters.py lesen dieselbe Datei. Unbekannte Arten bleiben als
+# „Beziehung zu …“ stehen; dort zählt der Text im Profil.
+arten:
+  - art: Mutter von
+    gegen: Kind von
+    bedeutung: elternteil
+  - art: Vater von
+    gegen: Kind von
+    bedeutung: elternteil
+  - art: Elternteil von
+    gegen: Kind von
+    bedeutung: elternteil
+  - art: Kind von
+    gegen: Elternteil von
+    bedeutung: kind
+  - art: Sohn von
+    gegen: Elternteil von
+    bedeutung: kind
+  - art: Tochter von
+    gegen: Elternteil von
+    bedeutung: kind
+  - art: Geschwister von
+    gegen: Geschwister von
+    bedeutung: geschwister
+  - art: Bruder von
+    gegen: Geschwister von
+    bedeutung: geschwister
+  - art: Schwester von
+    gegen: Geschwister von
+    bedeutung: geschwister
+  - art: Ehepartner von
+    gegen: Ehepartner von
+    bedeutung: paar
+  - art: Ehemann von
+    gegen: Ehepartner von
+    bedeutung: paar
+  - art: Ehefrau von
+    gegen: Ehepartner von
+    bedeutung: paar
+  - art: Partner von
+    gegen: Partner von
+    bedeutung: paar
+  - art: Freund von
+    gegen: Freund von
+    bedeutung: freundschaft
+  - art: Freundin von
+    gegen: Freund von
+    bedeutung: freundschaft
+  - art: Kollege von
+    gegen: Kollege von
+    bedeutung: arbeit
+  - art: Kollegin von
+    gegen: Kollege von
+    bedeutung: arbeit
+  - art: Chef von
+    gegen: Angestellter von
+    bedeutung: dienst
+  - art: Chefin von
+    gegen: Angestellter von
+    bedeutung: dienst
+  - art: Angestellter von
+    gegen: Chef von
+    bedeutung: dienst
+  - art: Angestellte von
+    gegen: Chef von
+    bedeutung: dienst
+  - art: Lehrer von
+    gegen: Schüler von
+    bedeutung: lehre
+  - art: Lehrerin von
+    gegen: Schüler von
+    bedeutung: lehre
+  - art: Schüler von
+    gegen: Lehrer von
+    bedeutung: lehre
+  - art: Schülerin von
+    gegen: Lehrer von
+    bedeutung: lehre
+  - art: Mentor von
+    gegen: Schützling von
+    bedeutung: mentorat
+  - art: Mentorin von
+    gegen: Schützling von
+    bedeutung: mentorat
+  - art: Schützling von
+    gegen: Mentor von
+    bedeutung: mentorat
+  - art: Gegner von
+    gegen: Gegner von
+    bedeutung: gegnerschaft
+  - art: Gegnerin von
+    gegen: Gegner von
+    bedeutung: gegnerschaft
+  - art: Nachbar von
+    gegen: Nachbar von
+    bedeutung: nachbarschaft
+  - art: Nachbarin von
+    gegen: Nachbar von
+    bedeutung: nachbarschaft

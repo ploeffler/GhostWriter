@@ -136,6 +136,18 @@ assert.doesNotMatch(breitSrc, /gw-bw-secs/, "keine Reste der Abschnittsliste im 
 assert.match(breitSrc, /dataset\.bsec = s\.id/, "Abschnittsknöpfe stehen in der Sitemap");
 assert.match(breitSrc, /dataset\.btab/, "Reiterknöpfe rechts");
 assert.match(breitSrc, /dataset\.bfold/, "Reiterspalte lässt sich einklappen");
+// #1497: Einklappknopf als Seitenleisten-Symbol, sichtbar und ganz rechts; Zustand und Tooltip bleiben
+assert.doesNotMatch(breitSrc, /ti-arrow-right/, "kein Pfeil mehr am Reiterende (#1497)");
+assert.match(breitSrc, /button\.title = l; button\.setAttribute\("aria-label", l\); button\.setAttribute\("aria-expanded", String\(!off\)\)/, "Knopf nennt Tooltip, Beschriftung und Zustand");
+assert.match(breitSrc, /store\.set\("gw\.wide\.sideoff"/, "Zustand der Reiterspalte bleibt gespeichert");
+assert.match(css, /\.gw-fold\{[^}]*margin-left:auto/, "Knopf steht ganz rechts in der Reiterzeile");
+assert.match(css, /\.gw-fold\{[^}]*border:\.5px solid var\(--border-strong\)/, "Knopf ist sichtbar umrandet");
+assert.match(css, /\.gw-fold::before\{content:""/, "Seitenleisten-Symbol wird gezeichnet");
+assert.match(css, /\.gw-fold\[aria-expanded=true\]::before\{background:linear-gradient\(to left/, "offene Leiste ist im Symbol gefüllt");
+assert.match(css, /\.gw-fold-row\{display:flex;justify-content:flex-end/, "Knopf steht in eigener Zeile am rechten Rand");
+assert.match(css, /\.gw-side-off \.gw-fold-row\{justify-content:center\}/, "eingeklappt steht der Knopf mittig oben im Eck");
+assert.match(breitSrc, /side\.appendChild\(foldRow\(fold\)\)/, "Abschnittsseite baut die Knopfzeile über den Reitern");
+assert.match(breitSrc, /BOOK_WIDE\.foldRow = foldRow\(fold\)/, "Buchansicht baut die Knopfzeile über den Reitern");
 assert.match(breitSrc, /bookSep\(frame, left, right, "list"/, "Trenngriff links");
 assert.match(breitSrc, /bookSep\(frame, left, right, "side"/, "Trenngriff rechts");
 assert.match(breitSrc, /one\.classList\.add\("one-wide"\)/, "Buchseite nutzt die volle Breite");

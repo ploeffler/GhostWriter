@@ -56,7 +56,7 @@
   .gw-col-main,.gw-col-side{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
   .gw-col-main{grid-column:1;width:100%}   /* Breite bestimmen die Trenngriffe (#1050), keine feste Obergrenze mehr */
   .gw-col-side{grid-column:3;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:var(--pad-md,12px)}
+  .gw-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--border);padding-top:4px}
   .gw-tab{flex:1 1 auto;min-height:36px;padding:0 10px;border:.5px solid transparent;border-bottom:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);cursor:pointer}
   .gw-tab[aria-selected=true]{background:var(--surface-1);color:var(--text-primary);border-color:var(--border);font-weight:600}
   .gw-pane{display:none;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
@@ -79,8 +79,20 @@
   .gw-sep:focus-visible{outline:2px solid var(--text-accent);outline-offset:-2px}
   .gw-tab-i,.gw-fold{display:none}
   .gw-tabs{align-items:center}
-  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-16);cursor:pointer}
-  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:var(--pad-md,12px)}
+  /* Einklappknopf der Reiterspalte (#1497): eigene Zeile über den Reitern, sichtbarer Knopf ganz rechts,
+     Seitenleisten-Symbol statt Pfeil. Die Reiterreihe scrollt waagerecht und nimmt den Knopf nicht mehr auf. */
+  .gw-fold-row{display:flex;justify-content:flex-end;padding-top:var(--pad-md,12px)}
+  .gw-fold{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:36px;min-height:36px;margin-left:auto;padding:0 6px;border:.5px solid var(--border-strong);border-radius:6px;background:var(--surface-2);color:var(--text-secondary);font:inherit;cursor:pointer}
+  .gw-fold:hover{background:var(--surface-1);color:var(--text-primary)}
+  .gw-fold:focus-visible{outline:2px solid var(--text-accent);outline-offset:1px}
+  .gw-fold::before{content:"";width:15px;height:12px;border:1.5px solid currentColor;border-radius:2px}
+  .gw-fold[aria-expanded=true]::before{background:linear-gradient(to left,currentColor 0 4px,transparent 4px)}
+  .gw-side-off .gw-tabs{flex-direction:column;border-bottom:0;padding-top:4px}
+  .gw-side-off .gw-fold-row{justify-content:center}
+  .gw-side-off .gw-fold{margin-left:0}
+  /* Buchansicht (#1497): ausgeklappt steht der Knopf oben rechts im Textbereich, im Lesemodus „Nur Text“ entfällt er. */
+  #gw-frame.gw-book-wide>.gw-bw-main>.gw-fold{display:flex;margin:0 0 2px auto}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main>.gw-fold{display:none}
   .gw-side-off .gw-tab{flex:none;display:flex;justify-content:center;border:.5px solid var(--border);border-bottom:.5px solid var(--border);padding:0}
   .gw-side-off .gw-tab-l,.gw-side-off .gw-pane,.gw-side-off .gw-pane.on{display:none}
   .gw-side-off .gw-tab-i{display:inline-block}

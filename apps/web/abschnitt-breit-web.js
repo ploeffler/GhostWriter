@@ -91,8 +91,8 @@ function wideApply(root){
     const ids = WIDE_TABS.map(t => t[0]), at = ids.indexOf(WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (!k) return;
     ev.preventDefault(); wideTab(wrap, ids[(at + k + ids.length) % ids.length]); const t = wrap.querySelector(".gw-tab[aria-selected=true]"); if (t) t.focus();
   });
-  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1"; tabs.appendChild(fold); fold._gwFoldHome = tabs;
-  side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
+  const fold = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off"))); fold.dataset.wfold = "1";
+  side.appendChild(foldRow(fold)); side.appendChild(tabs); Object.values(panes).forEach(p => side.appendChild(p));
   WIDE_MAIN.forEach(r => { if (byRole[r]) main.appendChild(byRole[r]); });
   lock.appendChild(main); lock.appendChild(side);
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
@@ -593,8 +593,9 @@ function bookTabs(frame, right){
   if (!tabs.children.length) return;
   bookCharList(panes.get("chars"));
   if (typeof bookVerlaufInit === "function") bookVerlaufInit(panes.get("history"));
-  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1"; tabs.appendChild(fold); fold._gwFoldHome = tabs;
-  right.insertBefore(tabs, right.firstChild);
+  const fold = foldButton(() => bookFold(frame, !frame.classList.contains("gw-side-off"))); fold.dataset.bfold = "1";
+  BOOK_WIDE.foldRow = foldRow(fold);
+  right.insertBefore(BOOK_WIDE.foldRow, right.firstChild); right.insertBefore(tabs, BOOK_WIDE.foldRow.nextSibling);
   BOOK_WIDE.tabs = tabs; BOOK_WIDE.main = frame.querySelector(".gw-bw-main");
   tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest(".gw-tab"); if (t){ if (frame.classList.contains("gw-side-off")) bookFold(frame, false); bookTab(frame, t.dataset.btab); } });
   tabs.addEventListener("keydown", ev => {
@@ -629,7 +630,7 @@ function bookFold(frame, off){
   // #1455: Ohne rechte Spalte entfallen ihre Rasterspuren; der Ausklappknopf bleibt in der Mitte erreichbar.
   if (b){
     if (off){ const main = frame.querySelector(".gw-bw-main"); if (main && b.parentElement !== main) main.insertBefore(b, main.firstChild); }
-    else if (BOOK_WIDE.tabs && b.parentElement !== BOOK_WIDE.tabs) BOOK_WIDE.tabs.appendChild(b);
+    else if (BOOK_WIDE.foldRow && b.parentElement !== BOOK_WIDE.foldRow) BOOK_WIDE.foldRow.appendChild(b);
   }
 }
 function bookRestore(frame){

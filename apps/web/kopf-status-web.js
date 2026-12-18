@@ -1,8 +1,9 @@
 /* Kopfzeile: Status der KI-Verbindung (#1324, #1386). Quelle sind die Zustände der Verbindung aus
    `GW_PORTS.ai` (Q328/#1390) und der vorhandene Zustand aus `kiStatus()`; keine zusätzlichen Netzabfragen, keine Schlüssel.
    Vier Zustände auf einen Blick: nicht eingerichtet (gelb), bereit und nicht gestartet (grau), läuft (grün),
-   Fehler (rot); dazwischen „startet oder wird geprüft“ (blau). Die Textzeile trägt den Zustand mit.
-   Groß: Verbindung, Modell und Zustand, klein: nur die Lampe. */
+   Fehler (rot); dazwischen „startet oder wird geprüft“ (blau).
+   Die Textzeile nennt den Zustand kurz und vollständig (#1487): „OpenHands: verbunden, Sandbox schläft“.
+   Der Modellname steht nur im Tooltip, damit nichts abgeschnitten wird; groß: Text, klein: nur die Lampe. */
 function kiHeaderProvider(st){
   try { if (typeof kiProvider === "function"){ const p = kiProvider(); if (p && p.provider) return String(p.provider); } } catch (e) {}
   return /^OpenHands\b/i.test(String((st && st.text) || "")) ? "openhands" : "";
@@ -36,27 +37,30 @@ function kiHeaderSetupText(text){
 }
 /* Grün ist nur eine wache, aktive Konversation (#1324, Entscheidung 15.12.2026, #1386).
    Bereit ohne Sitzung ist grau; nicht eingerichtet ist gelb; starten/prüfen ist blau, Fehler rot. */
+/* Kurz und eindeutig (#1487): Zustand direkt nach dem Anbieternamen, Modell nur im Tooltip (`detail`). */
+function kiHeaderLine(phrase){ return "OpenHands: " + phrase; }
 function kiHeaderConversation(st, conn){
   const chk = kiHeaderCheck() || {}, text = String((st && st.text) || "OpenHands"), sb = String(chk.sandbox || "").toLowerCase();
-  if (chk.state === "busy") return {state:"busy", text:"OpenHands wird geprüft …"};
-  if (chk.state === "err") return {state:"err", text:"OpenHands: " + (chk.text || "Fehler")};
-  if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
-  if (sb === "error") return {state:"err", text:text + " · Fehler"};
-  if (sb === "missing") return {state:"warn", text:text + " · Sandbox fehlt"};
-  if (!kiHeaderConv()) return kiHeaderReady(conn) ? {state:"idle", text:text + " · bereit, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
-  if (sb === "running") return {state:"ok", text:text + " · läuft"};
-  if (sb === "paused") return {state:"idle", text:text + " · schlafend"};
-  if (sb === "starting") return {state:"busy", text:text + " · startet"};
-  if (sb === "none") return {state:"idle", text:text + " · bereit, nicht gestartet"};
-  return {state:"idle", text:text + " · Zustand unbekannt"};
+  const out = (state, phrase) => ({state, text:kiHeaderLine(phrase), detail:text + " · " + phrase});
+  if (chk.state === "busy") return out("busy", "wird geprüft");
+  if (chk.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (chk.text || "Fehler")};
+  if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
+  if (sb === "error") return out("err", "Fehler");
+  if (sb === "missing") return out("warn", "Sandbox fehlt");
+  if (!kiHeaderConv()) return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
+  if (sb === "running") return out("ok", "verbunden, Sandbox läuft");
+  if (sb === "paused") return out("idle", "verbunden, Sandbox schläft");
+  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
+  if (sb === "none") return out("idle", "verbunden, nicht gestartet");
+  return out("idle", "verbunden, Zustand unbekannt");
 }
 function kiHeaderState(){
   let st;
   try { st = typeof kiStatus === "function" ? kiStatus() : {state:"none", text:"KI nicht eingerichtet"}; }
   catch (e) { st = {state:"err", text:(e && e.message) || "KI-Status nicht lesbar"}; }
   const state = st && st.state ? st.state : "none", text = String((st && st.text) || ""), conn = kiHeaderConnection();
-  if (state === "err") return {state:"err", text:text || "KI-Fehler"};
-  if (state === "busy") return {state:"busy", text:text || "wird geprüft"};
+  if (state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text || "KI-Fehler"};
+  if (state === "busy") return {state:"busy", text:kiHeaderLine("wird geprüft"), detail:text || "wird geprüft"};
   if (state === "warn"){
     if (/kein Schlüssel|nicht konfiguriert|nicht eingerichtet|unbekannt|fehlt/i.test(text)) return {state:"warn", text:kiHeaderSetupText(text)};
     return {state:"err", text:text || "Fehler"};
@@ -64,21 +68,21 @@ function kiHeaderState(){
   if (state === "none") return {state:"warn", text:kiHeaderSetupText(text || "KI nicht eingerichtet")};
   if (state === "ok"){
     if (kiHeaderProvider(st) === "openhands") return kiHeaderConversation(st, conn);
-    return kiHeaderReady(conn) ? {state:"idle", text:text + " · bereit, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
+    return kiHeaderReady(conn) ? {state:"idle", text:text + " · verbunden, nicht gestartet"} : {state:"warn", text:kiHeaderSetupText(text)};
   }
   return {state:"warn", text:kiHeaderSetupText(text || "KI nicht eingerichtet")};
 }
 function kiHeaderLabel(state){
   return state === "ok" ? "läuft" : state === "err" ? "Fehler" : state === "busy" ? "startet oder wird geprüft"
-    : state === "warn" ? "nicht eingerichtet" : "bereit, nicht gestartet";
+    : state === "warn" ? "nicht eingerichtet" : "verbunden, nicht gestartet";
 }
 function kiHeaderRender(){
   const btn = typeof document !== "undefined" && document.getElementById ? document.getElementById("kistatus") : null;
   if (!btn) return null;
-  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label;
+  const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label, detail = h.detail || text;
   btn.dataset.state = h.state;
-  btn.title = "KI-Verbindung: " + label + " · " + text + " · Klicken für Einstellungen";
-  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + text + ". Klicken für die KI-Einstellungen.");
+  btn.title = "KI-Verbindung: " + label + " · " + detail + " · Klicken für Einstellungen";
+  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + detail + ". Klicken für die KI-Einstellungen.");
   const span = btn.querySelector && btn.querySelector(".kistatus-text");
   if (span) span.textContent = text;
   return h;
