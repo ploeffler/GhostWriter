@@ -62,7 +62,7 @@ function bookContext(port){
   const ctx = {GW_PORTS: port || {}, S:{struct:[], cfg:{}, files:{}}, store, esc:s => String(s == null ? "" : s),
     ST:s => s, wideDot:s => s, wideOpen(){}, document, window:{}, console, JSON, Object, Array, String, Number, Map, Set, Promise, setTimeout};
   vm.createContext(ctx);
-  vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {bookWideRefresh, bookAttachSections, bookWideRows, bookSitemap, bookChecksAcc, bookCharList, bookCurrentChapter, bookOpenMap, bookSubs};", ctx);
+  vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {bookWideRefresh, bookWideRows, bookSitemap, bookChecksAcc, bookCharList, bookCurrentChapter, bookOpenMap, bookSubs};", ctx);
   return {ctx, document, storeData, store};
 }
 
@@ -94,11 +94,9 @@ const structRows = [
 
   ctx.S.struct = structRows;
   assert.equal(ctx.api.bookWideRefresh(), true);
-  const boxes = main.querySelectorAll(".gw-bw-secs");
-  assert.equal(boxes.length, 2, "beide Kapitel bekommen ihre Abschnittsliste");
-  assert.equal(boxes[0].parentElement.children.indexOf(boxes[0]), 1, "Abschnitte stehen direkt unter ihrem Kapitel");
-  assert.match(boxes[0].innerHTML, /data-bsec="s1"/); assert.match(boxes[0].innerHTML, /data-bsec="s2"/);
-  assert.match(boxes[1].innerHTML, /data-bsec="s3"/);
+  assert.equal(main.querySelectorAll(".gw-bw-secs").length, 0, "die Abschnittsliste in der Mitte entfällt (#1490)");
+  assert.equal(main.querySelectorAll("[data-bsec]").length, 0, "keine Abschnittsknöpfe in der Mitte");
+  assert.equal(main.children.length, 2, "in der Mitte stehen nur die Kapitelboxen");
   // Sitemap links: Kapitelüberschriften, Abschnitte darunter
   const nav = left.querySelector(".gw-bw-sn");
   assert.ok(nav, "Sitemap steht links");
@@ -106,9 +104,9 @@ const structRows = [
   assert.equal(nav.querySelectorAll(".gw-bw-sn-sec").length, 3, "alle Abschnitte in der Sitemap");
   // zweiter Aufruf (z. B. weitere Daten) hängt nichts doppelt an
   ctx.api.bookWideRefresh();
-  assert.equal(main.querySelectorAll(".gw-bw-secs").length, 2, "keine doppelten Listen");
-  assert.equal((main.querySelectorAll(".gw-bw-secs")[0].innerHTML.match(/data-bsec=/g) || []).length, 2, "Abschnitte nicht doppelt");
+  assert.equal(main.querySelectorAll(".gw-bw-secs").length, 0, "auch nach weiteren Daten keine Liste");
   assert.equal(left.querySelectorAll(".gw-bw-sn").length, 1, "keine doppelte Sitemap");
+  assert.equal(left.querySelectorAll(".gw-bw-sn-sec").length, 3, "Abschnitte in der Sitemap nicht doppelt");
   assert.equal(storeData["gw.book.open"], undefined, "ohne Klick wird kein Aufklappzustand gespeichert");
 }
 
