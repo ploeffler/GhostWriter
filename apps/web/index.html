@@ -193,22 +193,25 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
+/* #1492 (Q359): Pfad in eigener Zeile direkt unter dem Kopf, volle Breite, einzeilig und waagrecht scrollbar. Überschreibt nur im Web die geteilte Regel aus app.css. */
+.crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
+.crumbs::-webkit-scrollbar{display:none}
+.crumbs>*{flex:none;white-space:nowrap}
+.crumbs:empty{display:none}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
 /* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
 header .gear{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-height:32px;line-height:1}
 header .gear>span{line-height:1}
 .vers{display:inline-block;font-size:var(--font-11);color:var(--text-faint);white-space:pre-line;line-height:1.15;vertical-align:middle}.vers.warn{color:var(--text-warning-soft);font-weight:600}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
-/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
+/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile (unter dem Kopf) der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
 @media (max-width:600px){
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:var(--font-0);gap:0}
   .vers{display:none}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
-  .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
-  .crumbs::-webkit-scrollbar{display:none}
-  .crumbs>*{flex:none;white-space:nowrap}
+  .crumbs{padding:0 10px}
 }
 
 .gear[hidden]{display:none}
@@ -1041,7 +1044,6 @@ html[data-gw-dichte="ruhig"] [data-gw-hilfe="1"]{display:none}
   <span class="vers" id="vers"></span>
   <span id="ohquota" hidden></span>
   <button class="kistatus" id="kistatus" type="button" aria-label="KI-Status" title="KI-Status"><span class="kistatus-lamp" aria-hidden="true"></span><span class="kistatus-text"></span></button>
-  <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
   <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
   <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
   <button class="gear" id="memBtn" aria-label="Für später merken" title="Für später merken"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
@@ -1050,6 +1052,7 @@ html[data-gw-dichte="ruhig"] [data-gw-hilfe="1"]{display:none}
   <button class="gear" id="runsbtn" aria-label="Ausgabe und Läufe" title="Ausgabe und Läufe"><i class="ti ti-printer"></i></button>
   <button class="gear" id="gear" aria-label="Einstellungen" title="Einstellungen"><i class="ti ti-settings"></i></button>
 </header>
+<nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
 <div id="errtoast" role="alert" hidden></div>
 <div id="unsaved" class="unsavedbar" role="status" hidden></div>
 <div id="update" class="updatebar" role="status" hidden></div>
@@ -2370,7 +2373,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "89d896877a22", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "5d0669b956c6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
