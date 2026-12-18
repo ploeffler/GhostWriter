@@ -6,6 +6,7 @@ from scripts.session_watch import (
     entscheide,
     haltende_rollen,
     juengste,
+    nachricht,
     rolle_aus_label,
     rolle_aus_titel,
     wecken,
@@ -94,6 +95,14 @@ class WecktextTests(unittest.TestCase):
         self.assertIn("nicht berichten", text)
         for rolle in ROLLEN:
             self.assertIn(rolle, wecktext(rolle, []))
+
+
+class NachrichtTests(unittest.TestCase):
+    def test_content_ist_eine_blockliste(self):
+        nutzlast = nachricht("hallo")
+        self.assertEqual(nutzlast["content"], [{"type": "text", "text": "hallo"}])
+        self.assertTrue(nutzlast["run"])
+        self.assertNotIn("message", nutzlast)
 
 
 class TrockenlaufTests(unittest.TestCase):

@@ -110,7 +110,7 @@ const store = extra => Object.assign({"gw.ki.openhands":KEY, "gw.ki.openhands.co
     const q = await api.ohQuotaLoad();
     assert.equal(api.ohQuotaBlocksNewSandbox(), true, "Kontingent ist erschöpft");
     assert.match(api.ohBody(), /data-act="set-oh-sandbox-reinit"/, "Knopf bleibt trotz erschöpftem Kontingent stehen");
-    assert.match(api.ohQuotaText(q), /0 frei|0 von 20/);
+    assert.match(api.ohQuotaText(q), /20\/20 verbraucht/);
     await assert.rejects(() => api.ohSandboxRebuild(), e => /Sandbox-Kontingent erschöpft/.test(e.message));
     assert.ok(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/sandboxes")), "der Versuch wird nicht vorab abgefangen");
   }

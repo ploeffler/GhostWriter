@@ -13,7 +13,10 @@
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
-.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
+/* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
+header .gear{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-height:32px;line-height:1}
+header .gear>span{line-height:1}
+.vers{display:inline-block;font-size:var(--font-11);color:var(--text-faint);white-space:pre-line;line-height:1.15;vertical-align:middle}.vers.warn{color:var(--text-warning-soft);font-weight:600}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
