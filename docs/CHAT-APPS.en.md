@@ -81,6 +81,26 @@ The [official OpenAI file documentation](https://learn.chatgpt.com/docs/artifact
 
 The `lesefassung/<book>` branch only holds the latest reading copies per chapter or section and is never merged. The file shows the state when the action started; after a change it is only refreshed if the action runs again. Each run costs about one Actions minute (no TeX).
 
+## Getting started with OpenHands (#1373)
+
+OpenHands is the agentic path: it works directly in the repository, reads and writes files, opens pull requests and runs tests. No local installation is needed; you need a GitHub account, a repository created from the GhostWriter template and an OpenHands plan.
+
+**In five steps:**
+
+1. **Connect the repository:** Open the book repository in OpenHands and grant access to that repository only.
+2. **Start prompt from `START.md`:** Send the repository link. The assistant reads `START.md` and states what it can do in this session.
+3. **First session:** Start with `New book: <title>` or open an existing book. The first answer shows the bookshelf and the next steps.
+4. **Open the book:** Choose the book and the section. Without write access the assistant only reads and supplies changes as files.
+5. **Start writing:** Work in the chat or in the web app. Every approval and every save request remains a separate, confirmed step.
+
+**What OpenHands handles:** Chat and history, reading and writing files, GitHub (branch, commit, pull request), tests and previews. Work runs in a sandbox; the repository remains the source of truth.
+
+**Roles:** `GW-PLAN` plans and maintains the queue, `GW-CODEBOSS` leads a code session, `GW-CODE` and further code tracks implement one pull request per issue, and `GW-MERGE` merges only after explicit approval. For getting started you only need to talk to the assistant and give your own approvals.
+
+**Cost:** GhostWriter itself charges nothing extra. Your OpenHands plan applies; OpenHands shows usage and credit, and the web app shows the cost of a session. A blanket claim that everything is free would be wrong when OpenHands itself is billed.
+
+**Limits:** Without OpenHands or another GitHub connection, work stays in the chat with file output. Reading works without write access; changes and pull requests do not. Do not put book content or secrets into the chat; approvals require explicit confirmation.
+
 ## OpenHands without a provider key (#1173)
 
 OpenHands tasks use the library's provider configuration from `ai.yml` (`ai.default_provider`, `ai.default_model`). The app derives `llm_model` in the form `provider/model` and sends it at start; no provider key is taken from the browser, and the start carries no `secrets`. The OpenHands key for the account connection stays separate in `gw.ki.openhands`; `gw.ki.keys` is for other AI services and is not read by OpenHands. If `ai.yml`, the provider or the model is missing, the app states the reason and starts nothing. The interface shows only the resolved model, never a key; history, logs and the sandbox receive no provider key.

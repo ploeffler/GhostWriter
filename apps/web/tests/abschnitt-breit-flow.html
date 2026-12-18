@@ -27,7 +27,7 @@ const GW_PORTS={};
 const roleWhy=()=>"", ST=s=>({planned:"geplant",writing:"Schreiben",approved:"abgeschlossen",ready_for_approval:"bereit zum Abschluss"}[s]||s);
 </script>
 <script src="../shared/s01-kern.js"></script><script src="../shared/s03-abschnittsdateien.js"></script>
-<script src="zeitleiste-web.js"></script><script src="abschnitt-breit-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
+<script src="zeitleiste-web.js"></script><script src="spaltengeruest-web.js"></script><script src="abschnitt-breit-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
 <script>
 const sent=[], reads=[]; window.sendPrompt=t=>{sent.push(t);};
 const MS=t=>'---\nstatus: writing\n---\n\n## Manuskript\n\n'+t+'\n';

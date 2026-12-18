@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const css = ["web.css","kopfzeile.css","lampen.css","konten.css","einstellungen.css","regal.css","abschnitt.css","kapitel.css","buch.css","figuren.css","laeufe.css","dialoge.css","spaltengeruest.css","kapitel-tags.css","figur-kopf.css","figur-breit.css","beziehungen.css","figuren-chips.css","buch-chronologie.css","sandbox-wach.css","gespraeche-aufraeumen.css","fortschritt.css"].map(read).join("\n");
 // Vorlage aus der Laufzeit holen (ein JS-Zeichenfolgenliteral)
 // #1308: kein „Nur Text“-Knopf mehr über dem Manuskript; der Zustand kommt aus den Einstellungen
-const breitSrc = read("abschnitt-breit-web.js");
+const breitSrc = read("spaltengeruest-web.js") + "\n" + read("abschnitt-breit-web.js");
 assert.equal(/data-wtext|Nur Text/.test(breitSrc), false, "kein Nur-Text-Knopf auf der Abschnittsseite");
 assert.match(breitSrc, /gw-texton", store\.get\("gw\.wide\.text"\) === "1"/, "beim Aufbau aus dem gemerkten Zustand");
 assert.equal(/\.gw-textbar/.test(css), false, "keine Leiste über dem Text mehr");
@@ -43,7 +43,7 @@ assert.match(html, /id="gw-chars">\s*\{\{#ALL_CHARACTERS\}\}\s*<label/);
 
 // Erkennung mit einfachen Knoten
 const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
-vm.createContext(ctx); vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip, wideFit, wideMargin, bookWideRows, BOOK_TABS};", ctx);
+vm.createContext(ctx); vm.runInContext(read("spaltengeruest-web.js") + "\n" + read("abschnitt-breit-web.js") + "\nthis.api = {wideRole, wideClassify, wideNavData, wideDot, WIDE_ORDER, widePara, wideClip, wideChronRows, wideChatContext, wideChatPrompt, wideChatProposal, wideChatClip, wideFit, wideMargin, bookWideRows, BOOK_TABS, bookFigureInitials, bookFigureAvatar};", ctx);
 const node = (sels, attr) => ({getAttribute: a => a === "data-gw-if" ? (attr || null) : null, querySelector: s => sels.includes(s) ? {} : null});
 const R = {goal:node(["#gw-goal"]), marker:node([], "MARKERS"), markerOhneAttr:node([".gw-mk"]), checks:node([], "CHECKS_JSON"), checksInhalt:node(["[data-gw-checks]"]), hints:node([], "HINTS"), chars:node([], "CHARACTERS_ENABLED"), charsInhalt:node(["#gw-chars"]),
   ms:node(["#gw-ms"]), fc:node(["#gw-fc"]), steer:node(["[data-task]"]), save:node(["#gw-save"]), fremd:node([])};
@@ -118,6 +118,14 @@ assert.match(src, /wideChat\(main, nd, byRole\.ms\)/);
 assert.match(src, /data-wchat="send"/); assert.match(src, /Kontext: /); assert.match(src, /data-wchat-prop/);
 // A1: Quota sperrt im Abschnitts-Chat nur die Neuanlage, nicht das Senden in bestehender Sandbox
 assert.match(src, /send\.disabled = !loaded \|\| busy \|\| !ohKey\(\) \|\| !ohConsentOk\(\) \|\| ohQuotaBlocksStart\(\)/);
+// #1491: Figurenreiter zeigt ein Foto (28 px, 70 % der 40 px der Gesamtliste) oder Initialen
+assert.equal(ctx.api.bookFigureInitials("Anna Maria"), "AM");
+assert.equal(ctx.api.bookFigureInitials("  "), "?");
+assert.match(ctx.api.bookFigureAvatar({C_NAME:"Anna", C_PORTRAIT:"bild:anna.jpg"}), /<img class="gw-bw-fig-av" src="bild:anna.jpg" alt=""/);
+const ohneBild = ctx.api.bookFigureAvatar({C_NAME:"Anna Maria"});
+assert.match(ohneBild, /gw-bw-fig-av-ph/); assert.match(ohneBild, />AM</); assert.match(ohneBild, /aria-hidden="true"/);
+assert.match(src, /\$\{bookFigureAvatar\(r\)\}/);
+assert.match(read("buch-breit.css"), /\.gw-bw-fig-av\{width:28px;height:28px/);
 assert.doesNotMatch(src, /send\.disabled = .*ohQuotaBlocked\(\)/);
 assert.match(src, /bestehende Sandbox wird weiter genutzt/);
 // #1300: breite Buchansicht mit Kapiteln/Abschnitten links und Reitern rechts
