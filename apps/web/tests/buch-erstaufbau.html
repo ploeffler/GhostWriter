@@ -41,7 +41,7 @@ window.cached = p => p === "p1" ? {text:"status: approved"} : null;
 window.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
 window.ST = s => s;
 </script>
-<script src="../abschnitt-breit-web.js"></script>
+<script src="../spaltengeruest-web.js"></script><script src="../abschnitt-breit-web.js"></script>
 <script>
 try {
   const q = s => document.querySelector(s), ok = (v, m) => { if (!v) throw new Error(m); };

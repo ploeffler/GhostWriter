@@ -31,7 +31,7 @@
     <div data-gw-if="MATTER_FRONT"><div>Vorwort</div><button type="button" class="gw-ch gw-mt" data-id="m1" data-title="Vorwort">Vorwort</button></div>
     <div data-gw-if="CHAPTERS"><div><button type="button" class="gw-ch gw-card" data-id="c1" data-number="1" data-title="Kapitel 1">Kapitel 1<span class="gw-e">1 von 2</span></button><button type="button" class="gw-ed">bearbeiten</button></div><div><button type="button" class="gw-ch gw-card" data-id="c2" data-number="2" data-title="Kapitel 2">Kapitel 2</button></div></div>
     <div data-gw-if="MATTER_BACK"><div>Nachwort</div></div>
-    <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 2 Einträge</div>
+    <div data-gw-if="CHRONOLOGY_TEXT">Chronologie: 4 Einträge</div>
     <div data-gw-if="CHECKS_RECENT_TEXT">Letzte Prüfungen: Sprache ✓</div>
   </div>
   <div data-gw-goal="1">Schreibziel</div>
@@ -55,11 +55,23 @@ window.cached = p => p === "p1" ? {text:"status: approved\n\n### Unterpunkt"} : 
 window.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
 window.ST = s => ({planned:"geplant", writing:"schreiben", approved:"freigegeben"}[s] || s);
 window.sendPrompt = msg => { window.opened = msg && msg.args && (msg.args.section_id || msg.args.chapter_id); window.action = msg && msg.action; };
+window.getFile = async p => {
+  if (p === "story/chronology.yml" && !location.search.includes("leer")) return {text:`entries:
+  - {id: chr-1, kind: point, date: 1944-05-12, what: Ankunft im Hafen, chapter: c1}
+  - {id: chr-2, kind: point, date: 1950, what: Später, chapter: c2}
+  - {id: chr-3, kind: point, date: 1944-01-01, what: Vorgeschichte, chapter: c9}
+  - {id: chr-4, kind: point, what: Ohne Datum}
+`};
+  throw {message:"nf"};
+};
 window.GW = {message:(text, action, args) => ({text, action, args})};
 window.charListData = async () => ({CHARACTERS:[
   {C_ID:"char-a", C_NAME:"Ada", C_ROLE:"Hauptfigur", C_USED:"2 Abschnitte"},
   {C_ID:"char-b", C_NAME:"Berta", C_ROLE:"Nebenfigur", C_USED:"1 Abschnitt"}]});
 </script>
+<script src="../spaltengeruest-web.js"></script>
+<script src="../vendor/js-yaml.min.js"></script>
+<script src="../zeitleiste-web.js"></script>
 <script src="../abschnitt-breit-web.js"></script>
 <script src="../buch-verlauf-web.js"></script>
 <script>
@@ -68,6 +80,15 @@ window.charListData = async () => ({CHARACTERS:[
     const q = s => document.querySelector(s), frame = q("#gw-frame");
     bookWideApply(document.getElementById("gw"));
     const ok = (v, m) => { if (!v) throw new Error(m); };
+    if (location.search.includes("leer")){
+      await new Promise(done => setTimeout(done, 30));
+      const chron = q('[data-bpane="chron"]');
+      ok(chron && /Chronologie: 4 Einträge/.test(chron.textContent), "Überschrift bleibt stehen");
+      ok(/Noch keine Chronologie im Buch/.test(chron.textContent), "leere Chronologie wird erklärt");
+      ok(!chron.querySelector("[data-bchron-chapter]"), "keine Einträge ohne Daten");
+      document.getElementById("result").textContent = "PASS: leere Chronologie";
+      return;
+    }
     if (window.innerWidth >= 1400){
       ok(frame.classList.contains("gw-book-wide"), "Buchansicht ist breit");
       ok(getComputedStyle(frame).display === "grid", "Buchansicht ist ein Raster");
@@ -121,6 +142,17 @@ window.charListData = async () => ({CHARACTERS:[
       ok(q('[data-bpane="chars"] [data-bfig="char-a"]'), "Figur ist eine Zeile");
       ok(/Hauptfigur/.test(q('[data-bpane="chars"]').textContent) && /2 Abschnitte/.test(q('[data-bpane="chars"]').textContent), "Name, Rolle und Status");
       ok(!q("[data-bchars]"), "kein alter Figuren-Knopf");
+      // Chronologie-Reiter: Liste mit Jahresgruppen statt Pfeil (#1496)
+      await new Promise(done => setTimeout(done, 30));
+      const chron = q('[data-bpane="chron"]');
+      ok(chron && chron.querySelector(".gw-bw-chron-list"), "Chronologie zeigt eine Liste");
+      ok(/1944/.test(chron.textContent) && /1950/.test(chron.textContent) && /Ohne Datum/.test(chron.textContent), "Jahresgruppen und Einträge ohne Datum");
+      ok(/Ankunft im Hafen/.test(chron.textContent) && /Kapitel 1/.test(chron.textContent), "Datum, Text und Kapitel stehen am Eintrag");
+      ok(!chron.querySelector(".ti-chevron-right"), "kein Pfeil, der Aufklappen vortäuscht");
+      chron.querySelector('[data-bchron-chapter="c1"]').click();
+      ok(window.action === "view.chapter" && window.opened === "c1", "Eintrag öffnet das Kapitel");
+      q('[data-bpane="chron"] [data-bchron-open]').click();
+      ok(window.action === "view.timeline", "„Alle öffnen“ öffnet die Zeitleiste");
       // Rechte Spalte einklappen: keine Rasterspur, kein Trenner, Knopf bleibt in der Mitte
       q("[data-bfold]").click();
       ok(frame.classList.contains("gw-side-off"), "Reiterspalte klappt ein");
@@ -131,7 +163,7 @@ window.charListData = async () => ({CHARACTERS:[
       q("[data-bfold]").click();
       ok(!frame.classList.contains("gw-side-off"), "Reiterspalte klappt wieder aus");
       ok(getComputedStyle(q(".gw-bw-right")).display === "flex", "rechte Spalte ist wieder da");
-      document.getElementById("result").textContent = "PASS: Buchansicht breit, Reihenfolge, Sitemap, Prüfungen, Figuren, Einklappen";
+      document.getElementById("result").textContent = "PASS: Buchansicht breit, Reihenfolge, Sitemap, Chronologie, Prüfungen, Figuren, Einklappen";
     } else {
       ok(!frame.classList.contains("gw-book-wide"), "schmal kein Umbau");
       ok(getComputedStyle(frame).display === "flex", "schmal bleibt gestapelt");

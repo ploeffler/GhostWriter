@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const src = read("abschnitt-breit-web.js");
 const ctx = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, document:{}, window:{}, console};
 vm.createContext(ctx);
-vm.runInContext(src + "\nthis.api = {wideChatPrompt, wideChatVisible, wideChatStartOpts, WCHAT_ROLE, WCHAT_FIGURE};", ctx);
+vm.runInContext(read("spaltengeruest-web.js") + "\n" + src + "\nthis.api = {wideChatPrompt, wideChatVisible, wideChatStartOpts, WCHAT_ROLE, WCHAT_FIGURE};", ctx);
 const api = ctx.api;
 
 // Feste Rolle: Assistent des Autors, ausdrücklich keine Figurenrolle

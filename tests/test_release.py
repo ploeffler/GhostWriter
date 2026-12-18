@@ -51,16 +51,37 @@ class ReleaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_root(tmp)
             problems = ' '.join(release.check('1.0.0', '1.0.0', root, milestone=31))
-            self.assertIn('31 offene Issues', problems)
+            self.assertIn('31 nicht gelieferte Issues', problems)
             self.assertIn('Meilenstein 1.0.0', problems)
 
     def test_check_accepts_empty_milestone(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(release.check('1.0.0', '1.0.0', make_root(tmp), milestone=0), [])
 
-    def test_milestone_open_issues_uses_api(self):
-        self.assertEqual(release.milestone_open_issues('1.0.0', api=lambda v: 7), 7)
-        self.assertIsNone(release.milestone_open_issues('unsinn', api=lambda v: 7))
+    def test_milestone_trennt_geliefert_und_offen(self):
+        def api(path):
+            if path.startswith('/milestones'):
+                return [{'number': 7, 'title': 'v1.0.0'}]
+            if path.startswith('/issues'):
+                return [{'number': n} for n in (1, 2, 3)]
+            if path.startswith('/pulls'):
+                return [{'number': 9, 'merged_at': '2026-01-01', 'title': '#1: fertig',
+                         'body': 'Refs #1'},
+                        {'number': 10, 'merged_at': None, 'title': '#2: offen', 'body': 'Closes #2'}]
+            return None
+        self.assertEqual(release.milestone_status('1.0.0', api=api),
+                         {'open': 3, 'delivered': 1, 'pending': 2})
+        self.assertEqual(release.milestone_open_issues('1.0.0', api=api), 2)
+
+    def test_milestone_ohne_treffer(self):
+        def api(path):
+            return [{'number': 7, 'title': 'v2.0.0'}] if path.startswith('/milestones') else []
+        self.assertEqual(release.milestone_status('1.0.0', api=api),
+                         {'open': 0, 'delivered': 0, 'pending': 0})
+
+    def test_milestone_unlesbar(self):
+        self.assertIsNone(release.milestone_status('1.0.0', api=lambda path: None))
+        self.assertIsNone(release.milestone_status('unsinn', api=lambda path: []))
 
     def test_check_refuses_wrong_confirmation_version_or_missing_notes(self):
         with tempfile.TemporaryDirectory() as tmp:

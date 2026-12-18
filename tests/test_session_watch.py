@@ -8,6 +8,7 @@ from scripts.session_watch import (
     juengste,
     nachricht,
     boss_auftrag,
+    verteilung_schief,
     version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
@@ -106,8 +107,17 @@ class BossTests(unittest.TestCase):
         self.assertIn("1.9.20", text)
         self.assertIn("in-arbeit:", text)
 
-    def test_boss_bleibt_still_wenn_arbeit_verteilt_ist(self):
-        self.assertIsNone(boss_auftrag({"GW-CODE": [1]}, 25, "1.9.20"))
+    def test_boss_bleibt_still_wenn_arbeit_gleichmaessig_verteilt_ist(self):
+        haelt = {"GW-CODE": [1], "GW-CODE-2": [2], "GW-CODE-3": [3]}
+        self.assertFalse(verteilung_schief(haelt))
+        self.assertIsNone(boss_auftrag(haelt, 25, "1.9.20"))
+
+    def test_boss_verteilt_um_wenn_eine_spur_alles_haelt(self):
+        haelt = {"GW-CODE": [1, 2, 3, 4, 5]}
+        self.assertTrue(verteilung_schief(haelt))
+        text = boss_auftrag(haelt, 25, "1.9.20")
+        self.assertIn("schief", text)
+        self.assertIn("GW-CODE 5", text)
 
     def test_boss_bleibt_still_ohne_offene_zeilen(self):
         self.assertIsNone(boss_auftrag({}, 0, "1.9.20"))
