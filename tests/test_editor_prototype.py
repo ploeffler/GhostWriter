@@ -35,6 +35,18 @@ class EditorPrototype(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
 
+    def test_abschnittstitel_und_editor_ohne_leerflaeche_breit(self):   # #1501
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'abschnitt-layout-flow.html', extra=('--window-size=1600,1000',))
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
+    def test_abschnittstitel_und_editor_ohne_leerflaeche_schmal(self):   # #1501
+        html = self.browser('', page=ROOT / 'apps' / 'web' / 'tests' / 'abschnitt-layout-flow.html', extra=('--window-size=1000,900',))
+        result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
+        self.assertIsNotNone(result)
+        self.assertTrue(result.group(1).startswith('PASS:'), result.group(1))
+
     def test_milkdown_modus_ist_optional(self):   # #1154
         html = self.browser('?editor=milkdown', page=ROOT / 'apps' / 'web' / 'tests' / 'milkdown-mode.html')
         result = re.search(r'<p id="result"[^>]*>(.*?)</p>', html, re.S)
