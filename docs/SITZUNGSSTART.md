@@ -33,6 +33,64 @@ Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.
 6. Secrets und Buchinhalte nie in Commits, PRs oder Issues.
 7. GW-CODEBOSS bleibt; CODEBOSS entfernt eine Worker-Sandbox erst, wenn alle Aufträge des Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist (#1337).
 
+## Lebenszeit einer Sitzung
+
+Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild gilt für GW-CODE, GW-CODE-2, GW-AGENT und GW-MERGE gleich; es sagt, in welchem Zustand die Sitzung ist und was als Nächstes zu tun ist.
+
+| Zustand | Bedeutung |
+|---|---|
+| `neu` | Sitzung angelegt, noch kein Auftrag |
+| `verbunden` | Rolle zugewiesen, Sandbox bereit, Labels gesetzt |
+| `arbeitet` | Auftrag läuft, Q-Zeile und Issue sind gesetzt |
+| `unterbrochen` | Arbeit angehalten, Stand gesichert (Branch, Entwurf-PR, Gesprächssicherung) |
+| `übergeben` | Übergabe nach Kurzvorlage liegt im Issue, `Weiter:` benannt |
+| `abgelaufen` | Rolle gehört einem Nachfolger, die Sitzung wird nicht mehr geweckt |
+| `ersetzt` | Nachfolger hat übernommen und den Stand selbst geprüft |
+
+```
+   neu ──Zustimmung, Rolle, Sandbox──▶ verbunden ──„Q<Nr> umsetzen“──▶ arbeitet
+                                                                        │
+        „stop, gesichert übergeben“ ◀───────────────────────────────────┤
+                    │                                                   │
+                    ▼                                                   │
+               unterbrochen ──Kurzvorlage + „Weiter:“──▶ übergeben ◀────┘ (Auftrag fertig)
+                                                            │
+                                    Rollenregister getauscht │
+                                                            ▼
+                                                       abgelaufen ──Nachfolger prüft Stand──▶ ersetzt
+```
+
+| Übergang | Auslöser | Verantwortlich | Beleg |
+|---|---|---|---|
+| `neu → verbunden` | Autor startet die Sitzung; Zustimmung der Bibliothek, Sandbox bereit | Autor | Anker der Sandbox, Labels `in-arbeit:code` und Rollen-Label am Issue |
+| `verbunden → arbeitet` | Kurzbefehl `Q<Nr> umsetzen` | Sitzung | Branch, offener PR mit `Refs #N` |
+| `arbeitet → unterbrochen` | Kurzbefehl `stop, gesichert übergeben`; sonst niemand | Autor | Branch gepusht, Entwurf-PR oder PR-Kommentar, Gesprächssicherung ([Session sichern](SESSION-SICHERUNG.md)) |
+| `unterbrochen → übergeben` | Übergabe nach Kurzvorlage mit `Weiter:` im Auftrags-Issue | Sitzung | Kommentar im Issue, drei Zeilen an den Autor |
+| `arbeitet → übergeben` | Auftrag fertig: PR offen, Prüfbericht im PR | Sitzung | PR-Link, Übergabe im Issue |
+| `übergeben → abgelaufen` | Rollenregister wird getauscht ([#1410](https://github.com/ploeffler/GhostWriter/issues/1410)) | Autor oder Koordinator | Registereintrag |
+| `abgelaufen → ersetzt` | Nachfolger liest die Übergabe und prüft den Stand selbst | Nachfolger | erste Meldung des Nachfolgers im Issue |
+
+**Sonderfälle** ändern den Zustand nicht, sie ändern nur den nächsten Schritt:
+
+| Lage | Was die Sitzung tut |
+|---|---|
+| Sandbox `PAUSED` | Beim Senden fortsetzen; kein neuer Anker, keine neue Sandbox |
+| Sandbox `MISSING` | Nichts automatisch anlegen; „Neu initialisieren“ anbieten ([Einstellungen](../apps/web/einstellungen-web.js), Karte „Sandbox und Verbindungscheck“) |
+| Meldung und Repository widersprechen sich | Dem Repository glauben; den Widerspruch in der Übergabe nennen, statt ihn still zu glätten |
+| Sandbox-Kontingent erschöpft | Kein neuer Start; Auftrag aufnehmen, wenn das Kontingent wieder frei ist, und das in der Übergabe sagen |
+
+**Beispiel vom Anlegen bis zum Ersetzen** (echte Bezeichnungen): GW-CODE liest `Q366 umsetzen` aus [#806](https://github.com/ploeffler/GhostWriter/issues/806), setzt `in-arbeit:code` und `in-arbeit:gw-code` an [#1413](https://github.com/ploeffler/GhostWriter/issues/1413) (`neu → verbunden`), arbeitet auf `feature/1413-neu-initialisieren` und öffnet [#1530](https://github.com/ploeffler/GhostWriter/pull/1530) (`verbunden → arbeitet → übergeben`). Wird die Sitzung vorher unterbrochen, sichert `stop, gesichert übergeben` den Branch und schreibt die Übergabe mit `Weiter:` ins Issue (`unterbrochen → übergeben`). GW-CODEBOSS tauscht im Rollenregister auf einen Nachfolger (`übergeben → abgelaufen`); der Nachfolger liest die Übergabe, prüft den PR-Stand und meldet sich im Issue (`abgelaufen → ersetzt`).
+
+**Wo die bestehenden Stücke stehen:** Kurzbefehle hier (unten), Kurzvorlage in [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen), Gesprächssicherung in [Session sichern](SESSION-SICHERUNG.md), Rollen und Register in [Rollen](DOKUMENTATION-PFLEGE.md#planung-umsetzungsvorlagen-und-allgemeine-skills). Nichts davon ist doppelt beschrieben: dieses Bild ordnet sie ein.
+
+### Gespräch kurz, Sandbox lang
+
+**Festlegung (16.12.2026, [#1412](https://github.com/ploeffler/GhostWriter/issues/1412)):** Der Drift hängt an der Laufzeit des **Gesprächs**, nicht am Alter der **Sandbox**. Die Sandbox ist eine Maschine: pausieren, fortsetzen, kostet nichts. Das Gespräch trägt Zustand – und je länger, desto mehr trägt es Falsches mit.
+
+- **Gespräch so kurz wie der Auftrag.** Worker je Auftrag, Planer je Planungslauf, Koordinator täglich oder wenn der Autor genug hat. Neustart ist der Normalfall.
+- **Sandbox bleibt.** Wiederverwendung statt Neuanlegen ([#1415](https://github.com/ploeffler/GhostWriter/issues/1415)); ein Neustart darf keine neue Sandbox erzeugen, deshalb muss „Neu initialisieren“ billig sein ([#1413](https://github.com/ploeffler/GhostWriter/issues/1413)).
+- **Übergeben wird über das Repository**, nicht über die Gesprächshistorie ([#1410](https://github.com/ploeffler/GhostWriter/issues/1410)): Queue, offene Labels, offene PRs, letzte Übergabe. Ein neuer Koordinator findet damit am ersten Tag alles ohne Rückfrage.
+
 ## Kurzvorlage für Aufträge und Übergaben
 
 Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen) (Auftrag: Q-Nummer und Issue, Ziel in einem Satz, Dateien, Stufe; Übergabe: fertig oder blockiert, PR, Prüfung, Verbrauch und Stufe, Offenes), je höchstens 6 Zeilen. Alles Weitere steht im Issue. Antworten an den Koordinator sind höchstens 3 bis 6 Zeilen: Ergebnis, PR-Link, Prüfung, offene Frage; keine Wiederholung des Auftrags, keine Prozessbeschreibung, keine Fußnoten, Details nur auf Nachfrage.
