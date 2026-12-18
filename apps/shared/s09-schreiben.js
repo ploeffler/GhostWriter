@@ -146,9 +146,28 @@ async function saveSection(data){
       md = setBlock(md, "Manuskript", data.manuscript);
     }
     if (data.fact_check) md = setFact(md, data.fact_check);
-    if (Array.isArray(data.characters)){   // Figuren (#1049): nur schreiben, wenn sich die Auswahl geändert hat; unbekannte Kennungen bleiben unberührt
-      const have = h.characters || [], known = new Set(charItems().map(c => c.id)), want = data.characters.filter(id => known.has(id));
+    const rawChars = Array.isArray(data.characters) ? data.characters : null;
+    if (rawChars){   // Figuren (#1049): nur schreiben, wenn sich die Auswahl geändert hat; unbekannte Kennungen bleiben unberührt
+      const have = h.characters || [], known = new Set(charItems().map(c => c.id)), want = rawChars.filter(id => !id.startsWith("place:") && known.has(id));
       if (want.length !== have.filter(id => known.has(id)).length || want.some(id => !have.includes(id))) md = setSecChars(md, [...have.filter(id => want.includes(id) || !known.has(id)), ...want.filter(id => !have.includes(id))]);
+    }
+    /* Orte (#1498): Die Auswahl steht in story/places.yml unter `sections`; `place:` markiert die Felder im Abschnittsformular,
+       das leere `place:` zeigt an, dass der Ortsblock vorhanden ist und auch eine leere Auswahl geschrieben werden muss. */
+    let placeFile = null, placeSeen = null;
+    if (rawChars && rawChars.includes("place:")){
+      const ids = rawChars.filter(id => id.startsWith("place:") && id.length > 6).map(id => id.slice(6)), path = "story/places.yml";
+      try {
+        const pf = await getFile(path, work, true), pl = window.jsyaml.load(pf.text) || {}, places = Array.isArray(pl.places) ? pl.places : [];
+        placeSeen = {sha: pf.sha || null, text: pf.text};
+        let changedPlaces = false;
+        places.forEach(p => {
+          if (!p || !p.id) return;
+          const cur = Array.isArray(p.sections) ? p.sections.slice() : [], want = ids.includes(p.id);
+          if (cur.includes(x.s.id) === want) return;
+          changedPlaces = true; p.sections = want ? [...cur, x.s.id] : cur.filter(v => v !== x.s.id); if (!p.sections.length) delete p.sections;
+        });
+        if (changedPlaces) placeFile = {path, content: window.jsyaml.dump(pl, {lineWidth: -1, noRefs: true})};
+      } catch (e) { if (e && e.code === "conflict") throw e; }
     }
     // Seit dem Laden anderswo geändert: überschneidungsfreie Stellen dreiseitig zusammenführen, nur echte Überschneidungen abbrechen (#932)
     if (seen && seen.sha && cur.sha && seen.sha !== cur.sha && seen.text !== cur.text){
@@ -157,10 +176,13 @@ async function saveSection(data){
       if (m3Conflicts(chunks)) throw {code:"conflict", message:"Der Abschnitt wurde an derselben Stelle geändert. Deine Eingaben bleiben stehen; bitte kopieren und neu laden."};
       md = m3Join(chunks, []);
     }
-    const files = md === cur.text ? [] : [{path:x.s.path, content:md}], what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
-    const r = local ? await localCommit(files, what, {action:"section.update", seen:{[x.s.path]: cur.sha || null}, base:{[x.s.path]: cur.text}}) : await commit(files, what, {action:"section.update"});
+    const files = []; if (md !== cur.text) files.push({path:x.s.path, content:md}); if (placeFile) files.push(placeFile);
+    const what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
+    const seenFiles = {[x.s.path]: cur.sha || null}, baseFiles = {[x.s.path]: cur.text};
+    if (placeFile && placeSeen){ seenFiles[placeFile.path] = placeSeen.sha; baseFiles[placeFile.path] = placeSeen.text; }
+    const r = local ? await localCommit(files, what, {action:"section.update", seen:seenFiles, base:baseFiles}) : await commit(files, what, {action:"section.update"});
     // Stand nach dem Speichern neu merken, sonst hält der nächste Speichervorgang den eigenen Stand für fremd (#932)
-    if (files.length){ try { const nf = await getFile(x.s.path, S.readRef, true); if (nf && nf.text === md) S.secFile = nf; else S.secFile = {text:md, sha:""}; } catch (e) { S.secFile = {text:md, sha:""}; } }
+    if (md !== cur.text){ try { const nf = await getFile(x.s.path, S.readRef, true); if (nf && nf.text === md) S.secFile = nf; else S.secFile = {text:md, sha:""}; } catch (e) { S.secFile = {text:md, sha:""}; } }
     S.msg = savedMsg("Gespeichert.", r);
   };
   try {

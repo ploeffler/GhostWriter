@@ -51,6 +51,19 @@ async function draw(data,after){ $('app').innerHTML='<div class="one"><div id="g
 document.getElementById('result').textContent='stage draw'; store.set('gw.wide.text','');
 await draw();
 const wrap=q('#gw-abschnitt'); assert(wrap.dataset.wide==='on','Blöcke nicht erkannt: '+wrap.dataset.wide);
+// Figuren als Chips mit Suchfeld (#1498); die Kontrollkästchen bleiben die Datenquelle
+const chipNames=()=>qa('#gw-chars .gw-chip-name').map(b=>b.textContent);
+assert(q('#gw-chars').classList.contains('gw-chipbox'),'Chip-Feld fehlt'); assert(chipNames().join('|')==='Anna','Chips: '+chipNames());
+assert(q('#gw-chars input[value=c1]').checked&&!q('#gw-chars input[value=c2]').checked,'Checkboxen nicht übernommen');
+const combo=q('#gw-chars [role=combobox]'); assert(combo&&combo.getAttribute('aria-describedby')==='gw-char-hint','Combobox fehlt');
+combo.value='Ber'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick();
+assert(qa('#gw-char-sug [role=option]').some(x=>x.textContent==='Bernd'),'Vorschlag Bernd fehlt'); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+assert(chipNames().join('|')==='Anna|Bernd'&&q('#gw-chars input[value=c2]').checked,'Hinzufügen per Tastatur: '+chipNames());
+if(wide) assert(/\(2\)/.test(q('.gw-tab[data-tab=chars]').textContent),'Zähler zählt nicht die gewählten: '+q('.gw-tab[data-tab=chars]').textContent);
+q('#gw-chars .gw-chip-x[aria-label="Anna entfernen"]').click(); assert(chipNames().join('|')==='Bernd'&&!q('#gw-chars input[value=c1]').checked,'Entfernen per Kreuz: '+chipNames());
+combo.value='Anna'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+assert(chipNames().join('|')==='Anna|Bernd','Hinzufügen per Eingabetaste: '+chipNames());
+combo.value='Zoe'; combo.dispatchEvent(new Event('input',{bubbles:true})); await tick(); assert(qa('#gw-char-sug [role=option]').some(x=>/Neue Figur anlegen/.test(x.textContent)),'Anlegen-Vorschlag fehlt'); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
 // Blockfolge wie bisher von oben nach unten
 const ids=['#gw-goal','[data-gw-if=MARKERS]','[data-gw-if=CHECKS_JSON]','[data-gw-if=HINTS]','#gw-chars','.EasyMDEContainer','#gw-fc','[data-task=Recherche]','#gw-save'];
 if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) assert(tops[i]>tops[i-1],'Reihenfolge unter 1400 px verändert: '+ids[i]+' '+JSON.stringify(tops));
