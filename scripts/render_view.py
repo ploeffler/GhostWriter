@@ -4218,6 +4218,41 @@ def anecdotes_view(base, config, args):
     return '\n'.join(out) + '\n'
 
 
+TALK_FIELD_LABELS = {'traits': ('Eigenschaften', 'Traits'), 'voice': ('Sprechweise', 'Voice'), 'short': ('Ein Satz', 'One sentence'),
+                      'appearance': ('Aussehen', 'Appearance'), 'age': ('Alter', 'Age'), 'description': ('Beschreibung', 'Description'),
+                      'notes': ('Notizen', 'Notes'), 'relation': ('Beziehung', 'Relationship')}
+TALK_FUND_KINDS = {'anekdote': ('Anekdote', 'Anecdote'), 'eigenschaft': ('Figur-Eigenschaft', 'Character trait'),
+                   'chronologie': ('Chronologie', 'Chronology'), 'widerspruch': ('Widerspruch', 'Contradiction'),
+                   'recherche': ('Recherche', 'Research')}
+TALK_FUND_TARGETS = {'anekdoten/': ('anekdoten/', 'anekdoten/'),
+                     'story/timeline.yml': ('story/timeline.yml (Vorschlag)', 'story/timeline.yml (suggestion)'),
+                     'widerspruch': ('Widerspruchsnotiz', 'contradiction note'), 'recherche': ('recherche/', 'recherche/')}
+
+
+def fund_values(fund, item, en):
+    """Fundstück der Phase `fund` (#1508): Art, Ziel, Quelle und der vom Assistenten extrahierte, im Formular änderbare Inhalt.
+    Geschrieben wird nichts; die Entscheidung des Autors kommt als Nachricht der Karte zurück."""
+    from datetime import date
+    fund = fund or {}
+    kind = str(fund.get('kind') or 'anekdote')
+    if kind not in TALK_FUND_KINDS:
+        raise SystemExit(f'fund.kind: {", ".join(TALK_FUND_KINDS)}')
+    default = {'anekdote': 'anekdoten/', 'eigenschaft': '', 'chronologie': 'story/timeline.yml',
+               'widerspruch': 'widerspruch', 'recherche': 'recherche/'}[kind]
+    target = str(fund.get('target') or default)
+    if target in TALK_FUND_TARGETS:
+        target_text = TALK_FUND_TARGETS[target][1 if en else 0]
+    elif target in TALK_FIELD_LABELS:
+        target_text = TALK_FIELD_LABELS[target][1 if en else 0]
+    else:
+        target_text = target or ('field of the character' if en else 'Feld der Figur')
+    name = item['name'] if item else ''
+    source = str(fund.get('source') or (f'Conversation with {name}, {date.today():%d.%m.%Y}' if en else
+                                        f'Gespräch mit {name}, {date.today():%d.%m.%Y}'))
+    return {'FUND_KIND': kind, 'FUND_KIND_TEXT': TALK_FUND_KINDS[kind][1 if en else 0], 'FUND_TARGET': target,
+            'FUND_TARGET_TEXT': target_text, 'FUND_SOURCE': source, 'FUND_TEXT': str(fund.get('text') or '')}
+
+
 def character_talk_view(base, config, args):
     """Steuerkarte für das Figurengespräch (#431, Vorlage figurengespraech): Start, Knöpfe während des Gesprächs, Karte „Erkenntnisse“.
     Aufruf `character-talk [<Figur>] [--draft {phase, until, insights:[{field, text}]}]`. Nur lesend; die Antworten der Figur stehen
@@ -4229,8 +4264,8 @@ def character_talk_view(base, config, args):
         draft = read_json_arg(raw)
     en = UI.get('language') == 'en'
     phase = draft.get('phase') or ('active' if args.where else 'start')
-    if phase not in ('start', 'active', 'insights'):
-        raise SystemExit('phase: start, active oder insights')
+    if phase not in ('start', 'active', 'insights', 'fund'):
+        raise SystemExit('phase: start, active, insights oder fund')
     items = character_items(config)
     figures = []
     for i in items:
@@ -4258,9 +4293,7 @@ def character_talk_view(base, config, args):
                          f'{plural(len(events), "Ereignis", "Ereignisse")} ({sure} belegt, {near} angenähert)') if events else \
                         ('no events up to here' if en else 'keine Ereignisse bis hierher')
     insights = []
-    labels = {'traits': ('Eigenschaften', 'Traits'), 'voice': ('Sprechweise', 'Voice'), 'short': ('Ein Satz', 'One sentence'),
-              'appearance': ('Aussehen', 'Appearance'), 'age': ('Alter', 'Age'), 'description': ('Beschreibung', 'Description'),
-              'notes': ('Notizen', 'Notes'), 'relation': ('Beziehung', 'Relationship')}
+    labels = TALK_FIELD_LABELS
     head = character_file(base, item)[0] if item else {}
     for n, ins in enumerate(draft.get('insights') or []):
         field = str(ins.get('field') or '')
@@ -4269,10 +4302,13 @@ def character_talk_view(base, config, args):
         cur = head.get(field)
         cur = ', '.join(cur) if isinstance(cur, list) else ('' if cur is None else str(cur))
         insights.append({'I_IDX': n, 'I_FIELD': field, 'I_FIELD_TEXT': labels[field][1 if en else 0], 'I_TEXT': str(ins.get('text') or ''), 'I_CURRENT': cur or '–'})
+    fund = fund_values(draft.get('fund'), item, en)
+    values = {'TALK_PHASE': phase, 'TALK_FIGURE_ID': item['id'] if item else '', 'TALK_FIGURE_NAME': item['name'] if item else '',
+              'TALK_PORTRAIT': next((f['F_PORTRAIT'] for f in figures if item and f['F_ID'] == item['id']), ''),
+              'TALK_UNTIL': until, 'TALK_UNTIL_TEXT': until_text, 'TALK_KNOWLEDGE_TEXT': knowledge,
+              'TALK_EVAL': '1' if draft.get('eval') else '', 'TALK_SAVE': '1' if draft.get('save') else '',
+              'TALK_TAKE': '1' if draft.get('take') else '', **fund}
     if not args.text:
-        values = {'TALK_PHASE': phase, 'TALK_FIGURE_ID': item['id'] if item else '', 'TALK_FIGURE_NAME': item['name'] if item else '',
-                  'TALK_PORTRAIT': next((f['F_PORTRAIT'] for f in figures if item and f['F_ID'] == item['id']), ''),
-                  'TALK_UNTIL': until, 'TALK_UNTIL_TEXT': until_text, 'TALK_KNOWLEDGE_TEXT': knowledge}
         return fill('figurengespraech.html', values, {'FIGURES': figures, 'PLACES': places, 'INSIGHTS': insights})
     name = item['name'] if item else ''
     if phase == 'start':
@@ -4285,12 +4321,24 @@ def character_talk_view(base, config, args):
         out = [('### 💬 Conversation with ' if en else '### 💬 Gespräch mit ') + name, f'{"Knowledge up to" if en else "Wissensstand bis"}: {until_text}' + (f' · {knowledge}' if knowledge else ''), '',
                ('The conversation runs in the chat. Controls: `End conversation` · `Change position: until <place>` · `Talk to <Name> until <place>` (switch character).' if en else
                 'Das Gespräch läuft im Chat. Steuerung: `Gespräch beenden` · `Stelle ändern: bis <Stelle>` · `Figurengespräch <Name> bis <Stelle>` (Figur wechseln).')]
+    elif phase == 'fund':
+        out = [('### 💬 Finding from the conversation with ' if en else '### 💬 Fundstück aus dem Gespräch mit ') + name, '',
+               ('%s: %s · %s: %s' % ('Kind' if en else 'Art', fund['FUND_KIND_TEXT'], 'Target' if en else 'Ziel', fund['FUND_TARGET_TEXT'])), '',
+               fund['FUND_TEXT'] or ('(no content)' if en else '(kein Inhalt)'), '',
+               f'{("Source" if en else "Quelle")}: {fund["FUND_SOURCE"]}', '',
+               ('1 Apply · 2 Keep in conversation only · 3 Later · 4 Discard' if en else
+                '1 Übernehmen · 2 Nur im Gespräch lassen · 3 Später · 4 Verwerfen'), '',
+               ('Only "Apply" writes anything.' if en else 'Nur „Übernehmen“ schreibt etwas.')]
     else:
-        out = [('### 💬 Insights from the conversation with ' if en else '### 💬 Erkenntnisse aus dem Gespräch mit ') + name, '',
-               ('Suggestions only: nothing is applied. Reply with the numbers to apply, then confirm.' if en else
-                'Nur Vorschläge, nichts ist übernommen. Mit den Nummern antworten, die übernommen werden sollen, danach bestätigen.'), '']
+        out = [('### 💬 Results of the conversation with ' if en else '### 💬 Ausbeute aus dem Gespräch mit ') + name, '',
+               ('Two independent options, nothing is checked: **Save conversation** (session hand-over as branch/PR, the next session continues '
+                'at character and place) and **Apply insights** (writes only the checked fields into the character profile).' if en else
+                'Zwei unabhängige Optionen, nichts ist vorangehakt: **Gespräch sichern** (Sitzungssicherung als Branch/PR, die nächste Sitzung setzt '
+                'an Figur und Stelle fort) und **Erkenntnisse übernehmen** (schreibt nur die angekreuzten Felder ins Figurenprofil).'), '']
         out += [f'{n + 1}. {i["I_FIELD_TEXT"]}: {i["I_TEXT"]} ({"so far" if en else "bisher"}: {i["I_CURRENT"]})' for n, i in enumerate(insights)] or \
                [('No insights to apply.' if en else 'Keine Erkenntnisse zum Übernehmen.')]
+        out += ['', ('Reply with the numbers and the options (e.g. "1 and 2, insights only"); without a choice nothing is saved and nothing is applied.'
+                     if en else 'Mit den Nummern und den Optionen antworten (z. B. „1 und 2, nur Erkenntnisse“); ohne Auswahl wird nichts gesichert und nichts übernommen.')]
     return '\n'.join(out) + '\n'
 
 
