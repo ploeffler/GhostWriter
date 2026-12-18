@@ -56,12 +56,13 @@ const ids=['#gw-goal','[data-gw-if=MARKERS]','[data-gw-if=CHECKS_JSON]','[data-g
 if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) assert(tops[i]>tops[i-1],'Reihenfolge unter 1400 px verändert: '+ids[i]+' '+JSON.stringify(tops));
   assert(!shown('.gw-secnav'),'Abschnittsliste unter 1400 px sichtbar'); assert(!shown('.gw-tabs'),'Reiter unter 1400 px sichtbar'); assert(!shown('.gw-textbar'),'„Nur Text“ unter 1400 px sichtbar');
   assert(getComputedStyle(q('.gw-col-side')).display==='contents','Seitenhülle nicht unsichtbar'); assert(!q('.one').classList.contains('one-wide')||rect('.one').width<=W,'');
-  assert(rect('.EasyMDEContainer').width<=900,'Text breiter als vorher'); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft über (waagrecht)');
+  {const ed=q('.EasyMDEContainer'); assert(Math.abs(rect(ed).width-rect(ed.parentElement).width)<=1,'Text hat wieder einen eigenen Deckel: '+rect(ed).width+' von '+rect(ed.parentElement).width+' (#1383)');}
+  assert(rect('.EasyMDEContainer').width>=W-2*120,'Text nutzt die Breite nicht: '+rect('.EasyMDEContainer').width+' bei '+W+' px (#1383)'); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft über (waagrecht)');
   assert(q('.CodeMirror'),'Editor fehlt'); assert(!shown('.gw-nb'),'Nachbarabsätze unter 1400 px sichtbar'); assert(!reads.includes('p1')&&!reads.includes('p3'),'Nachbarn werden unter 1400 px gelesen: '+reads);
 } else {
   const nav=rect('.gw-secnav'), main=rect('.gw-col-main'), side=rect('.gw-col-side');
   assert(shown('.gw-secnav')&&shown('.gw-tabs'),'Spalten fehlen'); assert(nav.right<=main.left+1&&main.right<=side.left+1,'keine drei Spalten nebeneinander: '+JSON.stringify([nav,main,side].map(r=>[Math.round(r.left),Math.round(r.right)])));
-  assert(main.width<=48*16+1,'Text breiter als die Lesebreite: '+main.width); assert(rect('.EasyMDEContainer').width>=500,'Text zu schmal: '+rect('.EasyMDEContainer').width); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft über');
+  assert(main.width>=side.width,'Text schmaler als die Reiterspalte: '+main.width); assert(rect('.EasyMDEContainer').width>=500,'Text zu schmal: '+rect('.EasyMDEContainer').width); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft über');
   assert(q('.one').classList.contains('one-wide'),'breite Seite ohne Klasse');
   // Liste: Status, Fortschritt, aktueller Abschnitt
   const items=qa('.gw-sn-item'); assert(items.length===4,'Abschnitte: '+items.length); assert(items[1].getAttribute('aria-current')==='page','aktueller Abschnitt nicht markiert'); assert(items[0].querySelector('.gw-dot-ok')&&items[1].querySelector('.gw-dot-work')&&items[2].querySelector('.gw-dot-plan')&&items[3].querySelector('.gw-dot-ready'),'Status-Punkte');
@@ -94,9 +95,12 @@ if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) as
   await draw(); assert(q('.gw-sep[data-sep=side]').getAttribute('aria-valuenow')==='376','Breite geht beim Neuzeichnen verloren');
   q('[data-wfold]').click(); assert(q('#gw-abschnitt').classList.contains('gw-side-off')&&!shown('.gw-pane.on')&&rect('.gw-col-side').width<80&&store.get('gw.wide.sideoff')==='1','Einklappen wirkt nicht: '+rect('.gw-col-side').width);
   await draw(); assert(q('#gw-abschnitt').classList.contains('gw-side-off'),'Eingeklappt geht beim Neuzeichnen verloren'); qa('.gw-tab')[0].click(); assert(!q('#gw-abschnitt').classList.contains('gw-side-off')&&shown('[data-gw-if=MARKERS]')&&store.get('gw.wide.sideoff')==='','Klick auf Reiter klappt nicht auf');
-  // Nur Text
-  const mw=rect('.gw-col-main').width; q('[data-wtext]').click(); assert(q('#gw-abschnitt').classList.contains('gw-texton')&&!shown('.gw-secnav')&&!shown('.gw-col-side'),'„Nur Text“ blendet nicht aus'); assert(store.get('gw.wide.text')==='1','„Nur Text“ nicht gemerkt'); assert(rect('.gw-col-main').width<=48*16+1&&rect('.gw-col-main').width>=Math.min(mw,500),'Text in „Nur Text“ nicht in Lesebreite');
-  await draw(); assert(q('#gw-abschnitt').classList.contains('gw-texton'),'„Nur Text“ geht beim Neuzeichnen verloren'); q('[data-wtext]').click(); assert(!q('#gw-abschnitt').classList.contains('gw-texton')&&shown('.gw-secnav'),'„Nur Text“ lässt sich nicht beenden'); assert(store.get('gw.wide.text')==='','„Nur Text“ nicht gelöscht');
+  // Nur Text: der Schalter steht in den Einstellungen (#1308), die Seite liest ihn beim Zeichnen aus dem Speicher
+  const mw=rect('.gw-col-main').width; store.set('gw.wide.text','1'); await draw();
+  assert(q('#gw-abschnitt').classList.contains('gw-texton')&&!shown('.gw-secnav')&&!shown('.gw-col-side'),'„Nur Text“ blendet nicht aus');
+  assert(rect('.gw-col-main').width>=mw,'Text nutzt in „Nur Text“ den Platz nicht: '+rect('.gw-col-main').width+' statt '+mw); assert(document.documentElement.scrollWidth<=W+1,'Seite läuft in „Nur Text“ über');
+  await draw(); assert(q('#gw-abschnitt').classList.contains('gw-texton'),'„Nur Text“ geht beim Neuzeichnen verloren');
+  store.set('gw.wide.text',''); await draw(); assert(!q('#gw-abschnitt').classList.contains('gw-texton')&&shown('.gw-secnav'),'„Nur Text“ lässt sich nicht beenden'); assert(store.get('gw.wide.text')==='','„Nur Text“ nicht gelöscht');
 }
 // Verschobene Blöcke behalten ihre Ereignisbehandler: Speichern liefert Ziel, Text und Figuren
 sent.length=0; q('#gw-goal').value='Neues Ziel'; q('#gw-chars input[value=c2]').checked=true; const msg=q('.CodeMirror').CodeMirror; msg.setValue('Neuer Text.');
