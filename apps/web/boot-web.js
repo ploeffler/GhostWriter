@@ -33,6 +33,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && NE
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
 /* Cloud-Zustimmung der Bibliothek (#1384): einmal je Repository lesen, sobald eines geöffnet ist, damit ein Lauf
    nicht auf einem leeren SET.aiLib entscheidet. Lesen braucht keine Zustimmung, erst ein Lauf ist Nutzung. */
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); if (S.book && typeof ohAutoConnect === "function") ohAutoConnect().catch(() => {}); }; }
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });
