@@ -36,7 +36,9 @@ function make(){
   let h = api.kiHeaderRender();
   assert.equal(h.state, "ok", "laufende Konversation ist grün");
   assert.equal(btn.dataset.state, "ok");
-  assert.equal(text.textContent, "OpenHands · deepseek-v4.1-flash · läuft");
+  assert.equal(text.textContent, "OpenHands: verbunden, Sandbox läuft", "kurz und ohne Modell (#1487)");
+  assert.equal(text.textContent.includes("deepseek"), false, "der Modellname wird nicht abgeschnitten, sondern steht im Tooltip");
+  assert.match(btn.title, /deepseek-v4\.1-flash/, "Modell im Tooltip");
   assert.match(btn.title, /läuft/);
   assert.match(btn["aria-label"], /läuft/);
   assert.match(btn["aria-label"], /Klicken für die KI-Einstellungen/);
@@ -47,10 +49,10 @@ function make(){
   h = api.kiHeaderRender();
   assert.equal(h.state, "idle", "bereit ohne Sitzung ist grau");
   assert.equal(btn.dataset.state, "idle");
-  assert.match(text.textContent, /bereit, nicht gestartet/);
-  assert.match(btn.title, /bereit, nicht gestartet/);
-  assert.match(btn["aria-label"], /bereit, nicht gestartet/);
-  assert.equal(api.kiHeaderLabel("idle"), "bereit, nicht gestartet");
+  assert.match(text.textContent, /verbunden, nicht gestartet/);
+  assert.match(btn.title, /verbunden, nicht gestartet/);
+  assert.match(btn["aria-label"], /verbunden, nicht gestartet/);
+  assert.equal(api.kiHeaderLabel("idle"), "verbunden, nicht gestartet");
 
   // 3) nicht eingerichtet: Warnfarbe gelb, Text nennt den Zustand, nicht nur den Schlüssel
   world.status = {state:"warn", text:"OpenHands · kein Schlüssel"};
@@ -74,7 +76,8 @@ function make(){
   h = api.kiHeaderRender();
   assert.equal(h.state, "err");
   assert.equal(btn.dataset.state, "err");
-  assert.match(text.textContent, /HTTP 401/);
+  assert.match(text.textContent, /OpenHands: Fehler/);
+  assert.match(btn.title, /HTTP 401/, "der Grund bleibt im Tooltip");
   assert.equal(api.kiHeaderLabel("err"), "Fehler");
   world.status = {state:"warn", text:"OpenHands-Prüfung: Fehler"};
   assert.equal(api.kiHeaderState().state, "err", "Prüffehler ist rot");
@@ -91,7 +94,8 @@ function make(){
   world.check = {state:"ok", sandbox:"paused"};
   h = api.kiHeaderState();
   assert.equal(h.state, "idle", "schlafende Konversation ist grau");
-  assert.match(h.text, /schlafend/);
+  assert.match(h.text, /schläft/);
+  assert.match(h.text, /verbunden/);
   world.check = {state:"ok", sandbox:"error"};
   assert.equal(api.kiHeaderState().state, "err", "Fehler der Konversation ist rot");
   world.check = {state:"ok", sandbox:"missing"};
@@ -105,7 +109,7 @@ function make(){
   world.status = {state:"ok", text:"Anthropic · claude"};
   h = api.kiHeaderState();
   assert.equal(h.state, "idle", "Schlüssel allein ist nicht grün");
-  assert.match(h.text, /bereit, nicht gestartet/);
+  assert.match(h.text, /verbunden, nicht gestartet/);
 
   // 8) gar keine KI eingerichtet
   world.provider = {provider:"openhands", model:"deepseek-v4.1-flash"};
@@ -124,6 +128,17 @@ function make(){
   assert.equal(farbe("busy"), "#1565c0", "blau für startet oder wird geprüft");
   assert.equal(new Set(["ok", "err", "warn", "busy"].map(farbe)).size, 4, "vier unterscheidbare Farben");
   assert.match(css, /\.kistatus-lamp\{[^}]*background:var\(--text-muted\)/, "grau bleibt die Vorgabe für bereit, nicht gestartet");
+  assert.match(css, /\.kistatus\{[^}]*max-width:none/, "die Textzeile wird nicht abgeschnitten (#1487)");
+
+  // 9b) jede Textzeile bleibt kurz genug für die Kopfzeile und beginnt mit dem Anbieter
+  world.provider = {provider:"openhands", model:"deepseek-v4.1-flash"}; world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"};
+  for (const sb of ["running", "paused", "starting", "none", "missing", "error", "unknown"]){
+    world.check = {state:"ok", sandbox:sb}; world.status = {state:"ok", text:"OpenHands · deepseek-v4.1-flash"};
+    const t = api.kiHeaderState().text;
+    assert.ok(t.length <= 40, "kurz genug (" + sb + "): " + t);
+    assert.match(t, /^OpenHands: /, "Anbieter zuerst (" + sb + ")");
+    assert.equal(t.includes("deepseek"), false, "kein Modell in der Textzeile (" + sb + ")");
+  }
 
   // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);
