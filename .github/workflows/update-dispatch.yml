@@ -44,6 +44,17 @@ jobs:
       - name: Update-Lauf starten
         if: steps.release.outputs.rev != ''
         env:
-          GH_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN || github.token }}
+          UPDATE_TOKEN: ${{ secrets.GHOSTWRITER_UPDATE_TOKEN }}
+          GITHUB_TOKEN_FALLBACK: ${{ github.token }}
           REV: ${{ steps.release.outputs.rev }}
-        run: gh workflow run update.yml --repo "$GITHUB_REPOSITORY" -f rev="$REV" -f automatic=true
+        run: |
+          # #1570: Deckt der Zugriffs-Token das Repository nicht mit „Actions: schreiben“ ab,
+          # antwortet GitHub mit 403. Dann mit dem Lauf-Token (permissions: actions: write)
+          # starten; update.yml nimmt den Zugriffs-Token für das Schreiben selbst.
+          if [ -n "$UPDATE_TOKEN" ] && GH_TOKEN="$UPDATE_TOKEN" gh workflow run update.yml --repo "$GITHUB_REPOSITORY" -f rev="$REV" -f automatic=true; then
+            exit 0
+          fi
+          if [ -n "$UPDATE_TOKEN" ]; then
+            echo "::warning::Start mit GHOSTWRITER_UPDATE_TOKEN fehlgeschlagen (Actions: schreiben für dieses Repository fehlt?); starte mit dem Lauf-Token."
+          fi
+          GH_TOKEN="$GITHUB_TOKEN_FALLBACK" gh workflow run update.yml --repo "$GITHUB_REPOSITORY" -f rev="$REV" -f automatic=true
