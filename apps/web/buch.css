@@ -9,7 +9,7 @@
 .gw-bw-sec:hover{background:var(--surface-2)}
 .gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .gw-bw-sec-t{min-width:0;overflow-wrap:anywhere}
-.gw-bw-src,.gw-bw-hist{margin:0 0 8px}
+.gw-bw-hist{margin:0 0 8px}
 @media (min-width:1400px){
   #gw-frame.gw-book-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
   #gw-frame.gw-book-wide>.gw-bw-col{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}

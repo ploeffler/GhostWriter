@@ -74,26 +74,26 @@ if(!wide){ const tops=ids.map(s=>rect(s).top); for(let i=1;i<tops.length;i++) as
   assert(/Noch kein Text\./.test(nx.textContent)&&/1\.3 Abend/.test(nx.textContent),'nächster ohne Text: '+nx.textContent);
   assert(rect(pv).bottom<=rect('.EasyMDEContainer').top+1&&rect(nx).top>=rect('.EasyMDEContainer').bottom-1,'Nachbarabsätze nicht vor und nach dem Text');
   pv.querySelector('[data-wnb]').click(); assert(/section_id=s1/.test(sent[sent.length-1]),'Sprung zum vorigen Abschnitt'); nx.querySelector('[data-wnb]').click(); assert(/section_id=s3/.test(sent[sent.length-1]),'Sprung zum nächsten Abschnitt');
-  // Infokarte
-  assert(/Wörter in diesem Abschnitt/.test(q('.gw-info').textContent)&&/1 von 4 Abschnitten abgeschlossen/.test(q('.gw-info').textContent)&&q('.gw-info a').href.endsWith('/pr/7'),'Infokarte: '+q('.gw-info').textContent);
+  // Kein Info-Bereich mehr (#1492): Stand und Änderungspaket entfallen, der Fortschritt steht in der Abschnittsliste
+  assert(!q('.gw-info'),'Infokarte noch da');
   // Sprung zur Stelle
-  qa('.gw-tab')[1].click(); q('.gw-mk').click(); assert(q('.CodeMirror').CodeMirror.getSelection()==='[QUELLE PRÜFEN: Beleg]','Sprung zum Marker: '+q('.CodeMirror').CodeMirror.getSelection());
+  qa('.gw-tab')[0].click(); q('.gw-mk').click(); assert(q('.CodeMirror').CodeMirror.getSelection()==='[QUELLE PRÜFEN: Beleg]','Sprung zum Marker: '+q('.CodeMirror').CodeMirror.getSelection());
   qa('[data-gw-if=HINTS] .gw-jump')[0].click(); assert(q('.CodeMirror').CodeMirror.getSelection()==='ein Satz am Ende','Sprung zum Hinweis: '+q('.CodeMirror').CodeMirror.getSelection());
   // Chronologie im Reiter Figuren & Orte
-  assert(!q('.gw-chron'),'Chronologie wird zu früh gelesen'); qa('.gw-tab')[2].click(); await tick(); await tick(); const ch=q('.gw-chron'); assert(ch&&/Ankunft im Hafen/.test(ch.textContent)&&/Vorgeschichte der Anna/.test(ch.textContent)&&!/Später/.test(ch.textContent),'Chronologie: '+(ch&&ch.textContent)); assert(/Anna · Triest/.test(ch.textContent),'Chronologie ohne Namen: '+ch.textContent);
+  assert(!q('.gw-chron'),'Chronologie wird zu früh gelesen'); qa('.gw-tab')[1].click(); await tick(); await tick(); const ch=q('.gw-chron'); assert(ch&&/Ankunft im Hafen/.test(ch.textContent)&&/Vorgeschichte der Anna/.test(ch.textContent)&&!/Später/.test(ch.textContent),'Chronologie: '+(ch&&ch.textContent)); assert(/Anna · Triest/.test(ch.textContent),'Chronologie ohne Namen: '+ch.textContent);
   ch.querySelector('[data-wtimeline]').click(); assert(/view\.timeline/.test(sent[sent.length-1]),'Ganze Zeitleiste'); qa('.gw-tab')[0].click();
   // Reiter
-  const tabs=qa('.gw-tab'); assert(tabs.map(t=>t.textContent).join('|')==='Infos|Hinweise (2)|Figuren & Orte (2)','Reiter: '+tabs.map(t=>t.textContent)); assert(tabs[0].getAttribute('aria-selected')==='true','erster Reiter nicht aktiv');
-  assert(shown('#gw-goal')&&shown('#gw-fc')&&!shown('[data-gw-if=MARKERS]')&&!shown('#gw-chars'),'Reiter Infos zeigt Falsches');
-  tabs[1].click(); assert(shown('[data-gw-if=MARKERS]')&&shown('[data-gw-if=HINTS]')&&!shown('#gw-goal'),'Reiter Hinweise'); tabs[2].click(); assert(shown('#gw-chars')&&!shown('[data-gw-if=MARKERS]'),'Reiter Figuren');
-  tabs[2].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); assert(q('.gw-tab[aria-selected=true]').dataset.tab==='info','Pfeiltaste springt nicht weiter (Umlauf)'); tabs[0].click();
+  const tabs=qa('.gw-tab'); assert(tabs.map(t=>t.textContent).join('|')==='Hinweise (2)|Figuren & Orte (2)','Reiter: '+tabs.map(t=>t.textContent)); assert(tabs[0].getAttribute('aria-selected')==='true','erster Reiter nicht aktiv');
+  assert(shown('#gw-goal')&&shown('#gw-fc')&&!shown('#gw-chars'),'Ziel und Freigaben stehen nicht neben dem Text');
+  tabs[0].click(); assert(shown('[data-gw-if=MARKERS]')&&shown('[data-gw-if=HINTS]'),'Reiter Hinweise'); tabs[1].click(); assert(shown('#gw-chars')&&!shown('[data-gw-if=MARKERS]'),'Reiter Figuren');
+  tabs[1].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); assert(q('.gw-tab[aria-selected=true]').dataset.tab==='hints','Pfeiltaste springt nicht weiter (Umlauf)'); tabs[0].click();
   // Spalten ziehen und einklappen (#1050)
   const sepS=q('.gw-sep[data-sep=side]'), sepL=q('.gw-sep[data-sep=list]'); assert(sepS&&sepL&&sepS.getAttribute('role')==='separator'&&sepS.getAttribute('aria-valuenow')==='360'&&sepL.getAttribute('aria-valuenow')==='250','Trenngriffe fehlen');
   const sw=rect('.gw-col-side').width; sepS.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})); assert(sepS.getAttribute('aria-valuenow')==='376'&&Math.abs(rect('.gw-col-side').width-sw-16)<2,'Pfeiltaste ändert Reiterbreite nicht: '+sepS.getAttribute('aria-valuenow')); assert(store.get('gw.wide.side')==='376','Breite nicht gemerkt');
   sepL.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true})); assert(sepL.getAttribute('aria-valuenow')==='360','Obergrenze Liste'); sepL.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); assert(sepL.getAttribute('aria-valuenow')==='250'&&store.get('gw.wide.list')==='','Doppelklick setzt nicht zurück');
   await draw(); assert(q('.gw-sep[data-sep=side]').getAttribute('aria-valuenow')==='376','Breite geht beim Neuzeichnen verloren');
   q('[data-wfold]').click(); assert(q('#gw-abschnitt').classList.contains('gw-side-off')&&!shown('.gw-pane.on')&&rect('.gw-col-side').width<80&&store.get('gw.wide.sideoff')==='1','Einklappen wirkt nicht: '+rect('.gw-col-side').width);
-  await draw(); assert(q('#gw-abschnitt').classList.contains('gw-side-off'),'Eingeklappt geht beim Neuzeichnen verloren'); qa('.gw-tab')[1].click(); assert(!q('#gw-abschnitt').classList.contains('gw-side-off')&&shown('[data-gw-if=MARKERS]')&&store.get('gw.wide.sideoff')==='','Klick auf Reiter klappt nicht auf'); qa('.gw-tab')[0].click();
+  await draw(); assert(q('#gw-abschnitt').classList.contains('gw-side-off'),'Eingeklappt geht beim Neuzeichnen verloren'); qa('.gw-tab')[0].click(); assert(!q('#gw-abschnitt').classList.contains('gw-side-off')&&shown('[data-gw-if=MARKERS]')&&store.get('gw.wide.sideoff')==='','Klick auf Reiter klappt nicht auf');
   // Nur Text
   const mw=rect('.gw-col-main').width; q('[data-wtext]').click(); assert(q('#gw-abschnitt').classList.contains('gw-texton')&&!shown('.gw-secnav')&&!shown('.gw-col-side'),'„Nur Text“ blendet nicht aus'); assert(store.get('gw.wide.text')==='1','„Nur Text“ nicht gemerkt'); assert(rect('.gw-col-main').width<=48*16+1&&rect('.gw-col-main').width>=Math.min(mw,500),'Text in „Nur Text“ nicht in Lesebreite');
   await draw(); assert(q('#gw-abschnitt').classList.contains('gw-texton'),'„Nur Text“ geht beim Neuzeichnen verloren'); q('[data-wtext]').click(); assert(!q('#gw-abschnitt').classList.contains('gw-texton')&&shown('.gw-secnav'),'„Nur Text“ lässt sich nicht beenden'); assert(store.get('gw.wide.text')==='','„Nur Text“ nicht gelöscht');
@@ -108,7 +108,7 @@ assert(q('#gw-abschnitt').dataset.wide==='off'&&!q('.gw-col-main')&&!q('.gw-secn
 await draw(DATA,()=>{const l=q('.gw-lockable'); l.appendChild(l.firstElementChild);}); assert(q('#gw-abschnitt').dataset.wide==='off','vertauschte Blockfolge nicht erkannt');
 // Ohne Marker, Hinweise, Figuren: Reiter zeigen Leertext
 await draw(Object.assign({},DATA,{MARKERS:[],HINTS:[],CHARACTERS_ENABLED:'',ALL_CHARACTERS:[],CHECKS_JSON:''})); assert(q('#gw-abschnitt').dataset.wide==='on','ohne optionale Blöcke nicht erkannt');
-assert(qa('.gw-pane-empty').length===2,'Leertexte: '+qa('.gw-pane-empty').length); if(wide){assert(qa('.gw-tab').map(t=>t.textContent).join('|')==='Infos|Hinweise|Figuren & Orte','Reiter ohne Zahl');}
+assert(qa('.gw-pane-empty').length===2,'Leertexte: '+qa('.gw-pane-empty').length); if(wide){assert(qa('.gw-tab').map(t=>t.textContent).join('|')==='Hinweise|Figuren & Orte','Reiter ohne Zahl');}
 document.getElementById('result').textContent='PASS: '+W+' px';
 }catch(e){document.getElementById('result').textContent='FAIL: '+(e.stack||e.message)+' '+JSON.stringify(errors);}})();
 </script></html>

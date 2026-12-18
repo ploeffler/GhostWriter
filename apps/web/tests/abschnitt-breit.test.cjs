@@ -139,7 +139,11 @@ assert.match(breitSrc, /dataset\.bfold/, "Reiterspalte lässt sich einklappen");
 assert.match(breitSrc, /bookSep\(frame, left, right, "list"/, "Trenngriff links");
 assert.match(breitSrc, /bookSep\(frame, left, right, "side"/, "Trenngriff rechts");
 assert.match(breitSrc, /one\.classList\.add\("one-wide"\)/, "Buchseite nutzt die volle Breite");
-assert.deepEqual(JSON.parse(JSON.stringify(ctx.api.BOOK_TABS.map(t => t[1]))), ["Chronologie", "Figuren", "Quellen", "Warteschlange", "Rückgaben", "Stil", "Verlauf"]);
+assert.deepEqual(JSON.parse(JSON.stringify(ctx.api.BOOK_TABS.map(t => t[1]))), ["Chronologie", "Figuren", "Warteschlange", "Rückgaben", "Stil", "Verlauf"]);
+// #1492: Info-Bereich entfällt; Ziel und Freigaben stehen neben dem Text, Prüfungen und Warnungen im Reiter Hinweise
+assert.equal(/wideInfo|bookSources|gw-info/.test(src), false, "Info-Bereich ist entfernt");
+assert.match(src, /const WIDE_TABS = \[\["hints", "Hinweise", \["checks", "marker", "hints"\]\], \["chars", "Figuren & Orte", \["chars"\]\]\]/);
+assert.match(src, /const WIDE_MAIN = \["goal", "ms", "fc", "steer", "save"\]/);
 // Kapitel/Abschnitte: Status aus der Datei, sonst aus dem Index; Fortschritt je Kapitel
 ctx.S.struct = [{id:"c1", title:"Eins", sections:[{id:"a", title:"A", path:"pa", status:"planned"}, {id:"b", title:"B", path:"pb", status:"writing"}, {id:"c", title:"C", path:"pc", status:"approved"}]}];
 ctx.cached = p => ({pa:{text:"status: approved"}, pb:{text:"status: ready_for_approval"}}[p] || null);
