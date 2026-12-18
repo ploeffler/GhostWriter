@@ -8,7 +8,7 @@ const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
 const VIEWS = [
   ["Buch", '<div class="desk"><div><p id="t">Text</p></div><div>Chat</div></div>'],
   ["Kapitel", '<div class="desk"><div><p id="t">Text</p></div><div>Chat</div></div>'],
-  ["Abschnitt", '<div class="desk"><div id="gw-abschnitt" class="gw-wide"><div class="gw-top"><p id="t">Text</p></div><div class="gw-secnav">Navigation</div><div class="gw-lockable"><div class="gw-col gw-col-main">Text</div><div class="gw-sep"></div><div class="gw-col gw-col-side">Seite</div></div></div><div>Chat</div></div>'],
+  ["Abschnitt", '<div class="desk"><div id="gw-abschnitt" class="gw-wide"><div class="gw-sec-head"><p id="t">Text</p></div><div class="gw-secnav">Navigation</div><div class="gw-lockable"><div class="gw-col gw-col-main">Text</div><div class="gw-sep"></div><div class="gw-col gw-col-side">Seite</div></div></div><div>Chat</div></div>'],   // gw-sec-head setzt abschnitt-breit-web.js (#1501)
   ["Figuren", '<div class="one"><p id="t">Text</p></div>'],
   ["Einstellungen", '<div class="one"><p id="t">Text</p></div>'],
 ];
@@ -26,11 +26,11 @@ const VIEWS = [
             app.innerHTML = html;
             document.documentElement.style.setProperty("--gw-margin", m + "px");
             const root = app.firstElementChild, box = root.getBoundingClientRect(), cs = getComputedStyle(root);
-            const t = document.getElementById("t").getBoundingClientRect();
-            const kids = [...root.children], last = kids[kids.length - 1].getBoundingClientRect();
+            // Seit #1501 steht der Titelblock in der Textspalte; gemessen wird der äußerste sichtbare Rand im Block.
             const cw = document.documentElement.clientWidth;
+            const boxes = [...root.querySelectorAll("*")].filter(e => { const s2 = getComputedStyle(e); return e.getClientRects().length && s2.display !== "contents" && s2.position !== "fixed" && s2.position !== "absolute"; }).map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
             return {left:box.left + parseFloat(cs.paddingLeft), right:cw - (box.right - parseFloat(cs.paddingRight)),
-              text:t.left, lastRight:cw - last.right};
+              text:Math.min(...boxes.map(b => b.left)), lastRight:cw - Math.max(...boxes.map(b => b.right))};
           }, {html, m:margin});
           const near = (label, got) => { if (Math.abs(got - margin) > 1) throw Error(width + " px, Einstellung " + margin + " px, " + view + ": " + label + " " + got + " px"); };
           near("Abstand links", r.left);
