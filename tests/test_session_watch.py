@@ -98,6 +98,12 @@ class EntscheidungsTests(unittest.TestCase):
 
 
 class WecktextTests(unittest.TestCase):
+    def test_merge_rolle_bekommt_merge_auftrag(self):
+        text = wecktext("GW-MERGE", [1540, 1543])
+        self.assertIn("2 grüne PRs", text)
+        self.assertIn("#1540", text)
+        self.assertIn("mergen", text)
+
     def test_nennt_zeilen_und_verlangt_schritt(self):
         text = wecktext("GW-CODE", [1505, 1506])
         self.assertIn("#1505", text)
