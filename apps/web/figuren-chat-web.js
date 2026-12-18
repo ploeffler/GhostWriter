@@ -241,7 +241,15 @@ function figureChatPanel(root){
   const paintLamp = () => {
     const l = figureChatLamp(last, prep);
     if (lamp){ lamp.dataset.state = l.state; lamp.title = l.text; lamp.setAttribute("aria-label", l.text); }
-    if (state) state.textContent = l.text;
+    if (state){
+      state.textContent = l.text;
+      const waiting = l.state === "busy" || l.state === "init";
+      if (waiting && typeof state.appendChild === "function"){
+        const dots = document.createElement("span"); dots.className = "gw-dots"; dots.setAttribute("aria-hidden", "true");
+        dots.innerHTML = "<i></i><i></i><i></i>"; state.appendChild(dots);
+      }
+      if (state.dataset) state.dataset.wait = waiting ? "1" : "";
+    }
     return l;
   };
   const paintHint = () => {
