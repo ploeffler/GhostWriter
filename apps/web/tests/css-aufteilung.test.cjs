@@ -70,9 +70,10 @@ if (process.argv.includes("--neu")) {
 // #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur.
 // #1498 ergänzt vierzehn Regeln für Figuren-Chips, zwei für den Ortsblock mit Suchfeld.
 // #1501 legt den Titelblock ins Raster, blendet die Manuskript-Beschriftung visuell aus und dimmt gesperrte Spalten.
+// #1492 (Q359) setzt den Pfad in eine eigene Zeile unter dem Kopf: vier Regeln in kopfzeile.css, drei Handy-Regeln werden zu einer, daher 450.
 // Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 448, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "f419656c4d4a6aaa",
+assert.equal(regeln.length, 450, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "ebba4c77b2b98b95",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
