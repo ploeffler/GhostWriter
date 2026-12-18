@@ -115,6 +115,14 @@ Sobald die App ein Bibliotheks-Repository verbunden hat, prüft sie die Sandbox,
 4. Eine vorhandene Sitzung wird zum **Anker übernommen**: ihre `sandbox_id` wird gespeichert, der Chat läuft dort weiter. Keine zweite Sitzung, kein Verlust des Verlaufs.
 5. Gehört die Sitzung zu einer verschwundenen Sandbox, bleibt der Verlauf lesbar; die App sagt es und legt mit Zustimmung neu an.
 
+## Sandbox während der Arbeit wach halten (#1507)
+
+Die Plattform pausiert eine Sandbox, wenn `idle_time` den Wert `runtime_idle_timeout_seconds` erreicht (laut Doku etwa 1200 s, also 20 Minuten). Danach kostet der nächste Zugriff über 40 Sekunden: Sandbox fortsetzen, Konversation starten, Checkout.
+
+- **Was als Aktivität zählt:** Arbeit am Agent-Server (Dateioperationen, Agentenschritte, Heartbeat). Ein reiner Zustandsabruf (`GET /api/v1/sandboxes`, `GET /server_info`) setzt den Zähler **nicht** zurück.
+- **Vorwärmen (in der App umgesetzt):** `apps/web/vorwaermen-web.js` prüft bei Rückkehr in den Tab und bei der ersten Eingabe nach fünf Minuten Pause den Zustand. `PAUSED` → `POST /api/v1/sandboxes/{id}/resume` im Hintergrund; `MISSING` → nur Hinweis „Neu initialisieren“, nichts anlegen. Höchstens ein Lauf je Minute, nur mit Schlüssel, Bibliothekszustimmung und offenem Buch.
+- **Offen: Heartbeat.** Ein harmloser Befehl (`true`) über den Agent-Server (`POST /api/bash/execute_bash_command` mit dem Sitzungsschlüssel der Sandbox) würde als Aktivität zählen, ohne LLM-Lauf und ohne neuen Sandbox-Start. Endpunkt und Bezug des Sitzungsschlüssels sind hier **nicht belegt**; sie müssen an einem echten Konto geprüft werden, bevor die App sie verwendet.
+
 ## Zwei Fallen
 
 1. **Start ist asynchron.** `POST /api/v1/app-conversations` liefert oft eine **Start-Task** mit `id`. Die Sitzungskennung steht in `app_conversation_id`. Fehlt sie, über `start-tasks?ids=…` nachfragen. Wer die Start-Task-Kennung an `/download` gibt, bekommt `404`.
