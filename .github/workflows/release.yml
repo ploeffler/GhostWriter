@@ -58,10 +58,10 @@ jobs:
           python-version: '3.12'
       - name: Werkzeuge installieren
         run: pip install -r scripts/docsite/requirements.txt
-      - name: Freigabe prüfen (Version, Bestätigung, Release Notes)
+      - name: Freigabe prüfen (Version, Bestätigung, Release Notes, Meilenstein leer)
         run: |
           python scripts/release.py check --version "$VERSION" --confirm "${{ inputs.confirm }}" \
-            --prerelease "$PRERELEASE" --ref "$GITHUB_REF_NAME"
+            --prerelease "$PRERELEASE" --ref "$GITHUB_REF_NAME" --milestone-check
       - name: Tag und Release Notes vorbereiten
         id: prep
         run: |
