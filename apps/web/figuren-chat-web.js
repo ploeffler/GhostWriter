@@ -189,9 +189,6 @@ function figureChatVisible(m){
   if (s.startsWith("Figurengespräch ") && /Antworte in der Rolle/.test(s)){ const i = s.lastIndexOf("\n\n"); return i >= 0 ? Object.assign({}, m, {text:s.slice(i + 2)}) : null; }
   return m;
 }
-function figureChatInitials(name){
-  return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
-}
 function figureChatMarkdown(text){
   const t = String(text || "");
   if (typeof mdDoc === "function") return mdDoc(t);
@@ -219,15 +216,11 @@ function figureChatPanel(root){
   const name = ((box.querySelector("#f-name") || {}).value || "").trim() || box.dataset.id || "Figur";
   const id = String((box.dataset && box.dataset.id) || name).trim() || name;
   const context = figureChatContext(box, name);
-  const role = ((box.querySelector("#f-role") || {}).value || "").trim() || box.dataset.role || "";
-  const roleText = typeof ROLE_DE !== "undefined" ? (ROLE_DE[role] || role) : role;
-  const img = box.querySelector("figure img"), portrait = (img && img.src) || "";
   const lamp0 = figureChatLamp(null);
   const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Figurengespräch"); panel.dataset.figchat = "1";
-  panel.innerHTML = `<details open><summary><b>Figurengespräch</b></summary>`
-    + `<div class="gw-figchat-head"><span class="gw-figchat-ava">${portrait ? `<img src="${esc(portrait)}" alt="${esc(name)}">` : `<span aria-hidden="true">${esc(figureChatInitials(name))}</span>`}</span>`
-    + `<div class="gw-figchat-meta"><b>${esc(name)}</b>${roleText ? `<span>${esc(roleText)}</span>` : ""}</div>`
-    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></div>`
+  // Foto, Name und Rolle stehen oben auf der Seite; die Lampe mit Zustandstext bleibt in der Titelzeile (#1494).
+  panel.innerHTML = `<details open><summary class="gw-figchat-title"><b>Figurengespräch</b>`
+    + `<span class="gw-figchat-state">${esc(lamp0.text)}</span><span class="gw-figchat-lamp" data-state="${lamp0.state}" role="status" aria-label="${esc(lamp0.text)}" title="${esc(lamp0.text)}"></span></summary>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
