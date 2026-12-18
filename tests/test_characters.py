@@ -254,3 +254,65 @@ class SuggestTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RelationChipTest(unittest.TestCase):
+    """Beziehungen als Chips (#1499, Q370): eigene und eingehende Angaben, eine Zeile je Bedeutung, Widerspruch „?“."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name) / 'buch'
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', self.base)
+        self.table = characters.relation_table()
+
+    def heads(self, own=(), others=None):
+        out = {'anna': {'name': 'Anna', 'relations': [{'to': t, 'kind': k} for t, k in own]}}
+        for oid, (name, rels) in (others or {}).items():
+            out[oid] = {'name': name, 'relations': [{'to': t, 'kind': k} for t, k in rels]}
+        return out
+
+    def test_table_from_file(self):
+        self.assertEqual(len(self.table), 32)
+        self.assertEqual(self.table['mutter von']['gegen'], 'Kind von')
+
+    def test_own_and_derived(self):
+        own = characters.relation_chips('anna', self.heads([('willi', 'Mutter von')], {'willi': ('Willi', [])}), self.table)
+        self.assertEqual([(c['label'], c['derived'], c['conflict']) for c in own], [('Mutter von', False, False)])
+        self.assertEqual(own[0]['aria'], 'Mutter von Willi, Figur öffnen')
+        inc = characters.relation_chips('anna', self.heads([], {'willi': ('Willi', [('anna', 'Kind von')])}), self.table)
+        self.assertEqual([(c['label'], c['derived']) for c in inc], [('Elternteil von', True)])
+        self.assertIn('abgeleitet', inc[0]['title'])
+
+    def test_same_meaning_one_row(self):
+        chips = characters.relation_chips('anna', self.heads([('willi', 'Mutter von')], {'willi': ('Willi', [('anna', 'Kind von')])}), self.table)
+        self.assertEqual([(c['label'], c['derived'], c['conflict']) for c in chips], [('Mutter von', False, False)])
+
+    def test_contradiction_gets_question_marks(self):
+        chips = characters.relation_chips('anna', self.heads([('willi', 'Mutter von')], {'willi': ('Willi', [('anna', 'Vater von')])}), self.table)
+        self.assertEqual(len(chips), 2)
+        self.assertTrue(all(c['conflict'] for c in chips))
+        self.assertTrue(all(c['aria'].startswith('?') for c in chips))
+        self.assertIn('Widersprüchliche Angaben', chips[0]['title'])
+
+    def test_unknown_kind_and_duplicate_meaning(self):
+        unknown = characters.relation_chips('anna', self.heads([('willi', 'Rivale von')], {'willi': ('Willi', [])}), self.table)
+        self.assertEqual(unknown[0]['label'], 'Beziehung zu Willi')
+        twice = characters.relation_chips('anna', self.heads([('willi', 'Mutter von'), ('willi', 'Elternteil von')]), self.table)
+        self.assertEqual(len(twice), 1)
+
+    def test_cli_relations(self):
+        characters.add(self.base, 'Anna')
+        characters.add(self.base, 'Willi')
+        characters.update(self.base, 'anna', {'relations': [{'to': 'char-willi', 'kind': 'Mutter von'}]})
+        characters.update(self.base, 'willi', {'relations': [{'to': 'char-anna', 'kind': 'Kind von'}]})
+        ok = subprocess.run([sys.executable, str(ROOT / 'scripts/characters.py'), str(self.base), 'relations', 'Anna'],
+                            capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(ok.stdout.strip(), 'Mutter von · Willi')
+        characters.update(self.base, 'willi', {'relations': [{'to': 'char-anna', 'kind': 'Vater von'}]})
+        bad = subprocess.run([sys.executable, str(ROOT / 'scripts/characters.py'), str(self.base), 'relations', 'Anna'],
+                             capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn('?Mutter von · Willi?', bad.stdout)
+        self.assertIn('widersprüchliche', bad.stderr)
