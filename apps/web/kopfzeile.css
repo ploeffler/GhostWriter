@@ -12,22 +12,25 @@
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
+/* #1492 (Q359): Pfad in eigener Zeile direkt unter dem Kopf, volle Breite, einzeilig und waagrecht scrollbar. Überschreibt nur im Web die geteilte Regel aus app.css. */
+.crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
+.crumbs::-webkit-scrollbar{display:none}
+.crumbs>*{flex:none;white-space:nowrap}
+.crumbs:empty{display:none}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
 /* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
 header .gear{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-height:32px;line-height:1}
 header .gear>span{line-height:1}
 .vers{display:inline-block;font-size:var(--font-11);color:var(--text-faint);white-space:pre-line;line-height:1.15;vertical-align:middle}.vers.warn{color:var(--text-warning-soft);font-weight:600}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
-/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
+/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile (unter dem Kopf) der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
 @media (max-width:600px){
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:var(--font-0);gap:0}
   .vers{display:none}
   header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
-  .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
-  .crumbs::-webkit-scrollbar{display:none}
-  .crumbs>*{flex:none;white-space:nowrap}
+  .crumbs{padding:0 10px}
 }
 
 .gear[hidden]{display:none}
