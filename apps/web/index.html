@@ -505,7 +505,10 @@ header .gear>span{line-height:1}
   #gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}
   #gw-kapitel.gw-side-grid .gw-bw-sn{font-size:var(--font-13)}
 }
-/* Kapitel-Schlagworte: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Kapitel-Schlagworte (#1489): kleine Farbzeile unter den vier Tags; die Tags bleiben die Vorlage. */
+.gw-tag-legend{margin:0 0 8px;color:var(--text-muted);font-size:var(--font-11);line-height:1.4}
+#gw-seclabel .gw-tag[tabindex]{cursor:help}
+#gw-seclabel .gw-tag[tabindex]:focus-visible,.gw-row .gw-tags .gw-tag[tabindex]:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
 /* Buchansicht (#1408, Q352): Kapitelzeile und breites Gerüst ab 1400 px.
    buch-breit.css bleibt unverändert und wird danach eingebunden. */
 /* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
@@ -2344,7 +2347,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "e370fd774b5c", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "cbee96adaf4f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -11694,7 +11697,66 @@ function figureWideApply(root){
   if (name === "kapitelansicht") setTimeout(() => { if (root && root.isConnected) kapitelWideApply(root); }, 0);
   else if (name === "figur-bearbeiten") setTimeout(() => { if (root && root.isConnected) figureWideApply(root); }, 0);
 }; }
-/* Kapitel-Schlagworte: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Kapitel-Schlagworte (#1489): erklärt die vier Farben über der Abschnittsliste und an den Abschnitten.
+   Die Tags selbst kommen aus der Vorlage „kapitelansicht“ (ghostwriter-ui); hier werden nur Titel,
+   Screenreader-Namen und eine sichtbare Farbzeile ergänzt. */
+const KAPITEL_TAG_INFO = {
+  anek: {
+    de:{name:"Anekdote", color:"neutral", what:"Platzhalter-Anekdote im Text. Hier fehlt eine Anekdote oder sie ist vorgemerkt.", one:"offener Anekdoten-Platzhalter", many:"offene Anekdoten-Platzhalter"},
+    en:{name:"Anecdote", color:"neutral", what:"Placeholder for an anecdote in the text. An anecdote is missing here or has been planned.", one:"open anecdote placeholder", many:"open anecdote placeholders"}
+  },
+  quelle: {
+    de:{name:"Quelle", color:"gelb", what:"Quelle prüfen. Eine Aussage braucht einen Beleg; gelb ist ein offener Prüfpunkt, kein Fehler.", one:"offene Quellenprüfung", many:"offene Quellenprüfungen"},
+    en:{name:"Source", color:"yellow", what:"Check the source. A claim needs evidence; yellow marks an open check, not an error.", one:"open source check", many:"open source checks"}
+  },
+  med: {
+    de:{name:"Medizin", color:"rot", what:"Medizin prüfen. Eine medizinische Aussage braucht eine fachliche Prüfung; rot heißt hohe Aufmerksamkeit.", one:"offene Medizinprüfung", many:"offene Medizinprüfungen"},
+    en:{name:"Medicine", color:"red", what:"Check the medicine. A medical claim needs expert review; red means high attention.", one:"open medicine check", many:"open medicine checks"}
+  },
+  recht: {
+    de:{name:"Recht", color:"orange", what:"Recht prüfen. Eine rechtliche Aussage braucht eine juristische Einschätzung; orange heißt besondere Sorgfalt.", one:"offene Rechtsprüfung", many:"offene Rechtsprüfungen"},
+    en:{name:"Law", color:"orange", what:"Check the law. A legal claim needs a legal assessment; orange means extra care.", one:"open legal check", many:"open legal checks"}
+  }
+};
+function kapitelTagsLang(){ return String((S.cfg && S.cfg.project && S.cfg.project.language) || "de").toLowerCase().startsWith("en") ? "en" : "de"; }
+function kapitelTagType(cls){
+  const c = String(cls || "").split(/\s+/);
+  return c.includes("anek") ? "anek" : c.includes("med") ? "med" : c.includes("recht") ? "recht" : "quelle";
+}
+function kapitelTagInfo(type, count, lang){
+  const t = KAPITEL_TAG_INFO[type] || KAPITEL_TAG_INFO.quelle, l = t[lang === "en" ? "en" : "de"], n = Math.max(0, Number(count) || 0);
+  if (!n) return {name:l.name, title:`${l.name}: ${l.what} Farbe: ${l.color}.`, color:l.color};
+  const what = n === 1 ? l.one : l.many;
+  return {name:l.name, title:`${n} ${what}. ${l.what} Farbe: ${l.color}.`, color:l.color};
+}
+function kapitelTagsApply(root){
+  const box = root && root.querySelector ? root.querySelector("#gw-seclabel") : null;
+  if (!box || box.dataset.gwTagHelp) return;
+  box.dataset.gwTagHelp = "1";
+  const lang = kapitelTagsLang();
+  box.querySelectorAll(".gw-tag").forEach(tag => {
+    const info = kapitelTagInfo(kapitelTagType(tag.className), 0, lang);
+    tag.setAttribute("title", info.title);
+    tag.setAttribute("aria-label", info.title);
+    tag.setAttribute("tabindex", "0");
+    tag.setAttribute("role", "note");
+  });
+  const legend = document.createElement("p");
+  legend.className = "gw-tag-legend";
+  legend.textContent = lang === "en"
+    ? "Colours: anecdote neutral · source yellow · medicine red · law orange"
+    : "Farben: Anekdote neutral · Quelle gelb · Medizin rot · Recht orange";
+  box.insertAdjacentElement("afterend", legend);
+  root.querySelectorAll(".gw-row .gw-tags .gw-tag").forEach(tag => {
+    const n = Number((String(tag.textContent).match(/×(\d+)/) || [])[1]) || 1;
+    const info = kapitelTagInfo(kapitelTagType(tag.className), n, lang);
+    tag.setAttribute("title", info.title);
+    tag.setAttribute("aria-label", info.title);
+    tag.setAttribute("tabindex", "0");
+    tag.setAttribute("role", "note");
+  });
+}
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "kapitelansicht") kapitelTagsApply(root); }; }
 /* ---------- Buchverlauf (#1457): Prüfungen und abgeschlossene Änderungspakete ----------
    Der Verlauf-Reiter lädt erst beim Öffnen. Prüfungen kommen aus dem bereits geladenen Prüfprotokoll
    (S.checks), Pakete einmal je Sitzung/Konto/Repository/Buchbranch über GW_PORTS.git.listPRs.
