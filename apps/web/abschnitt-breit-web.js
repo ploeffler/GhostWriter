@@ -212,10 +212,26 @@ function wideNeighbors(main, msEl, nd){
   const run = () => boxes.forEach(([el, s, kind]) => { if (!el.dataset.wnbDone){ el.dataset.wnbDone = "1"; wideFillNb(el, s, kind); } });
   if (wideIsWide()) run(); else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ run(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }   // erst lesen, wenn die Seite breit wird
 }
-/* ----- Q244 (#1052): Chat unten in der mittleren Spalte -----
+/* ----- Q244 (#1052): Assistent unten in der mittleren Spalte -----
    Nutzt die OpenHands-Sitzung des Buchs aus #1143. Kontext sind nur der geöffnete Abschnitt und seine Nachbarabsätze,
-   nie das ganze Buch. Antworten mit ALT/NEU werden über die Vorschlags-Übernahme aus #1051 bestätigt. */
+   nie das ganze Buch. Antworten mit ALT/NEU werden über die Vorschlags-Übernahme aus #1051 bestätigt.
+   #1502: keine Figurenrolle und keine Figuren-Konversation; „Neuer Chat“ beginnt eine frische Buchsitzung. */
 const WCHAT_CLIP = 6000, WCHAT_NB = 600;
+/* #1502: Der Abschnitts-Chat ist der Assistent des Autors, nie eine Figur. Die Rolle steht in jedem Prompt,
+   damit auch ein alter Verlauf ohne sie nicht in eine Figurenrolle rutscht. */
+const WCHAT_ROLE = "Du bist der Assistent des Autors und sprichst als du selbst; keine Figurenrolle, sofern nicht ausdrücklich gebeten. Du kennst den geöffneten Abschnitt, seine Nachbarabsätze und das Buch; erfinde nichts, was nicht belegt ist. Antworte sachlich auf Deutsch.";
+const WCHAT_FIGURE = /^(?:Vorbereitung )?Figurengespräch /;
+/* Figurenzüge aus Altverläufen bleiben draußen (#1502); der Figurenchat zeigt sie weiter auf der Figurenseite. */
+function wideChatVisible(m){
+  if (!m || m.kind !== "message") return m;
+  const t = String(m.text || "").trim();
+  if (WCHAT_FIGURE.test(t)) return null;
+  if (m.from !== "du" && t === "BEREIT") return null;
+  return m;
+}
+/* Ohne eigene Buchsitzung und nach „Neuer Chat“ beginnt die nächste Nachricht eine frische Konversation.
+   So wird nie die zuletzt gestartete Figuren-Konversation weitergeführt (#1502). */
+function wideChatStartOpts(own, fresh){ return own && !fresh ? null : {newSession:true}; }
 function wideChatClip(t, n){ t = String(t || "").trim(); return t.length <= n ? t : t.slice(0, n).replace(/\s\S*$/, "") + " …"; }
 function wideChatContext(sec, prev, next, text){
   const head = `Abschnitt ${sec.no} „${sec.title}“`;
@@ -225,7 +241,7 @@ function wideChatContext(sec, prev, next, text){
   return {label: head + ((prev && prev.text) || (next && next.text) ? " und Nachbarn" : ""), text: parts.join("\n\n")};
 }
 function wideChatPrompt(ctx, msg){
-  return `Kontext (nur dieser Abschnitt und seine Nachbarabsätze, nie das ganze Buch):\n\n${ctx}\n\nAuftrag:\n${String(msg || "").trim()}\n\nAntworte auf Deutsch. Wenn du eine Textänderung vorschlägst, gib sie NUR als\n<<<ALT\n<alter Text>\nALT>>>\n<<<NEU\n<neuer Text>\nNEU>>>\naus; sonst nur eine Erklärung ohne Änderung.`;
+  return `${WCHAT_ROLE}\n\nKontext (nur dieser Abschnitt und seine Nachbarabsätze, nie das ganze Buch):\n\n${ctx}\n\nAuftrag:\n${String(msg || "").trim()}\n\nAntworte auf Deutsch. Wenn du eine Textänderung vorschlägst, gib sie NUR als\n<<<ALT\n<alter Text>\nALT>>>\n<<<NEU\n<neuer Text>\nNEU>>>\naus; sonst nur eine Erklärung ohne Änderung.`;
 }
 function wideChatProposal(text){
   const body = String(text || ""), pick = re => { const m = re.exec(body); return m ? m[1].trim() : ""; };
@@ -260,29 +276,34 @@ async function wideChatMakeProposal(text, say){
 }
 function wideChat(main, nd, msEl){
   const sec = nd.secs.find(s => s.current); if (!sec || !main) return;
-  const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Chat zum Abschnitt");
+  const panel = document.createElement("section"); panel.className = "gw-wchat"; panel.setAttribute("aria-label", "Assistent zum Abschnitt");
   panel.style.order = String((Number(msEl.style.order) || 60) + 15);
-  panel.innerHTML = `<details${wideIsWide() ? " open" : ""}><summary><b>Chat zum Abschnitt</b></summary>`
+  panel.innerHTML = `<details${wideIsWide() ? " open" : ""}><summary><b>Assistent</b></summary>`
     + `<p class="dim gw-wchat-ctx">Kontext: ${esc(sec.no)} „${esc(sec.title)}“${nd.prev || nd.next ? " und Nachbarabsätze" : ""}</p>`
     + `<div class="gw-wchat-hint" role="status"></div>`
     + `<div class="gw-wchat-log" role="log" aria-live="polite"><p class="dim">Verlauf wird geladen …</p></div>`
     + `<p class="dim gw-wchat-cost"></p>`
-    + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an den Chat</span><textarea rows="3" placeholder="Frage oder Auftrag zum Abschnitt …"></textarea></label>`
-    + `<div class="gw-wchat-actions"><button type="button" class="btn pri" data-wchat="send">Senden</button> <button type="button" class="btn" data-wchat="refresh">Verlauf neu laden</button> <button type="button" class="link" data-wchat="settings">Einstellungen</button> <button type="button" class="link" data-wchat="queue">Warteschlange</button></div>`
+    + `<label class="gw-wchat-in"><span class="sr-only">Nachricht an den Assistenten</span><textarea rows="3" placeholder="Frage oder Auftrag zum Abschnitt …"></textarea></label>`
+    + `<div class="gw-wchat-actions"><button type="button" class="btn pri" data-wchat="send">Senden</button> <button type="button" class="btn" data-wchat="new">Neuer Chat</button> <button type="button" class="btn" data-wchat="refresh">Verlauf neu laden</button> <button type="button" class="link" data-wchat="settings">Einstellungen</button> <button type="button" class="link" data-wchat="queue">Warteschlange</button></div>`
     + `<p class="dim gw-wchat-msg" role="status" aria-live="polite"></p></details>`;
   main.appendChild(panel);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-wchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
-  let msgs = [], busy = false, loaded = false, loading = false;
+  let msgs = [], busy = false, loaded = false, loading = false, fresh = false, ownBook = false;
   const say = t => { if (msg) msg.textContent = t; };
   const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
   const render = st => {
     loaded = true;
     Object.assign(OH_LAST, {text:st.text, messages:st.messages || [], ui_url:st.ui_url || "", error:st.error || "", cost:st.cost || "", tokens:st.tokens, profile:st.profile || "", state:st.state});
-    msgs = st.messages || [];
+    const raw = st.messages || [];
+    const hadFigure = raw.some(m => m && m.kind === "message" && WCHAT_FIGURE.test(String(m.text || "").trim()));
+    if (hadFigure) fresh = true;   // ein Verlauf mit Figurenzügen wird nicht weitergeführt
+    msgs = raw.map(wideChatVisible).filter(Boolean);
+    ownBook = !!st.own;
     log.innerHTML = msgs.length ? msgs.map((m, i) => m.kind === "message"
       ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div>${m.from === "Agent" ? `<button type="button" class="link" data-wchat-prop="${i}">Als Vorschlag übernehmen</button>` : ""}</div>`
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
+    if (hadFigure) log.insertAdjacentHTML("afterbegin", `<p class="dim gw-wchat-note">Figurenzüge sind ausgeblendet. Die nächste Nachricht beginnt eine neue Sitzung ohne Figurenrolle.</p>`);
     log.scrollTop = log.scrollHeight;
     const own = st.own || (st.book && st.book === ohConsentBook());
     hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI." : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.") : ohQuotaBlocked() ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.") : "";
@@ -312,6 +333,12 @@ function wideChat(main, nd, msEl){
       if (st.state === "err" || !ohRunning(st.text)) break;
     }
   };
+  const newChat = () => {
+    fresh = true; loaded = true; msgs = [];
+    log.innerHTML = `<p class="dim">Neuer Chat: Die nächste Nachricht beginnt eine neue Sitzung.</p>`;
+    hint.textContent = "Neuer Chat: Die nächste Nachricht beginnt eine neue Sitzung.";
+    say(""); sync();
+  };
   const start = async () => {
     const text = ta.value.trim(); if (!text) return;
     busy = true; sync(); say("Wird gesendet …");
@@ -319,7 +346,8 @@ function wideChat(main, nd, msEl){
       const prev = wideChatNeighbor(nd, "prev"), next = wideChatNeighbor(nd, "next");
       const [pt, nt] = await Promise.all([prev ? wideChatNeighborText(prev, "prev") : null, next ? wideChatNeighborText(next, "next") : null]);
       const ctx = wideChatContext(sec, pt, nt, wideText());
-      await ohStart(wideChatPrompt(ctx.text, text));
+      await ohStart(wideChatPrompt(ctx.text, text), wideChatStartOpts(ownBook, fresh) || undefined);
+      fresh = false;
       ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
     } catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
     busy = false; sync();
@@ -328,6 +356,7 @@ function wideChat(main, nd, msEl){
     const b = ev.target.closest && ev.target.closest("[data-wchat]");
     if (b){
       if (b.dataset.wchat === "send") return start();
+      if (b.dataset.wchat === "new") return newChat();
       if (b.dataset.wchat === "refresh") return load();
       if (b.dataset.wchat === "settings") return GW_PORTS.views && GW_PORTS.views.settings ? GW_PORTS.views.settings("ki") : show("settings", "ki");
       if (b.dataset.wchat === "queue") return window.sendPrompt(GW.message("Warteschlange öffnen", "view.queue", {}));

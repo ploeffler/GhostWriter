@@ -417,11 +417,17 @@ function ohBookGet(book){ return book ? (ohBooks()[book] || null) : null; }
 function ohBookSet(book, o){ if (!book || !o || !o.conversation_id) return; const m = ohBooks(); m[book] = o; store.set(OH_BOOK_KEY, JSON.stringify(m)); }
 function ohBookDel(book){ const m = ohBooks(); if (m[book]){ delete m[book]; store.set(OH_BOOK_KEY, JSON.stringify(m)); } }
 function ohBookFor(id){ const m = ohBooks(); return Object.keys(m).find(k => m[k] && m[k].conversation_id === id) || ""; }
-/* Sitzung des offenen Buchs; ohne Eintrag die zuletzt gestartete, als solche gekennzeichnet. */
+/* Sitzung des offenen Buchs; ohne Eintrag die zuletzt gestartete, als solche gekennzeichnet.
+   Figuren-Konversationen gehören zur Figurenseite (#1502). OpenHands vergibt die Titel selbst, „Figur: “ taugt
+   deshalb nicht als Merkmal; maßgeblich ist der Eintrag in OH_FIGURE_KEY je Buch und Figur. */
 function ohSessionConv(){
   const bk = ohConsentBook(), own = ohBookGet(bk), last = ohConv();
-  if (own && own.conversation_id) return {id:own.conversation_id, book:bk, at:own.at || 0, sandbox_id:own.sandbox_id || "", profile:own.profile || "", own:true};
-  if (last && last.id) return {id:last.id, book:last.book || "", at:last.at || 0, sandbox_id:last.sandbox_id || "", profile:last.profile || "", own:!!bk && last.book === bk};
+  let figs = null;
+  try { figs = JSON.parse(store.get(typeof OH_FIGURE_KEY === "string" ? OH_FIGURE_KEY : "gw.ki.openhands.figure") || "{}"); } catch (e) { figs = null; }
+  const isFigure = id => !!(id && figs && typeof figs === "object" &&
+    Object.keys(figs).some(k => k.indexOf(bk + "#figur/") === 0 && figs[k] && figs[k].conversation_id === id));
+  if (own && own.conversation_id && !isFigure(own.conversation_id)) return {id:own.conversation_id, book:bk, at:own.at || 0, sandbox_id:own.sandbox_id || "", profile:own.profile || "", own:true};
+  if (last && last.id && !isFigure(last.id)) return {id:last.id, book:last.book || "", at:last.at || 0, sandbox_id:last.sandbox_id || "", profile:last.profile || "", own:!!bk && last.book === bk};
   return null;
 }
 function ohRunning(status){ return ["running","starting","waiting","pending","in_progress"].includes(String(status || "").toLowerCase()); }
