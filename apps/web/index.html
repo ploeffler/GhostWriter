@@ -494,20 +494,7 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 #gw-figuren .gw-av{width:80px;height:80px}
 /* Figurenkopf (#1494, Q362): Platzhalter aus Q352 (#1408); Regeln folgen in Q362. */
 /* Figurenansicht breit: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
-/* Beziehungen als Chips im Figurenkopf (#1499, Q370). Abgeleitete Angaben gestrichelt,
-   Widersprüche in der Warnfarbe mit „?“; die Chips sind Links zur anderen Figur. */
-.gw-bez{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6);font-size:var(--font-12);margin-top:var(--space-6)}
-.gw-bez-row{display:inline-flex;flex-wrap:wrap;gap:var(--space-6)}
-.gw-bez-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 9px;border-radius:999px;border:.5px solid var(--border-accent);background:var(--bg-accent);color:var(--text-accent);text-decoration:none;line-height:1.4}
-.gw-bez-chip:hover{border-color:var(--border-strong)}
-.gw-bez-chip:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
-.gw-bez-chip.derived{border-style:dashed;border-color:var(--border);background:var(--surface-2);color:var(--text-secondary)}
-.gw-bez-chip.conflict{border-color:var(--border-warning);background:var(--bg-warning);color:var(--text-warning)}
-.gw-bez-d{font-size:var(--font-11);opacity:.85}
-.gw-bez-more summary{cursor:pointer;font-size:var(--font-12);color:var(--text-secondary)}
-.gw-bez-more .gw-bez-row{margin-top:var(--space-6)}
-.gw-bez-empty{margin:0;font-size:var(--font-12);color:var(--text-muted)}
-.gw-bez-add{color:var(--text-accent)}
+/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Figuren-Chips: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
@@ -2191,7 +2178,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "231f3f8b56d6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "72f8c6936310", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3765,6 +3752,7 @@ function kiBody(){
   const local = `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
+    <p class="dim" style="margin:6px 0">Modelle mit Denkmodus (z. B. <code>qwen3</code>) antworten ein Vielfaches langsamer: ein Absatz auf der CPU rund 40 s statt 3 s. Über diese Schnittstelle lässt sich das Denken nicht abschalten; lege im Server ein Modell mit <code>think: false</code> an (Open WebUI: <b>Arbeitsbereich › Modelle</b>) und wähle es hier (#1391).</p>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
@@ -11145,131 +11133,7 @@ function bookVerlaufOpen(pane){
 /* Figurenkopf (#1494, Q362): Foto und „kommt vor in“ als Chips nach Kapiteln.
    Platzhalter aus Q352 (#1408); die Umsetzung folgt in Q362. */
 /* Figurenansicht breit: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
-/* Beziehungen zwischen Figuren als Chips im Kopf der Figurenseite (#1499, Q370).
-   Quelle der Arten ist templates/figuren/beziehungsarten.yml (dieselbe Datei nutzt scripts/characters.py).
-   Eigene Angaben stehen im Profil, die Gegenrichtung wird aus den Profilen der anderen Figuren
-   abgeleitet und gekennzeichnet; gleiche Bedeutung ergibt eine Zeile, Widersprüche bekommen „?“. */
-const BEZ_FILE = "templates/figuren/beziehungsarten.yml", BEZ_MAX = 5;
-const BEZ_CACHE = {table:null, heads:null, for:""};
-
-function bezNorm(s){ return String(s == null ? "" : s).trim().replace(/\.+$/, "").replace(/\s+/g, " ").toLowerCase(); }
-
-function bezChip(to, name, label, derived, conflict){
-  const mark = conflict ? "?" : "";
-  const title = conflict ? `Widersprüchliche Angaben zu ${name}: ${label}`
-    : derived ? `Aus dem Profil von ${name} abgeleitet` : `${label} ${name}`;
-  return {to, name, label, derived, conflict, aria:`${mark}${label} ${name}${mark}, Figur öffnen`, title};
-}
-
-/* Eigene und eingehende Beziehungen einer Figur zu Chips auflösen. heads: {id: {name, relations}} */
-function bezChips(id, heads, table){
-  id = String(id || ""); heads = heads || {}; table = table || {};
-  const own = ((heads[id] || {}).relations || []).filter(r => r && r.to && r.kind);
-  const incoming = {};
-  Object.keys(heads).forEach(oid => {
-    if (oid === id) return;
-    ((heads[oid] || {}).relations || []).forEach(r => {
-      if (r && String(r.to) === id && r.kind) (incoming[oid] = incoming[oid] || []).push(String(r.kind));
-    });
-  });
-  const targets = [];
-  own.forEach(r => { const t = String(r.to); if (targets.indexOf(t) < 0) targets.push(t); });
-  Object.keys(incoming).forEach(oid => { if (targets.indexOf(oid) < 0) targets.push(oid); });
-  const chips = [], seen = {};
-  targets.forEach(to => {
-    const name = String((heads[to] || {}).name || to);
-    const ownKinds = own.filter(r => String(r.to) === to).map(r => String(r.kind)), incKinds = (incoming[to] || []).slice();
-    const used = {}, seenOwn = {}, seenIn = {};
-    ownKinds.forEach(kind => {
-      const row = table[bezNorm(kind)], mkey = to + "|" + (row ? row.bedeutung : "art:" + bezNorm(kind));
-      if (seenOwn[mkey]) return;
-      seenOwn[mkey] = 1;
-      let match = -1;
-      incKinds.forEach((k, i) => {
-        if (match >= 0 || used[i]) return;
-        const krow = table[bezNorm(k)], conv = krow ? table[bezNorm(krow.gegen)] : null;
-        if (row && conv && conv.bedeutung === row.bedeutung) match = i;
-      });
-      if (match >= 0){ used[match] = 1; chips.push(bezChip(to, name, row.art, false, false)); return; }
-      const knownInc = incKinds.some(k => table[bezNorm(k)]);
-      chips.push(bezChip(to, name, row ? row.art : "Beziehung zu " + name, false, !!(row && knownInc)));
-    });
-    incKinds.forEach((k, i) => {
-      if (used[i]) return;
-      const row = table[bezNorm(k)], mkey = to + "|" + (row ? row.bedeutung : "art:" + bezNorm(k));
-      if (seen[mkey] || seenIn[mkey]) return;
-      seenIn[mkey] = 1;
-      const knownOwn = ownKinds.some(x => table[bezNorm(x)]);
-      chips.push(bezChip(to, name, row ? row.gegen : "Beziehung zu " + name, true, !!(row && knownOwn)));
-    });
-    Object.keys(seenOwn).concat(Object.keys(seenIn)).forEach(k => { seen[k] = 1; });
-  });
-  return chips;
-}
-
-async function bezTable(){
-  if (BEZ_CACHE.table) return BEZ_CACHE.table;
-  const f = await getFile(BEZ_FILE, null, true).catch(() => null);
-  const d = f && window.jsyaml && window.jsyaml.load ? window.jsyaml.load(f.text || "") : null, t = {};
-  ((d && d.arten) || []).forEach(row => {
-    if (row && row.art && row.gegen && row.bedeutung) t[bezNorm(row.art)] = {art:String(row.art), gegen:String(row.gegen), bedeutung:String(row.bedeutung)};
-  });
-  BEZ_CACHE.table = t;
-  return t;
-}
-
-/* Figuren des Bandes samt Beziehungen; einmal je Branch und Lesestand. */
-async function bezHeads(){
-  const key = S.book.branch + "|" + S.readRef;
-  if (BEZ_CACHE.for === key && BEZ_CACHE.heads) return BEZ_CACHE.heads;
-  const {items:all} = await allChars(), heads = {};
-  await Promise.all(all.map(async it => {
-    const head = it._series ? charParts(it._text).head : charParts(await charFile(it)).head;
-    heads[it.id] = {name:it.name, relations:head.relations || []};
-  }));
-  BEZ_CACHE.heads = heads; BEZ_CACHE.for = key;
-  return heads;
-}
-
-function bezChipHtml(c){
-  const mark = c.conflict ? "?" : "";
-  return `<a class="gw-bez-chip${c.derived ? " derived" : ""}${c.conflict ? " conflict" : ""}" href="#gw-rels" data-bez="${esc(c.to)}" aria-label="${esc(c.aria)}" title="${esc(c.title)}">`
-    + (c.derived ? '<span class="gw-bez-d" aria-hidden="true">↩</span>' : "")
-    + `<span>${esc(mark + c.label + " · " + c.name + mark)}</span></a>`;
-}
-
-function bezHtml(chips){
-  if (!chips.length) return '<p class="gw-bez-empty">Noch keine Beziehungen. <a class="gw-bez-add" href="#gw-rels">Beziehung eintragen</a></p>';
-  const rest = chips.slice(BEZ_MAX);
-  return '<span class="gw-bez-row">' + chips.slice(0, BEZ_MAX).map(bezChipHtml).join("") + "</span>"
-    + (rest.length ? `<details class="gw-bez-more"><summary>+${rest.length} mehr</summary><span class="gw-bez-row">${rest.map(bezChipHtml).join("")}</span></details>` : "");
-}
-
-/* Chips in den Kopf der Figurenseite setzen (nach der Kopfzeile mit Foto, Name und Buttons). */
-async function bezPanel(root){
-  const box = root && root.querySelector ? root.querySelector("#gw-figur") : null;
-  if (!box || !box.dataset || !box.dataset.id || box.querySelector("[data-bezblock]")) return;
-  const id = String(box.dataset.id);
-  const [table, heads] = await Promise.all([bezTable().catch(() => ({})), bezHeads().catch(() => ({}))]);
-  if (!box.isConnected || box.querySelector("[data-bezblock]")) return;
-  const block = document.createElement("div");
-  block.className = "gw-bez"; block.dataset.bezblock = "1";
-  block.setAttribute("role", "group"); block.setAttribute("aria-label", "Beziehungen");
-  block.innerHTML = bezHtml(bezChips(id, heads, table));
-  block.addEventListener("click", ev => {
-    const a = ev.target.closest && ev.target.closest("[data-bez]");
-    if (!a || typeof act !== "function") return;
-    ev.preventDefault();
-    act({action:"view.character", data:{character_id:a.dataset.bez}, text:"Figur öffnen"});
-  });
-  const head = box.firstElementChild;
-  if (head) box.insertBefore(block, head.nextSibling); else box.appendChild(block);
-}
-
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
-    if (prev) prev(name, root);
-    if (name === "figur-bearbeiten") bezPanel(root).catch(() => {});
-  }; }
+/* Beziehungen zwischen Figuren: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Figuren-Chips: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
