@@ -51,6 +51,7 @@ managed:
   - scripts/
   - integrations/             # offizielle Chat-Anbindungen; Installation im Client bleibt ausdrücklich
   - templates/
+  - daten/                    # erzeugte Messdaten, z. B. Rechenzeit je Auftrag (#1417, #1406)
   - assets/
   - .github/workflows/
 
