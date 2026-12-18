@@ -74,6 +74,8 @@ Doku, die nicht zur Wirklichkeit passt, ist schlimmer als keine.
 
 ## Regeln für Code-Sitzungen
 
+Ablaufdatum und Rollenregister: Jede Code-Sitzung gilt als flüchtig ([#1410](https://github.com/ploeffler/GhostWriter/issues/1410)). Ablaufgründe, Schwellen, Übergabe mit `Weiter:` und das Rollenregister stehen in [Sitzungsstart](SITZUNGSSTART.md#ablaufdatum-des-gesprächsankers-und-rollenregister-1410), nicht in einer zweiten Vorlage.
+
 Diese Regeln gelten für Programmarbeit im Hauptrepository `ploeffler/GhostWriter`. Sie ergänzen `AGENTS.md` und `CLAUDE.md`; deren Programmausnahme gilt vor dem Buch-Einstieg in `START.md`: keinen Wiedereinstieg, kein Buchprofil und keine Buch-Widgets für eine Programmaufgabe laden. Buchinhalte, Buch-Branches, Auflagen-Tags und `assistant.yml` gehören nicht in diesen Arbeitsbereich.
 
 Die Sitzung handelt als Code-Sitzung (GW-CODE oder GW-AGENT, siehe [Rollen](#planung-umsetzungsvorlagen-und-allgemeine-skills)): klare Aufträge ohne Rückfrage umsetzen, offene Einzelheiten mit einer naheliegenden Lösung entscheiden und diese im PR als „Entscheidung“ nennen. Nur bei teurem, mehrdeutigem Umfang nachfragen. Meilensteine, Roadmap und Umsetzungsvorlagen sind Planung und werden nicht eigenständig geändert; offene Planungsfragen kommen als Kommentar ins Issue.
