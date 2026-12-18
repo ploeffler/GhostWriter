@@ -1,4 +1,4 @@
-// CSS nach Ansicht aufgeteilt (#1408, Q352): Die Regelmenge des zusammengebauten CSS bleibt gleich.
+// CSS nach Ansicht aufgeteilt (#1408, Q352): Die Regelmenge des zusammengebauten CSS bleibt nachvollziehbar.
 // Aufruf: node apps/web/tests/css-aufteilung.test.cjs
 // Nach einer gewollten Regeländerung den Prüfwert neu erzeugen: node apps/web/tests/css-aufteilung.test.cjs --neu
 "use strict";
@@ -54,9 +54,9 @@ if (process.argv.includes("--neu")) {
   process.exit(0);
 }
 
-// Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln.
-assert.equal(regeln.length, 302, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "9d08bab039c9da9d",
+// Prüfwert: Stand nach der Aufteilung (302 Regeln) und der Randregel für .desk (#1426, 304 Regeln).
+assert.equal(regeln.length, 304, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "3114f86095beb1c5",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
@@ -64,7 +64,7 @@ assert.equal(kennung, "9d08bab039c9da9d",
 assert.equal(includes.filter(f => f === "web.css").length, 1, "web.css genau einmal einbinden");
 const grundlagen = rules(read("web.css"));
 assert.ok(grundlagen.length <= 10, "web.css enthält nur noch Grundlagen, gefunden: " + grundlagen.length + " Regeln");
-const nurGrundlagen = /^(:root|\.one|main:has\(>\.one\))/;
+const nurGrundlagen = /^(:root|\.one|\.desk|main:has\(>\.(one|desk)\))/;
 for (const r of grundlagen) assert.match(norm(r.selector), nurGrundlagen, "Ansichtsregel gehört nicht in web.css: " + r.selector);
 for (const f of teile) {
   assert.ok(fs.existsSync(path.join(root, f)), "eingebundene CSS-Datei fehlt: " + f);

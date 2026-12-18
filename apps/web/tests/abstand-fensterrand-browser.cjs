@@ -1,26 +1,44 @@
 // Wirkungsprüfung „Abstand zum Fensterrand“ (#1426), echter Browser: GW_TEST_PLAYWRIGHT=/pfad/zu/playwright(-core), GW_TEST_BROWSER=/pfad/zu/chrome (optional).
-// Misst den sichtbaren Abstand zwischen Fensterrand und Inhaltsblock .one in der gebauten index.html bei 1400, 1900 und 2560 px.
+// Misst den sichtbaren Abstand zwischen Fensterrand und Inhalt in Buch-, Kapitel-, Abschnitts-, Figuren- und
+// Einstellungsansicht bei 1400, 1920 und 2560 px mit Einstellung 15 und 240 px.
 "use strict";
 const path = require("node:path");
 const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
+// Buch, Kapitel und Abschnitt nutzen .desk (Inhalt und Chat), Figuren und Einstellungen .one.
+const VIEWS = [
+  ["Buch", '<div class="desk"><div><p id="t">Text</p></div><div>Chat</div></div>'],
+  ["Kapitel", '<div class="desk"><div><p id="t">Text</p></div><div>Chat</div></div>'],
+  ["Abschnitt", '<div class="desk"><div id="gw-abschnitt" class="gw-wide"><div class="gw-top"><p id="t">Text</p></div><div class="gw-secnav">Navigation</div><div class="gw-lockable"><div class="gw-col gw-col-main">Text</div><div class="gw-sep"></div><div class="gw-col gw-col-side">Seite</div></div></div><div>Chat</div></div>'],
+  ["Figuren", '<div class="one"><p id="t">Text</p></div>'],
+  ["Einstellungen", '<div class="one"><p id="t">Text</p></div>'],
+];
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.GW_TEST_BROWSER || undefined, headless:true, args:["--no-sandbox"]});
   try {
-    for (const width of [1400, 1900, 2560]){
-      for (const margin of [15, 77, 240]){
-        const page = await browser.newPage({viewport:{width, height:900}});
-        await page.route(/^https?:/, route => route.abort());
-        await page.goto("file://" + path.join(__dirname, "..", "index.html"));
-        const r = await page.evaluate(m => {
-          const app = document.getElementById("app");
-          app.innerHTML = '<div class="one"><p id="t">Text</p></div>';
-          document.documentElement.style.setProperty("--gw-margin", m + "px");
-          const one = app.firstElementChild.getBoundingClientRect(), t = document.getElementById("t").getBoundingClientRect();
-          return {left:t.left, right:window.innerWidth - document.documentElement.clientWidth + (document.documentElement.clientWidth - t.right), one:one.left};
-        }, margin);
-        if (Math.abs(r.left - margin) > 1) throw Error(width + " px, Einstellung " + margin + " px: sichtbarer Abstand links " + r.left);
-        if (Math.abs(r.right - margin) > 1) throw Error(width + " px, Einstellung " + margin + " px: sichtbarer Abstand rechts " + r.right);
-        await page.close();
+    for (const width of [1400, 1920, 2560]){
+      for (const margin of [15, 240]){
+        for (const [view, html] of VIEWS){
+          const page = await browser.newPage({viewport:{width, height:900}});
+          await page.route(/^https?:/, route => route.abort());
+          await page.goto("file://" + path.join(__dirname, "..", "index.html"));
+          const r = await page.evaluate(({html, m}) => {
+            const app = document.getElementById("app");
+            app.innerHTML = html;
+            document.documentElement.style.setProperty("--gw-margin", m + "px");
+            const root = app.firstElementChild, box = root.getBoundingClientRect(), cs = getComputedStyle(root);
+            const t = document.getElementById("t").getBoundingClientRect();
+            const kids = [...root.children], last = kids[kids.length - 1].getBoundingClientRect();
+            const cw = document.documentElement.clientWidth;
+            return {left:box.left + parseFloat(cs.paddingLeft), right:cw - (box.right - parseFloat(cs.paddingRight)),
+              text:t.left, lastRight:cw - last.right};
+          }, {html, m:margin});
+          const near = (label, got) => { if (Math.abs(got - margin) > 1) throw Error(width + " px, Einstellung " + margin + " px, " + view + ": " + label + " " + got + " px"); };
+          near("Abstand links", r.left);
+          near("Abstand rechts", r.right);
+          near("Text links", r.text);
+          near("letzte Spalte rechts", r.lastRight);
+          await page.close();
+        }
       }
     }
     // #1445: Tokens bilden die bisherigen Werte 1:1 ab. Stichproben bei 390, 1100 und 1600 px.
@@ -52,6 +70,6 @@ const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
       eq("Token Kapitelwachstum", r.vars["--gw-chapter-title-grow"], "12ch"); eq("Token Kapitelminimum", r.vars["--gw-chapter-title-min"], "8ch");
       await page.close();
     }
-    console.log("PASS: sichtbarer Abstand = Einstellung bei 1400, 1900 und 2560 px (15, 77, 240 px); Tokens 1:1 bei 390, 1100 und 1600 px");
+    console.log("PASS: Abstand = Einstellung in Buch, Kapitel, Abschnitt, Figuren und Einstellungen bei 1400, 1920 und 2560 px (15, 240 px); Tokens 1:1 bei 390, 1100 und 1600 px");
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

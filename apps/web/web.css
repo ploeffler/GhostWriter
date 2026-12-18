@@ -28,3 +28,7 @@
 .one{max-width:none;padding-inline:var(--gw-margin,var(--space-24))}
 /* #1426: Das App-Gerüst (main) gibt Deckel und Querrand ab, wenn ein Inhaltsblock .one darin liegt; sonst rechneten 1320 px Deckel und 3vw Querrand vor den Regler. Ansichten ohne .one (Regal, Übersichten) behalten ihr Maß. */
 main:has(>.one){max-width:none;padding-inline:var(--space-0)}
+/* #1426: Buch-, Kapitel- und Abschnittsansicht liegen im zweispaltigen .desk (Inhalt und Chat) statt in .one.
+   Derselbe Regler gilt für beide Spalten, damit auch dort der Fensterrand den Abstand bestimmt. */
+main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
+.desk{padding-inline:var(--gw-margin,var(--space-24))}
