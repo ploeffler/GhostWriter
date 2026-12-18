@@ -1,2 +1,23 @@
-/* Spaltengerüst (#1488, Q363): Platzhalter aus Q352 (#1408).
-   Raster, Trenngriffe und Einklappen folgen in Q363. */
+/* Spaltengerüst (#1488, Q363): Raster, Trenngriffe und Einklappen für Kapitel- und Figurenseite.
+   Buch- und Abschnittsansicht behalten ihre eigenen Regeln; die Mechanik ist dieselbe. */
+.gw-side-main{display:flex;flex-direction:column;gap:var(--gap-md);min-width:0}
+.gw-side-h{margin:0 0 6px;font-size:var(--font-12);font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+.gw-side-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--font-13)}
+.gw-side-list li{overflow-wrap:anywhere}
+@media (min-width:1400px){
+  .gw-side-grid{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+  .gw-side-grid>.gw-side-left{grid-column:1;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-top:var(--pad-md,12px)}
+  .gw-side-grid>.gw-sep[data-sep="list"]{grid-column:2;grid-row:1}
+  .gw-side-grid>.gw-side-main{grid-column:3}
+  .gw-side-grid>.gw-sep[data-sep="side"]{grid-column:4;grid-row:1}
+  .gw-side-grid>.gw-side-right{grid-column:5;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .gw-side-grid>.gw-side-main>.gw-side-fold{align-self:flex-end;min-width:32px;min-height:36px;margin:0 0 2px}
+  .gw-side-grid.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
+  .gw-side-grid.gw-side-off>.gw-side-right,.gw-side-grid.gw-side-off>.gw-sep[data-sep="side"]{display:none}
+  .gw-side-grid.gw-texton{grid-template-columns:minmax(0,1fr)}
+  .gw-side-grid.gw-texton>.gw-side-left,.gw-side-grid.gw-texton>.gw-side-right,.gw-side-grid.gw-texton>.gw-sep{display:none}
+}
+@media (max-width:1399.98px){
+  .gw-side-grid{display:block!important}
+  .gw-side-grid>.gw-side-left,.gw-side-grid>.gw-side-right,.gw-side-grid>.gw-sep,.gw-side-grid>.gw-side-fold{display:none!important}
+}

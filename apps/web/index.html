@@ -301,8 +301,29 @@ header .gear>span{line-height:1}
 #gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
 #gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
 @media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}
-/* Spaltengerüst (#1488, Q363): Platzhalter aus Q352 (#1408).
-   Raster, Trenngriffe und Einklappen folgen in Q363. */
+/* Spaltengerüst (#1488, Q363): Raster, Trenngriffe und Einklappen für Kapitel- und Figurenseite.
+   Buch- und Abschnittsansicht behalten ihre eigenen Regeln; die Mechanik ist dieselbe. */
+.gw-side-main{display:flex;flex-direction:column;gap:var(--gap-md);min-width:0}
+.gw-side-h{margin:0 0 6px;font-size:var(--font-12);font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+.gw-side-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--font-13)}
+.gw-side-list li{overflow-wrap:anywhere}
+@media (min-width:1400px){
+  .gw-side-grid{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+  .gw-side-grid>.gw-side-left{grid-column:1;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-top:var(--pad-md,12px)}
+  .gw-side-grid>.gw-sep[data-sep="list"]{grid-column:2;grid-row:1}
+  .gw-side-grid>.gw-side-main{grid-column:3}
+  .gw-side-grid>.gw-sep[data-sep="side"]{grid-column:4;grid-row:1}
+  .gw-side-grid>.gw-side-right{grid-column:5;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .gw-side-grid>.gw-side-main>.gw-side-fold{align-self:flex-end;min-width:32px;min-height:36px;margin:0 0 2px}
+  .gw-side-grid.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
+  .gw-side-grid.gw-side-off>.gw-side-right,.gw-side-grid.gw-side-off>.gw-sep[data-sep="side"]{display:none}
+  .gw-side-grid.gw-texton{grid-template-columns:minmax(0,1fr)}
+  .gw-side-grid.gw-texton>.gw-side-left,.gw-side-grid.gw-texton>.gw-side-right,.gw-side-grid.gw-texton>.gw-sep{display:none}
+}
+@media (max-width:1399.98px){
+  .gw-side-grid{display:block!important}
+  .gw-side-grid>.gw-side-left,.gw-side-grid>.gw-side-right,.gw-side-grid>.gw-sep,.gw-side-grid>.gw-side-fold{display:none!important}
+}
 /* Abschnittsansicht (#1408, Q352): Editor, Bausteine, breite Ansicht mit Abschnittsliste,
    Nachbarabsätzen, Hinweisen, Auswahlleiste und Chat in der mittleren Spalte. */
 /* EasyMDE für die Abschnittsseite; einfaches Textfeld mit ?editor=text. */
@@ -479,8 +500,11 @@ header .gear>span{line-height:1}
 .gw-hw-m{margin:8px 0 0;font-size:var(--font-13)}
 .gw-hw-m.err{color:var(--text-danger)}
 .gw-hw-m.warn{color:var(--text-warning)}
-/* Kapitelansicht (#1408, Q352): Platz für die Ansicht aus Q363 (#1488).
-   Noch keine Regeln; die Aufteilung ändert die Gestaltung nicht. */
+/* Kapitelansicht ab 1400 px (#1488, Q363): Sitemap links, Kapitel in der Mitte, Reiter rechts. */
+@media (min-width:1400px){
+  #gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}
+  #gw-kapitel.gw-side-grid .gw-bw-sn{font-size:var(--font-13)}
+}
 /* Kapitel-Schlagworte (#1489): kleine Farbzeile unter den vier Tags; die Tags bleiben die Vorlage. */
 .gw-tag-legend{margin:0 0 8px;color:var(--text-muted);font-size:var(--font-11);line-height:1.4}
 #gw-seclabel .gw-tag[tabindex]{cursor:help}
@@ -533,7 +557,11 @@ header .gear>span{line-height:1}
 /* Figurenliste (#1284): größere Porträts, Erwähnungen nur als Anzahl statt Abschnittsliste */
 #gw-figuren .gw-av{width:80px;height:80px}
 /* Figurenkopf (#1494, Q362): Platzhalter aus Q352 (#1408); Regeln folgen in Q362. */
-/* Figurenansicht breit: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Figurenseite ab 1400 px (#1488, Q363): Orte links, Figur mit Gespräch in der Mitte, Chronologie rechts. */
+@media (min-width:1400px){
+  #gw-figur.gw-side-grid>.gw-side-main{min-width:0}
+  #gw-figur.gw-side-grid .gw-side-list li{padding:4px 6px;border-radius:6px;background:var(--surface-2)}
+}
 /* Beziehungen als Chips im Figurenkopf (#1499, Q370). Abgeleitete Angaben gestrichelt,
    Widersprüche in der Warnfarbe mit „?“; die Chips sind Links zur anderen Figur. */
 .gw-bez{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6);font-size:var(--font-12);margin-top:var(--space-6)}
@@ -2321,7 +2349,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "f1e05d8b2999", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "6c2a0527535b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -4190,12 +4218,12 @@ async function savePluginSettings(name){
 const WIDE_TEXT_KEY = "gw.wide.text";
 function setColumnsOn(){ return store.get(WIDE_TEXT_KEY) === "1"; }
 function setColumnsCard(){
-  return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnittsseite: an = nur der Text in Lesebreite, aus = Abschnittsliste und Reiter bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Abschnittsliste und Reiter aus; der Text bekommt die volle Breite in Lesebreite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
+  return `<section class="card"><b>Seitenspalten ausblenden</b><p class="dim" style="margin:6px 0">Gilt für die breite Abschnitts-, Kapitel- und Figurenseite: an = nur der Inhalt in der Mitte, aus = Seitenspalten bleiben. Der Zustand bleibt auf diesem Gerät und gilt sofort.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-columns-off" ${setColumnsOn() ? "checked" : ""}><span>Seitenspalten ausblenden<div class="dim">Blendet Sitemap und Reiter aus; der Inhalt bekommt die volle Breite.</div></span></label><div id="setcols" class="dim" style="margin-top:6px" role="status"></div></section>`;
 }
 function setColumnsToggle(on){
   store.set(WIDE_TEXT_KEY, on ? "1" : "");
-  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide") : [];
+  const pages = typeof document !== "undefined" && document.querySelectorAll ? document.querySelectorAll("#gw-abschnitt.gw-wide, #gw-kapitel.gw-side-grid, #gw-figur.gw-side-grid") : [];
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }
@@ -10707,7 +10735,97 @@ function bsAttach(ed){
   return () => { if (BS_UI.panel) BS_UI.panel.remove(); BS_UI.panel = null; BS_UI.ed = null; BS_UI.st = null; };
 }
 /* Spaltengerüst (#1488, Q363): Raster, Trenngriffe, Einklappen und „Seitenspalten ausblenden“.
-   Platzhalter aus Q352 (#1408); die Auslagerung aus abschnitt-breit-web.js folgt in Q363. */
+   Ausgelagert aus abschnitt-breit-web.js, damit Kapitel- und Figurenseite dieselbe Mechanik nutzen. */
+/* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
+const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
+/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
+   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
+function foldSet(button, off){
+  if (!button) return;
+  const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
+  button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
+}
+function foldButton(onclick){
+  const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
+  b.addEventListener("click", onclick);
+  return b;
+}
+/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
+function foldRow(button){
+  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
+  return r;
+}
+const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
+function wideSet(wrap, kind, v, save){
+  const c = WIDE_COLS[kind], n = wideClamp(c, v); wrap.style.setProperty(c.cls, n + "px"); if (save) store.set(c.key, n === c.def ? "" : String(n));
+  const sep = wrap.querySelector(`.gw-sep[data-sep="${kind}"]`); if (sep) sep.setAttribute("aria-valuenow", String(n)); return n;
+}
+function wideFold(wrap, off){
+  wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
+  const b = wrap.querySelector("[data-wfold]"); foldSet(b, off);
+  const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
+  const home = b && b._gwFoldHome, main = wrap.querySelector(":scope > .gw-side-main, :scope > .gw-lockable");
+  if (b && home && main){ if (off && b.parentElement !== main) main.insertBefore(b, main.firstChild); else if (!off && b.parentElement !== home) home.appendChild(b); }
+}
+/* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
+   Gesetzt wird er dort an der Wurzel (--gw-margin); hier wird er nur gelesen, um die Spaltenbreiten zu prüfen. */
+const WIDE_MARGIN_KEY = "gw.margin", WIDE_MARGIN_OLD = "gw.wide.margin", WIDE_MARGIN_MIN = 15, WIDE_MARGIN_MAX = 240, WIDE_MARGIN_DEF = 24;
+function wideMargin(){
+  const raw = store.get(WIDE_MARGIN_KEY), old = raw == null || raw === "" ? store.get(WIDE_MARGIN_OLD) : raw;
+  if (old == null || old === "") return WIDE_MARGIN_DEF;
+  const v = Math.round(Number(old));
+  return Number.isFinite(v) ? Math.min(WIDE_MARGIN_MAX, Math.max(WIDE_MARGIN_MIN, v)) : WIDE_MARGIN_DEF;
+}
+/* Gespeicherte Spaltenbreiten fallen auf die Vorgaben zurück, wenn der Text zu schmal würde (#1306).
+   Abgezogen werden zwei Griffe (je 10 px) und zwei Spaltenabstände (je 12 px). */
+const WIDE_TEXT_MIN = 560;
+function wideFit(width, list, side){ return (Number(width) || 0) - list - side - 44 >= WIDE_TEXT_MIN; }
+function wideRestore(wrap){
+  const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
+  const box = wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : null, width = box && box.width ? box.width - 2 * wideMargin() : 0;
+  const fit = !width || wideFit(width, list, side);
+  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
+  wideFold(wrap, store.get("gw.wide.sideoff") === "1");
+}
+/* Einmaliger Hinweis auf das Ziehen der Spalten (#1306). */
+function wideDragHint(){
+  if (store.get("gw.wide.hint") === "1") return null;
+  store.set("gw.wide.hint", "1");
+  const p = document.createElement("p"); p.className = "gw-drag-hint dim"; p.textContent = "Spalten lassen sich ziehen."; return p;
+}
+function wideSep(wrap, kind, label){
+  const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
+  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.setAttribute("aria-label", label + " (Pfeiltasten ändern, Doppelklick setzt zurück)");
+  el.setAttribute("aria-valuemin", String(c.min)); el.setAttribute("aria-valuemax", String(c.max)); el.setAttribute("aria-valuenow", String(c.def));
+  const cur = () => Number(el.getAttribute("aria-valuenow")) || c.def;
+  el.addEventListener("keydown", ev => {
+    const step = ev.shiftKey ? 48 : 16, dir = kind === "list" ? 1 : -1;   // rechts = Liste breiter, Reiter schmaler
+    const d = ev.key === "ArrowRight" ? step * dir : ev.key === "ArrowLeft" ? -step * dir : ev.key === "Home" ? null : ev.key === "End" ? null : undefined; if (d === undefined) return;
+    ev.preventDefault(); wideSet(wrap, kind, d === null ? (ev.key === "Home" ? c.min : c.max) : cur() + d, true);
+  });
+  el.addEventListener("dblclick", () => wideSet(wrap, kind, c.def, true));
+  el.addEventListener("pointerdown", ev => {
+    if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    const lock = wrap.querySelector(":scope > .gw-lockable, :scope > .gw-side-main"), nav = wrap.querySelector(":scope > .gw-secnav, :scope > .gw-side-left");
+    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (lock ? lock.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
+    const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(wrap, kind, cur(), true); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+  return el;
+}
+/* Kapitel- und Figurenseite (#1488): dieselben drei Spuren wie Buch und Abschnitt, nur mit eigenen Inhalten. */
+function gwSideGrid(wrap, left, main, right, listLabel, sideLabel){
+  wrap.classList.add("gw-side-grid");
+  left.classList.add("gw-side-left"); main.classList.add("gw-side-main"); right.classList.add("gw-side-right");
+  wrap.appendChild(left); wrap.appendChild(main); wrap.appendChild(right);
+  const sepL = wideSep(wrap, "list", listLabel), sepS = wideSep(wrap, "side", sideLabel);
+  wrap.insertBefore(sepL, main); wrap.insertBefore(sepS, right);
+  return {left, main, right, sepL, sepS};
+}
+function gwSideFold(wrap, where){
+  const b = foldButton(() => wideFold(wrap, !wrap.classList.contains("gw-side-off")));
+  b.dataset.wfold = "1"; b.classList.add("gw-side-fold"); where.appendChild(b); b._gwFoldHome = where; return b;
+}
 /* ---------- Breite Abschnittsseite (#756 Teil 1: B1 = Q90, B2 = Q91, B3 = Q92) ----------
    Ab 1400 px bekommt die Abschnittsseite drei Spalten: links die Abschnitte des Kapitels (Status-Punkt, Fortschritt, Vor/Zurück), in der Mitte der Text in Lesebreite,
    rechts Reiter (Hinweise, Figuren & Orte). „Seitenspalten ausblenden“ in den Einstellungen (#1308) blendet beide Seiten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
@@ -10814,82 +10932,6 @@ function wideApply(root){
   wideRestore(wrap);
   wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "hints");
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
-}
-
-/* ----- Spalten einklappen und ziehen (#1050): Breiten und Zustand pro Gerät in localStorage (store), Grenzen wie im Issue ----- */
-const WIDE_COLS = {list:{key:"gw.wide.list", def:250, min:160, max:360, cls:"--gw-list"}, side:{key:"gw.wide.side", def:360, min:260, max:520, cls:"--gw-side"}};
-/* #1497: Seitenleisten-Symbol statt Pfeil, in Buch- und Abschnittsansicht gleich. Der Pfeil las sich wie
-   „weitere Reiter“; das Symbol zeichnet das CSS (.gw-fold in abschnitt.css) und füllt die Leiste je nach Zustand. */
-function foldSet(button, off){
-  if (!button) return;
-  const l = off ? "Reiterspalte ausklappen" : "Reiterspalte einklappen";
-  button.title = l; button.setAttribute("aria-label", l); button.setAttribute("aria-expanded", String(!off));
-}
-function foldButton(onclick){
-  const b = document.createElement("button"); b.type = "button"; b.className = "gw-fold";
-  b.addEventListener("click", onclick);
-  return b;
-}
-/* Eigene Zeile über den Reitern: ganz rechts im Eck und außerhalb der Reiterreihe, die waagerecht scrollt (#1497). */
-function foldRow(button){
-  const r = document.createElement("div"); r.className = "gw-fold-row"; r.appendChild(button);
-  return r;
-}
-const wideClamp = (c, v) => Math.min(c.max, Math.max(c.min, Math.round(Number(v) || c.def)));
-function wideSet(wrap, kind, v, save){
-  const c = WIDE_COLS[kind], n = wideClamp(c, v); wrap.style.setProperty(c.cls, n + "px"); if (save) store.set(c.key, n === c.def ? "" : String(n));
-  const sep = wrap.querySelector(`.gw-sep[data-sep="${kind}"]`); if (sep) sep.setAttribute("aria-valuenow", String(n)); return n;
-}
-function wideFold(wrap, off){
-  wrap.classList.toggle("gw-side-off", off); store.set("gw.wide.sideoff", off ? "1" : "");
-  foldSet(wrap.querySelector("[data-wfold]"), off);
-  const sep = wrap.querySelector('.gw-sep[data-sep="side"]'); if (sep) sep.hidden = off;
-}
-/* Äußerer Abstand des Buchinhalts (#1383): je Gerät in den Einstellungen gewählt, mindestens 15 px.
-   Gesetzt wird er dort an der Wurzel (--gw-margin); hier wird er nur gelesen, um die Spaltenbreiten zu prüfen. */
-const WIDE_MARGIN_KEY = "gw.margin", WIDE_MARGIN_OLD = "gw.wide.margin", WIDE_MARGIN_MIN = 15, WIDE_MARGIN_MAX = 240, WIDE_MARGIN_DEF = 24;
-function wideMargin(){
-  const raw = store.get(WIDE_MARGIN_KEY), old = raw == null || raw === "" ? store.get(WIDE_MARGIN_OLD) : raw;
-  if (old == null || old === "") return WIDE_MARGIN_DEF;
-  const v = Math.round(Number(old));
-  return Number.isFinite(v) ? Math.min(WIDE_MARGIN_MAX, Math.max(WIDE_MARGIN_MIN, v)) : WIDE_MARGIN_DEF;
-}
-/* Gespeicherte Spaltenbreiten fallen auf die Vorgaben zurück, wenn der Text zu schmal würde (#1306).
-   Abgezogen werden zwei Griffe (je 10 px) und zwei Spaltenabstände (je 12 px). */
-const WIDE_TEXT_MIN = 560;
-function wideFit(width, list, side){ return (Number(width) || 0) - list - side - 44 >= WIDE_TEXT_MIN; }
-function wideRestore(wrap){
-  const list = Number(store.get(WIDE_COLS.list.key)) || WIDE_COLS.list.def, side = Number(store.get(WIDE_COLS.side.key)) || WIDE_COLS.side.def;
-  const box = wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : null, width = box && box.width ? box.width - 2 * wideMargin() : 0;
-  const fit = !width || wideFit(width, list, side);
-  for (const k of Object.keys(WIDE_COLS)) wideSet(wrap, k, fit ? (store.get(WIDE_COLS[k].key) || WIDE_COLS[k].def) : WIDE_COLS[k].def, !fit);
-  wideFold(wrap, store.get("gw.wide.sideoff") === "1");
-}
-/* Einmaliger Hinweis auf das Ziehen der Spalten (#1306). */
-function wideDragHint(){
-  if (store.get("gw.wide.hint") === "1") return null;
-  store.set("gw.wide.hint", "1");
-  const p = document.createElement("p"); p.className = "gw-drag-hint dim"; p.textContent = "Spalten lassen sich ziehen."; return p;
-}
-function wideSep(wrap, kind, label){
-  const c = WIDE_COLS[kind], el = document.createElement("div"); el.className = "gw-sep"; el.dataset.sep = kind; el.tabIndex = 0;
-  el.setAttribute("role", "separator"); el.setAttribute("aria-orientation", "vertical"); el.setAttribute("aria-label", label + " (Pfeiltasten ändern, Doppelklick setzt zurück)");
-  el.setAttribute("aria-valuemin", String(c.min)); el.setAttribute("aria-valuemax", String(c.max)); el.setAttribute("aria-valuenow", String(c.def));
-  const cur = () => Number(el.getAttribute("aria-valuenow")) || c.def;
-  el.addEventListener("keydown", ev => {
-    const step = ev.shiftKey ? 48 : 16, dir = kind === "list" ? 1 : -1;   // rechts = Liste breiter, Reiter schmaler
-    const d = ev.key === "ArrowRight" ? step * dir : ev.key === "ArrowLeft" ? -step * dir : ev.key === "Home" ? null : ev.key === "End" ? null : undefined; if (d === undefined) return;
-    ev.preventDefault(); wideSet(wrap, kind, d === null ? (ev.key === "Home" ? c.min : c.max) : cur() + d, true);
-  });
-  el.addEventListener("dblclick", () => wideSet(wrap, kind, c.def, true));
-  el.addEventListener("pointerdown", ev => {
-    if (ev.button) return; ev.preventDefault(); el.classList.add("drag"); try { el.setPointerCapture(ev.pointerId); } catch (e) {}
-    const lock = wrap.querySelector(":scope > .gw-lockable"), nav = wrap.querySelector(":scope > .gw-secnav");
-    const move = e => { const w = kind === "list" ? e.clientX - (nav ? nav.getBoundingClientRect().left : 0) : (lock ? lock.getBoundingClientRect().right : 0) - e.clientX; wideSet(wrap, kind, w, false); };
-    const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); wideSet(wrap, kind, cur(), true); };
-    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-  });
-  return el;
 }
 
 /* ----- B2 (Q91): Nachbarabsätze, Infokarte, Chronologie, Sprung zur Stelle ----- */
@@ -11551,8 +11593,123 @@ GW_PORTS.onBookStruct = () => bookWideRefresh();
   if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ charLinks(root); wideApply(root); }
   else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }
-/* Kapitelansicht ab 1400 px (#1488, Q363): Sitemap links, Kapitel in der Mitte, Reiter rechts.
-   Platzhalter aus Q352 (#1408); der Aufbau folgt in Q363. */
+/* Kapitelansicht und Figurenseite ab 1400 px (#1488, Q363).
+   Kapitel: Sitemap links, Kapitel in der Mitte, Reiter rechts. Figur: Orte links, Figur mit Gespräch
+   in der Mitte, Chronologie der Figur rechts. Die Spaltenmechanik steht in spaltengeruest-web.js. */
+const KAP_WIDE = {tab:"chars"};
+
+function kapFigureIds(c){
+  const ids = new Set();
+  (c.sections || []).forEach(s => {
+    try { const f = typeof cached === "function" ? cached(s.path) : null, h = f && f.text ? front(f.text) : null; (h && h.characters || []).forEach(id => ids.add(id)); } catch (e) {}
+  });
+  return ids;
+}
+function kapCharList(pane, c, tabs){
+  pane.innerHTML = `<p class="dim">Figuren werden geladen …</p>`;
+  const render = rows => {
+    if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+    const ids = kapFigureIds(c), list = rows.filter(r => ids.has(r.C_ID));
+    if (!list.length){ pane.innerHTML = `<p class="dim">Keine Figuren in diesem Kapitel.</p>`; return; }
+    pane.innerHTML = `<ul class="gw-bw-figs">${list.map(r => `<li><button type="button" class="gw-bw-fig" data-kfig="${esc(r.C_ID)}"><span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
+    pane.querySelectorAll("[data-kfig]").forEach(b => b.addEventListener("click", () => window.sendPrompt(GW.message(`Figur „${b.querySelector(".gw-bw-fig-n").textContent}“ öffnen`, "view.character", {character_id:b.dataset.kfig}))));
+    const t = tabs && tabs.querySelector('[data-ktab="chars"] .gw-tab-l'); if (t) t.textContent = `Figuren (${list.length})`;
+  };
+  if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => { pane.innerHTML = `<p class="dim">Figuren konnten nicht geladen werden.</p>`; });
+  else render([]);
+}
+async function kapChronList(pane, c, tabs){
+  pane.innerHTML = `<p class="dim">Chronologie wird gelesen …</p>`;
+  try {
+    const y = typeof tlYaml === "function" ? await tlYaml("story/chronology.yml") : null, pl = typeof tlYaml === "function" ? await tlYaml("story/places.yml") : null;
+    if (typeof pane.isConnected !== "undefined" && !pane.isConnected) return;
+    const names = new Map(((S.cfg && S.cfg.characters) || []).filter(x => x && x.id).map(x => [x.id, x.name || x.id]));
+    const places = new Map((((pl && pl.places) || []).filter(x => x && x.id)).map(x => [x.id, x.name || x.id]));
+    const rows = typeof wideChronRows === "function" ? wideChronRows((y && y.entries) || [], c.id, new Set(), names, places) : [];
+    if (!rows.length){ pane.innerHTML = `<p class="dim">${y ? "Keine Einträge für dieses Kapitel." : "Noch keine Chronologie im Buch."}</p>`; return; }
+    pane.innerHTML = `<ul class="gw-side-list">${rows.map(r => `<li><b>${esc(r.label)}</b> · ${esc(r.what)}${r.people || r.place ? ` <span class="dim">(${esc([r.people, r.place].filter(Boolean).join(" · "))})</span>` : ""}</li>`).join("")}</ul>`;
+    const t = tabs && tabs.querySelector('[data-ktab="chron"] .gw-tab-l'); if (t) t.textContent = `Chronologie (${rows.length})`;
+  } catch (e) { pane.innerHTML = `<p class="dim">Chronologie ist nicht lesbar.</p>`; }
+}
+function kapTabs(wrap, right, c){
+  const tabs = document.createElement("div"); tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Kapitel");
+  const panes = {}, defs = [["chars", "Figuren", "masks-theater"], ["chron", "Chronologie", "timeline"]];
+  defs.forEach(([id, label, icon]) => {
+    const p = document.createElement("div"); p.className = "gw-pane"; p.dataset.kpane = id; p.id = "gw-kpane-" + id;
+    p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "gw-ktab-" + id); panes[id] = p;
+    const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.dataset.ktab = id; t.id = "gw-ktab-" + id;
+    t.setAttribute("role", "tab"); t.setAttribute("aria-controls", p.id); t.title = label;
+    t.innerHTML = `<i class="ti ti-${icon} gw-tab-i" aria-hidden="true"></i><span class="gw-tab-l"></span>`; t.lastChild.textContent = label;
+    tabs.appendChild(t);
+  });
+  const on = id => {
+    KAP_WIDE.tab = id;
+    tabs.querySelectorAll("[data-ktab]").forEach(t => { const sel = t.dataset.ktab === id; t.setAttribute("aria-selected", String(sel)); t.tabIndex = sel ? 0 : -1; });
+    Object.entries(panes).forEach(([k, p]) => p.classList.toggle("on", k === id));
+    if (id === "chars" && !panes.chars.dataset.loaded){ panes.chars.dataset.loaded = "1"; kapCharList(panes.chars, c, tabs); }
+    if (id === "chron" && !panes.chron.dataset.loaded){ panes.chron.dataset.loaded = "1"; kapChronList(panes.chron, c, tabs); }
+  };
+  tabs.addEventListener("click", ev => { const t = ev.target.closest && ev.target.closest("[data-ktab]"); if (t){ if (wrap.classList.contains("gw-side-off")) wideFold(wrap, false); on(t.dataset.ktab); } });
+  tabs.addEventListener("keydown", ev => {
+    const ids = defs.map(d => d[0]), at = ids.indexOf(KAP_WIDE.tab), k = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+    if (!k) return; ev.preventDefault(); on(ids[(at + k + ids.length) % ids.length]); const t = tabs.querySelector('[aria-selected="true"]'); if (t) t.focus();
+  });
+  right.appendChild(tabs); defs.forEach(([id]) => right.appendChild(panes[id]));
+  const fold = gwSideFold(wrap, tabs); fold.dataset.kfold = "1";
+  on(KAP_WIDE.tab);
+}
+function kapitelWideApply(root){
+  const wrap = root && root.querySelector ? root.querySelector("#gw-kapitel") : null;
+  if (!wrap || wrap.dataset.kapwide) return;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return;
+  const ci = S.chap, c = ci != null && ci >= 0 ? chapters()[ci] : null; if (!c) return;
+  const main = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div");
+  Array.from(wrap.children).forEach(el => main.appendChild(el));
+  gwSideGrid(wrap, left, main, right, "Breite der Kapitelspalte", "Breite der Reiterspalte");
+  bookSitemap(left, bookWideRows(), []);
+  kapTabs(wrap, right, c);
+  wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
+  wideRestore(wrap);
+  wrap.classList.add("gw-kap-wide"); wrap.dataset.kapwide = "on";
+  const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+}
+function figureWideApply(root){
+  const wrap = root && root.querySelector ? root.querySelector("#gw-figur") : null;
+  if (!wrap || wrap.dataset.figwide) return;
+  if (typeof matchMedia === "function" && !matchMedia("(min-width:1400px)").matches) return;
+  const main = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div");
+  Array.from(wrap.children).forEach(el => main.appendChild(el));
+  gwSideGrid(wrap, left, main, right, "Breite der Ortsspalte", "Breite der Chronologiespalte");
+  left.innerHTML = `<div class="gw-side-h">Orte</div><p class="dim">Orte werden gelesen …</p>`;
+  right.innerHTML = `<div class="gw-side-h">Chronologie</div><p class="dim">Chronologie wird gelesen …</p>`;
+  const fold = gwSideFold(wrap, right), placeFold = () => { if (!wrap.classList.contains("gw-side-off")) right.insertBefore(fold, right.firstChild); };
+  placeFold();
+  const id = String(wrap.dataset.id || "").trim();
+  if (typeof tlYaml === "function") Promise.all([tlYaml("story/places.yml"), tlYaml("story/chronology.yml")]).then(([pl, y]) => {
+    if (typeof left.isConnected !== "undefined" && !left.isConnected) return;
+    const places = ((pl && pl.places) || []).filter(x => x && x.id);
+    left.innerHTML = `<div class="gw-side-h">Orte</div>` + (places.length
+      ? `<ul class="gw-side-list">${places.map(x => `<li><b>${esc(x.name || x.id)}</b>${x.description ? ` <span class="dim">${esc(x.description)}</span>` : ""}</li>`).join("")}</ul>`
+      : `<p class="dim">Noch keine Orte im Buch.</p>`);
+    const names = new Map(((S.cfg && S.cfg.characters) || []).filter(x => x && x.id).map(x => [x.id, x.name || x.id]));
+    const pmap = new Map(places.map(x => [x.id, x.name || x.id]));
+    const rows = id && typeof wideChronRows === "function" ? wideChronRows((y && y.entries) || [], "", new Set([id]), names, pmap) : [];
+    right.innerHTML = `<div class="gw-side-h">Chronologie</div>` + (rows.length
+      ? `<ul class="gw-side-list">${rows.map(r => `<li><b>${esc(r.label)}</b> · ${esc(r.what)}${r.people || r.place ? ` <span class="dim">(${esc([r.people, r.place].filter(Boolean).join(" · "))})</span>` : ""}</li>`).join("")}</ul>`
+      : `<p class="dim">${y ? "Keine Chronologie-Einträge zu dieser Figur." : "Noch keine Chronologie im Buch."}</p>`);
+    placeFold();
+  }).catch(() => { left.innerHTML = `<div class="gw-side-h">Orte</div><p class="dim">Orte sind nicht lesbar.</p>`; right.innerHTML = `<div class="gw-side-h">Chronologie</div><p class="dim">Chronologie ist nicht lesbar.</p>`; placeFold(); });
+  wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
+  wideRestore(wrap);
+  wrap.classList.add("gw-fig-wide"); wrap.dataset.figwide = "on";
+  const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
+}
+
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
+  if (prev) prev(name, root);
+  if (name === "kapitelansicht") setTimeout(() => { if (root && root.isConnected) kapitelWideApply(root); }, 0);
+  else if (name === "figur-bearbeiten") setTimeout(() => { if (root && root.isConnected) figureWideApply(root); }, 0);
+}; }
 /* Kapitel-Schlagworte (#1489): erklärt die vier Farben über der Abschnittsliste und an den Abschnitten.
    Die Tags selbst kommen aus der Vorlage „kapitelansicht“ (ghostwriter-ui); hier werden nur Titel,
    Screenreader-Namen und eine sichtbare Farbzeile ergänzt. */

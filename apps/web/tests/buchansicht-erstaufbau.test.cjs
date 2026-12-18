@@ -62,7 +62,7 @@ function bookContext(port){
   const ctx = {GW_PORTS: port || {}, S:{struct:[], cfg:{}, files:{}}, store, esc:s => String(s == null ? "" : s),
     ST:s => s, wideDot:s => s, wideOpen(){}, document, window:{}, console, JSON, Object, Array, String, Number, Map, Set, Promise, setTimeout};
   vm.createContext(ctx);
-  vm.runInContext(read("abschnitt-breit-web.js") + "\nthis.api = {bookWideRefresh, bookWideRows, bookSitemap, bookChecksAcc, bookCharList, bookCurrentChapter, bookOpenMap, bookSubs};", ctx);
+  vm.runInContext(read("spaltengeruest-web.js") + "\n" + read("abschnitt-breit-web.js") + "\nthis.api = {bookWideRefresh, bookWideRows, bookSitemap, bookChecksAcc, bookCharList, bookCurrentChapter, bookOpenMap, bookSubs};", ctx);
   return {ctx, document, storeData, store};
 }
 
