@@ -194,7 +194,10 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
 #micbtn{margin-left:auto}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
-.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
+/* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
+header .gear{display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;min-height:32px;line-height:1}
+header .gear>span{line-height:1}
+.vers{display:inline-block;font-size:var(--font-11);color:var(--text-faint);white-space:pre-line;line-height:1.15;vertical-align:middle}.vers.warn{color:var(--text-warning-soft);font-weight:600}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
@@ -2178,7 +2181,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "3c8092d6f297", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "e235675116a7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2973,8 +2976,8 @@ async function ohAiConfig(){
 function ohQuotaRemaining(q){ if (!q || typeof q !== "object") return null; const n = Number(q.remaining != null ? q.remaining : q.remaining_runs); return Number.isFinite(n) ? n : null; }
 function ohQuotaText(q){
   const rem = ohQuotaRemaining(q), lim = Number(q && (q.daily_limit != null ? q.daily_limit : q.limit));
-  /* Der Zähler nennt den Rest, nicht den Verbrauch (#1295). */
-  return rem == null || !Number.isFinite(lim) ? "" : rem + " von " + lim + " Sandbox-Starts heute frei";
+  /* Im Kopf steht nur der Verbrauch (#1486); Rest und Reset stehen im Tooltip. */
+  return rem == null || !Number.isFinite(lim) ? "" : (lim - rem) + "/" + lim + " verbraucht";
 }
 function ohQuotaBlocked(){ const rem = ohQuotaRemaining(OH_QUOTA); return rem != null && rem <= 0; }
 function ohQuotaBlocksNewSandbox(){ return ohQuotaBlocked(); }
@@ -3001,7 +3004,7 @@ function ohQuotaShow(){
   if (!el) return;
   const text = ohKey() ? ohQuotaText(OH_QUOTA) : "";
   el.textContent = text;
-  el.title = text && OH_QUOTA && OH_QUOTA.reset_at ? "Zurückgesetzt um " + ohQuotaReset(OH_QUOTA) : "";
+  el.title = text && typeof ohQuotaTitle === "function" ? ohQuotaTitle(OH_QUOTA) : "";
   el.hidden = !text;
   if (el.classList && el.classList.toggle) el.classList.toggle("quota-low", !!text && ohQuotaRemaining(OH_QUOTA) <= 3);
 }
@@ -4994,8 +4997,13 @@ function ohQuotaRemaining(q){
 function ohQuotaText(q){
   const w = kontingentWerte(q);
   if (w.limit == null || w.used == null || w.remaining == null) return "Kontingent unbekannt";
-  const reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
-  return Math.max(0, w.used) + "/" + w.limit + " verbraucht · " + Math.max(0, w.remaining) + " frei" + (reset ? " · Reset: " + reset : "");
+  return Math.max(0, w.used) + "/" + w.limit + " verbraucht";
+}
+/* #1486: Der freie Rest bleibt im Tooltip, damit die Kopfzeile kurz bleibt. */
+function ohQuotaTitle(q){
+  const w = kontingentWerte(q), reset = typeof ohQuotaReset === "function" ? ohQuotaReset(q) : "";
+  const free = w.limit != null && w.remaining != null ? Math.max(0, w.remaining) + " von " + w.limit + " Sandbox-Starts heute frei" : "";
+  return [free, reset ? "Zurückgesetzt um " + reset : ""].filter(Boolean).join(" · ");
 }
 if (typeof ohQuotaShow === "function"){ try { ohQuotaShow(); } catch (e) {} }
 /* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
@@ -7776,6 +7784,13 @@ document.addEventListener("click", async ev => {
     MDL.busy = false; return probelaufView();
   }
 });
+/* Kopfzeile (#1486): App und Repository stehen zweizeilig, damit die Zeile schmal bleibt.
+   Die Werte und den Tooltip liefert version-web.js; hier steht nur die zweizeilige Form. */
+function kopfzeileVersion(app, repo, name){
+  const v = verText(app, repo, name);
+  if (!name) return v;
+  return {text: "App " + app + "\nRepository " + (repo || "?"), title: v.title, warn: v.warn};
+}
 /* ---------- Versionen im Kopf (#735) ----------
    Zeigt die Version dieser App und, sobald ein Repository offen ist, die GhostWriter-Version dieses Repositorys (ghostwriter-manifest.yml → version).
    Weichen beide ab, steht ein ruhiger Hinweis im Tooltip und die Anzeige ist gelb. Das Manifest wird nur gelesen; ist es nicht lesbar (offline, fremdes Repository), steht nur die App-Version da. */
@@ -7796,7 +7811,8 @@ async function verLoad(){
 }
 function verShow(){
   const el = $("vers"); if (!el) return;
-  const v = verText(APP_VERSION, VER.ver, VER.repo); el.textContent = v.text; el.title = v.title; el.classList.toggle("warn", v.warn);
+  const v = typeof kopfzeileVersion === "function" ? kopfzeileVersion(APP_VERSION, VER.ver, VER.repo) : verText(APP_VERSION, VER.ver, VER.repo);
+  el.textContent = v.text; el.title = v.title; el.classList.toggle("warn", v.warn);
   const g = document.getElementById && document.getElementById("gear"); if (g){ g.classList.toggle("warn", v.warn); if (v.warn) g.title = "Einstellungen · " + v.title; else g.title = "Einstellungen"; }
 }
 setInterval(() => { const name = S.owner ? S.owner + "/" + S.repo : ""; if (name !== VER.repo) verLoad(); }, 1500);

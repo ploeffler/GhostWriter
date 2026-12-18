@@ -599,8 +599,8 @@ async function ohAiConfig(){
 function ohQuotaRemaining(q){ if (!q || typeof q !== "object") return null; const n = Number(q.remaining != null ? q.remaining : q.remaining_runs); return Number.isFinite(n) ? n : null; }
 function ohQuotaText(q){
   const rem = ohQuotaRemaining(q), lim = Number(q && (q.daily_limit != null ? q.daily_limit : q.limit));
-  /* Der Zähler nennt den Rest, nicht den Verbrauch (#1295). */
-  return rem == null || !Number.isFinite(lim) ? "" : rem + " von " + lim + " Sandbox-Starts heute frei";
+  /* Im Kopf steht nur der Verbrauch (#1486); Rest und Reset stehen im Tooltip. */
+  return rem == null || !Number.isFinite(lim) ? "" : (lim - rem) + "/" + lim + " verbraucht";
 }
 function ohQuotaBlocked(){ const rem = ohQuotaRemaining(OH_QUOTA); return rem != null && rem <= 0; }
 function ohQuotaBlocksNewSandbox(){ return ohQuotaBlocked(); }
@@ -627,7 +627,7 @@ function ohQuotaShow(){
   if (!el) return;
   const text = ohKey() ? ohQuotaText(OH_QUOTA) : "";
   el.textContent = text;
-  el.title = text && OH_QUOTA && OH_QUOTA.reset_at ? "Zurückgesetzt um " + ohQuotaReset(OH_QUOTA) : "";
+  el.title = text && typeof ohQuotaTitle === "function" ? ohQuotaTitle(OH_QUOTA) : "";
   el.hidden = !text;
   if (el.classList && el.classList.toggle) el.classList.toggle("quota-low", !!text && ohQuotaRemaining(OH_QUOTA) <= 3);
 }
