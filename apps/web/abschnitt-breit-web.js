@@ -538,6 +538,11 @@ function bookChecksAcc(card){
   d.addEventListener("toggle", () => store.set("gw.book.checks", d.open ? "1" : ""));
   return d;
 }
+function bookFigureInitials(name){ return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase() || "?"; }
+function bookFigureAvatar(r){
+  if (r && r.C_PORTRAIT) return `<img class="gw-bw-fig-av" src="${esc(r.C_PORTRAIT)}" alt="" loading="lazy">`;
+  return `<span class="gw-bw-fig-av gw-bw-fig-av-ph" aria-hidden="true">${esc(bookFigureInitials(r && r.C_NAME))}</span>`;
+}
 function bookCharList(pane){
   pane.innerHTML = `<p class="dim">Figuren werden geladen …</p>`;
   const render = (rows, err) => {
@@ -548,7 +553,7 @@ function bookCharList(pane){
       const b = pane.querySelector("[data-bfig-open]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Figuren öffnen", "view.characters", {})));
       return;
     }
-    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}"><span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
+    pane.innerHTML = `<ul class="gw-bw-figs">${rows.map(r => `<li><button type="button" class="gw-bw-fig" data-bfig="${esc(r.C_ID)}">${bookFigureAvatar(r)}<span class="gw-bw-fig-n">${esc(r.C_NAME)}</span><span class="gw-bw-fig-r">${esc(r.C_ROLE || "")}</span><span class="gw-bw-fig-s">${esc(r.C_USED || r.C_SOURCE_TEXT || "")}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button></li>`).join("")}</ul>`;
     pane.querySelectorAll("[data-bfig]").forEach(b => b.addEventListener("click", () => window.sendPrompt(GW.message(`Figur „${b.querySelector(".gw-bw-fig-n").textContent}“ öffnen`, "view.character", {character_id:b.dataset.bfig}))));
   };
   if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => render([], true));
