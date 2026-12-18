@@ -1,0 +1,20 @@
+/* Bücherregal (#1408, Q352): Auflagen-Akkordeon an der Karte und Kopfzeile des Regals. */
+.gw-eds{display:none}   /* Auflagen der Karte stehen im Akkordeon darunter (regal-web.js) */
+/* Auflagen-Akkordeon als Teil der Karte: gleicher Grund und Akzentbalken, kein eigener Rahmen, kein Abstand (regal-web.js) */
+.gw-card:has(>.gw-eds2:not([hidden])){gap:0}
+.gw-card:has(>.gw-eds2:not([hidden]))>.gw-book{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent}
+.gw-card>.gw-eds2{margin:0;font-size:var(--font-13);border:0;border-left:4px solid var(--text-accent);border-right:.5px solid var(--border);border-bottom:.5px solid var(--border);border-radius:0 0 var(--radius,8px) var(--radius,8px);background:var(--surface-2)}
+.gw-card>.gw-eds2>summary{padding:6px var(--pad-md,14px) 8px;font-size:var(--font-13);border-top:.5px dashed var(--border)}
+.gw-edlist{margin:0;padding:2px 14px 10px 32px}
+.gw-edlist li{margin:3px 0}
+/* Bücherregal-Kopf (#1323): Daten, Neue Serie, Neues Buch und Bibliothek-Einstellungen als eine Knopf-Familie.
+   Das Widget bringt die drei Aktionsknöpfe mit Inline-Stilen; diese Regeln vereinheitlichen Form und Rangfolge. */
+#gw-regal [data-gw-head]{gap:8px}
+#gw-regal [data-gw-head] .gw-regal-btn{min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:var(--font-13);font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+#gw-regal [data-gw-head] .gw-regal-btn i{font-size:var(--font-16);width:16px;height:16px}
+#gw-regal [data-gw-head] .gw-regal-btn:not(.gw-regal-primary){border:.5px solid var(--border-strong)!important;background:var(--surface-1)!important;color:var(--text-primary)!important}
+#gw-regal [data-gw-head] .gw-regal-primary{border:.5px solid var(--brand)!important;background:var(--brand)!important;color:var(--text-on-brand)!important;font-weight:600}
+#gw-regal [data-gw-head] .gw-regal-btn:hover{border-color:var(--border-strong);filter:brightness(.98)}
+#gw-regal [data-gw-head] .gw-regal-btn:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+#gw-regal [data-gw-head] .gw-regal-settings{flex:0 0 auto}
+@media (max-width:600px){#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}}

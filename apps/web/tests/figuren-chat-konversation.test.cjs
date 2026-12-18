@@ -67,7 +67,7 @@ const pending = r => r.mem.get("gw.ki.openhands.pending") || "";
 
 (async () => {
   let {api, mem, calls, sends} = make();
-  assert.equal(api.figureChatPrompt("Anna", "Hallo"), "Figurengespräch Anna\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von Anna und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nFrage:\nHallo");
+  assert.equal(api.figureChatPrompt("Anna", "Hallo"), "Figurengespräch Anna\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von Anna und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist. Ändere keine Dateien; lies nur.\n\nFrage:\nHallo");
   assert.match(api.figureChatPrompt("Anna", "Hallo", "Rolle: Hauptfigur"), /Rolle: Hauptfigur\n\nFrage:\nHallo$/);
   const box = {dataset:{id:"anna", role:"main"}, querySelector:sel => ({value:{"#f-name":"Anna", "#f-role":"main", "#f-short":"Kurz"}[sel] || ""})};
   assert.equal(api.figureChatContext(box, "Anna"), "Name: Anna\nRolle: Hauptfigur\nKurz: Kurz");
@@ -77,10 +77,11 @@ const pending = r => r.mem.get("gw.ki.openhands.pending") || "";
   const body = JSON.parse(calls.filter(c => c.opts && c.opts.method === "POST")[0].opts.body);
   assert.equal(body.title, "Figur: Anna");
   assert.equal(body.source_conversation_id, "anchor-1");
-  assert.equal(body.sandbox_workspace, "new");
+  assert.equal(body.sandbox_workspace, "same", "Figurengespräch teilt den Ordner des Buch-Ankers (#1505)");
   assert.equal(body.selected_branch, "buch/a");
   assert.match(body.initial_message.content[0].text, /Rolle: Hauptfigur/);
   assert.match(body.initial_message.content[0].text, /Wie geht es dir\?/);
+  assert.match(body.initial_message.content[0].text, /Ändere keine Dateien/, "Start-Prompt schützt den geteilten Ordner");
   assert.equal(api.ohFigureKey("anna"), "o/r#buch/a#figur/anna");
   assert.ok(api.ohFigureGet("anna").conversation_id);
   assert.equal(mem.get("gw.ki.openhands.book"), undefined, "Buchchat wird nicht angelegt");
@@ -95,6 +96,16 @@ const pending = r => r.mem.get("gw.ki.openhands.pending") || "";
   assert.equal(JSON.parse(two[1].opts.body).title, "Figur: Bob");
   assert.equal(api.ohFigureGet("anna").conversation_id, "conv-task-1");
   assert.equal(api.ohFigureGet("bob").conversation_id, "conv-task-2");
+
+  // #1505: Auch 20 Figuren legen keinen zusätzlichen Checkout an.
+  const viele = make();
+  for (let i = 0; i < 20; i++) await viele.api.ohStartFigure("fig" + i, "Figur " + i, "Hallo", "Name: Figur " + i);
+  const vp = posts(viele);
+  assert.equal(vp.length, 20, "je Figur eine eigene Konversation");
+  assert.equal(vp.every(c => JSON.parse(c.opts.body).sandbox_workspace === "same"), true, "alle im Ordner des Buch-Ankers");
+  assert.equal(vp.every(c => JSON.parse(c.opts.body).source_conversation_id === "anchor-1"), true);
+  assert.equal(new Set(vp.map(c => JSON.parse(c.opts.body).title)).size, 20, "getrennte Verläufe je Figur");
+  assert.equal(viele.calls.some(c => c === "sandbox-create"), false, "kein zusätzlicher Checkout");
 
   const again = await api.ohStartFigure("anna", "Anna", "Noch eine Frage", "Name: Anna\nRolle: Hauptfigur");
   assert.equal(again, "conv-task-1");

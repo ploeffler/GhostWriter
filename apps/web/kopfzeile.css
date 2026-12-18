@@ -1,0 +1,30 @@
+/* Kopfzeile und obere Leisten (#1408, Q352): Marke, Version, Kontingent, Pfad,
+   Zahnrad-Knöpfe, Netz-, Update- und Ungesichert-Leiste. Aus web.css herausgelöst. */
+.netbar{padding:8px 16px;font-size:var(--font-13);text-align:center;background:var(--surface-2);border-bottom:.5px solid var(--border);color:var(--text-primary)}
+.netbar.off{background:var(--netbar-off-bg);color:var(--netbar-off-text)}
+.netbar[hidden]{display:none}
+.updatebar{padding:8px 16px;font-size:var(--font-13);text-align:center;background:var(--update-bg);color:var(--update-text);border-bottom:.5px solid var(--update-border)}
+.updatebar[hidden]{display:none}
+.updatebar .btn,.netbar .btn{margin-left:8px;background:var(--surface-1);color:var(--text-primary)}
+.updatebar .link,.netbar .link{color:inherit}
+.unsavedbar{padding:10px 16px;font-size:var(--font-13);background:var(--unsaved-bg);color:var(--unsaved-text);border-bottom:1px solid var(--unsaved-border);position:sticky;top:0;z-index:5}
+.unsavedbar .sub{margin-top:4px}
+.unsavedbar details{margin-top:4px}
+.unsavedbar ul{margin:4px 0 0;padding-left:18px}
+#micbtn{margin-left:auto}
+.gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
+.vers{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}.vers.warn{color:var(--text-warning-soft);font-weight:600}
+#ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
+/* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
+.gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
+@media (max-width:600px){
+  header{gap:4px 6px;padding:6px max(3vw,10px)}
+  .brand{font-size:var(--font-0);gap:0}
+  .vers{display:none}
+  header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
+  .crumbs{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+  .crumbs::-webkit-scrollbar{display:none}
+  .crumbs>*{flex:none;white-space:nowrap}
+}
+
+.gear[hidden]{display:none}

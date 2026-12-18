@@ -82,7 +82,7 @@ assert.equal(drin.bar.removed, false);
 assert.equal(drin.settings.classList.contains("gw-regal-btn") && drin.settings.classList.contains("gw-regal-settings"), true, "auch ein Knopf im Kopf bekommt die Bauform");
 assert.equal(drin.settings.classList.contains("btn"), false);
 
-const css = fs.readFileSync(path.join(__dirname, "..", "web.css"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "..", "regal.css"), "utf8");
 assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-btn/);
 assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-primary/);
 assert.match(css, /@media \(max-width:600px\).*gw-regal-btn/s);

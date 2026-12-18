@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const read = f => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");
-const appCss = read("shared/app.css"), webCss = read("web/web.css");
+const appCss = read("shared/app.css"), webCss = read("web/kopfzeile.css");
 
 const rule = (css, selector) => {
   const start = css.indexOf("\n" + selector + "{") >= 0 ? css.indexOf("\n" + selector + "{") + 1 : (css.startsWith(selector + "{") ? 0 : -1);

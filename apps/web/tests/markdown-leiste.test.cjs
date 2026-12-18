@@ -82,7 +82,7 @@ assert.match(src, /GW_MD_HEADINGS = \["Fließtext", "Überschrift 1", "Überschr
 for (const s of ["Fett, Strg+B", "Kursiv, Strg+I", "Durchgestrichen", "Aufzählung", "Nummerierte Liste", "Zitat", "Code", "Link, Strg+K", "Trennlinie"]) assert.ok(src.includes(s), "fehlt: " + s);
 assert.match(src, /aria-pressed/, "Zustand je Knopf");
 assert.match(src, /addEventListener\("keydown"/, "Kürzel Strg+B/I/K");
-const css = read("web.css");
+const css = read("abschnitt.css");
 assert.match(css, /\.gw-md-toolbar\{display:flex;flex-wrap:wrap/, "Leiste in jeder Breite");
 assert.match(css, /@media \(max-width:700px\)\{\.gw-md-toolbar\{flex-wrap:nowrap;overflow-x:auto\}\}/, "am Handy waagerecht scrollbar");
 assert.match(css, /min-height:36px/, "36-px-Ziele");

@@ -1,9 +1,11 @@
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
-   die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. */
+   die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. Seit #1505 teilen sich die
+   Figurengespräche den Arbeitsordner des Buch-Ankers, statt je Figur einen eigenen Checkout anzulegen. */
+const FIGUR_NUR_LESEN = "Ändere keine Dateien; lies nur.";
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
-  const base = `Figurengespräch ${who}\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von ${who} und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.`;
+  const base = `Figurengespräch ${who}\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von ${who} und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist. ${FIGUR_NUR_LESEN}`;
   return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
 }
 function figureChatContext(box, name){
@@ -86,7 +88,9 @@ async function ohFigureLanded(id, name){
 }
 /* Neuer Figurenraum auf der Bibliotheks-Sandbox (#1327, #1452): vorhandenen Anker nutzen oder anlegen,
    pausierte Sandbox fortsetzen, Konversation mit dem übergebenen Startinhalt beginnen. Es entsteht nie
-   eine zweite Sandbox. `opts.phase` meldet die Stufe für die ehrliche Lampe. */
+   eine zweite Sandbox. Seit #1505 arbeitet die Konversation im Ordner des Ankers
+   (`sandbox_workspace: "same"`); damit fällt der eigene Checkout je Figur weg. `opts.phase` meldet die
+   Stufe für die ehrliche Lampe. */
 async function ohFigureStartNew(id, name, prompt, opts){
   opts = opts || {};
   const phase = opts.phase || (() => {}), key = ohFigureKey(id), book = ohConsentBook(),
@@ -112,7 +116,7 @@ async function ohFigureStartNew(id, name, prompt, opts){
   phase("init");
   const body = {title:"Figur: " + String(name || "Figur"), initial_message:{content:[{type:"text", text:prompt}]},
     selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model,
-    source_conversation_id:anchor.conversation_id, sandbox_workspace:"new"};
+    source_conversation_id:anchor.conversation_id, sandbox_workspace:"same"};
   if (S.book.branch) body.selected_branch = S.book.branch;
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
   const run = await ohWaitStart(started, {key, book, kind:"figure", sandbox_id:anchor.sandbox_id});

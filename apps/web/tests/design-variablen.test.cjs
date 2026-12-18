@@ -6,7 +6,8 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const root = path.join(__dirname, ".."), shared = path.join(root, "..", "shared");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 const appCss = fs.readFileSync(path.join(shared, "app.css"), "utf8");
-const webCss = read("web.css"), breitCss = read("buch-breit.css");
+const WEB_TEILE = ["web.css","kopfzeile.css","lampen.css","konten.css","einstellungen.css","regal.css","abschnitt.css","kapitel.css","buch.css","figuren.css","laeufe.css","dialoge.css","spaltengeruest.css","kapitel-tags.css","figur-kopf.css","figur-breit.css","beziehungen.css","figuren-chips.css","buch-chronologie.css","sandbox-wach.css","gespraeche-aufraeumen.css","fortschritt.css"];
+const webCss = WEB_TEILE.map(read).join("\n"), breitCss = read("buch-breit.css");
 const jsFiles = fs.readdirSync(root).filter(f => f.endsWith("-web.js")).sort().concat(["editor-web.js", "milkdown-editor-web.js"]);
 const sharedJs = fs.readdirSync(shared).filter(f => f.endsWith(".js")).sort().map(f => path.join(shared, f));
 const stripCss = s => s.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -65,7 +66,7 @@ test("Design-Vertrag: Tokens stehen vollständig in app.css", () => {
 });
 
 test("Design-Vertrag: keine festen Farben und Schriften in den Webflächen", () => {
-  const violations = [].concat(scanCss("app.css", appBody), scanCss("web.css", webCss), scanCss("buch-breit.css", breitCss));
+  const violations = [].concat(scanCss("app.css", appBody), ...WEB_TEILE.map(f => scanCss(f, read(f))), scanCss("buch-breit.css", breitCss));
   for (const f of jsFiles) violations.push(...scanJs(f, read(f)));
   for (const f of sharedJs) violations.push(...scanJs(path.basename(f), fs.readFileSync(f, "utf8")));
   assert.deepEqual(violations, [], "Feste Werte gefunden; als Token in app.css aufnehmen:\n" + violations.join("\n"));
@@ -80,7 +81,7 @@ test("Design-Vertrag: keine Farb-Fallbacks mehr in var()", () => {
 test("Ausnahmen sind begründet und bleiben außerhalb dieses Schritts", () => {
   const exceptions = [
     ["apps/web/index.src.html", "Integration/UI-Vorlage: meta theme-color, Icon-Daten-URI und ein Inline-font-size; nicht in #1446 umgebaut"],
-    ["apps/web/vendor/**", "Fremd-Editor und UI-Vorlagen; nur belegte Overrides in web.css"],
+    ["apps/web/vendor/**", "Fremd-Editor und UI-Vorlagen; nur belegte Overrides in den Ansichtsdateien"],
     ["apps/web/vendor/gw-lite.js", "UI-Vorlagen aus ghostwriter-ui; Änderungen dort mit Pin-Update, nicht in diesem Schritt"],
     ["apps/web/icons/**", "Bild-Assets"],
     ["apps/web/manifest.webmanifest", "PWA-Asset/Farbe"],

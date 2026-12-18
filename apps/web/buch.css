@@ -1,0 +1,30 @@
+/* Buchansicht (#1408, Q352): Kapitelzeile und breites Gerüst ab 1400 px.
+   buch-breit.css bleibt unverändert und wird danach eingebunden. */
+/* #1429: Der Kapiteltitel in der Buchansicht darf nicht auf ein Zeichen schrumpfen. Mindestbreite 8 Zeichen; reicht die Zeile nicht, rutschen Kennzeichen und Status darunter (flex-wrap der Zeile). Die Vorlage (gw-lite.js) setzt flex:1;min-width:0;overflow-wrap:anywhere inline, daher !important. */
+.gw-ch .gw-r>span:nth-child(2){flex:1 1 var(--gw-chapter-title-grow)!important;min-width:var(--gw-chapter-title-min)!important;overflow-wrap:break-word!important}
+/* Breite Buchansicht (#1300): ab 1400 px Kapitel | Buchkarte | Reiter; darunter wie bisher gestapelt.
+   Die Hüllen stehen unter 1400 px auf display:contents, die vorhandenen Blöcke behalten per order ihre Reihenfolge. */
+.gw-bw-col{display:contents}
+.gw-bw-secs{margin:var(--space-2) 0 var(--space-10) var(--space-28);padding:0 0 0 var(--space-8);border-left:.5px solid var(--border)}
+.gw-bw-secs-h{font-size:var(--font-12);margin:var(--space-2) 0 var(--space-4)}
+.gw-bw-secs ul{list-style:none;margin:0;padding:0}
+.gw-bw-sec{display:flex;align-items:baseline;gap:var(--space-6);width:100%;min-height:32px;padding:var(--space-4) var(--space-6);border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
+.gw-bw-sec:hover{background:var(--surface-2)}
+.gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.gw-bw-sec-t{min-width:0;overflow-wrap:anywhere}
+.gw-bw-src,.gw-bw-hist{margin:0 0 8px}
+@media (min-width:1400px){
+  #gw-frame.gw-book-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+  #gw-frame.gw-book-wide>.gw-bw-col{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
+  #gw-frame.gw-book-wide>.gw-bw-left{grid-column:1;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  #gw-frame.gw-book-wide>.gw-sep[data-sep="list"]{grid-column:2;grid-row:1}
+  #gw-frame.gw-book-wide>.gw-bw-main{grid-column:3}
+  #gw-frame.gw-book-wide>.gw-sep[data-sep="side"]{grid-column:4;grid-row:1}
+  #gw-frame.gw-book-wide>.gw-bw-right{grid-column:5;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  #gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px 48px}
+  #gw-frame.gw-book-wide.gw-side-off>.gw-bw-right{width:48px}
+  #gw-frame.gw-book-wide.gw-side-off .gw-bw-right .gw-pane{display:none!important}
+  #gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
+  #gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}   /* Lesebreite 48rem entfällt (#1383) */
+}

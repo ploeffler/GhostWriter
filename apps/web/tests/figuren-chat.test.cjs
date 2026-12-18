@@ -9,7 +9,7 @@ const el = (extra) => Object.assign({textContent:"", innerHTML:"", dataset:{}, s
   vm.runInContext(src.split("function figureChatPanel")[0] + "\nthis.p = figureChatPrompt;", promptCtx);
   const startPrompt = promptCtx.p("Anna", "Wie geht es dir?");
   assert.equal(startPrompt,
-    "Figurengespräch Anna\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von Anna und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist.\n\nFrage:\nWie geht es dir?");
+    "Figurengespräch Anna\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von Anna und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist. Ändere keine Dateien; lies nur.\n\nFrage:\nWie geht es dir?");
   assert.match(startPrompt, /docs\/start\/figuren\.md/);
   assert.match(startPrompt, /beginne direkt in der Rolle/);
   assert.match(startPrompt, /Keine Meta- oder Skill-Zeile/);
