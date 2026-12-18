@@ -1,6 +1,6 @@
 /* ---------- Breite Abschnittsseite (#756 Teil 1: B1 = Q90, B2 = Q91, B3 = Q92) ----------
    Ab 1400 px bekommt die Abschnittsseite drei Spalten: links die Abschnitte des Kapitels (Status-Punkt, Fortschritt, Vor/Zurück), in der Mitte der Text in Lesebreite,
-   rechts Reiter (Infos, Hinweise, Figuren & Orte). „Seitenspalten ausblenden“ in den Einstellungen (#1308) blendet beide Seiten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
+   rechts Reiter (Hinweise, Figuren & Orte). „Seitenspalten ausblenden“ in den Einstellungen (#1308) blendet beide Seiten aus. Darunter bleibt alles wie bisher gestapelt, am Handy unverändert.
 
    Umsetzung ohne Änderung am Widget „abschnitt-bearbeiten“ (ghostwriter-ui): afterRender ordnet die vorhandenen Blöcke von `.gw-lockable` nur um. Die Blöcke tragen keine
    Kennungen, deshalb erkennt wideRole sie an ihren Inhalten (#gw-goal, #gw-ms, #gw-chars, #gw-fc, data-gw-checks, .gw-mk, data-gw-if, data-task, #gw-save). Stimmen Blockfolge
@@ -9,11 +9,11 @@
    nie ersetzt: Ereignisbehandler des Widgets (Speichern, Sperren, Freigaben) bleiben erhalten. Muss vor editor-web.js geladen werden (der Editor setzt sich auf #gw-ms,
    nachdem der Block verschoben ist). */
 const WIDE_ORDER = ["goal", "marker", "checks", "hints", "chars", "ms", "fc", "steer", "save"];
-const WIDE_MAIN = ["ms", "steer", "save"];
-const WIDE_ICON = {info:"info-circle", hints:"message-exclamation", chars:"masks-theater"};
-const WIDE_TABS = [["info", "Infos", ["goal", "checks", "fc"]], ["hints", "Hinweise", ["marker", "hints"]], ["chars", "Figuren & Orte", ["chars"]]];
-const WIDE_EMPTY = {info: "Keine Angaben.", hints: "Keine offenen Marker und keine Hinweise.", chars: "Für diesen Abschnitt sind keine Figuren und Orte eingerichtet."};
-const WIDE = {tab: "info"};
+const WIDE_MAIN = ["goal", "ms", "fc", "steer", "save"];
+const WIDE_ICON = {hints:"message-exclamation", chars:"masks-theater"};
+const WIDE_TABS = [["hints", "Hinweise", ["checks", "marker", "hints"]], ["chars", "Figuren & Orte", ["chars"]]];
+const WIDE_EMPTY = {hints: "Keine offenen Marker und keine Hinweise.", chars: "Für diesen Abschnitt sind keine Figuren und Orte eingerichtet."};
+const WIDE = {tab: "hints"};
 const wideHas = (el, sel) => !!el.querySelector(sel);
 function wideRole(el){
   const a = (el.getAttribute && el.getAttribute("data-gw-if")) || "";
@@ -78,7 +78,7 @@ function wideApply(root){
   const main = document.createElement("div"), side = document.createElement("div"), tabs = document.createElement("div");
   main.className = "gw-col gw-col-main"; side.className = "gw-col gw-col-side"; tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Abschnitt");
   const panes = {}, byRole = {}; c.kids.forEach((el, i) => { el.style.order = String((i + 1) * 10); byRole[c.roles[i]] = el; });
-  const count = {info: 0, hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars label").length : 0};
+  const count = {hints: (byRole.marker ? byRole.marker.querySelectorAll(".gw-mk").length : 0) + (byRole.hints ? byRole.hints.querySelectorAll(".ti-text-spellcheck").length : 0), chars: byRole.chars ? byRole.chars.querySelectorAll("#gw-chars label").length : 0};
   WIDE_TABS.forEach(([id, label, roles]) => {
     const p = document.createElement("div"); p.className = "gw-pane"; p.dataset.pane = id; p.id = "gw-pane-" + id; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", "gw-tab-" + id); panes[id] = p;
     roles.forEach(r => { if (byRole[r]) p.appendChild(byRole[r]); });
@@ -98,11 +98,11 @@ function wideApply(root){
   /* „Seitenspalten ausblenden“ kommt aus den Einstellungen (#1308) und gilt schon beim Aufbau, damit nichts aufblitzt. */
   wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   const nd = wideNavData(); if (nd){ const nav = wideNav(nd), hint = wideDragHint(); if (hint) nav.appendChild(hint); wrap.insertBefore(nav, lock); }
-  if (nd){ panes.info.insertBefore(wideInfo(nd, byRole.ms), panes.info.firstChild); wideNeighbors(main, byRole.ms, nd); wideChat(main, nd, byRole.ms); }
+  if (nd){ wideNeighbors(main, byRole.ms, nd); wideChat(main, nd, byRole.ms); }
   wideJumps(byRole); wideSubWatch(wrap, byRole);
   const sepL = wideSep(wrap, "list", "Breite der Abschnittsliste"), sepS = wideSep(wrap, "side", "Breite der Reiterspalte"); wrap.insertBefore(sepL, lock); lock.insertBefore(sepS, side);
   wideRestore(wrap);
-  wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "info");
+  wrap.classList.add("gw-wide"); wrap.dataset.wide = "on"; wideTab(wrap, WIDE_TABS.some(t => t[0] === WIDE.tab) ? WIDE.tab : "hints");
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");   /* Rand kommt aus den Einstellungen (#1383), nicht von hier */
 }
 
@@ -371,14 +371,6 @@ function wideChat(main, nd, msEl){
   if (det.open) load();
   else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ det.open = true; ensure(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }
 }
-/* Karte oben im Reiter Infos: Wörter, Fortschritt des Kapitels, Änderungspaket */
-function wideInfo(nd, msEl){
-  const ta = msEl.querySelector("#gw-ms"), n = typeof words === "function" ? words(ta ? ta.value : "") : 0, pr = S.pr, el = document.createElement("div"); el.className = "gw-info";
-  el.innerHTML = `<div class="gw-lbl">Stand</div><ul class="gw-info-l"><li><b>${typeof fmtNum === "function" ? fmtNum(n) : n}</b> ${n === 1 ? "Wort" : "Wörter"} in diesem Abschnitt</li>`
-    + `<li>Kapitel ${nd.chapterNo}: <b>${nd.done} von ${nd.total}</b> Abschnitten abgeschlossen (${nd.pct} %)</li>`
-    + (pr ? `<li>Änderungspaket ${pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener">#${esc(pr.number)}</a>` : "#" + esc(pr.number)} offen${pr.commits ? ` (${plural(pr.commits, "Änderung", "Änderungen")})` : ""}</li>` : `<li class="dim">Kein offenes Änderungspaket</li>`) + `</ul>`;
-  return el;
-}
 /* Chronologie bei Figuren & Orte: Einträge von story/chronology.yml, die in diesem Kapitel erzählt werden oder eine Figur dieses Abschnitts betreffen (nur lesend, aus zeitleiste-web.js) */
 function wideChronRows(entries, chapterId, chars, names, places){
   const sort = typeof tlSort === "function" ? tlSort : () => 0, lab = typeof tlLabel === "function" ? tlLabel : e => String(e.date || "");
@@ -395,7 +387,7 @@ async function wideChronology(wrap){
     const chars = new Set(Array.from(wrap.querySelectorAll("#gw-chars input:checked")).map(i => i.value)), cid = (((S.struct || [])[S.chap]) || {}).id;
     const rows = wideChronRows((y && y.entries) || [], cid, chars, names, places);
     box.innerHTML = `<div class="gw-lbl">Chronologie <span class="gw-hint">dieses Kapitels und der Figuren des Abschnitts</span></div>` + (rows.length
-      ? `<ul class="gw-info-l">${rows.slice(0, 12).map(r => `<li><b>${esc(r.label)}</b> · ${esc(r.what)}${r.people || r.place ? ` <span class="dim">(${esc([r.people, r.place].filter(Boolean).join(" · "))})</span>` : ""}</li>`).join("")}</ul>${rows.length > 12 ? `<p class="dim">und ${rows.length - 12} weitere</p>` : ""}`
+      ? `<ul class="gw-list">${rows.slice(0, 12).map(r => `<li><b>${esc(r.label)}</b> · ${esc(r.what)}${r.people || r.place ? ` <span class="dim">(${esc([r.people, r.place].filter(Boolean).join(" · "))})</span>` : ""}</li>`).join("")}</ul>${rows.length > 12 ? `<p class="dim">und ${rows.length - 12} weitere</p>` : ""}`
       : `<p class="dim">${y ? "Keine Einträge für dieses Kapitel oder diese Figuren." : "Noch keine Chronologie im Buch."}</p>`)
       + `<button type="button" class="link" data-wtimeline>Ganze Zeitleiste</button>`;
     const b = box.querySelector("[data-wtimeline]"); if (b) b.addEventListener("click", () => window.sendPrompt(GW.message("Zeitleiste zeigen", "view.timeline", {})));
@@ -522,8 +514,9 @@ function wideSubWatch(wrap, byRole){
    Dieselbe Bauart wie die Abschnittsseite: ab 1400 px drei Spalten, darunter gestapelt. Die vorhandenen
    Blöcke der Projektübersicht werden nur verschoben; Kapitel bleiben bedienbar. Die Abschnitte stehen links
    in der Sitemap, der Fortschritt „x von y“ in der Kapitelzeile (#1490). Reiter rechts nehmen Chronologie,
-   Figuren, Quellen, Warteschlange, Rückgaben, Stil und Verlauf auf. Neue Inhalte entstehen nicht. */
-const BOOK_TABS = [["chron", "Chronologie", "timeline"], ["chars", "Figuren", "masks-theater"], ["sources", "Quellen", "books"],
+   Figuren, Warteschlange, Rückgaben, Stil und Verlauf auf; die Quellen stehen in den Bucheinstellungen (#1492).
+   Neue Inhalte entstehen nicht. */
+const BOOK_TABS = [["chron", "Chronologie", "timeline"], ["chars", "Figuren", "masks-theater"],
   ["queue", "Warteschlange", "list-check"], ["checkin", "Rückgaben", "inbox"], ["style", "Stil", "palette"], ["history", "Verlauf", "history"]];
 const BOOK_WIDE = {tab:"chron"};
 function bookWideRows(){
@@ -637,14 +630,6 @@ function bookCharList(pane){
   if (typeof charListData === "function") charListData().then(d => render((d && d.CHARACTERS) || [])).catch(() => render([], true));
   else render([]);
 }
-function bookSources(){
-  const src = (S.cfg && S.cfg.sources) || {}, bits = [];
-  if (src.notes) bits.push("Notizen: " + src.notes);
-  if (src.style) bits.push("Stil: " + src.style);
-  if (src.bibliography){ const b = src.bibliography; bits.push("Literatur: " + [b.scope, b.group].filter(Boolean).join(", ")); }
-  if (!bits.length) return null;
-  const el = document.createElement("div"); el.className = "gw-bw-src"; el.innerHTML = `<div class="gw-lbl">Quellen</div><ul class="gw-info-l">${bits.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`; return el;
-}
 function bookTab(frame, id){
   const tabs = frame.querySelectorAll("[data-btab]"), panes = frame.querySelectorAll("[data-bpane]");
   if (!tabs.length) return;
@@ -674,7 +659,6 @@ function bookTabs(frame, right){
   });
   add("chars", "Figuren", "masks-theater", null);   // #1455: Liste statt Link mit Anzahl
   add("history", "Verlauf", "history", null);       // #1457: Prüfungen und abgeschlossene Pakete, lädt beim Öffnen
-  const src = bookSources(); if (src) add("sources", "Quellen", "books", src);
   for (const [id, label, icon] of BOOK_TABS){
     const p = panes.get(id); if (!p) continue;
     const t = document.createElement("button"); t.type = "button"; t.className = "gw-tab"; t.dataset.btab = id; t.id = "gw-btab-" + id;
