@@ -1,2 +1,5 @@
-/* Kapitelansicht (#1408, Q352): Platz für die Ansicht aus Q363 (#1488).
-   Noch keine Regeln; die Aufteilung ändert die Gestaltung nicht. */
+/* Kapitelansicht ab 1400 px (#1488, Q363): Sitemap links, Kapitel in der Mitte, Reiter rechts. */
+@media (min-width:1400px){
+  #gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}
+  #gw-kapitel.gw-side-grid .gw-bw-sn{font-size:var(--font-13)}
+}
