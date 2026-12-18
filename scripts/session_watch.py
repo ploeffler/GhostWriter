@@ -58,16 +58,23 @@ def rolle_aus_label(label):
 
 
 def gruene_prs(repo):
-    """Nummern offener PRs mit grünen Prüfungen (CLEAN)."""
-    out = subprocess.run(['gh', 'pr', 'list', '--repo', repo, '--state', 'open', '--limit', '50',
-                          '--json', 'number,mergeStateStatus'], capture_output=True, text=True)
-    if out.returncode != 0:
-        return []
-    try:
-        return [pr['number'] for pr in json.loads(out.stdout or '[]')
-                if pr.get('mergeStateStatus') == 'CLEAN']
-    except ValueError:
-        return []
+    """Nummern offener PRs mit grünen Prüfungen (mergeable_state "clean"); nur REST, kein GraphQL."""
+    def lesen(pfad):
+        out = subprocess.run(["gh", "api", pfad], capture_output=True, text=True)
+        if out.returncode != 0:
+            return None
+        try:
+            return json.loads(out.stdout or "null")
+        except ValueError:
+            return None
+
+    offene = lesen(f"repos/{repo}/pulls?state=open&per_page=50") or []
+    nummern = []
+    for pr in offene:
+        einzeln = lesen(f"repos/{repo}/pulls/{pr.get('number')}")
+        if isinstance(einzeln, dict) and einzeln.get("mergeable_state") == "clean":
+            nummern.append(pr["number"])
+    return nummern
 
 
 def haltende_rollen(issues):
