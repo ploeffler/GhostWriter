@@ -12,6 +12,10 @@ Die drei grafischen Übersichten haben eigene Seiten:
 
 **Für textorientierte Bücher, nicht für Bildbände oder Fotobücher:** Eine Szene entspricht einem Abschnitt; pro Abschnitt höchstens ein Medium. Mit eingeschalteter [Feingliederung](MEDIENPLATZIERUNG.md#feingliederung) gilt ein Medium je Unterabschnitt (#707). Die geplanten Positionen, Textumfluss und Größenwahl erklärt [Medien im Abschnitt](MEDIENPLATZIERUNG.md).
 
+## Einstieg mit OpenHands
+
+OpenHands ist ein agentischer Zugang, der direkt im Repository arbeitet. Der Kurzweg in fünf Schritten: Repository verbinden, Startprompt aus `START.md` schicken, erste Sitzung starten, Buch öffnen, loslegen. OpenHands übernimmt Chat, Dateien, GitHub, Tests und Vorschauen ohne lokale Installation. GhostWriter berechnet nichts zusätzlich; es gilt der Tarif deines OpenHands-Zugangs. Details, Rollen und Grenzen: [Chat-Apps → Einstieg mit OpenHands](CHAT-APPS.md#einstieg-mit-openhands-1373).
+
 ## 1. Repository anlegen
 
 1. Öffne das [GhostWriter-Repository](https://github.com/ploeffler/GhostWriter) und wähle **Use this template → Create a new repository**.
