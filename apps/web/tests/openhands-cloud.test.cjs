@@ -359,6 +359,18 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   panel = api.ohWatchCard();
   assert.match(panel, /Sitzung zum offenen Buch/);
 
+  // #1502: Eine Figuren-Konversation ist keine Buchsitzung; weder eigener Eintrag noch „zuletzt gestartet“
+  const figStore = {"gw.ki.openhands.figure":JSON.stringify({[bookKey + "#figur/gisela"]:{conversation_id:"conv-fig", sandbox_id:"sb-1", at:2, name:"Gisela"}})};
+  ({api} = make({S, store:Object.assign({}, figStore, {"gw.ki.openhands":KEY, "gw.ki.openhands.conv":JSON.stringify({id:"conv-fig", book:bookKey, at:2})})}));
+  assert.equal(api.ohSessionConv(), null, "Figuren-Konversation ist kein Rückfall für den Buchchat");
+  ({api} = make({S, store:Object.assign({}, figStore, {"gw.ki.openhands":KEY, "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-fig", sandbox_id:"sb-1", at:2}})})}));
+  assert.equal(api.ohSessionConv(), null, "auch ein alter Buch-Eintrag auf eine Figuren-Konversation zählt nicht");
+  ({api} = make({S, store:Object.assign({}, figStore, {"gw.ki.openhands":KEY, "gw.ki.openhands.conv":JSON.stringify({id:"conv-fig", book:bookKey, at:2}), "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b7", sandbox_id:"sb-1", at:1}})})}));
+  assert.equal(api.ohSessionConv().id, "conv-b7", "die echte Buchsitzung bleibt");
+  // Eine Figuren-Konversation eines anderen Buchs blockiert die eigene Sitzung nicht
+  ({api} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.conv":JSON.stringify({id:"conv-b8", book:bookKey, at:1}), "gw.ki.openhands.figure":JSON.stringify({"ploeffler/GhostWriter#buch/x#figur/anna":{conversation_id:"conv-b8"}})}}));
+  assert.equal(api.ohSessionConv().id, "conv-b8");
+
   // Sitzungen der Bibliothek listen (nur die gemeinsame Sandbox) und einzeln verwerfen
   ({api, mem} = make({S, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.anchor":JSON.stringify({"ploeffler/GhostWriter":{conversation_id:"anchor-1", sandbox_id:"sb-9", at:1}}),
     "gw.ki.openhands.book":JSON.stringify({[bookKey]:{conversation_id:"conv-b1", sandbox_id:"sb-9", at:1}}), "gw.ki.openhands.conv":JSON.stringify({id:"conv-b1", book:bookKey, at:1})}, routes:{
