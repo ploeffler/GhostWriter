@@ -127,13 +127,13 @@ test("Computed Styles 360/1280 hell/dunkel: Regal, Einstellungen, Abschnitt, Edi
       assert.equal((await get(page, ".brand", ["fontSize"])).fontSize, width === 360 ? "0px" : "17px", `${theme}/${width}: Marke`);
       assert.deepEqual(await get(page, ".btn.pri", ["backgroundColor", "color"]), {backgroundColor:"rgb(232, 115, 28)", color:"rgb(255, 255, 255)"}, `${theme}/${width}: Primärknopf`);
       assert.equal((await get(page, ".gw-goal.done .gw-goal-bar i", ["backgroundColor"])).backgroundColor, "rgb(63, 143, 95)", `${theme}/${width}: Ziel erledigt`);
-      assert.equal((await get(page, ".set-st.ok .set-dot", ["backgroundColor"])).backgroundColor, "rgb(46, 125, 50)", `${theme}/${width}: Status ok`);
+      assert.equal((await get(page, ".set-st.ok .set-dot", ["backgroundColor"])).backgroundColor, "rgb(30, 142, 62)", `${theme}/${width}: Status ok`);
       assert.equal((await get(page, ".set-st.warn .set-dot", ["backgroundColor"])).backgroundColor, "rgb(224, 161, 0)", `${theme}/${width}: Status warn`);
       assert.equal((await get(page, ".set-st.err .set-dot", ["backgroundColor"])).backgroundColor, "rgb(198, 40, 40)", `${theme}/${width}: Status err`);
       assert.equal((await get(page, ".kistatus[data-state=err] .kistatus-lamp", ["backgroundColor"])).backgroundColor, "rgb(198, 40, 40)", `${theme}/${width}: Kopfstatus err`);
       assert.equal((await get(page, ".gw-sn-item.cur", ["backgroundColor"])).backgroundColor, light ? "rgb(253, 240, 228)" : "rgb(58, 42, 29)", `${theme}/${width}: aktuelle Kapitelzeile`);
       assert.equal((await get(page, ".gw-sn-subitem.warn .gw-sn-subt", ["color"])).color, "rgb(183, 121, 31)", `${theme}/${width}: Warnzeile`);
-      assert.equal((await get(page, ".gw-figchat-lamp[data-state=ok]", ["backgroundColor"])).backgroundColor, "rgb(47, 158, 98)", `${theme}/${width}: Figurenchat ok`);
+      assert.equal((await get(page, ".gw-figchat-lamp[data-state=ok]", ["backgroundColor"])).backgroundColor, "rgb(15, 138, 67)", `${theme}/${width}: Figurenchat ok`);
       assert.equal((await get(page, ".gw-figchat-lamp[data-state=err]", ["backgroundColor"])).backgroundColor, "rgb(196, 61, 61)", `${theme}/${width}: Figurenchat err`);
       assert.equal((await get(page, ".CodeMirror", ["backgroundColor", "color"])).backgroundColor, light ? "rgb(255, 255, 255)" : "rgb(38, 38, 36)", `${theme}/${width}: Editorfläche`);
       assert.equal((await get(page, ".CodeMirror-selected", ["backgroundColor"])).backgroundColor, light ? "rgb(253, 240, 228)" : "rgb(58, 42, 29)", `${theme}/${width}: Editor-Auswahl`);

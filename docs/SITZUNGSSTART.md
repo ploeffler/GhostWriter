@@ -95,6 +95,32 @@ Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild
 
 Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen) (Auftrag: Q-Nummer und Issue, Ziel in einem Satz, Dateien, Stufe; Übergabe: fertig oder blockiert, PR, Prüfung, Verbrauch und Stufe, Offenes), je höchstens 6 Zeilen. Alles Weitere steht im Issue. Antworten an den Koordinator sind höchstens 3 bis 6 Zeilen: Ergebnis, PR-Link, Prüfung, offene Frage; keine Wiederholung des Auftrags, keine Prozessbeschreibung, keine Fußnoten, Details nur auf Nachfrage.
 
+## Ablaufdatum des Gesprächsankers und Rollenregister (#1410)
+
+**Der Chat ist nicht der Speicher.** Was gilt, steht im Repository – Auftrags-Issue, Pull Request, Queue-Zeile. Der Chat führt die Arbeit und hat ein Ablaufdatum; stirbt er, lebt die Rolle weiter. Die Drift im Chat erkennt nur der Blick von außen ([#1397](https://github.com/ploeffler/GhostWriter/issues/1397)), nicht der Chat selbst.
+
+**Ablaufgründe** (einer genügt, dann übergibt die Sitzung sofort):
+
+1. **Verdichtung des Verlaufs:** `per_turn_token` der Sitzung erreicht 85 Prozent von `context_window` (Warnung ab 70 Prozent) oder der Verlauf meldet eine Verdichtung.
+2. **Widerspruch zum Repository:** Der Chat behauptet etwas, das in GitHub nicht steht (erfundene Queue-Zeile, Merge ohne Freigabe). Das ist der eigentliche Prüfstein und wird nicht wegdiskutiert.
+3. **Zwei gescheiterte Weckversuche** der Sitzung.
+4. **Zwei Stunden ohne Fortschritt** bei laufendem Auftrag (Uhr ist der Notausgang, nicht der Auslöser).
+5. **Das Wort des Autors:** sofort, ohne Prüfung.
+
+**Übergabe** nach der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen), keine zweite Vorlage: `Q<Nr>: fertig|blockiert` · `PR:` · `Prüfung:` · `Verbrauch/Stufe:` · `Offen:` (nur wenn nötig); beim Ankerwechsel zusätzlich `Weiter:` in einem Satz. Ablage ist das **Auftrags-Issue**, nicht der Chat. Der Nachfolger liest die Übergabe und prüft den Stand selbst, nie aus dem Gedächtnis.
+
+**Rollenregister** – Rolle → aktuelles Gespräch, an einer Stelle geführt: eine kurze Liste (Rolle, Sitzungs-UUID, Stand), die als Kommentar in der Coding-Queue ([#806](https://github.com/ploeffler/GhostWriter/issues/806)) steht. Ist ein Gespräch beendet, wird nur die betroffene Zeile getauscht; Auftrag, Wecker und Karten merken es nicht.
+
+| Rolle | lebt weiter, auch wenn |
+|---|---|
+| GW-CODEBOSS | sein Gespräch endet |
+| GW-CODE, GW-CODE-2 | ihr Gespräch endet |
+| GW-MERGE | sein Gespräch endet |
+| GW-AGENT | sein Gespräch endet |
+| GW-PLAN | sein Gespräch endet |
+
+**Grenze:** Dieses Verfahren baut den geordneten Ausstieg, nicht die Selbsterkenntnis des Chats. Ein Wechsel der Sitzung ist ohne Änderung an Auftrag, Wecker und Karte möglich; die Stichprobe ist ein Tausch von GW-CODE mit einem kleinen Auftrag.
+
 ## Kurzbefehle
 
 | Befehl | Was die Sitzung tut |

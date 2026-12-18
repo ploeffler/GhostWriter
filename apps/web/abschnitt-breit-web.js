@@ -639,6 +639,56 @@ function bookTab(frame, id){
   panes.forEach(p => p.classList.toggle("on", p.dataset.bpane === id));
   if (id === "history" && typeof bookVerlaufOpen === "function") bookVerlaufOpen(frame.querySelector('[data-bpane="history"]'));
 }
+function bookChronYear(e){
+  if (typeof tlRel === "function" && tlRel(e)) return "Erzählzeit";
+  const start = typeof tlBounds === "function" ? tlBounds(e)[0] : null;
+  return start ? String(new Date(start[0]).getUTCFullYear()) : "Ohne Datum";
+}
+function bookChronPanel(node){
+  const box = document.createElement("div"); box.className = "gw-bw-chron";
+  const title = (node.textContent || "Chronologie").trim();
+  box.innerHTML = `<div class="gw-bw-chron-h"><h3 class="gw-bw-chron-title"></h3><button type="button" class="link" data-bchron-open>Alle öffnen</button></div><p class="dim">Wird gelesen …</p>`;
+  box.querySelector(".gw-bw-chron-title").textContent = title;
+  box.querySelector("[data-bchron-open]").addEventListener("click", () => window.sendPrompt(GW.message("Zeitleiste zeigen", "view.timeline", {})));
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("[data-bchron-chapter]"); if (!b) return;
+    store.set("gw.book.chap", b.dataset.bchronChapter);
+    window.sendPrompt(GW.message(`Kapitel „${b.querySelector(".gw-bw-chron-ch").textContent}“ öffnen`, "view.chapter", {chapter_id:b.dataset.bchronChapter}));
+  });
+  bookChronFill(box);
+  return box;
+}
+async function bookChronFill(box){
+  const wait = box.querySelector("p.dim");
+  try {
+    if (typeof tlYaml !== "function") throw new Error("keine Zeitleiste");
+    const y = await tlYaml("story/chronology.yml");
+    if (typeof box.isConnected !== "undefined" && !box.isConnected) return;
+    const entries = ((y && y.entries) || []).filter(e => e && e.id);
+    if (!entries.length){ wait.textContent = y ? "Noch keine Einträge in der Chronologie." : "Noch keine Chronologie im Buch."; return; }
+    entries.sort(typeof tlSort === "function" ? tlSort : (a, b) => String(a.id).localeCompare(String(b.id)));
+    const chapters = new Map((S.struct || []).map((c, i) => [c.id, `Kapitel ${i + 1}${c.title ? " · " + c.title : ""}`]));
+    const groups = new Map();
+    for (const e of entries){
+      const year = bookChronYear(e); if (!groups.has(year)) groups.set(year, []);
+      groups.get(year).push(e);
+    }
+    const row = e => {
+      const label = typeof tlLabel === "function" ? tlLabel(e) : (e.date_text || e.date || "ohne Datum");
+      const what = e.what || "Ohne Beschreibung", ch = chapters.get(e.chapter);
+      const content = `<span class="gw-bw-chron-date">${esc(label)}</span><span class="gw-bw-chron-what">${esc(what)}</span>${ch ? `<span class="gw-bw-chron-ch">${esc(ch)}</span>` : ""}`;
+      return ch ? `<button type="button" class="gw-bw-chron-row" data-bchron-chapter="${esc(e.chapter)}">${content}</button>` : `<div class="gw-bw-chron-row is-static">${content}</div>`;
+    };
+    const list = document.createElement("div"); list.className = "gw-bw-chron-list"; list.tabIndex = 0; list.setAttribute("role", "region");
+    list.setAttribute("aria-label", box.querySelector(".gw-bw-chron-title").textContent);
+    for (const [year, rows] of groups){
+      const sec = document.createElement("section"), h = document.createElement("h4");
+      h.className = "gw-bw-chron-year"; h.textContent = year; sec.appendChild(h);
+      sec.insertAdjacentHTML("beforeend", rows.map(row).join("")); list.appendChild(sec);
+    }
+    wait.replaceWith(list);
+  } catch (e) { if (typeof box.isConnected !== "undefined" && box.isConnected) wait.textContent = "Chronologie konnte nicht gelesen werden."; }
+}
 function bookTabs(frame, right){
   const nodes = Array.from(right.children), tabs = document.createElement("div"), panes = new Map();
   tabs.className = "gw-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Angaben zum Buch");
@@ -648,7 +698,7 @@ function bookTabs(frame, right){
     if (node) p.appendChild(node);
   };
   nodes.forEach(node => {
-    if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')) add("chron", "Chronologie", "timeline", node);
+    if (node.matches && node.matches('[data-gw-if="CHRONOLOGY_TEXT"]')){ const p = bookChronPanel(node); node.remove(); add("chron", "Chronologie", "timeline", p); }
     else {
       const head = (node.querySelector && node.querySelector("b") || {}).textContent || "";
       if (/Hintergrund-Warteschlange/.test(head)) add("queue", "Warteschlange", "list-check", node);
