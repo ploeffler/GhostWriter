@@ -101,6 +101,8 @@ def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
         return False, "läuft"
     if zustand == "finished":
         return True, "ist fertig und hält noch eine Zeile"
+    if (sitzung.get("sandbox_status") or "").upper() != "RUNNING":
+        return True, "Sandbox ist pausiert und hält eine Zeile"
     alter = alter_sekunden(sitzung, jetzt)
     if alter is not None and alter < ruhe:
         return False, f"vor {int(alter)} s aktiv"
