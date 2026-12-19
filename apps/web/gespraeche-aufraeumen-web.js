@@ -16,6 +16,14 @@ function gwCleanForeign(c){
   const repo = String((c && (c.selected_repository || (c.repository && c.repository.full_name))) || "");
   return !!repo && repo !== ohSandboxKey();
 }
+/* Ab etwa 22 Gesprächen bricht die Sandbox beim Anlegen neuer Arbeitsordner ab (Konto-Vorprüfung V3, #1581).
+   Alte Gespräche allein schaffen keinen Platz, weil der Ordner bleibt (V3); deshalb nennt die Meldung den Stand. */
+const GW_CLEAN_GRENZE = 22;
+function gwCleanZuviele(n){ return Number(n) >= GW_CLEAN_GRENZE; }
+function gwCleanVollText(n){
+  return "Die Sandbox der Bibliothek hat " + n + " Gespräche; ab etwa " + GW_CLEAN_GRENZE
+    + " bricht das Anlegen neuer Arbeitsordner ab. Alte Gespräche schaffen keinen Platz – bitte die Sandbox in den Einstellungen neu aufbauen.";
+}
 /* Auswahl ohne Netz: nur alte, unbenutzte Gespräche der Bibliothek; der Anker bleibt. */
 function gwCleanPick(items, now, anchorId){
   const days = gwCleanDays();
@@ -47,6 +55,8 @@ async function gwCleanRun(){
   }
   if (n) GW_CLEAN_MSG = (n === 1 ? "1 altes Gespräch gelöscht" : n + " alte Gespräche gelöscht")
     + "; die Buchinhalte bleiben im Repository. Der Arbeitsordner in der Sandbox bleibt, bis sie neu aufgebaut wird.";
+  const rest = (items ? items.length : 0) - n;
+  if (gwCleanZuviele(rest)) GW_CLEAN_MSG = (GW_CLEAN_MSG ? GW_CLEAN_MSG + " " : "") + gwCleanVollText(rest);
   store.set(GW_CLEAN_AT_KEY, String(Date.now()));
   return n;
 }
