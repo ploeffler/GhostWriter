@@ -71,7 +71,7 @@ function kapitelWideApply(root){
   const main = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div");
   Array.from(wrap.children).forEach(el => main.appendChild(el));
   gwSideGrid(wrap, left, main, right, "Breite der Kapitelspalte", "Breite der Reiterspalte");
-  bookSitemap(left, bookWideRows(), []);
+  bookSitemap(left, bookWideRows(), []); gwSideHead(left);   // #1577: Überschrift der linken Spalte
   kapTabs(wrap, right, c);
   wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   wideRestore(wrap);

@@ -47,7 +47,7 @@ function wideNavData(){
 function wideOpen(id, no, title){ window.sendPrompt(GW.message(`Abschnitt ${no} „${title}“ bearbeiten`, "view.section", {section_id: id})); }
 function wideNav(d){
   const st = s => typeof ST === "function" ? ST(s) : s, nav = document.createElement("nav"); nav.className = "gw-secnav"; nav.setAttribute("aria-label", "Abschnitte des Kapitels");
-  nav.innerHTML = `<button type="button" class="link gw-sn-chap" data-wsec-chapter="${esc(d.chapterId)}">Kapitel ${d.chapterNo}: ${esc(d.chapterTitle)}</button>`
+  nav.innerHTML = `<div class="gw-side-h gw-side-head">Gliederung</div><button type="button" class="link gw-sn-chap" data-wsec-chapter="${esc(d.chapterId)}">Kapitel ${d.chapterNo}: ${esc(d.chapterTitle)}</button>`
     + `<div class="gw-sn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}" aria-label="Abgeschlossene Abschnitte"><i style="width:${d.pct}%"></i></div>`
     + `<div class="gw-sn-count dim">${d.done} von ${d.total} abgeschlossen</div>`
     + `<ul class="gw-sn-list">${d.secs.map(s => `<li><button type="button" class="gw-sn-item${s.current ? " cur" : ""}" data-wsec="${esc(s.id)}" data-no="${esc(s.no)}"${s.current ? ' aria-current="page"' : ""} title="${esc(st(s.status))}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-sn-no">${esc(s.no)}</span><span class="gw-sn-t">${esc(s.title)}</span><span class="sr-only"> (${esc(st(s.status))})</span></button>${s.current && d.subs && d.subs.length ? `<ul class="gw-sn-sub" data-wsubbox aria-label="Unterabschnitte">${wsubList(d.subs)}</ul>` : ""}</li>`).join("")}</ul>`
@@ -834,7 +834,7 @@ function bookWideApply(root){
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
   const rows = bookWideRows();
-  bookSitemap(left, rows, matter);
+  bookSitemap(left, rows, matter); gwSideHead(left);   // #1577: Überschrift der linken Spalte
   chapters.forEach(el => main.appendChild(el));   // #1455: Kapitelboxen unter die Prüfungen
   main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => btn.addEventListener("click", () => store.set("gw.book.chap", btn.dataset.id)));
   bookTabs(frame, right);
