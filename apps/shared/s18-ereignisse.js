@@ -16,6 +16,7 @@ document.addEventListener("click", async ev => {
   else if (d.act === "reload") reloadShelf();
   else if (d.act === "reopen") act({action:"notes_review.decide", data:{file:d.f, entry:d.e, decision:"offen"}, text:"Antwort zurücknehmen"});
   else if (d.act === "review"){ S.msg = null; show("review", d.f); }
+  else if (d.act === "reviewcombine") reviewCombine();
   else if (d.act === "queue"){ S.msg = null; show("queue"); }
   else if (d.act === "checkin"){ S.msg = null; show("checkin", d.f); }
   else if (d.act === "reviewapply") reviewApply({file:d.f});
