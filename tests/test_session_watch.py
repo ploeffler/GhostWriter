@@ -12,6 +12,7 @@ from scripts.session_watch import (
     version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
+    queue_zeilen,
     rollen_aus_queue,
     verteil_text,
     wecken,
@@ -208,6 +209,37 @@ class QueueTests(unittest.TestCase):
         haelt = rollen_aus_queue(tabelle)
         self.assertEqual(haelt["GW-CODE-2"], [1366])
         self.assertEqual(haelt["GW-CODE-3"], [1238])
+
+    # Wellen-Tabellen aus #806 hängen eine Abnahme-Spalte an; dort stehen Rollennamen, die nichts über die
+    # Zuteilung sagen. Gelesen wird die Stand-Spalte laut Kopfzeile (#1609).
+    WELLEN_TABELLE = """| Nr | Issue | Meilenstein | Spur | Stand | Abnahme |
+| --- | --- | --- | --- | --- | --- |
+| Q393 | #1576 | v1.9.20 | B | freigegeben – GW-CODE 1/2 | ja (Worker erlaubt); GW-CODE-2, Welle 1 |
+| Q409 | #1366 | v1.9.21 | E | angelegt, nicht freigegeben | ja; GW-CODE-2, Welle 1 |
+| Q397 | #1238 | v1.9.20 | C | freigegeben – GW-CODE-3 1/7 | GW-CODE, Welle 2 |
+| Q395 | #1509 | v1.9.20 | B | erledigt (PR #1663) | GW-CODE-2 |
+"""
+
+    def test_stand_spalte_statt_letzter_zelle(self):
+        haelt = rollen_aus_queue(self.WELLEN_TABELLE)
+        self.assertEqual(haelt["GW-CODE"], [1576])
+        self.assertEqual(haelt["GW-CODE-3"], [1238])
+        self.assertNotIn("GW-CODE-2", haelt, "Abnahme-Spalte nennt Rollen, verteilt aber nichts")
+        alle = [nummer for nummern in haelt.values() for nummer in nummern]
+        self.assertNotIn(1366, alle, "nicht freigegebene Zeile hält niemanden")
+        self.assertNotIn(1509, alle, "erledigte Zeile hält niemanden")
+
+    def test_queue_zeilen_nennt_nummer_issue_und_stand(self):
+        haelt = queue_zeilen(self.WELLEN_TABELLE)
+        self.assertEqual(haelt["GW-CODE"], [("Q393", 1576, "freigegeben – GW-CODE 1/2")])
+
+    def test_wecktext_nennt_zeile_und_stand(self):
+        text = wecktext("GW-CODE", [1576], queue_zeilen(self.WELLEN_TABELLE)["GW-CODE"])
+        self.assertIn("Q393", text)
+        self.assertIn("#1576", text)
+        self.assertIn("freigegeben", text)
+        self.assertIn("nicht berichten", text)
+        self.assertNotIn("Label in-arbeit:…", text, "der Wecker behauptet kein Label, das nicht mehr steht")
 
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})

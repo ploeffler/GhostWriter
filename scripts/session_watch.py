@@ -96,25 +96,61 @@ def haltende_rollen(issues):
 ROLLEN_MUSTER = re.compile(r"\b(GW-CODE-3|GW-CODE-2|GW-CODE-4|GW-CODE|GW-AGENT)\b")
 
 
+STAND_SPALTEN = ("stand", "status", "zustand", "übergabe")
+ERLEDIGT_WORTE = ("erledigt", "blockiert", "gemergt", "abgeschlossen", "abgenommen", "geschlossen")
+
+
+def _zellen(zeile):
+    return [zelle.strip() for zelle in (zeile or "").strip().strip("|").split("|")]
+
+
+def _spalte(kopf, namen, vorgabe):
+    """Index der ersten Spalte, deren Kopf einen der Namen trägt; sonst `vorgabe`."""
+    for name in namen:
+        for i, zelle in enumerate(kopf):
+            if name in zelle.lower():
+                return i
+    return vorgabe
+
+
+def queue_zeilen(text):
+    """Zeilen je Rolle laut Queue-Tabelle: {Rolle: [(Q-Nr, Issue, Stand)]}.
+
+    Der Stand steht nicht immer in der letzten Zelle: Wellen-Tabellen hängen
+    eine Abnahme- oder Verträglichkeitsspalte an, die Rollennamen enthält
+    (#1609). Gelesen wird deshalb die Stand-Spalte laut Kopfzeile; ohne
+    Kopfzeile bleibt es bei der letzten Zelle.
+    """
+    kopf = []
+    haelt = {}
+    for zeile in (text or "").splitlines():
+        zellen = _zellen(zeile)
+        if len(zellen) < 4:
+            continue
+        if not zellen[0].startswith("Q"):
+            if zellen[0].lower().startswith("nr"):
+                kopf = zellen
+            continue
+        stand = zellen[_spalte(kopf, STAND_SPALTEN, len(zellen) - 1)]
+        if any(wort in stand.lower() for wort in ERLEDIGT_WORTE):
+            continue
+        treffer = ROLLEN_MUSTER.search(stand)
+        nummer = zellen[_spalte(kopf, ("issue",), 1)].lstrip("#")
+        if treffer and nummer.isdigit():
+            haelt.setdefault(treffer.group(1), []).append((zellen[0], int(nummer), stand))
+    return haelt
+
+
 def rollen_aus_queue(text):
     """Rollen mit Zeile laut Queue-Tabelle: {Rolle: [Issue-Nummern]}.
 
     Die Queue in #806 ist die zweite Quelle: fehlt einer Spur das
     `in-arbeit:`-Label (#1610), gilt ihre Zeile sonst als unverteilt.
     """
-    haelt = {}
-    for zeile in (text or "").splitlines():
-        zellen = [zelle.strip() for zelle in zeile.strip().strip("|").split("|")]
-        if len(zellen) < 4 or not zellen[0].startswith("Q"):
-            continue
-        zustand = zellen[-1].lower()
-        if "erledigt" in zustand or "blockiert" in zustand:
-            continue
-        treffer = ROLLEN_MUSTER.search(zellen[-1])
-        nummer = zellen[1].lstrip("#")
-        if treffer and nummer.isdigit():
-            haelt.setdefault(treffer.group(1), []).append(int(nummer))
-    return {rolle: sorted(set(nummern)) for rolle, nummern in haelt.items()}
+    return {
+        rolle: sorted({nummer for _, nummer, _ in zeilen})
+        for rolle, zeilen in queue_zeilen(text).items()
+    }
 
 
 def verteil_text(repo):
@@ -191,7 +227,7 @@ def entscheide(sitzung, haelt, jetzt, ruhe=RUHE_SEKUNDEN):
     return True, "ruht mit offener Zeile"
 
 
-def wecktext(rolle, nummern):
+def wecktext(rolle, nummern, zeilen=None):
     """Kurze Nachricht, die den nächsten Schritt verlangt, keinen Bericht."""
     if rolle == "GW-MERGE":
         liste = ", ".join(f"#{n}" for n in nummern[:8])
@@ -199,10 +235,13 @@ def wecktext(rolle, nummern):
             f"{rolle}: {len(nummern)} grüne PRs warten: {liste}. Nacheinander mergen, "
             "Konflikte an den Coder zurückgeben, Zeilen abgeben. Kein Bericht."
         )
-    zeilen = ", ".join(f"#{n}" for n in nummern[:6]) or "die laufende Zeile"
+    if zeilen:
+        liste = "; ".join(f"{qnr} #{nummer} ({stand})" for qnr, nummer, stand in zeilen[:6])
+        gruss = f"{rolle}: {len(zeilen)} Zeile(n) laut Queue: {liste}."
+    else:
+        gruss = f"{rolle}: {', '.join(f'#{n}' for n in nummern[:6]) or 'die laufende Zeile'}."
     return (
-        f"Weiter im Auftrag: {rolle} hält {zeilen} (Label {LABEL_PRAEFIX}…). "
-        "Bitte den nächsten Schritt ausführen, nicht berichten. "
+        f"Weiter im Auftrag: {gruss} Bitte den nächsten Schritt ausführen, nicht berichten. "
         "Bei Blockade einen Übergabe-Kommentar schreiben und das Label abgeben."
     )
 
@@ -345,8 +384,9 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     issues = offene_issues(repo)
     haelt = haltende_rollen(issues)
     offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
-    for rolle, nummern in rollen_aus_queue(verteil_text(repo)).items():
-        zeilen = {n for n in nummern if n in offen_nummern}
+    queue = queue_zeilen(verteil_text(repo))
+    for rolle, zeilen_der_rolle in queue.items():
+        zeilen = {nummer for _, nummer, _ in zeilen_der_rolle if nummer in offen_nummern}
         if zeilen:
             haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
     gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
@@ -367,7 +407,7 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
             wecken_ja, grund = entscheide(sitzung, True, jetzt)
         else:
             nummern = haelt.get(rolle) or []
-            auftrag = wecktext(rolle, nummern)
+            auftrag = wecktext(rolle, nummern, queue.get(rolle))
             wecken_ja, grund = entscheide(sitzung, bool(nummern), jetzt)
         if not wecken_ja:
             protokoll.append(f"{rolle}: nicht geweckt ({grund})")
