@@ -169,5 +169,18 @@ function make(){
   events.find(e => e.type === "click").fn();
   assert.deepEqual(opened, ["ki"]);
 
-  console.log("kopfzeile-ki-status.test.cjs: ok");
+  // #1487: Kopfzeile und Reiter KI nennen denselben Zustand mit demselben Wort. Die Ersatzworte im Kopfmodul
+// dürfen nicht von ohSandboxWort abweichen, sonst stehen zwei Wahrheiten in der Oberfläche.
+const einst = fs.readFileSync(path.join(__dirname, "..", "einstellungen-web.js"), "utf8");
+const wort = (einst.match(/function ohSandboxWort\(st\)\{[^\n]*\}/) || [""])[0];
+assert.ok(wort, "ohSandboxWort fehlt in einstellungen-web.js");
+const wctx = {st:""}; vm.createContext(wctx); vm.runInContext(wort + "\nthis.w = ohSandboxWort;", wctx);
+const kopf = (src.match(/function kiSbWort\(st\)\{[\s\S]*?\n\}/) || [""])[0];
+assert.ok(kopf, "kiSbWort fehlt in kopf-status-web.js");
+const kctx = {}; vm.createContext(kctx); vm.runInContext(kopf + "\nthis.w = kiSbWort;", kctx);
+for (const st of ["running", "paused", "starting", "error", "missing", "none", "unbekannt"])
+  assert.equal(kctx.w(st), wctx.w(st), "Zustandswort für " + st + " weicht ab");
+assert.equal(wctx.w("paused"), "schläft", "„schläft“ ist das Wort der Kopfzeile, nicht „pausiert“");
+
+console.log("kopfzeile-ki-status.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

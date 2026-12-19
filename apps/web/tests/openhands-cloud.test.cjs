@@ -198,7 +198,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(res.state, "ok");
   assert.match(res.text, /Verbindung ok: peter@example\.org/);
   assert.match(res.text, /2 Sandboxes \(1 laufen, 1 pausiert\)/);
-  assert.match(res.text, /Sandbox der Bibliothek: pausiert \(wird beim Senden fortgesetzt\)/);
+  assert.match(res.text, /Sandbox der Bibliothek: schläft \(wird beim Senden fortgesetzt\)/, "dasselbe Zustandswort wie in der Kopfzeile (#1487)");
   assert.equal(seen.some(s => s.url.endsWith("/sandboxes/sb-7/resume")), false, "der Check setzt nichts fort");
   assert.equal(seen.some(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations")), false, "der Check legt keine Sitzung an");
   assert.equal(seen.some(s => s.opts && s.opts.method === "DELETE"), false, "der Check löscht nichts");
