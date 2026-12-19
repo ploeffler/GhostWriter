@@ -14,6 +14,7 @@ const teile = includes.filter(f => !UNVERAENDERT.has(f));
 
 // Platzhalter aus Q352: je neues Modul eine JS-Datei mit Kopfkommentar und eine eingebundene CSS-Datei.
 const MODULE = {
+  "buch-baustein-web.js": "buch-baustein.css",
   "spaltengeruest-web.js": "spaltengeruest.css",
   "kapitel-breit-web.js": "kapitel.css",
   "kapitel-tags-web.js": "kapitel-tags.css",
@@ -75,8 +76,10 @@ if (process.argv.includes("--neu")) {
 // #1577 (Q387) ergänzt eine Regel für die Überschrift „Gliederung“ in der linken Spalte.
 // #1572 (Q386) fasst die rechte Symbolgruppe in einen eigenen Block (.tools) und hält die Kopfzeile bis 760 px
 // einzeilig: fünf Regeln mehr, daher 459.
-assert.equal(regeln.length, 459, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "3aa823bc9557ca88",
+// #1580 (Q394) ergänzt den Baustein „Gesprächssicherung und Buch-Gespräch“ (buch-baustein.css):
+// Rahmen, Kopfzeile, zwei Abschnitte und die Vollbild-Ebene unter 700 px, acht Regeln mehr, daher 467.
+assert.equal(regeln.length, 467, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "4af1ce94c9f1066f",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 
