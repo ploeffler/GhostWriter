@@ -19,6 +19,8 @@ header .tools{display:flex;align-items:center;flex-wrap:nowrap;gap:14px;margin-l
 .crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
 .crumbs::-webkit-scrollbar{display:none}
 .crumbs>*{flex:none;white-space:nowrap}
+/* #1492: Lange Ebenen werden gekürzt statt gequetscht; der volle Text steht im Tooltip. */
+.crumbs>button{max-width:22ch;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .crumbs:empty{display:none}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
 /* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
@@ -47,6 +49,7 @@ header .gear>span{line-height:1}
   header .gear{padding:6px 6px}
   header .tools{order:1;gap:6px}
   .crumbs{padding:0 10px}
+  .crumbs>button{max-width:14ch}
 }
 
 .gear[hidden]{display:none}

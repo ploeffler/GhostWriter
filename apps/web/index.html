@@ -200,6 +200,8 @@ header .tools{display:flex;align-items:center;flex-wrap:nowrap;gap:14px;margin-l
 .crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
 .crumbs::-webkit-scrollbar{display:none}
 .crumbs>*{flex:none;white-space:nowrap}
+/* #1492: Lange Ebenen werden gekürzt statt gequetscht; der volle Text steht im Tooltip. */
+.crumbs>button{max-width:22ch;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .crumbs:empty{display:none}
 .gear{background:none;border:0;cursor:pointer;font-size:var(--font-20);padding:6px 10px;color:inherit}
 /* #1486: Symbole und Kontenname auf einer Linie, Version zweizeilig. */
@@ -228,6 +230,7 @@ header .gear>span{line-height:1}
   header .gear{padding:6px 6px}
   header .tools{order:1;gap:6px}
   .crumbs{padding:0 10px}
+  .crumbs>button{max-width:14ch}
 }
 
 .gear[hidden]{display:none}
@@ -3218,7 +3221,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.21", APP_BUILD = "a6501da08ced", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.21", APP_BUILD = "ace75ce997d4", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -16609,14 +16612,17 @@ function bookSeries(){
   const s = ((S.lib && S.lib.series) || []).find(x => x.id === S.book.series);
   return {id:S.book.series, title:(s && s.title) || S.book.series};
 }
+/* #1492: Jede Ebene trägt ihren vollen Text im Tooltip. Lange Ebenen kürzt das CSS mit „…“;
+   abgeschnitten wird nur die Anzeige, der Pfad bleibt vollständig erreichbar. */
 function crumbs(){
   const c = [];
-  if (S.owner && S.lib) c.push(`<button data-go="library">${esc(S.owner + "/" + S.repo)}</button>`);
+  const ebene = (text, attr) => `<button ${attr} title="${esc(text)}">${esc(text)}</button>`;
+  if (S.owner && S.lib) c.push(ebene(S.owner + "/" + S.repo, 'data-go="library"'));
   const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
-  if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
-  if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
-  if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
-  if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
+  if (ser && (S.view === "series" || S.book)) c.push("›" + ebene(ser.title || ser.id, `data-go="series" data-series="${esc(ser.id)}"`));
+  if (S.book) c.push("›" + ebene(S.book.title_short || S.book.title, 'data-go="project"'));
+  if (S.book && S.chap != null && S.chap >= 0) c.push("›" + ebene(`Kapitel ${S.chap + 1}`, 'data-go="chapter"'));
+  if (S.sec) c.push(`›<span style="padding:0 6px" title="${esc(S.secNo)}">${esc(S.secNo)}</span>`);
   if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
   $("crumbs").innerHTML = c.join(" ");
 }
