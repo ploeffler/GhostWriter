@@ -25,7 +25,8 @@ function make(over){
   vm.runInContext(read("ai/provider-core-web.js") + "\n" + read("ai/executor-web.js") + "\n" +
     read("ai/anthropic-web.js") + "\n" + read("ai/anthropic-auftraege-web.js") +
     "\nthis.api={GW_ANTHROPIC_SYSTEM, gwAnthropicAufgabe, gwAnthropicKontext, gwAnthropicAuftragStart," +
-    " gwExecutorMake, gwExecutorWrap, GW_EXECUTORS};", ctx);
+    " gwExecutorMake, gwExecutorWrap, GW_EXECUTORS, gwAnthropicKapitelStart, gwAnthropicPaketVorschlag," +
+    " gwAnthropicPaketSchreiben};", ctx);
   return {ctx, calls, api: ctx.api, body: i => JSON.parse(calls.requests[i].init.body)};
 }
 const plain = v => JSON.parse(JSON.stringify(v));
@@ -110,6 +111,19 @@ async function fertig(impl, id){
   assert.match(figur.system, /alten Kran/, "das Wissen der Figur geht mit");
   assert.equal(t.api.gwAnthropicAufgabe("Wer bist du?", {art:"figur"}).system,
     t.api.GW_ANTHROPIC_SYSTEM.figur, "ohne Angaben bleibt der allgemeine Figurentext");
+
+  // 11. Abgeschnittene Antwort: kein Vorschlag, nichts wird geschrieben
+  const abgeschnitten = async () => ({ok:true, status:200, json: async () => ({id:"msg_2",
+    model:"claude-haiku-5-5", stop_reason:"max_tokens",
+    content:[{type:"text", text:"Der Kran stand still und dann"}], usage:{}})});
+  t = make({fetch: abgeschnitten});
+  const kapitelId = await t.api.gwAnthropicKapitelStart("Glätte die Übergänge.", {abschnitt:"Der Kran stand still."});
+  await fertig(t.api.gwExecutorMake("anthropic"), kapitelId);
+  const vorschlag = await t.api.gwAnthropicPaketVorschlag(kapitelId, {abschnitt:"Der Kran stand still.", pfad:"buch/kapitel-3.md"});
+  assert.equal(vorschlag.abgeschnitten, true, "die Ausgabegrenze wird erkannt");
+  assert.match(vorschlag.hinweis, /abgeschnitten/, "der Hinweis sagt es im Klartext");
+  await assert.rejects(() => t.api.gwAnthropicPaketSchreiben(vorschlag, {bestaetigt:true, branch:"arbeit/3"}),
+    e => /abgeschnitten/.test(e.message), "ein halbes Kapitel wird nicht geschrieben");
 
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

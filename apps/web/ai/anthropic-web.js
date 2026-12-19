@@ -12,9 +12,10 @@
    - `gwAnthropicSend(task, opts)` → `Promise<run>`
      Ein Auftrag, ein Lauf. `task`: `{art, text?, system?, messages?, model?, maxTokens?}`; `art` aus
      `GW_ANTHROPIC_TASKS`. `opts` wie bei `connect` (plus `signal`). `run`:
-     `{id, provider:"anthropic", model, status, text, usage, error_class, message, started_at, duration_ms}`,
-     `status` aus `GW_AI_STATUSES`. A1 führt eine Anfrage je Auftrag aus; Änderungspaket, Zwischenstand und
-     Kosten folgen in A2.
+     `{id, provider:"anthropic", model, status, text, usage, error_class, message, stop_reason,
+     started_at, duration_ms}`, `status` aus `GW_AI_STATUSES`. `stop_reason` ist der Grund, warum das Modell
+     aufgehört hat; `max_tokens` heißt: die Antwort ist an der Ausgabegrenze abgeschnitten. A1 führt eine
+     Anfrage je Auftrag aus; Änderungspaket, Zwischenstand und Kosten folgen in A2.
    - `gwAnthropicAbort(run)` → `boolean`
      Bricht einen laufenden Auftrag ab (wahr, wenn er noch lief). Der Lauf endet dann mit `status:"error"`
      und dem Klartext „Die Anfrage wurde abgebrochen.“
@@ -158,7 +159,7 @@ function gwAnthropicRunId(){
 function gwAnthropicRunStart(task, opts){
   task = task || {}; opts = opts || {};
   const run = {id:gwAnthropicRunId(), provider:GW_ANTHROPIC_PROVIDER, model:"", status:"pending", text:"",
-    usage:{}, error_class:"", message:"", started_at:Date.now(), duration_ms:0};
+    usage:{}, error_class:"", message:"", stop_reason:"", started_at:Date.now(), duration_ms:0};
   const art = String(task.art || "chat");
   if (GW_ANTHROPIC_TASKS.indexOf(art) < 0) {
     run.status = "error";
@@ -174,7 +175,10 @@ function gwAnthropicRunStart(task, opts){
       const out = await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
         system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
         signal:controller ? controller.signal : opts.signal});
+      /* `max_tokens` heißt: die Antwort ist an der Ausgabegrenze abgeschnitten. Der Lauf merkt es sich,
+         damit niemand einen halben Text für voll nimmt. */
       run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+      run.stop_reason = out.stop_reason;
     } catch (e) {
       run.status = "error";
       run.error_class = String((e && e.error_class) || "unknown");
@@ -260,7 +264,7 @@ function gwAnthropicExecutor(){
       const run = GW_ANTHROPIC_LAST[String(id || "")];
       if (!run) return {text:"", summary:null, messages:[]};
       return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
-        model:run.model || "", error_class:run.error_class || ""};
+        model:run.model || "", error_class:run.error_class || "", stop_reason:run.stop_reason || ""};
     },
     async cancel(id){
       const run = GW_ANTHROPIC_LAST[String(id || "")];

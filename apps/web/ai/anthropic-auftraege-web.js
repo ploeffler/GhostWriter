@@ -67,12 +67,16 @@ async function gwAnthropicPaketVorschlag(id, opts){
   opts = opts || {};
   const res = await gwAnthropicWeg().result(id);
   const neu = String((res && res.text) || "").trim(), alt = String(opts.abschnitt || "");
-  const hinweis = !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+  /* Ein halbes Kapitel ist kein Vorschlag: bei `max_tokens` bricht das Modell mitten im Text ab. */
+  const abgeschnitten = String((res && res.stop_reason) || "") === "max_tokens";
+  const hinweis = abgeschnitten
+    ? "Die Antwort ist an der Ausgabegrenze abgeschnitten; so lässt sich das Kapitel nicht übernehmen. Bitte in kleineren Teilen überarbeiten lassen."
+    : !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
     : neu === alt.trim() ? "Der Vorschlag entspricht dem Abschnitt; es gibt nichts zu ändern."
     : String((res && res.error_class) || "") ? "Der Lauf ist mit einem Fehler zu Ende gegangen; bitte prüfen."
     : "";
   return {id:String(id || ""), art:"kapitel", pfad:String(opts.pfad || ""), titel:String(opts.titel || ""),
-    abschnitt:alt, alt, neu, hinweis, usage:(res && res.usage) || {},
+    abschnitt:alt, alt, neu, hinweis, abgeschnitten, usage:(res && res.usage) || {},
     error_class:String((res && res.error_class) || "")};
 }
 /* Erst nach Bestätigung: Datei auf den Arbeits-Branch, dann Änderungspaket. Ohne `bestaetigt:true` nichts. */
@@ -83,6 +87,8 @@ async function gwAnthropicPaketSchreiben(vorschlag, opts){
     throw refuse("Der Vorschlag ist leer; es wird nichts geschrieben.");
   if (!String(vorschlag.pfad || "").trim())
     throw refuse("Dem Vorschlag fehlt die Datei; es wird nichts geschrieben.");
+  if (vorschlag.abgeschnitten === true)
+    throw refuse("Der Vorschlag ist an der Ausgabegrenze abgeschnitten; ein halbes Kapitel wird nicht geschrieben.");
   if (opts.bestaetigt !== true)
     throw refuse("Der Vorschlag wird erst nach deiner Bestätigung geschrieben. Ohne Bestätigung bleibt das Buch unverändert.");
   const git = typeof GW_PORTS === "object" && GW_PORTS ? GW_PORTS.git : null;

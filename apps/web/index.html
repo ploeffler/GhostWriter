@@ -1369,9 +1369,10 @@ GW_EXECUTORS.register("openhands", aiLaufOh);
    - `gwAnthropicSend(task, opts)` → `Promise<run>`
      Ein Auftrag, ein Lauf. `task`: `{art, text?, system?, messages?, model?, maxTokens?}`; `art` aus
      `GW_ANTHROPIC_TASKS`. `opts` wie bei `connect` (plus `signal`). `run`:
-     `{id, provider:"anthropic", model, status, text, usage, error_class, message, started_at, duration_ms}`,
-     `status` aus `GW_AI_STATUSES`. A1 führt eine Anfrage je Auftrag aus; Änderungspaket, Zwischenstand und
-     Kosten folgen in A2.
+     `{id, provider:"anthropic", model, status, text, usage, error_class, message, stop_reason,
+     started_at, duration_ms}`, `status` aus `GW_AI_STATUSES`. `stop_reason` ist der Grund, warum das Modell
+     aufgehört hat; `max_tokens` heißt: die Antwort ist an der Ausgabegrenze abgeschnitten. A1 führt eine
+     Anfrage je Auftrag aus; Änderungspaket, Zwischenstand und Kosten folgen in A2.
    - `gwAnthropicAbort(run)` → `boolean`
      Bricht einen laufenden Auftrag ab (wahr, wenn er noch lief). Der Lauf endet dann mit `status:"error"`
      und dem Klartext „Die Anfrage wurde abgebrochen.“
@@ -1515,7 +1516,7 @@ function gwAnthropicRunId(){
 function gwAnthropicRunStart(task, opts){
   task = task || {}; opts = opts || {};
   const run = {id:gwAnthropicRunId(), provider:GW_ANTHROPIC_PROVIDER, model:"", status:"pending", text:"",
-    usage:{}, error_class:"", message:"", started_at:Date.now(), duration_ms:0};
+    usage:{}, error_class:"", message:"", stop_reason:"", started_at:Date.now(), duration_ms:0};
   const art = String(task.art || "chat");
   if (GW_ANTHROPIC_TASKS.indexOf(art) < 0) {
     run.status = "error";
@@ -1531,7 +1532,10 @@ function gwAnthropicRunStart(task, opts){
       const out = await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
         system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
         signal:controller ? controller.signal : opts.signal});
+      /* `max_tokens` heißt: die Antwort ist an der Ausgabegrenze abgeschnitten. Der Lauf merkt es sich,
+         damit niemand einen halben Text für voll nimmt. */
       run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+      run.stop_reason = out.stop_reason;
     } catch (e) {
       run.status = "error";
       run.error_class = String((e && e.error_class) || "unknown");
@@ -1617,7 +1621,7 @@ function gwAnthropicExecutor(){
       const run = GW_ANTHROPIC_LAST[String(id || "")];
       if (!run) return {text:"", summary:null, messages:[]};
       return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
-        model:run.model || "", error_class:run.error_class || ""};
+        model:run.model || "", error_class:run.error_class || "", stop_reason:run.stop_reason || ""};
     },
     async cancel(id){
       const run = GW_ANTHROPIC_LAST[String(id || "")];
@@ -1697,12 +1701,16 @@ async function gwAnthropicPaketVorschlag(id, opts){
   opts = opts || {};
   const res = await gwAnthropicWeg().result(id);
   const neu = String((res && res.text) || "").trim(), alt = String(opts.abschnitt || "");
-  const hinweis = !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+  /* Ein halbes Kapitel ist kein Vorschlag: bei `max_tokens` bricht das Modell mitten im Text ab. */
+  const abgeschnitten = String((res && res.stop_reason) || "") === "max_tokens";
+  const hinweis = abgeschnitten
+    ? "Die Antwort ist an der Ausgabegrenze abgeschnitten; so lässt sich das Kapitel nicht übernehmen. Bitte in kleineren Teilen überarbeiten lassen."
+    : !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
     : neu === alt.trim() ? "Der Vorschlag entspricht dem Abschnitt; es gibt nichts zu ändern."
     : String((res && res.error_class) || "") ? "Der Lauf ist mit einem Fehler zu Ende gegangen; bitte prüfen."
     : "";
   return {id:String(id || ""), art:"kapitel", pfad:String(opts.pfad || ""), titel:String(opts.titel || ""),
-    abschnitt:alt, alt, neu, hinweis, usage:(res && res.usage) || {},
+    abschnitt:alt, alt, neu, hinweis, abgeschnitten, usage:(res && res.usage) || {},
     error_class:String((res && res.error_class) || "")};
 }
 /* Erst nach Bestätigung: Datei auf den Arbeits-Branch, dann Änderungspaket. Ohne `bestaetigt:true` nichts. */
@@ -1713,6 +1721,8 @@ async function gwAnthropicPaketSchreiben(vorschlag, opts){
     throw refuse("Der Vorschlag ist leer; es wird nichts geschrieben.");
   if (!String(vorschlag.pfad || "").trim())
     throw refuse("Dem Vorschlag fehlt die Datei; es wird nichts geschrieben.");
+  if (vorschlag.abgeschnitten === true)
+    throw refuse("Der Vorschlag ist an der Ausgabegrenze abgeschnitten; ein halbes Kapitel wird nicht geschrieben.");
   if (opts.bestaetigt !== true)
     throw refuse("Der Vorschlag wird erst nach deiner Bestätigung geschrieben. Ohne Bestätigung bleibt das Buch unverändert.");
   const git = typeof GW_PORTS === "object" && GW_PORTS ? GW_PORTS.git : null;
@@ -3136,7 +3146,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "25c12b14648f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "b1d3f697315d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
