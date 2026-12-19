@@ -48,8 +48,10 @@ const required = {
   "--text-danger-strong":"#b91c1c", "--text-warning-strong":"#c25a00", "--text-warning-soft":"#9a6b00", "--text-editor":"#263238",
   "--surface-chat":"#f4f1e8", "--surface-lock":"#fbfaf7", "--surface-toast":"#3d1f0a", "--text-toast-link":"#ffd9b8",
   "--status-ok":"#1e8e3e", "--status-ok-ring":"rgba(30,142,62,.3)", "--status-ok-alt":"#0f8a43", "--status-ok-alt-ring":"rgba(15,138,67,.3)",
-  "--status-err":"#c62828", "--status-err-ring":"rgba(198,40,40,.18)", "--status-err-alt":"#c43d3d", "--status-err-alt-ring":"rgba(196,61,61,.18)",
-  "--status-warn":"#e0a100", "--status-warn-strong":"#d99400", "--status-warn-ring":"rgba(217,148,0,.22)", "--status-warn-text":"#8a4b00",
+  "--status-err":"light-dark(#c62828,#ff9c9c)", "--status-err-ring":"light-dark(rgba(198,40,40,.18),rgba(255,156,156,.22))",
+  "--status-err-alt":"light-dark(#c43d3d,#ffa8a8)", "--status-err-alt-ring":"light-dark(rgba(196,61,61,.18),rgba(255,168,168,.22))",
+  "--status-warn":"light-dark(#a06a00,#e0a100)", "--status-warn-strong":"light-dark(#a06a00,#e8b44a)",
+  "--status-warn-ring":"light-dark(rgba(160,106,0,.22),rgba(232,180,74,.22))", "--status-warn-text":"#8a4b00",
   "--status-busy":"#1565c0", "--status-busy-ring":"rgba(21,101,192,.2)", "--status-busy-alt":"light-dark(#a85a00,#e8a24a)", "--status-busy-alt-ring":"light-dark(rgba(168,90,0,.3),rgba(232,162,74,.3))",
   "--status-ready":"#b7791f", "--status-ki-ok":"#15803d", "--status-ki-idle":"#6b7280", "--status-recording":"#c0392b", "--status-goal-done":"#3f8f5f",
   "--shadow-panel":"0 2px 10px rgba(0,0,0,.18)", "--shadow-modal":"0 8px 30px rgba(0,0,0,.25)", "--shadow-toast":"0 2px 12px rgba(0,0,0,.2)", "--overlay-scrim":"rgba(0,0,0,.45)",
@@ -128,13 +130,17 @@ test("Computed Styles 360/1280 hell/dunkel: Regal, Einstellungen, Abschnitt, Edi
       assert.deepEqual(await get(page, ".btn.pri", ["backgroundColor", "color"]), {backgroundColor:"rgb(232, 115, 28)", color:"rgb(255, 255, 255)"}, `${theme}/${width}: Primärknopf`);
       assert.equal((await get(page, ".gw-goal.done .gw-goal-bar i", ["backgroundColor"])).backgroundColor, "rgb(63, 143, 95)", `${theme}/${width}: Ziel erledigt`);
       assert.equal((await get(page, ".set-st.ok .set-dot", ["backgroundColor"])).backgroundColor, "rgb(30, 142, 62)", `${theme}/${width}: Status ok`);
-      assert.equal((await get(page, ".set-st.warn .set-dot", ["backgroundColor"])).backgroundColor, "rgb(224, 161, 0)", `${theme}/${width}: Status warn`);
-      assert.equal((await get(page, ".set-st.err .set-dot", ["backgroundColor"])).backgroundColor, "rgb(198, 40, 40)", `${theme}/${width}: Status err`);
-      assert.equal((await get(page, ".kistatus[data-state=err] .kistatus-lamp", ["backgroundColor"])).backgroundColor, "rgb(198, 40, 40)", `${theme}/${width}: Kopfstatus err`);
+      assert.equal((await get(page, ".set-st.warn .set-dot", ["backgroundColor"])).backgroundColor,
+        light ? "rgb(160, 106, 0)" : "rgb(224, 161, 0)", `${theme}/${width}: Status warn (#1493: im Hellen dunkler)`);
+      assert.equal((await get(page, ".set-st.err .set-dot", ["backgroundColor"])).backgroundColor,
+        light ? "rgb(198, 40, 40)" : "rgb(255, 156, 156)", `${theme}/${width}: Status err (#1493: im Dunkeln heller)`);
+      assert.equal((await get(page, ".kistatus[data-state=err] .kistatus-lamp", ["backgroundColor"])).backgroundColor,
+        light ? "rgb(198, 40, 40)" : "rgb(255, 156, 156)", `${theme}/${width}: Kopfstatus err (#1493)`);
       assert.equal((await get(page, ".gw-sn-item.cur", ["backgroundColor"])).backgroundColor, light ? "rgb(253, 240, 228)" : "rgb(58, 42, 29)", `${theme}/${width}: aktuelle Kapitelzeile`);
       assert.equal((await get(page, ".gw-sn-subitem.warn .gw-sn-subt", ["color"])).color, "rgb(183, 121, 31)", `${theme}/${width}: Warnzeile`);
       assert.equal((await get(page, ".gw-figchat-lamp[data-state=ok]", ["backgroundColor"])).backgroundColor, "rgb(15, 138, 67)", `${theme}/${width}: Figurenchat ok`);
-      assert.equal((await get(page, ".gw-figchat-lamp[data-state=err]", ["backgroundColor"])).backgroundColor, "rgb(196, 61, 61)", `${theme}/${width}: Figurenchat err`);
+      assert.equal((await get(page, ".gw-figchat-lamp[data-state=err]", ["backgroundColor"])).backgroundColor,
+        light ? "rgb(196, 61, 61)" : "rgb(255, 168, 168)", `${theme}/${width}: Figurenchat err (#1493)`);
       assert.equal((await get(page, ".CodeMirror", ["backgroundColor", "color"])).backgroundColor, light ? "rgb(255, 255, 255)" : "rgb(38, 38, 36)", `${theme}/${width}: Editorfläche`);
       assert.equal((await get(page, ".CodeMirror-selected", ["backgroundColor"])).backgroundColor, light ? "rgb(253, 240, 228)" : "rgb(58, 42, 29)", `${theme}/${width}: Editor-Auswahl`);
       assert.deepEqual(await get(page, ".cm-gw-marker", ["backgroundColor", "color"]), light ? {backgroundColor:"rgb(255, 247, 224)", color:"rgb(138, 90, 0)"} : {backgroundColor:"rgb(51, 41, 15)", color:"rgb(240, 197, 107)"}, `${theme}/${width}: Markierung`);

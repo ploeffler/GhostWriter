@@ -147,8 +147,8 @@ function make(){
   const lamp = state => new RegExp('\\.kistatus\\[data-state="' + state + '"\\] \\.kistatus-lamp\\{[^}]*background:var\\(--([a-z0-9-]+)\\)').exec(css);
   const farbe = state => { const m = lamp(state); assert.ok(m, "Lampe für " + state + " fehlt in web.css"); return tokenValue(m[1]); };
   assert.equal(farbe("ok"), "#1e8e3e", "grün für läuft, kräftiger (#1493)");
-  assert.equal(farbe("err"), "#c62828", "rot für Fehler");
-  assert.equal(farbe("warn"), "#d99400", "gelb für nicht eingerichtet");
+  assert.match(farbe("err"), /#c62828/, "rot für Fehler, im Dunkeln heller (#1493)");
+  assert.match(farbe("warn"), /#a06a00/, "gelb für nicht eingerichtet, im Hellen dunkler (#1493)");
   assert.match(farbe("busy"), /#a85a00/, "orange für startet oder wird geprüft, wie im Figurengespräch (#1493), Kontrast > 3:1");
   assert.equal(new Set(["ok", "err", "warn", "busy"].map(farbe)).size, 4, "vier unterscheidbare Farben");
   assert.match(css, /\.kistatus-lamp\{[^}]*background:var\(--text-muted\)/, "grau bleibt die Vorgabe für bereit, nicht gestartet");
