@@ -171,4 +171,13 @@ ctx.front = t => ({status:/status: (\w+)/.exec(t || "")?.[1]});
 const bw = JSON.parse(JSON.stringify(ctx.api.bookWideRows()));
 assert.equal(bw.length, 1); assert.equal(bw[0].no, 1); assert.equal(bw[0].done, 2); assert.equal(bw[0].pct, 67);
 assert.deepEqual(bw[0].secs.map(x => [x.no, x.status]), [["1.1", "approved"], ["1.2", "ready_for_approval"], ["1.3", "approved"]], "Dateistatus vor Index");
+// #1577: Überschrift „Gliederung“ oben in der linken Spalte, in Buch-, Kapitel- und Abschnittsansicht gleich, sticky
+assert.match(breitSrc, /class="gw-side-h gw-side-head">Gliederung</, "Abschnittsansicht setzt die Überschrift");
+assert.match(breitSrc, /bookSitemap\(left, rows, matter\); gwSideHead\(left\)/, "Buchansicht setzt die Überschrift");
+const kapSrc = read("kapitel-breit-web.js");
+assert.match(kapSrc, /bookSitemap\(left, bookWideRows\(\), \[\]\); gwSideHead\(left\)/, "Kapitelansicht setzt die Überschrift");
+const spalt = read("spaltengeruest-web.js");
+assert.match(spalt, /function gwSideHead\(left\)/, "Helfer für die Überschrift");
+assert.match(spalt, /className = "gw-side-h gw-side-head"/, "eine gemeinsame Überschrift für alle Ansichten");
+assert.match(read("spaltengeruest.css"), /\.gw-side-head\{position:sticky;top:0/, "Überschrift bleibt beim Scrollen oben stehen");
 console.log("abschnitt-breit.test.cjs: ok");

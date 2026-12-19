@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Abschnitts-Layout ohne Leerfläche (#1501)</title><base href="../">
-<link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css"><link rel="stylesheet" href="abschnitt.css"><link rel="stylesheet" href="figuren-chips.css">
+<link rel="stylesheet" href="../shared/app.css"><link rel="stylesheet" href="web.css"><link rel="stylesheet" href="abschnitt.css"><link rel="stylesheet" href="spaltengeruest.css"><link rel="stylesheet" href="figuren-chips.css">
 <main id="app"><div class="one"><div id="gw"></div></div></main><p id="result">Wartet</p>
 <script>
 let errors=[];window.addEventListener("error",e=>{errors.push(e.message);document.getElementById("result").textContent="ERROR: "+e.message;});
@@ -23,6 +23,10 @@ const rect=s=>{const e=typeof s==="string"?q(s):s;return e.getBoundingClientRect
   const head=q(".gw-sec-head"), side=q(".gw-col-side"), nav=q(".gw-secnav"), main=q(".gw-col-main");
   assert(head&&!head.closest(".gw-lockable"),"Titelblock fehlt oder liegt im sperrbaren Bereich");
   assert(head.textContent.includes("Ein längerer Abschnittstitel"),"Titelblock ist nicht der Seitentitel");
+  const gsh=nav.querySelector(".gw-side-head");
+  assert(gsh&&gsh.textContent.trim()==="Gliederung","Überschrift Gliederung fehlt in der linken Spalte");
+  assert(nav.firstElementChild===gsh,"Überschrift steht nicht oben in der Spalte");
+  assert(getComputedStyle(gsh).position==="sticky","Überschrift bleibt beim Scrollen nicht stehen");
   const lbl=q('label[for="gw-ms"]'); assert(lbl&&getComputedStyle(lbl).position==="absolute"&&lbl.textContent.includes("Manuskript"),"Manuskript-Beschriftung nicht nur visuell verborgen");
   q("#gw-lock").click(); assert(q("#gw-abschnitt").classList.contains("locked")&&getComputedStyle(q("#gw-goal")).pointerEvents==="none","Sperren erfasst den Editor nicht");
   assert(!head.closest(".gw-lockable"),"Titelblock wird beim Sperren mitgesperrt"); q("#gw-lock").click();

@@ -327,6 +327,8 @@ header .gear>span{line-height:1}
    Buch- und Abschnittsansicht behalten ihre eigenen Regeln; die Mechanik ist dieselbe. */
 .gw-side-main{display:flex;flex-direction:column;gap:var(--gap-md);min-width:0}
 .gw-side-h{margin:0 0 6px;font-size:var(--font-12);font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+/* #1577: Überschrift „Gliederung“ bleibt beim Scrollen der Spalte oben stehen. */
+.gw-side-head{position:sticky;top:0;z-index:1;background:var(--bg-page);padding-bottom:var(--space-6,6px)}
 .gw-side-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--font-13)}
 .gw-side-list li{overflow-wrap:anywhere}
 @media (min-width:1400px){
@@ -2405,7 +2407,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "6168905da95b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "1f4a3a499442", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10938,6 +10940,14 @@ function wideSep(wrap, kind, label){
   });
   return el;
 }
+/* Überschrift der linken Spalte (#1577): „Gliederung“ in Buch-, Kapitel- und Abschnittsansicht gleich.
+   Sie steht oben in der Spalte und bleibt beim Scrollen der Spalte stehen (sticky, CSS .gw-side-head). */
+function gwSideHead(left){
+  if (!left) return null;
+  const old = left.querySelector(".gw-side-head"); if (old) return old;
+  const h = document.createElement("div"); h.className = "gw-side-h gw-side-head"; h.textContent = "Gliederung";
+  left.insertBefore(h, left.firstChild); return h;
+}
 /* Kapitel- und Figurenseite (#1488): dieselben drei Spuren wie Buch und Abschnitt, nur mit eigenen Inhalten. */
 function gwSideGrid(wrap, left, main, right, listLabel, sideLabel){
   wrap.classList.add("gw-side-grid");
@@ -11000,7 +11010,7 @@ function wideNavData(){
 function wideOpen(id, no, title){ window.sendPrompt(GW.message(`Abschnitt ${no} „${title}“ bearbeiten`, "view.section", {section_id: id})); }
 function wideNav(d){
   const st = s => typeof ST === "function" ? ST(s) : s, nav = document.createElement("nav"); nav.className = "gw-secnav"; nav.setAttribute("aria-label", "Abschnitte des Kapitels");
-  nav.innerHTML = `<button type="button" class="link gw-sn-chap" data-wsec-chapter="${esc(d.chapterId)}">Kapitel ${d.chapterNo}: ${esc(d.chapterTitle)}</button>`
+  nav.innerHTML = `<div class="gw-side-h gw-side-head">Gliederung</div><button type="button" class="link gw-sn-chap" data-wsec-chapter="${esc(d.chapterId)}">Kapitel ${d.chapterNo}: ${esc(d.chapterTitle)}</button>`
     + `<div class="gw-sn-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}" aria-label="Abgeschlossene Abschnitte"><i style="width:${d.pct}%"></i></div>`
     + `<div class="gw-sn-count dim">${d.done} von ${d.total} abgeschlossen</div>`
     + `<ul class="gw-sn-list">${d.secs.map(s => `<li><button type="button" class="gw-sn-item${s.current ? " cur" : ""}" data-wsec="${esc(s.id)}" data-no="${esc(s.no)}"${s.current ? ' aria-current="page"' : ""} title="${esc(st(s.status))}"><span class="gw-dot gw-dot-${wideDot(s.status)}" aria-hidden="true"></span><span class="gw-sn-no">${esc(s.no)}</span><span class="gw-sn-t">${esc(s.title)}</span><span class="sr-only"> (${esc(st(s.status))})</span></button>${s.current && d.subs && d.subs.length ? `<ul class="gw-sn-sub" data-wsubbox aria-label="Unterabschnitte">${wsubList(d.subs)}</ul>` : ""}</li>`).join("")}</ul>`
@@ -11787,7 +11797,7 @@ function bookWideApply(root){
     else if (el.id === "gw-review-card" || /Warteschlange|Rückgaben|PDF-Stil/.test(head)) right.appendChild(el);
   });
   const rows = bookWideRows();
-  bookSitemap(left, rows, matter);
+  bookSitemap(left, rows, matter); gwSideHead(left);   // #1577: Überschrift der linken Spalte
   chapters.forEach(el => main.appendChild(el));   // #1455: Kapitelboxen unter die Prüfungen
   main.querySelectorAll("button.gw-ch[data-id]").forEach(btn => btn.addEventListener("click", () => store.set("gw.book.chap", btn.dataset.id)));
   bookTabs(frame, right);
@@ -11894,7 +11904,7 @@ function kapitelWideApply(root){
   const main = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div");
   Array.from(wrap.children).forEach(el => main.appendChild(el));
   gwSideGrid(wrap, left, main, right, "Breite der Kapitelspalte", "Breite der Reiterspalte");
-  bookSitemap(left, bookWideRows(), []);
+  bookSitemap(left, bookWideRows(), []); gwSideHead(left);   // #1577: Überschrift der linken Spalte
   kapTabs(wrap, right, c);
   wrap.classList.toggle("gw-texton", store.get("gw.wide.text") === "1");
   wideRestore(wrap);

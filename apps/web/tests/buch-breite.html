@@ -112,6 +112,10 @@ window.charListData = async () => ({CHARACTERS:[
       // Sitemap links
       const nav = q(".gw-bw-left .gw-bw-sn");
       ok(nav, "Sitemap steht links");
+      const sh = q(".gw-bw-left .gw-side-head");
+      ok(sh && sh.textContent.trim() === "Gliederung", "Überschrift Gliederung fehlt links");
+      ok(q(".gw-bw-left").firstElementChild === sh, "Überschrift steht nicht oben in der Spalte");
+      ok(getComputedStyle(sh).position === "sticky", "Überschrift bleibt beim Scrollen nicht stehen");
       ok(nav.querySelector('[data-gw-if="MATTER_FRONT"]'), "Vor- und Nachspann stehen oben");
       const nodes = nav.querySelectorAll(".gw-bw-sn-node");
       ok(nodes.length === 2, "beide Kapitel in der Sitemap");
