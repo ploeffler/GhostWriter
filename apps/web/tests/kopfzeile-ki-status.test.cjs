@@ -164,6 +164,23 @@ function make(){
     assert.equal(t.includes("deepseek"), false, "kein Modell in der Textzeile (" + sb + ")");
   }
 
+  // 9c) #1487: Bei grauer Lampe nennt der Tooltip den nächsten Schritt – sonst liest sich
+  // „Sandbox schläft“ wie „keine Verbindung“. Der Text der Zeile bleibt unverändert.
+  world.status = {state:"ok", text:"OpenHands · deepseek-v4.1-flash"};
+  world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"}; world.check = {state:"ok", sandbox:"paused"};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "idle", "schlafende Sandbox bleibt grau");
+  assert.match(text.textContent, /Sandbox schläft/, "die Zeile nennt den Zustand");
+  assert.match(btn.title, /Beim ersten Senden wird die Sandbox geweckt/, "Tooltip sagt, was passiert");
+  assert.match(btn["aria-label"], /Beim ersten Senden wird die Sandbox geweckt/, "auch für die Vorlesehilfe");
+  world.conv = null; world.check = {state:"ok", sandbox:"none"};
+  h = api.kiHeaderRender();
+  assert.match(btn.title, /Beim ersten Senden wird die Sitzung angelegt/, "ohne Sitzung: Hinweis auf das Anlegen");
+  world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"}; world.check = {state:"ok", sandbox:"running"};
+  h = api.kiHeaderRender();
+  assert.equal(h.hinweis, "", "bei laufender Sandbox kein Hinweis");
+  assert.equal(btn.title.includes("Beim ersten Senden"), false, "kein Hinweis im Normalbetrieb");
+
   // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);
   events.find(e => e.type === "click").fn();
