@@ -3225,7 +3225,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.21", APP_BUILD = "65da4bb5dc9b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.21", APP_BUILD = "6f64773c694f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -6517,7 +6517,9 @@ function kiHeaderAuto(){
 }
 function kiHeaderConversation(st, conn){
   const chk = kiHeaderCheck() || {}, text = String((st && st.text) || "OpenHands"), sb = String(chk.sandbox || "").toLowerCase();
-  const out = (state, phrase) => ({state, text:kiHeaderLine(phrase), detail:text + " · " + phrase});
+  /* #1487: Bei grauer Lampe sagt der Tooltip, was als Nächstes passiert – sonst liest sich
+     „Sandbox schläft“ wie „keine Verbindung“. */
+  const out = (state, phrase, hinweis) => ({state, text:kiHeaderLine(phrase), detail:text + " · " + phrase, hinweis:hinweis || ""});
   if (chk.state === "busy") return out("busy", "wird geprüft");
   if (chk.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (chk.text || "Fehler")};
   if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
@@ -6529,11 +6531,12 @@ function kiHeaderConversation(st, conn){
     if (astate === "error") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + auto.text};
     if (astate === "quota") return {state:"warn", text:kiHeaderLine("Kontingent erschöpft"), detail:text + " · " + auto.text};
     if (astate === "conflict") return {state:"warn", text:kiHeaderLine("Anker doppelt"), detail:text + " · " + auto.text};
-    return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
+    return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet", "Beim ersten Senden wird die Sitzung angelegt.")
+      : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
   }
   if (sb === "running") return out("ok", "verbunden, Sandbox " + kiSbWort("running"));
-  if (sb === "paused") return out("idle", "verbunden, Sandbox " + kiSbWort("paused"));
-  if (sb === "none") return out("idle", "verbunden, nicht gestartet");
+  if (sb === "paused") return out("idle", "verbunden, Sandbox " + kiSbWort("paused"), "Beim ersten Senden wird die Sandbox geweckt.");
+  if (sb === "none") return out("idle", "verbunden, nicht gestartet", "Beim ersten Senden wird die Sandbox gestartet.");
   return out("idle", "verbunden, Zustand unbekannt");
 }
 function kiHeaderState(){
@@ -6563,8 +6566,9 @@ function kiHeaderRender(){
   if (!btn) return null;
   const h = kiHeaderState(), label = kiHeaderLabel(h.state), text = h.text || label, detail = h.detail || text;
   btn.dataset.state = h.state;
-  btn.title = "KI-Verbindung: " + label + " · " + detail + " · Klicken für Einstellungen";
-  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + detail + ". Klicken für die KI-Einstellungen.");
+  const hinweis = h.hinweis ? " · " + h.hinweis : "";
+  btn.title = "KI-Verbindung: " + label + " · " + detail + hinweis + " · Klicken für Einstellungen";
+  btn.setAttribute("aria-label", "KI-Verbindung: " + label + ". " + detail + ". " + (h.hinweis || "") + " Klicken für die KI-Einstellungen.");
   const span = btn.querySelector && btn.querySelector(".kistatus-text");
   if (span) span.textContent = text;
   return h;
