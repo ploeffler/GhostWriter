@@ -12,6 +12,7 @@ from scripts.session_watch import (
     version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
+    rollen_aus_queue,
     wecken,
     wecktext,
 )
@@ -173,3 +174,33 @@ class TrockenlaufTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueueTests(unittest.TestCase):
+    TABELLE = """| Nr | Issue | Titel | Spur | Aufwand | Dateien | Abhängigkeit | Welle | Stand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Q393 | #1576 | Knopf | Spur B | 2 h | `a.js` | – | W2 | GW-CODE 1/3 (Spur B) |
+| Q397 | #1238 | Freigabe | Spur C | 2 h | `b.js` | – | W2 | GW-CODE-3 1/7 (Spur C) |
+| Q409 | #1366 | Modell | Spur E | 2 h | `c.js` | – | W2 | GW-CODE-2 1/7 (Spur E) |
+| Q386 | #1572 | Alt | Spur B | 1 h | `d.js` | – | W1 | erledigt (PR #1603) |
+| Q416 | #1582 | Alt | Spur C | 2 h | `e.js` | – | W3 | blockiert: Issue #1582 geschlossen |
+"""
+
+    def test_rollen_aus_queue(self):
+        haelt = rollen_aus_queue(self.TABELLE)
+        self.assertEqual(haelt["GW-CODE"], [1576])
+        self.assertEqual(haelt["GW-CODE-2"], [1366])
+        self.assertEqual(haelt["GW-CODE-3"], [1238])
+
+    def test_erledigte_und_blockierte_zeilen_zaehlen_nicht(self):
+        haelt = rollen_aus_queue(self.TABELLE)
+        alle = [nummer for nummern in haelt.values() for nummer in nummern]
+        self.assertNotIn(1572, alle)
+        self.assertNotIn(1582, alle)
+
+    def test_zeile_ohne_rolle_wird_uebergangen(self):
+        tabelle = "| Q390 | #1573 | Pin | Spur K | 1 h | `a` | – | W2 | angelegt, nicht freigegeben |\n"
+        self.assertEqual(rollen_aus_queue(tabelle), {})
+
+    def test_leerer_text(self):
+        self.assertEqual(rollen_aus_queue(""), {})
