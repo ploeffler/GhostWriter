@@ -36,6 +36,7 @@ API = os.environ.get("GW_OPENHANDS_API", "https://app.all-hands.dev/api/v1")
 RUHE_SEKUNDEN = 600
 MAX_WECKEN = 6
 QUEUE_ISSUE = 806
+VERTEILUNG_MARKE = "<!-- verteilung -->"
 ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-AGENT", "GW-MERGE")
 LABEL_PRAEFIX = "in-arbeit:"
 CODER = ("GW-CODE", "GW-CODE-2", "GW-CODE-3")
@@ -104,7 +105,7 @@ def rollen_aus_queue(text):
     haelt = {}
     for zeile in (text or "").splitlines():
         zellen = [zelle.strip() for zelle in zeile.strip().strip("|").split("|")]
-        if len(zellen) < 9 or not zellen[0].startswith("Q"):
+        if len(zellen) < 4 or not zellen[0].startswith("Q"):
             continue
         zustand = zellen[-1].lower()
         if "erledigt" in zustand or "blockiert" in zustand:
@@ -116,26 +117,30 @@ def rollen_aus_queue(text):
     return {rolle: sorted(set(nummern)) for rolle, nummern in haelt.items()}
 
 
-def queue_texte(repo):
-    """Rumpf der Queue (#806) und ihre Kommentare, neueste zuerst.
+def verteil_text(repo):
+    """Gültige Zuteilung: neuester markierter Kommentar in #806, sonst der Rumpf.
 
-    Kommentare zählen mit, weil andere Sitzungen den Rumpf überschreiben
-    können (#1610); eine Verteilung als Kommentar bleibt stehen.
+    Andere Sitzungen überschreiben den Rumpf (#1610); ein Kommentar mit
+    `VERTEILUNG_MARKE` bleibt stehen und gilt dann allein.
     """
-    def lesen(pfad):
+    def lesen(pfad, *zusatz):
         ergebnis = subprocess.run(
-            ["gh", "api", pfad], capture_output=True, text=True, check=False,
+            ["gh", "api", pfad, *zusatz], capture_output=True, text=True, check=False,
         )
         return ergebnis.stdout if ergebnis.returncode == 0 else ""
 
-    texte = [lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}")]
     roh = lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments?per_page=100")
     try:
         kommentare = json.loads(roh or "[]")
     except ValueError:
         kommentare = []
-    texte.extend(k.get("body") or "" for k in reversed(kommentare))
-    return [text for text in texte if text]
+    markiert = [
+        k.get("body") or "" for k in reversed(kommentare)
+        if VERTEILUNG_MARKE in (k.get("body") or "")
+    ]
+    if markiert:
+        return markiert[0]
+    return lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}", "--jq", ".body")
 
 
 def juengste(sitzungen, rolle):
@@ -331,11 +336,10 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     issues = offene_issues(repo)
     haelt = haltende_rollen(issues)
     offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
-    for text in queue_texte(repo):
-        for rolle, nummern in rollen_aus_queue(text).items():
-            zeilen = {n for n in nummern if n in offen_nummern}
-            if zeilen:
-                haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
+    for rolle, nummern in rollen_aus_queue(verteil_text(repo)).items():
+        zeilen = {n for n in nummern if n in offen_nummern}
+        if zeilen:
+            haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
     gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
     if gruene:
         haelt["GW-MERGE"] = gruene
