@@ -153,7 +153,7 @@ const store = () => ({
     assert.equal(vmRun(wach.ctx, "OH_CHECK && OH_CHECK.sandbox"), "running", "auch die laufende Sandbox wird gemeldet");
     const kaputt = make({store:store(), resumeFails:true}); kaputt.grant();
     await kaputt.gwWarmRun();
-    assert.equal(vmRun(kaputt.ctx, "OH_CHECK && OH_CHECK.sandbox"), "paused", "nach einem Fehler bleibt „schläft“ ehrlich stehen");
+    assert.equal(vmRun(kaputt.ctx, "OH_CHECK && OH_CHECK.sandbox"), "starting", "nach einem Fehler bleibt „startet“ stehen, statt auf „schläft“ zurückzufallen");
   }
 
   console.log("vorwaermen.test.cjs: ok");
