@@ -1,5 +1,10 @@
 // Optionaler echter Browsertest der breiten Buchansicht (#1300, #1455) und Abschnittsseite (#756 B1): GW_TEST_PLAYWRIGHT=/pfad/zu/playwright-core, GW_TEST_BROWSER=/pfad/zu/chrome.
 // Prüft dieselbe Seite bei 390, 1100, 1399, 1400 und 1600 px; Seite = Argument 2 (Datei-URL).
+if (!process.argv[2]) {
+  const grund = "Seiten-URL fehlt (Aufruf: python scripts/browser_messen.py)";
+  if (process.env.GW_TEST_REQUIRE_BROWSER === "1") { console.error("FEHLT: " + grund); process.exit(1); }
+  console.log("SKIP: " + grund); process.exit(0);
+}
 const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.GW_TEST_BROWSER || undefined, headless:true, args:['--no-sandbox']});

@@ -33,4 +33,18 @@ for (const name of messdateien) {
   assert.doesNotMatch(quelle, /require\([^)]*playwright-core/, name + " lädt playwright-core nicht selbst");
 }
 
-console.log("PASS: gemeinsamer Start überspringt ohne playwright-core, scheitert mit GW_TEST_REQUIRE_BROWSER=1, und " + messdateien.length + " Messdateien nutzen ihn");
+// Ohne Seiten-URL dürfen die beiden Dateien, die eine Seite brauchen, nicht mit „url: expected string" abstürzen (#1623).
+for (const name of ["breit-browser.cjs", "editor-browser.cjs"]) {
+  const ohne = spawnSync(process.execPath, [path.join(HIER, name)], {
+    env: {...process.env, GW_TEST_PLAYWRIGHT: "/gibt/es/nicht"}, encoding: "utf8",
+  });
+  assert.equal(ohne.status, 0, name + " überspringt ohne Seiten-URL: " + ohne.stderr);
+  assert.match(ohne.stdout, /^SKIP: Seiten-URL fehlt/, name + " nennt den Grund: " + ohne.stdout);
+  const streng = spawnSync(process.execPath, [path.join(HIER, name)], {
+    env: {...process.env, GW_TEST_PLAYWRIGHT: "/gibt/es/nicht", GW_TEST_REQUIRE_BROWSER: "1"}, encoding: "utf8",
+  });
+  assert.equal(streng.status, 1, name + " scheitert mit GW_TEST_REQUIRE_BROWSER=1 ohne Seiten-URL");
+  assert.match(streng.stderr, /^FEHLT: Seiten-URL fehlt/, name + " nennt den Grund streng: " + streng.stderr);
+}
+
+console.log("PASS: gemeinsamer Start überspringt ohne playwright-core, scheitert mit GW_TEST_REQUIRE_BROWSER=1, und " + messdateien.length + " Messdateien nutzen ihn; ohne Seiten-URL wird übersprungen");
