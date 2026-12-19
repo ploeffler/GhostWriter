@@ -116,13 +116,26 @@ def rollen_aus_queue(text):
     return {rolle: sorted(set(nummern)) for rolle, nummern in haelt.items()}
 
 
-def queue_text(repo):
-    """Rumpf der Queue (#806); leer, wenn nicht lesbar."""
-    ergebnis = subprocess.run(
-        ["gh", "api", f"repos/{repo}/issues/{QUEUE_ISSUE}", "--jq", ".body"],
-        capture_output=True, text=True, check=False,
-    )
-    return ergebnis.stdout if ergebnis.returncode == 0 else ""
+def queue_texte(repo):
+    """Rumpf der Queue (#806) und ihre Kommentare, neueste zuerst.
+
+    Kommentare zählen mit, weil andere Sitzungen den Rumpf überschreiben
+    können (#1610); eine Verteilung als Kommentar bleibt stehen.
+    """
+    def lesen(pfad):
+        ergebnis = subprocess.run(
+            ["gh", "api", pfad], capture_output=True, text=True, check=False,
+        )
+        return ergebnis.stdout if ergebnis.returncode == 0 else ""
+
+    texte = [lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}")]
+    roh = lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments?per_page=100")
+    try:
+        kommentare = json.loads(roh or "[]")
+    except ValueError:
+        kommentare = []
+    texte.extend(k.get("body") or "" for k in reversed(kommentare))
+    return [text for text in texte if text]
 
 
 def juengste(sitzungen, rolle):
@@ -318,10 +331,11 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     issues = offene_issues(repo)
     haelt = haltende_rollen(issues)
     offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
-    for rolle, nummern in rollen_aus_queue(queue_text(repo)).items():
-        zeilen = {n for n in nummern if n in offen_nummern}
-        if zeilen:
-            haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
+    for text in queue_texte(repo):
+        for rolle, nummern in rollen_aus_queue(text).items():
+            zeilen = {n for n in nummern if n in offen_nummern}
+            if zeilen:
+                haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
     gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
     if gruene:
         haelt["GW-MERGE"] = gruene
