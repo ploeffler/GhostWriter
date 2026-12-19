@@ -2,12 +2,18 @@
 const UPD = {registration:null, ready:false, active:false, version:"", build:"", checked:Number(store.get("gw.updCheck") || 0), applying:false, dismissed:false};
 const UPD_INTERVAL = 30 * 60 * 1000;
 function updOffline(){ return NET.online === false || (typeof navigator !== "undefined" && navigator.onLine === false); }
+function updText(){
+  // Nur eine andere Version ist eine neue Version; ein neuer Bau derselben Version heißt Fassung (#1672).
+  const kurz = (UPD.build || "").slice(0, 12);
+  if (typeof APP_VERSION !== "undefined" && UPD.version === APP_VERSION) return `Neue Fassung${kurz ? " (Bau " + kurz + ")" : ""} bereit.`;
+  return `Neue Version${UPD.version ? " " + UPD.version : ""} verfügbar.`;
+}
 function updBanner(){
   const el = $("update"); if (!el) return;
   const dismissed = (UPD.dismissed || (UPD.build && store.get("gw.updLater") === UPD.build)) && !UPD.active;
   el.hidden = dismissed || (!UPD.ready && !UPD.active);
   if (el.hidden) return;
-  const text = UPD.active ? "Neue Version ist aktiv. Bitte lade diesen Tab neu." : `Neue Version verfügbar${UPD.version ? " (" + UPD.version + ")" : ""}. Nicht hochgeladene Änderungen bleiben auf diesem Gerät gespeichert.`;
+  const text = UPD.active ? "Neue Version ist aktiv. Bitte lade diesen Tab neu." : `${updText()} Nicht hochgeladene Änderungen bleiben auf diesem Gerät gespeichert.`;
   el.innerHTML = `${esc(text)} <button class="btn" data-act="upd-apply">${UPD.active ? "Jetzt neu laden" : "Jetzt aktualisieren"}</button>${UPD.active ? "" : ' <button class="link" data-act="upd-later">Später</button>'}`;
 }
 function updMarkReady(version, build){ if (build && UPD.build && build !== UPD.build) UPD.dismissed = false; UPD.ready = true; UPD.active = false; UPD.version = version || UPD.version; UPD.build = build || UPD.build; updBanner(); }

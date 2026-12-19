@@ -7,7 +7,7 @@ function setup(){
   let data = {version:"1.7.0", build:"same"}, fail = false, fetches = 0, reloads = 0, flushes = 0, asks = [], items = [];
   const registration = {waiting:null, update:async () => {}, addEventListener:(n, fn) => {regListeners[n]=fn;}};
   const ctx = {
-    APP_BUILD:"same", store:{get:k => mem[k] ?? null, set:(k,v) => {mem[k]=v;}}, NET:{online:false},
+    APP_BUILD:"same", APP_VERSION:"1.7.0", store:{get:k => mem[k] ?? null, set:(k,v) => {mem[k]=v;}}, NET:{online:false},
     navigator:{onLine:false, serviceWorker:{controller:{}, register:async () => registration, addEventListener:(n,fn) => {swListeners[n]=fn;}}},
     location:{protocol:"http:", hostname:"app.example", href:"https://app.example/app/index.html", reload:() => {reloads++;}},
     document:{hidden:false, addEventListener:(n,fn) => {doc[n]=fn;}}, $:id => id === "update" ? banner : null, esc:String,
@@ -27,8 +27,14 @@ function setup(){
   assert.equal((await api.updCheck(true)).state,"aktuell"); assert.equal(t.counts().fetches,1);
   t.setData({version:"1.7.1",build:"other"});
   assert.equal((await api.updCheck(false)).skipped,true); assert.equal(t.counts().fetches,1,"30-Minuten-Drossel greift");
-  assert.equal((await api.updCheck(true)).state,"neu"); assert.equal(api.UPD.ready,true); assert.match(t.banner.innerHTML,/Neue Version verfügbar/);
+  assert.equal((await api.updCheck(true)).state,"neu"); assert.equal(api.UPD.ready,true); assert.match(t.banner.innerHTML,/Neue Version 1\.7\.1 verfügbar/);
   assert.match(api.updSettingsHtml({state:"neu",version:"1.7.1",build:"other"}),/Jetzt neu starten/);
+
+  // Neuer Bau derselben Version (#1672): keine „neue Version“ melden, sondern die Baukennung nennen.
+  t.setData({version:"1.7.0",build:"0123456789abcdef"});
+  assert.equal((await api.updCheck(true)).state,"neu");
+  assert.match(t.banner.innerHTML,/Neue Fassung \(Bau 0123456789ab\) bereit/);
+  assert.doesNotMatch(t.banner.innerHTML,/Neue Version/);
   t.fail(true); assert.equal((await api.updCheck(true)).state,"fehler"); t.fail(false);
 
   // Ein geänderter Editor blockiert das Neuladen.
