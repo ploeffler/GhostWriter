@@ -1,0 +1,12 @@
+/* #1580 (Q394): Baustein „Gesprächssicherung und Buch-Gespräch“ auf jeder Buchseite.
+   Zugeklappt eine Zeile; unter 700 px öffnet die aufgeklappte Fassung als Vollbild-Ebene. */
+.gw-bb{border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);margin:0 0 var(--gap-md);padding:0 var(--pad-md)}
+.gw-bb>summary{cursor:pointer;padding:var(--space-8) 0;font-size:14px;line-height:1.45}
+.gw-bb>summary b{font-weight:500}
+.gw-bb-body{padding:0 0 var(--pad-md);display:flex;flex-direction:column;gap:var(--gap-sm)}
+.gw-bb-sec{min-width:0}
+.gw-bb-sec+.gw-bb-sec{border-top:0.5px solid var(--border);padding-top:var(--gap-sm)}
+@media (max-width:700px){
+  .gw-bb[open]{position:fixed;inset:0;z-index:60;margin:0;border-radius:0;border:0;overflow:auto;padding:0 var(--pad-md)}
+  .gw-bb[open]>summary{position:sticky;top:0;z-index:1;background:var(--surface-2)}
+}

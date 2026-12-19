@@ -255,7 +255,7 @@ function figureChatPanel(root){
   const paintHint = () => {
     const quota = ohQuotaBlocked() && !(prep && prep.state === "ready") && !(last && last.state === "ok");
     hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI."
-      : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Einstellungen › KI.")
+      : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Bucheinstellungen › Cloud-Übertragung (Buch).")
       : prep && prep.state === "err" ? prep.text
       : quota ? (ohQuotaBlocksStart() ? "Sandbox-Kontingent erschöpft: neue Sandbox gesperrt; bitte später oder die Warteschlange nutzen." : "Sandbox-Kontingent erschöpft; die bestehende Sandbox wird weiter genutzt oder beim Start geprüft.")
       : prep && (prep.state === "sandbox" || prep.state === "init") ? prep.text
