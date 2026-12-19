@@ -84,9 +84,12 @@ function gwAnthropicBuchStart(plan, prompt, opts){
         const run = await started.done;
         lauf.aktiv = null;
         const neu = String(run.text || "").trim(), alt = teil.text;
-        lauf.teile.push({pfad:teil.pfad, titel:teil.titel, alt, neu,
+        /* `max_tokens` heißt: der Teil ist an der Ausgabegrenze abgeschnitten und kein Vorschlag. */
+        const abgeschnitten = String(run.stop_reason || "") === "max_tokens";
+        lauf.teile.push({pfad:teil.pfad, titel:teil.titel, alt, neu, abgeschnitten,
           error_class:String(run.error_class || ""), message:String(run.message || ""),
-          hinweis: !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+          hinweis: abgeschnitten ? "Der Teil ist an der Ausgabegrenze abgeschnitten; so lässt er sich nicht übernehmen."
+            : !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
             : neu === alt.trim() ? "Der Vorschlag entspricht dem Teil; es gibt nichts zu ändern."
             : run.error_class ? "Der Teil ist mit einem Fehler zu Ende gegangen; bitte prüfen." : ""});
         lauf.usage.input_tokens += Number((run.usage && run.usage.input_tokens) || 0);
@@ -135,6 +138,11 @@ async function gwAnthropicBuchPaket(id, opts){
   opts = opts || {};
   const refuse = message => ({code:"ai_lauf", error_class:"invalid", message});
   const ergebnis = gwAnthropicBuchErgebnis(id);
+  /* Ein abgeschnittener Teil ist ein halber Text; er geht nicht ins Änderungspaket. */
+  const halbe = ergebnis.teile.filter(t => t.abgeschnitten).map(t => t.pfad);
+  if (halbe.length)
+    throw refuse("An der Ausgabegrenze abgeschnitten: " + halbe.join(", ") +
+      ". Diese Teile werden nicht geschrieben; bitte in kleineren Teilen überarbeiten lassen.");
   const dateien = ergebnis.teile.filter(t => String(t.neu || "").trim() && t.neu.trim() !== String(t.alt || "").trim())
     .map(t => ({path:t.pfad, content:t.neu}));
   const uebersprungen = ergebnis.teile.filter(t => !String(t.neu || "").trim() || t.neu.trim() === String(t.alt || "").trim())

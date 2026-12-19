@@ -162,5 +162,22 @@ const plain = o => JSON.parse(JSON.stringify(o));
     e => /Kein Teil passt/.test(e.message));
   assert.equal(t.calls.requests.length, 0);
 
+  // 9. Abgeschnittener Teil: erkannt, im Hinweis genannt, nicht geschrieben
+  t = make({fetch: async (url, init, calls, n) => ({ok:true, status:200, json: async () => ({id:"msg_" + n,
+    model:"claude-haiku-5-5", stop_reason:n === 2 ? "max_tokens" : "end_turn",
+    content:[{type:"text", text:"Überarbeitet " + n + ": Der Text steht glatter da."}], usage:{input_tokens:10, output_tokens:5}})})});
+  const halbPlan = t.api.gwAnthropicBuchPlan(TEILE, {});
+  const halbLauf = t.api.gwAnthropicBuchStart(halbPlan, "Glätte die Übergänge.", {});
+  await halbLauf.done;
+  const halbErgebnis = t.api.gwAnthropicBuchErgebnis(halbLauf.id);
+  assert.deepEqual(plain(halbErgebnis.teile.map(x => !!x.abgeschnitten)), [false, true, false],
+    "nur der abgeschnittene Teil ist markiert");
+  assert.match(halbErgebnis.teile[1].hinweis, /abgeschnitten/, "der Hinweis sagt es im Klartext");
+  const vorher = t.calls.pushed.length;
+  await assert.rejects(() => t.api.gwAnthropicBuchPaket(halbLauf.id, {bestaetigt:true, branch:"arbeit"}),
+    e => /abgeschnitten/.test(e.message) && /buch\/kapitel\/02\.md/.test(e.message),
+    "das Paket nennt den abgeschnittenen Teil und wird nicht geschrieben");
+  assert.equal(t.calls.pushed.length, vorher, "kein Schreibaufruf mit einem halben Teil");
+
   console.log("anthropic-buch.test.cjs: ok");
 })();

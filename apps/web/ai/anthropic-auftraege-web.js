@@ -32,7 +32,10 @@ function gwAnthropicAufgabe(prompt, opts){
   return {
     art,
     text: [frage, kontext].filter(Boolean).join("\n\n"),
-    system: GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
+    /* Beim Figurengespräch gehört Name, Rolle und Wissen der Figur in den Systemtext; ohne diese Angaben
+       bleibt es beim allgemeinen Text. Sonst antwortete eine Figur, die nicht weiß, wer sie ist. */
+    system: art === "figur" && typeof gwAnthropicFigurSystem === "function" ? gwAnthropicFigurSystem(opts)
+      : GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
     model: String(opts.model || ""),
     maxTokens: Number(opts.maxTokens) || 0
   };
@@ -64,13 +67,27 @@ async function gwAnthropicPaketVorschlag(id, opts){
   opts = opts || {};
   const res = await gwAnthropicWeg().result(id);
   const neu = String((res && res.text) || "").trim(), alt = String(opts.abschnitt || "");
-  const hinweis = !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+  /* Ein halbes Kapitel ist kein Vorschlag: bei `max_tokens` bricht das Modell mitten im Text ab. */
+  const abgeschnitten = String((res && res.stop_reason) || "") === "max_tokens";
+  const hinweis = abgeschnitten
+    ? "Die Antwort ist an der Ausgabegrenze abgeschnitten; so lässt sich das Kapitel nicht übernehmen. Bitte in kleineren Teilen überarbeiten lassen."
+    : !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
     : neu === alt.trim() ? "Der Vorschlag entspricht dem Abschnitt; es gibt nichts zu ändern."
     : String((res && res.error_class) || "") ? "Der Lauf ist mit einem Fehler zu Ende gegangen; bitte prüfen."
     : "";
   return {id:String(id || ""), art:"kapitel", pfad:String(opts.pfad || ""), titel:String(opts.titel || ""),
-    abschnitt:alt, alt, neu, hinweis, usage:(res && res.usage) || {},
+    abschnitt:alt, alt, neu, hinweis, abgeschnitten, usage:(res && res.usage) || {},
     error_class:String((res && res.error_class) || "")};
+}
+/* Vorschlag und zwischenzeitliche Änderung zusammenführen; `null` heißt: kein Vergleich möglich,
+   `{ok:false}`: beide ändern dieselbe Stelle verschieden. */
+function gwAnthropicZusammenfuehren(alt, jetzt, neu){
+  if (typeof merge3 !== "function") return null;
+  let stuecke;
+  try { stuecke = merge3(alt, jetzt, neu); } catch (e) { return null; }
+  if (!Array.isArray(stuecke)) return null;
+  if (stuecke.some(t => t && typeof t === "object" && t.conflict)) return {ok:false};
+  return {ok:true, text:stuecke.join("\n\n")};
 }
 /* Erst nach Bestätigung: Datei auf den Arbeits-Branch, dann Änderungspaket. Ohne `bestaetigt:true` nichts. */
 async function gwAnthropicPaketSchreiben(vorschlag, opts){
@@ -80,6 +97,8 @@ async function gwAnthropicPaketSchreiben(vorschlag, opts){
     throw refuse("Der Vorschlag ist leer; es wird nichts geschrieben.");
   if (!String(vorschlag.pfad || "").trim())
     throw refuse("Dem Vorschlag fehlt die Datei; es wird nichts geschrieben.");
+  if (vorschlag.abgeschnitten === true)
+    throw refuse("Der Vorschlag ist an der Ausgabegrenze abgeschnitten; ein halbes Kapitel wird nicht geschrieben.");
   if (opts.bestaetigt !== true)
     throw refuse("Der Vorschlag wird erst nach deiner Bestätigung geschrieben. Ohne Bestätigung bleibt das Buch unverändert.");
   const git = typeof GW_PORTS === "object" && GW_PORTS ? GW_PORTS.git : null;
@@ -87,8 +106,24 @@ async function gwAnthropicPaketSchreiben(vorschlag, opts){
     throw refuse("Ohne Git-Anschluss lässt sich kein Änderungspaket anlegen.");
   const branch = String(opts.branch || "").trim();
   if (!branch) throw refuse("Ohne Arbeits-Branch lässt sich kein Änderungspaket anlegen.");
+  /* Der Vorschlag entstand aus einem bestimmten Text. Ist die Datei auf dem Branch inzwischen anders, wird
+     zusammengeführt (#662, `merge3`): die Arbeit von eben bleibt stehen, der Vorschlag kommt dazu. Nur wo
+     beide dieselbe Stelle verschieden geändert haben, wird nichts geschrieben. */
+  const alt = String(vorschlag.alt || "");
+  let inhalt = String(vorschlag.neu || "");
+  if (alt.trim() && typeof git.getFile === "function"){
+    let jetzt = null;
+    try { jetzt = await git.getFile(vorschlag.pfad, branch, {optional:true}); }
+    catch (e) { throw refuse("Der Abschnitt lässt sich auf dem Arbeits-Branch nicht prüfen; es wird nichts geschrieben."); }
+    if (jetzt && String(jetzt.text || "").trimEnd() !== alt.trimEnd()){
+      const zusammen = gwAnthropicZusammenfuehren(alt, String(jetzt.text || ""), inhalt);
+      if (!zusammen || !zusammen.ok)
+        throw refuse("Der Abschnitt hat sich seit dem Vorschlag geändert, und beide Fassungen ändern dieselbe Stelle; es wird nichts geschrieben. Bitte den Vorschlag neu erzeugen.");
+      inhalt = zusammen.text;
+    }
+  }
   const nachricht = String(opts.nachricht || ("Kapitel überarbeitet: " + (vorschlag.titel || vorschlag.pfad)));
-  await git.pushFiles(branch, [{path:vorschlag.pfad, content:vorschlag.neu}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
+  await git.pushFiles(branch, [{path:vorschlag.pfad, content:inhalt}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
   let url = "";
   if (typeof git.createPR === "function"){
     try {
@@ -111,14 +146,39 @@ function gwAnthropicFigurSystem(opts){
     (wissen ? "\nWas die Figur weiß: " + wissen : "");
 }
 function gwAnthropicFigurVerlauf(verlauf, frage){
-  const out = Array.isArray(verlauf) ? verlauf.slice() : [];
+  const out = Array.isArray(verlauf) ? verlauf.map(z => ({role:String((z && z.role) || "user"), content:String((z && z.content) || "")})) : [];
   const text = String(frage || "").trim();
-  if (text) out.push({role:"user", content:text});
+  if (!text) return out;
+  /* Anthropic verlangt abwechselnde Rollen. Endet der Verlauf schon mit einer Frage (die Figur hat nicht
+     geantwortet, etwa nach einem Fehler), wird der neue Zug angehängt statt eine zweite Frage zu öffnen. */
+  const letzte = out[out.length - 1];
+  if (letzte && letzte.role === "user"){
+    out[out.length - 1] = {role:"user", content:(letzte.content ? letzte.content + "\n\n" : "") + text};
+    return out;
+  }
+  out.push({role:"user", content:text});
+  return out;
+}
+/* Grenzen für den Verlauf: ein Figurengespräch wächst sonst bis über die Kontextgrenze und endet im
+   Fehler. Für die Anfrage bleibt der jüngste Teil; die erste Nachricht ist immer eine Frage. Der Verlauf
+   beim Autor bleibt vollständig – gekürzt wird nur, was hinausgeht. */
+const GW_ANTHROPIC_VERLAUF_MAX = 12, GW_ANTHROPIC_VERLAUF_ZEICHEN = 12000;
+function gwAnthropicVerlaufKuerzen(messages, opts){
+  opts = opts || {};
+  const alle = Array.isArray(messages) ? messages : [];
+  const maxN = Number(opts.maxNachrichten) > 0 ? Math.floor(Number(opts.maxNachrichten)) : GW_ANTHROPIC_VERLAUF_MAX;
+  const maxZ = Number(opts.maxZeichen) > 0 ? Math.floor(Number(opts.maxZeichen)) : GW_ANTHROPIC_VERLAUF_ZEICHEN;
+  let out = alle.slice();
+  const zeichen = liste => liste.reduce((n, z) => n + String((z && z.content) || "").length, 0);
+  while (out.length > maxN) out.shift();
+  while (out.length > 1 && zeichen(out) > maxZ) out.shift();
+  while (out.length && out[0].role !== "user") out.shift();
+  if (!out.length && alle.length) out = [alle[alle.length - 1]];
   return out;
 }
 async function gwAnthropicFigurWeiter(verlauf, frage, opts){
   opts = opts || {};
-  const messages = gwAnthropicFigurVerlauf(verlauf, frage);
+  const messages = gwAnthropicVerlaufKuerzen(gwAnthropicFigurVerlauf(verlauf, frage), opts);
   if (!messages.length)
     throw {code:"ai_lauf", error_class:"invalid", message:"Bitte eine Frage an die Figur eintragen."};
   return gwAnthropicWeg().start(String(frage || ""), Object.assign({}, opts,
