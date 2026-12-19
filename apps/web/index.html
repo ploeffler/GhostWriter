@@ -1662,7 +1662,10 @@ function gwAnthropicAufgabe(prompt, opts){
   return {
     art,
     text: [frage, kontext].filter(Boolean).join("\n\n"),
-    system: GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
+    /* Beim Figurengespräch gehört Name, Rolle und Wissen der Figur in den Systemtext; ohne diese Angaben
+       bleibt es beim allgemeinen Text. Sonst antwortete eine Figur, die nicht weiß, wer sie ist. */
+    system: art === "figur" && typeof gwAnthropicFigurSystem === "function" ? gwAnthropicFigurSystem(opts)
+      : GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
     model: String(opts.model || ""),
     maxTokens: Number(opts.maxTokens) || 0
   };
@@ -3133,7 +3136,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "8e8908130495", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "25c12b14648f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
