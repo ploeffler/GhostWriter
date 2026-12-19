@@ -56,6 +56,10 @@ The own web app offers a direct path for short jobs: “Gleich jetzt” in the c
 
 The settings show the effective AI configuration with the origin of each field. The canonical repository level is `ai.yml` on the library's default branch (`ai.default_provider`, `ai.default_model`, `ai.roles.<task>`, `ai.limits`). `series/<ser-id>/series.yml` may carry `ai_providers` with the same roles and `limits`; `ghostwriter.yml` remains the book level. Resolution is field by field, book → series → repository → programme, and a model is never inherited from a different provider. Older values in `ghostwriter.yml` are still read, but they are book level. Missing files do not block anything; broken YAML and unknown fields appear as a warning. No key is stored in any of these files, only secret names.
 
+## Thinking mode of local models (#1391)
+
+Local models with a thinking mode, such as `qwen3`, think along when addressed through the OpenAI interface: on a CPU, one paragraph then takes around 40 s instead of 3 s. It cannot be switched off through the interface, only in the server (Open WebUI: Workspace › Models, `think: false`). The form for the local connection states this, and the measurement page says it when a run takes conspicuously long, instead of only showing the duration. Example and model name: `docs/PROVIDERS.en.md`, “Thinking mode of local models”.
+
 ## Editorial findings and fact check (#1161)
 
 The “Lektorat” tab in the AI actions reads the latest language run `analysis/language/run-NNN.json` as a structured list. Each finding shows the place, the finding, the old quote and the decision; “Apply” stores it as a hint in `story/hints.yml`, “Discard” leaves it. The manuscript text is never changed automatically. Contradictions from `analysis/continuity` are shown separately. The fact check is its own row: it starts only with a provider that has web search and shows sources; without one, the queue remains the path.

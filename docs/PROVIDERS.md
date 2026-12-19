@@ -77,6 +77,17 @@ ai_providers:
 | `local_lmstudio` | LM Studio | Lokal, offline, keine laufenden Kosten, keine Websuche |
 | `local_openwebui` | Open WebUI (OpenAI-kompatibel) | Lokal, Basis-URL ohne `/v1`, Token optional, keine Websuche (#1303) |
 
+### Denkmodus lokaler Modelle (#1391)
+
+Modelle mit Denkmodus, etwa `qwen3` über Open WebUI, LM Studio oder Ollama, denken mit, sobald man sie über die OpenAI-Schnittstelle anspricht. Ein Absatz braucht auf der CPU dann rund 40 s statt 3 s. Über die Schnittstelle lässt sich das nicht abschalten; das Denken muss im Server als eigenes Modell mit `think: false` stehen (Open WebUI: Arbeitsbereich › Modelle). Trage genau diesen Modellnamen ein:
+
+```yaml
+ai_providers:
+  default: { provider: "local_openwebui", model: "qwen3-think-off" }   # im Server mit think: false angelegt
+```
+
+Ohne diesen Eintrag wirkt die Verbindung langsam oder kaputt, obwohl sie läuft.
+
 ## Ergänzende Recherchequellen (`search_tools`)
 
 Diese liefern Suchtreffer und Quellen, schreiben aber keine Texte. Sie ergänzen den Recherche-Anbieter.
