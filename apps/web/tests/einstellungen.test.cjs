@@ -126,7 +126,8 @@ for (const t of A.SET_TABS){
   assert.match(slice("konto"), /GitHub/);
   assert.match(slice("konto"), /Repo backup/, "Gesamtsicherung steht bei Konto");
   assert.doesNotMatch(slice("konto"), /Repo update/);
-  assert.match(slice("ki"), /Ausführender Dienst/);
+  assert.match(slice("ki"), /Wer arbeitet für mich\?/, "die Wahl steht im Reiter KI (#1582, Q416)");
+  assert.doesNotMatch(slice("ki"), /Ausführender Dienst/, "Fachwörter erst in der Darstellung „erweitert“");
   assert.doesNotMatch(slice("ki"), /OpenAI-kompatible Schnittstelle/, "eigener Server steht in Erweitert");
   assert.match(slice("zugang"), /KI-Zugänge/);
   assert.match(slice("darstellung"), /data-act="set-editor"/);

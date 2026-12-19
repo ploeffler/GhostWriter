@@ -529,6 +529,14 @@ header .gear>span{line-height:1}
 
 /* #1501: Die Manuskript-Beschriftung aus dem Widget bleibt für Screenreader da, nimmt aber keinen Platz ein. */
 #gw-abschnitt label[for="gw-ms"]{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Formulierungshilfe im Editor (#1366, Q410): Panel unter dem Editor, Knopf in der Leiste wie die übrigen Werkzeuge.
+   Der Vergleich nutzt del/ins aus web.css; hier nur Abstand und Zeilenumbruch. */
+.gw-frm-editor{margin-top:10px}
+.gw-frm-editor .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.gw-frm-editor table.kv{margin:6px 0}
+.gw-frm-editor del{color:var(--text-danger)}
+.gw-frm-editor ins{color:var(--text-success);text-decoration:none;font-weight:600}
 /* Kapitelansicht ab 1400 px (#1488, Q363): Sitemap links, Kapitel in der Mitte, Reiter rechts. */
 @media (min-width:1400px){
   #gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}
@@ -634,7 +642,17 @@ header .gear>span{line-height:1}
   .gw-bb[open]{position:fixed;inset:0;z-index:60;margin:0;border-radius:0;border:0;overflow:auto;padding:0 var(--pad-md)}
   .gw-bb[open]>summary{position:sticky;top:0;z-index:1;background:var(--surface-2)}
 }
-/* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* Gesundheitsblock der Sandbox (#1251, Q417): Stufe als Lampe, Gründe als Liste, Rohwerte als Tabelle.
+   Farben kommen aus den vorhandenen Statusmarken, damit Hell/Dunkel mitgeht. */
+.gw-sw{margin-top:10px;border-top:1px solid var(--border-strong);padding-top:8px}
+.gw-sw-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px}
+.gw-sw-stufe{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;font-size:var(--font-13);border:1px solid transparent}
+.gw-sw-stufe.ok{color:var(--status-ok);border-color:var(--status-ok-ring);background:var(--status-ok-alt)}
+.gw-sw-stufe.warn{color:var(--text-warning-strong);border-color:var(--border-warning);background:var(--bg-warning)}
+.gw-sw-stufe.err{color:var(--text-danger);border-color:var(--border-danger);background:var(--bg-danger)}
+.gw-sw-gruende{margin:0 0 8px;padding-left:18px}
+.gw-sw-gruende li{margin:2px 0;font-size:var(--font-13)}
+.gw-sw-roh{margin:6px 0}
 /* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Ausgabe und Läufe (#1408, Q352): Platz für die Ansicht; noch keine Regeln. */
 /* Dialoge und Meldungen (#1408, Q352): Fehlermeldung, Merkzettel, Modal und Toast. */
@@ -1135,7 +1153,7 @@ const rankOf = (e, i) => String(e.date || "") + "|" + String(e.time || "").padEn
 const GW_AI_OPERATIONS = Object.freeze(["capabilities", "submit", "poll", "continue", "cancel", "usage"]);
 const GW_AI_STATUSES = Object.freeze(["ok", "pending", "uncertain", "error", "capability_missing"]);
 const GW_AI_ERROR_CLASSES = Object.freeze(["auth", "rate_limit", "quota", "budget", "unavailable", "invalid", "capability_missing", "unknown"]);
-const GW_AI_DEFAULT_MODELS = Object.freeze({anthropic: "claude-3-5-haiku-latest", openai: "gpt-4o-mini", google: "gemini-2.0-flash"});
+const GW_AI_DEFAULT_MODELS = Object.freeze({anthropic: "claude-haiku-5-5", openai: "gpt-4o-mini", google: "gemini-2.0-flash"});
 const GW_AI_USAGE_FIELDS = Object.freeze([
   "job_id", "attempt", "dispatch_id", "repository_id", "provider", "model", "effort", "execution", "pricing",
   "base_commit", "content_hash", "sandbox_start", "sandbox_reuse", "sandbox_resume", "sandbox_id", "start_task_id",
@@ -1217,6 +1235,733 @@ const GW_AI = {
     return out;
   }
 };
+/* Executor-Rahmen (#1264): Ein Lauf braucht einen Executor, der fünf Dinge kann – Fähigkeiten nennen,
+   starten, Zustand melden, Ergebnis holen, abbrechen. Welcher Executor läuft, entscheidet die Auswahl in
+   lauf-anschluss-web.js, nicht das Formular. OpenHands ist der Standard und liegt hier; weitere Executoren
+   (Claude Code, direkte API) melden sich mit derselben Form an, ohne dass der Autorenablauf sich ändert.
+
+   Fähigkeiten sind Zusagen, keine Wünsche: Was ein Executor nicht kann, steht in capabilities(); ein Formular
+   verlangt vor dem Start, was es braucht (`opts.needs`). Fehlt etwas, kommt der Klartext vor dem Start und
+   nicht mitten im Lauf. Die vier Fähigkeiten der Oberfläche (progress, cancel, cost, summary) bleiben der
+   Vertrag; zusätzliche Namen (repoWrite, streaming, longRuns) sind für spätere Executoren vorgesehen und
+   gelten als nicht vorhanden, solange ein Executor sie nicht ausdrücklich zusagt.
+
+   Neuer Executor: function meinExecutor(){ return {name:"mein", capabilities(){…}, start(){…}, status(){…},
+   result(){…}, cancel(){…}}; } – dann gwExecutorRegister("mein", meinExecutor). */
+const GW_EXECUTOR_FUNCTIONS = ["capabilities", "start", "status", "result", "cancel"];
+const GW_EXECUTOR_NEEDS = {
+  progress: "Einheiten-Fortschritt",
+  cancel: "Abbrechen",
+  cost: "Kostenanzeige",
+  summary: "Zusammenfassung",
+  repoWrite: "Schreibzugriff aufs Repository",
+  streaming: "Live-Ausgabe",
+  longRuns: "Lange Läufe"
+};
+const GW_EXECUTORS = (() => {
+  const known = new Map();
+  const fail = text => Object.assign({code:"ai_lauf", message:text}, {});
+  return {
+    register(name, make){
+      const key = String(name || "").trim();
+      if (!key || typeof make !== "function") throw fail("Ein Executor braucht einen Namen und eine Fabrik.");
+      if (known.has(key)) throw fail("Den Executor „" + key + "“ gibt es schon.");
+      known.set(key, make);
+      return key;
+    },
+    names(){ return Array.from(known.keys()); },
+    has(name){ return known.has(String(name || "").trim()); },
+    make(name){
+      const key = String(name || "").trim();
+      if (!known.has(key)) {
+        throw fail("Diesen Executor gibt es nicht: " + (key || "(leer)") + ". Bekannt: " + (Array.from(known.keys()).join(", ") || "keiner") + ".");
+      }
+      return known.get(key)();
+    }
+  };
+})();
+function gwExecutorMake(name){ return GW_EXECUTORS.make(name); }
+function gwExecutorCaps(impl){
+  try {
+    const caps = impl && impl.capabilities();
+    return caps && typeof caps === "object" ? caps : {};
+  } catch (e) { return {}; }
+}
+function gwExecutorCan(impl, need){ return gwExecutorCaps(impl)[need] === true; }
+function gwExecutorMissing(impl, needs){
+  return (needs || []).filter(need => !gwExecutorCan(impl, need));
+}
+/* Vor dem Start: null, wenn alles zugesagt ist, sonst ein Fehler der Schicht im Klartext. */
+function gwExecutorCheck(impl, needs){
+  const missing = gwExecutorMissing(impl, needs);
+  if (!missing.length) return null;
+  const labels = missing.map(need => GW_EXECUTOR_NEEDS[need] || need);
+  return {code:"ai_lauf", missing,
+    message:"Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung."};
+}
+/* Einheitliche Form nach außen: gleiche fünf Funktionen, Prüfung vor dem Start. */
+function gwExecutorWrap(impl){
+  const name = String((impl && impl.name) || "executor");
+  for (const fn of GW_EXECUTOR_FUNCTIONS) {
+    if (typeof (impl || {})[fn] !== "function") {
+      throw {code:"ai_lauf", message:"Der Anschluss " + name + " ist unvollständig: " + fn + " fehlt."};
+    }
+  }
+  return {
+    name: () => name,
+    capabilities: () => gwExecutorCaps(impl),
+    check: needs => gwExecutorCheck(impl, needs),
+    start: (prompt, opts) => {
+      const bad = gwExecutorCheck(impl, (opts && opts.needs) || []);
+      return bad ? Promise.reject(bad) : impl.start(prompt, opts);
+    },
+    status: id => impl.status(id),
+    result: id => impl.result(id),
+    cancel: id => impl.cancel(id)
+  };
+}
+/* Standard-Executor: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
+   Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
+function aiLaufOh(){
+  return {
+    name: "openhands",
+    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
+    async start(prompt, opts){
+      const text = String(prompt || "").trim();
+      if (!text) throw {message:"Bitte den Auftrag eintragen."};
+      return ohStart(text, opts || {});
+    },
+    async status(id){
+      if (!id) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const item = await ohSessionRecord(id).catch(() => null);
+      if (!item) return {state:"gone", text:"Diese Sitzung gibt es nicht mehr.", progress:null, elapsed:0, url:""};
+      const st = String(item.execution_status || item.status || ""), at = Date.parse(item.created_at) || 0;
+      return {state:/error|failed/i.test(st) ? "err" : ohRunning(st) ? "running" : "done", text:aiLaufStateText(st),
+        progress:null, elapsed:at ? Math.max(0, Date.now() - at) : 0, url:item.conversation_ui_url || "",
+        cost:item.metrics ? ohCostText(item.metrics) : ""};
+    },
+    async result(id){
+      if (!id) return {text:"", summary:null, messages:[]};
+      const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
+      const messages = ohHistory(ohEventList(ev)), last = messages.filter(m => m.kind === "message" && m.from !== "du").pop();
+      const item = await ohSessionRecord(id).catch(() => null);
+      return {text:last ? last.text : "", summary:null, messages, cost:item && item.metrics ? ohCostText(item.metrics) : ""};
+    },
+    /* Anhalten ist über die bekannten Endpunkte nicht belegt (docs/openhands-api-notes.md). Die App sagt das
+       im Klartext, statt einen Abbruch vorzutäuschen; committete Teile bleiben in jedem Fall im Arbeits-Branch. */
+    async cancel(){
+      return {stopped:false, text:"Diesen Lauf kann die App nicht anhalten. Bereits committete Teile bleiben im Arbeits-Branch; beende den Rest in OpenHands Cloud."};
+    }
+  };
+}
+GW_EXECUTORS.register("openhands", aiLaufOh);
+/* Anthropic-Anschluss über die Messages API (#1584, Q412): die Verbindung selbst, nicht der Lauf.
+   Der Schlüssel liegt nur in diesem Browser (nicht geräteübergreifend, nicht im Repository) und taucht in
+   keiner Meldung und keinem Protokoll auf: Fehlertexte werden bereinigt, bevor sie irgendwohin gehen.
+   Die Anfrage geht direkt aus dem Browser an Anthropic; der Kopf `anthropic-dangerous-direct-browser-access`
+   ist dafür nötig.
+
+   Schnittstelle (Schritt A1, feste Namen und Formen – Ansichten und Tests bauen dagegen):
+
+   - `gwAnthropicConnect(opts)` → `Promise<{ok, model, text, message, error_class}>`
+     Verbindungstest: eine winzige Anfrage. `ok:false` mit Klartext in `message`, nie mit Schlüssel.
+     `opts`: `{key?, model?, fetch?, prompt?, maxTokens?}`.
+   - `gwAnthropicSend(task, opts)` → `Promise<run>`
+     Ein Auftrag, ein Lauf. `task`: `{art, text?, system?, messages?, model?, maxTokens?}`; `art` aus
+     `GW_ANTHROPIC_TASKS`. `opts` wie bei `connect` (plus `signal`). `run`:
+     `{id, provider:"anthropic", model, status, text, usage, error_class, message, started_at, duration_ms}`,
+     `status` aus `GW_AI_STATUSES`. A1 führt eine Anfrage je Auftrag aus; Änderungspaket, Zwischenstand und
+     Kosten folgen in A2.
+   - `gwAnthropicAbort(run)` → `boolean`
+     Bricht einen laufenden Auftrag ab (wahr, wenn er noch lief). Der Lauf endet dann mit `status:"error"`
+     und dem Klartext „Die Anfrage wurde abgebrochen.“
+   - Fehlerformat, überall dasselbe: `{code:"ai_lauf", status, error_class, message, original}` –
+     `error_class` aus `GW_AI.errorClass`, `message` im Klartext mit `Originaltext: …` als Zusatz,
+     `original` bereits bereinigt (Schlüssel als `***`).
+   - Auftragsarten, die A1 noch nicht führt (`kapitel`, `figur`, buchweite Läufe), enden sofort mit
+     `status:"error"`, `error_class:"capability_missing"` und einem Satz, der auf A2 verweist; es geht
+     keine Anfrage hinaus.
+
+   Die Anfrage selbst liegt hier; wer den Lauf führt (Änderungspaket, Status, Kosten), entscheidet der
+   Anschluss in lauf-anschluss-web.js. */
+const GW_ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+const GW_ANTHROPIC_VERSION = "2023-06-01";
+const GW_ANTHROPIC_KEY = "gw_anthropic_key";
+const GW_ANTHROPIC_TEST_PROMPT = "Antworte mit einem einzigen Wort: bereit.";
+const GW_ANTHROPIC_MAX_TOKENS = 4096;
+const GW_ANTHROPIC_PROVIDER = "anthropic";
+/* Auftragsarten, die der Anschluss führt: eine Anfrage je Auftrag. Alles andere (buchweite Läufe, Q421)
+   meldet die Grenze im Klartext, bevor eine Anfrage hinausgeht. */
+const GW_ANTHROPIC_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
+const GW_ANTHROPIC_RUNS = Object.create(null);
+
+function gwAnthropicKey(){
+  try { return String((typeof store !== "undefined" && store && store.get(GW_ANTHROPIC_KEY)) || ""); }
+  catch (e) { return ""; }
+}
+/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
+function gwAnthropicKeyWrite(key){
+  const value = String(key || "").trim();
+  try {
+    if (typeof store !== "undefined" && store) { store.set(GW_ANTHROPIC_KEY, value); return value !== ""; }
+  } catch (e) { return false; }
+  return false;
+}
+/* Der Schlüssel darf nie in einer Meldung stehen, auch wenn ein Anbieter ihn zurückspiegelt. */
+function gwAnthropicRedact(text, key){
+  const t = String(text == null ? "" : text), k = String(key || "");
+  return k.length >= 8 ? t.split(k).join("***") : t;
+}
+function gwAnthropicBody(opts){
+  opts = opts || {};
+  const fallback = typeof GW_AI_DEFAULT_MODELS === "object" && GW_AI_DEFAULT_MODELS ? GW_AI_DEFAULT_MODELS.anthropic : "";
+  const messages = Array.isArray(opts.messages) && opts.messages.length
+    ? opts.messages
+    : [{role:"user", content:String(opts.prompt || "")}];
+  const body = {
+    model: String(opts.model || fallback || ""),
+    max_tokens: Number(opts.maxTokens) > 0 ? Math.floor(Number(opts.maxTokens)) : GW_ANTHROPIC_MAX_TOKENS,
+    messages
+  };
+  if (opts.system) body.system = String(opts.system);
+  if (opts.temperature !== undefined) body.temperature = Number(opts.temperature);
+  return body;
+}
+function gwAnthropicOriginal(payload){
+  if (!payload) return "";
+  if (typeof payload === "string") return payload;
+  const err = payload.error;
+  if (err && typeof err === "object") return String(err.message || err.type || "");
+  return String(payload.message || "");
+}
+/* Klartext vorn, Originaltext als Zusatz, Fehlerklasse aus dem gemeinsamen Kern. */
+function gwAnthropicError(status, payload, opts){
+  opts = opts || {};
+  const code = Number(status) || 0;
+  const original = gwAnthropicRedact(gwAnthropicOriginal(payload), opts.key).slice(0, 200);
+  const said = String(original).toLowerCase();
+  let text;
+  if (opts.missing) text = "Kein Anthropic-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert.";
+  else if (code === 401 || code === 403) text = "Anthropic hat den Schlüssel abgelehnt. Prüfe ihn in Einstellungen › KI.";
+  else if (code === 402 || /credit|guthaben|balance/.test(said)) text = "Das Guthaben bei Anthropic reicht nicht. Lade es auf oder arbeite mit OpenHands.";
+  else if (code === 429) text = "Anthropic bremst gerade (zu viele Anfragen). Warte kurz und versuche es erneut.";
+  else if (code === 413 || /too large|too long|too many tokens|context length/.test(said)) text = "Die Anfrage ist zu groß für das Modell. Kürze den Text oder nimm ein größeres Modell.";
+  else if (code >= 500) text = "Anthropic ist gerade nicht erreichbar. Versuche es später erneut.";
+  else if (opts.aborted) text = "Die Anfrage wurde abgebrochen.";
+  else if (opts.network) text = "Keine Verbindung zu Anthropic. Prüfe das Netz.";
+  else text = "Anthropic hat die Anfrage abgelehnt.";
+  const cls = opts.missing ? "auth" : opts.network ? "unavailable" : GW_AI.errorClass({status:code});
+  return Object.assign({code:"ai_lauf", status:code, error_class:cls},
+    {message:text + (original ? " Originaltext: " + original : ""), original});
+}
+function gwAnthropicText(payload){
+  const blocks = payload && Array.isArray(payload.content) ? payload.content : [];
+  return blocks.filter(b => b && b.type === "text").map(b => String(b.text || "")).join("");
+}
+function gwAnthropicUsage(payload){
+  const u = (payload && payload.usage) || {};
+  const out = {};
+  for (const [from, to] of [["input_tokens","input_tokens"], ["output_tokens","output_tokens"],
+    ["cache_creation_input_tokens","cache_write_tokens"], ["cache_read_input_tokens","cached_input_tokens"]]) {
+    const n = Number(u[from]);
+    if (Number.isFinite(n) && n >= 0) out[to] = n;
+  }
+  return out;
+}
+/* Eine Anfrage: Antworttext, Modell, Verbrauch. Fehler kommen als Klartext der Schicht, nie mit Schlüssel. */
+async function gwAnthropicRequest(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwAnthropicKey() || "").trim();
+  if (!key) throw gwAnthropicError(401, null, {missing:true});
+  const send = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!send) throw {code:"ai_lauf", error_class:"unavailable", message:"Dieser Browser kann die Anfrage nicht senden."};
+  const body = gwAnthropicBody(opts);
+  if (!body.model) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte ein Modell wählen."};
+  let res;
+  try {
+    res = await send(GW_ANTHROPIC_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": GW_ANTHROPIC_VERSION,
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify(body),
+      signal: opts.signal
+    });
+  } catch (e) {
+    const name = String((e && e.name) || "");
+    if (name === "AbortError" || (opts.signal && opts.signal.aborted)) throw gwAnthropicError(0, null, {aborted:true, key});
+    throw gwAnthropicError(0, (e && e.message) || "", {network:true, key});
+  }
+  const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+  const status = Number(res.status) || (payload ? 200 : 0);
+  const ok = res.ok === undefined ? status === 200 : !!res.ok;
+  if (!ok) throw gwAnthropicError(status, payload, {key});
+  if (!payload) throw gwAnthropicError(status, "Antwort ohne Inhalt", {key});
+  return {ok:true, id:String(payload.id || ""), model:String(payload.model || body.model), text:gwAnthropicText(payload),
+    stop_reason:String(payload.stop_reason || ""), usage:gwAnthropicUsage(payload)};
+}
+/* Verbindungstest unter dem festen Namen der Schnittstelle. */
+async function gwAnthropicConnect(opts){
+  return gwAnthropicTest(opts);
+}
+function gwAnthropicRunId(){
+  return "ant-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
+/* Ein Lauf, der schon läuft: der Lauf selbst und das Ende als Zusage. So kann die Laufschicht den Zustand
+   abfragen, während die Antwort noch unterwegs ist. */
+function gwAnthropicRunStart(task, opts){
+  task = task || {}; opts = opts || {};
+  const run = {id:gwAnthropicRunId(), provider:GW_ANTHROPIC_PROVIDER, model:"", status:"pending", text:"",
+    usage:{}, error_class:"", message:"", started_at:Date.now(), duration_ms:0};
+  const art = String(task.art || "chat");
+  if (GW_ANTHROPIC_TASKS.indexOf(art) < 0) {
+    run.status = "error";
+    run.error_class = "capability_missing";
+    run.message = "Diese Auftragsart (" + art + ") ist noch nicht angebunden; sie kommt mit dem echten Anschluss (A2).";
+    run.duration_ms = Date.now() - run.started_at;
+    return {run, done:Promise.resolve(run)};
+  }
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  if (controller) GW_ANTHROPIC_RUNS[run.id] = controller;
+  const done = (async () => {
+    try {
+      const out = await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
+        system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
+        signal:controller ? controller.signal : opts.signal});
+      run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+    } catch (e) {
+      run.status = "error";
+      run.error_class = String((e && e.error_class) || "unknown");
+      run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+    }
+    run.duration_ms = Date.now() - run.started_at;
+    delete GW_ANTHROPIC_RUNS[run.id];
+    return run;
+  })();
+  return {run, done};
+}
+/* Ein Auftrag, ein Lauf: schickt genau eine Anfrage und wartet auf die Antwort. */
+async function gwAnthropicSend(task, opts){
+  const started = gwAnthropicRunStart(task, opts);
+  await started.done;
+  return started.run;
+}
+/* Bricht einen Lauf ab; wahr, wenn er noch lief. */
+function gwAnthropicAbort(run){
+  const controller = run && GW_ANTHROPIC_RUNS[run.id];
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
+
+/* Verbindungstest: eine winzige Anfrage. Liefert ok oder einen Klartext, nie den Schlüssel. */
+async function gwAnthropicTest(opts){
+  opts = opts || {};
+  try {
+    const out = await gwAnthropicRequest(Object.assign({}, opts, {maxTokens:Math.min(Number(opts.maxTokens) || 16, 64),
+      messages:[{role:"user", content:String(opts.prompt || GW_ANTHROPIC_TEST_PROMPT)}]}));
+    return {ok:true, model:out.model, text:out.text, usage:out.usage};
+  } catch (e) {
+    return {ok:false, error_class:String((e && e.error_class) || "unknown"),
+      message:String((e && e.message) || "Der Verbindungstest ist gescheitert.")};
+  }
+}
+
+/* ---------- Ausführer im Rahmen (#1264) ----------
+   Derselbe Anschluss als Executor für die Laufschicht. Die Zusagen sind bewusst knapp und ehrlich:
+   keine Fortschrittsanzeige (eine Anfrage, kein Einheitenzähler), Abbrechen geht, Kosten kommen mit der
+   Kostenzeile (Preise fehlen hier), kein Schreibzugriff aufs Repository, kein Live-Text, keine langen Läufe.
+   Ohne Schlüssel startet hier nichts; dann bleibt OpenHands der Weg. */
+const GW_ANTHROPIC_RUN_LIMIT = 20;
+const GW_ANTHROPIC_LAST = Object.create(null);
+function gwAnthropicRemember(run){
+  if (!run || !run.id) return;
+  GW_ANTHROPIC_LAST[run.id] = run;
+  const ids = Object.keys(GW_ANTHROPIC_LAST);
+  while (ids.length > GW_ANTHROPIC_RUN_LIMIT) delete GW_ANTHROPIC_LAST[ids.shift()];
+}
+function gwAnthropicExecutor(){
+  const plainError = (error_class, message) => ({code:"ai_lauf", error_class, message});
+  return {
+    name: GW_ANTHROPIC_PROVIDER,
+    capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
+      repoWrite:false, streaming:false, longRuns:false}),
+    async start(prompt, opts){
+      opts = opts || {};
+      const text = String(prompt || "").trim();
+      if (!text) throw plainError("invalid", "Bitte den Auftrag eintragen.");
+      if (!String(opts.key || gwAnthropicKey() || "").trim()) throw gwAnthropicError(401, null, {missing:true});
+      const art = String(opts.art || "chat");
+      if (GW_ANTHROPIC_TASKS.indexOf(art) < 0) {
+        throw plainError("capability_missing",
+          "Diese Auftragsart (" + art + ") kann der direkte Anthropic-Anschluss nicht; nimm OpenHands.");
+      }
+      const started = gwAnthropicRunStart({art, text, system:opts.system, model:opts.model,
+        maxTokens:opts.maxTokens, messages:opts.messages}, opts);
+      gwAnthropicRemember(started.run);
+      started.done.then(run => gwAnthropicRemember(run), () => {});
+      return started.run.id;
+    },
+    async status(id){
+      const run = GW_ANTHROPIC_LAST[String(id || "")];
+      if (!run) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const state = run.status === "pending" ? "running" : run.status === "ok" ? "done" : "err";
+      const text = run.status === "pending" ? "Anthropic arbeitet."
+        : run.status === "ok" ? "Antwort ist da." : (run.message || "Der Lauf ist gescheitert.");
+      return {state, text, progress:null, elapsed:Math.max(0, Date.now() - run.started_at), url:""};
+    },
+    async result(id){
+      const run = GW_ANTHROPIC_LAST[String(id || "")];
+      if (!run) return {text:"", summary:null, messages:[]};
+      return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
+        model:run.model || "", error_class:run.error_class || ""};
+    },
+    async cancel(id){
+      const run = GW_ANTHROPIC_LAST[String(id || "")];
+      if (!run || !gwAnthropicAbort(run)) return {stopped:false, text:"Dieser Lauf läuft nicht mehr."};
+      return {stopped:true, text:"Lauf abgebrochen. Die Antwort kommt nicht mehr."};
+    }
+  };
+}
+if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
+  GW_EXECUTORS.register(GW_ANTHROPIC_PROVIDER, gwAnthropicExecutor);
+/* Auftragsanbindung für Anthropic (#1584, Q413): Chat, Recherche und Analyse eines Abschnitts.
+   Die Anfrage und den Lauf führt `anthropic-web.js` (A1/A2); hier steht nur, was je Auftragsart gefragt
+   wird und wie der Abschnitt als Zusammenhang mitgeht. Formulare rufen `gwAnthropicAuftragStart` und
+   bekommen eine Kennung aus dem Rahmen (#1264) – Status, Ergebnis und Abbruch bleiben dort.
+
+   Was hier gilt:
+   - Der Auftrag gehört dem Autor. Ohne Text startet nichts; die Meldung sagt das im Klartext.
+   - Der Abschnitt ergänzt die Frage, er ersetzt sie nicht.
+   - Je Auftragsart ein eigener Systemtext: Recherche verlangt Quellen, Analyse Stellen mit Zitat.
+   - Welche Arten es gibt, steht in `GW_ANTHROPIC_TASKS` (A1/A2); eine Art außerhalb dieser Liste lehnt der
+     Rahmen im Klartext ab, und es geht keine Anfrage hinaus. Kapitel (Q414) und buchweite Läufe (Q421)
+     bauen auf dieser Anbindung auf. */
+const GW_ANTHROPIC_SYSTEM = Object.freeze({
+  chat: "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.",
+  recherche: "Du recherchierst Fakten für ein Buch. Nenne zu jeder Aussage eine Quelle, wenn du eine kennst; ohne Quelle sagst du es ausdrücklich. Erfinde keine Titel, Zahlen oder Zitate.",
+  analyse: "Du prüfst einen Buchabschnitt. Nenne konkrete Stellen mit kurzem Zitat und was daran auffällt: Wiederholungen, Sprünge, unklare Bezüge, Tempowechsel. Keine Note, keine Nacherzählung des Inhalts.",
+  kapitel: "Du überarbeitest ein Kapitel eines Buchs. Gib ausschließlich den überarbeiteten Text zurück – ohne Vorrede, ohne Nachwort, ohne Anführungszeichen um den ganzen Text, ohne Liste deiner Änderungen. Inhalt, Handlung, Figuren, Perspektive und Zeit bleiben; du glättest Sprache, Rhythmus und Übergänge. Erfinde nichts hinzu und lasse nichts weg.",
+  figur: "Du bist eine Figur aus einem Buch und antwortest in ihrer Stimme, in der ersten Person und auf Deutsch. Du weißt nur, was diese Figur weiß, und erfindest keine Ereignisse, die im Buch nicht stehen. Bleib knapp; wenn etwas außerhalb ihres Wissens liegt, sagt die Figur das."
+});
+/* Der Abschnitt als Zusammenhang, mit Titel wenn vorhanden. */
+function gwAnthropicKontext(opts){
+  const text = String((opts && opts.abschnitt) || "").trim();
+  if (!text) return "";
+  const titel = String((opts && opts.titel) || "").trim();
+  return "Abschnitt" + (titel ? " „" + titel + "“" : "") + ":\n" + text;
+}
+/* Aus Frage, Abschnitt und Wahl wird der Auftrag: Art, Text, Systemtext, Modell, Obergrenze. */
+function gwAnthropicAufgabe(prompt, opts){
+  opts = opts || {};
+  const art = String(opts.art || "chat");
+  const frage = String(prompt || "").trim(), kontext = gwAnthropicKontext(opts);
+  return {
+    art,
+    text: [frage, kontext].filter(Boolean).join("\n\n"),
+    system: GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
+    model: String(opts.model || ""),
+    maxTokens: Number(opts.maxTokens) || 0
+  };
+}
+/* Der Weg über den Rahmen: gleiche Form wie jeder Lauf, geführt von `anthropic-web.js`. */
+function gwAnthropicWeg(){ return gwExecutorWrap(gwExecutorMake(GW_ANTHROPIC_PROVIDER)); }
+/* Ein Auftrag über den Rahmen. */
+async function gwAnthropicAuftragStart(prompt, opts){
+  opts = opts || {};
+  const aufgabe = gwAnthropicAufgabe(prompt, opts);
+  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
+    {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+}
+
+/* ---------- Kapitelüberarbeitung (Q414): Vorschlag zuerst, Änderungspaket erst nach Bestätigung ----------
+   Der Lauf liefert Text. Dieser Text ist ein Vorschlag und liegt nur im Speicher; das Buch und der
+   Arbeits-Branch bleiben unberührt, bis der Autor ausdrücklich bestätigt (`bestaetigt:true`). Erst dann
+   schreibt `gwAnthropicPaketSchreiben` die Datei auf den Arbeits-Branch und öffnet das Änderungspaket –
+   übernommen ins Buch wird es wie jedes Paket erst mit dem Merge. */
+const GW_ANTHROPIC_PAKET_AKTION = "ai.kapitel.uebernahme";
+async function gwAnthropicKapitelStart(prompt, opts){
+  opts = opts || {};
+  const aufgabe = gwAnthropicAufgabe(prompt, Object.assign({}, opts, {art:"kapitel"}));
+  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
+    {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+}
+/* Aus dem Lauf wird der Vorschlag: was war da, was soll hin, wohin gehört es. Nichts wird geschrieben. */
+async function gwAnthropicPaketVorschlag(id, opts){
+  opts = opts || {};
+  const res = await gwAnthropicWeg().result(id);
+  const neu = String((res && res.text) || "").trim(), alt = String(opts.abschnitt || "");
+  const hinweis = !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+    : neu === alt.trim() ? "Der Vorschlag entspricht dem Abschnitt; es gibt nichts zu ändern."
+    : String((res && res.error_class) || "") ? "Der Lauf ist mit einem Fehler zu Ende gegangen; bitte prüfen."
+    : "";
+  return {id:String(id || ""), art:"kapitel", pfad:String(opts.pfad || ""), titel:String(opts.titel || ""),
+    abschnitt:alt, alt, neu, hinweis, usage:(res && res.usage) || {},
+    error_class:String((res && res.error_class) || "")};
+}
+/* Erst nach Bestätigung: Datei auf den Arbeits-Branch, dann Änderungspaket. Ohne `bestaetigt:true` nichts. */
+async function gwAnthropicPaketSchreiben(vorschlag, opts){
+  opts = opts || {};
+  const refuse = message => ({code:"ai_lauf", error_class:"invalid", message});
+  if (!vorschlag || typeof vorschlag !== "object" || !String(vorschlag.neu || "").trim())
+    throw refuse("Der Vorschlag ist leer; es wird nichts geschrieben.");
+  if (!String(vorschlag.pfad || "").trim())
+    throw refuse("Dem Vorschlag fehlt die Datei; es wird nichts geschrieben.");
+  if (opts.bestaetigt !== true)
+    throw refuse("Der Vorschlag wird erst nach deiner Bestätigung geschrieben. Ohne Bestätigung bleibt das Buch unverändert.");
+  const git = typeof GW_PORTS === "object" && GW_PORTS ? GW_PORTS.git : null;
+  if (!git || typeof git.pushFiles !== "function")
+    throw refuse("Ohne Git-Anschluss lässt sich kein Änderungspaket anlegen.");
+  const branch = String(opts.branch || "").trim();
+  if (!branch) throw refuse("Ohne Arbeits-Branch lässt sich kein Änderungspaket anlegen.");
+  const nachricht = String(opts.nachricht || ("Kapitel überarbeitet: " + (vorschlag.titel || vorschlag.pfad)));
+  await git.pushFiles(branch, [{path:vorschlag.pfad, content:vorschlag.neu}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
+  let url = "";
+  if (typeof git.createPR === "function"){
+    try {
+      const pr = await git.createPR({head:branch, base:String(opts.base || ""), title:nachricht,
+        body:"Überarbeiteter Kapiteltext aus einem Vorschlag. Inhalt und Handlung bleiben; ins Buch kommt er erst mit dem Merge des Pakets."});
+      url = String((pr && (pr.html_url || pr.url)) || "");
+    } catch (e) { url = ""; }   // ein bestehendes Paket zum selben Branch bleibt gültig
+  }
+  return {ok:true, branch, pfad:vorschlag.pfad, url, nachricht};
+}
+
+/* ---------- Figurengespräch (Q414): mehrere Züge, kein Änderungspaket ----------
+   Die Figur antwortet; nichts davon wird geschrieben. Der Verlauf geht als Nachrichtenliste mit, damit
+   die Figur beim nächsten Zug ihre eigenen Worte kennt. */
+function gwAnthropicFigurSystem(opts){
+  opts = opts || {};
+  const name = String(opts.figur || "").trim(), rolle = String(opts.rolle || "").trim(),
+    wissen = String(opts.wissen || "").trim();
+  return GW_ANTHROPIC_SYSTEM.figur + (name ? "\n\nFigur: " + name + (rolle ? " (" + rolle + ")" : "") : "") +
+    (wissen ? "\nWas die Figur weiß: " + wissen : "");
+}
+function gwAnthropicFigurVerlauf(verlauf, frage){
+  const out = Array.isArray(verlauf) ? verlauf.slice() : [];
+  const text = String(frage || "").trim();
+  if (text) out.push({role:"user", content:text});
+  return out;
+}
+async function gwAnthropicFigurWeiter(verlauf, frage, opts){
+  opts = opts || {};
+  const messages = gwAnthropicFigurVerlauf(verlauf, frage);
+  if (!messages.length)
+    throw {code:"ai_lauf", error_class:"invalid", message:"Bitte eine Frage an die Figur eintragen."};
+  return gwAnthropicWeg().start(String(frage || ""), Object.assign({}, opts,
+    {art:"figur", system:gwAnthropicFigurSystem(opts), messages}));
+}
+async function gwAnthropicFigurStart(frage, opts){
+  return gwAnthropicFigurWeiter([], frage, opts || {});
+}
+/* Die Antwort der Figur und der gewachsene Verlauf für den nächsten Zug. */
+async function gwAnthropicFigurAntwort(id, verlauf, frage){
+  const res = await gwAnthropicWeg().result(id);
+  const text = String((res && res.text) || "").trim();
+  const out = gwAnthropicFigurVerlauf(verlauf, frage);
+  if (text) out.push({role:"assistant", content:text});
+  return {text, verlauf:out, error_class:String((res && res.error_class) || "")};
+}
+/* Buchweite Läufe über den Anthropic-Anschluss (#1584, Q421).
+   Der Autor gibt Teile des Buchs frei (Pfad, Titel, Text); hier wird daraus ein Plan, der jeden Teil einzeln
+   schickt, die Vorschläge sammelt und erst nach Bestätigung als Änderungspaket schreibt. Gelesen wird nur,
+   was im Plan steht – kein Durchsuchen des Buchs, kein Nachladen.
+
+   Grenzen, bewusst benannt (auch `gwAnthropicBuchGrenzen()`):
+   - **Umfang:** höchstens `GW_ANTHROPIC_BUCH_GRENZEN.teile` Teile je Lauf, `zeichenJeTeil` Zeichen je Teil
+     und `zeichenGesamt` Zeichen zusammen. Was nicht passt, steht in `weggelassen` mit Grund und wird nicht
+     geschickt – der Autor entscheidet, was er teilt.
+   - **Kein Schreiben:** der Lauf schreibt nie selbst. Ergebnis sind Vorschläge; das Änderungspaket entsteht
+     mit `gwAnthropicBuchPaket` und nur mit `bestaetigt:true`.
+   - **Kein Fortsetzen:** ein Abbruch stoppt zwischen den Teilen; fertige Vorschläge bleiben, offene Teile
+     werden nicht mehr geschickt.
+   - **Grenze zu OpenHands:** OpenHands arbeitet im Arbeits-Branch, kann bauen, prüfen und Tests laufen
+     lassen; dieser Weg liest und formuliert nur. Für Umbauten über Dateien hinweg, Prüfläufe und alles, was
+     das Repository verändert, bleibt OpenHands der Anschluss.
+   - **Kosten:** Token werden gezählt und im Hinweis genannt; Preise stehen in der Kostenzeile, hier wird
+     nichts geschätzt (`capabilities().cost` bleibt deshalb `false`). */
+const GW_ANTHROPIC_BUCH_GRENZEN = Object.freeze({teile:12, zeichenJeTeil:24000, zeichenGesamt:120000});
+const GW_ANTHROPIC_BUCH_AKTION = "ai.buch.uebernahme";
+const GW_ANTHROPIC_BUCH_RUNS = Object.create(null);
+const GW_ANTHROPIC_BUCH_LETZTE = 10;
+
+/* Die Grenzen als Klartext, für Ansichten und Tests. */
+function gwAnthropicBuchGrenzen(){
+  return [
+    "Höchstens " + GW_ANTHROPIC_BUCH_GRENZEN.teile + " Teile je Lauf, " + GW_ANTHROPIC_BUCH_GRENZEN.zeichenJeTeil +
+      " Zeichen je Teil, " + GW_ANTHROPIC_BUCH_GRENZEN.zeichenGesamt + " Zeichen zusammen.",
+    "Gelesen wird nur, was der Plan umfasst; das Buch wird nicht durchsucht.",
+    "Der Lauf schreibt nichts; das Änderungspaket entsteht erst nach Bestätigung.",
+    "Ein Abbruch stoppt zwischen den Teilen; fertige Vorschläge bleiben, offene Teile werden nicht geschickt.",
+    "Für Umbauten über Dateien hinweg, Prüfläufe und alles, was das Repository verändert, bleibt OpenHands der Anschluss."
+  ];
+}
+/* Aus den freigegebenen Teilen wird der Plan: was mitgeht, was warum zu Hause bleibt. */
+function gwAnthropicBuchPlan(teile, opts){
+  opts = opts || {};
+  const maxTeile = Math.max(1, Number(opts.maxTeile) || GW_ANTHROPIC_BUCH_GRENZEN.teile);
+  const maxZeichen = Math.max(1000, Number(opts.maxZeichen) || GW_ANTHROPIC_BUCH_GRENZEN.zeichenJeTeil);
+  const maxGesamt = Math.max(maxZeichen, Number(opts.maxZeichenGesamt) || GW_ANTHROPIC_BUCH_GRENZEN.zeichenGesamt);
+  const plan = {teile:[], weggelassen:[], zeichen:0, grenzen:{teile:maxTeile, zeichenJeTeil:maxZeichen, zeichenGesamt:maxGesamt}, hinweis:""};
+  for (const roh of (Array.isArray(teile) ? teile : [])){
+    const pfad = String((roh && roh.pfad) || "").trim(), text = String((roh && roh.text) || "");
+    if (!pfad || !text.trim()){ plan.weggelassen.push({pfad, grund:"leer"}); continue; }
+    if (plan.teile.length >= maxTeile){
+      plan.weggelassen.push({pfad, grund:"über der Zahl der Teile (" + maxTeile + ")"}); continue;
+    }
+    if (text.length > maxZeichen){
+      plan.weggelassen.push({pfad, grund:"größer als " + maxZeichen + " Zeichen"}); continue;
+    }
+    if (plan.zeichen + text.length > maxGesamt){
+      plan.weggelassen.push({pfad, grund:"über dem Gesamtumfang (" + maxGesamt + " Zeichen)"}); continue;
+    }
+    plan.teile.push({pfad, titel:String((roh && roh.titel) || ""), text, zeichen:text.length});
+    plan.zeichen += text.length;
+  }
+  plan.hinweis = plan.teile.length ? "" : "Kein Teil passt in die Grenzen; es gibt nichts zu schicken.";
+  return plan;
+}
+function gwAnthropicBuchId(){
+  return "buch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
+/* Token zählen, Kosten nicht schätzen: Preise stehen in der Kostenzeile. */
+function gwAnthropicBuchKosten(usage, anfragen){
+  const ein = Number(usage && usage.input_tokens) || 0, aus = Number(usage && usage.output_tokens) || 0;
+  return ein + " Eingabe- und " + aus + " Ausgabe-Token in " + (Number(anfragen) || 0) +
+    " Anfragen. Preise stehen in der Kostenzeile; hier wird nichts geschätzt.";
+}
+/* Ein buchweiter Lauf: Teil für Teil, mit Zwischenstand, Abbruch und gesammelten Vorschlägen. */
+function gwAnthropicBuchStart(plan, prompt, opts){
+  opts = opts || {};
+  const lauf = {id:gwAnthropicBuchId(), plan:plan || {teile:[], weggelassen:[], zeichen:0}, status:"pending",
+    teile:[], usage:{input_tokens:0, output_tokens:0}, abgebrochen:false, message:"", aktiv:null,
+    started_at:Date.now(), duration_ms:0, hinweis:""};
+  GW_ANTHROPIC_BUCH_RUNS[lauf.id] = lauf;
+  const fertig = (async () => {
+    try {
+      for (const teil of lauf.plan.teile){
+        if (lauf.abgebrochen) break;
+        const aufgabe = gwAnthropicAufgabe(prompt, {art:"kapitel", abschnitt:teil.text, titel:teil.titel});
+        const started = gwAnthropicRunStart({art:"kapitel", text:aufgabe.text, system:aufgabe.system,
+          model:opts.model, maxTokens:opts.maxTokens}, opts);
+        lauf.aktiv = started.run;
+        const run = await started.done;
+        lauf.aktiv = null;
+        const neu = String(run.text || "").trim(), alt = teil.text;
+        lauf.teile.push({pfad:teil.pfad, titel:teil.titel, alt, neu,
+          error_class:String(run.error_class || ""), message:String(run.message || ""),
+          hinweis: !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+            : neu === alt.trim() ? "Der Vorschlag entspricht dem Teil; es gibt nichts zu ändern."
+            : run.error_class ? "Der Teil ist mit einem Fehler zu Ende gegangen; bitte prüfen." : ""});
+        lauf.usage.input_tokens += Number((run.usage && run.usage.input_tokens) || 0);
+        lauf.usage.output_tokens += Number((run.usage && run.usage.output_tokens) || 0);
+      }
+      lauf.status = lauf.abgebrochen ? "canceled" : "done";
+    } catch (e) {
+      lauf.status = "err";
+      lauf.message = String((e && e.message) || "Der buchweite Lauf ist gescheitert.");
+    }
+    lauf.duration_ms = Date.now() - lauf.started_at;
+    lauf.hinweis = gwAnthropicBuchKosten(lauf.usage, lauf.teile.length);
+    return lauf;
+  })();
+  lauf.done = fertig;
+  return lauf;
+}
+function gwAnthropicBuchStatus(id){
+  const lauf = GW_ANTHROPIC_BUCH_RUNS[String(id || "")];
+  if (!lauf) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+  const total = lauf.plan.teile.length, done = lauf.teile.length;
+  const state = lauf.status === "pending" ? "running" : lauf.status;
+  const text = lauf.status === "pending" ? "Teil " + Math.min(done + 1, total) + " von " + total + " läuft."
+    : lauf.status === "canceled" ? "Abgebrochen nach " + done + " von " + total + " Teilen."
+    : lauf.status === "err" ? (lauf.message || "Der Lauf ist gescheitert.")
+    : "Fertig: " + done + " von " + total + " Teilen vorgeschlagen.";
+  return {state, text, progress:{done, total}, elapsed:Math.max(0, Date.now() - lauf.started_at), url:""};
+}
+function gwAnthropicBuchErgebnis(id){
+  const lauf = GW_ANTHROPIC_BUCH_RUNS[String(id || "")];
+  if (!lauf) return {teile:[], usage:{input_tokens:0, output_tokens:0}, kosten_hinweis:"", abgebrochen:false, hinweis:""};
+  return {teile:lauf.teile.slice(), usage:{input_tokens:lauf.usage.input_tokens, output_tokens:lauf.usage.output_tokens},
+    kosten_hinweis:gwAnthropicBuchKosten(lauf.usage, lauf.teile.length), abgebrochen:!!lauf.abgebrochen,
+    weggelassen:(lauf.plan.weggelassen || []).slice(),
+    hinweis: lauf.teile.length ? "" : (lauf.plan.hinweis || "Es gibt noch nichts zu übernehmen.")};
+}
+function gwAnthropicBuchAbbrechen(id){
+  const lauf = GW_ANTHROPIC_BUCH_RUNS[String(id || "")];
+  if (!lauf || lauf.status !== "pending") return {stopped:false, text:"Dieser Lauf läuft nicht mehr."};
+  lauf.abgebrochen = true;
+  if (lauf.aktiv) gwAnthropicAbort(lauf.aktiv);
+  return {stopped:true, text:"Lauf abgebrochen. Fertige Teile bleiben als Vorschlag; offene Teile werden nicht mehr geschickt."};
+}
+/* Änderungspaket aus dem Lauf – nur nach Bestätigung, eine Datei je geändertem Teil. */
+async function gwAnthropicBuchPaket(id, opts){
+  opts = opts || {};
+  const refuse = message => ({code:"ai_lauf", error_class:"invalid", message});
+  const ergebnis = gwAnthropicBuchErgebnis(id);
+  const dateien = ergebnis.teile.filter(t => String(t.neu || "").trim() && t.neu.trim() !== String(t.alt || "").trim())
+    .map(t => ({path:t.pfad, content:t.neu}));
+  const uebersprungen = ergebnis.teile.filter(t => !String(t.neu || "").trim() || t.neu.trim() === String(t.alt || "").trim())
+    .map(t => t.pfad);
+  if (!ergebnis.teile.length) throw refuse("Der Lauf hat keine Teile geliefert; es wird nichts geschrieben.");
+  if (!dateien.length) throw refuse("Kein Teil ist geändert; es wird nichts geschrieben.");
+  if (opts.bestaetigt !== true)
+    throw refuse("Das Änderungspaket entsteht erst nach deiner Bestätigung. Ohne Bestätigung bleibt das Buch unverändert.");
+  const git = typeof GW_PORTS === "object" && GW_PORTS ? GW_PORTS.git : null;
+  if (!git || typeof git.pushFiles !== "function")
+    throw refuse("Ohne Git-Anschluss lässt sich kein Änderungspaket anlegen.");
+  const branch = String(opts.branch || "").trim();
+  if (!branch) throw refuse("Ohne Arbeits-Branch lässt sich kein Änderungspaket anlegen.");
+  const nachricht = String(opts.nachricht || ("Buchweite Überarbeitung: " + dateien.length + " Teile"));
+  await git.pushFiles(branch, dateien, nachricht, GW_ANTHROPIC_BUCH_AKTION);
+  let url = "";
+  if (typeof git.createPR === "function"){
+    try {
+      const pr = await git.createPR({head:branch, base:String(opts.base || ""), title:nachricht,
+        body:"Überarbeitete Teile aus einem buchweiten Lauf. Gelesen wurde nur, was im Plan stand; ins Buch kommt der Text erst mit dem Merge des Pakets."});
+      url = String((pr && (pr.html_url || pr.url)) || "");
+    } catch (e) { url = ""; }   // ein bestehendes Paket zum selben Branch bleibt gültig
+  }
+  return {ok:true, branch, dateien:dateien.map(d => d.path), uebersprungen, url, nachricht,
+    kosten_hinweis:ergebnis.kosten_hinweis};
+}
+/* Ausführer im Rahmen (#1264): Fortschritt ja, Abbrechen ja, Zusammenfassung ja, Kosten nein (nur Token). */
+function gwAnthropicBuchExecutor(){
+  const laufVon = id => GW_ANTHROPIC_BUCH_RUNS[String(id || "")];
+  return {
+    name: "anthropic-buch",
+    capabilities: () => ({progress:true, cancel:true, cost:false, summary:true,
+      repoWrite:false, streaming:false, longRuns:false}),
+    async start(prompt, opts){
+      opts = opts || {};
+      const plan = gwAnthropicBuchPlan(opts.teile, opts);
+      if (!plan.teile.length)
+        throw {code:"ai_lauf", error_class:"invalid", message:plan.hinweis || "Bitte Teile des Buchs freigeben."};
+      const lauf = gwAnthropicBuchStart(plan, prompt, opts);
+      const ids = Object.keys(GW_ANTHROPIC_BUCH_RUNS);
+      while (ids.length > GW_ANTHROPIC_BUCH_LETZTE) delete GW_ANTHROPIC_BUCH_RUNS[ids.shift()];
+      return lauf.id;
+    },
+    async status(id){ return gwAnthropicBuchStatus(id); },
+    async result(id){
+      const ergebnis = gwAnthropicBuchErgebnis(id);
+      const geaendert = ergebnis.teile.filter(t => String(t.neu || "").trim() && t.neu.trim() !== String(t.alt || "").trim());
+      return {text: ergebnis.teile.length ? geaendert.length + " von " + ergebnis.teile.length + " Teilen mit Vorschlag." : "",
+        summary: ergebnis.hinweis || null, messages: [], teile:ergebnis.teile, usage:ergebnis.usage,
+        kosten_hinweis:ergebnis.kosten_hinweis, abgebrochen:ergebnis.abgebrochen, weggelassen:ergebnis.weggelassen};
+    },
+    async cancel(id){
+      const lauf = laufVon(id);
+      if (!lauf) return {stopped:false, text:"Diesen Lauf gibt es nicht."};
+      return gwAnthropicBuchAbbrechen(id);
+    }
+  };
+}
+if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
+  GW_EXECUTORS.register("anthropic-buch", gwAnthropicBuchExecutor);
 /* Anschlussschicht für Läufe (#1390): Formulare kennen nur start, status, result, cancel und capabilities.
    Wie ein Lauf zustande kommt, entscheidet der Anschluss, nicht die Ansicht. Erste Umsetzung ist OpenHands
    (Agenten-Lauf in der Cloud, kein Modellschlüssel des Autors); die Action des Buchs bleibt der Rückfall.
@@ -1228,6 +1973,8 @@ const GW_AI = {
      geprüft, ob der erste Versuch doch angekommen ist – es entsteht keine zweite Konversation.
    - Meldungen im Klartext; der Originaltext des Anbieters bleibt als Zusatz.
    - Was ein Anschluss nicht kann, steht in capabilities(), nicht als Sonderfall in der Ansicht. */
+/* Executor und Weg sind getrennt (#1264): OpenHands und weitere Executoren liegen hinter dem Rahmen in
+   executor-web.js; hier steht nur, welcher Weg gilt, was bei Fehlern passiert und wie die Formulare ihn sehen. */
 const AI_LAUF_TRANSIENT = /git provider authentication issue when getting remote url/i;
 const AI_LAUF_PLAIN = [
   [/git provider authentication issue when getting remote url/i,
@@ -1292,40 +2039,6 @@ function aiLaufStateText(st){
   if (/finish|complete|done/.test(s)) return "Lauf beendet";
   return "Zustand " + s;
 }
-/* Erste Umsetzung: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
-   Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
-function aiLaufOh(){
-  return {
-    name: "openhands",
-    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
-    async start(prompt, opts){
-      const text = String(prompt || "").trim();
-      if (!text) throw {message:"Bitte den Auftrag eintragen."};
-      return ohStart(text, opts || {});
-    },
-    async status(id){
-      if (!id) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
-      const item = await ohSessionRecord(id).catch(() => null);
-      if (!item) return {state:"gone", text:"Diese Sitzung gibt es nicht mehr.", progress:null, elapsed:0, url:""};
-      const st = String(item.execution_status || item.status || ""), at = Date.parse(item.created_at) || 0;
-      return {state:/error|failed/i.test(st) ? "err" : ohRunning(st) ? "running" : "done", text:aiLaufStateText(st),
-        progress:null, elapsed:at ? Math.max(0, Date.now() - at) : 0, url:item.conversation_ui_url || "",
-        cost:item.metrics ? ohCostText(item.metrics) : ""};
-    },
-    async result(id){
-      if (!id) return {text:"", summary:null, messages:[]};
-      const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
-      const messages = ohHistory(ohEventList(ev)), last = messages.filter(m => m.kind === "message" && m.from !== "du").pop();
-      const item = await ohSessionRecord(id).catch(() => null);
-      return {text:last ? last.text : "", summary:null, messages, cost:item && item.metrics ? ohCostText(item.metrics) : ""};
-    },
-    /* Anhalten ist über die bekannten Endpunkte nicht belegt (docs/openhands-api-notes.md). Die App sagt das
-       im Klartext, statt einen Abbruch vorzutäuschen; committete Teile bleiben in jedem Fall im Arbeits-Branch. */
-    async cancel(){
-      return {stopped:false, text:"Diesen Lauf kann die App nicht anhalten. Bereits committete Teile bleiben im Arbeits-Branch; beende den Rest in OpenHands Cloud."};
-    }
-  };
-}
 /* Rückfall: die Action des Buchs (analyse.yml). Sie liefert beim Start keine Kennung; status/result finden
    den Lauf über die jüngste Ausführung des Branches. Fortschritt kommt aus den Schritten der Action. */
 function aiLaufAction(){
@@ -1364,14 +2077,15 @@ function aiLaufAction(){
     }
   };
 }
-function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? aiLaufOh() : aiLaufAction(); }
+function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? gwExecutorMake("openhands") : aiLaufAction(); }
 /* GW_PORTS.ai: der Anschluss, den die Formulare sehen. Die Umsetzung folgt der Einstellung, nicht dem Aufrufer. */
 function aiLaufAnschluss(){
   return {
     provider: () => aiLaufImpl().name,
     use: name => aiLaufWegSet(name),
     capabilities: () => aiLaufImpl().capabilities(),
-    start: (prompt, opts) => aiLaufImpl().start(prompt, opts),
+    /* Der Rahmen prüft `opts.needs` vor dem Start (#1264); ohne Angabe bleibt alles wie bisher. */
+    start: (prompt, opts) => gwExecutorWrap(aiLaufImpl()).start(prompt, opts),
     status: id => aiLaufImpl().status(id),
     result: id => aiLaufImpl().result(id),
     cancel: id => aiLaufImpl().cancel(id)
@@ -2419,7 +3133,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "7b790954d142", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "8e8908130495", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2624,6 +3338,121 @@ function kizBlock(defs, werte, geerbt){
   const gewaehlt = (defs || []).find(d => ((werte || {})[d.id] || {}).boss === true), ererbt = kizWirksam(geerbt || {}, defs);
   if (gewaehlt && (!ererbt || ererbt.id !== gewaehlt.id)) out.default_provider = gewaehlt.id;
   return out;
+}
+/* ---------- Gesundheitsblock der Sandbox (#1251, Q417) ----------
+   Drei Stufen aus echten API-Antworten: Bereit (grün), Eingeschränkt (gelb), Gestört (rot). Dazu die Rohwerte
+   ohne Secrets: Sandbox-Status und status_detail, Anlage und Laufzeit, letzte Beendigung, Anker-Sitzung,
+   Repositories mit Status und Klon-Fehler. Geprüft wird nur auf Klick; repariert oder gelöscht wird nie von selbst. */
+const SW = {daten:null, msg:"", laeuft:false, at:0};
+const SW_STUFEN = {
+  bereit:{id:"bereit", label:"Bereit", cls:"ok", rang:0},
+  eingeschraenkt:{id:"eingeschraenkt", label:"Eingeschränkt", cls:"warn", rang:1},
+  gestoert:{id:"gestoert", label:"Gestört", cls:"err", rang:2}
+};
+function swStufe(id){ return SW_STUFEN[id] || SW_STUFEN.eingeschraenkt; }
+
+/* Nur bekannte Felder übernehmen. Was nicht in dieser Liste steht, bleibt draußen – auch Schlüssel und Token,
+   die in einer Antwort auftauchen könnten (#1251: keine Secrets in Anzeige, Log oder Fixtures). */
+function swDaten(sandbox, conv, anchor, hinweis){
+  const sb = sandbox && typeof sandbox === "object" ? sandbox : {};
+  const c = conv && typeof conv === "object" ? conv : {};
+  const a = anchor && typeof anchor === "object" ? anchor : {};
+  const txt = v => v == null ? "" : String(v).trim();
+  const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+  const term = sb.last_termination && typeof sb.last_termination === "object" ? sb.last_termination : null;
+  const roh = txt(sb.status || c.sandbox_status).toUpperCase();
+  return {
+    state: hinweis || ohStateName(roh) || "unknown",
+    statusDetail: txt(sb.status_detail),
+    sandboxId: txt(sb.id || sb.sandbox_id || a.sandbox_id),
+    created: num(sb.created_at),
+    termination: term ? {reason:txt(term.reason || term.status || term.kind), exit:term.exit_code == null ? null : num(term.exit_code), at:num(term.at || term.created_at)} : null,
+    convSandbox: txt(c.sandbox_status),
+    convExecution: txt(c.execution_status || c.status),
+    anchorAt: num(a.at),
+    anchorSandbox: txt(a.sandbox_id),
+    repos: (Array.isArray(sb.repositories) ? sb.repositories : []).slice(0, 8).map(r => ({
+      name: txt((r && (r.name || r.repository || r.url || r.path)) || ""),
+      status: txt(r && r.status),
+      error: txt(r && r.error)
+    }))
+  };
+}
+
+/* Eine Beendigung ist auffällig, wenn sie einen Fehler nennt oder mit einem anderen Code als 0 endet. */
+function swTermAuffaellig(t){
+  if (!t) return false;
+  if (["error", "fehler", "oom", "timeout", "killed", "crash", "crashed", "signal"].includes(String(t.reason || "").toLowerCase())) return true;
+  return t.exit != null && t.exit !== 0;
+}
+function swTermText(t){
+  if (!t) return "";
+  const teile = [];
+  if (t.reason) teile.push(t.reason);
+  if (t.exit != null) teile.push("Code " + t.exit);
+  return teile.join(", ") || "ohne Angabe";
+}
+
+/* Urteil: die schwerste Feststellung bestimmt die Stufe; jeder Grund steht darunter. */
+function swUrteil(d){
+  const gruende = [], add = (stufe, text) => gruende.push({stufe, text});
+  if (!d) return Object.assign({}, SW_STUFEN.eingeschraenkt, {gruende:[{stufe:"eingeschraenkt", text:"Noch nicht geprüft."}]});
+  const st = String(d.state || "unknown").toLowerCase();
+  if (st === "error") add("gestoert", "Die Sandbox meldet einen Fehler.");
+  else if (st === "missing") add("gestoert", "Die Sandbox ist nicht mehr vorhanden.");
+  else if (st === "none") add("gestoert", "Es gibt keine Sandbox für diese Bibliothek.");
+  else if (st === "paused") add("eingeschraenkt", "Die Sandbox schläft; „Fortsetzen“ weckt sie.");
+  else if (st === "starting") add("eingeschraenkt", "Die Sandbox startet noch.");
+  else if (st !== "running") add("eingeschraenkt", "Der Zustand der Sandbox ist unbekannt.");
+  if (d.statusDetail) add("eingeschraenkt", "Grund der Sandbox: " + d.statusDetail);
+  if (swTermAuffaellig(d.termination)) add("gestoert", "Letzte Beendigung auffällig: " + swTermText(d.termination));
+  (d.repos || []).forEach(r => {
+    const name = r.name || "Repository";
+    if (r.error) add("eingeschraenkt", name + ": Klon-Fehler – " + r.error);
+    else if (r.status && !["cloned", "ready"].includes(String(r.status).toLowerCase())) add("eingeschraenkt", name + ": Status " + r.status);
+  });
+  const ex = String(d.convExecution || "").toLowerCase();
+  if (["error", "failed", "crashed"].includes(ex)) add("gestoert", "Die Anker-Sitzung ist gescheitert (" + d.convExecution + ").");
+  if (d.convSandbox && String(d.convSandbox).toLowerCase() !== "running" && st === "running")
+    add("eingeschraenkt", "Die Anker-Sitzung sieht die Sandbox als " + String(d.convSandbox).toLowerCase() + ".");
+  if (d.anchorAt && d.created && d.anchorAt < d.created) add("eingeschraenkt", "Der Anker ist älter als die Sandbox.");
+  const rang = gruende.reduce((m, g) => Math.max(m, swStufe(g.stufe).rang), 0);
+  const stufe = rang === 2 ? "gestoert" : rang === 1 ? "eingeschraenkt" : "bereit";
+  const s = swStufe(stufe);
+  return Object.assign({}, s, {gruende:gruende.length ? gruende : [{stufe:"bereit", text:"Sandbox läuft, Repository geklont, Anker bereit."}]});
+}
+
+/* Rohwerte für die Anzeige; fehlende Angaben stehen als „–“ da, nicht als „unbekannt“. */
+function swRoh(d){
+  if (!d) return [];
+  const zeit = v => v ? fmtTime(v) : "–";
+  const zeilen = [
+    {name:"Sandbox", wert:(d.state || "–") + (d.statusDetail ? " – " + d.statusDetail : "")},
+    {name:"Angelegt", wert:zeit(d.created)},
+    {name:"Letzte Beendigung", wert:d.termination ? swTermText(d.termination) + (d.termination.at ? " am " + fmtTime(d.termination.at) : "") : "–"},
+    {name:"Anker-Sitzung", wert:(d.convSandbox || "–") + (d.convExecution ? " / " + d.convExecution : "")}
+  ];
+  (d.repos || []).forEach(r => zeilen.push({name:r.name || "Repository", wert:(r.status || "–") + (r.error ? " – " + r.error : "")}));
+  return zeilen;
+}
+
+/* Der Block im Reiter KI. `opts.quota` steht getrennt daneben, `opts.msg` zeigt den letzten Fehler. */
+function swBlockHtml(d, opts){
+  const o = opts || {}, u = swUrteil(d);
+  const knoepfe = ['<button class="btn" data-act="set-oh-gesundheit-pruefen">Prüfen</button>'];
+  if (d && String(d.state).toLowerCase() === "paused") knoepfe.push('<button class="btn" data-act="set-oh-gesundheit-resume">Fortsetzen</button>');
+  if (d && ["error", "missing", "none"].includes(String(d.state).toLowerCase())) knoepfe.push('<button class="btn" data-act="set-oh-sandbox-reinit">Neu aufbauen</button>');
+  const zeilen = swRoh(d).map(z => `<tr><td class="dim">${esc(z.name)}</td><td>${esc(z.wert)}</td></tr>`).join("");
+  const gruende = u.gruende.map(g => `<li>${esc(g.text)}</li>`).join("");
+  return `<div class="gw-sw" role="group" aria-label="Gesundheit der Sandbox">
+    <p class="gw-sw-kopf"><b>Gesundheit</b> <span class="gw-sw-stufe ${u.cls}" data-stufe="${u.id}">${esc(u.label)}</span>
+      <span class="dim">${SW.at ? "geprüft " + esc(fmtTime(SW.at)) : "noch nicht geprüft"}</span></p>
+    <ul class="gw-sw-gruende">${gruende}</ul>
+    ${zeilen ? `<table class="kv gw-sw-roh">${zeilen}</table>` : ""}
+    ${o.quota ? `<p class="dim">Kontingent: ${esc(o.quota)}</p>` : ""}
+    ${o.msg ? `<p class="dim" role="status">${esc(o.msg)}</p>` : ""}
+    <div class="row" style="gap:6px">${knoepfe.join("")}</div>
+    <p class="dim" style="margin:6px 0">Prüfen liest Sandbox, Anker und Repositories frisch. Die App repariert und löscht nichts von selbst; „Neu aufbauen“ fragt vorher und nennt den Verbrauch.</p></div>`;
 }
 /* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112, #1298) ----------
    Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Darstellung und Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
@@ -3789,6 +4618,31 @@ function ohForget(id){
   const last = ohConv(); if (last && last.id === id) ohConvWrite(null);
   OH_SESSIONS = OH_SESSIONS.filter(s => s.id !== id);
 }
+/* Gesundheitsblock der Sandbox (#1251, Q417): frische Antworten von Sandbox, Anker-Sitzung und Repositories.
+   Kein Cache, keine Reparatur: nur lesen und anzeigen. Secrets stehen nicht in den übernommenen Feldern. */
+async function ohGesundheitLaden(){
+  SW.laeuft = true; SW.msg = "";
+  try {
+    const anchor = await ohAnchorResolve();
+    if (!anchor){ SW.daten = swDaten(null, null, null, "none"); SW.at = Date.now(); return SW.daten; }
+    const id = anchor.sandbox_id || "";
+    let sb = null, hinweis = "";
+    if (id){
+      try { sb = await ohSandboxGet(id); }
+      catch (e){ if (e && (e.status === 404 || e.status === 410)) hinweis = "missing"; else throw e; }
+      if (!sb && !hinweis) hinweis = "missing";
+    }
+    let conv = null;
+    if (anchor.conversation_id){
+      const l = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(anchor.conversation_id));
+      conv = (Array.isArray(l) ? l : (l && (l.items || [])) || [])[0] || null;
+    }
+    SW.daten = swDaten(sb, conv, anchor, hinweis);
+    SW.at = Date.now();
+  } catch (e){ SW.msg = errText(e); SW.daten = null; }
+  finally { SW.laeuft = false; SW.at = SW.at || Date.now(); }
+  return SW.daten;
+}
 function ohBody(){
   const key = ohKey(), sess = ohSessionConv(), yes = ohConsentOk();
   const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Die Zustimmung gilt für die Bibliothek, ein Buch kann widersprechen.</p>
@@ -3822,6 +4676,7 @@ function ohBody(){
   const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
+    ${typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg}) : ""}
     ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -4097,18 +4952,171 @@ function kiServerCard(){
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Erweitert › Herkunft dieser App</b>.</p></section>`;
 }
+/* Reiter „KI“: „Wer arbeitet für mich?“ (#1582, Q416). Ein Begriff, ein Standard: der Chef im Zugangsregister
+   (accesses.*.boss in ai.yml) ist der Standard der Bibliothek. Fachwörter wie Executor, Sandbox und Zugang
+   erscheinen nur in der Darstellung „erweitert“; einfache Wörter gelten sonst. */
+const KI_WHO = [
+  {id:"anthropic", name:"Claude (Anthropic)", built:true},
+  {id:"openhands", name:"OpenHands", built:true},
+  {id:"google", name:"Google", built:false},
+  {id:"openai", name:"OpenAI", built:false}
+];
+const KI_EXCEPTION_ROLES = ["research", "writing", "revision", "fact_check", "queue_processing"];
+/* Darstellung aus dem Assistenten-Profil der Bibliothek (assistant.yml); ohne Angabe gilt „übersichtlich“. */
+function kiDetail(){
+  const d = String((typeof libAssistant === "function" ? libAssistant() : {}).display || "");
+  return d === "erweitert" ? "erweitert" : d === "einfach" || d === "text" ? "einfach" : "uebersichtlich";
+}
+function kiAdvanced(){ return kiDetail() === "erweitert"; }
+function kiWhoCurrent(){
+  const boss = kiAccessList().find(c => c.boss && c.enabled);
+  const id = boss ? boss.id : String(kiLibAi().default_provider || "");
+  return KI_WHO.some(w => w.id === id) ? id : "";
+}
+function kiWhoState(id){
+  if (id === "openhands") return ohKey()
+    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
+  if (id === "anthropic" && typeof gwAnthropicKey === "function") return gwAnthropicKey()
+    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
+  const def = KI_ACCESS_DEFS.find(d => d.id === id);
+  return kiKeySet(def ? def.key_name : id)
+    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
+}
+function kiWhoCard(){
+  const cur = kiWhoCurrent(), state = cur ? kiWhoState(cur) : null;
+  const rows = KI_WHO.map(w => {
+    const s = w.built ? kiWhoState(w.id) : {ok:false, text:"kommt noch"};
+    return `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:var(--font-14)${w.built ? "" : ";opacity:.6"}">
+      <input type="radio" name="ki-who" value="${w.id}" data-act="set-ki-who"${w.id === cur ? " checked" : ""}${w.built ? "" : " disabled"}>
+      <span><b>${esc(w.name)}</b><div class="dim">${esc(s.text)}</div></span></label>`;
+  }).join("");
+  const missing = cur && state && !state.ok
+    ? `<p class="dim" role="status" style="margin:6px 0">Für ${esc(kiProviderName(cur))} fehlt auf diesem Gerät der Schlüssel. Dieses Gerät weicht auf einen hier eingerichteten Dienst aus; <button class="link" data-act="set-tab" data-tab="zugang">Schlüssel eintragen</button>.</p>` : "";
+  const book = S.book ? `<p class="dim" style="margin:6px 0">Die KI-Erlaubnis für dieses Buch steht in den Bucheinstellungen: <button class="link" data-act="ps-open-consent">KI-Erlaubnis (Buch)</button>.</p>` : "";
+  return `<section class="card"><b>Wer arbeitet für mich?</b>
+    <p class="dim" style="margin:6px 0">Deine Wahl gilt für die Bibliothek und für jeden Auftrag, der nichts Eigenes nennt. Gespeichert wird erst nach der Freigabefrage als Commit in <code>ai.yml</code>; Schlüsselwerte bleiben auf diesem Gerät.</p>
+    ${rows}${missing}
+    <p class="dim" style="margin:6px 0">Gilt für die Bibliothek: <b>${cur ? esc(kiProviderName(cur)) : "noch nicht gewählt"}</b>.</p>${book}
+    <div id="setkiwho" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+function kiExceptionOwn(role){ const r = (kiLibAi().roles || {})[role]; return String((r && r.provider) || ""); }
+function kiExceptionRows(){
+  return KI_EXCEPTION_ROLES.map(role => {
+    const eff = kiResolveRole(role), own = kiExceptionOwn(role);
+    const other = eff.providerOrigin === "book" ? "im Buch anders: " + kiProviderName(eff.provider)
+      : eff.providerOrigin === "series" ? "in der Serie anders: " + kiProviderName(eff.provider) : "";
+    const sel = `<select id="ki-ex-${role}" style="width:100%"><option value=""${own ? "" : " selected"}>wie Standard</option>` +
+      KI_WHO.map(w => `<option value="${w.id}"${own === w.id ? " selected" : ""}${w.built ? "" : " disabled"}>${esc(w.name)}${w.built ? "" : " (kommt noch)"}</option>`).join("") + `</select>`;
+    return `<tr><td>${esc(KI_ROLE_LABEL[role] || role)}${other ? `<div class="dim">${esc(other)}</div>` : ""}</td><td>${sel}</td></tr>`;
+  }).join("");
+}
+function kiExceptionCard(){
+  const n = KI_EXCEPTION_ROLES.filter(r => kiExceptionOwn(r)).length;
+  const bookDiff = KI_EXCEPTION_ROLES.some(r => kiResolveRole(r).providerOrigin === "book");
+  const bookLink = bookDiff ? ` Im Buch steht etwas anderes – ändere es dort: <button class="link" data-act="ps-open-provider">im Buch ändern</button>.` : " Serie und Buch können sie überschreiben.";
+  return `<section class="card"><b>Ausnahmen je Aufgabe</b>
+    <details${n ? " open" : ""}><summary>Ausnahmen (${n})</summary>
+      <p class="dim" style="margin:6px 0">Ohne Ausnahme gilt für jede Aufgabe deine Wahl oben. Eine Ausnahme gilt für die Bibliothek.${bookLink}</p>
+      <table class="kv">${kiExceptionRows()}</table>
+      <button class="btn" data-act="set-ki-ex-save">Ausnahmen speichern</button>
+      <div id="setkiex" class="dim" role="status" style="margin-top:6px"></div></details></section>`;
+}
+function kiCostCard(){
+  return `<section class="card"><b>Kosten</b><p class="dim" style="margin:6px 0">Heute etwa <b>noch keine Messung</b> · diesen Monat etwa <b>noch keine Messung</b>. Die App führt noch kein eigenes Kostenbuch; die Kosten eines Laufs stehen bei seiner Sitzung (Reiter „Erweitert“) und in der Antwort des Dienstes.</p></section>`;
+}
+/* Eine Änderung in ai.yml: bauen, prüfen, als ein Commit schreiben. Schlüsselwerte kommen hier nie vor. */
+async function kiAiWrite(change, message){
+  const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {};
+  const schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
+  const old = data.ai && typeof data.ai === "object" && !Array.isArray(data.ai) ? data.ai : (SET.aiLib || {});
+  const built = kiAiRebuild(old, kiAiKnownFields(schema)), ai = built.ai;
+  change(ai);
+  data.ai = ai;
+  const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
+  const errors = []; psCheck(schema, data, "ai", errors);
+  if (errors.length) throw {message:"Nicht gespeichert: " + errors.join("; ")};
+  const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return false; }
+  await commitDefault(diff, message, "project.providers.update");
+  aiLibSet(ai);
+  return true;
+}
+async function kiWhoSave(id){
+  const def = KI_ACCESS_DEFS.find(d => d.id === id), who = KI_WHO.find(w => w.id === id);
+  if (!def || !who) throw {message:"Unbekannter Dienst."};
+  if (!who.built) throw {message:who.name + " kommt noch. Wähle Claude (Anthropic) oder OpenHands."};
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  if (!confirm("Wer arbeitet für dich?\n\nAb jetzt: " + who.name + ".\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben und gilt für die Bibliothek. Schlüsselwerte bleiben auf diesem Gerät.")) return settingsView("ki");
+  await kiAiWrite(ai => {
+    const accesses = ai.accesses && typeof ai.accesses === "object" && !Array.isArray(ai.accesses) ? ai.accesses : {};
+    for (const d of KI_ACCESS_DEFS){
+      const e = Object.assign({}, accesses[d.id] || {});
+      if (d.id === id){ e.enabled = true; e.boss = true; } else delete e.boss;
+      if (Object.keys(e).length) accesses[d.id] = e; else delete accesses[d.id];
+    }
+    ai.accesses = accesses; ai.default_provider = id;
+    const model = String((accesses[id] || {}).model || def.model || ""); if (model) ai.default_model = model;
+  }, "Standard für KI-Aufträge geändert: " + who.name);
+  S.msg = {kind:"ok", html:`<b>Gespeichert.</b> Ab jetzt arbeitet <b>${esc(who.name)}</b> für die Bibliothek; Ausnahmen je Aufgabe gelten weiter.`};
+  return settingsView("ki");
+}
+async function kiExceptionSave(){
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  const roles = Object.assign({}, kiLibAi().roles || {}), picked = [];
+  for (const role of KI_EXCEPTION_ROLES){
+    const v = (($("ki-ex-" + role) || {}).value || "").trim();
+    if (v){ roles[role] = {provider:v}; picked.push(`${KI_ROLE_LABEL[role] || role}: ${kiProviderName(v)}`); }
+    else delete roles[role];
+  }
+  if (!confirm("Ausnahmen je Aufgabe speichern?\n\n" + (picked.length ? picked.join("\n") : "Keine Ausnahme: jede Aufgabe folgt dem Standard.") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben.")) return settingsView("ki");
+  await kiAiWrite(ai => { if (Object.keys(roles).length) ai.roles = roles; else delete ai.roles; },
+    "Ausnahmen je Aufgabe geändert");
+  S.msg = {kind:"ok", html:"<b>Ausnahmen gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
+  return settingsView("ki");
+}
 function kiBody(){
   /* Der Ort folgt der Datei (#1382): Anbieter, Plugins und Widerspruch des Buchs stehen in ghostwriter.yml und
      damit in den Bucheinstellungen. Hier bleibt nur, was für Gerät und Bibliothek gilt, plus der Weg dorthin. */
   const provider = S.book
     ? `<p class="dim" style="margin:6px 0">Modellanbieter und Modell des offenen Buchs stehen in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-provider">Modellanbieter (Buch)</button></p>`
     : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
-  return kiExecutorCard() + provider + kiSeriesCard() + kiConfigCard() + ohBody();
+  /* Fachwörter (Executor, Herkunftstabelle) erst in der Darstellung „erweitert“ (#1582, Q416). */
+  const technical = kiAdvanced() ? kiExecutorCard() + kiConfigCard() : "";
+  return kiWhoCard() + kiExceptionCard() + kiCostCard() + provider + kiSeriesCard() + technical + ohBody();
 }
-/* Reiter „Modelle und Zugänge“ (#1582): Gerüst. Die Zugänge selbst bearbeitet bis Q415 die Bibliothek. */
+/* Schlüssel von Claude (Anthropic) und Verbindungstest (#1584, Q415). Der Wert liegt nur in diesem Browser:
+   nicht geräteübergreifend, nicht im Repository, nie in einer Meldung. Die Anfrage selbst stellt
+   ai/anthropic-web.js; hier stehen nur Feld, Knöpfe und der Klartext des Ergebnisses. */
+function anthropicKeyStored(){ return typeof gwAnthropicKey === "function" && !!gwAnthropicKey(); }
+function anthropicKeyCard(){
+  const has = anthropicKeyStored();
+  return `<section class="card"><b>Claude (Anthropic)</b><p class="dim" style="margin:6px 0">Der Schlüssel wird <b>nur in diesem Browser</b> gespeichert: nicht auf anderen Geräten, nicht im Repository. Gespeicherte Schlüssel werden nie angezeigt. Ohne Schlüssel bleibt OpenHands der Weg.</p>
+    <table class="kv"><tr><td>Schlüssel<div class="dim">${has ? "gespeichert" : "kein Schlüssel"}</div></td><td>
+      <input type="password" id="set-anth-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-anth-key-save">Speichern</button><button class="btn" data-act="set-anth-key-del">Löschen</button><button class="btn" data-act="set-anth-test">Verbindung testen</button></div></td></tr></table>
+    <p class="dim" style="margin:6px 0">Der Test schickt eine winzige Anfrage ohne Buchinhalt und nennt Modell und Antwort.</p>
+    <div id="setanth" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+/* Der Verbindungstest heißt in der Schnittstelle A1 (#1643) gwAnthropicConnect; bis sie gemergt ist, gilt der
+   bereits ausgelieferte gwAnthropicTest aus #1640. Beide liefern dieselbe Form {ok, model, text, message}. */
+function anthropicConnectFn(){
+  if (typeof gwAnthropicConnect === "function") return gwAnthropicConnect;
+  if (typeof gwAnthropicTest === "function") return gwAnthropicTest;
+  return null;
+}
+async function anthropicTestText(){
+  const connect = anthropicConnectFn();
+  if (!connect) return "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen.";
+  const r = await connect();
+  if (!r || !r.ok) return (r && r.message) || "Der Verbindungstest ist gescheitert.";
+  const said = String(r.text || "").trim();
+  return "Verbindung in Ordnung" + (r.model ? " · Modell " + r.model : "") + (said ? " · Antwort: „" + (said.length > 80 ? said.slice(0, 80) + "…" : said) + "“" : "") + ".";
+}
+/* Reiter „Modelle und Zugänge“ (#1582): Schlüssel der Dienste und der Weg zu den Zugängen der Bibliothek. */
 function kiZugangBody(){
   const n = Object.keys(kiKeys()).length;
-  return `<section class="card"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
+  return anthropicKeyCard() + `<section class="card"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Zugänge der Bibliothek öffnen</button></section>`;
 }
 /* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Reihenfolge nach Zweck; der zuletzt
@@ -4138,6 +5146,57 @@ async function setConn(){
   if (S.owner){ try { const r = await GW_PORTS.git.repoInfo(S.owner, S.repo); out.perms = r && r.permissions || null; out.priv = r && r.private; } catch (e) {} }
   try { const r = await rest("GET", "/rate_limit"); out.rate = r && r.resources && r.resources.core; } catch (e) {}
   return out;
+}
+/* Öffentliches Repository mit verborgenem Buchtext (#925, Q407): dieselbe Regel wie scripts/site_exposure.py,
+   hier nur aus den Angaben, die die App ohne Manuskripttext bekommt (Sichtbarkeit, Buch-Branches, public.show/content).
+   Geprüft wird ausschließlich bei öffentlichem Repository; privat oder unbekannt heißt: keine Warnung. */
+function exposureReason(pub){
+  const show = !!(pub && pub.show === true), mode = pub && pub.content ? String(pub.content) : "approved";
+  if (!show) return "nicht veröffentlicht (public.show fehlt)";
+  if (mode === "listing") return "nur als Eintrag ohne Text (public.content: listing)";
+  if (mode === "excerpt") return "nur als Leseprobe (public.content: excerpt)";
+  if (mode === "draft") return "";   // draft: die Website zeigt ohnehin alles
+  return `in nicht freigegebenen Abschnitten (public.content: ${mode})`;
+}
+function exposureFindings(books){ return (books || []).filter(b => b && b.reason); }
+/* Karte für den Reiter Konto. Leer, solange die Sichtbarkeit nicht „öffentlich“ ist. */
+function exposureCardHtml(state){
+  state = state || {};
+  if (state.priv !== false) return "";
+  const books = state.books || [], open = exposureFindings(books);
+  if (!books.length) return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Das Repository ist öffentlich. Ein Buch-Branch wurde nicht gefunden; nichts zu beanstanden.</p></section>`;
+  if (!open.length) return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b><p style="margin:6px 0">✓ Kein verborgener Buchtext: ${books.length === 1 ? "das Buch zeigt" : `alle ${books.length} Bücher zeigen`} den ganzen Text auf der Website.</p></section>`;
+  const list = open.slice(0, 8).map(b => `<li><b>${esc(b.branch)}</b>${b.title ? ` (${esc(b.title)})` : ""}: ${esc(b.reason)}</li>`).join("");
+  return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b>
+    <p style="margin:6px 0"><b>⚠ Nicht veröffentlichter Buchtext ist auf GitHub lesbar.</b> Die Website zeigt nur Freigegebenes; das Repository zeigt alles: Entwürfe, frühere Fassungen und Bücher ohne Freigabe (#925).</p>
+    <ul style="margin:6px 0 6px 18px">${list}</ul>${open.length > 8 ? `<p class="dim" style="margin:0 0 6px">… und ${open.length - 8} weitere</p>` : ""}
+    <p class="dim" style="margin:6px 0">Ein privates Buch gehört in eine private Bibliothek. Für „private Bücher, öffentliche Seite“ ist ein eigenes Seiten-Repository geplant (#925, Variante C). Die vollständige Prüfung mit Wortzahlen: <code>python3 scripts/site_exposure.py --repo ${esc(state.repo || "owner/name")}</code></p></section>`;
+}
+/* Einmal je Aufruf der Einstellungen: Branch-Liste und je Buch-Branch der public-Block, höchstens 20 Bücher. */
+async function setExposure(priv){
+  const el = $("set-exposure");
+  if (!el) return null;
+  if (priv !== false){ el.innerHTML = ""; return null; }
+  el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Wird geprüft …</p></section>`;
+  const state = {priv, repo:S.owner && S.repo ? S.owner + "/" + S.repo : "", books:[]};
+  try {
+    let prefix = "buch/";
+    const man = await GW_PORTS.git.getFile("ghostwriter-manifest.yml", "", {optional:true}).catch(() => null);
+    try { const m = window.jsyaml.load((man && man.text) || "") || {}; prefix = String((m.library && m.library.book_prefix) || prefix); } catch (e) {}
+    const branches = ((await GW_PORTS.git.listBranches(S.owner, S.repo)) || []).map(b => b && b.name).filter(n => n && String(n).startsWith(prefix)).slice(0, 20);
+    for (const branch of branches){
+      let cfg = {};
+      try { const f = await GW_PORTS.git.getFile("ghostwriter.yml", branch, {optional:true}); cfg = f ? (window.jsyaml.load(f.text || "") || {}) : {}; } catch (e) {}
+      const p = cfg.project || {};
+      state.books.push({branch, title:p.title || p.working_title || "", reason:exposureReason(cfg.public)});
+    }
+    if (!branches.length && S.cfg){ const p = S.cfg.project || {}; state.books.push({branch:(S.book && S.book.branch) || "Standard-Branch", title:p.title || p.working_title || "", reason:exposureReason(S.cfg.public)}); }
+  } catch (e) {
+    el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Prüfung nicht möglich: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`;
+    return state;
+  }
+  el.innerHTML = exposureCardHtml(state);
+  return state;
 }
 async function setDevice(){
   const d = {};
@@ -4810,6 +5869,8 @@ function librarySettingsButton(root){
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …"); ohQuotaShow(); if (ohKey()) ohQuotaLoad();
+  /* Darstellung des Assistenten-Profils (assistant.yml) entscheidet, ob Fachwörter erscheinen (#1582, Q416). */
+  if (!SET.assistant){ try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = {}; } }
   SET.aiWarn = [];
   const aiLib = kiReadYaml("ai.yml", "ai.yml").then(d => d.ai || {});
   const sid = kiSeriesId();
@@ -4822,7 +5883,7 @@ async function settingsView(openGroup){
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section>`;
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section><div id="set-exposure"></div>`;
   const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div>${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "update") : ""}</section>`;
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
   const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
@@ -4853,6 +5914,8 @@ async function settingsView(openGroup){
   let active = setTabFrom(openGroup) || setTabFrom(stored);
   if (!active) active = (SET_TABS.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || SET_TABS[0]).key;
   if (stored !== active) store.set(SET_TAB_KEY, active);
+  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“. */
+  if (active === "ki" && ohKey() && !SW.at && !SW.laeuft) ohGesundheitLaden().then(() => settingsView("ki")).catch(() => {});
   const body = {
     konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
     ki: kiBody(),
@@ -4865,6 +5928,7 @@ async function settingsView(openGroup){
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}<div class="set-tabs" role="tablist" aria-label="Einstellungen">${SET_TABS.map(t => setTabButton(t, status[t.key], t.key === active)).join("")}</div>${SET_TABS.map(t => setPanel(t, status[t.key], t.key === active, body[t.key])).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   window.scrollTo(0, 0);
+  setExposure(conn.priv).catch(() => {});
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {settings:settingsView, "library-settings":librarySettingsView});
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") librarySettingsButton(root); }; }
@@ -4907,12 +5971,33 @@ document.addEventListener("click", async ev => {
     kiKeyWrite(id, v); if (inp) inp.value = ""; return kiKeysBack(); }
   if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return kiKeysBack(); }
   if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
+  if (a === "set-ki-who"){ ev.preventDefault(); const el = $("setkiwho"); if (el) el.textContent = "Wird geprüft …";
+    try { await kiWhoSave(b.value); } catch (e) { const msg = (e && e.message) || String(e); if (el) el.textContent = msg; else S.msg = {kind:"err", text:msg}; return settingsView("ki"); } return; }
+  if (a === "set-ki-ex-save"){ ev.preventDefault(); const el = $("setkiex"); if (el) el.textContent = "Wird gespeichert …";
+    try { await kiExceptionSave(); } catch (e) { const msg = (e && e.message) || String(e); if (el) el.textContent = msg; else S.msg = {kind:"err", text:msg}; return settingsView("ki"); } return; }
+  if (a === "set-anth-key-save"){ ev.preventDefault(); const v = (($("set-anth-key") || {}).value || "").trim();
+    if (!v){ const el = $("setanth"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
+    if (typeof gwAnthropicKeyWrite !== "function"){ const el = $("setanth"); if (el) el.textContent = "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen."; return; }
+    gwAnthropicKeyWrite(v); return settingsView("zugang"); }
+  if (a === "set-anth-key-del"){ ev.preventDefault();
+    if (typeof gwAnthropicKeyWrite !== "function") return;
+    gwAnthropicKeyWrite(""); return settingsView("zugang"); }
+  if (a === "set-anth-test"){ ev.preventDefault(); const el = $("setanth"); if (el) el.textContent = "Wird geprüft …";
+    const t = await anthropicTestText(); if (el) el.textContent = t; else S.msg = {kind:"ok", text:t}; }
   if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
     if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     ohKeyWrite(v); if (S.book) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
   if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
   if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
   if (a === "set-oh-check"){ ev.preventDefault(); const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …"; await ohBookCheck({force:true}); return settingsView("ki"); }
+  if (a === "set-oh-gesundheit-pruefen"){ ev.preventDefault();
+    const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …";
+    await ohGesundheitLaden(); return settingsView("ki"); }
+  if (a === "set-oh-gesundheit-resume"){ ev.preventDefault();
+    const anchor = ohAnchorGet(ohSandboxKey()), id = (anchor && anchor.sandbox_id) || (SW.daten && SW.daten.sandboxId) || "";
+    const el = $("setohcheck"); if (el) el.textContent = "Sandbox wird fortgesetzt …";
+    try { await ohSandboxResume(id); } catch (e){ SW.msg = errText(e); }
+    await ohGesundheitLaden(); return settingsView("ki"); }
   if (a === "set-oh-clean-days"){ ev.preventDefault(); if (typeof gwCleanSetDays === "function") gwCleanSetDays(b.dataset.days); return settingsView("ki"); }
   if (a === "set-oh-clean-run"){ ev.preventDefault(); const el = $("setohclean"); if (el) el.textContent = "Wird aufgeräumt …";
     try { const n = await gwCleanRun(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); } }
@@ -8384,6 +9469,153 @@ document.addEventListener("click", async ev => {
     return formulierungView();
   }
 });
+/* ---------- Formulierungshilfe im Editor (#1366, Q410) ----------
+   Knopf in der Editorleiste; Bereich ist die Auswahl oder der Absatz am Cursor. Der Vorschlag kommt aus
+   formulierung-web.js (frmLauf), der Vergleich steht im Panel unter dem Editor, eingesetzt wird erst nach
+   „Übernehmen“. Der Absatz geht nur an das Modell auf diesem Gerät; nichts wird hochgeladen. */
+const FRME = {offen:false, md:null, from:0, to:0, art:"umformulieren", laeuft:false, hinweis:"", karte:null, panel:null};
+
+/* Der Absatz um eine Stelle: von Leerzeile zu Leerzeile, außen ohne Leerraum. Steht die Stelle in einer
+   Leerzeile, zählt der nächste Absatz. */
+function frmEdAbsatz(value, at){
+  const v = String(value == null ? "" : value), p = Math.max(0, Math.min(Number(at) || 0, v.length));
+  const teile = [], re = /[^\n](?:[^\n]|\n(?![ \t]*\n))*/g;
+  let m; while ((m = re.exec(v))){ teile.push({from:m.index, to:m.index + m[0].length, text:m[0]}); if (!m[0]) re.lastIndex++; }
+  const t = teile.find(x => p >= x.from && p <= x.to) || teile.find(x => x.from >= p) || teile[teile.length - 1];
+  if (!t) return {from:0, to:0, text:""};
+  const roh = t.text;
+  return {from:t.from + (roh.length - roh.trimStart().length), to:t.to - (roh.length - roh.trimEnd().length), text:roh.trim()};
+}
+
+/* Bereich zum Bearbeiten: die Auswahl, sonst der Absatz am Cursor. Beide Editoren bieten `md.codemirror`. */
+function frmEdBereich(md){
+  const cm = md && md.codemirror;
+  if (!cm || typeof cm.getValue !== "function") return null;
+  const value = cm.getValue();
+  let from = 0, to = 0;
+  try { from = cm.indexFromPos(cm.getCursor("from")); to = cm.indexFromPos(cm.getCursor("to")); } catch (e) { from = 0; to = 0; }
+  if (to > from) return {value, from, to, text:value.slice(from, to), auswahl:true};
+  const p = frmEdAbsatz(value, from);
+  return {value, from:p.from, to:p.to, text:p.text, auswahl:false};
+}
+
+/* Einsetzen über denselben Weg wie die Formatierungsleiste: Milkdown baut den Editor neu auf (`edit`),
+   EasyMDE ersetzt die Spanne im CodeMirror. Die Auswahl steht danach auf dem neuen Text. */
+function frmEdErsetzen(md, text, from, to){
+  const cm = md && md.codemirror;
+  if (!cm) return false;
+  const t = String(text == null ? "" : text);
+  if (typeof cm.edit === "function"){ cm.edit(cm.getValue().slice(0, from) + t + cm.getValue().slice(to), from, from + t.length); return true; }
+  if (typeof cm.replaceRange !== "function") return false;
+  cm.replaceRange(t, cm.posFromIndex(from), cm.posFromIndex(to));
+  if (typeof cm.setSelection === "function") cm.setSelection(cm.posFromIndex(from), cm.posFromIndex(from + t.length));
+  return true;
+}
+
+/* Panel-Inhalt: Arten, Stand, Knöpfe und der Vergleich. Eigene Marke `data-frme`, damit der Klick-Handler der
+   eigenen Seite (data-frm) nicht mithört. */
+function frmEdPanelHtml(){
+  const art = (typeof FRM_ARTEN !== "undefined" ? FRM_ARTEN : []).map(a =>
+    `<button type="button" class="btn" data-frme="art" data-id="${esc(a.id)}" aria-pressed="${FRME.art === a.id}">${esc(a.label)}</button>`).join(" ");
+  const k = FRME.karte;
+  const diff = k ? k.teile.map(t => t.t === "gleich" ? esc(t.s) : t.t === "weg" ? `<del>${esc(t.s)}</del>` : `<ins>${esc(t.s)}</ins>`).join(" ") : "";
+  const zahl = (a, b, name) => `<tr><td class="dim">${name}</td><td>${a}</td><td>${b}</td></tr>`;
+  const karte = k ? `<table class="kv"><tr><td class="dim">Zahl</td><td class="dim">bisher</td><td class="dim">Vorschlag</td></tr>
+    ${zahl(k.alt.zeichen, k.neu.zeichen, "Zeichen")}${zahl(k.alt.woerter, k.neu.woerter, "Wörter")}${zahl(k.alt.saetze, k.neu.saetze, "Sätze")}</table>
+    <p>${diff}</p>` : "";
+  const knoepfe = FRME.laeuft
+    ? '<button type="button" class="btn" data-frme="stop">Anhalten</button>'
+    : k ? '<button type="button" class="btn pri" data-frme="take">Übernehmen</button> <button type="button" class="btn" data-frme="drop">Verwerfen</button>'
+        : '<button type="button" class="btn pri" data-frme="go">Vorschlag holen</button>';
+  return `<div class="row" style="gap:8px;margin-bottom:8px"><b>Formulierungshilfe</b> <span class="dim" id="frme-stand">${esc(FRME.hinweis)}</span></div>
+    <div class="row" style="gap:8px;margin-bottom:8px">${art}</div>
+    <div class="row" style="gap:8px;margin-bottom:8px">${knoepfe} <button type="button" class="btn" data-frme="close">Schließen</button></div>
+    ${karte}`;
+}
+
+function frmEdMalen(){ if (FRME.panel) FRME.panel.innerHTML = frmEdPanelHtml(); }
+function frmEdStand(){
+  const el = FRME.panel && typeof FRME.panel.querySelector === "function" ? FRME.panel.querySelector("#frme-stand") : null;
+  if (el) el.textContent = FRME.hinweis;
+}
+
+function frmEdPanel(md){
+  if (FRME.panel) return FRME.panel;   // beim Wechsel des Abschnitts räumt editorRelease() auf
+  const cm = md && md.codemirror, wrap = cm && typeof cm.getWrapperElement === "function" ? cm.getWrapperElement() : null;
+  if (!wrap || !wrap.parentNode || typeof document === "undefined") return null;
+  const el = document.createElement("section");
+  el.className = "card gw-frm-editor"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Formulierungshilfe");
+  el.addEventListener("click", frmEdKlick);
+  wrap.parentNode.insertBefore(el, wrap.nextSibling);
+  return (FRME.panel = el);
+}
+
+function frmEdSchliessen(){
+  const el = FRME.panel; if (el && typeof el.remove === "function") el.remove();
+  FRME.panel = null; FRME.offen = false; FRME.karte = null; FRME.laeuft = false; FRME.hinweis = "";
+  return true;
+}
+
+function frmEdOeffnen(md){
+  if (!md) return false;
+  FRME.md = md; FRME.offen = true; FRME.karte = null; FRME.laeuft = false; FRME.hinweis = "";
+  if (!frmEdPanel(md)) return false;
+  const b = frmEdBereich(md);
+  FRME.from = b ? b.from : 0; FRME.to = b ? b.to : 0;
+  if (!b || !b.text) FRME.hinweis = "Bitte einen Absatz schreiben oder markieren.";
+  else if (typeof frmPruef === "function"){ const p = frmPruef(b.text); if (!p.ok) FRME.hinweis = p.grund; }
+  frmEdMalen();
+  return true;
+}
+
+async function frmEdLauf(){
+  if (FRME.laeuft || !FRME.md) return false;
+  const b = frmEdBereich(FRME.md);
+  if (!b || !b.text){ FRME.hinweis = "Bitte einen Absatz schreiben oder markieren."; frmEdMalen(); return false; }
+  if (typeof frmLauf !== "function"){ FRME.hinweis = "Die Formulierungshilfe ist nicht geladen."; frmEdMalen(); return false; }
+  FRME.from = b.from; FRME.to = b.to; FRME.laeuft = true; FRME.karte = null; FRME.hinweis = "Schreibt …";
+  frmEdMalen();
+  let r;
+  try {
+    r = await frmLauf(b.text, FRME.art, {onText:t => { FRME.hinweis = "Schreibt … " + String(t == null ? "" : t).length + " Zeichen"; frmEdStand(); }});
+  } finally { FRME.laeuft = false; }
+  if (r && r.ok){ FRME.karte = r.vergleich; FRME.hinweis = ""; }
+  else FRME.hinweis = (r && r.grund) || "Kein Vorschlag.";
+  frmEdMalen();
+  return !!(r && r.ok);
+}
+
+function frmEdKlick(ev){
+  const b = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-frme]") : null;
+  if (!b) return;
+  const k = b.dataset.frme;
+  if (ev.preventDefault) ev.preventDefault();
+  if (k === "close") return frmEdSchliessen();
+  if (k === "art" && !FRME.laeuft){ FRME.art = b.dataset.id || "umformulieren"; FRME.karte = null; FRME.hinweis = ""; return frmEdMalen(); }
+  if (k === "go"){ frmEdLauf(); return; }
+  if (k === "stop"){ if (typeof frmStop === "function") frmStop(); return; }
+  if (k === "take"){
+    const t = typeof frmUebernehmen === "function" ? frmUebernehmen() : null;
+    if (t == null) return;
+    const ok = frmEdErsetzen(FRME.md, t, FRME.from, FRME.to);
+    FRME.karte = null; FRME.hinweis = ok ? "Übernommen: der neue Absatz steht im Editor." : "Der Editor nahm den Text nicht an.";
+    return frmEdMalen();
+  }
+  if (k === "drop"){
+    if (typeof frmVerwerfen === "function") frmVerwerfen();
+    FRME.karte = null; FRME.hinweis = "Verworfen: der Absatz bleibt, wie er war.";
+    return frmEdMalen();
+  }
+}
+
+function frmEdKnopf(host, md){
+  if (!host || typeof document === "undefined") return null;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "gw-editor-tool gw-frm-btn"; b.textContent = "Formulierungshilfe";
+  b.title = "Absatz oder Auswahl mit dem Modell auf diesem Gerät überarbeiten";
+  b.addEventListener("click", () => frmEdOeffnen(md));
+  host.appendChild(b); return b;
+}
 /* Kopfzeile (#1486): App und Repository stehen zweizeilig, damit die Zeile schmal bleibt.
    Die Werte und den Tooltip liefert version-web.js; hier steht nur die zweizeilige Form. */
 function kopfzeileVersion(app, repo, name){
@@ -10102,6 +11334,163 @@ GW_PORTS.afterRender = function(name, root){
   for (const [kind,label] of Object.entries(PS_EXTRA)){ const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = label; b.addEventListener("click",() => psExtraOpen(kind)); bar.appendChild(b); }
   root.appendChild(bar);
 };
+
+/* ---------- KI-Vorschlag für Beschreibung und Klappentext (#1578, Q399) ----------
+   Neben „Beschreibung“ im Formular „Projektdaten bearbeiten“ steht ein kleines KI-Symbol. Ein Klick bietet
+   „Beschreibung“, „Klappentext“ oder „Beide“; der Auftrag geht über den vorhandenen Anschluss (GW_PORTS.ai),
+   das Ergebnis erscheint als Vorschlag mit bisher und neu. Geschrieben wird erst mit „Übernehmen“ – ein Klick,
+   kein Automatismus. Ohne eingerichtete KI oder ohne Schreibrecht gibt es kein Symbol.
+   Der Klappentext gehört nicht in ghostwriter.yml, sondern in den Abschnitt „## Klappentext“ von
+   cover/rueckseite.md (wie die Ausgabeoptionen, psSection/psBackTexts). */
+const PSK_ARTEN = [["beschreibung", "Beschreibung"], ["klappentext", "Klappentext"], ["beide", "Beide"]];
+const PSK_TEXT = {description:"Beschreibung", description_short:"Kurzbeschreibung", blurb:"Klappentext"};
+const PSK_ABFRAGEN = 90;
+let PSK_WARTE_MS = 4000;
+const PSK = {offen:false, art:"", state:"", hinweis:"", vorschlag:null, id:"", timer:null, altDesc:"", altShort:"", altBlurb:""};
+function pskFeld(id){
+  try { const e = document.getElementById(id); return e && e.value != null ? String(e.value) : ""; } catch (e) { return ""; }
+}
+/* Ohne Schlüssel, ohne Zustimmung der Bibliothek oder ohne Schreibrecht gibt es keinen Vorschlag. */
+function pskGrund(){
+  if (typeof ohKey !== "function" || !ohKey()) return "Kein OpenHands-Schlüssel. Einstellungen › KI.";
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return "Die Zustimmung der Bibliothek zur Cloud-Übertragung fehlt (Bucheinstellungen › Cloud-Übertragung).";
+  const why = typeof roleWhy === "function" ? roleWhy("project.update") : "";
+  return why || "";
+}
+function pskFelder(art){
+  if (art === "klappentext") return ["blurb"];
+  if (art === "beide") return ["description", "description_short", "blurb"];
+  return ["description", "description_short"];
+}
+/* Der Auftragssatz nennt Umfang, Stilquelle und Grenzen; gespeichert wird von der KI nichts. */
+function pskAuftrag(art){
+  const b = S.book || {}, title = b.title || b.title_short || S.repo || "dieses Buch", felder = pskFelder(art);
+  const was = art === "klappentext" ? "einen Klappentext für die Rückseite"
+    : art === "beide" ? "eine Beschreibung, eine Kurzbeschreibung und einen Klappentext" : "eine Beschreibung und eine Kurzbeschreibung";
+  return `Erstelle aus dem bisherigen Buchinhalt von „${title}“ (${S.owner}/${S.repo}, Branch ${S.readRef}) ${was}. `
+    + "Lies dafür Gliederung, Kapitel- und Abschnittstitel, Zusammenfassungen und Figuren sowie das Buchprofil (ghostwriter.yml); Stil und Erzählstimme folgen dem Profil. "
+    + "Keine Floskeln und keine KI-typischen Muster (templates/qa/ki-muster.yml): keine zusammenfassenden Formeln, keine Dreierreihen, keine Moral am Ende, kein Satz, der nur ankündigt, was später kommt. "
+    + "Verrate nichts, was das Buch nicht freigibt (Wendungen, Auflösung, Ende). Beschreibung 3 bis 5 Sätze, Kurzbeschreibung ein Satz, Klappentext 80 bis 150 Wörter. "
+    + `Speichere nichts und ändere keine Datei. Antworte am Ende mit genau einem \`\`\`json-Block mit den Schlüsseln ${felder.join(", ")}.`;
+}
+/* Antwort auf die Felder zurückführen: JSON-Block (auch ohne schließende Marke), sonst nichts. */
+function pskParse(text){
+  const t = String(text == null ? "" : text), m = /```json\s*([\s\S]*?)```/i.exec(t) || /```json\s*([\s\S]*)$/i.exec(t);
+  if (!m) return {ok:false, grund:"Die Antwort enthielt keinen lesbaren Vorschlag (JSON-Block fehlt)."};
+  try {
+    const o = JSON.parse(String(m[1]).trim()), felder = {};
+    for (const k of Object.keys(PSK_TEXT)) if (typeof o[k] === "string" && o[k].trim()) felder[k] = o[k].trim();
+    if (!Object.keys(felder).length) return {ok:false, grund:"Der Vorschlag war leer."};
+    return {ok:true, felder};
+  } catch (e) { return {ok:false, grund:"Der Vorschlag ließ sich nicht lesen: " + ((e && e.message) || e)}; }
+}
+function pskVorschlagHtml(){
+  const v = PSK.vorschlag, rows = Object.keys(v).map(k => {
+    const alt = k === "blurb" ? PSK.altBlurb : k === "description" ? PSK.altDesc : PSK.altShort;
+    return `<div style="margin:6px 0"><b>${esc(PSK_TEXT[k])}</b>`
+      + `<p class="dim" style="margin:2px 0">bisher: ${alt ? esc(alt) : "noch nicht gefüllt"}</p>`
+      + `<p style="margin:2px 0">${esc(v[k])}</p></div>`;
+  }).join("");
+  return `<div style="flex:1;min-width:240px"><b>Vorschlag aus dem Buchinhalt</b>${rows}`
+    + `<div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn pri" data-psk="take">Übernehmen</button> <button type="button" class="btn" data-psk="drop">Verwerfen</button> <span class="dim">Gespeichert wird erst mit „Übernehmen“.</span></div></div>`;
+}
+function pskHtml(){
+  if (pskGrund() && !PSK.vorschlag) return "";
+  const icon = `<button type="button" class="btn" data-psk="start" title="Beschreibung aus dem Buchinhalt erstellen (KI)" aria-label="Beschreibung aus dem Buchinhalt erstellen (KI)" style="padding:2px 6px;line-height:1"><i class="ti ti-sparkles" aria-hidden="true"></i></button>`;
+  let inhalt = "";
+  if (PSK.vorschlag) inhalt = pskVorschlagHtml();
+  else if (PSK.state === "laeuft") inhalt = `<p class="dim" role="status" style="margin:0">${esc(PSK.hinweis)}</p>`;
+  else if (PSK.offen) inhalt = `<span class="dim">Was soll entstehen?</span> `
+    + PSK_ARTEN.map(([id, label]) => `<button type="button" class="btn" data-psk="art" data-art="${id}">${esc(label)}</button>`).join(" ")
+    + ` <button type="button" class="btn" data-psk="drop">Abbrechen</button>`;
+  else if (PSK.hinweis) inhalt = `<p class="dim" role="status" style="margin:0">${esc(PSK.hinweis)}</p>`;
+  return `<div id="psk-box" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 6px">${icon}${inhalt}</div>`;
+}
+function pskNeu(){
+  try { const box = document.getElementById("psk-box"); if (box) box.innerHTML = pskHtml(); } catch (e) {}
+}
+/* Ein Lauf: Auftrag starten und den Vorschlag abholen. Der Anschluss entscheidet, wie das geht (#1390). */
+async function pskStart(art){
+  const grund = pskGrund(); if (grund) return {ok:false, grund};
+  PSK.art = art; PSK.offen = false; PSK.vorschlag = null; PSK.state = "laeuft"; PSK.hinweis = "Der Auftrag läuft …";
+  PSK.altDesc = pskFeld("gw-desc"); PSK.altShort = pskFeld("gw-dshort");
+  const back = await getFile("cover/rueckseite.md", S.readRef, true).then(f => f, () => null);
+  PSK.altBlurb = psBackTexts(back ? back.text : "")[0];
+  pskNeu();
+  try { PSK.id = String((await GW_PORTS.ai.start(pskAuftrag(art), {inputs:{kind:"beschreibung", art}})) || ""); }
+  catch (e) { PSK.state = ""; PSK.hinweis = "Der Auftrag ist nicht angekommen: " + ((e && e.message) || e); pskNeu(); return {ok:false}; }
+  if (!PSK.id){ PSK.state = ""; PSK.hinweis = "Der Anschluss hat keine Kennung geliefert; einen Vorschlag kann die App so nicht abholen. Nutze den Chat mit GhostWriter."; pskNeu(); return {ok:false}; }
+  return pskWarte(1);
+}
+async function pskWarte(n){
+  const st = await GW_PORTS.ai.status(PSK.id).then(x => x, e => ({state:"err", text:String((e && e.message) || e)}));
+  if (st.state === "running" || st.state === "queued"){
+    PSK.hinweis = (st.text || "Der Lauf läuft") + " – das Formular bleibt offen.";
+    pskNeu();
+    if (n >= PSK_ABFRAGEN){ PSK.state = ""; PSK.hinweis = "Der Lauf dauert länger als erwartet. Öffne das Formular neu und sieh im Chat nach; übernommen wurde nichts."; pskNeu(); return {ok:false}; }
+    return new Promise(res => { PSK.timer = setTimeout(async () => { res(await pskWarte(n + 1)); }, PSK_WARTE_MS); });
+  }
+  PSK.state = "";
+  if (st.state === "err" || st.state === "gone" || st.state === "canceled"){
+    PSK.hinweis = "Der Lauf ist nicht durchgelaufen: " + (st.text || "ohne Meldung") + ". Übernommen wurde nichts."; pskNeu(); return {ok:false};
+  }
+  const res = await GW_PORTS.ai.result(PSK.id).then(x => x, () => null), p = pskParse(res && res.text);
+  if (!p.ok){ PSK.hinweis = p.grund + " Übernommen wurde nichts."; pskNeu(); return {ok:false}; }
+  PSK.vorschlag = p.felder; PSK.hinweis = ""; pskNeu(); return {ok:true, felder:p.felder};
+}
+/* Wurde im Formular etwas geändert, seit der Vorschlag angefordert wurde? Dann wird nichts überschrieben. */
+function pskGeaendert(){ return pskFeld("gw-desc") !== PSK.altDesc || pskFeld("gw-dshort") !== PSK.altShort; }
+/* Übernehmen schreibt Beschreibung und Kurzbeschreibung in ghostwriter.yml und den Klappentext in
+   cover/rueckseite.md – nur die betroffenen Felder, auf dem Arbeits-Branch, als Änderungspaket. */
+async function pskUebernehmen(){
+  const v = PSK.vorschlag;
+  if (!v) return {ok:false, grund:"Es liegt kein Vorschlag vor."};
+  if (PSK.state === "laeuft") return {ok:false, grund:"Der Lauf ist noch nicht beendet."};
+  if (pskGeaendert()) return {ok:false, grund:"Das Formular hat ungespeicherte Änderungen. Bitte erst speichern oder das Formular neu öffnen; übernommen wurde nichts."};
+  busy("Wird übernommen …");
+  try {
+    const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true);
+    let gy = cur.text;
+    if (v.description !== undefined) gy = projectSet(gy, "description", yq(v.description));
+    if (v.description_short !== undefined) gy = projectSet(gy, "description_short", yq(v.description_short));
+    const files = {"ghostwriter.yml":gy}, orig = {"ghostwriter.yml":cur.text};
+    if (v.blurb !== undefined){
+      const old = await getFile("cover/rueckseite.md", work, true).then(f => f, () => null);
+      files["cover/rueckseite.md"] = psSection(old ? old.text : PS_BACK_TEMPLATE, "Klappentext", "Klappentext", v.blurb);
+      orig["cover/rueckseite.md"] = old ? old.text : null;
+    }
+    const r = await commit(changed(files, orig), "Beschreibung und Klappentext aus dem Buchinhalt übernommen", {action:"project.update"});
+    S.msg = savedMsg("Vorschlag übernommen.", r);
+    PSK.vorschlag = null; PSK.art = ""; PSK.hinweis = ""; S.from = null;
+    return {ok:true, r};
+  } catch (e) { S.msg = failMsg(e); return {ok:false, grund:errText(e)}; }
+}
+function pskVerwerfen(){
+  if (PSK.state === "laeuft") return {ok:false, grund:"Der Lauf läuft noch."};
+  PSK.vorschlag = null; PSK.art = ""; PSK.offen = false; PSK.hinweis = "Verworfen: nichts wurde gespeichert."; return {ok:true};
+}
+/* Einbau: nur im Formular „Projektdaten bearbeiten“, direkt hinter der Bezeichnung „Beschreibung“. */
+function pskEinbau(name, root){
+  if (name !== "projektdaten-bearbeiten" || !root || typeof root.querySelector !== "function") return false;
+  if (pskGrund()) return false;
+  const lab = root.querySelector('label[for="gw-desc"]'); if (!lab) return false;
+  if (root.querySelector("#psk-box")) return false;
+  if (typeof lab.insertAdjacentHTML !== "function") return false;
+  lab.insertAdjacentHTML("afterend", pskHtml()); return true;
+}
+const pskPreviousRender = GW_PORTS.afterRender;
+GW_PORTS.afterRender = function(name, root){
+  if (pskPreviousRender) pskPreviousRender(name, root);
+  pskEinbau(name, root);
+};
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", async ev => {
+  const b = ev.target && ev.target.closest ? ev.target.closest("[data-psk]") : null; if (!b) return; ev.preventDefault();
+  const k = b.dataset.psk;
+  if (k === "start"){ PSK.offen = true; PSK.hinweis = ""; return pskNeu(); }
+  if (k === "art"){ await pskStart(b.dataset.art); return pskNeu(); }
+  if (k === "drop"){ pskVerwerfen(); return pskNeu(); }
+  if (k === "take"){ const r = await pskUebernehmen(); if (r.ok) return show("project"); PSK.hinweis = r.grund || ""; return pskNeu(); }
+});
 /* ---------- Bilder eines Abschnitts (#951, view.images) ----------
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
@@ -13110,160 +14499,6 @@ async function figureVorbereitungWait(key, conv, gen, pause){
   }
   figureVorbereitungSet(key, "init", "Gespräch startet noch …", gen);
 }
-/* Sandbox-Wächter (#1408, Q395): Zustand der Sandbox einer Bibliothek prüfen und eine pausierte Sandbox wecken,
-   bevor der Buch-Anker (`buch-anker-web.js`) ein Gespräch baut oder sendet. Kein Anlegen, kein Löschen, kein
-   Dauerlauf: geprüft wird nur, wenn ohnehin gesendet wird; das Vorwärmen beim Tabwechsel bleibt `vorwaermen-web.js`. */
-function sandboxWachText(state){
-  switch (String(state || "").toLowerCase()){
-    case "running": return "Sandbox ist bereit.";
-    case "starting": return "Sandbox startet noch.";
-    case "paused": return "Sandbox ist pausiert und wird geweckt.";
-    case "missing": return "Sandbox ist nicht mehr vorhanden.";
-    case "none": return "Für dieses Buch gibt es noch keine Sandbox.";
-    default: return "Zustand der Sandbox unbekannt.";
-  }
-}
-function sandboxWachWeckenNoetig(state){ return String(state || "").toLowerCase() === "paused"; }
-/* Weckt nur, wenn die Sandbox pausiert ist, und meldet den Zustand danach. Fehler bleiben still: der Aufrufer
-   entscheidet, ob er trotzdem sendet (OpenHands setzt beim Senden selbst fort). */
-async function sandboxWachPruefen(anker){
-  const rec = anker || (typeof ohAnchorGet === "function" ? ohAnchorGet(typeof ohSandboxKey === "function" ? ohSandboxKey() : "") : null);
-  if (!rec || !rec.sandbox_id) return {state:"none", sandbox_id:"", text:sandboxWachText("none")};
-  let st;
-  try { st = await ohSandboxState(rec); } catch (e) { return {state:"unbekannt", sandbox_id:rec.sandbox_id, text:sandboxWachText("")}; }
-  const state = (st && st.state) || "unbekannt";
-  if (!sandboxWachWeckenNoetig(state)) return {state, sandbox_id:(st && st.sandbox_id) || rec.sandbox_id, text:sandboxWachText(state)};
-  try { await ohSandboxResume(rec.sandbox_id); return {state:"running", sandbox_id:rec.sandbox_id, text:sandboxWachText("running"), geweckt:true}; }
-  catch (e) { return {state, sandbox_id:rec.sandbox_id, text:"Sandbox ließ sich nicht wecken; sie wird beim Senden fortgesetzt.", geweckt:false, fehler:(e && e.message) || ""}; }
-}
-/* Buch-Anker (#1581, Q395): ein Gespräch je Buch in der Sandbox der Bibliothek, kein eigener Sandbox-Start und
-   kein Verbrauch aus dem Tageskontingent. Der Anker wird erst beim ersten Senden gebaut, nie beim Seitenaufbau;
-   beim Buchwechsel wird der alte Eintrag verworfen (das Gespräch selbst räumt #1509 nach Frist ab). Die Regeln
-   stammen aus der Konto-Vorprüfung V3 (19.12.2026, `docs/openhands-api-notes.md`): im selben Ordner schreibt nur
-   einer, und ein eigenes Arbeitsverzeichnis je Gespräch sprengt die Sandbox. */
-const GW_ANKER_KEY = "gw.ki.buch.anker", GW_ANKER_SEEN = "gw.ki.buch.anker.gesehen", GW_ANKER_KURZ = 4200;
-function buchAnkerKey(){
-  return typeof S !== "undefined" && S && S.book && S.owner && S.repo
-    ? S.owner + "/" + S.repo + "#" + (S.book.branch || "") : "";
-}
-function buchAnkerAll(){
-  try { const o = JSON.parse(store.get(GW_ANKER_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
-}
-function buchAnkerGet(key){ return key ? (buchAnkerAll()[key] || null) : null; }
-function buchAnkerSet(key, rec){
-  if (!key || !rec || !rec.conversation_id) return;
-  const o = buchAnkerAll(); o[key] = rec; store.set(GW_ANKER_KEY, JSON.stringify(o));
-}
-function buchAnkerDrop(key){
-  const o = buchAnkerAll(); if (!key || !o[key]) return false;
-  delete o[key]; store.set(GW_ANKER_KEY, Object.keys(o).length ? JSON.stringify(o) : ""); return true;
-}
-/* Der Buchstand ist der gelesene Commit: ändert er sich, ist das Kontextpaket veraltet. */
-function buchAnkerStand(){ return String((typeof S !== "undefined" && S && (S.readRef || S.head)) || ""); }
-function buchAnkerStandKurz(stand){ const s = String(stand || buchAnkerStand()); return s ? s.slice(0, 7) : "unbekannt"; }
-/* weiter = Anker passt zum Buchstand; neu = bauen (fehlt, gehört zu einem anderen Stand oder wurde verworfen). */
-function buchAnkerPlan(rec, stand){
-  const jetzt = stand || buchAnkerStand();
-  if (!rec || !rec.conversation_id) return {aktion:"neu", grund:"kein Anker für dieses Buch"};
-  if (rec.verworfen) return {aktion:"neu", grund:"Anker wurde beim Buchwechsel verworfen"};
-  if (String(rec.stand || "") !== jetzt) return {aktion:"neu", grund:"Buchstand hat sich geändert"};
-  return {aktion:"weiter", grund:"Anker passt zum Buchstand"};
-}
-/* Kontextpaket: Buchprofil, Gliederung, Commit-Stand und Sicherungen als Verweis, nie Buchtext. */
-function buchAnkerPaket(opts){
-  const o = opts || {}, key = buchAnkerKey(), p = (typeof S !== "undefined" && S && S.cfg && S.cfg.project) || {};
-  const kap = typeof chapters === "function" ? chapters() : [];
-  const abschnitte = kap.reduce((n, c) => n + ((c.sections || []).length), 0);
-  const sicherungen = Number.isFinite(o.sicherungen) ? o.sicherungen : null;
-  const zeilen = [
-    "BUCH-ANKER " + key,
-    "Buch: " + (p.title || (S && S.book && S.book.title) || "ohne Titel") + (p.author ? " · " + p.author : ""),
-    "Typ/Zielgruppe/Sprache: " + [p.book_type, p.target_audience, p.language].filter(Boolean).join(" · "),
-    "Stand des Buch-Branches: " + buchAnkerStandKurz() + " (Commit " + (buchAnkerStand() || "unbekannt") + ")",
-    "Gliederung: " + kap.length + " Kapitel, " + abschnitte + " Abschnitte",
-    "Offenes Änderungspaket: " + (S && S.pr && S.pr.number ? "PR #" + S.pr.number : "keins"),
-    "Offene Sicherungen: " + (sicherungen == null ? "nicht geprüft" : sicherungen ? sicherungen + " noch nicht übernommen" : "keine"),
-    "Regeln: ein Gespräch je Buch, ein Schreiber im Arbeitsordner, keine Buchtexte hierher kopieren (nur Verweise)."
-  ];
-  const text = zeilen.filter(z => !/: $/.test(z) && !/: ·/.test(z)).join("\n");
-  return text.length > GW_ANKER_KURZ ? text.slice(0, GW_ANKER_KURZ) : text;
-}
-function buchAnkerQuotaHinweis(quota){
-  const q = quota && typeof quota === "object" ? quota : null;
-  const used = q && Number.isFinite(Number(q.sandboxes_used ?? q.used)), limit = q && Number.isFinite(Number(q.sandboxes_limit ?? q.limit));
-  if (used && limit) return "Sandbox-Kontingent heute: " + used + " von " + limit + " verbraucht.";
-  if (typeof ohQuotaBlocksNewSandbox === "function" && ohQuotaBlocksNewSandbox())
-    return "Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Der Buch-Anker arbeitet in der bestehenden Sandbox weiter.";
-  return "";
-}
-/* Beim Buchwechsel wird der Anker des vorigen Buchs verworfen. Kein Netzaufruf, kein Bauen beim Seitenaufbau. */
-function buchAnkerWach(){
-  const key = buchAnkerKey(), prev = String(store.get(GW_ANKER_SEEN) || "");
-  if (key === prev) return "";
-  store.set(GW_ANKER_SEEN, key);
-  if (prev && prev !== key && buchAnkerDrop(prev)) return prev;
-  return "";
-}
-/* Offene Sicherungen sind die Änderungspakete, die noch nicht im Buch sind (`otherPRs`). Fehlt der Leser, bleibt es offen. */
-async function buchAnkerSicherungen(){
-  if (typeof otherPRs !== "function") return null;
-  try { const l = await otherPRs(); return Array.isArray(l) ? l.length : null; } catch (e) { return null; }
-}
-/* Erst beim ersten Senden: Anker prüfen, wecken und – falls nötig – mit frischem Kontextpaket bauen. */
-async function buchAnkerBereit(){
-  const key = buchAnkerKey();
-  if (!key) return {aktion:"keins", hinweis:"Ohne offenes Buch gibt es keinen Buch-Anker."};
-  if (typeof ohKey === "function" && !ohKey()) return {aktion:"ohne-schlüssel", hinweis:"Ohne OpenHands-Schlüssel wird nichts gebaut."};
-  if (typeof ohConsentLoad === "function") await ohConsentLoad();
-  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {aktion:"ohne-zustimmung", hinweis:"Ohne Zustimmung der Bibliothek wird nichts gebaut."};
-  const plan = buchAnkerPlan(buchAnkerGet(key), buchAnkerStand());
-  const paket = buchAnkerPaket({sicherungen: await buchAnkerSicherungen()});
-  if (plan.aktion === "weiter"){
-    const rec = buchAnkerGet(key); buchAnkerSet(key, Object.assign({}, rec, {at:Date.now()}));
-    return {aktion:"weiter", id:rec.conversation_id, sandbox_id:rec.sandbox_id, paket, grund:plan.grund, hinweis:""};
-  }
-  const anker = await (typeof ohAnchorResolve === "function" ? ohAnchorResolve() : Promise.resolve(null)).catch(() => null);
-  if (!anker || !anker.sandbox_id)
-    return {aktion:"ohne-sandbox", paket, grund:plan.grund,
-      hinweis:"Für dieses Buch fehlt noch die Sandbox der Bibliothek. Sie wird beim ersten Auftrag angelegt; " + buchAnkerQuotaHinweis()};
-  if (typeof sandboxWachPruefen === "function"){
-    const wach = await sandboxWachPruefen(anker).catch(() => ({state:"unbekannt"}));
-    if (wach.state === "missing")
-      return {aktion:"sandbox-fehlt", paket, grund:plan.grund,
-        hinweis:"Die Sandbox der Bibliothek ist nicht mehr vorhanden. In den Einstellungen „Neu initialisieren“; von selbst wird nichts angelegt."};
-  }
-  const ai = typeof ohAiConfig === "function" ? await ohAiConfig().catch(() => ({})) : {};
-  const body = {sandbox_id:anker.sandbox_id, source_conversation_id:anker.conversation_id, sandbox_workspace:"same",
-    selected_repository:S.owner + "/" + S.repo, title:"Buch-Anker: " + key,
-    initial_message:{content:[{type:"text", text:paket}], run:false}};
-  if (S.book.branch) body.selected_branch = S.book.branch;
-  if (ai && ai.llm_model) body.llm_model = ai.llm_model;
-  const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
-  const run = typeof ohWaitStart === "function" ? await ohWaitStart(started, {key, book:typeof ohConsentBook === "function" ? ohConsentBook() : "", kind:"buchanker", sandbox_id:anker.sandbox_id}) : started;
-  const id = run && (run.id || run.conversation_id);
-  if (!id) return {aktion:"ohne-sitzung", paket, grund:plan.grund,
-    hinweis:"Der Buch-Anker ist noch nicht bestätigt. Bitte erneut senden; es wird kein zweites Gespräch gebaut."};
-  const rec = {conversation_id:id, sandbox_id:anker.sandbox_id, stand:buchAnkerStand(), at:Date.now(), grund:plan.grund};
-  buchAnkerSet(key, rec);
-  if (typeof ohBookSet === "function") ohBookSet(key, {conversation_id:id, sandbox_id:anker.sandbox_id, at:rec.at});
-  if (typeof ohMetric === "function") ohMetric("buchanker_neu");
-  return {aktion:"neu", id, sandbox_id:anker.sandbox_id, paket, grund:plan.grund, hinweis:""};
-}
-/* Senden geht immer über den Anker des offenen Buchs. */
-async function buchAnkerSenden(text){
-  const q = String(text || "").trim();
-  if (!q) return {ok:false, hinweis:"Keine Frage angegeben."};
-  const b = await buchAnkerBereit();
-  if (!b.id) return {ok:false, hinweis:b.hinweis || "Der Buch-Anker ist nicht bereit.", aktion:b.aktion};
-  try { await ohSend(b.id, q); return {ok:true, id:b.id, aktion:b.aktion, hinweis:b.hinweis}; }
-  catch (e) { return {ok:false, id:b.id, aktion:b.aktion, hinweis:(e && e.message) || "Der Buch-Anker hat nicht geantwortet."}; }
-}
-/* Ein Anschluss für die Oberfläche: Einstellungen und Chat greifen hier an, statt die Ablage selbst zu lesen. */
-if (typeof GW_PORTS !== "undefined") GW_PORTS.buchAnker = {key:buchAnkerKey, get:buchAnkerGet, paket:buchAnkerPaket, plan:buchAnkerPlan, bereit:buchAnkerBereit, senden:buchAnkerSenden, wach:buchAnkerWach};
-if (typeof GW_PORTS !== "undefined"){
-  const prev = GW_PORTS.afterRender;
-  GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); buchAnkerWach(); };
-}
 /* Alte Gespräche nach Frist löschen (#1509). Gespräche sind flüchtig, Buchinhalte bleiben im Repository:
    gelöscht wird nur, was zur Bibliothek gehört, älter als die Frist und nicht in Arbeit ist. Der Anker bleibt
    der Griff zur Sandbox und wird ausgenommen; Sandboxes und Sitzungssicherungen in Git bleiben unberührt. */
@@ -14270,6 +15505,7 @@ function editorAssets(){
   return GW_EDITOR.assets;
 }
 function editorRelease(){
+  if (typeof frmEdSchliessen === "function") frmEdSchliessen();   // Panel der Formulierungshilfe gehört zum Abschnitt
   const a = GW_EDITOR.active;
   if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); if (a.toolbar) a.toolbar.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
@@ -14315,6 +15551,7 @@ async function editorAttach(name, root){
       md.host.setAttribute("aria-label", label);
       toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307), sofort und ohne Netzwarten
       if (toolbar){ md.host.before(toolbar); md.gui.toolbar = toolbar; }
+      if (toolbar && typeof frmEdKnopf === "function") frmEdKnopf(toolbar, md);   // Formulierungshilfe (#1366, Q410)
       let locked;
       const syncLock = () => {
         const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
@@ -14350,6 +15587,7 @@ async function editorAttach(name, root){
     autosave:{enabled:false}, status:false, uploadImage:false, minHeight:"320px", tabSize:2,
     toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
     previewRender:editorPreview});
+  if (typeof frmEdKnopf === "function") frmEdKnopf(editor.gui.toolbar, editor);   // Formulierungshilfe (#1366, Q410)
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
   note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
   editor.codemirror.getWrapperElement().parentNode.before(note);
@@ -17806,10 +19044,6 @@ function context(){
   if (sc !== "section"){
     const prof = ["Titel: " + (p.title || p.working_title || S.book.title), "Autor: " + (p.author || ""), "Buchtyp: " + (p.book_type || ""), "Zielgruppe: " + (p.target_audience || ""), "Sprache: " + (p.language || "de"), "Beschreibung: " + (p.description || p.description_short || "")].filter(l => !/: $/.test(l)).join("\n");
     const c = sc === "chapter" ? chapters()[S.chap] : null;
-    const anker = typeof buchAnkerGet === "function" ? buchAnkerGet(buchAnkerKey()) : null;
-    const ankerZeile = typeof buchAnkerKey !== "function" ? "" : "Buch-Anker dieses Buchs: " + (anker && anker.conversation_id
-      ? "steht (Stand " + buchAnkerStandKurz(anker.stand) + ")"
-      : "noch nicht gebaut, entsteht beim ersten Senden");
     return `Du bist der Assistent in GhostWriter, einem Werkzeug für Buchprojekte auf GitHub. Antworte auf Deutsch, knapp, in Alltagssprache.
 Regeln: Nenne keine Datei-, Feld- oder Werkzeugnamen (sag „Bearbeitungsstand“, „abschließen“, „Änderungspaket“). Behaupte nie, etwas gespeichert oder geändert zu haben. Erfinde keine Fakten über das Buch. Gib nie ein ganzes Kapitel oder Buch aus. Bearbeitungsstände: planned geplant, research Recherche, brainstorming Ideensammlung, ready_to_write bereit zum Schreiben, writing Schreiben, revision Überarbeitung, ready_for_approval bereit zum Abschluss, approved abgeschlossen, in_progress in Arbeit.
 Mit buch_struktur siehst du die Gliederung (mit IDs), mit abschnitt_lesen liest du einen Abschnitt, mit kapitel_lesen Ziel und Kurzbeschreibung eines Kapitels.
@@ -17819,7 +19053,6 @@ ${skillGuide()}
 BUCHPROFIL
 ${prof}
 Offenes Änderungspaket: ${S.pr ? "#" + S.pr.number + " (noch nicht ins Buch übernommen)" : "keins"}
-${ankerZeile}
 ${c ? `
 GEÖFFNETES KAPITEL ${S.chap + 1} „${c.title}“ (ID ${c.id}, Stand ${c.status})
 Abschnitte: ${c.sections.map((s, si) => `${S.chap + 1}.${si + 1} ${s.title} [${s.status}] (ID ${s.id})`).join("; ") || "keine"}` : ""}`;

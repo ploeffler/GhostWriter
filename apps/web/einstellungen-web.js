@@ -1162,6 +1162,31 @@ function ohForget(id){
   const last = ohConv(); if (last && last.id === id) ohConvWrite(null);
   OH_SESSIONS = OH_SESSIONS.filter(s => s.id !== id);
 }
+/* Gesundheitsblock der Sandbox (#1251, Q417): frische Antworten von Sandbox, Anker-Sitzung und Repositories.
+   Kein Cache, keine Reparatur: nur lesen und anzeigen. Secrets stehen nicht in den übernommenen Feldern. */
+async function ohGesundheitLaden(){
+  SW.laeuft = true; SW.msg = "";
+  try {
+    const anchor = await ohAnchorResolve();
+    if (!anchor){ SW.daten = swDaten(null, null, null, "none"); SW.at = Date.now(); return SW.daten; }
+    const id = anchor.sandbox_id || "";
+    let sb = null, hinweis = "";
+    if (id){
+      try { sb = await ohSandboxGet(id); }
+      catch (e){ if (e && (e.status === 404 || e.status === 410)) hinweis = "missing"; else throw e; }
+      if (!sb && !hinweis) hinweis = "missing";
+    }
+    let conv = null;
+    if (anchor.conversation_id){
+      const l = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(anchor.conversation_id));
+      conv = (Array.isArray(l) ? l : (l && (l.items || [])) || [])[0] || null;
+    }
+    SW.daten = swDaten(sb, conv, anchor, hinweis);
+    SW.at = Date.now();
+  } catch (e){ SW.msg = errText(e); SW.daten = null; }
+  finally { SW.laeuft = false; SW.at = SW.at || Date.now(); }
+  return SW.daten;
+}
 function ohBody(){
   const key = ohKey(), sess = ohSessionConv(), yes = ohConsentOk();
   const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Die Zustimmung gilt für die Bibliothek, ein Buch kann widersprechen.</p>
@@ -1195,6 +1220,7 @@ function ohBody(){
   const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
+    ${typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg}) : ""}
     ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -1470,18 +1496,171 @@ function kiServerCard(){
     <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Erweitert › Herkunft dieser App</b>.</p></section>`;
 }
+/* Reiter „KI“: „Wer arbeitet für mich?“ (#1582, Q416). Ein Begriff, ein Standard: der Chef im Zugangsregister
+   (accesses.*.boss in ai.yml) ist der Standard der Bibliothek. Fachwörter wie Executor, Sandbox und Zugang
+   erscheinen nur in der Darstellung „erweitert“; einfache Wörter gelten sonst. */
+const KI_WHO = [
+  {id:"anthropic", name:"Claude (Anthropic)", built:true},
+  {id:"openhands", name:"OpenHands", built:true},
+  {id:"google", name:"Google", built:false},
+  {id:"openai", name:"OpenAI", built:false}
+];
+const KI_EXCEPTION_ROLES = ["research", "writing", "revision", "fact_check", "queue_processing"];
+/* Darstellung aus dem Assistenten-Profil der Bibliothek (assistant.yml); ohne Angabe gilt „übersichtlich“. */
+function kiDetail(){
+  const d = String((typeof libAssistant === "function" ? libAssistant() : {}).display || "");
+  return d === "erweitert" ? "erweitert" : d === "einfach" || d === "text" ? "einfach" : "uebersichtlich";
+}
+function kiAdvanced(){ return kiDetail() === "erweitert"; }
+function kiWhoCurrent(){
+  const boss = kiAccessList().find(c => c.boss && c.enabled);
+  const id = boss ? boss.id : String(kiLibAi().default_provider || "");
+  return KI_WHO.some(w => w.id === id) ? id : "";
+}
+function kiWhoState(id){
+  if (id === "openhands") return ohKey()
+    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
+  if (id === "anthropic" && typeof gwAnthropicKey === "function") return gwAnthropicKey()
+    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
+  const def = KI_ACCESS_DEFS.find(d => d.id === id);
+  return kiKeySet(def ? def.key_name : id)
+    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
+}
+function kiWhoCard(){
+  const cur = kiWhoCurrent(), state = cur ? kiWhoState(cur) : null;
+  const rows = KI_WHO.map(w => {
+    const s = w.built ? kiWhoState(w.id) : {ok:false, text:"kommt noch"};
+    return `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:var(--font-14)${w.built ? "" : ";opacity:.6"}">
+      <input type="radio" name="ki-who" value="${w.id}" data-act="set-ki-who"${w.id === cur ? " checked" : ""}${w.built ? "" : " disabled"}>
+      <span><b>${esc(w.name)}</b><div class="dim">${esc(s.text)}</div></span></label>`;
+  }).join("");
+  const missing = cur && state && !state.ok
+    ? `<p class="dim" role="status" style="margin:6px 0">Für ${esc(kiProviderName(cur))} fehlt auf diesem Gerät der Schlüssel. Dieses Gerät weicht auf einen hier eingerichteten Dienst aus; <button class="link" data-act="set-tab" data-tab="zugang">Schlüssel eintragen</button>.</p>` : "";
+  const book = S.book ? `<p class="dim" style="margin:6px 0">Die KI-Erlaubnis für dieses Buch steht in den Bucheinstellungen: <button class="link" data-act="ps-open-consent">KI-Erlaubnis (Buch)</button>.</p>` : "";
+  return `<section class="card"><b>Wer arbeitet für mich?</b>
+    <p class="dim" style="margin:6px 0">Deine Wahl gilt für die Bibliothek und für jeden Auftrag, der nichts Eigenes nennt. Gespeichert wird erst nach der Freigabefrage als Commit in <code>ai.yml</code>; Schlüsselwerte bleiben auf diesem Gerät.</p>
+    ${rows}${missing}
+    <p class="dim" style="margin:6px 0">Gilt für die Bibliothek: <b>${cur ? esc(kiProviderName(cur)) : "noch nicht gewählt"}</b>.</p>${book}
+    <div id="setkiwho" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+function kiExceptionOwn(role){ const r = (kiLibAi().roles || {})[role]; return String((r && r.provider) || ""); }
+function kiExceptionRows(){
+  return KI_EXCEPTION_ROLES.map(role => {
+    const eff = kiResolveRole(role), own = kiExceptionOwn(role);
+    const other = eff.providerOrigin === "book" ? "im Buch anders: " + kiProviderName(eff.provider)
+      : eff.providerOrigin === "series" ? "in der Serie anders: " + kiProviderName(eff.provider) : "";
+    const sel = `<select id="ki-ex-${role}" style="width:100%"><option value=""${own ? "" : " selected"}>wie Standard</option>` +
+      KI_WHO.map(w => `<option value="${w.id}"${own === w.id ? " selected" : ""}${w.built ? "" : " disabled"}>${esc(w.name)}${w.built ? "" : " (kommt noch)"}</option>`).join("") + `</select>`;
+    return `<tr><td>${esc(KI_ROLE_LABEL[role] || role)}${other ? `<div class="dim">${esc(other)}</div>` : ""}</td><td>${sel}</td></tr>`;
+  }).join("");
+}
+function kiExceptionCard(){
+  const n = KI_EXCEPTION_ROLES.filter(r => kiExceptionOwn(r)).length;
+  const bookDiff = KI_EXCEPTION_ROLES.some(r => kiResolveRole(r).providerOrigin === "book");
+  const bookLink = bookDiff ? ` Im Buch steht etwas anderes – ändere es dort: <button class="link" data-act="ps-open-provider">im Buch ändern</button>.` : " Serie und Buch können sie überschreiben.";
+  return `<section class="card"><b>Ausnahmen je Aufgabe</b>
+    <details${n ? " open" : ""}><summary>Ausnahmen (${n})</summary>
+      <p class="dim" style="margin:6px 0">Ohne Ausnahme gilt für jede Aufgabe deine Wahl oben. Eine Ausnahme gilt für die Bibliothek.${bookLink}</p>
+      <table class="kv">${kiExceptionRows()}</table>
+      <button class="btn" data-act="set-ki-ex-save">Ausnahmen speichern</button>
+      <div id="setkiex" class="dim" role="status" style="margin-top:6px"></div></details></section>`;
+}
+function kiCostCard(){
+  return `<section class="card"><b>Kosten</b><p class="dim" style="margin:6px 0">Heute etwa <b>noch keine Messung</b> · diesen Monat etwa <b>noch keine Messung</b>. Die App führt noch kein eigenes Kostenbuch; die Kosten eines Laufs stehen bei seiner Sitzung (Reiter „Erweitert“) und in der Antwort des Dienstes.</p></section>`;
+}
+/* Eine Änderung in ai.yml: bauen, prüfen, als ein Commit schreiben. Schlüsselwerte kommen hier nie vor. */
+async function kiAiWrite(change, message){
+  const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
+  const data = (cur && window.jsyaml.load(cur.text || "")) || {};
+  const schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
+  const old = data.ai && typeof data.ai === "object" && !Array.isArray(data.ai) ? data.ai : (SET.aiLib || {});
+  const built = kiAiRebuild(old, kiAiKnownFields(schema)), ai = built.ai;
+  change(ai);
+  data.ai = ai;
+  const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
+  const errors = []; psCheck(schema, data, "ai", errors);
+  if (errors.length) throw {message:"Nicht gespeichert: " + errors.join("; ")};
+  const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return false; }
+  await commitDefault(diff, message, "project.providers.update");
+  aiLibSet(ai);
+  return true;
+}
+async function kiWhoSave(id){
+  const def = KI_ACCESS_DEFS.find(d => d.id === id), who = KI_WHO.find(w => w.id === id);
+  if (!def || !who) throw {message:"Unbekannter Dienst."};
+  if (!who.built) throw {message:who.name + " kommt noch. Wähle Claude (Anthropic) oder OpenHands."};
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  if (!confirm("Wer arbeitet für dich?\n\nAb jetzt: " + who.name + ".\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben und gilt für die Bibliothek. Schlüsselwerte bleiben auf diesem Gerät.")) return settingsView("ki");
+  await kiAiWrite(ai => {
+    const accesses = ai.accesses && typeof ai.accesses === "object" && !Array.isArray(ai.accesses) ? ai.accesses : {};
+    for (const d of KI_ACCESS_DEFS){
+      const e = Object.assign({}, accesses[d.id] || {});
+      if (d.id === id){ e.enabled = true; e.boss = true; } else delete e.boss;
+      if (Object.keys(e).length) accesses[d.id] = e; else delete accesses[d.id];
+    }
+    ai.accesses = accesses; ai.default_provider = id;
+    const model = String((accesses[id] || {}).model || def.model || ""); if (model) ai.default_model = model;
+  }, "Standard für KI-Aufträge geändert: " + who.name);
+  S.msg = {kind:"ok", html:`<b>Gespeichert.</b> Ab jetzt arbeitet <b>${esc(who.name)}</b> für die Bibliothek; Ausnahmen je Aufgabe gelten weiter.`};
+  return settingsView("ki");
+}
+async function kiExceptionSave(){
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  const roles = Object.assign({}, kiLibAi().roles || {}), picked = [];
+  for (const role of KI_EXCEPTION_ROLES){
+    const v = (($("ki-ex-" + role) || {}).value || "").trim();
+    if (v){ roles[role] = {provider:v}; picked.push(`${KI_ROLE_LABEL[role] || role}: ${kiProviderName(v)}`); }
+    else delete roles[role];
+  }
+  if (!confirm("Ausnahmen je Aufgabe speichern?\n\n" + (picked.length ? picked.join("\n") : "Keine Ausnahme: jede Aufgabe folgt dem Standard.") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben.")) return settingsView("ki");
+  await kiAiWrite(ai => { if (Object.keys(roles).length) ai.roles = roles; else delete ai.roles; },
+    "Ausnahmen je Aufgabe geändert");
+  S.msg = {kind:"ok", html:"<b>Ausnahmen gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
+  return settingsView("ki");
+}
 function kiBody(){
   /* Der Ort folgt der Datei (#1382): Anbieter, Plugins und Widerspruch des Buchs stehen in ghostwriter.yml und
      damit in den Bucheinstellungen. Hier bleibt nur, was für Gerät und Bibliothek gilt, plus der Weg dorthin. */
   const provider = S.book
     ? `<p class="dim" style="margin:6px 0">Modellanbieter und Modell des offenen Buchs stehen in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-provider">Modellanbieter (Buch)</button></p>`
     : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
-  return kiExecutorCard() + provider + kiSeriesCard() + kiConfigCard() + ohBody();
+  /* Fachwörter (Executor, Herkunftstabelle) erst in der Darstellung „erweitert“ (#1582, Q416). */
+  const technical = kiAdvanced() ? kiExecutorCard() + kiConfigCard() : "";
+  return kiWhoCard() + kiExceptionCard() + kiCostCard() + provider + kiSeriesCard() + technical + ohBody();
 }
-/* Reiter „Modelle und Zugänge“ (#1582): Gerüst. Die Zugänge selbst bearbeitet bis Q415 die Bibliothek. */
+/* Schlüssel von Claude (Anthropic) und Verbindungstest (#1584, Q415). Der Wert liegt nur in diesem Browser:
+   nicht geräteübergreifend, nicht im Repository, nie in einer Meldung. Die Anfrage selbst stellt
+   ai/anthropic-web.js; hier stehen nur Feld, Knöpfe und der Klartext des Ergebnisses. */
+function anthropicKeyStored(){ return typeof gwAnthropicKey === "function" && !!gwAnthropicKey(); }
+function anthropicKeyCard(){
+  const has = anthropicKeyStored();
+  return `<section class="card"><b>Claude (Anthropic)</b><p class="dim" style="margin:6px 0">Der Schlüssel wird <b>nur in diesem Browser</b> gespeichert: nicht auf anderen Geräten, nicht im Repository. Gespeicherte Schlüssel werden nie angezeigt. Ohne Schlüssel bleibt OpenHands der Weg.</p>
+    <table class="kv"><tr><td>Schlüssel<div class="dim">${has ? "gespeichert" : "kein Schlüssel"}</div></td><td>
+      <input type="password" id="set-anth-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-anth-key-save">Speichern</button><button class="btn" data-act="set-anth-key-del">Löschen</button><button class="btn" data-act="set-anth-test">Verbindung testen</button></div></td></tr></table>
+    <p class="dim" style="margin:6px 0">Der Test schickt eine winzige Anfrage ohne Buchinhalt und nennt Modell und Antwort.</p>
+    <div id="setanth" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+/* Der Verbindungstest heißt in der Schnittstelle A1 (#1643) gwAnthropicConnect; bis sie gemergt ist, gilt der
+   bereits ausgelieferte gwAnthropicTest aus #1640. Beide liefern dieselbe Form {ok, model, text, message}. */
+function anthropicConnectFn(){
+  if (typeof gwAnthropicConnect === "function") return gwAnthropicConnect;
+  if (typeof gwAnthropicTest === "function") return gwAnthropicTest;
+  return null;
+}
+async function anthropicTestText(){
+  const connect = anthropicConnectFn();
+  if (!connect) return "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen.";
+  const r = await connect();
+  if (!r || !r.ok) return (r && r.message) || "Der Verbindungstest ist gescheitert.";
+  const said = String(r.text || "").trim();
+  return "Verbindung in Ordnung" + (r.model ? " · Modell " + r.model : "") + (said ? " · Antwort: „" + (said.length > 80 ? said.slice(0, 80) + "…" : said) + "“" : "") + ".";
+}
+/* Reiter „Modelle und Zugänge“ (#1582): Schlüssel der Dienste und der Weg zu den Zugängen der Bibliothek. */
 function kiZugangBody(){
   const n = Object.keys(kiKeys()).length;
-  return `<section class="card"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
+  return anthropicKeyCard() + `<section class="card"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Zugänge der Bibliothek öffnen</button></section>`;
 }
 /* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Reihenfolge nach Zweck; der zuletzt
@@ -1511,6 +1690,57 @@ async function setConn(){
   if (S.owner){ try { const r = await GW_PORTS.git.repoInfo(S.owner, S.repo); out.perms = r && r.permissions || null; out.priv = r && r.private; } catch (e) {} }
   try { const r = await rest("GET", "/rate_limit"); out.rate = r && r.resources && r.resources.core; } catch (e) {}
   return out;
+}
+/* Öffentliches Repository mit verborgenem Buchtext (#925, Q407): dieselbe Regel wie scripts/site_exposure.py,
+   hier nur aus den Angaben, die die App ohne Manuskripttext bekommt (Sichtbarkeit, Buch-Branches, public.show/content).
+   Geprüft wird ausschließlich bei öffentlichem Repository; privat oder unbekannt heißt: keine Warnung. */
+function exposureReason(pub){
+  const show = !!(pub && pub.show === true), mode = pub && pub.content ? String(pub.content) : "approved";
+  if (!show) return "nicht veröffentlicht (public.show fehlt)";
+  if (mode === "listing") return "nur als Eintrag ohne Text (public.content: listing)";
+  if (mode === "excerpt") return "nur als Leseprobe (public.content: excerpt)";
+  if (mode === "draft") return "";   // draft: die Website zeigt ohnehin alles
+  return `in nicht freigegebenen Abschnitten (public.content: ${mode})`;
+}
+function exposureFindings(books){ return (books || []).filter(b => b && b.reason); }
+/* Karte für den Reiter Konto. Leer, solange die Sichtbarkeit nicht „öffentlich“ ist. */
+function exposureCardHtml(state){
+  state = state || {};
+  if (state.priv !== false) return "";
+  const books = state.books || [], open = exposureFindings(books);
+  if (!books.length) return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Das Repository ist öffentlich. Ein Buch-Branch wurde nicht gefunden; nichts zu beanstanden.</p></section>`;
+  if (!open.length) return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b><p style="margin:6px 0">✓ Kein verborgener Buchtext: ${books.length === 1 ? "das Buch zeigt" : `alle ${books.length} Bücher zeigen`} den ganzen Text auf der Website.</p></section>`;
+  const list = open.slice(0, 8).map(b => `<li><b>${esc(b.branch)}</b>${b.title ? ` (${esc(b.title)})` : ""}: ${esc(b.reason)}</li>`).join("");
+  return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b>
+    <p style="margin:6px 0"><b>⚠ Nicht veröffentlichter Buchtext ist auf GitHub lesbar.</b> Die Website zeigt nur Freigegebenes; das Repository zeigt alles: Entwürfe, frühere Fassungen und Bücher ohne Freigabe (#925).</p>
+    <ul style="margin:6px 0 6px 18px">${list}</ul>${open.length > 8 ? `<p class="dim" style="margin:0 0 6px">… und ${open.length - 8} weitere</p>` : ""}
+    <p class="dim" style="margin:6px 0">Ein privates Buch gehört in eine private Bibliothek. Für „private Bücher, öffentliche Seite“ ist ein eigenes Seiten-Repository geplant (#925, Variante C). Die vollständige Prüfung mit Wortzahlen: <code>python3 scripts/site_exposure.py --repo ${esc(state.repo || "owner/name")}</code></p></section>`;
+}
+/* Einmal je Aufruf der Einstellungen: Branch-Liste und je Buch-Branch der public-Block, höchstens 20 Bücher. */
+async function setExposure(priv){
+  const el = $("set-exposure");
+  if (!el) return null;
+  if (priv !== false){ el.innerHTML = ""; return null; }
+  el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Wird geprüft …</p></section>`;
+  const state = {priv, repo:S.owner && S.repo ? S.owner + "/" + S.repo : "", books:[]};
+  try {
+    let prefix = "buch/";
+    const man = await GW_PORTS.git.getFile("ghostwriter-manifest.yml", "", {optional:true}).catch(() => null);
+    try { const m = window.jsyaml.load((man && man.text) || "") || {}; prefix = String((m.library && m.library.book_prefix) || prefix); } catch (e) {}
+    const branches = ((await GW_PORTS.git.listBranches(S.owner, S.repo)) || []).map(b => b && b.name).filter(n => n && String(n).startsWith(prefix)).slice(0, 20);
+    for (const branch of branches){
+      let cfg = {};
+      try { const f = await GW_PORTS.git.getFile("ghostwriter.yml", branch, {optional:true}); cfg = f ? (window.jsyaml.load(f.text || "") || {}) : {}; } catch (e) {}
+      const p = cfg.project || {};
+      state.books.push({branch, title:p.title || p.working_title || "", reason:exposureReason(cfg.public)});
+    }
+    if (!branches.length && S.cfg){ const p = S.cfg.project || {}; state.books.push({branch:(S.book && S.book.branch) || "Standard-Branch", title:p.title || p.working_title || "", reason:exposureReason(S.cfg.public)}); }
+  } catch (e) {
+    el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Prüfung nicht möglich: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`;
+    return state;
+  }
+  el.innerHTML = exposureCardHtml(state);
+  return state;
 }
 async function setDevice(){
   const d = {};
@@ -2183,6 +2413,8 @@ function librarySettingsButton(root){
 async function settingsView(openGroup){
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …"); ohQuotaShow(); if (ohKey()) ohQuotaLoad();
+  /* Darstellung des Assistenten-Profils (assistant.yml) entscheidet, ob Fachwörter erscheinen (#1582, Q416). */
+  if (!SET.assistant){ try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = {}; } }
   SET.aiWarn = [];
   const aiLib = kiReadYaml("ai.yml", "ai.yml").then(d => d.ai || {});
   const sid = kiSeriesId();
@@ -2195,7 +2427,7 @@ async function settingsView(openGroup){
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section>`;
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section><div id="set-exposure"></div>`;
   const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div>${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "update") : ""}</section>`;
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
   const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
@@ -2226,6 +2458,8 @@ async function settingsView(openGroup){
   let active = setTabFrom(openGroup) || setTabFrom(stored);
   if (!active) active = (SET_TABS.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || SET_TABS[0]).key;
   if (stored !== active) store.set(SET_TAB_KEY, active);
+  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“. */
+  if (active === "ki" && ohKey() && !SW.at && !SW.laeuft) ohGesundheitLaden().then(() => settingsView("ki")).catch(() => {});
   const body = {
     konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
     ki: kiBody(),
@@ -2238,6 +2472,7 @@ async function settingsView(openGroup){
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}<div class="set-tabs" role="tablist" aria-label="Einstellungen">${SET_TABS.map(t => setTabButton(t, status[t.key], t.key === active)).join("")}</div>${SET_TABS.map(t => setPanel(t, status[t.key], t.key === active, body[t.key])).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   window.scrollTo(0, 0);
+  setExposure(conn.priv).catch(() => {});
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {settings:settingsView, "library-settings":librarySettingsView});
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") librarySettingsButton(root); }; }
@@ -2280,12 +2515,33 @@ document.addEventListener("click", async ev => {
     kiKeyWrite(id, v); if (inp) inp.value = ""; return kiKeysBack(); }
   if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return kiKeysBack(); }
   if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
+  if (a === "set-ki-who"){ ev.preventDefault(); const el = $("setkiwho"); if (el) el.textContent = "Wird geprüft …";
+    try { await kiWhoSave(b.value); } catch (e) { const msg = (e && e.message) || String(e); if (el) el.textContent = msg; else S.msg = {kind:"err", text:msg}; return settingsView("ki"); } return; }
+  if (a === "set-ki-ex-save"){ ev.preventDefault(); const el = $("setkiex"); if (el) el.textContent = "Wird gespeichert …";
+    try { await kiExceptionSave(); } catch (e) { const msg = (e && e.message) || String(e); if (el) el.textContent = msg; else S.msg = {kind:"err", text:msg}; return settingsView("ki"); } return; }
+  if (a === "set-anth-key-save"){ ev.preventDefault(); const v = (($("set-anth-key") || {}).value || "").trim();
+    if (!v){ const el = $("setanth"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
+    if (typeof gwAnthropicKeyWrite !== "function"){ const el = $("setanth"); if (el) el.textContent = "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen."; return; }
+    gwAnthropicKeyWrite(v); return settingsView("zugang"); }
+  if (a === "set-anth-key-del"){ ev.preventDefault();
+    if (typeof gwAnthropicKeyWrite !== "function") return;
+    gwAnthropicKeyWrite(""); return settingsView("zugang"); }
+  if (a === "set-anth-test"){ ev.preventDefault(); const el = $("setanth"); if (el) el.textContent = "Wird geprüft …";
+    const t = await anthropicTestText(); if (el) el.textContent = t; else S.msg = {kind:"ok", text:t}; }
   if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
     if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     ohKeyWrite(v); if (S.book) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
   if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
   if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
   if (a === "set-oh-check"){ ev.preventDefault(); const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …"; await ohBookCheck({force:true}); return settingsView("ki"); }
+  if (a === "set-oh-gesundheit-pruefen"){ ev.preventDefault();
+    const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …";
+    await ohGesundheitLaden(); return settingsView("ki"); }
+  if (a === "set-oh-gesundheit-resume"){ ev.preventDefault();
+    const anchor = ohAnchorGet(ohSandboxKey()), id = (anchor && anchor.sandbox_id) || (SW.daten && SW.daten.sandboxId) || "";
+    const el = $("setohcheck"); if (el) el.textContent = "Sandbox wird fortgesetzt …";
+    try { await ohSandboxResume(id); } catch (e){ SW.msg = errText(e); }
+    await ohGesundheitLaden(); return settingsView("ki"); }
   if (a === "set-oh-clean-days"){ ev.preventDefault(); if (typeof gwCleanSetDays === "function") gwCleanSetDays(b.dataset.days); return settingsView("ki"); }
   if (a === "set-oh-clean-run"){ ev.preventDefault(); const el = $("setohclean"); if (el) el.textContent = "Wird aufgeräumt …";
     try { const n = await gwCleanRun(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); } }

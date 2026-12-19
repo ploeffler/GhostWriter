@@ -136,7 +136,11 @@ function make(o){
   assert.equal(api.kiStatus().state, "warn");
   assert.match(api.kiStatus().text, /kein Schlüssel/);
   let html = api.kiBody();
-  assert.match(html, /<b>Ausführender Dienst<\/b>/, "wer ausführt, steht weiter in den allgemeinen Einstellungen");
+  assert.match(html, /<b>Wer arbeitet für mich\?<\/b>/, "die Wahl steht oben im Reiter KI (#1582, Q416)");
+  assert.equal(/Ausführender Dienst/.test(html), false, "Executor-Wort erst in der Darstellung „erweitert“");
+  api.SET.assistant = {display:"erweitert"};
+  assert.match(api.kiBody(), /<b>Ausführender Dienst<\/b>/, "in „erweitert“ steht der ausführende Dienst");
+  api.SET.assistant = null;
   // #1382: Anbieter und Modell des Buchs stehen in den Bucheinstellungen, nicht hier
   assert.equal(/id="ki-prov"/.test(html), false, "kein Buch-Anbieterfeld in den allgemeinen Einstellungen");
   assert.equal(/id="ki-model"/.test(html), false, "kein Buch-Modellfeld in den allgemeinen Einstellungen");

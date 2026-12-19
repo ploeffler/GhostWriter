@@ -4,7 +4,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const web = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
-const src = web("ai/lauf-anschluss-web.js") + "\n" + web("einstellungen-web.js") + "\n" + web("figuren-chat-web.js");
+const src = web("ai/executor-web.js") + "\n" + web("ai/lauf-anschluss-web.js") + "\n" + web("einstellungen-web.js") + "\n" + web("figuren-chat-web.js");
 const CLONE_DETAIL = "Could not clone the selected repository 'chillyconcane/YAWA' at branch 'buch/barawitzkas-neffe'. "
   + "Check that the repository and branch exist and that you have access to them, then try again.";
 

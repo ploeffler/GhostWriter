@@ -51,7 +51,11 @@ async function getFile(p){if(p===".ghostwriter/plugins/guide/plugin.yml")return 
 </script>
 <script src="baustein-web.js"></script><script src="editor-web.js"></script><script src="vendor/gw-lite.js"></script>
 <script>
-function draw(text){GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Test',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:text,APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de');return editorAttach('abschnitt-bearbeiten',$('gw'));}
+/* „+ Baustein“ kommt erst, wenn der Katalog gelesen ist (#1585): die Leiste steht sofort, der Knopf folgt.
+   Darum wartet draw() auf ihn, sonst prüft der Lauf einen Zustand, den es so nie gibt. */
+const hatPlugins=()=>!!(S.cfg&&S.cfg.plugins&&Object.keys(S.cfg.plugins).length);
+const until=async(fn,ms=3000)=>{const t=Date.now();while(Date.now()-t<ms){if(fn())return true;await tick();}return !!fn();};
+async function draw(text){GW.render('abschnitt-bearbeiten',{HEAD_SHA:'a'.repeat(40),SECTION_ID:'sec-1',SECTION_NUMBER:'1.1',SECTION_TITLE:'Test',SECTION_STATUS:'writing',SECTION_MANUSCRIPT:text,APPROVAL_WRITING:'true',APPROVAL_SECTION:'false',FACT_CHECK:'disabled',CHARACTERS:[],MARKERS:[]},$('gw'),'de');const a=await editorAttach('abschnitt-bearbeiten',$('gw'));if(hatPlugins())await until(btn);else{await tick();await tick();}return a;}
 const assert=(v,m)=>{if(!v)throw Error(m);};
 const q=(s)=>document.querySelector(s), btn=()=>q('.gw-bs-btn'), cm=()=>GW_EDITOR.active.editor.codemirror, val=()=>GW_EDITOR.active.editor.value();
 const type=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};

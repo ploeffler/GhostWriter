@@ -179,3 +179,11 @@
 
 /* #1501: Die Manuskript-Beschriftung aus dem Widget bleibt für Screenreader da, nimmt aber keinen Platz ein. */
 #gw-abschnitt label[for="gw-ms"]{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Formulierungshilfe im Editor (#1366, Q410): Panel unter dem Editor, Knopf in der Leiste wie die übrigen Werkzeuge.
+   Der Vergleich nutzt del/ins aus web.css; hier nur Abstand und Zeilenumbruch. */
+.gw-frm-editor{margin-top:10px}
+.gw-frm-editor .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.gw-frm-editor table.kv{margin:6px 0}
+.gw-frm-editor del{color:var(--text-danger)}
+.gw-frm-editor ins{color:var(--text-success);text-decoration:none;font-weight:600}

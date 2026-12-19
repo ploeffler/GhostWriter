@@ -4,7 +4,7 @@
 const GW_AI_OPERATIONS = Object.freeze(["capabilities", "submit", "poll", "continue", "cancel", "usage"]);
 const GW_AI_STATUSES = Object.freeze(["ok", "pending", "uncertain", "error", "capability_missing"]);
 const GW_AI_ERROR_CLASSES = Object.freeze(["auth", "rate_limit", "quota", "budget", "unavailable", "invalid", "capability_missing", "unknown"]);
-const GW_AI_DEFAULT_MODELS = Object.freeze({anthropic: "claude-3-5-haiku-latest", openai: "gpt-4o-mini", google: "gemini-2.0-flash"});
+const GW_AI_DEFAULT_MODELS = Object.freeze({anthropic: "claude-haiku-5-5", openai: "gpt-4o-mini", google: "gemini-2.0-flash"});
 const GW_AI_USAGE_FIELDS = Object.freeze([
   "job_id", "attempt", "dispatch_id", "repository_id", "provider", "model", "effort", "execution", "pricing",
   "base_commit", "content_hash", "sandbox_start", "sandbox_reuse", "sandbox_resume", "sandbox_id", "start_task_id",

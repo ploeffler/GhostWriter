@@ -1,0 +1,127 @@
+// Reiter „KI“: „Wer arbeitet für mich?“, Ausnahmen je Aufgabe, Kosten (#1582, Q416).
+// Aufruf: node apps/web/tests/ki-wer-arbeitet.test.cjs
+"use strict";
+const assert = require("node:assert/strict");
+const harness = require("./harness-web.cjs");
+const KEY = "sk-ant-geheim-1234567890";
+
+function make(o){
+  o = o || {};
+  const mem = new Map(Object.entries(o.store || {})), commits = [];
+  let aiYml = o.aiYml || {ai:{}};
+  const ctx = {
+    S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
+    esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: id => (o.elements || {})[id] || null,
+    document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}, jsyaml: {load: t => JSON.parse(t), dump: v => JSON.stringify(v)}},
+    navigator: {}, GW_PORTS: {}, console, confirm: () => o.confirm !== false,
+    settingsView: () => {}, librarySettingsView: () => {}, needWrite: () => {}, roleWhy: () => "",
+    defaultBranch: async () => "main",
+    getFile: async path => ({text: path === "ai.yml" ? JSON.stringify(aiYml) : JSON.stringify(o.schema || {})}),
+    changed: (next, prev) => (JSON.stringify(next) === JSON.stringify(prev) ? [] : [{path:Object.keys(next)[0], text:next[Object.keys(next)[0]]}]),
+    commitDefault: async (diff, msg, action) => { commits.push({diff, msg, action}); },
+    psCheck: (sc, v, path, out) => {},
+    fetch: async () => ({ok:true, status:200, json: async () => ({data:[]})})
+  };
+  harness.settings(ctx, "kiWhoCard, kiWhoCurrent, kiWhoState, kiWhoSave, kiExceptionCard, kiExceptionSave, kiExceptionOwn, kiCostCard, kiDetail, kiAdvanced, kiBody, kiProvider, kiAccessList, kiLibAi, KI_WHO, KI_EXCEPTION_ROLES, SET, S, GW_ANTHROPIC_KEY", null, ["kontingent-web.js"]);
+  ctx.settingsView = () => {};
+  ctx.api.SET.aiLib = o.aiLib || {};
+  ctx.api.SET.assistant = o.assistant;
+  ctx.setAiYml = v => { aiYml = v; };
+  return {ctx, api: ctx.api, mem, commits};
+}
+
+(async () => {
+  // 1. Vier Dienste zur Wahl; Google und OpenAI stehen ausgegraut mit „kommt noch“ (#1582)
+  let t = make();
+  let html = t.api.kiWhoCard();
+  assert.match(html, /<b>Wer arbeitet für mich\?<\/b>/);
+  for (const n of ["Claude (Anthropic)", "OpenHands", "Google", "OpenAI"]) assert.match(html, new RegExp(n.replace(/[()]/g, "\\$&")));
+  assert.match(html, /value="anthropic" data-act="set-ki-who"/);
+  assert.match(html, /value="google" data-act="set-ki-who" disabled/);
+  assert.match(html, /value="openai" data-act="set-ki-who" disabled/);
+  assert.match(html, /kommt noch/);
+  assert.match(html, /Gilt für die Bibliothek: <b>noch nicht gewählt<\/b>/);
+  assert.match(html, /nur in diesem Browser|in diesem Browser gespeichert|noch kein Schlüssel in diesem Browser/);
+
+  // 2. Gewählt ist der Chef aus dem Zugangsregister, sonst der Standard der Bibliothek
+  t = make({aiLib:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, boss:true}}}});
+  assert.equal(t.api.kiWhoCurrent(), "anthropic");
+  assert.match(t.api.kiWhoCard(), /value="anthropic" data-act="set-ki-who" checked/);
+  t = make({aiLib:{default_provider:"openhands"}});
+  assert.equal(t.api.kiWhoCurrent(), "openhands");
+  t = make({aiLib:{default_provider:"local"}});
+  assert.equal(t.api.kiWhoCurrent(), "", "ein Dienst außerhalb der Wahl gilt nicht als Antwort");
+
+  // 3. Fehlt der Schlüssel auf diesem Gerät, sagt die Karte das und führt zu „Modelle und Zugänge“
+  t = make({aiLib:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, boss:true}}}});
+  html = t.api.kiWhoCard();
+  assert.match(html, /noch kein Schlüssel in diesem Browser/);
+  assert.match(html, /weicht auf einen hier eingerichteten Dienst aus/);
+  assert.match(html, /data-act="set-tab" data-tab="zugang"/);
+  t.ctx.gwAnthropicKeyWrite(KEY);
+  assert.match(t.api.kiWhoCard(), /Schlüssel in diesem Browser gespeichert/);
+  assert.equal(t.api.kiWhoCard().includes(KEY), false, "der Schlüssel steht nie im HTML");
+
+  // 4. Speichern: Chef und Standard wandern nach ai.yml; die Wahl wirkt auf den Auftrag
+  t = make({aiLib:{default_provider:"openhands", accesses:{openhands:{enabled:true, boss:true}, anthropic:{enabled:false}}}});
+  t.ctx.setAiYml({ai:{default_provider:"openhands", default_model:"deepseek-v4.1-flash",
+    accesses:{openhands:{enabled:true, boss:true}, anthropic:{enabled:false}}}});
+  await t.api.kiWhoSave("anthropic");
+  assert.equal(t.commits.length, 1);
+  assert.match(t.commits[0].msg, /Standard für KI-Aufträge geändert: Claude \(Anthropic\)/);
+  assert.equal(t.commits[0].action, "project.providers.update");
+  const written = JSON.parse(t.commits[0].diff[0].text).ai;
+  assert.equal(written.default_provider, "anthropic");
+  assert.equal(written.accesses.anthropic.boss, true);
+  assert.equal(written.accesses.anthropic.enabled, true);
+  assert.equal(written.accesses.openhands.boss, undefined, "genau ein Chef");
+  assert.match(written.default_model, /claude/i, "das Modell des Zugangs wird Standard");
+  assert.equal(t.api.kiWhoCurrent(), "anthropic", "nach dem Speichern gilt die Wahl");
+  assert.equal(t.api.kiProvider().provider, "anthropic", "die Auswahl wirkt auf den Auftrag");
+  assert.equal(JSON.stringify(written).includes(KEY), false, "kein Schlüsselwert in ai.yml");
+
+  // 5. Abgelehnt wird nur, was es noch nicht gibt; ohne Freigabe wird nichts geschrieben
+  t = make();
+  await assert.rejects(() => t.api.kiWhoSave("google"), e => /kommt noch/.test(e.message));
+  assert.equal(t.commits.length, 0);
+  t = make({confirm:false});
+  await t.api.kiWhoSave("openhands");
+  assert.equal(t.commits.length, 0, "ohne Freigabefrage kein Commit");
+
+  // 6. Ausnahmen je Aufgabe: gespeichert wird nur die Abweichung, „wie Standard“ räumt auf
+  const elements = {research:null, writing:{value:"anthropic"}, revision:{value:""}, fact_check:{value:""}, queue_processing:{value:"openhands"}};
+  t = make({aiLib:{default_provider:"anthropic", roles:{research:{provider:"google"}}}, elements:Object.fromEntries(Object.entries(elements).map(([k, v]) => ["ki-ex-" + k, v]))});
+  assert.equal(t.api.kiExceptionOwn("research"), "google");
+  assert.match(t.api.kiExceptionCard(), /Ausnahmen \(1\)/);
+  await t.api.kiExceptionSave();
+  const roles = JSON.parse(t.commits[0].diff[0].text).ai.roles;
+  assert.deepEqual(roles, {writing:{provider:"anthropic"}, queue_processing:{provider:"openhands"}}, "nur Ausnahmen stehen in ai.yml");
+  assert.match(t.commits[0].msg, /Ausnahmen je Aufgabe geändert/);
+
+  // 7. Wortwahl: Fachwörter nur in der Darstellung „erweitert“; einfache Wörter gelten sonst
+  t = make({aiLib:{default_provider:"openhands"}});
+  assert.equal(t.api.kiDetail(), "uebersichtlich");
+  let body = t.api.kiBody();
+  assert.match(body, /Wer arbeitet für mich\?/);
+  assert.match(body, /Ausnahmen je Aufgabe/);
+  assert.match(body, /Kosten/);
+  assert.equal(body.includes("Ausführender Dienst"), false, "Executor-Wort erst in „erweitert“");
+  assert.equal(body.includes("KI-Konfiguration"), false, "Herkunftstabelle erst in „erweitert“");
+  t = make({aiLib:{default_provider:"openhands"}, assistant:{display:"erweitert"}});
+  assert.equal(t.api.kiDetail(), "erweitert");
+  assert.equal(t.api.kiAdvanced(), true);
+  body = t.api.kiBody();
+  assert.match(body, /Ausführender Dienst/);
+  assert.match(body, /KI-Konfiguration/);
+  assert.equal(t.api.kiBody().includes(KEY), false);
+
+  // 8. Kostenzeile nennt ehrlich, dass noch nicht gemessen wird; mit Buch steht der Weg zur KI-Erlaubnis
+  t = make({S:{book:{branch:"buch/a"}}});
+  const cost = t.api.kiCostCard();
+  assert.match(cost, /Heute etwa/);
+  assert.match(cost, /diesen Monat etwa/);
+  assert.match(cost, /noch keine Messung/);
+  assert.match(t.api.kiWhoCard(), /data-act="ps-open-consent"/, "KI-Erlaubnis des Buchs (#1238) ist verlinkt");
+
+  console.log("ki-wer-arbeitet: alle Prüfungen bestanden");
+})();

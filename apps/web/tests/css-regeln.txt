@@ -257,6 +257,11 @@
 |.gw-figur-vork-lbl{font-size:var(--font-11);color:var(--text-muted)}
 |.gw-figur-vork-row{display:flex;flex-wrap:wrap;gap:var(--space-4)}
 |.gw-figur-vork{display:flex;flex-direction:column;gap:var(--space-4);margin-top:var(--space-6)}
+|.gw-frm-editor .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+|.gw-frm-editor del{color:var(--text-danger)}
+|.gw-frm-editor ins{color:var(--text-success);text-decoration:none;font-weight:600}
+|.gw-frm-editor table.kv{margin:6px 0}
+|.gw-frm-editor{margin-top:10px}
 |.gw-hw-a{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
 |.gw-hw-dn{font-size:var(--font-13)}
 |.gw-hw-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
@@ -328,6 +333,15 @@
 |.gw-sn-subt{min-width:0;overflow-wrap:anywhere}
 |.gw-sn-sub{list-style:none;margin:var(--space-2) 0 var(--space-6);padding:0 0 0 var(--space-10);border-left:.5px solid var(--border)}
 |.gw-sn-t{min-width:0;overflow-wrap:anywhere}
+|.gw-sw-gruende li{margin:2px 0;font-size:var(--font-13)}
+|.gw-sw-gruende{margin:0 0 8px;padding-left:18px}
+|.gw-sw-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px}
+|.gw-sw-roh{margin:6px 0}
+|.gw-sw-stufe.err{color:var(--text-danger);border-color:var(--border-danger);background:var(--bg-danger)}
+|.gw-sw-stufe.ok{color:var(--status-ok);border-color:var(--status-ok-ring);background:var(--status-ok-alt)}
+|.gw-sw-stufe.warn{color:var(--text-warning-strong);border-color:var(--border-warning);background:var(--bg-warning)}
+|.gw-sw-stufe{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:600;font-size:var(--font-13);border:1px solid transparent}
+|.gw-sw{margin-top:10px;border-top:1px solid var(--border-strong);padding-top:8px}
 |.gw-tag-legend{margin:0 0 8px;color:var(--text-muted);font-size:var(--font-11);line-height:1.4}
 |.gw-wchat details[open] summary{border-bottom:.5px solid var(--border)}
 |.gw-wchat summary{display:flex;align-items:baseline;gap:var(--space-8);min-height:40px;padding:var(--space-8) var(--space-12);cursor:pointer;font-size:var(--font-14)}

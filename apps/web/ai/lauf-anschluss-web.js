@@ -9,6 +9,8 @@
      geprüft, ob der erste Versuch doch angekommen ist – es entsteht keine zweite Konversation.
    - Meldungen im Klartext; der Originaltext des Anbieters bleibt als Zusatz.
    - Was ein Anschluss nicht kann, steht in capabilities(), nicht als Sonderfall in der Ansicht. */
+/* Executor und Weg sind getrennt (#1264): OpenHands und weitere Executoren liegen hinter dem Rahmen in
+   executor-web.js; hier steht nur, welcher Weg gilt, was bei Fehlern passiert und wie die Formulare ihn sehen. */
 const AI_LAUF_TRANSIENT = /git provider authentication issue when getting remote url/i;
 const AI_LAUF_PLAIN = [
   [/git provider authentication issue when getting remote url/i,
@@ -73,40 +75,6 @@ function aiLaufStateText(st){
   if (/finish|complete|done/.test(s)) return "Lauf beendet";
   return "Zustand " + s;
 }
-/* Erste Umsetzung: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
-   Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
-function aiLaufOh(){
-  return {
-    name: "openhands",
-    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
-    async start(prompt, opts){
-      const text = String(prompt || "").trim();
-      if (!text) throw {message:"Bitte den Auftrag eintragen."};
-      return ohStart(text, opts || {});
-    },
-    async status(id){
-      if (!id) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
-      const item = await ohSessionRecord(id).catch(() => null);
-      if (!item) return {state:"gone", text:"Diese Sitzung gibt es nicht mehr.", progress:null, elapsed:0, url:""};
-      const st = String(item.execution_status || item.status || ""), at = Date.parse(item.created_at) || 0;
-      return {state:/error|failed/i.test(st) ? "err" : ohRunning(st) ? "running" : "done", text:aiLaufStateText(st),
-        progress:null, elapsed:at ? Math.max(0, Date.now() - at) : 0, url:item.conversation_ui_url || "",
-        cost:item.metrics ? ohCostText(item.metrics) : ""};
-    },
-    async result(id){
-      if (!id) return {text:"", summary:null, messages:[]};
-      const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
-      const messages = ohHistory(ohEventList(ev)), last = messages.filter(m => m.kind === "message" && m.from !== "du").pop();
-      const item = await ohSessionRecord(id).catch(() => null);
-      return {text:last ? last.text : "", summary:null, messages, cost:item && item.metrics ? ohCostText(item.metrics) : ""};
-    },
-    /* Anhalten ist über die bekannten Endpunkte nicht belegt (docs/openhands-api-notes.md). Die App sagt das
-       im Klartext, statt einen Abbruch vorzutäuschen; committete Teile bleiben in jedem Fall im Arbeits-Branch. */
-    async cancel(){
-      return {stopped:false, text:"Diesen Lauf kann die App nicht anhalten. Bereits committete Teile bleiben im Arbeits-Branch; beende den Rest in OpenHands Cloud."};
-    }
-  };
-}
 /* Rückfall: die Action des Buchs (analyse.yml). Sie liefert beim Start keine Kennung; status/result finden
    den Lauf über die jüngste Ausführung des Branches. Fortschritt kommt aus den Schritten der Action. */
 function aiLaufAction(){
@@ -145,14 +113,15 @@ function aiLaufAction(){
     }
   };
 }
-function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? aiLaufOh() : aiLaufAction(); }
+function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? gwExecutorMake("openhands") : aiLaufAction(); }
 /* GW_PORTS.ai: der Anschluss, den die Formulare sehen. Die Umsetzung folgt der Einstellung, nicht dem Aufrufer. */
 function aiLaufAnschluss(){
   return {
     provider: () => aiLaufImpl().name,
     use: name => aiLaufWegSet(name),
     capabilities: () => aiLaufImpl().capabilities(),
-    start: (prompt, opts) => aiLaufImpl().start(prompt, opts),
+    /* Der Rahmen prüft `opts.needs` vor dem Start (#1264); ohne Angabe bleibt alles wie bisher. */
+    start: (prompt, opts) => gwExecutorWrap(aiLaufImpl()).start(prompt, opts),
     status: id => aiLaufImpl().status(id),
     result: id => aiLaufImpl().result(id),
     cancel: id => aiLaufImpl().cancel(id)

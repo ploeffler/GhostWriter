@@ -46,7 +46,7 @@ function make(over){
   }
   vm.createContext(ctx);
   const dateien = ["snap-web.js", "outbox-web.js", "konten-web.js"]
-    .concat(over.ki ? ["ai/provider-core-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js"] : [], ["sitzungsschutz-web.js"]);
+    .concat(over.ki ? ["ai/provider-core-web.js", "ai/executor-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js"] : [], ["sitzungsschutz-web.js"]);
   const namen = "GW_PORTS, S, SITZUNG, accRead, accRemember, OB, SB" + (over.ki ? ", SET, sitzungSichernAnschluss, sitzungSichernWarteSet, sitzungSichernTaktSet, ohBookSet" : "");
   vm.runInContext(dateien.map(read).join("\n") + "\nthis.api = {" + namen + "};", ctx);
   const fire = (name, ...args) => (listeners[name] || []).map(f => f(...args));
