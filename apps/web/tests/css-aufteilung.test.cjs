@@ -72,8 +72,10 @@ if (process.argv.includes("--neu")) {
 // #1501 legt den Titelblock ins Raster, blendet die Manuskript-Beschriftung visuell aus und dimmt gesperrte Spalten.
 // #1492 (Q359) setzt den Pfad in eine eigene Zeile unter dem Kopf: vier Regeln in kopfzeile.css, drei Handy-Regeln werden zu einer, daher 450.
 // #1582 (Q396) ersetzt die Akkordeon-Gruppen durch sieben Reiter: drei Regeln mehr, daher 453.
-assert.equal(regeln.length, 453, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "594d8db1d14d33d7",
+// #1572 (Q386) fasst die rechte Symbolgruppe in einen eigenen Block (.tools) und hält die Kopfzeile bis 760 px
+// einzeilig: fünf Regeln mehr, daher 458.
+assert.equal(regeln.length, 458, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "2652f9bdf98dce09",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

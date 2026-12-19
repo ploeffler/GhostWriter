@@ -185,6 +185,13 @@ class EditorPrototype(unittest.TestCase):
         self.assertTrue(r.stdout.startswith('PASS:'), r.stdout)
 
     @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_kopfzeile_rechts_bei_1920_1400_und_handy(self):   # #1572, Q386: Konto, Bevollmächtigungen und Merken rechts
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'kopfzeile-browser.cjs'
+        r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('PASS:', r.stdout)
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
     def test_abstand_zum_fensterrand(self):   # #1426, #1383: der Regler ist der Abstand zum Fensterrand, kein Gerüst rechnet davor
         runner = ROOT / 'apps' / 'web' / 'tests' / 'abstand-fensterrand-browser.cjs'
         r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=180)

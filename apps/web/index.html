@@ -192,7 +192,10 @@ main:has(>.desk){max-width:none;padding-inline:var(--space-0)}
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
-#micbtn{margin-left:auto}
+/* #1572 (Q386): Die rechte Symbolgruppe beginnt mit „Für später merken“; Konto, Bevollmächtigungen
+   und Merken stehen damit rechts wie die übrigen Symbole, und die Gruppe bleibt beim Umbruch zusammen.
+   Links bleiben Marke, Version, Kontingent und KI-Status. */
+header .tools{display:flex;align-items:center;flex-wrap:nowrap;gap:14px;margin-left:auto}
 /* #1492 (Q359): Pfad in eigener Zeile direkt unter dem Kopf, volle Breite, einzeilig und waagrecht scrollbar. Überschreibt nur im Web die geteilte Regel aus app.css. */
 .crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
 .crumbs::-webkit-scrollbar{display:none}
@@ -206,11 +209,24 @@ header .gear>span{line-height:1}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile (unter dem Kopf) der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
+/* #1572 (Q386): Bis 760 px bleibt die Kopfzeile eine Zeile, damit die rechte Symbolgruppe nicht umbricht:
+   Version aus (sie steht in den Einstellungen), engere Abstände, der Kontoname erscheint nur als Symbol. */
+@media (max-width:760px){
+  .vers{display:none}
+  header{gap:4px 8px}
+  header .tools{gap:8px}
+  header .gear{padding:6px 7px}
+  #accbtn>span{display:none}
+}
+
 @media (max-width:600px){
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:var(--font-0);gap:0}
   .vers{display:none}
-  header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
+  /* #1572 (Q386): engere Knöpfe, damit die Symbolgruppe auch bei 360 px in einer Zeile bleibt; wie der
+     KI-Status in die zweite Gruppe, damit die Symbolgruppe nach ihm steht (lampen.css). */
+  header .gear{padding:6px 6px}
+  header .tools{order:1;gap:6px}
   .crumbs{padding:0 10px}
 }
 
@@ -1047,13 +1063,15 @@ html[data-gw-dichte="ruhig"] [data-gw-hilfe="1"]{display:none}
   <span class="vers" id="vers"></span>
   <span id="ohquota" hidden></span>
   <button class="kistatus" id="kistatus" type="button" aria-label="KI-Status" title="KI-Status"><span class="kistatus-lamp" aria-hidden="true"></span><span class="kistatus-text"></span></button>
-  <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
-  <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
-  <button class="gear" id="memBtn" aria-label="Für später merken" title="Für später merken"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
-  <button class="gear" id="micbtn" aria-label="Sprachnotizen" title="Sprachnotizen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></button>
-  <button class="gear" id="modelbtn" aria-label="Modell im Browser" title="Modell im Browser"><i class="ti ti-robot"></i></button>
-  <button class="gear" id="runsbtn" aria-label="Ausgabe und Läufe" title="Ausgabe und Läufe"><i class="ti ti-printer"></i></button>
-  <button class="gear" id="gear" aria-label="Einstellungen" title="Einstellungen"><i class="ti ti-settings"></i></button>
+  <div class="tools">
+    <button class="gear" id="memBtn" aria-label="Für später merken" title="Für später merken"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+    <button class="gear" id="micbtn" aria-label="Sprachnotizen" title="Sprachnotizen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h0a3 3 0 0 1-3-3z"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></button>
+    <button class="gear" id="modelbtn" aria-label="Modell im Browser" title="Modell im Browser"><i class="ti ti-robot"></i></button>
+    <button class="gear" id="runsbtn" aria-label="Ausgabe und Läufe" title="Ausgabe und Läufe"><i class="ti ti-printer"></i></button>
+    <button class="gear" id="delegbtn" aria-label="Bevollmächtigungen" title="Bevollmächtigungen" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/><path d="M15 8l2 2"/></svg></button>
+    <button class="gear" id="accbtn" aria-label="Konten" title="Konten" hidden><i class="ti ti-user"></i> <span style="font-size:13px"></span></button>
+    <button class="gear" id="gear" aria-label="Einstellungen" title="Einstellungen"><i class="ti ti-settings"></i></button>
+  </div>
 </header>
 <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
 <div id="errtoast" role="alert" hidden></div>
@@ -2387,7 +2405,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "8b549d7545db", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "6168905da95b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
