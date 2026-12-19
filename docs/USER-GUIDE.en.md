@@ -238,7 +238,9 @@ The offline store is separate per account; the store of the older version belong
 
 ### Open recent repositories
 
-On “GhostWriter öffnen”, **Bekannte Repositories** lists up to ten repositories you successfully opened with the active GitHub account. The list is saved in this browser on this device. The most recently opened repository is selected. Click **Öffnen** (Open) to load it. Choose **Anderes Repository …** (Other repository) to enter any `owner/repo` manually.
+On “GhostWriter öffnen”, **Bekannte Repositories** lists up to ten repositories per active GitHub account. The list is saved in this browser on this device and fills itself when a repository opens successfully. The most recently opened repository is selected. Click **Öffnen** (Open) to load it. Choose **Anderes Repository …** (Other repository) to enter any `owner/repo` manually.
+
+To add a repository you have never opened, go to **Settings › Konto › Bekannte Repositories**: type `owner/repo` into the field and press **Zur Liste hinzufügen** (Add to list). A full GitHub address is shortened to `owner/repo`, spaces are dropped. The app first checks whether the signed-in account can read the repository; otherwise it shows a message and leaves the list unchanged. An entry that already exists moves to the top instead of appearing twice. With an eleventh entry the oldest drops out. Added does not mean opened: the repository is not loaded.
 
 If access fails, the app displays the error. Use **Aus Liste entfernen** (Remove from list) to clear the entry from your list. The repository stays on GitHub. After switching accounts, the start screen shows the newly selected account’s history. The guided setup is still available in settings.
 

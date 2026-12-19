@@ -265,7 +265,9 @@ Der Offline-Bestand ist je Konto getrennt; der Bestand der älteren Fassung geh�
 
 ### Bekannte Repositories öffnen
 
-Auf „GhostWriter öffnen“ zeigt **Bekannte Repositories** bis zu zehn Repositories, die du mit dem aktiven GitHub-Konto erfolgreich geöffnet hast. Die Liste bleibt in diesem Browser auf diesem Gerät gespeichert. Das zuletzt verwendete Repository ist vorausgewählt. Erst ein Klick auf **Öffnen** lädt es. Über **Anderes Repository …** kannst du weiterhin jeden Namen im Format `owner/repo` eingeben.
+Auf „GhostWriter öffnen“ zeigt **Bekannte Repositories** bis zu zehn Repositories je aktivem GitHub-Konto. Die Liste bleibt in diesem Browser auf diesem Gerät gespeichert und füllt sich beim erfolgreichen Öffnen von selbst. Das zuletzt verwendete Repository ist vorausgewählt. Erst ein Klick auf **Öffnen** lädt es. Über **Anderes Repository …** kannst du weiterhin jeden Namen im Format `owner/repo` eingeben.
+
+Ein Repository, das du noch nie geöffnet hast, trägst du unter **Einstellungen › Konto › Bekannte Repositories** ein: `owner/repo` ins Feld schreiben, **Zur Liste hinzufügen** drücken. Eine vollständige GitHub-Adresse wird zu `owner/repo` gekürzt, Leerzeichen fallen weg. Die App prüft vorher, ob das Repository mit dem angemeldeten Konto lesbar ist; sonst kommt eine Meldung und die Liste bleibt, wie sie ist. Ein schon vorhandener Eintrag rutscht nach oben, statt doppelt zu erscheinen. Bei elf Einträgen fällt der älteste heraus. Eingetragen heißt nicht geöffnet: das Repository wird nicht geladen.
 
 Fehlt der Zugriff, zeigt die App den Fehler an. Wähle **Aus Liste entfernen**, wenn du den Eintrag aus deiner Auswahl löschen möchtest. Das Repository selbst bleibt auf GitHub erhalten. Beim Kontowechsel zeigt die Startansicht nur den Verlauf des neu gewählten Kontos. Die vorhandene geführte Einrichtung erreichst du weiterhin in den Einstellungen.
 

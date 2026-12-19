@@ -2224,7 +2224,7 @@ async function settingsView(openGroup){
   if (!active) active = (SET_TABS.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || SET_TABS[0]).key;
   if (stored !== active) store.set(SET_TAB_KEY, active);
   const body = {
-    konto: github + repoCard,
+    konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
     ki: kiBody(),
     zugang: kiZugangBody(),
     darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),

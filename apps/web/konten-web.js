@@ -45,6 +45,48 @@ function accForgetRepo(repo){
   store.set(accReposKey(id), JSON.stringify(accRepos().filter(x => x.repo !== repo)));
   if ((store.get("gw.repo") || "").toLowerCase() === repo.toLowerCase()) store.set("gw.repo", "");
 }
+/* „Bekannte Repositories“ von Hand ergänzen (#1583, Q398): Form prüfen, Lesbarkeit prüfen,
+   vorhandenen Eintrag nach oben schieben, höchstens zehn je Konto. Eingetragen wird nur der Name. */
+const ACC_REPO_MAX = 10;
+function accRepoName(text){
+  const raw = String(text == null ? "" : text).trim();
+  if (!raw) return "";
+  const url = /^(?:https?:\/\/)?(?:www\.)?github\.com\//i.test(raw);
+  const t = raw.replace(/\s+/g, "").replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "")
+    .replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/\.git$/i, "");
+  const parts = t.split("/").filter(Boolean);
+  if (parts.length !== 2 && !(url && parts.length > 2)) return "";
+  const [owner, name] = parts;
+  if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(name)) return "";
+  if (owner === "." || owner === ".." || name === "." || name === "..") return "";
+  return owner + "/" + name;
+}
+function accRepoAdd(repo){
+  const name = accRepoName(repo), id = accActiveId();
+  if (!name || !id) return "";
+  const rest = accRepos().filter(x => x.repo.toLowerCase() !== name.toLowerCase());
+  store.set(accReposKey(id), JSON.stringify([{repo:name, lastUsed:Date.now()}, ...rest].slice(0, ACC_REPO_MAX)));
+  return name;
+}
+async function accRepoCheck(repo){
+  const name = accRepoName(repo);
+  if (!name) throw {message:"Bitte owner/repo eingeben, zum Beispiel ploeffler/GhostWriter."};
+  if (!accActiveId()) throw {message:"Ohne angemeldetes Konto lässt sich nichts eintragen."};
+  if (!GW_PORTS.git || typeof GW_PORTS.git.repoInfo !== "function") throw {message:"Ohne Verbindung zu GitHub lässt sich das Repository nicht prüfen."};
+  const [owner, rest] = name.split("/");
+  const info = await GW_PORTS.git.repoInfo(owner, rest);
+  if (!info || !info.full_name) throw {message:"„" + name + "“ ist mit diesem Konto nicht lesbar. Schreibweise und Zugang prüfen; eingetragen wurde nichts."};
+  return info.full_name;
+}
+function accRepoCard(){
+  const list = accRepos();
+  const rows = list.map(x => `<tr><td><code>${esc(x.repo)}</code></td><td style="text-align:right;white-space:nowrap"><button class="btn" data-act="acc-repo-del" data-repo="${esc(x.repo)}">Entfernen</button></td></tr>`).join("");
+  return `<section class="card" id="set-repos"><b>Bekannte Repositories</b><p class="dim" style="margin:6px 0">Höchstens zehn je Konto; die Liste füllt sich beim Öffnen von selbst. Hier trägst du ein Repository ein, das du noch nicht geöffnet hast. Eingetragen wird nur der Name, geöffnet wird nichts.</p>
+    ${list.length ? `<table class="kv">${rows}</table>` : '<p class="dim">Noch kein Repository gemerkt.</p>'}
+    <div class="row" style="gap:6px;margin-top:8px"><input id="accRepoIn" placeholder="owner/repo" autocomplete="off" style="min-width:200px"><button class="btn" data-act="acc-repo-add">Zur Liste hinzufügen</button></div>
+    <div id="setrepos" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+function accRepoBack(){ return S.view === "settings" && typeof settingsView === "function" ? settingsView("konto") : accountsView(); }
 function accLegacyRepo(){
   const list = accRead();
   return (!list.length || (list.length === 1 && accLegacyActive())) ? store.get("gw.repo") || "" : "";
@@ -135,6 +177,14 @@ document.addEventListener("click", async ev => {
     if (!await accRemove(id)){ S.msg = {kind:"err", html:"Das Buch wird gerade geöffnet. Bitte kurz warten."}; return accountsView(); } S.msg = {kind:"ok", html:`Konto <b>${esc(x.login)}</b> entfernt.`};
     return was ? (ACC_VIEW.back = null, show("connect")) : accountsView();
   }
+  if (a === "acc-repo-add"){
+    ev.preventDefault(); const input = $("accRepoIn"), own = $("setrepos");
+    if (own) own.textContent = "Wird geprüft …";
+    try { const name = await accRepoCheck(input ? input.value : ""); accRepoAdd(name); S.msg = {kind:"ok", html:`<b>${esc(name)}</b> steht oben in der Liste.`}; }
+    catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; }
+    return accRepoBack();
+  }
+  if (a === "acc-repo-del"){ ev.preventDefault(); accForgetRepo(b.dataset.repo); S.msg = {kind:"ok", html:`<b>${esc(b.dataset.repo)}</b> aus der Liste genommen.`}; return accRepoBack(); }
   if (a === "acc-add"){ ev.preventDefault(); if (typeof wizStart !== "function") return; await wizStart({view:"konten"}); WIZ.retoken = true; WIZ.login = ""; WIZ.avatar = ""; return wizGo(2); }
 });
 accSync();
