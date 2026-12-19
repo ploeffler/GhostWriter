@@ -24,10 +24,19 @@ function gwAnthropicKontext(opts){
   const titel = String((opts && opts.titel) || "").trim();
   return "Abschnitt" + (titel ? " „" + titel + "“" : "") + ":\n" + text;
 }
+/* Dieselbe Grenze, die ein Teil im buchweiten Lauf haben darf (`GW_ANTHROPIC_BUCH_GRENZEN.zeichenJeTeil`).
+   Ein längerer Abschnitt geht nicht als Anfrage hinaus; die Meldung sagt es, statt den Fehler des
+   Anschlusses zu zeigen. */
+const GW_ANTHROPIC_ABSCHNITT_MAX = 24000;
 /* Aus Frage, Abschnitt und Wahl wird der Auftrag: Art, Text, Systemtext, Modell, Obergrenze. */
 function gwAnthropicAufgabe(prompt, opts){
   opts = opts || {};
   const art = String(opts.art || "chat");
+  const abschnitt = String(opts.abschnitt || "").trim();
+  if (abschnitt.length > GW_ANTHROPIC_ABSCHNITT_MAX)
+    throw {code:"ai_lauf", error_class:"invalid",
+      message:"Der Abschnitt ist zu lang für eine Anfrage (" + abschnitt.length + " Zeichen, höchstens " +
+        GW_ANTHROPIC_ABSCHNITT_MAX + "). Bitte teilen – ein buchweiter Lauf schickt Teile in dieser Größe."};
   const frage = String(prompt || "").trim(), kontext = gwAnthropicKontext(opts);
   return {
     art,
