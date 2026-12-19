@@ -32,7 +32,10 @@ function gwAnthropicAufgabe(prompt, opts){
   return {
     art,
     text: [frage, kontext].filter(Boolean).join("\n\n"),
-    system: GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
+    /* Beim Figurengespräch gehört Name, Rolle und Wissen der Figur in den Systemtext; ohne diese Angaben
+       bleibt es beim allgemeinen Text. Sonst antwortete eine Figur, die nicht weiß, wer sie ist. */
+    system: art === "figur" && typeof gwAnthropicFigurSystem === "function" ? gwAnthropicFigurSystem(opts)
+      : GW_ANTHROPIC_SYSTEM[art] || GW_ANTHROPIC_SYSTEM.chat,
     model: String(opts.model || ""),
     maxTokens: Number(opts.maxTokens) || 0
   };

@@ -102,5 +102,14 @@ async function fertig(impl, id){
   assert.equal(t.api.gwAnthropicKontext({abschnitt:"Nur Text."}), "Abschnitt:\nNur Text.");
   assert.equal(t.api.gwAnthropicKontext({}), "");
 
+  // 10. Figur über den allgemeinen Weg: Name, Rolle und Wissen stehen im Systemtext
+  const figur = t.api.gwAnthropicAufgabe("Wer bist du?", {art:"figur", figur:"Mira", rolle:"Wirtin",
+    wissen:"Sie kennt den Hafen und den alten Kran."});
+  assert.equal(figur.art, "figur");
+  assert.match(figur.system, /Mira \(Wirtin\)/, "Name und Rolle der Figur stehen im Systemtext");
+  assert.match(figur.system, /alten Kran/, "das Wissen der Figur geht mit");
+  assert.equal(t.api.gwAnthropicAufgabe("Wer bist du?", {art:"figur"}).system,
+    t.api.GW_ANTHROPIC_SYSTEM.figur, "ohne Angaben bleibt der allgemeine Figurentext");
+
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
