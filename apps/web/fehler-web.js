@@ -64,6 +64,12 @@ function errIssueUrl(rec){
   const title = `[Web-App] ${rec.klasse}: ${rec.meldung || rec.schritt}`.slice(0, 90);
   return `https://github.com/${errUpstream()}/issues/new?labels=bug&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 }
+/* Vorbereiteter Link ohne gemerkten Fehler (#963, Q400): nur Programmversion, Schritt und Browser; was passiert ist, schreibt der Benutzer selbst. */
+function errFreeUrl(){
+  const dev = store.get("gw.reportDevice") === "1" && typeof DEVICE_COARSE !== "undefined" && DEVICE_COARSE ? `\n**Gerät (grob, auf Wunsch):** ${DEVICE_COARSE}` : "";
+  const body = `**Programm:** GhostWriter Web-App ${APP_VERSION}\n**Schritt:** ${S.view || "start"}\n**Browser:** ${errBrowser()}${dev}\n**Was ist passiert?**\n\n_Bitte hier beschreiben. Der Text wird öffentlich: keine Buchtexte, keine Zugangsdaten, keine Namen._`;
+  return `https://github.com/${errUpstream()}/issues/new?labels=bug&title=${encodeURIComponent("[Web-App] Fehlerbericht")}&body=${encodeURIComponent(body)}`;
+}
 function errReport(rec){ if (rec) window.open(errIssueUrl(rec), "_blank", "noopener"); }
 /* Hinweis unter einer Fehlermeldung der Ansichten und bei unbehandelten Fehlern */
 function errButton(){ const r = errList()[0]; return r ? ` <button class="link" data-act="err-report" data-fp="${esc(r.fp)}">Fehler melden</button>` : ""; }
@@ -79,4 +85,5 @@ document.addEventListener("click", ev => {
   const a = b.dataset.act;
   if (a === "err-close"){ const el = $("errtoast"); if (el) el.hidden = true; return; }
   if (a === "err-report" || a === "err-report-last"){ ev.preventDefault(); errReport(errList().find(x => x.fp === b.dataset.fp) || errList()[0]); }
+  if (a === "err-report-free"){ ev.preventDefault(); window.open(errFreeUrl(), "_blank", "noopener"); }
 });

@@ -13,7 +13,7 @@ function load(extra){
     Date, JSON, Array, Set, Object, String, Math, Number, Promise, encodeURIComponent, setTimeout, clearTimeout, GW_PORTS: {}
   }, extra || {});
   harness.run(ctx, ["fehler-web.js"]);
-  vm.runInContext("this.__x = {errSanitize, errEndpoint, errLog, errList, errIssueUrl, errClass, errBrowser, errUpstream, errHash, errButton};", ctx);
+  vm.runInContext("this.__x = {errSanitize, errEndpoint, errLog, errList, errIssueUrl, errFreeUrl, errClass, errBrowser, errUpstream, errHash, errButton};", ctx);
   return {ctx, x: ctx.__x, mem, opened, listeners};
 }
 
@@ -63,6 +63,15 @@ function load(extra){
   for (const k of ["**Fehlerklasse:** github-abgelehnt", "**Programm:** GhostWriter Web-App", "**Schritt:** section", "**Aufruf:** `PUT /repos/{o}/{r}/pulls/{n}/merge` → 422", "**Browser:** Chrome 131 · Android", "**Fingerabdruck:** `" + r2.fp, "**Häufigkeit:** 2×"]) assert(body.includes(k), k);
   for (const bad of ["geheimerowner", "mein-privates-buch", "barawitzkas", "Neffe"]) assert(!body.includes(bad) && !url.href.includes(bad), bad);
   assert(!body.includes("Gerät (grob"), "Gerätewerte nur auf Wunsch");
+  // Vorbereiteter Link ohne Eintrag (#963, Q400): nur Version, Schritt und Browser; was passiert ist, schreibt der Benutzer
+  const free = new URL(X.errFreeUrl()), freeBody = free.searchParams.get("body");
+  assert.equal(free.origin + free.pathname, "https://github.com/ploeffler/GhostWriter/issues/new"); assert.equal(free.searchParams.get("labels"), "bug");
+  assert.equal(free.searchParams.get("title"), "[Web-App] Fehlerbericht");
+  for (const k of ["**Programm:** GhostWriter Web-App", "**Schritt:** section", "**Browser:** Chrome 131 · Android", "**Was ist passiert?**"]) assert(freeBody.includes(k), k);
+  for (const bad of ["geheimerowner", "mein-privates-buch", "barawitzkas", "Neffe", "chapters", "Fingerabdruck", "Häufigkeit", "Fehlerklasse"]) assert(!freeBody.includes(bad) && !free.href.includes(bad), bad);
+  assert(!freeBody.includes("Gerät (grob"), "Gerätewerte nur auf Wunsch");
+  t.mem["gw.reportDevice"] = "1"; t.ctx.DEVICE_COARSE = "WebGPU nein, 4 GB";
+  assert(new URL(X.errFreeUrl()).searchParams.get("body").includes("**Gerät (grob, auf Wunsch):** WebGPU nein, 4 GB"));
   // Ohne Bibliothek (oder bei ungültigem Eintrag) gilt das Hauptrepository der Vorgabe
   t.ctx.S.lib = null; assert.equal(X.errUpstream(), "ploeffler/GhostWriter"); t.ctx.S.lib = {program:{upstream:"böse/../x"}}; assert.equal(X.errUpstream(), "ploeffler/GhostWriter");
   // Unbehandelte Fehler: Hinweis, Protokoll

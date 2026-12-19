@@ -140,6 +140,8 @@ for (const t of A.SET_TABS){
   assert.match(slice("erweitert"), /Speicher auf diesem Gerät/);
   assert.match(slice("erweitert"), /Sitzung beobachten/);
   assert.match(slice("fehler"), /Fehlermeldungen/);
+  assert.match(slice("fehler"), /data-act="err-report-free"/, "vorbereiteter Fehler-Link ohne Eintrag (#963, Q400)");
+  assert.match(slice("fehler"), /Fehler ohne Eintrag melden/);
   for (const block of ["Speicher auf diesem Gerät", "Modell auf diesem Gerät", "OpenAI-kompatible Schnittstelle"]){
     assert.equal((app.innerHTML.match(new RegExp(block, "g")) || []).length, 1, block + " steht nur einmal");
   }

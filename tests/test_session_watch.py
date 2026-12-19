@@ -12,6 +12,8 @@ from scripts.session_watch import (
     version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
+    rollen_aus_queue,
+    verteil_text,
     wecken,
     wecktext,
 )
@@ -173,3 +175,66 @@ class TrockenlaufTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueueTests(unittest.TestCase):
+    TABELLE = """| Nr | Issue | Titel | Spur | Aufwand | Dateien | Abhängigkeit | Welle | Stand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Q393 | #1576 | Knopf | Spur B | 2 h | `a.js` | – | W2 | GW-CODE 1/3 (Spur B) |
+| Q397 | #1238 | Freigabe | Spur C | 2 h | `b.js` | – | W2 | GW-CODE-3 1/7 (Spur C) |
+| Q409 | #1366 | Modell | Spur E | 2 h | `c.js` | – | W2 | GW-CODE-2 1/7 (Spur E) |
+| Q386 | #1572 | Alt | Spur B | 1 h | `d.js` | – | W1 | erledigt (PR #1603) |
+| Q416 | #1582 | Alt | Spur C | 2 h | `e.js` | – | W3 | blockiert: Issue #1582 geschlossen |
+"""
+
+    def test_rollen_aus_queue(self):
+        haelt = rollen_aus_queue(self.TABELLE)
+        self.assertEqual(haelt["GW-CODE"], [1576])
+        self.assertEqual(haelt["GW-CODE-2"], [1366])
+        self.assertEqual(haelt["GW-CODE-3"], [1238])
+
+    def test_erledigte_und_blockierte_zeilen_zaehlen_nicht(self):
+        haelt = rollen_aus_queue(self.TABELLE)
+        alle = [nummer for nummern in haelt.values() for nummer in nummern]
+        self.assertNotIn(1572, alle)
+        self.assertNotIn(1582, alle)
+
+    def test_zeile_ohne_rolle_wird_uebergangen(self):
+        tabelle = "| Q390 | #1573 | Pin | Spur K | 1 h | `a` | – | W2 | angelegt, nicht freigegeben |\n"
+        self.assertEqual(rollen_aus_queue(tabelle), {})
+
+    def test_kurze_tabelle_zaehlt_auch(self):
+        tabelle = "| Q409 | #1366 | Spur E | GW-CODE-2 1/7 |\n| Q397 | #1238 | Spur C | GW-CODE-3 1/7 |"
+        haelt = rollen_aus_queue(tabelle)
+        self.assertEqual(haelt["GW-CODE-2"], [1366])
+        self.assertEqual(haelt["GW-CODE-3"], [1238])
+
+    def test_leerer_text(self):
+        self.assertEqual(rollen_aus_queue(""), {})
+
+    def test_kommentare_zaehlen_mit(self):
+        import json, os, stat, tempfile
+        from unittest import mock
+
+        kommentare = json.dumps([
+            {"body": "<!-- verteilung --> | Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
+            {"body": "| Q397 | #1238 | alt | Spur C | 2 h | `b` | – | W2 | GW-CODE-3 1/7 |"},
+        ])
+        with tempfile.TemporaryDirectory() as ordner:
+            antwort = os.path.join(ordner, "antwort.json")
+            with open(antwort, "w") as datei:
+                datei.write("[" + kommentare + "]")
+            skript = os.path.join(ordner, "gh")
+            with open(skript, "w") as datei:
+                datei.write(
+                    "#!/bin/sh\n"
+                    "case \"$*\" in\n"
+                    "  *comments*) cat " + antwort + " ;;\n"
+                    "  *) printf '%s' 'kein Plan' ;;\n"
+                    "esac\n"
+                )
+            os.chmod(skript, os.stat(skript).st_mode | stat.S_IEXEC)
+            with mock.patch.dict(os.environ, {"PATH": ordner + os.pathsep + os.environ["PATH"]}):
+                text = verteil_text("ploeffler/GhostWriter")
+        self.assertIn("GW-CODE-2 1/7", text)
+        self.assertNotIn("GW-CODE-3 1/7", text)

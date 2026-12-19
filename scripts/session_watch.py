@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +35,8 @@ from datetime import datetime, timezone
 API = os.environ.get("GW_OPENHANDS_API", "https://app.all-hands.dev/api/v1")
 RUHE_SEKUNDEN = 600
 MAX_WECKEN = 6
+QUEUE_ISSUE = 806
+VERTEILUNG_MARKE = "<!-- verteilung -->"
 ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-AGENT", "GW-MERGE")
 LABEL_PRAEFIX = "in-arbeit:"
 CODER = ("GW-CODE", "GW-CODE-2", "GW-CODE-3")
@@ -88,6 +91,62 @@ def haltende_rollen(issues):
             if rolle:
                 haelt.setdefault(rolle, []).append(issue.get("number"))
     return {rolle: sorted(n for n in nummern if n) for rolle, nummern in haelt.items()}
+
+
+ROLLEN_MUSTER = re.compile(r"\b(GW-CODE-3|GW-CODE-2|GW-CODE-4|GW-CODE|GW-AGENT)\b")
+
+
+def rollen_aus_queue(text):
+    """Rollen mit Zeile laut Queue-Tabelle: {Rolle: [Issue-Nummern]}.
+
+    Die Queue in #806 ist die zweite Quelle: fehlt einer Spur das
+    `in-arbeit:`-Label (#1610), gilt ihre Zeile sonst als unverteilt.
+    """
+    haelt = {}
+    for zeile in (text or "").splitlines():
+        zellen = [zelle.strip() for zelle in zeile.strip().strip("|").split("|")]
+        if len(zellen) < 4 or not zellen[0].startswith("Q"):
+            continue
+        zustand = zellen[-1].lower()
+        if "erledigt" in zustand or "blockiert" in zustand:
+            continue
+        treffer = ROLLEN_MUSTER.search(zellen[-1])
+        nummer = zellen[1].lstrip("#")
+        if treffer and nummer.isdigit():
+            haelt.setdefault(treffer.group(1), []).append(int(nummer))
+    return {rolle: sorted(set(nummern)) for rolle, nummern in haelt.items()}
+
+
+def verteil_text(repo):
+    """Gültige Zuteilung: neuester markierter Kommentar in #806, sonst der Rumpf.
+
+    Andere Sitzungen überschreiben den Rumpf (#1610); ein Kommentar mit
+    `VERTEILUNG_MARKE` bleibt stehen und gilt dann allein. Die Kommentare
+    kommen seitenweise und ohne Sortierung, deshalb wird alles gelesen und
+    der letzte markierte genommen.
+    """
+    def lesen(*argumente):
+        ergebnis = subprocess.run(
+            ["gh", "api", *argumente], capture_output=True, text=True, check=False,
+        )
+        return ergebnis.stdout if ergebnis.returncode == 0 else ""
+
+    roh = lesen(
+        "--paginate", "--slurp",
+        f"repos/{repo}/issues/{QUEUE_ISSUE}/comments?per_page=100",
+    )
+    try:
+        seiten = json.loads(roh or "[]")
+    except ValueError:
+        seiten = []
+    kommentare = [k for seite in seiten for k in (seite or []) if isinstance(k, dict)]
+    markiert = [
+        k.get("body") or "" for k in kommentare
+        if VERTEILUNG_MARKE in (k.get("body") or "")
+    ]
+    if markiert:
+        return markiert[-1]
+    return lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}", "--jq", ".body")
 
 
 def juengste(sitzungen, rolle):
@@ -280,7 +339,13 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     """Weckt ruhende Rollen mit offener Zeile und den Boss bei unverteilter Arbeit."""
     jetzt = jetzt or datetime.now(timezone.utc)
     sitzungen = sitzungen_laden(schluessel)
-    haelt = haltende_rollen(offene_issues(repo))
+    issues = offene_issues(repo)
+    haelt = haltende_rollen(issues)
+    offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
+    for rolle, nummern in rollen_aus_queue(verteil_text(repo)).items():
+        zeilen = {n for n in nummern if n in offen_nummern}
+        if zeilen:
+            haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
     gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
     if gruene:
         haelt["GW-MERGE"] = gruene

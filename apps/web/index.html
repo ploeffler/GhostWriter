@@ -2407,7 +2407,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "ad96332561f7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "363afaa8f2cb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2468,6 +2468,12 @@ function errIssueUrl(rec){
   const title = `[Web-App] ${rec.klasse}: ${rec.meldung || rec.schritt}`.slice(0, 90);
   return `https://github.com/${errUpstream()}/issues/new?labels=bug&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 }
+/* Vorbereiteter Link ohne gemerkten Fehler (#963, Q400): nur Programmversion, Schritt und Browser; was passiert ist, schreibt der Benutzer selbst. */
+function errFreeUrl(){
+  const dev = store.get("gw.reportDevice") === "1" && typeof DEVICE_COARSE !== "undefined" && DEVICE_COARSE ? `\n**Gerät (grob, auf Wunsch):** ${DEVICE_COARSE}` : "";
+  const body = `**Programm:** GhostWriter Web-App ${APP_VERSION}\n**Schritt:** ${S.view || "start"}\n**Browser:** ${errBrowser()}${dev}\n**Was ist passiert?**\n\n_Bitte hier beschreiben. Der Text wird öffentlich: keine Buchtexte, keine Zugangsdaten, keine Namen._`;
+  return `https://github.com/${errUpstream()}/issues/new?labels=bug&title=${encodeURIComponent("[Web-App] Fehlerbericht")}&body=${encodeURIComponent(body)}`;
+}
 function errReport(rec){ if (rec) window.open(errIssueUrl(rec), "_blank", "noopener"); }
 /* Hinweis unter einer Fehlermeldung der Ansichten und bei unbehandelten Fehlern */
 function errButton(){ const r = errList()[0]; return r ? ` <button class="link" data-act="err-report" data-fp="${esc(r.fp)}">Fehler melden</button>` : ""; }
@@ -2483,6 +2489,7 @@ document.addEventListener("click", ev => {
   const a = b.dataset.act;
   if (a === "err-close"){ const el = $("errtoast"); if (el) el.hidden = true; return; }
   if (a === "err-report" || a === "err-report-last"){ ev.preventDefault(); errReport(errList().find(x => x.fp === b.dataset.fp) || errList()[0]); }
+  if (a === "err-report-free"){ ev.preventDefault(); window.open(errFreeUrl(), "_blank", "noopener"); }
 });
 /* ---------- KI-Zugangszeilen für Bibliothek, Serie und Buch (#1440, Q346) ----------
    Dieselbe Zeile je Ebene: Zugang, Modell, KEY_NAME, Chef und Status – beim eigenen Server steht die URL in
@@ -4802,6 +4809,8 @@ async function settingsView(openGroup){
     ${rm ? `<div class="note ${rm.kind === "err" ? "err" : "ok"}" role="status" style="margin:6px 0">${rm.html}</div>` : ""}${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "backup") : ""}</section>`;
   const errs = errList(), fehler = `<section class="card"><b>Fehlermeldungen</b><p class="dim" style="margin:6px 0">Fehler, die diese App zeigt, merkt sie sich hier (nur Technisches, ohne Repository-, Buch- und Textnamen). „Melden“ öffnet bei GitHub ein vorausgefülltes Issue; du schickst es selbst ab. Deine Arbeit geht dabei nie verloren.</p>
     ${errs.length ? `<table class="kv">${errs.map(r => `<tr><td>${esc(fmtTime(r.zuletzt))}<div class="dim">${esc(r.klasse)} · ${r.n}×</div></td><td>${esc(r.meldung || r.schritt)}<div class="dim"><code>${esc(r.fp)}</code></div></td><td><button class="btn" data-act="err-report" data-fp="${esc(r.fp)}">Melden</button></td></tr>`).join("")}</table>` : '<p class="dim">Keine Fehler gemerkt.</p>'}
+    <p class="dim" style="margin:10px 0 4px">Auch ohne gemerkten Fehler: der Link ist mit Programmversion, Schritt und Browser vorausgefüllt und enthält keine Inhalte. Was passiert ist, schreibst du bei GitHub selbst; vor dem Absenden siehst du den ganzen Text.</p>
+    <button class="btn" data-act="err-report-free">Fehler ohne Eintrag melden</button>
     <label style="display:block;margin-top:8px;font-size:var(--font-13)"><input type="checkbox" data-act="set-device" ${store.get("gw.reportDevice") === "1" ? "checked" : ""}> Grobe Gerätewerte anhängen („${esc(DEVICE_COARSE)}“)</label>${errs.length ? '<button class="btn" style="margin-top:8px" data-act="set-clear-errors">Protokoll leeren</button>' : ""}</section>`;
   const ver = typeof verText === "function" ? verText(APP_VERSION, VER.ver, VER.repo) : null;
   const status = setStatus({conn, st, errs, ans, ver});
