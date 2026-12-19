@@ -125,6 +125,10 @@ function context(){
   if (sc !== "section"){
     const prof = ["Titel: " + (p.title || p.working_title || S.book.title), "Autor: " + (p.author || ""), "Buchtyp: " + (p.book_type || ""), "Zielgruppe: " + (p.target_audience || ""), "Sprache: " + (p.language || "de"), "Beschreibung: " + (p.description || p.description_short || "")].filter(l => !/: $/.test(l)).join("\n");
     const c = sc === "chapter" ? chapters()[S.chap] : null;
+    const anker = typeof buchAnkerGet === "function" ? buchAnkerGet(buchAnkerKey()) : null;
+    const ankerZeile = typeof buchAnkerKey !== "function" ? "" : "Buch-Anker dieses Buchs: " + (anker && anker.conversation_id
+      ? "steht (Stand " + buchAnkerStandKurz(anker.stand) + ")"
+      : "noch nicht gebaut, entsteht beim ersten Senden");
     return `Du bist der Assistent in GhostWriter, einem Werkzeug für Buchprojekte auf GitHub. Antworte auf Deutsch, knapp, in Alltagssprache.
 Regeln: Nenne keine Datei-, Feld- oder Werkzeugnamen (sag „Bearbeitungsstand“, „abschließen“, „Änderungspaket“). Behaupte nie, etwas gespeichert oder geändert zu haben. Erfinde keine Fakten über das Buch. Gib nie ein ganzes Kapitel oder Buch aus. Bearbeitungsstände: planned geplant, research Recherche, brainstorming Ideensammlung, ready_to_write bereit zum Schreiben, writing Schreiben, revision Überarbeitung, ready_for_approval bereit zum Abschluss, approved abgeschlossen, in_progress in Arbeit.
 Mit buch_struktur siehst du die Gliederung (mit IDs), mit abschnitt_lesen liest du einen Abschnitt, mit kapitel_lesen Ziel und Kurzbeschreibung eines Kapitels.
@@ -134,6 +138,7 @@ ${skillGuide()}
 BUCHPROFIL
 ${prof}
 Offenes Änderungspaket: ${S.pr ? "#" + S.pr.number + " (noch nicht ins Buch übernommen)" : "keins"}
+${ankerZeile}
 ${c ? `
 GEÖFFNETES KAPITEL ${S.chap + 1} „${c.title}“ (ID ${c.id}, Stand ${c.status})
 Abschnitte: ${c.sections.map((s, si) => `${S.chap + 1}.${si + 1} ${s.title} [${s.status}] (ID ${s.id})`).join("; ") || "keine"}` : ""}`;

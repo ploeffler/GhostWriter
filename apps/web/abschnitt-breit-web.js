@@ -271,7 +271,13 @@ function wideChat(main, nd, msEl){
       const prev = wideChatNeighbor(nd, "prev"), next = wideChatNeighbor(nd, "next");
       const [pt, nt] = await Promise.all([prev ? wideChatNeighborText(prev, "prev") : null, next ? wideChatNeighborText(next, "next") : null]);
       const ctx = wideChatContext(sec, pt, nt, wideText());
-      await ohStart(wideChatPrompt(ctx.text, text), wideChatStartOpts(ownBook, fresh) || undefined);
+      const prompt = wideChatPrompt(ctx.text, text);
+      const anker = typeof GW_PORTS !== "undefined" ? GW_PORTS.buchAnker : null;
+      if (anker && typeof anker.senden === "function"){
+        if (fresh && typeof anker.verwerfen === "function") anker.verwerfen();
+        const r = await anker.senden(prompt);
+        if (!r || !r.ok) throw {message:(r && r.hinweis) || "Der Buch-Anker hat nicht geantwortet."};
+      } else await ohStart(prompt, wideChatStartOpts(ownBook, fresh) || undefined);
       fresh = false;
       ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
     } catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
