@@ -71,9 +71,9 @@ if (process.argv.includes("--neu")) {
 // #1498 ergänzt vierzehn Regeln für Figuren-Chips, zwei für den Ortsblock mit Suchfeld.
 // #1501 legt den Titelblock ins Raster, blendet die Manuskript-Beschriftung visuell aus und dimmt gesperrte Spalten.
 // #1492 (Q359) setzt den Pfad in eine eigene Zeile unter dem Kopf: vier Regeln in kopfzeile.css, drei Handy-Regeln werden zu einer, daher 450.
-// Weitere gewollte Änderungen: --neu.
-assert.equal(regeln.length, 450, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "ebba4c77b2b98b95",
+// #1582 (Q396) ersetzt die Akkordeon-Gruppen durch sieben Reiter: drei Regeln mehr, daher 453.
+assert.equal(regeln.length, 453, "Regelzahl des zusammengebauten CSS hat sich geändert");
+assert.equal(kennung, "594d8db1d14d33d7",
   "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
   "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
 

@@ -82,7 +82,7 @@ function load(store, doc){
   const late = makeEl("span", "gw-hint"), view = makeEl("div", "", [late]);
   ctx.GW_PORTS.afterRender("figur", view);
   assert.equal(late.getAttribute("data-gw-hilfe"), "1");
-  assert.match(settingsSrc, /antworten:[^\n]*setMarginCard\(\)\s*\+\s*\(typeof gwDichteEinstellungHtml === "function" \? gwDichteEinstellungHtml\(\) : ""\)/, "Einstellungszeile hängt in der Gruppe Darstellung und Antworten");
+  assert.match(settingsSrc, /darstellung:[^\n]*setMarginCard\(\)\s*\+\s*\(typeof gwDichteEinstellungHtml === "function" \? gwDichteEinstellungHtml\(\) : ""\)/, "Einstellungszeile hängt im Reiter Darstellung");
   const line = ctx.api.gwDichteEinstellungHtml();
   assert.match(line, /data-gw-dichte-einstellung="1"/);
   assert.match(line, /<b>Informationsdichte<\/b>/);
