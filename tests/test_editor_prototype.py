@@ -198,6 +198,13 @@ class EditorPrototype(unittest.TestCase):
         self.assertIn('PASS:', r.stdout)
 
     @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_buchtitel_30px_und_umbruch(self):   # #1573, Q390: Buchtitel über die Schriftskala, langer Titel bricht um
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'buchtitel-browser.cjs'
+        r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('PASS:', r.stdout)
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
     def test_abstand_zum_fensterrand(self):   # #1426, #1383: der Regler ist der Abstand zum Fensterrand, kein Gerüst rechnet davor
         runner = ROOT / 'apps' / 'web' / 'tests' / 'abstand-fensterrand-browser.cjs'
         r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=180)
