@@ -12,7 +12,9 @@
 const GW_ANTHROPIC_SYSTEM = Object.freeze({
   chat: "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.",
   recherche: "Du recherchierst Fakten für ein Buch. Nenne zu jeder Aussage eine Quelle, wenn du eine kennst; ohne Quelle sagst du es ausdrücklich. Erfinde keine Titel, Zahlen oder Zitate.",
-  analyse: "Du prüfst einen Buchabschnitt. Nenne konkrete Stellen mit kurzem Zitat und was daran auffällt: Wiederholungen, Sprünge, unklare Bezüge, Tempowechsel. Keine Note, keine Nacherzählung des Inhalts."
+  analyse: "Du prüfst einen Buchabschnitt. Nenne konkrete Stellen mit kurzem Zitat und was daran auffällt: Wiederholungen, Sprünge, unklare Bezüge, Tempowechsel. Keine Note, keine Nacherzählung des Inhalts.",
+  kapitel: "Du überarbeitest ein Kapitel eines Buchs. Gib ausschließlich den überarbeiteten Text zurück – ohne Vorrede, ohne Nachwort, ohne Anführungszeichen um den ganzen Text, ohne Liste deiner Änderungen. Inhalt, Handlung, Figuren, Perspektive und Zeit bleiben; du glättest Sprache, Rhythmus und Übergänge. Erfinde nichts hinzu und lasse nichts weg.",
+  figur: "Du bist eine Figur aus einem Buch und antwortest in ihrer Stimme, in der ersten Person und auf Deutsch. Du weißt nur, was diese Figur weiß, und erfindest keine Ereignisse, die im Buch nicht stehen. Bleib knapp; wenn etwas außerhalb ihres Wissens liegt, sagt die Figur das."
 });
 /* Der Abschnitt als Zusammenhang, mit Titel wenn vorhanden. */
 function gwAnthropicKontext(opts){
@@ -34,11 +36,101 @@ function gwAnthropicAufgabe(prompt, opts){
     maxTokens: Number(opts.maxTokens) || 0
   };
 }
-/* Ein Auftrag über den Rahmen: gleiche Form wie jeder Lauf, geführt von `anthropic-web.js`. */
+/* Der Weg über den Rahmen: gleiche Form wie jeder Lauf, geführt von `anthropic-web.js`. */
+function gwAnthropicWeg(){ return gwExecutorWrap(gwExecutorMake(GW_ANTHROPIC_PROVIDER)); }
+/* Ein Auftrag über den Rahmen. */
 async function gwAnthropicAuftragStart(prompt, opts){
   opts = opts || {};
   const aufgabe = gwAnthropicAufgabe(prompt, opts);
-  const weg = gwExecutorWrap(gwExecutorMake(GW_ANTHROPIC_PROVIDER));
-  return weg.start(aufgabe.text, Object.assign({}, opts,
+  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
     {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+}
+
+/* ---------- Kapitelüberarbeitung (Q414): Vorschlag zuerst, Änderungspaket erst nach Bestätigung ----------
+   Der Lauf liefert Text. Dieser Text ist ein Vorschlag und liegt nur im Speicher; das Buch und der
+   Arbeits-Branch bleiben unberührt, bis der Autor ausdrücklich bestätigt (`bestaetigt:true`). Erst dann
+   schreibt `gwAnthropicPaketSchreiben` die Datei auf den Arbeits-Branch und öffnet das Änderungspaket –
+   übernommen ins Buch wird es wie jedes Paket erst mit dem Merge. */
+const GW_ANTHROPIC_PAKET_AKTION = "ai.kapitel.uebernahme";
+async function gwAnthropicKapitelStart(prompt, opts){
+  opts = opts || {};
+  const aufgabe = gwAnthropicAufgabe(prompt, Object.assign({}, opts, {art:"kapitel"}));
+  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
+    {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+}
+/* Aus dem Lauf wird der Vorschlag: was war da, was soll hin, wohin gehört es. Nichts wird geschrieben. */
+async function gwAnthropicPaketVorschlag(id, opts){
+  opts = opts || {};
+  const res = await gwAnthropicWeg().result(id);
+  const neu = String((res && res.text) || "").trim(), alt = String(opts.abschnitt || "");
+  const hinweis = !neu ? "Der Lauf hat keinen Text geliefert; es gibt nichts zu übernehmen."
+    : neu === alt.trim() ? "Der Vorschlag entspricht dem Abschnitt; es gibt nichts zu ändern."
+    : String((res && res.error_class) || "") ? "Der Lauf ist mit einem Fehler zu Ende gegangen; bitte prüfen."
+    : "";
+  return {id:String(id || ""), art:"kapitel", pfad:String(opts.pfad || ""), titel:String(opts.titel || ""),
+    abschnitt:alt, alt, neu, hinweis, usage:(res && res.usage) || {},
+    error_class:String((res && res.error_class) || "")};
+}
+/* Erst nach Bestätigung: Datei auf den Arbeits-Branch, dann Änderungspaket. Ohne `bestaetigt:true` nichts. */
+async function gwAnthropicPaketSchreiben(vorschlag, opts){
+  opts = opts || {};
+  const refuse = message => ({code:"ai_lauf", error_class:"invalid", message});
+  if (!vorschlag || typeof vorschlag !== "object" || !String(vorschlag.neu || "").trim())
+    throw refuse("Der Vorschlag ist leer; es wird nichts geschrieben.");
+  if (!String(vorschlag.pfad || "").trim())
+    throw refuse("Dem Vorschlag fehlt die Datei; es wird nichts geschrieben.");
+  if (opts.bestaetigt !== true)
+    throw refuse("Der Vorschlag wird erst nach deiner Bestätigung geschrieben. Ohne Bestätigung bleibt das Buch unverändert.");
+  const git = typeof GW_PORTS === "object" && GW_PORTS ? GW_PORTS.git : null;
+  if (!git || typeof git.pushFiles !== "function")
+    throw refuse("Ohne Git-Anschluss lässt sich kein Änderungspaket anlegen.");
+  const branch = String(opts.branch || "").trim();
+  if (!branch) throw refuse("Ohne Arbeits-Branch lässt sich kein Änderungspaket anlegen.");
+  const nachricht = String(opts.nachricht || ("Kapitel überarbeitet: " + (vorschlag.titel || vorschlag.pfad)));
+  await git.pushFiles(branch, [{path:vorschlag.pfad, content:vorschlag.neu}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
+  let url = "";
+  if (typeof git.createPR === "function"){
+    try {
+      const pr = await git.createPR({head:branch, base:String(opts.base || ""), title:nachricht,
+        body:"Überarbeiteter Kapiteltext aus einem Vorschlag. Inhalt und Handlung bleiben; ins Buch kommt er erst mit dem Merge des Pakets."});
+      url = String((pr && (pr.html_url || pr.url)) || "");
+    } catch (e) { url = ""; }   // ein bestehendes Paket zum selben Branch bleibt gültig
+  }
+  return {ok:true, branch, pfad:vorschlag.pfad, url, nachricht};
+}
+
+/* ---------- Figurengespräch (Q414): mehrere Züge, kein Änderungspaket ----------
+   Die Figur antwortet; nichts davon wird geschrieben. Der Verlauf geht als Nachrichtenliste mit, damit
+   die Figur beim nächsten Zug ihre eigenen Worte kennt. */
+function gwAnthropicFigurSystem(opts){
+  opts = opts || {};
+  const name = String(opts.figur || "").trim(), rolle = String(opts.rolle || "").trim(),
+    wissen = String(opts.wissen || "").trim();
+  return GW_ANTHROPIC_SYSTEM.figur + (name ? "\n\nFigur: " + name + (rolle ? " (" + rolle + ")" : "") : "") +
+    (wissen ? "\nWas die Figur weiß: " + wissen : "");
+}
+function gwAnthropicFigurVerlauf(verlauf, frage){
+  const out = Array.isArray(verlauf) ? verlauf.slice() : [];
+  const text = String(frage || "").trim();
+  if (text) out.push({role:"user", content:text});
+  return out;
+}
+async function gwAnthropicFigurWeiter(verlauf, frage, opts){
+  opts = opts || {};
+  const messages = gwAnthropicFigurVerlauf(verlauf, frage);
+  if (!messages.length)
+    throw {code:"ai_lauf", error_class:"invalid", message:"Bitte eine Frage an die Figur eintragen."};
+  return gwAnthropicWeg().start(String(frage || ""), Object.assign({}, opts,
+    {art:"figur", system:gwAnthropicFigurSystem(opts), messages}));
+}
+async function gwAnthropicFigurStart(frage, opts){
+  return gwAnthropicFigurWeiter([], frage, opts || {});
+}
+/* Die Antwort der Figur und der gewachsene Verlauf für den nächsten Zug. */
+async function gwAnthropicFigurAntwort(id, verlauf, frage){
+  const res = await gwAnthropicWeg().result(id);
+  const text = String((res && res.text) || "").trim();
+  const out = gwAnthropicFigurVerlauf(verlauf, frage);
+  if (text) out.push({role:"assistant", content:text});
+  return {text, verlauf:out, error_class:String((res && res.error_class) || "")};
 }
