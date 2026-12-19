@@ -26,7 +26,7 @@ function make(over){
     read("ai/anthropic-web.js") + "\n" + read("ai/anthropic-auftraege-web.js") +
     "\nthis.api={GW_ANTHROPIC_SYSTEM, gwAnthropicAufgabe, gwAnthropicKontext, gwAnthropicAuftragStart," +
     " gwExecutorMake, gwExecutorWrap, GW_EXECUTORS, gwAnthropicKapitelStart, gwAnthropicPaketVorschlag," +
-    " gwAnthropicPaketSchreiben};", ctx);
+    " gwAnthropicPaketSchreiben, gwAnthropicFigurVerlauf};", ctx);
   return {ctx, calls, api: ctx.api, body: i => JSON.parse(calls.requests[i].init.body)};
 }
 const plain = v => JSON.parse(JSON.stringify(v));
@@ -155,6 +155,16 @@ async function fertig(impl, id){
   t.ctx.GW_PORTS = {git: {async pushFiles(branch, files, message, action){ gitCalls.push({branch, files}); }}};
   await t.api.gwAnthropicPaketSchreiben(vorschlagAlt, {bestaetigt:true, branch:"arbeit/3"});
   assert.equal(gitCalls.length, 1, "ohne Lesefunktion bleibt es beim Schreiben");
+
+  // 16. Nach einer erfolglosen Antwort: keine zwei Fragen hintereinander (Anthropic verlangt Abwechslung)
+  const verlaufOffen = [{role:"user", content:"Wer bist du?"}];
+  const zug = t.api.gwAnthropicFigurVerlauf(verlaufOffen, "Und dann?");
+  assert.equal(zug.length, 1, "die neue Frage hängt an der offenen an");
+  assert.equal(zug[0].role, "user");
+  assert.match(zug[0].content, /Wer bist du\?\n\nUnd dann\?/);
+  assert.equal(t.api.gwAnthropicFigurVerlauf(verlaufOffen, "").length, 1, "ohne Frage bleibt der Verlauf");
+  const zug2 = t.api.gwAnthropicFigurVerlauf([{role:"user", content:"A"}, {role:"assistant", content:"B"}], "C");
+  assert.deepEqual(zug2.map(z => z.role), ["user", "assistant", "user"], "nach einer Antwort kommt eine neue Frage");
 
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

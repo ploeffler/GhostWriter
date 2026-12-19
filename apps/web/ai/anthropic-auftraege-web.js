@@ -130,9 +130,17 @@ function gwAnthropicFigurSystem(opts){
     (wissen ? "\nWas die Figur weiß: " + wissen : "");
 }
 function gwAnthropicFigurVerlauf(verlauf, frage){
-  const out = Array.isArray(verlauf) ? verlauf.slice() : [];
+  const out = Array.isArray(verlauf) ? verlauf.map(z => ({role:String((z && z.role) || "user"), content:String((z && z.content) || "")})) : [];
   const text = String(frage || "").trim();
-  if (text) out.push({role:"user", content:text});
+  if (!text) return out;
+  /* Anthropic verlangt abwechselnde Rollen. Endet der Verlauf schon mit einer Frage (die Figur hat nicht
+     geantwortet, etwa nach einem Fehler), wird der neue Zug angehängt statt eine zweite Frage zu öffnen. */
+  const letzte = out[out.length - 1];
+  if (letzte && letzte.role === "user"){
+    out[out.length - 1] = {role:"user", content:(letzte.content ? letzte.content + "\n\n" : "") + text};
+    return out;
+  }
+  out.push({role:"user", content:text});
   return out;
 }
 async function gwAnthropicFigurWeiter(verlauf, frage, opts){
