@@ -26,7 +26,7 @@ function make(over){
     read("ai/anthropic-web.js") + "\n" + read("ai/anthropic-auftraege-web.js") +
     "\nthis.api={GW_ANTHROPIC_SYSTEM, gwAnthropicAufgabe, gwAnthropicKontext, gwAnthropicAuftragStart," +
     " gwExecutorMake, gwExecutorWrap, GW_EXECUTORS, gwAnthropicKapitelStart, gwAnthropicPaketVorschlag," +
-    " gwAnthropicPaketSchreiben, gwAnthropicFigurVerlauf};", ctx);
+    " gwAnthropicPaketSchreiben, gwAnthropicFigurVerlauf, gwAnthropicVerlaufKuerzen};", ctx);
   return {ctx, calls, api: ctx.api, body: i => JSON.parse(calls.requests[i].init.body)};
 }
 const plain = v => JSON.parse(JSON.stringify(v));
@@ -165,6 +165,21 @@ async function fertig(impl, id){
   assert.equal(t.api.gwAnthropicFigurVerlauf(verlaufOffen, "").length, 1, "ohne Frage bleibt der Verlauf");
   const zug2 = t.api.gwAnthropicFigurVerlauf([{role:"user", content:"A"}, {role:"assistant", content:"B"}], "C");
   assert.deepEqual(zug2.map(z => z.role), ["user", "assistant", "user"], "nach einer Antwort kommt eine neue Frage");
+
+  // 17. Langer Verlauf: die Anfrage nimmt nur den jüngsten Teil und beginnt mit einer Frage
+  const langerVerlauf = [];
+  for (let i = 0; i < 20; i++){
+    langerVerlauf.push({role:"user", content:"Frage " + i});
+    langerVerlauf.push({role:"assistant", content:"Antwort " + i});
+  }
+  const gekuerzt = t.api.gwAnthropicVerlaufKuerzen(langerVerlauf, {});
+  assert.equal(gekuerzt.length, 12, "höchstens zwölf Nachrichten gehen hinaus");
+  assert.equal(gekuerzt[0].role, "user", "die erste Nachricht ist eine Frage");
+  assert.equal(gekuerzt[gekuerzt.length - 1].content, "Antwort 19", "der jüngste Teil bleibt");
+  const eng = t.api.gwAnthropicVerlaufKuerzen(langerVerlauf, {maxNachrichten:3});
+  assert.ok(eng.length <= 3 && eng[0].role === "user", "die Grenze ist einstellbar und beginnt mit einer Frage");
+  const kurz = t.api.gwAnthropicVerlaufKuerzen([{role:"user", content:"A"}, {role:"assistant", content:"B"}], {});
+  assert.equal(kurz.length, 2, "ein kurzer Verlauf bleibt vollständig");
 
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
