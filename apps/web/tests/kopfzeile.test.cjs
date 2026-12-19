@@ -29,6 +29,16 @@ assert.match(css, /header \.gear\{[^}]*align-items:center/, "Symbole und Kontenn
 assert.match(css, /header \.gear\{[^}]*min-height:32px/, "alle Kopfzeilen-Knöpfe haben dieselbe Höhe");
 
 const src = read("index.src.html");
+// #1572 (Q386): Konto, Bevollmächtigungen und Merken stehen rechts in der Symbolgruppe; links bleiben
+// Marke, Version, Kontingent und KI-Status.
+const head = src.slice(src.indexOf("<header>"), src.indexOf("</header>"));
+assert.deepEqual([...head.matchAll(/id="([A-Za-z]+)"/g)].map(m => m[1]),
+  ["home", "vers", "ohquota", "kistatus", "memBtn", "micbtn", "modelbtn", "runsbtn", "delegbtn", "accbtn", "gear"],
+  "Reihenfolge der Kopfzeile");
+assert.match(head, /<div class="tools">[\s\S]*id="memBtn"[\s\S]*id="gear"[\s\S]*<\/div>/,
+  "die rechte Symbolgruppe steht in einem eigenen Block");
+assert.match(css, /header \.tools\{[^}]*margin-left:auto/, "die Symbolgruppe steht rechts");
+assert.doesNotMatch(css, /#micbtn\{margin-left:auto\}/, "Sprachnotizen gehören in die rechte Gruppe");
 assert.ok(src.indexOf("@@include kopfzeile-web.js@@") >= 0, "kopfzeile-web.js muss eingebunden sein");
 assert.ok(src.indexOf("@@include kopfzeile-web.js@@") < src.indexOf("@@include version-web.js@@"), "kopfzeile-web.js vor version-web.js einbinden");
 

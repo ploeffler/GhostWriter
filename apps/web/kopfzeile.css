@@ -11,7 +11,10 @@
 .unsavedbar .sub{margin-top:4px}
 .unsavedbar details{margin-top:4px}
 .unsavedbar ul{margin:4px 0 0;padding-left:18px}
-#micbtn{margin-left:auto}
+/* #1572 (Q386): Die rechte Symbolgruppe beginnt mit „Für später merken“; Konto, Bevollmächtigungen
+   und Merken stehen damit rechts wie die übrigen Symbole, und die Gruppe bleibt beim Umbruch zusammen.
+   Links bleiben Marke, Version, Kontingent und KI-Status. */
+header .tools{display:flex;align-items:center;flex-wrap:nowrap;gap:14px;margin-left:auto}
 /* #1492 (Q359): Pfad in eigener Zeile direkt unter dem Kopf, volle Breite, einzeilig und waagrecht scrollbar. Überschreibt nur im Web die geteilte Regel aus app.css. */
 .crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
 .crumbs::-webkit-scrollbar{display:none}
@@ -25,11 +28,24 @@ header .gear>span{line-height:1}
 #ohquota{font-size:var(--font-11);color:var(--text-faint);white-space:nowrap}#ohquota.quota-low{color:var(--text-danger-strong);font-weight:600}
 /* Handy (#743): erste Zeile Bildmarke und Knöpfe, zweite Zeile (unter dem Kopf) der Pfad (eine Zeile, waagrecht scrollbar, letztes Glied sichtbar); Version steht in Einstellungen */
 .gear.warn{position:relative}.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
+/* #1572 (Q386): Bis 760 px bleibt die Kopfzeile eine Zeile, damit die rechte Symbolgruppe nicht umbricht:
+   Version aus (sie steht in den Einstellungen), engere Abstände, der Kontoname erscheint nur als Symbol. */
+@media (max-width:760px){
+  .vers{display:none}
+  header{gap:4px 8px}
+  header .tools{gap:8px}
+  header .gear{padding:6px 7px}
+  #accbtn>span{display:none}
+}
+
 @media (max-width:600px){
   header{gap:4px 6px;padding:6px max(3vw,10px)}
   .brand{font-size:var(--font-0);gap:0}
   .vers{display:none}
-  header .gear{order:1;padding:6px 8px}header .gear:first-of-type{margin-left:auto}
+  /* #1572 (Q386): engere Knöpfe, damit die Symbolgruppe auch bei 360 px in einer Zeile bleibt; wie der
+     KI-Status in die zweite Gruppe, damit die Symbolgruppe nach ihm steht (lampen.css). */
+  header .gear{padding:6px 6px}
+  header .tools{order:1;gap:6px}
   .crumbs{padding:0 10px}
 }
 
