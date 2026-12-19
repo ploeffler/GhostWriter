@@ -25,15 +25,58 @@ async function checkinData(folder){
     NOTES:notes.map(N_TEXT => ({N_TEXT})), PAGES:(report.seiten || []).map(p => ({P_TEXT:`Seite ${p.seite}: ` + (p.zuordnung === "qr" ? `Kapitel ${p.kapitel || "?"} (QR)` : "unbekannt")})),
     QUESTIONS:(report.offene_fragen || []).map(Q_TEXT => ({Q_TEXT})), AUFBAU:aufbau.map(a => ({A_ID:a.id, A_TEXT:aufbauText(a), A_STATE:a.status || "offen"}))});
 }
-async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die Projektübersicht gesetzt (#966)
-  let files = []; try { files = await reviewFiles(); } catch (e) {}
-  if (!files.length) return "";
-  const rows = [];
-  for (const f of files.slice(-3).reverse()){
-    try { const {data} = await reviewLoad("editorial/" + f), all = reviewEntries(data), done = all.filter(([, e]) => (e.entscheidung || "offen") !== "offen").length;
-      rows.push(`<li><div><b>${esc(f.replace(/^durchsicht-|\.yml$/g, ""))}</b> <span class="w">· ${done} von ${all.length} entschieden${all.length - done ? `, ${all.length - done} offen` : ""}</span></div><button class="btn" data-act="review" data-f="${esc("editorial/" + f)}">${all.length - done ? "Weitermachen" : "Ansehen"}</button></li>`); } catch (e) {}
+/* Offene Einträge über ihre Quellen zählen (#1576): `befund` und `weitere_befunde` wie in `hinweise.finding_keys`,
+   damit derselbe Befund aus zwei Läufen einmal zählt. Ohne Quelle zählt die Kennung. */
+const reviewIsOpen = e => (e.entscheidung || "offen") === "offen";
+const reviewKeys = e => { const k = [e.befund, ...(e.weitere_befunde || [])].filter(Boolean); return k.length ? k : [e.id]; };
+/* Unzusammengeführte Durchsichten, neueste zuerst; zusammengeführte nur als Anzahl (`zusammengefuehrt_in`, #1576). */
+async function reviewRuns(){
+  let files = []; try { files = await reviewFiles(); } catch (e) { return {runs:[], merged:0}; }
+  const out = {runs:[], merged:0};
+  for (const f of files.slice().reverse()){
+    try {
+      const {data} = await reviewLoad("editorial/" + f);
+      if (data.zusammengefuehrt_in){ out.merged++; continue; }
+      const all = reviewEntries(data), done = all.filter(([, e]) => !reviewIsOpen(e)).length;
+      out.runs.push({name:f, all, done, open:all.length - done});
+    } catch (e) {}
   }
-  return rows.length ? `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p><ul class="chk">${rows.join("")}</ul></div>` : "";
+  return out;
+}
+/* Wie `combine` zählt (#1576): offene Einträge mit gemeinsamer Quelle sind ein Hinweis; ältere Läufe zuerst, neuere ordnen sich zu. */
+function reviewDistinct(runs){
+  const group = new Map(); let n = 0, entries = 0;
+  for (const r of runs.slice().reverse()) for (const [, e] of r.all) if (reviewIsOpen(e)){
+    entries++;
+    const keys = reviewKeys(e), hit = keys.find(k => group.has(k));
+    if (hit === undefined){ keys.forEach(k => group.set(k, n)); n++; } else keys.forEach(k => group.set(k, group.get(hit)));
+  }
+  return {distinct:n, entries};
+}
+async function reviewCard(top){   // top: ohne Außenabstand, wird oben in die Projektübersicht gesetzt (#966)
+  const {runs, merged} = await reviewRuns();
+  const open = runs.filter(r => r.open), {distinct, entries} = reviewDistinct(open);
+  const rows = runs.slice(0, 3).map(r => `<li><div><b>${esc(r.name.replace(/^durchsicht-|\.yml$/g, ""))}</b> <span class="w">· ${r.done} von ${r.all.length} entschieden${r.open ? `, ${r.open} offen` : ""}</span></div><button class="btn" data-act="review" data-f="${esc("editorial/" + r.name)}">${r.open ? "Weitermachen" : "Ansehen"}</button></li>`);
+  if (!rows.length) return "";
+  const count = !distinct ? "" : distinct < entries ? `etwa ${distinct} verschiedene Hinweise offen (${entries} Einträge in ${open.length} Läufen, teils doppelt)` : `${distinct} Hinweise offen`;
+  const mergedText = !merged ? "" : merged === 1 ? "eine ältere Durchsicht ist zusammengeführt und zählt nicht mit" : `${merged} ältere Durchsichten sind zusammengeführt und zählen nicht mit`;
+  const meta = [count, mergedText].filter(Boolean).join(" · "), many = open.length > 1;
+  return `<div class="card"${top ? ' id="gw-review-card"' : ' style="margin-top:16px"'}><b>Hinweisdurchsicht</b><p class="dim" style="margin:2px 0 4px">Änderungsvorschläge aus der Prüfung, Eintrag für Eintrag entscheiden. Jede Antwort wird sofort als kleiner Nachtrag gespeichert; ins Manuskript kommt nichts von selbst.</p>${meta ? `<p class="dim" style="margin:0 0 4px">${esc(meta)}</p>` : ""}${many ? `<p style="margin:0 0 6px"><button class="btn" data-act="reviewcombine">Durchsichten zusammenführen</button> <span class="dim">Gleiche Befunde nur einmal, Entscheidungen bleiben erhalten.</span></p>` : ""}<ul class="chk">${rows.join("")}</ul></div>`;
+}
+/* „Durchsichten zusammenführen“ (#1576): Die App führt keine Programmskripte aus (siehe Kopf dieser Datei). Der Knopf legt den
+   Auftrag samt Befehl bereit; `hinweise.py combine` läuft in der KI-Sitzung. Danach steht hier eine Zeile, die älteren Dateien
+   tragen `zusammengefuehrt_in` und zählen nicht mehr mit. Übernommen wird nichts. */
+async function reviewCombine(){
+  try {
+    const {runs} = await reviewRuns(), names = runs.slice().reverse().map(r => r.name);
+    if (names.length < 2) throw {message:"Zum Zusammenführen braucht es mindestens zwei Durchsichten."};
+    const label = n => { const s = n.replace(/^durchsicht-|\.yml$/g, ""); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? deDate(s) : s; }, dates = names.map(label);
+    const text = [`Führe die Hinweisdurchsichten ${dates.slice(0, -1).join(", ")} und ${dates[dates.length - 1]} zusammen: gleiche Befunde nur einmal, vorhandene Entscheidungen übernehmen (bei Widerspruch die neuere), erledigte oder durch Textänderung hinfällige Befunde als erledigt markieren, Ergebnis in die neueste Datei, die älteren als zusammengeführt kennzeichnen. Nichts ins Manuskript übernehmen.`,
+      `Befehl: python scripts/hinweise.py combine . --files ${names.map(n => "editorial/" + n).join(" ")}`].join("\n");
+    let copied = false; try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+    if (copied) flash("ok", `<b>Auftrag kopiert.</b> Im Chat mit GhostWriter einfügen und abschicken; dort läuft <code>hinweise.py combine</code>. Danach steht hier eine Zeile, die älteren Durchsichten sind als zusammengeführt gekennzeichnet.`);
+    else flash("warn", `<b>Kopieren nicht möglich.</b> Der Auftrag zum Einfügen: <div style="margin-top:4px">${esc(text)}</div>`);
+  } catch (e) { flash("err", "<b>Nicht vorbereitet.</b> " + esc(errText(e))); }
 }
 /* Offene Pakete des Buchs außer dem eigenen Arbeits-Branch (#985, #968): Gesprächssicherungen, Claude-Threads, Sonstige, je mit Verfasser, Kopf-Branch und Link.
    GitHub filtert `head` nicht nach Präfix: alle Pakete mit `base=<Buch-Branch>` lesen und hier einteilen. Eigentümer und Schreibberechtigte sehen alle, Leser nur die Anzahl.
