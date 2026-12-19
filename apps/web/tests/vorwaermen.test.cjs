@@ -9,12 +9,13 @@ const json = (body, status) => ({status: status || 200, ok: (status || 200) < 40
 
 function make(o){
   o = o || {};
-  const mem = new Map(Object.entries(o.store || {})), seen = [], listeners = {}, notes = [];
+  const mem = new Map(Object.entries(o.store || {})), seen = [], listeners = {}, notes = [], renders = [];
   const sandbox = o.sandbox === undefined ? {id:"sb-1", status:"PAUSED"} : Object.assign({}, o.sandbox);
   const ctx = {
     S: o.S || {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a"}},
     SET: {}, store:{get:k => (mem.has(k) ? mem.get(k) : null), set:(k, v) => mem.set(k, String(v))},
     $:() => ({value:"", textContent:""}), esc:String, console, GW_PORTS:{},
+    kiHeaderRender: () => { renders.push(1); },
     document: Object.assign({hidden:!!o.hidden, addEventListener:(t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
       getElementById:id => id === "setohcheck" ? {set textContent(v){ notes.push(v); }} : null}, {}),
     window:{addEventListener(){}}, fetch:async (url, opts) => {
@@ -33,7 +34,7 @@ function make(o){
   };
   vmImport(ctx);
   const api = {
-    gwWarmRun: ctx.gwWarmRun, gwWarmReady: ctx.gwWarmReady, listeners, mem, seen, notes, ctx
+    gwWarmRun: ctx.gwWarmRun, gwWarmReady: ctx.gwWarmReady, listeners, mem, seen, notes, renders, ctx
   };
   api.grant = () => vmRun(ctx, "SET.aiLib = {cloud_consent:{granted:true}};");
   return api;
@@ -136,6 +137,23 @@ const store = () => ({
     assert.equal(/execute_bash_command|session_api_key/.test(src), false, "kein erfundener Agent-Server-Aufruf");
     assert.match(src, /pausiert wird im Hintergrund fortgesetzt|fortgesetzt/, "Vorwärmen ist erklärt");
     assert.match(src, /nicht belegt/, "die Lücke beim Heartbeat steht im Kommentar");
+  }
+
+  // 9) #1487: Das Vorwärmen setzt die Sandbox fort – die Kopfzeile zieht mit, statt „schläft“ zu behaupten.
+  {
+    const t = make({store:store()}); t.grant();
+    await t.gwWarmRun();
+    assert.equal(vmRun(t.ctx, "OH_CHECK && OH_CHECK.sandbox"), "running", "nach dem Fortsetzen steht „läuft“ im Zustand der Kopfzeile");
+    assert.ok(t.renders.length >= 1, "die Kopfzeile wird neu gezeichnet");
+    const fehlt = make({store:store(), missing:true}); fehlt.grant();
+    await fehlt.gwWarmRun();
+    assert.equal(vmRun(fehlt.ctx, "OH_CHECK && OH_CHECK.sandbox"), "missing", "fehlende Sandbox steht als solche da");
+    const wach = make({store:store(), sandbox:{id:"sb-1", status:"RUNNING"}}); wach.grant();
+    await wach.gwWarmRun();
+    assert.equal(vmRun(wach.ctx, "OH_CHECK && OH_CHECK.sandbox"), "running", "auch die laufende Sandbox wird gemeldet");
+    const kaputt = make({store:store(), resumeFails:true}); kaputt.grant();
+    await kaputt.gwWarmRun();
+    assert.equal(vmRun(kaputt.ctx, "OH_CHECK && OH_CHECK.sandbox"), "paused", "nach einem Fehler bleibt „schläft“ ehrlich stehen");
   }
 
   console.log("vorwaermen.test.cjs: ok");
