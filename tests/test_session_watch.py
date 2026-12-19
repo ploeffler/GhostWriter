@@ -14,6 +14,7 @@ from scripts.session_watch import (
     rolle_aus_titel,
     queue_zeilen,
     queue_offen,
+    erledigt_nummern,
     rollen_aus_queue,
     verteil_text,
     wecken,
@@ -250,6 +251,25 @@ class QueueTests(unittest.TestCase):
         text = wecktext("GW-CODE-3", [1238], offen["GW-CODE-3"])
         self.assertIn("#1238", text)
         self.assertNotIn("#1576", text)
+
+    def test_erledigte_rumpfzeile_weckt_nicht(self):
+        """Alte Verteilung, neue Nummern: erledigt im Rumpf gilt (#1689)."""
+        verteilung = "| Q408 | #1581 | Buch-Anker | offen (GW-CODE-3) |"
+        rumpf = (
+            "| Q | Issue | Auftrag | Spur | Stufe, Aufwand | Dateien | Hängt ab von | Welle | Abnahme | Stand |\n"
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+            "| Q408 | #1110 | Mini-Stufe | Spur E | gering | x | – | W1 | Stufe | erledigt (#1590) |\n"
+            "| Q395 | #1581 | Buch-Anker | Spur B | mittel | y | – | W1 | Anker | erledigt (#1658) |\n"
+        )
+        erledigt = erledigt_nummern(rumpf)
+        self.assertEqual(erledigt, {1110, 1581}, "erledigt steht in der Stand-Spalte, auch bei Kopfzeile Q | Issue")
+        queue = queue_zeilen(verteilung)
+        self.assertEqual([nummer for _, nummer, _ in queue["GW-CODE-3"]], [1581], "die Verteilung nennt die Zeile noch")
+        gefiltert = {
+            rolle: [z for z in zeilen if z[1] not in erledigt]
+            for rolle, zeilen in queue.items()
+        }
+        self.assertEqual(gefiltert["GW-CODE-3"], [], "erledigte Zeilen wecken nicht")
 
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})

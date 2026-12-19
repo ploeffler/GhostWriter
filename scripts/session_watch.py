@@ -104,6 +104,13 @@ def _zellen(zeile):
     return [zelle.strip() for zelle in (zeile or "").strip().strip("|").split("|")]
 
 
+def _ist_kopf(zellen):
+    """Kopfzeile einer Queue-Tabelle: „Nr" oder „Q" vorn, irgendwo „Issue" (#1689)."""
+    return zellen[0].lower() in ("nr", "q", "q-nr", "qnr") or any(
+        zelle.lower() == "issue" for zelle in zellen
+    )
+
+
 def _spalte(kopf, namen, vorgabe):
     """Index der ersten Spalte, deren Kopf einen der Namen trägt; sonst `vorgabe`."""
     for name in namen:
@@ -127,9 +134,10 @@ def queue_zeilen(text):
         zellen = _zellen(zeile)
         if len(zellen) < 4:
             continue
+        if _ist_kopf(zellen):
+            kopf = zellen
+            continue
         if not zellen[0].startswith("Q"):
-            if zellen[0].lower().startswith("nr"):
-                kopf = zellen
             continue
         stand = zellen[_spalte(kopf, STAND_SPALTEN, len(zellen) - 1)]
         if any(wort in stand.lower() for wort in ERLEDIGT_WORTE):
@@ -164,6 +172,42 @@ def queue_offen(queue, offen_nummern):
         rolle: [zeile for zeile in (zeilen or []) if zeile[1] in offen]
         for rolle, zeilen in (queue or {}).items()
     }
+
+
+def erledigt_nummern(text):
+    """Issue-Nummern, deren eigene Queue-Zeile „erledigt" meldet.
+
+    Die Verteilung kann aus einem älteren Kommentar stammen und andere
+    Q-Nummern tragen als der Rumpf: Q408 zeigte dort auf #1581, im Rumpf auf
+    #1110. Steht das Issue im Rumpf selbst auf erledigt, gilt es als erledigt –
+    sonst weckt der Wecker eine Zeile, die längst ausgeliefert ist.
+    """
+    nummern, kopf = set(), []
+    for zeile in (text or "").splitlines():
+        zellen = _zellen(zeile)
+        if len(zellen) < 4:
+            continue
+        if _ist_kopf(zellen):
+            kopf = zellen
+            continue
+        if not zellen[0].startswith("Q"):
+            continue
+        stand = zellen[_spalte(kopf, STAND_SPALTEN, len(zellen) - 1)]
+        if not any(wort in stand.lower() for wort in ERLEDIGT_WORTE):
+            continue
+        nummer = zellen[_spalte(kopf, ("issue",), 1)].lstrip("#")
+        if nummer.isdigit():
+            nummern.add(int(nummer))
+    return nummern
+
+
+def rumpf_text(repo):
+    """Rumpf der Queue (#806) für die Prüfung auf erledigte Zeilen."""
+    ergebnis = subprocess.run(
+        ["gh", "api", f"repos/{repo}/issues/{QUEUE_ISSUE}", "--jq", ".body"],
+        capture_output=True, text=True, check=False,
+    )
+    return ergebnis.stdout if ergebnis.returncode == 0 else ""
 
 
 def verteil_text(repo):
@@ -397,7 +441,13 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     issues = offene_issues(repo)
     haelt = haltende_rollen(issues)
     offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
-    queue = queue_offen(queue_zeilen(verteil_text(repo)), offen_nummern)
+    verteilung = verteil_text(repo)
+    erledigt = erledigt_nummern(rumpf_text(repo) or verteilung)
+    queue = queue_offen(queue_zeilen(verteilung), offen_nummern)
+    queue = {
+        rolle: [zeile for zeile in zeilen if zeile[1] not in erledigt]
+        for rolle, zeilen in queue.items()
+    }
     for rolle, zeilen_der_rolle in queue.items():
         zeilen = {nummer for _, nummer, _ in zeilen_der_rolle}
         if zeilen:
