@@ -2,6 +2,8 @@ name: Merge-Wächter
 
 # Übernimmt grüne, ausdrücklich freigegebene PRs (#1205). Keine Freigabe,
 # kein Tag, kein Release; Entwürfe und release/* werden nie angefasst.
+# Das Label `merge-bereit` ist eine ausdrückliche Freigabe, überspringt aber die
+# Versionsgrenze der Dauerfreigabe nicht (#1466).
 # Zeitpläne feuern in diesem Repository nicht zuverlässig (kein Lauf von
 # model-watch seit dem 3.12.). Deshalb Ereignisse: nach jeder grünen Prüfung
 # und bei Label- und Freigabe-Ereignissen.

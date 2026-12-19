@@ -622,6 +622,18 @@ header .gear>span{line-height:1}
 .gw-chip-state{display:none}
 .gw-places{margin-top:var(--gap-md)}
 .gw-chip-name:not(button){cursor:default}
+/* #1580 (Q394): Baustein „Gesprächssicherung und Buch-Gespräch“ auf jeder Buchseite.
+   Zugeklappt eine Zeile; unter 700 px öffnet die aufgeklappte Fassung als Vollbild-Ebene. */
+.gw-bb{border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);margin:0 0 var(--gap-md);padding:0 var(--pad-md)}
+.gw-bb>summary{cursor:pointer;padding:var(--space-8) 0;font-size:14px;line-height:1.45}
+.gw-bb>summary b{font-weight:500}
+.gw-bb-body{padding:0 0 var(--pad-md);display:flex;flex-direction:column;gap:var(--gap-sm)}
+.gw-bb-sec{min-width:0}
+.gw-bb-sec+.gw-bb-sec{border-top:0.5px solid var(--border);padding-top:var(--gap-sm)}
+@media (max-width:700px){
+  .gw-bb[open]{position:fixed;inset:0;z-index:60;margin:0;border-radius:0;border:0;overflow:auto;padding:0 var(--pad-md)}
+  .gw-bb[open]>summary{position:sticky;top:0;z-index:1;background:var(--surface-2)}
+}
 /* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Gespräche aufräumen: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
 /* Ausgabe und Läufe (#1408, Q352): Platz für die Ansicht; noch keine Regeln. */
@@ -2407,7 +2419,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "824ac9c958ce", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "26225d8cee9a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2578,7 +2590,11 @@ function kizTabelle(o){
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
     return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${chef}</td><td>${status}</td></tr>`;
   }).join("");
-  return `<table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>`;
+  /* Denkmodus-Hinweis beim eigenen Server (#1391): über die OpenAI-Schnittstelle lässt er sich hier nicht abschalten. */
+  const denk = defs.some(d => d.id === "local")
+    ? `<p class="dim" style="margin:6px 0 0">Modelle mit Denkmodus (etwa <code>qwen3</code>) antworten mit eingeschaltetem Denken und brauchen ein Vielfaches an Zeit. Abschalten geht hier nicht: lege im Server ein Modell mit <code>think: false</code> an und trage seinen Namen ein (#1391).</p>`
+    : "";
+  return `<table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
 }
 /* Eingaben lesen: nur gesetzte Felder kommen zurück (fehlt = erben). `leser(id)` liefert Wert bzw. checked. */
 function kizWerte(o){
@@ -3616,6 +3632,14 @@ async function ohSandboxRebuild(){
    sonst einmal anlegen. Ohne Rückfrage und ohne Meldung über der Bibliothek; der Stand steht im KI-Bereich. */
 let OH_AUTO = {state:"", text:"", at:0}, OH_AUTO_RUN = null;
 function ohAutoShow(){ const el = typeof $ === "function" ? $("setohauto") : null; if (el) el.textContent = OH_AUTO.text || ""; }
+/* Kopfzeile mitziehen (#1487): der automatische Aufbau schreibt den Sandbox-Zustand fort und zeichnet die Kopfzeile neu.
+   Sonst zeigt sie den Stand aus dem Gerätespeicher, etwa „schläft“, während die Sandbox längst läuft. */
+function ohAutoSandbox(state){
+  if (!state) return;
+  OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:state, since:state === "running" ? Date.now() : (OH_CHECK.since || 0)});
+  ohCheckWrite(OH_CHECK);
+  if (typeof kiHeaderRender === "function") kiHeaderRender();
+}
 function ohAutoConnect(opts){
   opts = opts || {};
   if (!S.book) return Promise.resolve(OH_AUTO);
@@ -3639,20 +3663,22 @@ async function ohAutoConnectRun(){
     const st = await ohSandboxState(anchor);
     if (st.sandbox_id && !anchor.sandbox_id){ anchor.sandbox_id = st.sandbox_id; ohAnchorSet(key, anchor); }
     if (st.state === "paused"){
-      OH_AUTO = {state:"connecting", text:"Sandbox pausiert; wird fortgesetzt …", at:Date.now()}; ohAutoShow();
-      await ohSandboxResume(anchor.sandbox_id);
+      OH_AUTO = {state:"connecting", text:"Sandbox pausiert; wird fortgesetzt …", at:Date.now()}; ohAutoShow(); ohAutoSandbox("starting");
+      const rr = await ohSandboxResume(anchor.sandbox_id);
       OH_AUTO = {state:"connected", text:"Verbunden: pausierte Sandbox fortgesetzt.", at:Date.now()};
+      ohAutoSandbox(rr && rr.state === "running" ? "running" : "starting");   // STARTING ist ehrlich blau, bis sie läuft
       return OH_AUTO;
     }
-    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; return OH_AUTO; }
+    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; ohAutoSandbox("running"); return OH_AUTO; }
     if (st.state !== "missing"){ OH_AUTO = {state:"unknown", text:"Sandbox-Zustand unbekannt; nichts geändert.", at:Date.now()}; return OH_AUTO; }
   }
   /* Kein Anker oder Sandbox verschwunden: genau hier entsteht eine neue – einmal, mit Hinweis, ohne Rückfrage. */
   if (ohQuotaBlocksNewSandbox()){ OH_AUTO = {state:"quota", text:"Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt. Bestehende Sitzungen bleiben nutzbar.", at:Date.now()}; return OH_AUTO; }
   const erste = !anchor && !(found.candidates || []).length;
-  OH_AUTO = {state:"creating", text:erste ? "Erste Verbindung: Sandbox wird angelegt …" : "Sandbox verschwunden; sie wird neu aufgebaut …", at:Date.now()}; ohAutoShow();
+  OH_AUTO = {state:"creating", text:erste ? "Erste Verbindung: Sandbox wird angelegt …" : "Sandbox verschwunden; sie wird neu aufgebaut …", at:Date.now()}; ohAutoShow(); ohAutoSandbox("starting");
   if (!erste) ohAnchorDel(key);
   const r = await ohSandboxCreate({locked:true});
+  ohAutoSandbox("running");
   OH_AUTO = {state:"connected", text:"Verbunden: " + (erste ? "Sandbox " + r.sandbox_id + " angelegt." : "Sandbox verschwunden, Sandbox " + r.sandbox_id + " neu aufgebaut."), at:Date.now()};
   return OH_AUTO;
 }
@@ -5270,6 +5296,12 @@ function kiHeaderSetupText(text){
    Bereit ohne Sitzung ist grau; nicht eingerichtet ist gelb; starten/prüfen ist blau, Fehler rot. */
 /* Kurz und eindeutig (#1487): Zustand direkt nach dem Anbieternamen, Modell nur im Tooltip (`detail`). */
 function kiHeaderLine(phrase){ return "OpenHands: " + phrase; }
+/* Grund eines gescheiterten automatischen Aufbaus (#1487): Kontingent, doppelter Anker oder Fehler gehören in die
+   Kopfzeile, nicht nur in den KI-Bereich der Einstellungen. */
+function kiHeaderAuto(){
+  try { if (typeof OH_AUTO !== "undefined" && OH_AUTO && OH_AUTO.text) return OH_AUTO; } catch (e) {}
+  return null;
+}
 function kiHeaderConversation(st, conn){
   const chk = kiHeaderCheck() || {}, text = String((st && st.text) || "OpenHands"), sb = String(chk.sandbox || "").toLowerCase();
   const out = (state, phrase) => ({state, text:kiHeaderLine(phrase), detail:text + " · " + phrase});
@@ -5278,10 +5310,16 @@ function kiHeaderConversation(st, conn){
   if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
   if (sb === "error") return out("err", "Fehler");
   if (sb === "missing") return out("warn", "Sandbox fehlt");
-  if (!kiHeaderConv()) return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
+  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
+  if (!kiHeaderConv()){
+    const auto = kiHeaderAuto(), astate = String((auto && auto.state) || "");
+    if (astate === "error") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + auto.text};
+    if (astate === "quota") return {state:"warn", text:kiHeaderLine("Kontingent erschöpft"), detail:text + " · " + auto.text};
+    if (astate === "conflict") return {state:"warn", text:kiHeaderLine("Anker doppelt"), detail:text + " · " + auto.text};
+    return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
+  }
   if (sb === "running") return out("ok", "verbunden, Sandbox läuft");
   if (sb === "paused") return out("idle", "verbunden, Sandbox schläft");
-  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
   if (sb === "none") return out("idle", "verbunden, nicht gestartet");
   return out("idle", "verbunden, Zustand unbekannt");
 }
@@ -7841,7 +7879,7 @@ async function modelView(){
     <section class="card"><b>Wie das funktioniert</b><p class="dim" style="margin:6px 0">Das Modell läuft auf diesem Gerät. Dein Text wird <b>nicht ins Netz geschickt</b>. Heruntergeladen werden nur das Programm für das Modell (von ${esc((l.runtime && l.runtime.host) || "cdn.jsdelivr.net")}) und die Modelldatei (von huggingface.co), und zwar erst, wenn du auf „Herunterladen“ klickst. Das Modell schlägt nur vor; gespeichert wird nichts von allein.</p>
     ${webgpu ? "" : '<div class="note warn">Dieses Gerät meldet kein WebGPU. Ohne WebGPU läuft das Modell nicht oder sehr langsam; nutze dann den Chat mit GhostWriter.</div>'}${dev.shaderF16 ? "" : webgpu ? '<div class="note warn">WebGPU ohne „shader-f16“: die kleinen Modelle brauchen es.</div>' : ""}</section>
     <section class="card"><b>Modelle</b>${dev.mobile ? '<div class="note warn">Auf Handys stürzt der Download großer Modelle oft ab (zu wenig Arbeitsspeicher pro Tab). Besser am Rechner oder im Chat mit GhostWriter.</div>' : ""}${prog}${hid.blocked.length ? mdlBlockLine(hid.blocked.length, showBlocked) : ""}<table class="kv">${rows.join("")}</table></section><section class="card"><b>Chat</b>${chat}</section><section class="card"><button class="btn" data-mdl="diag">Diagnose kopieren</button> <span class="dim">Gerätewerte und Modellzustand, keine Buchinhalte.</span>
-    <div style="margin-top:10px"><button class="btn" data-mdl="probe-show" aria-pressed="${showProbe}">Probemodelle zeigen: ${showProbe ? "an" : "aus"}</button><div class="dim">Sehr kleine Modelle zum Ausprobieren: nur einfache Aufgaben, nie ein Vorschlag. Für die Messung am Handy und am Rechner.</div>${typeof plbOpenButton === "function" ? plbOpenButton() : ""}</div></section></div>`;
+    <div style="margin-top:10px"><button class="btn" data-mdl="probe-show" aria-pressed="${showProbe}">Probemodelle zeigen: ${showProbe ? "an" : "aus"}</button><div class="dim">Sehr kleine Modelle zum Ausprobieren: nur einfache Aufgaben, nie ein Vorschlag. Für die Messung am Handy und am Rechner.</div>${typeof plbOpenButton === "function" ? plbOpenButton() : ""}${typeof formulierungView === "function" ? `<div style="margin-top:8px"><button class="btn" data-mdl="formulierung">Formulierungshilfe öffnen</button> <span class="dim">Ein Absatz rein, Vorschlag mit Textvergleich zurück; übernommen wird nur nach Klick. Nur mit geladenem Modell.</span></div>` : ""}</div></section></div>`;
   window.scrollTo(0, 0);
 }
 function mdlChatHtml(){
@@ -7880,6 +7918,7 @@ document.addEventListener("click", async ev => {
   if (k === "block-show"){ store.set(MDL_BLOCKSHOW, store.get(MDL_BLOCKSHOW) ? "" : "1"); return modelView(); }
   if (k === "probe-show"){ store.set(MDL_PROBESHOW, store.get(MDL_PROBESHOW) ? "" : "1"); return modelView(); }
   if (k === "probelauf"){ return typeof probelaufView === "function" ? probelaufView() : undefined; }
+  if (k === "formulierung"){ return GW_PORTS.views && GW_PORTS.views.formulierung ? GW_PORTS.views.formulierung() : undefined; }
   if (k === "diag"){ try { await navigator.clipboard.writeText(await mdlDiagnose()); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } return; }
   if (k === "stop"){ try { MDL.abort && MDL.abort.interrupt(); } catch (e) {} return; }
   if (k === "copy"){ try { await navigator.clipboard.writeText(MDL.chat[Number(b.dataset.i)].text); b.textContent = "Kopiert"; } catch (e) { b.textContent = "Nicht möglich"; } }
@@ -7932,6 +7971,21 @@ function plbRawText(row, max){
 const plbErgebnis = x => x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf";
 /* Ergebnistext zum Kopieren: Gerätewerte, Modellzustand, Zählweise, je Aufgabe eine Zeile mit Messwerten und Roh-Antwort der ersten drei sowie Kaltlauf,
    Warmlauf und Schema-Gegenprobe getrennt. Kein Buchinhalt. */
+/* Auffällig lang (#1391): erst dann den Denkmodus-Hinweis nennen, nicht bei jeder Messung. Ab 20 s Ende-zu-Ende
+   oder bei eingeschaltetem Denkmodus steht er im Ergebnistext, direkt unter der Dauer. */
+const PLB_LANGSAM_SEC = 20;
+function plbDenkHinweis(sec, s){
+  const think = !!(s && s.thinking), slow = sec != null && sec >= PLB_LANGSAM_SEC;
+  if (!think && !slow) return "";
+  return (think ? "Denkmodus ist an: " : "Auffällig lange Dauer: ") +
+    "Modelle mit Denkmodus brauchen ein Vielfaches an Zeit. Vor der Bewertung der Dauer den Denkmodus ausschalten oder im Server ein Modell mit think: false anlegen (#1391).";
+}
+function plbMitHinweis(lines, hint){
+  if (!hint) return lines;
+  const i = lines.findIndex(l => String(l).startsWith("Ende-zu-Ende-Zeit (Median, Warmlauf):"));
+  lines.splice(i >= 0 ? i + 1 : lines.length, 0, hint);
+  return lines;
+}
 function plbSummary(r){
   const res = r.results || [], auf = res.filter(x => x.gruppe === "kalt" || x.gruppe === "aufgaben"), n = auf.length;
   const cnt = k => auf.filter(x => x.ev[k]).length, by = lang => auf.filter(x => x.ev.lang === lang), ok = rs => rs.filter(x => x.ev.paramsOk).length + " von " + rs.length;
@@ -7958,7 +8012,7 @@ function plbSummary(r){
   lines.push("", "Kaltlauf, Warmlauf und Schema-Gegenprobe (gleicher Prompt, gleiche Sitzung):");
   for (const x of res) if (x.gruppe === "kalt" || x.gruppe === "warm" || x.gruppe === "schema-gegenprobe") lines.push(x.gruppe + " (" + x.ev.id + ", Werkzeugschema " + (x.schema ? "mit" : "ohne") + "): " + plbGenLine(x.gen) + (x.error ? " | Fehler: " + x.error : ""));
   lines.push("Kaltlauf mit definiertem Neustart: Seite neu laden, Modell neu laden (Gewichte bleiben im Cache), Messung starten; den ersten Lauf der Sitzung erkennt die Seite selbst.");
-  return lines.join("\n");
+  return plbMitHinweis(lines, plbDenkHinweis(med("warm", "totalSec"), s)).join("\n");
 }
 /* Ein Lauf: Kaltlauf (erster Lauf dieser Sitzung), Warmlauf (gleiche Aufgabe, gleiche Sitzung), Schema-Gegenprobe (gleicher Prompt, anderes Schema), dann alle Aufgaben.
    Die Seite kann sich nicht selbst neu starten; Kalt- und Warmlauf werden deshalb über den ersten Generierungslauf der Sitzung und den Cachezustand eingeordnet (#1368). */
@@ -8081,7 +8135,7 @@ function plbTextSummary(r){
   for (const x of auf.slice(0, 3)) lines.push("", x.ev.id + ":", plbRawText(x, r.max));
   lines.push("", "Kaltlauf, Warmlauf und Schema-Gegenprobe (gleicher Auftrag, gleiche Sitzung; die Gegenprobe dient nur der Zeitdiagnose und zählt nicht in die Textabnahme):");
   for (const x of res) if (x.gruppe === "kalt" || x.gruppe === "warm" || x.gruppe === "schema-gegenprobe") lines.push(x.gruppe + " (" + x.ev.id + ", Werkzeugschema " + (x.schema ? "mit" : "ohne") + "): " + plbGenLine(x.gen) + (x.error ? " | Fehler: " + x.error : ""));
-  return lines.join("\n");
+  return plbMitHinweis(lines, plbDenkHinweis(med("warm", "totalSec"), s)).join("\n");
 }
 /* Ein Textlauf: erster Absatz als Kaltlauf, gleicher Absatz als Warmlauf, gleicher Absatz mit Werkzeugschema nur als Zeitdiagnose, dann alle Absätze.
    Der Anhalteknopf bricht ab; das Teilergebnis zählt als abgebrochen, und ein Folgelauf startet sauber. */
@@ -8142,6 +8196,133 @@ document.addEventListener("click", async ev => {
     }
     catch (e) { MDL.msg = {kind:"err", html:esc("Die Messung ist fehlgeschlagen: " + (e && e.message || e))}; S.msg = {kind:"err", html:MDL.msg.html}; }
     MDL.busy = false; return probelaufView();
+  }
+});
+/* ---------- Formulierungshilfe mit dem Modell im Browser (#1366, Q409) ----------
+   Kern: ein Absatz rein, Text raus, Textvergleich vor dem Übernehmen. Das Modul spricht nur mit dem geladenen
+   Modell (mdlGenerate) und rechnet den Vergleich; Erlaubnisse, Ablage und Freigabe prüft der Aufrufer.
+   Übernommen wird nie von selbst: erst „Übernehmen“ ruft frmUebernehmen() und liefert den neuen Text. */
+const FRM_ARTEN = [
+  {id:"umformulieren", label:"Umformulieren", hinweis:"gleiche Bedeutung, andere Formulierung"},
+  {id:"kuerzen", label:"Kürzen", hinweis:"etwa ein Viertel kürzer, ohne Inhalt zu verlieren"},
+  {id:"rechtschreibung", label:"Rechtschreibung", hinweis:"nur Rechtschreibung, Grammatik und Zeichensetzung ändern"},
+  {id:"zusammenfassen", label:"Zusammenfassen", hinweis:"auf die Kernaussage eindampfen"}
+];
+const FRM_MAX = 1200, FRM_MAXTOK = 400;
+const FRM = {text:"", art:"umformulieren", alt:"", neu:"", laeuft:false, stop:false, fehler:"", gen:null, hinweis:""};
+function frmNum(v){ return String(Math.round(Number(v) * 10) / 10).replace(".", ","); }
+function frmArt(id){ return FRM_ARTEN.find(a => a.id === id) || FRM_ARTEN[0]; }
+/* Ein Absatz: nicht leer, keine Leerzeile, nicht zu lang. Längere Texte gehören absatzweise durch. */
+function frmPruef(text){
+  const t = String(text == null ? "" : text);
+  if (!t.trim()) return {ok:false, grund:"Der Absatz ist leer."};
+  if (/\n[ \t]*\n/.test(t.trim())) return {ok:false, grund:"Bitte nur einen Absatz: der Text enthält eine Leerzeile."};
+  if (t.length > FRM_MAX) return {ok:false, grund:"Bitte nur einen Absatz bis " + FRM_MAX + " Zeichen; für längere Texte absatzweise arbeiten."};
+  return {ok:true, text:t.trim()};
+}
+function frmMessages(text, art){
+  const a = frmArt(art);
+  return [{role:"system", content:"Du überarbeitest genau einen Absatz eines Buchs auf Deutsch. Behalte Bedeutung, Zeitform, Stimme und Figuren; erfinde keine Fakten und lasse keine weg. Antworte nur mit dem neuen Absatz, ohne Erklärung, ohne Anführungszeichen und ohne Überschrift."},
+    {role:"user", content:"AUFGABE: " + a.label + " (" + a.hinweis + ").\n\nABSATZ:\n" + String(text).trim()}];
+}
+/* Ausgabe auf den Absatz zurückführen: Blockmarken, Etikett und umschließende Anführungszeichen fallen weg. */
+function frmSaeubern(out){
+  let s = String(out == null ? "" : out).trim();
+  const blk = s.match(/<<<NEU([\s\S]*?)NEU>>>/); if (blk) s = blk[1].trim();
+  s = s.replace(/^(?:neu|ergebnis|vorschlag|umformuliert)\s*:\s*/i, "").trim();
+  if (s.length > 1 && ((s.startsWith("„") && s.endsWith("“")) || (s.startsWith('"') && s.endsWith('"')))) s = s.slice(1, -1).trim();
+  return s;
+}
+function frmZahlen(s){
+  const t = String(s == null ? "" : s).trim();
+  return {zeichen:t.length, woerter:(t.match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu) || []).length, saetze:(t.match(/[.!?]+(?=[\s"“”»)]|$)/g) || []).length};
+}
+/* Textvergleich: gemeinsamer Anfang und Schluss bleiben „gleich“, dazwischen steht „weg“ (alt) und „neu“.
+   Bewusst kein Zeichen-Diff: für die Entscheidung vor dem Übernehmen zählt, was ersetzt wurde. */
+function frmVergleich(alt, neu){
+  const a = String(alt == null ? "" : alt).trim(), n = String(neu == null ? "" : neu).trim();
+  const wa = a.split(/\s+/).filter(Boolean), wn = n.split(/\s+/).filter(Boolean);
+  let i = 0; while (i < wa.length && i < wn.length && wa[i] === wn[i]) i++;
+  let j = 0; while (j < wa.length - i && j < wn.length - i && wa[wa.length - 1 - j] === wn[wn.length - 1 - j]) j++;
+  const teile = [];
+  if (i) teile.push({t:"gleich", s:wa.slice(0, i).join(" ")});
+  const weg = wa.slice(i, wa.length - j).join(" "), dazu = wn.slice(i, wn.length - j).join(" ");
+  if (weg) teile.push({t:"weg", s:weg});
+  if (dazu) teile.push({t:"neu", s:dazu});
+  if (j) teile.push({t:"gleich", s:wa.slice(wa.length - j).join(" ")});
+  return {gleich:a === n, alt:frmZahlen(a), neu:frmZahlen(n), teile, weg:!!weg, dazu:!!dazu};
+}
+/* Ein Lauf: Absatz und Art hinein, geprüfter Vorschlag heraus. `opts.onText` bekommt den Zwischenstand. */
+async function frmLauf(text, art, opts){
+  const o = opts || {}, p = frmPruef(text);
+  FRM.hinweis = "";
+  if (!p.ok) return {ok:false, grund:p.grund};
+  if (typeof mdlGenerate !== "function") return {ok:false, grund:"Ohne Modell im Browser gibt es keinen Vorschlag. Nutze den Chat mit GhostWriter."};
+  if (!MDL.pipe) return {ok:false, grund:"Es ist kein Modell geladen. Lade zuerst unter „Modell im Browser“ eines."};
+  FRM.alt = p.text; FRM.art = frmArt(art).id; FRM.neu = ""; FRM.fehler = ""; FRM.gen = null; FRM.laeuft = true; FRM.stop = false;
+  try {
+    const out = await mdlGenerate(frmMessages(p.text, FRM.art), t => { if (o.onText) o.onText(t); }, o.maxTokens || FRM_MAXTOK, {});
+    FRM.gen = MDL.lastGen || null;
+    const neu = frmSaeubern(out);
+    if (!neu) return {ok:false, grund:FRM.stop ? "Angehalten." : "Das Modell hat keinen Text geliefert.", abgebrochen:!!FRM.stop};
+    if (neu === FRM.alt) return {ok:false, grund:"Der Vorschlag ist gleich dem Absatz; nichts zu übernehmen.", gleich:true, neu};
+    FRM.neu = neu;
+    return {ok:true, alt:FRM.alt, neu, gen:FRM.gen, vergleich:frmVergleich(FRM.alt, neu), abgebrochen:!!FRM.stop};
+  } catch (e) {
+    FRM.fehler = (e && e.message) || String(e);
+    return {ok:false, grund:FRM.stop ? "Angehalten." : "Der Vorschlag ist gescheitert: " + FRM.fehler, abgebrochen:!!FRM.stop};
+  } finally { FRM.laeuft = false; }
+}
+function frmStop(){ if (!FRM.laeuft) return false; FRM.stop = true; try { MDL.abort && MDL.abort.interrupt(); } catch (e) {} return true; }
+/* Übernehmen nur nach ausdrücklichem Aufruf (Klick) und nur für einen fertigen Vorschlag. */
+function frmUebernehmen(){
+  if (!FRM.neu || FRM.laeuft) return null;
+  const t = FRM.neu;
+  FRM.text = t; FRM.alt = t; FRM.neu = ""; FRM.gen = null; FRM.hinweis = "Übernommen: die neue Fassung steht im Feld.";
+  return t;
+}
+function frmVerwerfen(){ if (FRM.laeuft) return false; FRM.neu = ""; FRM.gen = null; FRM.hinweis = "Verworfen: der Absatz bleibt, wie er war."; return true; }
+function frmKarte(){
+  if (!FRM.alt && !FRM.neu) return "";
+  const teile = FRM.neu ? frmVergleich(FRM.alt, FRM.neu) : null, z = teile ? teile : null;
+  const wort = s => esc(s).replace(/\n/g, "<br>");
+  const diff = z ? z.teile.map(t => t.t === "gleich" ? wort(t.s) : t.t === "weg" ? `<del>${wort(t.s)}</del>` : `<ins>${wort(t.s)}</ins>`).join(" ") : "";
+  const zahl = (a, b, name) => `<tr><td class="dim">${name}</td><td>${a}</td><td>${b}</td></tr>`;
+  return `<section class="card" aria-label="Textvergleich"><b>Textvergleich vor dem Übernehmen</b>
+    ${z ? `<table class="kv"><tr><td class="dim">Zahl</td><td class="dim">bisher</td><td class="dim">Vorschlag</td></tr>
+      ${zahl(z.alt.zeichen, z.neu.zeichen, "Zeichen")}${zahl(z.alt.woerter, z.neu.woerter, "Wörter")}${zahl(z.alt.saetze, z.neu.saetze, "Sätze")}</table>
+      <p class="dim" style="margin-top:8px">Ersetzt: <del>alt</del>, <ins>Vorschlag</ins>; gleicher Wortlaut bleibt stehen.</p>
+      <p>${diff}</p>` : `<p class="dim">Noch kein Vorschlag.</p>`}
+    ${FRM.neu ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn pri" data-frm="take">Übernehmen</button> <button class="btn" data-frm="drop">Verwerfen</button> <span class="dim">Übernommen wird nur nach diesem Klick.</span></div>` : ""}
+  </section>`;
+}
+function formulierungView(){
+  const art = FRM_ARTEN.map(a => `<button class="btn" data-frm="art" data-id="${a.id}" aria-pressed="${FRM.art === a.id}">${esc(a.label)}</button>`).join(" ");
+  const z = FRM.gen ? `Lauf: ${FRM.gen.tokens == null ? "Token unbekannt" : FRM.gen.tokens + " Token (" + FRM.gen.tokensFrom + ")"}, ${FRM.gen.totalSec == null ? "Dauer unbekannt" : frmNum(FRM.gen.totalSec) + " s"}` : "";
+  $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Formulierungshilfe</b><button class="btn" data-frm="back">Zurück</button></div>
+    <p>Ein Absatz, eine Aufgabe, ein Vorschlag. Der Absatz geht nur an das Modell auf diesem Gerät; nichts wird hochgeladen.</p>
+    <p class="dim">${esc(frmArt(FRM.art).label)}: ${esc(frmArt(FRM.art).hinweis)}.</p>
+    <div class="row" style="gap:8px;margin-bottom:8px">${art}</div>
+    <textarea id="frm-in" style="width:100%;min-height:180px" maxlength="${FRM_MAX + 200}" placeholder="Absatz einfügen …">${esc(FRM.text)}</textarea>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn pri" data-frm="go"${FRM.laeuft ? " disabled" : ""}>Vorschlag holen</button>${FRM.laeuft ? ' <button class="btn" data-frm="stop">Anhalten</button>' : ""}<span class="dim" id="frm-state">${esc(FRM.hinweis)}</span></div>
+    ${FRM.hinweis && !FRM.neu ? `<p class="dim" id="frm-msg">${esc(FRM.hinweis)}</p>` : ""}
+    ${z ? `<p class="dim">${esc(z)}</p>` : ""}
+    ${frmKarte()}</div>`;
+  window.scrollTo(0, 0);
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {formulierung:formulierungView});
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest && ev.target.closest("[data-frm]"); if (!b) return; ev.preventDefault();
+  const k = b.dataset.frm, feld = () => { const e = $("frm-in"); return e ? e.value : FRM.text; };
+  if (k === "back") return modelView();
+  if (k === "art" && !FRM.laeuft){ FRM.art = b.dataset.id; FRM.neu = ""; FRM.hinweis = ""; return formulierungView(); }
+  if (k === "stop"){ frmStop(); return; }
+  if (k === "take"){ const t = frmUebernehmen(); if (t == null) return; return formulierungView(); }
+  if (k === "drop"){ frmVerwerfen(); return formulierungView(); }
+  if (k === "go" && !FRM.laeuft){
+    const r = await frmLauf(feld(), FRM.art, {onText:t => { const e = $("frm-state"); if (e) e.textContent = "Schreibt … " + t.length + " Zeichen"; }});
+    FRM.hinweis = r.ok ? "" : (r.grund || "");
+    return formulierungView();
   }
 });
 /* Kopfzeile (#1486): App und Repository stehen zweizeilig, damit die Zeile schmal bleibt.
@@ -17639,6 +17820,77 @@ function goalProject(root){
   if (name === "buecherregal") goalShelf(root);
   if (name === "projektuebersicht") goalProject(root);
 }; }
+/* #1580 (Q394): Baustein „Gesprächssicherung und Buch-Gespräch“ auf jeder Buchseite.
+   Zugeklappt bleibt eine Zeile mit Zahl der offenen Sicherungen und Gesprächsstand, aufgeklappt stehen die
+   Sicherungen aus #1575 (`chatBackupHint()`) und darunter der Weg zum vorhandenen Claude-Chat
+   (`s17-claude-chat.js`), der schon mit dem Kontext der Seite arbeitet. Kein eigener Anker und keine neue
+   Dauerkonversation (#1581); ausgeführt wird nur nach Klick. Unter 700 px öffnet die aufgeklappte Fassung
+   als Vollbild-Ebene (buch-baustein.css). */
+const BB_SEITEN = ["projektuebersicht", "kapitelansicht", "abschnitt-bearbeiten", "figur-bearbeiten", "figuren",
+  "hinweisdurchsicht", "zeitleiste", "daten", "rueckgabe"];
+const BB_KONTEXT = {"projektuebersicht":"dem ganzen Buch", "kapitelansicht":"diesem Kapitel", "abschnitt-bearbeiten":"diesem Abschnitt",
+  "figur-bearbeiten":"dieser Figur", figuren:"der Figurenliste", hinweisdurchsicht:"der Hinweisdurchsicht",
+  zeitleiste:"der Zeitleiste", daten:"den Buchdaten", rueckgabe:"der Rückgabe"};
+function bbKopf(zahl, nachrichten){
+  const s = zahl ? `${zahl} offene ${zahl === 1 ? "Sicherung" : "Sicherungen"}` : "keine offene Sicherung";
+  const n = nachrichten ? `${nachrichten} ${nachrichten === 1 ? "Nachricht" : "Nachrichten"} im Gespräch` : "Gespräch noch nicht begonnen";
+  return s + " · " + n;
+}
+function bbKontext(seite){ return "Das Gespräch arbeitet mit " + (BB_KONTEXT[seite] || "diesem Buch") + "."; }
+function bbChatHtml(noChat, panel){
+  return noChat && panel ? panel : `<button class="btn" type="button" data-act="bbchat">Gespräch öffnen</button>`;
+}
+function bbHtml(seite, o){
+  o = o || {};
+  return `<summary><b>Gesprächssicherung und Buch-Gespräch</b> <span class="dim" data-bb="kopf">${esc(o.kopf || bbKopf(0, 0))}</span></summary>`
+    + `<div class="gw-bb-body"><div class="gw-bb-sec" data-bb="sicherungen"></div>`
+    + `<div class="gw-bb-sec" data-bb="chat"><b>Buch-Gespräch</b><p class="dim" style="margin:2px 0 6px">${esc(bbKontext(seite))}</p>${bbChatHtml(o.noChat, o.panel)}</div></div>`;
+}
+const BB_LEER = `<p class="dim" data-bb="leer">Keine Gesprächssicherung offen. Sicherungen entstehen, wenn ein Gespräch gesichert wird; übernommen wird im Chat mit „Session übernehmen“.</p>`;
+function bbZahl(box){
+  const el = box && box.querySelector ? box.querySelector("#gw-chatbak") : null;
+  return el && el.querySelectorAll ? el.querySelectorAll("li[data-pr]").length : 0;
+}
+function bbNachrichten(){ return typeof S !== "undefined" && S && Array.isArray(S.chat) ? S.chat.length : 0; }
+async function bbFill(box, root, seite){
+  const sec = box.querySelector('[data-bb="sicherungen"]');
+  if (sec){
+    const alt = root && root.querySelector ? root.querySelector("#gw-chatbak") : null;
+    if (alt && alt.parentNode !== sec){ sec.innerHTML = ""; sec.appendChild(alt); }
+    else if (!sec.querySelector("#gw-chatbak")){
+      let html = "";
+      try { html = await chatBackupHint(); } catch (e) { html = ""; }
+      sec.innerHTML = html || BB_LEER;
+    }
+  }
+  const kopf = box.querySelector('[data-bb="kopf"]');
+  if (kopf) kopf.textContent = bbKopf(bbZahl(sec), bbNachrichten());
+  return box;
+}
+function bbChatOeffnen(){
+  if (typeof document === "undefined") return;
+  const aside = document.querySelector ? document.querySelector("aside.claude") : null;
+  if (aside && aside.scrollIntoView) aside.scrollIntoView({block:"nearest"});
+  const feld = document.getElementById ? document.getElementById("askIn") : null;
+  if (feld && feld.focus) feld.focus();
+}
+function bbInsert(name, root){
+  if (BB_SEITEN.indexOf(name) < 0 || !root || typeof document === "undefined" || !document.createElement) return null;
+  const alt = root.querySelector ? root.querySelector(".gw-bb") : null;
+  if (alt && alt.remove) alt.remove();
+  const box = document.createElement("details");
+  box.className = "gw-bb";
+  box.open = false;
+  box.innerHTML = bbHtml(name, {noChat:!!GW_PORTS.noChat, panel:GW_PORTS.noChat && typeof claudePanel === "function" ? claudePanel() : ""});
+  if (root.insertBefore && root.firstChild) root.insertBefore(box, root.firstChild); else if (root.appendChild) root.appendChild(box);
+  const btn = box.querySelector ? box.querySelector('[data-act="bbchat"]') : null;
+  if (btn && btn.addEventListener) btn.addEventListener("click", bbChatOeffnen);
+  bbFill(box, root, name).catch(() => {});
+  return box;
+}
+{ const prev = GW_PORTS.afterRender;
+  GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); bbInsert(name, root); };
+}
 if (typeof gwDesignStart === "function") gwDesignStart();   // #1448: lokale Designwahl und Helligkeit vor dem ersten Rendern anwenden
 if (typeof gwDichteStart === "function") gwDichteStart();   // #1450: Gerätewert vor dem ersten Rendern anwenden
 S.mcp = null; S.sample = null; S.ready = true;   // kein Konnektor, keine KI in dieser Fassung (Stufe 1, #662)

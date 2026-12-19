@@ -19,6 +19,10 @@ const leser = els => id => (id in els ? els[id] : "");
 (async () => {
   let api = make();
   // Feldweise: eigener Wert (auch leer) vor geerbtem vor Vorgabe; Herkunft je Feld
+  // #1391: Hinweis auf den Denkmodus steht bei der Verbindung zum eigenen Server, nicht bei anderen Anbietern
+  assert.match(api.kizTabelle({defs:DEFS, eigen:{}}), /think: false/);
+  assert.match(api.kizTabelle({defs:DEFS, eigen:{}}), /Modell mit <code>think: false<\/code> an/);
+  assert.equal(api.kizTabelle({defs:[DEFS[0]], eigen:{}}).includes("think: false"), false, "ohne eigenen Server kein Hinweis");
   let r = api.kizReihe(DEFS[0], {model:"eigen"}, {model:"geerbt", key_name:"LIB_KEY", enabled:true});
   assert.equal(r.model, "eigen"); assert.equal(r.origin.model, "own");
   assert.equal(r.key_name, "LIB_KEY"); assert.equal(r.origin.key_name, "inherit");

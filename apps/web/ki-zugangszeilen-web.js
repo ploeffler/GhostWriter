@@ -85,7 +85,11 @@ function kizTabelle(o){
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
     return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${chef}</td><td>${status}</td></tr>`;
   }).join("");
-  return `<table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>`;
+  /* Denkmodus-Hinweis beim eigenen Server (#1391): über die OpenAI-Schnittstelle lässt er sich hier nicht abschalten. */
+  const denk = defs.some(d => d.id === "local")
+    ? `<p class="dim" style="margin:6px 0 0">Modelle mit Denkmodus (etwa <code>qwen3</code>) antworten mit eingeschaltetem Denken und brauchen ein Vielfaches an Zeit. Abschalten geht hier nicht: lege im Server ein Modell mit <code>think: false</code> an und trage seinen Namen ein (#1391).</p>`
+    : "";
+  return `<table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
 }
 /* Eingaben lesen: nur gesetzte Felder kommen zurück (fehlt = erben). `leser(id)` liefert Wert bzw. checked. */
 function kizWerte(o){

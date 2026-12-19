@@ -6,7 +6,9 @@ Der Wächter ersetzt keine Freigabe. Er mergt nur PRs, die
 - das Label `merge-bereit` tragen und kein Entwurf sind,
 - gegen `main` gehen und nicht aus `release/*` kommen,
 - am aktuellen Kopf `validate` und `library` grün haben,
-- keinen offenen Änderungswunsch und kein `braucht-entscheidung` tragen.
+- keinen offenen Änderungswunsch und kein `braucht-entscheidung` tragen,
+- innerhalb der Dauerfreigabe liegen: auch das Label `merge-bereit` überspringt
+  die Versionsgrenze nicht (#1466).
 
 Danach räumt er die `in-arbeit:*`-Labels ab und schreibt eine Zeile ins
 Queue-Issue. Je Lauf höchstens ein Merge. Ein PR mit Konflikt (HTTP 405) oder
@@ -166,8 +168,12 @@ def repo_variable(repo, name=VARIABLE_BIS):
     return text or None
 
 
-def evaluate(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
-    """Merge mit ausdrücklichem Label."""
+def evaluate(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS,
+             version=None, bis=None):
+    """Merge mit ausdrücklichem Label; die Versionsgrenze gilt auch hier (#1466)."""
+    if version is not None and not auto_merge_allowed(version, bis):
+        return False, (f"Label {LABEL_READY} überspringt die Dauerfreigabe nicht: "
+                       f"sie endet mit {bis or AUTO_MERGE_BIS}")
     labels = {label["name"] for label in pr.get("labels") or []}
     if LABEL_READY not in labels:
         return False, f"Label {LABEL_READY} fehlt"
@@ -331,9 +337,11 @@ def retry_later(reason):
 
 def decide(repo, pr, min_age, version=None, bis=None, required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
     """(mergebar, Grund, Label fehlt) für einen PR."""
+    if version is not None and not auto_merge_allowed(version, bis):
+        return False, f"Dauerfreigabe endet mit {bis or AUTO_MERGE_BIS}", False
     checks = gh(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
     decision = latest_review_decision(repo, pr["number"])
-    ok, reason = evaluate(pr, checks, decision, required, optional)
+    ok, reason = evaluate(pr, checks, decision, required, optional, version, bis)
     if ok:
         return True, reason, False
     age = head_age_minutes(repo, pr["head"]["sha"])

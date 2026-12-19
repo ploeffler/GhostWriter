@@ -1005,6 +1005,14 @@ async function ohSandboxRebuild(){
    sonst einmal anlegen. Ohne Rückfrage und ohne Meldung über der Bibliothek; der Stand steht im KI-Bereich. */
 let OH_AUTO = {state:"", text:"", at:0}, OH_AUTO_RUN = null;
 function ohAutoShow(){ const el = typeof $ === "function" ? $("setohauto") : null; if (el) el.textContent = OH_AUTO.text || ""; }
+/* Kopfzeile mitziehen (#1487): der automatische Aufbau schreibt den Sandbox-Zustand fort und zeichnet die Kopfzeile neu.
+   Sonst zeigt sie den Stand aus dem Gerätespeicher, etwa „schläft“, während die Sandbox längst läuft. */
+function ohAutoSandbox(state){
+  if (!state) return;
+  OH_CHECK = Object.assign({}, OH_CHECK, {sandbox:state, since:state === "running" ? Date.now() : (OH_CHECK.since || 0)});
+  ohCheckWrite(OH_CHECK);
+  if (typeof kiHeaderRender === "function") kiHeaderRender();
+}
 function ohAutoConnect(opts){
   opts = opts || {};
   if (!S.book) return Promise.resolve(OH_AUTO);
@@ -1028,20 +1036,22 @@ async function ohAutoConnectRun(){
     const st = await ohSandboxState(anchor);
     if (st.sandbox_id && !anchor.sandbox_id){ anchor.sandbox_id = st.sandbox_id; ohAnchorSet(key, anchor); }
     if (st.state === "paused"){
-      OH_AUTO = {state:"connecting", text:"Sandbox pausiert; wird fortgesetzt …", at:Date.now()}; ohAutoShow();
-      await ohSandboxResume(anchor.sandbox_id);
+      OH_AUTO = {state:"connecting", text:"Sandbox pausiert; wird fortgesetzt …", at:Date.now()}; ohAutoShow(); ohAutoSandbox("starting");
+      const rr = await ohSandboxResume(anchor.sandbox_id);
       OH_AUTO = {state:"connected", text:"Verbunden: pausierte Sandbox fortgesetzt.", at:Date.now()};
+      ohAutoSandbox(rr && rr.state === "running" ? "running" : "starting");   // STARTING ist ehrlich blau, bis sie läuft
       return OH_AUTO;
     }
-    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; return OH_AUTO; }
+    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; ohAutoSandbox("running"); return OH_AUTO; }
     if (st.state !== "missing"){ OH_AUTO = {state:"unknown", text:"Sandbox-Zustand unbekannt; nichts geändert.", at:Date.now()}; return OH_AUTO; }
   }
   /* Kein Anker oder Sandbox verschwunden: genau hier entsteht eine neue – einmal, mit Hinweis, ohne Rückfrage. */
   if (ohQuotaBlocksNewSandbox()){ OH_AUTO = {state:"quota", text:"Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt. Bestehende Sitzungen bleiben nutzbar.", at:Date.now()}; return OH_AUTO; }
   const erste = !anchor && !(found.candidates || []).length;
-  OH_AUTO = {state:"creating", text:erste ? "Erste Verbindung: Sandbox wird angelegt …" : "Sandbox verschwunden; sie wird neu aufgebaut …", at:Date.now()}; ohAutoShow();
+  OH_AUTO = {state:"creating", text:erste ? "Erste Verbindung: Sandbox wird angelegt …" : "Sandbox verschwunden; sie wird neu aufgebaut …", at:Date.now()}; ohAutoShow(); ohAutoSandbox("starting");
   if (!erste) ohAnchorDel(key);
   const r = await ohSandboxCreate({locked:true});
+  ohAutoSandbox("running");
   OH_AUTO = {state:"connected", text:"Verbunden: " + (erste ? "Sandbox " + r.sandbox_id + " angelegt." : "Sandbox verschwunden, Sandbox " + r.sandbox_id + " neu aufgebaut."), at:Date.now()};
   return OH_AUTO;
 }

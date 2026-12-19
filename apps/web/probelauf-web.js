@@ -42,6 +42,21 @@ function plbRawText(row, max){
 const plbErgebnis = x => x.ev.paramsOk ? "richtig" : x.ev.toolOk ? "Werkzeug richtig, Parameter falsch" : x.ev.valid ? "falsches Werkzeug (" + x.ev.called + ")" : "kein gültiger Aufruf";
 /* Ergebnistext zum Kopieren: Gerätewerte, Modellzustand, Zählweise, je Aufgabe eine Zeile mit Messwerten und Roh-Antwort der ersten drei sowie Kaltlauf,
    Warmlauf und Schema-Gegenprobe getrennt. Kein Buchinhalt. */
+/* Auffällig lang (#1391): erst dann den Denkmodus-Hinweis nennen, nicht bei jeder Messung. Ab 20 s Ende-zu-Ende
+   oder bei eingeschaltetem Denkmodus steht er im Ergebnistext, direkt unter der Dauer. */
+const PLB_LANGSAM_SEC = 20;
+function plbDenkHinweis(sec, s){
+  const think = !!(s && s.thinking), slow = sec != null && sec >= PLB_LANGSAM_SEC;
+  if (!think && !slow) return "";
+  return (think ? "Denkmodus ist an: " : "Auffällig lange Dauer: ") +
+    "Modelle mit Denkmodus brauchen ein Vielfaches an Zeit. Vor der Bewertung der Dauer den Denkmodus ausschalten oder im Server ein Modell mit think: false anlegen (#1391).";
+}
+function plbMitHinweis(lines, hint){
+  if (!hint) return lines;
+  const i = lines.findIndex(l => String(l).startsWith("Ende-zu-Ende-Zeit (Median, Warmlauf):"));
+  lines.splice(i >= 0 ? i + 1 : lines.length, 0, hint);
+  return lines;
+}
 function plbSummary(r){
   const res = r.results || [], auf = res.filter(x => x.gruppe === "kalt" || x.gruppe === "aufgaben"), n = auf.length;
   const cnt = k => auf.filter(x => x.ev[k]).length, by = lang => auf.filter(x => x.ev.lang === lang), ok = rs => rs.filter(x => x.ev.paramsOk).length + " von " + rs.length;
@@ -68,7 +83,7 @@ function plbSummary(r){
   lines.push("", "Kaltlauf, Warmlauf und Schema-Gegenprobe (gleicher Prompt, gleiche Sitzung):");
   for (const x of res) if (x.gruppe === "kalt" || x.gruppe === "warm" || x.gruppe === "schema-gegenprobe") lines.push(x.gruppe + " (" + x.ev.id + ", Werkzeugschema " + (x.schema ? "mit" : "ohne") + "): " + plbGenLine(x.gen) + (x.error ? " | Fehler: " + x.error : ""));
   lines.push("Kaltlauf mit definiertem Neustart: Seite neu laden, Modell neu laden (Gewichte bleiben im Cache), Messung starten; den ersten Lauf der Sitzung erkennt die Seite selbst.");
-  return lines.join("\n");
+  return plbMitHinweis(lines, plbDenkHinweis(med("warm", "totalSec"), s)).join("\n");
 }
 /* Ein Lauf: Kaltlauf (erster Lauf dieser Sitzung), Warmlauf (gleiche Aufgabe, gleiche Sitzung), Schema-Gegenprobe (gleicher Prompt, anderes Schema), dann alle Aufgaben.
    Die Seite kann sich nicht selbst neu starten; Kalt- und Warmlauf werden deshalb über den ersten Generierungslauf der Sitzung und den Cachezustand eingeordnet (#1368). */
@@ -191,7 +206,7 @@ function plbTextSummary(r){
   for (const x of auf.slice(0, 3)) lines.push("", x.ev.id + ":", plbRawText(x, r.max));
   lines.push("", "Kaltlauf, Warmlauf und Schema-Gegenprobe (gleicher Auftrag, gleiche Sitzung; die Gegenprobe dient nur der Zeitdiagnose und zählt nicht in die Textabnahme):");
   for (const x of res) if (x.gruppe === "kalt" || x.gruppe === "warm" || x.gruppe === "schema-gegenprobe") lines.push(x.gruppe + " (" + x.ev.id + ", Werkzeugschema " + (x.schema ? "mit" : "ohne") + "): " + plbGenLine(x.gen) + (x.error ? " | Fehler: " + x.error : ""));
-  return lines.join("\n");
+  return plbMitHinweis(lines, plbDenkHinweis(med("warm", "totalSec"), s)).join("\n");
 }
 /* Ein Textlauf: erster Absatz als Kaltlauf, gleicher Absatz als Warmlauf, gleicher Absatz mit Werkzeugschema nur als Zeitdiagnose, dann alle Absätze.
    Der Anhalteknopf bricht ab; das Teilergebnis zählt als abgebrochen, und ein Folgelauf startet sauber. */

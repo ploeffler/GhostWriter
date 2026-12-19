@@ -54,4 +54,17 @@ listeners.click({target:{closest:() => target}});
 assert.equal(click.view, "series");
 assert.equal(click.arg, "serie-portolan");
 
+// #1492 (Q359): Der Pfad steht in eigener Zeile unter dem Kopf, nutzt die volle Breite, bleibt einzeilig und
+// rollt waagrecht; nach jedem Aufbau springt er ans Ende, damit das aktuelle Glied sichtbar ist.
+const seite = fs.readFileSync(path.join(__dirname, "..", "index.src.html"), "utf8");
+const kopf = seite.slice(seite.indexOf("<header"), seite.indexOf("</header>") + 9);
+assert.ok(kopf.length > 100 && !kopf.includes('class="crumbs"'), "der Pfad steht nicht im Kopf");
+assert.ok(seite.indexOf("</header>") < seite.indexOf('<nav class="crumbs"'), "der Pfad steht nach dem Kopf");
+const css = fs.readFileSync(path.join(__dirname, "..", "kopfzeile.css"), "utf8");
+const regel = (css.match(/\.crumbs\{[^}]*\}/) || [""])[0];
+for (const teil of ["width:100%", "flex-wrap:nowrap", "overflow-x:auto", "white-space:nowrap"]) assert.ok(regel.includes(teil), teil + " fehlt in " + regel);
+assert.match(css, /\.crumbs:empty\{display:none\}/, "ohne Pfad keine leere Zeile");
+const version = fs.readFileSync(path.join(__dirname, "..", "version-web.js"), "utf8");
+assert.match(version, /c\.scrollLeft = c\.scrollWidth/, "der Pfad springt nach dem Aufbau ans Ende");
+
 console.log("pfadleiste ok");
