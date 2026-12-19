@@ -1,0 +1,20 @@
+@media (min-width:1400px)|#gw-frame.gw-book-wide.gw-side-off .gw-bw-right .gw-pane{display:none!important}
+@media (min-width:1400px)|#gw-frame.gw-book-wide.gw-side-off>.gw-bw-right{width:48px}
+@media (min-width:1400px)|#gw-frame.gw-book-wide.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px 48px}
+@media (min-width:1400px)|#gw-frame.gw-book-wide.gw-texton>.gw-bw-left,#gw-frame.gw-book-wide.gw-texton>.gw-bw-right,#gw-frame.gw-book-wide.gw-texton>.gw-sep{display:none}
+@media (min-width:1400px)|#gw-frame.gw-book-wide.gw-texton>.gw-bw-main{grid-column:1;width:100%}
+@media (min-width:1400px)|#gw-frame.gw-book-wide.gw-texton{grid-template-columns:minmax(0,1fr)}
+@media (min-width:1400px)|#gw-frame.gw-book-wide>.gw-bw-col{display:flex;flex-direction:column;gap:var(--gap-md,12px);min-width:0}
+@media (min-width:1400px)|#gw-frame.gw-book-wide>.gw-bw-left{grid-column:1;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (min-width:1400px)|#gw-frame.gw-book-wide>.gw-bw-main{grid-column:3}
+@media (min-width:1400px)|#gw-frame.gw-book-wide>.gw-bw-right{grid-column:5;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (min-width:1400px)|#gw-frame.gw-book-wide>.gw-sep[data-sep="list"]{grid-column:2;grid-row:1}
+@media (min-width:1400px)|#gw-frame.gw-book-wide>.gw-sep[data-sep="side"]{grid-column:4;grid-row:1}
+@media (min-width:1400px)|#gw-frame.gw-book-wide{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+|.gw-bw-col{display:contents}
+|.gw-bw-hist{margin:0 0 8px}
+|.gw-bw-sec-no{flex:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+|.gw-bw-sec-t{min-width:0;overflow-wrap:anywhere}
+|.gw-bw-sec:hover{background:var(--surface-2)}
+|.gw-bw-sec{display:flex;align-items:baseline;gap:var(--space-6);width:100%;min-height:32px;padding:var(--space-4) var(--space-6);border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:var(--font-13);text-align:left;cursor:pointer}
+|.gw-ch .gw-r>span:nth-child(2){flex:1 1 var(--gw-chapter-title-grow)!important;min-width:var(--gw-chapter-title-min)!important;overflow-wrap:break-word!important}

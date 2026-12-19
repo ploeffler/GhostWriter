@@ -1,0 +1,18 @@
+@media (max-width:1399.98px)|.gw-side-grid>.gw-side-left,.gw-side-grid>.gw-side-right,.gw-side-grid>.gw-sep,.gw-side-grid>.gw-side-fold{display:none!important}
+@media (max-width:1399.98px)|.gw-side-grid{display:block!important}
+@media (min-width:1400px)|.gw-side-grid.gw-side-off>.gw-side-right,.gw-side-grid.gw-side-off>.gw-sep[data-sep="side"]{display:none}
+@media (min-width:1400px)|.gw-side-grid.gw-side-off{grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr)}
+@media (min-width:1400px)|.gw-side-grid.gw-texton>.gw-side-left,.gw-side-grid.gw-texton>.gw-side-right,.gw-side-grid.gw-texton>.gw-sep{display:none}
+@media (min-width:1400px)|.gw-side-grid.gw-texton{grid-template-columns:minmax(0,1fr)}
+@media (min-width:1400px)|.gw-side-grid>.gw-sep[data-sep="list"]{grid-column:2;grid-row:1}
+@media (min-width:1400px)|.gw-side-grid>.gw-sep[data-sep="side"]{grid-column:4;grid-row:1}
+@media (min-width:1400px)|.gw-side-grid>.gw-side-left{grid-column:1;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-top:var(--pad-md,12px)}
+@media (min-width:1400px)|.gw-side-grid>.gw-side-main>.gw-side-fold{align-self:flex-end;min-width:32px;min-height:36px;margin:0 0 2px}
+@media (min-width:1400px)|.gw-side-grid>.gw-side-main{grid-column:3}
+@media (min-width:1400px)|.gw-side-grid>.gw-side-right{grid-column:5;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (min-width:1400px)|.gw-side-grid{display:grid!important;grid-template-columns:var(--gw-list,250px) 10px minmax(0,1fr) 10px var(--gw-side,360px);column-gap:var(--gap-md,12px);align-items:start}
+|.gw-side-head{position:sticky;top:0;z-index:1;background:var(--bg-page);padding-bottom:var(--space-6,6px)}
+|.gw-side-h{margin:0 0 6px;font-size:var(--font-12);font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+|.gw-side-list li{overflow-wrap:anywhere}
+|.gw-side-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--font-13)}
+|.gw-side-main{display:flex;flex-direction:column;gap:var(--gap-md);min-width:0}

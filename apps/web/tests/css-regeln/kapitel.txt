@@ -1,0 +1,2 @@
+@media (min-width:1400px)|#gw-kapitel.gw-side-grid .gw-bw-sn{font-size:var(--font-13)}
+@media (min-width:1400px)|#gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}

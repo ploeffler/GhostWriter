@@ -1,8 +1,9 @@
 // CSS nach Ansicht aufgeteilt (#1408, Q352): Die Regelmenge des zusammengebauten CSS bleibt gleich.
 // Aufruf: node apps/web/tests/css-aufteilung.test.cjs
-// Die Erwartung steht als Momentaufnahme in css-regeln.txt (eine Regel je Zeile, sortiert). Neue Regeln gehören
-// dort hinein: node apps/web/tests/css-aufteilung.test.cjs --neu. Bewusst keine feste Zahl und keine Kennung im
-// Test selbst – daran sind parallele CSS-PRs jedes Mal gescheitert (#1408, Merge-Prüfung 18.12.2026).
+// Die Erwartung steht als Momentaufnahme je Datei unter css-regeln/ (eine Regel je Zeile, sortiert). Neue Regeln
+// gehören dort hinein: node apps/web/tests/css-aufteilung.test.cjs --neu. Bewusst keine feste Zahl und keine Kennung
+// im Test selbst, und eine Momentaufnahme je Ansicht statt einer gemeinsamen Datei – zwei Aufträge, die verschiedene
+// Ansichten ändern, berühren so keine gemeinsame Datei mehr (#1408).
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const root = path.join(__dirname, "..");
@@ -49,26 +50,43 @@ function rules(css) {
   return out;
 }
 
-const regeln = teile.flatMap(f => rules(read(f))).map(r => norm(r.context) + "|" + norm(r.selector) + "{" + norm(r.body) + "}").sort();
-const MOMENT = path.join(__dirname, "css-regeln.txt");
+const jeTeil = new Map(teile.map(f => [f, rules(read(f)).map(r => norm(r.context) + "|" + norm(r.selector) + "{" + norm(r.body) + "}").sort()]));
+const regeln = [...jeTeil.values()].flat().sort();
+const MOMENT = path.join(__dirname, "css-regeln");
+const momentDatei = f => path.join(MOMENT, f.replace(/\.css$/, ".txt"));
 
 if (process.argv.includes("--neu")) {
-  fs.writeFileSync(MOMENT, regeln.join("\n") + "\n");
-  console.log("css-regeln.txt neu geschrieben:", regeln.length, "Regeln");
+  fs.rmSync(MOMENT, { recursive: true, force: true });
+  fs.mkdirSync(MOMENT, { recursive: true });
+  let summe = 0;
+  for (const [f, regeln_] of jeTeil) {
+    fs.writeFileSync(momentDatei(f), regeln_.join("\n") + "\n");
+    summe += regeln_.length;
+  }
+  console.log("css-regeln/ neu geschrieben:", summe, "Regeln in", jeTeil.size, "Dateien");
   process.exit(0);
 }
 
 // Momentaufnahme vergleichen: keine Regel darf verschwinden oder doppelt vorkommen. Neue Regeln sind erlaubt,
-// aber sie gehören in die Momentaufnahme, sonst prüft der Test später nur noch die halbe Wahrheit.
-assert.ok(fs.existsSync(MOMENT), "css-regeln.txt fehlt; mit --neu erzeugen");
-const moment = fs.readFileSync(MOMENT, "utf8").split("\n").map(x => x.trim()).filter(Boolean);
-const jetzt = new Set(regeln), vorher = new Set(moment);
-const fehlt = moment.filter(r => !jetzt.has(r)), dazu = regeln.filter(r => !vorher.has(r));
+// aber sie gehören in die Momentaufnahme ihrer Datei, sonst prüft der Test später nur noch die halbe Wahrheit.
 const doppelt = regeln.filter((r, i) => i && regeln[i - 1] === r);
 assert.deepEqual(doppelt, [], "Regel doppelt im zusammengebauten CSS: " + doppelt.slice(0, 3).join(" / "));
-assert.deepEqual(fehlt, [], "Regeln fehlen gegenüber css-regeln.txt (" + fehlt.length + "): " + fehlt.slice(0, 3).join(" / "));
-assert.deepEqual(dazu, [], "Neue Regeln stehen noch nicht in css-regeln.txt (" + dazu.length + "): " +
-  dazu.slice(0, 3).join(" / ") + " – mit --neu aufnehmen, wenn die Änderung gewollt ist");
+assert.ok(fs.existsSync(MOMENT), "css-regeln/ fehlt; mit --neu erzeugen");
+const teileMitMoment = fs.readdirSync(MOMENT).filter(f => f.endsWith(".txt")).sort();
+assert.deepEqual(
+  teileMitMoment,
+  teile.map(f => path.basename(momentDatei(f))).sort(),
+  "css-regeln/ passt nicht zu den eingebundenen CSS-Dateien; mit --neu neu erzeugen",
+);
+for (const f of teile) {
+  const moment = fs.readFileSync(momentDatei(f), "utf8").split("\n").map(x => x.trim()).filter(Boolean);
+  const jetzt = jeTeil.get(f), vorher = new Set(moment), jetztSet = new Set(jetzt);
+  const fehlt = moment.filter(r => !jetztSet.has(r)), dazu = jetzt.filter(r => !vorher.has(r));
+  assert.deepEqual(fehlt, [], "Regeln fehlen in " + f + " gegenüber css-regeln/" + path.basename(momentDatei(f)) +
+    " (" + fehlt.length + "): " + fehlt.slice(0, 3).join(" / "));
+  assert.deepEqual(dazu, [], "Neue Regeln in " + f + " stehen noch nicht in css-regeln/" + path.basename(momentDatei(f)) +
+    " (" + dazu.length + "): " + dazu.slice(0, 3).join(" / ") + " – mit --neu aufnehmen, wenn die Änderung gewollt ist");
+}
 
 // Jede Ansicht hat ihre Datei; web.css trägt nur noch Grundlagen und wird genau einmal eingebunden.
 assert.equal(includes.filter(f => f === "web.css").length, 1, "web.css genau einmal einbinden");
