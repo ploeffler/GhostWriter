@@ -96,6 +96,16 @@ async function gwAnthropicPaketSchreiben(vorschlag, opts){
     throw refuse("Ohne Git-Anschluss lässt sich kein Änderungspaket anlegen.");
   const branch = String(opts.branch || "").trim();
   if (!branch) throw refuse("Ohne Arbeits-Branch lässt sich kein Änderungspaket anlegen.");
+  /* Der Vorschlag entstand aus einem bestimmten Text. Ist die Datei auf dem Branch inzwischen anders,
+     wird nicht geschrieben – sonst überschreibt eine alte Antwort die Arbeit von eben. */
+  const alt = String(vorschlag.alt || "");
+  if (alt.trim() && typeof git.getFile === "function"){
+    let jetzt = null;
+    try { jetzt = await git.getFile(vorschlag.pfad, branch, {optional:true}); }
+    catch (e) { throw refuse("Der Abschnitt lässt sich auf dem Arbeits-Branch nicht prüfen; es wird nichts geschrieben."); }
+    if (jetzt && String(jetzt.text || "").trimEnd() !== alt.trimEnd())
+      throw refuse("Der Abschnitt hat sich seit dem Vorschlag geändert; es wird nichts geschrieben. Bitte den Vorschlag neu erzeugen.");
+  }
   const nachricht = String(opts.nachricht || ("Kapitel überarbeitet: " + (vorschlag.titel || vorschlag.pfad)));
   await git.pushFiles(branch, [{path:vorschlag.pfad, content:vorschlag.neu}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
   let url = "";
