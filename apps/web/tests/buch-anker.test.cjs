@@ -21,6 +21,7 @@ function make(o){
     ohSandboxResume: async id => { seen.push({url:"resume:" + id}); return {success:true}; },
     ohAiConfig: async () => ({llm_model:"modell-1"}),
     ohQuotaBlocksNewSandbox: () => !!o.quotaBlocked,
+    ohSandboxCreate: async () => { seen.push({url:"sandbox:create"}); return {id:"conv-repo", sandbox_id:"sb-1"}; },
     ohBookSet: (k, v) => { mem.set("book:" + k, JSON.stringify(v)); },
     ohMetric: () => {},
     chapters: () => [{sections:[{}, {}]}, {sections:[{}]}],
@@ -121,9 +122,22 @@ function make(o){
   {
     const {api, seen} = make({anker:null, quotaBlocked:true});
     const r = await api.buchAnkerBereit();
-    assert.equal(r.aktion, "ohne-sandbox");
+    assert.equal(r.aktion, "kontingent");
     assert.match(r.hinweis, /Kontingent/);
+    assert.equal(seen.filter(s => s.url === "sandbox:create").length, 0, "ohne Kontingent keine Sandbox");
     assert.equal(seen.filter(s => s.url.endsWith("/app-conversations")).length, 0, "keine Sitzung ohne Sandbox");
+  }
+
+  // 6b) Ohne Sandbox, aber mit Kontingent: der erste Auftrag legt sie an und baut den Anker darin
+  {
+    const {api, seen, mem} = make({anker:null});
+    const r = await api.buchAnkerBereit();
+    assert.equal(seen.filter(s => s.url === "sandbox:create").length, 1, "Sandbox der Bibliothek angelegt");
+    assert.equal(r.aktion, "neu");
+    const body = JSON.parse(seen.filter(s => s.url.endsWith("/app-conversations")).pop().body);
+    assert.equal(body.sandbox_workspace, "same", "Anker teilt den Ordner der Bibliothek");
+    assert.equal(body.sandbox_id, "sb-1");
+    assert.equal(JSON.parse(mem.get("gw.ki.buch.anker"))[KEY_A].conversation_id, "conv-anker-1");
   }
 
   // 7) Sandbox fehlt: Hinweis auf „Neu initialisieren“, nichts anlegen
@@ -183,6 +197,18 @@ function make(o){
     assert.equal(r.ok, true);
     assert.equal(sends.length, 1);
     assert.match(api.GW_PORTS.buchAnker.paket(), /^BUCH-ANKER /);
+  }
+
+  // 13) Der Chat-Knopf im Abschnitt sendet über den Anker, nicht an ihm vorbei
+  {
+    const fs = require("node:fs"), path = require("node:path");
+    const src = fs.readFileSync(path.join(__dirname, "..", "abschnitt-breit-web.js"), "utf8");
+    assert.match(src, /GW_PORTS\.buchAnker/, "der Chat kennt den Buch-Anker");
+    assert.match(src, /anker\.senden\(prompt\)/, "der Chat sendet über den Anker");
+    assert.match(src, /anker\.verwerfen\(\)/, "„Neuer Chat“ verwirft den Anker und baut ihn neu");
+    const {api} = make({store:{"gw.ki.buch.anker":JSON.stringify({[KEY_A]:{conversation_id:"conv-alt", sandbox_id:"sb-1", stand:"abcdef1234567890", at:1}})}});
+    assert.equal(api.GW_PORTS.buchAnker.verwerfen(), true, "Verwerfen meldet den entfernten Anker");
+    assert.equal(api.GW_PORTS.buchAnker.get(KEY_A), null, "danach ist der Anker weg");
   }
 
   console.log("buch-anker.test.cjs: ok");

@@ -84,10 +84,25 @@ async function buchAnkerBereit(){
     const rec = buchAnkerGet(key); buchAnkerSet(key, Object.assign({}, rec, {at:Date.now()}));
     return {aktion:"weiter", id:rec.conversation_id, sandbox_id:rec.sandbox_id, paket, grund:plan.grund, hinweis:""};
   }
-  const anker = await (typeof ohAnchorResolve === "function" ? ohAnchorResolve() : Promise.resolve(null)).catch(() => null);
-  if (!anker || !anker.sandbox_id)
-    return {aktion:"ohne-sandbox", paket, grund:plan.grund,
-      hinweis:"Für dieses Buch fehlt noch die Sandbox der Bibliothek. Sie wird beim ersten Auftrag angelegt; " + buchAnkerQuotaHinweis()};
+  let anker = await (typeof ohAnchorResolve === "function" ? ohAnchorResolve() : Promise.resolve(null)).catch(() => null);
+  if (!anker || !anker.sandbox_id){
+    if (typeof ohQuotaBlocksNewSandbox === "function" && ohQuotaBlocksNewSandbox())
+      return {aktion:"kontingent", paket, grund:plan.grund,
+        hinweis:"Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. " + buchAnkerQuotaHinweis()};
+    if (typeof ohSandboxCreate !== "function")
+      return {aktion:"ohne-sandbox", paket, grund:plan.grund,
+        hinweis:"Für dieses Buch fehlt noch die Sandbox der Bibliothek. Sie wird beim ersten Auftrag angelegt; " + buchAnkerQuotaHinweis()};
+    try {
+      const neu = await ohSandboxCreate();
+      anker = await (typeof ohAnchorResolve === "function" ? ohAnchorResolve() : Promise.resolve(null)).catch(() => null);
+      if (!anker || !anker.sandbox_id) anker = neu && neu.sandbox_id ? {conversation_id:neu.id, sandbox_id:neu.sandbox_id} : null;
+    } catch (e) {
+      return {aktion:"ohne-sandbox", paket, grund:plan.grund,
+        hinweis:(e && e.message) || "Die Sandbox der Bibliothek ließ sich nicht anlegen."};
+    }
+    if (!anker || !anker.sandbox_id)
+      return {aktion:"ohne-sandbox", paket, grund:plan.grund, hinweis:"Die Sandbox der Bibliothek ist noch nicht bestätigt. Bitte erneut senden."};
+  }
   if (typeof sandboxWachPruefen === "function"){
     const wach = await sandboxWachPruefen(anker).catch(() => ({state:"unbekannt"}));
     if (wach.state === "missing")
@@ -121,7 +136,7 @@ async function buchAnkerSenden(text){
   catch (e) { return {ok:false, id:b.id, aktion:b.aktion, hinweis:(e && e.message) || "Der Buch-Anker hat nicht geantwortet."}; }
 }
 /* Ein Anschluss für die Oberfläche: Einstellungen und Chat greifen hier an, statt die Ablage selbst zu lesen. */
-if (typeof GW_PORTS !== "undefined") GW_PORTS.buchAnker = {key:buchAnkerKey, get:buchAnkerGet, paket:buchAnkerPaket, plan:buchAnkerPlan, bereit:buchAnkerBereit, senden:buchAnkerSenden, wach:buchAnkerWach};
+if (typeof GW_PORTS !== "undefined") GW_PORTS.buchAnker = {key:buchAnkerKey, get:buchAnkerGet, paket:buchAnkerPaket, plan:buchAnkerPlan, bereit:buchAnkerBereit, senden:buchAnkerSenden, wach:buchAnkerWach, verwerfen:() => buchAnkerDrop(buchAnkerKey())};
 if (typeof GW_PORTS !== "undefined"){
   const prev = GW_PORTS.afterRender;
   GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); buchAnkerWach(); };

@@ -23,6 +23,7 @@ async function sandboxWachPruefen(anker){
   if (!sandboxWachWeckenNoetig(state)) return {state, sandbox_id:(st && st.sandbox_id) || rec.sandbox_id, text:sandboxWachText(state)};
   try { await ohSandboxResume(rec.sandbox_id); return {state:"running", sandbox_id:rec.sandbox_id, text:sandboxWachText("running"), geweckt:true}; }
   catch (e) { return {state, sandbox_id:rec.sandbox_id, text:"Sandbox ließ sich nicht wecken; sie wird beim Senden fortgesetzt.", geweckt:false, fehler:(e && e.message) || ""}; }
+}
 
 /* ---------- Gesundheitsblock der Sandbox (#1251, Q417) ----------
    Drei Stufen aus echten API-Antworten: Bereit (grün), Eingeschränkt (gelb), Gestört (rot). Dazu die Rohwerte

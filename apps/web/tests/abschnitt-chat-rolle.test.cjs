@@ -38,7 +38,10 @@ assert.equal(api.wideChatStartOpts(true, false), null, "die eigene Buchsitzung w
 assert.match(src, /<summary><b>Assistent<\/b><\/summary>/);
 assert.match(src, /aria-label", "Assistent zum Abschnitt"/);
 assert.match(src, /data-wchat="new">Neuer Chat</);
-assert.match(src, /ohStart\(wideChatPrompt\(ctx\.text, text\), wideChatStartOpts\(ownBook, fresh\)/);
+// #1581: der Chat sendet über den Buch-Anker; ohne Anker bleibt der bisherige Weg
+assert.match(src, /const prompt = wideChatPrompt\(ctx\.text, text\)/);
+assert.match(src, /GW_PORTS\.buchAnker/);
+assert.match(src, /ohStart\(prompt, wideChatStartOpts\(ownBook, fresh\)/);
 assert.match(src, /if \(b\.dataset\.wchat === "new"\) return newChat\(\)/);
 assert.match(src, /hadFigure\) fresh = true/);
 assert.match(src, /Figurenzüge sind ausgeblendet/);
