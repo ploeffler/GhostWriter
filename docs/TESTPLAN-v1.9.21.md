@@ -32,7 +32,7 @@ Legende: ✅ bestanden · ❌ fehlgeschlagen · ⏳ offen · — nicht anwendbar
 | Prüfung | Ergebnis |
 |---|---|
 | #1584: Schlüssel im Reiter „Modelle und Zugänge“ eintragen, „Verbindung testen“ meldet das Ergebnis, der Schlüssel steht nur in diesem Browser (Konto) | ⏳ |
-| #1584: Chat, Recherche und Analyse eines Abschnitts über Claude; ein zu langer Abschnitt wird mit Klartext abgelehnt (nach #1659) | ⏳ |
+| #1584: Chat, Recherche und Analyse eines Abschnitts über Claude; ein zu langer Abschnitt wird mit Klartext abgelehnt | ⏳ |
 | #1584: Kapitelüberarbeitung kommt als Änderungspaket und wird erst nach Bestätigung geschrieben; Figurengespräch bleibt in der Rolle | ⏳ |
 | #1584: buchweiter Lauf in Teilen, Abbruch und Kostenhinweis; abgeschnittene Teile werden nicht geschrieben | ⏳ |
 

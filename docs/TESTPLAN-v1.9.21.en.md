@@ -32,7 +32,7 @@ Legend: ✅ passed · ❌ failed · ⏳ open · — not applicable
 | Check | Result |
 |---|---|
 | #1584: enter the key in “Modelle und Zugänge”, “Test connection” reports the result, the key stays in this browser only (account) | ⏳ |
-| #1584: chat, research and analysis of a section through Claude; a section that is too long is refused in plain words (after #1659) | ⏳ |
+| #1584: chat, research and analysis of a section through Claude; a section that is too long is refused in plain words | ⏳ |
 | #1584: chapter revision arrives as a change package and is written only after confirmation; the character conversation stays in character | ⏳ |
 | #1584: book-wide run in parts, cancel and cost hint; truncated parts are not written | ⏳ |
 

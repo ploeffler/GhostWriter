@@ -195,5 +195,12 @@ async function fertig(impl, id){
     "Der Regen fiel ununterbrochen.\n\nDer Kran stand still.\n\nSie ging zum Fenster und blieb dort stehen.",
     "beide Änderungen stehen im Text");
 
+  // 19. Zu langer Abschnitt: Klartext statt Fehler des Anschlusses, keine Anfrage
+  const zuLang = "x".repeat(24001);
+  assert.throws(() => t.api.gwAnthropicAufgabe("Frage", {art:"analyse", abschnitt:zuLang}),
+    e => /zu lang für eine Anfrage/.test(e.message) && /24001/.test(e.message), "die Meldung nennt Umfang und Grenze");
+  const gerade = t.api.gwAnthropicAufgabe("Frage", {art:"analyse", abschnitt:"x".repeat(24000)});
+  assert.ok(gerade.text.length > 24000, "genau an der Grenze geht es noch");
+
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
