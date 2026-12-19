@@ -529,6 +529,14 @@ header .gear>span{line-height:1}
 
 /* #1501: Die Manuskript-Beschriftung aus dem Widget bleibt für Screenreader da, nimmt aber keinen Platz ein. */
 #gw-abschnitt label[for="gw-ms"]{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Formulierungshilfe im Editor (#1366, Q410): Panel unter dem Editor, Knopf in der Leiste wie die übrigen Werkzeuge.
+   Der Vergleich nutzt del/ins aus web.css; hier nur Abstand und Zeilenumbruch. */
+.gw-frm-editor{margin-top:10px}
+.gw-frm-editor .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.gw-frm-editor table.kv{margin:6px 0}
+.gw-frm-editor del{color:var(--text-danger)}
+.gw-frm-editor ins{color:var(--text-success);text-decoration:none;font-weight:600}
 /* Kapitelansicht ab 1400 px (#1488, Q363): Sitemap links, Kapitel in der Mitte, Reiter rechts. */
 @media (min-width:1400px){
   #gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}
@@ -2419,7 +2427,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "8a393827a3a9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "e0d2cdec2d77", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3340,6 +3348,9 @@ function ohCheckWrite(o){ const all = ohCheckAll(), k = ohSandboxKey(); if (o) a
 function ohCheckClear(){ store.set(OH_CHECK_KEY, ""); }
 function ohCheckShow(){ const el = $("setohcheck"), chk = ohCheckGet() || OH_CHECK; if (el && "textContent" in el) el.textContent = chk.text || ""; }
 function ohSandboxText(st){ return st === "running" ? "läuft" : st === "paused" ? "pausiert" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt"; }
+/* Zustandswort für Zeilen mit vorangestelltem Subjekt („Sandbox der Bibliothek: …“, Kopfzeile). Getrennt von
+   ohSandboxText, weil dort Sätze wie „Die Sandbox ist pausiert“ entstehen; „ist schläft“ wäre falsch (#1487). */
+function ohSandboxWort(st){ return st === "running" ? "läuft" : st === "paused" ? "schläft" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt"; }
 function ohSandboxCounts(items){
   const n = s => items.filter(x => x && x.status === s).length;
   return items.length ? items.length + " Sandboxes (" + n("RUNNING") + " laufen, " + n("PAUSED") + " pausiert" + (n("ERROR") ? ", " + n("ERROR") + " Fehler" : "") + ")" : "keine Sandbox im Konto";
@@ -3418,7 +3429,7 @@ async function ohBookCheck(opts){
             sbText = "Sandbox nicht mehr vorhanden; der Anker bleibt für den Abgleich erhalten";
           } else {
             sandbox = st.state; since = st.since || 0;
-            sbText = ohSandboxLabel() + ": " + ohSandboxText(st.state) + (st.state === "paused" ? " (wird beim Senden fortgesetzt)" : "") + (since ? " (seit " + fmtTime(since) + ")" : "");
+            sbText = ohSandboxLabel() + ": " + ohSandboxWort(st.state) + (st.state === "paused" ? " (wird beim Senden fortgesetzt)" : "") + (since ? " (seit " + fmtTime(since) + ")" : "");
           }
         } catch (e) {
           if (e && (e.status === 404 || e.status === 410)){ sandbox = "missing"; sbText = "Sandbox nicht mehr vorhanden; der Anker bleibt für den Abgleich erhalten"; }
@@ -3811,7 +3822,7 @@ function ohBody(){
     <label style="display:block;margin:6px 0;font-size:var(--font-13)"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
     ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
-  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
+  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxWort(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   /* #1413: „Neu initialisieren“ steht immer da – auch ohne Anker und ohne Zustimmung, nie gesperrt. */
   const reinit = S.book ? `<button class="btn" data-act="set-oh-sandbox-reinit">Neu initialisieren</button>${yes ? '<button class="link" data-act="set-oh-secure-first" title="Setzt „stop, gesichert übergeben“ in den Auftrag">Vorher sichern</button>' : ""}` : "";
   const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
@@ -5296,6 +5307,12 @@ function kiHeaderSetupText(text){
    Bereit ohne Sitzung ist grau; nicht eingerichtet ist gelb; starten/prüfen ist blau, Fehler rot. */
 /* Kurz und eindeutig (#1487): Zustand direkt nach dem Anbieternamen, Modell nur im Tooltip (`detail`). */
 function kiHeaderLine(phrase){ return "OpenHands: " + phrase; }
+/* Dieselben Zustandsworte wie im Reiter KI (#1487): „Sandbox schläft“ statt „pausiert“ an einer Stelle gepflegt.
+   Die Ersatzworte greifen nur, wenn das Modul allein geladen ist; der Test vergleicht beide Fassungen. */
+function kiSbWort(st){
+  if (typeof ohSandboxWort === "function") return ohSandboxWort(st);
+  return st === "running" ? "läuft" : st === "paused" ? "schläft" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt";
+}
 /* Grund eines gescheiterten automatischen Aufbaus (#1487): Kontingent, doppelter Anker oder Fehler gehören in die
    Kopfzeile, nicht nur in den KI-Bereich der Einstellungen. */
 function kiHeaderAuto(){
@@ -5310,7 +5327,7 @@ function kiHeaderConversation(st, conn){
   if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
   if (sb === "error") return out("err", "Fehler");
   if (sb === "missing") return out("warn", "Sandbox fehlt");
-  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
+  if (sb === "starting") return out("busy", "verbunden, Sandbox " + kiSbWort("starting"));
   if (!kiHeaderConv()){
     const auto = kiHeaderAuto(), astate = String((auto && auto.state) || "");
     if (astate === "error") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + auto.text};
@@ -5318,8 +5335,8 @@ function kiHeaderConversation(st, conn){
     if (astate === "conflict") return {state:"warn", text:kiHeaderLine("Anker doppelt"), detail:text + " · " + auto.text};
     return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
   }
-  if (sb === "running") return out("ok", "verbunden, Sandbox läuft");
-  if (sb === "paused") return out("idle", "verbunden, Sandbox schläft");
+  if (sb === "running") return out("ok", "verbunden, Sandbox " + kiSbWort("running"));
+  if (sb === "paused") return out("idle", "verbunden, Sandbox " + kiSbWort("paused"));
   if (sb === "none") return out("idle", "verbunden, nicht gestartet");
   return out("idle", "verbunden, Zustand unbekannt");
 }
@@ -8375,6 +8392,153 @@ document.addEventListener("click", async ev => {
     return formulierungView();
   }
 });
+/* ---------- Formulierungshilfe im Editor (#1366, Q410) ----------
+   Knopf in der Editorleiste; Bereich ist die Auswahl oder der Absatz am Cursor. Der Vorschlag kommt aus
+   formulierung-web.js (frmLauf), der Vergleich steht im Panel unter dem Editor, eingesetzt wird erst nach
+   „Übernehmen“. Der Absatz geht nur an das Modell auf diesem Gerät; nichts wird hochgeladen. */
+const FRME = {offen:false, md:null, from:0, to:0, art:"umformulieren", laeuft:false, hinweis:"", karte:null, panel:null};
+
+/* Der Absatz um eine Stelle: von Leerzeile zu Leerzeile, außen ohne Leerraum. Steht die Stelle in einer
+   Leerzeile, zählt der nächste Absatz. */
+function frmEdAbsatz(value, at){
+  const v = String(value == null ? "" : value), p = Math.max(0, Math.min(Number(at) || 0, v.length));
+  const teile = [], re = /[^\n](?:[^\n]|\n(?![ \t]*\n))*/g;
+  let m; while ((m = re.exec(v))){ teile.push({from:m.index, to:m.index + m[0].length, text:m[0]}); if (!m[0]) re.lastIndex++; }
+  const t = teile.find(x => p >= x.from && p <= x.to) || teile.find(x => x.from >= p) || teile[teile.length - 1];
+  if (!t) return {from:0, to:0, text:""};
+  const roh = t.text;
+  return {from:t.from + (roh.length - roh.trimStart().length), to:t.to - (roh.length - roh.trimEnd().length), text:roh.trim()};
+}
+
+/* Bereich zum Bearbeiten: die Auswahl, sonst der Absatz am Cursor. Beide Editoren bieten `md.codemirror`. */
+function frmEdBereich(md){
+  const cm = md && md.codemirror;
+  if (!cm || typeof cm.getValue !== "function") return null;
+  const value = cm.getValue();
+  let from = 0, to = 0;
+  try { from = cm.indexFromPos(cm.getCursor("from")); to = cm.indexFromPos(cm.getCursor("to")); } catch (e) { from = 0; to = 0; }
+  if (to > from) return {value, from, to, text:value.slice(from, to), auswahl:true};
+  const p = frmEdAbsatz(value, from);
+  return {value, from:p.from, to:p.to, text:p.text, auswahl:false};
+}
+
+/* Einsetzen über denselben Weg wie die Formatierungsleiste: Milkdown baut den Editor neu auf (`edit`),
+   EasyMDE ersetzt die Spanne im CodeMirror. Die Auswahl steht danach auf dem neuen Text. */
+function frmEdErsetzen(md, text, from, to){
+  const cm = md && md.codemirror;
+  if (!cm) return false;
+  const t = String(text == null ? "" : text);
+  if (typeof cm.edit === "function"){ cm.edit(cm.getValue().slice(0, from) + t + cm.getValue().slice(to), from, from + t.length); return true; }
+  if (typeof cm.replaceRange !== "function") return false;
+  cm.replaceRange(t, cm.posFromIndex(from), cm.posFromIndex(to));
+  if (typeof cm.setSelection === "function") cm.setSelection(cm.posFromIndex(from), cm.posFromIndex(from + t.length));
+  return true;
+}
+
+/* Panel-Inhalt: Arten, Stand, Knöpfe und der Vergleich. Eigene Marke `data-frme`, damit der Klick-Handler der
+   eigenen Seite (data-frm) nicht mithört. */
+function frmEdPanelHtml(){
+  const art = (typeof FRM_ARTEN !== "undefined" ? FRM_ARTEN : []).map(a =>
+    `<button type="button" class="btn" data-frme="art" data-id="${esc(a.id)}" aria-pressed="${FRME.art === a.id}">${esc(a.label)}</button>`).join(" ");
+  const k = FRME.karte;
+  const diff = k ? k.teile.map(t => t.t === "gleich" ? esc(t.s) : t.t === "weg" ? `<del>${esc(t.s)}</del>` : `<ins>${esc(t.s)}</ins>`).join(" ") : "";
+  const zahl = (a, b, name) => `<tr><td class="dim">${name}</td><td>${a}</td><td>${b}</td></tr>`;
+  const karte = k ? `<table class="kv"><tr><td class="dim">Zahl</td><td class="dim">bisher</td><td class="dim">Vorschlag</td></tr>
+    ${zahl(k.alt.zeichen, k.neu.zeichen, "Zeichen")}${zahl(k.alt.woerter, k.neu.woerter, "Wörter")}${zahl(k.alt.saetze, k.neu.saetze, "Sätze")}</table>
+    <p>${diff}</p>` : "";
+  const knoepfe = FRME.laeuft
+    ? '<button type="button" class="btn" data-frme="stop">Anhalten</button>'
+    : k ? '<button type="button" class="btn pri" data-frme="take">Übernehmen</button> <button type="button" class="btn" data-frme="drop">Verwerfen</button>'
+        : '<button type="button" class="btn pri" data-frme="go">Vorschlag holen</button>';
+  return `<div class="row" style="gap:8px;margin-bottom:8px"><b>Formulierungshilfe</b> <span class="dim" id="frme-stand">${esc(FRME.hinweis)}</span></div>
+    <div class="row" style="gap:8px;margin-bottom:8px">${art}</div>
+    <div class="row" style="gap:8px;margin-bottom:8px">${knoepfe} <button type="button" class="btn" data-frme="close">Schließen</button></div>
+    ${karte}`;
+}
+
+function frmEdMalen(){ if (FRME.panel) FRME.panel.innerHTML = frmEdPanelHtml(); }
+function frmEdStand(){
+  const el = FRME.panel && typeof FRME.panel.querySelector === "function" ? FRME.panel.querySelector("#frme-stand") : null;
+  if (el) el.textContent = FRME.hinweis;
+}
+
+function frmEdPanel(md){
+  if (FRME.panel) return FRME.panel;   // beim Wechsel des Abschnitts räumt editorRelease() auf
+  const cm = md && md.codemirror, wrap = cm && typeof cm.getWrapperElement === "function" ? cm.getWrapperElement() : null;
+  if (!wrap || !wrap.parentNode || typeof document === "undefined") return null;
+  const el = document.createElement("section");
+  el.className = "card gw-frm-editor"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Formulierungshilfe");
+  el.addEventListener("click", frmEdKlick);
+  wrap.parentNode.insertBefore(el, wrap.nextSibling);
+  return (FRME.panel = el);
+}
+
+function frmEdSchliessen(){
+  const el = FRME.panel; if (el && typeof el.remove === "function") el.remove();
+  FRME.panel = null; FRME.offen = false; FRME.karte = null; FRME.laeuft = false; FRME.hinweis = "";
+  return true;
+}
+
+function frmEdOeffnen(md){
+  if (!md) return false;
+  FRME.md = md; FRME.offen = true; FRME.karte = null; FRME.laeuft = false; FRME.hinweis = "";
+  if (!frmEdPanel(md)) return false;
+  const b = frmEdBereich(md);
+  FRME.from = b ? b.from : 0; FRME.to = b ? b.to : 0;
+  if (!b || !b.text) FRME.hinweis = "Bitte einen Absatz schreiben oder markieren.";
+  else if (typeof frmPruef === "function"){ const p = frmPruef(b.text); if (!p.ok) FRME.hinweis = p.grund; }
+  frmEdMalen();
+  return true;
+}
+
+async function frmEdLauf(){
+  if (FRME.laeuft || !FRME.md) return false;
+  const b = frmEdBereich(FRME.md);
+  if (!b || !b.text){ FRME.hinweis = "Bitte einen Absatz schreiben oder markieren."; frmEdMalen(); return false; }
+  if (typeof frmLauf !== "function"){ FRME.hinweis = "Die Formulierungshilfe ist nicht geladen."; frmEdMalen(); return false; }
+  FRME.from = b.from; FRME.to = b.to; FRME.laeuft = true; FRME.karte = null; FRME.hinweis = "Schreibt …";
+  frmEdMalen();
+  let r;
+  try {
+    r = await frmLauf(b.text, FRME.art, {onText:t => { FRME.hinweis = "Schreibt … " + String(t == null ? "" : t).length + " Zeichen"; frmEdStand(); }});
+  } finally { FRME.laeuft = false; }
+  if (r && r.ok){ FRME.karte = r.vergleich; FRME.hinweis = ""; }
+  else FRME.hinweis = (r && r.grund) || "Kein Vorschlag.";
+  frmEdMalen();
+  return !!(r && r.ok);
+}
+
+function frmEdKlick(ev){
+  const b = ev && ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-frme]") : null;
+  if (!b) return;
+  const k = b.dataset.frme;
+  if (ev.preventDefault) ev.preventDefault();
+  if (k === "close") return frmEdSchliessen();
+  if (k === "art" && !FRME.laeuft){ FRME.art = b.dataset.id || "umformulieren"; FRME.karte = null; FRME.hinweis = ""; return frmEdMalen(); }
+  if (k === "go"){ frmEdLauf(); return; }
+  if (k === "stop"){ if (typeof frmStop === "function") frmStop(); return; }
+  if (k === "take"){
+    const t = typeof frmUebernehmen === "function" ? frmUebernehmen() : null;
+    if (t == null) return;
+    const ok = frmEdErsetzen(FRME.md, t, FRME.from, FRME.to);
+    FRME.karte = null; FRME.hinweis = ok ? "Übernommen: der neue Absatz steht im Editor." : "Der Editor nahm den Text nicht an.";
+    return frmEdMalen();
+  }
+  if (k === "drop"){
+    if (typeof frmVerwerfen === "function") frmVerwerfen();
+    FRME.karte = null; FRME.hinweis = "Verworfen: der Absatz bleibt, wie er war.";
+    return frmEdMalen();
+  }
+}
+
+function frmEdKnopf(host, md){
+  if (!host || typeof document === "undefined") return null;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "gw-editor-tool gw-frm-btn"; b.textContent = "Formulierungshilfe";
+  b.title = "Absatz oder Auswahl mit dem Modell auf diesem Gerät überarbeiten";
+  b.addEventListener("click", () => frmEdOeffnen(md));
+  host.appendChild(b); return b;
+}
 /* Kopfzeile (#1486): App und Repository stehen zweizeilig, damit die Zeile schmal bleibt.
    Die Werte und den Tooltip liefert version-web.js; hier steht nur die zweizeilige Form. */
 function kopfzeileVersion(app, repo, name){
@@ -14265,6 +14429,7 @@ function editorAssets(){
   return GW_EDITOR.assets;
 }
 function editorRelease(){
+  if (typeof frmEdSchliessen === "function") frmEdSchliessen();   // Panel der Formulierungshilfe gehört zum Abschnitt
   const a = GW_EDITOR.active;
   if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); if (a.toolbar) a.toolbar.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
@@ -14310,6 +14475,7 @@ async function editorAttach(name, root){
       md.host.setAttribute("aria-label", label);
       toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307), sofort und ohne Netzwarten
       if (toolbar){ md.host.before(toolbar); md.gui.toolbar = toolbar; }
+      if (toolbar && typeof frmEdKnopf === "function") frmEdKnopf(toolbar, md);   // Formulierungshilfe (#1366, Q410)
       let locked;
       const syncLock = () => {
         const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
@@ -14345,6 +14511,7 @@ async function editorAttach(name, root){
     autosave:{enabled:false}, status:false, uploadImage:false, minHeight:"320px", tabSize:2,
     toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
     previewRender:editorPreview});
+  if (typeof frmEdKnopf === "function") frmEdKnopf(editor.gui.toolbar, editor);   // Formulierungshilfe (#1366, Q410)
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
   note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
   editor.codemirror.getWrapperElement().parentNode.before(note);

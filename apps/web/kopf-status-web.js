@@ -39,6 +39,12 @@ function kiHeaderSetupText(text){
    Bereit ohne Sitzung ist grau; nicht eingerichtet ist gelb; starten/prüfen ist blau, Fehler rot. */
 /* Kurz und eindeutig (#1487): Zustand direkt nach dem Anbieternamen, Modell nur im Tooltip (`detail`). */
 function kiHeaderLine(phrase){ return "OpenHands: " + phrase; }
+/* Dieselben Zustandsworte wie im Reiter KI (#1487): „Sandbox schläft“ statt „pausiert“ an einer Stelle gepflegt.
+   Die Ersatzworte greifen nur, wenn das Modul allein geladen ist; der Test vergleicht beide Fassungen. */
+function kiSbWort(st){
+  if (typeof ohSandboxWort === "function") return ohSandboxWort(st);
+  return st === "running" ? "läuft" : st === "paused" ? "schläft" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt";
+}
 /* Grund eines gescheiterten automatischen Aufbaus (#1487): Kontingent, doppelter Anker oder Fehler gehören in die
    Kopfzeile, nicht nur in den KI-Bereich der Einstellungen. */
 function kiHeaderAuto(){
@@ -53,7 +59,7 @@ function kiHeaderConversation(st, conn){
   if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
   if (sb === "error") return out("err", "Fehler");
   if (sb === "missing") return out("warn", "Sandbox fehlt");
-  if (sb === "starting") return out("busy", "verbunden, Sandbox startet");
+  if (sb === "starting") return out("busy", "verbunden, Sandbox " + kiSbWort("starting"));
   if (!kiHeaderConv()){
     const auto = kiHeaderAuto(), astate = String((auto && auto.state) || "");
     if (astate === "error") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + auto.text};
@@ -61,8 +67,8 @@ function kiHeaderConversation(st, conn){
     if (astate === "conflict") return {state:"warn", text:kiHeaderLine("Anker doppelt"), detail:text + " · " + auto.text};
     return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet") : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
   }
-  if (sb === "running") return out("ok", "verbunden, Sandbox läuft");
-  if (sb === "paused") return out("idle", "verbunden, Sandbox schläft");
+  if (sb === "running") return out("ok", "verbunden, Sandbox " + kiSbWort("running"));
+  if (sb === "paused") return out("idle", "verbunden, Sandbox " + kiSbWort("paused"));
   if (sb === "none") return out("idle", "verbunden, nicht gestartet");
   return out("idle", "verbunden, Zustand unbekannt");
 }

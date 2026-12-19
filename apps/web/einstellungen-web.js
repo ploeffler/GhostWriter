@@ -713,6 +713,9 @@ function ohCheckWrite(o){ const all = ohCheckAll(), k = ohSandboxKey(); if (o) a
 function ohCheckClear(){ store.set(OH_CHECK_KEY, ""); }
 function ohCheckShow(){ const el = $("setohcheck"), chk = ohCheckGet() || OH_CHECK; if (el && "textContent" in el) el.textContent = chk.text || ""; }
 function ohSandboxText(st){ return st === "running" ? "läuft" : st === "paused" ? "pausiert" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt"; }
+/* Zustandswort für Zeilen mit vorangestelltem Subjekt („Sandbox der Bibliothek: …“, Kopfzeile). Getrennt von
+   ohSandboxText, weil dort Sätze wie „Die Sandbox ist pausiert“ entstehen; „ist schläft“ wäre falsch (#1487). */
+function ohSandboxWort(st){ return st === "running" ? "läuft" : st === "paused" ? "schläft" : st === "starting" ? "startet" : st === "error" ? "Fehler" : st === "missing" ? "nicht mehr vorhanden" : st === "none" ? "keine" : "unbekannt"; }
 function ohSandboxCounts(items){
   const n = s => items.filter(x => x && x.status === s).length;
   return items.length ? items.length + " Sandboxes (" + n("RUNNING") + " laufen, " + n("PAUSED") + " pausiert" + (n("ERROR") ? ", " + n("ERROR") + " Fehler" : "") + ")" : "keine Sandbox im Konto";
@@ -791,7 +794,7 @@ async function ohBookCheck(opts){
             sbText = "Sandbox nicht mehr vorhanden; der Anker bleibt für den Abgleich erhalten";
           } else {
             sandbox = st.state; since = st.since || 0;
-            sbText = ohSandboxLabel() + ": " + ohSandboxText(st.state) + (st.state === "paused" ? " (wird beim Senden fortgesetzt)" : "") + (since ? " (seit " + fmtTime(since) + ")" : "");
+            sbText = ohSandboxLabel() + ": " + ohSandboxWort(st.state) + (st.state === "paused" ? " (wird beim Senden fortgesetzt)" : "") + (since ? " (seit " + fmtTime(since) + ")" : "");
           }
         } catch (e) {
           if (e && (e.status === 404 || e.status === 410)){ sandbox = "missing"; sbText = "Sandbox nicht mehr vorhanden; der Anker bleibt für den Abgleich erhalten"; }
@@ -1184,7 +1187,7 @@ function ohBody(){
     <label style="display:block;margin:6px 0;font-size:var(--font-13)"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
     ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
-  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxText(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
+  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxWort(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   /* #1413: „Neu initialisieren“ steht immer da – auch ohne Anker und ohne Zustimmung, nie gesperrt. */
   const reinit = S.book ? `<button class="btn" data-act="set-oh-sandbox-reinit">Neu initialisieren</button>${yes ? '<button class="link" data-act="set-oh-secure-first" title="Setzt „stop, gesichert übergeben“ in den Auftrag">Vorher sichern</button>' : ""}` : "";
   const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
