@@ -13,7 +13,7 @@ from scripts.session_watch import (
     rolle_aus_label,
     rolle_aus_titel,
     rollen_aus_queue,
-    queue_texte,
+    verteil_text,
     wecken,
     wecktext,
 )
@@ -203,6 +203,12 @@ class QueueTests(unittest.TestCase):
         tabelle = "| Q390 | #1573 | Pin | Spur K | 1 h | `a` | – | W2 | angelegt, nicht freigegeben |\n"
         self.assertEqual(rollen_aus_queue(tabelle), {})
 
+    def test_kurze_tabelle_zaehlt_auch(self):
+        tabelle = "| Q409 | #1366 | Spur E | GW-CODE-2 1/7 |\n| Q397 | #1238 | Spur C | GW-CODE-3 1/7 |"
+        haelt = rollen_aus_queue(tabelle)
+        self.assertEqual(haelt["GW-CODE-2"], [1366])
+        self.assertEqual(haelt["GW-CODE-3"], [1238])
+
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})
 
@@ -210,9 +216,10 @@ class QueueTests(unittest.TestCase):
         import json, os, stat, tempfile
         from unittest import mock
 
-        rumpf = '{"body": "kein Plan"}'
+        rumpf = "kein Plan"
         kommentare = json.dumps([
-            {"body": "| Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
+            {"body": "<!-- verteilung --> | Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
+            {"body": "| Q397 | #1238 | alt | Spur C | 2 h | `b` | – | W2 | GW-CODE-3 1/7 |"},
         ])
         with tempfile.TemporaryDirectory() as ordner:
             skript = os.path.join(ordner, "gh")
@@ -226,6 +233,6 @@ class QueueTests(unittest.TestCase):
                 )
             os.chmod(skript, os.stat(skript).st_mode | stat.S_IEXEC)
             with mock.patch.dict(os.environ, {"PATH": ordner + os.pathsep + os.environ["PATH"]}):
-                texte = queue_texte("ploeffler/GhostWriter")
-        self.assertIn("kein Plan", " ".join(texte))
-        self.assertIn("GW-CODE-2 1/7", " ".join(texte))
+                text = verteil_text("ploeffler/GhostWriter")
+        self.assertIn("GW-CODE-2 1/7", text)
+        self.assertNotIn("GW-CODE-3 1/7", text)
