@@ -212,6 +212,19 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Browsermessungen (echtes Chromium, #1623)
+        # Die sechs Messdateien prüfen Abstände, Breiten und Kontraste an der gebauten App (#1408, #1493).
+        # Ohne Browser sagen sie nichts aus; GW_TEST_REQUIRE_BROWSER=1 macht daraus einen Fehler statt eines stillen Sprungs.
+        # playwright-core wird ohne eigenes Browser-Paket installiert; gemessen wird mit dem Chrome des Runners.
+        if: steps.kind.outputs.program == '1' && steps.scope.outputs.mode != 'skip'
+        run: |
+          [ -d apps/web/tests ] || exit 0
+          mkdir -p "$RUNNER_TEMP/pw"
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright-core@1 >/dev/null
+          export GW_TEST_PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright-core"
+          export GW_TEST_REQUIRE_BROWSER=1
+          python scripts/browser_messen.py
+
       - name: Satzpakete – Cache-Schlüssel
         # PDF-/EPUB-Tests brauchen pandoc, XeLaTeX und poppler-utils (wie proof/edition/omnibus), qpdf für die Vorderseite im PDF (#324);
         # ohne sie werden diese Tests übersprungen. Nur im Hauptrepository.
