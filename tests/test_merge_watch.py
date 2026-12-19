@@ -1,12 +1,24 @@
+import base64
+import io
+import pathlib
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
+import yaml
+
+from scripts import merge_watch
 from scripts.merge_watch import (
     AUTO_MERGE_BIS,
     auto_merge_allowed,
     auto_ready,
+    conflict_reason,
     evaluate,
+    merge_one,
     needs_attention,
 )
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def pr(**changes):
@@ -28,6 +40,46 @@ def checks(validate="success", library="success", extra=None):
         {"name": "library", "status": "completed", "conclusion": library},
     ]
     return runs + (extra or [])
+
+
+class FakeApi:
+    """Steht für die GitHub-API; nur die vom Wächter genutzten Wege."""
+
+    def __init__(self, pulls, conflicts=(), fail_dispatch=False):
+        self.pulls = pulls
+        self.conflicts = set(conflicts)
+        self.fail_dispatch = fail_dispatch
+        self.calls = []
+        self.manifest = base64.b64encode(b"version: 1.9.20\n").decode()
+
+    def __call__(self, path, method="GET", fields=None, accept=None):
+        self.calls.append((method, path))
+        if path.endswith("/labels/merge-bereit"):
+            return {"name": "merge-bereit"}
+        if path.endswith("/contents/ghostwriter-manifest.yml"):
+            return {"content": self.manifest}
+        if path.endswith("/pulls?state=open&per_page=100"):
+            return self.pulls
+        if path.endswith("/check-runs"):
+            return {"check_runs": [{"name": "validate", "status": "completed", "conclusion": "success"}]}
+        if path.endswith("/reviews?per_page=100"):
+            return []
+        if path.endswith("/actions/workflows/validate.yml/dispatches"):
+            if self.fail_dispatch:
+                raise RuntimeError("gh: Resource not accessible by integration (HTTP 403)")
+            return {}
+        if path.endswith("/merge"):
+            number = int(path.split("/")[-2])
+            if number in self.conflicts:
+                raise RuntimeError("gh: Pull Request has merge conflicts (HTTP 405)")
+            return {"merged": True}
+        if "/pulls/" in path:
+            return {"merge_commit_sha": "c" * 40}
+        if "/commits/" in path:
+            return {"commit": {"committer": {"date": "2026-12-18T10:00:00Z"}}}
+        if path.endswith("/comments"):
+            return {}
+        raise AssertionError(f"unerwarteter Aufruf {method} {path}")
 
 
 class EvaluateTests(unittest.TestCase):
@@ -67,6 +119,13 @@ class EvaluateTests(unittest.TestCase):
         ok, reason = evaluate(pr(mergeable_state="dirty"), checks())
         self.assertFalse(ok)
         self.assertIn("dirty", reason)
+
+    def test_conflict_is_named_instead_of_missing_check(self):
+        runs = [{"name": "validate", "status": "completed", "conclusion": "success"}]
+        ok, reason = evaluate(pr(mergeable_state=None, mergeable=False), runs)
+        self.assertFalse(ok)
+        self.assertIn("Konflikt", reason)
+        self.assertNotIn("Prüfung", reason)
 
     def test_changes_requested_blocks(self):
         ok, reason = evaluate(pr(), checks(), review_decision="CHANGES_REQUESTED")
@@ -144,6 +203,10 @@ class AttentionTests(unittest.TestCase):
     def test_conflict_needs_attention(self):
         self.assertIn("Konflikt", needs_attention(pr(mergeable_state="dirty"), checks(), "APPROVED"))
 
+    def test_conflict_with_unknown_state_needs_attention(self):
+        reason = needs_attention(pr(mergeable_state=None, mergeable=False), checks(), "APPROVED")
+        self.assertIn("Konflikt", reason)
+
     def test_failed_check_needs_attention(self):
         reason = needs_attention(pr(), checks(validate="failure"), "APPROVED")
         self.assertIn("validate", reason)
@@ -157,15 +220,16 @@ class AttentionTests(unittest.TestCase):
 
 
 class VersionBoundTests(unittest.TestCase):
-    def test_default_boundary_reaches_1_9_20(self):
-        self.assertEqual(AUTO_MERGE_BIS, "1.9.20")
+    def test_default_boundary_reaches_1_9_21(self):
+        self.assertEqual(AUTO_MERGE_BIS, "1.9.21")
         self.assertTrue(auto_merge_allowed("1.9.20"))
-        self.assertFalse(auto_merge_allowed("1.9.21"))
+        self.assertTrue(auto_merge_allowed("1.9.21"))
+        self.assertFalse(auto_merge_allowed("1.9.22"))
 
     def test_auto_ready_reports_default_boundary(self):
-        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.21")
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.22")
         self.assertFalse(ok)
-        self.assertIn("Auto-Merge endet mit 1.9.20", reason)
+        self.assertIn("Auto-Merge endet mit 1.9.21", reason)
 
     def test_allowed_up_to_given_release(self):
         self.assertTrue(auto_merge_allowed("1.9.7", "1.9.10"))
@@ -183,6 +247,113 @@ class VersionBoundTests(unittest.TestCase):
     def test_auto_ready_runs_before_release(self):
         ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.9", "1.9.10")
         self.assertTrue(ok, reason)
+
+
+class ConflictReasonTests(unittest.TestCase):
+    def test_conflict_405_is_skipped(self):
+        self.assertIn("Konflikt", conflict_reason("gh: Pull Request has merge conflicts (HTTP 405)"))
+
+    def test_changed_head_409_is_skipped(self):
+        reason = conflict_reason("gh: Head branch was modified. Review and try the merge again. (HTTP 409)")
+        self.assertIn("409", reason)
+
+    def test_conflict_without_status_is_skipped(self):
+        self.assertIn("Konflikt", conflict_reason("gh: Pull Request has merge conflicts"))
+
+    def test_other_error_is_not_a_conflict(self):
+        self.assertIsNone(conflict_reason("gh: Not Found (HTTP 404)"))
+
+
+class MergeOneTests(unittest.TestCase):
+    def test_conflict_returns_skip_instead_of_crash(self):
+        api = FakeApi([], conflicts=[7])
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=7), dry_run=False)
+        self.assertFalse(done)
+        self.assertIn("Konflikt", line)
+        self.assertNotIn(("POST", "repos/o/r/issues/806/comments"), api.calls)
+
+    def test_changed_head_is_skipped(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise RuntimeError("gh: Head branch was modified. Review and try the merge again. (HTTP 409)")
+
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=8), dry_run=False)
+        self.assertFalse(done)
+        self.assertIn("409", line)
+
+    def test_other_errors_still_stop_the_run(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise RuntimeError("gh: Not Found (HTTP 404)")
+
+        with patch("scripts.merge_watch.gh", api):
+            with self.assertRaises(RuntimeError):
+                merge_one("o/r", pr(number=9), dry_run=False)
+
+    def test_dry_run_reports_without_network(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise AssertionError("kein Netzwerkzugriff im Trockenlauf")
+
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=10), dry_run=True)
+        self.assertTrue(done)
+        self.assertIn("Trockenlauf", line)
+
+    def test_green_pr_is_merged(self):
+        api = FakeApi([])
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=11), dry_run=False)
+        self.assertTrue(done)
+        self.assertIn("#11 gemergt", line)
+
+    def test_merge_starts_validate_on_main(self):
+        api = FakeApi([])
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=12), dry_run=False)
+        self.assertTrue(done)
+        self.assertIn(("POST", "repos/o/r/actions/workflows/validate.yml/dispatches"), api.calls)
+        self.assertIn("validate` auf `main` gestartet", line)
+
+    def test_failed_dispatch_keeps_the_merge_result(self):
+        api = FakeApi([], fail_dispatch=True)
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=13), dry_run=False)
+        self.assertTrue(done)
+        self.assertIn("#13 gemergt", line)
+        self.assertIn("nicht gestartet", line)
+        self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
+
+
+class MainLoopTests(unittest.TestCase):
+    def test_conflict_pr_does_not_stop_the_run(self):
+        conflict = pr(number=21, head={"ref": "fix/21", "sha": "a" * 40})
+        green = pr(number=22, head={"ref": "fix/22", "sha": "b" * 40})
+        api = FakeApi([conflict, green], conflicts=[21])
+        out = io.StringIO()
+        with patch("scripts.merge_watch.gh", api), redirect_stdout(out):
+            code = merge_watch.main(["--repo", "o/r"])
+        text = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("übersprungen #21: Konflikt mit main (HTTP 405)", text)
+        self.assertIn("#22 gemergt", text)
+        self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
+        self.assertEqual(
+            api.calls.count(("POST", "repos/o/r/actions/workflows/validate.yml/dispatches")), 1)
+
+
+class WorkflowPermissionTests(unittest.TestCase):
+    """#1519: Der Wächter startet `validate` per API und braucht dafür `actions: write`."""
+
+    def setUp(self):
+        self.data = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / "merge-watch.yml").read_text(encoding="utf-8"))
+
+    def test_token_may_start_workflows(self):
+        self.assertEqual(self.data["permissions"].get("actions"), "write")
+
+    def test_merge_still_writes_contents_and_comments(self):
+        self.assertEqual(self.data["permissions"].get("contents"), "write")
+        self.assertEqual(self.data["permissions"].get("issues"), "write")
 
 
 if __name__ == "__main__":

@@ -84,6 +84,21 @@ const b64 = s => Buffer.from(s, "utf8").toString("base64");
   assert.deepEqual(JSON.parse(JSON.stringify((await t.x.GW_PORTS.git.prCommits(7))[0])), {sha:"s1", message:"M", author:{date:"2026-11-26T10:00:00Z", name:"N"}});
   assert.deepEqual(JSON.parse(JSON.stringify(await t.x.GW_PORTS.git.listDir("d"))), []);   // kein Array → leer
 
+  // #1575: Dateiliste eines Pakets (alle Seiten, nur Name und Zeilen) und Verwerfen (schließen, Branch löschen)
+  const manyFiles = Array.from({length:100}, (_, i) => ({filename:"f" + i + ".md", additions:1, deletions:0}));
+  t = load(url => /\/pulls\/5\/files\?per_page=100&page=1$/.test(url) ? res(200, manyFiles)
+                : /\/pulls\/5\/files\?per_page=100&page=2$/.test(url) ? res(200, [{filename:"f99.md", additions:1, deletions:0}, {filename:"z.md", additions:0, deletions:2}])
+                : res(200, []));
+  const fl = await t.x.GW_PORTS.git.prFiles(5);
+  assert.equal(fl.length, 101); assert.deepEqual(JSON.parse(JSON.stringify(fl[100])), {filename:"z.md", additions:0, deletions:2, status:""});
+  assert(t.calls[0].url.endsWith("/pulls/5/files?per_page=100&page=1")); assert(t.calls[1].url.endsWith("/pulls/5/files?per_page=100&page=2"));
+  t = load(() => res(200, {number:5, state:"closed"}));
+  await t.x.GW_PORTS.git.closePR(5);
+  assert.equal(t.calls[0].method, "PATCH"); assert(t.calls[0].url.endsWith("/pulls/5")); assert.deepEqual(JSON.parse(JSON.stringify(t.calls[0].body)), {state:"closed"});
+  t = load(() => res(204, null, ""));
+  await t.x.GW_PORTS.git.deleteBranch("ghostwriter/chat/a b");
+  assert.equal(t.calls[0].method, "DELETE"); assert(t.calls[0].url.endsWith("/git/refs/heads/ghostwriter/chat/a%20b"));
+
   // 5. Schreiben: Blobs, Baum, Commit, Branch ohne Gewalt vorrücken; Kennung in der Nachricht
   t = load((url, opt) => {
     if (/git\/ref\/heads/.test(url)) return res(200, {object:{sha:"h0"}});

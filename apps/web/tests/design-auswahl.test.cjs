@@ -160,7 +160,7 @@ function load(opts){
   assert.match(html, /data-act="gw-design"/);
   assert.match(html, /data-act="gw-design-theme"/);
   assert.match(html, /value="ozean" selected/);
-  assert.match(settingsSrc, /antworten:[^\n]*gwDesignEinstellungHtml\(\)/, "Designzeile hängt in der Gruppe Darstellung und Antworten");
+  assert.match(settingsSrc, /darstellung:[^\n]*gwDesignEinstellungHtml\(\)/, "Designzeile hängt im Reiter Darstellung");
 
   console.log("design-auswahl.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -70,6 +70,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -174,6 +175,39 @@ def find_issue(title):
         if issue.get('title') == title and 'pull_request' not in issue:
             return issue
     return None
+
+
+def clean_error_text(text, lines_max=8, chars_max=1200):
+    """Fehlertext für einen vorbereiteten Issue-Text (#963): lokale Pfade und Commit-Hashes ersetzen, Leerzeilen weg,
+    höchstens ein paar Zeilen. Buchinhalte gehören nicht in eine Meldung ans Hauptrepository."""
+    out = []
+    for line in str(text or '').splitlines():
+        line = re.sub(r'/(?:home|tmp|runner|workspace)/[^\s`"\']*', '<Pfad>', line)
+        line = re.sub(r'\b[0-9a-f]{7,40}\b', '<Commit>', line)
+        line = re.sub(r'\s+', ' ', line).strip()
+        if line:
+            out.append(line)
+        if len(out) >= lines_max:
+            break
+    return '\n'.join(out)[:chars_max]
+
+
+def prepared_issue_link(manifest, error_text):
+    """#963: vorbereiteter Issue-Link ins Hauptrepository statt einer automatischen Meldung. Das Update legt dort nie
+    selbst ein Issue an; der Nutzer prüft Titel und Text und sendet selbst. Inhalt: Programmversion und die bereinigte
+    Meldung, keine Buchinhalte."""
+    repo = str(((manifest or {}).get('upstream') or {}).get('repo') or '').strip()
+    if not repo:
+        return ''
+    version = str((manifest or {}).get('version') or '').strip() or 'unbekannt'
+    title = f'Update-Lauf mit GhostWriter {version} scheitert'
+    body = ('Der Update-Lauf ist mit einem Fehler stehen geblieben. Diese Meldung ist nur vorbereitet, nicht gesendet: '
+            'bitte prüfen, ergänzen und selbst absenden, wenn der Fehler am Programm liegt.\n\n'
+            f'- Programmversion: {version}\n'
+            f'- Meldung:\n\n```\n{clean_error_text(error_text)}\n```\n\n'
+            'Der Text enthält keine Buchinhalte. Schritte zum Nachstellen, Betriebssystem und Browser helfen bei der Bearbeitung.')
+    return f'https://github.com/{repo}/issues/new?' + urllib.parse.urlencode(
+        {'title': title, 'body': body, 'labels': 'fehler:update'})
 
 
 def repair_hints(output):
@@ -966,6 +1000,7 @@ def main(argv):
     icon = {'updated': '✅', 'current': '✔️', 'skipped': '⏭️', 'failed': '❌', 'conflict': '⚠️'}
     results, failed = [], False
     denied = None   # #1023: Text des ersten Zugangsfehlers; danach keine Pushes mehr
+    failure_text = ''   # #963: erste Fehlermeldung für den vorbereiteten Issue-Link
     for branch in branches(manifest, same_repo, ref, args.branch):
         if denied:
             res = {'branch': branch, 'status': 'skipped', 'text': 'übersprungen: Token ohne Schreibrecht (siehe Sammelmeldung)'}
@@ -988,6 +1023,7 @@ def main(argv):
         lines.append(f'| `{branch}` | {res.get("behind", "?")} | {icon[res["status"]]} {res["text"].splitlines()[0]} |')
         if res['status'] == 'failed':
             failed = True
+            failure_text = failure_text or res['text']
             if res['text'].startswith(DENIED_HEAD):
                 denied = res['text']
             elif not args.dry_run:
@@ -1009,6 +1045,7 @@ def main(argv):
                 lines.append(f'| `{branch}` (Plugins) | – | {icon[plug["status"]]} {plug["text"].splitlines()[0]} |')
                 if plug['status'] == 'failed':
                     failed = True
+                    failure_text = failure_text or plug['text']
                     if plug['text'].startswith(DENIED_HEAD):
                         denied = plug['text']
                     elif not args.dry_run:
@@ -1036,6 +1073,14 @@ def main(argv):
             report_access_failure(denied)
     elif not failed and not args.dry_run and args.branch is None:
         close_access_issue('Der Zugang funktioniert wieder; das Update ist ohne Zugangsfehler durchgelaufen.')
+    if failed and failure_text and not denied and not same_repo:
+        # #963: kein automatisches Issue im Hauptrepository, sondern ein vorbereiteter Link; der Nutzer sendet selbst.
+        link = prepared_issue_link(manifest, failure_text)
+        if link:
+            lines += ['', '**Fehler melden (nur wenn er am Programm liegt):** '
+                          f'[Vorbereitetes Issue im Hauptrepository öffnen]({link}) – Titel und Text sind vorausgefüllt '
+                          '(Programmversion und bereinigte Meldung, keine Buchinhalte); gesendet wird erst durch dich. '
+                          'Im Hauptrepository legt das Update nie selbst ein Issue an (#963).']
     summary(lines)
     if args.status:
         Path(args.status).write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
