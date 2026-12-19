@@ -551,14 +551,17 @@ function bookSeries(){
   const s = ((S.lib && S.lib.series) || []).find(x => x.id === S.book.series);
   return {id:S.book.series, title:(s && s.title) || S.book.series};
 }
+/* #1492: Jede Ebene trägt ihren vollen Text im Tooltip. Lange Ebenen kürzt das CSS mit „…“;
+   abgeschnitten wird nur die Anzeige, der Pfad bleibt vollständig erreichbar. */
 function crumbs(){
   const c = [];
-  if (S.owner && S.lib) c.push(`<button data-go="library">${esc(S.owner + "/" + S.repo)}</button>`);
+  const ebene = (text, attr) => `<button ${attr} title="${esc(text)}">${esc(text)}</button>`;
+  if (S.owner && S.lib) c.push(ebene(S.owner + "/" + S.repo, 'data-go="library"'));
   const ser = (S.book && bookSeries()) || S.series;   // bei offenem Buch dessen Serie, sonst die geöffnete Serienansicht
-  if (ser && (S.view === "series" || S.book)) c.push(`›<button data-go="series" data-series="${esc(ser.id)}">${esc(ser.title || ser.id)}</button>`);
-  if (S.book) c.push(`›<button data-go="project">${esc(S.book.title_short || S.book.title)}</button>`);
-  if (S.book && S.chap != null && S.chap >= 0) c.push(`›<button data-go="chapter">Kapitel ${S.chap + 1}</button>`);
-  if (S.sec) c.push(`›<span style="padding:0 6px">${esc(S.secNo)}</span>`);
+  if (ser && (S.view === "series" || S.book)) c.push("›" + ebene(ser.title || ser.id, `data-go="series" data-series="${esc(ser.id)}"`));
+  if (S.book) c.push("›" + ebene(S.book.title_short || S.book.title, 'data-go="project"'));
+  if (S.book && S.chap != null && S.chap >= 0) c.push("›" + ebene(`Kapitel ${S.chap + 1}`, 'data-go="chapter"'));
+  if (S.sec) c.push(`›<span style="padding:0 6px" title="${esc(S.secNo)}">${esc(S.secNo)}</span>`);
   if (S.owner && S.lib && S.view === "library") c.push(`<button class="reload" data-act="reload" aria-label="Neu laden" title="Neu laden"${S.reloading ? " disabled" : ""}><i class="ti ti-refresh${S.reloading ? " spinning" : ""}"></i></button>`);   // #954: Bücherregal frisch von GitHub lesen
   $("crumbs").innerHTML = c.join(" ");
 }

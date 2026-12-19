@@ -11,6 +11,7 @@
 @media (max-width:600px)|#gw-regal [data-gw-head] .gw-regal-btn{flex:1 1 calc(50% - 4px)}
 @media (max-width:600px)|#kistatus{order:1;padding:var(--space-6) var(--space-8)}
 @media (max-width:600px)|.brand{font-size:var(--font-0);gap:0}
+@media (max-width:600px)|.crumbs>button{max-width:14ch}
 @media (max-width:600px)|.crumbs{padding:0 10px}
 @media (max-width:600px)|.vers{display:none}
 @media (max-width:600px)|header .gear{padding:6px 6px}
@@ -152,6 +153,7 @@
 |.crumbs::-webkit-scrollbar{display:none}
 |.crumbs:empty{display:none}
 |.crumbs>*{flex:none;white-space:nowrap}
+|.crumbs>button{max-width:22ch;overflow:hidden;text-overflow:ellipsis;min-width:0}
 |.crumbs{display:flex;flex-wrap:nowrap;flex:none;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px max(3vw,14px);background:var(--surface-1);border-bottom:.5px solid var(--border)}
 |.desk{padding-inline:var(--gw-margin,var(--space-24))}
 |.gear.warn::after{content:"";position:absolute;top:4px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--status-warn)}
