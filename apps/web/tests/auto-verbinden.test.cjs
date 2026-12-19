@@ -13,7 +13,7 @@ const anchor = (id, sb) => ({id, app_conversation_id:id, sandbox_id:sb, title:"A
 
 function make(o){
   o = o || {};
-  const mem = new Map(Object.entries(o.store || {})), seen = [], els = o.elements || {};
+  const mem = new Map(Object.entries(o.store || {})), seen = [], els = o.elements || {}, renders = [];
   const routes = Object.assign({}, o.routes || {});
   for (const [k, v] of Object.entries(routes)){   // Zustandsabruf geht über ?id=, Fortsetzen über /<id>/resume
     const m = k.match(/\/api\/v1\/sandboxes\/([^/?]+)$/);
@@ -34,12 +34,13 @@ function make(o){
       if (/\/app-conversations\/search\?title__contains=/.test(url)) return json({items:[]});
       throw new TypeError("unerwartet: " + url);
     },
-    fmtTime: () => "18.12.2026, 10:00", errText: e => (e && (e.message || String(e))) || "Fehler"
+    fmtTime: () => "18.12.2026, 10:00", errText: e => (e && (e.message || String(e))) || "Fehler",
+    kiHeaderRender: () => renders.push(1)
   };
-  const api = harness.settings(ctx, "SET, ohKey, ohConsentOk, ohConsentLoad, ohConsentBook, ohAnchorGet, ohAnchorSet, ohAnchorResolve, ohSandboxKey, ohSandboxState, ohSandboxCreate, ohSandboxResume, ohSandboxRebuild, ohQuotaLoad, ohQuotaBlocksNewSandbox, ohAutoConnect, ohAutoConnectRun, ohBody, get OH_AUTO(){ return OH_AUTO; }", null, ["kontingent-web.js"]);
+  const api = harness.settings(ctx, "SET, ohKey, ohConsentOk, ohConsentLoad, ohConsentBook, ohAnchorGet, ohAnchorSet, ohAnchorResolve, ohSandboxKey, ohSandboxState, ohSandboxCreate, ohSandboxResume, ohSandboxRebuild, ohQuotaLoad, ohQuotaBlocksNewSandbox, ohAutoConnect, ohAutoConnectRun, ohBody, ohCheckGet, get OH_AUTO(){ return OH_AUTO; }", null, ["kontingent-web.js"]);
   api.SET.aiLib = Object.assign({default_provider:"openhands", default_model:"deepseek-v4.1-flash"},
     o.consent === false ? {} : {cloud_consent:{granted:true}});
-  return {api, mem, seen, els};
+  return {api, mem, seen, els, renders};
 }
 const store = extra => Object.assign({"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([BOOK])}, extra || {});
 const posts = seen => seen.filter(s => s.method === "POST" && s.url.endsWith("/sandboxes")).length;
@@ -58,6 +59,19 @@ const posts = seen => seen.filter(s => s.method === "POST" && s.url.endsWith("/s
     assert.equal(posts(seen), 0, "keine neue Sandbox");
     assert.ok(seen.some(s => s.url.endsWith("/sandboxes/sb-p/resume") && s.method === "POST"), "pausierte Sandbox wird fortgesetzt");
     assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor"))[REPO].sandbox_id, "sb-p", "Anker kommt vom Server, nicht neu");
+  }
+
+  // #1487: Der Zustand der Kopfzeile wird beim automatischen Wecken fortgeschrieben, nicht aus dem alten Gerätespeicher gezeigt
+  {
+    let st = "PAUSED";
+    const w = make({store:store(), routes:{
+      "https://app.all-hands.dev/api/v1/app-conversations/search?title__contains=Anker%3A%20ploeffler%2FGhostWriter": json({items:[anchor("anchor-h", "sb-h")]}),
+      "https://app.all-hands.dev/api/v1/sandboxes?id=sb-h": () => json({id:"sb-h", status:st}),
+      "https://app.all-hands.dev/api/v1/sandboxes/sb-h/resume": () => { st = "RUNNING"; return json({id:"sb-h", status:"RUNNING"}); }}});
+    assert.equal(w.api.ohCheckGet(), null, "vor dem Lauf steht kein Sandbox-Zustand im Gerät");
+    await w.api.ohAutoConnect({force:true});
+    assert.equal(w.api.ohCheckGet().sandbox, "running", "nach dem Fortsetzen steht „running“ im Gerät");
+    assert.ok(w.renders.length >= 2, "Kopfzeile wird beim Wecken und nach dem Fortsetzen neu gezeichnet");
   }
 
   // Anker vorhanden, läuft: nichts tun

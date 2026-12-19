@@ -103,6 +103,30 @@ function make(){
   world.conv = null; world.check = {state:"ok", sandbox:"none"};
   assert.equal(api.kiHeaderState().state, "idle", "ohne Konversation grau, auch mit Schlüssel");
 
+  // 6b) #1487: Sandbox wird geweckt – blau, auch ohne Konversation; Grund eines gescheiterten Aufbaus in der Kopfzeile
+  world.check = {state:"ok", sandbox:"starting"};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "busy", "startende Sandbox ist blau");
+  assert.equal(text.textContent, "OpenHands: verbunden, Sandbox startet");
+  world.check = {state:"ok", sandbox:"none"};
+  ctx.OH_AUTO = {state:"quota", text:"Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt."};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "warn", "erschöpftes Kontingent ist gelb");
+  assert.equal(text.textContent, "OpenHands: Kontingent erschöpft");
+  assert.match(btn.title, /Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt/, "Grund steht im Tooltip");
+  ctx.OH_AUTO = {state:"conflict", text:"Zwei Sandbox-Anker für diese Bibliothek: es wird nichts angelegt."};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "warn");
+  assert.equal(text.textContent, "OpenHands: Anker doppelt");
+  ctx.OH_AUTO = {state:"error", text:"Netz nicht erreichbar. Die Bibliothek bleibt nutzbar."};
+  h = api.kiHeaderRender();
+  assert.equal(h.state, "err", "gescheiterter Aufbau ist rot");
+  assert.match(btn.title, /Netz nicht erreichbar/);
+  world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"}; world.check = {state:"ok", sandbox:"running"};
+  ctx.OH_AUTO = {state:"error", text:"alter Fehler"};
+  assert.equal(api.kiHeaderState().state, "ok", "eine laufende Sitzung bleibt grün, auch wenn ein früherer Aufbau scheiterte");
+  ctx.OH_AUTO = null; world.conv = null; world.check = {state:"ok", sandbox:"none"};
+
   // 7) anderer Anbieter: Verbindung bereit, aber kein Lauf → grau mit „bereit, nicht gestartet“
   world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"}; world.check = {state:"ok", sandbox:"running"};
   world.provider = {provider:"anthropic", model:"claude"};
