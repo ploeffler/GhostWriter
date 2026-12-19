@@ -49,12 +49,12 @@ def checks(validate="success", library="success", extra=None):
 class FakeApi:
     """Steht für die GitHub-API; nur die vom Wächter genutzten Wege."""
 
-    def __init__(self, pulls, conflicts=(), fail_dispatch=False):
+    def __init__(self, pulls, conflicts=(), fail_dispatch=False, version="1.9.20"):
         self.pulls = pulls
         self.conflicts = set(conflicts)
         self.fail_dispatch = fail_dispatch
         self.calls = []
-        self.manifest = base64.b64encode(b"version: 1.9.20\n").decode()
+        self.manifest = base64.b64encode(f"version: {version}\n".encode()).decode()
 
     def __call__(self, path, method="GET", fields=None, accept=None):
         self.calls.append((method, path))
@@ -254,6 +254,17 @@ class VersionBoundTests(unittest.TestCase):
         ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.9", "1.9.10")
         self.assertTrue(ok, reason)
 
+    def test_label_path_respects_boundary(self):
+        """#1466: `merge-bereit` überspringt die Versionsgrenze nicht."""
+        ok, reason = evaluate(pr(), checks(), version="1.9.22", bis="1.9.21")
+        self.assertFalse(ok)
+        self.assertIn("Dauerfreigabe", reason)
+        self.assertIn("1.9.21", reason)
+
+    def test_label_path_merges_at_boundary(self):
+        ok, reason = evaluate(pr(), checks(), version="1.9.21", bis="1.9.21")
+        self.assertTrue(ok, reason)
+
 
 class ConflictReasonTests(unittest.TestCase):
     def test_conflict_405_is_skipped(self):
@@ -345,6 +356,30 @@ class MainLoopTests(unittest.TestCase):
         self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
         self.assertEqual(
             api.calls.count(("POST", "repos/o/r/actions/workflows/validate.yml/dispatches")), 1)
+
+
+class MainLoopBoundaryTests(unittest.TestCase):
+    """#1466: Auch ein gelabelter PR bleibt hinter der Grenze liegen."""
+
+    def test_labelled_pr_beyond_boundary_is_not_merged(self):
+        api = FakeApi([pr(number=31, head={"ref": "fix/31", "sha": "c" * 40})], version="1.9.22")
+        out = io.StringIO()
+        with patch("scripts.merge_watch.gh", api), redirect_stdout(out):
+            code = merge_watch.main(["--repo", "o/r", "--bis", "1.9.21"])
+        text = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("übersprungen #31", text)
+        self.assertIn("Dauerfreigabe", text)
+        self.assertFalse([path for method, path in api.calls if path.endswith("/merge")])
+        self.assertIn("Kein PR bereit.", text)
+
+    def test_labelled_pr_at_boundary_is_merged(self):
+        api = FakeApi([pr(number=32, head={"ref": "fix/32", "sha": "d" * 40})], version="1.9.21")
+        out = io.StringIO()
+        with patch("scripts.merge_watch.gh", api), redirect_stdout(out):
+            merge_watch.main(["--repo", "o/r", "--bis", "1.9.21"])
+        self.assertIn(("PUT", "repos/o/r/pulls/32/merge"), api.calls)
+        self.assertIn("#32 gemergt", out.getvalue())
 
 
 class WorkflowPermissionTests(unittest.TestCase):
