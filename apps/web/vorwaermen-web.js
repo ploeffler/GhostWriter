@@ -13,6 +13,11 @@ function gwWarmNote(text){
   const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("setohcheck") : null;
   if (el) el.textContent = text || "";
 }
+/* Die Kopfzeile mitziehen (#1487): Das Vorwärmen setzt die Sandbox fort; ohne diesen Schritt bliebe dort
+   „Sandbox schläft“ stehen, obwohl sie längst startet oder läuft. */
+function gwWarmSync(state){
+  if (state && typeof ohAutoSandbox === "function") ohAutoSandbox(state);
+}
 function gwWarmRun(force){
   if (!gwWarmReady()) return Promise.resolve("");
   const now = Date.now();
@@ -26,9 +31,19 @@ function gwWarmRun(force){
       const st = (await ohSandboxState(anchor)).state;
       if (st === "paused"){
         gwWarmNote("Sandbox wird vorbereitet …");
-        try { await ohSandboxResume(anchor.sandbox_id); gwWarmNote("Sandbox ist bereit."); }
-        catch (e) { gwWarmNote("Sandbox vorbereiten fehlgeschlagen; sie wird beim Senden fortgesetzt."); }
-      } else if (st === "missing") gwWarmNote("Sandbox fehlt – in den Einstellungen „Neu initialisieren“; von selbst wird nichts angelegt.");
+        gwWarmSync("starting");
+        try {
+          const rr = await ohSandboxResume(anchor.sandbox_id);
+          gwWarmNote("Sandbox ist bereit.");
+          gwWarmSync(rr && rr.state === "running" ? "running" : "starting");
+        } catch (e) {
+          gwWarmNote("Sandbox vorbereiten fehlgeschlagen; sie wird beim Senden fortgesetzt.");
+          gwWarmSync("paused");
+        }
+      } else if (st === "missing"){
+        gwWarmSync("missing");
+        gwWarmNote("Sandbox fehlt – in den Einstellungen „Neu initialisieren“; von selbst wird nichts angelegt.");
+      } else gwWarmSync(st);
       return st;
     } catch (e) { return ""; }
     finally { GW_WARM_RUN = null; }
