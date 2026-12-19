@@ -38,10 +38,10 @@ test("Einbindung erfolgt über die Integration, nicht über eine Auswahl", () =>
 
 const fixture = css => `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${css}</style></head><body>
 <div class="netbar off">offline</div><div class="updatebar">Update</div><div class="unsavedbar">Ungesichert</div>
-<header><button class="gear" id="focus-target">Fokus</button></header>
+<header><button class="gear" id="focus-target">Fokus</button><div class="kistatus" data-state="ok"><span class="kistatus-lamp"></span></div><div class="kistatus" data-state="err"><span class="kistatus-lamp"></span></div><div class="kistatus" data-state="warn"><span class="kistatus-lamp"></span></div><div class="kistatus" data-state="busy"><span class="kistatus-lamp"></span></div></header>
 <main><div class="one"><div class="card"><p>Text</p><p class="dim">Gedämpft</p><a class="link" href="#">Link</a><button class="btn pri">Primär</button></div>
 <div class="note warn">Warnung</div><div class="note err">Fehler</div><div class="note ok">Erfolg</div><div class="gw-bs-warn">Bausteinwarnung</div>
-<div class="gw-sn-item cur">Kapitel</div><div class="kistatus" data-state="ok"><span class="kistatus-lamp"></span></div><div class="kistatus" data-state="err"><span class="kistatus-lamp"></span></div><div class="kistatus" data-state="warn"><span class="kistatus-lamp"></span></div><div class="kistatus" data-state="busy"><span class="kistatus-lamp"></span></div>
+<div class="gw-sn-item cur">Kapitel</div><div class="card" id="figkarte"><div class="gw-figchat-lamp" data-state="ok"></div><div class="gw-figchat-lamp" data-state="busy"></div><div class="gw-figchat-lamp" data-state="init"></div><div class="gw-figchat-lamp" data-state="err"></div></div>
 <div id="errtoast">Meldung <a class="link">Toast-Link</a></div>
 <div class="EasyMDEContainer"><div class="CodeMirror"><div class="CodeMirror-selected">Auswahl</div><span class="cm-gw-marker">Marker</span></div></div>
 </div></main></body></html>`;
@@ -102,11 +102,15 @@ test("Acht Kombinationen hell/dunkel: Text, Bedienung, Fokus, Auswahl, Markierun
       const card = await get(page, ".card", ["backgroundColor"]);
       assert.ok(ratio(brand.backgroundColor, card.backgroundColor) + 1e-9 >= controlTarget, `${design}/${theme}: Primärknopf hebt sich nicht ab`);
       const lamps = [".kistatus[data-state=ok] .kistatus-lamp", ".kistatus[data-state=err] .kistatus-lamp", ".kistatus[data-state=warn] .kistatus-lamp", ".kistatus[data-state=busy] .kistatus-lamp"];
-      for (const sel of lamps) {
+      const figLamps = ["#figkarte .gw-figchat-lamp[data-state=ok]", "#figkarte .gw-figchat-lamp[data-state=busy]", "#figkarte .gw-figchat-lamp[data-state=init]", "#figkarte .gw-figchat-lamp[data-state=err]"];
+      // Jede Lampe wird gegen die Fläche gemessen, auf der sie sitzt (#1622): Kopfzeile und Figurenkarte.
+      const kopf = (await get(page, "header", ["backgroundColor"])).backgroundColor;
+      const figkarte = (await get(page, "#figkarte", ["backgroundColor"])).backgroundColor;
+      for (const [sel, flaeche, flaecheName] of lamps.map(x => [x, kopf, "Kopfzeile"]).concat(figLamps.map(x => [x, figkarte, "Figurenkarte"]))) {
         const c = (await get(page, sel, ["backgroundColor"])).backgroundColor;
-        const v = ratio(c, card.backgroundColor);
-        if (design === "standard") continue;   // Bestand: Statusfarben bleiben unverändert; die neuen Sätze werden geprüft.
-        assert.ok(v + 1e-9 >= controlTarget, `${design}/${theme}: ${sel} = ${v.toFixed(2)}:1, Ziel ${controlTarget}:1`);
+        const v = ratio(c, flaeche);
+        if (process.env.GW_KONTRAST_LOG) console.log(`${design}/${theme} ${sel} ${c} auf ${flaeche} = ${v.toFixed(2)}:1`);
+        assert.ok(v + 1e-9 >= controlTarget, `${design}/${theme}: ${sel} auf der ${flaecheName} = ${v.toFixed(2)}:1, Ziel ${controlTarget}:1`);
       }
       await page.evaluate(() => document.querySelector("#focus-target").focus());
       await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
