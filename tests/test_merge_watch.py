@@ -1,10 +1,17 @@
+import base64
+import io
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
+from scripts import merge_watch
 from scripts.merge_watch import (
     AUTO_MERGE_BIS,
     auto_merge_allowed,
     auto_ready,
+    conflict_reason,
     evaluate,
+    merge_one,
     needs_attention,
 )
 
@@ -28,6 +35,41 @@ def checks(validate="success", library="success", extra=None):
         {"name": "library", "status": "completed", "conclusion": library},
     ]
     return runs + (extra or [])
+
+
+class FakeApi:
+    """Steht für die GitHub-API; nur die vom Wächter genutzten Wege."""
+
+    def __init__(self, pulls, conflicts=()):
+        self.pulls = pulls
+        self.conflicts = set(conflicts)
+        self.calls = []
+        self.manifest = base64.b64encode(b"version: 1.9.20\n").decode()
+
+    def __call__(self, path, method="GET", fields=None, accept=None):
+        self.calls.append((method, path))
+        if path.endswith("/labels/merge-bereit"):
+            return {"name": "merge-bereit"}
+        if path.endswith("/contents/ghostwriter-manifest.yml"):
+            return {"content": self.manifest}
+        if path.endswith("/pulls?state=open&per_page=100"):
+            return self.pulls
+        if path.endswith("/check-runs"):
+            return {"check_runs": [{"name": "validate", "status": "completed", "conclusion": "success"}]}
+        if path.endswith("/reviews?per_page=100"):
+            return []
+        if path.endswith("/merge"):
+            number = int(path.split("/")[-2])
+            if number in self.conflicts:
+                raise RuntimeError("gh: Pull Request has merge conflicts (HTTP 405)")
+            return {"merged": True}
+        if "/pulls/" in path:
+            return {"merge_commit_sha": "c" * 40}
+        if "/commits/" in path:
+            return {"commit": {"committer": {"date": "2026-12-18T10:00:00Z"}}}
+        if path.endswith("/comments"):
+            return {}
+        raise AssertionError(f"unerwarteter Aufruf {method} {path}")
 
 
 class EvaluateTests(unittest.TestCase):
@@ -67,6 +109,13 @@ class EvaluateTests(unittest.TestCase):
         ok, reason = evaluate(pr(mergeable_state="dirty"), checks())
         self.assertFalse(ok)
         self.assertIn("dirty", reason)
+
+    def test_conflict_is_named_instead_of_missing_check(self):
+        runs = [{"name": "validate", "status": "completed", "conclusion": "success"}]
+        ok, reason = evaluate(pr(mergeable_state=None, mergeable=False), runs)
+        self.assertFalse(ok)
+        self.assertIn("Konflikt", reason)
+        self.assertNotIn("Prüfung", reason)
 
     def test_changes_requested_blocks(self):
         ok, reason = evaluate(pr(), checks(), review_decision="CHANGES_REQUESTED")
@@ -144,6 +193,10 @@ class AttentionTests(unittest.TestCase):
     def test_conflict_needs_attention(self):
         self.assertIn("Konflikt", needs_attention(pr(mergeable_state="dirty"), checks(), "APPROVED"))
 
+    def test_conflict_with_unknown_state_needs_attention(self):
+        reason = needs_attention(pr(mergeable_state=None, mergeable=False), checks(), "APPROVED")
+        self.assertIn("Konflikt", reason)
+
     def test_failed_check_needs_attention(self):
         reason = needs_attention(pr(), checks(validate="failure"), "APPROVED")
         self.assertIn("validate", reason)
@@ -183,6 +236,79 @@ class VersionBoundTests(unittest.TestCase):
     def test_auto_ready_runs_before_release(self):
         ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.9", "1.9.10")
         self.assertTrue(ok, reason)
+
+
+class ConflictReasonTests(unittest.TestCase):
+    def test_conflict_405_is_skipped(self):
+        self.assertIn("Konflikt", conflict_reason("gh: Pull Request has merge conflicts (HTTP 405)"))
+
+    def test_changed_head_409_is_skipped(self):
+        reason = conflict_reason("gh: Head branch was modified. Review and try the merge again. (HTTP 409)")
+        self.assertIn("409", reason)
+
+    def test_conflict_without_status_is_skipped(self):
+        self.assertIn("Konflikt", conflict_reason("gh: Pull Request has merge conflicts"))
+
+    def test_other_error_is_not_a_conflict(self):
+        self.assertIsNone(conflict_reason("gh: Not Found (HTTP 404)"))
+
+
+class MergeOneTests(unittest.TestCase):
+    def test_conflict_returns_skip_instead_of_crash(self):
+        api = FakeApi([], conflicts=[7])
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=7), dry_run=False)
+        self.assertFalse(done)
+        self.assertIn("Konflikt", line)
+        self.assertNotIn(("POST", "repos/o/r/issues/806/comments"), api.calls)
+
+    def test_changed_head_is_skipped(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise RuntimeError("gh: Head branch was modified. Review and try the merge again. (HTTP 409)")
+
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=8), dry_run=False)
+        self.assertFalse(done)
+        self.assertIn("409", line)
+
+    def test_other_errors_still_stop_the_run(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise RuntimeError("gh: Not Found (HTTP 404)")
+
+        with patch("scripts.merge_watch.gh", api):
+            with self.assertRaises(RuntimeError):
+                merge_one("o/r", pr(number=9), dry_run=False)
+
+    def test_dry_run_reports_without_network(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise AssertionError("kein Netzwerkzugriff im Trockenlauf")
+
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=10), dry_run=True)
+        self.assertTrue(done)
+        self.assertIn("Trockenlauf", line)
+
+    def test_green_pr_is_merged(self):
+        api = FakeApi([])
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=11), dry_run=False)
+        self.assertTrue(done)
+        self.assertIn("#11 gemergt", line)
+
+
+class MainLoopTests(unittest.TestCase):
+    def test_conflict_pr_does_not_stop_the_run(self):
+        conflict = pr(number=21, head={"ref": "fix/21", "sha": "a" * 40})
+        green = pr(number=22, head={"ref": "fix/22", "sha": "b" * 40})
+        api = FakeApi([conflict, green], conflicts=[21])
+        out = io.StringIO()
+        with patch("scripts.merge_watch.gh", api), redirect_stdout(out):
+            code = merge_watch.main(["--repo", "o/r"])
+        text = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("übersprungen #21: Konflikt mit main (HTTP 405)", text)
+        self.assertIn("#22 gemergt", text)
+        self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
 
 
 if __name__ == "__main__":
