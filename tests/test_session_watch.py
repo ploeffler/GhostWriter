@@ -212,18 +212,14 @@ class QueueTests(unittest.TestCase):
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})
 
-    def test_kommentare_zaehlen_mit(self):
+    def _text_mit_kommentaren(self, kommentare):
         import json, os, stat, tempfile
         from unittest import mock
 
-        kommentare = json.dumps([
-            {"body": "<!-- verteilung --> | Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
-            {"body": "| Q397 | #1238 | alt | Spur C | 2 h | `b` | – | W2 | GW-CODE-3 1/7 |"},
-        ])
         with tempfile.TemporaryDirectory() as ordner:
             antwort = os.path.join(ordner, "antwort.json")
             with open(antwort, "w") as datei:
-                datei.write("[" + kommentare + "]")
+                datei.write(json.dumps([kommentare]))
             skript = os.path.join(ordner, "gh")
             with open(skript, "w") as datei:
                 datei.write(
@@ -235,6 +231,19 @@ class QueueTests(unittest.TestCase):
                 )
             os.chmod(skript, os.stat(skript).st_mode | stat.S_IEXEC)
             with mock.patch.dict(os.environ, {"PATH": ordner + os.pathsep + os.environ["PATH"]}):
-                text = verteil_text("ploeffler/GhostWriter")
+                return verteil_text("ploeffler/GhostWriter")
+
+    def test_kommentare_zaehlen_mit(self):
+        text = self._text_mit_kommentaren([
+            {"body": "<!-- verteilung -->\n| Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
+            {"body": "| Q397 | #1238 | alt | Spur C | 2 h | `b` | – | W2 | GW-CODE-3 1/7 |"},
+        ])
         self.assertIn("GW-CODE-2 1/7", text)
         self.assertNotIn("GW-CODE-3 1/7", text)
+
+    def test_neueste_markierung_ohne_zeilen_zaehlt_nicht(self):
+        text = self._text_mit_kommentaren([
+            {"body": "<!-- verteilung -->\n| Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
+            {"body": "<!-- verteilung --> Stand heute: alles bei Peter, keine Zeile in meiner Hand."},
+        ])
+        self.assertIn("GW-CODE-2 1/7", text)
