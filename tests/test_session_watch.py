@@ -13,6 +13,7 @@ from scripts.session_watch import (
     rolle_aus_label,
     rolle_aus_titel,
     queue_zeilen,
+    queue_offen,
     rollen_aus_queue,
     verteil_text,
     wecken,
@@ -240,6 +241,15 @@ class QueueTests(unittest.TestCase):
         self.assertIn("freigegeben", text)
         self.assertIn("nicht berichten", text)
         self.assertNotIn("Label in-arbeit:…", text, "der Wecker behauptet kein Label, das nicht mehr steht")
+
+    def test_geschlossene_zeilen_fallen_aus_dem_wecktext(self):
+        queue = queue_zeilen(self.TABELLE)
+        offen = queue_offen(queue, [1238, 1366])
+        self.assertEqual(offen["GW-CODE"], [])
+        self.assertEqual([nummer for _, nummer, _ in offen["GW-CODE-3"]], [1238])
+        text = wecktext("GW-CODE-3", [1238], offen["GW-CODE-3"])
+        self.assertIn("#1238", text)
+        self.assertNotIn("#1576", text)
 
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})
