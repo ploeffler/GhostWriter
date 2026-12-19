@@ -88,6 +88,14 @@ assert.match(css, /@media \(max-width:700px\)\{\.gw-md-toolbar\{flex-wrap:nowrap
 assert.match(css, /min-height:36px/, "36-px-Ziele");
 assert.match(css, /gw-md-tool\[aria-pressed=true\]/, "gedrückter Knopf sichtbar");
 assert.match(css, /\.gw-md-tool:focus-visible/, "sichtbarer Fokusrahmen");
+// #1585: Die Leiste entsteht sofort beim Aufbau; der Katalog der Bausteine kommt später dazu und hält sie nie auf.
+const ed = read("editor-web.js");
+assert.match(ed, /toolbar = typeof gwMdToolbar === "function" \? gwMdToolbar\(md\) : null/, "Leiste wird beim Aufbau erzeugt");
+assert.ok(ed.indexOf("md.host.before(toolbar)") < ed.indexOf("bsTool()"), "Leiste wartet nicht auf den Baustein-Katalog");
+assert.equal(/await bsTool\(\)/.test(ed), false, "kein Warten auf bsTool vor dem Editor");
+assert.match(ed, /if \(a\.toolbar\) a\.toolbar\.remove\(\)/, "Leiste wird beim Aufräumen entfernt");
+assert.match(ed, /editorBaustein\(toolbar,/, "Baustein-Knopf kommt in Milkdown später dazu");
+assert.match(ed, /editorBaustein\(editor\.gui\.toolbar,/, "Baustein-Knopf kommt in EasyMDE später dazu");
 // Die vorhandene Prüfung, dass Milkdown den Text unverändert zurückgibt, bleibt bestehen
 assert.match(read("milkdown-editor-web.js"), /milkdownRoundtrip\(source, milkdownValue\(editor\)\)/);
 console.log("markdown-leiste: ok");
