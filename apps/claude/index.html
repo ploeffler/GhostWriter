@@ -33,8 +33,12 @@
   --text-danger-strong:#b91c1c;--text-warning-strong:#c25a00;--text-warning-soft:#9a6b00;--text-editor:#263238;
   --surface-chat:#f4f1e8;--surface-lock:#fbfaf7;--surface-toast:#3d1f0a;--text-toast-link:#ffd9b8;
   --status-ok:#1e8e3e;--status-ok-ring:rgba(30,142,62,.3);--status-ok-alt:#0f8a43;--status-ok-alt-ring:rgba(15,138,67,.3);
-  --status-err:#c62828;--status-err-ring:rgba(198,40,40,.18);--status-err-alt:#c43d3d;--status-err-alt-ring:rgba(196,61,61,.18);
-  --status-warn:#e0a100;--status-warn-strong:#d99400;--status-warn-ring:rgba(217,148,0,.22);--status-warn-text:#8a4b00;
+  /* #1493: Rot und Gelb der Lampen sind je Hell/Dunkel gesetzt. Auf dunklem Grund war #c62828 nur
+     2,7:1 und #c43d3d 3,0:1; verlangt sind mindestens 3:1 (Abnahme in #1493). */
+  --status-err:light-dark(#c62828,#ff9c9c);--status-err-ring:light-dark(rgba(198,40,40,.18),rgba(255,156,156,.22));
+  --status-err-alt:light-dark(#c43d3d,#ffa8a8);--status-err-alt-ring:light-dark(rgba(196,61,61,.18),rgba(255,168,168,.22));
+  --status-warn:light-dark(#a06a00,#e0a100);--status-warn-strong:light-dark(#a06a00,#e8b44a);
+  --status-warn-ring:light-dark(rgba(160,106,0,.22),rgba(232,180,74,.22));--status-warn-text:#8a4b00;
   --status-busy:#1565c0;--status-busy-ring:rgba(21,101,192,.2);--status-busy-alt:light-dark(#a85a00,#e8a24a);--status-busy-alt-ring:light-dark(rgba(168,90,0,.3),rgba(232,162,74,.3));
   --status-ready:#b7791f;--status-ki-ok:#15803d;--status-ki-idle:#6b7280;--status-recording:#c0392b;--status-goal-done:#3f8f5f;
   --shadow-panel:0 2px 10px rgba(0,0,0,.18);--shadow-modal:0 8px 30px rgba(0,0,0,.25);--shadow-toast:0 2px 12px rgba(0,0,0,.2);--overlay-scrim:rgba(0,0,0,.45);
