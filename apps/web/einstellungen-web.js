@@ -1538,6 +1538,57 @@ async function setConn(){
   try { const r = await rest("GET", "/rate_limit"); out.rate = r && r.resources && r.resources.core; } catch (e) {}
   return out;
 }
+/* Öffentliches Repository mit verborgenem Buchtext (#925, Q407): dieselbe Regel wie scripts/site_exposure.py,
+   hier nur aus den Angaben, die die App ohne Manuskripttext bekommt (Sichtbarkeit, Buch-Branches, public.show/content).
+   Geprüft wird ausschließlich bei öffentlichem Repository; privat oder unbekannt heißt: keine Warnung. */
+function exposureReason(pub){
+  const show = !!(pub && pub.show === true), mode = pub && pub.content ? String(pub.content) : "approved";
+  if (!show) return "nicht veröffentlicht (public.show fehlt)";
+  if (mode === "listing") return "nur als Eintrag ohne Text (public.content: listing)";
+  if (mode === "excerpt") return "nur als Leseprobe (public.content: excerpt)";
+  if (mode === "draft") return "";   // draft: die Website zeigt ohnehin alles
+  return `in nicht freigegebenen Abschnitten (public.content: ${mode})`;
+}
+function exposureFindings(books){ return (books || []).filter(b => b && b.reason); }
+/* Karte für den Reiter Konto. Leer, solange die Sichtbarkeit nicht „öffentlich“ ist. */
+function exposureCardHtml(state){
+  state = state || {};
+  if (state.priv !== false) return "";
+  const books = state.books || [], open = exposureFindings(books);
+  if (!books.length) return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Das Repository ist öffentlich. Ein Buch-Branch wurde nicht gefunden; nichts zu beanstanden.</p></section>`;
+  if (!open.length) return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b><p style="margin:6px 0">✓ Kein verborgener Buchtext: ${books.length === 1 ? "das Buch zeigt" : `alle ${books.length} Bücher zeigen`} den ganzen Text auf der Website.</p></section>`;
+  const list = open.slice(0, 8).map(b => `<li><b>${esc(b.branch)}</b>${b.title ? ` (${esc(b.title)})` : ""}: ${esc(b.reason)}</li>`).join("");
+  return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b>
+    <p style="margin:6px 0"><b>⚠ Nicht veröffentlichter Buchtext ist auf GitHub lesbar.</b> Die Website zeigt nur Freigegebenes; das Repository zeigt alles: Entwürfe, frühere Fassungen und Bücher ohne Freigabe (#925).</p>
+    <ul style="margin:6px 0 6px 18px">${list}</ul>${open.length > 8 ? `<p class="dim" style="margin:0 0 6px">… und ${open.length - 8} weitere</p>` : ""}
+    <p class="dim" style="margin:6px 0">Ein privates Buch gehört in eine private Bibliothek. Für „private Bücher, öffentliche Seite“ ist ein eigenes Seiten-Repository geplant (#925, Variante C). Die vollständige Prüfung mit Wortzahlen: <code>python3 scripts/site_exposure.py --repo ${esc(state.repo || "owner/name")}</code></p></section>`;
+}
+/* Einmal je Aufruf der Einstellungen: Branch-Liste und je Buch-Branch der public-Block, höchstens 20 Bücher. */
+async function setExposure(priv){
+  const el = $("set-exposure");
+  if (!el) return null;
+  if (priv !== false){ el.innerHTML = ""; return null; }
+  el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Wird geprüft …</p></section>`;
+  const state = {priv, repo:S.owner && S.repo ? S.owner + "/" + S.repo : "", books:[]};
+  try {
+    let prefix = "buch/";
+    const man = await GW_PORTS.git.getFile("ghostwriter-manifest.yml", "", {optional:true}).catch(() => null);
+    try { const m = window.jsyaml.load((man && man.text) || "") || {}; prefix = String((m.library && m.library.book_prefix) || prefix); } catch (e) {}
+    const branches = ((await GW_PORTS.git.listBranches(S.owner, S.repo)) || []).map(b => b && b.name).filter(n => n && String(n).startsWith(prefix)).slice(0, 20);
+    for (const branch of branches){
+      let cfg = {};
+      try { const f = await GW_PORTS.git.getFile("ghostwriter.yml", branch, {optional:true}); cfg = f ? (window.jsyaml.load(f.text || "") || {}) : {}; } catch (e) {}
+      const p = cfg.project || {};
+      state.books.push({branch, title:p.title || p.working_title || "", reason:exposureReason(cfg.public)});
+    }
+    if (!branches.length && S.cfg){ const p = S.cfg.project || {}; state.books.push({branch:(S.book && S.book.branch) || "Standard-Branch", title:p.title || p.working_title || "", reason:exposureReason(S.cfg.public)}); }
+  } catch (e) {
+    el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Prüfung nicht möglich: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`;
+    return state;
+  }
+  el.innerHTML = exposureCardHtml(state);
+  return state;
+}
 async function setDevice(){
   const d = {};
   d.secure = typeof isSecureContext !== "undefined" && isSecureContext; d.online = NET.online !== false; d.github = NET.github;
@@ -2221,7 +2272,7 @@ async function settingsView(openGroup){
   const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`, yn = v => v === true ? "ja" : v === false ? "nein" : "unbekannt", name = f => f.name.de + (f.status ? ` <span class="dim">(${esc(f.status)})</span>` : "");
   const perm = conn.perms ? [conn.perms.pull ? "Lesen" : "", conn.perms.push ? "Schreiben" : "", conn.perms.admin ? "Verwalten" : ""].filter(Boolean).join(", ") || "keine" : "–";
   const github = `<section class="card"><b>GitHub</b><table class="kv">${row("Angemeldet als", conn.login ? esc(conn.login) : `<span class="dim">${esc(conn.error || "nein")}</span>`)}${row("Token", token() ? "vorhanden (Wert wird nie angezeigt)" + (conn.expires ? ", läuft ab am " + esc(String(conn.expires).slice(0, 10)) : "") : "keiner")}${row("Repository", conn.repo ? esc(conn.repo) + (conn.priv === true ? " (privat)" : "") : "<span class=\"dim\">keines geöffnet</span>")}${row("Rechte am Repository", esc(perm))}${row("Anfragen von GitHub", conn.rate ? `${conn.rate.remaining} von ${conn.rate.limit} übrig, neu ab ${esc(fmtTime(conn.rate.reset * 1000))}` : "–")}</table>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section>`;
+    <div class="row" style="gap:8px"><button class="btn" data-act="set-test">Verbindung testen</button><button class="btn" data-act="wiz-start">Einrichtung erneut starten</button>${token() ? '<button class="btn" data-act="logout">Abmelden</button>' : ""}</div><div id="settest" class="dim" style="margin-top:6px"></div></section><div id="set-exposure"></div>`;
   const version = `<section class="card"><b>Version</b><table class="kv">${(typeof verRows === "function" ? verRows() : []).map(r => row(r[0], r[1])).join("")}</table><button class="btn" data-act="set-update-check">Auf Updates prüfen</button><div id="setupd" class="dim" role="status" style="margin-top:6px"></div>${typeof runRepoForms === "function" ? runRepoForms(k => RUN.focus === k ? "open" : "", "update") : ""}</section>`;
   const origin = `<section class="card"><b>Herkunft dieser App</b><p class="dim" style="margin:6px 0">Diese Adresse brauchen lokale Server für ihre Freigabe (CORS, ab v2.0).</p><code id="orig">${esc(location.origin)}</code> <button class="btn" data-act="set-copy" data-text="${esc(location.origin)}">Kopieren</button></section>`;
   const edMode = ["easymde", "milkdown", "text"].includes(store.get("gw.editor")) ? store.get("gw.editor") : "easymde";
@@ -2266,6 +2317,7 @@ async function settingsView(openGroup){
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}<div class="set-tabs" role="tablist" aria-label="Einstellungen">${SET_TABS.map(t => setTabButton(t, status[t.key], t.key === active)).join("")}</div>${SET_TABS.map(t => setPanel(t, status[t.key], t.key === active, body[t.key])).join("")}
     <p class="dim">Weitere Verbindungen (Sprachnotizen, E-Mail-Feedback) erscheinen hier, sobald ihre Funktion umgesetzt ist.</p></div>`;
   window.scrollTo(0, 0);
+  setExposure(conn.priv).catch(() => {});
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {settings:settingsView, "library-settings":librarySettingsView});
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") librarySettingsButton(root); }; }
