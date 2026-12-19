@@ -54,7 +54,8 @@ const plain = o => JSON.parse(JSON.stringify(o));
   t = make();
   const run = await t.api.gwAnthropicSend({art:"analyse", text:"Prüfe den Abschnitt."});
   assert.deepEqual(Object.keys(plain(run)).sort(),
-    ["duration_ms", "error_class", "id", "message", "model", "provider", "started_at", "status", "text", "usage"]);
+    ["duration_ms", "error_class", "id", "message", "model", "provider", "started_at", "status",
+      "stop_reason", "text", "usage"]);
   assert.equal(run.status, "ok");
   assert.equal(run.provider, "anthropic");
   assert.equal(run.model, "claude-haiku-5-5");
