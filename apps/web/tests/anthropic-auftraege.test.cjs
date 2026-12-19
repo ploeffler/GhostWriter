@@ -23,7 +23,7 @@ function make(over){
   };
   vm.createContext(ctx);
   vm.runInContext(read("ai/provider-core-web.js") + "\n" + read("ai/executor-web.js") + "\n" +
-    read("ai/anthropic-web.js") + "\n" + read("ai/anthropic-auftraege-web.js") +
+    read("ai/anthropic-web.js") + "\n" + read("merge3.js") + "\n" + read("ai/anthropic-auftraege-web.js") +
     "\nthis.api={GW_ANTHROPIC_SYSTEM, gwAnthropicAufgabe, gwAnthropicKontext, gwAnthropicAuftragStart," +
     " gwExecutorMake, gwExecutorWrap, GW_EXECUTORS, gwAnthropicKapitelStart, gwAnthropicPaketVorschlag," +
     " gwAnthropicPaketSchreiben, gwAnthropicFigurVerlauf, gwAnthropicVerlaufKuerzen};", ctx);
@@ -180,6 +180,20 @@ async function fertig(impl, id){
   assert.ok(eng.length <= 3 && eng[0].role === "user", "die Grenze ist einstellbar und beginnt mit einer Frage");
   const kurz = t.api.gwAnthropicVerlaufKuerzen([{role:"user", content:"A"}, {role:"assistant", content:"B"}], {});
   assert.equal(kurz.length, 2, "ein kurzer Verlauf bleibt vollständig");
+
+  // 18. Zwischenzeitliche Änderung an anderer Stelle: Vorschlag und Arbeit werden zusammengeführt
+  const BASIS = "Der Regen fiel.\n\nDer Kran stand still.\n\nSie ging zum Fenster.";
+  const AUTOR = "Der Regen fiel.\n\nDer Kran stand still.\n\nSie ging zum Fenster und blieb dort stehen.";
+  const MODELL = "Der Regen fiel ununterbrochen.\n\nDer Kran stand still.\n\nSie ging zum Fenster.";
+  const geschrieben = [];
+  t.ctx.GW_PORTS = {git: {async getFile(){ return {text:AUTOR}; },
+    async pushFiles(branch, files){ geschrieben.push({branch, files}); }}};
+  await t.api.gwAnthropicPaketSchreiben({art:"kapitel", pfad:"buch/kapitel-3.md", alt:BASIS, neu:MODELL,
+    abgeschnitten:false}, {bestaetigt:true, branch:"arbeit/3"});
+  assert.equal(geschrieben.length, 1, "bei Änderung an anderer Stelle wird geschrieben");
+  assert.equal(geschrieben[0].files[0].content,
+    "Der Regen fiel ununterbrochen.\n\nDer Kran stand still.\n\nSie ging zum Fenster und blieb dort stehen.",
+    "beide Änderungen stehen im Text");
 
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

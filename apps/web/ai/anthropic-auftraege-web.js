@@ -79,6 +79,16 @@ async function gwAnthropicPaketVorschlag(id, opts){
     abschnitt:alt, alt, neu, hinweis, abgeschnitten, usage:(res && res.usage) || {},
     error_class:String((res && res.error_class) || "")};
 }
+/* Vorschlag und zwischenzeitliche Änderung zusammenführen; `null` heißt: kein Vergleich möglich,
+   `{ok:false}`: beide ändern dieselbe Stelle verschieden. */
+function gwAnthropicZusammenfuehren(alt, jetzt, neu){
+  if (typeof merge3 !== "function") return null;
+  let stuecke;
+  try { stuecke = merge3(alt, jetzt, neu); } catch (e) { return null; }
+  if (!Array.isArray(stuecke)) return null;
+  if (stuecke.some(t => t && typeof t === "object" && t.conflict)) return {ok:false};
+  return {ok:true, text:stuecke.join("\n\n")};
+}
 /* Erst nach Bestätigung: Datei auf den Arbeits-Branch, dann Änderungspaket. Ohne `bestaetigt:true` nichts. */
 async function gwAnthropicPaketSchreiben(vorschlag, opts){
   opts = opts || {};
@@ -96,18 +106,24 @@ async function gwAnthropicPaketSchreiben(vorschlag, opts){
     throw refuse("Ohne Git-Anschluss lässt sich kein Änderungspaket anlegen.");
   const branch = String(opts.branch || "").trim();
   if (!branch) throw refuse("Ohne Arbeits-Branch lässt sich kein Änderungspaket anlegen.");
-  /* Der Vorschlag entstand aus einem bestimmten Text. Ist die Datei auf dem Branch inzwischen anders,
-     wird nicht geschrieben – sonst überschreibt eine alte Antwort die Arbeit von eben. */
+  /* Der Vorschlag entstand aus einem bestimmten Text. Ist die Datei auf dem Branch inzwischen anders, wird
+     zusammengeführt (#662, `merge3`): die Arbeit von eben bleibt stehen, der Vorschlag kommt dazu. Nur wo
+     beide dieselbe Stelle verschieden geändert haben, wird nichts geschrieben. */
   const alt = String(vorschlag.alt || "");
+  let inhalt = String(vorschlag.neu || "");
   if (alt.trim() && typeof git.getFile === "function"){
     let jetzt = null;
     try { jetzt = await git.getFile(vorschlag.pfad, branch, {optional:true}); }
     catch (e) { throw refuse("Der Abschnitt lässt sich auf dem Arbeits-Branch nicht prüfen; es wird nichts geschrieben."); }
-    if (jetzt && String(jetzt.text || "").trimEnd() !== alt.trimEnd())
-      throw refuse("Der Abschnitt hat sich seit dem Vorschlag geändert; es wird nichts geschrieben. Bitte den Vorschlag neu erzeugen.");
+    if (jetzt && String(jetzt.text || "").trimEnd() !== alt.trimEnd()){
+      const zusammen = gwAnthropicZusammenfuehren(alt, String(jetzt.text || ""), inhalt);
+      if (!zusammen || !zusammen.ok)
+        throw refuse("Der Abschnitt hat sich seit dem Vorschlag geändert, und beide Fassungen ändern dieselbe Stelle; es wird nichts geschrieben. Bitte den Vorschlag neu erzeugen.");
+      inhalt = zusammen.text;
+    }
   }
   const nachricht = String(opts.nachricht || ("Kapitel überarbeitet: " + (vorschlag.titel || vorschlag.pfad)));
-  await git.pushFiles(branch, [{path:vorschlag.pfad, content:vorschlag.neu}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
+  await git.pushFiles(branch, [{path:vorschlag.pfad, content:inhalt}], nachricht, GW_ANTHROPIC_PAKET_AKTION);
   let url = "";
   if (typeof git.createPR === "function"){
     try {
