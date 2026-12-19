@@ -2419,7 +2419,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "bd5c03b1f3c7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "2e2590735cd1", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -13110,7 +13110,160 @@ async function figureVorbereitungWait(key, conv, gen, pause){
   }
   figureVorbereitungSet(key, "init", "Gespräch startet noch …", gen);
 }
-/* Sandbox-Wächter: Platzhalter aus Q352 (#1408); Verhalten folgt mit dem Modul. */
+/* Sandbox-Wächter (#1408, Q395): Zustand der Sandbox einer Bibliothek prüfen und eine pausierte Sandbox wecken,
+   bevor der Buch-Anker (`buch-anker-web.js`) ein Gespräch baut oder sendet. Kein Anlegen, kein Löschen, kein
+   Dauerlauf: geprüft wird nur, wenn ohnehin gesendet wird; das Vorwärmen beim Tabwechsel bleibt `vorwaermen-web.js`. */
+function sandboxWachText(state){
+  switch (String(state || "").toLowerCase()){
+    case "running": return "Sandbox ist bereit.";
+    case "starting": return "Sandbox startet noch.";
+    case "paused": return "Sandbox ist pausiert und wird geweckt.";
+    case "missing": return "Sandbox ist nicht mehr vorhanden.";
+    case "none": return "Für dieses Buch gibt es noch keine Sandbox.";
+    default: return "Zustand der Sandbox unbekannt.";
+  }
+}
+function sandboxWachWeckenNoetig(state){ return String(state || "").toLowerCase() === "paused"; }
+/* Weckt nur, wenn die Sandbox pausiert ist, und meldet den Zustand danach. Fehler bleiben still: der Aufrufer
+   entscheidet, ob er trotzdem sendet (OpenHands setzt beim Senden selbst fort). */
+async function sandboxWachPruefen(anker){
+  const rec = anker || (typeof ohAnchorGet === "function" ? ohAnchorGet(typeof ohSandboxKey === "function" ? ohSandboxKey() : "") : null);
+  if (!rec || !rec.sandbox_id) return {state:"none", sandbox_id:"", text:sandboxWachText("none")};
+  let st;
+  try { st = await ohSandboxState(rec); } catch (e) { return {state:"unbekannt", sandbox_id:rec.sandbox_id, text:sandboxWachText("")}; }
+  const state = (st && st.state) || "unbekannt";
+  if (!sandboxWachWeckenNoetig(state)) return {state, sandbox_id:(st && st.sandbox_id) || rec.sandbox_id, text:sandboxWachText(state)};
+  try { await ohSandboxResume(rec.sandbox_id); return {state:"running", sandbox_id:rec.sandbox_id, text:sandboxWachText("running"), geweckt:true}; }
+  catch (e) { return {state, sandbox_id:rec.sandbox_id, text:"Sandbox ließ sich nicht wecken; sie wird beim Senden fortgesetzt.", geweckt:false, fehler:(e && e.message) || ""}; }
+}
+/* Buch-Anker (#1581, Q395): ein Gespräch je Buch in der Sandbox der Bibliothek, kein eigener Sandbox-Start und
+   kein Verbrauch aus dem Tageskontingent. Der Anker wird erst beim ersten Senden gebaut, nie beim Seitenaufbau;
+   beim Buchwechsel wird der alte Eintrag verworfen (das Gespräch selbst räumt #1509 nach Frist ab). Die Regeln
+   stammen aus der Konto-Vorprüfung V3 (19.12.2026, `docs/openhands-api-notes.md`): im selben Ordner schreibt nur
+   einer, und ein eigenes Arbeitsverzeichnis je Gespräch sprengt die Sandbox. */
+const GW_ANKER_KEY = "gw.ki.buch.anker", GW_ANKER_SEEN = "gw.ki.buch.anker.gesehen", GW_ANKER_KURZ = 4200;
+function buchAnkerKey(){
+  return typeof S !== "undefined" && S && S.book && S.owner && S.repo
+    ? S.owner + "/" + S.repo + "#" + (S.book.branch || "") : "";
+}
+function buchAnkerAll(){
+  try { const o = JSON.parse(store.get(GW_ANKER_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+}
+function buchAnkerGet(key){ return key ? (buchAnkerAll()[key] || null) : null; }
+function buchAnkerSet(key, rec){
+  if (!key || !rec || !rec.conversation_id) return;
+  const o = buchAnkerAll(); o[key] = rec; store.set(GW_ANKER_KEY, JSON.stringify(o));
+}
+function buchAnkerDrop(key){
+  const o = buchAnkerAll(); if (!key || !o[key]) return false;
+  delete o[key]; store.set(GW_ANKER_KEY, Object.keys(o).length ? JSON.stringify(o) : ""); return true;
+}
+/* Der Buchstand ist der gelesene Commit: ändert er sich, ist das Kontextpaket veraltet. */
+function buchAnkerStand(){ return String((typeof S !== "undefined" && S && (S.readRef || S.head)) || ""); }
+function buchAnkerStandKurz(stand){ const s = String(stand || buchAnkerStand()); return s ? s.slice(0, 7) : "unbekannt"; }
+/* weiter = Anker passt zum Buchstand; neu = bauen (fehlt, gehört zu einem anderen Stand oder wurde verworfen). */
+function buchAnkerPlan(rec, stand){
+  const jetzt = stand || buchAnkerStand();
+  if (!rec || !rec.conversation_id) return {aktion:"neu", grund:"kein Anker für dieses Buch"};
+  if (rec.verworfen) return {aktion:"neu", grund:"Anker wurde beim Buchwechsel verworfen"};
+  if (String(rec.stand || "") !== jetzt) return {aktion:"neu", grund:"Buchstand hat sich geändert"};
+  return {aktion:"weiter", grund:"Anker passt zum Buchstand"};
+}
+/* Kontextpaket: Buchprofil, Gliederung, Commit-Stand und Sicherungen als Verweis, nie Buchtext. */
+function buchAnkerPaket(opts){
+  const o = opts || {}, key = buchAnkerKey(), p = (typeof S !== "undefined" && S && S.cfg && S.cfg.project) || {};
+  const kap = typeof chapters === "function" ? chapters() : [];
+  const abschnitte = kap.reduce((n, c) => n + ((c.sections || []).length), 0);
+  const sicherungen = Number.isFinite(o.sicherungen) ? o.sicherungen : null;
+  const zeilen = [
+    "BUCH-ANKER " + key,
+    "Buch: " + (p.title || (S && S.book && S.book.title) || "ohne Titel") + (p.author ? " · " + p.author : ""),
+    "Typ/Zielgruppe/Sprache: " + [p.book_type, p.target_audience, p.language].filter(Boolean).join(" · "),
+    "Stand des Buch-Branches: " + buchAnkerStandKurz() + " (Commit " + (buchAnkerStand() || "unbekannt") + ")",
+    "Gliederung: " + kap.length + " Kapitel, " + abschnitte + " Abschnitte",
+    "Offenes Änderungspaket: " + (S && S.pr && S.pr.number ? "PR #" + S.pr.number : "keins"),
+    "Offene Sicherungen: " + (sicherungen == null ? "nicht geprüft" : sicherungen ? sicherungen + " noch nicht übernommen" : "keine"),
+    "Regeln: ein Gespräch je Buch, ein Schreiber im Arbeitsordner, keine Buchtexte hierher kopieren (nur Verweise)."
+  ];
+  const text = zeilen.filter(z => !/: $/.test(z) && !/: ·/.test(z)).join("\n");
+  return text.length > GW_ANKER_KURZ ? text.slice(0, GW_ANKER_KURZ) : text;
+}
+function buchAnkerQuotaHinweis(quota){
+  const q = quota && typeof quota === "object" ? quota : null;
+  const used = q && Number.isFinite(Number(q.sandboxes_used ?? q.used)), limit = q && Number.isFinite(Number(q.sandboxes_limit ?? q.limit));
+  if (used && limit) return "Sandbox-Kontingent heute: " + used + " von " + limit + " verbraucht.";
+  if (typeof ohQuotaBlocksNewSandbox === "function" && ohQuotaBlocksNewSandbox())
+    return "Sandbox-Kontingent erschöpft: eine neue Sandbox ist heute gesperrt. Der Buch-Anker arbeitet in der bestehenden Sandbox weiter.";
+  return "";
+}
+/* Beim Buchwechsel wird der Anker des vorigen Buchs verworfen. Kein Netzaufruf, kein Bauen beim Seitenaufbau. */
+function buchAnkerWach(){
+  const key = buchAnkerKey(), prev = String(store.get(GW_ANKER_SEEN) || "");
+  if (key === prev) return "";
+  store.set(GW_ANKER_SEEN, key);
+  if (prev && prev !== key && buchAnkerDrop(prev)) return prev;
+  return "";
+}
+/* Offene Sicherungen sind die Änderungspakete, die noch nicht im Buch sind (`otherPRs`). Fehlt der Leser, bleibt es offen. */
+async function buchAnkerSicherungen(){
+  if (typeof otherPRs !== "function") return null;
+  try { const l = await otherPRs(); return Array.isArray(l) ? l.length : null; } catch (e) { return null; }
+}
+/* Erst beim ersten Senden: Anker prüfen, wecken und – falls nötig – mit frischem Kontextpaket bauen. */
+async function buchAnkerBereit(){
+  const key = buchAnkerKey();
+  if (!key) return {aktion:"keins", hinweis:"Ohne offenes Buch gibt es keinen Buch-Anker."};
+  if (typeof ohKey === "function" && !ohKey()) return {aktion:"ohne-schlüssel", hinweis:"Ohne OpenHands-Schlüssel wird nichts gebaut."};
+  if (typeof ohConsentLoad === "function") await ohConsentLoad();
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return {aktion:"ohne-zustimmung", hinweis:"Ohne Zustimmung der Bibliothek wird nichts gebaut."};
+  const plan = buchAnkerPlan(buchAnkerGet(key), buchAnkerStand());
+  const paket = buchAnkerPaket({sicherungen: await buchAnkerSicherungen()});
+  if (plan.aktion === "weiter"){
+    const rec = buchAnkerGet(key); buchAnkerSet(key, Object.assign({}, rec, {at:Date.now()}));
+    return {aktion:"weiter", id:rec.conversation_id, sandbox_id:rec.sandbox_id, paket, grund:plan.grund, hinweis:""};
+  }
+  const anker = await (typeof ohAnchorResolve === "function" ? ohAnchorResolve() : Promise.resolve(null)).catch(() => null);
+  if (!anker || !anker.sandbox_id)
+    return {aktion:"ohne-sandbox", paket, grund:plan.grund,
+      hinweis:"Für dieses Buch fehlt noch die Sandbox der Bibliothek. Sie wird beim ersten Auftrag angelegt; " + buchAnkerQuotaHinweis()};
+  if (typeof sandboxWachPruefen === "function"){
+    const wach = await sandboxWachPruefen(anker).catch(() => ({state:"unbekannt"}));
+    if (wach.state === "missing")
+      return {aktion:"sandbox-fehlt", paket, grund:plan.grund,
+        hinweis:"Die Sandbox der Bibliothek ist nicht mehr vorhanden. In den Einstellungen „Neu initialisieren“; von selbst wird nichts angelegt."};
+  }
+  const ai = typeof ohAiConfig === "function" ? await ohAiConfig().catch(() => ({})) : {};
+  const body = {sandbox_id:anker.sandbox_id, source_conversation_id:anker.conversation_id, sandbox_workspace:"same",
+    selected_repository:S.owner + "/" + S.repo, title:"Buch-Anker: " + key,
+    initial_message:{content:[{type:"text", text:paket}], run:false}};
+  if (S.book.branch) body.selected_branch = S.book.branch;
+  if (ai && ai.llm_model) body.llm_model = ai.llm_model;
+  const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
+  const run = typeof ohWaitStart === "function" ? await ohWaitStart(started, {key, book:typeof ohConsentBook === "function" ? ohConsentBook() : "", kind:"buchanker", sandbox_id:anker.sandbox_id}) : started;
+  const id = run && (run.id || run.conversation_id);
+  if (!id) return {aktion:"ohne-sitzung", paket, grund:plan.grund,
+    hinweis:"Der Buch-Anker ist noch nicht bestätigt. Bitte erneut senden; es wird kein zweites Gespräch gebaut."};
+  const rec = {conversation_id:id, sandbox_id:anker.sandbox_id, stand:buchAnkerStand(), at:Date.now(), grund:plan.grund};
+  buchAnkerSet(key, rec);
+  if (typeof ohBookSet === "function") ohBookSet(key, {conversation_id:id, sandbox_id:anker.sandbox_id, at:rec.at});
+  if (typeof ohMetric === "function") ohMetric("buchanker_neu");
+  return {aktion:"neu", id, sandbox_id:anker.sandbox_id, paket, grund:plan.grund, hinweis:""};
+}
+/* Senden geht immer über den Anker des offenen Buchs. */
+async function buchAnkerSenden(text){
+  const q = String(text || "").trim();
+  if (!q) return {ok:false, hinweis:"Keine Frage angegeben."};
+  const b = await buchAnkerBereit();
+  if (!b.id) return {ok:false, hinweis:b.hinweis || "Der Buch-Anker ist nicht bereit.", aktion:b.aktion};
+  try { await ohSend(b.id, q); return {ok:true, id:b.id, aktion:b.aktion, hinweis:b.hinweis}; }
+  catch (e) { return {ok:false, id:b.id, aktion:b.aktion, hinweis:(e && e.message) || "Der Buch-Anker hat nicht geantwortet."}; }
+}
+/* Ein Anschluss für die Oberfläche: Einstellungen und Chat greifen hier an, statt die Ablage selbst zu lesen. */
+if (typeof GW_PORTS !== "undefined") GW_PORTS.buchAnker = {key:buchAnkerKey, get:buchAnkerGet, paket:buchAnkerPaket, plan:buchAnkerPlan, bereit:buchAnkerBereit, senden:buchAnkerSenden, wach:buchAnkerWach};
+if (typeof GW_PORTS !== "undefined"){
+  const prev = GW_PORTS.afterRender;
+  GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); buchAnkerWach(); };
+}
 /* Alte Gespräche nach Frist löschen (#1509). Gespräche sind flüchtig, Buchinhalte bleiben im Repository:
    gelöscht wird nur, was zur Bibliothek gehört, älter als die Frist und nicht in Arbeit ist. Der Anker bleibt
    der Griff zur Sandbox und wird ausgenommen; Sandboxes und Sitzungssicherungen in Git bleiben unberührt. */
@@ -17653,6 +17806,10 @@ function context(){
   if (sc !== "section"){
     const prof = ["Titel: " + (p.title || p.working_title || S.book.title), "Autor: " + (p.author || ""), "Buchtyp: " + (p.book_type || ""), "Zielgruppe: " + (p.target_audience || ""), "Sprache: " + (p.language || "de"), "Beschreibung: " + (p.description || p.description_short || "")].filter(l => !/: $/.test(l)).join("\n");
     const c = sc === "chapter" ? chapters()[S.chap] : null;
+    const anker = typeof buchAnkerGet === "function" ? buchAnkerGet(buchAnkerKey()) : null;
+    const ankerZeile = "Buch-Anker dieses Buchs: " + (anker && anker.conversation_id
+      ? "steht (Stand " + (typeof buchAnkerStandKurz === "function" ? buchAnkerStandKurz(anker.stand) : anker.stand) + ")"
+      : "noch nicht gebaut, entsteht beim ersten Senden");
     return `Du bist der Assistent in GhostWriter, einem Werkzeug für Buchprojekte auf GitHub. Antworte auf Deutsch, knapp, in Alltagssprache.
 Regeln: Nenne keine Datei-, Feld- oder Werkzeugnamen (sag „Bearbeitungsstand“, „abschließen“, „Änderungspaket“). Behaupte nie, etwas gespeichert oder geändert zu haben. Erfinde keine Fakten über das Buch. Gib nie ein ganzes Kapitel oder Buch aus. Bearbeitungsstände: planned geplant, research Recherche, brainstorming Ideensammlung, ready_to_write bereit zum Schreiben, writing Schreiben, revision Überarbeitung, ready_for_approval bereit zum Abschluss, approved abgeschlossen, in_progress in Arbeit.
 Mit buch_struktur siehst du die Gliederung (mit IDs), mit abschnitt_lesen liest du einen Abschnitt, mit kapitel_lesen Ziel und Kurzbeschreibung eines Kapitels.
@@ -17662,6 +17819,7 @@ ${skillGuide()}
 BUCHPROFIL
 ${prof}
 Offenes Änderungspaket: ${S.pr ? "#" + S.pr.number + " (noch nicht ins Buch übernommen)" : "keins"}
+${ankerZeile}
 ${c ? `
 GEÖFFNETES KAPITEL ${S.chap + 1} „${c.title}“ (ID ${c.id}, Stand ${c.status})
 Abschnitte: ${c.sections.map((s, si) => `${S.chap + 1}.${si + 1} ${s.title} [${s.status}] (ID ${s.id})`).join("; ") || "keine"}` : ""}`;
