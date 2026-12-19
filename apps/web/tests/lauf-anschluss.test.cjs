@@ -31,7 +31,7 @@ function make(over){
     ohCostText: () => "Kosten bisher: 0,5000 USD"
   };
   vm.createContext(ctx);
-  vm.runInContext(read("web/ai/lauf-anschluss-web.js") + "\n" + read("web/ports-web.js") +
+  vm.runInContext(read("web/ai/executor-web.js") + "\n" + read("web/ai/lauf-anschluss-web.js") + "\n" + read("web/ports-web.js") +
     "\n;this.api={GW_PORTS, aiLaufOh, aiLaufAction, aiLaufError, aiLaufPlain, aiLaufTransient, aiLaufMitWiederholung, aiLaufOhLanded, aiLaufWaitSet, aiLaufWegSet};", ctx);
   // GitHub nur nachgestellt: der Test prüft die Schicht, nicht den REST-Anschluss
   ctx.api.GW_PORTS.git = {

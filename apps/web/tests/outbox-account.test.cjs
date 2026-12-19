@@ -17,7 +17,7 @@ function load(){
       return {ok:true, text:async () => JSON.stringify(body)};
     }};
   vm.createContext(ctx);
-  vm.runInContext(["ai/lauf-anschluss-web.js", "ports-web.js", "merge3.js", "outbox-web.js", "konflikt-web.js"].map(read).join("\n") + "\nthis.api={GW_PORTS, OB, KF, kfOpen, kfApply, kfLater};", ctx);
+  vm.runInContext(["ai/executor-web.js", "ai/lauf-anschluss-web.js", "ports-web.js", "merge3.js", "outbox-web.js", "konflikt-web.js"].map(read).join("\n") + "\nthis.api={GW_PORTS, OB, KF, kfOpen, kfApply, kfLater};", ctx);
   return {ctx, api:ctx.api, mem, calls, els, listeners};
 }
 (async () => {
