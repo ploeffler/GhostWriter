@@ -1235,6 +1235,126 @@ const GW_AI = {
     return out;
   }
 };
+/* Executor-Rahmen (#1264): Ein Lauf braucht einen Executor, der fünf Dinge kann – Fähigkeiten nennen,
+   starten, Zustand melden, Ergebnis holen, abbrechen. Welcher Executor läuft, entscheidet die Auswahl in
+   lauf-anschluss-web.js, nicht das Formular. OpenHands ist der Standard und liegt hier; weitere Executoren
+   (Claude Code, direkte API) melden sich mit derselben Form an, ohne dass der Autorenablauf sich ändert.
+
+   Fähigkeiten sind Zusagen, keine Wünsche: Was ein Executor nicht kann, steht in capabilities(); ein Formular
+   verlangt vor dem Start, was es braucht (`opts.needs`). Fehlt etwas, kommt der Klartext vor dem Start und
+   nicht mitten im Lauf. Die vier Fähigkeiten der Oberfläche (progress, cancel, cost, summary) bleiben der
+   Vertrag; zusätzliche Namen (repoWrite, streaming, longRuns) sind für spätere Executoren vorgesehen und
+   gelten als nicht vorhanden, solange ein Executor sie nicht ausdrücklich zusagt.
+
+   Neuer Executor: function meinExecutor(){ return {name:"mein", capabilities(){…}, start(){…}, status(){…},
+   result(){…}, cancel(){…}}; } – dann gwExecutorRegister("mein", meinExecutor). */
+const GW_EXECUTOR_FUNCTIONS = ["capabilities", "start", "status", "result", "cancel"];
+const GW_EXECUTOR_NEEDS = {
+  progress: "Einheiten-Fortschritt",
+  cancel: "Abbrechen",
+  cost: "Kostenanzeige",
+  summary: "Zusammenfassung",
+  repoWrite: "Schreibzugriff aufs Repository",
+  streaming: "Live-Ausgabe",
+  longRuns: "Lange Läufe"
+};
+const GW_EXECUTORS = (() => {
+  const known = new Map();
+  const fail = text => Object.assign({code:"ai_lauf", message:text}, {});
+  return {
+    register(name, make){
+      const key = String(name || "").trim();
+      if (!key || typeof make !== "function") throw fail("Ein Executor braucht einen Namen und eine Fabrik.");
+      if (known.has(key)) throw fail("Den Executor „" + key + "“ gibt es schon.");
+      known.set(key, make);
+      return key;
+    },
+    names(){ return Array.from(known.keys()); },
+    has(name){ return known.has(String(name || "").trim()); },
+    make(name){
+      const key = String(name || "").trim();
+      if (!known.has(key)) {
+        throw fail("Diesen Executor gibt es nicht: " + (key || "(leer)") + ". Bekannt: " + (Array.from(known.keys()).join(", ") || "keiner") + ".");
+      }
+      return known.get(key)();
+    }
+  };
+})();
+function gwExecutorMake(name){ return GW_EXECUTORS.make(name); }
+function gwExecutorCaps(impl){
+  try {
+    const caps = impl && impl.capabilities();
+    return caps && typeof caps === "object" ? caps : {};
+  } catch (e) { return {}; }
+}
+function gwExecutorCan(impl, need){ return gwExecutorCaps(impl)[need] === true; }
+function gwExecutorMissing(impl, needs){
+  return (needs || []).filter(need => !gwExecutorCan(impl, need));
+}
+/* Vor dem Start: null, wenn alles zugesagt ist, sonst ein Fehler der Schicht im Klartext. */
+function gwExecutorCheck(impl, needs){
+  const missing = gwExecutorMissing(impl, needs);
+  if (!missing.length) return null;
+  const labels = missing.map(need => GW_EXECUTOR_NEEDS[need] || need);
+  return {code:"ai_lauf", missing,
+    message:"Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung."};
+}
+/* Einheitliche Form nach außen: gleiche fünf Funktionen, Prüfung vor dem Start. */
+function gwExecutorWrap(impl){
+  const name = String((impl && impl.name) || "executor");
+  for (const fn of GW_EXECUTOR_FUNCTIONS) {
+    if (typeof (impl || {})[fn] !== "function") {
+      throw {code:"ai_lauf", message:"Der Anschluss " + name + " ist unvollständig: " + fn + " fehlt."};
+    }
+  }
+  return {
+    name: () => name,
+    capabilities: () => gwExecutorCaps(impl),
+    check: needs => gwExecutorCheck(impl, needs),
+    start: (prompt, opts) => {
+      const bad = gwExecutorCheck(impl, (opts && opts.needs) || []);
+      return bad ? Promise.reject(bad) : impl.start(prompt, opts);
+    },
+    status: id => impl.status(id),
+    result: id => impl.result(id),
+    cancel: id => impl.cancel(id)
+  };
+}
+/* Standard-Executor: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
+   Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
+function aiLaufOh(){
+  return {
+    name: "openhands",
+    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
+    async start(prompt, opts){
+      const text = String(prompt || "").trim();
+      if (!text) throw {message:"Bitte den Auftrag eintragen."};
+      return ohStart(text, opts || {});
+    },
+    async status(id){
+      if (!id) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const item = await ohSessionRecord(id).catch(() => null);
+      if (!item) return {state:"gone", text:"Diese Sitzung gibt es nicht mehr.", progress:null, elapsed:0, url:""};
+      const st = String(item.execution_status || item.status || ""), at = Date.parse(item.created_at) || 0;
+      return {state:/error|failed/i.test(st) ? "err" : ohRunning(st) ? "running" : "done", text:aiLaufStateText(st),
+        progress:null, elapsed:at ? Math.max(0, Date.now() - at) : 0, url:item.conversation_ui_url || "",
+        cost:item.metrics ? ohCostText(item.metrics) : ""};
+    },
+    async result(id){
+      if (!id) return {text:"", summary:null, messages:[]};
+      const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
+      const messages = ohHistory(ohEventList(ev)), last = messages.filter(m => m.kind === "message" && m.from !== "du").pop();
+      const item = await ohSessionRecord(id).catch(() => null);
+      return {text:last ? last.text : "", summary:null, messages, cost:item && item.metrics ? ohCostText(item.metrics) : ""};
+    },
+    /* Anhalten ist über die bekannten Endpunkte nicht belegt (docs/openhands-api-notes.md). Die App sagt das
+       im Klartext, statt einen Abbruch vorzutäuschen; committete Teile bleiben in jedem Fall im Arbeits-Branch. */
+    async cancel(){
+      return {stopped:false, text:"Diesen Lauf kann die App nicht anhalten. Bereits committete Teile bleiben im Arbeits-Branch; beende den Rest in OpenHands Cloud."};
+    }
+  };
+}
+GW_EXECUTORS.register("openhands", aiLaufOh);
 /* Anthropic-Anschluss über die Messages API (#1584, Q412): die Verbindung selbst, nicht der Lauf.
    Der Schlüssel liegt nur in diesem Browser (nicht geräteübergreifend, nicht im Repository) und taucht in
    keiner Meldung und keinem Protokoll auf: Fehlertexte werden bereinigt, bevor sie irgendwohin gehen.
@@ -1389,8 +1509,9 @@ async function gwAnthropicConnect(opts){
 function gwAnthropicRunId(){
   return "ant-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
-/* Ein Auftrag, ein Lauf. A1 schickt genau eine Anfrage und wartet auf die Antwort. */
-async function gwAnthropicSend(task, opts){
+/* Ein Lauf, der schon läuft: der Lauf selbst und das Ende als Zusage. So kann die Laufschicht den Zustand
+   abfragen, während die Antwort noch unterwegs ist. */
+function gwAnthropicRunStart(task, opts){
   task = task || {}; opts = opts || {};
   const run = {id:gwAnthropicRunId(), provider:GW_ANTHROPIC_PROVIDER, model:"", status:"pending", text:"",
     usage:{}, error_class:"", message:"", started_at:Date.now(), duration_ms:0};
@@ -1400,23 +1521,32 @@ async function gwAnthropicSend(task, opts){
     run.error_class = "capability_missing";
     run.message = "Diese Auftragsart (" + art + ") ist noch nicht angebunden; sie kommt mit dem echten Anschluss (A2).";
     run.duration_ms = Date.now() - run.started_at;
-    return run;
+    return {run, done:Promise.resolve(run)};
   }
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   if (controller) GW_ANTHROPIC_RUNS[run.id] = controller;
-  try {
-    const out = await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
-      system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
-      signal:controller ? controller.signal : opts.signal});
-    run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
-  } catch (e) {
-    run.status = "error";
-    run.error_class = String((e && e.error_class) || "unknown");
-    run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
-  }
-  run.duration_ms = Date.now() - run.started_at;
-  delete GW_ANTHROPIC_RUNS[run.id];
-  return run;
+  const done = (async () => {
+    try {
+      const out = await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
+        system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
+        signal:controller ? controller.signal : opts.signal});
+      run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+    } catch (e) {
+      run.status = "error";
+      run.error_class = String((e && e.error_class) || "unknown");
+      run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+    }
+    run.duration_ms = Date.now() - run.started_at;
+    delete GW_ANTHROPIC_RUNS[run.id];
+    return run;
+  })();
+  return {run, done};
+}
+/* Ein Auftrag, ein Lauf: schickt genau eine Anfrage und wartet auf die Antwort. */
+async function gwAnthropicSend(task, opts){
+  const started = gwAnthropicRunStart(task, opts);
+  await started.done;
+  return started.run;
 }
 /* Bricht einen Lauf ab; wahr, wenn er noch lief. */
 function gwAnthropicAbort(run){
@@ -1438,126 +1568,65 @@ async function gwAnthropicTest(opts){
       message:String((e && e.message) || "Der Verbindungstest ist gescheitert.")};
   }
 }
-/* Executor-Rahmen (#1264): Ein Lauf braucht einen Executor, der fünf Dinge kann – Fähigkeiten nennen,
-   starten, Zustand melden, Ergebnis holen, abbrechen. Welcher Executor läuft, entscheidet die Auswahl in
-   lauf-anschluss-web.js, nicht das Formular. OpenHands ist der Standard und liegt hier; weitere Executoren
-   (Claude Code, direkte API) melden sich mit derselben Form an, ohne dass der Autorenablauf sich ändert.
 
-   Fähigkeiten sind Zusagen, keine Wünsche: Was ein Executor nicht kann, steht in capabilities(); ein Formular
-   verlangt vor dem Start, was es braucht (`opts.needs`). Fehlt etwas, kommt der Klartext vor dem Start und
-   nicht mitten im Lauf. Die vier Fähigkeiten der Oberfläche (progress, cancel, cost, summary) bleiben der
-   Vertrag; zusätzliche Namen (repoWrite, streaming, longRuns) sind für spätere Executoren vorgesehen und
-   gelten als nicht vorhanden, solange ein Executor sie nicht ausdrücklich zusagt.
-
-   Neuer Executor: function meinExecutor(){ return {name:"mein", capabilities(){…}, start(){…}, status(){…},
-   result(){…}, cancel(){…}}; } – dann gwExecutorRegister("mein", meinExecutor). */
-const GW_EXECUTOR_FUNCTIONS = ["capabilities", "start", "status", "result", "cancel"];
-const GW_EXECUTOR_NEEDS = {
-  progress: "Einheiten-Fortschritt",
-  cancel: "Abbrechen",
-  cost: "Kostenanzeige",
-  summary: "Zusammenfassung",
-  repoWrite: "Schreibzugriff aufs Repository",
-  streaming: "Live-Ausgabe",
-  longRuns: "Lange Läufe"
-};
-const GW_EXECUTORS = (() => {
-  const known = new Map();
-  const fail = text => Object.assign({code:"ai_lauf", message:text}, {});
+/* ---------- Ausführer im Rahmen (#1264) ----------
+   Derselbe Anschluss als Executor für die Laufschicht. Die Zusagen sind bewusst knapp und ehrlich:
+   keine Fortschrittsanzeige (eine Anfrage, kein Einheitenzähler), Abbrechen geht, Kosten kommen mit der
+   Kostenzeile (Preise fehlen hier), kein Schreibzugriff aufs Repository, kein Live-Text, keine langen Läufe.
+   Ohne Schlüssel startet hier nichts; dann bleibt OpenHands der Weg. */
+const GW_ANTHROPIC_RUN_LIMIT = 20;
+const GW_ANTHROPIC_LAST = Object.create(null);
+function gwAnthropicRemember(run){
+  if (!run || !run.id) return;
+  GW_ANTHROPIC_LAST[run.id] = run;
+  const ids = Object.keys(GW_ANTHROPIC_LAST);
+  while (ids.length > GW_ANTHROPIC_RUN_LIMIT) delete GW_ANTHROPIC_LAST[ids.shift()];
+}
+function gwAnthropicExecutor(){
+  const plainError = (error_class, message) => ({code:"ai_lauf", error_class, message});
   return {
-    register(name, make){
-      const key = String(name || "").trim();
-      if (!key || typeof make !== "function") throw fail("Ein Executor braucht einen Namen und eine Fabrik.");
-      if (known.has(key)) throw fail("Den Executor „" + key + "“ gibt es schon.");
-      known.set(key, make);
-      return key;
-    },
-    names(){ return Array.from(known.keys()); },
-    has(name){ return known.has(String(name || "").trim()); },
-    make(name){
-      const key = String(name || "").trim();
-      if (!known.has(key)) {
-        throw fail("Diesen Executor gibt es nicht: " + (key || "(leer)") + ". Bekannt: " + (Array.from(known.keys()).join(", ") || "keiner") + ".");
-      }
-      return known.get(key)();
-    }
-  };
-})();
-function gwExecutorMake(name){ return GW_EXECUTORS.make(name); }
-function gwExecutorCaps(impl){
-  try {
-    const caps = impl && impl.capabilities();
-    return caps && typeof caps === "object" ? caps : {};
-  } catch (e) { return {}; }
-}
-function gwExecutorCan(impl, need){ return gwExecutorCaps(impl)[need] === true; }
-function gwExecutorMissing(impl, needs){
-  return (needs || []).filter(need => !gwExecutorCan(impl, need));
-}
-/* Vor dem Start: null, wenn alles zugesagt ist, sonst ein Fehler der Schicht im Klartext. */
-function gwExecutorCheck(impl, needs){
-  const missing = gwExecutorMissing(impl, needs);
-  if (!missing.length) return null;
-  const labels = missing.map(need => GW_EXECUTOR_NEEDS[need] || need);
-  return {code:"ai_lauf", missing,
-    message:"Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung."};
-}
-/* Einheitliche Form nach außen: gleiche fünf Funktionen, Prüfung vor dem Start. */
-function gwExecutorWrap(impl){
-  const name = String((impl && impl.name) || "executor");
-  for (const fn of GW_EXECUTOR_FUNCTIONS) {
-    if (typeof (impl || {})[fn] !== "function") {
-      throw {code:"ai_lauf", message:"Der Anschluss " + name + " ist unvollständig: " + fn + " fehlt."};
-    }
-  }
-  return {
-    name: () => name,
-    capabilities: () => gwExecutorCaps(impl),
-    check: needs => gwExecutorCheck(impl, needs),
-    start: (prompt, opts) => {
-      const bad = gwExecutorCheck(impl, (opts && opts.needs) || []);
-      return bad ? Promise.reject(bad) : impl.start(prompt, opts);
-    },
-    status: id => impl.status(id),
-    result: id => impl.result(id),
-    cancel: id => impl.cancel(id)
-  };
-}
-/* Standard-Executor: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
-   Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
-function aiLaufOh(){
-  return {
-    name: "openhands",
-    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
+    name: GW_ANTHROPIC_PROVIDER,
+    capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
+      repoWrite:false, streaming:false, longRuns:false}),
     async start(prompt, opts){
+      opts = opts || {};
       const text = String(prompt || "").trim();
-      if (!text) throw {message:"Bitte den Auftrag eintragen."};
-      return ohStart(text, opts || {});
+      if (!text) throw plainError("invalid", "Bitte den Auftrag eintragen.");
+      if (!String(opts.key || gwAnthropicKey() || "").trim()) throw gwAnthropicError(401, null, {missing:true});
+      const art = String(opts.art || "chat");
+      if (GW_ANTHROPIC_TASKS.indexOf(art) < 0) {
+        throw plainError("capability_missing",
+          "Diese Auftragsart (" + art + ") kann der direkte Anthropic-Anschluss nicht; nimm OpenHands.");
+      }
+      const started = gwAnthropicRunStart({art, text, system:opts.system, model:opts.model,
+        maxTokens:opts.maxTokens, messages:opts.messages}, opts);
+      gwAnthropicRemember(started.run);
+      started.done.then(run => gwAnthropicRemember(run), () => {});
+      return started.run.id;
     },
     async status(id){
-      if (!id) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
-      const item = await ohSessionRecord(id).catch(() => null);
-      if (!item) return {state:"gone", text:"Diese Sitzung gibt es nicht mehr.", progress:null, elapsed:0, url:""};
-      const st = String(item.execution_status || item.status || ""), at = Date.parse(item.created_at) || 0;
-      return {state:/error|failed/i.test(st) ? "err" : ohRunning(st) ? "running" : "done", text:aiLaufStateText(st),
-        progress:null, elapsed:at ? Math.max(0, Date.now() - at) : 0, url:item.conversation_ui_url || "",
-        cost:item.metrics ? ohCostText(item.metrics) : ""};
+      const run = GW_ANTHROPIC_LAST[String(id || "")];
+      if (!run) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const state = run.status === "pending" ? "running" : run.status === "ok" ? "done" : "err";
+      const text = run.status === "pending" ? "Anthropic arbeitet."
+        : run.status === "ok" ? "Antwort ist da." : (run.message || "Der Lauf ist gescheitert.");
+      return {state, text, progress:null, elapsed:Math.max(0, Date.now() - run.started_at), url:""};
     },
     async result(id){
-      if (!id) return {text:"", summary:null, messages:[]};
-      const ev = await ohFetch("/api/v1/conversation/" + encodeURIComponent(id) + "/events/search?limit=50&sort_order=TIMESTAMP_DESC").catch(() => null);
-      const messages = ohHistory(ohEventList(ev)), last = messages.filter(m => m.kind === "message" && m.from !== "du").pop();
-      const item = await ohSessionRecord(id).catch(() => null);
-      return {text:last ? last.text : "", summary:null, messages, cost:item && item.metrics ? ohCostText(item.metrics) : ""};
+      const run = GW_ANTHROPIC_LAST[String(id || "")];
+      if (!run) return {text:"", summary:null, messages:[]};
+      return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
+        model:run.model || "", error_class:run.error_class || ""};
     },
-    /* Anhalten ist über die bekannten Endpunkte nicht belegt (docs/openhands-api-notes.md). Die App sagt das
-       im Klartext, statt einen Abbruch vorzutäuschen; committete Teile bleiben in jedem Fall im Arbeits-Branch. */
-    async cancel(){
-      return {stopped:false, text:"Diesen Lauf kann die App nicht anhalten. Bereits committete Teile bleiben im Arbeits-Branch; beende den Rest in OpenHands Cloud."};
+    async cancel(id){
+      const run = GW_ANTHROPIC_LAST[String(id || "")];
+      if (!run || !gwAnthropicAbort(run)) return {stopped:false, text:"Dieser Lauf läuft nicht mehr."};
+      return {stopped:true, text:"Lauf abgebrochen. Die Antwort kommt nicht mehr."};
     }
   };
 }
-GW_EXECUTORS.register("openhands", aiLaufOh);
+if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
+  GW_EXECUTORS.register(GW_ANTHROPIC_PROVIDER, gwAnthropicExecutor);
 /* Anschlussschicht für Läufe (#1390): Formulare kennen nur start, status, result, cancel und capabilities.
    Wie ein Lauf zustande kommt, entscheidet der Anschluss, nicht die Ansicht. Erste Umsetzung ist OpenHands
    (Agenten-Lauf in der Cloud, kein Modellschlüssel des Autors); die Action des Buchs bleibt der Rückfall.
@@ -2729,7 +2798,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "93d41b64613f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "bc6cd7a0df2e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
