@@ -759,6 +759,33 @@ Seit v0.6 (#36) kann ein Repository mehrere Bücher enthalten. Jedes Buch liegt 
 
 **Einzelbuch** (bisheriger Weg): Der Standard-Branch ist selbst das Buch. Das bleibt gültig; die Umwandlung in eine Bibliothek ist #40.
 
+## Auftragsliste als Daten (`queue.yml`, #1397)
+
+Die Arbeitszeilen der Queue stehen heute als Tabelle in Issue #806. Schritt 1 legt dieselbe Liste als Datei an: je Zeile ein Eintrag, gelesen und geprüft von `scripts/auftragsliste.py`, Schema [`schemas/queue.schema.json`](../schemas/queue.schema.json). Die Datei gehört dem Programm-Repository, nicht einem Buch; die Live-Queue bleibt bis zum ausdrücklich freigegebenen Umschalten der Issue-Text.
+
+| Feld | Bedeutung |
+|---|---|
+| `version` | Format der Datei, zurzeit `1`; steigt bei einer Änderung am Aufbau. |
+| `source`, `updated` | Herkunft der Zeilen (etwa „Issue #806, Stand 19.12.2026“) und Datum der letzten Änderung. |
+| `queue[]` | Die Zeilen in der Reihenfolge ihrer Nummer. |
+| `id`, `issue`, `title` | Q-Nummer, Auftrags-Issue (`null`, solange keines angelegt ist) und der Auftrag in einem Satz. |
+| `track`, `effort`, `files`, `parallel`, `wave`, `acceptance` | Spur, Stufe und Aufwand, Dateien und Umfang, was gleichzeitig laufen darf, Welle und Abnahme. |
+| `depends_on` | Zeilen, die vorher fertig sein müssen. „Blockiert“ ist kein Zustand, sondern folgt hieraus. |
+| `state` | `open`, `done` oder `cancelled`. „Erledigt“ ist damit ein Zustand der Zeile statt eines Vermerks, den jemand nachtragen muss. |
+| `status_text` | Der bisherige Stand als Text, unverändert übernommen, bis Schritt 2 ihn ersetzt. |
+| `pr`, `owner`, `note`, `handover` | Pull Request, bearbeitende Rolle, Resttext und Verweis auf die Übergabe; Übergaben stehen nicht in der Queue selbst. |
+
+Aufrufe (das Skript heißt `auftragsliste.py`, nicht `queue.py`: `scripts/` steht bei mehreren Skripten an erster Stelle in `sys.path`, ein `scripts/queue.py` würde dort das Standardmodul `queue` verdecken und `concurrent.futures` brechen):
+
+```bash
+python scripts/auftragsliste.py check                       # Datei prüfen und zählen
+python scripts/auftragsliste.py list --state open --track D  # Zeilen filtern
+python scripts/auftragsliste.py next                        # erste offene Zeile ohne offene Abhängigkeit
+python scripts/auftragsliste.py import --md issue-806.md     # Probelauf: Issue-Text als Daten, ohne --write ohne Datei
+```
+
+`import` ordnet die Spalten der Queue-Tabellen (`Nr`/`Q`, `Auftrag`/`Ziel`, `Stand` …) den Feldern zu, leitet den Zustand aus dem Stand-Text ab und meldet doppelte Nummern sowie Zeilen mit zu vielen Zellen. Mit `--write` schreibt es die Datei nur, wenn keine Probleme offen sind.
+
 ## Automatische Prüfung
 
 `scripts/validate_project.py` prüft ein Buchprojekt gegen die Schemas in `schemas/` (`ghostwriter.schema.json`, `section.schema.json`, `costs.schema.json`): Projektdatei, Kopf jeder Abschnittsdatei, Übereinstimmung von IDs, Titeln und Nummern mit `structure.chapters`, Verweise in `workflow` und alle Kostendateien. Die GitHub Action „Projektdateien prüfen“ führt die Prüfung bei jedem Push aus. Ein späteres Backend kann dieselben Schemas verwenden.

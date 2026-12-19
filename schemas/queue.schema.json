@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/queue.schema.json",
+  "title": "Auftragsliste als Daten (queue.yml)",
+  "description": "Die Arbeitszeilen der Queue als Datei (#1397, Schritt 1). Eine Zeile hat genau einen Ort, und „erledigt“ ist ein Zustand der Zeile statt eines Vermerks, den jemand nachtragen muss. Gelesen wird die Datei von scripts/auftragsliste.py; die Live-Queue bleibt bis zum ausdrücklichen Umschalten der Text in Issue #806.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "queue"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Format der Datei; steigt bei einer Änderung am Aufbau."
+    },
+    "source": {
+      "type": "string",
+      "description": "Herkunft der Zeilen, etwa „Issue #806, Stand 19.12.2026“."
+    },
+    "updated": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "Datum der letzten Änderung (JJJJ-MM-TT)."
+    },
+    "queue": {
+      "type": "array",
+      "description": "Die Arbeitszeilen in der Reihenfolge ihrer Nummer.",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "state"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^Q[0-9]{1,4}$",
+          "description": "Nummer der Zeile, etwa Q405."
+        },
+        "issue": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Nummer des Auftrags-Issues; null, solange keines angelegt ist."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Der Auftrag in einem Satz."
+        },
+        "track": {
+          "type": "string",
+          "description": "Spur der Planung, etwa A, K, B, C, D, E oder R."
+        },
+        "effort": {
+          "type": "string",
+          "description": "Stufe und Aufwand, etwa „mittel, 4–7 h“."
+        },
+        "files": {
+          "type": "string",
+          "description": "Dateien und Umfang der Zeile."
+        },
+        "depends_on": {
+          "type": "array",
+          "description": "Zeilen, die vorher fertig sein müssen. Leer heißt: hängt von nichts ab.",
+          "items": {
+            "type": "string",
+            "pattern": "^Q[0-9]{1,4}$"
+          }
+        },
+        "parallel": {
+          "type": "string",
+          "description": "Was gleichzeitig laufen darf und was nicht."
+        },
+        "wave": {
+          "type": "string",
+          "description": "Welle oder Freigabestand der Zeile, etwa W1, W2, W3, WR."
+        },
+        "acceptance": {
+          "type": "string",
+          "description": "Woran die Zeile als erledigt gilt."
+        },
+        "handover": {
+          "type": "string",
+          "description": "Verweis auf die Übergabe (Kommentar, PR). Übergaben stehen nicht in der Queue selbst."
+        },
+        "state": {
+          "enum": [
+            "open",
+            "done",
+            "cancelled"
+          ],
+          "description": "Zustand der Zeile. „blockiert“ folgt aus depends_on und wird nicht gespeichert."
+        },
+        "status_text": {
+          "type": "string",
+          "description": "Der bisherige Stand als Text, unverändert übernommen, bis Schritt 2 ihn ersetzt."
+        },
+        "pr": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Pull Request der Zeile, wenn einer bekannt ist."
+        },
+        "owner": {
+          "type": "string",
+          "description": "Rolle oder Sitzung, die die Zeile bearbeitet, etwa GW-CODE-4."
+        },
+        "note": {
+          "type": "string",
+          "description": "Was sonst noch zur Zeile gehört und in keine Spalte passt."
+        }
+      }
+    }
+  }
+}
