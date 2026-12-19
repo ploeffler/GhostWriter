@@ -22,7 +22,7 @@ Verbindlich bleiben die verlinkten Anleitungen. Technische Kennungen in `Code-Sc
 
 - <a id="bibliothek"></a>**Bibliothek:** Ein Repository, in dem mehrere Bücher liegen. Der Standardbereich enthält das Programm; jedes Buch hat einen eigenen Bereich (technisch: Branch `buch/<kurztitel>`). Siehe [Anleitung](ANLEITUNG.md#1-repository-anlegen).
 - <a id="buch"></a>**Buch:** Ein einzelnes Buchprojekt mit Titel, Gliederung, Manuskript und Auflagen. Ein neues Buch ist zunächst *im Aufbau*. Siehe [Buchablauf](BUCHABLAUF.md).
-- <a id="gliederung"></a>**Gliederung:** Die Ordnung des Buchs in Kapitel und Abschnitte. Sie wird im Einstiegsgespräch erarbeitet und nach der [Strukturfreigabe](#strukturfreigabe) gespeichert.
+- <a id="gliederung"></a>**Gliederung:** Die Ordnung des Buchs in Kapitel und Abschnitte. Sie wird im Einstiegsgespräch erarbeitet und nach der [Strukturfreigabe](#strukturfreigabe) gespeichert. Seit 1.9.21 heißt auch die linke Spalte der Buch-, Kapitel- und Abschnittsansicht in der Web-App „Gliederung“; die Überschrift bleibt beim Scrollen der Spalte oben stehen.
 - <a id="kapitel"></a>**Kapitel:** Eine Gruppe von Abschnitten. Ein Kapitel wird zusammengeführt, als Ganzes geprüft und dann [abgeschlossen](#abschliessen).
 - <a id="abschnitt"></a>**Abschnitt:** Die kleinste Arbeitseinheit des Buchs. Jeder Abschnitt durchläuft den [Erstellungskreislauf](#erstellungskreislauf) und wird einzeln abgeschlossen.
 - <a id="szene"></a>**Szene:** In GhostWriter entspricht eine Szene einem Abschnitt. Eine weitere Szene bekommt einen eigenen Abschnitt.

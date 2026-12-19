@@ -22,7 +22,7 @@ The linked guides remain authoritative. Technical identifiers in `code font` are
 
 - <a id="library"></a>**Library** (Bibliothek): One repository holding several books. The default branch holds the program; each book has its own area (technically the branch `buch/<short-title>`). See the [user guide](USER-GUIDE.en.md#1-create-a-repository).
 - <a id="book"></a>**Book** (Buch): A single book project with title, outline, manuscript and editions. A new book starts *in setup*. See [book lifecycle](BOOK-LIFECYCLE.en.md).
-- <a id="outline"></a>**Outline** (Gliederung): The book's arrangement into chapters and sections. It is developed in the opening conversation and saved after [structure approval](#structure-approval).
+- <a id="outline"></a>**Outline** (Gliederung): The book's arrangement into chapters and sections. It is developed in the opening conversation and saved after [structure approval](#structure-approval). Since 1.9.21 the left column of the book, chapter and section views in the web app is also headed “Outline”; the heading stays at the top while the column scrolls.
 - <a id="chapter"></a>**Chapter** (Kapitel): A group of sections. A chapter is assembled, reviewed as a whole and then [finalized](#finalize).
 - <a id="section"></a>**Section** (Abschnitt): The smallest unit of work. Each section goes through the [creation cycle](#creation-cycle) and is finalized on its own.
 - <a id="scene"></a>**Scene** (Szene): In GhostWriter one scene equals one section. Another scene gets its own section.

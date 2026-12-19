@@ -77,6 +77,14 @@ function wideSep(wrap, kind, label){
   });
   return el;
 }
+/* Überschrift der linken Spalte (#1577): „Gliederung“ in Buch-, Kapitel- und Abschnittsansicht gleich.
+   Sie steht oben in der Spalte und bleibt beim Scrollen der Spalte stehen (sticky, CSS .gw-side-head). */
+function gwSideHead(left){
+  if (!left) return null;
+  const old = left.querySelector(".gw-side-head"); if (old) return old;
+  const h = document.createElement("div"); h.className = "gw-side-h gw-side-head"; h.textContent = "Gliederung";
+  left.insertBefore(h, left.firstChild); return h;
+}
 /* Kapitel- und Figurenseite (#1488): dieselben drei Spuren wie Buch und Abschnitt, nur mit eigenen Inhalten. */
 function gwSideGrid(wrap, left, main, right, listLabel, sideLabel){
   wrap.classList.add("gw-side-grid");
