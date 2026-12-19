@@ -29,7 +29,7 @@ function make(o){
       throw new TypeError("unerwartet: " + url);
     }
   };
-  const api = harness.settings(ctx, "SET, ohKey, ohConsentLoad, ohConsentOk, ohAnchorGet, ohSandboxKey, gwCleanDays, gwCleanSetDays, gwCleanText, gwCleanPick, gwCleanRun, gwCleanMaybe, gwCleanDue, gwCleanMessage, gwCleanFristen: typeof GW_CLEAN_FRISTEN !== 'undefined' ? GW_CLEAN_FRISTEN : null", null, ["gespraeche-aufraeumen-web.js"]);
+  const api = harness.settings(ctx, "SET, ohKey, ohConsentLoad, ohConsentOk, ohAnchorGet, ohSandboxKey, gwCleanDays, gwCleanSetDays, gwCleanText, gwCleanPick, gwCleanRun, gwCleanMaybe, gwCleanDue, gwCleanMessage, gwCleanZuviele, gwCleanVollText, gwCleanFristen: typeof GW_CLEAN_FRISTEN !== 'undefined' ? GW_CLEAN_FRISTEN : null", null, ["gespraeche-aufraeumen-web.js"]);
   api.SET.aiLib = Object.assign({}, o.consent === false ? {} : {cloud_consent:{granted:true}});
   return {api, mem, seen, forgotten, figures};
 }
@@ -158,6 +158,24 @@ const conv = (id, days, o) => Object.assign({id, app_conversation_id:id, sandbox
     assert.match(mod, /GW_PORTS\.afterRender/, "der Lauf startet nach dem Aufbau der Ansicht");
     assert.match(mod, /requestIdleCallback|setTimeout/, "der Lauf ist verzögert und blockiert nicht");
     assert.match(mod, /document\.hidden/, "im Hintergrund-Tab passiert nichts");
+  }
+
+  // 10) Sandbox voll: ab etwa 22 Gesprächen nennt die Meldung den Stand und den Weg „Neu aufbauen“ (V3, #1581)
+  {
+    const {api: a1} = make({store:store()});
+    assert.equal(a1.gwCleanZuviele(21), false, "21 Gespräche sind noch in Ordnung");
+    assert.equal(a1.gwCleanZuviele(22), true, "ab 22 wird gewarnt");
+    assert.match(a1.gwCleanVollText(24), /24 Gespräche/);
+    assert.match(a1.gwCleanVollText(24), /neu aufbauen/);
+
+    const viele = make({store:store(), items:Array.from({length:24}, (_, i) => conv("conv-jung-" + i, 2))});
+    assert.equal(await viele.api.gwCleanRun(), 0, "junge Gespräche werden nicht gelöscht");
+    assert.match(viele.api.gwCleanMessage(), /24 Gespräche/, "Meldung nennt die Zahl");
+    assert.match(viele.api.gwCleanMessage(), /Alte Gespräche schaffen keinen Platz/, "kein leeres Versprechen");
+
+    const wenige = make({store:store(), items:[conv("conv-frisch", 2)]});
+    await wenige.api.gwCleanRun();
+    assert.equal(wenige.api.gwCleanMessage(), "", "unter der Grenze bleibt es still");
   }
 
   console.log("gespraeche-aufraeumen.test.cjs: ok");
