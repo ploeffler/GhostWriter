@@ -18,10 +18,11 @@ for (const mo of list.models){
   for (const k of ["id", "repo", "dtype", "class", "tier", "sizeBytes", "license", "requires", "toolFormat"]) assert.ok(mo[k] != null, mo.id + ": " + k);
   for (const k of ["name", "note", "reason"]) assert.ok(mo[k].de && mo[k].en, mo.id + ": " + k + " DE/EN");
   if (mo.license !== "Apache 2.0"){ assert.equal(mo.tier, "probe", mo.id + ": nicht freie Lizenz nur als Probemodell (#878)"); assert.equal(mo.licenseFree, false, mo.id); }
-  assert.notEqual(mo.tier, "mini", mo.id + ": Mini-Stufe gibt es erst nach der Messung (Q54)");
+  assert.ok(["stark", "standard", "notbehelf", "mini", "probe"].includes(mo.tier), mo.id + ": unbekannte Stufe " + mo.tier);
 }
 const by = id => list.models.find(x => x.id === id);
-const std = list.models.filter(x => x.tier !== "probe");   // die vorgeschlagenen Stufen; Probemodelle (#878) haben eigene Prüfungen unten
+const std = list.models.filter(x => x.tier !== "probe" && x.tier !== "mini");   // die großen Stufen; Probemodelle (#878) und die Mini-Stufe (#1110) haben eigene Prüfungen unten
+const mini = list.models.filter(x => x.tier === "mini");
 
 // Passung
 const good = {webgpu:true, shaderF16:true, memoryGB:8, storageFreeGB:20};
@@ -47,7 +48,7 @@ assert.equal(api.mdlGate(by("qwen35-08b"), klein).blocked, false, "andere Modell
 assert.equal(api.mdlPick(list.models, good).id, "gemma4-e4b");
 assert.equal(api.mdlPick(list.models, {...good, memoryGB:8, storageFreeGB:5}).id, "gemma4-e2b");   // 8 GB ist die Obergrenze des Browsers: nichts ist ausgeschlossen (#851)
 assert.equal(api.mdlPick(list.models, {...good, memoryGB:6, storageFreeGB:5}).id, "qwen35-2b", "6 GB (nur gedacht): E2B startet sicher nicht, Qwen passt");
-assert.equal(api.mdlPick(list.models, {...good, memoryGB:4, storageFreeGB:3, mobile:true}), null, "Handy mit 4 GB: kein Modell besteht die Startprüfung, also kein Vorschlag (#851)");
+assert.equal(api.mdlPick(list.models, {...good, memoryGB:4, storageFreeGB:3, mobile:true}), null, "Handy mit 4 GB: kein Vorschlag; die Mini-Stufe folgt erst nach der Messung (#1110)");
 assert.equal(api.mdlPick(list.models, {...good, memoryGB:null, storageFreeGB:3}).id, "qwen35-2b", "unbekannter Speicher sperrt nicht");
 assert.equal(api.mdlPick(list.models, {...good, webgpu:false}), null);
 
@@ -71,17 +72,28 @@ assert.equal(api.mdlParseTools('<|tool_call_start|>[a()]<|tool_call_end|>', "her
 
 // Probemodelle (#878, Q52): Stufe „probe“, nie ein Vorschlag, nur mit Schalter sichtbar
 const probes = list.models.filter(x => x.tier === "probe");
-assert.ok(probes.some(x => x.id === "qwen35-08b"), "Qwen3.5 0.8B ist als Probemodell eingetragen");
+assert.deepEqual(probes.map(x => x.id).sort(), ["lfm2-700m", "qwen25-05b"], "Qwen3.5 0.8B ist in die Mini-Stufe gewechselt (#1110)");
 for (const pm of probes){ assert.match(pm.class, /ForCausalLM$/, pm.id); assert.equal(pm.dtype, "q4f16", pm.id + ": kein Rückfall auf q4"); assert.equal(pm.requires.shaderF16, true, pm.id); assert.ok(pm.sizeBytes < 0.6e9, pm.id + " unter der Handy-Grenze"); assert.ok(pm.files || pm.sizeVerified === false, pm.id + ": ohne Dateiliste muss die Größe als ungeprüft stehen"); assert.ok(api.mdlIsProbe(pm)); }
 for (const [id, cls, fmt, repo] of [["qwen25-05b", "Qwen2ForCausalLM", "hermes", "onnx-community/Qwen2.5-0.5B-Instruct"], ["lfm2-700m", "Lfm2ForCausalLM", "pythonic", "onnx-community/LFM2-700M-ONNX"]]){ const x = by(id); assert.ok(x, id); assert.equal(x.class, cls); assert.equal(x.toolFormat, fmt); assert.equal(x.repo, repo); assert.equal(x.tier, "probe"); }
 assert.equal(by("lfm2-700m").license, "LFM Open License v1.0"); assert.equal(by("lfm2-700m").licenseFree, false); assert.equal(by("qwen25-05b").license, "Apache 2.0");
-const q08 = by("qwen35-08b"); assert.equal(q08.toolFormat, "qwen"); assert.equal(q08.thinking, false); assert.equal(q08.repo, "onnx-community/Qwen3.5-0.8B-Text-ONNX"); assert.equal(q08.class, "Qwen3_5ForCausalLM");
-assert.deepEqual(api.mdlVisible(list.models, false).map(x => x.id), std.map(x => x.id)); assert.equal(api.mdlVisible(list.models, true).length, list.models.length);
-assert.equal(api.mdlPick(probes, good), null, "ein Probemodell wird nie vorgeschlagen, auch wenn es als einziges passt"); assert.equal(api.mdlFit(q08, good).r, "ok");
+assert.deepEqual(api.mdlVisible(list.models, false).map(x => x.id), list.models.filter(x => x.tier !== "probe").map(x => x.id), "ohne Schalter fehlen nur die Probemodelle"); assert.equal(api.mdlVisible(list.models, true).length, list.models.length);
+assert.equal(api.mdlPick(probes, good), null, "ein Probemodell wird nie vorgeschlagen, auch wenn es als einziges passt");
 for (const dv of [good, {...good, memoryGB:6, storageFreeGB:5}, {...good, memoryGB:6, mobile:true, storageFreeGB:5}]) assert.ok(!probes.some(x => x.id === (api.mdlPick(list.models, dv) || {}).id), "Vorschlag ist nie ein Probemodell");
+
+// Mini-Stufe (#1110, Q408): Qwen3.5 0.8B ist sichtbar und startet auf schwachen Handys, wird aber erst nach der Messung vorgeschlagen
+assert.deepEqual(mini.map(x => x.id), ["qwen35-08b"], "genau ein Mini-Modell");
+const q08 = by("qwen35-08b"), phone4 = {webgpu:true, shaderF16:true, memoryGB:4, storageFreeGB:20, mobile:true};
+assert.equal(q08.tier, "mini"); assert.equal(q08.license, "Apache 2.0"); assert.equal(q08.toolFormat, "qwen"); assert.equal(q08.thinking, false); assert.equal(q08.audio, false);
+assert.equal(q08.repo, "onnx-community/Qwen3.5-0.8B-Text-ONNX"); assert.equal(q08.class, "Qwen3_5ForCausalLM"); assert.equal(q08.requires.shaderF16, true);
+assert.ok(q08.sizeBytes < 0.6e9, "Gewichte unter 0,6 GB"); assert.equal(q08.sizeBytes, q08.files.reduce((a, f) => a + f.size, 0), "Größe = Summe der Dateien");
+assert.ok(q08.files.every(f => !f.path.includes("..") && f.size > 0)); assert.ok(!q08.files.some(f => /vision_encoder|fp16|quantized|model\.onnx$/.test(f.path)), "nur die q4f16-Dateien");
+assert.ok(!api.mdlIsProbe(q08), "die Mini-Stufe ist kein Probemodell"); assert.ok(api.mdlVisible(list.models, false).some(x => x.id === "qwen35-08b"), "ohne Schalter sichtbar");
+assert.equal(api.mdlFit(q08, phone4).r, "ok"); assert.equal(api.mdlGate(q08, phone4).blocked, false, "4-GB-Handy: Startbedarf unter der Grenze");
+assert.ok(api.mdlStartCheck(q08, phone4).required <= 1.3e9, "Startbedarf höchstens 1,3 GB (#1110)");
+assert.equal(api.mdlPick(list.models, phone4), null, "noch kein Vorschlag, bis die Messung am Handy vorliegt (#1110)");
 assert.equal(api.mdlFit(q08, {...good, shaderF16:false}).r, "nein"); assert.match(api.mdlFit(q08, {...good, shaderF16:false}).why, /shader-f16/);
-assert.equal(api.mdlGate(q08, {webgpu:true, shaderF16:true, memoryGB:6, mobile:true}).blocked, false, "A52s (6 GB): Startbedarf unter der Grenze");
-assert.equal(api.mdlNoModelHint(list.models, {...good, memoryGB:4, storageFreeGB:3, mobile:true}).includes("geht auf diesem Gerät nicht"), true, "Probemodelle zählen im Hinweis nicht als startbares Modell");
+assert.equal(api.mdlNoModelHint(list.models, phone4), "", "die Mini-Stufe startet auf 4 GB, also kein „geht nicht“-Hinweis");
+assert.match(api.mdlNoModelHint(list.models, {...good, memoryGB:2, storageFreeGB:3, mobile:true}), /geht auf diesem Gerät nicht/, "2 GB: auch die Mini-Stufe passt nicht");
 
 // Nachrichten: Systemanweisung verbietet Erfinden; Hinweis wird vorangestellt
 assert.match(boot, /await show\(view\); if \(typeof mdlCheckCrash === "function" && mdlCheckCrash\(\)\) await show\(view\)/, "App prüft Crashmarker beim Start und rendert Warnung erneut");
@@ -212,7 +224,8 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
     assert.equal(api.mdlGate(mo, unknownMem).blocked, false, mo.id + ": unbekannter Speicher sperrt nie");
   }
   assert.match(api.mdlGateText(api.mdlGate(by("qwen35-2b"), phone)), /Zum Starten werden etwa 3,\d GB Arbeitsspeicher gebraucht, auf diesem Gerät sind höchstens etwa 1,4 GB verfügbar/);
-  assert.match(api.mdlNoModelHint(list.models, phone), /Modell im Browser geht auf diesem Gerät nicht[\s\S]*zu wenig Arbeitsspeicher[\s\S]*Chat mit GhostWriter oder einen Rechner/);
+  assert.equal(api.mdlNoModelHint(list.models, phone), "", "die Mini-Stufe startet auf 4 GB, also kein „geht nicht“-Hinweis (#1110)");
+  assert.match(api.mdlNoModelHint(list.models, {...phone, memoryGB:2}), /Modell im Browser geht auf diesem Gerät nicht[\s\S]*zu wenig Arbeitsspeicher[\s\S]*Chat mit GhostWriter oder einen Rechner/, "2 GB: auch die Mini-Stufe passt nicht");
   assert.equal(api.mdlNoModelHint(list.models, desk8), ""); assert.equal(api.mdlNoModelHint(list.models, unknownMem), "");
   assert.equal(api.mdlNoModelHint(list.models, {...good, webgpu:false}), "", "ohne WebGPU gilt der bekannte WebGPU-Hinweis, nicht der Speicherhinweis");
   // Ansicht: Handy ohne Vorschlag und ohne Hauptknopf zum Herunterladen, Rechner unverändert
@@ -221,7 +234,7 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   const render = async dev => { ctx.setDevice = async () => dev; await api.modelView(); return appEl.innerHTML; };
   // Gesperrte Modelle ausblenden (#944): Standard ausgeblendet mit einer Zeile und Umschalter; „anzeigen“ stellt die Zeilen mit Grund und „Trotzdem herunterladen“ wieder her
   let html = await render(phone);
-  assert.match(html, /Modell im Browser geht auf diesem Gerät nicht/); assert.match(html, /mit „anzeigen“ erscheinen sie mit Grund/);
+  assert.ok(!html.includes("Modell im Browser geht auf diesem Gerät nicht"), "mit der Mini-Stufe entfällt der Hinweis „geht nicht“");
   assert.match(html, /3 Modelle ausgeblendet \(zu wenig Speicher oder zu kleine Puffergröße\)\.[^<]*<button class="btn" data-mdl="block-show">anzeigen<\/button>/, "Hinweiszeile mit Zahl und Umschalter");
   assert.ok(!html.includes("download-anyway") && !html.includes("Zum Starten werden etwa") && !html.includes("geht auf diesem Gerät nicht</span>"), "Handy: keine gesperrte Zeile, keine inaktiven Schaltflächen");
   assert.ok(!html.includes("Gemma 4 E2B") && !html.includes("Qwen3.5 2B"), "gesperrte Modelle nicht in der Liste");
@@ -229,9 +242,9 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.match(html, /3 Modelle brauchen mehr Speicher, als dieses Gerät hat\.[^<]*<button class="btn" data-mdl="block-show">ausblenden<\/button>/);
   assert.equal((html.match(/data-mdl="download-anyway"/g) || []).length, 1, "Qwen (Anforderung 4 GB erfüllt, Startprüfung nicht): „Trotzdem herunterladen“ bleibt erreichbar, aber kein Hauptknopf");
   assert.equal((html.match(/geht auf diesem Gerät nicht<\/span>/g) || []).length, 2, "E2B und E4B sind wie bisher schon durch die Anforderung (6 bzw. 8 GB) als „geht nicht“ markiert, mit Grund");
-  assert.ok(!/class="btn pri" data-mdl="download"/.test(html), "kein Hauptknopf zum Herunterladen"); assert.ok(!html.includes("Vorschlag für dieses Gerät"));
+  assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 1, "nur die Mini-Stufe hat einen Hauptknopf zum Herunterladen");
+  assert.ok(html.includes("Qwen3.5 0.8B (Mini)"), "Mini-Stufe steht auf dem Handy in der Liste"); assert.ok(!html.includes("Vorschlag für dieses Gerät"), "noch kein Vorschlag (#1110)");
   assert.equal((html.match(/Zum Starten werden etwa/g) || []).length, 3, "Grund mit Zahlen je Modell");
-  assert.ok(html.indexOf("Modell im Browser geht auf diesem Gerät nicht") < html.indexOf("Wie das funktioniert"), "Hinweis steht oben");
   ctx.store.set("gw.model.gesperrte", ""); html = await render(phone); assert.ok(!html.includes("download-anyway"), "Zustand wirkt wie bei „Probemodelle zeigen“ (gleicher Speicher)");
   // Ein Modell mit Dateien auf dem Gerät oder mit offener Meldung wird nie ausgeblendet; jede Gruppe zählt nur Modelle, die mdlGate sicher sperrt
   const hb = api.mdlHideBlocked(std, phone, false, []); assert.equal(hb.hidden.length, 3); assert.equal(hb.shown.length + hb.hidden.length, std.length); assert.deepEqual(hb.blocked.map(x => x.id), hb.hidden.map(x => x.id));
@@ -239,13 +252,13 @@ assert.equal(msg[0].role, "system"); assert.match(msg[0].content, /Erfinde nicht
   assert.equal(api.mdlHideBlocked(std, desk8, false, []).hidden.length, 0, "8 GB (Obergrenze): nichts ausgeblendet"); assert.equal(api.mdlHideBlocked(std, unknownMem, false, []).hidden.length, 0, "unbekannter Speicher: nichts ausgeblendet");
   html = await render(desk8); assert.ok(!html.includes("block-show"), "ohne gesperrte Modelle keine Zeile");
   html = await render(desk8);
-  assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig")); assert.ok(!html.includes("download-anyway")); assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 3);
+  assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig")); assert.ok(!html.includes("download-anyway")); assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 4);
   assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1); assert.ok(html.includes("Gemma 4 E4B (stark)</b> <span"), "Vorschlag am starken Rechner unverändert");
   html = await render(unknownMem); assert.ok(!html.includes("download-anyway")); assert.ok(!html.includes("geht auf diesem Gerät nicht (zu wenig"));
   // Probemodelle: ohne Schalter unsichtbar, mit Schalter in der Liste mit Kennzeichnung, nie als Vorschlag
-  html = await render(desk8); assert.ok(!html.includes("Qwen3.5 0.8B")); assert.match(html, /Probemodelle zeigen: aus/);
+  html = await render(desk8); assert.ok(!html.includes("Qwen2.5 0.5B"), "Probemodelle ohne Schalter unsichtbar"); assert.ok(html.includes("Qwen3.5 0.8B (Mini)"), "Mini-Stufe ohne Schalter sichtbar"); assert.match(html, /Probemodelle zeigen: aus/);
   ctx.store.set("gw.model.probemodelle", "1"); html = await render(desk8);
-  assert.match(html, /Qwen3\.5 0\.8B \(Probemodell\)<\/b> <span class="dim">\(Probemodell\)/); assert.match(html, /Probemodelle zeigen: an/); assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1, "weiter nur ein Vorschlag, kein Probemodell");
+  assert.match(html, /Qwen2\.5 0\.5B \(Probemodell\)<\/b> <span class="dim">\(Probemodell\)/); assert.match(html, /Probemodelle zeigen: an/); assert.equal((html.match(/Vorschlag für dieses Gerät/g) || []).length, 1, "weiter nur ein Vorschlag, kein Probemodell");
   assert.equal((html.match(/class="btn pri" data-mdl="download"/g) || []).length, 6); assert.match(html, /LFM2 700M \(Probemodell\)[\s\S]*Lizenz LFM Open License v1\.0/);
   ctx.store.set("gw.model.probemodelle", "");
   // #1368: Rate nur bei gültiger Basis; ungültige Probe zeigt „nicht messbar“ statt einer Zahl

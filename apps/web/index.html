@@ -2384,7 +2384,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "43be25056932", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "728de52eeacb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2655,7 +2655,7 @@ function kiQuelle(){
   if (provider && kiKeySet(provider)) return {kind:"key", label:KI_PROVIDERS[provider].name, provider, model:p.provider === provider ? p.model : "", quality:"nicht angegeben", ready:true};
   if (typeof MDL !== "undefined" && MDL.pipe && MDL.loaded){
     const m = MDL.pipe.m, name = m && m.name ? (m.name.de || m.name) : MDL.loaded;
-    const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
+    const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", mini:"Mini", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
     return {kind:"webgpu", label:"Modell auf diesem Gerät", model:name, quality, ready:true};
   }
   return {kind:"none", label:"Keine KI-Quelle", ready:false,
