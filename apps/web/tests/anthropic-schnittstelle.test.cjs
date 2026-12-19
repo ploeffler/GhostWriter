@@ -36,7 +36,8 @@ const plain = o => JSON.parse(JSON.stringify(o));
   assert.equal(t.api.gwAnthropicConnect.length, 1, "connect(opts)");
   assert.equal(t.api.gwAnthropicSend.length, 2, "send(task, opts)");
   assert.equal(t.api.gwAnthropicAbort.length, 1, "abort(run)");
-  assert.deepEqual(plain(t.api.GW_ANTHROPIC_TASKS), ["chat", "analyse", "recherche"], "A1 führt drei Auftragsarten");
+  assert.deepEqual(plain(t.api.GW_ANTHROPIC_TASKS), ["chat", "analyse", "recherche", "kapitel", "figur"],
+    "je Auftragsart eine Anfrage; buchweite Läufe fehlen noch (Q421)");
   assert.equal(t.api.GW_ANTHROPIC_PROVIDER, "anthropic");
 
   // 2. Verbindungstest: ok oder Klartext, immer dieselben Felder
@@ -68,7 +69,7 @@ const plain = o => JSON.parse(JSON.stringify(o));
 
   // 4. Nicht angebundene Auftragsart: Klartext, keine Anfrage
   t = make();
-  const later = await t.api.gwAnthropicSend({art:"kapitel", text:"Überarbeite Kapitel 3."});
+  const later = await t.api.gwAnthropicSend({art:"buchweit", text:"Überarbeite das ganze Buch."});
   assert.equal(later.status, "error");
   assert.equal(later.error_class, "capability_missing");
   assert.match(later.message, /noch nicht angebunden/);

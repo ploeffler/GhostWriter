@@ -33,8 +33,9 @@ const GW_ANTHROPIC_KEY = "gw_anthropic_key";
 const GW_ANTHROPIC_TEST_PROMPT = "Antworte mit einem einzigen Wort: bereit.";
 const GW_ANTHROPIC_MAX_TOKENS = 4096;
 const GW_ANTHROPIC_PROVIDER = "anthropic";
-/* Auftragsarten, die A1 führt: eine Anfrage je Auftrag. Alles andere meldet die Grenze im Klartext. */
-const GW_ANTHROPIC_TASKS = Object.freeze(["chat", "analyse", "recherche"]);
+/* Auftragsarten, die der Anschluss führt: eine Anfrage je Auftrag. Alles andere (buchweite Läufe, Q421)
+   meldet die Grenze im Klartext, bevor eine Anfrage hinausgeht. */
+const GW_ANTHROPIC_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_ANTHROPIC_RUNS = Object.create(null);
 
 function gwAnthropicKey(){

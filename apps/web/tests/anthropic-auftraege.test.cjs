@@ -80,7 +80,7 @@ async function fertig(impl, id){
 
   // 6. Unbekannte Art: Klartext, keine Anfrage
   t = make();
-  await assert.rejects(() => t.api.gwAnthropicAuftragStart("Ganzes Kapitel umbauen", {art:"kapitel"}),
+  await assert.rejects(() => t.api.gwAnthropicAuftragStart("Das ganze Buch umbauen", {art:"buchweit"}),
     e => e.error_class === "capability_missing" && /OpenHands/.test(e.message), "Kapitel meldet die Grenze");
   assert.equal(t.calls.requests.length, 0, "keine Anfrage für eine nicht angebundene Art");
 

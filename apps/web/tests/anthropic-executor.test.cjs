@@ -87,7 +87,7 @@ const plain = o => JSON.parse(JSON.stringify(o));
 
   // 6. Grenze: Auftragsarten ohne Anbindung werden vor dem Start abgelehnt, ohne Anfrage
   t = make();
-  await assert.rejects(() => t.api.gwExecutorWrap(t.api.GW_EXECUTORS.make("anthropic")).start("Kapitel 3.", {art:"kapitel"}),
+  await assert.rejects(() => t.api.gwExecutorWrap(t.api.GW_EXECUTORS.make("anthropic")).start("Das ganze Buch.", {art:"buchweit"}),
     e => e.error_class === "capability_missing" && /OpenHands/.test(e.message));
   assert.equal(t.calls.requests.length, 0);
 
