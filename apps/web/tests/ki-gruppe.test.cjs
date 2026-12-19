@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, settingsView: () => {}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_GROUPS, SET, S", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiServerCard, kiZugangBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_TABS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -42,7 +42,8 @@ function make(o){
   assert.doesNotMatch(ohne, /data-act="set-ki-key-save"/, "kein Schlüsselformular auf der App-Seite");
   assert.match(api.kiModelsCard(), /Modell auf diesem Gerät/);
   assert.match(api.kiKeysBlock(), /Schlüssel im Browser/);
-  assert.match(ohne, /OpenAI-kompatible Schnittstelle/);
+  assert.doesNotMatch(ohne, /OpenAI-kompatible Schnittstelle/, "der eigene Server steht im Reiter Erweitert");
+  assert.match(api.kiServerCard(), /OpenAI-kompatible Schnittstelle/);
   assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
   assert.match(ohne, /data-act="library-settings-open"/);
   assert.equal(ohne.includes("data-act=\"set-ki-prov-save\""), false, "das Bibliotheksformular steht nicht mehr in den allgemeinen Einstellungen");
@@ -152,10 +153,8 @@ function make(o){
   assert.equal(html.includes(KEY), false);
   assert.equal(/value="sk-/.test(html), false);
 
-  // KI-Gruppe sitzt zwischen Antworten und Dieses Gerät
-  const keys = api.SET_GROUPS.map(g => g.key);
-  assert.equal(keys.indexOf("ki"), keys.indexOf("antworten") + 1);
-  assert.equal(keys.indexOf("geraet"), keys.indexOf("ki") + 1);
+  // Reiterfolge (#1582): KI steht zwischen Konto und Modelle und Zugänge
+  assert.equal(api.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,darstellung,geraet,erweitert,fehler");
 
   // Verbindungstest: Ablehnung und Erfolg nennen nie den Schlüssel
   const seen = [];

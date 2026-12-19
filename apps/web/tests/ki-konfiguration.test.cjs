@@ -54,7 +54,7 @@ function server(o){
     document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}}, GW_PORTS:{}, console,
     fetch: async (url, opts) => { asked.push({url, opts}); return o.fetch(url, opts); }
   };
-  const api = harness.settings(ctx, "KI_SRV_DEFAULT, KI_ACCESS_DEFS, KI_WEB_HINT, kiOpenAiBase, kiAccessModelUrl, kiTestServer, kiFetchServerModels, kiBody, kiServer, SET, S", null, ["kontingent-web.js"]);
+  const api = harness.settings(ctx, "KI_SRV_DEFAULT, KI_ACCESS_DEFS, KI_WEB_HINT, kiOpenAiBase, kiAccessModelUrl, kiTestServer, kiFetchServerModels, kiBody, kiServerCard, kiServer, SET, S", null, ["kontingent-web.js"]);
   return {api, asked, mem};
 }
 const saveApi = save().api;
@@ -173,7 +173,7 @@ const saveApi = save().api;
   assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:3000/api/v1/"), "http://127.0.0.1:3000/api");
   assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:1234/"), "http://127.0.0.1:1234", "LM Studio bleibt ohne Zusatz");
   assert.equal(base.api.kiAccessModelUrl({id:"local", base_url:"http://127.0.0.1:3000/api"}), "http://127.0.0.1:3000/api/v1/models");
-  assert.match(base.api.kiBody(), /Bei Open WebUI mit <code>\/api<\/code> eintragen \(<code>http:\/\/127\.0\.0\.1:3000\/api<\/code>\)/);
+  assert.match(base.api.kiServerCard(), /Bei Open WebUI mit <code>\/api<\/code> eintragen \(<code>http:\/\/127\.0\.0\.1:3000\/api<\/code>\)/);
   // #1382: mit offenem Buch bleiben Anbieter und Modell in den Bucheinstellungen
   base.api.S.book = {branch:"buch/a"};
   const mitBuch = base.api.kiBody();

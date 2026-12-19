@@ -31,7 +31,7 @@ function make(o){
   };
   harness.run(ctx, ["vendor/js-yaml.min.js"]);
   ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, pluginSettingSet, savePlugins, savePluginSettings, SET_GROUPS", ["projekt-einstellungen-web.js"]);
+  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, pluginSettingSet, savePlugins, savePluginSettings, SET_TABS", ["projekt-einstellungen-web.js"]);
   ctx.settingsView = () => { calls.push({settings:true}); };
   return {ctx, files, calls, api:ctx.api};
 }
