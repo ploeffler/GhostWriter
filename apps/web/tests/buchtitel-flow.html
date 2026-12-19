@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Buchtitel-Größe (#1573, Q390)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../shared/app.css">
+<link rel="stylesheet" href="../web.css">
+<link rel="stylesheet" href="../kopfzeile.css">
+<link rel="stylesheet" href="../lampen.css">
+<link rel="stylesheet" href="../regal.css">
+<link rel="stylesheet" href="../buch.css">
+<style>body{margin:0;padding:0;background:var(--surface-1)}</style>
+<div id="gw"></div><p id="result">Wartet</p>
+<script src="../vendor/gw-lite.js"></script>
+<script>
+const TITLE = new URLSearchParams(location.search).get('title') || 'Wie alles begann';
+GW.render('projektuebersicht', {
+  SLICE: 'kopf', PROJECT_TITLE: TITLE, PROJECT_TITLE_SHORT: 'Wie alles begann',
+  PROJECT_AUTHOR: 'Peter Löffler', PROJECT_DESCRIPTION: 'Ein Buch über den Anfang.',
+  PROJECT_DESCRIPTION_SHORT: 'Ein Buch über den Anfang.',
+  CHAPTERS: [],
+  LIMIT_STATE: '', LIMIT_TEXT: '', CREDIT_TEXT: '', CREDIT_URL: '',
+  CHECKS_LEGEND: '', CHECKS_RECENT_TEXT: '', CHRONOLOGY_TEXT: '',
+  IMPORT_TEXT: '', PREVIEW_TEXT: '', PREVIEW_URL: '',
+  PROJECT_COST: '', PROJECT_COST_HINT: '', CHATBACKUP_TEXT: '', CHATBACKUP_URL: '',
+  STALE_TEXT: '', SERIES_TEXT: '', SERIES_ID: '', TODO_TEXT: '', TODO_ACTION: '',
+  MATTER_TITLE: '', MATTER_STATUS: '', MATTER_ID: '', MATTER_STALE_TEXT: '',
+  MATTER_STALE_HINT: '', CO_TEXT: '', CO_ARGS: ''
+}, document.getElementById('gw'), 'de');
+document.getElementById('result').textContent = 'Fertig';
+</script>

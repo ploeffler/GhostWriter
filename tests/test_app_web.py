@@ -110,6 +110,14 @@ class WebApp(unittest.TestCase):
         self.assertEqual(re.search(r'APP_BUILD = "([0-9a-f]{12})"', html).group(1), version['build'])
         self.assertEqual(re.search(r'gw-web-([0-9a-f]{12})', sw).group(1), version['build'])
 
+    def test_vendor_stimmt_zum_ui_pin(self):
+        # #1573, Q390: Ein angehobener Pin ohne neuen Auszug zeigt in der App weiter die alte Vorlage.
+        pin = re.search(r'^version:\s*(\S+)', (APPS.parent / 'templates' / 'ui' / 'ghostwriter-ui.yml').read_text(encoding='utf-8'), re.M).group(1)
+        claude = (APPS / 'claude' / 'vendor' / 'gw-lite.js').read_text(encoding='utf-8')
+        web = (WEB / 'vendor' / 'gw-lite.js').read_text(encoding='utf-8')
+        self.assertEqual(claude, web, 'apps/web/vendor/gw-lite.js: python3 apps/web/build.py ausführen')
+        self.assertIn(f'var VERSION="{pin}"', claude, 'Auszug passt nicht zum Pin: apps/claude/build_vendor.py ausführen')
+
     @unittest.skipUnless(shutil.which('node'), 'Node nicht vorhanden')
     def test_node_tests(self):
         # #833: alle *.test.cjs, nicht eine feste Liste: neue Node-Tests laufen in `validate` sofort mit
