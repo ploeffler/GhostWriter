@@ -1,4 +1,9 @@
 // Optionaler echter Browsertest: GW_TEST_PLAYWRIGHT=/pfad/zu/playwright-core, GW_TEST_BROWSER=/pfad/zu/chrome.
+if (!process.argv[2]) {
+  const grund = "Seiten-URL fehlt (Aufruf: python scripts/browser_messen.py)";
+  if (process.env.GW_TEST_REQUIRE_BROWSER === "1") { console.error("FEHLT: " + grund); process.exit(1); }
+  console.log("SKIP: " + grund); process.exit(0);
+}
 const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.GW_TEST_BROWSER, headless:true, args:['--no-sandbox']});
