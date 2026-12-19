@@ -144,6 +144,9 @@ def verteil_text(repo):
         k.get("body") or "" for k in kommentare
         if VERTEILUNG_MARKE in (k.get("body") or "")
     ]
+    for text in reversed(markiert):
+        if rollen_aus_queue(text):
+            return text
     if markiert:
         return markiert[-1]
     return lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}", "--jq", ".body")
