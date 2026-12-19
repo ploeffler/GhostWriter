@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, settingsView: () => {}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiServerCard, kiZugangBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_TABS, SET, S", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiServerCard, kiZugangBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiAccessMsgEl, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_TABS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -284,6 +284,15 @@ function make(o){
   am.api.SET.aiLib = {accesses:{openhands:{enabled:true, key_name:"OPENHANDS_API_KEY"}}};
   am.api.kiKeyWrite("OPENHANDS_API_KEY", "oh-x");
   await assert.rejects(() => am.api.kiFetchAccessModels("openhands"), e => /kein JSON/.test(e.message) && !/Unexpected token/.test(e.message));
+
+  // Nebenbefund #1362: Die Meldung steht beim Zugang, nicht unter der ganzen Tabelle; ohne eigenen Platz bleibt das Abschnittsfeld
+  const seite = make({});
+  const elemente = {"ki-access-msg-openhands":{textContent:""}, "setkiaccess":{textContent:""}, "setkiseries":{textContent:""}};
+  seite.ctx.$ = id => elemente[id] || null;
+  assert.equal(seite.ctx.api.kiAccessMsgEl("openhands"), elemente["ki-access-msg-openhands"]);
+  assert.equal(seite.ctx.api.kiAccessMsgEl("anthropic"), elemente["setkiaccess"], "ohne eigenen Platz das Feld des Abschnitts");
+  seite.ctx.$ = () => null; assert.equal(seite.ctx.api.kiAccessMsgEl("openhands"), null);
+  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "einstellungen-web.js"), "utf8"), /const own = kiAccessMsgEl\(b\.dataset\.id\)/, "der Knopf schreibt in den Platz des Zugangs");
 
   // Freigabefrage abgelehnt: kein Commit
   s = makeSave({confirm:false, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});

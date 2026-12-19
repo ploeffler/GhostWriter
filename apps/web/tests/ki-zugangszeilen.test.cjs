@@ -55,6 +55,7 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.equal(/id="ki-access-url-openhands"/.test(html), false, "nur der eigene Server hat eine URL");
   assert.match(html, /data-act="ki-access-models" data-id="openhands"/);
   assert.match(html, /data-act="ki-access-models" data-id="local"/);
+  assert.match(html, /id="ki-access-msg-openhands" role="status"><\/div>/, "Meldung zu „Modelle holen“ steht in der Zeile des Zugangs (#1362)");
   assert.match(html, /Zugang<\/td><td class="dim">Modell · URL des eigenen Servers/);
   assert.match(html, /font-size:var\(--font-13\)/, "Schriftgröße aus dem Design-Vertrag");
 
@@ -67,6 +68,7 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.match(html, /id="ki-ser-model-local"[^>]*value=""[^>]*placeholder="lib-local-m"/, "geerbtes Modell als Platzhalter");
   assert.match(html, /aus Bibliothek: http:\/\/lib\/api/, "geerbte URL mit Herkunft");
   assert.match(html, /id="ki-ser-boss-openhands" checked/, "Chef geerbt");
+  assert.match(html, /id="ki-ser-msg-openhands" role="status">/, "auch die Serienzeile hat den eigenen Platz (#1362)");
 
   // Tabelle des Buchs: nur Anzeige, gleiche Spalten
   html = api.kizTabelle({level:"book", defs:DEFS, eigen:{}, geerbt, prefix:"ki-buch"});

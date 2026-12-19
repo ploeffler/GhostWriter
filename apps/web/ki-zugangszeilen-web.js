@@ -70,10 +70,11 @@ function kizTabelle(o){
     const modell = level === "book"
       ? `${kizText(r.model)}<div class="dim">${esc(kizHerkunftText(r.origin.model, level))}</div>`
       : `<input id="${pre}-model-${def.id}" type="text" list="${pre}-models-${def.id}" value="${esc(kizHat(own, "model") ? own.model : "")}" placeholder="${esc(r.origin.model === "inherit" ? r.model : "Modellname")}" style="width:100%"${sperre}><datalist id="${pre}-models-${def.id}">${((models[def.id] || [])).map(m => `<option value="${esc(m)}">`).join("")}</datalist>${hinweis("model")}`;
-    /* Die URL des eigenen Servers steht in derselben Zeile wie sein Modell (#1440). */
+    /* Die URL des eigenen Servers steht in derselben Zeile wie sein Modell (#1440). Die Meldung zu „Modelle holen“
+       gehört zum Zugang, nicht unter die ganze Tabelle (#1362). */
     const url = level === "book"
       ? (def.id !== "local" ? "" : `<div style="margin-top:4px">${kizText(r.base_url)}<div class="dim">${esc(kizHerkunftText(r.origin.base_url, level))}</div></div>`)
-      : `<div class="row" style="gap:6px;margin-top:4px">${def.id === "local" ? `<input id="${pre}-url-${def.id}" type="url" value="${esc(kizHat(own, "base_url") ? own.base_url : "")}" placeholder="${esc(r.origin.base_url === "inherit" ? r.base_url : KI_SRV_DEFAULT)}" style="min-width:180px"${sperre}>` : ""}<button class="btn" data-act="ki-access-models" data-id="${def.id}"${sperre}>Modelle holen</button></div>${def.id === "local" ? hinweis("base_url") : ""}`;
+      : `<div class="row" style="gap:6px;margin-top:4px">${def.id === "local" ? `<input id="${pre}-url-${def.id}" type="url" value="${esc(kizHat(own, "base_url") ? own.base_url : "")}" placeholder="${esc(r.origin.base_url === "inherit" ? r.base_url : KI_SRV_DEFAULT)}" style="min-width:180px"${sperre}>` : ""}<button class="btn" data-act="ki-access-models" data-id="${def.id}"${sperre}>Modelle holen</button></div><div class="dim" id="${pre}-msg-${def.id}" role="status"></div>${def.id === "local" ? hinweis("base_url") : ""}`;
     const key = level === "book"
       ? `${kizText(r.key_name)}<div class="dim">${esc(kizHerkunftText(r.origin.key_name, level))}</div>`
       : `<input id="${pre}-key-${def.id}" type="text" value="${esc(kizHat(own, "key_name") ? own.key_name : "")}" placeholder="${esc(r.origin.key_name === "inherit" ? r.key_name : "KEY_NAME")}" style="width:100%"${sperre}>${hinweis("key_name")}`;
