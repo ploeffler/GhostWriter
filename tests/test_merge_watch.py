@@ -311,5 +311,53 @@ class MainLoopTests(unittest.TestCase):
         self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
 
 
+class OtherRepositoryTests(unittest.TestCase):
+    """#1593: derselbe Wächter prüft ghostwriter-ui und ghostwriter-plugins mit."""
+
+    def test_version_falls_back_to_the_version_file(self):
+        def api(path, method="GET", fields=None, accept=None):
+            if path.endswith("ghostwriter-manifest.yml"):
+                raise RuntimeError("gh: Not Found (HTTP 404)")
+            if path.endswith("/contents/VERSION"):
+                return {"content": base64.b64encode(b"1.9.21-dev.1\n").decode()}
+            raise AssertionError(path)
+        with patch("scripts.merge_watch.gh", api):
+            self.assertEqual(merge_watch.current_version("o/ui"), "1.9.21-dev.1")
+
+    def test_version_of_a_repository_without_both_files_is_none(self):
+        def api(path, method="GET", fields=None, accept=None):
+            raise RuntimeError("gh: Not Found (HTTP 404)")
+        with patch("scripts.merge_watch.gh", api):
+            self.assertIsNone(merge_watch.current_version("o/ui"))
+
+    def test_own_check_name_is_required(self):
+        ok, reason = evaluate(pr(), checks(), required=("test",))
+        self.assertFalse(ok)
+        self.assertIn("test", reason)
+
+    def test_green_own_check_is_enough(self):
+        runs = [{"name": "test", "status": "completed", "conclusion": "success"}]
+        ok, reason = evaluate(pr(), runs, required=("test",))
+        self.assertTrue(ok, reason)
+
+    def test_development_version_counts_as_its_release(self):
+        self.assertTrue(auto_merge_allowed("1.9.21-dev.3", "1.9.21"))
+
+    def test_queue_note_falls_back_to_the_pull_request(self):
+        def api(path, method="GET", fields=None, accept=None):
+            if path.endswith("issues/806/comments"):
+                raise RuntimeError("gh: Not Found (HTTP 404)")
+            return {}
+        with patch("scripts.merge_watch.gh", api):
+            self.assertEqual(merge_watch.queue_note("o/ui", 7, "Zeile"), "repos/o/ui/issues/7/comments")
+
+    def test_main_names_the_required_checks(self):
+        out = io.StringIO()
+        api = FakeApi([])
+        with patch("scripts.merge_watch.gh", api), redirect_stdout(out):
+            merge_watch.main(["--repo", "o/ui", "--checks", "test"])
+        self.assertIn("Pflichtprüfungen test", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

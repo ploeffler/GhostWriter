@@ -9,9 +9,13 @@ Der Wächter ersetzt keine Freigabe. Er mergt nur PRs, die
 - keinen offenen Änderungswunsch und kein `braucht-entscheidung` tragen.
 
 Danach räumt er die `in-arbeit:*`-Labels ab und schreibt eine Zeile ins
-Queue-Issue. Je Lauf höchstens ein Merge. Ein PR mit Konflikt (HTTP 405) oder
-geändertem Kopf (HTTP 409) wird übersprungen; die übrigen Kandidaten prüft der
-Lauf weiter (#1524).
+Queue-Issue (gibt es es im Ziel-Repository nicht, in den PR). Je Lauf höchstens
+ein Merge. Ein PR mit Konflikt (HTTP 405) oder geändertem Kopf (HTTP 409) wird
+übersprungen; die übrigen Kandidaten prüft der Lauf weiter (#1524).
+
+Es gibt nur diese Fassung: `--repo` wählt das Repository, `--checks` die
+Pflichtprüfungen (ghostwriter-ui: `validate`), die Programmversion liest der
+Wächter aus `ghostwriter-manifest.yml` oder `VERSION` (#1593).
 """
 
 from __future__ import annotations
@@ -54,7 +58,7 @@ def conflict_reason(message):
     return None
 
 
-def blockers(pr, checks, review_decision="APPROVED"):
+def blockers(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS):
     """Gründe, die gegen einen Merge sprechen. Reine Funktion, ohne Netzwerk."""
     labels = {label["name"] for label in pr.get("labels") or []}
     if pr.get("draft"):
@@ -78,9 +82,9 @@ def blockers(pr, checks, review_decision="APPROVED"):
     by_name = {}
     for run in checks or []:
         name = run.get("name") or ""
-        if name in REQUIRED_CHECKS or name in OPTIONAL_CHECKS:
+        if name in required or name in OPTIONAL_CHECKS:
             by_name[name] = run
-    for name in REQUIRED_CHECKS:
+    for name in required:
         run = by_name.get(name)
         if run is None:
             return [f"Prüfung {name} fehlt"]
@@ -106,16 +110,17 @@ def auto_merge_allowed(version, bis=None):
     return version_tuple(version) <= version_tuple(bis or AUTO_MERGE_BIS)
 
 
-def evaluate(pr, checks, review_decision="APPROVED"):
+def evaluate(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS):
     """Merge mit ausdrücklichem Label."""
     labels = {label["name"] for label in pr.get("labels") or []}
     if LABEL_READY not in labels:
         return False, f"Label {LABEL_READY} fehlt"
-    reasons = blockers(pr, checks, review_decision)
+    reasons = blockers(pr, checks, review_decision, required)
     return (False, reasons[0]) if reasons else (True, "bereit")
 
 
-def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, version=None, bis=None):
+def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, version=None, bis=None,
+               required=REQUIRED_CHECKS):
     """Ohne Label mergebar: grün, kein Entwurf, kein Release-Branch, Kopf ruht."""
     if version is not None and not auto_merge_allowed(version, bis):
         return False, f"Auto-Merge endet mit {bis or AUTO_MERGE_BIS}"
@@ -125,7 +130,7 @@ def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, versi
     head = (pr.get("head") or {}).get("ref") or ""
     if head.startswith("release/"):
         return False, "Release-Branch nur mit Label"
-    reasons = blockers(pr, checks, review_decision)
+    reasons = blockers(pr, checks, review_decision, required)
     if reasons:
         return False, reasons[0]
     if commit_age_minutes is None:
@@ -222,9 +227,8 @@ def merge_one(repo, pr, dry_run):
                 pass
     merged = gh(f"repos/{repo}/pulls/{number}")
     commit = (merged.get("merge_commit_sha") or "")[:7]
-    gh(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments", "POST", {
-        "body": f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
-                f"(Kopf `{sha[:7]}`, `validate` und `library` grün)."})
+    queue_note(repo, number, f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
+                             f"(Kopf `{sha[:7]}`, Pflichtprüfungen grün).")
     return True, f"#{number} gemergt als {commit}"
 
 
@@ -238,11 +242,30 @@ def alert(repo, number, reason, dry_run):
 
 
 def current_version(repo):
-    info = gh(f"repos/{repo}/contents/ghostwriter-manifest.yml")
-    raw = base64.b64decode(info.get("content") or "").decode("utf-8", "replace")
-    for line in raw.splitlines():
-        if line.startswith("version:"):
-            return line.split(":", 1)[1].strip().strip('"\'')
+    """Programmversion des Ziel-Repositorys: `ghostwriter-manifest.yml` im Hauptrepository, sonst `VERSION`
+    (ghostwriter-ui, ghostwriter-plugins). Ohne beides bleibt die Grenze ungeprüft (#1593)."""
+    for path in ("ghostwriter-manifest.yml", "VERSION"):
+        try:
+            info = gh(f"repos/{repo}/contents/{path}")
+        except RuntimeError:
+            continue
+        raw = base64.b64decode(info.get("content") or "").decode("utf-8", "replace")
+        if path == "VERSION":
+            return raw.strip() or None
+        for line in raw.splitlines():
+            if line.startswith("version:"):
+                return line.split(":", 1)[1].strip().strip('"\'')
+    return None
+
+
+def queue_note(repo, number, body):
+    """Zeile ins Queue-Issue; fehlt es im Ziel-Repository, steht sie im PR selbst."""
+    for target in (f"repos/{repo}/issues/{QUEUE_ISSUE}/comments", f"repos/{repo}/issues/{number}/comments"):
+        try:
+            gh(target, "POST", {"body": body})
+            return target
+        except RuntimeError:
+            continue
     return None
 
 
@@ -251,15 +274,15 @@ def retry_later(reason):
     return reason.startswith("Kopf erst") or reason.startswith("Prüfung ")
 
 
-def decide(repo, pr, min_age, version=None, bis=None):
+def decide(repo, pr, min_age, version=None, bis=None, required=REQUIRED_CHECKS):
     """(mergebar, Grund, Label fehlt) für einen PR."""
     checks = gh(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
     decision = latest_review_decision(repo, pr["number"])
-    ok, reason = evaluate(pr, checks, decision)
+    ok, reason = evaluate(pr, checks, decision, required)
     if ok:
         return True, reason, False
     age = head_age_minutes(repo, pr["head"]["sha"])
-    ok, reason = auto_ready(pr, checks, decision, age, min_age, version, bis)
+    ok, reason = auto_ready(pr, checks, decision, age, min_age, version, bis, required)
     return ok, reason, ok
 
 
@@ -267,18 +290,21 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="ploeffler/GhostWriter")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--checks", default=",".join(REQUIRED_CHECKS),
+                        help="Pflichtprüfungen, mit Komma getrennt (Standard validate)")
     parser.add_argument("--bis", default=AUTO_MERGE_BIS,
                         help="Auto-Merge nur bis zu dieser Version (Standard aus AUTO_MERGE_BIS)")
     parser.add_argument("--min-age", type=float, default=5.0,
                         help="Mindestalter des Kopf-Commits in Minuten (Standard 5)")
     args = parser.parse_args(argv)
 
+    required = tuple(name.strip() for name in args.checks.split(",") if name.strip())
     ensure_label(args.repo)
     version = current_version(args.repo)
-    print(f"Version {version}, Auto-Merge bis {args.bis}")
+    print(f"Version {version}, Auto-Merge bis {args.bis}, Pflichtprüfungen {', '.join(required)}")
     skipped, merged = [], []
     for pr in candidates(args.repo):
-        ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
+        ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis, required)
         for _ in range(6):
             if ok or not retry_later(reason):
                 break
@@ -286,7 +312,7 @@ def main(argv=None):
             print(f"#{pr['number']} wartet {wait} s: {reason}")
             time.sleep(wait)
             pr = gh(f"repos/{args.repo}/pulls/{pr['number']}")
-            ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
+            ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis, required)
         if not ok:
             skipped.append(f"#{pr['number']}: {reason}")
             checks = gh(f"repos/{args.repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
