@@ -154,6 +154,7 @@ Aufträge und Übergaben folgen der [Kurzvorlage](DOKUMENTATION-PFLEGE.md#regeln
 
 **Ablauf:**
 
+0. **Quellrepository taggen (#1593, Q423):** In `ghostwriter-ui` zuerst „Tag setzen“ von Hand auf einem Commit mit `-dev`-Version starten – der Trockenlauf meldet „keine Release-Nummer“ und legt nichts an –, dann nach dem Merge des Versions-PR auf `main` der echte Lauf (oder von Hand mit dem Release-Commit): Tag `vX.Y` bzw. `vX.Y.Z`. `ghostwriter-plugins` ebenso mit `tag-plugin.yml`. Der Wächter beider Repositorys ist derselbe (`scripts/merge_watch.py` im Hauptrepository, Aufruf-Workflow, Grenze aus der Repository-Variable `AUTO_MERGE_BIS`).
 1. **Trockenlauf:** `release.yml` („Release veröffentlichen“) auf `main` mit `version`, `confirm` (dieselbe Version) und `dry_run: true` starten (`gh api -X POST repos/ploeffler/GhostWriter/actions/workflows/release.yml/dispatches -f ref=main -f inputs[version]=X.Y.Z -f inputs[confirm]=X.Y.Z -F inputs[dry_run]=true`); warten, bis er grün ist. Rot: nicht weitermachen, Ursache melden.
 2. **Echter Lauf:** derselbe Aufruf mit `dry_run: false`. Der Ablauf legt Tag (`vX.Y` für X.Y.0, `vX.Y.Z` für Patch-Stände) und GitHub-Release an, veröffentlicht die Website samt Web-App und prüft die öffentliche Versionsanzeige.
 3. **Prüfung danach:** Lauf grün; Tag und GitHub-Release vorhanden und am erwarteten `main`-Commit; Website und Web-App zeigen `X.Y.Z` (de und en); der Warnschritt zu den Tags in `ghostwriter-ui` und `ghostwriter-skills` meldet nichts Abweichendes. Abweichungen werden genannt, nicht still behoben.
