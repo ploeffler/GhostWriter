@@ -6,7 +6,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const web = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const CLONE_DETAIL = "Could not clone the selected repository 'chillyconcane/YAWA' at branch 'buch/barawitzkas-neffe'. "
   + "Check that the repository and branch exist and that you have access to them, then try again.";
-const src = web("ai/lauf-anschluss-web.js") + "\n" + web("einstellungen-web.js") + "\n"
+const src = web("ai/executor-web.js") + "\n" + web("ai/lauf-anschluss-web.js") + "\n" + web("einstellungen-web.js") + "\n"
   + web("figuren-chat-web.js") + "\n" + web("figuren-chat-vorbereitung-web.js");
 
 function make(o){

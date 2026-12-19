@@ -41,7 +41,7 @@ function make(o){
 const vmRun = (ctx, code) => require("node:vm").runInContext(code, ctx);
 function vmImport(ctx){
   const vm = require("node:vm");
-  const files = ["ki-zugangszeilen-web.js", "ai/provider-core-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js", "vorwaermen-web.js"];
+  const files = ["ki-zugangszeilen-web.js", "ai/provider-core-web.js", "ai/executor-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js", "vorwaermen-web.js"];
   vm.createContext(ctx);
   for (const f of files) vm.runInContext(harness.read(f), ctx, {filename:f});
   vm.runInContext("this.gwWarmRun = gwWarmRun; this.gwWarmReady = gwWarmReady;", ctx);
