@@ -135,6 +135,17 @@ const GW_PORTS = {
       const r = await rest("GET", `${repoBase()}/pulls/${nr}`);
       return r ? {mergeable:r.mergeable, state:r.mergeable_state || "", head:(r.head || {}).sha || ""} : null;
     },
+    async prFiles(nr){   // geänderte Dateien eines Pakets (#1575): nur Name und Zeilen, kein Inhalt; alle Seiten
+      const out = [], seen = new Set();
+      for (let page = 1; page <= 10; page++){
+        const r = await rest("GET", `${repoBase()}/pulls/${nr}/files?per_page=100&page=${page}`), arr = Array.isArray(r) ? r : [];
+        for (const f of arr) if (f && f.filename && !seen.has(f.filename)){ seen.add(f.filename); out.push({filename:f.filename, additions:Number(f.additions) || 0, deletions:Number(f.deletions) || 0, status:f.status || ""}); }
+        if (arr.length < 100) break;
+      }
+      return out;
+    },
+    async closePR(nr){ await rest("PATCH", `${repoBase()}/pulls/${nr}`, {state:"closed"}); forgetCommits(); },   // #1575: Paket ohne Übernahme schließen
+    async deleteBranch(name){ await rest("DELETE", `${repoBase()}/git/refs/heads/${encPath(name)}`); forgetCommits(); },   // #1575: nur, wenn kein anderes Paket den Branch nutzt
     async prCommits(nr){
       const r = await rest("GET", `${repoBase()}/pulls/${nr}/commits?per_page=100`);
       return (Array.isArray(r) ? r : []).map(c => ({sha:c.sha, message:(c.commit || {}).message || "", author:{date:((c.commit || {}).author || {}).date || "", name:((c.commit || {}).author || {}).name || ""}}));

@@ -10,6 +10,8 @@ document.addEventListener("click", async ev => {
   else if (d.go === "back") show(S.report.from, S.report.arg);
   else if (d.report){ const from = S.view, arg = from === "section" ? S.sec.id : S.chap; busy("Bericht wird geladen …"); try { S.report = {path:d.report, text:(await getFile(d.report, S.readRef)).text, from, arg}; show("report"); } catch (e) { S.msg = {kind:"err", html:"Bericht nicht gefunden: " + esc(d.report)}; show(from, arg); } }
   else if (d.act === "prmerge") mergeOther(t);
+  else if (d.act === "prdiscard") discardOther(t);
+  else if (d.act === "prchat") chatAboutOther(t);
   else if (d.act === "pr-ready") prReady();
   else if (d.act === "reload") reloadShelf();
   else if (d.act === "reopen") act({action:"notes_review.decide", data:{file:d.f, entry:d.e, decision:"offen"}, text:"Antwort zurücknehmen"});
@@ -32,6 +34,8 @@ document.addEventListener("click", async ev => {
   else if (d.act === "offres"){ S.msg = null; runStart({section_id:d.s, task:"research", mode:"immediate", offline:true}); }
   else if (d.act === "apply"){ const p = PROPOSAL.exec(S.chat[+d.i].content), el = $("gw-ms"); if (p && el){ el.value = p[1].trim(); el.dispatchEvent(new Event("input", {bubbles:true})); el.scrollIntoView({behavior:"smooth", block:"center"}); } }
 });
+/* Akkordeon einer Sicherung aufgeklappt (#1575): Dateiliste nachladen. `toggle` steigt nicht auf, deshalb in der Einfangphase am Dokument. */
+document.addEventListener("toggle", ev => { const d = ev.target; if (d && d.tagName === "DETAILS" && d.open && d.dataset && d.dataset.pr) chatBackupFiles(d); }, true);
 document.addEventListener("submit", ev => {
   if (ev.target.id === "fConnect"){ ev.preventDefault(); loadRepo($("repoIn").value); }
   if (ev.target.id === "fAsk"){ ev.preventDefault(); const el = $("askIn"), q = el.value; el.value = ""; chat(q); }
