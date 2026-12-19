@@ -7,8 +7,9 @@
    - Der Auftrag gehört dem Autor. Ohne Text startet nichts; die Meldung sagt das im Klartext.
    - Der Abschnitt ergänzt die Frage, er ersetzt sie nicht.
    - Je Auftragsart ein eigener Systemtext: Recherche verlangt Quellen, Analyse Stellen mit Zitat.
-   - Arten, die A1/A2 nicht führt (`kapitel`, `figur`, buchweit), meldet der Rahmen im Klartext; es geht
-     keine Anfrage hinaus. */
+   - Welche Arten es gibt, steht in `GW_ANTHROPIC_TASKS` (A1/A2); eine Art außerhalb dieser Liste lehnt der
+     Rahmen im Klartext ab, und es geht keine Anfrage hinaus. Kapitel (Q414) und buchweite Läufe (Q421)
+     bauen auf dieser Anbindung auf. */
 const GW_ANTHROPIC_SYSTEM = Object.freeze({
   chat: "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.",
   recherche: "Du recherchierst Fakten für ein Buch. Nenne zu jeder Aussage eine Quelle, wenn du eine kennst; ohne Quelle sagst du es ausdrücklich. Erfinde keine Titel, Zahlen oder Zitate.",

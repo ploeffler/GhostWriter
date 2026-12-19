@@ -1637,8 +1637,9 @@ if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.regi
    - Der Auftrag gehört dem Autor. Ohne Text startet nichts; die Meldung sagt das im Klartext.
    - Der Abschnitt ergänzt die Frage, er ersetzt sie nicht.
    - Je Auftragsart ein eigener Systemtext: Recherche verlangt Quellen, Analyse Stellen mit Zitat.
-   - Arten, die A1/A2 nicht führt (`kapitel`, `figur`, buchweit), meldet der Rahmen im Klartext; es geht
-     keine Anfrage hinaus. */
+   - Welche Arten es gibt, steht in `GW_ANTHROPIC_TASKS` (A1/A2); eine Art außerhalb dieser Liste lehnt der
+     Rahmen im Klartext ab, und es geht keine Anfrage hinaus. Kapitel (Q414) und buchweite Läufe (Q421)
+     bauen auf dieser Anbindung auf. */
 const GW_ANTHROPIC_SYSTEM = Object.freeze({
   chat: "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.",
   recherche: "Du recherchierst Fakten für ein Buch. Nenne zu jeder Aussage eine Quelle, wenn du eine kennst; ohne Quelle sagst du es ausdrücklich. Erfinde keine Titel, Zahlen oder Zitate.",
@@ -3132,7 +3133,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "d2ddef92fda9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "8e8908130495", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
