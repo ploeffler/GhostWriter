@@ -1,8 +1,11 @@
 import base64
 import io
+import pathlib
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
+
+import yaml
 
 from scripts import merge_watch
 from scripts.merge_watch import (
@@ -14,6 +17,8 @@ from scripts.merge_watch import (
     merge_one,
     needs_attention,
 )
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def pr(**changes):
@@ -40,9 +45,10 @@ def checks(validate="success", library="success", extra=None):
 class FakeApi:
     """Steht für die GitHub-API; nur die vom Wächter genutzten Wege."""
 
-    def __init__(self, pulls, conflicts=()):
+    def __init__(self, pulls, conflicts=(), fail_dispatch=False):
         self.pulls = pulls
         self.conflicts = set(conflicts)
+        self.fail_dispatch = fail_dispatch
         self.calls = []
         self.manifest = base64.b64encode(b"version: 1.9.20\n").decode()
 
@@ -58,6 +64,10 @@ class FakeApi:
             return {"check_runs": [{"name": "validate", "status": "completed", "conclusion": "success"}]}
         if path.endswith("/reviews?per_page=100"):
             return []
+        if path.endswith("/actions/workflows/validate.yml/dispatches"):
+            if self.fail_dispatch:
+                raise RuntimeError("gh: Resource not accessible by integration (HTTP 403)")
+            return {}
         if path.endswith("/merge"):
             number = int(path.split("/")[-2])
             if number in self.conflicts:
@@ -295,6 +305,23 @@ class MergeOneTests(unittest.TestCase):
         self.assertTrue(done)
         self.assertIn("#11 gemergt", line)
 
+    def test_merge_starts_validate_on_main(self):
+        api = FakeApi([])
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=12), dry_run=False)
+        self.assertTrue(done)
+        self.assertIn(("POST", "repos/o/r/actions/workflows/validate.yml/dispatches"), api.calls)
+        self.assertIn("validate` auf `main` gestartet", line)
+
+    def test_failed_dispatch_keeps_the_merge_result(self):
+        api = FakeApi([], fail_dispatch=True)
+        with patch("scripts.merge_watch.gh", api):
+            done, line = merge_one("o/r", pr(number=13), dry_run=False)
+        self.assertTrue(done)
+        self.assertIn("#13 gemergt", line)
+        self.assertIn("nicht gestartet", line)
+        self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
+
 
 class MainLoopTests(unittest.TestCase):
     def test_conflict_pr_does_not_stop_the_run(self):
@@ -309,6 +336,23 @@ class MainLoopTests(unittest.TestCase):
         self.assertIn("übersprungen #21: Konflikt mit main (HTTP 405)", text)
         self.assertIn("#22 gemergt", text)
         self.assertEqual(api.calls.count(("POST", "repos/o/r/issues/806/comments")), 1)
+        self.assertEqual(
+            api.calls.count(("POST", "repos/o/r/actions/workflows/validate.yml/dispatches")), 1)
+
+
+class WorkflowPermissionTests(unittest.TestCase):
+    """#1519: Der Wächter startet `validate` per API und braucht dafür `actions: write`."""
+
+    def setUp(self):
+        self.data = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / "merge-watch.yml").read_text(encoding="utf-8"))
+
+    def test_token_may_start_workflows(self):
+        self.assertEqual(self.data["permissions"].get("actions"), "write")
+
+    def test_merge_still_writes_contents_and_comments(self):
+        self.assertEqual(self.data["permissions"].get("contents"), "write")
+        self.assertEqual(self.data["permissions"].get("issues"), "write")
 
 
 if __name__ == "__main__":
