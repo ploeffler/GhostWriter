@@ -80,6 +80,14 @@ const conv = (id, days, o) => Object.assign({id, app_conversation_id:id, sandbox
     assert.equal(String(mem.get("gw.ki.openhands.book") || "").includes("conv-young"), false, "der junge Eintrag bleibt unberührt (nicht gelöscht, aber auch nicht angefasst)");
     assert.deepEqual(figures, ["conv-old"], "Figuren-Eintrag entfernt");
     assert.match(api.gwCleanMessage(), /1 altes Gespräch gelöscht; die Buchinhalte bleiben im Repository\./);
+    assert.match(api.gwCleanMessage(), /Arbeitsordner in der Sandbox bleibt, bis sie neu aufgebaut wird/, "die Meldung nennt den Ordner, der liegen bleibt (#1509, V3)");
+  }
+
+  // 3b) Mehrzahl: zwei alte Gespräche, gleiche Aussage zum Ordner
+  {
+    const {api} = make({store:store(), items:[conv("conv-a", 40), conv("conv-b", 50), conv("conv-anchor", 90)]});
+    assert.equal(await api.gwCleanRun(), 2, "beide alten Gespräche gelöscht");
+    assert.match(api.gwCleanMessage(), /^2 alte Gespräche gelöscht; die Buchinhalte bleiben im Repository\. Der Arbeitsordner/);
   }
 
   // 4) Fehler beim Löschen: still, kein Wurf, Eintrag bleibt

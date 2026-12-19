@@ -45,8 +45,8 @@ async function gwCleanRun(){
     if (typeof ohFigureDel === "function") ohFigureDel(id);
     n++;
   }
-  if (n) GW_CLEAN_MSG = n === 1 ? "1 altes Gespräch gelöscht; die Buchinhalte bleiben im Repository."
-    : n + " alte Gespräche gelöscht; die Buchinhalte bleiben im Repository.";
+  if (n) GW_CLEAN_MSG = (n === 1 ? "1 altes Gespräch gelöscht" : n + " alte Gespräche gelöscht")
+    + "; die Buchinhalte bleiben im Repository. Der Arbeitsordner in der Sandbox bleibt, bis sie neu aufgebaut wird.";
   store.set(GW_CLEAN_AT_KEY, String(Date.now()));
   return n;
 }

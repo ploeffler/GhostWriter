@@ -78,6 +78,7 @@ Model and provider come from `ai.yml` (`ai.default_provider`, `ai.default_model`
 | Count | `GET /api/v1/app-conversations/count` |
 | Send a message | `POST /api/v1/app-conversations/{id}/send-message` |
 | Queue a message | `POST /api/v1/app-conversations/{id}/pending-messages` |
+| Delete a session | `DELETE /api/v1/app-conversations/{id}` |
 | Events | `GET /api/v1/conversation/{id}/events/search?limit=…` |
 | Quota | `GET /api/v1/quota/status` |
 | Create a sandbox | `POST /api/v1/sandboxes` |
@@ -86,6 +87,12 @@ Model and provider come from `ai.yml` (`ai.default_provider`, `ai.default_model`
 | History as ZIP | `GET /api/v1/app-conversations/{id}/download` |
 
 ## One sandbox per library
+
+**Deleting a session does not clear its working folder (#1509, account check V3, 19 Dec 2026):** `DELETE /api/v1/app-conversations/{id}` answers `{"success":true}` and `?ids=<id>` returns `null` afterwards – the record is gone. The session's folder stays in the sandbox: with `sandbox_workspace: "new"` that is `/workspace/project/<session id>` including its files, with `"same"` the shared folder (where everything stays anyway). Measured: after the delete the folder and its file were unchanged (132 KB). The sandbox carries the rest until it is removed with `DELETE /api/v1/sandboxes/{id}` or through "reset". The browser cannot remove the folder: that needs the session key at the agent server, and that key does not belong in the browser (see below).
+
+**Two sessions in the same folder get in each other's way (#1581, V3, 19 Dec 2026, proven):** With `source_conversation_id` + `sandbox_workspace: "same"` both sessions work in the same folder (`pwd` = `/workspace/project`, same host). There is no lock: concurrent read-modify-write of the same file lost half of the writes (final value 12 instead of 24), and two concurrent `git add`/`git commit` failed in **both** sessions with `fatal: Unable to create '.git/index.lock'`. Whoever uses `same` needs the rule "one writer per folder" and serialised git calls.
+
+**Number of sessions per sandbox (#1581, V3, proven):** 22 sessions on one sandbox were accepted without error (about 20 s per start). Idle, a session costs a few MB (2.1 GB of 16 GB with 22 sessions, one `openhands-agent` process). No hard limit appeared up to 22, and neither OpenAPI description names one; the limit is the disk, because `new` creates a separate checkout per session (#1505).
 
 One sandbox carries several sessions. The session record holds `sandbox_id`, `parent_conversation_id` and `sub_conversation_ids`; sessions form a tree on a sandbox. `POST /api/v1/app-conversations` accepts an optional `sandbox_id` and `sandbox_workspace` (`new`/`same`).
 

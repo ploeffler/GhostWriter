@@ -78,6 +78,7 @@ Modell und Anbieter kommen aus `ai.yml` (`ai.default_provider`, `ai.default_mode
 | Anzahl | `GET /api/v1/app-conversations/count` |
 | Nachricht senden | `POST /api/v1/app-conversations/{id}/send-message` |
 | Nachricht zurücklegen | `POST /api/v1/app-conversations/{id}/pending-messages` |
+| Sitzung löschen | `DELETE /api/v1/app-conversations/{id}` |
 | Ereignisse | `GET /api/v1/conversation/{id}/events/search?limit=…` |
 | Kontingent | `GET /api/v1/quota/status` |
 | Sandbox anlegen | `POST /api/v1/sandboxes` |
@@ -86,6 +87,12 @@ Modell und Anbieter kommen aus `ai.yml` (`ai.default_provider`, `ai.default_mode
 | Verlauf als ZIP | `GET /api/v1/app-conversations/{id}/download` |
 
 ## Sandbox je Bibliothek
+
+**Löschen einer Sitzung räumt den Arbeitsordner nicht ab (#1509, Konto-Vorprüfung V3, 19.12.2026):** `DELETE /api/v1/app-conversations/{id}` antwortet mit `{"success":true}`, danach liefert `?ids=<id>` `null` – der Datensatz ist weg. Der Ordner der Sitzung bleibt in der Sandbox: bei `sandbox_workspace: "new"` ist das `/workspace/project/<Sitzungs-ID>` samt Dateien, bei `"same"` der geteilte Ordner (dort bleibt ohnehin alles). Nachgemessen: nach dem Löschen lagen Ordner und Datei unverändert da (132 KB). Die Sandbox selbst trägt den Rest, bis sie mit `DELETE /api/v1/sandboxes/{id}` oder über „Neu initialisieren“ abgeräumt wird. Aus dem Browser ist der Ordner nicht zu entfernen: dafür bräuchte es den Sitzungsschlüssel am Agent-Server, und der gehört nicht in den Browser (siehe unten).
+
+**Zwei Sitzungen im selben Ordner schreiben sich ins Gehege (#1581, V3, 19.12.2026, belegt):** Mit `source_conversation_id` + `sandbox_workspace: "same"` arbeiten beide Sitzungen im selben Ordner (`pwd` = `/workspace/project`, derselbe Host). Es gibt keine Sperre: gleichzeitiges Lesen-Ändern-Schreiben derselben Datei verlor die Hälfte der Schreibvorgänge (Endstand 12 statt 24), und zwei gleichzeitige `git add`/`git commit` scheiterten in **beiden** Sitzungen mit `fatal: Unable to create '.git/index.lock'`. Wer `same` nutzt, braucht die Regel „ein Schreiber je Ordner“ und serialisierte Git-Aufrufe.
+
+**Zahl der Sitzungen je Sandbox (#1581, V3, belegt):** 22 Sitzungen auf einer Sandbox wurden ohne Fehler angenommen (je rund 20 s Start). Im Leerlauf kostet eine Sitzung wenige MB (2,1 GB von 16 GB bei 22 Sitzungen, ein `openhands-agent`-Prozess). Eine harte Grenze war bis 22 nicht zu sehen und steht in keiner der beiden OpenAPI-Beschreibungen; die Grenze ist die Platte, weil `new` je Sitzung einen eigenen Checkout anlegt (#1505).
 
 Eine Sandbox trägt mehrere Sitzungen. Der Sitzungsdatensatz führt `sandbox_id`, `parent_conversation_id` und `sub_conversation_ids`; Sitzungen bilden einen Baum auf einer Sandbox. `POST /api/v1/app-conversations` nimmt optional `sandbox_id` und `sandbox_workspace` (`new`/`same`).
 
