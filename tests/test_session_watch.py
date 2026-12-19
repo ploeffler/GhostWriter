@@ -216,19 +216,21 @@ class QueueTests(unittest.TestCase):
         import json, os, stat, tempfile
         from unittest import mock
 
-        rumpf = "kein Plan"
         kommentare = json.dumps([
             {"body": "<!-- verteilung --> | Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
             {"body": "| Q397 | #1238 | alt | Spur C | 2 h | `b` | – | W2 | GW-CODE-3 1/7 |"},
         ])
         with tempfile.TemporaryDirectory() as ordner:
+            antwort = os.path.join(ordner, "antwort.json")
+            with open(antwort, "w") as datei:
+                datei.write("[" + kommentare + "]")
             skript = os.path.join(ordner, "gh")
             with open(skript, "w") as datei:
                 datei.write(
                     "#!/bin/sh\n"
-                    "case \"$2\" in\n"
-                    "  *comments*) printf '%s' '" + kommentare + "' ;;\n"
-                    "  *) printf '%s' '" + rumpf + "' ;;\n"
+                    "case \"$*\" in\n"
+                    "  *comments*) cat " + antwort + " ;;\n"
+                    "  *) printf '%s' 'kein Plan' ;;\n"
                     "esac\n"
                 )
             os.chmod(skript, os.stat(skript).st_mode | stat.S_IEXEC)
