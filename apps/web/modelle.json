@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "updated": "2026-12-11",
+  "updated": "2026-12-19",
   "hinweis": "Modellliste der Web-App (#525): Modelle, die im Browser laufen. Gleiche Struktur wie faehigkeiten.json (requires/reason). Gewichte kommen erst nach ausdrücklichem Klick von huggingface.co und bleiben im Cache dieses Browsers; Text verlässt das Gerät nie. Messwerte: siehe Kommentar #525 (CPU-Lauf, q4).",
   "runtime": {
     "name": "Transformers.js",
@@ -241,15 +241,14 @@
     {
       "id": "qwen35-08b",
       "name": {
-        "de": "Qwen3.5 0.8B (Probemodell)",
-        "en": "Qwen3.5 0.8B (trial model)"
+        "de": "Qwen3.5 0.8B (Mini)",
+        "en": "Qwen3.5 0.8B (mini)"
       },
       "repo": "onnx-community/Qwen3.5-0.8B-Text-ONNX",
       "dtype": "q4f16",
       "class": "Qwen3_5ForCausalLM",
-      "tier": "probe",
-      "sizeBytes": 469000000,
-      "sizeVerified": false,
+      "tier": "mini",
+      "sizeBytes": 489175412,
       "license": "Apache 2.0",
       "requires": {
         "webgpu": true,
@@ -261,13 +260,43 @@
       "thinking": false,
       "audio": false,
       "note": {
-        "de": "Probemodell für schwache Handys: nur einfache Aufgaben, kurze Befehle. Nicht als Vorschlag, nur für die Messung.",
-        "en": "Trial model for weak phones: simple tasks only, short commands. Never suggested, only for measuring."
+        "de": "Kleinstes Modell für schwache Handys (#1110): nur einfache Aufgaben, kurze Befehle; Deutsch ungeprüft. Wird noch nicht vorgeschlagen, bis die Messung am Handy vorliegt.",
+        "en": "Smallest model for weak phones (#1110): simple tasks only, short commands; German untested. Not suggested yet until the measurement on a phone is available."
       },
       "reason": {
         "de": "braucht WebGPU mit shader-f16, mindestens {memoryGB} GB Arbeitsspeicher und {storageFreeGB} GB freien Speicher (kein Rückfall auf q4)",
         "en": "needs WebGPU with shader-f16, at least {memoryGB} GB of memory and {storageFreeGB} GB free space (no fallback to q4)"
-      }
+      },
+      "files": [
+        {
+          "path": "generation_config.json",
+          "size": 120
+        },
+        {
+          "path": "config.json",
+          "size": 1989
+        },
+        {
+          "path": "chat_template.jinja",
+          "size": 7755
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 10027
+        },
+        {
+          "path": "onnx/model_q4f16.onnx",
+          "size": 597442
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 19226111
+        },
+        {
+          "path": "onnx/model_q4f16.onnx_data",
+          "size": 469331968
+        }
+      ]
     },
     {
       "id": "qwen25-05b",

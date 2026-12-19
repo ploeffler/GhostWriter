@@ -75,7 +75,7 @@ function kiQuelle(){
   if (provider && kiKeySet(provider)) return {kind:"key", label:KI_PROVIDERS[provider].name, provider, model:p.provider === provider ? p.model : "", quality:"nicht angegeben", ready:true};
   if (typeof MDL !== "undefined" && MDL.pipe && MDL.loaded){
     const m = MDL.pipe.m, name = m && m.name ? (m.name.de || m.name) : MDL.loaded;
-    const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
+    const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", mini:"Mini", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
     return {kind:"webgpu", label:"Modell auf diesem Gerät", model:name, quality, ready:true};
   }
   return {kind:"none", label:"Keine KI-Quelle", ready:false,

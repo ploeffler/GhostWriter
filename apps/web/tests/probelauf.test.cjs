@@ -123,7 +123,7 @@ api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
   assert.equal(r.cache, "none"); assert.equal(r.max, 160); assert.equal(r.schema, true);
   r.results[4].ev = {...r.results[4].ev, valid:false, toolOk:false, paramsOk:false};
   const text = api.plbSummary(r);
-  assert.match(text, /^GhostWriter Messseite \(Probelauf\)\nApp-Version: 1\.8\.1 \(Bau abc123def456\)\nModell: qwen35-08b \(onnx-community\/Qwen3\.5-0\.8B-Text-ONNX, q4f16, Stufe probe\)/);
+  assert.match(text, /^GhostWriter Messseite \(Probelauf\)\nApp-Version: 1\.8\.1 \(Bau abc123def456\)\nModell: qwen35-08b \(onnx-community\/Qwen3\.5-0\.8B-Text-ONNX, q4f16, Stufe mini\)/);
   assert.match(text, /Gerät: Handy, deviceMemory 6 GB, Kerne 8, WebGPU ja, shader-f16 ja/); assert.match(text, /Ladezeit \(Modellstart\): 12,5 s/); assert.match(text, /Startbedarf laut Prüfung: \d/);
   assert.match(text, /Gewichte im Cache: nicht gefunden/);
   assert.match(text, /Einstellungen: greedy \(do_sample:false\), Denkmodus aus, Werkzeugschema mit, höchstens 160 neue Token/);
