@@ -1339,6 +1339,8 @@ function kiOhProfileModels(b){
   const items = Array.isArray(pr) ? pr : pr && typeof pr === "object" ? Object.values(pr) : [];
   return items.map(x => x && x.model).filter(Boolean);
 }
+/* Meldung zu „Modelle holen“ gehört zum Zugang (#1362): eigener Platz in der Zeile, sonst das Feld des Abschnitts. */
+const kiAccessMsgEl = id => $("ki-access-msg-" + id) || $("ki-ser-msg-" + id) || $("setkiaccess") || $("setkiseries");
 async function kiFetchAccessModels(id){
   const c = kiAccessList().find(x => x.id === id); if (!c) throw {message:"Unbekannter Zugang."};
   const key = kiKeyValue(c.key_name); if (!key && id !== "local") throw {message:"Für " + c.name + " fehlt der Schlüssel " + c.key_name + "."};
@@ -2336,8 +2338,8 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-forget"){ ev.preventDefault(); ohForget(b.dataset.id); OH_SESSIONS_MSG = "Eintrag verworfen."; return settingsView("ki"); }
   if (a === "ki-access-save"){ ev.preventDefault(); const el = $("setkiaccess"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
-  if (a === "ki-access-models"){ ev.preventDefault(); const el = $("setkiaccess") || $("setkiseries"); if (el) el.textContent = "Modelle werden geholt …";
-    try { await kiFetchAccessModels(b.dataset.id); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
+  if (a === "ki-access-models"){ ev.preventDefault(); const own = kiAccessMsgEl(b.dataset.id); if (own) own.textContent = "Modelle werden geholt …";
+    try { await kiFetchAccessModels(b.dataset.id); } catch (e) { if (own) own.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "ki-series-save"){ ev.preventDefault(); const el = $("setkiseries"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveSeriesAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "lib-key-save"){ ev.preventDefault();

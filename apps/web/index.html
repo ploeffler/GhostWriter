@@ -2407,7 +2407,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "65cfed2bc815", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "363afaa8f2cb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -2563,10 +2563,11 @@ function kizTabelle(o){
     const modell = level === "book"
       ? `${kizText(r.model)}<div class="dim">${esc(kizHerkunftText(r.origin.model, level))}</div>`
       : `<input id="${pre}-model-${def.id}" type="text" list="${pre}-models-${def.id}" value="${esc(kizHat(own, "model") ? own.model : "")}" placeholder="${esc(r.origin.model === "inherit" ? r.model : "Modellname")}" style="width:100%"${sperre}><datalist id="${pre}-models-${def.id}">${((models[def.id] || [])).map(m => `<option value="${esc(m)}">`).join("")}</datalist>${hinweis("model")}`;
-    /* Die URL des eigenen Servers steht in derselben Zeile wie sein Modell (#1440). */
+    /* Die URL des eigenen Servers steht in derselben Zeile wie sein Modell (#1440). Die Meldung zu „Modelle holen“
+       gehört zum Zugang, nicht unter die ganze Tabelle (#1362). */
     const url = level === "book"
       ? (def.id !== "local" ? "" : `<div style="margin-top:4px">${kizText(r.base_url)}<div class="dim">${esc(kizHerkunftText(r.origin.base_url, level))}</div></div>`)
-      : `<div class="row" style="gap:6px;margin-top:4px">${def.id === "local" ? `<input id="${pre}-url-${def.id}" type="url" value="${esc(kizHat(own, "base_url") ? own.base_url : "")}" placeholder="${esc(r.origin.base_url === "inherit" ? r.base_url : KI_SRV_DEFAULT)}" style="min-width:180px"${sperre}>` : ""}<button class="btn" data-act="ki-access-models" data-id="${def.id}"${sperre}>Modelle holen</button></div>${def.id === "local" ? hinweis("base_url") : ""}`;
+      : `<div class="row" style="gap:6px;margin-top:4px">${def.id === "local" ? `<input id="${pre}-url-${def.id}" type="url" value="${esc(kizHat(own, "base_url") ? own.base_url : "")}" placeholder="${esc(r.origin.base_url === "inherit" ? r.base_url : KI_SRV_DEFAULT)}" style="min-width:180px"${sperre}>` : ""}<button class="btn" data-act="ki-access-models" data-id="${def.id}"${sperre}>Modelle holen</button></div><div class="dim" id="${pre}-msg-${def.id}" role="status"></div>${def.id === "local" ? hinweis("base_url") : ""}`;
     const key = level === "book"
       ? `${kizText(r.key_name)}<div class="dim">${esc(kizHerkunftText(r.origin.key_name, level))}</div>`
       : `<input id="${pre}-key-${def.id}" type="text" value="${esc(kizHat(own, "key_name") ? own.key_name : "")}" placeholder="${esc(r.origin.key_name === "inherit" ? r.key_name : "KEY_NAME")}" style="width:100%"${sperre}>${hinweis("key_name")}`;
@@ -3949,6 +3950,8 @@ function kiOhProfileModels(b){
   const items = Array.isArray(pr) ? pr : pr && typeof pr === "object" ? Object.values(pr) : [];
   return items.map(x => x && x.model).filter(Boolean);
 }
+/* Meldung zu „Modelle holen“ gehört zum Zugang (#1362): eigener Platz in der Zeile, sonst das Feld des Abschnitts. */
+const kiAccessMsgEl = id => $("ki-access-msg-" + id) || $("ki-ser-msg-" + id) || $("setkiaccess") || $("setkiseries");
 async function kiFetchAccessModels(id){
   const c = kiAccessList().find(x => x.id === id); if (!c) throw {message:"Unbekannter Zugang."};
   const key = kiKeyValue(c.key_name); if (!key && id !== "local") throw {message:"Für " + c.name + " fehlt der Schlüssel " + c.key_name + "."};
@@ -4946,8 +4949,8 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-forget"){ ev.preventDefault(); ohForget(b.dataset.id); OH_SESSIONS_MSG = "Eintrag verworfen."; return settingsView("ki"); }
   if (a === "ki-access-save"){ ev.preventDefault(); const el = $("setkiaccess"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
-  if (a === "ki-access-models"){ ev.preventDefault(); const el = $("setkiaccess") || $("setkiseries"); if (el) el.textContent = "Modelle werden geholt …";
-    try { await kiFetchAccessModels(b.dataset.id); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
+  if (a === "ki-access-models"){ ev.preventDefault(); const own = kiAccessMsgEl(b.dataset.id); if (own) own.textContent = "Modelle werden geholt …";
+    try { await kiFetchAccessModels(b.dataset.id); } catch (e) { if (own) own.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "ki-series-save"){ ev.preventDefault(); const el = $("setkiseries"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveSeriesAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "lib-key-save"){ ev.preventDefault();
