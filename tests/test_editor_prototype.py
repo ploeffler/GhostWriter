@@ -198,6 +198,13 @@ class EditorPrototype(unittest.TestCase):
         self.assertIn('PASS:', r.stdout)
 
     @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
+    def test_pfad_unter_dem_kopf(self):   # #1492, Q359: eigener Zeile unter dem Kopf, einzeilig, auf schmalen Fenstern rollbar
+        runner = ROOT / 'apps' / 'web' / 'tests' / 'pfadleiste-browser.cjs'
+        r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('PASS:', r.stdout)
+
+    @unittest.skipUnless(os.environ.get('GW_TEST_PLAYWRIGHT'), 'Echter Browsertest: GW_TEST_PLAYWRIGHT auf playwright-core setzen')
     def test_buchtitel_30px_und_umbruch(self):   # #1573, Q390: Buchtitel über die Schriftskala, langer Titel bricht um
         runner = ROOT / 'apps' / 'web' / 'tests' / 'buchtitel-browser.cjs'
         r = subprocess.run([shutil.which('node'), str(runner)], capture_output=True, text=True, timeout=180)
