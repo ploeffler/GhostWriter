@@ -25,8 +25,14 @@ function editorAssets(){
 }
 function editorRelease(){
   const a = GW_EDITOR.active;
-  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); }
+  if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); if (a.toolbar) a.toolbar.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
+}
+/* „+ Baustein“ (#792) erst, wenn der Katalog der Plugins gelesen ist; die Leiste selbst wartet nie auf das Netz (#1585). */
+function editorBaustein(host, action){
+  const b = document.createElement("button"); b.type = "button"; b.className = "gw-editor-tool gw-bs-btn";
+  b.textContent = "+ Baustein"; b.title = "Baustein aus den eingeschalteten Plugins einfügen";
+  b.addEventListener("click", action); host.appendChild(b); return b;
 }
 function editorLabel(area){
   const l = area.labels && area.labels[0];
@@ -57,19 +63,12 @@ async function editorAttach(name, root){
   }
   if (!area.isConnected || GW_EDITOR.active) return; // inzwischen in einen anderen Abschnitt gewechselt
   if (GW_EDITOR.mode === "milkdown"){
-    let md;
+    let md, toolbar = null;
     try {
       md = await milkdownCreate(area);
       md.host.setAttribute("aria-label", label);
-      const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;
-      const toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307)
-      if (toolbar){
-        if (bs){
-          const b = document.createElement("button"); b.type = "button"; b.className = "gw-editor-tool gw-bs-btn"; b.textContent = bs.icon; b.title = bs.title;
-          b.addEventListener("click", () => bs.action(md)); toolbar.appendChild(b);
-        }
-        md.host.before(toolbar); md.gui.toolbar = toolbar;
-      }
+      toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307), sofort und ohne Netzwarten
+      if (toolbar){ md.host.before(toolbar); md.gui.toolbar = toolbar; }
       let locked;
       const syncLock = () => {
         const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
@@ -79,23 +78,31 @@ async function editorAttach(name, root){
         if (typeof markBarUpdate === "function") markBarUpdate(md);
       };
       const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-      GW_EDITOR.active = {area, initial, editor:md, observer, destroy:md.destroy,
-        bsOff:bs ? bsAttach(md) : null, markOff:typeof markAttach === "function" ? markAttach(md) : null}; syncLock();
+      GW_EDITOR.active = {area, initial, editor:md, observer, destroy:md.destroy, toolbar,
+        markOff:typeof markAttach === "function" ? markAttach(md) : null}; syncLock();
+      if (toolbar && typeof bsTool === "function"){
+        Promise.resolve().then(() => bsTool()).then(bs => {
+          if (!bs || !toolbar.isConnected || !GW_EDITOR.active || GW_EDITOR.active.editor !== md) return;
+          const b = editorBaustein(toolbar, () => bs.action(md)); if (locked) b.disabled = true;
+          const off = typeof bsAttach === "function" ? bsAttach(md) : null;
+          if (off && GW_EDITOR.active && GW_EDITOR.active.editor === md) GW_EDITOR.active.bsOff = off;
+        }).catch(() => {});
+      }
     } catch (e) {
+      if (toolbar) toolbar.remove();
       if (md) md.destroy();
       area.hidden = false; const n = document.createElement("p");
       n.textContent = e && /^Milkdown/.test(e.message) ? e.message : "Milkdown nicht verfügbar; das normale Textfeld bleibt benutzbar."; area.before(n);
     }
     return;
   }
-  const bs = typeof bsTool === "function" ? await bsTool().catch(() => null) : null;   // „+ Baustein“ (#792): nur mit eingeschalteten Plugins, die Bausteine mitbringen
   const E = window.EasyMDE;
   const tools = [["bold", E.toggleBold, "Fett"], ["italic", E.toggleItalic, "Kursiv"],
     ["unordered-list", E.toggleUnorderedList, "Liste"], ["preview", E.togglePreview, "Vorschau"],
     ["fullscreen", E.toggleFullScreen, "Vollbild"]];
   const editor = new E({element:area, forceSync:true, autoDownloadFontAwesome:false, spellChecker:false,
     autosave:{enabled:false}, status:false, uploadImage:false, minHeight:"320px", tabSize:2,
-    toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})).concat(bs ? [bs] : []),
+    toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
     previewRender:editorPreview});
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
   note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
@@ -118,7 +125,16 @@ async function editorAttach(name, root){
     if (typeof markBarUpdate === "function") markBarUpdate(editor);   // Leiste für die Auswahl (#756)
   };
   const observer = new MutationObserver(syncLock); observer.observe(root, {subtree:true, attributes:true, attributeFilter:["disabled", "readonly", "class"]});
-  GW_EDITOR.active = {area, initial, editor, observer, note, bsOff:bs ? bsAttach(editor) : null, markOff:typeof markAttach === "function" ? markAttach(editor) : null}; syncLock();
+  GW_EDITOR.active = {area, initial, editor, observer, note,
+    markOff:typeof markAttach === "function" ? markAttach(editor) : null}; syncLock();
+  if (typeof bsTool === "function"){
+    Promise.resolve().then(() => bsTool()).then(bs => {
+      if (!bs || !editor.gui || !editor.gui.toolbar || !GW_EDITOR.active || GW_EDITOR.active.editor !== editor) return;
+      const b = editorBaustein(editor.gui.toolbar, () => bs.action(editor)); if (locked) b.disabled = true;
+      const off = typeof bsAttach === "function" ? bsAttach(editor) : null;
+      if (off && GW_EDITOR.active && GW_EDITOR.active.editor === editor) GW_EDITOR.active.bsOff = off;
+    }).catch(() => {});
+  }
 }
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (previous) previous(name, root); editorAttach(name, root);

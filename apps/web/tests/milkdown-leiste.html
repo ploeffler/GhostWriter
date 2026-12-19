@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formatierungsleiste im Editor (#1585)</title>
+<base href="../">
+<div id="gw"></div>
+<p id="result">RUN</p>
+<script>
+const GW_PORTS = {};
+const storeData = { "gw.editor": "milkdown" };
+const store = { get: k => storeData[k] == null ? null : storeData[k], set: (k, v) => { storeData[k] = v; } };
+/* Der Katalog der Bausteine antwortet nie (langsames oder hängendes Netz): Die Leiste muss trotzdem stehen (#1585). */
+function bsTool(){ return new Promise(() => {}); }
+</script>
+<script src="milkdown-editor-web.js"></script>
+<script src="editor-web.js"></script>
+<script>
+(async () => {
+  const result = document.getElementById("result");
+  const assert = (v, m) => { if (!v) throw Error(m); };
+  const wait = async (fn) => { for (let i = 0; i < 200 && !fn(); i++) await new Promise(r => setTimeout(r, 25)); if (!fn()) throw Error("Zeitüberschreitung"); };
+  const sichtbar = el => !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+  try {
+    const gw = document.getElementById("gw");
+    gw.innerHTML = '<div class="gw-lockable"><textarea id="gw-ms"># Erster Abschnitt\n\nText mit **fett**.</textarea></div>';
+    GW_PORTS.afterRender("abschnitt-bearbeiten", gw);
+    await wait(() => document.querySelector(".gw-milkdown"));
+    assert(GW_EDITOR.mode === "milkdown", "Modus nicht erkannt: " + GW_EDITOR.mode);
+    const bar = gw.querySelector(".gw-md-toolbar"), host = gw.querySelector(".gw-milkdown");
+    assert(bar, "Milkdown-Leiste fehlt");
+    assert(bar.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING, "Leiste steht nicht vor dem Editorfeld");
+    const namen = Array.from(bar.querySelectorAll("button, select")).map(e => e.getAttribute("aria-label") || e.title || "");
+    for (const teil of ["Fett", "Kursiv", "Aufzählung", "Link", "Überschrift"]) assert(namen.some(n => n.indexOf(teil) >= 0), "Knopf fehlt: " + teil);
+    assert(sichtbar(bar), "Milkdown-Leiste ist nicht sichtbar");
+    GW_PORTS.afterRender("abschnitt-bearbeiten", gw);
+    await wait(() => gw.querySelector(".gw-milkdown") && GW_EDITOR.active);
+    assert(gw.querySelectorAll(".gw-md-toolbar").length === 1, "Leiste steht nach dem Neuaufbau doppelt");
+    /* EasyMDE: eigene Leiste, ebenfalls ohne Warten auf den Baustein-Katalog */
+    storeData["gw.editor"] = "easymde"; editorRelease();
+    GW_PORTS.afterRender("abschnitt-bearbeiten", gw);
+    await wait(() => gw.querySelector(".EasyMDEContainer .editor-toolbar"));
+    const emde = gw.querySelector(".EasyMDEContainer .editor-toolbar");
+    assert(emde.querySelectorAll("button").length >= 5, "EasyMDE-Leiste ohne Knöpfe");
+    assert(sichtbar(emde), "EasyMDE-Leiste ist nicht sichtbar");
+    result.textContent = "PASS: Leiste in Milkdown und EasyMDE sichtbar, vor dem Editorfeld, ohne Doppelung.";
+  } catch (e) {
+    result.textContent = "FAIL: " + (e && e.stack || e);
+  }
+})();
+</script>
+</html>
