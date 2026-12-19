@@ -153,6 +153,19 @@ def rollen_aus_queue(text):
     }
 
 
+def queue_offen(queue, offen_nummern):
+    """Queue-Zeilen ohne geschlossene Issues (#1609).
+
+    Der Wecktext nennt sonst Zeilen, deren Issue längst zu ist – die Rolle
+    sucht dann Arbeit, die es nicht mehr gibt.
+    """
+    offen = set(offen_nummern or ())
+    return {
+        rolle: [zeile for zeile in (zeilen or []) if zeile[1] in offen]
+        for rolle, zeilen in (queue or {}).items()
+    }
+
+
 def verteil_text(repo):
     """Gültige Zuteilung: neuester markierter Kommentar in #806, sonst der Rumpf.
 
@@ -384,9 +397,9 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     issues = offene_issues(repo)
     haelt = haltende_rollen(issues)
     offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
-    queue = queue_zeilen(verteil_text(repo))
+    queue = queue_offen(queue_zeilen(verteil_text(repo)), offen_nummern)
     for rolle, zeilen_der_rolle in queue.items():
-        zeilen = {nummer for _, nummer, _ in zeilen_der_rolle if nummer in offen_nummern}
+        zeilen = {nummer for _, nummer, _ in zeilen_der_rolle}
         if zeilen:
             haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
     gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
