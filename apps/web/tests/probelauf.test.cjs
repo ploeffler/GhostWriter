@@ -9,7 +9,7 @@ const clock = {t:0}, perf = {now:() => clock.t};
 const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf-aufgaben-text") ? txt : String(u).includes("probelauf") ? set : list}), $: () => null, esc: escHtml, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance:perf, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.8.1"; ctx.APP_BUILD = "abc123def456";
 const m = harness.read("einstellungen-web.js").match(/function setEval[\s\S]*?\n}\n/); assert.ok(m);
-vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats, plbTextLoad, plbTextMessages, plbTextNorm, plbDist, plbTextExtra, plbTextCut, plbTextEvaluate, plbTextSummary, plbTextRun};", ctx);
+vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats, plbTextLoad, plbTextMessages, plbTextNorm, plbDist, plbTextExtra, plbTextCut, plbTextEvaluate, plbTextSummary, plbTextRun, plbDenkHinweis, plbMitHinweis};", ctx);
 const api = ctx.api, J = v => JSON.parse(JSON.stringify(v));
 
 // Aufgabensatz: rund 20 deutsche und 5 englische Befehle, kleine Werkzeugliste, jede Erwartung passt zu einem Werkzeug und seinen Parametern
@@ -132,6 +132,14 @@ api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
   assert.match(text, /Ende-zu-Ende-Zeit \(Median, Warmlauf\): 0,20 s/);
   assert.match(text, /Token pro Sekunde \(Median, Warmlauf\): 6,7 Token\/s/);
   assert.match(text, /Zählweise der Tokenzahl: 27 native, 0 Schätzung, 0 unbekannt/);
+  // #1391: Denkmodus-Hinweis nur bei auffällig langer Dauer oder eingeschaltetem Denken, direkt unter der Dauer
+  assert.equal(api.plbDenkHinweis(5, {thinking:false}), "", "kurze Messung ohne Denkmodus: kein Hinweis");
+  assert.match(api.plbDenkHinweis(42, {thinking:false}), /^Auffällig lange Dauer: Modelle mit Denkmodus brauchen ein Vielfaches an Zeit/);
+  assert.match(api.plbDenkHinweis(5, {thinking:true}), /^Denkmodus ist an: /);
+  assert.equal(text.includes("Denkmodus brauchen"), false, "0,20 s lösen keinen Hinweis aus");
+  const slow = J(r); slow.results.filter(x => x.gruppe === "warm").forEach(x => { x.gen.totalSec = 42; });
+  const sl = api.plbSummary(slow).split("\n"), si = sl.findIndex(l => l.startsWith("Ende-zu-Ende-Zeit (Median, Warmlauf):"));
+  assert.match(sl[si], /42,00 s/); assert.match(sl[si + 1], /think: false/);
   assert.match(text, new RegExp("Aufgaben: " + set.tasks.length + "\\nGültiger Werkzeugaufruf: " + (set.tasks.length - 1) + " von " + set.tasks.length + "\\n"));
   assert.match(text, /de01: richtig \| erstes sichtbares Textstück 0,05 s, Ende-zu-Ende 0,20 s, Token 17 \(native\), Rate 6,7 Token\/s aus 2 Token-Ereignissen/);
   assert.match(text, /de01 \(Warmlauf\): richtig/);
@@ -234,6 +242,10 @@ api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
   assert.match(ts, new RegExp("Zulässig: " + TT.length + " von " + TT.length)); assert.match(ts, /Zeichen-Editierdistanz: Median 0/);
   assert.match(ts, /Werkzeugschema aus \(Textpfad\)/); assert.match(ts, /Normalisierung: NFC, ein Leerraum/); assert.match(ts, /zählt nicht in die Textabnahme/);
   assert.ok(!ts.includes(TT[0].eingabe) && !ts.includes(TT[1].eingabe), "kein Aufgabentext im Ergebnis, nur Kennungen");
+  assert.equal(ts.includes("Denkmodus brauchen"), false, "kurze Textmessung ohne Denkmodus: kein Hinweis");
+  const slowT = J(rt); slowT.results.filter(x => x.gruppe === "warm").forEach(x => { x.gen.totalSec = 42; });
+  const tsl = api.plbTextSummary(slowT).split("\n"), tsi = tsl.findIndex(l => l.startsWith("Ende-zu-Ende-Zeit (Median, Warmlauf):"));
+  assert.match(tsl[tsi + 1], /Auffällig lange Dauer: .*think: false/, "auch die Textmessung nennt den Hinweis");
   // Abbruch: Teilergebnis als abgebrochen, danach kein weiterer Absatz, Folgelauf läuft sauber
   n2 = 0; api.MDL.pipe = {m:q, proc, model:{generate: async o => { if (n2 === 4) api.PLB.stop = true; const t = n2 < 3 ? TT[0] : TT[n2 - 2]; n2++; o.streamer.cb(t.referenz); }}};
   const rAbb = await api.plbTextRun(q, () => {});
