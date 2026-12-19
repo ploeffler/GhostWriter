@@ -2,7 +2,7 @@
 // Setzt die Kapitelzeile der Vorlage (vendor/gw-lite.js) in die gebaute index.html und misst den Titel bei Spaltenbreiten 200, 250 und 400 px.
 "use strict";
 const path = require("node:path"), fs = require("node:fs");
-const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
+const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 const lite = fs.readFileSync(path.join(__dirname, "..", "vendor", "gw-lite.js"), "utf8");
 const row = /<button[^>]*class=\\"gw-ch gw-card\\"[^>]*>[\s\S]*?<\/button>/.exec(lite);
 if (!row) throw Error("Kapitelzeile nicht in gw-lite.js gefunden");

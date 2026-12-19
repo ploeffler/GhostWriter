@@ -5,7 +5,7 @@
 // bei langem Titel genauso weit rechts wie bei kurzem – der Titel schiebt sie nicht weg.
 "use strict";
 const path = require("node:path");
-const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
+const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 const KURZ = "Wie alles begann";
 const LANG = "Ein sehr langer Buchtitel, der zeigt, wie die Kopfzeile der Buchübersicht mit viel Text umgeht";
 const ZEILE = 1.3 * 30;

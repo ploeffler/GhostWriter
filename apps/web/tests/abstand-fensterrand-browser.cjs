@@ -3,7 +3,7 @@
 // Einstellungsansicht bei 1400, 1920 und 2560 px mit Einstellung 15 und 240 px.
 "use strict";
 const path = require("node:path");
-const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
+const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 // Buch, Kapitel und Abschnitt nutzen .desk (Inhalt und Chat), Figuren und Einstellungen .one.
 const VIEWS = [
   ["Buch", '<div class="desk"><div><p id="t">Text</p></div><div>Chat</div></div>'],

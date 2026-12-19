@@ -4,9 +4,7 @@
 // aktuelle Glied (rechts) nach dem Aufbau sichtbar ist. Keine Netzverbindung: die Seite wird nur gezeichnet.
 "use strict";
 const path = require("node:path");
-let chromium;
-try { ({chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core")); }
-catch (e) { console.log("SKIP: playwright-core nicht gefunden (GW_TEST_PLAYWRIGHT setzen)"); process.exit(0); }
+const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 const PFAD = ["ploeffler/GhostWriter", "Barawitzka's Neffe", "Barawitzkas Neffe", "Kapitel 1", "3.2"];
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.GW_TEST_BROWSER || undefined, headless: true, args: ["--no-sandbox"]});
