@@ -1504,10 +1504,38 @@ function kiBody(){
     : `<section class="card"><b>KI-Anbieter (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
   return kiExecutorCard() + provider + kiSeriesCard() + kiConfigCard() + ohBody();
 }
-/* Reiter „Modelle und Zugänge“ (#1582): Gerüst. Die Zugänge selbst bearbeitet bis Q415 die Bibliothek. */
+/* Schlüssel von Claude (Anthropic) und Verbindungstest (#1584, Q415). Der Wert liegt nur in diesem Browser:
+   nicht geräteübergreifend, nicht im Repository, nie in einer Meldung. Die Anfrage selbst stellt
+   ai/anthropic-web.js; hier stehen nur Feld, Knöpfe und der Klartext des Ergebnisses. */
+function anthropicKeyStored(){ return typeof gwAnthropicKey === "function" && !!gwAnthropicKey(); }
+function anthropicKeyCard(){
+  const has = anthropicKeyStored();
+  return `<section class="card"><b>Claude (Anthropic)</b><p class="dim" style="margin:6px 0">Der Schlüssel wird <b>nur in diesem Browser</b> gespeichert: nicht auf anderen Geräten, nicht im Repository. Gespeicherte Schlüssel werden nie angezeigt. Ohne Schlüssel bleibt OpenHands der Weg.</p>
+    <table class="kv"><tr><td>Schlüssel<div class="dim">${has ? "gespeichert" : "kein Schlüssel"}</div></td><td>
+      <input type="password" id="set-anth-key" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-anth-key-save">Speichern</button><button class="btn" data-act="set-anth-key-del">Löschen</button><button class="btn" data-act="set-anth-test">Verbindung testen</button></div></td></tr></table>
+    <p class="dim" style="margin:6px 0">Der Test schickt eine winzige Anfrage ohne Buchinhalt und nennt Modell und Antwort.</p>
+    <div id="setanth" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+/* Der Verbindungstest heißt in der Schnittstelle A1 (#1643) gwAnthropicConnect; bis sie gemergt ist, gilt der
+   bereits ausgelieferte gwAnthropicTest aus #1640. Beide liefern dieselbe Form {ok, model, text, message}. */
+function anthropicConnectFn(){
+  if (typeof gwAnthropicConnect === "function") return gwAnthropicConnect;
+  if (typeof gwAnthropicTest === "function") return gwAnthropicTest;
+  return null;
+}
+async function anthropicTestText(){
+  const connect = anthropicConnectFn();
+  if (!connect) return "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen.";
+  const r = await connect();
+  if (!r || !r.ok) return (r && r.message) || "Der Verbindungstest ist gescheitert.";
+  const said = String(r.text || "").trim();
+  return "Verbindung in Ordnung" + (r.model ? " · Modell " + r.model : "") + (said ? " · Antwort: „" + (said.length > 80 ? said.slice(0, 80) + "…" : said) + "“" : "") + ".";
+}
+/* Reiter „Modelle und Zugänge“ (#1582): Schlüssel der Dienste und der Weg zu den Zugängen der Bibliothek. */
 function kiZugangBody(){
   const n = Object.keys(kiKeys()).length;
-  return `<section class="card"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
+  return anthropicKeyCard() + `<section class="card"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Zugänge der Bibliothek öffnen</button></section>`;
 }
 /* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Reihenfolge nach Zweck; der zuletzt
@@ -2360,6 +2388,15 @@ document.addEventListener("click", async ev => {
     kiKeyWrite(id, v); if (inp) inp.value = ""; return kiKeysBack(); }
   if (a === "set-ki-key-del"){ ev.preventDefault(); kiKeyWrite(b.dataset.id, ""); return kiKeysBack(); }
   if (a === "set-ki-key-test"){ ev.preventDefault(); const el = $("setkikey"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTest(b.dataset.id); } }
+  if (a === "set-anth-key-save"){ ev.preventDefault(); const v = (($("set-anth-key") || {}).value || "").trim();
+    if (!v){ const el = $("setanth"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
+    if (typeof gwAnthropicKeyWrite !== "function"){ const el = $("setanth"); if (el) el.textContent = "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen."; return; }
+    gwAnthropicKeyWrite(v); return settingsView("zugang"); }
+  if (a === "set-anth-key-del"){ ev.preventDefault();
+    if (typeof gwAnthropicKeyWrite !== "function") return;
+    gwAnthropicKeyWrite(""); return settingsView("zugang"); }
+  if (a === "set-anth-test"){ ev.preventDefault(); const el = $("setanth"); if (el) el.textContent = "Wird geprüft …";
+    const t = await anthropicTestText(); if (el) el.textContent = t; else S.msg = {kind:"ok", text:t}; }
   if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
     if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     ohKeyWrite(v); if (S.book) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
