@@ -119,14 +119,30 @@ function kiHeaderInit(){
   btn.dataset.kibound = "1";
   btn.addEventListener("click", kiHeaderOpen);
 }
+/* #1487: Die Lampe zeigte den zuletzt gespeicherten Zustand, bis der Benutzer eine KI-Aktion auslöste.
+   Beim Start, beim Zurückkehren in den Reiter und beim Fokus fragen wir den Zustand deshalb nach –
+   ohne Sandbox-Start, ohne neue Sitzung, also ohne Kontingent (ohBookCheck, nur GETs, 60 s zwischengespeichert). */
+let kiHeaderZuletzt = 0;
+function kiHeaderRefresh(){
+  const jetzt = Date.now();
+  if (jetzt - kiHeaderZuletzt < 30000) return null;
+  kiHeaderZuletzt = jetzt;
+  try {
+    if (typeof ohBookCheck !== "function" || typeof ohKey !== "function" || !ohKey()) return null;
+    if (typeof S === "undefined" || !S.book) return null;
+  } catch (e) { return null; }
+  const vorher = typeof ohCheckGet === "function" ? ohCheckGet() : null;
+  const zurueck = () => { if (vorher && typeof ohCheckWrite === "function") ohCheckWrite(vorher); return kiHeaderRender(); };
+  return Promise.resolve().then(() => ohBookCheck({force:false})).then(r => (r && r.state === "err" ? zurueck() : kiHeaderRender())).catch(zurueck);
+}
 if (typeof GW_PORTS !== "undefined"){
   const prev = GW_PORTS.afterRender;
   GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); kiHeaderRender(); };
 }
 if (typeof document !== "undefined" && document.addEventListener){
-  document.addEventListener("DOMContentLoaded", () => { kiHeaderInit(); kiHeaderRender(); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) kiHeaderRender(); });
+  document.addEventListener("DOMContentLoaded", () => { kiHeaderInit(); kiHeaderRender(); kiHeaderRefresh(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden){ kiHeaderRender(); kiHeaderRefresh(); } });
 }
-if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", kiHeaderRender);
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", () => { kiHeaderRender(); kiHeaderRefresh(); });
 kiHeaderInit();
 kiHeaderRender();
