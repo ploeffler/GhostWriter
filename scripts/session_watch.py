@@ -121,25 +121,31 @@ def verteil_text(repo):
     """Gültige Zuteilung: neuester markierter Kommentar in #806, sonst der Rumpf.
 
     Andere Sitzungen überschreiben den Rumpf (#1610); ein Kommentar mit
-    `VERTEILUNG_MARKE` bleibt stehen und gilt dann allein.
+    `VERTEILUNG_MARKE` bleibt stehen und gilt dann allein. Die Kommentare
+    kommen seitenweise und ohne Sortierung, deshalb wird alles gelesen und
+    der letzte markierte genommen.
     """
-    def lesen(pfad, *zusatz):
+    def lesen(*argumente):
         ergebnis = subprocess.run(
-            ["gh", "api", pfad, *zusatz], capture_output=True, text=True, check=False,
+            ["gh", "api", *argumente], capture_output=True, text=True, check=False,
         )
         return ergebnis.stdout if ergebnis.returncode == 0 else ""
 
-    roh = lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments?per_page=100")
+    roh = lesen(
+        "--paginate", "--slurp",
+        f"repos/{repo}/issues/{QUEUE_ISSUE}/comments?per_page=100",
+    )
     try:
-        kommentare = json.loads(roh or "[]")
+        seiten = json.loads(roh or "[]")
     except ValueError:
-        kommentare = []
+        seiten = []
+    kommentare = [k for seite in seiten for k in (seite or []) if isinstance(k, dict)]
     markiert = [
-        k.get("body") or "" for k in reversed(kommentare)
+        k.get("body") or "" for k in kommentare
         if VERTEILUNG_MARKE in (k.get("body") or "")
     ]
     if markiert:
-        return markiert[0]
+        return markiert[-1]
     return lesen(f"repos/{repo}/issues/{QUEUE_ISSUE}", "--jq", ".body")
 
 
