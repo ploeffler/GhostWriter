@@ -1,0 +1,16 @@
+@media (max-width:520px)|#gw-figur figure.gw-figur-bild figcaption{max-width:112px}
+@media (max-width:520px)|#gw-figur figure.gw-figur-bild img{width:112px!important;height:112px!important}
+@media (max-width:640px)|.gw-figchat-state{font-size:var(--font-11)}
+|#gw-figur figure.gw-figur-bild figcaption{max-width:144px}
+|#gw-figur figure.gw-figur-bild img{width:144px!important;height:144px!important}
+|#gw-figuren .gw-av{width:80px;height:80px}
+|.gw-figchat-state{font-size:var(--font-12);color:var(--text-secondary);white-space:nowrap;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+|.gw-figchat-title{display:flex;align-items:center;gap:var(--space-8);min-height:32px;overflow:hidden}
+|.gw-figur-chip:focus-visible{outline:2px solid var(--border-accent);outline-offset:1px}
+|.gw-figur-chip:hover{border-color:var(--border-strong);color:var(--text-primary)}
+|.gw-figur-chip{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:.5px solid var(--border);background:var(--surface-2);color:var(--text-secondary);font-size:var(--font-11);line-height:1.5;text-decoration:none}
+|.gw-figur-vork-g{display:flex;flex-direction:column;gap:2px}
+|.gw-figur-vork-h{font-size:var(--font-11);color:var(--text-secondary)}
+|.gw-figur-vork-lbl{font-size:var(--font-11);color:var(--text-muted)}
+|.gw-figur-vork-row{display:flex;flex-wrap:wrap;gap:var(--space-4)}
+|.gw-figur-vork{display:flex;flex-direction:column;gap:var(--space-4);margin-top:var(--space-6)}

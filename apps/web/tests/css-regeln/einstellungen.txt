@@ -1,0 +1,15 @@
+|.card{margin-bottom:12px}
+|.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
+|.kv td:first-child{width:38%}
+|.kv{width:100%;border-collapse:collapse;margin:6px 0}
+|.set-head b{font-size:var(--font-20)}
+|.set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+|.set-panel>.card:last-child{margin-bottom:0}
+|.set-panel>.card{margin:0 0 10px}
+|.set-st{display:inline-flex;align-items:center;gap:6px;font-size:var(--font-12);color:var(--text-secondary)}
+|.set-tab .ti{font-size:var(--font-17);line-height:1}
+|.set-tab.on{color:var(--text-primary);border-bottom-color:currentColor;font-weight:600}
+|.set-tab:hover{color:var(--text-primary)}
+|.set-tabstate{margin:0 0 10px;font-size:var(--font-12)}
+|.set-tabs{display:flex;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;margin:0 0 12px;border-bottom:.5px solid var(--border)}
+|.set-tab{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;background:none;border:0;border-bottom:2px solid transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);padding:8px 10px;cursor:pointer}

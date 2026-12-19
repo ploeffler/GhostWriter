@@ -1,0 +1,3 @@
+|#gw-seclabel .gw-tag[tabindex]:focus-visible,.gw-row .gw-tags .gw-tag[tabindex]:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+|#gw-seclabel .gw-tag[tabindex]{cursor:help}
+|.gw-tag-legend{margin:0 0 8px;color:var(--text-muted);font-size:var(--font-11);line-height:1.4}
