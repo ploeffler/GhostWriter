@@ -91,6 +91,7 @@ function make(o){
 
   // 7. Alte Hülle ohne Anschlussmodul: klare Meldung statt Absturz
   t = make();
+  t.ctx.gwAnthropicConnect = undefined;
   t.ctx.gwAnthropicTest = undefined;
   text = await t.api.anthropicTestText();
   assert.match(text, /nicht geladen/);
