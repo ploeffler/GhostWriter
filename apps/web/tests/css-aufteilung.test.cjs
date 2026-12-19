@@ -16,6 +16,7 @@ const teile = includes.filter(f => !UNVERAENDERT.has(f));
 
 // Platzhalter aus Q352: je neues Modul eine JS-Datei mit Kopfkommentar und eine eingebundene CSS-Datei.
 const MODULE = {
+  "buch-baustein-web.js": "buch-baustein.css",
   "spaltengeruest-web.js": "spaltengeruest.css",
   "kapitel-breit-web.js": "kapitel.css",
   "kapitel-tags-web.js": "kapitel-tags.css",

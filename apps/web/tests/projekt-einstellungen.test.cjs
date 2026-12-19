@@ -126,7 +126,9 @@ function buch(o){
   assert.match(h, /<input type="checkbox" name="optout" checked>/, "Widerspruch ist gesetzt");
   assert.match(h, /Die Zustimmung der Bibliothek gilt für alle Bücher und steht in <code>ai\.yml<\/code>: <b>erteilt von o<\/b>/, "Zustimmung der Bibliothek bleibt sichtbar");
   assert.match(h, /cloud_consent: false/);
+  assert.match(h, /<input type="checkbox" data-act="lib-cloud-consent" checked>/, "Freigabe-Haken steht im Buch (#1238)");
   b = buch(); await b.api.psExtraOpen("consent"); assert.match(b.els.app.innerHTML, /<input type="checkbox" name="optout">/, "ohne Eintrag kein Widerspruch");
+  assert.match(b.els.app.innerHTML, /<input type="checkbox" data-act="lib-cloud-consent">/, "Haken ohne Zustimmung nicht gesetzt");
   // Plugins: die Karte des Buchs mit Schaltern, ohne Formular
   b = buch({files:{"ghostwriter.yml":"project:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true\nstructure:\n  chapters: []\n", "ghostwriter-manifest.yml":"plugins:\n  defaults:\n    base: []\n"}});
   b.ctx.S.cfg.plugins = {film:{use_library:true}};   // der geladene Buchstand, wie ihn die App hält

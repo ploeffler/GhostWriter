@@ -110,12 +110,24 @@ function make(o){
   assert.equal(c.api.SET.aiLib.cloud_consent.granted, true);
   assert.equal(c.calls.filter(x => x.gelesen === "ai.yml").length, 1);
 
-  // 6. Die Bibliothek-Einstellungen sagen, dass Bücher die Zustimmung erben
+  // 6. Die Bibliothek-Einstellungen sagen, dass Bücher die Zustimmung erben, und tragen keinen Haken mehr (#1238, Q397)
   c = make({files:{"ai.yml":erlaubt}});
   await c.api.ohConsentLoad();
   const karte = c.api.libCloudConsentCard();
   assert.match(karte, /erben die Zustimmung/);
+  assert.doesNotMatch(karte, /data-act="lib-cloud-consent"/, "der Haken steht im Buch, nicht in den Bibliothek-Einstellungen");
+  assert.match(karte, /Bucheinstellungen › Cloud-Übertragung \(Buch\)/);
   assert(!/nicht automatisch/.test(karte) && !/Rückfallebene/.test(karte));
+
+  // 7. Der Haken im Buch schreibt weiter die Bibliothekszustimmung und kehrt in die Buchansicht zurück
+  m = make({files:{"ai.yml":erlaubt}});
+  await m.api.ohConsentLoad();
+  m.ctx.S.psExtra = {kind:"consent"};
+  let zurueck = 0; m.ctx.psExtraOpen = async k => { zurueck++; return k; };
+  await m.api.libCloudConsentSave(false);
+  assert.equal(zurueck, 1, "nach dem Widerruf zurück in die Buchansicht");
+  assert.equal(m.ctx.window.jsyaml.load(m.files["ai.yml"]).ai.cloud_consent.granted, false);
+  assert.equal(m.ctx.window.jsyaml.load(m.files["ai.yml"]).ai.cloud_consent.revoked_by, "peter");
 
   console.log("cloud-zustimmung.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

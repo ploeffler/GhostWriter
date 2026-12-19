@@ -398,9 +398,13 @@ function psExtraRender(st){
       <label>Modellanbieter<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
       <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
   } else if (kind === "consent"){
-    /* Widerspruch des Buchs (#1301, #1382): Zustimmung der Bibliothek bleibt in ai.yml, hier steht nur das Buch. */
+    /* Freigabe-Haken und Widerspruch (#1238, Q397): der Haken steht hier, im Buch. Die Zustimmung selbst gilt für die
+       Bibliothek und bleibt in ai.yml (#1384); ein Buch kann nur widersprechen, nie erlauben (#1301). */
     const lib = ohConsentLib(), libText = !lib ? "noch nicht erteilt" : lib.granted === true ? `erteilt${lib.granted_at ? " am " + esc(lib.granted_at) : ""}${lib.granted_by ? " von " + esc(lib.granted_by) : ""}` : `widerrufen${lib.revoked_at ? " am " + esc(lib.revoked_at) : ""}${lib.revoked_by ? " von " + esc(lib.revoked_by) : ""}`;
+    const canWrite = typeof ohConsentCanWrite === "function" ? ohConsentCanWrite() : true;
     html = `<p>Die Zustimmung der Bibliothek gilt für alle Bücher und steht in <code>ai.yml</code>: <b>${libText}</b>. Dieses Buch kann nur widersprechen; es kann nie erlauben, was die Bibliothek verbietet.</p>`
+      + `<label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-13);margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${lib && lib.granted === true ? " checked" : ""}${canWrite ? "" : " disabled"}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Gilt für alle Bücher dieser Bibliothek. Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>`
+      + `<p class="dim">Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang. Ohne Zustimmung der Bibliothek startet nichts. Ohne geöffnetes Buch gibt es diesen Haken nicht.</p>`
       + psCheckBox("optout","Dieses Buch widerspricht der Cloud-Übertragung",cfg.cloud_consent === false)
       + `<p class="dim">Mit Widerspruch starten für dieses Buch keine OpenHands-Aufträge. Gespeichert wird <code>cloud_consent: false</code> in <code>ghostwriter.yml</code>; Aufheben entfernt den Eintrag.</p>`;
   } else if (kind === "ai_disclosure"){
