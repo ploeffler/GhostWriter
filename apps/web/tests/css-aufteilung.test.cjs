@@ -1,8 +1,10 @@
 // CSS nach Ansicht aufgeteilt (#1408, Q352): Die Regelmenge des zusammengebauten CSS bleibt gleich.
 // Aufruf: node apps/web/tests/css-aufteilung.test.cjs
-// Nach einer gewollten Regeländerung den Prüfwert neu erzeugen: node apps/web/tests/css-aufteilung.test.cjs --neu
+// Die Erwartung steht als Momentaufnahme in css-regeln.txt (eine Regel je Zeile, sortiert). Neue Regeln gehören
+// dort hinein: node apps/web/tests/css-aufteilung.test.cjs --neu. Bewusst keine feste Zahl und keine Kennung im
+// Test selbst – daran sind parallele CSS-PRs jedes Mal gescheitert (#1408, Merge-Prüfung 18.12.2026).
 "use strict";
-const assert = require("node:assert/strict"), crypto = require("node:crypto"), fs = require("node:fs"), path = require("node:path");
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 
@@ -47,38 +49,25 @@ function rules(css) {
 }
 
 const regeln = teile.flatMap(f => rules(read(f))).map(r => norm(r.context) + "|" + norm(r.selector) + "{" + norm(r.body) + "}").sort();
-const kennung = crypto.createHash("sha256").update(regeln.join("\n")).digest("hex").slice(0, 16);
+const MOMENT = path.join(__dirname, "css-regeln.txt");
 
 if (process.argv.includes("--neu")) {
-  console.log(kennung, regeln.length);
+  fs.writeFileSync(MOMENT, regeln.join("\n") + "\n");
+  console.log("css-regeln.txt neu geschrieben:", regeln.length, "Regeln");
   process.exit(0);
 }
 
-// Prüfwert aus web.css vor der Aufteilung (main, 28448fc): 302 Regeln; #1490 entfernt die drei
-// Regeln der Abschnittsliste (.gw-bw-secs), daher 299; #1426 ergänzt zwei Grundlagenregeln für .desk, daher 301;
-// #1492 entfernt den Info-Bereich und benennt die Listenklasse um (.gw-info-l → .gw-list), Regelzahl bleibt;
-// #1499 ergänzt die Chips der Beziehungen (beziehungen.css), daher 313.
-// #1497 ergänzt neun Regeln für Knopfzeile, Seitenleisten-Symbol und die Lage in der Buchansicht, daher 322.
-// #1486 ergänzt zwei Kopfzeilen-Regeln (header .gear, header .gear>span), daher 324;
-// #1494 verschlankt die Titelzeile des Figurengesprächs und ergänzt Bild und Vorkommen-Chips, daher 327;
-// #1487 ändert nur eine Deklaration (.kistatus ohne max-width), Regelzahl bleibt 327.
-// #1493 ergänzt die Warte-Bewegung (Lampe atmet, drei Punkte) mit Keyframes und der Ruhigstellung, daher 339;
-// danach nur Deklarationen (Abschneiden des Zustandstexts, Kontrastfarben), Regelzahl bleibt 339.
-// #1395 ergänzt Fortschrittsseite und Release-Karte.
-// #1395 ergänzt Fortschrittsseite und Release-Karte.
-// #1489 ergänzt drei Regeln für die Tag-Erklärung.
-// #1488 ergänzt einundzwanzig Regeln für das Spaltengerüst von Kapitel und Figur.
-// #1498 ergänzt vierzehn Regeln für Figuren-Chips, zwei für den Ortsblock mit Suchfeld.
-// #1501 legt den Titelblock ins Raster, blendet die Manuskript-Beschriftung visuell aus und dimmt gesperrte Spalten.
-// #1492 (Q359) setzt den Pfad in eine eigene Zeile unter dem Kopf: vier Regeln in kopfzeile.css, drei Handy-Regeln werden zu einer, daher 450.
-// #1582 (Q396) ersetzt die Akkordeon-Gruppen durch sieben Reiter: drei Regeln mehr, daher 453.
-// #1577 (Q387) ergänzt eine Regel für die Überschrift „Gliederung“ in der linken Spalte.
-// #1572 (Q386) fasst die rechte Symbolgruppe in einen eigenen Block (.tools) und hält die Kopfzeile bis 760 px
-// einzeilig: fünf Regeln mehr, daher 459.
-assert.equal(regeln.length, 459, "Regelzahl des zusammengebauten CSS hat sich geändert");
-assert.equal(kennung, "3aa823bc9557ca88",
-  "Regelmenge des zusammengebauten CSS weicht von web.css vor der Aufteilung ab. " +
-  "Bei einer gewollten Änderung den Wert mit --neu erzeugen und hier eintragen.");
+// Momentaufnahme vergleichen: keine Regel darf verschwinden oder doppelt vorkommen. Neue Regeln sind erlaubt,
+// aber sie gehören in die Momentaufnahme, sonst prüft der Test später nur noch die halbe Wahrheit.
+assert.ok(fs.existsSync(MOMENT), "css-regeln.txt fehlt; mit --neu erzeugen");
+const moment = fs.readFileSync(MOMENT, "utf8").split("\n").map(x => x.trim()).filter(Boolean);
+const jetzt = new Set(regeln), vorher = new Set(moment);
+const fehlt = moment.filter(r => !jetzt.has(r)), dazu = regeln.filter(r => !vorher.has(r));
+const doppelt = regeln.filter((r, i) => i && regeln[i - 1] === r);
+assert.deepEqual(doppelt, [], "Regel doppelt im zusammengebauten CSS: " + doppelt.slice(0, 3).join(" / "));
+assert.deepEqual(fehlt, [], "Regeln fehlen gegenüber css-regeln.txt (" + fehlt.length + "): " + fehlt.slice(0, 3).join(" / "));
+assert.deepEqual(dazu, [], "Neue Regeln stehen noch nicht in css-regeln.txt (" + dazu.length + "): " +
+  dazu.slice(0, 3).join(" / ") + " – mit --neu aufnehmen, wenn die Änderung gewollt ist");
 
 // Jede Ansicht hat ihre Datei; web.css trägt nur noch Grundlagen und wird genau einmal eingebunden.
 assert.equal(includes.filter(f => f === "web.css").length, 1, "web.css genau einmal einbinden");
