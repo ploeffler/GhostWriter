@@ -113,6 +113,97 @@ class HinweiseTest(unittest.TestCase):
         third, _ = hinweise.collect(self.base, self.config, date='2026-11-21', mode='new')
         self.assertEqual(third.name, 'durchsicht-2026-11-21-3.yml')
 
+    def test_combine_uebernimmt_entscheidungen_und_gruppen(self):   # #1576
+        older, od = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        hinweise.decide(older, 'e-001', 'geändert', 'Eigene Fassung')
+        author = next(e['id'] for e in od['autorenentscheidung'] if e['befund'].endswith('#b-002'))
+        hinweise.decide(older, author, 'nein')
+        newer, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef2')
+        self.assertEqual(hinweise.open_count([older, newer]), 3, 'drei verschiedene offene Befunde, nicht sechs')
+        res = hinweise.combine(self.base)
+        self.assertEqual(res['ziel'], newer)
+        self.assertEqual((res['uebernommen'], res['behalten'], res['ueberholt'], res['konflikte']), (2, 0, 0, []))
+        self.assertEqual(res['offen'], 3)
+        self.assertEqual(res['offen_danach'], 1, 'zwei Entscheidungen, ein offener Befund')
+        data = hinweise.read_yaml(newer)
+        auto = next(e for e in data['ohne_autor'] if e['befund'].endswith('#b-001'))
+        self.assertEqual((auto['entscheidung'], auto['neu']), ('geändert', 'Eigene Fassung'))
+        author = next(e for e in data['autorenentscheidung'] if e['befund'].endswith('#b-002'))
+        self.assertEqual(author['entscheidung'], 'nein')
+        self.assertEqual(len(data['ohne_autor']), 1, 'Gruppe bleibt ohne Autor lösbar')
+        self.assertEqual(len(data['autorenentscheidung']), 2, 'Autorenentscheidungen bleiben Autorenentscheidungen')
+        ids = [e['id'] for _, e in hinweise.entries(data)]
+        self.assertEqual(len(ids), len(set(ids)))
+        old = hinweise.read_yaml(older)
+        self.assertEqual(old['zusammengefuehrt_in'], newer.name)
+        self.assertIn('zusammengeführt', old['gesperrt'])
+        self.assertFalse(validate_project.check_project(self.base))
+
+    def test_combine_meldet_konflikt_und_behaelt_die_neuere(self):   # #1576
+        older, _ = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        hinweise.decide(older, 'e-001', 'geändert', 'Fassung aus dem älteren Lauf')
+        newer, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef2')
+        hinweise.decide(newer, 'e-001', 'nein')
+        res = hinweise.combine(self.base)
+        self.assertEqual(len(res['konflikte']), 1)
+        self.assertEqual(res['konflikte'][0]['aeltere_entscheidung'], 'geändert')
+        self.assertEqual(res['konflikte'][0]['neuere_entscheidung'], 'nein')
+        e = next(x for x in hinweise.read_yaml(newer)['ohne_autor'] if x['befund'].endswith('#b-001'))
+        self.assertEqual(e['entscheidung'], 'nein', 'bei Widerspruch gilt die neuere Durchsicht')
+
+    def test_combine_erkennt_ueberholtes_und_haelt_entschiedenes(self):   # #1576
+        older, od = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        author = next(e['id'] for e in od['autorenentscheidung'] if e['befund'].endswith('#b-005'))
+        hinweise.decide(older, author, 'nein')
+        f = self.base / 'editorial/sprache-kap-01.yml'
+        data = yaml.safe_load(f.read_text(encoding='utf-8'))
+        data['befunde'] = [x for x in data['befunde'] if x['id'] != 'b-005']
+        f.write_text(yaml.safe_dump(data, allow_unicode=True), encoding='utf-8')
+        newer, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef2')
+        res = hinweise.combine(self.base)
+        self.assertEqual(res['ueberholt'], 0, 'der entschiedene Befund ist nicht überholt, er bleibt erhalten')
+        self.assertEqual((res['uebernommen'], res['behalten']), (0, 1))
+        kept = next(e for e in hinweise.read_yaml(newer)['autorenentscheidung'] if e['befund'].endswith('#b-005'))
+        self.assertEqual(kept['entscheidung'], 'nein')
+        self.assertIn('nicht mehr offen', kept['notiz'])
+        # ein offener Befund, der im neueren Lauf fehlt, zählt als überholt und wird nicht übernommen
+        older2, _ = hinweise.collect(self.base, self.config, date='2026-11-23', commit='abcdef3')
+        data['befunde'] = [x for x in data['befunde'] if x['id'] != 'b-002']
+        f.write_text(yaml.safe_dump(data, allow_unicode=True), encoding='utf-8')
+        newer2, _ = hinweise.collect(self.base, self.config, date='2026-11-24', commit='abcdef4')
+        res = hinweise.combine(self.base)
+        self.assertEqual(res['ziel'], newer2)
+        self.assertEqual(res['ueberholt'], 1)
+        self.assertNotIn('b-002', [e['befund'] for _, e in hinweise.entries(hinweise.read_yaml(newer2))])
+
+    def test_combine_behaelt_offenes_aus_nicht_gelesener_quelle(self):   # #1576
+        older, _ = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        data = hinweise.read_yaml(older)
+        extra = dict(data['autorenentscheidung'][0])
+        extra.update({'id': 'e-900', 'befund': 'editorial/anderer-bericht.yml#b-900', 'weitere_befunde': []})
+        data['autorenentscheidung'].append(extra)
+        hinweise.write_yaml(older, data)
+        newer, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef2')
+        res = hinweise.combine(self.base)
+        self.assertEqual(res['ueberholt'], 0, 'eine Quelle, die der neuere Lauf nicht gelesen hat, ist nicht überholt')
+        kept = [e for _, e in hinweise.entries(hinweise.read_yaml(newer))
+                if e['befund'] == 'editorial/anderer-bericht.yml#b-900']
+        self.assertEqual(len(kept), 1, 'der offene Befund bleibt sichtbar')
+        self.assertEqual(kept[0]['entscheidung'], 'offen')
+        self.assertIn('nicht gelesen', kept[0]['notiz'])
+
+    def test_combine_braucht_zwei_offene_durchsichten(self):   # #1576
+        hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        with self.assertRaisesRegex(ValueError, 'mindestens zwei'):
+            hinweise.combine(self.base)
+        self.assertEqual(hinweise.main(['combine', str(self.base)]), 1)
+
+    def test_combine_cli(self):   # #1576
+        hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
+        hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef2')
+        self.assertEqual(hinweise.main(['combine', str(self.base)]), 0)
+        self.assertEqual(hinweise.main(['combine', str(self.base)]), 1, 'nichts mehr offen zum Zusammenführen')
+
     def test_decide_and_show(self):
         path, _ = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
         hinweise.decide(path, 'e-001', 'geändert', 'Eigene Fassung')
