@@ -143,5 +143,20 @@ const plain = o => JSON.parse(JSON.stringify(o));
     e => /Bitte eine Frage an die Figur/.test(e.message));
   assert.equal(t.calls.requests.length, 0);
 
+  // 11. Abgeschnittene Figurenantwort: bleibt im Verlauf, wird aber gemeldet
+  t = make({fetch: async (url, init, calls) => ({ok:true, status:200, json: async () => ({id:"msg_x",
+    model:"claude-haiku-5-5", stop_reason:"max_tokens",
+    content:[{type:"text", text:"Ich heiße Anna und wart"}], usage:{input_tokens:20, output_tokens:12}})})});
+  const halbFigur = t.api.gwExecutorMake("anthropic");
+  const halbId = await t.api.gwAnthropicFigurStart("Wer bist du?", {figur:"Anna"});
+  await fertig(halbFigur, halbId);
+  const halbeAntwort = await t.api.gwAnthropicFigurAntwort(halbId, [], "Wer bist du?");
+  assert.equal(halbeAntwort.abgeschnitten, true, "die abgeschnittene Antwort ist markiert");
+  assert.match(halbeAntwort.hinweis, /abgeschnitten/, "der Hinweis sagt es im Klartext");
+  assert.equal(halbeAntwort.verlauf[halbeAntwort.verlauf.length - 1].role, "assistant",
+    "sie bleibt als Gesprächsbeitrag im Verlauf");
+  const volleAntwort = await t.api.gwAnthropicFigurAntwort(halbId, [], "Wer bist du?");
+  assert.equal(volleAntwort.verlauf.length, 2, "kein zweiter Eintrag für dieselbe Frage");
+
   console.log("anthropic-kapitel-figur.test.cjs: ok");
 })();
