@@ -143,9 +143,26 @@ function gwAnthropicFigurVerlauf(verlauf, frage){
   out.push({role:"user", content:text});
   return out;
 }
+/* Grenzen für den Verlauf: ein Figurengespräch wächst sonst bis über die Kontextgrenze und endet im
+   Fehler. Für die Anfrage bleibt der jüngste Teil; die erste Nachricht ist immer eine Frage. Der Verlauf
+   beim Autor bleibt vollständig – gekürzt wird nur, was hinausgeht. */
+const GW_ANTHROPIC_VERLAUF_MAX = 12, GW_ANTHROPIC_VERLAUF_ZEICHEN = 12000;
+function gwAnthropicVerlaufKuerzen(messages, opts){
+  opts = opts || {};
+  const alle = Array.isArray(messages) ? messages : [];
+  const maxN = Number(opts.maxNachrichten) > 0 ? Math.floor(Number(opts.maxNachrichten)) : GW_ANTHROPIC_VERLAUF_MAX;
+  const maxZ = Number(opts.maxZeichen) > 0 ? Math.floor(Number(opts.maxZeichen)) : GW_ANTHROPIC_VERLAUF_ZEICHEN;
+  let out = alle.slice();
+  const zeichen = liste => liste.reduce((n, z) => n + String((z && z.content) || "").length, 0);
+  while (out.length > maxN) out.shift();
+  while (out.length > 1 && zeichen(out) > maxZ) out.shift();
+  while (out.length && out[0].role !== "user") out.shift();
+  if (!out.length && alle.length) out = [alle[alle.length - 1]];
+  return out;
+}
 async function gwAnthropicFigurWeiter(verlauf, frage, opts){
   opts = opts || {};
-  const messages = gwAnthropicFigurVerlauf(verlauf, frage);
+  const messages = gwAnthropicVerlaufKuerzen(gwAnthropicFigurVerlauf(verlauf, frage), opts);
   if (!messages.length)
     throw {code:"ai_lauf", error_class:"invalid", message:"Bitte eine Frage an die Figur eintragen."};
   return gwAnthropicWeg().start(String(frage || ""), Object.assign({}, opts,
