@@ -1162,6 +1162,31 @@ function ohForget(id){
   const last = ohConv(); if (last && last.id === id) ohConvWrite(null);
   OH_SESSIONS = OH_SESSIONS.filter(s => s.id !== id);
 }
+/* Gesundheitsblock der Sandbox (#1251, Q417): frische Antworten von Sandbox, Anker-Sitzung und Repositories.
+   Kein Cache, keine Reparatur: nur lesen und anzeigen. Secrets stehen nicht in den übernommenen Feldern. */
+async function ohGesundheitLaden(){
+  SW.laeuft = true; SW.msg = "";
+  try {
+    const anchor = await ohAnchorResolve();
+    if (!anchor){ SW.daten = swDaten(null, null, null, "none"); SW.at = Date.now(); return SW.daten; }
+    const id = anchor.sandbox_id || "";
+    let sb = null, hinweis = "";
+    if (id){
+      try { sb = await ohSandboxGet(id); }
+      catch (e){ if (e && (e.status === 404 || e.status === 410)) hinweis = "missing"; else throw e; }
+      if (!sb && !hinweis) hinweis = "missing";
+    }
+    let conv = null;
+    if (anchor.conversation_id){
+      const l = await ohFetch("/api/v1/app-conversations?ids=" + encodeURIComponent(anchor.conversation_id));
+      conv = (Array.isArray(l) ? l : (l && (l.items || [])) || [])[0] || null;
+    }
+    SW.daten = swDaten(sb, conv, anchor, hinweis);
+    SW.at = Date.now();
+  } catch (e){ SW.msg = errText(e); SW.daten = null; }
+  finally { SW.laeuft = false; SW.at = SW.at || Date.now(); }
+  return SW.daten;
+}
 function ohBody(){
   const key = ohKey(), sess = ohSessionConv(), yes = ohConsentOk();
   const head = `<section class="card"><b>OpenHands (Cloud)</b><p class="dim" style="margin:6px 0">Ein Agenten-Lauf in einem eigenen Sandkasten, kein Modell-Anbieter: Schlüssel im Browser, nie sichtbar. Buchinhalte und Aufträge gehen an OpenHands Cloud; jede Sitzung verbraucht Guthaben. Die Zustimmung gilt für die Bibliothek, ein Buch kann widersprechen.</p>
@@ -1195,6 +1220,7 @@ function ohBody(){
   const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
+    ${typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg}) : ""}
     ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -2226,6 +2252,8 @@ async function settingsView(openGroup){
   let active = setTabFrom(openGroup) || setTabFrom(stored);
   if (!active) active = (SET_TABS.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || SET_TABS[0]).key;
   if (stored !== active) store.set(SET_TAB_KEY, active);
+  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“. */
+  if (active === "ki" && ohKey() && !SW.at && !SW.laeuft) ohGesundheitLaden().then(() => settingsView("ki")).catch(() => {});
   const body = {
     konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
     ki: kiBody(),
@@ -2286,6 +2314,14 @@ document.addEventListener("click", async ev => {
   if (a === "set-oh-key-del"){ ev.preventDefault(); ohKeyWrite(""); return settingsView("ki"); }
   if (a === "set-oh-test"){ ev.preventDefault(); const el = $("setoh"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await ohTest(); } }
   if (a === "set-oh-check"){ ev.preventDefault(); const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …"; await ohBookCheck({force:true}); return settingsView("ki"); }
+  if (a === "set-oh-gesundheit-pruefen"){ ev.preventDefault();
+    const el = $("setohcheck"); if (el) el.textContent = "Wird geprüft …";
+    await ohGesundheitLaden(); return settingsView("ki"); }
+  if (a === "set-oh-gesundheit-resume"){ ev.preventDefault();
+    const anchor = ohAnchorGet(ohSandboxKey()), id = (anchor && anchor.sandbox_id) || (SW.daten && SW.daten.sandboxId) || "";
+    const el = $("setohcheck"); if (el) el.textContent = "Sandbox wird fortgesetzt …";
+    try { await ohSandboxResume(id); } catch (e){ SW.msg = errText(e); }
+    await ohGesundheitLaden(); return settingsView("ki"); }
   if (a === "set-oh-clean-days"){ ev.preventDefault(); if (typeof gwCleanSetDays === "function") gwCleanSetDays(b.dataset.days); return settingsView("ki"); }
   if (a === "set-oh-clean-run"){ ev.preventDefault(); const el = $("setohclean"); if (el) el.textContent = "Wird aufgeräumt …";
     try { const n = await gwCleanRun(); return settingsView("ki"); } catch (e) { if (el) el.textContent = errText(e); } }
