@@ -61,6 +61,10 @@ Die eigene Web-App hat für kurze Aufträge einen direkten Weg: „Gleich jetzt�
 
 Die Einstellungen zeigen die geltende KI-Konfiguration mit Herkunft je Feld. Kanonisch ist `ai.yml` auf dem Standard-Branch der Bibliothek (`ai.default_provider`, `ai.default_model`, `ai.roles.<aufgabe>`, `ai.limits`). `series/<ser-id>/series.yml` darf `ai_providers` mit denselben Rollen und `limits` führen, `ghostwriter.yml` bleibt die Buch-Ebene. Aufgelöst wird feldweise Buch → Serie → Repository → Programm; ein Modell wird nur vom selben Anbieter geerbt. Ältere Angaben in `ghostwriter.yml` werden weiter gelesen, sind aber Buch-Ebene. Fehlende Dateien blockieren nichts; kaputtes YAML und unbekannte Felder erscheinen als Warnung. Schlüssel stehen in keiner dieser Dateien, nur Secret-Namen.
 
+## Denkmodus lokaler Modelle (#1391)
+
+Lokale Modelle mit Denkmodus, etwa `qwen3`, denken mit, wenn man sie über die OpenAI-Schnittstelle anspricht: Ein Absatz dauert auf der CPU dann rund 40 s statt 3 s. Über die Schnittstelle lässt sich das nicht abschalten, nur im Server (Open WebUI: Arbeitsbereich › Modelle, `think: false`). Das Formular der lokalen Verbindung nennt den Hinweis, und die Messseite sagt ihn, wenn ein Lauf auffällig lange dauert – statt nur die Dauer zu zeigen. Beispiel und Modellname: `docs/PROVIDERS.md`, „Denkmodus lokaler Modelle“.
+
 ## Lektorat-Fundstellen und Faktencheck (#1161)
 
 Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysis/language/run-NNN.json` als strukturierte Liste. Jede Fundstelle zeigt Stelle, Befund, ALT-Zitat und die Entscheidung; „Übernehmen“ legt sie als Hinweis in `story/hints.yml` ab, „Verwerfen“ lässt sie stehen. Der Manuskripttext wird nie automatisch geändert. Widersprüche aus `analysis/continuity` stehen getrennt. Der Faktencheck ist eine eigene Zeile: Er startet nur mit einem Anbieter mit Websuche und weist Quellen aus; ohne einen solchen bleibt der Weg über die Warteschlange.

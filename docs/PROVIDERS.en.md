@@ -77,6 +77,18 @@ ai_providers:
 | `google_vertex` | Google Cloud Vertex AI | Gemini and other models; data center region can be selected |
 | `local_ollama` | Ollama | Local, offline, no recurring cost or web search |
 | `local_lmstudio` | LM Studio | Local, offline, no recurring cost or web search |
+| `local_openwebui` | Open WebUI (OpenAI-compatible) | Local, base URL without `/v1`, token optional, no web search (#1303) |
+
+### Thinking mode of local models (#1391)
+
+Models with a thinking mode, such as `qwen3` via Open WebUI, LM Studio or Ollama, think along as soon as they are addressed through the OpenAI interface. On a CPU, one paragraph then takes around 40 s instead of 3 s. It cannot be switched off through the interface; thinking has to be a separate model in the server with `think: false` (Open WebUI: Workspace › Models). Enter exactly that model name:
+
+```yaml
+ai_providers:
+  default: { provider: "local_openwebui", model: "qwen3-think-off" }   # created in the server with think: false
+```
+
+Without this entry the connection feels slow or broken although it works.
 
 ## Additional research sources (`search_tools`)
 
