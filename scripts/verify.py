@@ -66,6 +66,16 @@ def step_tests(args):
     return ('ok' if code == 0 else 'fail'), tests_note(out) + ('' if code == 0 else f': {tail(out)}')
 
 
+def step_browser(args):
+    """Browsermessungen im echten Chromium (#1623); ohne Browser übersprungen, kein Fehler."""
+    code, out = run([PY, 'scripts/browser_messen.py'])
+    if code != 0:
+        return 'fail', tail(out)
+    if out.startswith('übersprungen'):
+        return 'skip', out.splitlines()[0].removeprefix('übersprungen: ')
+    return 'ok', tail(out, 1)
+
+
 def step_docs(args):
     cmd = [PY, 'scripts/check_docs.py'] + (['--ui', args.ui] if args.ui else [])
     code, out = run(cmd)
@@ -131,6 +141,7 @@ def step_diffcheck(args):
 
 STEPS = [
     ('tests', 'Tests', step_tests),
+    ('browser', 'Browsermessungen (echtes Chromium)', step_browser),
     ('docs', 'Doku-Prüfung (check_docs)', step_docs),
     ('site', 'Website lokal bauen', step_site),
     ('program', 'Programm-Repository sauber (check-program)', step_program),

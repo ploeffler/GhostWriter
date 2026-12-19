@@ -15,6 +15,39 @@ def args(**kw):
     return argparse.Namespace(**base)
 
 
+class BrowsermessungTest(unittest.TestCase):
+    """#1623: Die Browsermessung ist ein eigener Schritt; ohne Browser ist sie übersprungen, kein Fehler."""
+
+    def test_schritt_ist_in_der_liste(self):
+        self.assertIn('browser', [key for key, _, _ in verify.STEPS])
+
+    def test_ohne_browser_uebersprungen(self):
+        original = verify.run
+        verify.run = lambda cmd, env=None: (0, 'übersprungen: kein Browser gefunden (GW_TEST_BROWSER setzen)')
+        try:
+            self.assertEqual(verify.step_browser(args()), ('skip', 'kein Browser gefunden (GW_TEST_BROWSER setzen)'))
+        finally:
+            verify.run = original
+
+    def test_gemessen_bestanden(self):
+        original = verify.run
+        verify.run = lambda cmd, env=None: (0, 'PASS a\n6 von 6 Browsermessungen bestanden')
+        try:
+            self.assertEqual(verify.step_browser(args()), ('ok', '6 von 6 Browsermessungen bestanden'))
+        finally:
+            verify.run = original
+
+    def test_fehlschlag(self):
+        original = verify.run
+        verify.run = lambda cmd, env=None: (1, 'FAIL kopfzeile-browser.cjs: Überlauf')
+        try:
+            status, hinweis = verify.step_browser(args())
+            self.assertEqual(status, 'fail')
+            self.assertIn('Überlauf', hinweis)
+        finally:
+            verify.run = original
+
+
 class VerifyTest(unittest.TestCase):
     def test_secrets_report_pattern_and_place_only(self):
         token = 'ghp_' + 'A1b2C3d4' * 5
