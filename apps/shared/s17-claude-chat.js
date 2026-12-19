@@ -126,8 +126,8 @@ function context(){
     const prof = ["Titel: " + (p.title || p.working_title || S.book.title), "Autor: " + (p.author || ""), "Buchtyp: " + (p.book_type || ""), "Zielgruppe: " + (p.target_audience || ""), "Sprache: " + (p.language || "de"), "Beschreibung: " + (p.description || p.description_short || "")].filter(l => !/: $/.test(l)).join("\n");
     const c = sc === "chapter" ? chapters()[S.chap] : null;
     const anker = typeof buchAnkerGet === "function" ? buchAnkerGet(buchAnkerKey()) : null;
-    const ankerZeile = "Buch-Anker dieses Buchs: " + (anker && anker.conversation_id
-      ? "steht (Stand " + (typeof buchAnkerStandKurz === "function" ? buchAnkerStandKurz(anker.stand) : anker.stand) + ")"
+    const ankerZeile = typeof buchAnkerKey !== "function" ? "" : "Buch-Anker dieses Buchs: " + (anker && anker.conversation_id
+      ? "steht (Stand " + buchAnkerStandKurz(anker.stand) + ")"
       : "noch nicht gebaut, entsteht beim ersten Senden");
     return `Du bist der Assistent in GhostWriter, einem Werkzeug für Buchprojekte auf GitHub. Antworte auf Deutsch, knapp, in Alltagssprache.
 Regeln: Nenne keine Datei-, Feld- oder Werkzeugnamen (sag „Bearbeitungsstand“, „abschließen“, „Änderungspaket“). Behaupte nie, etwas gespeichert oder geändert zu haben. Erfinde keine Fakten über das Buch. Gib nie ein ganzes Kapitel oder Buch aus. Bearbeitungsstände: planned geplant, research Recherche, brainstorming Ideensammlung, ready_to_write bereit zum Schreiben, writing Schreiben, revision Überarbeitung, ready_for_approval bereit zum Abschluss, approved abgeschlossen, in_progress in Arbeit.
