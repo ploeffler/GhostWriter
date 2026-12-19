@@ -2437,7 +2437,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.20", APP_BUILD = "b6c1d6306220", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.20", APP_BUILD = "91325b88db44", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -10418,6 +10418,163 @@ GW_PORTS.afterRender = function(name, root){
   for (const [kind,label] of Object.entries(PS_EXTRA)){ const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = label; b.addEventListener("click",() => psExtraOpen(kind)); bar.appendChild(b); }
   root.appendChild(bar);
 };
+
+/* ---------- KI-Vorschlag für Beschreibung und Klappentext (#1578, Q399) ----------
+   Neben „Beschreibung“ im Formular „Projektdaten bearbeiten“ steht ein kleines KI-Symbol. Ein Klick bietet
+   „Beschreibung“, „Klappentext“ oder „Beide“; der Auftrag geht über den vorhandenen Anschluss (GW_PORTS.ai),
+   das Ergebnis erscheint als Vorschlag mit bisher und neu. Geschrieben wird erst mit „Übernehmen“ – ein Klick,
+   kein Automatismus. Ohne eingerichtete KI oder ohne Schreibrecht gibt es kein Symbol.
+   Der Klappentext gehört nicht in ghostwriter.yml, sondern in den Abschnitt „## Klappentext“ von
+   cover/rueckseite.md (wie die Ausgabeoptionen, psSection/psBackTexts). */
+const PSK_ARTEN = [["beschreibung", "Beschreibung"], ["klappentext", "Klappentext"], ["beide", "Beide"]];
+const PSK_TEXT = {description:"Beschreibung", description_short:"Kurzbeschreibung", blurb:"Klappentext"};
+const PSK_ABFRAGEN = 90;
+let PSK_WARTE_MS = 4000;
+const PSK = {offen:false, art:"", state:"", hinweis:"", vorschlag:null, id:"", timer:null, altDesc:"", altShort:"", altBlurb:""};
+function pskFeld(id){
+  try { const e = document.getElementById(id); return e && e.value != null ? String(e.value) : ""; } catch (e) { return ""; }
+}
+/* Ohne Schlüssel, ohne Zustimmung der Bibliothek oder ohne Schreibrecht gibt es keinen Vorschlag. */
+function pskGrund(){
+  if (typeof ohKey !== "function" || !ohKey()) return "Kein OpenHands-Schlüssel. Einstellungen › KI.";
+  if (typeof ohConsentOk === "function" && !ohConsentOk()) return "Die Zustimmung der Bibliothek zur Cloud-Übertragung fehlt (Bucheinstellungen › Cloud-Übertragung).";
+  const why = typeof roleWhy === "function" ? roleWhy("project.update") : "";
+  return why || "";
+}
+function pskFelder(art){
+  if (art === "klappentext") return ["blurb"];
+  if (art === "beide") return ["description", "description_short", "blurb"];
+  return ["description", "description_short"];
+}
+/* Der Auftragssatz nennt Umfang, Stilquelle und Grenzen; gespeichert wird von der KI nichts. */
+function pskAuftrag(art){
+  const b = S.book || {}, title = b.title || b.title_short || S.repo || "dieses Buch", felder = pskFelder(art);
+  const was = art === "klappentext" ? "einen Klappentext für die Rückseite"
+    : art === "beide" ? "eine Beschreibung, eine Kurzbeschreibung und einen Klappentext" : "eine Beschreibung und eine Kurzbeschreibung";
+  return `Erstelle aus dem bisherigen Buchinhalt von „${title}“ (${S.owner}/${S.repo}, Branch ${S.readRef}) ${was}. `
+    + "Lies dafür Gliederung, Kapitel- und Abschnittstitel, Zusammenfassungen und Figuren sowie das Buchprofil (ghostwriter.yml); Stil und Erzählstimme folgen dem Profil. "
+    + "Keine Floskeln und keine KI-typischen Muster (templates/qa/ki-muster.yml): keine zusammenfassenden Formeln, keine Dreierreihen, keine Moral am Ende, kein Satz, der nur ankündigt, was später kommt. "
+    + "Verrate nichts, was das Buch nicht freigibt (Wendungen, Auflösung, Ende). Beschreibung 3 bis 5 Sätze, Kurzbeschreibung ein Satz, Klappentext 80 bis 150 Wörter. "
+    + `Speichere nichts und ändere keine Datei. Antworte am Ende mit genau einem \`\`\`json-Block mit den Schlüsseln ${felder.join(", ")}.`;
+}
+/* Antwort auf die Felder zurückführen: JSON-Block (auch ohne schließende Marke), sonst nichts. */
+function pskParse(text){
+  const t = String(text == null ? "" : text), m = /```json\s*([\s\S]*?)```/i.exec(t) || /```json\s*([\s\S]*)$/i.exec(t);
+  if (!m) return {ok:false, grund:"Die Antwort enthielt keinen lesbaren Vorschlag (JSON-Block fehlt)."};
+  try {
+    const o = JSON.parse(String(m[1]).trim()), felder = {};
+    for (const k of Object.keys(PSK_TEXT)) if (typeof o[k] === "string" && o[k].trim()) felder[k] = o[k].trim();
+    if (!Object.keys(felder).length) return {ok:false, grund:"Der Vorschlag war leer."};
+    return {ok:true, felder};
+  } catch (e) { return {ok:false, grund:"Der Vorschlag ließ sich nicht lesen: " + ((e && e.message) || e)}; }
+}
+function pskVorschlagHtml(){
+  const v = PSK.vorschlag, rows = Object.keys(v).map(k => {
+    const alt = k === "blurb" ? PSK.altBlurb : k === "description" ? PSK.altDesc : PSK.altShort;
+    return `<div style="margin:6px 0"><b>${esc(PSK_TEXT[k])}</b>`
+      + `<p class="dim" style="margin:2px 0">bisher: ${alt ? esc(alt) : "noch nicht gefüllt"}</p>`
+      + `<p style="margin:2px 0">${esc(v[k])}</p></div>`;
+  }).join("");
+  return `<div style="flex:1;min-width:240px"><b>Vorschlag aus dem Buchinhalt</b>${rows}`
+    + `<div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn pri" data-psk="take">Übernehmen</button> <button type="button" class="btn" data-psk="drop">Verwerfen</button> <span class="dim">Gespeichert wird erst mit „Übernehmen“.</span></div></div>`;
+}
+function pskHtml(){
+  if (pskGrund() && !PSK.vorschlag) return "";
+  const icon = `<button type="button" class="btn" data-psk="start" title="Beschreibung aus dem Buchinhalt erstellen (KI)" aria-label="Beschreibung aus dem Buchinhalt erstellen (KI)" style="padding:2px 6px;line-height:1"><i class="ti ti-sparkles" aria-hidden="true"></i></button>`;
+  let inhalt = "";
+  if (PSK.vorschlag) inhalt = pskVorschlagHtml();
+  else if (PSK.state === "laeuft") inhalt = `<p class="dim" role="status" style="margin:0">${esc(PSK.hinweis)}</p>`;
+  else if (PSK.offen) inhalt = `<span class="dim">Was soll entstehen?</span> `
+    + PSK_ARTEN.map(([id, label]) => `<button type="button" class="btn" data-psk="art" data-art="${id}">${esc(label)}</button>`).join(" ")
+    + ` <button type="button" class="btn" data-psk="drop">Abbrechen</button>`;
+  else if (PSK.hinweis) inhalt = `<p class="dim" role="status" style="margin:0">${esc(PSK.hinweis)}</p>`;
+  return `<div id="psk-box" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 6px">${icon}${inhalt}</div>`;
+}
+function pskNeu(){
+  try { const box = document.getElementById("psk-box"); if (box) box.innerHTML = pskHtml(); } catch (e) {}
+}
+/* Ein Lauf: Auftrag starten und den Vorschlag abholen. Der Anschluss entscheidet, wie das geht (#1390). */
+async function pskStart(art){
+  const grund = pskGrund(); if (grund) return {ok:false, grund};
+  PSK.art = art; PSK.offen = false; PSK.vorschlag = null; PSK.state = "laeuft"; PSK.hinweis = "Der Auftrag läuft …";
+  PSK.altDesc = pskFeld("gw-desc"); PSK.altShort = pskFeld("gw-dshort");
+  const back = await getFile("cover/rueckseite.md", S.readRef, true).then(f => f, () => null);
+  PSK.altBlurb = psBackTexts(back ? back.text : "")[0];
+  pskNeu();
+  try { PSK.id = String((await GW_PORTS.ai.start(pskAuftrag(art), {inputs:{kind:"beschreibung", art}})) || ""); }
+  catch (e) { PSK.state = ""; PSK.hinweis = "Der Auftrag ist nicht angekommen: " + ((e && e.message) || e); pskNeu(); return {ok:false}; }
+  if (!PSK.id){ PSK.state = ""; PSK.hinweis = "Der Anschluss hat keine Kennung geliefert; einen Vorschlag kann die App so nicht abholen. Nutze den Chat mit GhostWriter."; pskNeu(); return {ok:false}; }
+  return pskWarte(1);
+}
+async function pskWarte(n){
+  const st = await GW_PORTS.ai.status(PSK.id).then(x => x, e => ({state:"err", text:String((e && e.message) || e)}));
+  if (st.state === "running" || st.state === "queued"){
+    PSK.hinweis = (st.text || "Der Lauf läuft") + " – das Formular bleibt offen.";
+    pskNeu();
+    if (n >= PSK_ABFRAGEN){ PSK.state = ""; PSK.hinweis = "Der Lauf dauert länger als erwartet. Öffne das Formular neu und sieh im Chat nach; übernommen wurde nichts."; pskNeu(); return {ok:false}; }
+    return new Promise(res => { PSK.timer = setTimeout(async () => { res(await pskWarte(n + 1)); }, PSK_WARTE_MS); });
+  }
+  PSK.state = "";
+  if (st.state === "err" || st.state === "gone" || st.state === "canceled"){
+    PSK.hinweis = "Der Lauf ist nicht durchgelaufen: " + (st.text || "ohne Meldung") + ". Übernommen wurde nichts."; pskNeu(); return {ok:false};
+  }
+  const res = await GW_PORTS.ai.result(PSK.id).then(x => x, () => null), p = pskParse(res && res.text);
+  if (!p.ok){ PSK.hinweis = p.grund + " Übernommen wurde nichts."; pskNeu(); return {ok:false}; }
+  PSK.vorschlag = p.felder; PSK.hinweis = ""; pskNeu(); return {ok:true, felder:p.felder};
+}
+/* Wurde im Formular etwas geändert, seit der Vorschlag angefordert wurde? Dann wird nichts überschrieben. */
+function pskGeaendert(){ return pskFeld("gw-desc") !== PSK.altDesc || pskFeld("gw-dshort") !== PSK.altShort; }
+/* Übernehmen schreibt Beschreibung und Kurzbeschreibung in ghostwriter.yml und den Klappentext in
+   cover/rueckseite.md – nur die betroffenen Felder, auf dem Arbeits-Branch, als Änderungspaket. */
+async function pskUebernehmen(){
+  const v = PSK.vorschlag;
+  if (!v) return {ok:false, grund:"Es liegt kein Vorschlag vor."};
+  if (PSK.state === "laeuft") return {ok:false, grund:"Der Lauf ist noch nicht beendet."};
+  if (pskGeaendert()) return {ok:false, grund:"Das Formular hat ungespeicherte Änderungen. Bitte erst speichern oder das Formular neu öffnen; übernommen wurde nichts."};
+  busy("Wird übernommen …");
+  try {
+    const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true);
+    let gy = cur.text;
+    if (v.description !== undefined) gy = projectSet(gy, "description", yq(v.description));
+    if (v.description_short !== undefined) gy = projectSet(gy, "description_short", yq(v.description_short));
+    const files = {"ghostwriter.yml":gy}, orig = {"ghostwriter.yml":cur.text};
+    if (v.blurb !== undefined){
+      const old = await getFile("cover/rueckseite.md", work, true).then(f => f, () => null);
+      files["cover/rueckseite.md"] = psSection(old ? old.text : PS_BACK_TEMPLATE, "Klappentext", "Klappentext", v.blurb);
+      orig["cover/rueckseite.md"] = old ? old.text : null;
+    }
+    const r = await commit(changed(files, orig), "Beschreibung und Klappentext aus dem Buchinhalt übernommen", {action:"project.update"});
+    S.msg = savedMsg("Vorschlag übernommen.", r);
+    PSK.vorschlag = null; PSK.art = ""; PSK.hinweis = ""; S.from = null;
+    return {ok:true, r};
+  } catch (e) { S.msg = failMsg(e); return {ok:false, grund:errText(e)}; }
+}
+function pskVerwerfen(){
+  if (PSK.state === "laeuft") return {ok:false, grund:"Der Lauf läuft noch."};
+  PSK.vorschlag = null; PSK.art = ""; PSK.offen = false; PSK.hinweis = "Verworfen: nichts wurde gespeichert."; return {ok:true};
+}
+/* Einbau: nur im Formular „Projektdaten bearbeiten“, direkt hinter der Bezeichnung „Beschreibung“. */
+function pskEinbau(name, root){
+  if (name !== "projektdaten-bearbeiten" || !root || typeof root.querySelector !== "function") return false;
+  if (pskGrund()) return false;
+  const lab = root.querySelector('label[for="gw-desc"]'); if (!lab) return false;
+  if (root.querySelector("#psk-box")) return false;
+  if (typeof lab.insertAdjacentHTML !== "function") return false;
+  lab.insertAdjacentHTML("afterend", pskHtml()); return true;
+}
+const pskPreviousRender = GW_PORTS.afterRender;
+GW_PORTS.afterRender = function(name, root){
+  if (pskPreviousRender) pskPreviousRender(name, root);
+  pskEinbau(name, root);
+};
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", async ev => {
+  const b = ev.target && ev.target.closest ? ev.target.closest("[data-psk]") : null; if (!b) return; ev.preventDefault();
+  const k = b.dataset.psk;
+  if (k === "start"){ PSK.offen = true; PSK.hinweis = ""; return pskNeu(); }
+  if (k === "art"){ await pskStart(b.dataset.art); return pskNeu(); }
+  if (k === "drop"){ pskVerwerfen(); return pskNeu(); }
+  if (k === "take"){ const r = await pskUebernehmen(); if (r.ok) return show("project"); PSK.hinweis = r.grund || ""; return pskNeu(); }
+});
 /* ---------- Bilder eines Abschnitts (#951, view.images) ----------
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
