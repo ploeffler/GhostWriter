@@ -11,7 +11,8 @@ Der Wächter ersetzt keine Freigabe. Er mergt nur PRs, die
 Danach räumt er die `in-arbeit:*`-Labels ab und schreibt eine Zeile ins
 Queue-Issue. Je Lauf höchstens ein Merge. Ein PR mit Konflikt (HTTP 405) oder
 geändertem Kopf (HTTP 409) wird übersprungen; die übrigen Kandidaten prüft der
-Lauf weiter (#1524).
+Lauf weiter (#1524). Nach einem Merge stößt er `validate` auf `main` an, weil ein
+Merge mit `GITHUB_TOKEN` keinen Push-Lauf auslöst (#1519).
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ REQUIRED_CHECKS = ("validate",)
 # `library` läuft nur bei Bibliotheksdateien; fehlt sie, ist sie nicht anwendbar.
 OPTIONAL_CHECKS = ("library",)
 MERGE_METHOD = "merge"
+VALIDATE_WORKFLOW = "validate.yml"
 
 
 def conflict_reason(message):
@@ -200,6 +202,11 @@ def needs_attention(pr, checks, decision):
     return None
 
 
+def dispatch_validate(repo):
+    """Startet `validate` auf `main` (#1519)."""
+    gh(f"repos/{repo}/actions/workflows/{VALIDATE_WORKFLOW}/dispatches", "POST", {"ref": "main"})
+
+
 def merge_one(repo, pr, dry_run):
     """(gemergt, Meldung). Konflikt und geänderter Kopf werden zu einer Meldung."""
     number = pr["number"]
@@ -222,10 +229,16 @@ def merge_one(repo, pr, dry_run):
                 pass
     merged = gh(f"repos/{repo}/pulls/{number}")
     commit = (merged.get("merge_commit_sha") or "")[:7]
+    # Ein Fehlschlag beim Start darf den vollzogenen Merge nicht als Fehler melden.
+    try:
+        dispatch_validate(repo)
+        check = "Prüfung `validate` auf `main` gestartet."
+    except RuntimeError as error:
+        check = f"Prüfung `validate` auf `main` nicht gestartet: {str(error)[:120]}"
     gh(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments", "POST", {
         "body": f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
-                f"(Kopf `{sha[:7]}`, `validate` und `library` grün)."})
-    return True, f"#{number} gemergt als {commit}"
+                f"(Kopf `{sha[:7]}`, `validate` und `library` grün). {check}"})
+    return True, f"#{number} gemergt als {commit}, {check}"
 
 
 def alert(repo, number, reason, dry_run):

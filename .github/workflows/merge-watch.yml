@@ -24,6 +24,9 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  # `validate` nach dem Merge auf `main` starten: der Merge mit GITHUB_TOKEN
+  # löst selbst keinen Push-Lauf aus (#1519).
+  actions: write
 
 concurrency:
   group: merge-watch
