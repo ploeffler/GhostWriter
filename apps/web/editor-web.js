@@ -24,6 +24,7 @@ function editorAssets(){
   return GW_EDITOR.assets;
 }
 function editorRelease(){
+  if (typeof frmEdSchliessen === "function") frmEdSchliessen();   // Panel der Formulierungshilfe gehört zum Abschnitt
   const a = GW_EDITOR.active;
   if (a){ if (a.observer) a.observer.disconnect(); if (a.bsOff) a.bsOff(); if (a.markOff) a.markOff(); if (a.destroy) a.destroy(); else if (a.editor) a.editor.toTextArea(); if (a.note) a.note.remove(); if (a.toolbar) a.toolbar.remove(); }
   GW_EDITOR.active = null; GW_EDITOR.field = null;
@@ -69,6 +70,7 @@ async function editorAttach(name, root){
       md.host.setAttribute("aria-label", label);
       toolbar = typeof gwMdToolbar === "function" ? gwMdToolbar(md) : null;   // Leiste für Markdown (#1307), sofort und ohne Netzwarten
       if (toolbar){ md.host.before(toolbar); md.gui.toolbar = toolbar; }
+      if (toolbar && typeof frmEdKnopf === "function") frmEdKnopf(toolbar, md);   // Formulierungshilfe (#1366, Q410)
       let locked;
       const syncLock = () => {
         const next = area.disabled || area.readOnly || !!area.closest(".locked") ||
@@ -104,6 +106,7 @@ async function editorAttach(name, root){
     autosave:{enabled:false}, status:false, uploadImage:false, minHeight:"320px", tabSize:2,
     toolbar:tools.map(([name, action, title]) => ({name, action, className:"gw-editor-tool", title, icon:title})),
     previewRender:editorPreview});
+  if (typeof frmEdKnopf === "function") frmEdKnopf(editor.gui.toolbar, editor);   // Formulierungshilfe (#1366, Q410)
   const note = document.createElement("p"); note.className = "dim gw-editor-note";
   note.textContent = "Markdown-Quelltext · Syntaxzeichen dezent; Überschriften in Textgröße. „Vorschau“ zeigt formatierten Text (ohne Bilder, kein Buchsatz).";
   editor.codemirror.getWrapperElement().parentNode.before(note);
