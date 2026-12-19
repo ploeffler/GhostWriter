@@ -5,7 +5,7 @@
 // 761 und etwa 1000 px rückt die Gruppe als Ganzes in die zweite Zeile (langer KI-Status), bleibt aber rechts.
 "use strict";
 const path = require("node:path");
-const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core");
+const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 const RIGHT = ["memBtn", "micbtn", "modelbtn", "runsbtn", "delegbtn", "accbtn", "gear"];
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.GW_TEST_BROWSER || undefined, headless: true, args: ["--no-sandbox"]});

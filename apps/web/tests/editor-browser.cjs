@@ -1,5 +1,5 @@
 // Optionaler echter Browsertest: GW_TEST_PLAYWRIGHT=/pfad/zu/playwright-core, GW_TEST_BROWSER=/pfad/zu/chrome.
-const {chromium} = require(process.env.GW_TEST_PLAYWRIGHT || 'playwright-core');
+const {chromium} = require("./browser-start.cjs");   // gemeinsamer Start samt Überspringen (#1623)
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.GW_TEST_BROWSER, headless:true, args:['--no-sandbox']});
   try {
