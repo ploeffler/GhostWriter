@@ -37,8 +37,9 @@ function gwWarmRun(force){
           gwWarmNote("Sandbox ist bereit.");
           gwWarmSync(rr && rr.state === "running" ? "running" : "starting");
         } catch (e) {
+          /* Kein Rückschreiben auf „pausiert“: Lief parallel das automatische Wecken, ist die Sandbox
+             womöglich schon unterwegs, und die Lampe darf das nicht überschreiben. */
           gwWarmNote("Sandbox vorbereiten fehlgeschlagen; sie wird beim Senden fortgesetzt.");
-          gwWarmSync("paused");
         }
       } else if (st === "missing"){
         gwWarmSync("missing");
