@@ -125,5 +125,36 @@ async function fertig(impl, id){
   await assert.rejects(() => t.api.gwAnthropicPaketSchreiben(vorschlag, {bestaetigt:true, branch:"arbeit/3"}),
     e => /abgeschnitten/.test(e.message), "ein halbes Kapitel wird nicht geschrieben");
 
+  // 12. Veralteter Vorschlag: die Datei auf dem Branch ist inzwischen anders -> nichts wird geschrieben
+  const ALT = "Der Regen fiel. Sie ging zum Fenster.";
+  const vorschlagAlt = {art:"kapitel", pfad:"buch/kapitel-3.md", titel:"Kapitel 3", alt:ALT,
+    neu:ALT + " Dann schwieg sie.", abgeschnitten:false};
+  const gitCalls = [];
+  const gitMit = text => ({async getFile(pfad, branch){ gitCalls.push({pfad, branch}); return text === null ? null : {text}; },
+    async pushFiles(branch, files, message, action){ gitCalls.push({branch, files, message, action}); }});
+  t = make();
+  t.ctx.GW_PORTS = {git: gitMit(ALT + " Und dann kam der Sturm.")};
+  await assert.rejects(() => t.api.gwAnthropicPaketSchreiben(vorschlagAlt, {bestaetigt:true, branch:"arbeit/3"}),
+    e => /hat sich seit dem Vorschlag geändert/.test(e.message), "geänderter Abschnitt wird nicht überschrieben");
+  assert.equal(gitCalls.filter(c => c.files).length, 0, "kein Schreibaufruf bei geändertem Abschnitt");
+
+  // 13. Unveränderter Abschnitt: der Vorschlag darf geschrieben werden
+  gitCalls.length = 0;
+  t.ctx.GW_PORTS = {git: gitMit(ALT)};
+  await t.api.gwAnthropicPaketSchreiben(vorschlagAlt, {bestaetigt:true, branch:"arbeit/3"});
+  assert.equal(gitCalls.filter(c => c.files).length, 1, "bei unverändertem Abschnitt wird geschrieben");
+
+  // 14. Neue Datei auf dem Branch (noch nicht vorhanden): der Vorschlag darf geschrieben werden
+  gitCalls.length = 0;
+  t.ctx.GW_PORTS = {git: gitMit(null)};
+  await t.api.gwAnthropicPaketSchreiben(vorschlagAlt, {bestaetigt:true, branch:"arbeit/3"});
+  assert.equal(gitCalls.filter(c => c.files).length, 1, "eine neue Datei wird angelegt");
+
+  // 15. Anschluss ohne Lesen (nur Schreiben): wie bisher, keine Verweigerung
+  gitCalls.length = 0;
+  t.ctx.GW_PORTS = {git: {async pushFiles(branch, files, message, action){ gitCalls.push({branch, files}); }}};
+  await t.api.gwAnthropicPaketSchreiben(vorschlagAlt, {bestaetigt:true, branch:"arbeit/3"});
+  assert.equal(gitCalls.length, 1, "ohne Lesefunktion bleibt es beim Schreiben");
+
   console.log("anthropic-auftraege.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
