@@ -8,7 +8,7 @@ const css = fs.readFileSync(path.join(__dirname, "..", "lampen.css"), "utf8");
 const appCss = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "app.css"), "utf8");
 const tokenValue = name => { const m = new RegExp("--" + name + ":([^;]+);").exec(appCss); assert.ok(m, "Token fehlt: " + name); return m[1]; };
 
-function make(){
+function make(extra){
   const text = {textContent:""}, events = [], opened = [];
   const btn = {dataset:{}, title:"", textContent:"", setAttribute(k, v){ this[k] = v; }, querySelector:sel => sel === ".kistatus-text" ? text : null,
     addEventListener(type, fn){ events.push({type, fn}); }};
@@ -24,8 +24,9 @@ function make(){
     OH_LAST:{state:"", text:""},
     kiProvider:() => world.provider, kiStatus:() => world.status, ohConv:() => world.conv, ohCheckGet:() => world.check,
     show(){ throw new Error("show sollte nicht nötig sein"); }};
+  Object.assign(ctx, extra || {});
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.api = {kiHeaderState, kiHeaderRender, kiHeaderLabel, kiHeaderInit, kiHeaderOpen, GW_PORTS};", ctx);
+  vm.runInContext(src + "\nthis.api = {kiHeaderState, kiHeaderRender, kiHeaderLabel, kiHeaderInit, kiHeaderOpen, kiHeaderRefresh, GW_PORTS};", ctx);
   return {ctx, api:ctx.api, btn, text, events, opened, world};
 }
 
@@ -180,6 +181,42 @@ function make(){
   h = api.kiHeaderRender();
   assert.equal(h.hinweis, "", "bei laufender Sandbox kein Hinweis");
   assert.equal(btn.title.includes("Beim ersten Senden"), false, "kein Hinweis im Normalbetrieb");
+
+  // 11) #1487: Beim Start und beim Zurückkehren fragt die Lampe den Zustand nach – ohne Sandbox-Start.
+  // Geprüft wird, dass nur gelesen wird (`ohBookCheck`), dass ein Netzfehler die Lampe nicht rot macht
+  // und dass ohne geöffnetes Buch nichts passiert.
+  {
+    const calls = [], geschrieben = [], vorher = {state:"ok", text:"alt", at:1, sandbox:"running"};
+    let stand = vorher;
+    const m = make({
+      ohKey: () => "konto",
+      S: {book:"buch"},
+      ohCheckGet: () => stand,
+      ohCheckWrite: o => geschrieben.push(o),
+      ohBookCheck: async o => { calls.push(o); stand = {state:"ok", sandbox:"paused"}; return stand; }
+    });
+    const r = await m.api.kiHeaderRefresh();
+    assert.equal(calls.length, 1, "ein Leseaufruf beim Start");
+    assert.equal(calls[0].force, false, "ohne force: der 60-Sekunden-Vorrat genügt");
+    assert.equal(r.state, "idle", "schlafende Sandbox ist grau");
+    assert.match(m.text.textContent, /Sandbox schläft/, "die Lampe zeigt den frischen Zustand");
+    assert.equal(await m.api.kiHeaderRefresh(), null, "kein zweiter Aufruf kurz danach");
+    assert.equal(calls.length, 1, "der Takt hält den zweiten Aufruf zurück");
+
+    let stand2 = vorher;
+    const m2 = make({
+      ohKey: () => "konto", S: {book:"buch"}, ohCheckGet: () => stand2, ohCheckWrite: o => { geschrieben.push(o); stand2 = o; },
+      ohBookCheck: async () => { stand2 = {state:"err", text:"Netz weg", sandbox:"unknown"}; return stand2; }
+    });
+    await m2.api.kiHeaderRefresh();
+    assert.deepEqual(geschrieben.at(-1), vorher, "ein Netzfehler stellt den vorherigen Stand wieder her");
+    assert.notEqual(m2.btn.dataset.state, "err", "die Lampe wird davon nicht rot");
+
+    const ohne = make({ ohKey: () => "konto", S: {book:""}, ohCheckGet: () => vorher, ohCheckWrite(){}, ohBookCheck: async () => { throw new Error("darf nicht laufen"); } });
+    assert.equal(await ohne.api.kiHeaderRefresh(), null, "ohne Buch kein Abruf");
+    const ohneKey = make({ ohKey: () => "", S: {book:"buch"}, ohCheckGet: () => vorher, ohCheckWrite(){}, ohBookCheck: async () => { throw new Error("darf nicht laufen"); } });
+    assert.equal(await ohneKey.api.kiHeaderRefresh(), null, "ohne Schlüssel kein Abruf");
+  }
 
   // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);
