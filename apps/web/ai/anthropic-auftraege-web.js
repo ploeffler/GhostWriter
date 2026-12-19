@@ -202,5 +202,9 @@ async function gwAnthropicFigurAntwort(id, verlauf, frage){
   const text = String((res && res.text) || "").trim();
   const out = gwAnthropicFigurVerlauf(verlauf, frage);
   if (text) out.push({role:"assistant", content:text});
-  return {text, verlauf:out, error_class:String((res && res.error_class) || "")};
+  /* Bei `max_tokens` endet die Antwort mitten im Satz. Sie bleibt im Verlauf – als Gesprächsbeitrag ist
+     sie brauchbar –, aber die Ansicht soll es sagen können. */
+  const abgeschnitten = String((res && res.stop_reason) || "") === "max_tokens";
+  return {text, verlauf:out, abgeschnitten, error_class:String((res && res.error_class) || ""),
+    hinweis: abgeschnitten ? "Die Antwort ist an der Ausgabegrenze abgeschnitten; bitte weiterfragen." : ""};
 }
