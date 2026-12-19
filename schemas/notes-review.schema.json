@@ -43,6 +43,7 @@
     "quelle": {"type": "array", "items": {"type": "string"}},
     "themen": {"type": "array", "description": "Entscheidungsthemen in der Reihenfolge der Abhängigkeit (#570)", "items": {"type": "object", "required": ["id", "titel"], "properties": {"id": {"type": "string"}, "titel": {"type": "string"}}, "additionalProperties": false}},
     "anleitung": {"type": "string"},
+    "zusammengefuehrt_in": {"type": "string", "minLength": 1, "description": "Datei, in die diese ältere Durchsicht zusammengeführt wurde (#1576); sie ist dann gesperrt und erscheint nicht mehr als eigene Zeile"},
     "gesperrt": {"type": "string", "minLength": 1, "description": "Sperre der Dialogdatei mit Grund (#675): `apply` und `accept` brechen ab, `decide` bleibt erlaubt (hinweise.py lock/unlock)"},
     "ohne_autor": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
     "autorenentscheidung": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/entry"}, {"required": ["frage"], "properties": {"art": {"enum": ["fakt", "kontinuitaet", "ton", "aufbau", "buchweit"]}}}]}},

@@ -85,6 +85,19 @@ class HinweiseTest(unittest.TestCase):
         self.assertEqual(again['ohne_autor'][0]['weitere_befunde'], [ref])
         self.assertFalse(validate_project.check_project(self.base))
 
+    def test_combine_two_collections_keeps_decisions(self):
+        """#1576: zwei Sammlungen ergeben eine Durchsicht; Entscheidungen der älteren bleiben erhalten."""
+        old, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
+        hinweise.decide(old, 'e-001', 'ja')
+        new, data = hinweise.collect(self.base, self.config, date='2026-11-25', commit='abcdef1')
+        report = hinweise.combine(self.base)
+        merged = yaml.safe_load(new.read_text(encoding='utf-8'))
+        by_id = {e['id']: e for _, e in hinweise.entries(merged)}
+        self.assertEqual(by_id['e-001']['entscheidung'], 'ja')
+        self.assertEqual(report['superseded'], ['durchsicht-2026-11-21.yml'])
+        self.assertEqual(len(hinweise.entries(merged)), len(hinweise.entries(data)))
+        self.assertFalse(validate_project.check_project(self.base))
+
     def test_collect_twice_same_day_keeps_decisions(self):
         """#438: zweite Durchsicht am selben Tag überschreibt nichts."""
         path, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
@@ -501,6 +514,134 @@ class HinweiseTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CombineTest(unittest.TestCase):
+    """#1576: mehrere Durchsichten zusammenführen – zählen, Überholtes erkennen, Konflikte melden, Gruppierung erhalten."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name) / 'buch'
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', self.base)
+        _, self.config = load(self.base)
+        self.ch1 = self.config['structure']['chapters'][0]
+        self.s11 = self.ch1['sections'][0]
+        (self.base / 'editorial').mkdir(exist_ok=True)
+
+    def entry(self, entry_id, befund, entscheidung='offen', **extra):
+        e = {'id': entry_id, 'befund': befund, 'abschnitt': '1.1', 'section_id': self.s11['id'],
+             'chapter_id': self.ch1['id'], 'datei': f'manuskript/{self.ch1["id"]}.md',
+             'art': 'grammatik', 'grund': 'Gleiches Muster', 'alt': 'alt', 'neu': 'neu',
+             'entscheidung': entscheidung}
+        e.update(extra)
+        return e
+
+    def dialog(self, date, ohne=(), autoren=(), themen=None):
+        doc = {'buch': 'Adhs', 'erstellt': date, 'quelle': ['editorial/sprache-kap-01.yml'],
+               'anleitung': 'Test', 'ohne_autor': list(ohne), 'autorenentscheidung': list(autoren)}
+        if themen:
+            doc['themen'] = themen
+        path = self.base / 'editorial' / f'durchsicht-{date}.yml'
+        path.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        return path
+
+    def test_counts_distinct_findings_and_marks_superseded(self):
+        old = self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001'), self.entry('e-002', 'f.yml#b-002')])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001'), self.entry('e-002', 'f.yml#b-002'),
+                                              self.entry('e-003', 'f.yml#b-003')])
+        report = hinweise.combine(self.base)
+        self.assertEqual((report['files'], report['distinct'], report['total']), (2, 3, 5))
+        self.assertEqual(report['superseded'], ['durchsicht-2026-11-21.yml'])
+        self.assertEqual(report['added'], [])
+        closed = yaml.safe_load(old.read_text(encoding='utf-8'))
+        self.assertEqual(closed['zusammengefuehrt_in'], 'durchsicht-2026-11-25.yml')
+        self.assertIn('zusammengeführt', closed['gesperrt'])
+        merged = yaml.safe_load(new.read_text(encoding='utf-8'))
+        self.assertEqual([e['befund'] for e in merged['ohne_autor']],
+                         ['f.yml#b-001', 'f.yml#b-002', 'f.yml#b-003'])
+        self.assertFalse(validate_project.check_project(self.base))
+
+    def test_carries_decisions_and_reports_conflicts(self):
+        self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001', 'ja'),
+                                        self.entry('e-002', 'f.yml#b-002', 'nein')])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001'),
+                                              self.entry('e-002', 'f.yml#b-002', 'geändert')])
+        report = hinweise.combine(self.base)
+        merged = yaml.safe_load(new.read_text(encoding='utf-8'))
+        by_finding = {e['befund']: e for e in merged['ohne_autor']}
+        self.assertEqual(by_finding['f.yml#b-001']['entscheidung'], 'ja')
+        self.assertEqual(by_finding['f.yml#b-002']['entscheidung'], 'geändert')
+        self.assertEqual([(name, entry, older, newer) for name, entry, older, newer in report['conflicts']],
+                         [('durchsicht-2026-11-21.yml', 'e-002', 'nein', 'geändert')])
+        self.assertEqual([(entry, 'entscheidung' in fields) for name, entry, fields in report['carried']],
+                         [('e-001', True)])
+
+    def test_keeps_grouping_and_themes(self):
+        old_entry = self.entry('e-001', 'f.yml#b-001', thema='t-01', muster='Muster X')
+        self.dialog('2026-11-21', ohne=[old_entry], themen=[{'id': 't-01', 'titel': 'Tempo'}])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        report = hinweise.combine(self.base)
+        merged = yaml.safe_load(new.read_text(encoding='utf-8'))
+        e = merged['ohne_autor'][0]
+        self.assertEqual(hinweise.group_key(e), hinweise.group_key(old_entry))
+        self.assertEqual((e['thema'], e['muster']), ('t-01', 'Muster X'))
+        self.assertEqual([t['id'] for t in merged['themen']], ['t-01'])
+        self.assertEqual(sorted(field for name, entry, field in report['grouped']), ['muster', 'thema'])
+        self.assertEqual(len(report['groups_after']), 1)
+
+    def test_older_file_with_extra_finding_is_not_superseded(self):
+        self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001'), self.entry('e-002', 'f.yml#b-009')])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        report = hinweise.combine(self.base)
+        self.assertEqual(report['superseded'], [])
+        self.assertEqual([entry for name, entry in report['added']], ['e-002'])
+        merged = yaml.safe_load(new.read_text(encoding='utf-8'))
+        self.assertEqual([e['befund'] for e in merged['ohne_autor']], ['f.yml#b-001', 'f.yml#b-009'])
+
+    def test_merged_finding_is_not_duplicated(self):
+        self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001', 'ja',
+                                                   weitere_befunde=['f.yml#b-004'])])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-004')])
+        report = hinweise.combine(self.base)
+        merged = yaml.safe_load(new.read_text(encoding='utf-8'))
+        self.assertEqual(len(merged['ohne_autor']), 1)
+        e = merged['ohne_autor'][0]
+        self.assertEqual(e['befund'], 'f.yml#b-004')
+        self.assertEqual(e['weitere_befunde'], ['f.yml#b-001'])
+        self.assertEqual((e['entscheidung'], report['conflicts']), ('ja', []))
+
+    def test_combine_is_repeatable(self):
+        self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001', 'ja')])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        hinweise.combine(self.base)
+        once = new.read_text(encoding='utf-8')
+        report = hinweise.combine(self.base)
+        self.assertEqual((report['added'], report['carried'], report['conflicts']), ([], [], []))
+        self.assertEqual(new.read_text(encoding='utf-8'), once)
+
+    def test_check_writes_nothing(self):
+        old = self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001', 'ja')])
+        new = self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        before = (old.read_text(encoding='utf-8'), new.read_text(encoding='utf-8'))
+        report = hinweise.combine(self.base, write=False)
+        self.assertFalse(report['written'])
+        self.assertEqual((old.read_text(encoding='utf-8'), new.read_text(encoding='utf-8')), before)
+
+    def test_needs_two_dialogs(self):
+        self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        with self.assertRaises(ValueError):
+            hinweise.combine(self.base)
+
+    def test_command_reports_counts_and_superseded(self):
+        self.dialog('2026-11-21', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        self.dialog('2026-11-25', ohne=[self.entry('e-001', 'f.yml#b-001')])
+        done = subprocess.run([sys.executable, str(ROOT / 'scripts/hinweise.py'), 'combine', str(self.base), '--check'],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('1 verschiedene Befunde (2 Einträge)', done.stdout)
+        self.assertIn('überholt', done.stdout)
+        self.assertIn('Trockenlauf', done.stdout)
 
 
 class DocumentedCallsTest(unittest.TestCase):
