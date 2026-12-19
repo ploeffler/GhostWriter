@@ -13,6 +13,7 @@ from scripts.session_watch import (
     rolle_aus_label,
     rolle_aus_titel,
     rollen_aus_queue,
+    queue_texte,
     wecken,
     wecktext,
 )
@@ -204,3 +205,27 @@ class QueueTests(unittest.TestCase):
 
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})
+
+    def test_kommentare_zaehlen_mit(self):
+        import json, os, stat, tempfile
+        from unittest import mock
+
+        rumpf = '{"body": "kein Plan"}'
+        kommentare = json.dumps([
+            {"body": "| Q409 | #1366 | Modell | Spur E | 2 h | `c` | – | W2 | GW-CODE-2 1/7 |"},
+        ])
+        with tempfile.TemporaryDirectory() as ordner:
+            skript = os.path.join(ordner, "gh")
+            with open(skript, "w") as datei:
+                datei.write(
+                    "#!/bin/sh\n"
+                    "case \"$2\" in\n"
+                    "  *comments*) printf '%s' '" + kommentare + "' ;;\n"
+                    "  *) printf '%s' '" + rumpf + "' ;;\n"
+                    "esac\n"
+                )
+            os.chmod(skript, os.stat(skript).st_mode | stat.S_IEXEC)
+            with mock.patch.dict(os.environ, {"PATH": ordner + os.pathsep + os.environ["PATH"]}):
+                texte = queue_texte("ploeffler/GhostWriter")
+        self.assertIn("kein Plan", " ".join(texte))
+        self.assertIn("GW-CODE-2 1/7", " ".join(texte))
