@@ -9,7 +9,9 @@ Der Wächter ersetzt keine Freigabe. Er mergt nur PRs, die
 - keinen offenen Änderungswunsch und kein `braucht-entscheidung` tragen.
 
 Danach räumt er die `in-arbeit:*`-Labels ab und schreibt eine Zeile ins
-Queue-Issue. Je Lauf höchstens ein Merge.
+Queue-Issue. Je Lauf höchstens ein Merge. Ein PR mit Konflikt (HTTP 405) oder
+geändertem Kopf (HTTP 409) wird übersprungen; die übrigen Kandidaten prüft der
+Lauf weiter (#1524).
 """
 
 from __future__ import annotations
@@ -35,6 +37,23 @@ OPTIONAL_CHECKS = ("library",)
 MERGE_METHOD = "merge"
 
 
+def conflict_reason(message):
+    """Überspringgrund bei Konflikt oder geändertem Kopf, sonst None.
+
+    GitHub antwortet auf den Merge mit 405, wenn der PR nicht mergebar ist, und
+    mit 409, wenn sich der Kopf seit der Prüfung geändert hat. Beides beendet
+    den Lauf nicht (#1524).
+    """
+    text = (message or "").lower()
+    if "405" in text:
+        return "Konflikt mit main (HTTP 405), nicht gemergt"
+    if "409" in text:
+        return "Kopf während des Merges geändert (HTTP 409), nicht gemergt"
+    if "conflict" in text:
+        return "Konflikt mit main, nicht gemergt"
+    return None
+
+
 def blockers(pr, checks, review_decision="APPROVED"):
     """Gründe, die gegen einen Merge sprechen. Reine Funktion, ohne Netzwerk."""
     labels = {label["name"] for label in pr.get("labels") or []}
@@ -50,6 +69,10 @@ def blockers(pr, checks, review_decision="APPROVED"):
         return ["Release-Branch ohne ausdrückliches Label"]
     if pr.get("mergeable_state") not in (None, "clean"):
         return [f"Zustand {pr.get('mergeable_state')}"]
+    # Ohne bekannten Zustand nennt erst `mergeable` den Konflikt; sonst stünde
+    # hier „Prüfung validate nicht grün“, obwohl nur der Kopf kollidiert (#1524).
+    if pr.get("mergeable") is False:
+        return ["Konflikt mit main"]
     if review_decision == "CHANGES_REQUESTED":
         return ["offener Änderungswunsch"]
     by_name = {}
@@ -167,7 +190,7 @@ def needs_attention(pr, checks, decision):
     labels = {label["name"] for label in pr.get("labels") or []}
     if LABEL_READY not in labels:
         return None
-    if pr.get("mergeable_state") == "dirty":
+    if pr.get("mergeable_state") == "dirty" or pr.get("mergeable") is False:
         return "Konflikt mit main"
     if decision == "CHANGES_REQUESTED":
         return "offener Änderungswunsch"
@@ -178,12 +201,19 @@ def needs_attention(pr, checks, decision):
 
 
 def merge_one(repo, pr, dry_run):
+    """(gemergt, Meldung). Konflikt und geänderter Kopf werden zu einer Meldung."""
     number = pr["number"]
     sha = pr["head"]["sha"]
     if dry_run:
-        return f"(Trockenlauf) #{number} wäre gemergt worden, Kopf {sha[:7]}"
-    gh(f"repos/{repo}/pulls/{number}/merge", "PUT",
-       {"merge_method": MERGE_METHOD, "sha": sha})
+        return True, f"(Trockenlauf) #{number} wäre gemergt worden, Kopf {sha[:7]}"
+    try:
+        gh(f"repos/{repo}/pulls/{number}/merge", "PUT",
+           {"merge_method": MERGE_METHOD, "sha": sha})
+    except RuntimeError as error:
+        reason = conflict_reason(str(error))
+        if reason is None:
+            raise
+        return False, reason
     for label in pr.get("labels") or []:
         if label["name"].startswith("in-arbeit"):
             try:
@@ -195,7 +225,7 @@ def merge_one(repo, pr, dry_run):
     gh(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments", "POST", {
         "body": f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
                 f"(Kopf `{sha[:7]}`, `validate` und `library` grün)."})
-    return f"#{number} gemergt als {commit}"
+    return True, f"#{number} gemergt als {commit}"
 
 
 def alert(repo, number, reason, dry_run):
@@ -266,8 +296,11 @@ def main(argv=None):
             continue
         if labelled and not args.dry_run:
             add_ready_label(args.repo, pr["number"])
-        merged.append(merge_one(args.repo, pr, args.dry_run))
-        break
+        done, line = merge_one(args.repo, pr, args.dry_run)
+        if done:
+            merged.append(line)
+            break
+        skipped.append(f"#{pr['number']}: {line}")
 
     for line in merged:
         print(line)
