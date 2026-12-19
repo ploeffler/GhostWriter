@@ -5,6 +5,13 @@ name: Merge-Wächter
 # Zeitpläne feuern in diesem Repository nicht zuverlässig (kein Lauf von
 # model-watch seit dem 3.12.). Deshalb Ereignisse: nach jeder grünen Prüfung
 # und bei Label- und Freigabe-Ereignissen.
+# Die Grenze der Dauerfreigabe kommt aus der Repository-Variable AUTO_MERGE_BIS
+# (Settings → Secrets and variables → Actions → Variables, #1593). Fehlt sie,
+# gilt der Rückfall im Programm. GW-CODEBOSS setzt sie vor jedem Start; das
+# Skript selbst muss dafür nicht geändert werden. `ghostwriter-ui` und
+# `ghostwriter-plugins` nutzen dasselbe Skript aus ihrem eigenen Workflow
+# (Q423/Q424), weil ein Lauf hier mit diesem Token nicht in fremde Repositories
+# schreiben darf.
 on:
   workflow_run:
     workflows: ['Projektdateien prüfen']
@@ -47,6 +54,8 @@ jobs:
       - name: Wächter laufen lassen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTO_MERGE_BIS: ${{ vars.AUTO_MERGE_BIS }}
         run: |
-          python scripts/merge_watch.py --repo "$GITHUB_REPOSITORY" \
+          # Leere Variable: das Skript nimmt dann seinen Rückfall.
+          python scripts/merge_watch.py --repo "$GITHUB_REPOSITORY" --bis "$AUTO_MERGE_BIS" \
             ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}

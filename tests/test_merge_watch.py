@@ -12,10 +12,14 @@ from scripts.merge_watch import (
     AUTO_MERGE_BIS,
     auto_merge_allowed,
     auto_ready,
+    checks_label,
     conflict_reason,
     evaluate,
     merge_one,
     needs_attention,
+    repo_variable,
+    resolve_bis,
+    split_names,
 )
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -56,6 +60,8 @@ class FakeApi:
         self.calls.append((method, path))
         if path.endswith("/labels/merge-bereit"):
             return {"name": "merge-bereit"}
+        if "/actions/variables/" in path:
+            return {"value": "1.9.20"}
         if path.endswith("/contents/ghostwriter-manifest.yml"):
             return {"content": self.manifest}
         if path.endswith("/pulls?state=open&per_page=100"):
@@ -354,6 +360,175 @@ class WorkflowPermissionTests(unittest.TestCase):
     def test_merge_still_writes_contents_and_comments(self):
         self.assertEqual(self.data["permissions"].get("contents"), "write")
         self.assertEqual(self.data["permissions"].get("issues"), "write")
+
+    def test_boundary_comes_from_repository_variable(self):
+        """#1593: Die Grenze steht in der Repository-Variable, nicht mehr nur im Programm."""
+        text = (ROOT / ".github" / "workflows" / "merge-watch.yml").read_text(encoding="utf-8")
+        self.assertIn("AUTO_MERGE_BIS: ${{ vars.AUTO_MERGE_BIS }}", text)
+        self.assertIn('--bis "$AUTO_MERGE_BIS"', text)
+
+
+class CheckNameTests(unittest.TestCase):
+    """Geprüfte Checks sind einstellbar (#1593, Q422); ohne Angabe bleibt alles wie bisher."""
+
+    def test_default_checks_stay_validate_and_library(self):
+        self.assertTrue(evaluate(pr(), checks())[0])
+        ok, reason = evaluate(pr(), [{"name": "library", "status": "completed", "conclusion": "success"}])
+        self.assertFalse(ok)
+        self.assertIn("validate", reason)
+
+    def test_custom_required_check(self):
+        ok, reason = evaluate(pr(), [{"name": "test", "status": "completed", "conclusion": "success"}],
+                              required=("test",), optional=())
+        self.assertTrue(ok, reason)
+
+    def test_custom_check_missing_blocks(self):
+        ok, reason = evaluate(pr(), checks(), required=("test",), optional=())
+        self.assertFalse(ok)
+        self.assertIn("Prüfung test fehlt", reason)
+
+    def test_custom_optional_check_counts_when_running(self):
+        runs = [{"name": "test", "status": "completed", "conclusion": "success"},
+                {"name": "lint", "status": "completed", "conclusion": "failure"}]
+        ok, reason = evaluate(pr(), runs, required=("test",), optional=("lint",))
+        self.assertFalse(ok)
+        self.assertIn("lint", reason)
+        ok, reason = evaluate(pr(), runs[:1], required=("test",), optional=("lint",))
+        self.assertTrue(ok, reason)
+
+    def test_auto_ready_uses_custom_checks(self):
+        runs = [{"name": "test", "status": "completed", "conclusion": "success"}]
+        ok, reason = auto_ready(pr(labels=[]), runs, "APPROVED", 99, 5, "1.9.21", "1.9.21", ("test",), ())
+        self.assertTrue(ok, reason)
+
+    def test_split_names_accepts_list_and_comma(self):
+        self.assertEqual(split_names(["a,b", " c"]), ("a", "b", "c"))
+        self.assertEqual(split_names(["a", "a"]), ("a",))
+        self.assertEqual(split_names(""), ())
+        self.assertEqual(split_names([], ("validate",)), ("validate",))
+
+    def test_checks_label(self):
+        self.assertEqual(checks_label(), "`validate` und `library`")
+        self.assertEqual(checks_label(("test",), ()), "`test`")
+        self.assertEqual(checks_label(("test", "lint"), ("docs",)), "`test`, `lint` und `docs`")
+        self.assertEqual(checks_label((), ()), "Prüfungen")
+
+
+class BoundaryTests(unittest.TestCase):
+    """Grenze aus der Repository-Variable, Konstante nur Rückfall (#1593, Q422)."""
+
+    def test_explicit_value_wins(self):
+        self.assertEqual(resolve_bis("1.9.30", "1.9.25", "1.9.22"), ("1.9.30", "Angabe"))
+
+    def test_target_variable_wins_over_program_variable(self):
+        self.assertEqual(resolve_bis(None, "1.9.25", "1.9.22"), ("1.9.25", "Variable des Repositories"))
+
+    def test_program_variable_used_when_target_has_none(self):
+        self.assertEqual(resolve_bis(None, None, "1.9.22"), ("1.9.22", "Variable des Hauptrepositories"))
+
+    def test_constant_is_only_fallback(self):
+        self.assertEqual(resolve_bis(), (AUTO_MERGE_BIS, "Rückfall im Programm"))
+        self.assertEqual(resolve_bis(None, "", "  "), (AUTO_MERGE_BIS, "Rückfall im Programm"))
+
+    def test_repo_variable_reads_value(self):
+        with patch("scripts.merge_watch.gh", return_value={"value": "1.9.30"}) as gh:
+            self.assertEqual(repo_variable("o/r"), "1.9.30")
+        gh.assert_called_once_with("repos/o/r/actions/variables/AUTO_MERGE_BIS")
+
+    def test_repo_variable_missing_is_none(self):
+        with patch("scripts.merge_watch.gh", side_effect=RuntimeError("gh: Not Found (HTTP 404)")):
+            self.assertIsNone(repo_variable("o/r"))
+
+    def test_repo_variable_empty_is_none(self):
+        with patch("scripts.merge_watch.gh", return_value={"value": "  "}):
+            self.assertIsNone(repo_variable("o/r"))
+
+    def test_repo_variable_other_shape_is_none(self):
+        with patch("scripts.merge_watch.gh", return_value=[]):
+            self.assertIsNone(repo_variable("o/r"))
+
+
+class MainWiringTests(unittest.TestCase):
+    """Ohne eigene Angaben bleibt das Verhalten im Hauptrepository gleich (#1593)."""
+
+    def run_main(self, argv, variable=None, version="1.9.21"):
+        out = io.StringIO()
+        with patch("scripts.merge_watch.ensure_label") as label, \
+                patch("scripts.merge_watch.repo_variable", return_value=variable) as var, \
+                patch("scripts.merge_watch.current_version", return_value=version) as cur, \
+                patch("scripts.merge_watch.candidates", return_value=[]):
+            with redirect_stdout(out):
+                self.assertEqual(merge_watch.main(argv), 0)
+        return out.getvalue(), label, var, cur
+
+    def test_default_run_keeps_main_repository(self):
+        text, label, var, cur = self.run_main([], variable="1.9.30")
+        label.assert_called_once_with("ploeffler/GhostWriter")
+        var.assert_called_once_with("ploeffler/GhostWriter")
+        cur.assert_called_once_with("ploeffler/GhostWriter")
+        self.assertIn("Auto-Merge bis 1.9.30 (Variable des Repositories)", text)
+        self.assertIn("Geprüfte Checks: `validate` und `library`", text)
+        self.assertIn("Queue-Issue 806", text)
+        self.assertIn("Prüfstart validate.yml", text)
+
+    def test_missing_variable_falls_back_to_constant(self):
+        text, _, _, _ = self.run_main([], variable=None)
+        self.assertIn(f"Auto-Merge bis {AUTO_MERGE_BIS} (Rückfall im Programm)", text)
+
+    def test_empty_bis_from_workflow_falls_back(self):
+        text, _, _, _ = self.run_main(["--bis", ""], variable=None)
+        self.assertIn("(Rückfall im Programm)", text)
+
+    def test_other_repository_with_own_checks_and_no_queue(self):
+        text, label, var, cur = self.run_main(
+            ["--repo", "ploeffler/ghostwriter-ui", "--check", "test", "--optional-check", "",
+             "--queue-issue", "0", "--validate-workflow", "0"], variable=None, version="1.9.21")
+        label.assert_called_once_with("ploeffler/ghostwriter-ui")
+        self.assertEqual([call.args[0] for call in var.call_args_list],
+                         ["ploeffler/ghostwriter-ui", "ploeffler/GhostWriter"])
+        cur.assert_called_once_with("ploeffler/GhostWriter")
+        self.assertIn(f"Auto-Merge bis {AUTO_MERGE_BIS} (Rückfall im Programm)", text)
+        self.assertIn("Geprüfte Checks: `test`", text)
+        self.assertIn("Queue-Issue keins", text)
+        self.assertIn("Prüfstart keiner", text)
+
+    def test_explicit_bis_wins_without_variable_call(self):
+        text, _, var, _ = self.run_main(["--bis", "1.9.40"], variable="1.9.30")
+        self.assertIn("Auto-Merge bis 1.9.40 (Angabe)", text)
+        var.assert_not_called()
+
+
+class QueueAndDispatchTests(unittest.TestCase):
+    """Queue-Eintrag und Prüfstart sind abschaltbar (#1593, Q422)."""
+
+    def calls(self, **kwargs):
+        calls, sent = [], []
+
+        def fake(path, method="GET", fields=None, accept=None):
+            calls.append((method, path))
+            if fields:
+                sent.append((path, fields))
+            return {"merge_commit_sha": "c" * 40} if path.endswith("/pulls/7") else {}
+
+        with patch("scripts.merge_watch.gh", fake):
+            done, line = merge_one("o/r", pr(number=7), dry_run=False, **kwargs)
+        return done, line, calls, sent
+
+    def test_other_repository_without_queue_and_dispatch(self):
+        done, line, calls, _ = self.calls(queue_issue=0, checks_text="`test`", validate_workflow="")
+        self.assertTrue(done)
+        self.assertEqual(line, "#7 gemergt als ccccccc")
+        self.assertNotIn(("POST", "repos/o/r/issues/806/comments"), calls)
+        self.assertFalse([path for method, path in calls if "dispatches" in path])
+
+    def test_custom_check_names_appear_in_the_queue_note(self):
+        done, line, calls, sent = self.calls(queue_issue=806, checks_text="`test`", validate_workflow="test.yml")
+        self.assertTrue(done)
+        self.assertIn(("POST", "repos/o/r/actions/workflows/test.yml/dispatches"), calls)
+        self.assertIn(("POST", "repos/o/r/issues/806/comments"), calls)
+        body = [fields["body"] for path, fields in sent if path.endswith("/issues/806/comments")][0]
+        self.assertIn("`test` grün", body)
+        self.assertIn("Prüfung `test` auf `main` gestartet", line)
 
 
 if __name__ == "__main__":

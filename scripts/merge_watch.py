@@ -13,6 +13,15 @@ Queue-Issue. Je Lauf höchstens ein Merge. Ein PR mit Konflikt (HTTP 405) oder
 geändertem Kopf (HTTP 409) wird übersprungen; die übrigen Kandidaten prüft der
 Lauf weiter (#1524). Nach einem Merge stößt er `validate` auf `main` an, weil ein
 Merge mit `GITHUB_TOKEN` keinen Push-Lauf auslöst (#1519).
+
+Der Wächter ist für alle drei Repositories derselbe (#1593, Q422): `--repo`
+wählt das Ziel, `--check` und `--optional-check` die geprüften Checks,
+`--queue-issue 0` schaltet den Eintrag ins Queue-Issue ab und
+`--validate-workflow` (leer oder 0) den Prüfstart nach dem Merge. Die Grenze der
+Dauerfreigabe steht in der Repository-Variable `AUTO_MERGE_BIS`; die Konstante
+unten ist nur der Rückfall, wenn die Variable fehlt. Verglichen wird immer die
+Programmversion aus `--version-repo` (Standard: Hauptrepository). Ohne eigene
+Angaben verhält sich der Wächter im Hauptrepository wie bisher.
 """
 
 from __future__ import annotations
@@ -26,11 +35,14 @@ import time
 from datetime import datetime, timezone
 
 QUEUE_ISSUE = 806
+PROGRAM_REPO = "ploeffler/GhostWriter"
+VARIABLE_BIS = "AUTO_MERGE_BIS"
 LABEL_READY = "merge-bereit"
 LABEL_BLOCK = "braucht-entscheidung"
-# Dauerfreigabe aus dem Auftrag „auto-merge bis v1.9.21" von GW-CODEBOSS an
-# GW-MERGE. Sie gilt nur bis zu dieser Release; danach braucht es den gleichen
-# Wortlaut in einem neuen Auftrag.
+# Rückfall, wenn die Repository-Variable AUTO_MERGE_BIS fehlt (#1593): Stand der
+# Dauerfreigabe „auto-merge bis v1.9.21“ von GW-CODEBOSS an GW-MERGE. Im
+# Normalfall setzt GW-CODEBOSS die Variable vor jedem Start; die Konstante wird
+# dann nicht mehr gepflegt.
 AUTO_MERGE_BIS = "1.9.21"
 REQUIRED_CHECKS = ("validate",)
 # `library` läuft nur bei Bibliotheksdateien; fehlt sie, ist sie nicht anwendbar.
@@ -56,7 +68,7 @@ def conflict_reason(message):
     return None
 
 
-def blockers(pr, checks, review_decision="APPROVED"):
+def blockers(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
     """Gründe, die gegen einen Merge sprechen. Reine Funktion, ohne Netzwerk."""
     labels = {label["name"] for label in pr.get("labels") or []}
     if pr.get("draft"):
@@ -80,15 +92,15 @@ def blockers(pr, checks, review_decision="APPROVED"):
     by_name = {}
     for run in checks or []:
         name = run.get("name") or ""
-        if name in REQUIRED_CHECKS or name in OPTIONAL_CHECKS:
+        if name in required or name in optional:
             by_name[name] = run
-    for name in REQUIRED_CHECKS:
+    for name in required:
         run = by_name.get(name)
         if run is None:
             return [f"Prüfung {name} fehlt"]
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             return [f"Prüfung {name} nicht grün"]
-    for name in OPTIONAL_CHECKS:
+    for name in optional:
         run = by_name.get(name)
         if run is not None and (run.get("status") != "completed" or run.get("conclusion") != "success"):
             return [f"Prüfung {name} nicht grün"]
@@ -108,16 +120,63 @@ def auto_merge_allowed(version, bis=None):
     return version_tuple(version) <= version_tuple(bis or AUTO_MERGE_BIS)
 
 
-def evaluate(pr, checks, review_decision="APPROVED"):
+def split_names(values, default=()):
+    """Check-Namen aus einer Liste oder Komma-Liste; ohne Treffer die Vorgabe."""
+    if isinstance(values, str):
+        values = [values]
+    names = []
+    for value in values or ():
+        for part in str(value).split(","):
+            part = part.strip()
+            if part and part not in names:
+                names.append(part)
+    return tuple(names) or tuple(default)
+
+
+def resolve_bis(explicit=None, target_variable=None, program_variable=None):
+    """(Grenze, Quelle): ausdrückliche Angabe, Variable des Ziels, des Hauptrepositories, Rückfall."""
+    for value, source in ((explicit, "Angabe"),
+                          (target_variable, "Variable des Repositories"),
+                          (program_variable, "Variable des Hauptrepositories"),
+                          (AUTO_MERGE_BIS, "Rückfall im Programm")):
+        text = str(value).strip() if value is not None else ""
+        if text:
+            return text, source
+    return AUTO_MERGE_BIS, "Rückfall im Programm"
+
+
+def checks_label(required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
+    """„`validate` und `library`“ für Meldungen."""
+    names = [f"`{name}`" for name in tuple(required) + tuple(optional)]
+    if not names:
+        return "Prüfungen"
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " und " + names[-1]
+
+
+def repo_variable(repo, name=VARIABLE_BIS):
+    """Wert einer Repository-Variable; fehlt sie oder ist sie leer, None."""
+    try:
+        data = gh(f"repos/{repo}/actions/variables/{name}")
+    except RuntimeError:
+        return None
+    value = data.get("value") if isinstance(data, dict) else None
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+def evaluate(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
     """Merge mit ausdrücklichem Label."""
     labels = {label["name"] for label in pr.get("labels") or []}
     if LABEL_READY not in labels:
         return False, f"Label {LABEL_READY} fehlt"
-    reasons = blockers(pr, checks, review_decision)
+    reasons = blockers(pr, checks, review_decision, required, optional)
     return (False, reasons[0]) if reasons else (True, "bereit")
 
 
-def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, version=None, bis=None):
+def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, version=None, bis=None,
+               required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
     """Ohne Label mergebar: grün, kein Entwurf, kein Release-Branch, Kopf ruht."""
     if version is not None and not auto_merge_allowed(version, bis):
         return False, f"Auto-Merge endet mit {bis or AUTO_MERGE_BIS}"
@@ -127,7 +186,7 @@ def auto_ready(pr, checks, review_decision, commit_age_minutes, min_age=5, versi
     head = (pr.get("head") or {}).get("ref") or ""
     if head.startswith("release/"):
         return False, "Release-Branch nur mit Label"
-    reasons = blockers(pr, checks, review_decision)
+    reasons = blockers(pr, checks, review_decision, required, optional)
     if reasons:
         return False, reasons[0]
     if commit_age_minutes is None:
@@ -202,12 +261,13 @@ def needs_attention(pr, checks, decision):
     return None
 
 
-def dispatch_validate(repo):
-    """Startet `validate` auf `main` (#1519)."""
-    gh(f"repos/{repo}/actions/workflows/{VALIDATE_WORKFLOW}/dispatches", "POST", {"ref": "main"})
+def dispatch_validate(repo, workflow=VALIDATE_WORKFLOW):
+    """Startet die Prüfung auf `main` (#1519)."""
+    gh(f"repos/{repo}/actions/workflows/{workflow}/dispatches", "POST", {"ref": "main"})
 
 
-def merge_one(repo, pr, dry_run):
+def merge_one(repo, pr, dry_run, queue_issue=QUEUE_ISSUE, checks_text="`validate` und `library`",
+              validate_workflow=VALIDATE_WORKFLOW):
     """(gemergt, Meldung). Konflikt und geänderter Kopf werden zu einer Meldung."""
     number = pr["number"]
     sha = pr["head"]["sha"]
@@ -230,15 +290,20 @@ def merge_one(repo, pr, dry_run):
     merged = gh(f"repos/{repo}/pulls/{number}")
     commit = (merged.get("merge_commit_sha") or "")[:7]
     # Ein Fehlschlag beim Start darf den vollzogenen Merge nicht als Fehler melden.
-    try:
-        dispatch_validate(repo)
-        check = "Prüfung `validate` auf `main` gestartet."
-    except RuntimeError as error:
-        check = f"Prüfung `validate` auf `main` nicht gestartet: {str(error)[:120]}"
-    gh(f"repos/{repo}/issues/{QUEUE_ISSUE}/comments", "POST", {
-        "body": f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
-                f"(Kopf `{sha[:7]}`, `validate` und `library` grün). {check}"})
-    return True, f"#{number} gemergt als {commit}, {check}"
+    check = ""
+    workflow_name = str(validate_workflow).rsplit(".yml", 1)[0] if validate_workflow else ""
+    if validate_workflow:
+        try:
+            dispatch_validate(repo, validate_workflow)
+            check = f" Prüfung `{workflow_name}` auf `main` gestartet."
+        except RuntimeError as error:
+            check = f" Prüfung `{workflow_name}` auf `main` nicht gestartet: {str(error)[:120]}"
+    if queue_issue:
+        gh(f"repos/{repo}/issues/{queue_issue}/comments", "POST", {
+            "body": f"Merge-Wächter: #{number} als Merge-Commit `{commit}` übernommen "
+                    f"(Kopf `{sha[:7]}`, {checks_text} grün).{check}"})
+    detail = check.strip()
+    return True, f"#{number} gemergt als {commit}" + (f", {detail}" if detail else "")
 
 
 def alert(repo, number, reason, dry_run):
@@ -264,34 +329,57 @@ def retry_later(reason):
     return reason.startswith("Kopf erst") or reason.startswith("Prüfung ")
 
 
-def decide(repo, pr, min_age, version=None, bis=None):
+def decide(repo, pr, min_age, version=None, bis=None, required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
     """(mergebar, Grund, Label fehlt) für einen PR."""
     checks = gh(f"repos/{repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
     decision = latest_review_decision(repo, pr["number"])
-    ok, reason = evaluate(pr, checks, decision)
+    ok, reason = evaluate(pr, checks, decision, required, optional)
     if ok:
         return True, reason, False
     age = head_age_minutes(repo, pr["head"]["sha"])
-    ok, reason = auto_ready(pr, checks, decision, age, min_age, version, bis)
+    ok, reason = auto_ready(pr, checks, decision, age, min_age, version, bis, required, optional)
     return ok, reason, ok
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", default="ploeffler/GhostWriter")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--repo", default=PROGRAM_REPO, help="Ziel-Repository (owner/repo, Standard Hauptrepository)")
+    parser.add_argument("--version-repo", default=PROGRAM_REPO,
+                        help="Repository der Programmversion für die Grenze (Standard Hauptrepository)")
+    parser.add_argument("--check", action="append", dest="checks", metavar="NAME",
+                        help="geprüfter Check, mehrfach oder mit Komma (Standard validate)")
+    parser.add_argument("--optional-check", action="append", dest="optional_checks", metavar="NAME",
+                        help="Check, der nur zählt, wenn er läuft (Standard library; --optional-check '' = keiner)")
+    parser.add_argument("--queue-issue", type=int, default=QUEUE_ISSUE,
+                        help="Issue für den Eintrag nach dem Merge, 0 = keiner (Standard 806)")
+    parser.add_argument("--validate-workflow", default=VALIDATE_WORKFLOW,
+                        help="Workflow für den Prüfstart nach dem Merge, 0 oder leer = keiner (Standard validate.yml)")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--bis", default=AUTO_MERGE_BIS,
-                        help="Auto-Merge nur bis zu dieser Version (Standard aus AUTO_MERGE_BIS)")
+    parser.add_argument("--bis", default=None,
+                        help="Auto-Merge nur bis zu dieser Version (Standard: Repository-Variable, sonst Rückfall)")
     parser.add_argument("--min-age", type=float, default=5.0,
                         help="Mindestalter des Kopf-Commits in Minuten (Standard 5)")
     args = parser.parse_args(argv)
 
+    required = REQUIRED_CHECKS if args.checks is None else split_names(args.checks)
+    optional = OPTIONAL_CHECKS if args.optional_checks is None else split_names(args.optional_checks)
+    validate_workflow = "" if str(args.validate_workflow or "").strip() in ("", "0") else str(args.validate_workflow).strip()
+    if str(args.bis or "").strip():
+        bis, source = resolve_bis(args.bis)
+    else:
+        target_variable = repo_variable(args.repo)
+        program_variable = target_variable if args.version_repo == args.repo else repo_variable(args.version_repo)
+        bis, source = resolve_bis(None, target_variable, program_variable)
+
     ensure_label(args.repo)
-    version = current_version(args.repo)
-    print(f"Version {version}, Auto-Merge bis {args.bis}")
+    version = current_version(args.version_repo)
+    print(f"Repository {args.repo}, Programmversion {version or 'unbekannt'} aus {args.version_repo}, "
+          f"Auto-Merge bis {bis} ({source})")
+    print(f"Geprüfte Checks: {checks_label(required, optional)}; Queue-Issue {args.queue_issue or 'keins'}; "
+          f"Prüfstart {validate_workflow or 'keiner'}")
     skipped, merged = [], []
     for pr in candidates(args.repo):
-        ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
+        ok, reason, labelled = decide(args.repo, pr, args.min_age, version, bis, required, optional)
         for _ in range(6):
             if ok or not retry_later(reason):
                 break
@@ -299,7 +387,7 @@ def main(argv=None):
             print(f"#{pr['number']} wartet {wait} s: {reason}")
             time.sleep(wait)
             pr = gh(f"repos/{args.repo}/pulls/{pr['number']}")
-            ok, reason, labelled = decide(args.repo, pr, args.min_age, version, args.bis)
+            ok, reason, labelled = decide(args.repo, pr, args.min_age, version, bis, required, optional)
         if not ok:
             skipped.append(f"#{pr['number']}: {reason}")
             checks = gh(f"repos/{args.repo}/commits/{pr['head']['sha']}/check-runs").get("check_runs") or []
@@ -309,7 +397,8 @@ def main(argv=None):
             continue
         if labelled and not args.dry_run:
             add_ready_label(args.repo, pr["number"])
-        done, line = merge_one(args.repo, pr, args.dry_run)
+        done, line = merge_one(args.repo, pr, args.dry_run, args.queue_issue,
+                               checks_label(required, optional), validate_workflow)
         if done:
             merged.append(line)
             break
