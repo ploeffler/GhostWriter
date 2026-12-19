@@ -46,7 +46,7 @@ Meldet ein Lauf *„Änderungspaket nicht angelegt“* oder *„GitHub Actions i
 
 ## Das Problem bleibt
 
-Notiere Befehl, Fehlermeldung, Client und Programmversion (**Daten**). Melde Programmfehler im Hauptrepository, ohne private Buchtexte, Chats oder Schlüssel offenzulegen. Suche vorher nach einem gleichen Problem. Für den Update-Stand siehe [Updates](UPDATES.md).
+Notiere Befehl, Fehlermeldung, Client und Programmversion (**Daten**). Melde Programmfehler im Hauptrepository, ohne private Buchtexte, Chats oder Schlüssel offenzulegen. Suche vorher nach einem gleichen Problem. Für den Update-Stand siehe [Updates](UPDATES.md). In der Web-App öffnet **Einstellungen › Fehlermeldungen › Fehler ohne Eintrag melden** ein vorausgefülltes Issue mit Programmversion, Schritt und Browser; was passiert ist, schreibst du selbst, und du siehst den ganzen Text vor dem Absenden (#963).
 
 ---
 
