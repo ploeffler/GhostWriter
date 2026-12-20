@@ -69,6 +69,9 @@ function gwAnthropicBuchKosten(usage, anfragen){
 /* Ein buchweiter Lauf: Teil für Teil, mit Zwischenstand, Abbruch und gesammelten Vorschlägen. */
 function gwAnthropicBuchStart(plan, prompt, opts){
   opts = opts || {};
+  /* Vor dem ersten Teil prüfen (Q429): fehlt der Schlüssel, wird kein Lauf angelegt und nichts gesendet. */
+  const fehlt = gwExecutorCheck(gwExecutorMake(GW_ANTHROPIC_PROVIDER), GW_ANTHROPIC_NEEDS);
+  if (fehlt) throw fehlt;
   const lauf = {id:gwAnthropicBuchId(), plan:plan || {teile:[], weggelassen:[], zeichen:0}, status:"pending",
     teile:[], usage:{input_tokens:0, output_tokens:0}, abgebrochen:false, message:"", aktiv:null,
     started_at:Date.now(), duration_ms:0, hinweis:""};

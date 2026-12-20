@@ -12,6 +12,8 @@ function frame(over){
   const ctx = {
     console, Promise, Object, String, Number, Date, Array, RegExp, Error, JSON, setTimeout, clearTimeout, encodeURIComponent,
     ohStart: async (text, opts) => { calls.starts++; return over.start ? over.start(text, opts) : "conv-1"; },
+    ohAnchorGet: () => over.anker === undefined ? {sandbox_id:"sb-1"} : over.anker,
+    ohSandboxKey: () => "o/r",
     ohSessionRecord: async () => null, ohRunning: () => false, ohCostText: () => "", ohFetch: async () => null,
     ohHistory: () => [], ohEventList: r => r || [], aiLaufStateText: st => String(st || "")
   };
@@ -33,7 +35,8 @@ function ports(over){
     ohConsentOk: () => over.consent !== false,
     ohStart: async () => { calls.starts++; return "conv-1"; },
     ohSandboxKey: () => "o/r", ohConsentBook: () => "o/r#buch/x", ohPendingGet: () => null,
-    ohPendingResolve: async () => null, ohAnchorGet: () => null, ohProfileGet: () => "", ohAdoptStart: async r => r.id,
+    ohPendingResolve: async () => null, ohProfileGet: () => "", ohAdoptStart: async r => r.id,
+    ohAnchorGet: () => over.ohneSandbox ? null : {sandbox_id:"sb-1"},
     ohSessionRecord: async id => ({id, execution_status:"running", created_at:new Date().toISOString(), metrics:{accumulated_cost:0.5}, conversation_ui_url:""}),
     ohFetch: async () => null, ohHistory: () => [], ohEventList: r => r || [],
     ohRunning: st => ["running", "starting", "waiting", "pending", "in_progress"].includes(String(st || "").toLowerCase()),

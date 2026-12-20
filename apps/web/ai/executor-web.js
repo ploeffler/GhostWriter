@@ -21,6 +21,15 @@ const GW_EXECUTOR_NEEDS = {
   streaming: "Live-Ausgabe",
   longRuns: "Lange Läufe"
 };
+/* Fehlende Voraussetzungen der Lage, nicht der Fähigkeiten (Q429): Die Sandbox des Buchs und der
+   Anthropic-Schlüssel sind keine Zusage eines Anschlusses, sondern Zustand der App. Der Klartext nennt
+   den Weg heraus und startet nichts. */
+const GW_EXECUTOR_FEHLT = {
+  sandbox: {wort:"die Sandbox des Buchs",
+    hinweis:"Lege sie in der Kopfzeile an – der Knopf nennt Bibliothek, Buch, Repository, Branch und Kosten."},
+  anthropicKey: {wort:"der Anthropic-Schlüssel",
+    hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."}
+};
 const GW_EXECUTORS = (() => {
   const known = new Map();
   const fail = text => Object.assign({code:"ai_lauf", message:text}, {});
@@ -51,16 +60,38 @@ function gwExecutorCaps(impl){
   } catch (e) { return {}; }
 }
 function gwExecutorCan(impl, need){ return gwExecutorCaps(impl)[need] === true; }
+/* Was der Anschluss selbst braucht (`needs()`), gilt zusätzlich zu dem, was das Formular verlangt. */
+function gwExecutorImplNeeds(impl){
+  try {
+    const eigen = impl && typeof impl.needs === "function" ? impl.needs() : [];
+    return Array.isArray(eigen) ? eigen : [];
+  } catch (e) { return []; }
+}
+function gwExecutorSatisfies(impl, need){
+  try { return typeof (impl && impl.satisfies) === "function" && impl.satisfies(need) === true; }
+  catch (e) { return false; }
+}
 function gwExecutorMissing(impl, needs){
-  return (needs || []).filter(need => !gwExecutorCan(impl, need));
+  const alle = Array.from(new Set((needs || []).concat(gwExecutorImplNeeds(impl))));
+  return alle.filter(need => !gwExecutorCan(impl, need) && !gwExecutorSatisfies(impl, need));
 }
 /* Vor dem Start: null, wenn alles zugesagt ist, sonst ein Fehler der Schicht im Klartext. */
 function gwExecutorCheck(impl, needs){
   const missing = gwExecutorMissing(impl, needs);
   if (!missing.length) return null;
-  const labels = missing.map(need => GW_EXECUTOR_NEEDS[need] || need);
-  return {code:"ai_lauf", missing,
-    message:"Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung."};
+  const lage = missing.filter(need => GW_EXECUTOR_FEHLT[need]);
+  const koennen = missing.filter(need => !GW_EXECUTOR_FEHLT[need]);
+  const saetze = [];
+  if (koennen.length){
+    const labels = koennen.map(need => GW_EXECUTOR_NEEDS[need] || need);
+    saetze.push("Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung.");
+  }
+  if (lage.length){
+    const teile = lage.map(need => GW_EXECUTOR_FEHLT[need]);
+    saetze.push("Für diesen Auftrag fehlt " + teile.map(t => t.wort).join(" und ") + ". " +
+      teile.map(t => t.hinweis).join(" ") + " Gestartet wurde nichts.");
+  }
+  return {code:"ai_lauf", missing, message:saetze.join(" ")};
 }
 /* Einheitliche Form nach außen: gleiche fünf Funktionen, Prüfung vor dem Start. */
 function gwExecutorWrap(impl){
@@ -85,10 +116,21 @@ function gwExecutorWrap(impl){
 }
 /* Standard-Executor: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
    Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
+/* Sandbox des Buchs vorhanden? Ein Anker mit Kennung genügt; angelegt wird hier nichts. */
+function ohSandboxBereit(){
+  try {
+    if (typeof ohAnchorGet !== "function" || typeof ohSandboxKey !== "function") return false;
+    const anker = ohAnchorGet(ohSandboxKey());
+    return !!(anker && anker.sandbox_id);
+  } catch (e) { return false; }
+}
 function aiLaufOh(){
   return {
     name: "openhands",
     capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
+    /* Die Sandbox ist keine Zusage des Anschlusses, sondern Lage der App: Formulare, die eine vorhandene
+       Sandbox brauchen (buchweiter Lauf), verlangen sie mit `needs:["sandbox"]`; alles andere startet wie bisher. */
+    satisfies: need => need === "sandbox" ? ohSandboxBereit() : false,
     async start(prompt, opts){
       const text = String(prompt || "").trim();
       if (!text) throw {message:"Bitte den Auftrag eintragen."};

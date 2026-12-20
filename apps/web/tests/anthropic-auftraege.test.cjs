@@ -96,7 +96,8 @@ async function fertig(impl, id){
   // 8. Ohne Schlüssel: Klartext vor dem Start, keine Anfrage
   t = make({stored:{}});
   await assert.rejects(() => t.api.gwAnthropicAuftragStart("Frage", {}),
-    e => /Kein Anthropic-Schlüssel hinterlegt/.test(e.message), "fehlender Schlüssel kommt vor dem Start");
+    e => /fehlt der Anthropic-Schlüssel/.test(e.message) && /Gestartet wurde nichts/.test(e.message),
+    "fehlender Schlüssel kommt vor dem Start");
   assert.equal(t.calls.requests.length, 0);
 
   // 9. Der Abschnitt allein bleibt Kontext: ohne Titel kein „“ im Text

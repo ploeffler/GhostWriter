@@ -49,10 +49,11 @@ const plain = o => JSON.parse(JSON.stringify(o));
   assert.deepEqual(t.api.gwExecutorWrap(impl).check(["repoWrite"]).missing, ["repoWrite"], "kein Schreibzugriff");
   assert.deepEqual(t.api.gwExecutorWrap(impl).check(["cost"]).missing, ["cost"], "Kosten noch nicht");
 
-  // 3. Ohne Schlüssel startet nichts – OpenHands bleibt der Weg
+  // 3. Ohne Schlüssel startet nichts – der Rahmen nennt die fehlende Voraussetzung vorher (Q429)
   t = make({stored:{}});
   await assert.rejects(() => t.api.gwExecutorWrap(t.api.GW_EXECUTORS.make("anthropic")).start("Sag Hallo."),
-    e => e.error_class === "auth" && /Kein Anthropic-Schlüssel/.test(e.message));
+    e => e.code === "ai_lauf" && /fehlt der Anthropic-Schlüssel/.test(e.message) &&
+      /Einstellungen › KI/.test(e.message) && /Gestartet wurde nichts/.test(e.message));
   assert.equal(t.calls.requests.length, 0, "ohne Schlüssel geht keine Anfrage hinaus");
 
   // 4. Lauf über den Rahmen: start gibt die Kennung, status meldet, result liefert den Text

@@ -1265,6 +1265,15 @@ const GW_EXECUTOR_NEEDS = {
   streaming: "Live-Ausgabe",
   longRuns: "Lange Läufe"
 };
+/* Fehlende Voraussetzungen der Lage, nicht der Fähigkeiten (Q429): Die Sandbox des Buchs und der
+   Anthropic-Schlüssel sind keine Zusage eines Anschlusses, sondern Zustand der App. Der Klartext nennt
+   den Weg heraus und startet nichts. */
+const GW_EXECUTOR_FEHLT = {
+  sandbox: {wort:"die Sandbox des Buchs",
+    hinweis:"Lege sie in der Kopfzeile an – der Knopf nennt Bibliothek, Buch, Repository, Branch und Kosten."},
+  anthropicKey: {wort:"der Anthropic-Schlüssel",
+    hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."}
+};
 const GW_EXECUTORS = (() => {
   const known = new Map();
   const fail = text => Object.assign({code:"ai_lauf", message:text}, {});
@@ -1295,16 +1304,38 @@ function gwExecutorCaps(impl){
   } catch (e) { return {}; }
 }
 function gwExecutorCan(impl, need){ return gwExecutorCaps(impl)[need] === true; }
+/* Was der Anschluss selbst braucht (`needs()`), gilt zusätzlich zu dem, was das Formular verlangt. */
+function gwExecutorImplNeeds(impl){
+  try {
+    const eigen = impl && typeof impl.needs === "function" ? impl.needs() : [];
+    return Array.isArray(eigen) ? eigen : [];
+  } catch (e) { return []; }
+}
+function gwExecutorSatisfies(impl, need){
+  try { return typeof (impl && impl.satisfies) === "function" && impl.satisfies(need) === true; }
+  catch (e) { return false; }
+}
 function gwExecutorMissing(impl, needs){
-  return (needs || []).filter(need => !gwExecutorCan(impl, need));
+  const alle = Array.from(new Set((needs || []).concat(gwExecutorImplNeeds(impl))));
+  return alle.filter(need => !gwExecutorCan(impl, need) && !gwExecutorSatisfies(impl, need));
 }
 /* Vor dem Start: null, wenn alles zugesagt ist, sonst ein Fehler der Schicht im Klartext. */
 function gwExecutorCheck(impl, needs){
   const missing = gwExecutorMissing(impl, needs);
   if (!missing.length) return null;
-  const labels = missing.map(need => GW_EXECUTOR_NEEDS[need] || need);
-  return {code:"ai_lauf", missing,
-    message:"Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung."};
+  const lage = missing.filter(need => GW_EXECUTOR_FEHLT[need]);
+  const koennen = missing.filter(need => !GW_EXECUTOR_FEHLT[need]);
+  const saetze = [];
+  if (koennen.length){
+    const labels = koennen.map(need => GW_EXECUTOR_NEEDS[need] || need);
+    saetze.push("Dieser Anschluss kann " + labels.join(", ") + " nicht. Nimm einen anderen Anschluss oder verzichte auf diese Anforderung.");
+  }
+  if (lage.length){
+    const teile = lage.map(need => GW_EXECUTOR_FEHLT[need]);
+    saetze.push("Für diesen Auftrag fehlt " + teile.map(t => t.wort).join(" und ") + ". " +
+      teile.map(t => t.hinweis).join(" ") + " Gestartet wurde nichts.");
+  }
+  return {code:"ai_lauf", missing, message:saetze.join(" ")};
 }
 /* Einheitliche Form nach außen: gleiche fünf Funktionen, Prüfung vor dem Start. */
 function gwExecutorWrap(impl){
@@ -1329,10 +1360,21 @@ function gwExecutorWrap(impl){
 }
 /* Standard-Executor: OpenHands. Start über ohStart (Zustimmung, Kontingent, Sandbox je Bibliothek);
    Fortschritt in Einheiten gibt es dort nicht, deshalb capabilities().progress = false. */
+/* Sandbox des Buchs vorhanden? Ein Anker mit Kennung genügt; angelegt wird hier nichts. */
+function ohSandboxBereit(){
+  try {
+    if (typeof ohAnchorGet !== "function" || typeof ohSandboxKey !== "function") return false;
+    const anker = ohAnchorGet(ohSandboxKey());
+    return !!(anker && anker.sandbox_id);
+  } catch (e) { return false; }
+}
 function aiLaufOh(){
   return {
     name: "openhands",
     capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
+    /* Die Sandbox ist keine Zusage des Anschlusses, sondern Lage der App: Formulare, die eine vorhandene
+       Sandbox brauchen (buchweiter Lauf), verlangen sie mit `needs:["sandbox"]`; alles andere startet wie bisher. */
+    satisfies: need => need === "sandbox" ? ohSandboxBereit() : false,
     async start(prompt, opts){
       const text = String(prompt || "").trim();
       if (!text) throw {message:"Bitte den Auftrag eintragen."};
@@ -1600,6 +1642,8 @@ function gwAnthropicExecutor(){
     name: GW_ANTHROPIC_PROVIDER,
     capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
       repoWrite:false, streaming:false, longRuns:false}),
+    needs: () => ["anthropicKey"],
+    satisfies: need => need === "anthropicKey" ? !!String(gwAnthropicKey() || "").trim() : false,
     async start(prompt, opts){
       opts = opts || {};
       const text = String(prompt || "").trim();
@@ -1690,6 +1734,9 @@ function gwAnthropicAufgabe(prompt, opts){
     maxTokens: Number(opts.maxTokens) || 0
   };
 }
+/* Voraussetzung jedes Auftrags über diesen Anschluss (Q429): ohne Schlüssel wird nichts gestartet,
+   und der Rahmen sagt das vorher im Klartext. */
+const GW_ANTHROPIC_NEEDS = ["anthropicKey"];
 /* Der Weg über den Rahmen: gleiche Form wie jeder Lauf, geführt von `anthropic-web.js`. */
 function gwAnthropicWeg(){ return gwExecutorWrap(gwExecutorMake(GW_ANTHROPIC_PROVIDER)); }
 /* Ein Auftrag über den Rahmen. */
@@ -1697,7 +1744,8 @@ async function gwAnthropicAuftragStart(prompt, opts){
   opts = opts || {};
   const aufgabe = gwAnthropicAufgabe(prompt, opts);
   return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
-    {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+    {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens,
+     needs:GW_ANTHROPIC_NEEDS}));
 }
 
 /* ---------- Kapitelüberarbeitung (Q414): Vorschlag zuerst, Änderungspaket erst nach Bestätigung ----------
@@ -1710,7 +1758,8 @@ async function gwAnthropicKapitelStart(prompt, opts){
   opts = opts || {};
   const aufgabe = gwAnthropicAufgabe(prompt, Object.assign({}, opts, {art:"kapitel"}));
   return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
-    {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+    {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens,
+     needs:GW_ANTHROPIC_NEEDS}));
 }
 /* Aus dem Lauf wird der Vorschlag: was war da, was soll hin, wohin gehört es. Nichts wird geschrieben. */
 async function gwAnthropicPaketVorschlag(id, opts){
@@ -1832,7 +1881,7 @@ async function gwAnthropicFigurWeiter(verlauf, frage, opts){
   if (!messages.length)
     throw {code:"ai_lauf", error_class:"invalid", message:"Bitte eine Frage an die Figur eintragen."};
   return gwAnthropicWeg().start(String(frage || ""), Object.assign({}, opts,
-    {art:"figur", system:gwAnthropicFigurSystem(opts), messages}));
+    {art:"figur", system:gwAnthropicFigurSystem(opts), messages, needs:GW_ANTHROPIC_NEEDS}));
 }
 async function gwAnthropicFigurStart(frage, opts){
   return gwAnthropicFigurWeiter([], frage, opts || {});
@@ -1920,6 +1969,9 @@ function gwAnthropicBuchKosten(usage, anfragen){
 /* Ein buchweiter Lauf: Teil für Teil, mit Zwischenstand, Abbruch und gesammelten Vorschlägen. */
 function gwAnthropicBuchStart(plan, prompt, opts){
   opts = opts || {};
+  /* Vor dem ersten Teil prüfen (Q429): fehlt der Schlüssel, wird kein Lauf angelegt und nichts gesendet. */
+  const fehlt = gwExecutorCheck(gwExecutorMake(GW_ANTHROPIC_PROVIDER), GW_ANTHROPIC_NEEDS);
+  if (fehlt) throw fehlt;
   const lauf = {id:gwAnthropicBuchId(), plan:plan || {teile:[], weggelassen:[], zeichen:0}, status:"pending",
     teile:[], usage:{input_tokens:0, output_tokens:0}, abgebrochen:false, message:"", aktiv:null,
     started_at:Date.now(), duration_ms:0, hinweis:""};
@@ -3225,7 +3277,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.21", APP_BUILD = "633de4fe0ccc", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.21", APP_BUILD = "5634d2db115e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7731,9 +7783,12 @@ async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
   const kinds = String(inputs.kind).split(",").filter(Boolean);
   if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);
+  /* Ein buchweiter Lauf über OpenHands braucht die Sandbox des Buchs; ohne sie steht der Klartext vor dem
+     Start (Q429). Über die Action ist das anders – sie läuft im Repository. */
+  const needs = kiAiPath() === "openhands" && inputs.scope === "book" ? ["sandbox"] : [];
   for (const kind of kinds){   // eine Art je Auftrag (#1389): eigener Satz, eigener Lauf
     const one = Object.assign({}, inputs, {kind});
-    const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one})) || "");
+    const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one, needs})) || "");
     KI.runs = [{kind, label:kiKindLabel(kind), id, at:typeof nowIso === "function" ? nowIso() : ""}].concat(KI.runs || []).slice(0, 10);
   }
   const viaOpenHands = kiAiPath() === "openhands";

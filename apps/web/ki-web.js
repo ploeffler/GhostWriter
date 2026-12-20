@@ -56,9 +56,12 @@ async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
   const kinds = String(inputs.kind).split(",").filter(Boolean);
   if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);
+  /* Ein buchweiter Lauf über OpenHands braucht die Sandbox des Buchs; ohne sie steht der Klartext vor dem
+     Start (Q429). Über die Action ist das anders – sie läuft im Repository. */
+  const needs = kiAiPath() === "openhands" && inputs.scope === "book" ? ["sandbox"] : [];
   for (const kind of kinds){   // eine Art je Auftrag (#1389): eigener Satz, eigener Lauf
     const one = Object.assign({}, inputs, {kind});
-    const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one})) || "");
+    const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one, needs})) || "");
     KI.runs = [{kind, label:kiKindLabel(kind), id, at:typeof nowIso === "function" ? nowIso() : ""}].concat(KI.runs || []).slice(0, 10);
   }
   const viaOpenHands = kiAiPath() === "openhands";
