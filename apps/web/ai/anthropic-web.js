@@ -236,6 +236,8 @@ function gwAnthropicExecutor(){
     name: GW_ANTHROPIC_PROVIDER,
     capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
       repoWrite:false, streaming:false, longRuns:false}),
+    needs: () => ["anthropicKey"],
+    satisfies: need => need === "anthropicKey" ? !!String(gwAnthropicKey() || "").trim() : false,
     async start(prompt, opts){
       opts = opts || {};
       const text = String(prompt || "").trim();

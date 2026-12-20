@@ -49,6 +49,9 @@ function gwAnthropicAufgabe(prompt, opts){
     maxTokens: Number(opts.maxTokens) || 0
   };
 }
+/* Voraussetzung jedes Auftrags über diesen Anschluss (Q429): ohne Schlüssel wird nichts gestartet,
+   und der Rahmen sagt das vorher im Klartext. */
+const GW_ANTHROPIC_NEEDS = ["anthropicKey"];
 /* Der Weg über den Rahmen: gleiche Form wie jeder Lauf, geführt von `anthropic-web.js`. */
 function gwAnthropicWeg(){ return gwExecutorWrap(gwExecutorMake(GW_ANTHROPIC_PROVIDER)); }
 /* Ein Auftrag über den Rahmen. */
@@ -56,7 +59,8 @@ async function gwAnthropicAuftragStart(prompt, opts){
   opts = opts || {};
   const aufgabe = gwAnthropicAufgabe(prompt, opts);
   return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
-    {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+    {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens,
+     needs:GW_ANTHROPIC_NEEDS}));
 }
 
 /* ---------- Kapitelüberarbeitung (Q414): Vorschlag zuerst, Änderungspaket erst nach Bestätigung ----------
@@ -69,7 +73,8 @@ async function gwAnthropicKapitelStart(prompt, opts){
   opts = opts || {};
   const aufgabe = gwAnthropicAufgabe(prompt, Object.assign({}, opts, {art:"kapitel"}));
   return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
-    {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens}));
+    {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens,
+     needs:GW_ANTHROPIC_NEEDS}));
 }
 /* Aus dem Lauf wird der Vorschlag: was war da, was soll hin, wohin gehört es. Nichts wird geschrieben. */
 async function gwAnthropicPaketVorschlag(id, opts){
@@ -191,7 +196,7 @@ async function gwAnthropicFigurWeiter(verlauf, frage, opts){
   if (!messages.length)
     throw {code:"ai_lauf", error_class:"invalid", message:"Bitte eine Frage an die Figur eintragen."};
   return gwAnthropicWeg().start(String(frage || ""), Object.assign({}, opts,
-    {art:"figur", system:gwAnthropicFigurSystem(opts), messages}));
+    {art:"figur", system:gwAnthropicFigurSystem(opts), messages, needs:GW_ANTHROPIC_NEEDS}));
 }
 async function gwAnthropicFigurStart(frage, opts){
   return gwAnthropicFigurWeiter([], frage, opts || {});
