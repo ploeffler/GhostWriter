@@ -178,7 +178,7 @@ const conv = (id, days, o) => Object.assign({id, app_conversation_id:id, sandbox
     assert.equal(a1.gwCleanZuviele(21), false, "21 Gespräche sind noch in Ordnung");
     assert.equal(a1.gwCleanZuviele(22), true, "ab 22 wird gewarnt");
     assert.match(a1.gwCleanVollText(24), /24 Gespräche/);
-    assert.match(a1.gwCleanVollText(24), /neu aufbauen/);
+    assert.match(a1.gwCleanVollText(24), /Neu initialisieren/, "die Meldung nennt den Knopf, der in den Einstellungen wirklich steht");
 
     const viele = make({store:store(), items:Array.from({length:24}, (_, i) => conv("conv-jung-" + i, 2))});
     assert.equal(await viele.api.gwCleanRun(), 0, "junge Gespräche werden nicht gelöscht");

@@ -22,7 +22,7 @@ const GW_CLEAN_GRENZE = 22;
 function gwCleanZuviele(n){ return Number(n) >= GW_CLEAN_GRENZE; }
 function gwCleanVollText(n){
   return "Die Sandbox der Bibliothek hat " + n + " Gespräche; ab etwa " + GW_CLEAN_GRENZE
-    + " bricht das Anlegen neuer Arbeitsordner ab. Alte Gespräche schaffen keinen Platz – bitte die Sandbox in den Einstellungen neu aufbauen.";
+    + " bricht das Anlegen neuer Arbeitsordner ab. Alte Gespräche schaffen keinen Platz: In den Einstellungen › KI steht im Block „Sandbox und Verbindungscheck“ der Knopf „Neu initialisieren“ (neue Sandbox, frischer Klon; fragt vorher).";
 }
 /* Auswahl ohne Netz: nur alte, unbenutzte Gespräche der Bibliothek; der Anker bleibt. */
 function gwCleanPick(items, now, anchorId){
