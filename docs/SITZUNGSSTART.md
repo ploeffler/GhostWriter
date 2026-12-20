@@ -37,15 +37,15 @@ Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.
 
 Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild gilt für GW-CODE, GW-CODE-2, GW-AGENT und GW-MERGE gleich; es sagt, in welchem Zustand die Sitzung ist und was als Nächstes zu tun ist. Englische Fassung: [Session lifetime](SESSION-LIFETIME.en.md).
 
-| Zustand | Bedeutung |
-|---|---|
-| `neu` | Sitzung angelegt, noch kein Auftrag |
-| `verbunden` | Rolle zugewiesen, Sandbox bereit, Labels gesetzt |
-| `arbeitet` | Auftrag läuft, Q-Zeile und Issue sind gesetzt |
-| `unterbrochen` | Arbeit angehalten, Stand gesichert (Branch, Entwurf-PR, Gesprächssicherung) |
-| `übergeben` | Übergabe nach Kurzvorlage liegt im Issue, `Weiter:` benannt |
-| `abgelaufen` | Rolle gehört einem Nachfolger, die Sitzung wird nicht mehr geweckt |
-| `ersetzt` | Nachfolger hat übernommen und den Stand selbst geprüft |
+| Zustand | Bedeutung | Verantwortlich |
+|---|---|---|
+| `neu` | Sitzung angelegt, noch kein Auftrag | Autor |
+| `verbunden` | Rolle zugewiesen, Sandbox bereit, Labels gesetzt | Sitzung |
+| `arbeitet` | Auftrag läuft, Q-Zeile und Issue sind gesetzt | Sitzung |
+| `unterbrochen` | Arbeit angehalten, Stand gesichert (Branch, Entwurf-PR, Gesprächssicherung) | Autor |
+| `übergeben` | Übergabe nach Kurzvorlage liegt im Issue, `Weiter:` benannt | Koordinator (trägt aus und verteilt neu) |
+| `abgelaufen` | Rolle gehört einem Nachfolger, die Sitzung wird nicht mehr geweckt | Koordinator (Rollenregister) |
+| `ersetzt` | Nachfolger hat übernommen und den Stand selbst geprüft | Nachfolger |
 
 ```
    neu ──Zustimmung, Rolle, Sandbox──▶ verbunden ──„Q<Nr> umsetzen“──▶ arbeitet
@@ -69,6 +69,8 @@ Eine Sitzung ist ein Gespräch mit Anfang, Übergaben und Ende (#1412). Das Bild
 | `arbeitet → übergeben` | Auftrag fertig: PR offen, Prüfbericht im PR | Sitzung | PR-Link, Übergabe im Issue |
 | `übergeben → abgelaufen` | Rollenregister wird getauscht ([#1410](https://github.com/ploeffler/GhostWriter/issues/1410)) | Autor oder Koordinator | Registereintrag |
 | `abgelaufen → ersetzt` | Nachfolger liest die Übergabe und prüft den Stand selbst | Nachfolger | erste Meldung des Nachfolgers im Issue |
+
+**Wer in welchem Zustand zuständig ist:** Die Spalte „Verantwortlich“ nennt den, der den Zustand herbeigeführt hat und ihn auflösen kann; die Übergangstabelle darunter sagt, wer den Wechsel auslöst und womit er belegt wird. Beides zusammen beantwortet die Frage „wer tut jetzt was“ (#1412).
 
 **Sonderfälle** ändern den Zustand nicht, sie ändern nur den nächsten Schritt:
 

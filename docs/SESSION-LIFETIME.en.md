@@ -4,15 +4,15 @@ This page is the English version of "Lebenszeit einer Sitzung" ([#1412](https://
 
 A session is a conversation with a beginning, handovers and an end. The picture applies the same way to GW-CODE, GW-CODE-2, GW-AGENT and GW-MERGE; it tells which state the session is in and what to do next.
 
-| State | Meaning |
-|---|---|
-| `neu` (new) | session created, no assignment yet |
-| `verbunden` (connected) | role assigned, sandbox ready, labels set |
-| `arbeitet` (working) | assignment running, queue line and issue are set |
-| `unterbrochen` (interrupted) | work stopped, state saved (branch, draft PR, conversation backup) |
-| `übergeben` (handed over) | handover in the issue along the short template, `Weiter:` named |
-| `abgelaufen` (expired) | role belongs to a successor, the session is no longer woken |
-| `ersetzt` (replaced) | successor has taken over and checked the state himself |
+| State | Meaning | Owner |
+|---|---|---|
+| `neu` (new) | session created, no assignment yet | author |
+| `verbunden` (connected) | role assigned, sandbox ready, labels set | session |
+| `arbeitet` (working) | assignment running, queue line and issue are set | session |
+| `unterbrochen` (interrupted) | work stopped, state saved (branch, draft PR, conversation backup) | author |
+| `übergeben` (handed over) | handover in the issue along the short template, `Weiter:` named | coordinator (removes the line and distributes again) |
+| `abgelaufen` (expired) | role belongs to a successor, the session is no longer woken | coordinator (role register) |
+| `ersetzt` (replaced) | successor has taken over and checked the state himself | successor |
 
 ```
    new ──consent, role, sandbox──▶ connected ──"Q<Nr> umsetzen"──▶ working
@@ -36,6 +36,8 @@ A session is a conversation with a beginning, handovers and an end. The picture 
 | `arbeitet → übergeben` | assignment done: PR open, test report in the PR | session | PR link, handover in the issue |
 | `übergeben → abgelaufen` | role register swapped ([#1410](https://github.com/ploeffler/GhostWriter/issues/1410)) | author or coordinator | register entry |
 | `abgelaufen → ersetzt` | successor reads the handover and checks the state himself | successor | first message of the successor in the issue |
+
+**Who is responsible in which state:** the "Owner" column names the one who brought the state about and can resolve it; the transition table below says who triggers the change and what proves it. Together they answer "who does what now" (#1412).
 
 **Special cases** do not change the state, they change only the next step:
 
