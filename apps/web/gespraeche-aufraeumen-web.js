@@ -22,7 +22,7 @@ const GW_CLEAN_GRENZE = 22;
 function gwCleanZuviele(n){ return Number(n) >= GW_CLEAN_GRENZE; }
 function gwCleanVollText(n){
   return "Die Sandbox der Bibliothek hat " + n + " Gespräche; ab etwa " + GW_CLEAN_GRENZE
-    + " bricht das Anlegen neuer Arbeitsordner ab. Alte Gespräche schaffen keinen Platz – bitte die Sandbox in den Einstellungen neu aufbauen.";
+    + " bricht das Anlegen neuer Arbeitsordner ab. Alte Gespräche schaffen keinen Platz: In den Einstellungen › KI steht im Block „Sandbox und Verbindungscheck“ der Knopf „Neu initialisieren“ (neue Sandbox, frischer Klon; fragt vorher).";
 }
 /* Auswahl ohne Netz: nur alte, unbenutzte Gespräche der Bibliothek; der Anker bleibt. */
 function gwCleanPick(items, now, anchorId){
@@ -81,3 +81,6 @@ if (typeof GW_PORTS !== "undefined"){
   const prev = GW_PORTS.afterRender;
   GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); gwCleanMaybe(); };
 }
+/* Zurück im Tab zählt wie ein neuer Anlauf (#1509); die Drosselung auf einen Lauf je Tag bleibt. */
+if (typeof document !== "undefined" && document && typeof document.addEventListener === "function")
+  document.addEventListener("visibilitychange", () => document.hidden ? Promise.resolve(0) : gwCleanMaybe());
