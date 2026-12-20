@@ -1693,6 +1693,31 @@ async function setConn(){
   try { const r = await rest("GET", "/rate_limit"); out.rate = r && r.resources && r.resources.core; } catch (e) {}
   return out;
 }
+/* Seiten-Repo (#925, Q435): dieselbe Prüfung wie scripts/library.py, nur aus der Angabe in ghostwriter.yml. */
+const SITE_REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
+function siteRepoState(cfg){
+  const pub = cfg && cfg.public, value = pub && typeof pub === "object" ? pub.site_repo : undefined;
+  if (value == null || value === "") return {kind:"fehlt", repo:""};
+  if (typeof value !== "string") return {kind:"fehler", repo:"", message:"public.site_repo muss ein Text der Form owner/name sein."};
+  const repo = value.trim(), name = repo.split("/")[1] || "";
+  if (!SITE_REPO_RE.test(repo) || repo.endsWith(".git") || name === "." || name === "..")
+    return {kind:"fehler", repo, message:`„${repo}“ ist kein Repo-Name der Form owner/name (Buchstaben, Ziffern, - im Besitzer; Buchstaben, Ziffern, . _ - im Namen).`};
+  if (pub.site !== true) return {kind:"ohne-site", repo, message:`${repo} gilt nur mit public.site: true.`};
+  return {kind:"gueltig", repo};
+}
+function siteRepoCardHtml(st){
+  st = st || {kind:"fehlt"};
+  const head = {gueltig:"✓ eingerichtet", fehlt:"○ nicht eingerichtet", fehler:"✗ Angabe fehlerhaft", "ohne-site":"⚠ gilt noch nicht"}[st.kind] || "○ unbekannt";
+  const status = st.kind === "gueltig"
+    ? `<p style="margin:6px 0">✓ Seiten-Repo <code>${esc(st.repo)}</code>: Die Bibliothek bleibt privat, veröffentlicht wird nur die Seite.</p>`
+    : st.kind === "fehler" ? `<p style="margin:6px 0"><b>✗ ${esc(st.message)}</b></p>`
+    : st.kind === "ohne-site" ? `<p style="margin:6px 0">⚠ ${esc(st.message)}</p>`
+    : `<p class="dim" style="margin:6px 0">Ohne Angabe liegt die Seite im eigenen Repository; ein privates Repository veröffentlicht dann nichts.</p>`;
+  return `<section class="card" id="set-site-repo"><b>Seiten-Repo einrichten</b><span class="dim"> · ${head}</span>${status}
+    <p class="dim" style="margin:6px 0">Private Bibliothek, öffentliche Seite: In <code>ghostwriter.yml</code> unter <code>public</code> <code>site: true</code> und <code>site_repo: owner/name</code> eintragen. <code>site.yml</code> baut dann hier und legt nur das fertige <code>_site</code> auf <code>gh-pages</code> des Seiten-Repos ab (#925).</p>
+    <p class="dim" style="margin:6px 0">1. Im Seiten-Repo unter Settings → Pages die Quelle „GitHub Actions“ wählen. 2. Schreibrecht nur für dieses Repo: Deploy-Key mit „Allow write access“ als Secret <code>SITE_DEPLOY_KEY</code> oder fein abgestufter Token als <code>SITE_TOKEN</code> (nur Contents: read and write). 3. Im Bibliotheks-Repository den Lauf „Website bauen und veröffentlichen“ starten.</p>
+    <p class="dim" style="margin:6px 0">Prüfen: <code>python3 scripts/library.py check</code> im Bibliotheks-Ordner und Trockenlauf <code>python3 scripts/site_publish.py _site --repo ${esc(st.repo || "owner/name")} --dry-run</code>. Schlüssel zeigt die App nie an; sie stehen auch nie im Log.</p></section>`;
+}
 /* Öffentliches Repository mit verborgenem Buchtext (#925, Q407): dieselbe Regel wie scripts/site_exposure.py,
    hier nur aus den Angaben, die die App ohne Manuskripttext bekommt (Sichtbarkeit, Buch-Branches, public.show/content).
    Geprüft wird ausschließlich bei öffentlichem Repository; privat oder unbekannt heißt: keine Warnung. */
@@ -1716,15 +1741,20 @@ function exposureCardHtml(state){
   return `<section class="card" id="set-exposure-card"><b>Öffentliches Repository</b>
     <p style="margin:6px 0"><b>⚠ Nicht veröffentlichter Buchtext ist auf GitHub lesbar.</b> Die Website zeigt nur Freigegebenes; das Repository zeigt alles: Entwürfe, frühere Fassungen und Bücher ohne Freigabe (#925).</p>
     <ul style="margin:6px 0 6px 18px">${list}</ul>${open.length > 8 ? `<p class="dim" style="margin:0 0 6px">… und ${open.length - 8} weitere</p>` : ""}
-    <p class="dim" style="margin:6px 0">Ein privates Buch gehört in eine private Bibliothek. Für „private Bücher, öffentliche Seite“ ist ein eigenes Seiten-Repository geplant (#925, Variante C). Die vollständige Prüfung mit Wortzahlen: <code>python3 scripts/site_exposure.py --repo ${esc(state.repo || "owner/name")}</code></p></section>`;
+    <p class="dim" style="margin:6px 0">Ein privates Buch gehört in eine private Bibliothek. Wie du „private Bücher, öffentliche Seite“ einrichtest, steht in der Karte **Seiten-Repo einrichten** darunter (#925). Die vollständige Prüfung mit Wortzahlen: <code>python3 scripts/site_exposure.py --repo ${esc(state.repo || "owner/name")}</code></p></section>`;
 }
 /* Einmal je Aufruf der Einstellungen: Branch-Liste und je Buch-Branch der public-Block, höchstens 20 Bücher. */
 async function setExposure(priv){
   const el = $("set-exposure");
   if (!el) return null;
-  if (priv !== false){ el.innerHTML = ""; return null; }
+  const state = {priv, repo:S.owner && S.repo ? S.owner + "/" + S.repo : "", books:[], site:{kind:"fehlt", repo:""}};
+  /* Die Angabe steht in der Bibliothek (Standard-Branch), nicht im Buch-Branch. */
+  try {
+    const lib = await GW_PORTS.git.getFile("ghostwriter.yml", "", {optional:true});
+    state.site = siteRepoState(lib ? (window.jsyaml.load(lib.text || "") || {}) : {});
+  } catch (e) { state.site = {kind:"fehlt", repo:""}; }
+  if (priv !== false){ el.innerHTML = siteRepoCardHtml(state.site); return state; }
   el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Wird geprüft …</p></section>`;
-  const state = {priv, repo:S.owner && S.repo ? S.owner + "/" + S.repo : "", books:[]};
   try {
     let prefix = "buch/";
     const man = await GW_PORTS.git.getFile("ghostwriter-manifest.yml", "", {optional:true}).catch(() => null);
@@ -1738,10 +1768,10 @@ async function setExposure(priv){
     }
     if (!branches.length && S.cfg){ const p = S.cfg.project || {}; state.books.push({branch:(S.book && S.book.branch) || "Standard-Branch", title:p.title || p.working_title || "", reason:exposureReason(S.cfg.public)}); }
   } catch (e) {
-    el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Prüfung nicht möglich: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`;
+    el.innerHTML = `<section class="card"><b>Öffentliches Repository</b><p class="dim" style="margin:6px 0">Prüfung nicht möglich: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>` + siteRepoCardHtml(state.site);
     return state;
   }
-  el.innerHTML = exposureCardHtml(state);
+  el.innerHTML = exposureCardHtml(state) + siteRepoCardHtml(state.site);
   return state;
 }
 async function setDevice(){
