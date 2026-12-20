@@ -137,6 +137,20 @@ class AntwortTest(unittest.TestCase):
         hinweise.lock(self.path, None)
         self.assertNotIn('gesperrt', hinweise.read_yaml(self.path))
 
+    def test_cli_collect_schreibt_fort_und_neu(self):
+        """#1608: ohne --neu wird die offene Durchsicht fortgeschrieben, --neu beginnt eine neue Datei."""
+        def run(*a):
+            return subprocess.run([sys.executable, str(ROOT / 'scripts/hinweise.py'), *a],
+                                  capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        vorher = sorted(p.name for p in hinweise.dialog_files(self.base))
+        out = run('collect', str(self.base), '--date', '2026-11-26')
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn('fortgeschrieben', out.stdout)
+        self.assertEqual(sorted(p.name for p in hinweise.dialog_files(self.base)), vorher)
+        out = run('collect', str(self.base), '--date', '2026-11-26', '--neu')
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(len(hinweise.dialog_files(self.base)), len(vorher) + 1)
+
     def test_cli_answer_lock_and_merge_warning(self):
         def run(*a):
             return subprocess.run([sys.executable, str(ROOT / 'scripts/hinweise.py'), *a], capture_output=True, text=True)

@@ -154,10 +154,13 @@ z. B. `mat-nachwort`; für buchweite Befunde `book`, #423), optional `absatz`, `
 
 Auf Auftrag („Hinweise durchsehen“, „Hinweisdurchsicht“) sammelt
 `python3 scripts/hinweise.py collect <buch> [--chapter <kapitel-id> …]` alle
-offenen Befunde in `editorial/durchsicht-<datum>.yml`. Gibt es die Durchsicht des
-Tages schon, bricht es ab, statt sie zu überschreiben (#438): `--merge` hängt neue
-Befunde an und lässt vorhandene Einträge samt Entscheidungen unverändert, `--new`
-legt `durchsicht-<datum>-2.yml` an (Schema
+offenen Befunde in einer Durchsicht. Gibt es schon eine offene Durchsicht, schreibt
+`collect` die neueste fort (#1608): gleiche Befunde erscheinen einmal, entschiedene
+bleiben mit ihrer Entscheidung stehen, der Dateiname bleibt. `--neu` beginnt
+stattdessen eine neue Datei `editorial/durchsicht-<datum>.yml` bzw.
+`durchsicht-<datum>-2.yml` (nächste freie Nummer); `--merge` hängt an die Durchsicht
+desselben Tages an und lässt vorhandene Einträge unverändert (#438). Eine gesperrte
+Durchsicht wird nicht fortgeschrieben. Aufbau (Schema
 `schemas/notes-review.schema.json`), getrennt in **Ohne Autor lösbar** und
 **Autorenentscheidung**:
 
