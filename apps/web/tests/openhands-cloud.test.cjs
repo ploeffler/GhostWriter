@@ -173,7 +173,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   const rpost = seen.find(s => s.opts && s.opts.method === "POST" && s.url.endsWith("/app-conversations"));
   const rbody = JSON.parse(rpost.opts.body);
   assert.equal(rbody.source_conversation_id, "anchor-1");
-  assert.equal(rbody.sandbox_workspace, "new", "eigener Ordner für parallele Aufträge");
+  assert.equal(rbody.sandbox_workspace, "same", "geteilter Ordner der Bibliothek, kein Ordnerberg (#1509 F2 A)");
   assert.equal(rbody.sandbox_id, undefined, "kein direkter sandbox_id-Start");
 
   // Erste Sitzung: Anker mit conversation_id und sandbox_id merken

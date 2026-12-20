@@ -3277,7 +3277,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.21", APP_BUILD = "a9bd1e7e053b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.21", APP_BUILD = "5c21f1937054", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -4268,7 +4268,7 @@ async function ohQuotaLoad(){
   return OH_QUOTA;
 }
 function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.branch : ""; }
-/* Eine Sandbox je Bibliothek: alle Bücher teilen sie, jeder Auftrag bekommt einen eigenen Ordner. */
+/* Eine Sandbox je Bibliothek: alle Bücher und alle Sitzungen teilen sie und ihren Ordner (#1509 F2 A). */
 function ohSandboxKey(){ return S.book ? S.owner + "/" + S.repo : ""; }
 function ohSandboxLabel(){ return "Sandbox der Bibliothek"; }
 function ohConsentLib(){ const c = SET.aiLib && SET.aiLib.cloud_consent; return c && typeof c === "object" && !Array.isArray(c) ? c : null; }
@@ -4686,11 +4686,43 @@ async function ohAutoConnectRun(){
   ohAutoSandbox("none");
   return OH_AUTO;
 }
+/* #1509, Wahl F2 C als Netz: Eine lange unbenutzte Sandbox wird beim nächsten Start nach Rückfrage neu aufgebaut
+   (Anker neu, ein Start kostet) – so räumt sich der alte Arbeitsordner mit der Sandbox ab. Ein Nein ändert nichts. */
+const OH_STALE_DAYS = 14;
+let OH_STALE_DECIDED = {id:"", at:0};   // eine Antwort je Sandbox und Stunde, damit ein Wiederholversuch nicht erneut fragt
+function ohSandboxStaleDays(anchor){
+  const zeit = v => (Number.isFinite(v) && v > Date.UTC(2020, 0, 1)) ? v : 0;   // 0/nonsense zählt als unbekannt
+  const at = Math.max(zeit(anchor && anchor.at), zeit((ohSessionConv() || {}).at), zeit((ohCheckGet() || {}).since));
+  return at ? Math.floor((Date.now() - at) / 86400000) : 0;
+}
+async function ohSandboxRebuildStale(){
+  if (!S.book || !ohKey()) return false;   // ohne Buch und Schlüssel kein Netzaufruf
+  await ohConsentLoad();
+  if (!ohConsentOk()) return false;
+  let anchor = ohAnchorGet(ohSandboxKey());
+  if (!anchor) anchor = await ohAnchorResolve().catch(() => null);
+  if (!anchor || !anchor.sandbox_id) return false;
+  const tage = ohSandboxStaleDays(anchor);
+  if (tage < OH_STALE_DAYS || typeof confirm !== "function") return false;
+  const id = String(anchor.sandbox_id);
+  if (OH_STALE_DECIDED.id === id && Date.now() - OH_STALE_DECIDED.at < 3600000) return false;
+  const ja = !!confirm("Die Sandbox dieser Bibliothek wurde seit " + tage + " Tagen nicht benutzt. Neu aufbauen?\n\n" +
+    "Der Anker wird neu gesetzt, der alte Arbeitsordner fällt mit der Sandbox weg. Ein Neustart verbraucht einen Tagesplatz und Guthaben; " +
+    "die Buchinhalte bleiben im Repository.");
+  OH_STALE_DECIDED = {id, at:Date.now()};
+  if (!ja) return false;
+  await ohSandboxRebuild();
+  return true;
+}
 /* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
    Eine Sitzung je Buch (`gw.ki.openhands.book`); der Anker bleibt Halter der Bibliotheks-Sandbox.
    Der Wiederholversuch bei der vorübergehenden Meldung (#1387) steht in der Anschlussschicht (#1390). */
 async function ohStart(text, opts){
-  return aiLaufMitWiederholung(() => ohWithLock(() => ohStartLocked(text, opts)), () => aiLaufOhLanded(), {prompt:String(text || "")});
+  /* #1509 F2 C: Der Neuaufbau nach langer Pause nimmt die Sperre selbst, deshalb steht er vor ihr. */
+  return aiLaufMitWiederholung(async () => {
+    await ohSandboxRebuildStale();
+    return ohWithLock(() => ohStartLocked(text, opts));
+  }, () => aiLaufOhLanded(), {prompt:String(text || "")});
 }
 async function ohStartLocked(text, opts){
   opts = opts || {};
@@ -4752,7 +4784,9 @@ async function ohStartLocked(text, opts){
         throw {message:"Die Sandbox ist nach dem Fortsetzen nicht bereit (" + ohSandboxText(after && after.state) + "). Bitte erneut versuchen."};
     }
     body.source_conversation_id = anchor.conversation_id;
-    body.sandbox_workspace = "new";   // eigener Ordner und Checkout je Sitzung
+    /* #1509, Wahl F2 A: Buchsitzungen teilen den Ordner der Bibliothek (`same`, wie die Figurengespräche seit #1505).
+       Mit `new` blieb je Sitzung ein eigener Ordner liegen, den `DELETE` der Sitzung nicht abräumt (V3). */
+    body.sandbox_workspace = "same";
   }
   const repo = await ohRepoMeta();
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
@@ -4846,7 +4880,7 @@ function ohBody(){
   const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button>`) + reinit;
   const keineSandbox = S.book && yes && !anchor ? `<p role="status" style="margin:6px 0"><b>Keine Sandbox – anlegen?</b> Der Knopf „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten (#1677).</p>` : "";
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; alle Sitzungen teilen ihren Ordner, und im selben Ordner schreibt immer nur ein Gespräch. Eine seit 14 Tagen unbenutzte Sandbox wird beim nächsten Start nach Rückfrage neu aufgebaut. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     ${keineSandbox}<div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     ${typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg}) : ""}
@@ -4854,7 +4888,7 @@ function ohBody(){
     ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const rows = OH_SESSIONS.map(s => `<tr><td>${esc(s.book || s.title || s.id)}</td><td>${esc(s.status || "–")}</td><td>${s.at ? esc(fmtTime(s.at)) : "–"}</td><td><button class="btn" data-act="set-oh-forget" data-id="${esc(s.id)}">Verwerfen</button></td></tr>`).join("");
-  const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Jede Sitzung hat einen eigenen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
+  const clean = `<section class="card"><b>Sitzungen und Ordner dieser Bibliothek</b><p class="dim" style="margin:6px 0">Alle Sitzungen der Bibliothek teilen einen Ordner. Verwerfen entfernt nur den Eintrag in diesem Browser; die Sitzung im Konto bleibt bestehen. Wird die Sandbox verworfen, verlieren alle Sitzungen ihre Sandbox.</p>
     <div class="row" style="gap:8px"><button class="btn" data-act="set-oh-sessions">Sitzungen laden</button></div>
     <p id="setohsessions" class="dim" role="status" style="margin:6px 0">${esc(OH_SESSIONS_MSG || "")}</p>
     ${typeof gwCleanText === "function" ? `<p class="dim" style="margin:6px 0">Gespräche sind flüchtig, die Buchinhalte bleiben im Repository. ${esc(gwCleanText())} Der Anker (Buchchat und Griff zur Sandbox) bleibt; Sandboxes und Sitzungssicherungen werden nie gelöscht.</p>
