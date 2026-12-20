@@ -142,6 +142,30 @@ class TestLibrary(BuildSiteCase):
         self.assertFalse(self.status()['publish'])
         self.assertIn('public.site', self.status()['reason'])
 
+    def test_seiten_repo_veroeffentlicht_auch_privat(self):
+        """#925, Q434: Mit public.site_repo baut die private Bibliothek und veröffentlicht ins Seiten-Repo."""
+        repo = self.library({'site': True, 'site_repo': 'owner/seite'}, {'eins': {'show': True}})
+        self.assertEqual(self.build(repo, private=True), 0)
+        st = self.status()
+        self.assertTrue(st['publish'])
+        self.assertEqual(st['reason'], 'veröffentlichbar (Seiten-Repo owner/seite)')
+        self.assertEqual(st['site_repo'], 'owner/seite')
+
+    def test_seiten_repo_ohne_public_site_nichts(self):
+        repo = self.library({'site_repo': 'owner/seite'}, {'eins': {'show': True}})
+        self.assertEqual(self.build(repo, private=True), 0)
+        st = self.status()
+        self.assertFalse(st['publish'])
+        self.assertIn('public.site', st['reason'])
+
+    def test_ohne_seiten_repo_bleibt_es_bei_der_vorschau(self):
+        repo = self.library({'site': True}, {'eins': {'show': True}})
+        self.assertEqual(self.build(repo, private=True), 0)
+        st = self.status()
+        self.assertFalse(st['publish'])
+        self.assertEqual(st['reason'], 'nicht veröffentlicht: Repo ist privat')
+        self.assertEqual(st['site_repo'], '')
+
     def test_kein_buch_veroeffentlicht_leeres_regal(self):
         repo = self.library({'site': True}, {'eins': {}})
         self.assertEqual(self.build(repo), 0)

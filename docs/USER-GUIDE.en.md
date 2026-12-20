@@ -44,6 +44,8 @@ writing_goals:
 
 Without `writing_goals`, progress stays visible without a target. There are no reminders; the display is only a hint. Details: [Data model](DATA-MODEL.md).
 
+**Private library, public site (`public.site_repo`):** If only the site should be public and not the repository, add `site_repo: owner/name` under `public` in `ghostwriter.yml` (the public site repository). `site.yml` then keeps building in the private library and puts only the finished `_site` as a new state on `gh-pages` of the site repository (`scripts/site_publish.py`); set Pages in the site repository to “GitHub Actions” once. Write access for that one repository only: either a deploy key (secret `SITE_DEPLOY_KEY` with the private key; in the site repository under Settings → Deploy keys with “Allow write access”) or a fine-grained token (secret `SITE_TOKEN`, only “Contents: read and write” for the site repository). If the key is missing, expired, or the repository does not exist, the run says so in plain text; the key never appears in the log. Dry run: `python scripts/site_publish.py _site --repo owner/name --dry-run`; `library.py check` validates the name.
+
 ## 4. Create a book
 
 Choose **New book** (`Neues Buch` in the German form) or enter `New book: <title>`. Enter a working title and, optionally, a short title and author. The form previews the branch name and warns if it is already in use. For travel and non-fiction books with several images per section, tick **detailed outline** (subsections, one media item per subsection). After creation, the book has its own branch. See [chat views](INTERFACES.en.md) for examples.

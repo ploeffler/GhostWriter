@@ -10,6 +10,10 @@ name: Website bauen und veröffentlichen
 # Voraussetzung bei Peter bzw. im Repository: Einstellungen → Pages → Quelle „GitHub Actions“ (einmalig, nie automatisch).
 # Steht Pages nicht so, meldet der Lauf „nicht veröffentlicht: Pages ist nicht auf GitHub Actions gestellt“, hängt die Vorschau an und
 # bleibt grün (#906); ohne Secret, nur mit `pages: read`.
+# Mit `public.site_repo: owner/name` (#925, Q434) bleibt die Bibliothek privat: Gebaut wird hier, und nur das fertige
+# `_site` geht als neuer Stand nach `gh-pages` des öffentlichen Seiten-Repos (scripts/site_publish.py). Schlüssel:
+# Secret SITE_DEPLOY_KEY (Deploy-Key mit Schreibrecht nur im Seiten-Repo) oder SITE_TOKEN; fehlt beides, sagt der Lauf
+# das im Klartext. Schlüssel stehen nie im Log. Pages im eigenen Repository wird dann nicht angefasst.
 # Im GhostWriter-Hauptrepository läuft sie nicht (dort veröffentlicht pages.yml die Dokumentation).
 
 on:
@@ -71,6 +75,7 @@ jobs:
     outputs:
       publish: ${{ steps.build.outputs.publish }}
       reason: ${{ steps.build.outputs.reason }}
+      site_repo: ${{ steps.build.outputs.site_repo }}
       pages_ready: ${{ steps.pages.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
@@ -98,10 +103,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Mit public.site_repo liegt die Seite im Seiten-Repo; dort steht die Pages-Adresse (#925, Q434).
+          target="$GITHUB_REPOSITORY"
+          site_repo=$(python3 -c "import yaml; d = yaml.safe_load(open('ghostwriter.yml', encoding='utf-8')) or {}; print((d.get('public') or {}).get('site_repo') or '')" 2>/dev/null || true)
+          if [ -n "$site_repo" ]; then target="$site_repo"; fi
           # Fehlt Pages (HTTP 404), schreibt `gh api` den Fehlertext nach stdout; `--jq` greift dann nicht.
           # Deshalb über eine Pipe lesen: jq verwirft den Fehlertext und liefert leer (#1272).
-          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>/dev/null | jq -r '.html_url // empty' 2>/dev/null || true)
-          cname=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>/dev/null | jq -r '.cname // empty' 2>/dev/null || true)
+          url=$(gh api "repos/$target/pages" 2>/dev/null | jq -r '.html_url // empty' 2>/dev/null || true)
+          cname=$(gh api "repos/$target/pages" 2>/dev/null | jq -r '.cname // empty' 2>/dev/null || true)
           echo "base=$url" >> "$GITHUB_OUTPUT"
           echo "cname=$cname" >> "$GITHUB_OUTPUT"
       - name: Website bauen und prüfen
@@ -119,9 +128,16 @@ jobs:
         run: |
           echo "### Website" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ steps.build.outputs.reason }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: In das Seiten-Repo schieben
+        if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo != ''
+        env:
+          SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+          SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
+        run: |
+          python scripts/site_publish.py _site --repo "${{ steps.build.outputs.site_repo }}"
       - name: Pages prüfen (Quelle GitHub Actions)
         id: pages
-        if: steps.build.outputs.publish == 'true'
+        if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -132,22 +148,24 @@ jobs:
             echo "nicht veröffentlicht: Pages ist nicht auf GitHub Actions gestellt (Einstellungen → Pages → Quelle)." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Vorschau anhängen (nicht veröffentlicht)
-        if: steps.build.outputs.publish != 'true' || steps.pages.outputs.ready != 'true'
+        if: steps.build.outputs.site_repo == '' && (steps.build.outputs.publish != 'true' || steps.pages.outputs.ready != 'true')
         uses: actions/upload-artifact@v4
         with:
           name: site-vorschau
           path: _site
           retention-days: 7
       - uses: actions/configure-pages@v5
-        if: steps.build.outputs.publish == 'true' && steps.pages.outputs.ready == 'true'
+        if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo == '' && steps.pages.outputs.ready == 'true'
       - uses: actions/upload-pages-artifact@v3
-        if: steps.build.outputs.publish == 'true' && steps.pages.outputs.ready == 'true'
+        if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo == '' && steps.pages.outputs.ready == 'true'
         with:
           path: _site
 
   deploy:
     needs: build
-    if: needs.build.outputs.publish == 'true' && needs.build.outputs.pages_ready == 'true' && github.event.repository.private == false
+    if: >-
+      needs.build.outputs.publish == 'true' && needs.build.outputs.site_repo == '' &&
+      needs.build.outputs.pages_ready == 'true' && github.event.repository.private == false
     runs-on: ubuntu-latest
     permissions:
       pages: write
