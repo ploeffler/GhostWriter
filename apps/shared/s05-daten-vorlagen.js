@@ -36,7 +36,9 @@ function libraryData(){
   return d;
 }
 const base = () => ({LANGUAGE:"de", HEAD_SHA:S.head});
-const shortTitle = () => (S.cfg.project || {}).title_short || S.book.title_short || S.book.title;
+/* #1586: Ohne geöffnetes Buch (Datenansicht, Zurück-Knopf, gescheitertes Öffnen) bleibt der Kurztitel leer,
+   statt mit „Cannot read properties of null“ abzubrechen. */
+const shortTitle = () => ((S.cfg && S.cfg.project) || {}).title_short || (S.book ? (S.book.title_short || S.book.title) : "") || "";
 /* Kosten nur fürs ganze Buch (#754): Gibt es Buchkosten, aber nirgends Kosten bei Kapiteln, ist „–“ dort kein Fehler. Gleiche Texte wie scripts/render_view.py. */
 const projectOnlyCosts = () => { const c = (S.idx.project || {}).cost; return !!(c && c.amount != null) && !(S.struct || []).some(x => x.cost && x.cost.amount != null); };
 const COST_ONLY_HINT = "Keine Kosten für diesen Teil erfasst: KI-API-Kosten (z. B. Medienaufträge) sind nur fürs ganze Buch erfasst, siehe Buchübersicht";
