@@ -89,7 +89,7 @@ class HinweiseTest(unittest.TestCase):
         """#1576: zwei Sammlungen ergeben eine Durchsicht; Entscheidungen der älteren bleiben erhalten."""
         old, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
         hinweise.decide(old, 'e-001', 'ja')
-        new, data = hinweise.collect(self.base, self.config, date='2026-11-25', commit='abcdef1')
+        new, data = hinweise.collect(self.base, self.config, date='2026-11-25', commit='abcdef1', mode='new')
         report = hinweise.combine(self.base)
         merged = yaml.safe_load(new.read_text(encoding='utf-8'))
         by_id = {e['id']: e for _, e in hinweise.entries(merged)}
@@ -102,10 +102,12 @@ class HinweiseTest(unittest.TestCase):
         """#438: zweite Durchsicht am selben Tag überschreibt nichts."""
         path, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
         hinweise.decide(path, 'e-001', 'geändert', 'Eigene Fassung')
-        before = path.read_text(encoding='utf-8')
-        with self.assertRaisesRegex(ValueError, '--merge'):
-            hinweise.collect(self.base, self.config, date='2026-11-21')
-        self.assertEqual(path.read_text(encoding='utf-8'), before)
+        # #1608: ohne --neu wird die offene Durchsicht fortgeschrieben, keine neue Datei und kein Abbruch
+        same_day, continued = hinweise.collect(self.base, self.config, date='2026-11-21')
+        self.assertEqual(same_day, path)
+        e1 = next(e for e in continued['ohne_autor'] if e['id'] == 'e-001')
+        self.assertEqual((e1['entscheidung'], e1['neu']), ('geändert', 'Eigene Fassung'))
+        self.assertEqual(len(hinweise.dialog_files(self.base)), 1)
         # neuer Befund kommt dazu, die Entscheidung bleibt
         f = self.base / 'editorial/sprache-kap-01.yml'
         data = yaml.safe_load(f.read_text(encoding='utf-8'))
@@ -125,6 +127,58 @@ class HinweiseTest(unittest.TestCase):
         self.assertEqual(hinweise.latest(self.base), second)
         third, _ = hinweise.collect(self.base, self.config, date='2026-11-21', mode='new')
         self.assertEqual(third.name, 'durchsicht-2026-11-21-3.yml')
+
+    def test_collect_schreibt_neueste_offene_durchsicht_fort(self):
+        """#1608: zwei offene Durchsichten – collect legt keine dritte an, sondern ergänzt die neueste."""
+        erste, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
+        hinweise.decide(erste, 'e-001', 'geändert', 'Eigene Fassung')
+        zweite, _ = hinweise.collect(self.base, self.config, date='2026-11-22', commit='abcdef1', mode='new')
+        vorher = zweite.read_text(encoding='utf-8')
+        ziel, data = hinweise.collect(self.base, self.config, date='2026-11-25', commit='abcdef2')
+        self.assertEqual(ziel, zweite, 'die neueste offene Durchsicht wird fortgeschrieben')
+        self.assertFalse((self.base / 'editorial/durchsicht-2026-11-25.yml').exists())
+        self.assertEqual(len(hinweise.dialog_files(self.base)), 2)
+        self.assertNotEqual(ziel.read_text(encoding='utf-8'), vorher, 'die Fassung wird nachgezogen')
+        self.assertEqual(data['fassung'], 'abcdef2')
+        # die Entscheidung der älteren Durchsicht bleibt in ihrer Datei stehen
+        alt = yaml.safe_load(erste.read_text(encoding='utf-8'))
+        e1 = next(e for e in alt['ohne_autor'] if e['id'] == 'e-001')
+        self.assertEqual((e1['entscheidung'], e1['neu']), ('geändert', 'Eigene Fassung'))
+
+    def test_collect_neu_beginnt_neue_datei(self):
+        """#1608: --neu (mode='new') beginnt trotz offener Durchsicht eine neue Datei."""
+        erste, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
+        vorher = erste.read_text(encoding='utf-8')
+        neu, _ = hinweise.collect(self.base, self.config, date='2026-11-25', mode='new')
+        self.assertEqual(neu.name, 'durchsicht-2026-11-25.yml')
+        self.assertEqual(erste.read_text(encoding='utf-8'), vorher)
+        self.assertEqual(hinweise.latest(self.base), neu)
+
+    def test_fortschreiben_haelt_entscheidungen_und_zaehlt_nicht_doppelt(self):
+        """#1608: beim Fortschreiben bleibt eine Entscheidung stehen, gleiche Befunde erscheinen einmal."""
+        erste, _ = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
+        hinweise.decide(erste, 'e-001', 'ja')
+        alte = yaml.safe_load(erste.read_text(encoding='utf-8'))
+        entschieden = next(e for e in alte['ohne_autor'] if e['id'] == 'e-001')
+        neu = {'buch': alte['buch'], 'erstellt': '2026-11-22', 'quelle': alte['quelle'],
+               'ohne_autor': [dict(entschieden, entscheidung='offen', neu='')],
+               'autorenentscheidung': [{'id': 'e-001', 'befund': 'editorial/sprache-kap-01.yml#b-002',
+                                        'abschnitt': '1.1', 'entscheidung': 'offen'}]}
+        data, added = hinweise.fortschreiben(alte, neu)
+        self.assertEqual(added, 0, 'gleiche Befunde kommen nicht doppelt dazu')
+        e1 = next(e for e in data['ohne_autor'] if e['befund'].endswith('#b-001'))
+        self.assertEqual(e1['entscheidung'], 'ja', 'die Entscheidung bleibt stehen')
+        ids = [e['id'] for _, e in hinweise.entries(data)]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(hinweise.entries(data)), 3)
+
+    def test_collect_fortschreiben_gesperrte_durchsicht(self):
+        """#1608: eine gesperrte Durchsicht wird nicht fortgeschrieben."""
+        path, data = hinweise.collect(self.base, self.config, date='2026-11-21', commit='abcdef1')
+        data['gesperrt'] = 'Prüfung läuft'
+        hinweise.write_yaml(path, data)
+        with self.assertRaisesRegex(ValueError, 'gesperrt'):
+            hinweise.collect(self.base, self.config, date='2026-11-25')
 
     def test_decide_and_show(self):
         path, _ = hinweise.collect(self.base, self.config, date='2026-11-20', commit='abcdef1')
@@ -375,7 +429,8 @@ class HinweiseTest(unittest.TestCase):
         self.assertIn(item['id'], res['chapters'])
         self.assertTrue(any('buchweit' in w for _, _, w in res['skipped']))
         hinweise.widget_values(self.base, path)
-        _, only = hinweise.collect(self.base, self.config, chapters=[self.ch1['id']], date='2026-11-22', commit='abcdef1')
+        _, only = hinweise.collect(self.base, self.config, chapters=[self.ch1['id']], date='2026-11-22',
+                                   commit='abcdef1', mode='new')
         self.assertFalse([e for e in only['autorenentscheidung'] if 'sprache-buch' in e['befund']])
 
     def test_apply_without_befund_reference(self):

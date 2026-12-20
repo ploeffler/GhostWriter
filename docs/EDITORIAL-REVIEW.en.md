@@ -146,10 +146,12 @@ log is the number of findings with `status: offen`.
 
 On request (“review notes”, “notes review”),
 `python3 scripts/hinweise.py collect <book> [--chapter <chapter-id> …]` gathers
-all open findings in `editorial/durchsicht-<date>.yml`. If the review for that day
-already exists, it stops instead of overwriting it (#438): `--merge` appends new
-findings and leaves existing entries and their decisions unchanged, `--new` creates
-`durchsicht-<date>-2.yml` (schema
+all open findings in one review. If an open review already exists, `collect`
+continues the newest one (#1608): the same findings appear once, decided entries
+keep their decision, and the file name stays. `--neu` starts a new file instead,
+`editorial/durchsicht-<date>.yml` or `durchsicht-<date>-2.yml` (next free number);
+`--merge` appends to the review of the same day and leaves existing entries
+unchanged (#438). A locked review is not continued. Structure (schema
 `schemas/notes-review.schema.json`), split into **without the author** (`ohne_autor`)
 and **author decision** (`autorenentscheidung`):
 
