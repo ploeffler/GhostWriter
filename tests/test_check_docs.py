@@ -384,7 +384,7 @@ def real_text(rel):
 
 
 class VersionNotesTest(unittest.TestCase):
-    """Prüfung 10 (#1068): README-Kachel und Startseite nennen die Manifest-Version."""
+    """Prüfung 10 (#1068, #1660): README-Kachel, Startseite und die erzeugten Grafiken nennen die Manifest-Version."""
 
     def problems(self, strict=False, manifest=None, page=None):
         real = check_docs.read
@@ -407,13 +407,21 @@ class VersionNotesTest(unittest.TestCase):
     def test_stale_version_is_hint_outside_release(self):
         problems, hints = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 9.9.9', t, count=1, flags=re.M))
         self.assertEqual(problems, [])
-        self.assertEqual(len(hints), 4)
+        self.assertEqual(len(hints), 6, 'vier Textstellen und die zwei erzeugten Kacheln (#1660)')
         self.assertTrue(all('Version 9.9.9 genannt' not in h for h in hints), hints)
 
     def test_stale_version_is_error_on_release(self):
         problems, hints = self.problems(strict=True, manifest=lambda t: re.sub(r'^version: \S+', 'version: 9.9.9', t, count=1, flags=re.M))
         self.assertEqual(hints, [])
-        self.assertEqual(len(problems), 4)
+        self.assertEqual(len(problems), 6)
+
+    def test_kachel_hinweis_nennt_das_skript(self):
+        """#1660: die erzeugten Roadmap-Kacheln werden über das Skript nachgezogen, nicht von Hand."""
+        _, hints = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 9.9.9', t, count=1, flags=re.M))
+        kachel = [h for h in hints if h.startswith('assets/readme/ausblick.svg')]
+        self.assertEqual(len(kachel), 1, hints)
+        self.assertIn('build_readme_callouts.py', kachel[0])
+        self.assertIn('Version 1.9.', kachel[0])
 
     def test_missing_note_is_hint_outside_release(self):
         """Starter aus älteren Programmständen haben die Versionszeile nie bekommen (#1109)."""

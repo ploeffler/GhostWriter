@@ -27,9 +27,10 @@ Geprüft wird:
    der Roadmap von docs/WORKFLOW-MODEL.md; mit --milestones (JSON-Liste der
    GitHub-Meilensteine, z. B. aus `gh api …/milestones?state=all`) steht auch
    jeder Meilenstein `vX.Y` in workflow.yml.
-10. Versionsangaben (#1068): Die Roadmap-Kachel in README.md und README.en.md sowie
-   die Hinweisbox in website/index.html und website/index.en.html nennen die Version aus
-   ghostwriter-manifest.yml. Auf release/* ist eine Abweichung ein Fehler, sonst ein Hinweis.
+10. Versionsangaben (#1068, #1660): Die Roadmap-Kachel in README.md und README.en.md, die
+   Hinweisbox in website/index.html und website/index.en.html sowie die daraus erzeugten
+   Grafiken assets/readme/ausblick[.en].svg nennen die Version aus ghostwriter-manifest.yml.
+   Auf release/* ist eine Abweichung ein Fehler, sonst ein Hinweis.
 9. Öffentliche Roadmap (#877): docs/ROADMAP.md und docs/ROADMAP.en.md führen die
    Version aus ghostwriter-manifest.yml unter „Veröffentlicht“ (außer bei einer
    Vorabversion), jeder Schritt aus workflow.yml oberhalb dieser Version steht unter
@@ -276,6 +277,9 @@ VERSION_NOTES = {
     'README.en.md': r'Version (\d+(?:\.\d+)*) is released',
     'website/index.html': r'Veröffentlicht ist Version (\d+(?:\.\d+)*)',
     'website/index.en.html': r'Version (\d+(?:\.\d+)*) is released',
+    # Die erzeugten Roadmap-Kacheln (#1660); ohne sie bleibt im README eine alte Version stehen.
+    'assets/readme/ausblick.svg': r'Veröffentlicht ist Version (\d+(?:\.\d+)*)',
+    'assets/readme/ausblick.en.svg': r'Version (\d+(?:\.\d+)*) is released',
 }
 
 
@@ -311,8 +315,10 @@ def check_version_notes(problems, hints, strict):
         for got in found:
             if got == manifest:
                 continue
-            message = (f'{rel}: Version {got} genannt, ghostwriter-manifest.yml hat {manifest}; README und Webseite nachziehen '
-                       '(docs/DOKUMENTATION-PFLEGE.md, Programmveröffentlichung, Schritt 2)')
+            nachziehen = ('Kachel neu erzeugen: python3 scripts/build_readme_callouts.py (#1660)'
+                         if rel.endswith('.svg') else
+                         'README und Webseite nachziehen (docs/DOKUMENTATION-PFLEGE.md, Programmveröffentlichung, Schritt 2)')
+            message = f'{rel}: Version {got} genannt, ghostwriter-manifest.yml hat {manifest}; {nachziehen}'
             (problems if strict else hints).append(message)
 
 
