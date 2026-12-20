@@ -42,6 +42,9 @@ function buchAnkerPaket(opts){
     "Buch: " + (p.title || (S && S.book && S.book.title) || "ohne Titel") + (p.author ? " · " + p.author : ""),
     "Typ/Zielgruppe/Sprache: " + [p.book_type, p.target_audience, p.language].filter(Boolean).join(" · "),
     "Stand des Buch-Branches: " + buchAnkerStandKurz() + " (Commit " + (buchAnkerStand() || "unbekannt") + ")",
+    "Branch im Arbeitsordner: " + ((S && S.book && S.book.branch) || "unbekannt")
+      + " – vor der ersten Änderung `git fetch origin && git checkout <Branch>` ausführen; der Ordner wird"
+      + " mit anderen Büchern geteilt und `selected_branch` greift nur beim ersten Anlegen (Handprobe 20.12.2026).",
     "Gliederung: " + kap.length + " Kapitel, " + abschnitte + " Abschnitte",
     "Offenes Änderungspaket: " + (S && S.pr && S.pr.number ? "PR #" + S.pr.number : "keins"),
     "Offene Sicherungen: " + (sicherungen == null ? "nicht geprüft" : sicherungen ? sicherungen + " noch nicht übernommen" : "keine"),
