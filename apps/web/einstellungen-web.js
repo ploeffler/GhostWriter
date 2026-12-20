@@ -1004,8 +1004,9 @@ async function ohSandboxRebuild(){
     }
   });
 }
-/* Nach der Anmeldung selbst verbinden (#1415): Anker serverseitig suchen, pausierte Sandbox fortsetzen,
-   sonst einmal anlegen. Ohne Rückfrage und ohne Meldung über der Bibliothek; der Stand steht im KI-Bereich. */
+/* Nach der Anmeldung selbst verbinden (#1415): Anker serverseitig suchen, pausierte Sandbox fortsetzen.
+   Angelegt wird nie von selbst (#1677): fehlt die Sandbox, nennen Kopfzeile und KI-Bereich das, und erst
+   „Sandbox anlegen“ legt an – nach Rückfrage mit Bibliothek, Buch, Repository, Branch und Kosten. */
 let OH_AUTO = {state:"", text:"", at:0}, OH_AUTO_RUN = null;
 function ohAutoShow(){ const el = typeof $ === "function" ? $("setohauto") : null; if (el) el.textContent = OH_AUTO.text || ""; }
 /* Kopfzeile mitziehen (#1487): der automatische Aufbau schreibt den Sandbox-Zustand fort und zeichnet die Kopfzeile neu.
@@ -1048,14 +1049,14 @@ async function ohAutoConnectRun(){
     if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; ohAutoSandbox("running"); return OH_AUTO; }
     if (st.state !== "missing"){ OH_AUTO = {state:"unknown", text:"Sandbox-Zustand unbekannt; nichts geändert.", at:Date.now()}; return OH_AUTO; }
   }
-  /* Kein Anker oder Sandbox verschwunden: genau hier entsteht eine neue – einmal, mit Hinweis, ohne Rückfrage. */
-  if (ohQuotaBlocksNewSandbox()){ OH_AUTO = {state:"quota", text:"Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt. Bestehende Sitzungen bleiben nutzbar.", at:Date.now()}; return OH_AUTO; }
-  const erste = !anchor && !(found.candidates || []).length;
-  OH_AUTO = {state:"creating", text:erste ? "Erste Verbindung: Sandbox wird angelegt …" : "Sandbox verschwunden; sie wird neu aufgebaut …", at:Date.now()}; ohAutoShow(); ohAutoSandbox("starting");
-  if (!erste) ohAnchorDel(key);
-  const r = await ohSandboxCreate({locked:true});
-  ohAutoSandbox("running");
-  OH_AUTO = {state:"connected", text:"Verbunden: " + (erste ? "Sandbox " + r.sandbox_id + " angelegt." : "Sandbox verschwunden, Sandbox " + r.sandbox_id + " neu aufgebaut."), at:Date.now()};
+  /* #1677: Hier entsteht keine Sandbox mehr. Ein verwaister Anker fällt weg, damit „Sandbox anlegen“ wirklich
+     anlegt; Kopfzeile und KI-Bereich nennen die fehlende Sandbox, angelegt wird nur auf Klick. */
+  const verwaist = !!anchor || !!(found.candidates || []).length;   // Anker da, Sandbox aber nicht mehr
+  if (anchor) ohAnchorDel(key);
+  if (ohQuotaBlocksNewSandbox()){ OH_AUTO = {state:"quota", text:"Sandbox-Kontingent erschöpft: es wird nichts Neues angelegt. Bestehende Sitzungen bleiben nutzbar.", at:Date.now()}; ohAutoSandbox("none"); return OH_AUTO; }
+  OH_AUTO = {state:"none", text:(verwaist ? "Die Sandbox dieser Bibliothek ist nicht mehr vorhanden. " : "Keine Sandbox für diese Bibliothek. ")
+    + "Angelegt wird nur auf Klick: „Sandbox anlegen“ nennt Bibliothek, Buch, Repository, Branch und Kosten.", at:Date.now()};
+  ohAutoSandbox("none");
   return OH_AUTO;
 }
 /* Auftrag: in die vorhandene Sitzung des Buchs senden, sonst eine neue starten (#1186).
@@ -1217,9 +1218,10 @@ function ohBody(){
   const reinit = S.book ? `<button class="btn" data-act="set-oh-sandbox-reinit">Neu initialisieren</button>${yes ? '<button class="link" data-act="set-oh-secure-first" title="Setzt „stop, gesichert übergeben“ in den Auftrag">Vorher sichern</button>' : ""}` : "";
   const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button>`) + reinit;
+  const keineSandbox = S.book && yes && !anchor ? `<p role="status" style="margin:6px 0"><b>Keine Sandbox – anlegen?</b> Der Knopf „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten (#1677).</p>` : "";
   const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; jede Sitzung bekommt einen eigenen Ordner. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
-    <div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
+    ${keineSandbox}<div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
     ${typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg}) : ""}
     ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}

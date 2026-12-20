@@ -1,5 +1,6 @@
-// #1415: Nach der Anmeldung verbindet sich die App selbst – Anker suchen, pausierte Sandbox fortsetzen,
-// sonst einmal anlegen. Keine Rückfrage, kein Doppelanlegen, kein Blockieren der Bibliothek.
+// #1415: Nach der Anmeldung verbindet sich die App selbst – Anker suchen, pausierte Sandbox fortsetzen.
+// #1677 (Q431): Angelegt wird dabei nie; fehlt die Sandbox, nennen Kopfzeile und KI-Bereich das, und erst
+// „Sandbox anlegen“ legt nach Rückfrage an. Kein Doppelanlegen, kein Blockieren der Bibliothek.
 // Aufruf: node apps/web/tests/auto-verbinden.test.cjs
 "use strict";
 const assert = require("node:assert/strict");
@@ -86,16 +87,19 @@ const posts = seen => seen.filter(s => s.method === "POST" && s.url.endsWith("/s
     assert.equal(seen.some(s => s.url.endsWith("/resume")), false, "laufende Sandbox wird nicht angefasst");
   }
 
-  // Kein Anker: einmal anlegen, ohne Rückfrage
+  // #1677: Kein Anker – es wird nichts angelegt, der Hinweis nennt den Knopf
   {
-    const {api, seen} = make({store:store(), routes:{
-      "https://app.all-hands.dev/api/v1/sandboxes": json({id:"sb-neu"}),
-      "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-neu"}),
-      "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-neu": json([{status:"READY", app_conversation_id:"conv-neu", sandbox_id:"sb-neu"}])}});
+    const {api, seen, els} = make({store:store(), routes:{}});
     const r = await api.ohAutoConnect();
-    assert.equal(r.state, "connected");
-    assert.match(r.text, /angelegt/);
-    assert.equal(posts(seen), 1);
+    assert.equal(r.state, "none", "ohne Sandbox wird nichts angelegt");
+    assert.match(r.text, /Keine Sandbox für diese Bibliothek/);
+    assert.match(r.text, /Sandbox anlegen/, "der Hinweis nennt den Knopf");
+    assert.match(r.text, /Kosten/, "der Hinweis nennt die Kosten");
+    assert.equal(posts(seen), 0, "kein Anlegen beim Öffnen");
+    assert.equal(api.ohCheckGet().sandbox, "none", "die Kopfzeile erfährt „keine Sandbox“");
+    assert.match(api.ohBody(), /Keine Sandbox – anlegen\?/, "der KI-Abschnitt zeigt den Hinweis");
+    assert.match(api.ohBody(), /data-act="set-oh-sandbox-new"/, "der vorhandene Knopf steht daneben");
+    void els;
   }
 
   // Zehn Anmeldungen mit vorhandenem Anker: eine Sandbox, zehnmal kein Anlegen
@@ -133,19 +137,17 @@ const posts = seen => seen.filter(s => s.method === "POST" && s.url.endsWith("/s
     assert.equal(posts(seen), 0);
   }
 
-  // Sandbox verschwunden: einmal neu aufbauen, mit Hinweis im KI-Bereich
+  // #1677: Sandbox verschwunden – nichts neu aufbauen, der verwaiste Anker fällt weg
   {
-    const {api, seen} = make({store:store(), routes:{
+    const {api, seen, mem} = make({store:store(), routes:{
       "https://app.all-hands.dev/api/v1/app-conversations/search?title__contains=Anker%3A%20ploeffler%2FGhostWriter": json({items:[anchor("anchor-m", "sb-m")]}),
-      "https://app.all-hands.dev/api/v1/sandboxes/sb-m": json({}, 404),
-      "https://app.all-hands.dev/api/v1/sandboxes": json({id:"sb-m2"}),
-      "https://app.all-hands.dev/api/v1/app-conversations": json({id:"task-m2"}),
-      "https://app.all-hands.dev/api/v1/app-conversations/start-tasks?ids=task-m2": json([{status:"READY", app_conversation_id:"conv-m2", sandbox_id:"sb-m2"}])}});
+      "https://app.all-hands.dev/api/v1/sandboxes/sb-m": json({}, 404)}});
     const r = await api.ohAutoConnect();
-    assert.equal(r.state, "connected");
-    assert.match(r.text, /verschwunden/);
-    assert.match(r.text, /neu aufgebaut/);
-    assert.equal(posts(seen), 1, "genau eine neue Sandbox");
+    assert.equal(r.state, "none");
+    assert.match(r.text, /nicht mehr vorhanden/);
+    assert.match(r.text, /Sandbox anlegen/);
+    assert.equal(posts(seen), 0, "kein stiller Neuaufbau");
+    assert.equal(JSON.parse(mem.get("gw.ki.openhands.anchor") || "{}")[REPO], undefined, "der verwaiste Anker fällt weg, damit der Knopf anlegt");
   }
   // Sandbox verschwunden und Kontingent erschöpft: nichts anlegen, klar sagen
   {
