@@ -94,6 +94,8 @@ function make(o){
     const paket = body.initial_message.content[0].text;
     assert.match(paket, /BUCH-ANKER ploeffler\/GhostWriter#buch\/a/);
     assert.match(paket, /Stand des Buch-Branches: abcdef1/);
+    assert.match(paket, /Branch im Arbeitsordner: buch\/a/, "das Paket nennt den Branch");
+    assert.match(paket, /git fetch origin && git checkout/, "das Paket sagt, wie der Branch in den Ordner kommt");
     assert.match(paket, /Gliederung: 2 Kapitel, 3 Abschnitte/);
     assert.match(paket, /ein Schreiber im Arbeitsordner/, "V3-Regel steht im Paket");
     assert.equal(/Manuskript/.test(paket), false, "kein Buchtext im Paket");

@@ -3277,7 +3277,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.21", APP_BUILD = "5634d2db115e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.21", APP_BUILD = "a9bd1e7e053b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -14747,6 +14747,9 @@ function buchAnkerPaket(opts){
     "Buch: " + (p.title || (S && S.book && S.book.title) || "ohne Titel") + (p.author ? " · " + p.author : ""),
     "Typ/Zielgruppe/Sprache: " + [p.book_type, p.target_audience, p.language].filter(Boolean).join(" · "),
     "Stand des Buch-Branches: " + buchAnkerStandKurz() + " (Commit " + (buchAnkerStand() || "unbekannt") + ")",
+    "Branch im Arbeitsordner: " + ((S && S.book && S.book.branch) || "unbekannt")
+      + " – vor der ersten Änderung `git fetch origin && git checkout <Branch>` ausführen; der Ordner wird"
+      + " mit anderen Büchern geteilt und `selected_branch` greift nur beim ersten Anlegen (Handprobe 20.12.2026).",
     "Gliederung: " + kap.length + " Kapitel, " + abschnitte + " Abschnitte",
     "Offenes Änderungspaket: " + (S && S.pr && S.pr.number ? "PR #" + S.pr.number : "keins"),
     "Offene Sicherungen: " + (sicherungen == null ? "nicht geprüft" : sicherungen ? sicherungen + " noch nicht übernommen" : "keine"),
