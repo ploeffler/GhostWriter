@@ -108,7 +108,7 @@ Eine Sandbox trägt mehrere Sitzungen. Der Sitzungsdatensatz führt `sandbox_id`
 
 Die Sandbox ist der teure Teil, die Sitzung darauf billig. Die Bibliotheks- und Kettenwiederverwendung oben gilt nur für App-Sitzungen. Sind alle Aufträge eines Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen, entfernt CODEBOSS (nicht der Worker selbst) dessen Sandbox mit `DELETE /api/v1/sandboxes/{id}`, statt sie nur zu pausieren. Eine pausierte Worker-Sandbox ist nur ein Notfall. Schläft ein Worker ein, startet CODEBOSS ihn neu oder verwirft ihn; kein anderer Worker wartet darauf. Die Zahl laufender Sitzungen im Blick behalten.
 
-**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Deshalb wird `sandbox_workspace: "same"` bei uns nicht verwendet. Es gibt kein automatisches Anlegen.
+**In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Seit #1509 (Wahl F2 A) nutzen Buchsitzungen wie die Figurengespräche `sandbox_workspace: "same"`; damit gilt die Regel „ein Schreiber je Ordner“ (oben). Eine seit 14 Tagen unbenutzte Sandbox baut die App beim nächsten Start nach Rückfrage neu auf (F2 C). Es gibt kein automatisches Anlegen.
 
 **Koordinationsregel (kein App-Verhalten):** Das Löschen der Worker-Sandboxes macht CODEBOSS von Hand nach der oben genannten Bedingung; es gibt dafür weder eine Löschautomatik noch Heartbeat oder Watchdog.
 

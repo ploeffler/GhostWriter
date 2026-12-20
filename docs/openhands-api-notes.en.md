@@ -108,7 +108,7 @@ One sandbox carries several sessions. The session record holds `sandbox_id`, `pa
 
 The sandbox is the expensive part; a session on it is cheap. The library and chain reuse above applies to app sessions only. Once all of a worker's tasks are finished, the hand-over is secured and no follow-up task is open, CODEBOSS (not the worker itself) removes its sandbox with `DELETE /api/v1/sandboxes/{id}` instead of merely pausing it. A paused worker sandbox is an emergency measure only. If a worker falls asleep, CODEBOSS restarts or discards it; no other worker waits for it. Keep an eye on the number of running sessions.
 
-**In the app:** The anchor per `repo#branch` lives under `gw.ki.openhands.anchor[repo]` with `{conversation_id, sandbox_id, at}`. The chat attaches to this session (`conversation_id`) and starts **no** new one. That is why we do not use `sandbox_workspace: "same"`. Nothing is created automatically.
+**In the app:** The anchor per `repo#branch` lives under `gw.ki.openhands.anchor[repo]` with `{conversation_id, sandbox_id, at}`. The chat attaches to this session (`conversation_id`) and starts **no** new one. Since #1509 (decision F2 A) book sessions use `sandbox_workspace: "same"` like the character conversations; the rule "one writer per folder" therefore applies (above). A sandbox unused for 14 days is rebuilt on the next start after asking (F2 C). Nothing is created automatically.
 
 **Coordination rule (not app behaviour):** CODEBOSS deletes worker sandboxes by hand under the condition above; there is no automatic deletion, heartbeat or watchdog.
 
