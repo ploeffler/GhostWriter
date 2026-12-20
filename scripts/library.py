@@ -210,6 +210,24 @@ def duplicates(book_list):
     return {k: v for k, v in seen.items() if len(v) > 1}
 
 
+SITE_REPO = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$')
+
+
+def site_repo_problems(cfg):
+    """`public.site_repo` (#925): Meldungen zu Name und Gebrauch; fehlt die Angabe, ist alles in Ordnung."""
+    pub = (cfg or {}).get('public')
+    value = pub.get('site_repo') if isinstance(pub, dict) else None
+    if value is None:
+        return [], []
+    if not isinstance(value, str) or not SITE_REPO.match(value) or value.endswith('.git') \
+            or value.split('/', 1)[1] in ('.', '..'):
+        return [f'public.site_repo „{value}“ ist kein Repo-Name der Form owner/name '
+                '(Buchstaben, Ziffern, - im Besitzer; Buchstaben, Ziffern, . _ - im Namen)'], []
+    if pub.get('site') is not True:
+        return [], [f'public.site_repo {value} gilt nur mit public.site: true']
+    return [], []
+
+
 def name_check(title_short, book_list, manifest=None):
     """Branch-Name und Tag-Slug für ein neues Buch; taken = Liste der Gründe, warum er vergeben ist."""
     s = slug(title_short)
@@ -895,13 +913,20 @@ def main(argv):
     dup = duplicates(found)
     for s, br in dup.items():
         print(f'✗ Kurztitel „{s}“ mehrfach: {", ".join(br)} – Auflagen-Tags wären nicht eindeutig')
+    cfg_file = Path(a.repo, 'ghostwriter.yml')
+    cfg = (yaml.safe_load(cfg_file.read_text(encoding='utf-8')) or {}) if cfg_file.is_file() else {}
+    site_errors, site_warnings = site_repo_problems(cfg)
+    for w in site_warnings:
+        print(f'⚠ {w}')
+    for e in site_errors:
+        print(f'✗ {e}')
     if not dup:
         print(f'✓ {len(found)} Bücher, Kurztitel eindeutig')
     import series   # Serien: nur vorhandene Bücher, jedes in höchstens einer Serie (#116)
     ser = series.problems(a.repo, books={b['branch'] for b in found}) if Path(a.repo, 'series').is_dir() else []
     for e in ser:
         print(f'✗ {e}')
-    return 1 if dup or ser else 0
+    return 1 if dup or ser or site_errors else 0
 
 
 if __name__ == '__main__':
