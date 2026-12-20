@@ -994,3 +994,72 @@ class TranslationBlockTest(unittest.TestCase):
 
     def test_library_check_ohne_doppelten_kurztitel(self):
         self.assertEqual(library.duplicates(self.data['books']), {})
+
+
+class SiteRepoTest(unittest.TestCase):
+    """#925 Schritt C: öffentliches Seiten-Repo als Angabe prüfen (Q433)."""
+
+    def problems(self, cfg):
+        return library.site_repo_problems(cfg)
+
+    def test_gueltig(self):
+        for value in ('owner/name', 'Someone/My.Books', 'a/b', 'ploeffler/ghostwriter-site', 'x1/y_2'):
+            with self.subTest(value=value):
+                self.assertEqual(self.problems({'public': {'site': True, 'site_repo': value}}), ([], []))
+
+    def test_fehlt(self):
+        for cfg in ({}, {'public': {'site': True}}, {'public': None}, {'project': {'title': 'X'}}):
+            with self.subTest(cfg=cfg):
+                self.assertEqual(self.problems(cfg), ([], []))
+
+    def test_ungueltiger_name(self):
+        for value in ('owner', 'owner/', '/name', 'own er/name', '-owner/name', 'owner-/name',
+                      'owner/na me', 'owner/name.git', 'owner/..', 'owner/.', 'owner/name/x', 42, ['owner/name']):
+            with self.subTest(value=value):
+                errors, _ = self.problems({'public': {'site': True, 'site_repo': value}})
+                self.assertTrue(errors, value)
+                self.assertIn('owner/name', errors[0])
+
+    def test_ohne_site_nur_hinweis(self):
+        errors, warnings = self.problems({'public': {'site_repo': 'owner/name'}})
+        self.assertEqual(errors, [])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('public.site: true', warnings[0])
+        errors, warnings = self.problems({'public': {'site': False, 'site_repo': 'owner/name'}})
+        self.assertEqual(errors, [])
+        self.assertTrue(warnings)
+
+    def test_schema_und_pruefung_stimmen_ueberein(self):
+        import jsonschema
+        schema = json.loads((ROOT / 'schemas/ghostwriter.schema.json').read_text(encoding='utf-8'))
+        public = schema['properties']['public']
+        cfg_schema = {'type': 'object', 'properties': {'public': public}}
+        valid = jsonschema.Draft202012Validator(cfg_schema)
+        for value in ('owner/name', 'Someone/My.Books', 'a/b'):
+            self.assertEqual(list(valid.iter_errors({'public': {'site': True, 'site_repo': value}})), [], value)
+            self.assertEqual(self.problems({'public': {'site': True, 'site_repo': value}})[0], [], value)
+        for value in ('owner', 'owner/', '-owner/name', 'owner/na me', 'owner/name/x'):
+            self.assertTrue(list(valid.iter_errors({'public': {'site': True, 'site_repo': value}})), value)
+            self.assertTrue(self.problems({'public': {'site': True, 'site_repo': value}})[0], value)
+
+    def test_check_bibliothek_ohne_angabe_unveraendert(self):
+        with tempfile.TemporaryDirectory() as d:
+            def g(*a):
+                subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=d, check=True, capture_output=True)
+            g('init', '-q', '-b', 'main')
+            Path(d, 'ghostwriter.yml').write_text(yaml.safe_dump(STARTER), encoding='utf-8')
+            g('add', '.')
+            g('commit', '-q', '-m', 'starter')
+            run = lambda: subprocess.run([sys.executable, str(ROOT / 'scripts/library.py'), 'check',
+                                          '--namespace', 'refs/heads', '--repo', d], capture_output=True, text=True)
+            r = run()
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('✓ 0 Bücher, Kurztitel eindeutig', r.stdout)
+            self.assertNotIn('site_repo', r.stdout)
+            for value, code in (('owner/name', 0), ('owner', 1)):
+                Path(d, 'ghostwriter.yml').write_text(
+                    yaml.safe_dump(dict(STARTER, public={'site': True, 'site_repo': value})), encoding='utf-8')
+                r = run()
+                self.assertEqual(r.returncode, code, value)
+                if code:
+                    self.assertIn('public.site_repo', r.stdout)
