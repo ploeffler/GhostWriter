@@ -65,8 +65,23 @@ def build_runtime(gw_text):
     return '\n'.join(out), version
 
 
+ICON = re.compile(r'\bti-[a-z0-9]+(?:-[a-z0-9]+)*')
+
+
+def icon_names(texts):
+    """Symbole aus dem Text. Namen, hinter denen ein Bindestrich weitergeht, entstehen erst zur Laufzeit
+    („ti-chevron-“ + (open ? "down" : "right")) und sind keine Symbole im Paket (#1606)."""
+    names = set()
+    for text in texts:
+        for treffer in ICON.finditer(text):
+            if text.startswith('-', treffer.end()):
+                continue
+            names.add(treffer.group(0))
+    return sorted(names - {'ti-'})
+
+
 def build_icons(texts, tabler_dir):
-    names = sorted(set(re.findall(r'\bti-[a-z0-9]+(?:-[a-z0-9]+)*', '\n'.join(texts))) - {'ti-'})
+    names = icon_names(texts)
     out = ['/* Tabler Icons (MIT, https://tabler.io) – nur die in dieser App benutzten Symbole, als Masken statt Schrift */',
            '.ti{display:inline-block;width:1em;height:1em;vertical-align:-.14em;background-color:currentColor;'
            '-webkit-mask:var(--ti) center/contain no-repeat;mask:var(--ti) center/contain no-repeat;flex:none}']
@@ -84,6 +99,15 @@ def build_icons(texts, tabler_dir):
     return '\n'.join(out) + '\n', missing
 
 
+def schreibe_icons(texts, tabler_dir, ziel):
+    """icons.css schreiben; nur wirklich fehlende Symbole sind ein Fehler (#1606)."""
+    css, missing = build_icons(texts, tabler_dir)
+    Path(ziel).write_text(css, encoding='utf-8')
+    if missing:
+        raise SystemExit('Symbole nicht gefunden: ' + ', '.join(missing))
+    return css
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--gw', required=True, help='dist/gw.js aus ghostwriter-ui')
@@ -96,11 +120,8 @@ def main():
     web_index = HERE.parent / 'web' / 'index.html'
     if web_index.is_file():
         texts.append(web_index.read_text(encoding='utf-8'))
-    css, missing = build_icons(texts, args.tabler)
-    (HERE / 'vendor' / 'icons.css').write_text(css, encoding='utf-8')
+    css = schreibe_icons(texts, args.tabler, HERE / 'vendor' / 'icons.css')
     print(f'gw-lite.js aus ghostwriter-ui {version}: {len(TEMPLATES)} Vorlagen; icons.css: {css.count(".ti-")} Symbole')
-    if missing:
-        raise SystemExit('Symbole nicht gefunden: ' + ', '.join(missing))
 
 
 if __name__ == '__main__':

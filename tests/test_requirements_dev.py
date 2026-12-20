@@ -40,6 +40,7 @@ def listed(path=ROOT / 'requirements-dev.txt'):
 def third_party_imports():
     std = set(sys.stdlib_module_names)
     local = {p.stem for base in ('scripts', 'tests') for p in (ROOT / base).glob('*.py')}
+    local |= {p.stem for p in (ROOT / 'apps').rglob('*.py')}   # eigene Module der Apps (z. B. apps/claude/build_vendor.py)
     local |= {p.name for p in (ROOT / 'scripts').iterdir() if p.is_dir()} | {'scripts', 'tests'}
     found = {}
     for base in ('tests', 'scripts'):
