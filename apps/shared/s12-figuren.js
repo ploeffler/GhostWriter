@@ -1,7 +1,7 @@
 /* Figuren (#53): characters/<id>.md, Liste in ghostwriter.yml → characters (wie scripts/characters.py) */
 const ROLE_DE = {main:"Hauptfigur", supporting:"Nebenfigur", minor:"Randfigur"};
 const CHAR_FIELDS = ["id", "name", "role", "short", "age", "appearance", "traits", "voice", "visual", "portrait", "relations"];
-const charItems = () => (S.cfg.characters || []).filter(c => c && c.id);
+const charItems = () => ((S.cfg && S.cfg.characters) || []).filter(c => c && c.id);
 const tagSlug = t => String(t).replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 function charParts(text){
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text), body = m ? text.slice(m[0].length) : text;
@@ -98,6 +98,9 @@ async function commitDefault(files, message, action){
 }
 
 async function charListData(){
+  /* #1586: Die Figurenansicht ist ohne Buch erreichbar (Datenansicht, Zurück-Knopf). Dann Klartext statt Absturz. */
+  if (!S.book) throw {message:"Figuren brauchen ein geöffnetes Buch. Bitte im Bücherregal ein Buch öffnen."};
+  if (!S.cfg) throw {message:"Die Buchdaten sind noch nicht geladen. Bitte das Buch erneut öffnen."};
   await loadSecFiles(allSecs(), "Figuren werden geladen");
   const used = charUsage(), items = charItems();
   const heads = await pool(items, 8, async it => charParts(await charFile(it)).head);
