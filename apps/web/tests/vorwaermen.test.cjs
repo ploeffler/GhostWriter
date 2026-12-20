@@ -76,7 +76,8 @@ const store = () => ({
     const t = make({store:store(), missing:true}); t.grant();
     assert.equal(await t.gwWarmRun(), "missing");
     assert.equal(t.seen.some(s => s.method === "POST"), false, "nichts angelegt, nichts fortgesetzt");
-    assert.match(t.notes.join("|"), /Neu initialisieren/, "Hinweis statt Automatik");
+    assert.match(t.notes.join("|"), /Sandbox anlegen/, "Hinweis auf den Knopf statt Automatik (#1677)");
+    assert.match(t.notes.join("|"), /Kosten/, "der Hinweis nennt die Kosten");
   }
 
   // 4) Fehler beim Fortsetzen: still, kein Wurf, Oberfläche blockiert nicht

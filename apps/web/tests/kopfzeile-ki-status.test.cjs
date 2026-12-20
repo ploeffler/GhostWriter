@@ -55,6 +55,22 @@ function make(extra){
   assert.match(btn["aria-label"], /verbunden, nicht gestartet/);
   assert.equal(api.kiHeaderLabel("idle"), "verbunden, nicht gestartet");
 
+  // 2b) #1677: keine Sandbox – die Kopfzeile fragt, legt aber nichts an
+  ctx.OH_AUTO = {state:"none", text:"Keine Sandbox für diese Bibliothek."};
+  world.check = {state:"ok", sandbox:"none"};   // ohne Sitzung, nach dem Verbindungsaufbau
+  h = api.kiHeaderRender();
+  assert.equal(text.textContent, "OpenHands: keine Sandbox – anlegen?", "die Kopfzeile nennt die fehlende Sandbox");
+  assert.equal(h.state, "idle", "fehlende Sandbox ist grau, kein Fehler");
+  assert.match(btn.title, /Sandbox anlegen/, "der Tooltip nennt den Knopf");
+  assert.match(btn.title, /Kosten/, "der Tooltip nennt die Kosten");
+  ctx.OH_AUTO = null; world.conv = {id:"conv-1", book:"buch", sandbox_id:"sb-1"};
+  assert.match(api.kiHeaderRender().text, /keine Sandbox – anlegen\?/, "auch mit Sitzung ohne Sandbox");
+  world.check = {state:"ok", sandbox:"missing"};
+  h = api.kiHeaderState();
+  assert.equal(h.state, "warn");
+  assert.match(h.text, /Sandbox fehlt – anlegen\?/);
+  world.conv = null; world.check = {state:"ok", sandbox:"none"};   // Stand für die nächsten Fälle
+
   // 3) nicht eingerichtet: Warnfarbe gelb, Text nennt den Zustand, nicht nur den Schlüssel
   world.status = {state:"warn", text:"OpenHands · kein Schlüssel"};
   h = api.kiHeaderRender();

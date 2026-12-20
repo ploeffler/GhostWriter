@@ -60,19 +60,21 @@ function kiHeaderConversation(st, conn){
   if (chk.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (chk.text || "Fehler")};
   if (typeof OH_LAST !== "undefined" && OH_LAST && OH_LAST.state === "err") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + (OH_LAST.text || "Fehler")};
   if (sb === "error") return out("err", "Fehler");
-  if (sb === "missing") return out("warn", "Sandbox fehlt");
+  if (sb === "missing") return out("warn", "Sandbox fehlt – anlegen?", "„Sandbox anlegen“ im Reiter KI nennt Bibliothek, Buch, Repository, Branch und Kosten.");
   if (sb === "starting") return out("busy", "verbunden, Sandbox " + kiSbWort("starting"));
   if (!kiHeaderConv()){
     const auto = kiHeaderAuto(), astate = String((auto && auto.state) || "");
     if (astate === "error") return {state:"err", text:kiHeaderLine("Fehler"), detail:text + " · " + auto.text};
     if (astate === "quota") return {state:"warn", text:kiHeaderLine("Kontingent erschöpft"), detail:text + " · " + auto.text};
     if (astate === "conflict") return {state:"warn", text:kiHeaderLine("Anker doppelt"), detail:text + " · " + auto.text};
+    /* #1677: Fehlt die Sandbox, sagt die Kopfzeile, was zu tun ist; angelegt wird nur über den Knopf im KI-Bereich. */
+    if (astate === "none") return out("idle", "keine Sandbox – anlegen?", "„Sandbox anlegen“ im Reiter KI nennt Bibliothek, Buch, Repository, Branch und Kosten.");
     return kiHeaderReady(conn) ? out("idle", "verbunden, nicht gestartet", "Beim ersten Senden wird die Sitzung angelegt.")
       : {state:"warn", text:kiHeaderSetupText(text), detail:text + " · nicht eingerichtet"};
   }
   if (sb === "running") return out("ok", "verbunden, Sandbox " + kiSbWort("running"));
   if (sb === "paused") return out("idle", "verbunden, Sandbox " + kiSbWort("paused"), "Beim ersten Senden wird die Sandbox geweckt.");
-  if (sb === "none") return out("idle", "verbunden, nicht gestartet", "Beim ersten Senden wird die Sandbox gestartet.");
+  if (sb === "none") return out("idle", "keine Sandbox – anlegen?", "„Sandbox anlegen“ im Reiter KI nennt Bibliothek, Buch, Repository, Branch und Kosten.");
   return out("idle", "verbunden, Zustand unbekannt");
 }
 function kiHeaderState(){

@@ -107,7 +107,7 @@ async function buchAnkerBereit(){
     const wach = await sandboxWachPruefen(anker).catch(() => ({state:"unbekannt"}));
     if (wach.state === "missing")
       return {aktion:"sandbox-fehlt", paket, grund:plan.grund,
-        hinweis:"Die Sandbox der Bibliothek ist nicht mehr vorhanden. In den Einstellungen „Neu initialisieren“; von selbst wird nichts angelegt."};
+        hinweis:"Die Sandbox der Bibliothek ist nicht mehr vorhanden. In den Einstellungen „Sandbox anlegen“ (nennt Bibliothek, Buch, Repository, Branch und Kosten); von selbst wird nichts angelegt."};
   }
   const ai = typeof ohAiConfig === "function" ? await ohAiConfig().catch(() => ({})) : {};
   const body = {sandbox_id:anker.sandbox_id, source_conversation_id:anker.conversation_id, sandbox_workspace:"same",

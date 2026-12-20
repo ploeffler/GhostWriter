@@ -140,12 +140,14 @@ function make(o){
     assert.equal(JSON.parse(mem.get("gw.ki.buch.anker"))[KEY_A].conversation_id, "conv-anker-1");
   }
 
-  // 7) Sandbox fehlt: Hinweis auf „Neu initialisieren“, nichts anlegen
+  // 7) Sandbox fehlt: Hinweis auf „Sandbox anlegen“ (mit Kosten), nichts anlegen (#1677)
   {
     const {api, seen} = make({stateFn:async () => ({state:"missing"})});
     const r = await api.buchAnkerBereit();
     assert.equal(r.aktion, "sandbox-fehlt");
-    assert.match(r.hinweis, /Neu initialisieren/);
+    assert.match(r.hinweis, /Sandbox anlegen/);
+    assert.match(r.hinweis, /Kosten/);
+    assert.match(r.hinweis, /von selbst wird nichts angelegt/);
     assert.equal(seen.filter(s => s.url.endsWith("/app-conversations")).length, 0);
   }
 

@@ -43,7 +43,7 @@ function gwWarmRun(force){
         }
       } else if (st === "missing"){
         gwWarmSync("missing");
-        gwWarmNote("Sandbox fehlt – in den Einstellungen „Neu initialisieren“; von selbst wird nichts angelegt.");
+        gwWarmNote("Sandbox fehlt – in den Einstellungen „Sandbox anlegen“ (nennt Bibliothek, Buch, Repository, Branch und Kosten); von selbst wird nichts angelegt.");
       } else gwWarmSync(st);
       return st;
     } catch (e) { return ""; }
