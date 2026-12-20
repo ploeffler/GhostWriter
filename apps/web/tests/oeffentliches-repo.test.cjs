@@ -76,11 +76,12 @@ function make(o){
   assert.equal((many.match(/<li>/g) || []).length, 8);
   assert.match(many, /und 3 weitere/);
 
-  // Laden: privates Repository fragt nichts ab
+  // Laden: privates Repository prüft keine Buch-Branches, zeigt aber die Karte „Seiten-Repo einrichten“ (#925, Q435)
   m = make();
   await m.api.setExposure(true);
-  assert.deepEqual(m.calls, []);
-  assert.equal(m.el.innerHTML, "");
+  assert.deepEqual(m.calls, [{gelesen:"ghostwriter.yml", ref:""}]);
+  assert.match(m.el.innerHTML, /Seiten-Repo einrichten/);
+  assert.doesNotMatch(m.el.innerHTML, /Öffentliches Repository/);
 
   // Laden: öffentlich, ein Buch verborgen, eins ganz offen (draft), main zählt nicht
   m = make({branches:[{name:"main"}, {name:"buch/roman"}, {name:"buch/offen"}],
@@ -92,7 +93,7 @@ function make(o){
   assert.match(m.el.innerHTML, /buch\/roman/);
   assert.doesNotMatch(m.el.innerHTML, /buch\/offen/);
   assert.equal(m.calls.filter(c => c.branches).length, 1);
-  assert.equal(m.calls.filter(c => c.gelesen === "ghostwriter.yml").length, 2);
+  assert.equal(m.calls.filter(c => c.gelesen === "ghostwriter.yml").length, 3);
 
   // Laden: Einzelbuch ohne Buch-Branch prüft das offene Buch
   m = make({branches:[{name:"main"}], S:{owner:"p", repo:"r", book:{branch:"main"}, cfg:{project:{title:"Solo"}, public:{show:false}}}});
