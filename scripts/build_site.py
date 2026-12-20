@@ -12,7 +12,8 @@ Was gebaut wird (immer, in jedem Repository; veröffentlicht wird nur durch .git
   buch/<slug>/index.html           Buch: Umschlag, Kurzbeschreibung, Inhalt, Auflagen, Hinweise, Lizenz
   buch/<slug>/<k>-<a>.html         Lesen: ein abgeschlossener Abschnitt mit Inhaltsverzeichnis des Kapitels, Blättern
   suche.html + search-index.json   Suche über alle Bücher im Browser (nur mit public.search), Index beim Bauen
-  site-status.json                 publish ja/nein mit Grund; bei GITHUB_OUTPUT auch `publish=true|false`
+  site-status.json                 publish ja/nein mit Grund und `site_repo`; bei GITHUB_OUTPUT auch
+                                   `publish=true|false`, `reason` und `site_repo`
 
 Quellen: Einzelbuch (Standard-Branch hat Kapitel) = der Ordner selbst; sonst Bibliothek = alle Bücher aus den Branches
 (scripts/library.py, Erkennungsregel). Eingelesen wird nur eine feste Erlaubt-Liste (ghostwriter.yml, approvals.yml,
@@ -20,13 +21,15 @@ chapters/, matter/, cover/); `conversations/`, `quellen/`, `checkouts/`, `costs/
 `assistant.yml` und `approvals.yml` kommen nie in die Seite.
 
 Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Schema schemas/ghostwriter.schema.json):
-  Bibliothek: site (veröffentlichen), search (Suche), feedback (issue-form | off)
+  Bibliothek: site (veröffentlichen), site_repo (owner/name des öffentlichen Seiten-Repos, #925),
+              search (Suche), feedback (issue-form | off)
   Buch:       show (Pflicht, sonst erscheint das Buch nicht), content (approved | edition | excerpt | listing),
               downloads [pdf, epub, …], notices [Text], license (Text)
   Auf der Seite stehen nur abgeschlossene Abschnitte (Status approved mit passendem Abschlusseintrag).
 
-Veröffentlicht wird nur, wenn das Repository öffentlich ist (nicht --private), public.site gesetzt ist und mindestens ein
-Buch angezeigt wird. Sonst entsteht die Seite als Vorschau und die Meldung nennt den Grund.
+Veröffentlicht wird nur, wenn das Repository öffentlich ist (nicht --private) oder public.site_repo gesetzt ist, public.site
+gilt und mindestens ein Buch angezeigt wird. Mit site_repo schiebt site.yml nur das fertige _site nach gh-pages
+(scripts/site_publish.py). Sonst entsteht die Seite als Vorschau und die Meldung nennt den Grund.
 Vor dem Abschluss prüft der Lauf die Ausgabe auf unerlaubte Pfade und Schlüsselmuster; ein Fund bricht ab (Exit 2).
 
 Vorlagen: templates/site/ (base.html, series-tile.html, style.css, site.js, logo.svg); eigene Dateien gleichen Namens in site/templates/
@@ -306,6 +309,8 @@ class Site:
         self.name = args.repo.split('/')[-1] if args.repo else ((lib_config.get('project') or {}).get('title') or 'GhostWriter')
         self.description = args.description or ''
         self.search = self.pub.get('search') is True
+        repo = self.pub.get('site_repo')
+        self.site_repo = repo if isinstance(repo, str) else ''
         self.theme, self.notes = self.pick_theme()
         self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form'
         self.index = []
@@ -661,10 +666,13 @@ def scan_output(out):
 
 
 def status(site, private, shown):
-    if private:
+    if private and not site.site_repo:
         return False, 'nicht veröffentlicht: Repo ist privat'
     if site.pub.get('site') is not True:
         return False, 'nicht veröffentlicht: public.site ist nicht eingeschaltet'
+    if site.site_repo:
+        # #925, Q434: Die Bibliothek bleibt privat; veröffentlicht wird nur das Seiten-Repo.
+        return True, f'veröffentlichbar (Seiten-Repo {site.site_repo})'
     if not shown:
         # #915: leeres Regal veröffentlichen, damit keine alte Seite stehen bleibt
         return True, 'leere Bibliothek veröffentlicht: kein Buch mit public.show: true'
@@ -720,12 +728,13 @@ def build(args):
         return 2
     publish, reason = status(site, args.private, models)
     (out / 'site-status.json').write_text(json.dumps(
-        {'publish': publish, 'reason': reason, 'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'notes': site.notes},
+        {'publish': publish, 'reason': reason, 'site_repo': site.site_repo,
+         'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'notes': site.notes},
         ensure_ascii=False, indent=2), encoding='utf-8')
     gh_out = os.environ.get('GITHUB_OUTPUT')
     if gh_out:
         with open(gh_out, 'a', encoding='utf-8') as fh:
-            fh.write(f'publish={"true" if publish else "false"}\nreason={reason}\n')
+            fh.write(f'publish={"true" if publish else "false"}\nreason={reason}\nsite_repo={site.site_repo}\n')
     print(f'{"✓" if publish else "ⓘ"} {reason}: {len(models)} Buch/Bücher, {len(site.index)} Abschnitte im Index → {out}')
     return 0
 
