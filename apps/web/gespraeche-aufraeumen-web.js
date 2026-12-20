@@ -81,3 +81,6 @@ if (typeof GW_PORTS !== "undefined"){
   const prev = GW_PORTS.afterRender;
   GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); gwCleanMaybe(); };
 }
+/* Zurück im Tab zählt wie ein neuer Anlauf (#1509); die Drosselung auf einen Lauf je Tag bleibt. */
+if (typeof document !== "undefined" && document && typeof document.addEventListener === "function")
+  document.addEventListener("visibilitychange", () => document.hidden ? Promise.resolve(0) : gwCleanMaybe());

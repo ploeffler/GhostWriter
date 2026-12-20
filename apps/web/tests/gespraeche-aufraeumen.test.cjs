@@ -9,12 +9,12 @@ const DAY = 86400000;
 
 function make(o){
   o = o || {};
-  const mem = new Map(Object.entries(o.store || {})), seen = [], forgotten = [], figures = [];
+  const mem = new Map(Object.entries(o.store || {})), seen = [], forgotten = [], figures = [], listeners = [];
   const routes = Object.assign({}, o.routes || {});
   const ctx = {
     S: o.S || {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a"}},
     SET: {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
-    $: () => ({value:"", textContent:""}), esc: s => String(s), document: {addEventListener(){}, getElementById: () => null, hidden: !!o.hidden},
+    $: () => ({value:"", textContent:""}), esc: s => String(s), document: {addEventListener:(ev, fn) => listeners.push({ev, fn}), getElementById: () => null, hidden: !!o.hidden},
     window: {addEventListener(){}}, GW_PORTS: {}, console,
     setTimeout: (f, ms) => { f(); return 0; }, requestIdleCallback: f => { f(); return 0; },
     fmtTime: () => "18.12.2026", errText: e => (e && (e.message || String(e))) || "Fehler",
@@ -31,7 +31,7 @@ function make(o){
   };
   const api = harness.settings(ctx, "SET, ohKey, ohConsentLoad, ohConsentOk, ohAnchorGet, ohSandboxKey, gwCleanDays, gwCleanSetDays, gwCleanText, gwCleanPick, gwCleanRun, gwCleanMaybe, gwCleanDue, gwCleanMessage, gwCleanZuviele, gwCleanVollText, gwCleanFristen: typeof GW_CLEAN_FRISTEN !== 'undefined' ? GW_CLEAN_FRISTEN : null", null, ["gespraeche-aufraeumen-web.js"]);
   api.SET.aiLib = Object.assign({}, o.consent === false ? {} : {cloud_consent:{granted:true}});
-  return {api, mem, seen, forgotten, figures};
+  return {api, mem, seen, forgotten, figures, listeners};
 }
 const store = (extra) => Object.assign({
   "gw.ki.openhands":KEY,
@@ -135,6 +135,18 @@ const conv = (id, days, o) => Object.assign({id, app_conversation_id:id, sandbox
     const fresh = make({store:store({"gw.ki.cleanup.at":String(Date.now() - 1000)}), items:[conv("conv-old", 40)]});
     assert.equal(await fresh.api.gwCleanMaybe(), 0, "ein Lauf pro Tag genügt");
     assert.equal(fresh.seen.length, 0);
+  }
+
+  // 6b) Zurück im Tab stößt einen Lauf an (#1509), verborgen nicht
+  {
+    const sichtbar = make({store:store(), items:[conv("conv-old", 40)]});
+    const h = sichtbar.listeners.filter(l => l.ev === "visibilitychange");
+    assert.ok(h.length >= 2, "auch das Aufräumen meldet sich für den Tabwechsel an");
+    for (const l of h) await l.fn();
+    assert.equal(sichtbar.seen.filter(x => x.method === "DELETE").length, 1, "Rückkehr in den Tab räumt auf");
+    const verborgen = make({store:store(), items:[conv("conv-old", 40)], hidden:true});
+    for (const l of verborgen.listeners.filter(x => x.ev === "visibilitychange")) await l.fn();
+    assert.equal(verborgen.seen.filter(x => x.method === "DELETE").length, 0, "im verborgenen Tab wird nichts gelöscht");
   }
 
   // 7) Frist „nie“ hält auch den Hintergrundlauf an
