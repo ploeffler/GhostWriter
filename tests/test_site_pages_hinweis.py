@@ -41,6 +41,23 @@ class SiteWorkflowTest(unittest.TestCase):
         self.assertFalse([line for line in commands if '--jq' in line], "gh api --jq gibt bei 404 den Fehlertext aus (#1272)")
         self.assertTrue(all('| jq -r' in line for line in commands if line.startswith(('build_type=', 'url='))))
 
+    def test_published_site_is_fetched_after_the_push(self):
+        """#925: Nach dem Push wird die Adresse abgerufen und mit site-status.json verglichen."""
+        publish = index('build', lambda s: s.get('name') == 'In das Seiten-Repo schieben')
+        pages = index('build', lambda s: s.get('id') == 'pages_site')
+        probe = index('build', lambda s: s.get('name') == 'Seite abrufen')
+        self.assertLess(publish, pages)
+        self.assertLess(pages, probe)
+        step = steps('build')[probe]
+        self.assertEqual(step['if'], "steps.build.outputs.publish == 'true' && steps.pages_site.outputs.url != ''")
+        self.assertEqual(step['env']['SITE_URL'], '${{ steps.pages_site.outputs.url }}')
+        self.assertIn('scripts/site_probe.py', step['run'])
+        self.assertIn('--repo "$SITE_REPO"', step['run'])
+        self.assertIn('|| true', step['run'])
+        self.assertNotIn('exit 1', step['run'])
+        self.assertIn('GITHUB_STEP_SUMMARY', step['run'])
+        self.assertIn('echo "url=$url" >> "$GITHUB_OUTPUT"', steps('build')[pages]['run'])
+
     def test_pages_check_runs_before_configure_pages(self):
         check = index('build', lambda s: s.get('id') == 'pages')
         configure = index('build', lambda s: str(s.get('uses', '')).startswith('actions/configure-pages'))

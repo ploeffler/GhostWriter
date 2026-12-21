@@ -76,10 +76,12 @@ function kizTabelle(o){
     const kompat = r.type === "openai_compatible", platz = Number(def.platz || def.position || i + 1);
     const hinweis = f => r.origin[f] === "inherit" && level !== "library" ? `<div class="dim">${esc(kizHerkunftText(r.origin[f], level))}: ${kizText(r[f])}</div>` : "";
     const art = kompat ? `<div class="dim">OpenAI-kompatibel</div>` : "";
+    /* Hinweis des Anbieters, etwa Googles Empfehlung serverseitiger Schlüssel (#1713). */
+    const ratschlag = def.hint && level === "library" ? `<div class="dim">${esc(def.hint)}</div>` : "";
     const steuerung = level === "library"
       ? `<label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="${pre}-on-${def.id}"${r.enabled ? " checked" : ""}${sperre}> ${esc(r.name)}</label>${art}`
         + (kompat ? `<input id="${pre}-name-${def.id}" type="text" value="${esc(r.name)}" placeholder="Name der Verbindung" style="width:100%;margin-top:4px"${sperre}>` : "")
-        + (r.deletable ? `<button class="btn" data-act="ki-access-del" data-id="${esc(def.id)}" style="margin-top:4px"${sperre}>Löschen</button>` : "")
+        + (r.deletable ? `<button class="btn" data-act="ki-access-del" data-id="${esc(def.id)}" style="margin-top:4px"${sperre}>Löschen</button>` : "") + ratschlag
       : level === "series"
       ? `<label style="display:block;font-size:var(--font-13)">${esc(r.name)}<select id="${pre}-on-${def.id}" style="display:block;width:100%;margin-top:4px"${sperre}>
           <option value=""${kizHat(own, "enabled") ? "" : " selected"}>erben (${r.enabled ? "an" : "aus"})</option>

@@ -136,6 +136,7 @@ jobs:
         run: |
           python scripts/site_publish.py _site --repo "${{ steps.build.outputs.site_repo }}"
       - name: Pages im Seiten-Repo prüfen
+        id: pages_site
         if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -154,6 +155,19 @@ jobs:
             else
               echo "Pages in $SITE_REPO baut über GitHub Actions${url:+: $url}"
             fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Seite abrufen
+        if: steps.build.outputs.publish == 'true' && steps.pages_site.outputs.url != ''
+        env:
+          SITE_URL: ${{ steps.pages_site.outputs.url }}
+          SITE_REPO: ${{ steps.build.outputs.site_repo }}
+        run: |
+          # Pages im Seiten-Repo baut erst nach dem Push; kurz warten und den veröffentlichten Stand
+          # mit site-status.json vergleichen. Ein noch nicht bereiter Deploy macht den Lauf nicht rot (#925).
+          {
+            echo "### Seite abrufen"
+            python scripts/site_probe.py --url "$SITE_URL" --repo "$SITE_REPO" --timeout 120 --pause 10 2>&1 || true
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Pages prüfen (Quelle GitHub Actions)
         id: pages

@@ -72,10 +72,14 @@ const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", typ
   assert.equal(ctx.kiuZustand(ROW({enabled:false}), {keySet:() => true}).state, "aus");
   assert.equal(ctx.kiuZustand(ROW(), {keySet:() => false}).state, "nicht eingerichtet");
   assert.equal(ctx.kiuZustand(ROW(), {keySet:() => true}).state, "nicht geprüft");
-  const google = ctx.kiuZustand(ROW({id:"google", type:"google"}), {keySet:() => true});
-  assert.equal(google.state, "nicht prüfbar");
-  assert.match(google.why, /B2 \(#1713\)/);
-  assert.match(ctx.kiuZustand(ROW({id:"openhands", type:"openhands"}), {keySet:() => true}).why, /Sandbox-Block/);
+  // seit B1–B3 sind alle drei Modellarten prüfbar; nur OpenHands hat keine Modellprüfung
+  assert.equal(ctx.kiuPruefArt("google"), "models");
+  assert.equal(ctx.kiuPruefArt("openai"), "models");
+  assert.equal(ctx.kiuPruefArt("openai_compatible"), "models");
+  assert.equal(ctx.kiuZustand(ROW({id:"google", type:"google"}), {keySet:() => true}).state, "nicht geprüft");
+  const oh = ctx.kiuZustand(ROW({id:"openhands", type:"openhands"}), {keySet:() => true});
+  assert.equal(oh.state, "nicht prüfbar");
+  assert.match(oh.why, /Sandbox-Block/);
 
   // 7. Prüfen füllt Stand und Tabelle: ok mit Modell und Antwortzeit
   ({ctx} = make());
@@ -99,15 +103,15 @@ const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", typ
   assert.match(badHtml, /Anthropic hat den Schlüssel abgelehnt/);
   assert.ok(!badHtml.includes(KEY), "keine Spur des Schlüssels in der Tabelle");
 
-  // 9. Alle prüfen: nur prüfbare Arten, nicht prüfbare bekommen ihren Klartext
+  // 9. Alle prüfen: die Modellarten werden geprüft, OpenHands nicht
   ({ctx} = make());
   ctx.kiuLeeren();
   let n = 0;
-  const out = await ctx.kiuAlle([ROW(), ROW({id:"openai", type:"openai"})], {keySet:() => true, check: async () => { n++; return {ok:true, message:"ok"}; }});
-  assert.equal(n, 1, "nur Anthropic wird geprüft");
+  const out = await ctx.kiuAlle([ROW(), ROW({id:"openhands", type:"openhands"})], {keySet:() => true, check: async () => { n++; return {ok:true, message:"ok"}; }});
+  assert.equal(n, 1, "nur die Modellart wird geprüft");
   assert.equal(out.length, 2);
   assert.equal(out[1].stand.state, "nicht prüfbar");
-  assert.match(out[1].stand.text, /B1 \(#1712\)/);
+  assert.match(out[1].stand.text, /Sandbox-Block/);
 
   // 10. Karte: Spalten, „Alle prüfen“, Satz zur kostenlosen Prüfung
   const card = ctx.kiuCard({rows:[ROW()], keySet:() => true});
@@ -115,5 +119,39 @@ const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", typ
   assert.match(card, /data-act="kiu-check-all"/);
   assert.match(card, /Prüfen kostet nichts/);
   assert.match(card, /ruft kein Modell auf/);
-  console.log("ki-uebersicht: 10 Abschnitte grün");
+
+  // 11. Anschluss der B1–B3-Prüfungen: gleiche Form, verschiedene Antwortformen
+  ({ctx} = make());
+  ctx.kiuLeeren();
+  const oa = await ctx.kiuPruefen(ROW({id:"openai", type:"openai", model:"gpt-5"}), {keySet:() => true,
+    check: async () => ({ok:true, state:"ok", kind:"API-Schlüssel", model:"gpt-5", models:["gpt-5","gpt-4"], elapsed_ms:31, message:"Das gesetzte Modell gpt-5 steht in der Liste."})});
+  assert.equal(oa.state, "ok");
+  assert.equal(oa.ms, 31, "elapsed_ms wird zur Antwortzeit");
+  assert.equal(oa.models_count, 2);
+  const go = await ctx.kiuPruefen(ROW({id:"google", type:"google", model:"gemini-3"}), {keySet:() => true,
+    check: async () => ({ok:true, state:"ok", latency_ms:18, key_kind:"API-Schlüssel", models:[{id:"gemini-3"}], count:1, message:"Google antwortet in 18 ms."})});
+  assert.equal(go.ms, 18);
+  assert.equal(go.key_kind, "API-Schlüssel");
+  const kompat = await ctx.kiuPruefen(ROW({id:"local", type:"openai_compatible", key_name:"", base_url:"http://127.0.0.1:3000", model:"qwen3"}), {keySet:() => false,
+    check: async () => ({ok:true, models:["qwen3"], count:1, message:"Der Server: 1 Modell gemeldet."})});
+  assert.equal(kompat.state, "ok", "ohne Schlüssel prüfbar, die Adresse entscheidet");
+  assert.ok(kompat.ms != null, "ohne Angabe des Anschlusses misst die Übersicht selbst");
+
+  // 12. „missing“ heißt nicht eingerichtet, nicht Fehler
+  ctx.kiuLeeren();
+  const fehlt = await ctx.kiuPruefen(ROW({id:"openai", type:"openai"}), {keySet:() => false,
+    check: async () => ({ok:false, state:"missing", error_class:"auth", message:"Kein OpenAI-Schlüssel hinterlegt."})});
+  assert.equal(fehlt.state, "nicht eingerichtet");
+  assert.equal(ctx.kiuZustand(ROW({id:"openai", type:"openai"}), {keySet:() => false}).state, "nicht eingerichtet");
+
+  // 13. Fehler der Prüfung landet als Klartext im letzten Fehler, ohne Schlüssel
+  ctx.kiuLeeren();
+  const kaputt = await ctx.kiuPruefen(ROW({id:"google", type:"google"}), {keySet:() => true,
+    check: async () => ({ok:false, state:"error", error_class:"auth", message:"Google hat den Schlüssel abgelehnt. Originaltext: ***"})});
+  assert.equal(kaputt.state, "Fehler");
+  const kaputtHtml = ctx.kiuTabelle({rows:[ROW({id:"google", type:"google"})], keySet:() => true});
+  assert.match(kaputtHtml, /Google hat den Schlüssel abgelehnt/);
+  assert.ok(!kaputtHtml.includes(KEY));
+
+  console.log("ki-uebersicht: 13 Abschnitte grün");
 })().catch(e => { console.error(e); process.exit(1); });

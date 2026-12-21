@@ -1272,6 +1272,8 @@ const GW_EXECUTOR_FEHLT = {
   sandbox: {wort:"die Sandbox des Buchs",
     hinweis:"Lege sie in der Kopfzeile an – der Knopf nennt Bibliothek, Buch, Repository, Branch und Kosten."},
   anthropicKey: {wort:"der Anthropic-Schlüssel",
+    hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."},
+  googleKey: {wort:"der Google-Schlüssel",
     hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."}
 };
 const GW_EXECUTORS = (() => {
@@ -1761,6 +1763,741 @@ function gwAnthropicExecutor(){
 }
 if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
   GW_EXECUTORS.register(GW_ANTHROPIC_PROVIDER, gwAnthropicExecutor);
+/* Google-Anschluss über die Gemini API (#1713, B2 zu #1707): die Verbindung selbst, nicht der Lauf.
+   Der Schlüssel liegt nur in diesem Browser (nicht geräteübergreifend, nicht im Repository) und taucht in
+   keiner Meldung und keinem Protokoll auf: Fehlertexte werden bereinigt, bevor sie irgendwohin gehen.
+   Die Anfrage geht direkt aus dem Browser an Google; CORS erlaubt das (vorbildlich geprüft in Q442:
+   `access-control-allow-headers: content-type,x-goog-api-key`, auch für die Modellliste).
+
+   Hinweis, den die App und die Anleitung nennen (Entscheidung Peter, 21.12.2026): Google empfiehlt für den
+   Betrieb serverseitige Schlüssel über einen Proxy. Hier trägt der Nutzer seinen eigenen Schlüssel ein, er
+   steht nicht im Quelltext; der Browser-Aufruf bleibt trotzdem eine Abweichung von dieser Empfehlung.
+
+   Schnittstelle (feste Namen und Formen – Übersicht A3, Ansichten und Tests bauen dagegen):
+
+   - `gwGoogleCheck(opts)` → `Promise<{ok, state, latency_ms, key_kind, model, model_ok, models, count, message, error_class}>`
+     **Kostenlose Prüfung für die Übersicht (Q445):** liest nur `GET /v1beta/models`. Kein Modellaufruf, keine
+     Tokens, keine Kosten. `state`: `ok`, `error` oder `missing` (nicht eingerichtet).
+   - `gwGoogleModels(opts)` → `Promise<{ok, models, count, message, error_class}>`
+     Dieselbe Abfrage ohne Urteil: die Modellliste der Verbindung.
+   - `gwGoogleConnect(opts)` → `Promise<{ok, model, text, message, error_class}>`
+     Verbindungstest mit einer winzigen Anfrage (kostet Tokens; die kostenlose Prüfung ist `gwGoogleCheck`).
+   - `gwGoogleSend(task, opts)` → `Promise<run>`
+     Ein Auftrag, ein Lauf: Kontextpaket hinein, feste Antwortform zurück. `task`: `{art, text?, system?,
+     parts?, model?, maxTokens?, temperature?}`; `art` aus `GW_GOOGLE_TASKS`. `run`:
+     `{id, provider:"google", model, status, text, usage, error_class, message, stop_reason, started_at,
+     duration_ms}`. `stop_reason` ist der Grund, warum das Modell aufgehört hat; `MAX_TOKENS` heißt: die
+     Antwort ist an der Ausgabegrenze abgeschnitten.
+   - `gwGoogleAbort(run)` → `boolean`
+     Bricht einen laufenden Auftrag ab (wahr, wenn er noch lief).
+   - Fehlerformat, überall dasselbe: `{code:"ai_lauf", status, error_class, message, original}` –
+     `error_class` aus `GW_AI.errorClass`, `message` im Klartext mit `Originaltext: …` als Zusatz,
+     `original` bereits bereinigt (Schlüssel als `***`).
+
+   Die Anfrage selbst liegt hier; wer den Lauf führt (Schleife, Status, Kosten), entscheidet der Anschluss. */
+const GW_GOOGLE_BASE = "https://generativelanguage.googleapis.com/v1beta";
+const GW_GOOGLE_KEY = "gw_google_key";
+const GW_GOOGLE_TEST_PROMPT = "Antworte mit einem einzigen Wort: bereit.";
+const GW_GOOGLE_MAX_TOKENS = 4096;
+const GW_GOOGLE_PROVIDER = "google";
+/* Der Hinweis des Anbieters, an einer Stelle: App (Zeile der Verbindung) und Anleitung zitieren ihn. */
+const GW_GOOGLE_HINWEIS = "Der Schlüssel bleibt in diesem Browser. Google empfiehlt für den Betrieb serverseitige Schlüssel über einen Proxy.";
+/* Auftragsarten, die der Anschluss führt: eine Anfrage je Auftrag. Alles andere meldet die Grenze im Klartext,
+   bevor eine Anfrage hinausgeht. */
+const GW_GOOGLE_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
+const GW_GOOGLE_RUNS = Object.create(null);
+
+function gwGoogleKey(){
+  try { return String((typeof store !== "undefined" && store && store.get(GW_GOOGLE_KEY)) || ""); }
+  catch (e) { return ""; }
+}
+/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
+function gwGoogleKeyWrite(key){
+  const value = String(key || "").trim();
+  try {
+    if (typeof store !== "undefined" && store) { store.set(GW_GOOGLE_KEY, value); return value !== ""; }
+  } catch (e) { return false; }
+  return false;
+}
+/* Der Schlüssel darf nie in einer Meldung stehen, auch wenn der Anbieter ihn zurückspiegelt. */
+function gwGoogleRedact(text, key){
+  const t = String(text == null ? "" : text), k = String(key || "");
+  return k.length >= 8 ? t.split(k).join("***") : t;
+}
+/* Schlüsselart im Klartext: Google-API-Schlüssel beginnen mit „AIza“, OAuth-Zugangstoken mit „ya29.“. */
+function gwGoogleKeyKind(key){
+  const k = String(key || "").trim();
+  if (!k) return "";
+  if (/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) return "API-Schlüssel";
+  if (/^ya29\./.test(k) || /^AQ\./.test(k)) return "OAuth-Zugangstoken (kein API-Schlüssel)";
+  return "unbekannte Schlüsselart";
+}
+function gwGoogleModel(model){
+  const fallback = typeof GW_AI_DEFAULT_MODELS === "object" && GW_AI_DEFAULT_MODELS ? GW_AI_DEFAULT_MODELS.google : "";
+  const name = String(model || fallback || "").trim();
+  return name.replace(/^models\//, "");
+}
+function gwGoogleBody(opts){
+  opts = opts || {};
+  const contents = Array.isArray(opts.messages) && opts.messages.length ? gwGoogleContents(opts.messages)
+    : [{role:"user", parts:Array.isArray(opts.parts) && opts.parts.length ? opts.parts : [{text:String(opts.text || "")}]}];
+  const body = {contents};
+  const config = {};
+  const max = Number(opts.maxTokens);
+  config.maxOutputTokens = max > 0 ? Math.floor(max) : GW_GOOGLE_MAX_TOKENS;
+  if (opts.temperature !== undefined && Number.isFinite(Number(opts.temperature))) config.temperature = Number(opts.temperature);
+  body.generationConfig = config;
+  if (opts.system) body.systemInstruction = {parts:[{text:String(opts.system)}]};
+  return body;
+}
+/* Nachrichten der festen Form auf Googles Rollen abbilden: assistant heißt dort „model“. */
+function gwGoogleContents(messages){
+  return (messages || []).map(m => ({role:m && m.role === "assistant" ? "model" : "user",
+    parts:[{text:String((m && m.content) || "")}]}));
+}
+function gwGoogleUrl(model, method){
+  return GW_GOOGLE_BASE + "/models/" + encodeURIComponent(gwGoogleModel(model)) + ":" + method;
+}
+function gwGoogleHeaders(key){
+  return {"content-type":"application/json", "x-goog-api-key":String(key || "")};
+}
+function gwGoogleOriginal(payload){
+  if (!payload) return "";
+  if (typeof payload === "string") return payload;
+  const err = payload.error;
+  if (err && typeof err === "object") return String(err.message || err.status || err.code || "");
+  return String(payload.message || "");
+}
+/* Klartext vorn, Originaltext als Zusatz, Fehlerklasse aus dem gemeinsamen Kern. */
+function gwGoogleError(status, payload, opts){
+  opts = opts || {};
+  const code = Number(status) || 0;
+  const original = gwGoogleRedact(gwGoogleOriginal(payload), opts.key).slice(0, 200);
+  const said = String(original).toLowerCase();
+  let text;
+  if (opts.missing) text = "Kein Google-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert.";
+  else if (code === 401 || code === 403 || /api key not valid|api_key_invalid|permission_denied/.test(said)) text = "Google hat den Schlüssel abgelehnt. Prüfe ihn in Einstellungen › KI.";
+  else if (/quota|kontingent/.test(said)) text = "Das Kontingent bei Google ist erschöpft. Prüfe das Abrechnungskonto oder arbeite mit OpenHands.";
+  else if (code === 429) text = "Google bremst gerade (zu viele Anfragen). Warte kurz und versuche es erneut.";
+  else if (code === 404 || /not found|is not supported/.test(said)) text = "Dieses Modell kennt Google nicht. Wähle ein anderes Modell in Einstellungen › KI.";
+  else if (code === 413 || /too large|too long|exceeds the maximum|token count/.test(said)) text = "Die Anfrage ist zu groß für das Modell. Kürze den Text oder nimm ein größeres Modell.";
+  else if (/safety|blocked|recitation/.test(said)) text = "Google hat die Antwort aus Sicherheitsgründen angehalten. Formuliere den Auftrag anders.";
+  else if (code >= 500) text = "Google ist gerade nicht erreichbar. Versuche es später erneut.";
+  else if (opts.aborted) text = "Die Anfrage wurde abgebrochen.";
+  else if (opts.network) text = "Keine Verbindung zu Google. Prüfe das Netz.";
+  else if (code === 400) text = "Google hat die Anfrage abgelehnt.";
+  else text = "Google hat die Anfrage nicht beantwortet.";
+  const cls = (opts.missing || /api key not valid|api_key_invalid|invalid api key|permission_denied|unauthenticated/.test(said)) ? "auth"
+    : /quota/.test(said) ? "quota" : opts.network ? "unavailable" : GW_AI.errorClass({status:code});
+  return Object.assign({code:"ai_lauf", status:code, error_class:cls},
+    {message:text + (original ? " Originaltext: " + original : ""), original});
+}
+/* Antwortteile: nur sichtbarer Text, keine Denkteile. */
+function gwGoogleText(payload){
+  const cand = payload && Array.isArray(payload.candidates) ? payload.candidates[0] : null;
+  const parts = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts : [];
+  return parts.filter(p => p && p.thought !== true).map(p => String(p.text || "")).join("");
+}
+function gwGoogleStop(payload){
+  const cand = payload && Array.isArray(payload.candidates) ? payload.candidates[0] : null;
+  return String((cand && cand.finishReason) || "");
+}
+function gwGoogleUsage(payload){
+  const u = (payload && payload.usageMetadata) || {};
+  const out = {};
+  for (const [from, to] of [["promptTokenCount","input_tokens"], ["candidatesTokenCount","output_tokens"],
+    ["cachedContentTokenCount","cached_input_tokens"], ["thoughtsTokenCount","reasoning_tokens"]]) {
+    const n = Number(u[from]);
+    if (Number.isFinite(n) && n >= 0) out[to] = n;
+  }
+  return out;
+}
+async function gwGoogleFetchJson(url, key, opts){
+  const send = (opts && opts.fetch) || (typeof fetch === "function" ? fetch : null);
+  if (!send) throw {code:"ai_lauf", error_class:"unavailable", message:"Dieser Browser kann die Anfrage nicht senden."};
+  let res;
+  try {
+    res = await send(url, {method:"GET", headers:gwGoogleHeaders(key), signal:opts && opts.signal});
+  } catch (e) {
+    const name = String((e && e.name) || "");
+    if (name === "AbortError" || (opts && opts.signal && opts.signal.aborted)) throw gwGoogleError(0, null, {aborted:true, key});
+    throw gwGoogleError(0, (e && e.message) || "", {network:true, key});
+  }
+  const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+  const status = Number(res.status) || (payload ? 200 : 0);
+  const ok = res.ok === undefined ? status === 200 : !!res.ok;
+  if (!ok) throw gwGoogleError(status, payload, {key});
+  return payload;
+}
+/* Eine Anfrage: Antworttext, Modell, Verbrauch. Fehler kommen als Klartext der Schicht, nie mit Schlüssel. */
+async function gwGoogleRequest(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwGoogleKey() || "").trim();
+  if (!key) throw gwGoogleError(401, null, {missing:true});
+  const send = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!send) throw {code:"ai_lauf", error_class:"unavailable", message:"Dieser Browser kann die Anfrage nicht senden."};
+  const model = gwGoogleModel(opts.model);
+  if (!model) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte ein Modell wählen."};
+  const body = gwGoogleBody(opts);
+  let res;
+  try {
+    res = await send(gwGoogleUrl(model, "generateContent"), {
+      method:"POST", headers:gwGoogleHeaders(key), body:JSON.stringify(body), signal:opts.signal});
+  } catch (e) {
+    const name = String((e && e.name) || "");
+    if (name === "AbortError" || (opts.signal && opts.signal.aborted)) throw gwGoogleError(0, null, {aborted:true, key});
+    throw gwGoogleError(0, (e && e.message) || "", {network:true, key});
+  }
+  const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+  const status = Number(res.status) || (payload ? 200 : 0);
+  const ok = res.ok === undefined ? status === 200 : !!res.ok;
+  if (!ok) throw gwGoogleError(status, payload, {key});
+  if (!payload) throw gwGoogleError(status, "Antwort ohne Inhalt", {key});
+  const stop = gwGoogleStop(payload);
+  if (!gwGoogleText(payload) && stop && stop !== "STOP") throw gwGoogleError(status, {error:{message:stop}}, {key});
+  return {ok:true, model:String((payload && payload.modelVersion) || model), text:gwGoogleText(payload),
+    stop_reason:stop, usage:gwGoogleUsage(payload)};
+}
+/* Die Modellliste der Verbindung: nur Lesen, keine Tokens (§ kostenlose Prüfung). */
+async function gwGoogleModelList(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwGoogleKey() || "").trim();
+  if (!key) throw gwGoogleError(401, null, {missing:true});
+  const url = GW_GOOGLE_BASE + "/models?pageSize=" + (Number(opts.pageSize) > 0 ? Math.floor(Number(opts.pageSize)) : 200);
+  const payload = await gwGoogleFetchJson(url, key, opts);
+  const items = payload && Array.isArray(payload.models) ? payload.models : [];
+  const models = items.map(m => ({id:String((m && m.name) || "").replace(/^models\//, ""),
+    name:String((m && m.displayName) || ""), input_tokens:Number((m && m.inputTokenLimit) || 0) || null,
+    output_tokens:Number((m && m.outputTokenLimit) || 0) || null,
+    methods:(m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : []).map(String)}))
+    .filter(m => m.id);
+  return {models, count:models.length};
+}
+/* Kostenlose Prüfung für die Übersicht (Q445): Schlüssel lesen, Modellliste lesen, Urteil im Klartext.
+   Kein Modellaufruf, keine Tokens. „nicht abfragbar“ wird gesagt, nicht verschwiegen. */
+async function gwGoogleCheck(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwGoogleKey() || "").trim();
+  const started = Date.now();
+  if (!key) return {ok:false, state:"missing", latency_ms:0, key_kind:"", model:gwGoogleModel(opts.model),
+    model_ok:null, models:[], count:0, error_class:"auth",
+    message:"Nicht eingerichtet: kein Google-Schlüssel in diesem Browser. " + GW_GOOGLE_HINWEIS};
+  try {
+    const list = await gwGoogleModelList(Object.assign({}, opts, {key}));
+    const latency = Math.max(0, Date.now() - started), model = gwGoogleModel(opts.model);
+    const drin = !!model && list.models.some(m => m.id === model);
+    const kind = gwGoogleKeyKind(key);
+    const saetze = ["Google antwortet in " + latency + " ms.",
+      kind === "API-Schlüssel" ? "Der Schlüssel ist ein API-Schlüssel." :
+        kind === "OAuth-Zugangstoken (kein API-Schlüssel)" ? "Der Schlüssel ist ein OAuth-Zugangstoken, kein API-Schlüssel." :
+        "Die Schlüsselart ist unbekannt (Google-API-Schlüssel beginnen mit „AIza“).",
+      model ? (drin ? "Das Modell " + model + " steht in der Liste." :
+        "Das Modell " + model + " steht nicht in der Liste (" + list.count + " abfragbar).") :
+        "Kein Modell gesetzt; die Liste hat " + list.count + " Einträge.",
+      "Abkündigungsdaten nennt die Modellliste nicht – dazu ist nichts abfragbar."];
+    return {ok:true, state:"ok", latency_ms:latency, key_kind:kind, model, model_ok:model ? drin : null,
+      models:list.models, count:list.count, error_class:"", message:saetze.join(" ")};
+  } catch (e) {
+    return {ok:false, state:"error", latency_ms:Math.max(0, Date.now() - started), key_kind:gwGoogleKeyKind(key),
+      model:gwGoogleModel(opts.model), model_ok:null, models:[], count:0,
+      error_class:String((e && e.error_class) || "unknown"),
+      message:String((e && e.message) || "Die kostenlose Prüfung ist gescheitert.")};
+  }
+}
+async function gwGoogleModels(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwGoogleKey() || "").trim();
+  if (!key) return {ok:false, models:[], count:0, error_class:"auth",
+    message:"Kein Google-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert."};
+  try {
+    const list = await gwGoogleModelList(Object.assign({}, opts, {key}));
+    return {ok:true, models:list.models, count:list.count, error_class:"", message:""};
+  } catch (e) {
+    return {ok:false, models:[], count:0, error_class:String((e && e.error_class) || "unknown"),
+      message:String((e && e.message) || "Die Modellliste ist nicht abfragbar.")};
+  }
+}
+function gwGoogleRunId(){
+  return "goog-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
+/* Ein Lauf, der schon läuft: der Lauf selbst und das Ende als Zusage. */
+function gwGoogleRunStart(task, opts){
+  task = task || {}; opts = opts || {};
+  const run = {id:gwGoogleRunId(), provider:GW_GOOGLE_PROVIDER, model:"", status:"pending", text:"",
+    usage:{}, error_class:"", message:"", stop_reason:"", started_at:Date.now(), duration_ms:0};
+  const art = String(task.art || "chat");
+  if (GW_GOOGLE_TASKS.indexOf(art) < 0) {
+    run.status = "error";
+    run.error_class = "capability_missing";
+    run.message = "Diese Auftragsart (" + art + ") ist hier nicht angebunden; sie kommt mit dem Ausbau der Verbindungen.";
+    run.duration_ms = Date.now() - run.started_at;
+    return {run, done:Promise.resolve(run)};
+  }
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  if (controller) GW_GOOGLE_RUNS[run.id] = controller;
+  const done = (async () => {
+    try {
+      const out = await gwGoogleRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
+        system:task.system, maxTokens:task.maxTokens, temperature:task.temperature,
+        text:task.text, messages:task.messages, parts:task.parts,
+        signal:controller ? controller.signal : opts.signal});
+      run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+      run.stop_reason = out.stop_reason;
+    } catch (e) {
+      run.status = "error";
+      run.error_class = String((e && e.error_class) || "unknown");
+      run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+    }
+    run.duration_ms = Date.now() - run.started_at;
+    delete GW_GOOGLE_RUNS[run.id];
+    return run;
+  })();
+  return {run, done};
+}
+/* Ein Auftrag, ein Lauf: Kontextpaket hinein, feste Antwortform zurück. */
+async function gwGoogleSend(task, opts){
+  const started = gwGoogleRunStart(task, opts);
+  await started.done;
+  return started.run;
+}
+/* Bricht einen Lauf ab; wahr, wenn er noch lief. */
+function gwGoogleAbort(run){
+  const controller = run && GW_GOOGLE_RUNS[run.id];
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
+/* Verbindungstest mit einer winzigen Anfrage. Liefert ok oder einen Klartext, nie den Schlüssel.
+   Kostenlos prüfen ist `gwGoogleCheck`; dieser Test kostet ein paar Tokens. */
+async function gwGoogleTest(opts){
+  opts = opts || {};
+  try {
+    const out = await gwGoogleRequest(Object.assign({}, opts, {maxTokens:Math.min(Number(opts.maxTokens) || 16, 64),
+      text:String(opts.prompt || GW_GOOGLE_TEST_PROMPT)}));
+    return {ok:true, model:out.model, text:out.text, usage:out.usage};
+  } catch (e) {
+    return {ok:false, error_class:String((e && e.error_class) || "unknown"),
+      message:String((e && e.message) || "Der Verbindungstest ist gescheitert.")};
+  }
+}
+async function gwGoogleConnect(opts){
+  return gwGoogleTest(opts);
+}
+
+/* ---------- Ausführer im Rahmen (#1264) ----------
+   Dieselben Zusagen wie beim Anthropic-Anschluss, genauso knapp und ehrlich: keine Fortschrittsanzeige
+   (eine Anfrage, kein Einheitenzähler), Abbrechen geht, Kosten kommen mit der Kostenzeile (Preise fehlen
+   hier), kein Schreibzugriff aufs Repository, kein Live-Text, keine langen Läufe. Ohne Schlüssel startet
+   hier nichts; dann bleibt OpenHands der Weg. */
+const GW_GOOGLE_RUN_LIMIT = 20;
+const GW_GOOGLE_LAST = Object.create(null);
+function gwGoogleRemember(run){
+  if (!run || !run.id) return;
+  GW_GOOGLE_LAST[run.id] = run;
+  const ids = Object.keys(GW_GOOGLE_LAST);
+  while (ids.length > GW_GOOGLE_RUN_LIMIT) delete GW_GOOGLE_LAST[ids.shift()];
+}
+function gwGoogleExecutor(){
+  const plainError = (error_class, message) => ({code:"ai_lauf", error_class, message});
+  return {
+    name: GW_GOOGLE_PROVIDER,
+    capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
+      repoWrite:false, streaming:false, longRuns:false}),
+    needs: () => ["googleKey"],
+    satisfies: need => need === "googleKey" ? !!String(gwGoogleKey() || "").trim() : false,
+    async start(prompt, opts){
+      opts = opts || {};
+      const text = String(prompt || "").trim();
+      if (!text) throw plainError("invalid", "Bitte den Auftrag eintragen.");
+      if (!String(opts.key || gwGoogleKey() || "").trim()) throw gwGoogleError(401, null, {missing:true});
+      const art = String(opts.art || "chat");
+      if (GW_GOOGLE_TASKS.indexOf(art) < 0) {
+        throw plainError("capability_missing",
+          "Diese Auftragsart (" + art + ") kann der direkte Google-Anschluss nicht; nimm OpenHands.");
+      }
+      const started = gwGoogleRunStart({art, text, system:opts.system, model:opts.model,
+        maxTokens:opts.maxTokens, temperature:opts.temperature, messages:opts.messages, parts:opts.parts}, opts);
+      gwGoogleRemember(started.run);
+      started.done.then(run => gwGoogleRemember(run), () => {});
+      return started.run.id;
+    },
+    async status(id){
+      const run = GW_GOOGLE_LAST[String(id || "")];
+      if (!run) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const state = run.status === "pending" ? "running" : run.status === "ok" ? "done" : "err";
+      const text = run.status === "pending" ? "Google arbeitet."
+        : run.status === "ok" ? "Antwort ist da." : (run.message || "Der Lauf ist gescheitert.");
+      return {state, text, progress:null, elapsed:Math.max(0, Date.now() - run.started_at), url:""};
+    },
+    async result(id){
+      const run = GW_GOOGLE_LAST[String(id || "")];
+      if (!run) return {text:"", summary:null, messages:[]};
+      return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
+        model:run.model || "", error_class:run.error_class || "", stop_reason:run.stop_reason || ""};
+    },
+    async cancel(id){
+      const run = GW_GOOGLE_LAST[String(id || "")];
+      if (!run || !gwGoogleAbort(run)) return {stopped:false, text:"Dieser Lauf läuft nicht mehr."};
+      return {stopped:true, text:"Lauf abgebrochen. Die Antwort kommt nicht mehr."};
+    }
+  };
+}
+if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
+  GW_EXECUTORS.register(GW_GOOGLE_PROVIDER, gwGoogleExecutor);
+/* OpenAI-Anschluss über die Responses API (#1712, B1): die Verbindung selbst, nicht der Lauf.
+   Der Schlüssel liegt nur in diesem Browser (nicht geräteübergreifend, nicht im Repository) und taucht in
+   keiner Meldung und keinem Protokoll auf: Fehlertexte werden bereinigt, bevor sie irgendwohin gehen.
+   Die Anfrage geht direkt aus dem Browser an OpenAI; CORS erlaubt das samt `Authorization` (Q442, geprüft
+   am 21.12.2026), ein Proxy ist nicht nötig.
+
+   Was hier bewusst gilt (Befund Q442):
+   - Fähigkeiten nennt der Anbieter nicht: `GET /v1/models` liefert nur Namen. Einzige Fähigkeitsquelle
+     bleibt `GW_AI_DEFAULT_MODELS`; was dort nicht steht, gilt als „nicht geprüft“.
+   - Werkzeuge bleiben aus: Werkzeuge und feste Antwortform sind zusammen nicht belegt (#1716). Der Lauf
+     hält das als `tools_off: true` fest, statt es zu verschweigen.
+   - Die feste Antwortform geht über `text.format` (json_schema), wenn der Auftrag ein Schema mitbringt.
+
+   Schnittstelle (feste Namen und Formen, Ansichten und Tests bauen dagegen):
+
+   - `gwOpenaiConnect(opts)` → `Promise<{ok, model, text, message, error_class}>`, Verbindungstest.
+   - `gwOpenaiSend(task, opts)` → `Promise<run>`; `task`: `{art, text?, system?, messages?, model?, maxTokens?, schema?}`,
+     `art` aus `GW_OPENAI_TASKS`; `run`: `{id, provider:"openai", model, status, text, usage, error_class,
+     message, stop_reason, tools_off, started_at, duration_ms}`.
+   - `gwOpenaiAbort(run)` → `boolean`.
+   - `gwOpenaiCheck(opts)` → kostenlose Prüfung für die Übersicht (#1710): liest nur Schlüsselart und
+     Modellliste, macht keinen Modellaufruf und sagt das im Klartext. Nie mit Schlüssel.
+   - `gwOpenaiExecutor()` → Ausführer im Rahmen (#1264), angemeldet als `openai`. */
+const GW_OPENAI_URL = "https://api.openai.com/v1/responses";
+const GW_OPENAI_MODELS_URL = "https://api.openai.com/v1/models";
+const GW_OPENAI_KEY = "gw_openai_key";
+const GW_OPENAI_TEST_PROMPT = "Antworte mit einem einzigen Wort: bereit.";
+const GW_OPENAI_MAX_TOKENS = 4096;
+const GW_OPENAI_PROVIDER = "openai";
+const GW_OPENAI_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
+const GW_OPENAI_RUNS = Object.create(null);
+/* Dieselben Auftragsarten wie bei Claude (#1584): je Art ein Systemtext. Die Sätze sind Vorgaben an die
+   Antwort, nicht an den Anbieter, deshalb stehen sie hier noch einmal und nicht in einem gemeinsamen Modul. */
+const GW_OPENAI_SYSTEM = Object.freeze({
+  chat: "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.",
+  recherche: "Du recherchierst Fakten für ein Buch. Nenne zu jeder Aussage eine Quelle, wenn du eine kennst; ohne Quelle sagst du es ausdrücklich. Erfinde keine Titel, Zahlen oder Zitate.",
+  analyse: "Du prüfst einen Buchabschnitt. Nenne konkrete Stellen mit kurzem Zitat und was daran auffällt: Wiederholungen, Sprünge, unklare Bezüge, Tempowechsel. Keine Note, keine Nacherzählung des Inhalts.",
+  kapitel: "Du überarbeitest ein Kapitel eines Buchs. Gib ausschließlich den überarbeiteten Text zurück – ohne Vorrede, ohne Nachwort, ohne Anführungszeichen um den ganzen Text, ohne Liste deiner Änderungen. Inhalt, Handlung, Figuren, Perspektive und Zeit bleiben; du glättest Sprache, Rhythmus und Übergänge. Erfinde nichts hinzu und lasse nichts weg.",
+  figur: "Du bist eine Figur aus einem Buch und antwortest in ihrer Stimme, in der ersten Person und auf Deutsch. Du weißt nur, was diese Figur weiß, und erfindest keine Ereignisse, die im Buch nicht stehen. Bleib knapp; wenn etwas außerhalb ihres Wissens liegt, sagt die Figur das."
+});
+
+function gwOpenaiKey(){
+  try { return String((typeof store !== "undefined" && store && store.get(GW_OPENAI_KEY)) || ""); }
+  catch (e) { return ""; }
+}
+/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
+function gwOpenaiKeyWrite(key){
+  const value = String(key || "").trim();
+  try {
+    if (typeof store !== "undefined" && store) { store.set(GW_OPENAI_KEY, value); return value !== ""; }
+  } catch (e) { return false; }
+  return false;
+}
+function gwOpenaiRedact(text, key){
+  const t = String(text == null ? "" : text), k = String(key || "");
+  return k.length >= 8 ? t.split(k).join("***") : t;
+}
+/* Schlüsselart im Klartext (#1710): OpenAI-Schlüssel und Sitzungs-Token sehen verschieden aus, und ein
+   Sitzungs-Token taugt hier nicht. Erkannt wird nur die Form, nie der Wert. */
+function gwOpenaiKeyKind(key){
+  const k = String(key || "").trim();
+  if (!k) return "kein Schlüssel";
+  if (k.startsWith("sk-admin-")) return "Admin-Schlüssel";
+  if (k.startsWith("sk-proj-")) return "Projekt-Schlüssel";
+  if (k.startsWith("sk-svcacct-")) return "Dienstkonto-Schlüssel";
+  if (k.startsWith("sk-")) return "API-Schlüssel";
+  if (k.startsWith("sess-")) return "Sitzungs-Token (kein API-Schlüssel)";
+  return "unbekannte Form";
+}
+function gwOpenaiDefaultModel(){
+  return typeof GW_AI_DEFAULT_MODELS === "object" && GW_AI_DEFAULT_MODELS ? String(GW_AI_DEFAULT_MODELS.openai || "") : "";
+}
+function gwOpenaiBody(opts){
+  opts = opts || {};
+  const messages = Array.isArray(opts.messages) && opts.messages.length ? opts.messages : null;
+  const body = {
+    model: String(opts.model || gwOpenaiDefaultModel() || ""),
+    input: messages || String(opts.prompt || ""),
+    max_output_tokens: Number(opts.maxTokens) > 0 ? Math.floor(Number(opts.maxTokens)) : GW_OPENAI_MAX_TOKENS
+  };
+  if (opts.system) body.instructions = String(opts.system);
+  if (opts.temperature !== undefined) body.temperature = Number(opts.temperature);
+  /* Feste Antwortform: das Modell antwortet dann in genau diesem Schema. Werkzeuge kommen nicht mit (#1716). */
+  if (opts.schema && typeof opts.schema === "object")
+    body.text = {format:{type:"json_schema", name:String(opts.schemaName || "antwort"), schema:opts.schema, strict:true}};
+  return body;
+}
+function gwOpenaiOriginal(payload){
+  if (!payload) return "";
+  if (typeof payload === "string") return payload;
+  const err = payload.error;
+  if (err && typeof err === "object") return String(err.message || err.code || err.type || "");
+  return String(payload.message || "");
+}
+/* Klartext vorn, Originaltext als Zusatz, Fehlerklasse aus dem gemeinsamen Kern. */
+function gwOpenaiError(status, payload, opts){
+  opts = opts || {};
+  const code = Number(status) || 0;
+  const original = gwOpenaiRedact(gwOpenaiOriginal(payload), opts.key).slice(0, 200);
+  const said = String(original).toLowerCase();
+  let text;
+  if (opts.missing) text = "Kein OpenAI-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert.";
+  else if (opts.bad_kind) text = "Das ist ein Sitzungs-Token, kein API-Schlüssel. Lege in OpenAI einen API-Schlüssel an und trage den ein.";
+  else if (code === 401 || code === 403) text = "OpenAI hat den Schlüssel abgelehnt. Prüfe ihn in Einstellungen › KI.";
+  else if (code === 402 || /insufficient_quota|quota|billing|guthaben/.test(said)) text = "Das Guthaben bei OpenAI reicht nicht. Lade es auf oder arbeite mit OpenHands.";
+  else if (code === 429) text = "OpenAI bremst gerade (zu viele Anfragen). Warte kurz und versuche es erneut.";
+  else if (code === 413 || /context_length|too large|too long|maximum context/.test(said)) text = "Die Anfrage ist zu groß für das Modell. Kürze den Text oder nimm ein größeres Modell.";
+  else if (code >= 500) text = "OpenAI ist gerade nicht erreichbar. Versuche es später erneut.";
+  else if (opts.aborted) text = "Die Anfrage wurde abgebrochen.";
+  else if (opts.network) text = "Keine Verbindung zu OpenAI. Prüfe das Netz.";
+  else text = "OpenAI hat die Anfrage abgelehnt.";
+  const cls = opts.missing || opts.bad_kind ? "auth" : opts.network ? "unavailable" : GW_AI.errorClass({status:code});
+  return Object.assign({code:"ai_lauf", status:code, error_class:cls},
+    {message:text + (original ? " Originaltext: " + original : ""), original});
+}
+/* Antworttext aus der Responses-API: Nachrichtenblöcke mit `output_text`, sonst das Feld `output_text`. */
+function gwOpenaiText(payload){
+  const out = [];
+  const items = payload && Array.isArray(payload.output) ? payload.output : [];
+  for (const item of items) {
+    if (!item || item.type !== "message" || !Array.isArray(item.content)) continue;
+    for (const part of item.content) if (part && (part.type === "output_text" || part.type === "text")) out.push(String(part.text || ""));
+  }
+  if (!out.length && payload && typeof payload.output_text === "string") out.push(payload.output_text);
+  return out.join("");
+}
+function gwOpenaiUsage(payload){
+  const u = (payload && payload.usage) || {};
+  const out = {};
+  const pairs = [["input_tokens","input_tokens"], ["output_tokens","output_tokens"],
+    ["total_tokens","total_tokens"]];
+  for (const [from, to] of pairs) {
+    const n = Number(u[from]);
+    if (Number.isFinite(n) && n >= 0) out[to] = n;
+  }
+  const cached = Number((u.input_tokens_details || {}).cached_tokens);
+  if (Number.isFinite(cached) && cached >= 0) out.cached_input_tokens = cached;
+  const reasoning = Number((u.output_tokens_details || {}).reasoning_tokens);
+  if (Number.isFinite(reasoning) && reasoning >= 0) out.reasoning_tokens = reasoning;
+  return out;
+}
+/* Warum das Modell aufgehört hat: `max_tokens` heißt, die Antwort ist an der Ausgabegrenze abgeschnitten. */
+function gwOpenaiStopReason(payload){
+  const reason = String(((payload || {}).incomplete_details || {}).reason || "");
+  if (!reason && (payload || {}).status === "completed") return "completed";
+  return reason === "max_output_tokens" ? "max_tokens" : reason;
+}
+async function gwOpenaiRequest(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwOpenaiKey() || "").trim();
+  if (!key) throw gwOpenaiError(401, null, {missing:true});
+  const send = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!send) throw {code:"ai_lauf", error_class:"unavailable", message:"Dieser Browser kann die Anfrage nicht senden."};
+  const body = gwOpenaiBody(opts);
+  if (!body.model) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte ein Modell wählen."};
+  let res;
+  try {
+    res = await send(GW_OPENAI_URL, {
+      method: "POST",
+      headers: {"content-type":"application/json", "authorization":"Bearer " + key},
+      body: JSON.stringify(body),
+      signal: opts.signal
+    });
+  } catch (e) {
+    const name = String((e && e.name) || "");
+    if (name === "AbortError" || (opts.signal && opts.signal.aborted)) throw gwOpenaiError(0, null, {aborted:true, key});
+    throw gwOpenaiError(0, (e && e.message) || "", {network:true, key});
+  }
+  const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+  const status = Number(res.status) || (payload ? 200 : 0);
+  const ok = res.ok === undefined ? status === 200 : !!res.ok;
+  if (!ok) throw gwOpenaiError(status, payload, {key});
+  if (!payload) throw gwOpenaiError(status, "Antwort ohne Inhalt", {key});
+  return {ok:true, id:String(payload.id || ""), model:String(payload.model || body.model), text:gwOpenaiText(payload),
+    stop_reason:gwOpenaiStopReason(payload), usage:gwOpenaiUsage(payload), tools_off:true};
+}
+async function gwOpenaiConnect(opts){
+  return gwOpenaiTest(opts);
+}
+function gwOpenaiRunId(){
+  return "oai-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
+/* Ein Lauf, der schon läuft: der Lauf selbst und das Ende als Zusage. */
+function gwOpenaiRunStart(task, opts){
+  task = task || {}; opts = opts || {};
+  const run = {id:gwOpenaiRunId(), provider:GW_OPENAI_PROVIDER, model:"", status:"pending", text:"",
+    usage:{}, error_class:"", message:"", stop_reason:"", tools_off:true, started_at:Date.now(), duration_ms:0};
+  const art = String(task.art || "chat");
+  if (GW_OPENAI_TASKS.indexOf(art) < 0) {
+    run.status = "error";
+    run.error_class = "capability_missing";
+    run.message = "Diese Auftragsart (" + art + ") führt der direkte OpenAI-Anschluss nicht; nimm OpenHands.";
+    run.duration_ms = Date.now() - run.started_at;
+    return {run, done:Promise.resolve(run)};
+  }
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  if (controller) GW_OPENAI_RUNS[run.id] = controller;
+  const done = (async () => {
+    try {
+      const out = await gwOpenaiRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
+        system:task.system || GW_OPENAI_SYSTEM[art] || GW_OPENAI_SYSTEM.chat,
+        maxTokens:task.maxTokens, prompt:task.text, messages:task.messages, schema:task.schema,
+        temperature:task.temperature, signal:controller ? controller.signal : opts.signal});
+      run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+      run.stop_reason = out.stop_reason;
+    } catch (e) {
+      run.status = "error";
+      run.error_class = String((e && e.error_class) || "unknown");
+      run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+    }
+    run.duration_ms = Date.now() - run.started_at;
+    delete GW_OPENAI_RUNS[run.id];
+    return run;
+  })();
+  return {run, done};
+}
+async function gwOpenaiSend(task, opts){
+  const started = gwOpenaiRunStart(task, opts);
+  await started.done;
+  return started.run;
+}
+function gwOpenaiAbort(run){
+  const controller = run && GW_OPENAI_RUNS[run.id];
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
+/* Verbindungstest: eine winzige Anfrage. Liefert ok oder einen Klartext, nie den Schlüssel. */
+async function gwOpenaiTest(opts){
+  opts = opts || {};
+  try {
+    const out = await gwOpenaiRequest(Object.assign({}, opts, {maxTokens:Math.min(Number(opts.maxTokens) || 16, 64),
+      messages:null, prompt:String(opts.prompt || GW_OPENAI_TEST_PROMPT)}));
+    return {ok:true, model:out.model, text:out.text, usage:out.usage};
+  } catch (e) {
+    return {ok:false, error_class:String((e && e.error_class) || "unknown"),
+      message:String((e && e.message) || "Der Verbindungstest ist gescheitert.")};
+  }
+}
+function gwOpenaiListModels(opts){
+  opts = opts || {};
+  const key = String(opts.key || gwOpenaiKey() || "").trim();
+  const send = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!send) return Promise.reject({code:"ai_lauf", error_class:"unavailable", message:"Dieser Browser kann die Anfrage nicht senden."});
+  return send(GW_OPENAI_MODELS_URL, {method:"GET", headers:{authorization:"Bearer " + key}, signal:opts.signal})
+    .then(async res => {
+      const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+      const status = Number(res.status) || (payload ? 200 : 0);
+      const ok = res.ok === undefined ? status === 200 : !!res.ok;
+      if (!ok) throw gwOpenaiError(status, payload, {key});
+      const data = payload && Array.isArray(payload.data) ? payload.data : [];
+      return data.map(m => ({id:String((m && m.id) || ""), created:Number((m && m.created) || 0),
+        owned_by:String((m && m.owned_by) || ""), shutdown_date:String((m && m.shutdown_date) || "")}))
+        .filter(m => m.id);
+    });
+}
+/* Kostenlose Prüfung für die Übersicht (#1710): liest Schlüsselart und Modellliste, kein Modellaufruf,
+   keine Kosten. Ehrlich heißt hier: was die Liste nicht sagt, wird als „nicht geprüft“ benannt. */
+async function gwOpenaiCheck(opts){
+  opts = opts || {};
+  const started = Date.now();
+  const key = String(opts.key || gwOpenaiKey() || "").trim();
+  const model = String(opts.model || gwOpenaiDefaultModel() || "");
+  const kind = gwOpenaiKeyKind(key);
+  const base = {provider:GW_OPENAI_PROVIDER, kind, model, models:[], elapsed_ms:0, free:true};
+  if (!key)
+    return Object.assign(base, {ok:false, state:"missing", error_class:"auth",
+      message:"Kein OpenAI-Schlüssel hinterlegt. Die Prüfung macht keinen Modellaufruf und kostet nichts."});
+  if (kind === "Sitzungs-Token (kein API-Schlüssel)")
+    return Object.assign(base, {ok:false, state:"error", error_class:"auth",
+      message:"Das ist ein Sitzungs-Token, kein API-Schlüssel. Die Prüfung macht keinen Modellaufruf und kostet nichts."});
+  try {
+    const models = await gwOpenaiListModels({key, fetch:opts.fetch, signal:opts.signal});
+    const ids = models.map(m => m.id);
+    const known = models.find(m => m.id === model) || null;
+    const parts = ["Die Prüfung liest nur Schlüssel und Modellliste; sie macht keinen Modellaufruf und kostet nichts."];
+    parts.push(kind + " erkannt, " + ids.length + " Modell(e) in der Liste.");
+    if (!model) parts.push("Es ist kein Modell gesetzt; GW_AI_DEFAULT_MODELS bleibt die Quelle.");
+    else if (known) parts.push("Das gesetzte Modell " + model + " steht in der Liste." +
+      (known.shutdown_date ? " Abkündigung: " + known.shutdown_date + "." : ""));
+    else parts.push("Das gesetzte Modell " + model + " steht nicht in der Liste; prüfe den Namen.");
+    parts.push("Was dieses Modell kann, sagt die Liste nicht; Fähigkeiten stehen nur in GW_AI_DEFAULT_MODELS und gelten hier als nicht geprüft.");
+    return Object.assign(base, {ok:!!(model && known), state:model && known ? "ok" : "warn", models:ids,
+      shutdown_date:known ? known.shutdown_date : "", elapsed_ms:Date.now() - started, message:parts.join(" ")});
+  } catch (e) {
+    return Object.assign(base, {ok:false, state:"error", error_class:String((e && e.error_class) || "unknown"),
+      elapsed_ms:Date.now() - started,
+      message:String((e && e.message) || "Die Prüfung ist gescheitert.") + " Kein Modellaufruf, keine Kosten."});
+  }
+}
+
+/* ---------- Ausführer im Rahmen (#1264) ----------
+   Zusagen knapp und ehrlich: eine Anfrage je Lauf (kein Fortschritt, kein Live-Text, keine langen Läufe),
+   Abbrechen geht, Kosten kommen später, kein Schreibzugriff aufs Repository. Werkzeuge bleiben aus (#1716). */
+const GW_OPENAI_RUN_LIMIT = 20;
+const GW_OPENAI_LAST = Object.create(null);
+function gwOpenaiRemember(run){
+  if (!run || !run.id) return;
+  GW_OPENAI_LAST[run.id] = run;
+  const ids = Object.keys(GW_OPENAI_LAST);
+  while (ids.length > GW_OPENAI_RUN_LIMIT) delete GW_OPENAI_LAST[ids.shift()];
+}
+/* Der fehlende Schlüssel ist Lage der App, nicht Zusage des Anschlusses (Q429): Klartext vor dem Start. */
+if (typeof GW_EXECUTOR_FEHLT === "object" && GW_EXECUTOR_FEHLT && !GW_EXECUTOR_FEHLT.openaiKey)
+  GW_EXECUTOR_FEHLT.openaiKey = {wort:"der OpenAI-Schlüssel",
+    hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."};
+function gwOpenaiExecutor(){
+  const plainError = (error_class, message) => ({code:"ai_lauf", error_class, message});
+  return {
+    name: GW_OPENAI_PROVIDER,
+    capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
+      repoWrite:false, streaming:false, longRuns:false}),
+    needs: () => ["openaiKey"],
+    satisfies: need => need === "openaiKey" ? !!String(gwOpenaiKey() || "").trim() : false,
+    async start(prompt, opts){
+      opts = opts || {};
+      const text = String(prompt || "").trim();
+      if (!text) throw plainError("invalid", "Bitte den Auftrag eintragen.");
+      if (!String(opts.key || gwOpenaiKey() || "").trim()) throw gwOpenaiError(401, null, {missing:true});
+      const art = String(opts.art || "chat");
+      if (GW_OPENAI_TASKS.indexOf(art) < 0) {
+        throw plainError("capability_missing",
+          "Diese Auftragsart (" + art + ") kann der direkte OpenAI-Anschluss nicht; nimm OpenHands.");
+      }
+      const started = gwOpenaiRunStart({art, text, system:opts.system, model:opts.model,
+        maxTokens:opts.maxTokens, messages:opts.messages, schema:opts.schema}, opts);
+      gwOpenaiRemember(started.run);
+      started.done.then(run => gwOpenaiRemember(run), () => {});
+      return started.run.id;
+    },
+    async status(id){
+      const run = GW_OPENAI_LAST[String(id || "")];
+      if (!run) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const state = run.status === "pending" ? "running" : run.status === "ok" ? "done" : "err";
+      const text = run.status === "pending" ? "OpenAI arbeitet."
+        : run.status === "ok" ? "Antwort ist da." : (run.message || "Der Lauf ist gescheitert.");
+      return {state, text, progress:null, elapsed:Math.max(0, Date.now() - run.started_at), url:""};
+    },
+    async result(id){
+      const run = GW_OPENAI_LAST[String(id || "")];
+      if (!run) return {text:"", summary:null, messages:[]};
+      return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
+        model:run.model || "", error_class:run.error_class || "", stop_reason:run.stop_reason || "",
+        tools_off:run.tools_off === true};
+    },
+    async cancel(id){
+      const run = GW_OPENAI_LAST[String(id || "")];
+      if (!run || !gwOpenaiAbort(run)) return {stopped:false, text:"Dieser Lauf läuft nicht mehr."};
+      return {stopped:true, text:"Lauf abgebrochen. Die Antwort kommt nicht mehr."};
+    }
+  };
+}
+if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
+  GW_EXECUTORS.register(GW_OPENAI_PROVIDER, gwOpenaiExecutor);
 /* Auftragsanbindung für Anthropic (#1584, Q413): Chat, Recherche und Analyse eines Abschnitts.
    Die Anfrage und den Lauf führt `anthropic-web.js` (A1/A2); hier steht nur, was je Auftragsart gefragt
    wird und wie der Abschnitt als Zusammenhang mitgeht. Formulare rufen `gwAnthropicAuftragStart` und
@@ -2184,6 +2921,258 @@ function gwAnthropicBuchExecutor(){
 }
 if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
   GW_EXECUTORS.register("anthropic-buch", gwAnthropicBuchExecutor);
+/* OpenAI-kompatible Server als Verbindung (#1714, Q448): Chat Completions mit Adresse je Eintrag.
+   Ein Ausführer für die Art `openai_compatible` – Open WebUI, Ollama, LM Studio oder ein eigener Server.
+   Adresse, Modell und Token kommen je Aufruf aus der Verbindung (`opts.base_url`, `opts.model`, `opts.key`);
+   hier wird nichts gespeichert. Der Token bleibt im Browser (Ablage der App über `key_name`) und taucht in
+   keiner Meldung und keinem Protokoll auf: Fehlertexte werden bereinigt, das Modul ruft kein `console`.
+
+   Adresse: Basis-URL **ohne** `/v1` (die App hängt `/v1/models` und `/v1/chat/completions` selbst an). Bei
+   Open WebUI endet sie oft auf `/api`. Ein mitgegebenes `/v1` oder `/chat/completions` wird abgeschnitten.
+
+   Fähigkeiten werden zurückhaltend gemeldet, weil die Schnittstelle selbst nichts zusagt: keine Werkzeuge,
+   kein Bild, kein Live-Text, kein erzwungenes Antwortschema. Nur wenn der Aufrufer sagt, dass es Ollama ist
+   (`opts.ollama`), wird `/api/show` gefragt und die dort gemeldeten Fähigkeiten weitergegeben.
+
+   Klartext statt Technik:
+   - `http` auf einer `https`-Seite: der Browser lässt das nicht zu – Meldung ohne Anfrage.
+   - Netzwerkfehler: Adresse falsch, `http`/`https` passt nicht, oder der Ursprung ist nicht freigegeben
+     (bei Ollama hilft `OLLAMA_ORIGINS`). Der Browser verrät nicht, welche der drei es ist.
+   - Antwort ohne JSON: meist ein falscher Pfad oder eine Anmeldeseite. */
+const GW_OPENAI_KOMPAT_ART = "openai_compatible";
+const GW_OPENAI_KOMPAT_RUN_LIMIT = 20;
+const GW_OPENAI_KOMPAT_RUNS = Object.create(null);
+const GW_OPENAI_KOMPAT_LETZTE = Object.create(null);
+const GW_OPENAI_KOMPAT_CORS_HINWEIS = "Der Server hat den Aufruf aus dem Browser nicht zugelassen oder ist nicht erreichbar. "
+  + "Drei Ursachen prüfen: Adresse richtig, http/https passend, Ursprung freigegeben – bei Ollama hilft "
+  + "OLLAMA_ORIGINS=https://ploeffler.github.io.";
+
+/* Basis-URL ohne /v1: die Endpunkte hängt dieser Anschluss selbst an. */
+function gwOpenAiKompatBase(base){
+  let b = String(base || "").trim();
+  if (!b) return "";
+  b = b.replace(/\/+$/, "");
+  b = b.replace(/\/chat\/completions$/i, "").replace(/\/models$/i, "");
+  b = b.replace(/\/v1$/i, "");
+  return b.replace(/\/+$/, "");
+}
+function gwOpenAiKompatUrl(base, pfad){ return gwOpenAiKompatBase(base) + "/v1" + pfad; }
+/* Ein https-Blatt darf keine http-Adresse laden; das sagt der Browser erst als Netzwerkfehler. */
+function gwOpenAiKompatHttpAufHttps(base){
+  const page = typeof location === "object" && location ? String(location.protocol || "") : "";
+  return page === "https:" && /^http:\/\//i.test(String(base || "").trim());
+}
+function gwOpenAiKompatRedact(text, key){
+  let out = String(text == null ? "" : text);
+  const k = String(key || "").trim();
+  if (k && k.length >= 6) out = out.split(k).join("***");
+  return out;
+}
+function gwOpenAiKompatError(status, payload, opts){
+  opts = opts || {};
+  const original = gwOpenAiKompatRedact(opts.text || (payload && (payload.error && (payload.error.message || payload.error)) || ""), opts.key);
+  const name = String(opts.name || "Der Server");
+  let message = name + " hat die Anfrage abgelehnt (HTTP " + status + ").";
+  if (status === 401 || status === 403) message = "Der Token wurde abgelehnt. Bitte den Token dieser Verbindung prüfen.";
+  else if (status === 402) message = "Das Guthaben dieser Verbindung reicht nicht.";
+  else if (status === 429) message = name + " bremst gerade (zu viele Anfragen). Bitte kurz warten.";
+  else if (status === 404) message = name + " kennt diesen Pfad nicht. Bitte die Adresse prüfen (ohne /v1; bei Open WebUI oft mit /api).";
+  else if (status >= 500) message = name + " ist gerade nicht verfügbar (HTTP " + status + ").";
+  else if (!status) message = GW_OPENAI_KOMPAT_CORS_HINWEIS;
+  if (original) message += " Originaltext: " + original;
+  return {code:"ai_lauf", status:Number(status) || 0, error_class:GW_AI.errorClass({status:Number(status) || 0, code:opts.code}),
+    message, original};
+}
+/* Kopfzeilen: Token nur, wenn einer eingetragen ist (viele lokale Server brauchen keinen). */
+function gwOpenAiKompatHeaders(opts){
+  const h = {"content-type":"application/json", "accept":"application/json"};
+  const key = String((opts && opts.key) || "").trim();
+  if (key) h.authorization = "Bearer " + key;
+  return h;
+}
+function gwOpenAiKompatFetch(opts){
+  const f = opts && opts.fetch;
+  return typeof f === "function" ? f : (typeof fetch === "function" ? fetch : null);
+}
+/* Gemeinsamer Aufruf: Netzwerkfehler werden zur Klartext-Meldung mit den drei Ursachen. */
+async function gwOpenAiKompatCall(url, init, opts){
+  opts = opts || {};
+  const f = gwOpenAiKompatFetch(opts);
+  if (!f) throw gwOpenAiKompatError(0, null, {name:String(opts.name || "Der Server"), key:opts.key,
+    text:"Ohne fetch kann die App nicht anfragen."});
+  let res;
+  try { res = await f(url, init); }
+  catch (e) {
+    if (opts.signal && opts.signal.aborted) throw {code:"ai_lauf", status:0, error_class:"unknown", message:"Die Anfrage wurde abgebrochen.", original:""};
+    throw gwOpenAiKompatError(0, null, {name:String(opts.name || "Der Server"), key:opts.key});
+  }
+  const text = typeof res.text === "function" ? await res.text().catch(() => "") : "";
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
+  if (!res.ok) throw gwOpenAiKompatError(res.status, body, {name:String(opts.name || "Der Server"), key:opts.key, text: body ? "" : text});
+  if (!body) throw {code:"ai_lauf", status:res.status, error_class:"invalid", original:gwOpenAiKompatRedact(text.slice(0, 200), opts.key),
+    message:String(opts.name || "Der Server") + " hat keine gültige Antwort (kein JSON) geliefert. Bitte die Adresse prüfen: ohne /v1, bei Open WebUI oft mit /api."};
+  return body;
+}
+/* Prüfung für die Übersicht (#1711 A3): nur die Modellliste, kein Modellaufruf, kein Buchinhalt. */
+async function gwOpenAiKompatPruefen(opts){
+  opts = opts || {};
+  const name = String(opts.name || "Der Server");
+  const base = gwOpenAiKompatBase(opts.base_url);
+  if (!base) return {ok:false, name, models:[], count:0, error_class:"invalid",
+    message:"Für " + name + " fehlt die Adresse (Basis-URL ohne /v1)."};
+  if (gwOpenAiKompatHttpAufHttps(base)) return {ok:false, name, models:[], count:0, error_class:"invalid",
+    message:"Die Seite läuft über https; der Browser lässt keine http-Adresse zu. Bitte " + name + " über https anbieten oder die App lokal über http öffnen."};
+  try {
+    const body = await gwOpenAiKompatCall(gwOpenAiKompatUrl(base, "/models"), {method:"GET", headers:gwOpenAiKompatHeaders(opts), cache:"no-store"}, Object.assign({}, opts, {name}));
+    const raw = (body && (body.data || body.models || body.items)) || [];
+    const models = [...new Set((Array.isArray(raw) ? raw : []).map(x => String(typeof x === "string" ? x : (x && (x.id || x.name || x.model)) || "").replace(/^models\//, "").trim()).filter(Boolean))];
+    if (!models.length) return {ok:false, name, models:[], count:0, error_class:"invalid", message:name + " hat keine Modelle gemeldet."};
+    return {ok:true, name, models, count:models.length, error_class:"",
+      message:name + ": " + models.length + " Modell" + (models.length === 1 ? "" : "e") + " gemeldet."};
+  } catch (e) {
+    return {ok:false, name, models:[], count:0, error_class:String((e && e.error_class) || "unknown"),
+      message:String((e && e.message) || GW_OPENAI_KOMPAT_CORS_HINWEIS)};
+  }
+}
+/* Ollama kann mehr über seine Modelle sagen; nur auf ausdrückliche Angabe gefragt, sonst zurückhaltend. */
+async function gwOpenAiKompatOllamaFaehigkeiten(opts){
+  opts = opts || {};
+  const base = gwOpenAiKompatBase(opts.base_url);
+  if (!base || !opts.ollama || !String(opts.model || "").trim()) return null;
+  try {
+    const body = await gwOpenAiKompatCall(base + "/api/show", {method:"POST",
+      headers:gwOpenAiKompatHeaders(opts), body:JSON.stringify({model:String(opts.model)})}, Object.assign({}, opts, {name:String(opts.name || "Ollama")}));
+    const caps = Array.isArray(body && body.capabilities) ? body.capabilities.map(c => String(c)) : [];
+    return {tools:caps.includes("tools"), vision:caps.includes("vision"), thinking:caps.includes("thinking"),
+      structured:true, reported:caps};
+  } catch (e) { return null; }
+}
+/* Fähigkeiten je Server, zurückhaltend: die Schnittstelle sagt selbst nichts zu. */
+async function gwOpenAiKompatFaehigkeiten(opts){
+  opts = opts || {};
+  const prüfung = await gwOpenAiKompatPruefen(opts);
+  const ollama = await gwOpenAiKompatOllamaFaehigkeiten(opts);
+  return {art:GW_OPENAI_KOMPAT_ART, models:prüfung.count || 0, erreichbar:!!prüfung.ok,
+    tools:!!(ollama && ollama.tools), vision:!!(ollama && ollama.vision), thinking:!!(ollama && ollama.thinking),
+    structured:!!(ollama && ollama.structured), streaming:false,
+    message:prüfung.message, reported:(ollama && ollama.reported) || []};
+}
+/* Ein Chat je Auftrag: Chat Completions, Antwort und Verbrauch im selben Lauf-Format wie die anderen Verbindungen. */
+async function gwOpenAiKompatChat(task, opts){
+  task = task || {}; opts = opts || {};
+  const name = String(opts.name || "Der Server"), base = gwOpenAiKompatBase(opts.base_url);
+  if (!base) throw {code:"ai_lauf", error_class:"invalid", message:"Für " + name + " fehlt die Adresse (Basis-URL ohne /v1)."};
+  if (gwOpenAiKompatHttpAufHttps(base)) throw {code:"ai_lauf", error_class:"invalid",
+    message:"Die Seite läuft über https; der Browser lässt keine http-Adresse zu. Bitte " + name + " über https anbieten oder die App lokal über http öffnen."};
+  const model = String(task.model || opts.model || "").trim();
+  if (!model) throw {code:"ai_lauf", error_class:"invalid", message:"Für " + name + " fehlt das Modell."};
+  const messages = Array.isArray(task.messages) && task.messages.length ? task.messages
+    : [{role:"user", content:String(task.text || "")}];
+  if (!messages.length || !String(messages[messages.length - 1].content || "").trim())
+    throw {code:"ai_lauf", error_class:"invalid", message:"Bitte den Auftrag eintragen."};
+  const payload = {model, messages};
+  if (task.system) payload.messages = [{role:"system", content:String(task.system)}].concat(messages);
+  if (Number(task.maxTokens) > 0) payload.max_tokens = Math.round(Number(task.maxTokens));
+  const body = await gwOpenAiKompatCall(gwOpenAiKompatUrl(base, "/chat/completions"),
+    {method:"POST", headers:gwOpenAiKompatHeaders(opts), body:JSON.stringify(payload), signal:opts.signal},
+    Object.assign({}, opts, {name}));
+  const choice = (body.choices && body.choices[0]) || {};
+  const text = String((choice.message && (choice.message.content || choice.message.reasoning)) || choice.text || "").trim();
+  if (!text) throw {code:"ai_lauf", status:0, error_class:"invalid", message:name + " hat eine leere Antwort geliefert."};
+  const u = body.usage || {};
+  return {text, model:String(body.model || model), stop_reason:String(choice.finish_reason || ""),
+    usage:{input_tokens:Number(u.prompt_tokens) || 0, output_tokens:Number(u.completion_tokens) || 0,
+      total_tokens:Number(u.total_tokens) || 0}};
+}
+function gwOpenAiKompatRunId(){ return "oai-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8); }
+function gwOpenAiKompatRemember(run){
+  if (!run || !run.id) return;
+  GW_OPENAI_KOMPAT_LETZTE[run.id] = run;
+  const ids = Object.keys(GW_OPENAI_KOMPAT_LETZTE);
+  while (ids.length > GW_OPENAI_KOMPAT_RUN_LIMIT) delete GW_OPENAI_KOMPAT_LETZTE[ids.shift()];
+}
+/* Ein Lauf je Auftrag; Kennung für die Laufschicht, Ende als Zusage. */
+function gwOpenAiKompatRunStart(task, opts){
+  task = task || {}; opts = opts || {};
+  const run = {id:gwOpenAiKompatRunId(), provider:GW_OPENAI_KOMPAT_ART, model:String(task.model || opts.model || ""),
+    status:"pending", text:"", usage:{}, error_class:"", message:"", started_at:Date.now(), duration_ms:0,
+    base_url:String(opts.base_url || "")};
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  if (controller) GW_OPENAI_KOMPAT_RUNS[run.id] = controller;
+  const done = (async () => {
+    try {
+      const out = await gwOpenAiKompatChat(task, Object.assign({}, opts, {signal:controller ? controller.signal : opts.signal}));
+      run.text = out.text; run.model = out.model; run.usage = out.usage; run.status = "ok";
+    } catch (e) {
+      run.status = "error";
+      run.error_class = String((e && e.error_class) || "unknown");
+      run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+    }
+    run.duration_ms = Date.now() - run.started_at;
+    delete GW_OPENAI_KOMPAT_RUNS[run.id];
+    return run;
+  })();
+  return {run, done};
+}
+async function gwOpenAiKompatSend(task, opts){
+  const started = gwOpenAiKompatRunStart(task, opts);
+  await started.done;
+  return started.run;
+}
+function gwOpenAiKompatAbort(run){
+  const controller = run && GW_OPENAI_KOMPAT_RUNS[run.id];
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
+/* ---------- Ausführer im Rahmen (#1264) ----------
+   Eine Anfrage je Auftrag: Fortschritt, Zusammenfassung, Live-Text und lange Läufe gibt es nicht, Abbrechen
+   geht. Kosten nennt der Server nicht in Preisen, deshalb `cost:false`; Token stehen im Verbrauch. */
+function gwOpenAiKompatExecutor(){
+  const laufVon = id => GW_OPENAI_KOMPAT_LETZTE[String(id || "")];
+  const refuse = (error_class, message) => ({code:"ai_lauf", error_class, message});
+  return {
+    name: GW_OPENAI_KOMPAT_ART,
+    capabilities: () => ({progress:false, cancel:true, cost:false, summary:false,
+      repoWrite:false, streaming:false, longRuns:false}),
+    async start(prompt, opts){
+      opts = opts || {};
+      const text = String(prompt || "").trim();
+      if (!text) throw refuse("invalid", "Bitte den Auftrag eintragen.");
+      if (!gwOpenAiKompatBase(opts.base_url))
+        throw refuse("invalid", "Für diesen Server fehlt die Adresse (Basis-URL ohne /v1).");
+      if (gwOpenAiKompatHttpAufHttps(opts.base_url))
+        throw refuse("invalid", "Die Seite läuft über https; der Browser lässt keine http-Adresse zu. Bitte den Server über https anbieten oder die App lokal über http öffnen.");
+      const task = {text, model:opts.model, system:opts.system, maxTokens:opts.maxTokens, messages:opts.messages};
+      const started = gwOpenAiKompatRunStart(task, opts);
+      gwOpenAiKompatRemember(started.run);
+      started.done.then(run => gwOpenAiKompatRemember(run), () => {});
+      return started.run.id;
+    },
+    async status(id){
+      const run = laufVon(id);
+      if (!run) return {state:"none", text:"Kein Lauf gestartet.", progress:null, elapsed:0, url:""};
+      const state = run.status === "pending" ? "running" : run.status === "ok" ? "done" : "err";
+      const text = run.status === "pending" ? "Der Server arbeitet."
+        : run.status === "ok" ? "Antwort ist da." : (run.message || "Der Lauf ist gescheitert.");
+      return {state, text, progress:null, elapsed:Math.max(0, Date.now() - run.started_at), url:""};
+    },
+    async result(id){
+      const run = laufVon(id);
+      if (!run) return {text:"", summary:null, messages:[]};
+      return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
+        model:run.model || "", error_class:run.error_class || "", base_url:run.base_url};
+    },
+    async cancel(id){
+      const run = laufVon(id);
+      if (!run || !gwOpenAiKompatAbort(run)) return {stopped:false, text:"Dieser Lauf läuft nicht mehr."};
+      return {stopped:true, text:"Lauf abgebrochen. Die Antwort kommt nicht mehr."};
+    }
+  };
+}
+if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
+  GW_EXECUTORS.register(GW_OPENAI_KOMPAT_ART, gwOpenAiKompatExecutor);
 /* Anschlussschicht für Läufe (#1390): Formulare kennen nur start, status, result, cancel und capabilities.
    Wie ein Lauf zustande kommt, entscheidet der Anschluss, nicht die Ansicht. Erste Umsetzung ist OpenHands
    (Agenten-Lauf in der Cloud, kein Modellschlüssel des Autors); die Action des Buchs bleibt der Rückfall.
@@ -3355,7 +4344,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.22", APP_BUILD = "edaf263b4753", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.22", APP_BUILD = "4e95a52b8a60", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3517,10 +4506,12 @@ function kizTabelle(o){
     const kompat = r.type === "openai_compatible", platz = Number(def.platz || def.position || i + 1);
     const hinweis = f => r.origin[f] === "inherit" && level !== "library" ? `<div class="dim">${esc(kizHerkunftText(r.origin[f], level))}: ${kizText(r[f])}</div>` : "";
     const art = kompat ? `<div class="dim">OpenAI-kompatibel</div>` : "";
+    /* Hinweis des Anbieters, etwa Googles Empfehlung serverseitiger Schlüssel (#1713). */
+    const ratschlag = def.hint && level === "library" ? `<div class="dim">${esc(def.hint)}</div>` : "";
     const steuerung = level === "library"
       ? `<label style="display:block;font-size:var(--font-13)"><input type="checkbox" id="${pre}-on-${def.id}"${r.enabled ? " checked" : ""}${sperre}> ${esc(r.name)}</label>${art}`
         + (kompat ? `<input id="${pre}-name-${def.id}" type="text" value="${esc(r.name)}" placeholder="Name der Verbindung" style="width:100%;margin-top:4px"${sperre}>` : "")
-        + (r.deletable ? `<button class="btn" data-act="ki-access-del" data-id="${esc(def.id)}" style="margin-top:4px"${sperre}>Löschen</button>` : "")
+        + (r.deletable ? `<button class="btn" data-act="ki-access-del" data-id="${esc(def.id)}" style="margin-top:4px"${sperre}>Löschen</button>` : "") + ratschlag
       : level === "series"
       ? `<label style="display:block;font-size:var(--font-13)">${esc(r.name)}<select id="${pre}-on-${def.id}" style="display:block;width:100%;margin-top:4px"${sperre}>
           <option value=""${kizHat(own, "enabled") ? "" : " selected"}>erben (${r.enabled ? "an" : "aus"})</option>
@@ -3583,25 +4574,32 @@ function kizBlock(defs, werte){
 /* ---------- Übersicht der KI-Verbindungen im Reiter „KI“ (#1710, A3) ----------
    Eine Zeile je Verbindung, mit dem, was sich ohne Modellaufruf sagen lässt: Status, Modell, Antwortzeit der
    Prüfung, Platzhalter für Guthaben/Limit (kommt mit A4, #1711), letzter Fehler im Klartext und je Zeile ein
-   Knopf „Prüfen“. Geprüft wird kostenlos: die Prüfung liest Schlüsselart, Modellliste und Abkündigungsdatum
-   und ruft kein Modell auf. Der Schlüsselwert verlässt diese Datei nie, nur seine Art wird angezeigt.
-   Diese Datei zeichnet nur; die Verbindungen selbst und ihre Reihenfolge stehen in ki-zugangszeilen-web.js. */
-const KIU_STATUS = Object.freeze(["eingerichtet", "nicht geprüft", "ok", "Fehler", "nicht eingerichtet", "nicht prüfbar", "aus"]);
+   Knopf „Prüfen“. Geprüft wird kostenlos: jede Art liest nur Schlüsselart und Modellliste und ruft kein Modell
+   auf. Der Schlüsselwert verlässt diese Datei nie, nur seine Art wird angezeigt.
+   Die Prüfungen selbst liegen bei den Anschlüssen (gwAnthropicCheck, gwOpenaiCheck, gwGoogleCheck,
+   gwOpenAiKompatPruefen aus B1–B3); hier werden ihre Antworten auf eine Form gebracht.
+   Diese Datei zeichnet nur; die Verbindungen und ihre Reihenfolge stehen in ki-zugangszeilen-web.js. */
 const KIU_STAND = Object.create(null);
 function kiuLeeren(){ for (const k of Object.keys(KIU_STAND)) delete KIU_STAND[k]; }
 function kiuStand(id){ return KIU_STAND[String(id || "")] || null; }
 function kiuMerken(id, stand){ const k = String(id || ""); if (k) KIU_STAND[k] = stand; return KIU_STAND[k]; }
-/* Art der Prüfung: Anthropic prüft selbst (A3); OpenHands hat den Sandbox-Block; die übrigen kommen mit B1–B3. */
+/* Art der Prüfung je Verbindung: die drei Modellarten prüfen über ihre Modellliste, OpenHands hat den Sandbox-Block. */
 function kiuPruefArt(type){
-  if (type === "anthropic") return "models";
+  if (type === "anthropic" || type === "openai" || type === "google" || type === "openai_compatible") return "models";
   if (type === "openhands") return "sandbox";
   return "";
 }
+function kiuPruefFn(row){
+  const t = (row || {}).type;
+  if (t === "anthropic") return typeof gwAnthropicCheck === "function" ? gwAnthropicCheck : null;
+  if (t === "openai") return typeof gwOpenaiCheck === "function" ? gwOpenaiCheck : null;
+  if (t === "google") return typeof gwGoogleCheck === "function" ? gwGoogleCheck : null;
+  if (t === "openai_compatible") return typeof gwOpenAiKompatPruefen === "function" ? gwOpenAiKompatPruefen : null;
+  return null;
+}
 function kiuUnpruefbarText(type){
   if (type === "openhands") return "Für OpenHands gilt der Sandbox-Block weiter unten; eine Modellprüfung gibt es hier nicht.";
-  if (type === "google") return "Für Google kommt die Prüfung mit B2 (#1713).";
-  if (type === "openai") return "Für OpenAI kommt die Prüfung mit B1 (#1712).";
-  return "Für OpenAI-kompatible Verbindungen kommt die Prüfung mit B3 (#1714).";
+  return "Diese Verbindung lässt sich in dieser Fassung nicht prüfen.";
 }
 function kiuArtName(type){
   if (type === "openhands") return "OpenHands";
@@ -3615,41 +4613,48 @@ function kiuZustand(row, o){
   o = o || {};
   const st = kiuStand(row.id), art = kiuPruefArt(row.type);
   const keySet = typeof o.keySet === "function" ? !!o.keySet(row.key_name) : true;
-  const hatSchluessel = keySet || !!(row.type !== "openai_compatible" && row.maxKeySet);
   if (!row.enabled) return {state:"aus", tone:"idle", text:"aus"};
-  if (!art || art === "sandbox") return {state:"nicht prüfbar", tone:art === "sandbox" ? "idle" : "warn",
-    text:"nicht prüfbar", why:kiuUnpruefbarText(row.type)};
+  if (art === "sandbox") return {state:"nicht prüfbar", tone:"idle", text:"nicht prüfbar", why:kiuUnpruefbarText(row.type)};
+  if (!art) return {state:"nicht prüfbar", tone:"warn", text:"nicht prüfbar", why:kiuUnpruefbarText(row.type)};
+  /* OpenAI-kompatible brauchen keinen Schlüssel; dort entscheidet die Adresse. */
   if (!keySet && row.type !== "openai_compatible") return {state:"nicht eingerichtet", tone:"idle", text:"nicht eingerichtet",
     why:"Kein Schlüssel hinterlegt; er liegt nur in diesem Browser."};
   if (st && st.state === "ok") return {state:"ok", tone:"ok", text:"ok", why:st.text || ""};
+  if (st && st.state === "nicht eingerichtet") return {state:"nicht eingerichtet", tone:"idle", text:"nicht eingerichtet", why:st.text || ""};
   if (st && st.state === "Fehler") return {state:"Fehler", tone:"warn", text:"Fehler", why:st.text || ""};
-  return {state:"nicht geprüft", tone:"idle", text:"nicht geprüft", why:hatSchluessel ? "Noch nicht geprüft." : ""};
+  return {state:"nicht geprüft", tone:"idle", text:"nicht geprüft", why:"Noch nicht geprüft."};
+}
+/* Die Antworten der Anschlüsse sagen dasselbe verschieden (duration_ms, elapsed_ms, latency_ms; models oder count).
+   Hier wird daraus eine Form: ok heißt ok, „missing“ heißt nicht eingerichtet, alles andere ist ein Fehler. */
+function kiuAusPruefung(r, dauer){
+  r = r || {};
+  const ms = [r.duration_ms, r.elapsed_ms, r.latency_ms].map(Number).find(v => Number.isFinite(v) && v >= 0);
+  const anzahl = Array.isArray(r.models) ? r.models.length : (Number.isFinite(Number(r.count)) ? Number(r.count) : null);
+  const fehlt = r.state === "missing" || (!r.ok && r.error_class === "auth" && /Kein .*Schlüssel|Nicht eingerichtet/i.test(String(r.message || "")));
+  return {state:r.ok ? "ok" : fehlt ? "nicht eingerichtet" : "Fehler", text:String(r.message || ""),
+    ms:ms === undefined ? (Number.isFinite(Number(dauer)) ? Number(dauer) : null) : ms, model:String(r.model || ""),
+    key_kind:String(r.key_kind || r.kind || ""), deprecated_at:String(r.deprecated_at || r.shutdown_date || ""),
+    models_count:anzahl};
 }
 /* Prüfung einer Zeile: kostenlos, ohne Modellaufruf. Ergebnis geht in den Stand, nie in eine Ausgabe mit Schlüssel. */
 async function kiuPruefen(row, o){
   o = o || {};
   row = row || {};
-  const art = kiuPruefArt(row.type);
-  if (art !== "models"){
-    const stand = {state:"nicht prüfbar", text:kiuUnpruefbarText(row.type), at:Date.now(), ms:null, model:String(row.model || "")};
-    kiuMerken(row.id, stand);
-    return stand;
+  const t0 = Date.now();
+  if (kiuPruefArt(row.type) !== "models"){
+    return kiuMerken(row.id, {state:"nicht prüfbar", text:kiuUnpruefbarText(row.type), at:Date.now(), ms:null, model:String(row.model || "")});
   }
-  const check = o.check || (typeof gwAnthropicCheck === "function" ? gwAnthropicCheck : null);
-  if (!check){
-    const stand = {state:"Fehler", text:"Die Prüfung ist in dieser Fassung nicht geladen.", at:Date.now(), ms:null, model:String(row.model || "")};
-    kiuMerken(row.id, stand);
-    return stand;
+  const fn = o.check || kiuPruefFn(row);
+  if (!fn){
+    return kiuMerken(row.id, {state:"Fehler", text:"Die Prüfung ist in dieser Fassung nicht geladen.", at:Date.now(), ms:null, model:String(row.model || "")});
   }
+  const args = {model:row.model, key:o.key, fetch:o.fetch};
+  if (row.type === "openai_compatible"){ args.base_url = row.base_url; args.name = row.name || "Der Server"; }
   let r;
-  try { r = await check({fetch:o.fetch, model:row.model, key:o.key}); }
-  catch (e) { r = {ok:false, message:String((e && e.message) || "Die Prüfung ist gescheitert."), duration_ms:null}; }
-  const stand = {state:r && r.ok ? "ok" : "Fehler", text:String((r && r.message) || ""),
-    at:Date.now(), ms:Number(r && r.duration_ms) >= 0 ? Number(r.duration_ms) : null,
-    model:String((r && r.model) || row.model || ""), key_kind:String((r && r.key_kind) || ""),
-    deprecated_at:String((r && r.deprecated_at) || ""), models_count:r && Array.isArray(r.models) ? r.models.length : null};
-  kiuMerken(row.id, stand);
-  return stand;
+  try { r = await fn(args); }
+  catch (e) { r = {ok:false, message:String((e && e.message) || "Die Prüfung ist gescheitert."), error_class:String((e && e.error_class) || "unknown")}; }
+  const stand = Object.assign(kiuAusPruefung(r, Date.now() - t0), {at:Date.now(), model:String((r && r.model) || row.model || "")});
+  return kiuMerken(row.id, stand);
 }
 /* Alle Zeilen prüfen; nacheinander, damit die Zeilen nicht gleichzeitig um denselben Zustand streiten. */
 async function kiuAlle(rows, o){
@@ -3663,7 +4668,7 @@ function kiuPunkt(tone){
   return `<span style="color:${color}">●</span>`;
 }
 /* Die Tabelle. `o`: rows (Zeilen aus kizTabelle), aktiv (id der wirksamen Verbindung), keySet(key_name),
-   sperre (während einer Prüfung), pruefbar nur informativ. */
+   sperre (während einer Prüfung). */
 function kiuTabelle(o){
   o = o || {};
   const rows = o.rows || [], sperre = o.sperre ? " disabled" : "";
@@ -3672,7 +4677,7 @@ function kiuTabelle(o){
     const aktiv = o.aktiv && o.aktiv === row.id ? ` <span class="dim">· aktiv</span>` : "";
     const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>`;
     const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
-    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : (stand && stand.state === "Fehler" ? "" : `<div class="dim">noch keine Antwortzeit</div>`)}`;
+    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
     const limit = `<span class="dim" title="Guthaben oder Limit folgt mit A4 (#1711)">–</span>`;
     const fehler = stand && stand.state === "Fehler" ? `<span style="color:var(--text-danger-strong)">${esc(stand.text || "Fehler")}</span>` : `<span class="dim">–</span>`;
     const aktion = art === "sandbox"
@@ -3686,7 +4691,7 @@ function kiuTabelle(o){
 /* Die Karte für den Reiter „KI“: Überschrift, Satz zur kostenlosen Prüfung, „Alle prüfen“, Tabelle, Statuszeile. */
 function kiuCard(o){
   o = o || {};
-  const rows = o.rows || [], offen = rows.filter(r => kiuPruefArt(r.type)).length;
+  const rows = o.rows || [], offen = rows.filter(r => kiuPruefArt(r.type) === "models").length;
   const sperre = o.sperre ? " disabled" : "";
   const alle = offen ? `<button class="btn" data-act="kiu-check-all"${sperre}>Alle prüfen</button>` : "";
   return `<section class="card"><b>Übersicht der Verbindungen</b>
@@ -3864,7 +4869,8 @@ const KI_AGENT_PROVIDERS = {openhands: {name:"OpenHands"}};
 const KI_ACCESS_TYPES = [
   {id:"openhands", type:"openhands", name:"OpenHands", model:"deepseek-v4.1-flash", key_name:"OPENHANDS_API_KEY", base_url:"https://app.all-hands.dev", once:true},
   {id:"anthropic", type:"anthropic", name:"Anthropic", model:"claude-sonnet-5-5", key_name:"ANTHROPIC_API_KEY", once:true},
-  {id:"google", type:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY", once:true},
+  {id:"google", type:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY", once:true,
+    hint:(typeof GW_GOOGLE_HINWEIS === "string" ? GW_GOOGLE_HINWEIS : "Der Schlüssel bleibt in diesem Browser.")},
   {id:"openai", type:"openai", name:"OpenAI", model:"gpt-6.1-sol", key_name:"OPENAI_API_KEY", once:true},
   {id:"local", type:"openai_compatible", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api", once:false}
 ];

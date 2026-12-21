@@ -28,6 +28,8 @@ const GW_EXECUTOR_FEHLT = {
   sandbox: {wort:"die Sandbox des Buchs",
     hinweis:"Lege sie in der Kopfzeile an – der Knopf nennt Bibliothek, Buch, Repository, Branch und Kosten."},
   anthropicKey: {wort:"der Anthropic-Schlüssel",
+    hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."},
+  googleKey: {wort:"der Google-Schlüssel",
     hinweis:"Trage ihn unter Einstellungen › KI ein; er bleibt in diesem Browser."}
 };
 const GW_EXECUTORS = (() => {
