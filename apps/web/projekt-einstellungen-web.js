@@ -216,10 +216,10 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
 
 /* Vier weitere Buchformulare (#1060). Native Web-Formulare verwenden denselben
    Datenvertrag wie die Chat-Widgets; keine Zugangsschlüssel im Browserformular. */
-/* Buchangaben, deren Ort die Datei bestimmt (#1382): Anbieter, Plugins und Widerspruch stehen in ghostwriter.yml
+/* Buchangaben, deren Ort die Datei bestimmt (#1382): KI-Verbindung, Plugins und Widerspruch stehen in ghostwriter.yml
    und damit hier, nicht in den allgemeinen Einstellungen. */
-const PS_EXTRA = {ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Dienste des Buchs",
-  provider:"Modellanbieter (Buch)", plugins:"Plugins im Buch", consent:"Cloud-Übertragung (Buch)"};
+const PS_EXTRA = {ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Verbindungen des Buchs",
+  provider:"KI-Verbindung (Buch)", plugins:"Plugins im Buch", consent:"Cloud-Übertragung (Buch)"};
 const PS_RULES = {
   facts:{nonfiction:{ai_settings:{hallucination_policy:"strict", source_policy:"required", uncertainty_policy:"explicit"}}, fiction:{ai_settings:{hallucination_policy:"standard", source_policy:"recommended", uncertainty_policy:"normal"}}},
   creativity:{careful:{ai_settings:{creativity:"conservative", web_research:"mandatory"}}, balanced:{ai_settings:{creativity:"balanced", web_research:"research"}}, free:{ai_settings:{creativity:"creative", web_research:"research"}}},
@@ -314,14 +314,14 @@ function psAnalysisChanges(cfg, d){
 }
 function psProviderChanges(cfg,d){
   const ap = cfg.ai_providers || {}, allowed = ["available","services","roles","queue_agent","search_tools","expected_head_sha"];
-  if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some(k => !allowed.includes(k))) throw {message:"Unbekannte KI-Dienste-Einstellung."};
+  if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some(k => !allowed.includes(k))) throw {message:"Unbekannte Einstellung der KI-Verbindungen."};
   const fields = {};
   if (d.available !== undefined){ if (!Array.isArray(d.available)) throw {message:"Verfügbare Dienste müssen eine Liste sein."}; fields.available = [...new Set(d.available.map(String))]; }
   if (d.services !== undefined){
     if (!d.services || typeof d.services !== "object" || Array.isArray(d.services)) throw {message:"Dienste müssen ein Objekt sein."};
     const services = psClone(ap.services || {}), keys = ["access","model","github_connected","plan","tier","monthly_cost","note","api_key_secret","price_input_per_mtok","price_output_per_mtok","price_per_1k_searches"];
     for (const [id, input] of Object.entries(d.services)){
-      if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id) || !input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(k => !keys.includes(k))) throw {message:"Unbekanntes Feld eines KI-Dienstes. Nur Secret-Namen angeben, keine Schlüssel."};
+      if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id) || !input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(k => !keys.includes(k))) throw {message:"Unbekanntes Feld einer KI-Verbindung. Nur Secret-Namen angeben, keine Schlüssel."};
       const s = Object.assign({},services[id] || {});
       for (const [k,v] of Object.entries(input)){ if (v === null || v === "") delete s[k]; else s[k] = v; }
       if (s.api_key_secret && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(s.api_key_secret)) throw {message:"Nur den Namen des GitHub-Secrets angeben, niemals den API-Schlüssel."};
@@ -368,7 +368,7 @@ function psLegacyRoles(ap){
 function psLegacyHint(ap){
   const rs = psLegacyRoles(ap);
   if (!rs.length) return "";
-  return `<p class="dim" role="status">Altwerte: ${esc(rs.map(r => PS_ROLE_LABEL[r]).join(", "))} nennen „native“ als Modell oder „openhands“ als Anbieter. Beides ist kein Modellname; die Einträge bleiben stehen, bis du sie hier änderst.</p>`;
+  return `<p class="dim" role="status">Altwerte: ${esc(rs.map(r => PS_ROLE_LABEL[r]).join(", "))} nennen „native“ als Modell oder „openhands“ als Verbindung. Beides ist kein Modellname; die Einträge bleiben stehen, bis du sie hier änderst.</p>`;
 }
 function psExtraRender(st){
   const cfg = st.cfg, kind = st.kind; let html = "";
@@ -381,7 +381,7 @@ function psExtraRender(st){
   }
   if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
-    html = psSelect("provider","Anbieter",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
+    html = psSelect("provider","Verbindung",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
       + psInput("price_input_per_mtok","Preis je Million Eingabe-Tokens (Buchwährung)",a.price_input_per_mtok,"number",'min="0" step="any"') + psInput("price_output_per_mtok","Preis je Million Ausgabe-Tokens (Buchwährung)",a.price_output_per_mtok,"number",'min="0" step="any"')
       + psInput("parallel","Parallele Aufträge (1–16, leer = Vorgabe)",a.parallel,"number",'min="1" max="16" step="1"') + psInput("lt_language","LanguageTool-Sprache (leer = Buchsprache)",lt.language) + psArea("lt_words","Eigene Wörter (eines je Zeile)",(lt.words || []).join("\n")) + psArea("lt_rules","Ausgeschaltete LanguageTool-Regeln (eine je Zeile)",(lt.disabled_rules || []).join("\n"));
   } else if (kind === "rules"){
@@ -391,11 +391,11 @@ function psExtraRender(st){
     /* Buchwert aus ghostwriter.yml; gespeichert wird mit der Buch-Logik in einstellungen-web.js (project.providers.update). */
     const p = kiProvider();
     /* Dieselben Zeilen wie Bibliothek und Serie (#1440): das Buch sieht die wirksamen Werte mit Herkunft und
-       überschreibt nur Anbieter und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
-    const zeilen = `<div style="margin-top:10px"><b>KI-Zugänge</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Anbieter und Modell, Zugang und URL kommen aus Serie oder Bibliothek.</p>
+       überschreibt nur Verbindung und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
+    const zeilen = `<div style="margin-top:10px"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Verbindung und Modell, Schlüssel und URL kommen aus Serie oder Bibliothek.</p>
         ${kizTabelle({level:"book", defs:KI_ACCESS_DEFS, eigen:{}, geerbt:kizEbene({defs:KI_ACCESS_DEFS, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
-    html = `<p class="dim">Anbieter und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek; wer einen Lauf ausführt, steht in den allgemeinen Einstellungen unter „Ausführender Dienst“.</p>${kiLegacyHint()}
-      <label>Modellanbieter<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
+    html = `<p class="dim">KI-Verbindung und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek.</p>${kiLegacyHint()}
+      <label>KI-Verbindung<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
       <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
   } else if (kind === "consent"){
     /* Freigabe-Haken und Widerspruch (#1238, Q397): der Haken steht hier, im Buch. Die Zustimmung selbst gilt für die
@@ -416,7 +416,7 @@ function psExtraRender(st){
     const ap = cfg.ai_providers || {}, rows = [...(st.catalog.providers || []),...(st.catalog.search_tools || []),...(st.catalog.queue_agents || [])].filter(p => p.id !== "manual"); st.services = rows;
     html = '<p>Hier stehen die Dienste des Buchs. Nur den Namen eines GitHub-Secrets eintragen, niemals seinen Schlüssel. <a target="_blank" rel="noopener" href="https://github.com/' + esc(S.owner + "/" + S.repo) + '/settings/secrets/actions">GitHub-Secrets öffnen</a></p>';
     rows.forEach((p,i) => { const s = (ap.services || {})[p.id] || {}; html += `<details class="card"><summary>${esc(p.name || p.id)}</summary>` + psCheckBox(`available_${i}`,"Für dieses Buch verfügbar",(ap.available || []).includes(p.id))
-      + psSelect(`access_${i}`,"Zugang",Object.fromEntries((p.access && p.access.length ? p.access : ["api","app","local","cli","web","github"]).map(v => [v,v])),s.access || (p.access || ["api"])[0])
+      + psSelect(`access_${i}`,"Zugriffsart",Object.fromEntries((p.access && p.access.length ? p.access : ["api","app","local","cli","web","github"]).map(v => [v,v])),s.access || (p.access || ["api"])[0])
       + psInput(`model_${i}`,"Modell",s.model) + psInput(`secret_${i}`,"Name des GitHub-Secrets",s.api_key_secret,"text",'autocomplete="off" pattern="[A-Za-z_][A-Za-z0-9_]*"') + psCheckBox(`github_${i}`,"App mit GitHub verbunden",s.github_connected)
       + psInput(`plan_${i}`,"Plan",s.plan) + psCheckBox(`free_${i}`,"Gratiskonto",s.tier === "free") + psInput(`cost_${i}`,"Monatliche Kosten",s.monthly_cost,"number",'min="0" step="any"') + psArea(`note_${i}`,"Bemerkung",s.note) + '</details>'; });
     const opts = Object.assign({"":"Wie Vorgabe",chat:"Aktueller Chat"},Object.fromEntries(rows.map(p => [p.id,p.name || p.id])));

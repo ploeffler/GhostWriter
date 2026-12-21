@@ -162,7 +162,7 @@ const saveApi = save().api;
 
   // Echte Schemafehler brechen weiter ab, mit sichtbarem Feldnamen
   s = save({ai:"ai:\n  default_provider: openhands\nfremd: 1\n"});
-  await assert.rejects(() => s.api.kiSaveAccesses(), e => /KI-Zugänge nicht gespeichert: .*unbekanntes Feld „fremd“/.test(e.message));
+  await assert.rejects(() => s.api.kiSaveAccesses(), e => /KI-Verbindungen nicht gespeichert: .*unbekanntes Feld „fremd“/.test(e.message));
   assert.equal(s.calls.filter(c => c.files).length, 0);
 
   // Open WebUI (#1378): Standardadresse und Platzhalter mit /api, Formulartext nennt den Zusatz

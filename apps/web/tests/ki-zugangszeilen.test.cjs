@@ -60,7 +60,7 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.match(html, /data-act="ki-access-models" data-id="openhands"/);
   assert.match(html, /data-act="ki-access-models" data-id="local"/);
   assert.match(html, /id="ki-access-msg-openhands" role="status"><\/div>/, "Meldung zu „Modelle holen“ steht in der Zeile des Zugangs (#1362)");
-  assert.match(html, /Zugang<\/td><td class="dim">Modell · URL des eigenen Servers/);
+  assert.match(html, /Verbindung<\/td><td class="dim">Modell · URL des eigenen Servers/);
   assert.match(html, /font-size:var\(--font-13\)/, "Schriftgröße aus dem Design-Vertrag");
 
   // Tabelle der Serie: erben/an/aus, geerbter Wert als Platzhalter mit Herkunft

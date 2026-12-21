@@ -1,13 +1,13 @@
 /* ---------- KI-Zugangszeilen für Bibliothek, Serie und Buch (#1440, Q346) ----------
-   Dieselbe Zeile je Ebene: Zugang, Modell, KEY_NAME, Chef und Status – beim eigenen Server steht die URL in
+   Dieselbe Zeile je Ebene: Verbindung, Modell, KEY_NAME, Chef und Status – beim eigenen Server steht die URL in
    derselben Zeile. Die Bibliothek ist die Basis (ai.yml → ai.accesses). Die Serie überschreibt einzelne Felder
    (series/<id>/series.yml → ai.accesses, ai.default_provider, #1440): fehlt ein Schlüssel, gilt die Bibliothek;
    steht er ausdrücklich leer (oder enabled:false), gilt „nichts“. Das Buch zeigt dieselben Zeilen mit Herkunft,
-   überschreibt aber wie bisher nur Anbieter und Modell (ghostwriter.yml → ai_providers.default).
+   überschreibt aber wie bisher nur Verbindung und Modell (ghostwriter.yml → ai_providers.default).
    Aufgelöst wird feldweise: eigener Wert (auch leer) vor geerbtem vor der Vorgabe des Zugangs. */
 const KIZ_FELDER = ["enabled", "model", "key_name", "base_url", "boss"];
 function kizHat(o, k){ return !!o && Object.prototype.hasOwnProperty.call(o, k); }
-/* Vorgabe eines Zugangs, wenn keine Ebene etwas sagt. */
+/* Vorgabe einer Verbindung, wenn keine Ebene etwas sagt. */
 function kizVorgabe(def, f){
   if (f === "enabled" || f === "boss") return false;
   if (f === "key_name") return String(def.key_name || "");
@@ -37,7 +37,7 @@ function kizEbene(o){
   const defs = o.defs || [], lib = kizReihen(defs, o.lib || {}, {}), ser = kizReihen(defs, o.serie || {}, lib);
   return kizReihen(defs, o.buch || {}, ser);
 }
-/* Der Zugang, der wirklich antwortet: Chef, sonst der erste eingeschaltete. */
+/* Die Verbindung, die wirklich antwortet: Chef, sonst die erste eingeschaltete. */
 function kizWirksam(reihen, defs){
   const list = (defs || []).map(d => reihen[d.id]).filter(Boolean), on = list.filter(r => r.enabled);
   const chef = on.find(r => r.boss) || on[0] || null;
@@ -71,7 +71,7 @@ function kizTabelle(o){
       ? `${kizText(r.model)}<div class="dim">${esc(kizHerkunftText(r.origin.model, level))}</div>`
       : `<input id="${pre}-model-${def.id}" type="text" list="${pre}-models-${def.id}" value="${esc(kizHat(own, "model") ? own.model : "")}" placeholder="${esc(r.origin.model === "inherit" ? r.model : "Modellname")}" style="width:100%"${sperre}><datalist id="${pre}-models-${def.id}">${((models[def.id] || [])).map(m => `<option value="${esc(m)}">`).join("")}</datalist>${hinweis("model")}`;
     /* Die URL des eigenen Servers steht in derselben Zeile wie sein Modell (#1440). Die Meldung zu „Modelle holen“
-       gehört zum Zugang, nicht unter die ganze Tabelle (#1362). */
+       gehört zur Verbindung, nicht unter die ganze Tabelle (#1362). */
     const url = level === "book"
       ? (def.id !== "local" ? "" : `<div style="margin-top:4px">${kizText(r.base_url)}<div class="dim">${esc(kizHerkunftText(r.origin.base_url, level))}</div></div>`)
       : `<div class="row" style="gap:6px;margin-top:4px">${def.id === "local" ? `<input id="${pre}-url-${def.id}" type="url" value="${esc(kizHat(own, "base_url") ? own.base_url : "")}" placeholder="${esc(r.origin.base_url === "inherit" ? r.base_url : KI_SRV_DEFAULT)}" style="min-width:180px"${sperre}>` : ""}<button class="btn" data-act="ki-access-models" data-id="${def.id}"${sperre}>Modelle holen</button></div><div class="dim" id="${pre}-msg-${def.id}" role="status"></div>${def.id === "local" ? hinweis("base_url") : ""}`;
@@ -89,7 +89,7 @@ function kizTabelle(o){
   const denk = defs.some(d => d.id === "local")
     ? `<p class="dim" style="margin:6px 0 0">Modelle mit Denkmodus (etwa <code>qwen3</code>) antworten mit eingeschaltetem Denken und brauchen ein Vielfaches an Zeit. Abschalten geht hier nicht: lege im Server ein Modell mit <code>think: false</code> an und trage seinen Namen ein (#1391).</p>`
     : "";
-  return `<table class="kv"><tr><td class="dim">Zugang</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
+  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Modell${defs.some(d => d.id === "local") ? " · URL des eigenen Servers" : ""}</td><td class="dim">KEY_NAME</td><td class="dim">Chef</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
 }
 /* Eingaben lesen: nur gesetzte Felder kommen zurück (fehlt = erben). `leser(id)` liefert Wert bzw. checked. */
 function kizWerte(o){

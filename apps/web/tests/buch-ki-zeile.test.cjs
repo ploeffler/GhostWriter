@@ -37,7 +37,7 @@ function make(o){
   await api.psExtraOpen("provider");
   assert.equal(ctx.S.view, "project-settings-extra");
   let h = api.els.app.innerHTML;
-  assert.match(h, /<b>KI-Zugänge<\/b>/, "eigene Überschrift der Zeilen");
+  assert.match(h, /<b>KI-Verbindungen<\/b>/, "eigene Überschrift der Zeilen");
   assert.match(h, /<\/td><td>ser-m<div class="dim">/, "Modell der Serie ist wirksam");
   assert.match(h, /aus Serie oder Bibliothek/, "Herkunft genannt");
   assert.match(h, /http:\/\/lib:3000\/api/, "URL des eigenen Servers in seiner Zeile");
@@ -48,7 +48,7 @@ function make(o){
 
   // Serie: dieselben Zeilen mit erben/an/aus, geerbter Wert als Platzhalter
   h = api.kiSeriesCard();
-  assert.match(h, /KI-Zugänge der Serie „ser-alt“/);
+  assert.match(h, /KI-Verbindungen der Serie „ser-alt“/);
   assert.match(h, /id="ki-ser-on-openhands"[\s\S]*?<option value=""[\s\S]*?>erben \(an\)<\/option>/);
   assert.match(h, /id="ki-ser-model-openhands"[^>]*value="ser-m"/, "eigener Wert der Serie steht im Feld");
   assert.match(h, /id="ki-ser-model-local"[^>]*value=""[^>]*placeholder="lib-local"/, "geerbtes Modell als Platzhalter");
@@ -63,7 +63,7 @@ function make(o){
   await api.kiSaveSeriesAccesses();
   assert.equal(api.saved.length, 1); assert.equal(api.saved[0].sid, "ser-alt");
   assert.deepEqual(JSON.parse(JSON.stringify(api.saved[0].block)), {accesses:{local:{enabled:true, model:"ser-local", base_url:"http://ser:8080/api", boss:true}, openhands:{boss:false}}, default_provider:"local"}, "Chef der Serie wechselt; der geerbte Chef wird ausdrücklich zurückgenommen");
-  assert.match(ctx.S.msg.html, /KI-Zugänge der Serie „ser-alt“ gespeichert/);
+  assert.match(ctx.S.msg.html, /KI-Verbindungen der Serie „ser-alt“ gespeichert/);
   assert.match(ctx.S.msg.html, /Wirksam: Eigener Server/, "wirksame Verbindung wird belegt");
   assert.match(ctx.S.msg.html, /ser-local/);
   assert.equal(api.SET.aiSeries.ai.default_provider, "local", "die Ansicht übernimmt den neuen Stand");

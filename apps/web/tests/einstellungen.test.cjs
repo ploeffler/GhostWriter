@@ -26,7 +26,7 @@ const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires
 
 // Sieben Reiter in der Reihenfolge laut #1582
 assert.equal(A.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,darstellung,geraet,erweitert,fehler");
-assert.equal(A.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Zugänge|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
+assert.equal(A.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
 assert.equal(A.SET_TAB_KEY, "gw.set.tab");
 // Alte Sprungziele öffnen den passenden Reiter
 assert.equal(A.setTabFrom("ki"), "ki");
@@ -129,7 +129,7 @@ for (const t of A.SET_TABS){
   assert.match(slice("ki"), /Wer arbeitet für mich\?/, "die Wahl steht im Reiter KI (#1582, Q416)");
   assert.doesNotMatch(slice("ki"), /Ausführender Dienst/, "Fachwörter erst in der Darstellung „erweitert“");
   assert.doesNotMatch(slice("ki"), /OpenAI-kompatible Schnittstelle/, "eigener Server steht in Erweitert");
-  assert.match(slice("zugang"), /KI-Zugänge/);
+  assert.match(slice("zugang"), /KI-Verbindungen/);
   assert.match(slice("darstellung"), /data-act="set-editor"/);
   assert.match(slice("darstellung"), /Seitenspalten ausblenden/);
   assert.match(slice("darstellung"), /Abstand zum Fensterrand/);
