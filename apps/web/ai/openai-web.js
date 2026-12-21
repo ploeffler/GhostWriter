@@ -23,7 +23,12 @@
    - `gwOpenaiExecutor()` → Ausführer im Rahmen (#1264), angemeldet als `openai`. */
 const GW_OPENAI_URL = "https://api.openai.com/v1/responses";
 const GW_OPENAI_MODELS_URL = "https://api.openai.com/v1/models";
+/* Der Schlüssel liegt dort, wo die Liste der Verbindungen ihn ablegt (#1709 A2): im Gerätespeicher unter
+   dem KEY_NAME der Verbindung. Das frühere eigene Feld bleibt als Rückfall lesbar, damit ein schon
+   eingetragener Schlüssel nicht verloren geht; geschrieben wird nur an der gemeinsamen Stelle. */
 const GW_OPENAI_KEY = "gw_openai_key";
+const GW_OPENAI_KEY_NAME = "OPENAI_API_KEY";
+const GW_OPENAI_KEYS = "gw.ki.keys";
 const GW_OPENAI_TEST_PROMPT = "Antworte mit einem einzigen Wort: bereit.";
 const GW_OPENAI_MAX_TOKENS = 4096;
 const GW_OPENAI_PROVIDER = "openai";
@@ -39,17 +44,33 @@ const GW_OPENAI_SYSTEM = Object.freeze({
   figur: "Du bist eine Figur aus einem Buch und antwortest in ihrer Stimme, in der ersten Person und auf Deutsch. Du weißt nur, was diese Figur weiß, und erfindest keine Ereignisse, die im Buch nicht stehen. Bleib knapp; wenn etwas außerhalb ihres Wissens liegt, sagt die Figur das."
 });
 
-function gwOpenaiKey(){
-  try { return String((typeof store !== "undefined" && store && store.get(GW_OPENAI_KEY)) || ""); }
-  catch (e) { return ""; }
+function gwOpenaiKeystore(){
+  try {
+    const raw = (typeof store !== "undefined" && store && store.get(GW_OPENAI_KEYS)) || "{}";
+    const map = JSON.parse(raw);
+    return map && typeof map === "object" ? map : {};
+  } catch (e) { return {}; }
 }
-/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
+function gwOpenaiKey(){
+  try {
+    if (typeof store === "undefined" || !store) return "";
+    const own = String(store.get(GW_OPENAI_KEY) || "");
+    if (own) return own;
+    const shared = gwOpenaiKeystore()[GW_OPENAI_KEY_NAME];
+    return typeof shared === "string" ? shared : "";
+  } catch (e) { return ""; }
+}
+/* Leerer Wert löscht den Schlüssel. Geschrieben wird dort, wo auch Einstellungen › KI schreibt. */
 function gwOpenaiKeyWrite(key){
   const value = String(key || "").trim();
   try {
-    if (typeof store !== "undefined" && store) { store.set(GW_OPENAI_KEY, value); return value !== ""; }
+    if (typeof store === "undefined" || !store) return false;
+    const map = gwOpenaiKeystore();
+    if (value) map[GW_OPENAI_KEY_NAME] = value; else delete map[GW_OPENAI_KEY_NAME];
+    store.set(GW_OPENAI_KEYS, JSON.stringify(map));
+    if (typeof store.set === "function" && !value && store.get(GW_OPENAI_KEY)) store.set(GW_OPENAI_KEY, "");
+    return value !== "";
   } catch (e) { return false; }
-  return false;
 }
 function gwOpenaiRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");

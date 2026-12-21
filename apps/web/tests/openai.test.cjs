@@ -9,7 +9,7 @@ const KEY = "sk-proj-secret-1234567890";
 function make(over){
   over = over || {};
   const calls = {requests: []};
-  const stored = Object.assign({}, over.stored === undefined ? {gw_openai_key: KEY} : over.stored);
+  const stored = Object.assign({}, over.stored === undefined ? {"gw.ki.keys": JSON.stringify({OPENAI_API_KEY: KEY})} : over.stored);
   const ctx = {
     console, Promise, Object, String, Number, Date, Array, RegExp, Error, JSON, Math, AbortController, setTimeout,
     store: {get: k => (k in stored ? stored[k] : null), set: (k, v) => { stored[k] = v; }},
@@ -36,13 +36,25 @@ const plain = o => JSON.parse(JSON.stringify(o));
 const antwort = (obj, status) => ({ok:false, status:status || 400, json: async () => ({error:obj})});
 
 (async () => {
-  // 1. Schlüssel: nur im Browser gespeichert, leerer Wert löscht ihn
+  // 1. Schlüssel: liegt im Gerätespeicher dort, wo Einstellungen › KI ihn ablegt (#1709 A2)
   let t = make({stored:{}});
   assert.equal(t.api.gwOpenaiKey(), "", "ohne Eintrag kein Schlüssel");
   assert.equal(t.api.gwOpenaiKeyWrite("  " + KEY + "  "), true);
   assert.equal(t.api.gwOpenaiKey(), KEY, "getrimmt gespeichert");
+  assert.equal(JSON.parse(t.stored["gw.ki.keys"]).OPENAI_API_KEY, KEY, "unter dem KEY_NAME der Verbindung");
   assert.equal(t.api.gwOpenaiKeyWrite(""), false, "leerer Wert löscht");
   assert.equal(t.api.gwOpenaiKey(), "");
+  assert.equal("OPENAI_API_KEY" in JSON.parse(t.stored["gw.ki.keys"]), false, "auch im gemeinsamen Speicher gelöscht");
+  // Wer den Schlüssel vor der gemeinsamen Ablage eingetragen hat, behält ihn: das eigene Feld bleibt lesbar
+  t = make({stored:{gw_openai_key:KEY}});
+  assert.equal(t.api.gwOpenaiKey(), KEY, "früheres Feld wird weiter gelesen");
+  t = make({stored:{gw_openai_key:KEY, "gw.ki.keys":JSON.stringify({OPENAI_API_KEY:"sk-proj-neuer-schluessel"})}});
+  assert.equal(t.api.gwOpenaiKey(), KEY, "das ausdrücklich gesetzte Feld geht vor");
+  // Ein Schlüssel, der nur in der gemeinsamen Ablage steht (Einstellungen › KI), wird benutzt
+  t = make({stored:{"gw.ki.keys":JSON.stringify({OPENAI_API_KEY:KEY})}});
+  assert.equal(t.api.gwOpenaiKey(), KEY, "gemeinsame Ablage genügt");
+  const ausEinstellungen = await t.api.gwOpenaiConnect();
+  assert.equal(ausEinstellungen.ok, true, "Verbindungstest mit dem Schlüssel aus den Einstellungen");
 
   // 2. Schlüsselart im Klartext (#1710), ohne den Wert zu zeigen
   assert.equal(t.api.gwOpenaiKeyKind("sk-proj-abc"), "Projekt-Schlüssel");
