@@ -23,7 +23,7 @@
         },
         "accesses": {
           "type": "object",
-          "description": "KI-Zugänge der Bibliothek (#1322a): OpenHands, Anthropic, Google, OpenAI und lokaler Server. Je Zugang Modell und KEY_NAME; der Schlüsselwert steht nur im Browser. Genau einer ist Chef (boss).",
+          "description": "KI-Verbindungen der Bibliothek (#1322a, #1709): vier feste Arten (openhands, anthropic, google, openai) je einmal und openai_compatible beliebig oft (auch der bisherige eigene Server unter dem Schlüssel local). Je Verbindung Art, Name, Modell, KEY_NAME und Position; der Schlüsselwert steht nur im Browser. Position 1 wird zuerst versucht; boss bleibt als Altform und entspricht der ersten eingeschalteten Verbindung.",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
@@ -31,7 +31,10 @@
               "enabled": {"type": "boolean"},
               "model": {"type": "string"},
               "key_name": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
-              "boss": {"type": "boolean"},
+              "boss": {"type": "boolean", "description": "Altform des Chefs (#1322a): die erste eingeschaltete Verbindung. Neu ist position."},
+              "position": {"type": "integer", "minimum": 1, "description": "Reihenfolge der Verbindungen (#1709): 1 wird zuerst versucht, die weiteren dienen als Rückfall."},
+              "type": {"type": "string", "enum": ["openhands", "anthropic", "google", "openai", "openai_compatible"], "description": "Art der Verbindung (#1709). Fehlt sie, gilt openai_compatible."},
+              "name": {"type": "string", "description": "Anzeigename, vor allem für mehrere OpenAI-kompatible Verbindungen (#1709)."},
               "base_url": {"type": "string", "format": "uri"},
               "note": {"type": "string"}
             }

@@ -256,9 +256,10 @@ function make(o){
   assert.equal(al.find(a => a.id === "google").boss, false);
   assert.equal(al.filter(a => a.boss).length, 1);
 
-  // Zugangsregister speichern: ein Commit in ai.yml, Schlüsselwerte bleiben draußen
+  // Verbindungen speichern: ein Commit in ai.yml, Schlüsselwerte bleiben draußen; Chef ist Position 1 (#1709)
   let alib = makeLib({inputs:{"ki-access-on-openhands":true, "ki-access-model-openhands":"deepseek-v4.1-flash", "ki-access-key-openhands":"OPENHANDS_API_KEY",
-    "ki-access-on-google":true, "ki-access-model-google":"gemini-3.8-flash", "ki-access-key-google":"GEMINI_API_KEY", "ki-access-boss-google":true},
+    "ki-access-on-google":true, "ki-access-model-google":"gemini-3.8-flash", "ki-access-key-google":"GEMINI_API_KEY",
+    "ki-access-pos-openhands":"2", "ki-access-pos-google":"1"},
     raw:"ai:\n  default_provider: openhands\n"});
   await alib.api.kiSaveAccesses();
   const asaved = alib.calls.find(c => c.files);

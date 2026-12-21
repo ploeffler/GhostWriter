@@ -3,8 +3,8 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const DEFS = [
-  {id:"openhands", name:"OpenHands", model:"deepseek", key_name:"OPENHANDS_API_KEY", base_url:"https://app.all-hands.dev"},
-  {id:"local", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api"}
+  {id:"openhands", type:"openhands", name:"OpenHands", model:"deepseek", key_name:"OPENHANDS_API_KEY", base_url:"https://app.all-hands.dev", once:true, platz:1},
+  {id:"local", type:"openai_compatible", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api", platz:2}
 ];
 function make(els){
   const ctx = {esc:s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), KI_SRV_DEFAULT:"http://127.0.0.1:3000/api", console};
@@ -43,11 +43,13 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.equal(reihen.local.model, "buch-m"); assert.equal(reihen.local.base_url, "http://srv:1/v1"); assert.equal(reihen.local.origin.base_url, "inherit");
   assert.equal(reihen.local.origin.model, "own");
 
-  // Wirksame Verbindung: Chef vor erstem eingeschalteten, sonst keiner
-  let w = api.kizWirksam(api.kizReihen(DEFS, {openhands:{enabled:true, boss:false}, local:{enabled:true, boss:true, base_url:"http://x/v1", model:"lm"}}, {}), DEFS);
-  assert.equal(w.id, "local"); assert.equal(w.model, "lm"); assert.equal(w.base_url, "http://x/v1");
+  // Wirksame Verbindung: die eingeschaltete mit der kleinsten Position, sonst keiner (#1709)
+  const VORN = [Object.assign({}, DEFS[0], {platz:2}), Object.assign({}, DEFS[1], {platz:1})];
+  let w = api.kizWirksam(api.kizReihen(VORN, {openhands:{enabled:true}, local:{enabled:true, base_url:"http://x/v1", model:"lm"}}, {}), VORN);
+  assert.equal(w.id, "local", "Position 1 antwortet zuerst"); assert.equal(w.model, "lm"); assert.equal(w.base_url, "http://x/v1");
   w = api.kizWirksam(api.kizReihen(DEFS, {openhands:{enabled:true}}, {}), DEFS);
-  assert.equal(w.id, "openhands", "ohne Chef der erste eingeschaltete");
+  assert.equal(w.id, "openhands", "die erste eingeschaltete nach Position");
+  assert.equal(api.kizWirksam(api.kizReihen(VORN, {openhands:{enabled:true}, local:{enabled:false}}, {}), VORN).id, "openhands", "die ausgeschaltete Position 1 wird übersprungen");
   assert.equal(api.kizWirksam(api.kizReihen(DEFS, {openhands:{enabled:false}}, {}), DEFS), null, "nichts eingeschaltet");
 
   // Tabelle der Bibliothek: an/aus, URL in der Zeile des eigenen Servers, Modelle je Zugang
@@ -60,7 +62,10 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.match(html, /data-act="ki-access-models" data-id="openhands"/);
   assert.match(html, /data-act="ki-access-models" data-id="local"/);
   assert.match(html, /id="ki-access-msg-openhands" role="status"><\/div>/, "Meldung zu „Modelle holen“ steht in der Zeile des Zugangs (#1362)");
-  assert.match(html, /Verbindung<\/td><td class="dim">Modell · URL des eigenen Servers/);
+  assert.match(html, /Verbindung<\/td><td class="dim">Modell · Adresse/);
+  assert.match(html, /<td class="dim">Position<\/td>/, "die Reihenfolge steht in der Tabelle (#1709)");
+  assert.match(html, /id="ki-access-pos-openhands"[^>]*value="1"/);
+  assert.equal(/data-act="ki-access-del"/.test(html), false, "die eingebauten Verbindungen lassen sich nicht löschen");
   assert.match(html, /font-size:var\(--font-13\)/, "Schriftgröße aus dem Design-Vertrag");
 
   // Tabelle der Serie: erben/an/aus, geerbter Wert als Platzhalter mit Herkunft
@@ -71,7 +76,7 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.match(html, /id="ki-ser-model-openhands"[^>]*value="ser-m"/);
   assert.match(html, /id="ki-ser-model-local"[^>]*value=""[^>]*placeholder="lib-local-m"/, "geerbtes Modell als Platzhalter");
   assert.match(html, /aus Bibliothek: http:\/\/lib\/api/, "geerbte URL mit Herkunft");
-  assert.match(html, /id="ki-ser-boss-openhands" checked/, "Chef geerbt");
+  assert.match(html, /1<div class="dim">aus Bibliothek<\/div>/, "die Serie erbt die Position der Bibliothek");
   assert.match(html, /id="ki-ser-msg-openhands" role="status">/, "auch die Serienzeile hat den eigenen Platz (#1362)");
 
   // Tabelle des Buchs: nur Anzeige, gleiche Spalten
@@ -79,27 +84,27 @@ const leser = els => id => (id in els ? els[id] : "");
   assert.equal(/<input id="ki-buch-model/.test(html), false, "das Buch überschreibt hier nichts");
   assert.match(html, /lib-m/); assert.match(html, /aus Bibliothek|aus Serie oder Bibliothek/);
 
-  // Werte lesen: nur gesetzte Felder, „erben“ schreibt nichts, abgewählter Chef wird ausdrücklich false
+  // Werte lesen: nur gesetzte Felder; die Serie schreibt weder Chef noch Position (#1709)
   let werte = api.kizWerte({level:"series", defs:DEFS, geerbt, prefix:"ki-ser",
-    leser:leser({"ki-ser-on-openhands":"an", "ki-ser-model-openhands":"neu", "ki-ser-key-openhands":"MY_KEY", "ki-ser-on-local":"aus", "ki-ser-url-local":"http://neu/api"})});
-  assert.deepEqual(J(werte.openhands), {enabled:true, model:"neu", key_name:"MY_KEY", boss:false}, "abgewählter Chef wird ausdrücklich zurückgenommen");
+    leser:leser({"ki-ser-on-openhands":"an", "ki-ser-model-openhands":"neu", "ki-ser-key-openhands":"MY_KEY", "ki-ser-on-local":"aus", "ki-ser-url-local":"http://neu/api", "ki-ser-pos-openhands":"1"})});
+  assert.deepEqual(J(werte.openhands), {enabled:true, model:"neu", key_name:"MY_KEY"});
   assert.deepEqual(J(werte.local), {enabled:false, base_url:"http://neu/api"});
   werte = api.kizWerte({level:"series", defs:DEFS, geerbt, prefix:"ki-ser", leser:leser({})});
-  assert.deepEqual(J(werte.openhands), {boss:false}, "ohne Eingabe nur der geerbte Chef zurückgenommen");
+  assert.deepEqual(J(werte.openhands), {}, "ohne Eingabe schreibt die Serie nichts");
   assert.deepEqual(J(werte.local), {});
 
-  // Block: nur überschriebene Zugänge; default_provider nur bei eigener Wahl
+  // Block: nur überschriebene Verbindungen, ohne default_provider
   let block = api.kizBlock(DEFS, {openhands:{enabled:true, model:"neu"}, local:{}}, geerbt);
   assert.deepEqual(J(block), {accesses:{openhands:{enabled:true, model:"neu"}}});
-  block = api.kizBlock(DEFS, {openhands:{}, local:{enabled:true, boss:true}}, geerbt);
-  assert.deepEqual(J(block), {accesses:{local:{enabled:true, boss:true}}, default_provider:"local"});
+  block = api.kizBlock(DEFS, {openhands:{}, local:{enabled:true}}, geerbt);
+  assert.deepEqual(J(block), {accesses:{local:{enabled:true}}});
   block = api.kizBlock(DEFS, {openhands:{enabled:false}, local:{enabled:false}}, geerbt);
-  assert.deepEqual(J(block), {accesses:{openhands:{enabled:false}, local:{enabled:false}}}, "ausdrücklich aus, ohne Chef");
+  assert.deepEqual(J(block), {accesses:{openhands:{enabled:false}, local:{enabled:false}}}, "ausdrücklich aus");
 
   // Rundlauf: gespeicherter Block ergibt dieselben wirksamen Werte wie vorher
-  const gespeichert = {accesses:{openhands:{model:"neu"}}, default_provider:"openhands"};
-  const danach = api.kizReihen(DEFS, gespeichert.accesses, api.kizReihen(DEFS, {openhands:{enabled:true, model:"lib-m", boss:false}, local:{enabled:true, boss:true}}, {}));
+  const gespeichert = {accesses:{openhands:{model:"neu"}}};
+  const danach = api.kizReihen(DEFS, gespeichert.accesses, api.kizReihen(DEFS, {openhands:{enabled:true, model:"lib-m"}, local:{enabled:true}}, {}));
   assert.equal(danach.openhands.model, "neu"); assert.equal(danach.openhands.origin.model, "own");
-  assert.equal(danach.local.boss, true); assert.equal(danach.local.origin.boss, "inherit");
+  assert.equal(danach.local.enabled, true); assert.equal(danach.local.origin.enabled, "inherit");
   console.log("ki-zugangszeilen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -393,7 +393,7 @@ function psExtraRender(st){
     /* Dieselben Zeilen wie Bibliothek und Serie (#1440): das Buch sieht die wirksamen Werte mit Herkunft und
        überschreibt nur Verbindung und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
     const zeilen = `<div style="margin-top:10px"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Verbindung und Modell, Schlüssel und URL kommen aus Serie oder Bibliothek.</p>
-        ${kizTabelle({level:"book", defs:KI_ACCESS_DEFS, eigen:{}, geerbt:kizEbene({defs:KI_ACCESS_DEFS, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
+        ${kizTabelle({level:"book", defs:kiAccessRows(), eigen:{}, geerbt:kizEbene({defs:kiAccessRows(), lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
     html = `<p class="dim">KI-Verbindung und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek.</p>${kiLegacyHint()}
       <label>KI-Verbindung<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
       <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
