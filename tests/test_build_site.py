@@ -158,6 +158,28 @@ class TestLibrary(BuildSiteCase):
         self.assertFalse(st['publish'])
         self.assertIn('public.site', st['reason'])
 
+    def test_seiten_repo_privat_ohne_links_ins_bibliotheks_repo(self):
+        """#925: Ist die Bibliothek privat und die Seite im Seiten-Repo, entfallen Links, die kein Gast öffnen kann."""
+        repo = self.library({'site': True, 'site_repo': 'owner/seite', 'feedback': 'issue-form'}, {'eins': {'show': True}})
+        git(repo, 'tag', 'eins-auflage-1', 'buch/eins')
+        info = {'books': [{'branch': 'buch/eins', 'last_edition': {'tag': 'eins-auflage-1', 'number': 1, 'date': '2026-11-05T00:00:00Z'},
+                           'editions': [{'tag': 'eins-auflage-1', 'number': 1, 'date': '2026-11-05T00:00:00Z'}]}]}
+        (repo / 'library.json').write_text(json.dumps(info), encoding='utf-8')
+        self.assertEqual(self.build(repo, private=True, issues=True), 0)
+        self.assertTrue(self.status()['publish'])
+        buch = self.page('buch/eins/index.html')
+        self.assertNotIn('github.com/owner/repo', buch)
+        self.assertNotIn('releases/tag/eins-auflage-1', buch)
+        files = sorted(p.name for p in (self.out / 'buch/eins').glob('1-*.html'))
+        self.assertNotIn('Fehler melden', self.page(f'buch/eins/{files[0]}'))
+
+    def test_seiten_repo_oeffentlich_behaelt_die_links(self):
+        """Ist die Bibliothek öffentlich, bleiben Links zu Auflagen und Fehlermeldungen wie bisher."""
+        repo = self.library({'site': True, 'site_repo': 'owner/seite', 'feedback': 'issue-form'}, {'eins': {'show': True}})
+        self.assertEqual(self.build(repo, private=False, issues=True), 0)
+        files = sorted(p.name for p in (self.out / 'buch/eins').glob('1-*.html'))
+        self.assertIn('issues/new', self.page(f'buch/eins/{files[0]}'))
+
     def test_ohne_seiten_repo_bleibt_es_bei_der_vorschau(self):
         repo = self.library({'site': True}, {'eins': {'show': True}})
         self.assertEqual(self.build(repo, private=True), 0)
