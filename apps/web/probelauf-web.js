@@ -57,6 +57,16 @@ function plbMitHinweis(lines, hint){
   lines.splice(i >= 0 ? i + 1 : lines.length, 0, hint);
   return lines;
 }
+/* Gegenprobe in einer Zeile (#1366, Punkt 4): Zeit bis zum ersten Textstück mit und ohne Werkzeugschema. Die Werte stammen aus derselben
+   Sitzung; ohne gelaufene Gegenprobe steht dort der Grund statt einer Zahl. */
+function plbSchemaLine(res){
+  const ttft = x => x.gen && x.gen.ttftSec, kalt = res.find(x => x.gruppe === "kalt");
+  if (!kalt) return "";
+  const main = !!kalt.schema, haupt = x => (x.gruppe === "kalt" || x.gruppe === "warm") && !!x.schema === main;
+  const mit = plbMedian(res.filter(haupt).map(ttft)), ohne = plbMedian(res.filter(x => !haupt(x) && x.gruppe !== "aufgaben").map(ttft));
+  if (mit == null && ohne == null) return "";
+  return "Zeit bis zum ersten Textstück mit und ohne Werkzeugschema: mit " + plbSec(mit) + ", ohne " + plbSec(ohne) + (ohne == null ? " (Gegenprobe nicht gelaufen)" : "");
+}
 function plbSummary(r){
   const res = r.results || [], auf = res.filter(x => x.gruppe === "kalt" || x.gruppe === "aufgaben"), n = auf.length;
   const cnt = k => auf.filter(x => x.ev[k]).length, by = lang => auf.filter(x => x.ev.lang === lang), ok = rs => rs.filter(x => x.ev.paramsOk).length + " von " + rs.length;
@@ -71,6 +81,7 @@ function plbSummary(r){
     "Einstellungen: " + (s.temperature || "greedy (do_sample:false)") + ", Denkmodus " + (s.thinking ? "an" : "aus") + ", Werkzeugschema " + (r.schema ? "mit" : "ohne") + ", höchstens " + r.max + " neue Token",
     "Zeit bis zum ersten sichtbaren Textstück (Median, Kaltlauf): " + plbSec(med("kalt", "ttftSec")),
     "Zeit bis zum ersten sichtbaren Textstück (Median, Warmlauf): " + plbSec(med("warm", "ttftSec")),
+    plbSchemaLine(res),
     "Ende-zu-Ende-Zeit (Median, Warmlauf): " + plbSec(med("warm", "totalSec")),
     "Token pro Sekunde (Median, Warmlauf): " + (med("warm", "tps") == null ? "nicht messbar" : plbNum(med("warm", "tps")) + " Token/s"),
     "Zählweise der Tokenzahl: " + from("native") + " native, " + from("schätzung") + " Schätzung, " + from("unbekannt") + " unbekannt",
@@ -192,6 +203,7 @@ function plbTextSummary(r){
     "Normalisierung: NFC, ein Leerraum, Anführungszeichen, Apostrophe und Gedankenstriche vereinheitlicht; Schreibung, Umlaute, Satzzeichen und Zahlen unverändert (Regeln im Korpus)",
     "Zeit bis zum ersten sichtbaren Textstück (Median, Kaltlauf): " + plbSec(med("kalt", "ttftSec")),
     "Zeit bis zum ersten sichtbaren Textstück (Median, Warmlauf): " + plbSec(med("warm", "ttftSec")),
+    plbSchemaLine(res),
     "Ende-zu-Ende-Zeit (Median, Warmlauf): " + plbSec(med("warm", "totalSec")),
     "Token pro Sekunde (Median, Warmlauf): " + (med("warm", "tps") == null ? "nicht messbar" : plbNum(med("warm", "tps")) + " Token/s"),
     "Zählweise der Tokenzahl: " + from("native") + " native, " + from("schätzung") + " Schätzung, " + from("unbekannt") + " unbekannt",

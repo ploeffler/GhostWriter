@@ -9,7 +9,7 @@ const clock = {t:0}, perf = {now:() => clock.t};
 const ctx = {fmtBytes: n => String(n), store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, fetch: async u => ({json: async () => String(u).includes("probelauf-aufgaben-text") ? txt : String(u).includes("probelauf") ? set : list}), $: () => null, esc: escHtml, window:{}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, visibilityState:"visible"}, setTimeout, Date, performance:perf, TransformStream, Response, AbortController, Promise};
 vm.createContext(ctx); ctx.APP_VERSION = "1.8.1"; ctx.APP_BUILD = "abc123def456";
 const m = harness.read("einstellungen-web.js").match(/function setEval[\s\S]*?\n}\n/); assert.ok(m);
-vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats, plbTextLoad, plbTextMessages, plbTextNorm, plbDist, plbTextExtra, plbTextCut, plbTextEvaluate, plbTextSummary, plbTextRun, plbDenkHinweis, plbMitHinweis};", ctx);
+vm.runInContext(m[0] + "\n" + harness.read("modelle-web.js") + "\n" + harness.read("probelauf-web.js") + "\nthis.api = {plbTools, plbMessages, plbEvaluate, plbSummary, plbRun, plbMedian, plbNorm, plbLoad, plbOpenButton, probelaufView, plbGenLine, plbRawText, PLB, MDL, mdlGenerate, mdlGenStats, plbTextLoad, plbTextMessages, plbTextNorm, plbDist, plbTextExtra, plbTextCut, plbTextEvaluate, plbTextSummary, plbTextRun, plbSchemaLine, plbDenkHinweis, plbMitHinweis};", ctx);
 const api = ctx.api, J = v => JSON.parse(JSON.stringify(v));
 
 // Aufgabensatz: rund 20 deutsche und 5 englische Befehle, kleine Werkzeugliste, jede Erwartung passt zu einem Werkzeug und seinen Parametern
@@ -129,6 +129,10 @@ api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
   assert.match(text, /Einstellungen: greedy \(do_sample:false\), Denkmodus aus, Werkzeugschema mit, höchstens 160 neue Token/);
   assert.match(text, /Zeit bis zum ersten sichtbaren Textstück \(Median, Kaltlauf\): 0,05 s/);
   assert.match(text, /Zeit bis zum ersten sichtbaren Textstück \(Median, Warmlauf\): 0,05 s/);
+  // #1366, Punkt 4: die Gegenprobe steht als eigene Zeile mit und ohne Werkzeugschema
+  assert.match(text, /Zeit bis zum ersten Textstück mit und ohne Werkzeugschema: mit 0,05 s, ohne 0,05 s/);
+  assert.match(api.plbSchemaLine(J(r).results.filter(x => x.gruppe !== "schema-gegenprobe")), /\(Gegenprobe nicht gelaufen\)$/, "ohne Gegenprobe nennt die Zeile den Grund");
+  assert.equal(api.plbSchemaLine([]), "", "ohne jede Messung keine Zeile");
   assert.match(text, /Ende-zu-Ende-Zeit \(Median, Warmlauf\): 0,20 s/);
   assert.match(text, /Token pro Sekunde \(Median, Warmlauf\): 6,7 Token\/s/);
   assert.match(text, /Zählweise der Tokenzahl: 27 native, 0 Schätzung, 0 unbekannt/);
@@ -240,6 +244,7 @@ api.MDL.pipe = {m:q, proc, model:{generate: fakeGen(true)}};
   const ts = api.plbTextSummary(rt);
   assert.match(ts, /^GhostWriter Messseite \(Textaufgaben\)/); assert.match(ts, new RegExp("Absätze: " + TT.length));
   assert.match(ts, new RegExp("Zulässig: " + TT.length + " von " + TT.length)); assert.match(ts, /Zeichen-Editierdistanz: Median 0/);
+  assert.match(ts, /Zeit bis zum ersten Textstück mit und ohne Werkzeugschema: mit \S+ s, ohne \S+ s/, "Textlauf nennt die Gegenprobe in einer Zeile");
   assert.match(ts, /Werkzeugschema aus \(Textpfad\)/); assert.match(ts, /Normalisierung: NFC, ein Leerraum/); assert.match(ts, /zählt nicht in die Textabnahme/);
   assert.ok(!ts.includes(TT[0].eingabe) && !ts.includes(TT[1].eingabe), "kein Aufgabentext im Ergebnis, nur Kennungen");
   assert.equal(ts.includes("Denkmodus brauchen"), false, "kurze Textmessung ohne Denkmodus: kein Hinweis");
