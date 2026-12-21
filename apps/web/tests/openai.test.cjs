@@ -133,6 +133,22 @@ const antwort = (obj, status) => ({ok:false, status:status || 400, json: async (
   assert.equal(halb.status, "ok");
   assert.equal(halb.stop_reason, "max_tokens", "an der Ausgabegrenze abgeschnitten");
 
+  // 9b. Alle fünf Auftragsarten laufen bis zur Antwort, jede mit ihrem eigenen Systemtext
+  const arten = {
+    chat: /Antworte knapp und auf Deutsch/,
+    recherche: /Nenne zu jeder Aussage eine Quelle/,
+    analyse: /Nenne konkrete Stellen mit kurzem Zitat/,
+    kapitel: /Gib ausschließlich den überarbeiteten Text zurück/,
+    figur: /antwortest in ihrer Stimme, in der ersten Person/
+  };
+  for (const [art, system] of Object.entries(arten)){
+    t = make();
+    const lauf = await t.api.gwOpenaiSend({art, text:"Ein Satz."});
+    assert.equal(lauf.status, "ok", art + ": Lauf bis zur Antwort");
+    assert.equal(lauf.text, "Antwort", art);
+    assert.match(JSON.parse(t.calls.requests[0].init.body).instructions, system, art + ": eigener Systemtext");
+  }
+
   // 10. Verbindungstest: winzige Anfrage, ok oder Klartext
   t = make();
   const test = await t.api.gwOpenaiConnect();
