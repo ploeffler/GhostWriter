@@ -25,7 +25,8 @@ const KI_AGENT_PROVIDERS = {openhands: {name:"OpenHands"}};
 const KI_ACCESS_TYPES = [
   {id:"openhands", type:"openhands", name:"OpenHands", model:"deepseek-v4.1-flash", key_name:"OPENHANDS_API_KEY", base_url:"https://app.all-hands.dev", once:true},
   {id:"anthropic", type:"anthropic", name:"Anthropic", model:"claude-sonnet-5-5", key_name:"ANTHROPIC_API_KEY", once:true},
-  {id:"google", type:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY", once:true},
+  {id:"google", type:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY", once:true,
+    hint:(typeof GW_GOOGLE_HINWEIS === "string" ? GW_GOOGLE_HINWEIS : "Der Schlüssel bleibt in diesem Browser.")},
   {id:"openai", type:"openai", name:"OpenAI", model:"gpt-6.1-sol", key_name:"OPENAI_API_KEY", once:true},
   {id:"local", type:"openai_compatible", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api", once:false}
 ];
