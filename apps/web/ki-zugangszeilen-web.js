@@ -6,7 +6,7 @@
    Das Buch zeigt dieselben Zeilen mit Herkunft, überschreibt aber wie bisher nur Verbindung und Modell
    (ghostwriter.yml → ai_providers.default). Aufgelöst wird feldweise: eigener Wert (auch leer) vor geerbtem
    vor der Vorgabe der Verbindung. Position 1 wird zuerst versucht; `boss` bleibt als Altform in der Datei. */
-const KIZ_FELDER = ["enabled", "model", "key_name", "base_url", "boss"];
+const KIZ_FELDER = ["enabled", "model", "key_name", "base_url", "boss", "limit_runs", "limit_eur"];
 function kizHat(o, k){ return !!o && Object.prototype.hasOwnProperty.call(o, k); }
 /* Art einer Zeile: steht in der Liste (`type`); alte Aufrufer ohne Art erkennen sie an der Kennung (#1709). */
 const KIZ_ARTEN = ["openhands", "anthropic", "google", "openai"];
@@ -22,6 +22,7 @@ function kizVorgabe(def, f){
   if (f === "key_name") return String(def.key_name || "");
   if (f === "base_url") return String(def.base_url || "");
   if (f === "model") return String(def.model || "");
+  if (f === "limit_runs" || f === "limit_eur") return null;
   return "";
 }
 /* Eine Zeile: eigenes Feld (auch leer) vor geerbtem vor Vorgabe; `origin` nennt je Feld die Herkunft.
@@ -103,16 +104,20 @@ function kizTabelle(o){
     const pos = level === "library"
       ? `<input id="${pre}-pos-${def.id}" type="number" min="1" step="1" value="${platz}" style="width:64px"${sperre}>`
       : `${platz}<div class="dim">${level === "book" ? "Reihenfolge der Bibliothek" : "aus Bibliothek"}</div>`;
+    /* Tageslimits je Verbindung (#1711): in der Bibliothek gesetzt, in Serie und Buch nur gezeigt. */
+    const limit = level === "library"
+      ? `<div class="row" style="gap:4px"><input id="${pre}-run-${def.id}" type="number" min="1" step="1" value="${r.limit_runs != null ? esc(String(r.limit_runs)) : ""}" placeholder="Läufe" style="width:64px"${sperre}><input id="${pre}-eur-${def.id}" type="number" min="0" step="0.01" value="${r.limit_eur != null ? esc(String(r.limit_eur)) : ""}" placeholder="€" style="width:64px"${sperre}></div>`
+      : `<span class="dim">${r.limit_runs != null ? esc(String(r.limit_runs)) + " Läufe" : "kein Limit"}</span>${r.limit_eur != null ? `<div class="dim">≈ ${esc(String(r.limit_eur).replace(".", ","))} €</div>` : ""}`;
     const st = typeof o.status === "function" ? o.status(r) : null;
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
-    return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${status}</td></tr>`;
+    return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
   }).join("");
   /* Denkmodus-Hinweis bei OpenAI-kompatiblen Verbindungen (#1391): über die Schnittstelle lässt er sich hier nicht abschalten. */
   const denk = defs.some(d => kizArt(d) === "openai_compatible")
     ? `<p class="dim" style="margin:6px 0 0">Modelle mit Denkmodus (etwa <code>qwen3</code>) antworten mit eingeschaltetem Denken und brauchen ein Vielfaches an Zeit. Abschalten geht hier nicht: lege im Server ein Modell mit <code>think: false</code> an und trage seinen Namen ein (#1391).</p>`
     : "";
   const adresse = defs.some(d => kizArt(d) === "openai_compatible") ? " · Adresse" : "";
-  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Modell${adresse}</td><td class="dim">KEY_NAME</td><td class="dim">Position</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
+  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Modell${adresse}</td><td class="dim">KEY_NAME</td><td class="dim">Position</td><td class="dim">Limit je Tag</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
 }
 /* Eingaben lesen: nur gesetzte Felder kommen zurück (fehlt = erben). `leser(id)` liefert Wert bzw. checked.
    Name und Position gelten nur in der Bibliothek: die Verbindung selbst gehört der Bibliothek (#1709). */

@@ -11,11 +11,13 @@ function make(o){
   const calls = [];
   const ctx = {
     S: {cfg:{ai_providers:{}}}, SET: {}, console,
-    store: {get: k => (k === "gw_anthropic_key" ? (o.key === undefined ? KEY : o.key) : null), set(){}},
+    store: (() => { const s = {}; return {
+      get: k => (k === "gw_anthropic_key" ? (o.key === undefined ? KEY : o.key) : (k in s ? s[k] : null)),
+      set: (k, v) => { s[k] = v; }}; })(),
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"),
     fetch: async (url, opts) => { calls.push({url, opts}); return o.res || {ok:true, status:200, json: async () => ({data:[]})}; }
   };
-  harness.run(ctx, ["ai/provider-core-web.js", "ai/anthropic-web.js", "ki-uebersicht-web.js"]);
+  harness.run(ctx, ["ai/provider-core-web.js", "ai/anthropic-web.js", "ai/budget-web.js", "ki-uebersicht-web.js"]);
   return {ctx, calls};
 }
 const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", type:"anthropic", model:"claude-sonnet-4", key_name:"ANTHROPIC_API_KEY", enabled:true, platz:1}, x);
@@ -93,7 +95,14 @@ const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", typ
   assert.match(html, /Antwortzeit 42 ms/);
   assert.match(html, /· aktiv/);
   assert.match(html, /data-act="kiu-check" data-id="anthropic"/);
-  assert.match(html, /Guthaben oder Limit/);
+  assert.match(html, /Nutzung heute und Limit/);
+
+  // 7b. Nutzung heute und Tageslimit je Verbindung (#1711): Text aus budget-web.js, bei erreichtem Limit der Klartext
+  const MIT_LIMIT = ctx.kiuTabelle({rows:[Object.assign(ROW(), {limit_runs:5})], keySet:() => true, jetzt:"2026-12-21T09:00:00"});
+  assert.match(MIT_LIMIT, /Nutzung heute: 0 von 5 Läufen/);
+  ctx.budgetVerbuchen(ctx.budgetReservieren(Object.assign({}, ROW(), {limit_runs:1}), {jetzt:"2026-12-21T09:00:00"}), {jetzt:"2026-12-21T09:00:00"});
+  const VOLL = ctx.kiuTabelle({rows:[Object.assign(ROW(), {limit_runs:1})], keySet:() => true, jetzt:"2026-12-21T09:00:00"});
+  assert.match(VOLL, /Limit erreicht, wieder ab 0:00/);
 
   // 8. Fehler: Klartext in der Zeile, kein Schlüssel
   ctx.kiuLeeren();
@@ -115,7 +124,7 @@ const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", typ
 
   // 10. Karte: Spalten, „Alle prüfen“, Satz zur kostenlosen Prüfung
   const card = ctx.kiuCard({rows:[ROW()], keySet:() => true});
-  for (const t of ["Verbindung", "Status", "Modell und Antwortzeit", "Guthaben oder Limit", "Letzter Fehler", "Aktionen"]) assert.match(card, new RegExp(t));
+  for (const t of ["Verbindung", "Status", "Modell und Antwortzeit", "Nutzung heute und Limit", "Letzter Fehler", "Aktionen"]) assert.match(card, new RegExp(t));
   assert.match(card, /data-act="kiu-check-all"/);
   assert.match(card, /Prüfen kostet nichts/);
   assert.match(card, /ruft kein Modell auf/);

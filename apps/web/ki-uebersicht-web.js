@@ -105,7 +105,11 @@ function kiuTabelle(o){
     const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>`;
     const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
     const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
-    const limit = `<span class="dim" title="Guthaben oder Limit folgt mit A4 (#1711)">–</span>`;
+    /* Nutzung heute und Tageslimit je Verbindung (#1711, A4); die Rechnung liegt in budget-web.js. */
+    const budget = typeof budgetText === "function" ? budgetText(row, o.jetzt) : "";
+    const limit = budget
+      ? `<span class="${/Limit erreicht/.test(budget) ? "" : "dim"}"${/Limit erreicht/.test(budget) ? ' style="color:var(--text-danger-strong)"' : ""}>${esc(budget)}</span>`
+      : `<span class="dim">–</span>`;
     const fehler = stand && stand.state === "Fehler" ? `<span style="color:var(--text-danger-strong)">${esc(stand.text || "Fehler")}</span>` : `<span class="dim">–</span>`;
     const aktion = art === "sandbox"
       ? `<a class="btn" href="#setohcheck" data-act="set-oh-check">Sandbox-Block</a>`
@@ -113,7 +117,7 @@ function kiuTabelle(o){
       : `<button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre}>Prüfen</button>`;
     return `<tr><td>${name}</td><td>${status}</td><td>${modell}</td><td>${limit}</td><td>${fehler}</td><td>${aktion}</td></tr>`;
   }).join("");
-  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Guthaben oder Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;
+  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Nutzung heute und Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;
 }
 /* Die Karte für den Reiter „KI“: Überschrift, Satz zur kostenlosen Prüfung, „Alle prüfen“, Tabelle, Statuszeile. */
 function kiuCard(o){
@@ -122,7 +126,7 @@ function kiuCard(o){
   const sperre = o.sperre ? " disabled" : "";
   const alle = offen ? `<button class="btn" data-act="kiu-check-all"${sperre}>Alle prüfen</button>` : "";
   return `<section class="card"><b>Übersicht der Verbindungen</b>
-    <p class="dim" style="margin:6px 0">Eine Zeile je Verbindung mit Status, Modell und Antwortzeit. <b>Prüfen kostet nichts:</b> es liest Schlüsselart, Modellliste und Abkündigungsdatum und ruft kein Modell auf. Der Schlüssel bleibt in diesem Browser und steht in keiner Meldung. Guthaben oder Limit folgt mit A4.</p>
+    <p class="dim" style="margin:6px 0">Eine Zeile je Verbindung mit Status, Modell und Antwortzeit. <b>Prüfen kostet nichts:</b> es liest Schlüsselart, Modellliste und Abkündigungsdatum und ruft kein Modell auf. Der Schlüssel bleibt in diesem Browser und steht in keiner Meldung. Die Spalte <b>Nutzung heute und Limit</b> zählt Läufe und Kosten des Tages; das Limit setzt die Bibliothek je Verbindung, es gilt ab 0:00 wieder neu.</p>
     ${alle}
     ${kiuTabelle(Object.assign({}, o, {rows}))}
     <div class="dim" id="setkiu" role="status" style="margin-top:6px">${esc(o.hinweis || "")}</div></section>`;

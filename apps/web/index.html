@@ -3194,6 +3194,240 @@ function gwOpenAiKompatExecutor(){
 }
 if (typeof GW_EXECUTORS === "object" && GW_EXECUTORS && typeof GW_EXECUTORS.register === "function")
   GW_EXECUTORS.register(GW_OPENAI_KOMPAT_ART, gwOpenAiKompatExecutor);
+/* ---------- Tages- und Kostenlimit je Verbindung (#1711, A4) ----------
+   Jede Verbindung darf ein Tageslimit in Läufen (`limit_runs`) und eines in Euro (`limit_eur`) tragen.
+   Vor einem Lauf wird Budget **reserviert**, nach dem Lauf **verbucht**: die Reservierung zählt sofort gegen
+   das Limit, damit zwei gleichzeitige Läufe es nicht überschreiten. Der Zähler gilt je Kalendertag (Ortszeit);
+   ein neuer Tag setzt ihn auf null, ohne dass jemand löschen muss.
+
+   Regeln, die hier gelten und nicht in der Ansicht:
+   - Kostenpflichtige Verbindungen starten ohne Limit nicht („ohne Limit kein Lauf“). Eigene Server
+     (`openai_compatible`) laufen auch ohne Limit; sie kosten kein Guthaben.
+   - Euro-Beträge sind eine **Näherung**: die Anbieter rechnen in US-Dollar, umgerechnet mit `GW_BUDGET_KURS_USD_EUR`.
+     In Text steht deshalb „≈“, und der Kurs wird mitgenannt.
+   - Steht ein Lauf nicht zustande (Schlüssel abgelehnt, Guthaben leer, nicht erreichbar), wird die Reservierung
+     freigegeben und derselbe Auftrag geht an die nächste Position (`budgetLauf`).
+   - Die Ablage ist der Browser (`gw_ai_budget`), nicht das Repository: Verbrauch ist Gerätezustand wie der
+     Schlüssel und wird nie committet. */
+const GW_BUDGET_KEY = "gw_ai_budget";
+const GW_BUDGET_KURS_USD_EUR = 0.92;
+const GW_BUDGET_EIGENE = ["openai_compatible"];
+/* Eine Reservierung ohne Abschluss (Seite neu geladen, Browser zu) verfällt nach dieser Zeit, damit ein
+   abgebrochener Lauf das Tageslimit nicht bis 0:00 blockiert. */
+const GW_BUDGET_RESERVE_TTL_MS = 60 * 60 * 1000;
+let GW_BUDGET_SPEICHER = null;
+
+/* Ablage: `store` der App, sonst `localStorage`, sonst nur im Speicher (Tests, Vorschau). */
+function budgetAblage(){
+  try {
+    if (typeof store === "object" && store && typeof store.get === "function" && typeof store.set === "function") return store;
+  } catch (e) {}
+  try {
+    if (typeof localStorage === "object" && localStorage)
+      return {get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v)};
+  } catch (e) {}
+  return {get: () => GW_BUDGET_SPEICHER, set: (k, v) => { GW_BUDGET_SPEICHER = v; }};
+}
+/* Kalendertag in Ortszeit: „2026-12-21“. */
+function budgetTag(jetzt){
+  const d = jetzt === undefined || jetzt === null ? new Date() : new Date(jetzt);
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+/* Stand laden; ein anderer Tag heißt: Zähler auf null. */
+function budgetLaden(jetzt){
+  const tag = budgetTag(jetzt);
+  let s = null;
+  try { s = JSON.parse(budgetAblage().get(GW_BUDGET_KEY) || "null"); } catch (e) { s = null; }
+  if (!s || typeof s !== "object" || Array.isArray(s) || s.tag !== tag) s = {tag, rows:{}};
+  if (!s.rows || typeof s.rows !== "object" || Array.isArray(s.rows)) s.rows = {};
+  return s;
+}
+function budgetSpeichern(s){
+  try { budgetAblage().set(GW_BUDGET_KEY, JSON.stringify(s)); } catch (e) {}
+  return s;
+}
+function budgetZeileStand(s, id, jetzt){
+  const k = String(id || "");
+  if (!s.rows[k] || typeof s.rows[k] !== "object" || Array.isArray(s.rows[k])) s.rows[k] = {runs:0, eur:0, res:[]};
+  const r = s.rows[k], jetztMs = jetzt === undefined || jetzt === null ? Date.now() : new Date(jetzt).getTime();
+  r.runs = Number(r.runs) || 0;
+  r.eur = Number(r.eur) || 0;
+  if (!Array.isArray(r.res)) r.res = [];
+  r.res = r.res.filter(x => x && Number.isFinite(Number(x.at)) && Math.abs(jetztMs - Number(x.at)) < GW_BUDGET_RESERVE_TTL_MS);
+  return r;
+}
+function budgetResKosten(z){ return Math.round(z.res.reduce((a, r) => a + (Number(r && r.kosten) || 0), 0) * 100) / 100; }
+/* Grenzen: nur Zahlen über 0 gelten als Limit; nichts gesetzt heißt „kein Limit“. */
+function budgetGrenzen(row){
+  row = row || {};
+  const runs = Number(row.limit_runs), eur = Number(row.limit_eur);
+  return {runs: Number.isFinite(runs) && runs > 0 ? Math.round(runs) : null,
+    eur: Number.isFinite(eur) && eur > 0 ? Math.round(eur * 100) / 100 : null};
+}
+function budgetEigener(row){ return GW_BUDGET_EIGENE.includes(String((row || {}).type || "")); }
+function budgetEurAusUsd(usd){
+  const v = Number(usd);
+  return Number.isFinite(v) ? Math.round(v * GW_BUDGET_KURS_USD_EUR * 100) / 100 : null;
+}
+function budgetEurText(v){ return String((Math.round((Number(v) || 0) * 100) / 100).toFixed(2)).replace(".", ",") + " €"; }
+function budgetKursText(){ return "≈ aus US-Dollar umgerechnet, Kurs " + String(GW_BUDGET_KURS_USD_EUR).replace(".", ","); }
+function budgetUhr(){ return "0:00"; }
+/* Zustand einer Verbindung heute: Zähler, Reservierungen, Grenzen und ein Satz im Klartext. */
+function budgetZustand(row, jetzt){
+  row = row || {};
+  const s = budgetLaden(jetzt), z = budgetZeileStand(s, row.id, jetzt), g = budgetGrenzen(row);
+  const runs = z.runs + z.res.length, eur = Math.round((z.eur + budgetResKosten(z)) * 100) / 100;
+  const eigen = budgetEigener(row), ohne = !g.runs && !g.eur;
+  const voll = (g.runs != null && runs >= g.runs) || (g.eur != null && eur >= g.eur);
+  const teile = [];
+  if (g.runs != null) teile.push(runs + " von " + g.runs + " Läufen");
+  else teile.push(runs + (runs === 1 ? " Lauf" : " Läufe"));
+  if (g.eur != null) teile.push("≈ " + budgetEurText(eur) + " von " + budgetEurText(g.eur));
+  let text = "Nutzung heute: " + teile.join(", ");
+  let grund = "", why = "";
+  if (ohne){
+    grund = eigen ? "" : "kein-limit";
+    text = eigen ? "kein Limit nötig – eigene Server laufen ohne"
+      : "kein Limit gesetzt – ohne Limit startet kein Lauf";
+    why = eigen ? "Der Server rechnet kein Guthaben ab." : "Trage ein Tageslimit ein (Einstellungen › KI, Verbindung); es bleibt im Browser.";
+  } else if (voll){
+    grund = "limit";
+    text = "Limit erreicht, wieder ab " + budgetUhr();
+    why = "Heute sind " + teile.join(", ") + " erreicht.";
+  }
+  return {ok:!grund, erreicht:voll, grund, text, why, runs, eur, limitRuns:g.runs, limitEur:g.eur,
+    reserviert:z.res.length, gebucht:z.runs, eigen};
+}
+/* Reservieren: zählt sofort gegen das Limit, auch wenn der Lauf noch nicht geendet hat. */
+function budgetReservieren(row, o){
+  o = o || {};
+  const s = budgetLaden(o.jetzt), z = budgetZeileStand(s, row.id, o.jetzt), g = budgetGrenzen(row);
+  const kosten = Number(o.kosten) > 0 ? Math.round(Number(o.kosten) * 100) / 100 : 0;
+  const runs = z.runs + z.res.length + 1, eur = Math.round((z.eur + budgetResKosten(z) + kosten) * 100) / 100;
+  if (!budgetEigener(row) && !g.runs && !g.eur)
+    throw {code:"ai_budget", message:"Ohne Limit kein Lauf: für „" + String(row.name || row.id) + "“ ist kein Tageslimit gesetzt. "
+      + "Trage in Einstellungen › KI ein Limit in Läufen oder Euro ein; eigene Server (OpenAI-kompatibel) brauchen keins."};
+  if ((g.runs != null && runs > g.runs) || (g.eur != null && eur > g.eur + 1e-9))
+    throw {code:"ai_budget", message:"Limit erreicht: „" + String(row.name || row.id) + "“ hat heute "
+      + (g.runs != null ? runs - 1 + " von " + g.runs + " Läufen" : "")
+      + (g.runs != null && g.eur != null ? " und " : "")
+      + (g.eur != null ? "≈ " + budgetEurText(eur - kosten) + " von " + budgetEurText(g.eur) : "")
+      + " verbraucht. Weiter geht es wieder ab " + budgetUhr() + "."};
+  const token = "r" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  z.res.push({t:token, kosten, at:o.jetzt === undefined || o.jetzt === null ? Date.now() : new Date(o.jetzt).getTime()});
+  budgetSpeichern(s);
+  return {token, id:String(row.id || ""), kosten, tag:s.tag};
+}
+/* Reservierung wieder freigeben (Lauf nicht zustande gekommen, nichts verbraucht). */
+function budgetFreigeben(token, o){
+  o = o || {};
+  const t = String((token && token.token) || token || "");
+  if (!t) return false;
+  const s = budgetLaden(o.jetzt), getroffen = [];
+  for (const id of Object.keys(s.rows)){
+    const z = budgetZeileStand(s, id, o.jetzt), vorher = z.res.length;
+    z.res = z.res.filter(r => r && r.t !== t);
+    if (z.res.length !== vorher) getroffen.push(id);
+  }
+  if (getroffen.length) budgetSpeichern(s);
+  return getroffen.length > 0;
+}
+function budgetVerbuchen(token, o){
+  o = o || {};
+  const t = String((token && token.token) || token || "");
+  if (!t) return false;
+  const s = budgetLaden(o.jetzt);
+  for (const id of Object.keys(s.rows)){
+    const z = budgetZeileStand(s, id, o.jetzt), treffer = z.res.find(r => r && r.t === t);
+    if (!treffer) continue;
+    z.res = z.res.filter(r => r && r.t !== t);
+    if (o.erfolg !== false){
+      const kosten = Number.isFinite(Number(o.kosten)) && Number(o.kosten) > 0 ? Math.round(Number(o.kosten) * 100) / 100 : treffer.kosten || 0;
+      z.runs += 1;
+      z.eur = Math.round((z.eur + kosten) * 100) / 100;
+    }
+    budgetSpeichern(s);
+    return true;
+  }
+  return false;
+}
+/* Nachbuchen, wenn der Anbieter die Kosten erst im Ergebnis nennt: ergänzt nur die Differenz zur Schätzung. */
+function budgetNachziehen(row, o){
+  o = o || {};
+  const eur = Number(o.eur);
+  if (!row || !Number.isFinite(eur) || eur < 0) return false;
+  const s = budgetLaden(o.jetzt), z = budgetZeileStand(s, row.id, o.jetzt);
+  const alt = Number.isFinite(Number(o.vorher)) ? Number(o.vorher) : 0;
+  z.eur = Math.round((z.eur + Math.max(0, eur - alt)) * 100) / 100;
+  budgetSpeichern(s);
+  return true;
+}
+/* Satz für die Übersicht (A3, Spalte „Guthaben oder Limit“). */
+function budgetText(row, jetzt){
+  const z = budgetZustand(row, jetzt);
+  const g = budgetGrenzen(row);
+  if (z.erreicht) return "Limit erreicht, wieder ab " + budgetUhr();
+  if (!z.ok) return z.text;
+  const teile = [];
+  teile.push(g.runs != null ? z.runs + " von " + g.runs + " Läufen" : z.runs + (z.runs === 1 ? " Lauf" : " Läufe"));
+  if (g.eur != null) teile.push("≈ " + budgetEurText(z.eur));
+  return "Nutzung heute: " + teile.join(", ");
+}
+/* Ketten für den Rückfall: eingeschaltete Verbindungen in der Reihenfolge ihrer Position. */
+function budgetKette(rows){
+  return (Array.isArray(rows) ? rows : []).filter(r => r && r.enabled !== false)
+    .map((r, i) => ({row:r, platz:Number(r.position || r.platz) > 0 ? Number(r.position || r.platz) : 1000 + i}))
+    .sort((a, b) => a.platz - b.platz).map(x => Object.assign({}, x.row, {platz:x.platz}));
+}
+/* Warum eine Verbindung nicht übernimmt, in Worten. */
+function budgetGrund(e){
+  const cls = String((e && (e.error_class || (e.cause && e.cause.error_class))) || "");
+  if (e && e.code === "ai_budget") return /Ohne Limit/.test(String((e && e.message) || "")) ? "kein Limit gesetzt" : "Limit erreicht";
+  if (/^auth$/.test(cls) || /abgelehnt|401|403/i.test(String((e && e.message) || ""))) return "Schlüssel abgelehnt";
+  if (/^(quota|budget)$/.test(cls) || /Guthaben/i.test(String((e && e.message) || ""))) return "Guthaben leer";
+  if (/^(unavailable|rate_limit)$/.test(cls) || /nicht erreichbar|Netzwerk|CORS/i.test(String((e && e.message) || "")))
+    return /rate_limit/.test(cls) ? "bremst gerade" : "nicht erreichbar";
+  if (/capability_missing/.test(cls) || /kann .* nicht/i.test(String((e && e.message) || ""))) return "Fähigkeit fehlt";
+  return "Fehler";
+}
+function budgetName(row){ return String((row && (row.name || row.id)) || "Verbindung"); }
+/* Der Rückfall: derselbe Auftrag, Position für Position. `o.start(row)` startet, `o.kann(row)` prüft vorab,
+   `o.kosten(row, lauf)` nennt die Schätzung in Euro. Ergebnis nennt, wer übernommen hat und warum. */
+async function budgetLauf(rows, o){
+  o = o || {};
+  const kette = budgetKette(rows), protokoll = [];
+  for (const row of kette){
+    if (typeof o.kann === "function"){
+      let darf = true;
+      try { darf = o.kann(row) !== false; } catch (e) { darf = false; }
+      if (!darf){ protokoll.push({row, platz:row.platz, grund:"Fähigkeit fehlt"}); continue; }
+    }
+    const kosten = typeof o.kosten === "function" ? Number(o.kosten(row)) || 0 : 0;
+    let res;
+    try { res = budgetReservieren(row, {jetzt:o.jetzt, kosten}); }
+    catch (e){ protokoll.push({row, platz:row.platz, grund:budgetGrund(e), text:String(e.message || "")}); continue; }
+    try {
+      const lauf = await o.start(row, res);
+      budgetVerbuchen(res, {kosten, jetzt:o.jetzt});
+      const text = protokoll.length
+        ? "Position " + row.platz + " (" + budgetName(row) + ") übernimmt den Auftrag. "
+          + protokoll.map(p => "Position " + p.platz + " (" + budgetName(p.row) + "): " + p.grund + ".").join(" ")
+        : "";
+      return {id:(lauf && lauf.id !== undefined) ? lauf.id : lauf, verbindung:row, platz:row.platz,
+        text, uebernahme:protokoll.length > 0, protokoll, reservierung:res};
+    } catch (e){
+      budgetFreigeben(res, {jetzt:o.jetzt});
+      protokoll.push({row, platz:row.platz, grund:budgetGrund(e), text:String((e && e.message) || e)});
+    }
+  }
+  const saetze = protokoll.map(p => "Position " + p.platz + " (" + budgetName(p.row) + "): " + p.grund
+    + (p.text ? " – " + p.text : ""));
+  throw {code:"ai_budget", message: saetze.length
+      ? "Kein Lauf gestartet. " + saetze.join(" ") + " Prüfe Limit und Schlüssel in Einstellungen › KI."
+      : "Kein Lauf gestartet: es ist keine Verbindung eingeschaltet. Schalte eine in Einstellungen › KI ein.",
+    protokoll};
+}
 /* Anschlussschicht für Läufe (#1390): Formulare kennen nur start, status, result, cancel und capabilities.
    Wie ein Lauf zustande kommt, entscheidet der Anschluss, nicht die Ansicht. Erste Umsetzung ist OpenHands
    (Agenten-Lauf in der Cloud, kein Modellschlüssel des Autors); die Action des Buchs bleibt der Rückfall.
@@ -3310,17 +3544,75 @@ function aiLaufAction(){
   };
 }
 function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? gwExecutorMake("openhands") : aiLaufAction(); }
+/* ---------- Rückfall über die Positionen (#1711, A4) ----------
+   Die Formulare kennen weiter nur `start`. Welche Verbindung wirklich antwortet, entscheidet die Kette der
+   eingeschalteten Verbindungen in ihrer Position (aus der Bibliothek, `kiAccessList`). Vor jedem Versuch wird
+   Budget reserviert; scheitert der Lauf am Schlüssel, am Guthaben, an der Erreichbarkeit oder am Limit, wird
+   die Reservierung freigegeben und derselbe Auftrag geht an die nächste Position. Die Meldung nennt, wer
+   übernommen hat und warum (`aiLaufUebernahme`). Ohne eingeschaltete Verbindung bleibt alles wie bisher. */
+const AI_LAUF_VERBINDUNG = Object.create(null);
+let AI_LAUF_UEBERNAHME = "";
+function aiLaufVerbindungen(){
+  try { if (typeof kiAccessList === "function") return kiAccessList().filter(r => r && r.enabled); } catch (e) {}
+  return [];
+}
+function aiLaufSchluessel(row){
+  try { if (row && row.key_name && typeof kiKeyValue === "function") return String(kiKeyValue(row.key_name) || ""); } catch (e) {}
+  return "";
+}
+function aiLaufImplFuer(row){
+  const art = String((row && row.type) || "openai_compatible"), da = typeof GW_EXECUTORS === "object" && GW_EXECUTORS && GW_EXECUTORS.has(art);
+  return gwExecutorMake(da ? art : "openai_compatible");
+}
+function aiLaufOpts(row, opts, res){
+  const o = Object.assign({}, opts || {});
+  o.key = aiLaufSchluessel(row) || o.key || "";
+  o.model = String((row && row.model) || o.model || "");
+  o.base_url = String((row && row.base_url) || o.base_url || "");
+  o.verbindung = row;
+  o.budget = res;
+  return o;
+}
+function aiLaufUebernahme(){ return AI_LAUF_UEBERNAHME; }
+function aiLaufMerk(id, row, text, schaetzung){
+  const k = String(id || "");
+  if (k) AI_LAUF_VERBINDUNG[k] = {row, text:String(text || ""), schaetzung:Number(schaetzung) || 0};
+  AI_LAUF_UEBERNAHME = String(text || "");
+}
+async function aiLaufMitRueckfall(prompt, opts){
+  const rows = aiLaufVerbindungen();
+  if (!rows.length) return gwExecutorWrap(aiLaufImpl()).start(prompt, opts);
+  const lauf = await budgetLauf(rows, {
+    jetzt: opts && opts.jetzt,
+    kann: row => !gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []),
+    start: async (row, res) => ({id:await gwExecutorWrap(aiLaufImplFuer(row)).start(prompt, aiLaufOpts(row, opts, res))})
+  });
+  aiLaufMerk(lauf.id, lauf.verbindung, lauf.text, lauf.reservierung && lauf.reservierung.kosten);
+  return lauf.id;
+}
+/* Der Anschluss, der einen Lauf begonnen hat: die Verbindung, sonst der bisherige Weg. */
+function aiLaufImplVon(id){
+  const e = AI_LAUF_VERBINDUNG[String(id || "")];
+  return e && e.row ? aiLaufImplFuer(e.row) : aiLaufImpl();
+}
 /* GW_PORTS.ai: der Anschluss, den die Formulare sehen. Die Umsetzung folgt der Einstellung, nicht dem Aufrufer. */
 function aiLaufAnschluss(){
   return {
     provider: () => aiLaufImpl().name,
     use: name => aiLaufWegSet(name),
     capabilities: () => aiLaufImpl().capabilities(),
+    uebernahme: () => aiLaufUebernahme(),
     /* Der Rahmen prüft `opts.needs` vor dem Start (#1264); ohne Angabe bleibt alles wie bisher. */
-    start: (prompt, opts) => gwExecutorWrap(aiLaufImpl()).start(prompt, opts),
-    status: id => aiLaufImpl().status(id),
-    result: id => aiLaufImpl().result(id),
-    cancel: id => aiLaufImpl().cancel(id)
+    start: (prompt, opts) => aiLaufMitRueckfall(prompt, opts),
+    status: id => aiLaufImplVon(id).status(id),
+    /* Kosten, die der Anbieter erst im Ergebnis nennt, werden nachgebucht (#1711). */
+    result: async id => {
+      const res = await aiLaufImplVon(id).result(id);
+      const e = AI_LAUF_VERBINDUNG[String(id || "")], usd = res && res.usage && res.usage.cost_usd;
+      if (e && usd != null) budgetNachziehen(e.row, {eur:budgetEurAusUsd(usd), vorher:(e.schaetzung || 0)});
+      return res;
+    },
+    cancel: id => aiLaufImplVon(id).cancel(id)
   };
 }
 /* ---------- Anschluss der eigenen Web-App (#662): GitHub-REST mit Fine-grained Token ----------
@@ -4365,7 +4657,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.22", APP_BUILD = "abe51ca567f7", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.22", APP_BUILD = "5dab6edb7e78", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -4457,7 +4749,7 @@ document.addEventListener("click", ev => {
    Das Buch zeigt dieselben Zeilen mit Herkunft, überschreibt aber wie bisher nur Verbindung und Modell
    (ghostwriter.yml → ai_providers.default). Aufgelöst wird feldweise: eigener Wert (auch leer) vor geerbtem
    vor der Vorgabe der Verbindung. Position 1 wird zuerst versucht; `boss` bleibt als Altform in der Datei. */
-const KIZ_FELDER = ["enabled", "model", "key_name", "base_url", "boss"];
+const KIZ_FELDER = ["enabled", "model", "key_name", "base_url", "boss", "limit_runs", "limit_eur"];
 function kizHat(o, k){ return !!o && Object.prototype.hasOwnProperty.call(o, k); }
 /* Art einer Zeile: steht in der Liste (`type`); alte Aufrufer ohne Art erkennen sie an der Kennung (#1709). */
 const KIZ_ARTEN = ["openhands", "anthropic", "google", "openai"];
@@ -4473,6 +4765,7 @@ function kizVorgabe(def, f){
   if (f === "key_name") return String(def.key_name || "");
   if (f === "base_url") return String(def.base_url || "");
   if (f === "model") return String(def.model || "");
+  if (f === "limit_runs" || f === "limit_eur") return null;
   return "";
 }
 /* Eine Zeile: eigenes Feld (auch leer) vor geerbtem vor Vorgabe; `origin` nennt je Feld die Herkunft.
@@ -4554,16 +4847,20 @@ function kizTabelle(o){
     const pos = level === "library"
       ? `<input id="${pre}-pos-${def.id}" type="number" min="1" step="1" value="${platz}" style="width:64px"${sperre}>`
       : `${platz}<div class="dim">${level === "book" ? "Reihenfolge der Bibliothek" : "aus Bibliothek"}</div>`;
+    /* Tageslimits je Verbindung (#1711): in der Bibliothek gesetzt, in Serie und Buch nur gezeigt. */
+    const limit = level === "library"
+      ? `<div class="row" style="gap:4px"><input id="${pre}-run-${def.id}" type="number" min="1" step="1" value="${r.limit_runs != null ? esc(String(r.limit_runs)) : ""}" placeholder="Läufe" style="width:64px"${sperre}><input id="${pre}-eur-${def.id}" type="number" min="0" step="0.01" value="${r.limit_eur != null ? esc(String(r.limit_eur)) : ""}" placeholder="€" style="width:64px"${sperre}></div>`
+      : `<span class="dim">${r.limit_runs != null ? esc(String(r.limit_runs)) + " Läufe" : "kein Limit"}</span>${r.limit_eur != null ? `<div class="dim">≈ ${esc(String(r.limit_eur).replace(".", ","))} €</div>` : ""}`;
     const st = typeof o.status === "function" ? o.status(r) : null;
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
-    return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${status}</td></tr>`;
+    return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
   }).join("");
   /* Denkmodus-Hinweis bei OpenAI-kompatiblen Verbindungen (#1391): über die Schnittstelle lässt er sich hier nicht abschalten. */
   const denk = defs.some(d => kizArt(d) === "openai_compatible")
     ? `<p class="dim" style="margin:6px 0 0">Modelle mit Denkmodus (etwa <code>qwen3</code>) antworten mit eingeschaltetem Denken und brauchen ein Vielfaches an Zeit. Abschalten geht hier nicht: lege im Server ein Modell mit <code>think: false</code> an und trage seinen Namen ein (#1391).</p>`
     : "";
   const adresse = defs.some(d => kizArt(d) === "openai_compatible") ? " · Adresse" : "";
-  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Modell${adresse}</td><td class="dim">KEY_NAME</td><td class="dim">Position</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
+  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Modell${adresse}</td><td class="dim">KEY_NAME</td><td class="dim">Position</td><td class="dim">Limit je Tag</td><td class="dim">Status</td></tr>${rows}</table>${denk}`;
 }
 /* Eingaben lesen: nur gesetzte Felder kommen zurück (fehlt = erben). `leser(id)` liefert Wert bzw. checked.
    Name und Position gelten nur in der Bibliothek: die Verbindung selbst gehört der Bibliothek (#1709). */
@@ -4699,7 +4996,11 @@ function kiuTabelle(o){
     const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>`;
     const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
     const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
-    const limit = `<span class="dim" title="Guthaben oder Limit folgt mit A4 (#1711)">–</span>`;
+    /* Nutzung heute und Tageslimit je Verbindung (#1711, A4); die Rechnung liegt in budget-web.js. */
+    const budget = typeof budgetText === "function" ? budgetText(row, o.jetzt) : "";
+    const limit = budget
+      ? `<span class="${/Limit erreicht/.test(budget) ? "" : "dim"}"${/Limit erreicht/.test(budget) ? ' style="color:var(--text-danger-strong)"' : ""}>${esc(budget)}</span>`
+      : `<span class="dim">–</span>`;
     const fehler = stand && stand.state === "Fehler" ? `<span style="color:var(--text-danger-strong)">${esc(stand.text || "Fehler")}</span>` : `<span class="dim">–</span>`;
     const aktion = art === "sandbox"
       ? `<a class="btn" href="#setohcheck" data-act="set-oh-check">Sandbox-Block</a>`
@@ -4707,7 +5008,7 @@ function kiuTabelle(o){
       : `<button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre}>Prüfen</button>`;
     return `<tr><td>${name}</td><td>${status}</td><td>${modell}</td><td>${limit}</td><td>${fehler}</td><td>${aktion}</td></tr>`;
   }).join("");
-  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Guthaben oder Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;
+  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Nutzung heute und Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;
 }
 /* Die Karte für den Reiter „KI“: Überschrift, Satz zur kostenlosen Prüfung, „Alle prüfen“, Tabelle, Statuszeile. */
 function kiuCard(o){
@@ -4716,7 +5017,7 @@ function kiuCard(o){
   const sperre = o.sperre ? " disabled" : "";
   const alle = offen ? `<button class="btn" data-act="kiu-check-all"${sperre}>Alle prüfen</button>` : "";
   return `<section class="card"><b>Übersicht der Verbindungen</b>
-    <p class="dim" style="margin:6px 0">Eine Zeile je Verbindung mit Status, Modell und Antwortzeit. <b>Prüfen kostet nichts:</b> es liest Schlüsselart, Modellliste und Abkündigungsdatum und ruft kein Modell auf. Der Schlüssel bleibt in diesem Browser und steht in keiner Meldung. Guthaben oder Limit folgt mit A4.</p>
+    <p class="dim" style="margin:6px 0">Eine Zeile je Verbindung mit Status, Modell und Antwortzeit. <b>Prüfen kostet nichts:</b> es liest Schlüsselart, Modellliste und Abkündigungsdatum und ruft kein Modell auf. Der Schlüssel bleibt in diesem Browser und steht in keiner Meldung. Die Spalte <b>Nutzung heute und Limit</b> zählt Läufe und Kosten des Tages; das Limit setzt die Bibliothek je Verbindung, es gilt ab 0:00 wieder neu.</p>
     ${alle}
     ${kiuTabelle(Object.assign({}, o, {rows}))}
     <div class="dim" id="setkiu" role="status" style="margin-top:6px">${esc(o.hinweis || "")}</div></section>`;
@@ -6368,6 +6669,11 @@ async function kiSaveAccesses(){
     if (key && !/^[A-Z][A-Z0-9_]*$/.test(key)) throw {message:`KEY_NAME für ${r.name} ist ungültig: ${key}`};
     const name = (($("ki-access-name-" + r.id) || {}).value || "").trim() || r.name;
     const e = {enabled:on, model, key_name:key || r.key_name, type:r.type, position:r.platz};
+    /* Tageslimit je Verbindung (#1711): leer heißt kein Limit; eigene Server brauchen keins. */
+    const lr = Number((($("ki-access-run-" + r.id) || {}).value || "").trim());
+    const le = Number(String((($("ki-access-eur-" + r.id) || {}).value || "").trim()).replace(",", "."));
+    e.limit_runs = lr > 0 ? Math.round(lr) : null;
+    e.limit_eur = Number.isFinite(le) && le > 0 ? Math.round(le * 100) / 100 : null;
     if (r.type === "openai_compatible"){
       const u = (($("ki-access-url-" + r.id) || {}).value || "").trim();
       if (u) e.base_url = u; else if (r.base_url) e.base_url = r.base_url;
@@ -6386,7 +6692,7 @@ async function kiSaveAccesses(){
   const boss = gelesen.find(g => g.e.enabled) || null;
   /* `boss` bleibt als Altform in der Datei: die erste eingeschaltete Verbindung, also Position 1 (#1322a, #1709). */
   if (boss) raw[boss.id].boss = true;
-  if (!confirm("KI-Verbindungen der Bibliothek speichern?\n\n" + gelesen.map(g => `${g.e.position}. ${g.e.name || g.id}: ${g.e.enabled ? "an" : "aus"}${g.e.model ? ", " + g.e.model : ""}${g.e.base_url ? ", " + g.e.base_url : ""}${g.e.boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
+  if (!confirm("KI-Verbindungen der Bibliothek speichern?\n\n" + gelesen.map(g => `${g.e.position}. ${g.e.name || g.id}: ${g.e.enabled ? "an" : "aus"}${g.e.model ? ", " + g.e.model : ""}${g.e.base_url ? ", " + g.e.base_url : ""}${g.e.limit_runs ? ", " + g.e.limit_runs + " Läufe/Tag" : ""}${g.e.limit_eur ? ", ≈ " + String(g.e.limit_eur).replace(".", ",") + " €/Tag" : ""}${g.e.boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
   const data = (cur && window.jsyaml.load(cur.text || "")) || {};
   const schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
@@ -9209,6 +9515,9 @@ async function kiStartAnalysis(form){
   KI.msg = viaOpenHands
     ? `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über die OpenHands-Verbindung gestartet. Der Stand steht unten; die Sandbox committet Ergebnis und Befunde ins Repository.`
     : `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über die GitHub-Action gestartet. Die Action braucht ANTHROPIC_API_KEY oder OPENAI_API_KEY als Repository-Secret.`;
+  /* Hat eine andere Position übernommen (#1711), nennt der Satz sie und den Grund. */
+  const uebernahme = GW_PORTS.ai && typeof GW_PORTS.ai.uebernahme === "function" ? String(GW_PORTS.ai.uebernahme() || "") : "";
+  if (uebernahme) KI.msg += " " + uebernahme;
   return "";
 }
 function wholeBookPanel(){
