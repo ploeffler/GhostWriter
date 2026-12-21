@@ -1347,12 +1347,14 @@ function kiAccessRows(){
     const alt = def.id === "local" ? String(((SET.aiLib || {}).local_server || {}).url || "") : "";
     rows.push({id:def.id, type:def.type, once:def.once, name:String(c.name || def.name), model:String(c.model || def.model || ""),
       key_name:String(c.key_name || def.key_name || ""), base_url:String(c.base_url || alt || def.base_url || ""),
+      limit_runs:c.limit_runs, limit_eur:c.limit_eur,
       boss:c.boss === true, position:pos(def.id), def});
   }
   for (const [id, c] of Object.entries(raw)){
     if (KI_ACCESS_TYPES.some(d => d.id === id) || gone.includes(id) || !c || typeof c !== "object") continue;
     rows.push({id, type:String(c.type || "openai_compatible"), once:false, deletable:true, name:String(c.name || id), model:String(c.model || ""),
-      key_name:String(c.key_name || "LOCAL_API_KEY"), base_url:String(c.base_url || ""), boss:c.boss === true, position:pos(id)});
+      key_name:String(c.key_name || "LOCAL_API_KEY"), base_url:String(c.base_url || ""),
+      limit_runs:c.limit_runs, limit_eur:c.limit_eur, boss:c.boss === true, position:pos(id)});
   }
   for (const x of extra){
     if (gone.includes(x.id) || rows.some(r => r.id === x.id)) continue;
