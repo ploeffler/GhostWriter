@@ -24,6 +24,23 @@ def index(job, pred):
 
 
 class SiteWorkflowTest(unittest.TestCase):
+    def test_pages_of_the_site_repo_are_checked_after_publishing(self):
+        """#925: Nach dem Schieben ins Seiten-Repo sagt der Lauf, ob Pages dort auf GitHub Actions steht."""
+        publish = index('build', lambda s: s.get('name') == 'In das Seiten-Repo schieben')
+        check = index('build', lambda s: s.get('name') == 'Pages im Seiten-Repo prüfen')
+        self.assertLess(publish, check)
+        step = steps('build')[check]
+        self.assertEqual(step['if'], "steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo != ''")
+        self.assertEqual(set(step['env']), {'GH_TOKEN', 'SITE_REPO'})
+        self.assertNotIn('exit 1', step['run'])
+        self.assertIn('/pages', step['run'])
+        self.assertIn('build_type', step['run'])
+        self.assertIn('GitHub Actions', step['run'])
+        self.assertIn('GITHUB_STEP_SUMMARY', step['run'])
+        commands = [line.strip() for line in step['run'].splitlines() if line.strip() and not line.strip().startswith('#')]
+        self.assertFalse([line for line in commands if '--jq' in line], "gh api --jq gibt bei 404 den Fehlertext aus (#1272)")
+        self.assertTrue(all('| jq -r' in line for line in commands if line.startswith(('build_type=', 'url='))))
+
     def test_pages_check_runs_before_configure_pages(self):
         check = index('build', lambda s: s.get('id') == 'pages')
         configure = index('build', lambda s: str(s.get('uses', '')).startswith('actions/configure-pages'))

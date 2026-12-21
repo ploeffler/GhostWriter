@@ -135,6 +135,26 @@ jobs:
           SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
         run: |
           python scripts/site_publish.py _site --repo "${{ steps.build.outputs.site_repo }}"
+      - name: Pages im Seiten-Repo prüfen
+        if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_REPO: ${{ steps.build.outputs.site_repo }}
+        run: |
+          # Das Seiten-Repo ist öffentlich; die Antwort ist ohne Schlüssel des Seiten-Repos lesbar (#925).
+          # Fehlt Pages (HTTP 404), schreibt `gh api` den Fehlertext nach stdout; deshalb über eine Pipe lesen (#1272).
+          build_type=$(gh api "repos/$SITE_REPO/pages" 2>/dev/null | jq -r '.build_type // empty' 2>/dev/null || true)
+          url=$(gh api "repos/$SITE_REPO/pages" 2>/dev/null | jq -r '.html_url // empty' 2>/dev/null || true)
+          {
+            echo "### Website im Seiten-Repo"
+            if [ -z "$build_type" ]; then
+              echo "Pages in $SITE_REPO ist nicht eingeschaltet: dort Einstellungen → Pages → Quelle „GitHub Actions“ wählen."
+            elif [ "$build_type" != "workflow" ]; then
+              echo "Pages in $SITE_REPO baut nicht über GitHub Actions (Quelle: $build_type): Einstellungen → Pages → Quelle „GitHub Actions“ wählen."
+            else
+              echo "Pages in $SITE_REPO baut über GitHub Actions${url:+: $url}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Pages prüfen (Quelle GitHub Actions)
         id: pages
         if: steps.build.outputs.publish == 'true' && steps.build.outputs.site_repo == ''
