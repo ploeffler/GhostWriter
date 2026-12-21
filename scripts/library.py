@@ -213,7 +213,18 @@ def duplicates(book_list):
 SITE_REPO = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$')
 
 
-def site_repo_problems(cfg):
+def own_repo(path='.'):
+    """owner/name des Remotes origin; leer, wenn nicht erkennbar (kein Remote, keine GitHub-Adresse)."""
+    try:
+        url = subprocess.run(['git', '-C', str(path), 'remote', 'get-url', 'origin'],
+                             capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    m = re.search(r'github\.com[:/]+([^/]+)/(.+?)(?:\.git)?$', url)
+    return f'{m.group(1)}/{m.group(2)}' if m else ''
+
+
+def site_repo_problems(cfg, own=''):
     """`public.site_repo` (#925): Meldungen zu Name und Gebrauch; fehlt die Angabe, ist alles in Ordnung."""
     pub = (cfg or {}).get('public')
     value = pub.get('site_repo') if isinstance(pub, dict) else None
@@ -223,9 +234,13 @@ def site_repo_problems(cfg):
             or value.split('/', 1)[1] in ('.', '..'):
         return [f'public.site_repo „{value}“ ist kein Repo-Name der Form owner/name '
                 '(Buchstaben, Ziffern, - im Besitzer; Buchstaben, Ziffern, . _ - im Namen)'], []
+    warnings = []
     if pub.get('site') is not True:
-        return [], [f'public.site_repo {value} gilt nur mit public.site: true']
-    return [], []
+        warnings.append(f'public.site_repo {value} gilt nur mit public.site: true')
+    if own and value.lower() == own.lower():
+        warnings.append(f'public.site_repo {value} zeigt auf die Bibliothek selbst: dann erscheint die Seite '
+                        'aus der Bibliothek statt aus einem eigenen Seiten-Repo')
+    return [], warnings
 
 
 def name_check(title_short, book_list, manifest=None):
@@ -915,7 +930,7 @@ def main(argv):
         print(f'✗ Kurztitel „{s}“ mehrfach: {", ".join(br)} – Auflagen-Tags wären nicht eindeutig')
     cfg_file = Path(a.repo, 'ghostwriter.yml')
     cfg = (yaml.safe_load(cfg_file.read_text(encoding='utf-8')) or {}) if cfg_file.is_file() else {}
-    site_errors, site_warnings = site_repo_problems(cfg)
+    site_errors, site_warnings = site_repo_problems(cfg, own=own_repo(a.repo))
     for w in site_warnings:
         print(f'⚠ {w}')
     for e in site_errors:

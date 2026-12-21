@@ -1042,6 +1042,42 @@ class SiteRepoTest(unittest.TestCase):
             self.assertTrue(list(valid.iter_errors({'public': {'site': True, 'site_repo': value}})), value)
             self.assertTrue(self.problems({'public': {'site': True, 'site_repo': value}})[0], value)
 
+    def test_seiten_repo_auf_die_bibliothek_selbst_ist_ein_hinweis(self):
+        errors, warnings = library.site_repo_problems({'public': {'site': True, 'site_repo': 'Owner/Lib'}},
+                                                      own='owner/lib')
+        self.assertEqual(errors, [])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('Bibliothek selbst', warnings[0])
+        self.assertEqual(library.site_repo_problems({'public': {'site': True, 'site_repo': 'owner/seite'}},
+                                                    own='owner/lib'), ([], []))
+
+    def test_own_repo_liest_das_remote(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(['git', 'init', '-q', d], check=True, capture_output=True)
+            self.assertEqual(library.own_repo(d), '')
+            for url, want in (('https://github.com/owner/lib.git', 'owner/lib'),
+                              ('git@github.com:owner/lib.git', 'owner/lib'),
+                              ('git@github.com:owner/lib', 'owner/lib'),
+                              ('https://example.com/owner/lib.git', '')):
+                subprocess.run(['git', '-C', d, 'remote', 'remove', 'origin'], capture_output=True)
+                subprocess.run(['git', '-C', d, 'remote', 'add', 'origin', url], check=True, capture_output=True)
+                self.assertEqual(library.own_repo(d), want, url)
+
+    def test_check_meldet_seiten_repo_auf_der_bibliothek_selbst(self):
+        with tempfile.TemporaryDirectory() as d:
+            def g(*a):
+                subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=d, check=True, capture_output=True)
+            g('init', '-q', '-b', 'main')
+            g('remote', 'add', 'origin', 'git@github.com:owner/lib.git')
+            Path(d, 'ghostwriter.yml').write_text(
+                yaml.safe_dump(dict(STARTER, public={'site': True, 'site_repo': 'owner/lib'})), encoding='utf-8')
+            g('add', '.')
+            g('commit', '-q', '-m', 'starter')
+            r = subprocess.run([sys.executable, str(ROOT / 'scripts/library.py'), 'check',
+                                '--namespace', 'refs/heads', '--repo', d], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('Bibliothek selbst', r.stdout)
+
     def test_check_bibliothek_ohne_angabe_unveraendert(self):
         with tempfile.TemporaryDirectory() as d:
             def g(*a):
