@@ -9,7 +9,7 @@ const KEY = "sk-proj-secret-1234567890";
 function make(over){
   over = over || {};
   const calls = {requests: []};
-  const stored = Object.assign({}, over.stored === undefined ? {gw_openai_key: KEY} : over.stored);
+  const stored = Object.assign({}, over.stored === undefined ? {"gw.ki.keys": JSON.stringify({OPENAI_API_KEY: KEY})} : over.stored);
   const ctx = {
     console, Promise, Object, String, Number, Date, Array, RegExp, Error, JSON, Math, AbortController, setTimeout,
     store: {get: k => (k in stored ? stored[k] : null), set: (k, v) => { stored[k] = v; }},
