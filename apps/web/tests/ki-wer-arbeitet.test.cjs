@@ -96,6 +96,16 @@ function make(o){
   await t.api.kiWhoSave("openai");
   assert.equal(JSON.parse(t.commits[0].diff[0].text).ai.default_provider, "openai");
   assert.equal(t.api.kiProvider().provider, "openai");
+  // Der sichtbare Klickweg erhält vorhandene Verbindungen und sortiert nur den gewählten Standard nach vorn.
+  const openaiWritten = JSON.parse(t.commits[0].diff[0].text).ai;
+  assert.equal(openaiWritten.accesses.openai.position, 1);
+  assert.equal(openaiWritten.accesses.anthropic.enabled, true);
+  assert.equal(openaiWritten.accesses.anthropic.boss, undefined);
+  assert.equal(openaiWritten.accesses.anthropic.position > 1, true);
+  t = make();
+  t.ctx.roleWhy = () => "Keine Berechtigung für diese Änderung.";
+  await assert.rejects(() => t.api.kiWhoSave("google"), e => /Keine Berechtigung/.test(e.message));
+  assert.equal(t.commits.length, 0, "ohne Schreibberechtigung bleibt die bisherige Wahl bestehen");
   t = make({confirm:false});
   await t.api.kiWhoSave("openhands");
   assert.equal(t.commits.length, 0, "ohne Freigabefrage kein Commit");
@@ -109,6 +119,17 @@ function make(o){
   const roles = JSON.parse(t.commits[0].diff[0].text).ai.roles;
   assert.deepEqual(roles, {writing:{provider:"anthropic"}, queue_processing:{provider:"openhands"}}, "nur Ausnahmen stehen in ai.yml");
   assert.match(t.commits[0].msg, /Ausnahmen je Aufgabe geändert/);
+
+  // Die gleiche Wahl bleibt auch als Ausnahme erreichbar, ohne die übrigen Rollen zu überschreiben.
+  t = make({aiLib:{default_provider:"anthropic"}, elements:{
+    "ki-ex-research":{value:"google"}, "ki-ex-writing":{value:"openai"}
+  }});
+  const exceptionsHtml = t.api.kiExceptionCard();
+  assert.match(exceptionsHtml, /<option value="google">Google<\/option>/);
+  assert.match(exceptionsHtml, /<option value="openai">OpenAI<\/option>/);
+  await t.api.kiExceptionSave();
+  assert.deepEqual(JSON.parse(t.commits[0].diff[0].text).ai.roles,
+    {research:{provider:"google"}, writing:{provider:"openai"}});
 
   // 7. Wortwahl: Fachwörter nur in der Darstellung „erweitert“; einfache Wörter gelten sonst
   t = make({aiLib:{default_provider:"openhands"}});
