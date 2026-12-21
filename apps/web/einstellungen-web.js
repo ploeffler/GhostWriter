@@ -1619,8 +1619,8 @@ function kiServerCard(){
 const KI_WHO = [
   {id:"anthropic", name:"Claude (Anthropic)", built:true},
   {id:"openhands", name:"OpenHands", built:true},
-  {id:"google", name:"Google", built:false},
-  {id:"openai", name:"OpenAI", built:false}
+  {id:"google", name:"Google", built:true},
+  {id:"openai", name:"OpenAI", built:true}
 ];
 const KI_EXCEPTION_ROLES = ["research", "writing", "revision", "fact_check", "queue_processing"];
 /* Darstellung aus dem Assistenten-Profil der Bibliothek (assistant.yml); ohne Angabe gilt „übersichtlich“. */
@@ -1706,7 +1706,7 @@ async function kiAiWrite(change, message){
 async function kiWhoSave(id){
   const def = KI_ACCESS_DEFS.find(d => d.id === id), who = KI_WHO.find(w => w.id === id);
   if (!def || !who) throw {message:"Unbekannter Dienst."};
-  if (!who.built) throw {message:who.name + " kommt noch. Wähle Claude (Anthropic) oder OpenHands."};
+  if (!who.built) throw {message:who.name + " ist in dieser Fassung noch nicht verfügbar."};
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
   if (!confirm("Wer arbeitet für dich?\n\nAb jetzt: " + who.name + ".\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben und gilt für die Bibliothek. Schlüsselwerte bleiben auf diesem Gerät.")) return settingsView("ki");
   await kiAiWrite(ai => {

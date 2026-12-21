@@ -31,15 +31,16 @@ function make(o){
 }
 
 (async () => {
-  // 1. Vier Dienste zur Wahl; Google und OpenAI stehen ausgegraut mit „kommt noch“ (#1582)
+  // 1. Vier Dienste zur Wahl, alle vier wählbar (Google und OpenAI seit B1/B2, #1712/#1713)
   let t = make();
   let html = t.api.kiWhoCard();
   assert.match(html, /<b>Wer arbeitet für mich\?<\/b>/);
   for (const n of ["Claude (Anthropic)", "OpenHands", "Google", "OpenAI"]) assert.match(html, new RegExp(n.replace(/[()]/g, "\\$&")));
   assert.match(html, /value="anthropic" data-act="set-ki-who"/);
-  assert.match(html, /value="google" data-act="set-ki-who" disabled/);
-  assert.match(html, /value="openai" data-act="set-ki-who" disabled/);
-  assert.match(html, /kommt noch/);
+  assert.match(html, /value="google" data-act="set-ki-who"/);
+  assert.match(html, /value="openai" data-act="set-ki-who"/);
+  assert.equal(html.includes("kommt noch"), false, "kein Dienst ist mehr angekündigt");
+  assert.equal(/disabled/.test(html), false, "keine Wahl ist ausgegraut");
   assert.match(html, /Gilt für die Bibliothek: <b>noch nicht gewählt<\/b>/);
   assert.match(html, /nur in diesem Browser|in diesem Browser gespeichert|noch kein Schlüssel in diesem Browser/);
 
@@ -80,10 +81,21 @@ function make(o){
   assert.equal(t.api.kiProvider().provider, "anthropic", "die Auswahl wirkt auf den Auftrag");
   assert.equal(JSON.stringify(written).includes(KEY), false, "kein Schlüsselwert in ai.yml");
 
-  // 5. Abgelehnt wird nur, was es noch nicht gibt; ohne Freigabe wird nichts geschrieben
+  // 5. Google und OpenAI lassen sich wählen; Unbekanntes wird abgelehnt, ohne Freigabe wird nichts geschrieben
   t = make();
-  await assert.rejects(() => t.api.kiWhoSave("google"), e => /kommt noch/.test(e.message));
+  await assert.rejects(() => t.api.kiWhoSave("unbekannt"), e => /Unbekannter Dienst/.test(e.message));
   assert.equal(t.commits.length, 0);
+  t = make();
+  t.ctx.setAiYml({ai:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, boss:true}}}});
+  await t.api.kiWhoSave("google");
+  assert.equal(t.commits.length, 1, "Google ist wählbar");
+  assert.equal(JSON.parse(t.commits[0].diff[0].text).ai.default_provider, "google");
+  assert.equal(t.api.kiProvider().provider, "google", "die Wahl wirkt auf den Auftrag");
+  t = make();
+  t.ctx.setAiYml({ai:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, boss:true}}}});
+  await t.api.kiWhoSave("openai");
+  assert.equal(JSON.parse(t.commits[0].diff[0].text).ai.default_provider, "openai");
+  assert.equal(t.api.kiProvider().provider, "openai");
   t = make({confirm:false});
   await t.api.kiWhoSave("openhands");
   assert.equal(t.commits.length, 0, "ohne Freigabefrage kein Commit");
