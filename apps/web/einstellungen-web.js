@@ -1503,6 +1503,11 @@ async function kiSaveAccesses(){
     if (key && !/^[A-Z][A-Z0-9_]*$/.test(key)) throw {message:`KEY_NAME für ${r.name} ist ungültig: ${key}`};
     const name = (($("ki-access-name-" + r.id) || {}).value || "").trim() || r.name;
     const e = {enabled:on, model, key_name:key || r.key_name, type:r.type, position:r.platz};
+    /* Tageslimit je Verbindung (#1711): leer heißt kein Limit; eigene Server brauchen keins. */
+    const lr = Number((($("ki-access-run-" + r.id) || {}).value || "").trim());
+    const le = Number(String((($("ki-access-eur-" + r.id) || {}).value || "").trim()).replace(",", "."));
+    e.limit_runs = lr > 0 ? Math.round(lr) : null;
+    e.limit_eur = Number.isFinite(le) && le > 0 ? Math.round(le * 100) / 100 : null;
     if (r.type === "openai_compatible"){
       const u = (($("ki-access-url-" + r.id) || {}).value || "").trim();
       if (u) e.base_url = u; else if (r.base_url) e.base_url = r.base_url;
@@ -1521,7 +1526,7 @@ async function kiSaveAccesses(){
   const boss = gelesen.find(g => g.e.enabled) || null;
   /* `boss` bleibt als Altform in der Datei: die erste eingeschaltete Verbindung, also Position 1 (#1322a, #1709). */
   if (boss) raw[boss.id].boss = true;
-  if (!confirm("KI-Verbindungen der Bibliothek speichern?\n\n" + gelesen.map(g => `${g.e.position}. ${g.e.name || g.id}: ${g.e.enabled ? "an" : "aus"}${g.e.model ? ", " + g.e.model : ""}${g.e.base_url ? ", " + g.e.base_url : ""}${g.e.boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
+  if (!confirm("KI-Verbindungen der Bibliothek speichern?\n\n" + gelesen.map(g => `${g.e.position}. ${g.e.name || g.id}: ${g.e.enabled ? "an" : "aus"}${g.e.model ? ", " + g.e.model : ""}${g.e.base_url ? ", " + g.e.base_url : ""}${g.e.limit_runs ? ", " + g.e.limit_runs + " Läufe/Tag" : ""}${g.e.limit_eur ? ", ≈ " + String(g.e.limit_eur).replace(".", ",") + " €/Tag" : ""}${g.e.boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
   const data = (cur && window.jsyaml.load(cur.text || "")) || {};
   const schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);

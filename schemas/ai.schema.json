@@ -36,7 +36,9 @@
               "type": {"type": "string", "enum": ["openhands", "anthropic", "google", "openai", "openai_compatible"], "description": "Art der Verbindung (#1709). Fehlt sie, gilt openai_compatible."},
               "name": {"type": "string", "description": "Anzeigename, vor allem für mehrere OpenAI-kompatible Verbindungen (#1709)."},
               "base_url": {"type": "string", "format": "uri"},
-              "note": {"type": "string"}
+              "note": {"type": "string"},
+              "limit_runs": {"type": ["integer", "null"], "minimum": 1, "description": "Tageslimit in Läufen (#1711): so viele Läufe darf diese Verbindung je Kalendertag starten; null oder fehlt = kein Limit. Eigene Server (openai_compatible) dürfen ohne Limit laufen, kostenpflichtige nicht."},
+              "limit_eur": {"type": ["number", "null"], "minimum": 0, "description": "Tageslimit in Euro (#1711), Näherung aus US-Dollar umgerechnet; null oder fehlt = kein Limit."}
             }
             }
         },

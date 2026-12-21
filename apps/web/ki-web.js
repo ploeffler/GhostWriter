@@ -69,6 +69,9 @@ async function kiStartAnalysis(form){
   KI.msg = viaOpenHands
     ? `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über die OpenHands-Verbindung gestartet. Der Stand steht unten; die Sandbox committet Ergebnis und Befunde ins Repository.`
     : `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über die GitHub-Action gestartet. Die Action braucht ANTHROPIC_API_KEY oder OPENAI_API_KEY als Repository-Secret.`;
+  /* Hat eine andere Position übernommen (#1711), nennt der Satz sie und den Grund. */
+  const uebernahme = GW_PORTS.ai && typeof GW_PORTS.ai.uebernahme === "function" ? String(GW_PORTS.ai.uebernahme() || "") : "";
+  if (uebernahme) KI.msg += " " + uebernahme;
   return "";
 }
 function wholeBookPanel(){

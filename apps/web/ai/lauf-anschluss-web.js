@@ -114,16 +114,74 @@ function aiLaufAction(){
   };
 }
 function aiLaufImpl(){ return aiLaufWeg() === "openhands" ? gwExecutorMake("openhands") : aiLaufAction(); }
+/* ---------- Rückfall über die Positionen (#1711, A4) ----------
+   Die Formulare kennen weiter nur `start`. Welche Verbindung wirklich antwortet, entscheidet die Kette der
+   eingeschalteten Verbindungen in ihrer Position (aus der Bibliothek, `kiAccessList`). Vor jedem Versuch wird
+   Budget reserviert; scheitert der Lauf am Schlüssel, am Guthaben, an der Erreichbarkeit oder am Limit, wird
+   die Reservierung freigegeben und derselbe Auftrag geht an die nächste Position. Die Meldung nennt, wer
+   übernommen hat und warum (`aiLaufUebernahme`). Ohne eingeschaltete Verbindung bleibt alles wie bisher. */
+const AI_LAUF_VERBINDUNG = Object.create(null);
+let AI_LAUF_UEBERNAHME = "";
+function aiLaufVerbindungen(){
+  try { if (typeof kiAccessList === "function") return kiAccessList().filter(r => r && r.enabled); } catch (e) {}
+  return [];
+}
+function aiLaufSchluessel(row){
+  try { if (row && row.key_name && typeof kiKeyValue === "function") return String(kiKeyValue(row.key_name) || ""); } catch (e) {}
+  return "";
+}
+function aiLaufImplFuer(row){
+  const art = String((row && row.type) || "openai_compatible"), da = typeof GW_EXECUTORS === "object" && GW_EXECUTORS && GW_EXECUTORS.has(art);
+  return gwExecutorMake(da ? art : "openai_compatible");
+}
+function aiLaufOpts(row, opts, res){
+  const o = Object.assign({}, opts || {});
+  o.key = aiLaufSchluessel(row) || o.key || "";
+  o.model = String((row && row.model) || o.model || "");
+  o.base_url = String((row && row.base_url) || o.base_url || "");
+  o.verbindung = row;
+  o.budget = res;
+  return o;
+}
+function aiLaufUebernahme(){ return AI_LAUF_UEBERNAHME; }
+function aiLaufMerk(id, row, text, schaetzung){
+  const k = String(id || "");
+  if (k) AI_LAUF_VERBINDUNG[k] = {row, text:String(text || ""), schaetzung:Number(schaetzung) || 0};
+  AI_LAUF_UEBERNAHME = String(text || "");
+}
+async function aiLaufMitRueckfall(prompt, opts){
+  const rows = aiLaufVerbindungen();
+  if (!rows.length) return gwExecutorWrap(aiLaufImpl()).start(prompt, opts);
+  const lauf = await budgetLauf(rows, {
+    jetzt: opts && opts.jetzt,
+    kann: row => !gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []),
+    start: async (row, res) => ({id:await gwExecutorWrap(aiLaufImplFuer(row)).start(prompt, aiLaufOpts(row, opts, res))})
+  });
+  aiLaufMerk(lauf.id, lauf.verbindung, lauf.text, lauf.reservierung && lauf.reservierung.kosten);
+  return lauf.id;
+}
+/* Der Anschluss, der einen Lauf begonnen hat: die Verbindung, sonst der bisherige Weg. */
+function aiLaufImplVon(id){
+  const e = AI_LAUF_VERBINDUNG[String(id || "")];
+  return e && e.row ? aiLaufImplFuer(e.row) : aiLaufImpl();
+}
 /* GW_PORTS.ai: der Anschluss, den die Formulare sehen. Die Umsetzung folgt der Einstellung, nicht dem Aufrufer. */
 function aiLaufAnschluss(){
   return {
     provider: () => aiLaufImpl().name,
     use: name => aiLaufWegSet(name),
     capabilities: () => aiLaufImpl().capabilities(),
+    uebernahme: () => aiLaufUebernahme(),
     /* Der Rahmen prüft `opts.needs` vor dem Start (#1264); ohne Angabe bleibt alles wie bisher. */
-    start: (prompt, opts) => gwExecutorWrap(aiLaufImpl()).start(prompt, opts),
-    status: id => aiLaufImpl().status(id),
-    result: id => aiLaufImpl().result(id),
-    cancel: id => aiLaufImpl().cancel(id)
+    start: (prompt, opts) => aiLaufMitRueckfall(prompt, opts),
+    status: id => aiLaufImplVon(id).status(id),
+    /* Kosten, die der Anbieter erst im Ergebnis nennt, werden nachgebucht (#1711). */
+    result: async id => {
+      const res = await aiLaufImplVon(id).result(id);
+      const e = AI_LAUF_VERBINDUNG[String(id || "")], usd = res && res.usage && res.usage.cost_usd;
+      if (e && usd != null) budgetNachziehen(e.row, {eur:budgetEurAusUsd(usd), vorher:(e.schaetzung || 0)});
+      return res;
+    },
+    cancel: id => aiLaufImplVon(id).cancel(id)
   };
 }
