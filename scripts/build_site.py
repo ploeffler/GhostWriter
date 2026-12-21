@@ -312,7 +312,10 @@ class Site:
         repo = self.pub.get('site_repo')
         self.site_repo = repo if isinstance(repo, str) else ''
         self.theme, self.notes = self.pick_theme()
-        self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form'
+        # Links zu Auflagen und „Fehler melden“ zeigen ins Bibliotheks-Repo; bei privater Bibliothek mit
+        # Seiten-Repo kann sie kein Gast öffnen (#925).
+        self.link_repo = '' if (args.private and self.site_repo) else args.repo
+        self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form' and bool(self.link_repo)
         self.index = []
         self.feed = ''   # Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028)
         self.feed_label = 'Änderungen'
@@ -544,12 +547,12 @@ class Site:
             body.append(f'<h2>{esc(t["editions"])}</h2><ul class="plain">' + ''.join(
                 f'<li>{esc(t["edition"])} {esc(e.get("number", ""))}'
                 + (f' <span class="muted">{esc(str(e.get("date", ""))[:10])}</span>' if e.get('date') else '')
-                + (f' – <a href="https://github.com/{esc(self.args.repo)}/releases/tag/{esc(e["tag"])}">{esc(e["tag"])}</a>' if self.args.repo else '')
+                + (f' – <a href="https://github.com/{esc(self.link_repo)}/releases/tag/{esc(e["tag"])}">{esc(e["tag"])}</a>' if self.link_repo else '')
                 + '</li>' for e in b['editions']) + '</ul>')
-        if b['downloads'] and self.args.repo and b['editions']:
+        if b['downloads'] and self.link_repo and b['editions']:
             tag = b['editions'][-1]['tag']
             body.append(f'<p>{esc(t["downloads"])}: ' + ', '.join(
-                f'<a href="https://github.com/{esc(self.args.repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']) + '</p>')
+                f'<a href="https://github.com/{esc(self.link_repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']) + '</p>')
         body.append('</article>')
         self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'], book=b)
         for c in b['chapters']:
@@ -568,9 +571,9 @@ class Site:
                 nav.append(f'<a rel="next" href="{esc(flat[idx + 1][1]["file"])}">{esc(t["next"])}: {esc(flat[idx + 1][1]["title"])} →</a>')
             toc = ''.join(f'<li{" aria-current=\"page\"" if x is s else ""}><a href="{esc(x["file"])}">{esc(x["number"])} {esc(x["title"])}</a></li>' for x in c['sections'])
             report = ''
-            if self.issues and self.args.repo:
+            if self.issues and self.link_repo:
                 title = f'{b["title"]}, {s["number"]} {s["title"]}'
-                report = (f'<p class="report"><a href="https://github.com/{esc(self.args.repo)}/issues/new?title='
+                report = (f'<p class="report"><a href="https://github.com/{esc(self.link_repo)}/issues/new?title='
                           f'{esc(title.replace(" ", "+"))}">{esc(t["report"])}</a></p>')
             draft = f'<p class="notice draft">{esc(t["draft"])}</p>' if s.get('draft') else ''
             body = (f'{self.crumbs(b, True)}'
