@@ -1347,12 +1347,14 @@ function kiAccessRows(){
     const alt = def.id === "local" ? String(((SET.aiLib || {}).local_server || {}).url || "") : "";
     rows.push({id:def.id, type:def.type, once:def.once, name:String(c.name || def.name), model:String(c.model || def.model || ""),
       key_name:String(c.key_name || def.key_name || ""), base_url:String(c.base_url || alt || def.base_url || ""),
+      limit_runs:c.limit_runs, limit_eur:c.limit_eur,
       boss:c.boss === true, position:pos(def.id), def});
   }
   for (const [id, c] of Object.entries(raw)){
     if (KI_ACCESS_TYPES.some(d => d.id === id) || gone.includes(id) || !c || typeof c !== "object") continue;
     rows.push({id, type:String(c.type || "openai_compatible"), once:false, deletable:true, name:String(c.name || id), model:String(c.model || ""),
-      key_name:String(c.key_name || "LOCAL_API_KEY"), base_url:String(c.base_url || ""), boss:c.boss === true, position:pos(id)});
+      key_name:String(c.key_name || "LOCAL_API_KEY"), base_url:String(c.base_url || ""),
+      limit_runs:c.limit_runs, limit_eur:c.limit_eur, boss:c.boss === true, position:pos(id)});
   }
   for (const x of extra){
     if (gone.includes(x.id) || rows.some(r => r.id === x.id)) continue;
@@ -1619,8 +1621,8 @@ function kiServerCard(){
 const KI_WHO = [
   {id:"anthropic", name:"Claude (Anthropic)", built:true},
   {id:"openhands", name:"OpenHands", built:true},
-  {id:"google", name:"Google", built:false},
-  {id:"openai", name:"OpenAI", built:false}
+  {id:"google", name:"Google", built:true},
+  {id:"openai", name:"OpenAI", built:true}
 ];
 const KI_EXCEPTION_ROLES = ["research", "writing", "revision", "fact_check", "queue_processing"];
 /* Darstellung aus dem Assistenten-Profil der Bibliothek (assistant.yml); ohne Angabe gilt „übersichtlich“. */
@@ -1706,7 +1708,7 @@ async function kiAiWrite(change, message){
 async function kiWhoSave(id){
   const def = KI_ACCESS_DEFS.find(d => d.id === id), who = KI_WHO.find(w => w.id === id);
   if (!def || !who) throw {message:"Unbekannter Dienst."};
-  if (!who.built) throw {message:who.name + " kommt noch. Wähle Claude (Anthropic) oder OpenHands."};
+  if (!who.built) throw {message:who.name + " ist in dieser Fassung noch nicht verfügbar."};
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
   if (!confirm("Wer arbeitet für dich?\n\nAb jetzt: " + who.name + ".\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben und gilt für die Bibliothek. Schlüsselwerte bleiben auf diesem Gerät.")) return settingsView("ki");
   await kiAiWrite(ai => {

@@ -31,15 +31,16 @@ function make(o){
 }
 
 (async () => {
-  // 1. Vier Dienste zur Wahl; Google und OpenAI stehen ausgegraut mit „kommt noch“ (#1582)
+  // 1. Vier Dienste zur Wahl, alle vier wählbar (Google und OpenAI seit B1/B2, #1712/#1713)
   let t = make();
   let html = t.api.kiWhoCard();
   assert.match(html, /<b>Wer arbeitet für mich\?<\/b>/);
   for (const n of ["Claude (Anthropic)", "OpenHands", "Google", "OpenAI"]) assert.match(html, new RegExp(n.replace(/[()]/g, "\\$&")));
   assert.match(html, /value="anthropic" data-act="set-ki-who"/);
-  assert.match(html, /value="google" data-act="set-ki-who" disabled/);
-  assert.match(html, /value="openai" data-act="set-ki-who" disabled/);
-  assert.match(html, /kommt noch/);
+  assert.match(html, /value="google" data-act="set-ki-who"/);
+  assert.match(html, /value="openai" data-act="set-ki-who"/);
+  assert.equal(html.includes("kommt noch"), false, "kein Dienst ist mehr angekündigt");
+  assert.equal(/disabled/.test(html), false, "keine Wahl ist ausgegraut");
   assert.match(html, /Gilt für die Bibliothek: <b>noch nicht gewählt<\/b>/);
   assert.match(html, /nur in diesem Browser|in diesem Browser gespeichert|noch kein Schlüssel in diesem Browser/);
 
@@ -80,10 +81,31 @@ function make(o){
   assert.equal(t.api.kiProvider().provider, "anthropic", "die Auswahl wirkt auf den Auftrag");
   assert.equal(JSON.stringify(written).includes(KEY), false, "kein Schlüsselwert in ai.yml");
 
-  // 5. Abgelehnt wird nur, was es noch nicht gibt; ohne Freigabe wird nichts geschrieben
+  // 5. Google und OpenAI lassen sich wählen; Unbekanntes wird abgelehnt, ohne Freigabe wird nichts geschrieben
   t = make();
-  await assert.rejects(() => t.api.kiWhoSave("google"), e => /kommt noch/.test(e.message));
+  await assert.rejects(() => t.api.kiWhoSave("unbekannt"), e => /Unbekannter Dienst/.test(e.message));
   assert.equal(t.commits.length, 0);
+  t = make();
+  t.ctx.setAiYml({ai:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, boss:true}}}});
+  await t.api.kiWhoSave("google");
+  assert.equal(t.commits.length, 1, "Google ist wählbar");
+  assert.equal(JSON.parse(t.commits[0].diff[0].text).ai.default_provider, "google");
+  assert.equal(t.api.kiProvider().provider, "google", "die Wahl wirkt auf den Auftrag");
+  t = make();
+  t.ctx.setAiYml({ai:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, boss:true}}}});
+  await t.api.kiWhoSave("openai");
+  assert.equal(JSON.parse(t.commits[0].diff[0].text).ai.default_provider, "openai");
+  assert.equal(t.api.kiProvider().provider, "openai");
+  // Der sichtbare Klickweg erhält vorhandene Verbindungen und sortiert nur den gewählten Standard nach vorn.
+  const openaiWritten = JSON.parse(t.commits[0].diff[0].text).ai;
+  assert.equal(openaiWritten.accesses.openai.position, 1);
+  assert.equal(openaiWritten.accesses.anthropic.enabled, true);
+  assert.equal(openaiWritten.accesses.anthropic.boss, undefined);
+  assert.equal(openaiWritten.accesses.anthropic.position > 1, true);
+  t = make();
+  t.ctx.roleWhy = () => "Keine Berechtigung für diese Änderung.";
+  await assert.rejects(() => t.api.kiWhoSave("google"), e => /Keine Berechtigung/.test(e.message));
+  assert.equal(t.commits.length, 0, "ohne Schreibberechtigung bleibt die bisherige Wahl bestehen");
   t = make({confirm:false});
   await t.api.kiWhoSave("openhands");
   assert.equal(t.commits.length, 0, "ohne Freigabefrage kein Commit");
@@ -97,6 +119,56 @@ function make(o){
   const roles = JSON.parse(t.commits[0].diff[0].text).ai.roles;
   assert.deepEqual(roles, {writing:{provider:"anthropic"}, queue_processing:{provider:"openhands"}}, "nur Ausnahmen stehen in ai.yml");
   assert.match(t.commits[0].msg, /Ausnahmen je Aufgabe geändert/);
+
+  // Die gleiche Wahl bleibt auch als Ausnahme erreichbar, ohne die übrigen Rollen zu überschreiben.
+  t = make({aiLib:{default_provider:"anthropic"}, elements:{
+    "ki-ex-research":{value:"google"}, "ki-ex-writing":{value:"openai"}
+  }});
+  const exceptionsHtml = t.api.kiExceptionCard();
+  assert.match(exceptionsHtml, /<option value="google">Google<\/option>/);
+  assert.match(exceptionsHtml, /<option value="openai">OpenAI<\/option>/);
+  await t.api.kiExceptionSave();
+  assert.deepEqual(JSON.parse(t.commits[0].diff[0].text).ai.roles,
+    {research:{provider:"google"}, writing:{provider:"openai"}});
+
+  // ai.yml → echte Verbindungsliste → Budget: vorhandene Limits dürfen beim Wählen nicht verschwinden.
+  for (const id of ["google", "openai"]){
+    const configured = {default_provider:"anthropic", accesses:{
+      anthropic:{enabled:false, limit_runs:7, limit_eur:2.5},
+      [id]:{enabled:true, position:2, limit_runs:1, limit_eur:0.25}
+    }};
+    t = make({aiLib:configured, aiYml:{ai:configured}});
+    await t.api.kiWhoSave(id);
+    const savedConfig = JSON.parse(t.commits[0].diff[0].text).ai;
+    assert.equal(savedConfig.accesses[id].limit_runs, 1, "Auswahl erhält das gespeicherte Lauf-Limit");
+    assert.equal(savedConfig.accesses[id].limit_eur, 0.25, "Auswahl erhält das gespeicherte Kosten-Limit");
+    const row = t.api.kiAccessList().find(c => c.id === id);
+    assert.equal(row.limit_runs, 1, "die wirksame Liste reicht das Lauf-Limit an den Anschluss weiter");
+    assert.equal(row.limit_eur, 0.25);
+    const old = t.api.kiAccessList().find(c => c.id === "anthropic");
+    assert.equal(old.limit_runs, 7, "auch die andere Verbindung behält ihre Limits");
+    assert.equal(old.limit_eur, 2.5);
+    harness.run(t.ctx, ["ai/budget-web.js"]);
+    let starts = 0;
+    const opts = {jetzt:"2026-12-22T10:00:00", start:async c => { starts++; return {id:"mock-" + c.id}; }};
+    const run = await t.ctx.budgetLauf(t.api.kiAccessList().filter(c => c.enabled), opts);
+    assert.equal(run.id, "mock-" + id, "die gewählte begrenzte Verbindung startet tatsächlich");
+    assert.equal(starts, 1);
+    await assert.rejects(t.ctx.budgetLauf([row], opts), e => /Limit erreicht/.test(e.message));
+    assert.equal(starts, 1, "das konfigurierte Limit wird nach dem ersten Lauf weiter durchgesetzt");
+  }
+  // Zusätzliche OpenAI-kompatible Verbindungen folgen demselben Projektionsweg.
+  t = make({aiLib:{accesses:{"compat-2":{type:"openai_compatible", enabled:true, limit_runs:3, limit_eur:1.75}}}});
+  const compatible = t.api.kiAccessList().find(c => c.id === "compat-2");
+  assert.equal(compatible.limit_runs, 3);
+  assert.equal(compatible.limit_eur, 1.75);
+  // Fehlende oder null Limits werden niemals durch eine großzügige Vorgabe ersetzt.
+  t = make({aiLib:{accesses:{google:{enabled:true, limit_runs:null, limit_eur:null}}}});
+  harness.run(t.ctx, ["ai/budget-web.js"]);
+  const missingLimit = t.api.kiAccessList().find(c => c.id === "google");
+  assert.equal(missingLimit.limit_runs, null);
+  assert.equal(missingLimit.limit_eur, null);
+  assert.throws(() => t.ctx.budgetReservieren(missingLimit), e => /Ohne Limit kein Lauf/.test(e.message));
 
   // 7. Wortwahl: Fachwörter nur in der Darstellung „erweitert“; einfache Wörter gelten sonst
   t = make({aiLib:{default_provider:"openhands"}});
