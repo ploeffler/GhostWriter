@@ -41,7 +41,8 @@ function make(o){
   assert.match(h, /<\/td><td>ser-m<div class="dim">/, "Modell der Serie ist wirksam");
   assert.match(h, /aus Serie oder Bibliothek/, "Herkunft genannt");
   assert.match(h, /http:\/\/lib:3000\/api/, "URL des eigenen Servers in seiner Zeile");
-  assert.match(h, /Chef/, "Chef sichtbar");
+  assert.match(h, /<td class="dim">Position<\/td>/, "die Reihenfolge steht in der Spalte Position (#1709)");
+  assert.equal(/<td class="dim">Chef<\/td>/.test(h), false, "die Spalte Chef gibt es nicht mehr");
   assert.equal(/<input id="ki-buch-model/.test(h), false, "im Buch keine Eingabefelder für die Zeilen");
   assert.match(h, /<select class="in" id="ki-prov">/, "Anbieterauswahl des Buchs bleibt");
   assert.match(h, /<input id="ki-model" class="in" type="text" value="claude-x"/, "Modell des Buchs bleibt");
@@ -59,14 +60,12 @@ function make(o){
   ctx.$("ki-ser-on-local").value = "an";
   ctx.$("ki-ser-model-local").value = "ser-local";
   ctx.$("ki-ser-url-local").value = "http://ser:8080/api";
-  ctx.$("ki-ser-boss-local").type = "checkbox"; ctx.$("ki-ser-boss-local").checked = true;
   await api.kiSaveSeriesAccesses();
   assert.equal(api.saved.length, 1); assert.equal(api.saved[0].sid, "ser-alt");
-  assert.deepEqual(JSON.parse(JSON.stringify(api.saved[0].block)), {accesses:{local:{enabled:true, model:"ser-local", base_url:"http://ser:8080/api", boss:true}, openhands:{boss:false}}, default_provider:"local"}, "Chef der Serie wechselt; der geerbte Chef wird ausdrücklich zurückgenommen");
+  assert.deepEqual(JSON.parse(JSON.stringify(api.saved[0].block)), {accesses:{local:{enabled:true, model:"ser-local", base_url:"http://ser:8080/api"}}}, "die Serie überschreibt Felder, nicht Reihenfolge oder Chef (#1709)");
   assert.match(ctx.S.msg.html, /KI-Verbindungen der Serie „ser-alt“ gespeichert/);
-  assert.match(ctx.S.msg.html, /Wirksam: Eigener Server/, "wirksame Verbindung wird belegt");
-  assert.match(ctx.S.msg.html, /ser-local/);
-  assert.equal(api.SET.aiSeries.ai.default_provider, "local", "die Ansicht übernimmt den neuen Stand");
+  assert.match(ctx.S.msg.html, /Wirksam: OpenHands/, "wirksam ist die erste eingeschaltete Verbindung der Bibliothek");
+  assert.equal(api.SET.aiSeries.ai.default_provider, undefined, "kein eigener Chef in der Serie");
 
   // Überschreibung entfernen: „erben“ schreibt nichts, der Block bleibt schlank
   ctx = make(); api = ctx.api;
@@ -76,7 +75,6 @@ function make(o){
   assert.match(api.els.app.innerHTML, /ser-m/);
   ctx.$("ki-ser-on-openhands").value = "";
   ctx.$("ki-ser-model-openhands").value = "";
-  ctx.$("ki-ser-boss-openhands").type = "checkbox"; ctx.$("ki-ser-boss-openhands").checked = true;   // geerbter Chef bleibt
   await api.kiSaveSeriesAccesses();
   assert.deepEqual(JSON.parse(JSON.stringify(api.saved[0].block)), {accesses:{}}, "ohne Überschreibung bleibt der Block leer");
   assert.equal(api.SET.aiSeries.ai, undefined, "der ai-Block verschwindet wieder (fehlt = erben)");

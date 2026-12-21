@@ -18,15 +18,19 @@ const KI_PROVIDERS = {
 };
 /* Agenten-Anbieter ohne eigenen Modell-Endpunkt: Schlüssel und Sandbox stehen im OpenHands-Abschnitt. */
 const KI_AGENT_PROVIDERS = {openhands: {name:"OpenHands"}};
-/* Verbindungsregister (#1322a): fünf Verbindungen, je Modell und KEY_NAME. Die Verbindung gilt für die Bibliothek;
-   Serie und Buch dürfen nur Modell und KEY_NAME überschreiben, nie die Verbindung. */
-const KI_ACCESS_DEFS = [
-  {id:"openhands", name:"OpenHands", model:"deepseek-v4.1-flash", key_name:"OPENHANDS_API_KEY", base_url:"https://app.all-hands.dev"},
-  {id:"anthropic", name:"Anthropic", model:"claude-sonnet-5-5", key_name:"ANTHROPIC_API_KEY"},
-  {id:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY"},
-  {id:"openai", name:"OpenAI", model:"gpt-6.1-sol", key_name:"OPENAI_API_KEY"},
-  {id:"local", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api"}
+/* Verbindungen als Liste (#1322a, #1709 A2): vier feste Arten einmal (openhands, anthropic, google, openai),
+   dazu OpenAI-kompatible beliebig oft (auch der eingebaute eigene Server `local`). Je Verbindung Modell,
+   KEY_NAME und Position; Position 1 wird zuerst versucht. Die Verbindung gilt für die Bibliothek; Serie und
+   Buch dürfen nur Modell und KEY_NAME überschreiben, nie die Verbindung. */
+const KI_ACCESS_TYPES = [
+  {id:"openhands", type:"openhands", name:"OpenHands", model:"deepseek-v4.1-flash", key_name:"OPENHANDS_API_KEY", base_url:"https://app.all-hands.dev", once:true},
+  {id:"anthropic", type:"anthropic", name:"Anthropic", model:"claude-sonnet-5-5", key_name:"ANTHROPIC_API_KEY", once:true},
+  {id:"google", type:"google", name:"Google", model:"gemini-3.8-flash", key_name:"GEMINI_API_KEY", once:true},
+  {id:"openai", type:"openai", name:"OpenAI", model:"gpt-6.1-sol", key_name:"OPENAI_API_KEY", once:true},
+  {id:"local", type:"openai_compatible", name:"Eigener Server (OpenAI-kompatibel)", model:"", key_name:"LOCAL_API_KEY", base_url:"http://127.0.0.1:3000/api", once:false}
 ];
+/* Alter Name der Vorgaben; die Zeilen selbst kommen aus kiAccessRows() (#1709). */
+const KI_ACCESS_DEFS = KI_ACCESS_TYPES;
 function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] || {}).name || id; }
 /* Open WebUI bedient die OpenAI-Schnittstelle unter /api (#1378); LM Studio und Ollama brauchen keinen Zusatz. */
 const KI_SRV_DEFAULT = "http://127.0.0.1:3000/api";
@@ -330,7 +334,7 @@ function kiStatus(){
   const proxy = typeof kiProxy === "function" ? kiProxy() : null;
   if (proxy && (!p.provider || p.provider === "chat" || p.provider === "local" || p.provider === "local_openwebui")) return {state:"ok", text:"OpenAI-kompatible Schnittstelle" + (proxy.model ? " · " + proxy.model : "")};
   if ((!p.provider || p.provider === "chat") && accesses.length){
-    const ready = accesses.filter(a => kiKeySet(a.key_name) || (a.id === "local" && a.base_url)).length;
+    const ready = accesses.filter(a => kiKeySet(a.key_name) || (kiAccessType(a) === "openai_compatible" && a.base_url)).length;
     return ready ? {state:"ok", text:ready + " von " + accesses.length + " Verbindungen bereit"} : {state:"warn", text:accesses.length + " Verbindungen, Schlüssel fehlt"};
   }
   if (!p.provider || p.provider === "chat") return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
@@ -1323,6 +1327,56 @@ function kiProviderOptions(want){
   return head + ids.map(id => `<option value="${esc(id)}"${id === cur ? " selected" : ""}>${esc(kiProviderName(id))}</option>`).join("");
 }
 function kiAccessRaw(){ const a = (SET.aiLib || {}).accesses; return a && typeof a === "object" && !Array.isArray(a) ? a : {}; }
+/* Angelegte, noch nicht gespeicherte Verbindungen und zum Löschen vorgemerkte Kennungen (#1709).
+   Beides lebt nur in dieser Sitzung; gespeichert wird erst mit „Verbindungen speichern“. */
+function kiAccessExtra(){ return Array.isArray(SET.accessExtra) ? SET.accessExtra : []; }
+function kiAccessGone(){ return Array.isArray(SET.accessGone) ? SET.accessGone : []; }
+/* Verbindungen der Bibliothek als Liste (#1709): die vier festen Arten und der eingebaute eigene Server
+   stehen immer da, weitere OpenAI-kompatible kommen aus ai.yml (Schlüssel = freie Kennung) oder aus dem
+   Anlegen. Die Übernahme der alten fünf Zugänge ist wiederholbar: fehlt `type`, `name` oder `position`,
+   leitet die App sie hier ab; der bisherige Hauptzugang (`boss`) bekommt Position 1. Nichts wird dabei
+   geschrieben. */
+function kiAccessRows(){
+  const raw = kiAccessRaw(), gone = kiAccessGone(), extra = kiAccessExtra(), rows = [];
+  const pos = id => { const p = Number((raw[id] || {}).position); return p > 0 ? p : 0; };
+  for (const def of KI_ACCESS_TYPES){
+    if (gone.includes(def.id)) continue;
+    const c = raw[def.id] || {};
+    /* Altform: die Adresse des eigenen Servers stand auch in ai.local_server (#1303). */
+    const alt = def.id === "local" ? String(((SET.aiLib || {}).local_server || {}).url || "") : "";
+    rows.push({id:def.id, type:def.type, once:def.once, name:String(c.name || def.name), model:String(c.model || def.model || ""),
+      key_name:String(c.key_name || def.key_name || ""), base_url:String(c.base_url || alt || def.base_url || ""),
+      boss:c.boss === true, position:pos(def.id), def});
+  }
+  for (const [id, c] of Object.entries(raw)){
+    if (KI_ACCESS_TYPES.some(d => d.id === id) || gone.includes(id) || !c || typeof c !== "object") continue;
+    rows.push({id, type:String(c.type || "openai_compatible"), once:false, deletable:true, name:String(c.name || id), model:String(c.model || ""),
+      key_name:String(c.key_name || "LOCAL_API_KEY"), base_url:String(c.base_url || ""), boss:c.boss === true, position:pos(id)});
+  }
+  for (const x of extra){
+    if (gone.includes(x.id) || rows.some(r => r.id === x.id)) continue;
+    rows.push({id:x.id, type:"openai_compatible", once:false, deletable:true, name:String(x.name || x.id), model:"", key_name:"LOCAL_API_KEY",
+      base_url:"", boss:false, position:0});
+  }
+  /* Ohne Position entscheidet die Reihenfolge: der bisherige Hauptzugang zuerst, dann Katalog und Datei. */
+  return rows.map((r, i) => Object.assign(r, {sort:r.position || (r.boss ? 0 : 1000 + i)}))
+    .sort((a, b) => a.sort - b.sort).map((r, i) => Object.assign(r, {platz:i + 1}));
+}
+/* Eine OpenAI-kompatible Verbindung anlegen: freie Kennung, Name vorschlagen, nichts schreiben (#1709). */
+function kiAccessAdd(){
+  const used = new Set([...KI_ACCESS_TYPES.map(d => d.id), ...Object.keys(kiAccessRaw()), ...kiAccessExtra().map(x => x.id)]);
+  let n = 2; while (used.has("compat-" + n)) n++;
+  SET.accessExtra = [...kiAccessExtra(), {id:"compat-" + n, name:"OpenAI-kompatibel " + n}];
+  return librarySettingsView();
+}
+/* Löschen betrifft nur angelegte Verbindungen; die vier festen Arten schaltet man aus (#1709). */
+function kiAccessDel(id){
+  if (KI_ACCESS_TYPES.some(d => d.id === id)) throw {message:"Die vier festen Verbindungen lassen sich nur ausschalten, nicht löschen."};
+  if (!confirm("Verbindung „" + id + "“ löschen? Gespeichert wird erst mit „Verbindungen speichern“.")) return librarySettingsView();
+  SET.accessExtra = kiAccessExtra().filter(x => x.id !== id);
+  SET.accessGone = [...new Set([...kiAccessGone(), id])];
+  return librarySettingsView();
+}
 /* Bekannte Felder in ai.yml (#1379): das Schema ist die Quelle; die Liste hier ist nur der Rückfall,
    wenn es nicht lesbar ist (ein Test hält beide gleich). Altfelder werden beim Speichern übergangen und benannt. */
 const KI_AI_KNOWN_FALLBACK = ["default_provider", "default_model", "accesses", "cloud_consent", "providers", "local_server", "roles", "limits"];
@@ -1336,26 +1390,29 @@ function kiAiRebuild(old, known){
   for (const k of Object.keys(src)){ if (known.includes(k)) ai[k] = src[k]; else skipped.push(k); }
   return {ai, skipped};
 }
+/* Wirksame Verbindungen der Bibliothek als Liste (#1709): Position 1 ist der Chef. */
 function kiAccessList(){
   const raw = kiAccessRaw(), ai = SET.aiLib || {}, legacy = String(ai.default_provider || "").trim();
-  const explicit = KI_ACCESS_DEFS.find(d => raw[d.id] && raw[d.id].boss === true);
-  const enabled = KI_ACCESS_DEFS.filter(d => raw[d.id] ? raw[d.id].enabled !== false : d.id === legacy).map(d => d.id);
-  const boss = (explicit && explicit.id) || (enabled.includes(legacy) ? legacy : "") || enabled[0] || "";
-  return KI_ACCESS_DEFS.map(d => {
-    const c = raw[d.id] || {}, hit = legacy === d.id;
-    return {id:d.id, name:d.name, enabled: c.enabled === true || (c.enabled !== false && hit), model:String(c.model || (hit ? ai.default_model || "" : "") || d.model || ""), key_name:String(c.key_name || d.key_name), boss:d.id === boss, base_url:String(c.base_url || (d.id === "local" ? (ai.local_server || {}).url || d.base_url || "" : ""))};
+  return kiAccessRows().map((r, i) => {
+    const c = raw[r.id] || {}, hit = legacy === r.id;
+    return Object.assign({}, r, {
+      enabled: c.enabled === true || (c.enabled !== false && hit),
+      model: String(c.model || (hit ? ai.default_model || "" : "") || r.model || ""),
+      boss: i === 0, position: r.platz});
   });
 }
+/* Art einer Verbindung: neu steht sie in ai.yml (`type`), alt ergibt sie sich aus der Kennung (#1709). */
+function kiAccessType(c){ return String((c && c.type) || (c && c.id === "local" ? "openai_compatible" : (c && c.id) || "openai_compatible")); }
 function kiAccessStatus(c){
   if (!c.enabled) return {tone:"aus", text:"aus"};
-  if (c.id === "local" && c.base_url) return {tone:"ok", text:"Server eingetragen"};
+  if (kiAccessType(c) === "openai_compatible" && c.base_url) return {tone:"ok", text:"Server eingetragen"};
   if (kiKeySet(c.key_name)) return {tone:"ok", text:"Schlüssel gesetzt"};
   return {tone:"warn", text:"Schlüssel fehlt"};
 }
 function kiAccessCard(){
-  return `<section class="card"><b>KI-Verbindungen der Bibliothek</b><p class="dim" style="margin:6px 0">Fünf Verbindungen: OpenHands, Anthropic, Google, OpenAI und der eigene Server (OpenAI-kompatibel). Je Verbindung Modell und <code>KEY_NAME</code>; beim eigenen Server steht die URL in derselben Zeile. Der Schlüsselwert liegt nur im Browser, nie im Repository. Genau einer ist Chef. Serie und Buch sehen dieselben Zeilen; die Serie überschreibt einzelne Felder, das Buch nur Verbindung und Modell.</p>
-    ${kizTabelle({level:"library", defs:KI_ACCESS_DEFS, eigen:kiAccessRaw(), prefix:"ki-access", models:SET.accessModels, status:kiAccessStatus})}
-    <button class="btn pri" data-act="ki-access-save">Verbindungen speichern</button><div id="setkiaccess" class="dim" role="status" style="margin-top:6px"></div></section>`;
+  return `<section class="card"><b>KI-Verbindungen der Bibliothek</b><p class="dim" style="margin:6px 0">Die vier festen Verbindungen – OpenHands, Anthropic, Google, OpenAI – und beliebig viele OpenAI-kompatible (eigener Server, Open WebUI, Ollama). Je Verbindung Modell und <code>KEY_NAME</code>, bei OpenAI-kompatiblen zusätzlich die Adresse. Die <b>Position</b> bestimmt die Reihenfolge: 1 wird zuerst versucht. Der Schlüsselwert liegt nur im Browser, nie im Repository. Serie und Buch sehen dieselben Zeilen; die Serie überschreibt einzelne Felder, das Buch nur Verbindung und Modell.</p>
+    ${kizTabelle({level:"library", defs:kiAccessRows(), eigen:kiAccessRaw(), prefix:"ki-access", models:SET.accessModels, status:kiAccessStatus})}
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn" data-act="ki-access-add">OpenAI-kompatible Verbindung hinzufügen</button><button class="btn pri" data-act="ki-access-save">Verbindungen speichern</button></div><div id="setkiaccess" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
 /* ---------- Serie und Buch: dieselben Zeilen (#1440, Q346) ----------
    Die Serie überschreibt einzelne Felder in series/<id>/series.yml (ai.accesses, ai.default_provider); fehlt ein
@@ -1365,9 +1422,9 @@ function kiSeriesAi(){ const a = SET.aiSeries || {}; return a.ai && typeof a.ai 
 function kiSeriesCard(){
   const sid = kiSeriesId();
   if (!sid) return `<section class="card"><b>KI-Verbindungen der Serie</b><p class="dim" style="margin:6px 0">Keine Serie geöffnet. Öffne eine Serie, um ihre Verbindungen zu sehen; ohne Serie gilt der Bibliotheksstandard.</p></section>`;
-  const geerbt = kizReihen(KI_ACCESS_DEFS, kiAccessRaw(), {});
+  const geerbt = kizReihen(kiAccessRows(), kiAccessRaw(), {});
   return `<section class="card"><b>KI-Verbindungen der Serie „${esc(sid)}“</b><p class="dim" style="margin:6px 0">Dieselben Zeilen wie in der Bibliothek. „erben“ übernimmt den Wert der Bibliothek; „aus“ heißt: die Serie nutzt diese Verbindung nicht. Gespeichert wird in <code>series/${esc(sid)}/series.yml</code> unter <code>ai</code>.</p>
-    ${kizTabelle({level:"series", defs:KI_ACCESS_DEFS, eigen:kiSeriesAi().accesses || {}, geerbt, prefix:"ki-ser", models:SET.accessModels, status:kiAccessStatus})}
+    ${kizTabelle({level:"series", defs:kiAccessRows(), eigen:kiSeriesAi().accesses || {}, geerbt, prefix:"ki-ser", models:SET.accessModels, status:kiAccessStatus})}
     <button class="btn pri" data-act="ki-series-save">Verbindungen der Serie speichern</button><div id="setkiseries" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
 function kiSeriesLesen(){
@@ -1377,14 +1434,14 @@ async function kiSaveSeriesAccesses(){
   const sid = kiSeriesId(); if (!sid) throw {message:"Keine Serie geöffnet; nichts gespeichert."};
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("series.update") : ""; if (denied) throw {message:denied};
   if (!GW_PORTS.series || typeof GW_PORTS.series.aiSave !== "function") throw {message:"Serien lassen sich hier nicht speichern."};
-  const geerbt = kizReihen(KI_ACCESS_DEFS, kiAccessRaw(), {});
-  const werte = kizWerte({level:"series", defs:KI_ACCESS_DEFS, geerbt, prefix:"ki-ser", leser:kiSeriesLesen()});
-  const block = kizBlock(KI_ACCESS_DEFS, werte, geerbt);
-  const w = kizWirksam(kizReihen(KI_ACCESS_DEFS, werte, geerbt), KI_ACCESS_DEFS);
-  if (!confirm("KI-Verbindungen der Serie „" + sid + "“ speichern?\n\n" + KI_ACCESS_DEFS.map(d => {
+  const rows = kiAccessRows(), geerbt = kizReihen(rows, kiAccessRaw(), {});
+  const werte = kizWerte({level:"series", defs:rows, geerbt, prefix:"ki-ser", leser:kiSeriesLesen()});
+  const block = kizBlock(rows, werte, geerbt);
+  const w = kizWirksam(kizReihen(rows, werte, geerbt), rows);
+  if (!confirm("KI-Verbindungen der Serie „" + sid + "“ speichern?\n\n" + rows.map(d => {
       const row = werte[d.id] || {};
       const state = row.enabled === undefined ? "erbt" : row.enabled ? "an" : "aus";
-      return d.name + ": " + state + (row.model ? ", " + row.model : "") + (row.boss ? " (Chef)" : "");
+      return d.name + ": " + state + (row.model ? ", " + row.model : "");
     }).join("\n") + "\n\nDie Änderung wird als Commit in series/" + sid + "/series.yml geschrieben; Schlüsselwerte bleiben auf diesem Gerät.")) return;
   await GW_PORTS.series.aiSave(sid, block);
   const leer = !Object.keys(block.accesses).length && !block.default_provider;
@@ -1394,7 +1451,7 @@ async function kiSaveSeriesAccesses(){
   return librarySettingsView();
 }
 function kiKeyNamesCard(){
-  const names = [...new Set([...KI_ACCESS_DEFS.map(d => d.key_name), ...Object.keys(kiKeys())])].sort();
+  const names = [...new Set([...kiAccessRows().map(d => d.key_name), ...Object.keys(kiKeys())])].filter(Boolean).sort();
   const rows = names.map(n => `<tr><td><code>${esc(n)}</code></td><td>${kiKeySet(n) ? "gesetzt" : "nicht gesetzt"}</td><td><button class="btn" data-act="set-ki-key-del" data-id="${esc(n)}">Löschen</button></td></tr>`).join("");
   return `<section class="card"><b>Schlüssel</b><p class="dim" style="margin:6px 0">Zentrale Ablage auf diesem Gerät. Die KI-Verbindungen verweisen nur auf den <code>KEY_NAME</code>; Werte werden nie angezeigt und nie ins Repository geschrieben.</p>
     <table class="kv">${rows}</table>
@@ -1402,10 +1459,11 @@ function kiKeyNamesCard(){
     <div id="setkeyname" class="dim" role="status" style="margin-top:6px"></div></section>`;
 }
 function kiAccessModelUrl(c){
-  if (c.id === "local") return kiOpenAiBase(c.base_url) + "/v1/models";
-  if (c.id === "openhands") return "https://app.all-hands.dev/api/v1/settings";   // #1362: /api/v1/models gibt es bei OpenHands nicht
-  if (c.id === "anthropic") return "https://api.anthropic.com/v1/models";
-  if (c.id === "google") return "https://generativelanguage.googleapis.com/v1beta/models";
+  const type = kiAccessType(c);
+  if (type === "openai_compatible") return kiOpenAiBase(c.base_url) + "/v1/models";
+  if (type === "openhands") return "https://app.all-hands.dev/api/v1/settings";   // #1362: /api/v1/models gibt es bei OpenHands nicht
+  if (type === "anthropic") return "https://api.anthropic.com/v1/models";
+  if (type === "google") return "https://generativelanguage.googleapis.com/v1beta/models";
   return "https://api.openai.com/v1/models";
 }
 /* OpenHands kennt keine Modellliste; die Modelle stehen in den LLM-Profilen der Einstellungen (llm_profiles.profiles[*].model). */
@@ -1418,16 +1476,17 @@ function kiOhProfileModels(b){
 const kiAccessMsgEl = id => $("ki-access-msg-" + id) || $("ki-ser-msg-" + id) || $("setkiaccess") || $("setkiseries");
 async function kiFetchAccessModels(id){
   const c = kiAccessList().find(x => x.id === id); if (!c) throw {message:"Unbekannte Verbindung."};
-  const key = kiKeyValue(c.key_name); if (!key && id !== "local") throw {message:"Für " + c.name + " fehlt der Schlüssel " + c.key_name + "."};
+  const type = kiAccessType(c), key = kiKeyValue(c.key_name);
+  if (!key && type !== "openai_compatible") throw {message:"Für " + c.name + " fehlt der Schlüssel " + c.key_name + "."};
   let url = kiAccessModelUrl(c), headers = {"Accept":"application/json"};
-  if (id === "anthropic") headers["x-api-key"] = key, headers["anthropic-version"] = "2023-06-01";
-  else if (id === "google") url += (url.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(key);
+  if (type === "anthropic") headers["x-api-key"] = key, headers["anthropic-version"] = "2023-06-01";
+  else if (type === "google") url += (url.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(key);
   else if (key) headers.Authorization = "Bearer " + key;
   const r = await fetch(url, {headers, cache:"no-store"});
   if (!r.ok) throw {message:"Modellliste nicht erreichbar (HTTP " + r.status + ")."};
   /* #1362: Antwort kann HTML sein (falscher Pfad, Anmeldeseite); dann klare Meldung statt „Unexpected token '<'“. */
   const b = await r.json().catch(() => { throw {message:"Die Modellliste von " + c.name + " ist keine gültige Antwort (kein JSON). Adresse und Schlüssel prüfen."}; });
-  const raw = id === "openhands" ? kiOhProfileModels(b) : ((b && (b.data || b.models || b.items)) || []);
+  const raw = type === "openhands" ? kiOhProfileModels(b) : ((b && (b.data || b.models || b.items)) || []);
   const list = [...new Set((Array.isArray(raw) ? raw : []).map(x => String(typeof x === "string" ? x : (x && (x.id || x.name || x.model)) || "").replace(/^models\//, "")).filter(Boolean))];
   if (!list.length) throw {message:"Die Verbindung hat keine Modelle geliefert."};
   SET.accessModels = Object.assign({}, SET.accessModels || {}, {[id]:list});
@@ -1436,26 +1495,41 @@ async function kiFetchAccessModels(id){
 }
 async function kiSaveAccesses(){
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
-  const raw = {}; let boss = "";
-  for (const d of KI_ACCESS_DEFS){
-    const on = !!(($("ki-access-on-" + d.id) || {}).checked), model = (($("ki-access-model-" + d.id) || {}).value || "").trim();
-    const key = (($("ki-access-key-" + d.id) || {}).value || "").trim().toUpperCase();
-    if (key && !/^[A-Z][A-Z0-9_]*$/.test(key)) throw {message:`KEY_NAME für ${d.name} ist ungültig: ${key}`};
-    raw[d.id] = {enabled:on, model, key_name:key || d.key_name};
-    if (d.id === "local"){ const u = (($("ki-access-url-" + d.id) || {}).value || "").trim(); if (u) raw[d.id].base_url = u; }
-    if (($("ki-access-boss-" + d.id) || {}).checked) boss = d.id;
+  const rows = kiAccessRows(), gelesen = [];
+  for (const r of rows){
+    const on = !!(($("ki-access-on-" + r.id) || {}).checked), model = (($("ki-access-model-" + r.id) || {}).value || "").trim();
+    const key = (($("ki-access-key-" + r.id) || {}).value || "").trim().toUpperCase();
+    if (key && !/^[A-Z][A-Z0-9_]*$/.test(key)) throw {message:`KEY_NAME für ${r.name} ist ungültig: ${key}`};
+    const name = (($("ki-access-name-" + r.id) || {}).value || "").trim() || r.name;
+    const e = {enabled:on, model, key_name:key || r.key_name, type:r.type, position:r.platz};
+    if (r.type === "openai_compatible"){
+      const u = (($("ki-access-url-" + r.id) || {}).value || "").trim();
+      if (u) e.base_url = u; else if (r.base_url) e.base_url = r.base_url;
+      e.name = name;
+    }
+    if (!e.key_name) throw {message:`Für ${name} fehlt der KEY_NAME.`};
+    if (r.type === "openai_compatible" && !e.base_url) throw {message:`Für ${name} fehlt die Adresse des Servers.`};
+    const pos = Number((($("ki-access-pos-" + r.id) || {}).value || "").trim());
+    gelesen.push({id:r.id, e, platz:pos > 0 ? Math.round(pos) : r.platz});
   }
-  if (!boss) boss = KI_ACCESS_DEFS.find(d => raw[d.id].enabled)?.id || "";
-  if (boss) raw[boss].boss = true;
-  if (!confirm("KI-Verbindungen der Bibliothek speichern?\n\n" + KI_ACCESS_DEFS.map(d => `${d.name}: ${raw[d.id].enabled ? "an" : "aus"}${raw[d.id].model ? ", " + raw[d.id].model : ""}${raw[d.id].boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
+  /* Position bestimmt die Reihenfolge: sortieren und lückenlos 1..n vergeben (#1709). */
+  gelesen.sort((a, b) => a.platz - b.platz);
+  gelesen.forEach((g, i) => { g.e.position = i + 1; });
+  const raw = {};
+  for (const g of gelesen) raw[g.id] = g.e;
+  const boss = gelesen.find(g => g.e.enabled) || null;
+  /* `boss` bleibt als Altform in der Datei: die erste eingeschaltete Verbindung, also Position 1 (#1322a, #1709). */
+  if (boss) raw[boss.id].boss = true;
+  if (!confirm("KI-Verbindungen der Bibliothek speichern?\n\n" + gelesen.map(g => `${g.e.position}. ${g.e.name || g.id}: ${g.e.enabled ? "an" : "aus"}${g.e.model ? ", " + g.e.model : ""}${g.e.base_url ? ", " + g.e.base_url : ""}${g.e.boss ? " (Chef)" : ""}`).join("\n") + "\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben. Schlüsselwerte bleiben auf diesem Gerät.")) return;
   const branch = await defaultBranch(), cur = await getFile("ai.yml", branch, true).catch(() => null);
   const data = (cur && window.jsyaml.load(cur.text || "")) || {};
   const schema = JSON.parse((await getFile("schemas/ai.schema.json", branch, true)).text);
   const old = data.ai && typeof data.ai === "object" && !Array.isArray(data.ai) ? data.ai : (SET.aiLib || {});
   const built = kiAiRebuild(old, kiAiKnownFields(schema)), ai = built.ai;
   ai.accesses = raw;
-  if (boss){ ai.default_provider = boss; if (raw[boss].model) ai.default_model = raw[boss].model; }
-  if (raw.local.base_url) ai.local_server = {url:raw.local.base_url, model:raw.local.model};
+  if (boss){ ai.default_provider = boss.id; if (boss.e.model) ai.default_model = boss.e.model; }
+  else { ai.default_provider = ""; }
+  if (raw.local && raw.local.base_url) ai.local_server = {url:raw.local.base_url, model:raw.local.model};
   data.ai = ai;
   const text = window.jsyaml.dump(data, {lineWidth:-1, noRefs:true, sortKeys:false});
   const errors = []; psCheck(schema, data, "ai", errors);
@@ -1464,6 +1538,7 @@ async function kiSaveAccesses(){
   if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
   await commitDefault(diff, "KI-Verbindungen der Bibliothek geändert", "project.providers.update");
   aiLibSet(ai);
+  SET.accessExtra = []; SET.accessGone = [];
   const skipped = built.skipped.length ? ` Übergangen (unbekannte Felder in <code>ai.yml</code>): ${built.skipped.map(k => `<code>${esc(k)}</code>`).join(", ")}.` : "";
   S.msg = {kind:"ok", html:"<b>KI-Verbindungen gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch; Schlüsselwerte bleiben auf diesem Gerät." + skipped};
   return librarySettingsView();
@@ -1630,11 +1705,14 @@ async function kiWhoSave(id){
   if (!confirm("Wer arbeitet für dich?\n\nAb jetzt: " + who.name + ".\n\nDie Änderung wird als Commit in ai.yml auf dem Standard-Branch geschrieben und gilt für die Bibliothek. Schlüsselwerte bleiben auf diesem Gerät.")) return settingsView("ki");
   await kiAiWrite(ai => {
     const accesses = ai.accesses && typeof ai.accesses === "object" && !Array.isArray(ai.accesses) ? ai.accesses : {};
+    const order = [id, ...Object.keys(accesses).filter(k => k !== id)];
     for (const d of KI_ACCESS_DEFS){
       const e = Object.assign({}, accesses[d.id] || {});
       if (d.id === id){ e.enabled = true; e.boss = true; } else delete e.boss;
       if (Object.keys(e).length) accesses[d.id] = e; else delete accesses[d.id];
     }
+    /* Position 1 ist der Chef (#1709): die gewählte Verbindung rückt nach vorn. */
+    order.forEach((k, i) => { if (accesses[k]) accesses[k].position = i + 1; });
     ai.accesses = accesses; ai.default_provider = id;
     const model = String((accesses[id] || {}).model || def.model || ""); if (model) ai.default_model = model;
   }, "Standard für KI-Aufträge geändert: " + who.name);
@@ -2677,6 +2755,8 @@ document.addEventListener("click", async ev => {
     catch (e) { OH_SESSIONS = []; OH_SESSIONS_MSG = errText(e); }
     return settingsView("ki"); }
   if (a === "set-oh-forget"){ ev.preventDefault(); ohForget(b.dataset.id); OH_SESSIONS_MSG = "Eintrag verworfen."; return settingsView("ki"); }
+  if (a === "ki-access-add"){ ev.preventDefault(); try { return kiAccessAdd(); } catch (e) { S.msg = failMsg(e); return librarySettingsView(); } }
+  if (a === "ki-access-del"){ ev.preventDefault(); try { return kiAccessDel(b.dataset.id); } catch (e) { S.msg = failMsg(e); return librarySettingsView(); } }
   if (a === "ki-access-save"){ ev.preventDefault(); const el = $("setkiaccess"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "ki-access-models"){ ev.preventDefault(); const own = kiAccessMsgEl(b.dataset.id); if (own) own.textContent = "Modelle werden geholt …";
@@ -2811,11 +2891,11 @@ function kiConfigWarnings(){
 }
 /* Wirksame Verbindung (#1440): welche Verbindung antwortet, mit welchem Modell und welcher URL – und woher. */
 function kiWirksamText(){
-  const reihen = kizEbene({defs:KI_ACCESS_DEFS, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}, buch:{}});
-  const w = kizWirksam(reihen, KI_ACCESS_DEFS);
+  const rows = kiAccessRows(), reihen = kizEbene({defs:rows, lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}, buch:{}});
+  const w = kizWirksam(reihen, rows);
   if (!w) return "Keine Verbindung eingeschaltet – Läufe brauchen eine Verbindung in der Bibliothek oder in der Serie.";
   return `Wirksam: <b>${esc(w.name)}</b>` + (w.model ? " · Modell " + esc(w.model) + " (" + esc(kiOriginText(w.origin.model === "own" ? "series" : "library")) + ")" : "")
-    + (w.id === "local" && w.base_url ? " · " + esc(w.base_url) : "");
+    + (w.type === "openai_compatible" && w.base_url ? " · " + esc(w.base_url) : "");
 }
 function kiConfigCard(){
   const rows = kiResolveAll().map(r => `<tr><td>${esc(KI_ROLE_LABEL[r.role] || r.role)}</td>
