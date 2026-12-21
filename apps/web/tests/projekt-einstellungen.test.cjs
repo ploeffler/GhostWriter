@@ -109,12 +109,12 @@ function buch(o){
   // #1382: Buchangaben stehen in den Bucheinstellungen – Anbieter, Plugins und Widerspruch
   const extraKeys = Object.keys(buch().api.PS_EXTRA);
   for (const k of ["provider", "plugins", "consent"]) assert.ok(extraKeys.includes(k), "Buchformular fehlt: " + k);
-  assert.equal(buch().api.PS_EXTRA.provider, "Modellanbieter (Buch)"); assert.equal(buch().api.PS_EXTRA.plugins, "Plugins im Buch"); assert.equal(buch().api.PS_EXTRA.consent, "Cloud-Übertragung (Buch)");
+  assert.equal(buch().api.PS_EXTRA.provider, "KI-Verbindung (Buch)"); assert.equal(buch().api.PS_EXTRA.plugins, "Plugins im Buch"); assert.equal(buch().api.PS_EXTRA.consent, "Cloud-Übertragung (Buch)");
   // Anbieter: Felder mit den Kennungen der bestehenden Buch-Logik, Herkunft genannt
   let b = buch(); await b.api.psExtraOpen("provider");
   assert.equal(b.ctx.S.view, "project-settings-extra");
   let h = b.els.app.innerHTML;
-  assert.match(h, /Modellanbieter \(Buch\)/, "Überschrift des Formulars");
+  assert.match(h, /KI-Verbindung \(Buch\)/, "Überschrift des Formulars");
   assert.match(h, /<select class="in" id="ki-prov">/, "Anbieterauswahl");
   assert.match(h, /<input id="ki-model" class="in" type="text" value="claude-x" placeholder="Modellname"/, "Modell des Buchs");
   assert.match(h, /Herkunft: aus Buch/);

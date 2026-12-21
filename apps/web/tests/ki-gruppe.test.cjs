@@ -44,18 +44,22 @@ function make(o){
   assert.match(api.kiKeysBlock(), /Schlüssel im Browser/);
   assert.doesNotMatch(ohne, /OpenAI-kompatible Schnittstelle/, "der eigene Server steht im Reiter Erweitert");
   assert.match(api.kiServerCard(), /OpenAI-kompatible Schnittstelle/);
-  assert.match(ohne, /KI-Anbieter \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
+  assert.match(ohne, /KI-Verbindungen \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
   assert.match(ohne, /data-act="library-settings-open"/);
   assert.equal(ohne.includes("data-act=\"set-ki-prov-save\""), false, "das Bibliotheksformular steht nicht mehr in den allgemeinen Einstellungen");
   assert.equal(ohne.includes(KEY), false, "gespeicherter Schlüssel darf nie im HTML stehen");
   let libCard = api.kiLibraryProviderCard();
   assert.match(libCard, /data-act="set-ki-prov-save"/);
   assert.match(libCard, /<option value="openhands">OpenHands<\/option>/, "OpenHands ist ein KI-Zugang (#1322a)");
-  assert.match(libCard, /<b>Ausführender Dienst<\/b>/, "Executor und Modellanbieter stehen getrennt");
-  assert.match(libCard, /OpenHands Cloud/);
-  assert.match(libCard, /OpenAI-kompatibler Server/);
-  assert.match(libCard, /Modell im Browser/);
-  assert.match(libCard, /<b>Modellanbieter \(Bibliothek\)<\/b>/);
+  assert.equal(/<b>Ausführender Dienst<\/b>/.test(libCard), false, "der Ausführer steht nur in der Darstellung „erweitert“ (#1708)");
+  api.SET.assistant = {display:"erweitert"};
+  const libCardErw = api.kiLibraryProviderCard();
+  assert.match(libCardErw, /<b>Ausführender Dienst<\/b>/, "in der Darstellung „erweitert“ steht der Ausführer");
+  assert.match(libCardErw, /OpenHands Cloud/);
+  assert.match(libCardErw, /OpenAI-kompatibler Server/);
+  assert.match(libCardErw, /Modell im Browser/);
+  api.SET.assistant = {};
+  assert.match(libCard, /<b>KI-Verbindung \(Bibliothek\)<\/b>/);
   assert.match(libCard, /Schlüssel im Browser/);
   assert.match(libCard, /id="ki-key-anthropic"/);
   ({api} = make({store:{"gw.ki.openhands":KEY}}));
@@ -237,7 +241,7 @@ function make(o){
   assert.equal(al.find(a => a.id === "openhands").key_name, "OPENHANDS_API_KEY");
   assert.equal(al.filter(a => a.boss).length, 1);
   const ac = ar.api.kiAccessCard();
-  assert.match(ac, /KI-Zugänge der Bibliothek/);
+  assert.match(ac, /KI-Verbindungen der Bibliothek/);
   assert.match(ac, /KEY_NAME/);
   assert.match(ac, /OpenHands/);
   assert.match(ac, /Eigener Server \(OpenAI-kompatibel\)/);
@@ -259,7 +263,7 @@ function make(o){
   await alib.api.kiSaveAccesses();
   const asaved = alib.calls.find(c => c.files);
   assert.equal(JSON.stringify({files:asaved.files, message:asaved.message, action:asaved.action}),
-    JSON.stringify({files:["ai.yml"], message:"KI-Zugänge der Bibliothek geändert", action:"project.providers.update"}));
+    JSON.stringify({files:["ai.yml"], message:"KI-Verbindungen der Bibliothek geändert", action:"project.providers.update"}));
   assert.equal(alib.api.SET.aiLib.accesses.openhands.enabled, true);
   assert.equal(alib.api.SET.aiLib.accesses.google.boss, true);
   assert.equal(alib.api.SET.aiLib.accesses.openhands.boss, undefined);
@@ -303,7 +307,7 @@ function make(o){
   await s.api.kiSaveProvider(); assert.equal(s.calls.some(c => c.files), false);
   // Ohne Modellanbieter (Altwerte wie openhands/native): klare Meldung, kein Commit, nichts umgeschrieben
   s = makeSave({inputs:{"ki-prov":"", "ki-model":"deepseek-v4.1-flash"}});
-  await assert.rejects(() => s.api.kiSaveProvider(), e => /Bitte einen Modellanbieter wählen/.test(e.message) && /unverändert/.test(e.message));
+  await assert.rejects(() => s.api.kiSaveProvider(), e => /Bitte eine KI-Verbindung wählen/.test(e.message) && /unverändert/.test(e.message));
   assert.equal(s.calls.some(c => c.files), false, "ohne Modellanbieter wird nichts geschrieben");
   // Leser: kein Commit, verständlicher Grund
   s = makeSave({noWrite:true, inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
@@ -315,7 +319,7 @@ function make(o){
   s = makeSave({inputs:{"ki-prov":"google", "ki-model":"gemini-y"}});
   await s.api.kiSaveProvider();
   assert.equal(JSON.stringify(s.calls.find(c => c.psSet).psSet), JSON.stringify(["ai_providers", "default", {provider:"google", model:"gemini-y"}]));
-  assert.equal(JSON.stringify(s.calls.find(c => c.files)), JSON.stringify({files:["ghostwriter.yml"], message:"KI-Anbieter geändert", action:"project.providers.update"}));
+  assert.equal(JSON.stringify(s.calls.find(c => c.files)), JSON.stringify({files:["ghostwriter.yml"], message:"KI-Verbindung geändert", action:"project.providers.update"}));
   assert.equal(s.calls.find(c => c.psCheck).psCheck, "ai_providers.default");
   assert.equal(s.ctx.S.msg.kind, "ok");
 

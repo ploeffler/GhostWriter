@@ -55,12 +55,12 @@ function make(o){
   assert.match(card, /data-act="lib-assistant-save"/);
 
   await api.librarySettingsView();
-  assert.match(app.innerHTML, /KI-Standard|Modellanbieter \(Bibliothek\)/);
+  assert.match(app.innerHTML, /KI-Standard|KI-Verbindung \(Bibliothek\)/);
   assert.match(app.innerHTML, /Schlüssel im Browser/);
   assert.match(app.innerHTML, /id="ki-key-anthropic"/);
   assert.match(app.innerHTML, /data-act="set-ki-key-save"/);
   assert.match(app.innerHTML, /Assistenten-Profil/);
-  assert.match(app.innerHTML, /KI-Dienste und Preise/);
+  assert.match(app.innerHTML, /Verbindungen und Preise/);
   assert.match(app.innerHTML, /Plugin-Quelle und Stand/);
   assert.match(app.innerHTML, /id="lib-file-providers"/);
   assert.match(app.innerHTML, /id="lib-file-plugins"/);
