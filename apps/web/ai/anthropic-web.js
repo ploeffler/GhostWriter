@@ -204,6 +204,84 @@ function gwAnthropicAbort(run){
   return true;
 }
 
+/* ---------- Kostenlose Prüfung (#1710, A3) ----------
+   Liest nur: Schlüsselart, Modellliste, Abkündigungsdatum. Es geht kein Modellaufruf hinaus, also entstehen
+   keine Kosten; das sagt der Klartext auch. Der Schlüssel selbst wird nie zurückgegeben, nur seine Art. */
+const GW_ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models?limit=100";
+function gwAnthropicKeyKind(key){
+  const k = String(key || "").trim();
+  if (!k) return "kein Schlüssel";
+  if (/^sk-ant-admin/.test(k)) return "Admin-Schlüssel";
+  if (/^sk-ant-oat/.test(k)) return "Abo-Token (OAuth), kein API-Schlüssel";
+  if (/^sk-ant-api/.test(k)) return "API-Schlüssel";
+  if (/^sk-ant-/.test(k)) return "unbekannte Schlüsselform (beginnt mit sk-ant-)";
+  if (/^sk-/.test(k)) return "unbekannte Schlüsselform (beginnt mit sk-)";
+  return "unbekannte Schlüsselform";
+}
+/* Ein Modell gilt als abgekündigt, wenn die Liste ein Datum dazu nennt. Fehlt das Feld, wird nichts behauptet. */
+function gwAnthropicDeprecated(entry){
+  if (!entry || typeof entry !== "object") return "";
+  for (const f of ["deprecated_at", "retirement_at", "deprecated"]) {
+    const v = entry[f];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (v === true) return "ohne Datum";
+  }
+  return "";
+}
+async function gwAnthropicCheck(opts){
+  opts = opts || {};
+  const t0 = Date.now();
+  const key = String(opts.key || gwAnthropicKey() || "").trim();
+  const model = String(opts.model || (typeof GW_AI_DEFAULT_MODELS === "object" && GW_AI_DEFAULT_MODELS ? GW_AI_DEFAULT_MODELS.anthropic || "" : "")).trim();
+  const out = {ok:false, free:true, key_kind:gwAnthropicKeyKind(key), model, model_listed:null, models:[],
+    deprecated_at:"", duration_ms:0, checked_at:t0, message:"", error_class:"", original:""};
+  const finish = () => { out.duration_ms = Date.now() - t0; return out; };
+  if (!key){
+    out.error_class = "auth";
+    out.message = "Kein Anthropic-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert.";
+    return finish();
+  }
+  const send = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!send){
+    out.error_class = "unavailable";
+    out.message = "Dieser Browser kann die Anfrage nicht senden.";
+    return finish();
+  }
+  let res;
+  try {
+    res = await send(GW_ANTHROPIC_MODELS_URL, {method:"GET",
+      headers:{"x-api-key":key, "anthropic-version":GW_ANTHROPIC_VERSION, "anthropic-dangerous-direct-browser-access":"true"},
+      signal:opts.signal});
+  } catch (e) {
+    const err = gwAnthropicError(0, (e && e.message) || "", {network:true, key});
+    out.error_class = err.error_class; out.message = err.message; out.original = err.original || "";
+    return finish();
+  }
+  const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+  const status = Number(res.status) || (payload ? 200 : 0);
+  const ok = res.ok === undefined ? status === 200 : !!res.ok;
+  if (!ok){
+    const err = gwAnthropicError(status, payload, {key});
+    out.error_class = err.error_class; out.message = err.message; out.original = err.original || "";
+    return finish();
+  }
+  const data = payload && Array.isArray(payload.data) ? payload.data : [];
+  const list = data.filter(x => x && x.id).map(x => ({id:String(x.id), name:String(x.display_name || "")}));
+  out.models = list.map(x => x.id);
+  const hit = model ? data.find(x => x && String(x.id) === model) : null;
+  out.model_listed = model ? !!hit : null;
+  out.deprecated_at = gwAnthropicDeprecated(hit);
+  out.ok = true;
+  const teile = ["Schlüsselart: " + out.key_kind + "."];
+  teile.push(model
+    ? (hit ? "Modell " + model + " steht in der Liste." : "Modell " + model + " steht nicht in der Liste.")
+    : "Kein Modell eingetragen; die Liste ist abfragbar.");
+  teile.push(list.length ? list.length + " Modelle abfragbar." : "Die Liste kam leer zurück.");
+  teile.push(out.deprecated_at ? "Abkündigung: " + out.deprecated_at + "." : "Kein Abkündigungsdatum genannt.");
+  out.message = teile.join(" ") + " Die Prüfung ruft kein Modell auf und kostet nichts.";
+  return finish();
+}
+
 /* Verbindungstest: eine winzige Anfrage. Liefert ok oder einen Klartext, nie den Schlüssel. */
 async function gwAnthropicTest(opts){
   opts = opts || {};

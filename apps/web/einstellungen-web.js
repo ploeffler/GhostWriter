@@ -1772,9 +1772,23 @@ async function anthropicTestText(){
   return "Verbindung in Ordnung" + (r.model ? " · Modell " + r.model : "") + (said ? " · Antwort: „" + (said.length > 80 ? said.slice(0, 80) + "…" : said) + "“" : "") + ".";
 }
 /* Reiter „Modelle und Verbindungen“ (#1582): Schlüssel der Dienste und der Weg zu den Verbindungen der Bibliothek. */
+/* Übersicht der Verbindungen (#1710, A3): dieselben Zeilen wie in der Bibliothek, oben im Reiter „KI“. */
+function kiuZeilen(){
+  return kiAccessRows().map(r => ({id:r.id, name:r.name, type:r.type, model:String(r.model || ""),
+    key_name:String(r.key_name || ""), base_url:String(r.base_url || ""), enabled:!!r.enabled, platz:Number(r.position || 0)}));
+}
+function kiuAktiveId(){
+  const defs = kiAccessRows(), w = kizWirksam(kizReihen(defs, kiAccessRaw(), {}), defs);
+  return w ? w.id : "";
+}
+function kiuCardKi(){
+  const rows = kiuZeilen(), stand = rows.map(r => kiuStand(r.id)).filter(Boolean).pop();
+  return kiuCard({rows, aktiv:kiuAktiveId(), keySet:kiKeySet, sperre:!!SET.kiuBusy,
+    hinweis:stand ? stand.text : "Noch nichts geprüft."});
+}
 function kiZugangBody(){
   const n = Object.keys(kiKeys()).length;
-  return anthropicKeyCard() + `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
+  return kiuCardKi() + anthropicKeyCard() + `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Verbindungen der Bibliothek öffnen</button></section>`;
 }
 /* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Reihenfolge nach Zweck; der zuletzt
@@ -2672,6 +2686,22 @@ document.addEventListener("click", async ev => {
     gwAnthropicKeyWrite(""); return settingsView("zugang"); }
   if (a === "set-anth-test"){ ev.preventDefault(); const el = $("setanth"); if (el) el.textContent = "Wird geprüft …";
     const t = await anthropicTestText(); if (el) el.textContent = t; else S.msg = {kind:"ok", text:t}; }
+  /* Übersicht der Verbindungen (#1710, A3): Prüfen liest nur, ruft kein Modell auf und kostet nichts. */
+  if (a === "kiu-check" || a === "kiu-check-all"){
+    ev.preventDefault();
+    const alle = a === "kiu-check-all", rows = kiuZeilen();
+    const ziel = alle ? rows.filter(r => kiuPruefArt(r.type) === "models") : rows.filter(r => r.id === b.dataset.id);
+    if (!ziel.length){ S.msg = {kind:"info", html:"Diese Verbindung lässt sich hier noch nicht prüfen."}; return settingsView("ki"); }
+    const el = $("setkiu"); if (el) el.textContent = alle ? "Alle Verbindungen werden geprüft …" : "Wird geprüft …";
+    SET.kiuBusy = true;
+    const out = [];
+    try { for (const row of ziel) out.push(await kiuPruefen(row, {keySet:kiKeySet})); }
+    finally { SET.kiuBusy = false; }
+    const bad = out.filter(s => s.state === "Fehler"), first = bad.length ? bad[0] : out[0];
+    const text = out.length === 1 ? first.text : `${out.length} Verbindungen geprüft, ${bad.length ? bad.length + " mit Fehler" : "keine mit Fehler"}. ${first.text}`;
+    S.msg = {kind: bad.length ? "err" : "ok", html: esc(text)};
+    return settingsView("ki");
+  }
   if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
     if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     ohKeyWrite(v); if (S.book) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }

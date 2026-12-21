@@ -1610,6 +1610,84 @@ function gwAnthropicAbort(run){
   return true;
 }
 
+/* ---------- Kostenlose Prüfung (#1710, A3) ----------
+   Liest nur: Schlüsselart, Modellliste, Abkündigungsdatum. Es geht kein Modellaufruf hinaus, also entstehen
+   keine Kosten; das sagt der Klartext auch. Der Schlüssel selbst wird nie zurückgegeben, nur seine Art. */
+const GW_ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models?limit=100";
+function gwAnthropicKeyKind(key){
+  const k = String(key || "").trim();
+  if (!k) return "kein Schlüssel";
+  if (/^sk-ant-admin/.test(k)) return "Admin-Schlüssel";
+  if (/^sk-ant-oat/.test(k)) return "Abo-Token (OAuth), kein API-Schlüssel";
+  if (/^sk-ant-api/.test(k)) return "API-Schlüssel";
+  if (/^sk-ant-/.test(k)) return "unbekannte Schlüsselform (beginnt mit sk-ant-)";
+  if (/^sk-/.test(k)) return "unbekannte Schlüsselform (beginnt mit sk-)";
+  return "unbekannte Schlüsselform";
+}
+/* Ein Modell gilt als abgekündigt, wenn die Liste ein Datum dazu nennt. Fehlt das Feld, wird nichts behauptet. */
+function gwAnthropicDeprecated(entry){
+  if (!entry || typeof entry !== "object") return "";
+  for (const f of ["deprecated_at", "retirement_at", "deprecated"]) {
+    const v = entry[f];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (v === true) return "ohne Datum";
+  }
+  return "";
+}
+async function gwAnthropicCheck(opts){
+  opts = opts || {};
+  const t0 = Date.now();
+  const key = String(opts.key || gwAnthropicKey() || "").trim();
+  const model = String(opts.model || (typeof GW_AI_DEFAULT_MODELS === "object" && GW_AI_DEFAULT_MODELS ? GW_AI_DEFAULT_MODELS.anthropic || "" : "")).trim();
+  const out = {ok:false, free:true, key_kind:gwAnthropicKeyKind(key), model, model_listed:null, models:[],
+    deprecated_at:"", duration_ms:0, checked_at:t0, message:"", error_class:"", original:""};
+  const finish = () => { out.duration_ms = Date.now() - t0; return out; };
+  if (!key){
+    out.error_class = "auth";
+    out.message = "Kein Anthropic-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert.";
+    return finish();
+  }
+  const send = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!send){
+    out.error_class = "unavailable";
+    out.message = "Dieser Browser kann die Anfrage nicht senden.";
+    return finish();
+  }
+  let res;
+  try {
+    res = await send(GW_ANTHROPIC_MODELS_URL, {method:"GET",
+      headers:{"x-api-key":key, "anthropic-version":GW_ANTHROPIC_VERSION, "anthropic-dangerous-direct-browser-access":"true"},
+      signal:opts.signal});
+  } catch (e) {
+    const err = gwAnthropicError(0, (e && e.message) || "", {network:true, key});
+    out.error_class = err.error_class; out.message = err.message; out.original = err.original || "";
+    return finish();
+  }
+  const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
+  const status = Number(res.status) || (payload ? 200 : 0);
+  const ok = res.ok === undefined ? status === 200 : !!res.ok;
+  if (!ok){
+    const err = gwAnthropicError(status, payload, {key});
+    out.error_class = err.error_class; out.message = err.message; out.original = err.original || "";
+    return finish();
+  }
+  const data = payload && Array.isArray(payload.data) ? payload.data : [];
+  const list = data.filter(x => x && x.id).map(x => ({id:String(x.id), name:String(x.display_name || "")}));
+  out.models = list.map(x => x.id);
+  const hit = model ? data.find(x => x && String(x.id) === model) : null;
+  out.model_listed = model ? !!hit : null;
+  out.deprecated_at = gwAnthropicDeprecated(hit);
+  out.ok = true;
+  const teile = ["Schlüsselart: " + out.key_kind + "."];
+  teile.push(model
+    ? (hit ? "Modell " + model + " steht in der Liste." : "Modell " + model + " steht nicht in der Liste.")
+    : "Kein Modell eingetragen; die Liste ist abfragbar.");
+  teile.push(list.length ? list.length + " Modelle abfragbar." : "Die Liste kam leer zurück.");
+  teile.push(out.deprecated_at ? "Abkündigung: " + out.deprecated_at + "." : "Kein Abkündigungsdatum genannt.");
+  out.message = teile.join(" ") + " Die Prüfung ruft kein Modell auf und kostet nichts.";
+  return finish();
+}
+
 /* Verbindungstest: eine winzige Anfrage. Liefert ok oder einen Klartext, nie den Schlüssel. */
 async function gwAnthropicTest(opts){
   opts = opts || {};
@@ -3277,7 +3355,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.22", APP_BUILD = "2a73c1d0dc09", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.22", APP_BUILD = "edaf263b4753", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -3501,6 +3579,121 @@ function kizBlock(defs, werte){
   const accesses = {};
   for (const def of defs || []){ const w = (werte || {})[def.id] || {}; if (Object.keys(w).length) accesses[def.id] = w; }
   return {accesses};
+}
+/* ---------- Übersicht der KI-Verbindungen im Reiter „KI“ (#1710, A3) ----------
+   Eine Zeile je Verbindung, mit dem, was sich ohne Modellaufruf sagen lässt: Status, Modell, Antwortzeit der
+   Prüfung, Platzhalter für Guthaben/Limit (kommt mit A4, #1711), letzter Fehler im Klartext und je Zeile ein
+   Knopf „Prüfen“. Geprüft wird kostenlos: die Prüfung liest Schlüsselart, Modellliste und Abkündigungsdatum
+   und ruft kein Modell auf. Der Schlüsselwert verlässt diese Datei nie, nur seine Art wird angezeigt.
+   Diese Datei zeichnet nur; die Verbindungen selbst und ihre Reihenfolge stehen in ki-zugangszeilen-web.js. */
+const KIU_STATUS = Object.freeze(["eingerichtet", "nicht geprüft", "ok", "Fehler", "nicht eingerichtet", "nicht prüfbar", "aus"]);
+const KIU_STAND = Object.create(null);
+function kiuLeeren(){ for (const k of Object.keys(KIU_STAND)) delete KIU_STAND[k]; }
+function kiuStand(id){ return KIU_STAND[String(id || "")] || null; }
+function kiuMerken(id, stand){ const k = String(id || ""); if (k) KIU_STAND[k] = stand; return KIU_STAND[k]; }
+/* Art der Prüfung: Anthropic prüft selbst (A3); OpenHands hat den Sandbox-Block; die übrigen kommen mit B1–B3. */
+function kiuPruefArt(type){
+  if (type === "anthropic") return "models";
+  if (type === "openhands") return "sandbox";
+  return "";
+}
+function kiuUnpruefbarText(type){
+  if (type === "openhands") return "Für OpenHands gilt der Sandbox-Block weiter unten; eine Modellprüfung gibt es hier nicht.";
+  if (type === "google") return "Für Google kommt die Prüfung mit B2 (#1713).";
+  if (type === "openai") return "Für OpenAI kommt die Prüfung mit B1 (#1712).";
+  return "Für OpenAI-kompatible Verbindungen kommt die Prüfung mit B3 (#1714).";
+}
+function kiuArtName(type){
+  if (type === "openhands") return "OpenHands";
+  if (type === "anthropic") return "Claude (Anthropic)";
+  if (type === "google") return "Google";
+  if (type === "openai") return "OpenAI";
+  return "OpenAI-kompatibel";
+}
+/* Eine Zeile in den Stand bringen: ohne Schlüssel „nicht eingerichtet“, sonst „nicht geprüft“. */
+function kiuZustand(row, o){
+  o = o || {};
+  const st = kiuStand(row.id), art = kiuPruefArt(row.type);
+  const keySet = typeof o.keySet === "function" ? !!o.keySet(row.key_name) : true;
+  const hatSchluessel = keySet || !!(row.type !== "openai_compatible" && row.maxKeySet);
+  if (!row.enabled) return {state:"aus", tone:"idle", text:"aus"};
+  if (!art || art === "sandbox") return {state:"nicht prüfbar", tone:art === "sandbox" ? "idle" : "warn",
+    text:"nicht prüfbar", why:kiuUnpruefbarText(row.type)};
+  if (!keySet && row.type !== "openai_compatible") return {state:"nicht eingerichtet", tone:"idle", text:"nicht eingerichtet",
+    why:"Kein Schlüssel hinterlegt; er liegt nur in diesem Browser."};
+  if (st && st.state === "ok") return {state:"ok", tone:"ok", text:"ok", why:st.text || ""};
+  if (st && st.state === "Fehler") return {state:"Fehler", tone:"warn", text:"Fehler", why:st.text || ""};
+  return {state:"nicht geprüft", tone:"idle", text:"nicht geprüft", why:hatSchluessel ? "Noch nicht geprüft." : ""};
+}
+/* Prüfung einer Zeile: kostenlos, ohne Modellaufruf. Ergebnis geht in den Stand, nie in eine Ausgabe mit Schlüssel. */
+async function kiuPruefen(row, o){
+  o = o || {};
+  row = row || {};
+  const art = kiuPruefArt(row.type);
+  if (art !== "models"){
+    const stand = {state:"nicht prüfbar", text:kiuUnpruefbarText(row.type), at:Date.now(), ms:null, model:String(row.model || "")};
+    kiuMerken(row.id, stand);
+    return stand;
+  }
+  const check = o.check || (typeof gwAnthropicCheck === "function" ? gwAnthropicCheck : null);
+  if (!check){
+    const stand = {state:"Fehler", text:"Die Prüfung ist in dieser Fassung nicht geladen.", at:Date.now(), ms:null, model:String(row.model || "")};
+    kiuMerken(row.id, stand);
+    return stand;
+  }
+  let r;
+  try { r = await check({fetch:o.fetch, model:row.model, key:o.key}); }
+  catch (e) { r = {ok:false, message:String((e && e.message) || "Die Prüfung ist gescheitert."), duration_ms:null}; }
+  const stand = {state:r && r.ok ? "ok" : "Fehler", text:String((r && r.message) || ""),
+    at:Date.now(), ms:Number(r && r.duration_ms) >= 0 ? Number(r.duration_ms) : null,
+    model:String((r && r.model) || row.model || ""), key_kind:String((r && r.key_kind) || ""),
+    deprecated_at:String((r && r.deprecated_at) || ""), models_count:r && Array.isArray(r.models) ? r.models.length : null};
+  kiuMerken(row.id, stand);
+  return stand;
+}
+/* Alle Zeilen prüfen; nacheinander, damit die Zeilen nicht gleichzeitig um denselben Zustand streiten. */
+async function kiuAlle(rows, o){
+  const out = [];
+  for (const row of rows || []) out.push({id:row.id, stand:await kiuPruefen(row, o)});
+  return out;
+}
+function kiuMs(v){ return v == null ? "–" : (Number(v) >= 1000 ? (Number(v) / 1000).toFixed(1).replace(".", ",") + " s" : Math.round(Number(v)) + " ms"); }
+function kiuPunkt(tone){
+  const color = tone === "ok" ? "var(--status-ki-ok)" : tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)";
+  return `<span style="color:${color}">●</span>`;
+}
+/* Die Tabelle. `o`: rows (Zeilen aus kizTabelle), aktiv (id der wirksamen Verbindung), keySet(key_name),
+   sperre (während einer Prüfung), pruefbar nur informativ. */
+function kiuTabelle(o){
+  o = o || {};
+  const rows = o.rows || [], sperre = o.sperre ? " disabled" : "";
+  const body = rows.map(row => {
+    const st = kiuZustand(row, o), stand = kiuStand(row.id), art = kiuPruefArt(row.type);
+    const aktiv = o.aktiv && o.aktiv === row.id ? ` <span class="dim">· aktiv</span>` : "";
+    const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>`;
+    const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
+    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : (stand && stand.state === "Fehler" ? "" : `<div class="dim">noch keine Antwortzeit</div>`)}`;
+    const limit = `<span class="dim" title="Guthaben oder Limit folgt mit A4 (#1711)">–</span>`;
+    const fehler = stand && stand.state === "Fehler" ? `<span style="color:var(--text-danger-strong)">${esc(stand.text || "Fehler")}</span>` : `<span class="dim">–</span>`;
+    const aktion = art === "sandbox"
+      ? `<a class="btn" href="#setohcheck" data-act="set-oh-check">Sandbox-Block</a>`
+      : art === "" ? `<span class="dim" title="${esc(kiuUnpruefbarText(row.type))}">nicht prüfbar</span>`
+      : `<button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre}>Prüfen</button>`;
+    return `<tr><td>${name}</td><td>${status}</td><td>${modell}</td><td>${limit}</td><td>${fehler}</td><td>${aktion}</td></tr>`;
+  }).join("");
+  return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Guthaben oder Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;
+}
+/* Die Karte für den Reiter „KI“: Überschrift, Satz zur kostenlosen Prüfung, „Alle prüfen“, Tabelle, Statuszeile. */
+function kiuCard(o){
+  o = o || {};
+  const rows = o.rows || [], offen = rows.filter(r => kiuPruefArt(r.type)).length;
+  const sperre = o.sperre ? " disabled" : "";
+  const alle = offen ? `<button class="btn" data-act="kiu-check-all"${sperre}>Alle prüfen</button>` : "";
+  return `<section class="card"><b>Übersicht der Verbindungen</b>
+    <p class="dim" style="margin:6px 0">Eine Zeile je Verbindung mit Status, Modell und Antwortzeit. <b>Prüfen kostet nichts:</b> es liest Schlüsselart, Modellliste und Abkündigungsdatum und ruft kein Modell auf. Der Schlüssel bleibt in diesem Browser und steht in keiner Meldung. Guthaben oder Limit folgt mit A4.</p>
+    ${alle}
+    ${kiuTabelle(Object.assign({}, o, {rows}))}
+    <div class="dim" id="setkiu" role="status" style="margin-top:6px">${esc(o.hinweis || "")}</div></section>`;
 }
 /* Sandbox-Wächter (#1408, Q395): Zustand der Sandbox einer Bibliothek prüfen und eine pausierte Sandbox wecken,
    bevor der Buch-Anker (`buch-anker-web.js`) ein Gespräch baut oder sendet. Kein Anlegen, kein Löschen, kein
@@ -5418,9 +5611,23 @@ async function anthropicTestText(){
   return "Verbindung in Ordnung" + (r.model ? " · Modell " + r.model : "") + (said ? " · Antwort: „" + (said.length > 80 ? said.slice(0, 80) + "…" : said) + "“" : "") + ".";
 }
 /* Reiter „Modelle und Verbindungen“ (#1582): Schlüssel der Dienste und der Weg zu den Verbindungen der Bibliothek. */
+/* Übersicht der Verbindungen (#1710, A3): dieselben Zeilen wie in der Bibliothek, oben im Reiter „KI“. */
+function kiuZeilen(){
+  return kiAccessRows().map(r => ({id:r.id, name:r.name, type:r.type, model:String(r.model || ""),
+    key_name:String(r.key_name || ""), base_url:String(r.base_url || ""), enabled:!!r.enabled, platz:Number(r.position || 0)}));
+}
+function kiuAktiveId(){
+  const defs = kiAccessRows(), w = kizWirksam(kizReihen(defs, kiAccessRaw(), {}), defs);
+  return w ? w.id : "";
+}
+function kiuCardKi(){
+  const rows = kiuZeilen(), stand = rows.map(r => kiuStand(r.id)).filter(Boolean).pop();
+  return kiuCard({rows, aktiv:kiuAktiveId(), keySet:kiKeySet, sperre:!!SET.kiuBusy,
+    hinweis:stand ? stand.text : "Noch nichts geprüft."});
+}
 function kiZugangBody(){
   const n = Object.keys(kiKeys()).length;
-  return anthropicKeyCard() + `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
+  return kiuCardKi() + anthropicKeyCard() + `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Verbindungen der Bibliothek öffnen</button></section>`;
 }
 /* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Reihenfolge nach Zweck; der zuletzt
@@ -6318,6 +6525,22 @@ document.addEventListener("click", async ev => {
     gwAnthropicKeyWrite(""); return settingsView("zugang"); }
   if (a === "set-anth-test"){ ev.preventDefault(); const el = $("setanth"); if (el) el.textContent = "Wird geprüft …";
     const t = await anthropicTestText(); if (el) el.textContent = t; else S.msg = {kind:"ok", text:t}; }
+  /* Übersicht der Verbindungen (#1710, A3): Prüfen liest nur, ruft kein Modell auf und kostet nichts. */
+  if (a === "kiu-check" || a === "kiu-check-all"){
+    ev.preventDefault();
+    const alle = a === "kiu-check-all", rows = kiuZeilen();
+    const ziel = alle ? rows.filter(r => kiuPruefArt(r.type) === "models") : rows.filter(r => r.id === b.dataset.id);
+    if (!ziel.length){ S.msg = {kind:"info", html:"Diese Verbindung lässt sich hier noch nicht prüfen."}; return settingsView("ki"); }
+    const el = $("setkiu"); if (el) el.textContent = alle ? "Alle Verbindungen werden geprüft …" : "Wird geprüft …";
+    SET.kiuBusy = true;
+    const out = [];
+    try { for (const row of ziel) out.push(await kiuPruefen(row, {keySet:kiKeySet})); }
+    finally { SET.kiuBusy = false; }
+    const bad = out.filter(s => s.state === "Fehler"), first = bad.length ? bad[0] : out[0];
+    const text = out.length === 1 ? first.text : `${out.length} Verbindungen geprüft, ${bad.length ? bad.length + " mit Fehler" : "keine mit Fehler"}. ${first.text}`;
+    S.msg = {kind: bad.length ? "err" : "ok", html: esc(text)};
+    return settingsView("ki");
+  }
   if (a === "set-oh-key-save"){ ev.preventDefault(); const v = (($("oh-key") || {}).value || "").trim();
     if (!v){ const el = $("setoh"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     ohKeyWrite(v); if (S.book) ohBookCheck({quiet:true}).catch(() => {}); return settingsView("ki"); }
