@@ -63,7 +63,7 @@ const A = {login:"ploeffler", user_id:11};
   assert.equal(await ja.api.accRepoCheck("https://github.com/ploeffler/GhostWriter"), "ploeffler/GhostWriter");
   await assert.rejects(() => ja.api.accRepoCheck("ploeffler"), e => /owner\/repo/.test(e.message));
 
-  // Karte im Reiter „Konto“: Feld, Knopf, Einträge mit Entfernen
+  // Karte: Feld, Knopf, Einträge mit Entfernen
   let html = ja.api.accRepoCard();
   assert.match(html, /id="accRepoIn"/);
   assert.match(html, /data-act="acc-repo-add">Zur Liste hinzufügen/);
@@ -77,9 +77,13 @@ const A = {login:"ploeffler", user_id:11};
   ja.api.accForgetRepo("other/lib");
   assert.doesNotMatch(ja.api.accRepoCard(), /other\/lib/, "Entfernen nimmt den Eintrag aus der Liste");
 
-  // Einbau: Reiter „Konto“ zeigt die Karte, der Klickzweig schreibt in die Liste und lädt die Ansicht neu
-  const einstellungen = rd("einstellungen-web.js"), konten = rd("konten-web.js");
-  assert.match(einstellungen, /konto: github \+ \(typeof accRepoCard === "function" \? accRepoCard\(\) : ""\) \+ repoCard/);
+  // Einbau (#1773): Die Karte steht im Reiter „Bibliothek“ der Bibliothek-Einstellungen, nicht mehr in „Konto“;
+  // der Klickzweig schreibt in die Liste und lädt die Ansicht neu, in der Bibliothek mit Rücksprung dorthin.
+  const einstellungen = rd("einstellungen-web.js"), konten = rd("konten-web.js"), reiter = rd("bibliothek-reiter-web.js");
+  assert.match(einstellungen, /\+ \(typeof accRepoCard === "function" \? accRepoCard\(\) : ""\)/, "die Karte steht in der Bibliothek");
+  assert.doesNotMatch(einstellungen, /konto: github \+ [^\n]*accRepoCard/, "und nicht mehr im Reiter Konto");
+  assert.match(reiter, /acc-repo-add/);
+  assert.match(reiter, /librarySettingsView\("bibliothek"\)/, "nach dem Eintragen zurück in den Reiter Bibliothek");
   assert.match(konten, /if \(a === "acc-repo-add"\)/);
   assert.match(konten, /accRepoBack\(\)/);
   assert.match(konten, /S\.view === "settings"[\s\S]{0,60}settingsView\("konto"\)/, "nach dem Eintragen zurück in den Reiter Konto");

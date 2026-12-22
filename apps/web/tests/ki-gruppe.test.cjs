@@ -161,8 +161,9 @@ function make(o){
   assert.equal(html.includes(KEY), false);
   assert.equal(/value="sk-/.test(html), false);
 
-  // Reiterfolge (#1582): KI steht zwischen Konto und Modelle und Zugänge
-  assert.equal(api.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,connectoren,darstellung,geraet,erweitert,fehler");
+  // #1773: Die KI-Reiter stehen nicht mehr in den Geräte-Einstellungen, sondern in der Bibliothek
+  assert.equal(api.SET_TABS.map(t => t.key).join(","), "konto,darstellung,geraet,erweitert,fehler");
+  assert.equal(api.SET_TABS.some(t => t.key === "ki"), false, "KI ist kein Geräte-Reiter mehr");
 
   // Verbindungstest: Ablehnung und Erfolg nennen nie den Schlüssel
   const seen = [];

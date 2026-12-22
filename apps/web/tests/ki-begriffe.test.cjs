@@ -12,7 +12,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}}, settingsView: () => {}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => true, fetch: async () => ({status:200, ok:true, json: async () => ({data:[]})})
   };
-  harness.settings(ctx, "kiStatus, kiBody, kiZugangBody, kiServerCard, kiKeysBlock, kiLibraryProviderCard, kiExecutorCard, kiLegacyHint, kiAccessStatus, kiAccessCard, kiKeyNamesCard, kiAccessList, kizTabelle, kizReihen, KI_ACCESS_DEFS, SET_TABS, SET, S", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiStatus, kiBody, kiZugangBody, kiServerCard, kiKeysBlock, kiLibraryProviderCard, kiExecutorCard, kiLegacyHint, kiAccessStatus, kiAccessCard, kiKeyNamesCard, kiAccessList, kizTabelle, kizReihen, KI_ACCESS_DEFS, SET_TABS, LIBSET_TABS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem};
 }
 /* Alte Begriffe, die in der Oberfläche nicht mehr vorkommen dürfen. „Ausführer“ und „Executor“ gelten nur in „erweitert“. */
@@ -47,12 +47,13 @@ const lib = api.kiLibraryProviderCard();
 pruefe(lib, "Bibliothek-Einstellungen");
 assert.match(lib, /<b>KI-Verbindung \(Bibliothek\)<\/b>/);
 
-// Reiter „Modelle und Verbindungen“
-pruefe(api.kiZugangBody(), "Modelle und Verbindungen");
+// Reiter „Verbindungen“ in den Bibliothek-Einstellungen (#1773)
+pruefe(api.kiZugangBody(), "Reiter Verbindungen");
 assert.match(api.kiZugangBody(), /KI-Verbindungen/);
 
-// Reiterleiste und Statusmeldung
-assert.equal(api.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Connectoren|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
+// Reiterleisten: Geräte-Einstellungen und Bibliothek-Einstellungen getrennt (#1773)
+assert.equal(api.SET_TABS.map(t => t.title).join("|"), "Konto|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
+assert.equal(api.LIBSET_TABS.map(t => t.title).join("|"), "Bibliothek|KI|Verbindungen|Connectoren|Website");
 const srcE = harness.read("einstellungen-web.js");
 assert.match(srcE, /" Verbindungen bereit"/, "der Status zählt Verbindungen");
 assert.match(srcE, /" Verbindungen, Schlüssel fehlt"/, "der Status nennt fehlende Schlüssel an Verbindungen");
