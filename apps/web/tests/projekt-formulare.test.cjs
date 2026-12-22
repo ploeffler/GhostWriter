@@ -97,6 +97,7 @@ function make(opts={}){
  // #1792 (Q489): Regal-Schalter public.standalone – nur die Änderung, Kommentare bleiben, Ausschalten entfernt den Schlüssel
  const GYS='# Bleibt\nproject:\n  title: Test\npublic:\n  show: true\n  content: approved\nstructure:\n  chapters: []\n';
  const schemaStandalone=JSON.stringify((()=>{const s=JSON.parse(schema);s.properties.public.properties.standalone={type:"boolean"};return s;})());
+ const schemaOhne=JSON.stringify((()=>{const s=JSON.parse(schema);delete s.properties.public.properties.standalone;return s;})());
  const mitRegal=()=>({files:{"ghostwriter.yml":GYS,"schemas/ghostwriter.schema.json":schemaStandalone}});
  t=make(mitRegal());t.start("website",{inSeries:true,standaloneKnown:true});
  await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:"",standalone:true},visibility:[]});
@@ -111,7 +112,7 @@ function make(opts={}){
  await t.c.x.psExtraSave("website",{public:{show:true,content:"draft",downloads:[],notices:[],license:""},visibility:[]});
  assert.equal(t.cfg().public.standalone,true,"ohne Schalter bleibt der Eintrag stehen");assert.equal(t.cfg().public.content,"draft");
  // Ein Feld, das das Schema nicht kennt, wird nicht geschrieben (älterer Programmstand im Buch)
- t=make(gyw());t.start("website",{inSeries:true,standaloneKnown:true});
+ t=make({files:{"ghostwriter.yml":GYW,"schemas/ghostwriter.schema.json":schemaOhne}});t.start("website",{inSeries:true,standaloneKnown:true});
  await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:"",standalone:true},visibility:[]});
  assert.equal(t.c.S.msg.kind,"err");assert.match(t.c.S.msg.html,/unbekanntes Feld/);assert.equal(t.calls.some(x=>x.files),false);assert.equal(t.files["ghostwriter.yml"],GYW);
  console.log("projekt-formulare.test.cjs: ok");

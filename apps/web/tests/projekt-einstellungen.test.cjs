@@ -4,8 +4,10 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const harness = require("./harness-web.cjs");
 const ROOT = path.join(__dirname, "..", "..", "..");
 const SCHEMA = fs.readFileSync(path.join(ROOT, "schemas", "ghostwriter.schema.json"), "utf8");
-/* Schema mit dem Regal-Feld (#1792); Q487 trägt `public.standalone` in schemas/ghostwriter.schema.json ein. */
+/* Schema mit und ohne das Regal-Feld (#1792); Q487 trägt `public.standalone` in schemas/ghostwriter.schema.json ein.
+   Beide Fassungen stehen hier ausdrücklich, damit die Tests vor und nach Q487 dasselbe prüfen. */
 const SCHEMA_STANDALONE = (() => { const s = JSON.parse(SCHEMA); s.properties.public.properties.standalone = {type:"boolean", description:"Buch (#1792): im Regal als Einzelbuch zeigen"}; return JSON.stringify(s); })();
+const SCHEMA_OHNE_STANDALONE = (() => { const s = JSON.parse(SCHEMA); delete s.properties.public.properties.standalone; return JSON.stringify(s); })();
 const GY0 = "# Kommentar bleibt\nproject:\n  title: \"Test\"\n  language: de\nworkflow:\n  current_phase: writing  # Phase\n  fact_checking_default: optional\ntypesetting:\n  page_size: a5\n  font_size: 11   # Größe\n  formats:\n  - pdf\n  - epub\nlimits:\n  ai_budget_monthly: 10\nstructure:\n  chapters: []\n";
 const GY_SRC = "# Quellen bleiben kommentiert\nsources:\n  notes: footnotes\n  style: notes\n  bibliography:\n    enabled: true\n    scope: cited\n    title: Literatur\nstructure:\n  chapters: []\n";
 const RS = "# Rückseite des Umschlags\n\nEinleitung.\n\n## Klappentext\n\nAlter Klappentext.\n\n## Über den Autor\n\nAlte Biografie.\n";
@@ -164,7 +166,7 @@ function buch(o){
   // #1792 (Q489): Regal-Schalter nur bei Buch in Reihe und nur, wenn das Schema public.standalone kennt
   b = buch({files:{"ghostwriter.yml":GY_WEB, "schemas/ghostwriter.schema.json":SCHEMA_STANDALONE}}); await b.api.psExtraOpen("website");
   assert.doesNotMatch(b.els.app.innerHTML, /name="standalone"/, "ohne Reihe kein Regal-Schalter");
-  b = buch({files:{"ghostwriter.yml":GY_WEB}}); b.ctx.S.book.series = "ser-1"; await b.api.psExtraOpen("website");
+  b = buch({files:{"ghostwriter.yml":GY_WEB, "schemas/ghostwriter.schema.json":SCHEMA_OHNE_STANDALONE}}); b.ctx.S.book.series = "ser-1"; await b.api.psExtraOpen("website");
   assert.doesNotMatch(b.els.app.innerHTML, /name="standalone"/, "ohne Schema-Feld kein Schalter");
   assert.match(b.els.app.innerHTML, /erscheint, sobald das Schema dieses Buchs <code>public\.standalone<\/code> kennt/);
   b = buch({files:{"ghostwriter.yml":GY_WEB.replace("  content: approved", "  content: approved\n  standalone: true"), "schemas/ghostwriter.schema.json":SCHEMA_STANDALONE}});
