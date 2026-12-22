@@ -34,7 +34,7 @@ function make(over){
   const speicher = {"gw.ki.keys": JSON.stringify(over.keys === undefined
     ? {GEMINI_API_KEY:GOOGLE_KEY, OPENAI_API_KEY:OPENAI_KEY} : over.keys),
     "gw.ki.openhands": over.ohKey === undefined ? "oh-runtime-key" : over.ohKey};
-  const calls = [], starts = [], dispatched = [], tags = {fremd:"bleibt"}, cloud = [], agent = [];
+  const calls = [], starts = [], tasks = [], dispatched = [], tags = {fremd:"bleibt"}, cloud = [], agent = [];
   const ctx = {
     URL, AbortController, console, setTimeout, clearTimeout, Date,
     S:{owner:"o", repo:"r", book:{branch:"buch/x", title:"Testbuch"}, cfg:over.cfg || {}, readRef:"buch/x", login:"peter"},
@@ -69,6 +69,10 @@ function make(over){
         output:[{type:"message", content:[{type:"output_text", text:"Antwort von OpenAI."}]}],
         usage:{input_tokens:9, output_tokens:3}})};
     }
+    if (/\/api\/v1\/app-conversations\/start-tasks\?ids=/.test(url)){
+      tasks.push({url:String(url), o:o || {}});
+      return {ok:true, status:200, json:async () => [over.startTask || {}]};
+    }
     if (/\/api\/v1\/app-conversations\?ids=/.test(url)){
       cloud.push({url:String(url), o:o || {}});
       return {ok:true, status:200, json:async () => [{id:OH_ID,
@@ -76,8 +80,9 @@ function make(over){
         session_api_key:"runtime-credential"}]};
     }
     if (/\/api\/conversations\//.test(url)){
-      if (o.method === "PATCH") Object.assign(tags, JSON.parse(o.body).tags);
       agent.push({url:String(url), o:o || {}});
+      if (over.agentFail) return {ok:false, status:500, json:async () => ({detail:"kaputt"})};
+      if (o.method === "PATCH") Object.assign(tags, JSON.parse(o.body).tags);
       return {ok:true, status:200, json:async () => ({tags:{...tags}})};
     }
     throw new Error("Unerwartete Adresse im Test: " + url);
@@ -87,7 +92,7 @@ function make(over){
     "ai/anthropic-web.js", "ai/lauf-anschluss-web.js", "einstellungen-web.js", "openhands-tags-web.js", "ki-web.js"]);
   vm.runInContext(`this.api = {GW_PORTS, GW_EXECUTORS, SET, KI_WHO, KI_EXCEPTION_ROLES, kiWhoCurrent, kiWhoCard,
     kiExceptionCard, kiResolveRole, kiAccessList, kidlZeile, kidlLinks, kiuTabelle, kizTabelle,
-    ohTagsBuild, ohTagsContext, ohTagsApply};`, ctx);
+    ohTagsBuild, ohTagsContext, ohTagsApply, ohWaitStart, ohPendingResolve, ohPendingSet};`, ctx);
   ctx.api.SET.aiLib = over.aiLib === undefined
     ? {cloud_consent:{granted:true, granted_at:"2026-12-20T10:00:00Z"},
        accesses:{google:{enabled:true, position:1, limit_runs:5, key_name:"GEMINI_API_KEY", model:"gemini-2.0-flash"},
@@ -98,13 +103,15 @@ function make(over){
   ctx.GW_PORTS.git = {dispatch:async (file, ref, inputs) => ctx.__dispatch(file, ref, inputs),
     listRuns:async () => [], runJobs:async () => [], cancelRun:async () => {}};
   ctx.GW_PORTS.ai = vm.runInContext("aiLaufAnschluss()", ctx);
-  return {ctx, api:ctx.api, calls, starts, dispatched, tags, cloud, agent,
+  return {ctx, api:ctx.api, calls, starts, tasks, dispatched, tags, cloud, agent,
     budget:vm.runInContext("({budgetZustand})", ctx)};
 }
 
 const GOOGLE_ROW = {id:"google", name:"Google", type:"google", limit_runs:5, model:"gemini-2.0-flash"};
 const OPENAI_ROW = {id:"openai", name:"OpenAI", type:"openai", limit_runs:5, model:"gpt-4o-mini"};
 const budgetVon = (t, row) => JSON.parse(JSON.stringify(t.budget.budgetZustand(row)));
+/* OH_LAST gehört zu den Einstellungen-Quellen und liegt im selben Kontext; die Warnung steht dort, nicht in ctx. */
+const warnung = t => String(vm.runInContext("OH_LAST.warn", t.ctx) || "");
 
 (async () => {
   /* 1. Auswahl: die vier Dienste stehen zur Wahl, die gespeicherte Wahl bleibt, unbekannte Arten gelten nicht. */
@@ -211,6 +218,9 @@ const budgetVon = (t, row) => JSON.parse(JSON.stringify(t.budget.budgetZustand(r
   assert.equal(sauber.sprache, undefined, "Adresse wird verworfen");
   assert.equal(sauber.auftrag, "buchanker");
   assert.equal(sauber.buch, "gruene-insel");
+  const mitName = t.api.ohTagsContext({auftrag:"figurengespraech", rolle:"figur", figur:"Anna Müller"});
+  assert.equal(mitName.figur, undefined, "ein echter Personenname wird nicht zum Tag");
+  assert.equal(t.api.ohTagsContext({auftrag:"figurengespraech", rolle:"figur", figur:"42"}).figur, "42", "eine Kennung schon");
   const ctxText = JSON.stringify(t.api.ohTagsContext({auftrag:"figurengespraech", rolle:"figur", model:"gemini-2.0-flash"}));
   assert.equal(ctxText.includes(GOOGLE_KEY) || ctxText.includes(OPENAI_KEY), false, "kein Schlüssel im Kontext");
   const warn = await t.ctx.ohTagsApply(OH_ID, {auftrag:"buchanker", verbindung:OPENAI_KEY});
@@ -244,5 +254,63 @@ const budgetVon = (t, row) => JSON.parse(JSON.stringify(t.budget.budgetZustand(r
   assert.match(t.api.kidlZeile("openai_compatible", {base_url:eigenRow.base_url}), /nur verlinkt, wenn sie mit https beginnt/);
   assert.match(t.api.kidlZeile("openai_compatible", {base_url:"https://llm.example.org"}), /Eigene Adresse/);
 
-  console.log("release-1924-integration: Auswahl, Ausnahmen, Google/OpenAI bis zum Ausführer, Schutz ohne Schlüssel und Limit, Tags ohne Geheimnisse und Dienstlinks grün");
+  /* 7. Tag-Integration durch die Startstellen: derselbe Builder, gesetzt erst am bestätigten Start.
+        Abschnittsaufträge laufen über die Buchsitzung; das Programm hat genau vier Startstellen. */
+  const stellen = [["sandboxanker", "sandbox"], ["buchsitzung", "buch"], ["buchanker", "anker"], ["figurengespraech", "figur"]];
+  for (const [auftrag, rolle] of stellen){
+    t = make({startTask:{app_conversation_id:OH_ID, sandbox_id:"sb-integration"}});
+    const tags = t.api.ohTagsContext({auftrag, rolle, model:"gemini-2.0-flash", figur:"42"});
+    const run = await t.api.ohWaitStart({id:"task-" + auftrag}, {key:"oh-" + auftrag, book:"buch/x", kind:auftrag, tags});
+    assert.equal(run.id, OH_ID, auftrag + ": der Start wird bestätigt");
+    assert.equal(t.tasks.length, 1, auftrag + ": eine Abfrage des Startauftrags");
+    assert.equal(t.cloud.length, 1, auftrag + ": eine Cloud-Abfrage");
+    assert.equal(t.agent.length, 3, auftrag + ": GET, PATCH und GET am Agenten");
+    assert.equal(t.agent[0].o.method, "GET");
+    assert.equal(t.agent[1].o.method, "PATCH");
+    const rumpf = JSON.parse(t.agent[1].o.body);
+    assert.equal(rumpf.tags.auftrag, auftrag, auftrag + ": Auftrag steht im Tag");
+    assert.equal(rumpf.tags.rolle, rolle, auftrag + ": Rolle steht im Tag");
+    assert.equal(rumpf.tags.buch, "x", auftrag + ": Buch ohne Präfix");
+    assert.equal(rumpf.tags.webapp, "1.9.24", auftrag + ": Web-App-Fassung");
+    assert.equal(rumpf.tags.verbindung, "openhands-gemini-2.0-flash", auftrag + ": Verbindung mit Modell");
+    assert.equal(rumpf.tags.fremd, "bleibt", auftrag + ": fremde Tags bleiben erhalten");
+    assert.equal(JSON.stringify(rumpf).includes("runtime-credential"), false, auftrag + ": kein Sitzungsschlüssel im Rumpf");
+    assert.equal(warnung(t), "", auftrag + ": keine Warnung");
+    assert.equal(t.starts.length, 0, auftrag + ": kein zweiter Start");
+  }
+
+  /* 7b. Ein wartender Start holt die Tags nach der Bestätigung nach. */
+  t = make({startTask:{app_conversation_id:OH_ID, sandbox_id:"sb-wartend"}});
+  t.api.ohPendingSet("oh-wartend", {task:"task-wartend", book:"buch/x", kind:"buchsitzung",
+    tags:t.api.ohTagsContext({auftrag:"buchsitzung", rolle:"buch"})});
+  const nach = await t.api.ohPendingResolve("oh-wartend", "buch/x");
+  assert.equal(nach.id, OH_ID, "der wartende Start wird bestätigt");
+  assert.equal(t.agent.length, 3, "die Tags werden nachgeholt");
+  assert.equal(JSON.parse(t.agent[1].o.body).tags.auftrag, "buchsitzung");
+  assert.equal(JSON.parse(t.agent[1].o.body).tags.rolle, "buch");
+
+  /* 7c. Ohne Tag-Bestätigung bleibt das Gespräch gestartet: eine ehrliche Warnung, kein zweiter Start. */
+  t = make({startTask:{app_conversation_id:OH_ID, sandbox_id:"sb-warnung"}, agentFail:true});
+  const mitWarnung = await t.api.ohWaitStart({id:"task-warnung"},
+    {key:"oh-warnung", book:"buch/x", kind:"buchanker", tags:t.api.ohTagsContext({auftrag:"buchanker", rolle:"anker"})});
+  assert.equal(mitWarnung.id, OH_ID, "das Gespräch bleibt gestartet");
+  assert.match(warnung(t), /kein zweites Gespräch/, "die Warnung nennt den zweiten Start");
+  assert.equal(t.ctx.GW_PORTS.openhandsTags.status().state, "warn", "der Tag-Zustand steht als Warnung bereit");
+  assert.equal(t.starts.length, 0, "kein zweiter Start");
+  assert.equal(t.cloud.length, 1, "nur die eine Cloud-Abfrage");
+
+  /* 7d. Wecken ohne geöffnetes Buch (Q471): die Tags kommen ohne Buchwert, der Start bleibt derselbe Weg. */
+  t = make({startTask:{app_conversation_id:OH_ID, sandbox_id:"sb-ohne-buch"}});
+  t.ctx.S.book = null;
+  const ohneBuch = t.api.ohTagsContext({auftrag:"sandboxanker", rolle:"sandbox"});
+  assert.equal(ohneBuch.buch, undefined, "ohne Buch kein Buch-Tag");
+  assert.equal(ohneBuch.auftrag, "sandboxanker");
+  const ankerLauf = await t.api.ohWaitStart({id:"task-ohne-buch"}, {key:"oh-ohne-buch", book:"", kind:"anchor", tags:ohneBuch});
+  assert.equal(ankerLauf.id, OH_ID, "der Anker-Start ohne Buch wird bestätigt");
+  const ohneBuchRumpf = JSON.parse(t.agent[1].o.body);
+  assert.equal(ohneBuchRumpf.tags.buch, undefined, "kein leerer Buchwert im Tag");
+  assert.equal(ohneBuchRumpf.tags.auftrag, "sandboxanker");
+  assert.equal(warnung(t), "", "keine Warnung");
+
+  console.log("release-1924-integration: Auswahl, Ausnahmen, Google/OpenAI bis zum Ausführer, Schutz ohne Schlüssel und Limit, Tags ohne Geheimnisse, Tags durch alle vier Startstellen und Dienstlinks grün");
 })().catch(e => { console.error(e && (e.stack || e.message || e)); process.exitCode = 1; });
