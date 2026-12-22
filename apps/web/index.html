@@ -3432,6 +3432,559 @@ async function budgetLauf(rows, o){
       : "Kein Lauf gestartet: es ist keine Verbindung eingeschaltet. Schalte eine in Einstellungen › KI ein.",
     protokoll};
 }
+/* ---------- Katalog der Connectoren (#1715, B4) ----------
+   Fester Katalog statt freier Adresse. Jeder Eintrag trägt die Pflichttexte (Zweck, gesendete Daten,
+   Nutzungsbedingungen, Datenschutz) und die Angaben für „Prüfen“ (tools/list, ohne Modellaufruf).
+   `verfuegbar: false` heißt: Der Dienst lässt sich in dieser Fassung nicht mit einem Token im Browser
+   betreiben. OAuth kommt erst mit dem OAuth-Schritt; bis dahin bleibt der Eintrag ausgegraut.
+   `cors_tools_list` ist die Vorprüfung aus Q467: true = aus dem Browser erlaubt, false = nicht prüfbar,
+   null = noch nicht geprüft. Die Prüfung selbst ändert den Katalog nicht (siehe connectoren-web.js). */
+const GW_CONNECTOR_KATALOG = Object.freeze([
+  Object.freeze({
+    id: "tavily",
+    name: "Tavily",
+    zweck: "Suche, Seitenabruf, Crawl und Recherche für KI-Agenten.",
+    daten: "Suchanfragen, abgerufene Adressen und Seiteninhalte; keine Manuskriptauszüge.",
+    bedingungen: "https://tavily.com/terms",
+    datenschutz: "https://tavily.com/privacy",
+    mcp_url: "https://mcp.tavily.com/mcp/",
+    auth: "token",
+    auth_art: "header",
+    auth_header: "Authorization",
+    auth_prefix: "Bearer ",
+    verfuegbar: true,
+    cors_tools_list: null
+  }),
+  Object.freeze({
+    id: "apify",
+    name: "Apify",
+    zweck: "Web-Scraping und vorgefertigte Actors für Seiten und Portale.",
+    daten: "Auftragsangaben, Zieladressen und abgerufene Inhalte; keine Manuskriptauszüge.",
+    bedingungen: "https://apify.com/terms",
+    datenschutz: "https://apify.com/privacy-policy",
+    mcp_url: "https://mcp.apify.com",
+    auth: "token",
+    auth_art: "header",
+    auth_header: "Authorization",
+    auth_prefix: "Bearer ",
+    verfuegbar: true,
+    cors_tools_list: null
+  }),
+  Object.freeze({
+    id: "elevenlabs",
+    name: "ElevenLabs",
+    zweck: "Sprachausgabe, Stimmaufnahmen und Transkription.",
+    daten: "Texte für die Sprachausgabe und Audiodateien; keine Manuskriptauszüge ohne ausdrücklichen Auftrag.",
+    bedingungen: "https://elevenlabs.io/terms-of-use",
+    datenschutz: "https://elevenlabs.io/privacy-policy",
+    mcp_url: "https://api.elevenlabs.io/v1/mcp",
+    auth: "oauth",
+    verfuegbar: false,
+    grund: "Der gehostete MCP-Server verlangt OAuth; die Anmeldung folgt mit dem OAuth-Schritt.",
+    cors_tools_list: null
+  }),
+  Object.freeze({
+    id: "fal",
+    name: "fal.ai",
+    zweck: "Bilder und Medien aus Modellen erzeugen.",
+    daten: "Bildaufträge, Prompts und Eingabebilder; keine Manuskriptauszüge.",
+    bedingungen: "https://fal.ai/terms",
+    datenschutz: "https://fal.ai/privacy",
+    mcp_url: "https://fal.ai/mcp",
+    auth: "oauth",
+    verfuegbar: false,
+    grund: "fal.ai bietet MCP nur mit OAuth; die Anmeldung folgt mit dem OAuth-Schritt.",
+    cors_tools_list: null
+  })
+]);
+/* ---------- Connectoren: Katalog, Erlaubnisliste, Limits, Zuweisungen (#1715, B4) ----------
+   Ein Connector ist ein MCP-Werkzeugdienst, keine KI-Verbindung. Die KI-Verbindung entscheidet, wer den
+   Auftrag ausführt; der Connector liefert nur Werkzeuge dazu.
+
+   Regeln, die hier gelten und nicht in der Ansicht:
+   - Katalog statt freier Adresse (`connectoren-katalog-web.js`). Unbekannte Dienste laufen nicht.
+   - Das Token liegt nur in diesem Browser (`gw_ai_connectoren`) und wird nie angezeigt; Meldungen nennen
+     höchstens die letzten vier Zeichen.
+   - Standard aus. Ohne Token, Erlaubnisliste und Tageslimit läuft nichts („ohne Limit kein Aufruf“).
+   - Höchstens drei KI-Verbindungen je Connector; Standard keine. Bei OpenHands ist die Zuweisung nur
+     Erlaubnis und Anzeige, die App richtet dort nichts ein.
+   - `aufrufe_lauf` deckelt die Werkzeugaufrufe eines Laufs; das Tagesbudget kommt aus ai/budget-web.js
+     und wird hier nur gelesen und über dessen Reservieren/Verbuchen geführt.
+   - „Prüfen“ ruft ausschließlich `tools/list` auf, nie ein Modell. Ist CORS unbekannt oder verboten,
+     bleibt der Dienst „nicht prüfbar“; die Vorprüfung aus Q467 setzt das Ergebnis über connectorCorsSetzen.
+   - Werkzeugausgaben sind Hinweise, keine Belege. Sie werden nur im vorgegebenen Ausgabeformat verwertet. */
+const GW_CONNECTOR_KEY = "gw_ai_connectoren";
+const GW_CONNECTOR_GESAMT_KEY = "gw_ai_connectoren_gesamt";
+const GW_CONNECTOR_MAX_ZW = 3;
+const GW_CONNECTOR_PRUEF = Object.create(null);
+const GW_CONNECTOR_CORS = Object.create(null);
+/* Namen, die beim Dienst etwas ändern. Sie sind erlaubt, aber die Ansicht warnt vor ihnen. */
+const GW_CONNECTOR_SCHREIBEND = /(^|[_\-\s])(create|update|delete|write|post|put|patch|remove|send|upload|insert|add|set|run|execute|publish|share|move|rename|edit|append|push|commit|merge|drop|generate|start|stop|pay|buy|order)([_\-\s]|$)/i;
+
+/* Ablage wie beim Budget: `store` der App, sonst `localStorage`, sonst nur im Speicher (Tests, Vorschau). */
+let GW_CONNECTOR_SPEICHER = null;
+function connectorAblage(){
+  try {
+    if (typeof store === "object" && store && typeof store.get === "function" && typeof store.set === "function") return store;
+  } catch (e) {}
+  try {
+    if (typeof localStorage === "object" && localStorage)
+      return {get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v)};
+  } catch (e) {}
+  return {get: () => GW_CONNECTOR_SPEICHER, set: (k, v) => { GW_CONNECTOR_SPEICHER = v; }};
+}
+function connectorKatalog(id){
+  const k = String(id || "");
+  return GW_CONNECTOR_KATALOG.find(x => x && x.id === k) || null;
+}
+function connectorenKatalogListe(){ return GW_CONNECTOR_KATALOG.slice(); }
+function connectorZahl(v){
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+function connectorNamen(liste){
+  const out = [];
+  for (const x of Array.isArray(liste) ? liste : String(liste || "").split(",")){
+    const name = String(x || "").trim();
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+/* Eine gespeicherte Zeile in die erwartete Form bringen. */
+function connectorNormal(c){
+  c = c || {};
+  const katalog = String(c.katalog || c.id || "");
+  return {
+    id: String(c.id || katalog),
+    katalog,
+    token: String(c.token || ""),
+    erlaubnis: connectorNamen(c.erlaubnis),
+    limit_aufrufe: connectorZahl(c.limit_aufrufe),
+    limit_eur: connectorZahl(c.limit_eur),
+    aufrufe_lauf: connectorZahl(c.aufrufe_lauf) || 0,
+    an: c.an === true,
+    zuweisungen: connectorNamen(c.zuweisungen).slice(0, GW_CONNECTOR_MAX_ZW)
+  };
+}
+function connectorenLaden(){
+  let roh = null;
+  try { roh = JSON.parse(connectorAblage().get(GW_CONNECTOR_KEY) || "[]"); } catch (e) { roh = null; }
+  if (!Array.isArray(roh)) roh = [];
+  return roh.filter(c => c && typeof c === "object" && !Array.isArray(c)).map(connectorNormal);
+}
+function connectorenSpeichern(liste){
+  const out = (Array.isArray(liste) ? liste : []).map(connectorNormal);
+  try { connectorAblage().set(GW_CONNECTOR_KEY, JSON.stringify(out)); } catch (e) {}
+  return out;
+}
+/* Neuer Connector aus dem Katalog: aus, ohne Token, ohne Erlaubnisliste, ohne Limit. */
+function connectorNeu(katalogId){
+  const k = connectorKatalog(katalogId);
+  if (!k) throw {code:"ai_connector", message:"Unbekannter Connector: „" + String(katalogId || "") + "“ steht nicht im Katalog."};
+  return connectorNormal({id:k.id, katalog:k.id});
+}
+function connectorAnlegen(katalogId){
+  const k = connectorKatalog(katalogId);
+  if (!k) throw {code:"ai_connector", message:"Unbekannter Connector: „" + String(katalogId || "") + "“ steht nicht im Katalog."};
+  if (k.verfuegbar === false)
+    throw {code:"ai_connector", message:"„" + k.name + "“ ist in dieser Fassung nicht nutzbar: " + (k.grund || "OAuth fehlt.")};
+  const liste = connectorenLaden();
+  if (liste.some(c => c.id === k.id))
+    throw {code:"ai_connector", message:"Der Connector „" + k.id + "“ ist bereits angelegt."};
+  const c = connectorNeu(k.id);
+  liste.push(c);
+  connectorenSpeichern(liste);
+  return c;
+}
+function connectorEntfernen(id){
+  const k = String(id || ""), liste = connectorenLaden().filter(c => c.id !== k);
+  connectorenSpeichern(liste);
+  return liste;
+}
+function connectorFinden(id){ return connectorenLaden().find(c => c.id === String(id || "")) || null; }
+/* Speichern einer Zeile: ersetzt sie in der Ablage, legt sie bei Bedarf an. */
+function connectorSichern(c){
+  const zeile = connectorNormal(c), liste = connectorenLaden(), i = liste.findIndex(x => x.id === zeile.id);
+  if (i >= 0) liste[i] = zeile; else liste.push(zeile);
+  connectorenSpeichern(liste);
+  return zeile;
+}
+
+/* Token: setzen, löschen, maskieren. Der Wert verlässt diese Datei nur als Maskierung. */
+function connectorTokenSetzen(c, token){
+  c = connectorNormal(c);
+  c.token = String(token || "").trim();
+  return connectorSichern(c);
+}
+function connectorTokenLoeschen(c){
+  c = connectorNormal(c);
+  c.token = "";
+  return connectorSichern(c);
+}
+function connectorTokenMaske(c){
+  const t = String((c && c.token) || "");
+  if (!t) return "";
+  if (t.length <= 4) return "gespeichert (nur in diesem Browser)";
+  return "•••• " + t.slice(-4);
+}
+function connectorTokenDa(c){ return !!String((c && c.token) || ""); }
+/* Meldungen dürfen kein Token tragen, auch wenn ein Fehlertext es enthielte. */
+function connectorOhneToken(text, c){
+  const t = String((c && c.token) || "");
+  const s = String(text || "");
+  return t ? s.split(t).join(connectorTokenMaske(c) || "gespeichert") : s;
+}
+
+/* Erlaubnisliste: nur genannte Werkzeuge laufen. Leer heißt „kein Werkzeug“, nicht „alle“. */
+function connectorErlaubnisSetzen(c, liste){
+  c = connectorNormal(c);
+  c.erlaubnis = connectorNamen(liste);
+  return connectorSichern(c);
+}
+function connectorWerkzeugErlaubt(c, name){
+  const n = String(name || "").trim();
+  if (!n) return false;
+  return (Array.isArray(c && c.erlaubnis) ? c.erlaubnis : []).includes(n);
+}
+function connectorWerkzeugeFiltern(c, namen){
+  return (Array.isArray(namen) ? namen : []).filter(n => connectorWerkzeugErlaubt(c, n));
+}
+function connectorSchreibend(name){ return GW_CONNECTOR_SCHREIBEND.test(String(name || "")); }
+function connectorErlaubnisWarnung(c){
+  const liste = Array.isArray(c && c.erlaubnis) ? c.erlaubnis : [];
+  const schreibend = liste.filter(connectorSchreibend);
+  const teile = [];
+  if (!liste.length) teile.push("Die Erlaubnisliste ist leer. Ohne Werkzeug läuft nichts; trage mindestens einen Namen ein.");
+  if (schreibend.length) teile.push("Achtung, diese Werkzeuge ändern etwas beim Dienst: " + schreibend.join(", ") + ". Nur eintragen, wenn du das willst.");
+  return {leer:!liste.length, schreibend, text:teile.join(" ")};
+}
+
+/* Zuweisung Connector → KI-Verbindung: Standard keine, höchstens drei. */
+function connectorZuweisen(c, verbindungId){
+  c = connectorNormal(c);
+  const id = String(verbindungId || "").trim();
+  if (!id) throw {code:"ai_connector", message:"Bitte eine KI-Verbindung wählen."};
+  if (c.zuweisungen.includes(id)) return c;
+  if (c.zuweisungen.length >= GW_CONNECTOR_MAX_ZW)
+    throw {code:"ai_connector", message:"Höchstens drei KI-Verbindungen je Connector. Nimm zuerst eine Zuweisung zurück."};
+  c.zuweisungen.push(id);
+  return connectorSichern(c);
+}
+function connectorZuweisungEntfernen(c, verbindungId){
+  c = connectorNormal(c);
+  const id = String(verbindungId || "").trim();
+  c.zuweisungen = c.zuweisungen.filter(x => x !== id);
+  return connectorSichern(c);
+}
+function connectorZuweisungText(c){
+  const liste = Array.isArray(c && c.zuweisungen) ? c.zuweisungen : [];
+  return liste.length ? liste.join(", ") : "keine Zuweisung (Standard)";
+}
+/* Bei OpenHands ist die Zuweisung nur Erlaubnis und Anzeige; dort wird nichts eingerichtet. */
+function connectorZuweisungHinweis(verbindung){
+  return verbindung && verbindung.type === "openhands"
+    ? "OpenHands: Die Zuweisung ist nur Erlaubnis und Anzeige; die App richtet dort nichts ein."
+    : "";
+}
+
+/* Tagesbudget: dieselbe Ablage und dieselben Regeln wie ai/budget-web.js, nur gelesen und aufgerufen.
+   Ein Connector zählt einen Werkzeugaufruf als einen Lauf; Euro ist eine Näherung wie dort. */
+function connectorBudgetZeile(c){
+  const k = connectorKatalog(c && c.katalog);
+  return {id:"connector:" + String(c.id || ""), name:String((k && k.name) || c.id || "Connector"), type:"connector",
+    limit_runs:c.limit_aufrufe, limit_eur:c.limit_eur};
+}
+function connectorBudget(c, jetzt){
+  if (typeof budgetZustand !== "function") return null;
+  return budgetZustand(connectorBudgetZeile(c), jetzt);
+}
+function connectorNutzung(c, jetzt){
+  const b = connectorBudget(c, jetzt);
+  const aufrufe = b ? b.runs : 0, eur = b ? b.eur : 0;
+  const teile = [b && b.limitRuns != null ? aufrufe + " von " + b.limitRuns + " Aufrufen" : aufrufe + (aufrufe === 1 ? " Aufruf" : " Aufrufe")];
+  if (b && b.limitEur != null) teile.push("≈ " + connectorEurText(eur) + " von " + connectorEurText(b.limitEur));
+  return {aufrufe, eur, limitAufrufe:b ? b.limitRuns : null, limitEur:b ? b.limitEur : null,
+    text:"Nutzung heute: " + teile.join(", ")};
+}
+function connectorEurText(v){
+  if (typeof budgetEurText === "function") return budgetEurText(v);
+  return String((Math.round((Number(v) || 0) * 100) / 100).toFixed(2)).replace(".", ",") + " €";
+}
+/* Zustand in den fünf Namen der Oberfläche: aus, Limit fehlt, Limit erreicht, Anmeldung nötig, bereit.
+   Dazu „nicht verfügbar“ (OAuth-Dienst) und „Erlaubnis fehlt“ als eigene Warnung. */
+function connectorZustand(c, jetzt){
+  const k = connectorKatalog(c && c.katalog);
+  if (!k) return {state:"nicht-verfuegbar", tone:"idle", text:"nicht im Katalog",
+    why:"Dieser Dienst steht nicht im Katalog. Lege ihn neu an oder entferne ihn."};
+  if (k.verfuegbar === false) return {state:"nicht-verfuegbar", tone:"idle", text:"nicht verfügbar",
+    why:k.grund || "Dieser Dienst ist in dieser Fassung nicht nutzbar."};
+  if (!c.an) return {state:"aus", tone:"idle", text:"aus", why:"Der Hauptschalter ist aus. Standard ist aus."};
+  if (k.auth === "token" && !connectorTokenDa(c)) return {state:"anmeldung-noetig", tone:"warn", text:"Anmeldung nötig",
+    why:"Trage das Token ein; es bleibt in diesem Browser."};
+  if (!(Array.isArray(c.erlaubnis) ? c.erlaubnis : []).length) return {state:"erlaubnis-fehlt", tone:"warn", text:"Erlaubnisliste fehlt",
+    why:"Ohne Erlaubnisliste läuft kein Werkzeug. Trage mindestens einen Werkzeugnamen ein."};
+  if (!c.limit_aufrufe && !c.limit_eur) return {state:"limit-fehlt", tone:"warn", text:"Limit fehlt",
+    why:"Ohne Limit startet kein Aufruf. Trage ein Tageslimit in Aufrufen oder Euro ein."};
+  const b = connectorBudget(c, jetzt);
+  if (b && b.erreicht) return {state:"limit-erreicht", tone:"warn", text:"Limit erreicht", why:b.why || b.text};
+  return {state:"bereit", tone:"ok", text:"bereit", why:""};
+}
+
+/* Gesamtlimit über alle Connectoren. Ohne Eintrag gilt nur das Limit je Connector. */
+function connectorenGesamtLaden(){
+  let o = null;
+  try { o = JSON.parse(connectorAblage().get(GW_CONNECTOR_GESAMT_KEY) || "null"); } catch (e) { o = null; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) o = {};
+  return {limit_aufrufe:connectorZahl(o.limit_aufrufe), limit_eur:connectorZahl(o.limit_eur)};
+}
+function connectorenGesamtSetzen(o){
+  const g = {limit_aufrufe:connectorZahl(o && o.limit_aufrufe), limit_eur:connectorZahl(o && o.limit_eur)};
+  try { connectorAblage().set(GW_CONNECTOR_GESAMT_KEY, JSON.stringify(g)); } catch (e) {}
+  return g;
+}
+function connectorenGesamtZustand(jetzt){
+  const g = connectorenGesamtLaden(), liste = connectorenLaden();
+  let aufrufe = 0, eur = 0;
+  for (const c of liste){
+    const b = connectorBudget(c, jetzt);
+    if (b){ aufrufe += b.runs; eur += b.eur; }
+  }
+  eur = Math.round(eur * 100) / 100;
+  const voll = (g.limit_aufrufe != null && aufrufe >= g.limit_aufrufe) || (g.limit_eur != null && eur >= g.limit_eur);
+  const teile = [g.limit_aufrufe != null ? aufrufe + " von " + g.limit_aufrufe + " Aufrufen" : aufrufe + " Aufrufe"];
+  if (g.limit_eur != null) teile.push("≈ " + connectorEurText(eur) + " von " + connectorEurText(g.limit_eur));
+  return {aufrufe, eur, limitAufrufe:g.limit_aufrufe, limitEur:g.limit_eur, erreicht:voll,
+    text:"Nutzung heute gesamt: " + teile.join(", ")};
+}
+
+/* Reservieren und Verbuchen: der Tageszähler zählt sofort, damit zwei Läufe das Limit nicht überschreiten. */
+function connectorReservieren(c, o){
+  o = o || {};
+  if (typeof budgetReservieren !== "function")
+    throw {code:"ai_connector", message:"Das Budget ist nicht geladen; ein Aufruf ist nicht möglich."};
+  const z = connectorZustand(c, o.jetzt);
+  if (z.state !== "bereit") throw {code:"ai_connector", message:z.why || z.text};
+  const g = connectorenGesamtLaden(), res = {id:String(c.id || ""), connector:null, gesamt:null};
+  try {
+    if (g.limit_aufrufe || g.limit_eur)
+      res.gesamt = budgetReservieren({id:"connector:gesamt", name:"Connectoren gesamt", type:"connector",
+        limit_runs:g.limit_aufrufe, limit_eur:g.limit_eur}, {jetzt:o.jetzt, kosten:o.kosten});
+    res.connector = budgetReservieren(connectorBudgetZeile(c), {jetzt:o.jetzt, kosten:o.kosten});
+  } catch (e){
+    if (res.gesamt) budgetFreigeben(res.gesamt, {jetzt:o.jetzt});
+    throw e;
+  }
+  res.token = res.connector.token;
+  return res;
+}
+function connectorVerbuchen(res, o){
+  if (!res || !res.connector) return false;
+  const ok = budgetVerbuchen(res.connector, o || {});
+  if (res.gesamt) budgetVerbuchen(res.gesamt, o || {});
+  return ok;
+}
+function connectorFreigeben(res, o){
+  if (!res) return false;
+  if (res.connector) budgetFreigeben(res.connector, o || {});
+  if (res.gesamt) budgetFreigeben(res.gesamt, o || {});
+  return !!(res.connector || res.gesamt);
+}
+
+/* Aufrufe je Lauf: ein Zähler, der mit dem Lauf beginnt und danach verfällt. 0 heißt „kein Deckel“. */
+function connectorLauf(c){ return {id:String((c && c.id) || ""), max:Number(c && c.aufrufe_lauf) || 0, count:0}; }
+function connectorLaufErlaubt(lauf){ return !lauf || !lauf.max || lauf.count < lauf.max; }
+function connectorLaufZaehlen(lauf){
+  if (!lauf) return 0;
+  if (!connectorLaufErlaubt(lauf))
+    throw {code:"ai_connector", message:"Aufrufe je Lauf erreicht (" + lauf.max + "). Der Lauf endet ohne weitere Werkzeuge."};
+  lauf.count += 1;
+  return lauf.count;
+}
+/* Darf dieses Werkzeug in diesem Lauf laufen? Nennt den Grund im Klartext, ohne etwas zu starten. */
+function connectorAufrufErlaubt(c, name, lauf, jetzt){
+  const z = connectorZustand(c, jetzt);
+  if (z.state !== "bereit") return {ok:false, grund:z.text, text:z.why || z.text};
+  if (!connectorWerkzeugErlaubt(c, name))
+    return {ok:false, grund:"nicht erlaubt", text:"Das Werkzeug „" + String(name || "") + "“ steht nicht in der Erlaubnisliste."};
+  if (!connectorLaufErlaubt(lauf))
+    return {ok:false, grund:"Lauf gedeckelt", text:"Aufrufe je Lauf erreicht (" + lauf.max + ")."};
+  return {ok:true, grund:"", text:""};
+}
+
+/* Prüfen: nur `tools/list`, kein Modellaufruf. Das Ergebnis wird je Connector gemerkt (für die Ansicht). */
+function connectorCorsStand(k){
+  if (!k) return null;
+  const id = String(k.id || "");
+  return Object.prototype.hasOwnProperty.call(GW_CONNECTOR_CORS, id) ? GW_CONNECTOR_CORS[id] : k.cors_tools_list;
+}
+function connectorCorsSetzen(id, wert){
+  GW_CONNECTOR_CORS[String(id || "")] = wert === true ? true : wert === false ? false : null;
+  return connectorCorsStand(connectorKatalog(id));
+}
+function connectorPruefAnfrage(c){
+  const k = connectorKatalog(c && c.katalog);
+  if (!k || !k.mcp_url) return null;
+  const headers = {"content-type":"application/json", "accept":"application/json, text/event-stream"};
+  let url = k.mcp_url;
+  if (k.auth === "token" && c.token){
+    if (k.auth_art === "query"){
+      url += (url.includes("?") ? "&" : "?") + String(k.auth_query || "api_key") + "=" + encodeURIComponent(c.token);
+    } else {
+      headers[k.auth_header || "Authorization"] = String(k.auth_prefix || "") + c.token;
+    }
+  }
+  return {url, method:"POST", headers,
+    body:JSON.stringify({jsonrpc:"2.0", id:"tools-list", method:"tools/list", params:{}})};
+}
+function connectorWerkzeugListe(daten){
+  const r = daten && (daten.result || daten);
+  const liste = r && Array.isArray(r.tools) ? r.tools : [];
+  return liste.map(t => typeof t === "string" ? t : String((t && t.name) || "")).filter(Boolean);
+}
+function connectorPruefStand(id){ return GW_CONNECTOR_PRUEF[String(id || "")] || null; }
+async function connectorPruefen(c, o){
+  o = o || {};
+  const k = connectorKatalog(c && c.katalog);
+  const merken = stand => { GW_CONNECTOR_PRUEF[String(c.id || "")] = stand; return stand; };
+  if (!k) return merken({ok:false, state:"nicht-verfuegbar", free:true, text:"Dieser Dienst steht nicht im Katalog."});
+  if (k.verfuegbar === false) return merken({ok:false, state:"nicht-verfuegbar", free:true,
+    text:k.grund || "Dieser Dienst ist in dieser Fassung nicht nutzbar."});
+  if (k.auth === "token" && !connectorTokenDa(c)) return merken({ok:false, state:"anmeldung-noetig", free:true,
+    text:"Anmeldung nötig: Trage zuerst das Token ein."});
+  const cors = o.cors === undefined ? connectorCorsStand(k) : o.cors;
+  if (cors === false) return merken({ok:false, state:"nicht-pruefbar", free:true,
+    text:"Nicht prüfbar: Der Dienst erlaubt tools/list nicht aus dem Browser (CORS)."});
+  const anfrage = connectorPruefAnfrage(c);
+  if (!anfrage) return merken({ok:false, state:"nicht-pruefbar", free:true, text:"Nicht prüfbar: Dem Katalog fehlt die Adresse."});
+  const f = o.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!f) return merken({ok:false, state:"nicht-pruefbar", free:true, text:"Nicht prüfbar: In dieser Umgebung fehlt fetch."});
+  try {
+    const res = await f(anfrage.url, {method:anfrage.method, headers:anfrage.headers, body:anfrage.body});
+    if (res && (res.status === 401 || res.status === 403)) return merken({ok:false, state:"anmeldung-noetig", free:true,
+      text:"Anmeldung nötig: Der Dienst hat das Token abgelehnt (HTTP " + res.status + ")."});
+    if (!res || res.ok === false) return merken({ok:false, state:"nicht-erreichbar", free:true,
+      text:"Nicht erreichbar: Der Dienst antwortet mit HTTP " + ((res && res.status) || "?") + "."});
+    const daten = typeof res.json === "function" ? await res.json() : res;
+    const tools = connectorWerkzeugListe(daten);
+    if (!daten || (daten.result === undefined && daten.tools === undefined))
+      return merken({ok:false, state:"nicht-erreichbar", free:true,
+        text:"Der Dienst antwortet, aber nicht mit einer MCP-Werkzeugliste."});
+    return merken({ok:true, state:"ok", free:true, cors:true, tools, count:tools.length,
+      text:"Geprüft ohne Modellaufruf: " + tools.length + (tools.length === 1 ? " Werkzeug" : " Werkzeuge") + " gefunden."});
+  } catch (e){
+    return merken({ok:false, state:"nicht-pruefbar", free:true,
+      text:connectorOhneToken("Nicht prüfbar: Der Dienst ist aus dem Browser nicht erreichbar (CORS oder Netz).", c)});
+  }
+}
+function connectorPruefText(c){
+  const st = connectorPruefStand(c && c.id);
+  return st ? st.text : "Noch nicht geprüft.";
+}
+/* ---------- Reiter „Connectoren“ (#1715, B4) ----------
+   Zeichnet nur: Katalog, Hauptschalter, Token (maskiert), Erlaubnisliste, Limits, Zuweisungen und den
+   kostenlosen Test „Prüfen“. Die Regeln stehen in ai/connectoren-web.js; hier werden sie sichtbar.
+   Das Token wird nie in ein Feld geschrieben, nur als Maskierung genannt. Die Anbindung an die
+   Einstellungen (Reiter) folgt nach Q473; bis dahin liefert diese Datei nur den Baustein. */
+function connectorEsc(v){
+  if (typeof esc === "function") return esc(v);
+  return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function connectorStatusPunkt(z){
+  const farbe = z.tone === "ok" ? "var(--status-ki-ok)" : z.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)";
+  return `<span style="color:${farbe}" aria-hidden="true">●</span> <span class="dim">${connectorEsc(z.text)}</span>`;
+}
+function connectorLinks(k){
+  const teile = [];
+  if (k.bedingungen) teile.push(`<a href="${connectorEsc(k.bedingungen)}" target="_blank" rel="noopener noreferrer">Nutzungsbedingungen</a>`);
+  if (k.datenschutz) teile.push(`<a href="${connectorEsc(k.datenschutz)}" target="_blank" rel="noopener noreferrer">Datenschutz</a>`);
+  return teile.join(" · ");
+}
+function connectorZuweisungFeld(c, verbindungen){
+  const liste = Array.isArray(c.zuweisungen) ? c.zuweisungen : [];
+  if (!Array.isArray(verbindungen) || !verbindungen.length)
+    return `<p class="dim">Keine KI-Verbindungen gefunden. Zuweisungen brauchen eine Verbindung aus der Bibliothek.</p>`;
+  const voll = liste.length >= GW_CONNECTOR_MAX_ZW;
+  const felder = verbindungen.map(v => {
+    const id = String(v.id || ""), an = liste.includes(id);
+    const hinweis = connectorZuweisungHinweis(v);
+    return `<label style="display:block;font-size:var(--font-13)"><input type="checkbox" data-act="connector-zuweisung" data-id="${connectorEsc(c.id)}" data-verbindung="${connectorEsc(id)}"${an ? " checked" : ""}${!an && voll ? " disabled" : ""}> ${connectorEsc(v.name || id)}${hinweis ? `<div class="dim">${connectorEsc(hinweis)}</div>` : ""}</label>`;
+  }).join("");
+  return `${felder}<p class="dim" style="margin:4px 0 0">Höchstens drei Zuweisungen; Standard ist keine.</p>`;
+}
+function connectorKarte(k, c, verbindungen, jetzt){
+  const z = c ? connectorZustand(c, jetzt) : {state:"neu", tone:"idle", text:"noch nicht angelegt", why:""};
+  const verfuegbar = k.verfuegbar !== false;
+  const kopf = `<div class="row" style="justify-content:space-between;gap:8px"><b>${connectorEsc(k.name)}</b>${connectorStatusPunkt(z)}</div>
+    <p style="margin:6px 0">${connectorEsc(k.zweck)}</p>
+    <p class="dim" style="margin:4px 0">Gesendete Daten: ${connectorEsc(k.daten)}</p>
+    <p class="dim" style="margin:4px 0">${connectorLinks(k)}</p>`;
+  if (!verfuegbar){
+    return `<section class="card dim" data-connector="${connectorEsc(k.id)}">${kopf}
+      <div class="note info" role="status">${connectorEsc(k.grund || "Dieser Dienst ist in dieser Fassung nicht nutzbar.")}</div>
+      <button class="btn" type="button" disabled>Aus Katalog anlegen</button></section>`;
+  }
+  if (!c){
+    return `<section class="card" data-connector="${connectorEsc(k.id)}">${kopf}
+      <p class="dim" style="margin:6px 0">Standard ist aus. Erst nach Token, Erlaubnisliste und Tageslimit läuft ein Aufruf.</p>
+      <button class="btn" type="button" data-act="connector-neu" data-katalog="${connectorEsc(k.id)}">Aus Katalog anlegen</button></section>`;
+  }
+  const warnung = connectorErlaubnisWarnung(c);
+  const nutzung = connectorNutzung(c, jetzt);
+  const pruef = connectorPruefStand(c.id);
+  const tools = pruef && Array.isArray(pruef.tools) ? pruef.tools : [];
+  return `<section class="card" data-connector="${connectorEsc(k.id)}">${kopf}
+    <label style="display:block;font-size:var(--font-13)"><input type="checkbox" data-act="connector-an" data-id="${connectorEsc(c.id)}"${c.an ? " checked" : ""}> eingeschaltet</label>
+    <table class="kv" style="margin-top:8px">
+      <tr><td>Token<div class="dim">nur in diesem Browser</div></td><td>
+        <div class="dim">${connectorEsc(connectorTokenMaske(c) || "kein Token gespeichert")}</div>
+        <input type="password" autocomplete="new-password" placeholder="neues Token" data-connector-token="${connectorEsc(c.id)}" style="width:100%;margin-top:4px">
+        <div class="row" style="gap:6px;margin-top:4px"><button class="btn" type="button" data-act="connector-token-save" data-id="${connectorEsc(c.id)}">Speichern</button><button class="btn" type="button" data-act="connector-token-del" data-id="${connectorEsc(c.id)}">Löschen</button></div></td></tr>
+      <tr><td>Erlaubnisliste<div class="dim">nur diese Werkzeuge</div></td><td>
+        <textarea data-connector-erlaubnis="${connectorEsc(c.id)}" rows="2" style="width:100%" placeholder="Werkzeugnamen, durch Komma getrennt">${connectorEsc((c.erlaubnis || []).join(", "))}</textarea>
+        <div class="row" style="gap:6px;margin-top:4px"><button class="btn" type="button" data-act="connector-erlaubnis-save" data-id="${connectorEsc(c.id)}">Speichern</button></div>
+        ${warnung.text ? `<div class="note ${warnung.leer ? "err" : "info"}" role="status" style="margin-top:4px">${connectorEsc(warnung.text)}</div>` : ""}</td></tr>
+      <tr><td>Tageslimit</td><td><div class="row" style="gap:4px">
+        <input type="number" min="1" step="1" value="${c.limit_aufrufe != null ? connectorEsc(String(c.limit_aufrufe)) : ""}" placeholder="Aufrufe" data-connector-limit-aufrufe="${connectorEsc(c.id)}" style="width:90px">
+        <input type="number" min="0" step="0.01" value="${c.limit_eur != null ? connectorEsc(String(c.limit_eur)) : ""}" placeholder="€" data-connector-limit-eur="${connectorEsc(c.id)}" style="width:90px">
+        <button class="btn" type="button" data-act="connector-limit-save" data-id="${connectorEsc(c.id)}">Speichern</button></div>
+        <div class="dim">${connectorEsc(nutzung.text)}</div></td></tr>
+      <tr><td>Aufrufe je Lauf</td><td><input type="number" min="0" step="1" value="${c.aufrufe_lauf ? connectorEsc(String(c.aufrufe_lauf)) : ""}" placeholder="0 = kein Deckel" data-connector-aufrufe-lauf="${connectorEsc(c.id)}" style="width:120px"></td></tr>
+    </table>
+    <div style="margin-top:10px"><b style="font-size:var(--font-13)">Zuweisung zu KI-Verbindungen</b>${connectorZuweisungFeld(c, verbindungen)}</div>
+    <div class="row" style="gap:6px;margin-top:10px">
+      <button class="btn" type="button" data-act="connector-pruefen" data-id="${connectorEsc(c.id)}"${k.auth === "token" && !connectorTokenDa(c) ? " disabled" : ""}>Prüfen (listet Werkzeuge, kostenlos)</button>
+      <button class="btn" type="button" data-act="connector-entfernen" data-id="${connectorEsc(c.id)}">Entfernen</button>
+    </div>
+    <div class="dim" role="status" style="margin-top:6px">${connectorEsc(connectorPruefText(c))}</div>
+    ${tools.length ? `<div class="dim">Werkzeuge: ${tools.map(t => connectorEsc(t)).join(", ")}</div>` : ""}
+  </section>`;
+}
+/* Der ganze Bereich „Connectoren“; `o.verbindungen` sind die KI-Verbindungen der Bibliothek. */
+function connectorenAnsichtHtml(o){
+  o = o || {};
+  const liste = Array.isArray(o.connectoren) ? o.connectoren : connectorenLaden();
+  const verbindungen = Array.isArray(o.verbindungen) ? o.verbindungen : [];
+  const jetzt = o.jetzt;
+  const gesamt = connectorenGesamtLaden(), gz = connectorenGesamtZustand(jetzt);
+  const karten = GW_CONNECTOR_KATALOG.map(k => {
+    const c = liste.find(x => x && x.katalog === k.id) || null;
+    return connectorKarte(k, c, verbindungen, jetzt);
+  }).join("");
+  const dienste = GW_CONNECTOR_KATALOG.map(k => `<tr><td>${connectorEsc(k.name)}${k.verfuegbar === false ? ' <span class="dim">(ausgegraut)</span>' : ""}</td><td>${connectorEsc(k.zweck)}</td><td>${connectorLinks(k)}</td></tr>`).join("");
+  return `<section class="card" id="gw-connectoren">
+    <b>Connectoren</b>
+    <p class="dim" style="margin:6px 0">Connectoren sind Werkzeugdienste über MCP, keine KI-Verbindungen. Nichts läuft ohne ausdrückliche Einrichtung: Standard aus, Token nur in diesem Browser, feste Erlaubnisliste und ein Tageslimit. Werkzeugausgaben sind Hinweise, keine Belege.</p>
+    <table class="kv"><tr><td>Gesamtlimit<div class="dim">über alle Connectoren</div></td><td><div class="row" style="gap:4px">
+      <input type="number" min="1" step="1" value="${gesamt.limit_aufrufe != null ? connectorEsc(String(gesamt.limit_aufrufe)) : ""}" placeholder="Aufrufe" data-connector-gesamt-aufrufe style="width:90px">
+      <input type="number" min="0" step="0.01" value="${gesamt.limit_eur != null ? connectorEsc(String(gesamt.limit_eur)) : ""}" placeholder="€" data-connector-gesamt-eur style="width:90px">
+      <button class="btn" type="button" data-act="connector-gesamt-save">Speichern</button></div>
+      <div class="dim">${connectorEsc(gz.text)}</div></td></tr></table>
+    ${karten}
+  </section>
+  <section class="card"><b>Externe Dienste</b><p class="dim" style="margin:6px 0">Nur diese Dienste stehen im Katalog. Freie Adressen gibt es nicht; OAuth-Dienste bleiben ausgegraut, bis die Anmeldung umgesetzt ist.</p>
+    <table class="kv"><tr><td class="dim">Dienst</td><td class="dim">Zweck</td><td class="dim">Pflichttexte</td></tr>${dienste}</table></section>`;
+}
+const connectorenAnsichtKarte = connectorenAnsichtHtml;
 /* Anschlussschicht für Läufe (#1390): Formulare kennen nur start, status, result, cancel und capabilities.
    Wie ein Lauf zustande kommt, entscheidet der Anschluss, nicht die Ansicht. Erste Umsetzung ist OpenHands
    (Agenten-Lauf in der Cloud, kein Modellschlüssel des Autors); die Action des Buchs bleibt der Rückfall.
@@ -4708,7 +5261,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.23", APP_BUILD = "4a71c2d17243", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.23", APP_BUILD = "bb191cadc210", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
