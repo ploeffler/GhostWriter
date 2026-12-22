@@ -110,7 +110,8 @@ const plain = o => JSON.parse(JSON.stringify(o));
   // 7. Schlüsselablage: nur in diesem Browser, leerer Wert löscht, ohne Speicher kein Absturz
   t = make({});
   assert.equal(t.api.gwAnthropicKeyWrite("  " + KEY + "  "), true);
-  assert.equal(t.stored["gw_anthropic_key"], KEY, "Leerzeichen außen abgeschnitten");
+  assert.equal(JSON.parse(t.stored["gw.ki.keys"]).ANTHROPIC_API_KEY, KEY, "Leerzeichen außen abgeschnitten, gemeinsame Ablage");
+  assert.equal(t.stored.gw_anthropic_key, "", "altes Feld wird bereinigt");
   assert.equal(t.api.gwAnthropicKey(), KEY);
   assert.equal(t.api.gwAnthropicKeyWrite(""), false);
   assert.equal(t.api.gwAnthropicKey(), "");

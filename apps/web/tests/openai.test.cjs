@@ -49,7 +49,7 @@ const antwort = (obj, status) => ({ok:false, status:status || 400, json: async (
   t = make({stored:{gw_openai_key:KEY}});
   assert.equal(t.api.gwOpenaiKey(), KEY, "früheres Feld wird weiter gelesen");
   t = make({stored:{gw_openai_key:KEY, "gw.ki.keys":JSON.stringify({OPENAI_API_KEY:"sk-proj-neuer-schluessel"})}});
-  assert.equal(t.api.gwOpenaiKey(), KEY, "das ausdrücklich gesetzte Feld geht vor");
+  assert.equal(t.api.gwOpenaiKey(), "sk-proj-neuer-schluessel", "die gemeinsame Ablage geht vor");
   // Ein Schlüssel, der nur in der gemeinsamen Ablage steht (Einstellungen › KI), wird benutzt
   t = make({stored:{"gw.ki.keys":JSON.stringify({OPENAI_API_KEY:KEY})}});
   assert.equal(t.api.gwOpenaiKey(), KEY, "gemeinsame Ablage genügt");

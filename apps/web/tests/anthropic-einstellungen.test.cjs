@@ -42,7 +42,8 @@ function make(o){
   // 2. Gespeicherter Schlüssel: Zustand „gespeichert“, der Wert steht nie im HTML
   t = make();
   assert.equal(t.ctx.gwAnthropicKeyWrite(KEY), true);
-  assert.equal(t.mem.get(t.api.GW_ANTHROPIC_KEY), KEY, "der Schlüssel liegt im Speicher dieses Browsers");
+  assert.equal(JSON.parse(t.mem.get("gw.ki.keys")).ANTHROPIC_API_KEY, KEY, "der Schlüssel liegt nur gemeinsam im Speicher dieses Browsers");
+  assert.equal(t.mem.get(t.api.GW_ANTHROPIC_KEY), "", "das alte Feld bleibt leer");
   html = t.api.kiZugangBody();
   assert.match(html, /gespeichert/);
   assert.doesNotMatch(html, /kein Schlüssel/);
