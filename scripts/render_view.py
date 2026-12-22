@@ -11,6 +11,8 @@ Aufruf:
   python scripts/render_view.py <projektordner> chapter-edit | section-create | section-reorder <kapitel> [--text]
   python scripts/render_view.py <projektordner> capabilities [--language de|en]
                                      Fähigkeits-Matrix der Chat-Clients als Text (#555, Stufe 1)
+  python scripts/render_view.py <projektordner> website [--text]
+                                     Chat-Menü der Website: wirksamer Seitentitel und je Buch Einzelbuch (#1790, #1792)
 
 Ohne --text wird der Widget-Code ausgegeben: Ladezeile für ghostwriter-ui (fester
 Commit aus templates/ui/ghostwriter-ui.yml) plus GW.render mit den Daten. Mit
@@ -3578,7 +3580,7 @@ def library_view(base, config, args):
             items.append((edition_keys(editions), view_message('library.edition_open')))
         if ser:
             items.append(('S1' if len(ser) == 1 else f'S1–S{len(ser)}', 'Serie öffnen'))
-        items += [('N', 'Neues Buch'), ('NS', 'Neue Serie'), ('D', 'Daten')]
+        items += [('N', 'Neues Buch'), ('NS', 'Neue Serie'), ('D', 'Daten'), ('W', 'Website: Seitentitel und Einzelbuch')]
         out += ['', '---', menu(items)]
         return '\n'.join(out) + '\n'
     blocks = {'BOOKS': rows}
@@ -3624,6 +3626,59 @@ def library_slice(wanted, values, blocks, rows, editions, empty_series):
 
 
 SERIES_KIND_DE = {'continuous': 'durchgehende Handlung', 'standalone': 'eigenständige Bände'}
+
+
+def book_standalone(base, branch, namespace='refs/remotes/origin'):
+    """`public.standalone` eines Buchs (#1792) aus der ghostwriter.yml seines Branches; False, wenn nicht lesbar."""
+    for ref in (f'{namespace}/{branch}', branch):
+        shown = subprocess.run(['git', '-C', str(base), 'show', f'{ref}:ghostwriter.yml'], capture_output=True, text=True)
+        if shown.returncode != 0:
+            continue
+        try:
+            pub = (yaml.safe_load(shown.stdout) or {}).get('public')
+        except yaml.YAMLError:
+            return False
+        return isinstance(pub, dict) and pub.get('standalone') is True
+    return False
+
+
+def website_view(base, config, args):
+    """Chat-Menü „Website“ (#1790, #1792): wirksamer Seitentitel der Bibliothek und je Buch die Darstellung als
+    Einzelbuch im Regal. Nur Text; gespeichert wird mit `library.py site set` (der Assistent führt den Befehl aus)."""
+    import library
+    pub = config.get('public') if isinstance(config.get('public'), dict) else {}
+    title, origin = library.effective_site_title(config, args.repo if getattr(args, 'repo_known', True) else '')
+    data = library_data(base, args)
+    books = data.get('books') or []
+    series = {s['id']: s for s in library_series(base, data)}
+    shelf = pub.get('shelf_sort') or 'reihe'
+    out = ['### 🌐 Website', '',
+           f'{repo_label(args)} · Website: {"an" if pub.get("site") is True else "aus"} · '
+           f'Seiten-Repo: {pub.get("site_repo") or "–"} · Regal: {shelf}', '',
+           f'**Seitentitel:** {title} ({origin})', '',
+           'Der Seitentitel gilt für die ganze Bibliothek; leer gilt der Name des Repositorys. '
+           'Ob ein Buch einer Reihe in der Reihenkachel oder als Einzelbuch erscheint, gilt je Buch; '
+           'in der Bibliothek bleibt es in beiden Fällen Band seiner Reihe.', '']
+    rows, items = [], []
+    for i, b in enumerate(books, start=1):
+        ser = series.get(b.get('series') or '')
+        vol = b.get('volume') or 0
+        series_text = f'{ser["title"]}, Band {vol}' if ser else 'keine Reihe'
+        standalone = book_standalone(base, b['branch']) if ser else False
+        shown = 'Einzelbuch' if standalone else ('Reihenkachel' if ser else 'Einzelbuch')
+        rows.append(f'| {i} | **{b.get("title") or b.get("title_short") or b["branch"]}** | {series_text} | {shown} |')
+        if ser:
+            if standalone:
+                items.append((f'Reihe {i}', 'wieder in die Reihenkachel'))
+            else:
+                items.append((f'Einzelbuch {i}', 'als Einzelbuch im Regal zeigen'))
+    if rows:
+        out += ['| # | Buch | Reihe | Regal |', '|--:|---|---|---|'] + rows + ['']
+    else:
+        out += ['*Hier steht noch kein Buch.*', '']
+    out += ['---', menu([('Seitentitel: <Titel>', 'Seitentitel setzen; `Seitentitel: leer` = Name des Repositorys')]
+                        + items + [('W', 'neu laden'), ('Ü', 'Bücherregal')])]
+    return '\n'.join(out) + '\n'
 
 
 def find_series(base, data, key):
@@ -4916,7 +4971,7 @@ def resolve_repo(base, args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('project')
-    ap.add_argument('view', choices=['project', 'chapter', 'section', 'matter', 'characters', 'images', 'library', 'data', 'series', 'timeline', 'map', 'notes-review', 'settings-overview', 'queue', 'checkin', 'capabilities', 'variants'] + list(FORMS))
+    ap.add_argument('view', choices=['project', 'chapter', 'section', 'matter', 'characters', 'images', 'library', 'data', 'series', 'timeline', 'map', 'notes-review', 'settings-overview', 'queue', 'checkin', 'capabilities', 'variants', 'website'] + list(FORMS))
     ap.add_argument('where', nargs='?')
     ap.add_argument('--text', action='store_true')
     ap.add_argument('--scheibe', help='bei project, library, chapter (Widget): nur diese Scheibe ausgeben (#674): kopf, kapitel:N | buch:N | abschnitt:N, ende; „liste“ nennt sie alle')
@@ -5061,6 +5116,8 @@ def main():
     elif args.view == 'capabilities':   # Fähigkeits-Matrix der Chat-Clients (#555, Stufe 1): nur Text
         import client_capabilities
         out = client_capabilities.text_view(language)
+    elif args.view == 'website':   # Chat-Menü der Website (#1790, #1792): Seitentitel und Einzelbuch, nur Text
+        out = website_view(base, config, args)
     elif args.view == 'variants':   # Varianten eines Abschnitts oder Kapitels (#646): nur Text
         import variants
         out = variants.text_view(base, config, args.where, language)
