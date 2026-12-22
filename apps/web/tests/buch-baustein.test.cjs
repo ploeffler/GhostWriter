@@ -21,14 +21,15 @@ function make(o){
   root.firstChild = {dummy:true};
   const doc = {createElement: () => { const n = node();
       n.map['[data-bb="sicherungen"]'] = node(); n.map['[data-bb="kopf"]'] = node(); n.map['[data-act="bbchat"]'] = node();
+      if (o.vorhanden) n.map['[data-bb="sicherungen"]'].map["#gw-chatbak"] = o.vorhanden;
       return n; }, querySelector: sel => (o.aside && sel === "aside.claude" ? o.aside : null),
     getElementById: id => (o.feld && id === "askIn" ? o.feld : null)};
-  const calls = [];
+  const calls = [], panels = [];
   const ctx = {S:o.S || {chat:[]}, esc:s => String(s), GW_PORTS:{afterRender:(name, r) => { calls.push(name); }, noChat:!!o.noChat}, document:doc,
-    chatBackupHint:async () => { calls.push("hint"); return o.hint || ""; }, claudePanel:() => "<aside>Panel</aside>", console, Promise, JSON, String, Number, Array, Object, RegExp};
+    chatBackupHint:async () => { calls.push("hint"); return o.hint || ""; }, claudePanel:() => { panels.push(1); return "<aside>Panel</aside>"; }, console, Promise, JSON, String, Number, Array, Object, RegExp};
   vm.createContext(ctx);
-  vm.runInContext(src + "\nthis.api = {BB_SEITEN, BB_KONTEXT, bbKopf, bbKontext, bbChatHtml, bbHtml, bbZahl, bbFill, bbInsert, bbChatOeffnen, BB_LEER};", ctx);
-  return {ctx, api:ctx.api, root, node, inserted, removed, events, calls, focused, scrolled, doc};
+  vm.runInContext(src + "\nthis.api = {BB_SEITEN, BB_KONTEXT, bbTitel, bbKopf, bbKontext, bbChatHtml, bbHtml, bbZahl, bbFill, bbInsert, bbChatOeffnen, BB_LEER, BB_WEB_HINWEIS};", ctx);
+  return {ctx, api:ctx.api, root, node, inserted, removed, events, calls, panels, focused, scrolled, doc};
 }
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(d => setTimeout(d, 0)); };
 
@@ -68,11 +69,46 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(d => s
   assert.equal(alt.gone, true, "alter Baustein entfernt");
   assert.equal(m.inserted.length, 2);
 
-  // Ohne Chat-Anschluss (Claude-App/kein Chat) steht das Panel im Baustein
-  const ohne = make({noChat:true});
-  const b2 = ohne.api.bbInsert("kapitelansicht", ohne.root);
-  assert.match(b2.innerHTML, /<aside>Panel<\/aside>/);
+  // Titel, Kopfzeile und Inhalt hängen am Chat: mit Seitenleiste wie bisher, ohne Chat nur Sicherungen (#1753)
+  assert.equal(m.api.bbTitel(true), "Gesprächssicherung und Buch-Gespräch");
+  assert.equal(m.api.bbTitel(false), "Gesprächssicherungen");
+  assert.equal(m.api.bbKopf(0, 0, false), "keine offene Sicherung", "Web-App: kein Gesprächsstand");
+  assert.equal(m.api.bbKopf(2, 0, false), "2 offene Sicherungen");
+  assert.equal(m.api.bbKopf(2, 3, true), "2 offene Sicherungen · 3 Nachrichten im Gespräch");
+  const htmlChat = m.api.bbHtml("abschnitt-bearbeiten", {chat:true});
+  assert.match(htmlChat, /data-act="bbchat"/); assert.match(htmlChat, /Buch-Gespräch/);
+  const htmlWeb = m.api.bbHtml("abschnitt-bearbeiten", {chat:false});
+  assert.doesNotMatch(htmlWeb, /data-act="bbchat"/, "Web-App: kein Knopf „Gespräch öffnen“");
+  assert.doesNotMatch(htmlWeb, /Buch-Gespräch/, "Web-App: kein Abschnitt Buch-Gespräch");
+  assert.match(htmlWeb, /Gesprächssicherungen/); assert.match(htmlWeb, /data-bb="ohnechat"/);
+  assert.match(htmlWeb, /nur im Chat der Claude-App/);
+  assert.equal(m.panels.length, 0, "kein claudePanel im Baustein");
+
+  // Web-App ohne Chat (#1753, Q474): ohne offene Sicherung erscheint der Baustein gar nicht
+  const leer = make({noChat:true});
+  const b2 = leer.api.bbInsert("kapitelansicht", leer.root);
+  assert.ok(b2, "Baustein wird zunächst versteckt eingefügt");
+  assert.equal(b2.hidden, true, "bis die Sicherungen bekannt sind, unsichtbar");
+  await flush();
+  assert.equal(b2.gone, true, "ohne offene Sicherung entfernt");
+  assert.ok(leer.removed.includes(b2));
   assert.doesNotMatch(b2.innerHTML, /data-act="bbchat"/);
+  assert.doesNotMatch(b2.innerHTML, /Buch-Gespräch/);
+  assert.equal(leer.panels.length, 0, "kein Chatfeld, das nicht sendet");
+
+  // Web-App mit offener Sicherung: Zeile bleibt, aber nur Sicherungen und ein ehrlicher Verweis
+  const offen = make({noChat:true, vorhanden:{querySelectorAll: () => [{}, {}]}});
+  const b3 = offen.api.bbInsert("figur-bearbeiten", offen.root);
+  await flush();
+  assert.equal(b3.gone, undefined, "mit offener Sicherung bleibt der Baustein");
+  assert.equal(b3.hidden, false);
+  assert.match(b3.innerHTML, /Gesprächssicherungen/);
+  assert.match(b3.innerHTML, /data-bb="ohnechat"/);
+  assert.match(b3.innerHTML, /nur im Chat der Claude-App/);
+  assert.doesNotMatch(b3.innerHTML, /Buch-Gespräch/);
+  assert.doesNotMatch(b3.innerHTML, /data-act="bbchat"/);
+  assert.equal(b3.map['[data-bb="kopf"]'].textContent, "2 offene Sicherungen", "ohne Gesprächsstand");
+  assert.equal(offen.panels.length, 0);
 
   // Zähler: offene Sicherungen aus der Hinweisbox (#gw-chatbak)
   const m3 = make();
