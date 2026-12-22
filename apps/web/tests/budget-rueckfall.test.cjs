@@ -72,6 +72,34 @@ const fehler = (error_class, message) => Object.assign(new Error(message || "Feh
     assert.match(lauf.text, /Fähigkeit fehlt/);
   }
 
+  // 4b. #1765: gibt die Vorabprüfung einen Grund zurück, steht er im Klartext
+  {
+    const {ctx} = make();
+    const grund = {code:"ai_lauf", missing:["key"],
+      message:"Für diesen Auftrag fehlt ein Schlüssel. Trage ihn in Einstellungen › KI ein. Gestartet wurde nichts."};
+    const lauf = await ctx.budgetLauf(REIHE, {jetzt:TAG,
+      kann:row => row.id === "anthropic" ? grund : null,
+      start:async () => ({id:"lauf-5b"})});
+    assert.equal(lauf.verbindung.id, "compat-2");
+    assert.match(lauf.text, /Position 1 \(Claude\): Fähigkeit fehlt – Für diesen Auftrag fehlt ein Schlüssel/);
+    assert.equal(lauf.protokoll[0].text, grund.message);
+  }
+
+  // 4c. #1765: auch wenn niemand übernimmt, bleibt der Grund in der Meldung
+  {
+    const {ctx} = make();
+    const text = "Dieser Anschluss kann Werkzeuge nicht.";
+    await assert.rejects(
+      ctx.budgetLauf(REIHE, {jetzt:TAG, kann:() => text, start:async () => ({id:"x"})}),
+      e => {
+        assert.match(e.message, /Kein Lauf gestartet/);
+        assert.match(e.message, /Fähigkeit fehlt – Dieser Anschluss kann Werkzeuge nicht\./);
+        assert.match(e.message, /Einstellungen › KI/);
+        assert.equal(e.protokoll.length, 2);
+        return true;
+      });
+  }
+
   // 5. Alle scheitern: ein Klartext mit allen Gründen, Code ai_budget
   {
     const {ctx} = make();

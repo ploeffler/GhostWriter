@@ -195,7 +195,7 @@ async function aiLaufMitRueckfall(prompt, opts){
   if (!kette.length) throw aiLaufZustimmungFehler(gesperrt);
   const lauf = await budgetLauf(kette, {
     jetzt: opts && opts.jetzt,
-    kann: row => !gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []),
+    kann: row => gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []),
     start: async (row, res) => ({id:await gwExecutorWrap(aiLaufImplFuer(row)).start(prompt, aiLaufOpts(row, opts, res))})
   });
   if (gesperrt.length){
