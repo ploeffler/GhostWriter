@@ -246,6 +246,11 @@ async function rejects(fn, re){
   await titelGleich.api.websiteLoad();
   assert.equal((await titelGleich.api.websiteSave()).changed, false);
   assert.equal(titelGleich.calls.commits.length, 0, "gleicher Titel schreibt nichts");
+  const titelKommentar = load({files:{"main|ghostwriter.yml":LIB_TITEL}, inputs:Object.assign({}, felder, {"gw-website-site-title":{value:"Neu"}})});
+  await titelKommentar.api.websiteLoad();
+  assert.equal((await titelKommentar.api.websiteSave()).changed, true);
+  const titelKommentarText = titelKommentar.calls.commits[0].files[0].content;
+  assert.match(titelKommentarText, /^ {2}site_title: Neu {3}# frei gewählt$/m, "der Kommentar der Zeile bleibt stehen");
 
   /* --- Der Weg der App (getFile mit Offline-Bestand): Anzeigen darf einen alten Stand nutzen, Speichern nie --- */
   const app = load({withGetFile:true, inputs:{"gw-website-site":{checked:true}, "gw-website-site-repo":{value:"peter/seite"},

@@ -116,6 +116,18 @@ function websiteTopRange(L, top){
   while (e - 1 > s && (L[e - 1].trim() === "" || /^#/.test(L[e - 1]))) e--;
   return [s, e];
 }
+/* Kommentar am Zeilenende („  # …“), auch wenn der Wert in Anführungszeichen steht. */
+function websiteLineComment(line){
+  const s = String(line == null ? "" : line);
+  let q = "";
+  for (let i = 0; i < s.length; i++){
+    const ch = s[i];
+    if (q){ if (ch === q) q = ""; continue; }
+    if (ch === '"' || ch === "'"){ q = ch; continue; }
+    if (ch === "#" && i > 0 && /\s/.test(s[i - 1])){ let k = i - 1; while (k > 0 && /\s/.test(s[k - 1])) k--; return s.slice(k); }
+  }
+  return "";
+}
 function websiteSetTop(text, top, key, value){
   const yaml = websiteYaml(), L = String(text == null ? "" : text).split("\n");
   const dump = ind => yaml.dump({[key]:value}, {lineWidth:-1, indent:2}).replace(/\n$/, "").split("\n").map(l => " ".repeat(ind) + l);
@@ -138,10 +150,13 @@ function websiteSetTop(text, top, key, value){
   let i = -1;
   for (let k = r[0] + 1; k < r[1]; k++) if (keyRe.test(L[k])){ i = k; break; }
   if (i >= 0){
+    const comment = websiteLineComment(L[i]);
     let j = i + 1;
     while (j < r[1] && (L[j].trim() === "" || (L[j].length - L[j].trimStart().length) > ci)) j++;
     while (j - 1 > i && L[j - 1].trim() === "") j--;
-    L.splice(i, j - i, ...(value === undefined ? [] : dump(ci)));
+    const fresh = value === undefined ? [] : dump(ci);
+    if (comment && j === i + 1 && fresh.length === 1) fresh[0] += comment;   // Kommentar der geänderten Zeile bleibt
+    L.splice(i, j - i, ...fresh);
   } else if (value !== undefined){
     let last = r[1];
     while (last > r[0] + 1 && L[last - 1].trim() === "") last--;
