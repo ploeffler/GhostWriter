@@ -16,7 +16,7 @@ const harness = require("../apps/web/tests/harness-web.cjs");
 const ROOT = path.join(__dirname, "..");
 const PYTHON = process.env.PYTHON || "python3";
 const ENV = Object.assign({}, process.env, {GHOSTWRITER_DEFAULT_BRANCH: "main", SECRETS_PRESENT: "{}"});
-const LIB_CFG = "project:\n  title: Bibliothek\npublic:\n  site: true\n  site_title: Meine Bibliothek\n";
+const LIB_CFG = "project:\n  title: Bibliothek\npublic:\n  site: true\n  search: true\n  site_title: Meine Bibliothek\n";
 const BOOK_CFG = "project:\n  title: {title}\n  title_short: {title}\npublic:\n  show: true\n  content: listing\n  theme: neutral  # bleibt\n";
 
 function git(cwd, ...args) {
@@ -39,14 +39,23 @@ function libraryWithSeries() {
   fs.writeFileSync(path.join(dir, "ghostwriter.yml"), LIB_CFG, "utf8");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "Bibliothek");
-  const book = (branch, title, extra) => {
+  const book = (branch, title, config) => {
     git(dir, "checkout", "-q", "-b", branch, "main");
-    fs.writeFileSync(path.join(dir, "ghostwriter.yml"), BOOK_CFG.replaceAll("{title}", title) + extra, "utf8");
+    fs.writeFileSync(path.join(dir, "ghostwriter.yml"), config, "utf8");
     git(dir, "add", "-A");
     git(dir, "commit", "-qm", `Buch ${title}`);
   };
-  book("buch/eins", "Eins", "");
-  book("buch/zwei", "Zwei", "  standalone: true\n");
+  book("buch/eins", "Eins", BOOK_CFG.replaceAll("{title}", "Eins"));
+  // Der herausgenommene Band hat Text (Modus draft), damit der Suchindex ihn unter seinem eigenen Titel führt.
+  book("buch/zwei", "Zwei", BOOK_CFG.replaceAll("{title}", "Zwei")
+    .replace("  content: listing\n", "  content: draft\n  standalone: true\n")
+    + "structure:\n  chapters:\n  - id: ch-01\n    title: Eins\n    path: chapters/01\n    status: approved\n"
+    + "    sections:\n    - id: sec-01-01\n      title: Erster\n      path: chapters/01/sections/01.md\n");
+  fs.mkdirSync(path.join(dir, "chapters", "01", "sections"), {recursive: true});
+  fs.writeFileSync(path.join(dir, "chapters", "01", "sections", "01.md"),
+    "---\nid: sec-01-01\nnumber: \"1.1\"\ntitle: Erster\nstatus: draft\nfact_check: optional\napprovals:\n  writing: true\n  section: false\n---\n\n## Manuskript\n\nEin Satz über den Hafen.\n", "utf8");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "Text für Zwei");
   git(dir, "checkout", "-q", "main");
   const shelf = python("library.py", "build", "--repo", dir, "--namespace", "refs/heads",
     "--out", path.join(dir, "library.json"));
@@ -90,7 +99,13 @@ function shelfPart(page, cls) {
     assert.match(fs.readFileSync(path.join(out, "buch/eins/index.html"), "utf8"), /Krimi/, "der verbliebene Band nennt die Reihe");
     const status = JSON.parse(fs.readFileSync(path.join(out, "site-status.json"), "utf8"));
     assert.equal(status.site_title, "Meine Bibliothek", "site-status.json nennt den wirksamen Titel");
-    console.log("✓ Seitenbau: kein ${, RSS-Link je Seite, Einzelbuch im Regal, Titel im Status");
+    assert.ok(fs.existsSync(path.join(out, "suche.html")), "die Suche wird gebaut");
+    const index = JSON.parse(fs.readFileSync(path.join(out, "search-index.json"), "utf8"));
+    const treffer = index.filter(x => String(x.u).startsWith("buch/zwei/"));
+    assert.ok(treffer.length >= 1, "der herausgenommene Band steht im Suchindex");
+    assert.ok(treffer.every(x => x.b === "Zwei"), "im Index steht der eigene Titel, nicht die Reihe");
+    assert.match(home, /href="suche\.html"/, "die Startseite verlinkt die Suche");
+    console.log("✓ Seitenbau: kein ${, RSS-Link je Seite, Einzelbuch im Regal und in der Suche, Titel im Status");
 
     /* 2. Bibliothek: Titel mit Herkunft, standalone je Buch, Absage außerhalb einer Reihe (#1790, #1792). */
     const show = python("library.py", "site", "show", "--repo", lib, "--namespace", "refs/heads");
@@ -108,6 +123,7 @@ function shelfPart(page, cls) {
     const shown = python("library.py", "site", "show", "--repo", lib, "--namespace", "refs/heads");
     assert.match(shown.stdout, /Einzelbuch im Regal \(public\.standalone\); in der Bibliothek weiter Band 1 der Reihe „Krimi“/);
 
+
     git(lib, "checkout", "-q", "-b", "buch/einzeln", "main");
     fs.writeFileSync(path.join(lib, "ghostwriter.yml"), BOOK_CFG.replaceAll("{title}", "Einzeln"), "utf8");
     git(lib, "add", "-A");
@@ -117,7 +133,21 @@ function shelfPart(page, cls) {
     assert.match(refused.stdout, /gilt nur für ein Buch in einer Reihe/);
     assert.doesNotMatch(fs.readFileSync(path.join(lib, "ghostwriter.yml"), "utf8"), /standalone/, "die Datei bleibt unverändert");
     git(lib, "checkout", "-q", "main");
-    console.log("✓ Bibliothek: Titel mit Herkunft, standalone gesetzt und außerhalb einer Reihe abgelehnt");
+
+    /* Dieselbe Wertung wie im Website-Reiter: Leerzeichen am Rand einer von Hand gesetzten Zeile (#1788). */
+    const mainCfg = path.join(lib, "ghostwriter.yml");
+    fs.writeFileSync(mainCfg, LIB_CFG.replace("  site_title:", '  site_repo: " peter/seite "\n  site_title:'), "utf8");
+    const spacedShow = python("library.py", "site", "show", "--repo", lib, "--namespace", "refs/heads");
+    assert.equal(spacedShow.status, 1, "library.py lehnt Leerzeichen am Rand ab");
+    assert.match(spacedShow.stdout, /Leerzeichen am Rand/);
+    git(lib, "checkout", "--", "ghostwriter.yml");
+
+    /* Derselbe Stand im Chat-Menü „Website“ (#1790, #1792). */
+    const chat = python("render_view.py", lib, "website", "--text", "--repo", "eigen/bibliothek");
+    assert.equal(chat.status, 0, chat.stderr);
+    assert.match(chat.stdout, /Meine Bibliothek/, "der Chat nennt den wirksamen Titel");
+    assert.match(chat.stdout, /Zwei[\s\S]{0,120}Einzelbuch/, "der Chat nennt den Band als Einzelbuch");
+    console.log("✓ Bibliothek: Titel mit Herkunft, standalone gesetzt und außerhalb einer Reihe abgelehnt, Chat-Menü gleich");
 
     /* 3. Website-Reiter: Spalte „Im Regal“, Seitentitel mit Kommentar, geteilte Seiten-Repo-Prüfung (#1790, #1792, #1788). */
     const yaml = require(path.join(ROOT, "apps/web/vendor/js-yaml.min.js"));
