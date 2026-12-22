@@ -50,6 +50,31 @@ const rgb = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); assert.ok(m, "
 const lum = s => { const [r,g,b] = rgb(s).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126*r + .7152*g + .0722*b; };
 const ratio = (a,b) => { const [x,y] = [lum(a), lum(b)].sort((p,q) => q - p); return (x + .05) / (y + .05); };
 
+const hex = s => { const m = String(s).trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i); assert.ok(m, "keine Farbe: " + s);
+  const v = m[1].length === 3 ? m[1].split("").map(c => c + c).join("") : m[1];
+  return [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16) / 255); };
+const ratioHex = (a, b) => { const [x, y] = [a, b].map(v => { const [r, g, bl] = hex(v).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126*r + .7152*g + .0722*bl; }).sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const token = (body, name) => { const m = String(body).match(new RegExp("--" + name + ":([^;}]+)")); return m ? m[1].trim() : null; };
+const perTheme = (value, theme) => { const m = String(value).match(/light-dark\(\s*([^,]+),\s*([^)]+)\)/); return (m ? (theme === "light" ? m[1] : m[2]) : String(value)).trim(); };
+const variantBody = name => { const m = variants.match(new RegExp(':root\\[data-design="' + name + '"\\]\\{([^}]*)\\}')); return m ? m[1] : ""; };
+
+// #1800: Der Warntext der Kopfzeile stand im Standard-Design als einzelner Wert im Token und blieb im dunklen
+// Thema dunkelbraun (2,23:1). Geprüft werden die Tokensätze selbst, ohne Browser.
+test("Warntext der Kopfzeile: mindestens 4,5:1 in allen acht Kombinationen (#1800)", () => {
+  for (const design of designs) {
+    const own = design === "standard" ? "" : variantBody(design);
+    assert.ok(design === "standard" || own, `${design}: Tokensatz fehlt`);
+    const wert = name => token(own, name) || token(tokenText, name);
+    for (const theme of ["light", "dark"]) {
+      const fg = perTheme(wert("status-warn-text"), theme);
+      const bg = perTheme(wert("surface-1"), theme);
+      const target = design === "kontrast" ? 7 : 4.5;
+      const v = ratioHex(fg, bg);
+      assert.ok(v + 1e-9 >= target, `${design}/${theme}: Warntext ${fg} auf ${bg} = ${v.toFixed(2)}:1, Ziel ${target}:1`);
+    }
+  }
+});
+
 test("Acht Kombinationen hell/dunkel: Text, Bedienung, Fokus, Auswahl, Markierungen", async t => {
   let chromium;
   try { ({chromium} = require(process.env.GW_TEST_PLAYWRIGHT || "playwright-core")); }
@@ -116,6 +141,14 @@ test("Acht Kombinationen hell/dunkel: Text, Bedienung, Fokus, Auswahl, Markierun
         lampMessungen++;
       }
       assert.equal(lampMessungen, 9, `${design}/${theme}: fünf Lampen der Kopfzeile und vier der Figurenkarte messen`);
+      // #1800: auch die Zustandswörter selbst gegen den Kopf messen, nicht nur die Lampe.
+      for (const zustand of ["ok", "err", "warn", "busy", "idle"]) {
+        const sel = `.kistatus[data-state=${zustand}]`;
+        const farbe = (await get(page, sel, ["color"])).color;
+        const v = ratio(farbe, kopf);
+        if (process.env.GW_KONTRAST_LOG) console.log(`${design}/${theme} ${sel} ${farbe} auf Kopf = ${v.toFixed(2)}:1`);
+        assert.ok(v + 1e-9 >= textTarget, `${design}/${theme}: Zustandstext ${zustand} ${farbe} auf dem Kopf = ${v.toFixed(2)}:1, Ziel ${textTarget}:1`);
+      }
       await page.evaluate(() => document.querySelector("#focus-target").focus());
       await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
       const f = await page.evaluate(() => { const n = document.activeElement, s = getComputedStyle(n); return {id:n.id, outlineColor:s.outlineColor, outlineWidth:s.outlineWidth, headerBg:getComputedStyle(document.querySelector("header")).backgroundColor}; });

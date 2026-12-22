@@ -51,7 +51,7 @@ const required = {
   "--status-err":"light-dark(#c62828,#ff9c9c)", "--status-err-ring":"light-dark(rgba(198,40,40,.18),rgba(255,156,156,.22))",
   "--status-err-alt":"light-dark(#c43d3d,#ffa8a8)", "--status-err-alt-ring":"light-dark(rgba(196,61,61,.18),rgba(255,168,168,.22))",
   "--status-warn":"light-dark(#a06a00,#e0a100)", "--status-warn-strong":"light-dark(#a06a00,#e8b44a)",
-  "--status-warn-ring":"light-dark(rgba(160,106,0,.22),rgba(232,180,74,.22))", "--status-warn-text":"#8a4b00",
+  "--status-warn-ring":"light-dark(rgba(160,106,0,.22),rgba(232,180,74,.22))", "--status-warn-text":"light-dark(#8a4b00,#f0c56b)",
   "--status-busy":"#1565c0", "--status-busy-ring":"rgba(21,101,192,.2)", "--status-busy-alt":"light-dark(#a85a00,#e8a24a)", "--status-busy-alt-ring":"light-dark(rgba(168,90,0,.3),rgba(232,162,74,.3))",
   "--status-ready":"#b7791f", "--status-ki-ok":"#15803d", "--status-ki-idle":"#6b7280", "--status-recording":"#c0392b", "--status-goal-done":"#3f8f5f",
   "--shadow-panel":"0 2px 10px rgba(0,0,0,.18)", "--shadow-modal":"0 8px 30px rgba(0,0,0,.25)", "--shadow-toast":"0 2px 12px rgba(0,0,0,.2)", "--overlay-scrim":"rgba(0,0,0,.45)",
