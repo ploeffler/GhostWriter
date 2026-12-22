@@ -1,8 +1,11 @@
 // Geräte-Einstellungen als fünf Reiter (#1582, Q396; seit #1773, Q485 ohne KI, Verbindungen und Connectoren,
-// die in den Bibliothek-Einstellungen stehen). Aufruf: node apps/web/tests/einstellungen.test.cjs
+// die in den Bibliothek-Einstellungen stehen). Dazu die Teile dieser Datei, die ohne geöffnetes Buch gelten
+// (#1788 Seiten-Repo-Karte, #1748 Fehlerbremse, #1749 Zustandsrückfall, #1751 Gesundheitsblock, #1752 Cloud-Haken).
+// Aufruf: node apps/web/tests/einstellungen.test.cjs
 "use strict";
-const assert = require("node:assert/strict");
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const harness = require("./harness-web.cjs");
+const SCHEMA_AI = fs.readFileSync(path.join(__dirname, "..", "..", "..", "schemas", "ai.schema.json"), "utf8");
 const mem = {}, app = {innerHTML:""}, listeners = {}, vars = {};
 const ctx = {
   S:{view:"connect"}, esc:s => String(s), $:id => id === "app" ? app : null,
@@ -25,6 +28,56 @@ ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true},
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
 ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
 const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
+
+/* Eigener Kontext für alles, was ohne geöffnetes Buch gilt: Netzantworten, Dateien und Commits werden gestellt,
+   die Funktionen kommen unverändert aus einstellungen-web.js (#1788, #1748, #1749, #1751, #1752). */
+function makeSandbox(o){
+  o = o || {};
+  const mem = new Map(Object.entries(o.store || {"gw.ki.openhands":"oh-test"})), seen = [], renders = [], calls = [];
+  const files = Object.assign({"ai.yml":"ai:\n  default_provider: openhands\n"}, o.files || {});
+  const routes = Object.assign({}, o.routes || {});
+  const ctx2 = {
+    S: o.S || {owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a"}},
+    store:{get:k => mem.has(k) ? mem.get(k) : null, set:(k, v) => { mem.set(k, String(v)); }},
+    $:() => null, esc:s => String(s), busy(){}, crumbs(){}, msgBox:() => "",
+    document:{addEventListener(){}, getElementById:() => null, querySelectorAll:() => []},
+    window:{scrollTo(){}, jsyaml:null}, console, confirm:() => true, needWrite(){}, roleWhy:() => "",
+    SW:{daten:null, msg:"", laeuft:false, at:0}, GW_PORTS:{actions:{}, views:{}, git:{}},
+    defaultBranch:async () => "main",
+    getFile:async p => {
+      calls.push({gelesen:p});
+      if (p === "schemas/ai.schema.json") return {text:SCHEMA_AI};
+      if (!(p in files)) throw {message:"nf " + p};
+      return {text:files[p], sha:"sha-" + files[p].length};
+    },
+    changed:(f, orig) => Object.entries(f).filter(([p, c]) => c != null && c !== orig[p]).map(([p, content]) => ({path:p, content})),
+    commitDefault:async (list, message, action) => { calls.push({files:list.map(f => f.path), message, action}); list.forEach(f => { files[f.path] = f.content; }); return {}; },
+    librarySettingsView:() => calls.push({library:true}), settingsView:v => calls.push({settings:v}),
+    fmtTime:() => "22.12.2026, 12:00", errText:e => (e && (e.message || String(e))) || "Fehler",
+    kiHeaderRender:() => renders.push(1),
+    fetch:async (u, opts) => {
+      seen.push({url:u, method:(opts && opts.method) || "GET"});
+      const r = routes[u] || (Object.entries(routes).find(([k]) => u.startsWith(k)) || [])[1];
+      if (typeof r === "function") return r(u, opts);
+      if (r) return r;
+      throw new TypeError("unerwartet: " + u);
+    },
+    setTimeout:f => { f(); return 0; }, Date, JSON, Object, Set, Number, String, Array, Math
+  };
+  harness.run(ctx2, ["vendor/js-yaml.min.js"]);
+  ctx2.window.jsyaml = vm.runInContext("jsyaml", ctx2);
+  ctx2.api = harness.settings(ctx2,
+    "SET, siteRepoState, ohAutoConnect, ohGesundheitLaden, ohBody, ohCheckGet, libCloudConsentCard, libCloudConsentSave, get OH_AUTO(){ return OH_AUTO; }",
+    ["projekt-einstellungen-web.js"].concat(o.before || []), o.after || []);
+  ctx2.librarySettingsView = () => calls.push({library:true});   // ersetzt die Funktion der Quelle im Test
+  ctx2.api.SET.aiLib = o.consent === false ? {} : {cloud_consent:{granted:true}};
+  ctx2.api.SET.aiLibFor = "ploeffler/GhostWriter";
+  return {ctx:ctx2, mem, seen, renders, calls, files, api:ctx2.api};
+}
+const OH_URL = "https://app.all-hands.dev", OH_JSON = (body, status) => ({status:status || 200, ok:(status || 200) < 400, json:async () => body});
+const OH_SEARCH = OH_URL + "/api/v1/app-conversations/search?title__contains=Anker%3A%20ploeffler%2FGhostWriter";
+const ohAnchor = (id, sb) => ({id, app_conversation_id:id, sandbox_id:sb, title:"Anker: ploeffler/GhostWriter",
+  selected_repository:"ploeffler/GhostWriter", created_at:"2026-12-18T09:00:00Z", execution_status:"idle"});
 
 // Fünf Geräte-Reiter in der Reihenfolge laut #1582; KI, Verbindungen und Connectoren stehen seit #1773 in den
 // Bibliothek-Einstellungen (bibliothek-reiter.test.cjs).
@@ -183,5 +236,91 @@ for (const t of A.SET_TABS){
   assert.equal(mem["gw.set.tab"], "fehler");
   assert.equal(panels["set-fehler"].hidden, false);
   assert.equal(panels["set-geraet"].hidden, true);
+
+  // #1788: Die Karte „Seiten-Repo einrichten“ prüft die Rohform; führende und folgende Leerzeichen sind ein Fehler
+  {
+    const m = makeSandbox({after:["website-einstellungen-web.js"]});
+    for (const rand of [" owner/seite", "owner/seite ", " owner/seite ", "owner/seite\n"]){
+      const st = m.api.siteRepoState({public:{site:true, site_repo:rand}});
+      assert.equal(st.kind, "fehler", JSON.stringify(rand) + " gilt nicht als eingerichtet");
+      assert.match(st.message, /hat Leerzeichen am Rand; die Form ist owner\/name ohne Leerzeichen/, JSON.stringify(rand));
+    }
+    assert.equal(m.api.siteRepoState({public:{site:true, site_repo:"owner/seite"}}).kind, "gueltig");
+    assert.equal(m.api.siteRepoState({public:{site_repo:"owner/seite"}}).kind, "ohne-site");
+    assert.equal(m.api.siteRepoState({}).kind, "fehlt");
+    // Eine Prüfung für Karte und Reiter „Website“: die Karte ruft websiteSiteRepoState, sobald das Modul geladen ist
+    vm.runInContext("websiteSiteRepoState = () => ({kind:'delegiert', repo:''});", m.ctx);
+    assert.equal(m.api.siteRepoState({public:{site:true, site_repo:"owner/seite"}}).kind, "delegiert");
+    // Ohne Website-Modul bleibt derselbe Guard im eigenen Zweig (seiten-repo.test.cjs prüft ihn im Bau)
+    const ohne = makeSandbox();
+    assert.equal(ohne.api.siteRepoState({public:{site:true, site_repo:"owner/seite "}}).kind, "fehler");
+  }
+
+  // #1748: Ein Fehler sperrt den nächsten Versuch 60 s; ohne Bremse startet jedes Rendern eine neue Anfragenserie
+  {
+    const m = makeSandbox({routes:{[OH_SEARCH]: OH_JSON({}, 500)}});
+    assert.equal((await m.api.ohAutoConnect()).state, "error");
+    const nachFehler = m.seen.length;
+    assert.ok(nachFehler >= 1, "der erste Lauf fragt an");
+    assert.equal((await m.api.ohAutoConnect()).state, "error", "der gemerkte Fehler bleibt stehen");
+    assert.equal(m.seen.length, nachFehler, "binnen 60 s startet kein neuer Lauf");
+    assert.equal((await m.api.ohAutoConnect()).state, "error");
+    assert.equal(m.seen.length, nachFehler, "auch ein drittes Rendern schweigt");
+    m.api.OH_AUTO.at -= 61000;   // die Minute ist um
+    await m.api.ohAutoConnect();
+    assert.ok(m.seen.length > nachFehler, "nach 60 s wird es erneut versucht");
+    const vorForce = m.seen.length;
+    await m.api.ohAutoConnect({force:true});
+    assert.ok(m.seen.length > vorForce, "„force“ versucht es sofort wieder");
+  }
+
+  // #1749: Scheitert das Fortsetzen, fällt die Lampe auf den Stand vor dem Lauf zurück und die Kopfzeile wird neu gezeichnet
+  {
+    const m = makeSandbox({routes:{
+      [OH_SEARCH]: OH_JSON({items:[ohAnchor("anchor-z", "sb-z")]}),
+      [OH_URL + "/api/v1/sandboxes?id=sb-z"]: OH_JSON({id:"sb-z", status:"PAUSED"}),
+      [OH_URL + "/api/v1/sandboxes/sb-z/resume"]: OH_JSON({}, 500)}});
+    const r = await m.api.ohAutoConnect();
+    assert.equal(r.state, "error");
+    assert.match(r.text, /Bibliothek bleibt nutzbar/);
+    const chk = m.api.ohCheckGet();
+    assert.equal(chk.sandbox, "paused", "die Lampe bleibt nicht auf „startet“ stehen");
+    assert.notEqual(chk.sandbox, "starting");
+    assert.ok(m.renders.length >= 3, "die Kopfzeile wird beim Start, beim Fehler und danach neu gezeichnet");
+  }
+
+  // #1751: Ohne geöffnetes Buch gibt es keinen Gesundheitsblock – kein Netzaufruf, kein Rot, sondern „Buch öffnen“
+  {
+    const m = makeSandbox({S:{owner:"ploeffler", repo:"GhostWriter"}});
+    assert.equal(await m.api.ohGesundheitLaden(), null, "ohne Buch wird nichts geladen");
+    assert.equal(m.seen.length, 0, "ohne Buch kein Netzaufruf");
+    assert.equal(m.ctx.SW.daten, null);
+    assert.equal(m.ctx.SW.laeuft, false);
+    const body = m.api.ohBody();
+    assert.match(body, /Der Gesundheitsblock gehört zum geöffneten Buch/);
+    assert.match(body, /data-act="set-open-library"/);
+    assert.doesNotMatch(body, /Es gibt keine Sandbox für diese Bibliothek/, "kein Fehlbild ohne Fehler");
+    // Mit Buch lädt der Block weiter
+    const mit = makeSandbox({routes:{[OH_SEARCH]: OH_JSON({items:[]})}});
+    await mit.api.ohGesundheitLaden();
+    assert.ok(mit.seen.some(s => s.url.includes("/api/v1/app-conversations/search")), "mit Buch wird geprüft");
+  }
+
+  // #1752: Der Cloud-Haken der Bibliothek steht auch ohne geöffnetes Buch da und lässt sich erteilen
+  {
+    const m = makeSandbox({S:{owner:"ploeffler", repo:"GhostWriter"}, consent:false});
+    const karte = m.api.libCloudConsentCard();
+    assert.match(karte, /data-act="lib-cloud-consent"/, "der Haken steht in den Bibliothek-Einstellungen");
+    assert.doesNotMatch(karte, /data-act="lib-cloud-consent"[^>]* disabled/, "ohne Buch nicht gesperrt");
+    assert.match(karte, /auch ohne geöffnetes Buch/);
+    await m.api.libCloudConsentSave(true);
+    const sent = m.calls.find(c => c.files);
+    assert.deepEqual(sent.files, ["ai.yml"], "die Zustimmung gilt der Bibliothek, nicht einem Buch");
+    assert.equal(sent.message, "Cloud-Zustimmung der Bibliothek erteilt");
+    assert.equal(m.ctx.window.jsyaml.load(m.files["ai.yml"]).ai.cloud_consent.granted, true);
+    assert.equal(m.calls.filter(c => c.library).length, 1, "zurück in die Bibliothek-Einstellungen");
+    assert.match(m.api.libCloudConsentCard(), /data-act="lib-cloud-consent" checked/, "der Haken zeigt den neuen Stand");
+  }
+
   console.log("einstellungen.test.cjs: ok");
 })();
