@@ -37,9 +37,9 @@ function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] 
 const KI_SRV_DEFAULT = "http://127.0.0.1:3000/api";
 const KI_WEB_HINT = "Die Antwort ist eine Webseite statt Daten. Bei Open WebUI gehört /api an die Adresse, z. B. " + KI_SRV_DEFAULT + ".";
 function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
-function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
+function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); if (typeof gwKiKey === "function") return gwKiKey(name); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
 function kiKeySet(id){ return kiKeyValue(id).length > 0; }
-function kiKeyWrite(id, value){ if (id === "OPENHANDS_API_KEY" && typeof ohKeyWrite === "function") return ohKeyWrite(value); const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
+function kiKeyWrite(id, value){ if (id === "OPENHANDS_API_KEY" && typeof ohKeyWrite === "function") return ohKeyWrite(value); if (typeof gwKiKeyWrite === "function") return gwKiKeyWrite(id, value); const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
 function kiLocalKey(){ return kiKeys().LOCAL_API_KEY || kiKeys().OPEN_WEBUI_API_KEY || ""; }
 function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || "", key:kiLocalKey()}; } catch (e) { return {url:KI_SRV_DEFAULT, model:"", key:kiLocalKey()}; } }
 function kiOpenAiBase(url){ const u = String(url || "").trim().replace(/\/+$/, ""); return u.replace(/\/v1$/i, ""); }
