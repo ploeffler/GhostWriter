@@ -138,5 +138,26 @@ function buch(o){
   assert.match(h, /data-plugin="film" checked/);
   assert.match(h, /data-act="set-plugins-save"/, "Speichern der Auswahl bleibt erreichbar");
   assert.equal(b.els.psExtraForm, undefined, "kein Formular für Plugins");
+  // #1766 (Q480): Website des Buchs – Felder und Sichtbarkeit je Kapitel/Abschnitt im Buchformular
+  const GY_WEB = '# Bleibt\nproject:\n  title: Test\npublic:\n  show: true\n  content: approved\nstructure:\n  chapters:\n  - id: ch-01\n    title: Eins\n    path: chapters/01\n    status: approved\n    sections:\n    - id: sec-01-01\n      title: Erster\n      path: chapters/01/sections/01.md\n  - id: ch-02\n    title: Zwei\n    path: chapters/02\n    status: approved\n    sections:\n    - id: sec-02-01\n      title: Zweiter\n      path: chapters/02/sections/01.md\n';
+  assert.equal(buch().api.PS_EXTRA.website, "Website (Buch)");
+  b = buch({files:{"ghostwriter.yml":GY_WEB}}); await b.api.psExtraOpen("website");
+  h = b.els.app.innerHTML;
+  assert.match(h, /<input type="checkbox" name="show" checked> Buch auf der Website zeigen \(public\.show\)/, "Schalter für public.show fehlt oder ist nicht eingeschaltet");
+  assert.match(h, /<select class="in" name="content">.*<option value="approved" selected>/, "Inhalt steht auf approved");
+  assert.match(h, /name="dl_pdf"/); assert.match(h, /name="notices"/); assert.match(h, /name="license"/);
+  assert.match(h, /Kapitel 1: Eins/); assert.match(h, /Kapitel 2: Zwei/); assert.match(h, /1\.1 Erster/); assert.match(h, /2\.1 Zweiter/);
+  assert.match(h, /<select class="in" name="ch_1">/, "Sichtbarkeit je Kapitel");
+  assert.match(h, /<select class="in" name="sec_1_0">/, "Sichtbarkeit je Abschnitt");
+  assert.equal(b.ctx.S.view, "project-settings-extra");
+  // Formularwerte werden als Änderungswunsch gesammelt (die Prüfung gegen das Buch macht psExtraSave)
+  const wel = {show:{checked:true}, content:{value:"draft"}, dl_pdf:{checked:true}, dl_epub:{checked:false}, dl_docx:{checked:false},
+    notices:{value:"Nicht zur Navigation\n\nZweiter Hinweis"}, license:{value:" CC BY 4.0 "}, ch_0:{value:""}, sec_0_0:{value:"true"}, ch_1:{value:"false"}, sec_1_0:{value:""}};
+  const wd = b.api.psExtraInput(b.ctx.S.psExtra, {elements:wel});
+  assert.equal(wd.public.show, true); assert.equal(wd.public.content, "draft"); assert.deepEqual(J(wd.public.downloads), ["pdf"]);
+  assert.equal(wd.public.license, " CC BY 4.0 ");
+  assert.deepEqual(J(wd.visibility), [{id:"ch-01", value:null}, {id:"sec-01-01", value:true}, {id:"ch-02", value:false}, {id:"sec-02-01", value:null}]);
+  // ohne Kapitel bleibt das Formular nutzbar
+  b = buch(); await b.api.psExtraOpen("website"); assert.match(b.els.app.innerHTML, /name="show"/); assert.doesNotMatch(b.els.app.innerHTML, /name="ch_0"/);
   console.log("projekt-einstellungen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
