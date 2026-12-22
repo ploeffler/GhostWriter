@@ -834,7 +834,9 @@ async function ohWaitStart(started, ctx){
   let id = started && started.app_conversation_id, task = started && (started.app_conversation_id ? null : started.id), sandbox = (started && started.sandbox_id) || ctx.sandbox_id || "";
   let reuseFallback = !!(started && started.sandbox_reuse_fallback), warmPool = !!(started && started.sandbox_from_warm_pool);
   const key = ctx.key || ohSandboxKey(), kind = ctx.kind || "start";
-  if (task) ohPendingSet(key, {task, conversation_id:ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:"pending"});
+  /* #1734: Die Tags hängen am Auftrag, nicht am gerade offenen Buch; sie überdauern einen wartenden Start. */
+  const tags = ctx.tags || null;
+  if (task) ohPendingSet(key, {task, conversation_id:ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:"pending", tags});
   for (let i = 0; i < 40 && !id && task; i++){   // Sandbox und Repository brauchen oft mehrere Sekunden
     const r = await ohFetch("/api/v1/app-conversations/start-tasks?ids=" + encodeURIComponent(task));
     const t = Array.isArray(r) ? r[0] : (r && (r.items || r.start_tasks) ? (r.items || r.start_tasks)[0] : r);
@@ -843,7 +845,7 @@ async function ohWaitStart(started, ctx){
       if (t.sandbox_id) sandbox = t.sandbox_id;
       reuseFallback = reuseFallback || !!t.sandbox_reuse_fallback;
       warmPool = warmPool || !!t.sandbox_from_warm_pool;
-      ohPendingSet(key, {task, conversation_id:id || ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:t.status || "pending"});
+      ohPendingSet(key, {task, conversation_id:id || ctx.conversation_id || "", sandbox_id:sandbox, book:ctx.book || "", kind, status:t.status || "pending", tags});
       const fail = ohStartTaskFailure(t, task, id || ctx.conversation_id);
       if (fail){ ohPendingDrop(key, ctx.book); throw fail; }
     }
@@ -851,7 +853,14 @@ async function ohWaitStart(started, ctx){
   }
   if (!id) return {task, id:null, sandbox, reuseFallback, warmPool};
   ohPendingDrop(key, ctx.book);
+  await ohTagsNachStart(id, tags);
   return {id, sandbox, task, reuseFallback, warmPool};
+}
+/* #1734: Tags erst am bestätigten Gespräch setzen (der Cloud-Start kennt kein tags-Feld). Die Warnung
+   steht danach in OH_LAST und in GW_PORTS.openhandsTags; ein Fehler löst nie einen zweiten Start aus. */
+async function ohTagsNachStart(id, tags){
+  if (!id || !tags || typeof ohTagsApply !== "function") return null;
+  try { return await ohTagsApply(id, tags); } catch (e) { return null; }
 }
 async function ohPendingResolve(key, book){
   const p = ohPendingGet(key, book);
@@ -866,6 +875,7 @@ async function ohPendingResolve(key, book){
   if (fail){ ohPendingDrop(key, book); throw fail; }
   if (t && t.app_conversation_id){
     ohPendingDrop(key, book);
+    await ohTagsNachStart(t.app_conversation_id, p.tags);
     return {id:t.app_conversation_id, sandbox:t.sandbox_id || p.sandbox_id || "", task:p.task, conversation_id:p.conversation_id || "",
       reuseFallback:!!t.sandbox_reuse_fallback, warmPool:!!t.sandbox_from_warm_pool};
   }
@@ -911,7 +921,8 @@ async function ohSandboxAnchorStart(sandbox_id, key, book){
     title:"Anker: " + S.owner + "/" + S.repo,
     initial_message:{content:[{type:"text", text:"Anker für diese Bibliothek."}], run:false}
   })});
-  const run = await ohWaitStart(started, {key, sandbox_id, book, kind:"anchor"});
+  const tags = typeof ohTagsContext === "function" ? ohTagsContext({auftrag:"sandboxanker", rolle:"sandbox", model:ai.llm_model}) : null;
+  const run = await ohWaitStart(started, {key, sandbox_id, book, kind:"anchor", tags});
   if (!run.id) throw {message:"Die Sandbox wurde angelegt, aber die Anker-Sitzung ist noch nicht bestätigt. Bitte erneut prüfen; es wird keine zweite Sandbox angelegt.", pending:true, task:run.task, sandbox_id};
   if (run.sandbox && run.sandbox !== sandbox_id){ OH_LAST.warn = "OpenHands hat eine andere Sandbox zurückgegeben als angelegt. Der Anker bleibt bei " + sandbox_id + "."; ohMetric("sandbox_mismatch"); }
   ohAnchorSet(key, {conversation_id:run.id, sandbox_id, at:Date.now(), source:"local", repo_id:(repo && repo.id) || null, title:"Anker: " + S.owner + "/" + S.repo});
@@ -1168,7 +1179,8 @@ async function ohStartLocked(text, opts){
   }
   const repo = await ohRepoMeta();
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
-  const run = await ohWaitStart(started, {key, book, kind:"start", sandbox_id:anchor && anchor.sandbox_id});
+  const tags = typeof ohTagsContext === "function" ? ohTagsContext({auftrag:"buchsitzung", rolle:"buch", model:ai.llm_model}) : null;
+  const run = await ohWaitStart(started, {key, book, kind:"start", sandbox_id:anchor && anchor.sandbox_id, tags});
   if (!run.id) throw {message:"Die Sitzung startet noch. Bitte erneut prüfen; es wird kein zweiter Start gesendet.", pending:true, task:run.task, sandbox_id:run.sandbox};
   return ohAdoptStart(run, {key, book, anchor, sandbox_id:anchor && anchor.sandbox_id, profile, repo});
 }

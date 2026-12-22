@@ -151,8 +151,9 @@ async function ohFigureStartNew(id, name, prompt, opts){
     selected_repository:S.owner + "/" + S.repo, llm_model:ai.llm_model,
     source_conversation_id:anchor.conversation_id, sandbox_workspace:"same"};
   if (S.book.branch) body.selected_branch = S.book.branch;
+  const tags = typeof ohTagsContext === "function" ? ohTagsContext({auftrag:"figurengespraech", rolle:"figur", model:ai.llm_model, figur:id}) : null;
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
-  const run = await ohWaitStart(started, {key, book, kind:"figure", sandbox_id:anchor.sandbox_id});
+  const run = await ohWaitStart(started, {key, book, kind:"figure", sandbox_id:anchor.sandbox_id, tags});
   if (!run.id) throw {message:"Die Figuren-Konversation startet noch. Bitte erneut prüfen; es wird kein zweiter Start gesendet.", pending:true, task:run.task, sandbox_id:run.sandbox};
   if (ohConsentBook() !== book || (typeof accActiveId === "function" && accActiveId() !== account)) throw {stale:true};   // Konto/Buch gewechselt: nichts unter dem neuen Schlüssel ablegen
   ohFigureSet(id, {conversation_id:run.id, sandbox_id:run.sandbox || anchor.sandbox_id || "", at:Date.now(), profile:ai.llm_model, name:String(name || "Figur"), used:false});
