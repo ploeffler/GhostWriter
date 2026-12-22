@@ -54,6 +54,8 @@ from pathlib import Path
 
 import yaml
 
+from render_view import number_headings
+
 ROOT = Path(__file__).resolve().parent.parent
 FRONT = re.compile(r'\A---\n(.*?)\n---\n', re.S)
 RUN_FOLDERS = ('research', 'brainstorming', 'images')
@@ -217,7 +219,9 @@ def set_current(text, old, new):
 # ---------- Dateien ----------
 
 def renumber(base, config):
-    """Nummern und Überschriften aller Abschnitte, Abschnittslisten der Kapitel-READMEs."""
+    """Nummern und Überschriften aller Abschnitte, Abschnittslisten der Kapitel-READMEs.
+    Ohne `typesetting.number_headings` (#1400) fällt die Nummer aus den Überschriften; ID, Frontmatter und Listen behalten sie."""
+    numbered = number_headings(config)
     for ci, ch in enumerate(config['structure']['chapters'], start=1):
         rows = []
         for si, sec in enumerate(ch['sections'], start=1):
@@ -228,14 +232,25 @@ def renumber(base, config):
             if str(head.get('number')) != num:
                 new = re.sub(r'(?m)^number: .*$', f'number: "{num}"', new, count=1)
             # Die Überschrift folgt der Nummer unabhängig von der Frontmatter (#1135).
-            new = re.sub(r'(?m)^# \d+(?:\.\d+)*(?= |$)', f'# {num}', new, count=1)
+            if numbered:
+                if re.search(r'(?m)^# \d+(?:\.\d+)*(?= |$)', new):
+                    new = re.sub(r'(?m)^# \d+(?:\.\d+)*(?= |$)', f'# {num}', new, count=1)
+                else:   # Überschrift ohne Nummer (etwa nach number_headings: false): Nummer wieder davor
+                    new = re.sub(rf'(?m)^# {re.escape(sec["title"])}\s*$', f'# {num} {sec["title"]}', new, count=1)
+            else:
+                new = re.sub(r'(?m)^# \d+(?:\.\d+)* (?=\S)', '# ', new, count=1)
             if new != text:
                 path.write_text(new, encoding='utf-8')
             rows.append(f'| {num} | {sec["title"]} | `{head.get("status", "planned")}` |')
         readme = base / ch['path'] / 'README.md'
         if readme.is_file():
             r0 = readme.read_text(encoding='utf-8')
-            r = re.sub(r'(?m)^# Kapitel \d+ ', f'# Kapitel {ci} ', r0, count=1)
+            if numbered:
+                r = re.sub(r'(?m)^# Kapitel \d+ ', f'# Kapitel {ci} ', r0, count=1)
+                if r == r0:   # Überschrift ohne Kapitelnummer: Nummer wieder davor, Text bleibt
+                    r = re.sub(rf'(?m)^# {re.escape(ch["title"])}\s*$', f'# Kapitel {ci} – {ch["title"]}', r0, count=1)
+            else:
+                r = re.sub(r'(?m)^# Kapitel \d+ – ', '# ', r0, count=1)
             table = '| Nummer | Abschnitt | Status |\n|---|---|---|\n' + ''.join(x + '\n' for x in rows)
             r2 = re.sub(r'(?m)^\| Nummer \| Abschnitt \| Status \|\n\|---\|---\|---\|\n(?:\|[^\n]*(?:\n|\Z))*', lambda _m: table, r, count=1)
             if r2 != r0:
@@ -524,8 +539,10 @@ def cmd_add(base, chapter_ref, title, position=None, paragraphs=None, template=N
     else:
         tpl = (ROOT / 'templates' / 'section.md').read_text(encoding='utf-8')
     quoted = yaml.safe_dump(title, allow_unicode=True, width=10**6).splitlines()[0]
+    head = f'{ci}.{pos + 1} {title}' if number_headings(config) else title
     file_text = (tpl.replace('<STABILE-ID>', sid).replace('<KAPITEL>.<ABSCHNITT>', f'{ci}.{pos + 1}')
-                 .replace('title: "<TITEL>"', f'title: {quoted}').replace('<NUMMER> <TITEL>', f'{ci}.{pos + 1} {title}'))
+                 .replace('title: "<TITEL>"', f'title: {quoted}').replace('<NUMMER> <TITEL>', head)
+                 .replace('# <TITEL>', f'# {head}'))
     file_text = re.sub(r'(?s)(## Manuskript\n\n).*\Z', lambda m: m.group(1) + body + '\n', file_text)
     block = f'- id: {sid}\n  title: {quoted}\n  path: {rel}\n'
     text = insert_entry(text, ch, pos, block)
@@ -552,7 +569,15 @@ def cmd_rename(base, ref, title):
     path = base / sec['path']
     head, ftext = read_section(base, sec)
     ftext = re.sub(r'(?m)^title: .*$', f'title: {quoted}', ftext, count=1)
-    ftext = re.sub(rf'(?m)^# ({re.escape(str(head.get("number")))}) .*$', lambda m: f'# {m.group(1)} {title}', ftext, count=1)
+    num = str(head.get('number') or '')
+    if number_headings(config) and num:
+        if re.search(rf'(?m)^# {re.escape(num)} ', ftext):
+            ftext = re.sub(rf'(?m)^# {re.escape(num)} .*$', lambda m: f'# {num} {title}', ftext, count=1)
+        else:   # Überschrift ohne Nummer: Nummer wieder davor, dann den Titel setzen
+            ftext = re.sub(rf'(?m)^# (?:{re.escape(num)} )?{re.escape(old)}\s*$',
+                           lambda m: f'# {num} {title}', ftext, count=1)
+    else:
+        ftext = re.sub(r'(?m)^# (?:' + re.escape(num) + r' )?.*$', lambda m: f'# {title}', ftext, count=1)
     path.write_text(ftext, encoding='utf-8')
     sec['title'] = title
     finish(base, config, text, [], {}, [], [])

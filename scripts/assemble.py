@@ -82,7 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai_disclosure  # noqa: E402
 from render_view import (GLOSSARY_REF, MARKER_TEXT, MATTER, MATTER_SIGNED, TYPESETTING_DEFAULT,  # noqa: E402
                          german_key, glossary_anchor, glossary_entries, glossary_ref_term, load, matter_items,
-                         section_file)
+                         number_headings, section_file)
 
 
 def readme_parts(base, chapter):
@@ -300,12 +300,14 @@ def section_heading(chapter, section, number, si, numbered):
     return [f'## {section["title"]}', '']
 
 
-def chapter_markdown(base, chapter, number, proof=False, plan=False, numbered=False):
+def chapter_markdown(base, chapter, number, proof=False, plan=False, numbered=False, config=None):
     """(Markdown, ausgelassene Abschnitte, Marker) eines Kapitels.
     proof=True (Probedruck): auch nicht freigegebene Abschnitte, mit Statusvermerk und hervorgehobenen Markern.
     plan=True („Manuskript ausgeben“, #260, setzt proof voraus): Abschnitte ohne Manuskript als Block „Geplant“.
-    numbered=True (Lesefassung, #289): Kapitel- und Abschnittsnummer in den Überschriften."""
+    numbered=True (Lesefassung, #289): Kapitel- und Abschnittsnummer in den Überschriften; ohne
+    `typesetting.number_headings` (#1400) bleiben sie auch dort weg."""
     subtitle, sources = readme_parts(base, chapter)
+    numbered = numbered and number_headings(config if config is not None else load(base)[1])
     out = [f'# {number} {chapter["title"]}' if numbered else f'# {chapter["title"]}', '']
     if subtitle:
         out += [f'*{subtitle}*', '']
@@ -399,7 +401,7 @@ def reading_markdown(base, config, key, date='', *, proposal=None):
         head, _, _, manuscript = section_file(base, s)
         states.append(status_line(base, s, head, manuscript))
     done = sum(1 for x in states if x == 'abgeschlossen')
-    body = chapter_markdown(base, ch, cnum, proof=True, plan=True, numbered=True)[0]
+    body = chapter_markdown(base, ch, cnum, proof=True, plan=True, numbered=True, config=config)[0]
     title, _, rest = body.partition('\n')
     md = '\n'.join([title, '', f'*Lesefassung · {done} von {len(states)} Abschnitten abgeschlossen{stand}*', rest])
     return f'Kapitel-{cnum:02d}-{file_slug(ch["title"])}.md', readable(md)
@@ -571,7 +573,7 @@ def book_parts(base, config, proof=False, plan=False, only=None):
                             and chapter_approval.get('action') == 'granted')
         if not chapter_approved and not proof:
             continue
-        md, skipped, markers = chapter_markdown(base, ch, i, proof, plan)
+        md, skipped, markers = chapter_markdown(base, ch, i, proof, plan, config=config)
         parts.append((i, ch, md, skipped, markers))
     return parts
 

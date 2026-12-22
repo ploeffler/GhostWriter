@@ -2834,7 +2834,7 @@ TYPESETTING_DEFAULT = {'page_size': 'a5', 'font': 'serif', 'font_size': 11, 'tit
                       'hyphenation': True, 'chapter_start': 'any', 'running_heads': 'sections',
                       'page_numbers': 'header', 'initials': False, 'formats': ['pdf', 'docx', 'epub'],
                       'glossary_marks': 'arrow', 'title_style': 'classic', 'proof_mark': 'line',
-                      'pdf_cover': 'proof'}
+                      'pdf_cover': 'proof', 'number_headings': True}
 # Werte → deutsche Bezeichnung (Formular „Ausgabe“, Textfassung)
 OUTPUT_LABELS = {
     'page_size': ('Seitenformat', {'a6': 'A6 (10,5 × 14,8 cm)', 'a5': 'A5 (14,8 × 21 cm)', '12x19': '12 × 19 cm', '13.5x21.5': '13,5 × 21,5 cm', 'a4': 'A4'}),
@@ -2878,6 +2878,12 @@ RULE_GROUPS = {'facts': 'Stufe Faktentreue', 'creativity': 'Stufe Kreativität u
 RULE_LEVELS = {'nonfiction': 'Sachbuch', 'fiction': 'Erzählung', 'careful': 'Zurückhaltend', 'balanced': 'Ausgewogen', 'free': 'Frei',
                'strict': 'Streng', 'quick': 'Zügig'}
 FC_TEXT = {'disabled': 'aus', 'optional': 'optional', 'requested': 'angefordert'}
+
+
+def number_headings(config):
+    """Nummer in Abschnitts- und Kapitelüberschriften (#1400): `typesetting.number_headings`, Vorgabe `true`.
+    `false` lässt sie in Vorlage, Website, Auflage und beim Neuschreiben weg; Abschnitts-ID und Listen behalten sie."""
+    return (config.get('typesetting') or {}).get('number_headings') is not False
 
 
 def chapter_number(config, where):

@@ -51,6 +51,7 @@ FILE_ONLY = {
     'style.avoid', 'style.sentence_length_avg', 'style.dialogue_share', 'analysis.auto_after_chapter',
     'typesetting.section_font_size', 'typesetting.section_bold',   # #998: Formular folgt als eigener Auftrag
     'typesetting.styles', 'typesetting.pdf_formats',   # #1027 Stufe 1: Schema und Prüfung stehen, Formular folgt
+    'typesetting.number_headings',   # #1400: nur in der Datei; Formular folgt als eigener Auftrag
     'structure.place_coordinates',   # Q33: Koordinaten im Buchtext; Formular folgt mit der Einstellungen-Ansicht
 }
 

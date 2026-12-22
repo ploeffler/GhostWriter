@@ -176,6 +176,7 @@ IDs sind stabil und maschinenlesbar, z. B. `ch-01-intro` und `sec-01-purpose`. S
 | `imprint` | Impressum in der Titelei | `true` |
 | `toc` | Inhaltsverzeichnis | `true` |
 | `toc_depth` | `1` = nur Kapitel, `2` = Kapitel und Abschnitte, `3` = auch Unterabschnitte (Feingliederung, #707) | `1` |
+| `number_headings` | Nummer in den Überschriften (#1400): `false` lässt sie in der Website (Inhaltsverzeichnis, Navigation, Überschrift, Suchtreffer), in der Auflage (PDF ohne Abschnittsnummern in Überschrift und Inhaltsverzeichnis), in der nummerierten Lesefassung und beim Neuschreiben von Überschriften weg (neuer Abschnitt, Import, Umnummerieren, Umbenennen). Abschnitts-ID, Dateiname, Frontmatter-Nummer und die Abschnittslisten behalten sie. In Büchern mit `false` gehört die Überschrift der eigenen Abschnittsvorlage auf `# <TITEL>`; die mitgelieferte Vorlage behält `<NUMMER>` für die Vorgabe | `true` |
 | `heading_font` | `same` (wie Grundschrift), `serif`, `sans` | `same` |
 | `margins` | `standard`, `classic` (breite Ränder), `modern` (schmale) | `standard` |
 | `line_spacing` | `1.0`, `1.1`, `1.2`, `1.3`, `1.5` | `1.1` |
