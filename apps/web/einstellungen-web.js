@@ -1892,6 +1892,8 @@ function siteRepoState(cfg){
   if (value == null || value === "") return {kind:"fehlt", repo:""};
   if (typeof value !== "string") return {kind:"fehler", repo:"", message:"public.site_repo muss ein Text der Form owner/name sein."};
   const repo = value.trim(), name = repo.split("/")[1] || "";
+  if (repo !== value)
+    return {kind:"fehler", repo:value, message:`„${value}“ hat Leerzeichen am Rand; die Form ist owner/name ohne Leerzeichen.`};
   if (!SITE_REPO_RE.test(repo) || repo.endsWith(".git") || name === "." || name === "..")
     return {kind:"fehler", repo, message:`„${repo}“ ist kein Repo-Name der Form owner/name (Buchstaben, Ziffern, - im Besitzer; Buchstaben, Ziffern, . _ - im Namen).`};
   if (pub.site !== true) return {kind:"ohne-site", repo, message:`${repo} gilt nur mit public.site: true.`};

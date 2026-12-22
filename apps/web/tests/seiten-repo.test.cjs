@@ -45,6 +45,12 @@ function make(o){
   assert.equal(m.api.siteRepoState({public:{site:true, site_repo:"owner/seite.git"}}).kind, "fehler");
   assert.equal(m.api.siteRepoState({public:{site:true, site_repo:"owner/.."}}).kind, "fehler");
   assert.equal(m.api.siteRepoState({public:{site:true, site_repo:5}}).kind, "fehler");
+  /* Leerzeichen am Rand: eigener Hinweis wie in scripts/library.py (#1788) */
+  for (const rand of [" owner/seite", "owner/seite ", "owner/seite\n"]){
+    const st = m.api.siteRepoState({public:{site:true, site_repo:rand}});
+    assert.equal(st.kind, "fehler", JSON.stringify(rand));
+    assert.match(st.message, /Leerzeichen/, JSON.stringify(rand));
+  }
   const ohne = m.api.siteRepoState({public:{site_repo:"owner/seite"}});
   assert.equal(ohne.kind, "ohne-site");
   assert.match(ohne.message, /public\.site: true/);
