@@ -110,7 +110,8 @@ const fehler = (error_class, message) => Object.assign(new Error(message || "Feh
         {id:"anthropic", name:"Claude", type:"anthropic", enabled:true, position:1, limit_runs:5, model:"claude-sonnet-4", key_name:"ANTHROPIC_API_KEY"},
         {id:"compat-2", name:"Eigener Server", type:"openai_compatible", enabled:true, position:2, model:"qwen", base_url:"http://localhost:11434"}
       ],
-      kiKeyValue: key => (key === "ANTHROPIC_API_KEY" ? "sk-ant-test-123456" : "")
+      kiKeyValue: key => (key === "ANTHROPIC_API_KEY" ? "sk-ant-test-123456" : ""),
+      ohConsentOk: () => true, ohConsentWhy: () => ""
     };
     harness.run(ctx, ["ai/provider-core-web.js", "ai/executor-web.js", "ai/budget-web.js", "ai/lauf-anschluss-web.js"]);
     vm.runInContext(`GW_EXECUTORS.register("anthropic", () => ({name:"anthropic", capabilities:() => ({}),
