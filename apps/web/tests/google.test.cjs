@@ -51,7 +51,8 @@ const plain = o => JSON.parse(JSON.stringify(o));
   t.api.gwGoogleKeyWrite("");
   assert.equal(t.api.gwGoogleKey(), "");
   assert.equal(t.api.gwGoogleKeyWrite(KEY), true);
-  assert.equal(t.stored.gw_google_key, KEY);
+  assert.equal(JSON.parse(t.stored["gw.ki.keys"]).GEMINI_API_KEY, KEY);
+  assert.equal(t.stored.gw_google_key, "", "altes Feld wird nicht mehr beschrieben");
   assert.equal(t.api.GW_GOOGLE_KEY, "gw_google_key");
 
   // 3. Anfrage: Adresse, Kopf mit x-goog-api-key, Schlüssel nicht im Rumpf

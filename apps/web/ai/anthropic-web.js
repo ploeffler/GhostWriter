@@ -39,18 +39,9 @@ const GW_ANTHROPIC_PROVIDER = "anthropic";
 const GW_ANTHROPIC_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_ANTHROPIC_RUNS = Object.create(null);
 
-function gwAnthropicKey(){
-  try { return String((typeof store !== "undefined" && store && store.get(GW_ANTHROPIC_KEY)) || ""); }
-  catch (e) { return ""; }
-}
-/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
-function gwAnthropicKeyWrite(key){
-  const value = String(key || "").trim();
-  try {
-    if (typeof store !== "undefined" && store) { store.set(GW_ANTHROPIC_KEY, value); return value !== ""; }
-  } catch (e) { return false; }
-  return false;
-}
+function gwAnthropicKey(){ return gwKiKey("ANTHROPIC_API_KEY", GW_ANTHROPIC_KEY); }
+/* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
+function gwAnthropicKeyWrite(key){ return gwKiKeyWrite("ANTHROPIC_API_KEY", key, GW_ANTHROPIC_KEY); }
 /* Der Schlüssel darf nie in einer Meldung stehen, auch wenn ein Anbieter ihn zurückspiegelt. */
 function gwAnthropicRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
