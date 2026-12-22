@@ -803,7 +803,7 @@
     },
     "public": {
       "type": "object",
-      "description": "Öffentliche Website (#826, #827, scripts/build_site.py): alles standardmäßig aus. In der Bibliothek (Standard-Branch) site, site_repo, search, site_title, shelf_sort, theme, feedback; im Buch show, content, downloads, notices, license. Das erste Einschalten braucht eine ausdrückliche Freigabe; veröffentlicht wird nur in einem öffentlichen Repository",
+      "description": "Öffentliche Website (#826, #827, scripts/build_site.py): alles standardmäßig aus. In der Bibliothek (Standard-Branch) site, site_repo, search, site_title, shelf_sort, theme, feedback; im Buch show, content, downloads, notices, license, standalone. Das erste Einschalten braucht eine ausdrückliche Freigabe; veröffentlicht wird nur in einem öffentlichen Repository",
       "properties": {
         "site": {"type": "boolean", "description": "Bibliothek: Website veröffentlichen (nur im öffentlichen Repository); fehlt = aus"},
         "site_repo": {"type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$", "description": "Bibliothek (#925): öffentliches Seiten-Repo owner/name, in das site.yml nur das fertige _site schiebt (Branch gh-pages), damit der Buchtext privat bleibt; fehlt = die Website entsteht im eigenen Repository"},
@@ -816,7 +816,8 @@
         "content": {"enum": ["approved", "draft", "edition", "excerpt", "listing"], "description": "Buch: approved = alle abgeschlossenen Abschnitte (Vorgabe), draft = alle Abschnitte mit Text, nicht abgeschlossene als „Entwurf“ gekennzeichnet (keine Freigabe wird erzeugt; Auflagen und Downloads bleiben unverändert; das erste Einschalten braucht eine ausdrückliche Freigabe), edition = Stand der letzten Auflage, excerpt = Leseprobe (erstes Kapitel mit abgeschlossenem Text), listing = nur Buchseite ohne Text"},
         "downloads": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9]+$"}, "uniqueItems": true, "description": "Buch: Formate, die die Buchseite aus der letzten Auflage (Release) verlinkt, z. B. [pdf, epub]"},
         "notices": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Buch: Hinweise, die auf der Buchseite stehen, z. B. „Nicht zur Navigation“"},
-        "license": {"type": "string", "description": "Buch: Lizenzangabe in der Fußzeile; fehlt = Lizenz der Bibliothek (LICENSE) bzw. „Alle Rechte vorbehalten“"}
+        "license": {"type": "string", "description": "Buch: Lizenzangabe in der Fußzeile; fehlt = Lizenz der Bibliothek (LICENSE) bzw. „Alle Rechte vorbehalten“"},
+        "standalone": {"type": "boolean", "description": "Buch (#1792): true = das Buch erscheint auf der Website als Einzelbuch, obwohl es in einer Reihe steht – eigene Kachel im Regal, keine Reihenkachel, keine Reihe in der Pfadleiste und in den Reihen-Feeds, kein Band; die Reihe bleibt für die übrigen Bände bestehen; fehlt = wie bisher als Band der Reihe"}
       },
       "additionalProperties": false
     },
