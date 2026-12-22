@@ -5848,7 +5848,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.25", APP_BUILD = "59a2b18da3d2", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.25", APP_BUILD = "f386a9156aa9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -8550,10 +8550,14 @@ async function setConn(){
   try { const r = await rest("GET", "/rate_limit"); out.rate = r && r.resources && r.resources.core; } catch (e) {}
   return out;
 }
-/* Seiten-Repo (#925, Q435): dieselbe Prüfung wie scripts/library.py, nur aus der Angabe in ghostwriter.yml. */
+/* Seiten-Repo (#925, Q435): dieselbe Prüfung wie scripts/library.py, nur aus der Angabe in ghostwriter.yml.
+   Seit #1788 teilt die Karte die Prüfung mit dem Reiter „Website“ (websiteSiteRepoState); der eigene Zweig bleibt
+   nur für Umgebungen, in denen das Website-Modul nicht geladen ist, und urteilt gleich. */
 const SITE_REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
 function siteRepoState(cfg){
-  const pub = cfg && cfg.public, value = pub && typeof pub === "object" ? pub.site_repo : undefined;
+  const pub = cfg && cfg.public, block = pub && typeof pub === "object" ? pub : {};
+  if (typeof websiteSiteRepoState === "function") return websiteSiteRepoState(block);
+  const value = block.site_repo;
   if (value == null || value === "") return {kind:"fehlt", repo:""};
   if (typeof value !== "string") return {kind:"fehler", repo:"", message:"public.site_repo muss ein Text der Form owner/name sein."};
   const repo = value.trim(), name = repo.split("/")[1] || "";

@@ -1885,10 +1885,14 @@ async function setConn(){
   try { const r = await rest("GET", "/rate_limit"); out.rate = r && r.resources && r.resources.core; } catch (e) {}
   return out;
 }
-/* Seiten-Repo (#925, Q435): dieselbe Prüfung wie scripts/library.py, nur aus der Angabe in ghostwriter.yml. */
+/* Seiten-Repo (#925, Q435): dieselbe Prüfung wie scripts/library.py, nur aus der Angabe in ghostwriter.yml.
+   Seit #1788 teilt die Karte die Prüfung mit dem Reiter „Website“ (websiteSiteRepoState); der eigene Zweig bleibt
+   nur für Umgebungen, in denen das Website-Modul nicht geladen ist, und urteilt gleich. */
 const SITE_REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
 function siteRepoState(cfg){
-  const pub = cfg && cfg.public, value = pub && typeof pub === "object" ? pub.site_repo : undefined;
+  const pub = cfg && cfg.public, block = pub && typeof pub === "object" ? pub : {};
+  if (typeof websiteSiteRepoState === "function") return websiteSiteRepoState(block);
+  const value = block.site_repo;
   if (value == null || value === "") return {kind:"fehlt", repo:""};
   if (typeof value !== "string") return {kind:"fehler", repo:"", message:"public.site_repo muss ein Text der Form owner/name sein."};
   const repo = value.trim(), name = repo.split("/")[1] || "";
