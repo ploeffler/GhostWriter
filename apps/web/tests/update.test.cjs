@@ -16,7 +16,7 @@ function setup(){
     confirm:msg => {asks.push(msg); return true;}, caches:{names:[], keys:async function(){return this.names.slice();}, delete:async function(n){this.names=this.names.filter(x=>x!==n);return true;}},
     setTimeout:fn => {ctx.timeout=fn;return 1;}, clearTimeout:()=>{}, Promise, Date, URL, String, Number, Array, Object, Math, JSON
   };
-  vm.createContext(ctx); vm.runInContext(src + "\nthis.api={UPD,updCheck,updApply,updWatch,updResetShell,updSettingsHtml,updEditorDirty};",ctx);
+  vm.createContext(ctx); vm.runInContext(src + "\nthis.api={UPD,updCheck,updApply,updWatch,updResetShell,updSettingsHtml,updText,updEditorDirty};",ctx);
   return {ctx, api:ctx.api, mem, doc, swListeners, regListeners, banner, registration,
     setOnline(v){ctx.NET.online=v;ctx.navigator.onLine=v;}, setData(v){data=v;}, fail(v){fail=v;}, counts:()=>({fetches,reloads,flushes,asks}), items(v){items=v;}, setReload(v){reloads=v;}, swListeners};
 }
@@ -28,6 +28,7 @@ function setup(){
   t.setData({version:"1.7.1",build:"other"});
   assert.equal((await api.updCheck(false)).skipped,true); assert.equal(t.counts().fetches,1,"30-Minuten-Drossel greift");
   assert.equal((await api.updCheck(true)).state,"neu"); assert.equal(api.UPD.ready,true); assert.match(t.banner.innerHTML,/Neue Version 1\.7\.1 verfügbar/);
+  assert.match(api.updSettingsHtml({state:"neu",version:"1.7.1",build:"other"}),/Neue Version 1\.7\.1 verfügbar/);
   assert.match(api.updSettingsHtml({state:"neu",version:"1.7.1",build:"other"}),/Jetzt neu starten/);
 
   // Neuer Bau derselben Version (#1672): keine „neue Version“ melden, sondern die Baukennung nennen.
@@ -35,6 +36,16 @@ function setup(){
   assert.equal((await api.updCheck(true)).state,"neu");
   assert.match(t.banner.innerHTML,/Neue Fassung \(Bau 0123456789ab\) bereit/);
   assert.doesNotMatch(t.banner.innerHTML,/Neue Version/);
+  // Gleicher Stand auch in den Einstellungen: Hinweis ohne Versionsnummer (#1672).
+  const setupd = api.updSettingsHtml({state:"neu",version:"1.7.0",build:"0123456789abcdef"});
+  assert.match(setupd,/Neue Fassung \(Bau 0123456789ab\) bereit/);
+  assert.doesNotMatch(setupd,/1\.7\.0/);
+  assert.match(setupd,/Jetzt neu starten/);
+  // Nach dem Wechsel heißt es „Neue Fassung ist aktiv“, solange die Version gleich bleibt.
+  api.UPD.applying = false; t.swListeners.controllerchange();
+  assert.match(t.banner.innerHTML,/Neue Fassung ist aktiv/);
+  assert.doesNotMatch(t.banner.innerHTML,/Neue Version/);
+  api.UPD.active = false;
   t.fail(true); assert.equal((await api.updCheck(true)).state,"fehler"); t.fail(false);
 
   // Ein geänderter Editor blockiert das Neuladen.
