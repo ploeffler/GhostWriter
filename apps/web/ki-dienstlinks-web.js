@@ -65,9 +65,8 @@ function kidlHinweis(type, o){
   o = o || {};
   if (!kidlDienst(type) || !kidlEigene(type)) return "";
   const base = String(o.base_url || "").trim();
-  return base && !kidlHttps(base)
-    ? "Die eigene Adresse wird nur verlinkt, wenn sie mit https beginnt."
-    : KIDL_HINWEIS_EIGEN;
+  if (base) return kidlHttps(base) ? "" : "Die eigene Adresse wird nur verlinkt, wenn sie mit https beginnt.";
+  return "Für einen eigenen Server gibt es keine festen Links; die eigene Adresse erscheint hier, sobald sie mit https beginnt.";
 }
 function kidlDatum(){
   const [j, m, t] = KIDL_GEPRUEFT.split("-");

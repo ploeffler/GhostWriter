@@ -43,6 +43,7 @@ assert.equal(eigen.length, 1);
 assert.equal(eigen[0].text, "Eigene Adresse");
 assert.equal(eigen[0].url, "https://srv.example/v1");
 assert.equal(api.kidlLinks("openai_compatible", {base_url:"http://127.0.0.1:3000/api"}).length, 0);
+assert.equal(api.kidlHinweis("openai_compatible", {base_url:"https://srv.example/v1"}), "");
 assert.match(api.kidlHinweis("openai_compatible", {base_url:"http://127.0.0.1:3000/api"}), /nur verlinkt, wenn sie mit https beginnt/);
 assert.match(api.kidlHinweis("openai_compatible", {}), /keine festen Links/);
 assert.equal(api.kidlLinks("openai_compatible", {base_url:"javascript:alert(1)"}).length, 0);
