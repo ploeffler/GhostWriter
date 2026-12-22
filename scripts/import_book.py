@@ -69,7 +69,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
-from render_view import MATTER, tag_slug  # noqa: E402
+from render_view import MATTER, number_headings, tag_slug  # noqa: E402
 
 FORMATS = {'.docx': 'docx', '.odt': 'odt', '.epub': 'epub', '.html': 'html', '.htm': 'html', '.md': 'markdown',
            '.markdown': 'markdown', '.txt': 'text', '.pdf': 'pdf'}
@@ -613,6 +613,7 @@ def apply(base, writing_approval=False, by='chat', commit=None):
     if not p['chapters']:
         raise SystemExit('Der Vorschlag hat kein Kapitel')
     status = 'revision'
+    numbered = number_headings(cfg)
     sec_tpl = (ROOT / 'templates' / 'section.md').read_text(encoding='utf-8')
     entries = []
     for ci, c in enumerate(p['chapters'], start=1):
@@ -628,14 +629,15 @@ def apply(base, writing_approval=False, by='chat', commit=None):
             doc = (sec_tpl.replace('<STABILE-ID>', sid).replace('"<KAPITEL>.<ABSCHNITT>"', f'"{ci}.{si}"')
                    .replace('"<TITEL>"', q(s['title'])).replace('status: planned', f'status: {status}')
                    .replace('  writing: false', f'  writing: {"true" if writing_approval else "false"}')
-                   .replace('# <NUMMER> <TITEL>', f'# {ci}.{si} {s["title"]}')
+                   .replace('# <NUMMER> <TITEL>', f'# {ci}.{si} {s["title"]}' if numbered else f'# {s["title"]}')
+                   .replace('# <TITEL>', f'# {ci}.{si} {s["title"]}' if numbered else f'# {s["title"]}')
                    .replace('<Was soll dieser Abschnitt leisten?>', 'Offen.').replace('<Inhaltliche Zusammenfassung.>', 'Offen.')
                    .replace('## Manuskript\n\nNoch nicht begonnen.', f'## Manuskript\n\n{body or "Noch nicht begonnen."}'))
             (base / spath).parent.mkdir(parents=True, exist_ok=True)
             (base / spath).write_text(doc, encoding='utf-8')
             entry['sections'].append({'id': sid, 'title': s['title'], 'path': spath})
             rows.append(f'| {ci}.{si} | {s["title"]} | `{status}` |')
-        readme = [f'# Kapitel {ci} – {c["title"]}', '', '## Kurzbeschreibung', '', 'Offen.', '', '## Ziel des Kapitels', '',
+        readme = [f'# Kapitel {ci} – {c["title"]}' if numbered else f'# {c["title"]}', '', '## Kurzbeschreibung', '', 'Offen.', '', '## Ziel des Kapitels', '',
                   'Offen.', '', '## Abschnitte', '', '| Nummer | Abschnitt | Status |', '|---|---|---|'] + rows + \
                  ['', '## Kapitelstatus', '', '`in_progress`', '', '## Kapitelzusammenführung', '', 'Noch nicht begonnen.', '']
         (base / cpath / 'README.md').write_text('\n'.join(readme), encoding='utf-8')

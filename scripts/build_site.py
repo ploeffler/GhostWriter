@@ -56,6 +56,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assemble  # noqa: E402
+from render_view import number_headings  # noqa: E402
 import library  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -267,7 +268,7 @@ def book_model(entry, lib_config, meta, mode_override=None):
         'series': info.get('series') or '', 'volume': info.get('volume') or 0,
         'updated': info.get('updated_at') or (last or {}).get('date') or '',
         'editions': [e for e in info.get('editions') or [] if e.get('tag')],
-        'cover': cover_file(base), 'chapters': [],
+        'cover': cover_file(base), 'chapters': [], 'numbered': number_headings(config),
     }
     if pub.get('standalone') is True:
         # #1792: nur die Darstellung auf der Website nimmt den Band aus der Reihe; Regal, Pfadleiste,
@@ -590,7 +591,7 @@ class Site:
                         + (f'<p class="notice">{esc(t["draft_book"])}</p>' if b['mode'] == 'draft' else ''))
             body.append('<ol class="toc">' + ''.join(
                 f'<li><strong>{esc(c["title"])}</strong>' + (f'<br><span class="muted">{esc(c["subtitle"])}</span>' if c['subtitle'] else '') +
-                '<ul>' + ''.join(f'<li><a href="{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a>' + (f' <span class="muted">({esc(t["draft"])})</span>' if s.get('draft') else '') + '</li>' for s in c['sections']) +
+                '<ul>' + ''.join(f'<li><a href="{esc(s["file"])}">{esc(self.num(b, s))}{esc(s["title"])}</a>' + (f' <span class="muted">({esc(t["draft"])})</span>' if s.get('draft') else '') + '</li>' for s in c['sections']) +
                 '</ul></li>' for c in b['chapters']) + '</ol>')
         if b['editions']:
             body.append(f'<h2>{esc(t["editions"])}</h2><ul class="plain">' + ''.join(
@@ -607,6 +608,10 @@ class Site:
         for c in b['chapters']:
             self.chapter(b, c, rel)
 
+    def num(self, b, s):
+        """Nummer vor dem Abschnittstitel (#1400); ohne `typesetting.number_headings` leer, ID und Dateiname behalten sie."""
+        return f'{s["number"]} ' if b.get('numbered', True) else ''
+
     def chapter(self, b, c, rel):
         t = self.t
         flat = [(ch, s) for ch in b['chapters'] for s in ch['sections']]
@@ -618,19 +623,20 @@ class Site:
                 nav.append(f'<a rel="prev" href="{esc(flat[idx - 1][1]["file"])}">← {esc(t["prev"])}: {esc(flat[idx - 1][1]["title"])}</a>')
             if idx + 1 < len(flat):
                 nav.append(f'<a rel="next" href="{esc(flat[idx + 1][1]["file"])}">{esc(t["next"])}: {esc(flat[idx + 1][1]["title"])} →</a>')
-            toc = ''.join(f'<li{" aria-current=\"page\"" if x is s else ""}><a href="{esc(x["file"])}">{esc(x["number"])} {esc(x["title"])}</a></li>' for x in c['sections'])
+            toc = ''.join(f'<li{" aria-current=\"page\"" if x is s else ""}><a href="{esc(x["file"])}">{esc(self.num(b, x))}{esc(x["title"])}</a></li>' for x in c['sections'])
             report = ''
             if self.issues and self.link_repo:
-                title = f'{b["title"]}, {s["number"]} {s["title"]}'
+                title = f'{b["title"]}, {self.num(b, s)}{s["title"]}'
                 report = (f'<p class="report"><a href="https://github.com/{esc(self.link_repo)}/issues/new?title='
                           f'{esc(title.replace(" ", "+"))}">{esc(t["report"])}</a></p>')
             draft = f'<p class="notice draft">{esc(t["draft"])}</p>' if s.get('draft') else ''
+            chapter_label = f'{esc(t["chapter"])} {c["number"]}: ' if b.get('numbered', True) else ''
             body = (f'{self.crumbs(b, True)}'
-                    f'<div class="reading"><aside><p><strong>{esc(t["chapter"])} {c["number"]}: {esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
-                    f'<article><h1>{esc(s["number"])} {esc(s["title"])}</h1>{draft}{s["html"]}{report}</article></div>'
+                    f'<div class="reading"><aside><p><strong>{chapter_label}{esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
+                    f'<article><h1>{esc(self.num(b, s))}{esc(s["title"])}</h1>{draft}{s["html"]}{report}</article></div>'
                     f'<nav class="pager">{" ".join(nav)}</nav>')
             self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2, book=b)
-            self.index.append({'u': f'{rel}/{s["file"]}', 't': f'{s["number"]} {s["title"]}', 'b': b['title'],
+            self.index.append({'u': f'{rel}/{s["file"]}', 't': f'{self.num(b, s)}{s["title"]}', 'b': b['title'],
                                'c': c['title'], 'x': s['text']})
 
     def search_page(self):

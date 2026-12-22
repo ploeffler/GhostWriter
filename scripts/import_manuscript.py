@@ -24,6 +24,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+from render_view import number_headings  # noqa: E402
 
 UMLAUTE = str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'Ä': 'ae', 'Ö': 'oe', 'Ü': 'ue', 'ß': 'ss'})
 
@@ -109,6 +111,7 @@ def main():
     config['project']['title'] = args.title
     config['project']['title_short'] = args.title_short or args.title
     config['workflow']['current_phase'] = 'writing'
+    numbered = number_headings(config)
     chapters = []
 
     for block in split_chapters(text):
@@ -127,13 +130,14 @@ def main():
                 '---', f'id: {sid}', f'number: "{number}.{sn}"', f'title: {q(stitle)}',
                 f'status: {args.section_status}', 'fact_check: optional', 'approvals:',
                 '  writing: true', '  section: false', '---'])
-            doc = (f'{head}\n\n# {number}.{sn} {stitle}\n\n## Ziel des Abschnitts\n\nOffen.\n\n'
+            heading = f'# {number}.{sn} {stitle}' if numbered else f'# {stitle}'
+            doc = (f'{head}\n\n{heading}\n\n## Ziel des Abschnitts\n\nOffen.\n\n'
                    f'## Kurzbeschreibung\n\nOffen.\n\n## Recherche- und Brainstorming-Ergebnisse\n\n'
                    f'Werden in separaten Laufdateien dokumentiert.\n\n## Manuskript\n\n{tidy(content)}\n')
             p = target / spath
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(doc, encoding='utf-8')
-        readme = [f'# Kapitel {number} – {title}', '']
+        readme = [f'# Kapitel {number} – {title}' if numbered else f'# {title}', '']
         if subtitle:
             readme += [f'*{subtitle}*', '']
         readme += ['## Kurzbeschreibung', '', 'Offen.', '', '## Ziel des Kapitels', '', 'Offen.', '']

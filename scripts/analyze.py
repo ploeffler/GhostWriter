@@ -94,7 +94,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import pricing  # noqa: E402
-from render_view import (chapter_number, character_file, character_items, load, matter_items, section_file)  # noqa: E402
+from render_view import (chapter_number, character_file, character_items, load, matter_items,  # noqa: E402
+                         number_headings, section_file)
 
 PROVIDERS = {
     'anthropic': {'secret': 'ANTHROPIC_API_KEY', 'model': 'claude-haiku-5-5', 'merge_model': 'claude-sonnet-5-5'},
@@ -2342,7 +2343,8 @@ def apply_summaries(base, config, data, choices):
         if not rel:
             raise SystemExit(f'Ziel von Vorschlag {c["index"]} ({it.get("number")}) gibt es nicht mehr')
         path = Path(base) / rel
-        text = path.read_text(encoding='utf-8') if path.is_file() else f'# Kapitel {it["number"]} – {obj["title"]}\n'
+        text = path.read_text(encoding='utf-8') if path.is_file() else \
+            (f'# Kapitel {it["number"]} – {obj["title"]}\n' if number_headings(config) else f'# {obj["title"]}\n')
         if it['level'] == 'chapter':
             heads, before = {'short': 'Kurzbeschreibung', 'goal': 'Ziel des Kapitels'}, '## Abschnitte'
         else:

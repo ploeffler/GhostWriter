@@ -282,6 +282,8 @@ def feedback_pdf_src(base, config, ts, meta, body, chapter_headers, tmp):
 def layout_tex(ts, meta):
     """Zusätze für den PDF-Satz aus den Ausgabeoptionen (#68); leer bei den Vorgaben (Satz wie bisher)."""
     out = []
+    if not ts.get('number_headings', True):   # #1400: Abschnittsnummern aus Überschrift und Inhaltsverzeichnis nehmen
+        out.append('\\setcounter{secnumdepth}{-1}')
     hf = ts.get('heading_font', 'same')
     if hf == 'sans' or (hf == 'same' and is_sans(ts['font'])):
         out.append('\\setkomafont{disposition}{\\sffamily\\bfseries}\\setkomafont{chapter}{\\sffamily\\Large\\bfseries}')
