@@ -1701,9 +1701,11 @@ function kiWhoCard(){
   const cur = kiWhoCurrent(), state = cur ? kiWhoState(cur) : null;
   const rows = KI_WHO.map(w => {
     const s = w.built ? kiWhoState(w.id) : {ok:false, text:"kommt noch"};
+    /* Links zu Startseite, Schlüssel, Bedingungen und Datenschutz aus der zentralen Tabelle (#1747). */
+    const dienst = w.built && typeof kidlZeile === "function" ? kidlZeile(w.id, {}) : "";
     return `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:var(--font-14)${w.built ? "" : ";opacity:.6"}">
       <input type="radio" name="ki-who" value="${w.id}" data-act="set-ki-who"${w.id === cur ? " checked" : ""}${w.built ? "" : " disabled"}>
-      <span><b>${esc(w.name)}</b><div class="dim">${esc(s.text)}</div></span></label>`;
+      <span><b>${esc(w.name)}</b><div class="dim">${esc(s.text)}</div>${dienst}</span></label>`;
   }).join("");
   const missing = cur && state && !state.ok
     ? `<p class="dim" role="status" style="margin:6px 0">Für ${esc(kiProviderName(cur))} fehlt auf diesem Gerät der Schlüssel. Dieses Gerät weicht auf einen hier eingerichteten Dienst aus; <button class="link" data-act="set-tab" data-tab="zugang">Schlüssel eintragen</button>.</p>` : "";
