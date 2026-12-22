@@ -108,9 +108,10 @@ function kizTabelle(o){
     const limit = level === "library"
       ? `<div class="row" style="gap:4px"><input id="${pre}-run-${def.id}" type="number" min="1" step="1" value="${r.limit_runs != null ? esc(String(r.limit_runs)) : ""}" placeholder="Läufe" style="width:64px"${sperre}><input id="${pre}-eur-${def.id}" type="number" min="0" step="0.01" value="${r.limit_eur != null ? esc(String(r.limit_eur)) : ""}" placeholder="€" style="width:64px"${sperre}></div>`
       : `<span class="dim">${r.limit_runs != null ? esc(String(r.limit_runs)) + " Läufe" : "kein Limit"}</span>${r.limit_eur != null ? `<div class="dim">≈ ${esc(String(r.limit_eur).replace(".", ","))} €</div>` : ""}`;
+    const dienst = typeof kidlZeile === "function" ? kidlZeile(r.type, {base_url:r.base_url}) : "";
     const st = typeof o.status === "function" ? o.status(r) : null;
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
-    return `<tr><td>${steuerung}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
+    return `<tr><td>${steuerung}${dienst}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
   }).join("");
   /* Denkmodus-Hinweis bei OpenAI-kompatiblen Verbindungen (#1391): über die Schnittstelle lässt er sich hier nicht abschalten. */
   const denk = defs.some(d => kizArt(d) === "openai_compatible")

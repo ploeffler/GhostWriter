@@ -102,7 +102,8 @@ function kiuTabelle(o){
   const body = rows.map(row => {
     const st = kiuZustand(row, o), stand = kiuStand(row.id), art = kiuPruefArt(row.type);
     const aktiv = o.aktiv && o.aktiv === row.id ? ` <span class="dim">· aktiv</span>` : "";
-    const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>`;
+    const dienst = typeof kidlZeile === "function" ? kidlZeile(row.type, {base_url:row.base_url}) : "";
+    const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>${dienst}`;
     const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
     const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
     /* Nutzung heute und Tageslimit je Verbindung (#1711, A4); die Rechnung liegt in budget-web.js. */
