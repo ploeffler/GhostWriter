@@ -22,6 +22,7 @@ from test_matter import approve_chapter_1  # noqa: E402
 
 FIXTURE = ROOT / 'tests/fixtures/adhs'
 OPEN_SECTION = 'chapters/02'
+BASE = 'https://owner.github.io/repo'
 
 
 def git(cwd, *args):
@@ -554,6 +555,129 @@ class TestSeriesShelf(BuildSiteCase):
                 set_config(repo, site=True, theme=name)
                 self.assertEqual(self.build(repo), 0)
                 self.assertIn('series-tile', self.page('index.html'))
+
+
+class TestStandaloneBook(BuildSiteCase):
+    """#1792 (Q487): public.standalone zeigt einen Band als Einzelbuch; die Reihe bleibt für die übrigen Bände."""
+
+    def lib(self, standalone=True, shorts=('a', 'b', 'c')):
+        books = {x: {'show': True} for x in shorts}
+        books[shorts[-1]]['standalone'] = standalone
+        repo = self.library({'site': True, 'search': True}, books)
+        data = {'books': [{'branch': f'buch/{x}', 'series': 'ser-s', 'volume': i, 'updated_at': f'2026-01-0{i}'}
+                          for i, x in enumerate(shorts, 1)],
+                'series': [{'id': 'ser-s', 'title': 'Reihe S'}]}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        return repo
+
+    def home(self, repo, **kw):
+        self.assertEqual(self.build(repo, **kw), 0)
+        return self.page('index.html')
+
+    def test_herausgenommener_band_steht_als_eigenes_buch_im_regal(self):
+        page = self.home(self.lib())
+        singles = page.split('<ul class="shelf">', 1)[1].split('</ul>', 1)[0]
+        self.assertIn('Buch c', singles)
+        self.assertNotIn('Buch a', singles)
+        self.assertNotIn('Buch b', singles)
+        tile = page.split('<ul class="shelf-series">', 1)[1].split('</ul>', 1)[0]
+        self.assertNotIn('Buch c', tile)
+        self.assertIn('Reihe · 2 Bände', tile)
+
+    def test_reihe_bleibt_fuer_die_uebrigen_baende(self):
+        page = self.home(self.lib())
+        self.assertEqual(page.count('class="series-tile"'), 1)
+        tile = page.split('<ul class="shelf-series">', 1)[1].split('</ul>', 1)[0]
+        self.assertIn('Band 1', tile)
+        self.assertIn('Band 2', tile)
+        self.assertNotIn('Band 3', page)
+        self.assertIn('href="../../index.html#reihe-ser-s">Reihe S</a>', self.page('buch/a/index.html'))
+
+    def test_einzelbuch_ohne_reihe_in_der_pfadleiste_und_ohne_band(self):
+        self.home(self.lib())
+        book = self.page('buch/c/index.html')
+        crumbs = book.split('<nav class="crumbs">', 1)[1].split('</nav>', 1)[0]
+        self.assertEqual(crumbs.count('<a '), 1)
+        self.assertNotIn('#reihe-', crumbs)
+        self.assertNotIn('Reihe:', book)
+        self.assertNotIn('Band 3', book)
+        files = sorted(p.name for p in (self.out / 'buch/c').glob('1-*.html'))
+        section = self.page(f'buch/c/{files[0]}').split('<nav class="crumbs">', 1)[1].split('</nav>', 1)[0]
+        self.assertIn(' / <a href="index.html">Buch c</a>', section)
+        self.assertNotIn('#reihe-', section)
+
+    def test_reihen_feed_ohne_herausgenommenen_band(self):
+        page = self.home(self.lib(), base_url=BASE)
+        self.assertIn('reihe/reihe-ser-s/rss.xml', page)
+        xml = self.page('reihe/reihe-ser-s/rss.xml')
+        self.assertEqual(xml.count('<item>'), 2)
+        self.assertNotIn('Buch c', xml)
+        self.assertNotIn('Band 3: ', xml)
+
+    def test_suche_findet_das_einzelbuch(self):
+        self.home(self.lib())
+        index = json.loads(self.page('search-index.json'))
+        self.assertTrue(any(e['u'].startswith('buch/c/') for e in index))
+
+    def test_ohne_option_bleibt_alles_bei_der_reihe(self):
+        page = self.home(self.lib(standalone=False))
+        self.assertIn('Reihe · 3 Bände', page)
+        self.assertIn('Band 3', page)
+        self.assertNotIn('<ul class="shelf">', page)
+
+    def test_letzter_band_der_reihe_behaelt_das_bisherige_verhalten(self):
+        page = self.home(self.lib(shorts=('a', 'b')))
+        self.assertIn('Reihe · 1 Band<', page)
+        self.assertIn('Buch b', page.split('<ul class="shelf">', 1)[1])
+
+    def test_schema_kennt_das_feld(self):
+        schema = json.loads((ROOT / 'schemas/ghostwriter.schema.json').read_text(encoding='utf-8'))
+        self.assertEqual(schema['properties']['public']['properties']['standalone']['type'], 'boolean')
+
+
+class TestFeedLinkInHead(BuildSiteCase):
+    """#1791 (Q487): Der RSS-Link im Seitenkopf nennt die Adresse der jeweiligen Seite; kein Platzhalter bleibt stehen."""
+
+    def lib(self):
+        repo = self.library({'site': True, 'search': True}, {'a': {'show': True}, 'b': {'show': True}})
+        data = {'books': [{'branch': 'buch/a', 'series': 'ser-s', 'volume': 1},
+                          {'branch': 'buch/b', 'series': 'ser-s', 'volume': 2}],
+                'series': [{'id': 'ser-s', 'title': 'Reihe S'}]}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        return repo
+
+    def head(self, rel):
+        return self.page(rel).split('</head>', 1)[0]
+
+    def test_kein_platzhalter_in_allen_seitentypen(self):
+        self.assertEqual(self.build(self.lib(), base_url=BASE), 0)
+        pages = sorted(p.relative_to(self.out).as_posix() for p in self.out.rglob('*.html'))
+        for rel in ('index.html', 'suche.html', 'aenderungen.html', 'buch/a/index.html'):
+            self.assertIn(rel, pages)
+        self.assertTrue(any(rel.startswith('buch/a/1-') for rel in pages))
+        for rel in pages:
+            self.assertNotIn('${', self.page(rel), rel)
+
+    def test_rss_link_mit_der_adresse_der_seite(self):
+        self.assertEqual(self.build(self.lib(), base_url=BASE), 0)
+        for rel in ('index.html', 'suche.html', 'aenderungen.html'):
+            self.assertIn('type="application/rss+xml"', self.head(rel), rel)
+            self.assertIn('href="rss.xml"', self.head(rel), rel)
+        self.assertIn('href="../../rss.xml"', self.head('buch/a/index.html'))
+        section = next(p.name for p in sorted((self.out / 'buch/a').glob('1-*.html')))
+        self.assertIn('href="../../rss.xml"', self.head(f'buch/a/{section}'))
+
+    def test_ohne_feed_kein_link_im_kopf(self):
+        self.assertEqual(self.build(self.lib()), 0)
+        self.assertNotIn('rel="alternate"', self.page('index.html'))
+        self.assertNotIn('rel="alternate"', self.page('buch/a/index.html'))
+
+    def test_uebrig_gebliebener_platzhalter_bricht_ab(self):
+        repo = self.lib()
+        (repo / 'site/templates').mkdir(parents=True)
+        (repo / 'site/templates/series-tile.html').write_text(
+            '<li class="series-tile"><h2>$title</h2><p>${gibtsnicht}</p></li>', encoding='utf-8')
+        self.assertEqual(self.build(repo), 2)
 
 
 class TestShelfAndTitle(BuildSiteCase):
