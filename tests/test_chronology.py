@@ -375,6 +375,119 @@ class NarrativeTimeTest(BookTest):
         self.assertEqual(self.errors(), [])
 
 
+
+class BeforeChristTest(BookTest):
+    """Jahre vor Christus (#1204): Schema, Sortierung, Prüfung, Ansichten; alte Dateien bleiben gültig."""
+
+    BCE = [entry(1, what='Gründung', date='-0058'),
+           entry(2, 'span', what='Krieg', **{'from': '-0058', 'to': '-0050'}),
+           entry(3, what='Schlacht', date='-0058-05-12'),
+           entry(4, what='Später', date='-0049'),
+           entry(5, what='Frieden', date='0050')]
+
+    def test_dates_before_christ_and_year_zero(self):
+        """Historische Zählung mit Vorzeichen: -0058 = 58 v. Chr.; ein Jahr 0 gibt es nicht."""
+        self.assertEqual([str(d) for d in chr_.interval('-0058')], ['-0058-01-01', '-0058-12-31'])
+        self.assertEqual([str(d) for d in chr_.interval('-0058-05')], ['-0058-05-01', '-0058-05-31'])
+        self.assertEqual([str(d) for d in chr_.interval('-0058-05-12')], ['-0058-05-12', '-0058-05-12'])
+        # 58 v. Chr. ist astronomisch Jahr -57, ISO würde -0058 als 59 v. Chr. lesen
+        self.assertEqual(chr_.civil(chr_.ordinal(-57, 1, 1)), (-57, 1, 1))
+        self.assertEqual(chr_.year_label(-57), '58 v. Chr.')
+        self.assertEqual(chr_.year_label(-57, 'en'), '58 BC')
+        self.assertEqual(chr_.date_text_label('-0058-05-12'), '12. Mai 58 v. Chr.')
+        self.assertEqual(chr_.date_text_label('-0058-05-12', 'en'), '12 May 58 BC')
+        self.assertEqual(chr_.date_text_label('-0058-05'), 'Mai 58 v. Chr.')
+        self.assertEqual(chr_.date_text_label('-0058'), '58 v. Chr.')
+        self.assertEqual(chr_.date_text_label('1944-05-12'), '1944-05-12')   # n. Chr. wie gespeichert
+        for bad in ('0000', '-0000', '-0058-13', '-0058-02-30', '-58', '58 v. Chr.', '1944-1'):
+            with self.assertRaises(ValueError, msg=bad):
+                chr_.interval(bad)
+        # Die Zeitenwende hat keine Lücke: 31.12.1 v. Chr. + 1 Tag = 1.1.1 n. Chr.
+        self.assertEqual(chr_.ordinal(1, 1, 1) - chr_.ordinal(0, 12, 31), 1)
+        import datetime
+        for y, m, d in ((1, 1, 1), (1944, 5, 12), (2024, 2, 29), (9999, 12, 31)):
+            self.assertEqual(chr_.ordinal(y, m, d), datetime.date(y, m, d).toordinal())
+
+    def test_old_files_stay_valid(self):
+        """Dateien ohne v. Chr. verhalten sich unverändert (ISO, Anzeige, Widget)."""
+        self.write([entry(1, 'span', what='Lehre', **{'from': '1943', 'to': '1946-06'}),
+                    entry(2, what='Kriegsende', date='1945-05-08', status='reported')])
+        self.assertEqual(self.errors(), [])
+        self.assertEqual([str(d) for d in chr_.interval('1943')], ['1943-01-01', '1943-12-31'])
+        self.assertEqual(chr_.date_label(self.BCE[3]), '49 v. Chr.')
+        values, _ = chr_.widget_values(self.base, self.config)
+        rows = {e['id']: e for e in __import__('json').loads(values['TIMELINE_JSON'])['entries']}
+        self.assertEqual((rows['chr-001']['lo'], rows['chr-001']['end_hi']), ('1943-01-01', '1946-06-30'))
+        self.assertEqual(chr_.date_label(entry(9, 'span', **{'from': '1943', 'to': '1946-06'})), '1943–1946-06')
+
+    def test_sorting_mixed_with_after_christ(self):
+        """v. Chr. vor n. Chr., innerhalb der Jahre aufsteigend, ohne Datum ans Ende."""
+        data = {'entries': list(self.BCE) + [entry(9, what='Ohne Datum')]}
+        self.assertEqual([e['id'] for e in sorted(data['entries'], key=chr_.sort_key)],
+                         ['chr-001', 'chr-002', 'chr-003', 'chr-004', 'chr-005', 'chr-009'])
+        self.assertEqual(chr_.date_label(data['entries'][0]), '58 v. Chr.')
+        self.assertEqual(chr_.date_label(data['entries'][1]), '58 v. Chr.–50 v. Chr.')
+        self.assertEqual(chr_.date_label(data['entries'][2]), '12. Mai 58 v. Chr.')
+
+    def test_check_reports_dated_entries_without_christ(self):
+        """`check` meldet datierte v.-Chr.-Einträge nicht mehr als „ohne Datum“."""
+        data = {'entries': list(self.BCE)}
+        self.assertEqual(chr_.findings(data), [])
+        data['entries'].append(entry(9, what='Nirgends datiert'))
+        found = chr_.findings(data)
+        self.assertEqual([(f['kind'], f['entries']) for f in found], [('undated', ['chr-009'])])
+        self.write(data['entries'])
+        self.assertEqual(self.errors(), [])
+        self.assertNotIn('ohne Datum', self.view().split('**Einträge**')[0])
+
+    def test_gap_and_age_across_the_era(self):
+        """Lücken und Alter rechnen über die Zeitenwende richtig."""
+        data = {'entries': [
+            entry(1, 'birth', what='Geburt', characters=['char-max'], date='-0060'),
+            entry(2, 'span', what='Lehre', characters=['char-max'], place='Rom', **{'from': '-0058', 'to': '-0055'}),
+            entry(3, 'span', what='Feldzug', characters=['char-max'], place='Gallien', **{'from': '-0050', 'to': '-0048'}),
+            entry(4, what='Tod', characters=['char-max'], date='-0048', age=20)]}
+        found = chr_.findings(data, {'char-max': 'Max'})
+        self.assertEqual(kinds(found), ['age', 'gap'])
+        gap = [f for f in found if f['kind'] == 'gap'][0]
+        self.assertIn('bis 55 v. Chr.', gap['text'])
+        self.assertIn('ab 50 v. Chr.', gap['text'])
+        age = [f for f in found if f['kind'] == 'age'][0]
+        self.assertIn('11–12', age['text'])   # Geburt 60 v. Chr., Tod 48 v. Chr.
+
+    def test_widget_and_axis_scale(self):
+        """Widget-Werte und die Achse im Export tragen v. Chr., ohne Jahr 0 und maßstäblich."""
+        self.write(list(self.BCE))
+        values, blocks = chr_.widget_values(self.base, self.config)
+        rows = {e['id']: e for e in __import__('json').loads(values['TIMELINE_JSON'])['entries']}
+        # Die gepinnte Grafik kennt kein v. Chr.: Tagesnummern ja, ISO nein – und der Hinweis nennt die Einträge
+        self.assertEqual((rows['chr-001']['lo'], rows['chr-001']['hi'], rows['chr-001']['bce']), ('', '', True))
+        self.assertEqual(rows['chr-005']['lo'], '0050-01-01')
+        self.assertEqual(rows['chr-001']['hi_day'] - rows['chr-001']['lo_day'], 364)
+        self.assertLess(rows['chr-003']['lo_day'], rows['chr-005']['lo_day'])
+        self.assertIn('1 Hinweis', values['COUNT_TEXT'])
+        self.assertEqual(blocks['FINDINGS'][-1]['F_KIND_TEXT'], 'Achse')
+        self.assertIn('58 v. Chr.', blocks['FINDINGS'][-1]['F_TEXT'])
+        page = chr_.export_html(self.base, self.config)
+        self.assertIn('58 v. Chr.', page)
+        self.assertIn('50 v. Chr.', page)
+        self.assertNotIn('>0000<', page)
+        import re as _re
+        xs = [float(x) for x in _re.findall(r'<line x1="([0-9.]+)" y1="22"', page)]
+        self.assertGreater(len(xs), 2)
+        self.assertEqual(xs, sorted(xs))   # Achse läuft von v. Chr. nach n. Chr. monoton
+
+    def test_validation_names_the_year_zero(self):
+        self.write([entry(1, date='0000'), entry(2, date='-0000')])
+        errs = '\n'.join(self.errors())
+        self.assertIn('hat kein Jahr 0', errs)
+        self.assertIn('-0058', errs)
+        self.write([entry(1, date='-0000-05')])
+        self.assertIn('hat kein Jahr 0', '\n'.join(self.errors()))
+        self.write(list(self.BCE))
+        self.assertEqual(self.errors(), [])
+
+
 class GapLabelTest(unittest.TestCase):
     def test_gap_with_narrative_time(self):
         """#409: Lücke bei Erzählzeit nennt „Tag N“, nicht „None“."""
