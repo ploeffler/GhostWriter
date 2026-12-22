@@ -191,9 +191,10 @@ const warnung = t => String(vm.runInContext("OH_LAST.warn", t.ctx) || "");
   try { await t.api.GW_PORTS.ai.start("Prüfe den Abschnitt.", {art:"chat"}); }
   catch (e) { fehler = e; }
   assert.ok(fehler, "ohne Schlüssel kein Lauf");
-  // Der Laufanschluss nennt die Position; die fehlende Fähigkeit selbst bleibt allgemein (Befund im Issue).
+  // Der Laufanschluss nennt die Position und seit #1765 auch den Grund der Vorabprüfung.
   assert.match(fehler.message, /Kein Lauf gestartet/);
-  assert.match(fehler.message, /Position 1 \(Google\)/);
+  assert.match(fehler.message, /Position 1 \(Google\): Fähigkeit fehlt/);
+  assert.match(fehler.message, /Fähigkeit fehlt – /);
   assert.equal(t.calls.length, 0, "keine Anfrage");
   assert.equal(t.starts.length, 0);
   assert.equal(budgetVon(t, GOOGLE_ROW).reserviert, 0, "keine Reservierung");

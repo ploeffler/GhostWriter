@@ -196,6 +196,15 @@ function budgetGrund(e){
   return "Fehler";
 }
 function budgetName(row){ return String((row && (row.name || row.id)) || "Verbindung"); }
+/* Vorabprüfung: `kann(row)` sagt „darf“ (true, fehlend, null) oder „darf nicht“ (false, ein Text oder ein Objekt
+   mit `message`). Der Grund aus dem Objekt steht dann im Klartext der Meldung (#1765). */
+function budgetKannNein(antwort){
+  if (antwort === false) return {grund:"Fähigkeit fehlt", text:""};
+  if (typeof antwort === "string") return {grund:"Fähigkeit fehlt", text:antwort};
+  if (antwort && typeof antwort === "object")
+    return {grund:"Fähigkeit fehlt", text:String(antwort.message || (antwort.cause && antwort.cause.message) || "")};
+  return null;
+}
 /* Der Rückfall: derselbe Auftrag, Position für Position. `o.start(row)` startet, `o.kann(row)` prüft vorab,
    `o.kosten(row, lauf)` nennt die Schätzung in Euro. Ergebnis nennt, wer übernommen hat und warum. */
 async function budgetLauf(rows, o){
@@ -203,9 +212,10 @@ async function budgetLauf(rows, o){
   const kette = budgetKette(rows), protokoll = [];
   for (const row of kette){
     if (typeof o.kann === "function"){
-      let darf = true;
-      try { darf = o.kann(row) !== false; } catch (e) { darf = false; }
-      if (!darf){ protokoll.push({row, platz:row.platz, grund:"Fähigkeit fehlt"}); continue; }
+      let antwort = true;
+      try { antwort = o.kann(row); } catch (e) { antwort = e || false; }
+      const nein = budgetKannNein(antwort);
+      if (nein){ protokoll.push({row, platz:row.platz, grund:nein.grund, text:nein.text}); continue; }
     }
     const kosten = typeof o.kosten === "function" ? Number(o.kosten(row)) || 0 : 0;
     let res;
@@ -216,7 +226,8 @@ async function budgetLauf(rows, o){
       budgetVerbuchen(res, {kosten, jetzt:o.jetzt});
       const text = protokoll.length
         ? "Position " + row.platz + " (" + budgetName(row) + ") übernimmt den Auftrag. "
-          + protokoll.map(p => "Position " + p.platz + " (" + budgetName(p.row) + "): " + p.grund + ".").join(" ")
+          + protokoll.map(p => "Position " + p.platz + " (" + budgetName(p.row) + "): " + p.grund
+              + (p.text ? " – " + p.text : "")).join(" ")
         : "";
       return {id:(lauf && lauf.id !== undefined) ? lauf.id : lauf, verbindung:row, platz:row.platz,
         text, uebernahme:protokoll.length > 0, protokoll, reservierung:res};
