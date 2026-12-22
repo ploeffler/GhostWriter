@@ -226,16 +226,16 @@ class AttentionTests(unittest.TestCase):
 
 
 class VersionBoundTests(unittest.TestCase):
-    def test_default_boundary_reaches_1_9_21(self):
-        self.assertEqual(AUTO_MERGE_BIS, "1.9.21")
-        self.assertTrue(auto_merge_allowed("1.9.20"))
-        self.assertTrue(auto_merge_allowed("1.9.21"))
-        self.assertFalse(auto_merge_allowed("1.9.22"))
+    def test_default_boundary_reaches_1_9_26(self):
+        self.assertEqual(AUTO_MERGE_BIS, "1.9.26")
+        self.assertTrue(auto_merge_allowed("1.9.25"))
+        self.assertTrue(auto_merge_allowed("1.9.26"))
+        self.assertFalse(auto_merge_allowed("1.9.27"))
 
     def test_auto_ready_reports_default_boundary(self):
-        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.22")
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.27")
         self.assertFalse(ok)
-        self.assertIn("Auto-Merge endet mit 1.9.21", reason)
+        self.assertIn("Auto-Merge endet mit 1.9.26", reason)
 
     def test_allowed_up_to_given_release(self):
         self.assertTrue(auto_merge_allowed("1.9.7", "1.9.10"))
