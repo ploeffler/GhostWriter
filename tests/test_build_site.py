@@ -724,6 +724,18 @@ class TestShelfAndTitle(BuildSiteCase):
         self.assertEqual(self.build(repo), 0)
         self.assertIn('<h1>repo</h1>', self.page('index.html'))
 
+    def test_status_nennt_den_wirksamen_seitentitel(self):
+        """#1790, Punkt 3: site-status.json nennt den Titel, der auf der Seite steht."""
+        repo = self.lib(site_title='Meine Bibliothek')
+        self.assertEqual(self.build(repo), 0)
+        self.assertEqual(self.status()['site_title'], 'Meine Bibliothek')
+        self.assertEqual(self.status()['site_title'], BeautifulSoup(self.page('index.html'), 'html.parser').h1.get_text())
+
+    def test_status_ohne_seitentitel_nennt_den_namen_des_repositorys(self):
+        repo = self.lib()
+        self.assertEqual(self.build(repo), 0)
+        self.assertEqual(self.status()['site_title'], 'repo')
+
     def test_regal_vorgabe_ist_reihe_und_band(self):
         repo = self.lib(shelf_sort='reihe')
         self.retitle(repo, 'buch/eins', 'Zebra')
