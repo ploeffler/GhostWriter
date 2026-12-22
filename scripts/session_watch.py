@@ -13,7 +13,11 @@ Regeln:
 
 - Rollen kommen aus dem Titel der Sitzung ("GW-CODE: ..."); die jüngste je Rolle
   zählt.
-- Geweckt wird nur, wenn ein offenes Issue ein `in-arbeit:<rolle>`-Label trägt.
+- Geweckt wird nur für eine **freigegebene** Zeile aus der Queue (#1609): Das
+  `in-arbeit:<rolle>`-Label allein reicht nicht, es sagt nur „zugewiesen“. Ist keine
+  Zeile freigegeben, bleibt der Wecker still und nennt den Grund im Protokoll.
+- Die Zeile wird mit Q-Nummer, Issue und Stand aus der Coder- und der Stand-Spalte
+  gelesen; erledigte, blockierte und geschlossene Zeilen wecken nicht.
 - Nicht geweckt wird, wenn die Sitzung läuft oder in den letzten `RUHE_SEKUNDEN`
   aktiv war.
 - Höchstens `MAX_WECKEN` Wecken je Lauf, jede Rolle höchstens einmal.
@@ -37,9 +41,9 @@ RUHE_SEKUNDEN = 600
 MAX_WECKEN = 6
 QUEUE_ISSUE = 806
 VERTEILUNG_MARKE = "<!-- verteilung -->"
-ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-AGENT", "GW-MERGE")
+ROLLEN = ("GW-CODEBOSS", "GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-CODE-4", "GW-CODE-5", "GW-AGENT", "GW-MERGE")
 LABEL_PRAEFIX = "in-arbeit:"
-CODER = ("GW-CODE", "GW-CODE-2", "GW-CODE-3")
+CODER = ("GW-CODE", "GW-CODE-2", "GW-CODE-3", "GW-CODE-4", "GW-CODE-5")
 
 
 def rolle_aus_titel(titel):
@@ -93,11 +97,18 @@ def haltende_rollen(issues):
     return {rolle: sorted(n for n in nummern if n) for rolle, nummern in haelt.items()}
 
 
-ROLLEN_MUSTER = re.compile(r"\b(GW-CODE-3|GW-CODE-2|GW-CODE-4|GW-CODE|GW-AGENT)\b")
+ROLLEN_MUSTER = re.compile(r"\b(GW-CODE-[2-5]|GW-CODE|GW-AGENT)\b")
 
 
 STAND_SPALTEN = ("stand", "status", "zustand", "übergabe")
+# Die Rolle steht in der Coder-Spalte; ältere Tabellen tragen sie im Stand (#1609).
+ROLLEN_SPALTEN = ("coder", "spur", "rolle", "zugewiesen", "bearbeiter")
 ERLEDIGT_WORTE = ("erledigt", "blockiert", "gemergt", "abgeschlossen", "abgenommen", "geschlossen")
+# Freigabe der Zeile (#1609): „angelegt, nicht freigegeben“ ist zugewiesen, nicht freigegeben.
+KEINE_FREIGABE_WORTE = ("nicht freigegeben", "nicht freigeben", "angelegt", "reserviert",
+                        "wartet", "zurückgestellt", "offen", "später")
+FREIGABE_WORTE = ("freigegeben", "freigabe", "gestartet", "in arbeit", "läuft")
+FREIGABE_MUSTER = re.compile(r"\bGW-(?:CODE(?:-[2-5])?|AGENT)\b\s*\(?\s*\d+\s*/\s*\d+")
 
 
 def _zellen(zeile):
@@ -120,13 +131,42 @@ def _spalte(kopf, namen, vorgabe):
     return vorgabe
 
 
+def freigegeben(stand):
+    """Ist die Zeile freigegeben (#1609)?
+
+    Freigegeben heißt: der Stand nennt „freigegeben“, „gestartet“ oder „in Arbeit“,
+    oder er trägt die Planform mit Zähler („GW-CODE 1/4“). „angelegt“, „nicht
+    freigegeben“, „reserviert“, „wartet“ und „offen“ sind zugewiesen, nicht
+    freigegeben – eine solche Zeile weckt niemanden.
+    """
+    text = (stand or "").lower()
+    if not text:
+        return False
+    if any(wort in text for wort in KEINE_FREIGABE_WORTE):
+        return False
+    if any(wort in text for wort in FREIGABE_WORTE):
+        return True
+    return bool(FREIGABE_MUSTER.search(stand or ""))
+
+
+def freigegebene_zeilen(queue):
+    """Queue-Zeilen ohne zugewiesene, aber nicht freigegebene (#1609)."""
+    return {
+        rolle: [zeile for zeile in (zeilen or ()) if freigegeben(zeile[2])]
+        for rolle, zeilen in (queue or {}).items()
+        if any(freigegeben(zeile[2]) for zeile in (zeilen or ()))
+    }
+
+
 def queue_zeilen(text):
     """Zeilen je Rolle laut Queue-Tabelle: {Rolle: [(Q-Nr, Issue, Stand)]}.
 
     Der Stand steht nicht immer in der letzten Zelle: Wellen-Tabellen hängen
     eine Abnahme- oder Verträglichkeitsspalte an, die Rollennamen enthält
     (#1609). Gelesen wird deshalb die Stand-Spalte laut Kopfzeile; ohne
-    Kopfzeile bleibt es bei der letzten Zelle.
+    Kopfzeile bleibt es bei der letzten Zelle. Die Rolle steht in der
+    Coder-Spalte („Coder“, „Spur“, „Rolle“); nur ohne solche Spalte wird sie im
+    Stand gesucht.
     """
     kopf = []
     haelt = {}
@@ -142,10 +182,20 @@ def queue_zeilen(text):
         stand = zellen[_spalte(kopf, STAND_SPALTEN, len(zellen) - 1)]
         if any(wort in stand.lower() for wort in ERLEDIGT_WORTE):
             continue
-        treffer = ROLLEN_MUSTER.search(stand)
-        nummer = zellen[_spalte(kopf, ("issue",), 1)].lstrip("#")
-        if treffer and nummer.isdigit():
-            haelt.setdefault(treffer.group(1), []).append((zellen[0], int(nummer), stand))
+        rolle_spalte = _spalte(kopf, ROLLEN_SPALTEN, None)
+        rolle_zelle = zellen[rolle_spalte] if rolle_spalte is not None and rolle_spalte < len(zellen) else ""
+        # Eine Spur-Spalte trägt manchmal nur Buchstaben (Spur B); dann steht die Rolle im Stand.
+        treffer = ROLLEN_MUSTER.search(rolle_zelle) or ROLLEN_MUSTER.search(stand)
+        if not treffer:
+            continue
+        # Eine Zeile darf mehrere Issues tragen („#1609, #1465, #1432“): je Issue ein Eintrag,
+        # damit die Prüfung auf offene und erledigte Issues greift.
+        feld = zellen[_spalte(kopf, ("issue",), 1)]
+        nummern = [int(n) for n in re.findall(r"#(\d+)", feld)] or (
+            [int(feld)] if feld.strip().isdigit() else []
+        )
+        for nummer in nummern:
+            haelt.setdefault(treffer.group(1), []).append((zellen[0], nummer, stand))
     return haelt
 
 
@@ -293,8 +343,14 @@ def wecktext(rolle, nummern, zeilen=None):
             "Konflikte an den Coder zurückgeben, Zeilen abgeben. Kein Bericht."
         )
     if zeilen:
-        liste = "; ".join(f"{qnr} #{nummer} ({stand})" for qnr, nummer, stand in zeilen[:6])
-        gruss = f"{rolle}: {len(zeilen)} Zeile(n) laut Queue: {liste}."
+        gruppen = {}
+        for qnr, nummer, stand in zeilen:
+            gruppen.setdefault((qnr, stand), []).append(nummer)
+        liste = "; ".join(
+            f"{qnr} {', '.join(f'#{n}' for n in nummern)} ({stand})"
+            for (qnr, stand), nummern in list(gruppen.items())[:6]
+        )
+        gruss = f"{rolle}: {len(gruppen)} freigegebene Zeile(n): {liste}."
     else:
         gruss = f"{rolle}: {', '.join(f'#{n}' for n in nummern[:6]) or 'die laufende Zeile'}."
     return (
@@ -439,19 +495,20 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
     jetzt = jetzt or datetime.now(timezone.utc)
     sitzungen = sitzungen_laden(schluessel)
     issues = offene_issues(repo)
-    haelt = haltende_rollen(issues)
+    labels = haltende_rollen(issues)   # nur zur Meldung: ein Label allein weckt nicht (#1609)
     offen_nummern = {i.get("number") for i in issues if "pull_request" not in i}
     verteilung = verteil_text(repo)
     erledigt = erledigt_nummern(rumpf_text(repo) or verteilung)
-    queue = queue_offen(queue_zeilen(verteilung), offen_nummern)
+    queue = freigegebene_zeilen(queue_offen(queue_zeilen(verteilung), offen_nummern))
     queue = {
         rolle: [zeile for zeile in zeilen if zeile[1] not in erledigt]
         for rolle, zeilen in queue.items()
     }
-    for rolle, zeilen_der_rolle in queue.items():
-        zeilen = {nummer for _, nummer, _ in zeilen_der_rolle}
-        if zeilen:
-            haelt[rolle] = sorted(set(haelt.get(rolle) or []) | zeilen)
+    queue = {rolle: zeilen for rolle, zeilen in queue.items() if zeilen}
+    haelt = {
+        rolle: sorted({nummer for _, nummer, _ in zeilen_der_rolle})
+        for rolle, zeilen_der_rolle in queue.items()
+    }
     gruene = gruene_prs(repo) if "GW-MERGE" in ROLLEN else []
     if gruene:
         haelt["GW-MERGE"] = gruene
@@ -469,9 +526,18 @@ def lauf(repo, schluessel, dry_run=False, nur_rolle=None, jetzt=None):
                 continue
             wecken_ja, grund = entscheide(sitzung, True, jetzt)
         else:
+            zeilen = queue.get(rolle) or []
             nummern = haelt.get(rolle) or []
-            auftrag = wecktext(rolle, nummern, queue.get(rolle))
-            wecken_ja, grund = entscheide(sitzung, bool(nummern), jetzt)
+            if not nummern:
+                marke = labels.get(rolle) or []
+                protokoll.append(
+                    f"{rolle}: nicht geweckt (keine freigegebene Zeile"
+                    + (f"; Label ohne Zeile an {', '.join(f'#{n}' for n in marke[:5])}" if marke else "")
+                    + ")"
+                )
+                continue
+            auftrag = wecktext(rolle, nummern, zeilen)
+            wecken_ja, grund = entscheide(sitzung, True, jetzt)
         if not wecken_ja:
             protokoll.append(f"{rolle}: nicht geweckt ({grund})")
             continue

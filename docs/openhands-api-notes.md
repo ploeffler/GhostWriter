@@ -1,13 +1,13 @@
 # OpenHands-API: Notizen für unsere Verwendung
 
-Interne Notizen. Kein Handbuch für fremde Projekte, sondern das, was GhostWriter über die OpenHands-API wissen muss. Stand 14.12.2026.
+Interne Notizen. Kein Handbuch für fremde Projekte, sondern das, was GhostWriter über die OpenHands-API wissen muss. Stand 22.12.2026.
 
 Bezüge: [#1126](https://github.com/ploeffler/GhostWriter/issues/1126) (Stufe 1 in der App), [#1143](https://github.com/ploeffler/GhostWriter/issues/1143) (Stufe 2), [#1052](https://github.com/ploeffler/GhostWriter/issues/1052) (Chat in der Abschnittsseite), [#1174](https://github.com/ploeffler/GhostWriter/issues/1174) (diese Datei), Q212, Q225, Q251 in [#806](https://github.com/ploeffler/GhostWriter/issues/806).
 
 ## Wozu wir die API nutzen
 
 1. **App-KI in der Web-App.** Die Einstellungen haben eine Gruppe „KI“ mit einem Abschnitt „OpenHands (Cloud)“. Die App startet dort eine Sitzung, beobachtet den Start und zeigt Status und Link. Der Chat führt die vorhandene Sitzung weiter (#1143).
-2. **Delegation im Programm.** GW-CODEBOSS bleibt als dauerhafte Koordinationssitzung bestehen. Je Auftrag startet er einen Worker als eigene Sitzung mit eigener Sandbox und frischem Kontext; CODEBOSS löscht die Worker-Sandbox erst, wenn alle Aufträge des Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist. GW-PLAN plant nur und startet nichts.
+2. **Delegation im Programm.** GW-CODEBOSS bleibt als dauerhafte Koordinationssitzung bestehen. Je Auftrag startet er einen Worker als eigene Sitzung mit eigener Sandbox und frischem Kontext; CODEBOSS entfernt **Konversation und Sandbox** des Workers erst, wenn alle Aufträge des Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist ([#1465](https://github.com/ploeffler/GhostWriter/issues/1465), siehe „Aufräumen nach dem Release“). GW-PLAN plant nur und startet nichts.
 3. **Nachlesen.** Verlauf und Ereignisse einer Sitzung lesen, wenn ein Auftrag hängt oder ein Bericht fehlt.
 
 ## Anmeldung
@@ -104,13 +104,25 @@ Eine Sandbox trägt mehrere Sitzungen. Der Sitzungsdatensatz führt `sandbox_id`
 | App-Sitzungen, parallel (Wellen mit zwei bis fünf Aufträgen) | eine Sandbox je Thread |
 | Reine Lese- oder Doku-Aufträge in der App | eine Sandbox je Bibliothek genügt |
 | `GW-CODEBOSS` (Koordination) | eine dauerhafte Sitzung/Sandbox; bleibt bestehen |
-| Worker je Auftrag (auch Doku-Worker) | eigene Sandbox, nie mit anderen Workern geteilt; löschen, sobald alle Aufträge beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist |
+| Worker je Auftrag (auch Doku-Worker) | eigene Sandbox, nie mit anderen Workern geteilt; Konversation und Sandbox löschen, sobald alle Aufträge beendet, die Übergabe gesichert und kein Anschlussauftrag offen ist |
 
-Die Sandbox ist der teure Teil, die Sitzung darauf billig. Die Bibliotheks- und Kettenwiederverwendung oben gilt nur für App-Sitzungen. Sind alle Aufträge eines Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen, entfernt CODEBOSS (nicht der Worker selbst) dessen Sandbox mit `DELETE /api/v1/sandboxes/{id}`, statt sie nur zu pausieren. Eine pausierte Worker-Sandbox ist nur ein Notfall. Schläft ein Worker ein, startet CODEBOSS ihn neu oder verwirft ihn; kein anderer Worker wartet darauf. Die Zahl laufender Sitzungen im Blick behalten.
+Die Sandbox ist der teure Teil, die Sitzung darauf billig. Die Bibliotheks- und Kettenwiederverwendung oben gilt nur für App-Sitzungen. Sind alle Aufträge eines Workers beendet, die Übergabe gesichert und kein Anschlussauftrag offen, entfernt CODEBOSS (nicht der Worker selbst) dessen **Konversation und Sandbox** – `DELETE /api/v1/app-conversations/{id}` und `DELETE /api/v1/sandboxes/{id}` –, statt sie nur zu pausieren (Ablauf: „Aufräumen nach dem Release“). Eine pausierte Worker-Sandbox ist nur ein Notfall. Schläft ein Worker ein, startet CODEBOSS ihn neu oder verwirft ihn; kein anderer Worker wartet darauf. Die Zahl laufender Sitzungen im Blick behalten.
 
 **In der App:** Der Anker je `repo#branch` steht unter `gw.ki.openhands.anchor[repo]` mit `{conversation_id, sandbox_id, at}`. Der Chat hängt sich an diese Sitzung (`conversation_id`) und startet **keine** neue. Seit #1509 (Wahl F2 A) nutzen Buchsitzungen wie die Figurengespräche `sandbox_workspace: "same"`; damit gilt die Regel „ein Schreiber je Ordner“ (oben). Eine seit 14 Tagen unbenutzte Sandbox baut die App beim nächsten Start nach Rückfrage neu auf (F2 C). Es gibt kein automatisches Anlegen.
 
 **Koordinationsregel (kein App-Verhalten):** Das Löschen der Worker-Sandboxes macht CODEBOSS von Hand nach der oben genannten Bedingung; es gibt dafür weder eine Löschautomatik noch Heartbeat oder Watchdog.
+
+## Aufräumen nach dem Release: Konversation und Sandbox (#1465)
+
+Nach dem Release bleiben die Rollen-Sitzungen sonst stehen (teils `PAUSED`, teils `MISSING`), und die Liste zeigt nicht mehr, welche Sitzung noch gebraucht wird. GW-CODEBOSS räumt deshalb auf, sobald der Release durch ist:
+
+1. **Voraussetzung ist die gesicherte Übergabe.** Branch und PR genannt, Prüfbericht im PR, Stand und nächster Schritt im Issue – und kein Anschlussauftrag offen. Fehlt eines, wird nicht gelöscht.
+2. **Sitzungen über Tags finden, nicht über den Titel.** Die App setzt beim Start Tags über den Agent-Ressourcenpfad (`release=<Version>`, `rolle=<Rolle>`, `auftrag=…`, `buch=…`; #1734, `apps/web/openhands-tags-web.js`). `GET /api/v1/app-conversations/search?limit=…` listet die Sitzungen; die Tags stehen am Agent-Datensatz (`GET {conversation_url}/api/conversations/{id}` mit `X-Session-API-Key`). Betroffen sind GW-CODE, GW-CODE-2, GW-CODE-3, GW-CODE-4, GW-CODE-5, GW-AGENT und GW-MERGE; GW-PLAN nach seiner Übergabe. **GW-CODEBOSS selbst bleibt.**
+3. **Löschen, in dieser Reihenfolge:** `DELETE /api/v1/app-conversations/{id}` (Antwort `{"success":true}`, entfernt den Sitzungsdatensatz) und danach `DELETE /api/v1/sandboxes/{sandbox_id}` für die Sandbox des Workers. Beides gehört zusammen: Das Löschen der Konversation allein lässt die Sandbox samt Arbeitsordner stehen (#1509, unten gemessen).
+4. **Ergebnis prüfen:** `GET /api/v1/app-conversations?ids=<id>` muss `null` liefern. Bleibt die Kennung stehen oder antwortet der Aufruf mit `404`/`403`, wird das **gemeldet und nicht wiederholt** – kein zweiter Löschversuch, kein stilles Weitergehen.
+5. **Danach zeigt die Statusseite nur noch GW-CODEBOSS.** Die Buchsitzungen der Web-App sind davon nicht betroffen; alte Buchgespräche räumt die App selbst nach Frist auf (#1509, „Gespräche aufräumen“).
+
+Grenze: Der Arbeitsordner einer Sitzung liegt in der Sandbox und verschwindet erst mit ihr (#1509). Wer nur die Konversation löscht, spart also nichts an Platte; deshalb gehören beide Aufrufe in denselben Aufräumschritt.
 
 ## Prüfen und Anlegen beim Verbinden mit dem Buch
 

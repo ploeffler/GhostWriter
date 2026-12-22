@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from scripts.session_watch import (
+    CODER,
     ROLLEN,
     entscheide,
     haltende_rollen,
@@ -12,6 +13,8 @@ from scripts.session_watch import (
     version_aus_manifest,
     rolle_aus_label,
     rolle_aus_titel,
+    freigegeben,
+    freigegebene_zeilen,
     queue_zeilen,
     queue_offen,
     erledigt_nummern,
@@ -143,7 +146,7 @@ class BossTests(unittest.TestCase):
         self.assertIsNone(boss_auftrag(haelt, 0, "1.9.20"))
 
     def test_boss_bleibt_still_wenn_arbeit_gleichmaessig_verteilt_ist(self):
-        haelt = {"GW-CODE": [1], "GW-CODE-2": [2], "GW-CODE-3": [3]}
+        haelt = {rolle: [n] for n, rolle in enumerate(CODER, start=1)}
         self.assertFalse(verteilung_schief(haelt))
         self.assertIsNone(boss_auftrag(haelt, 25, "1.9.20"))
 
@@ -274,6 +277,47 @@ class QueueTests(unittest.TestCase):
     def test_leerer_text(self):
         self.assertEqual(rollen_aus_queue(""), {})
 
+    # Die laufende Verteilung aus #806 (22.12.) trägt die Rolle in der Coder-Spalte und den
+    # Stand in der letzten (#1609). „gestartet“ ist freigegeben, „angelegt“ nicht.
+    VERTEILUNG = """<!-- verteilung -->
+| Zeile | Issue | Coder | Stand |
+|---|---|---|---|
+| Q497 | #1034 | GW-CODE | gestartet (W1) |
+| Q502 | #1609, #1465, #1432 | GW-CODE-5 | gestartet (W1) |
+| Q503 | #1809 | erster freier Platz | W2, nach Q497–Q502 |
+| Q504–Q506 | #1810 | Claude / GW-CODEBOSS | WR |
+| GW-MERGE | — | GW-MERGE | gestartet |
+"""
+
+    def test_rolle_aus_der_coder_spalte(self):
+        haelt = queue_zeilen(self.VERTEILUNG)
+        self.assertEqual(haelt["GW-CODE"], [("Q497", 1034, "gestartet (W1)")])
+        self.assertEqual([nummer for _, nummer, _ in haelt["GW-CODE-5"]], [1609, 1465, 1432],
+                         "die fünfte Spur ist eine eigene Rolle, alle drei Issues zählen")
+        self.assertNotIn("GW-CODEBOSS", haelt, "der Boss hat keine Zeile")
+        angelegt = queue_zeilen(self.VERTEILUNG.replace("gestartet (W1)", "angelegt, nicht freigegeben"))
+        self.assertEqual(len(angelegt["GW-CODE-5"]), 3,
+                         "der Parser liest die Zeile, die Freigabe prüft freigegebene_zeilen")
+
+    def test_freigabe_wortlaut(self):
+        for stand in ("freigegeben", "freigegeben – GW-CODE 1/2", "gestartet (W1)", "in Arbeit",
+                      "GW-CODE 1/4", "GW-CODE-5 2/3 (Spur E)", "läuft seit 10:00"):
+            self.assertTrue(freigegeben(stand), stand)
+        for stand in ("angelegt, nicht freigegeben", "nicht freigegeben", "reserviert für GW-CODE-2",
+                      "wartet auf Peter", "offen (GW-CODE-3)", "W2, nach Q497–Q502", "zurückgestellt", ""):
+            self.assertFalse(freigegeben(stand), stand)
+
+    def test_nur_freigegebene_zeilen_wecken(self):
+        queue = queue_zeilen(
+            "| Zeile | Issue | Coder | Stand |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Q497 | #1034 | GW-CODE | gestartet (W1) |\n"
+            "| Q503 | #1809 | GW-CODE-2 | angelegt, nicht freigegeben |\n"
+        )
+        frei = freigegebene_zeilen(queue)
+        self.assertEqual([nummer for _, nummer, _ in frei["GW-CODE"]], [1034])
+        self.assertNotIn("GW-CODE-2", frei, "„angelegt, nicht freigegeben“ hält niemanden")
+
     def _text_mit_kommentaren(self, kommentare):
         import json, os, stat, tempfile
         from unittest import mock
@@ -309,3 +353,62 @@ class QueueTests(unittest.TestCase):
             {"body": "<!-- verteilung --> Stand heute: alles bei Peter, keine Zeile in meiner Hand."},
         ])
         self.assertIn("GW-CODE-2 1/7", text)
+
+
+class LaufTests(unittest.TestCase):
+    """Wecken und Nichtwecken im ganzen Lauf, ohne Netz: alles Äußere ersetzt (#1609)."""
+
+    VERTEILUNG = QueueTests.VERTEILUNG
+
+    def _lauf(self, verteilung, labels=(), offen=(1609, 1465, 1432, 1034, 1809)):
+        import scripts.session_watch as w
+        from unittest import mock
+
+        titel = {rolle: f"{rolle}: v1.9.27" for rolle in ROLLEN}
+        sitzungen = [
+            sitzung(id=rolle.lower(), title=titel[rolle],
+                    updated_at=(JETZT - timedelta(hours=2)).isoformat().replace("+00:00", "Z"))
+            for rolle in ROLLEN
+        ]
+        issues = [{"number": n, "labels": []} for n in offen]
+        issues += [{"number": n, "labels": [{"name": f"in-arbeit:{lab}"}]} for n, lab in labels]
+        with mock.patch.object(w, "sitzungen_laden", return_value=sitzungen), \
+             mock.patch.object(w, "offene_issues", return_value=issues), \
+             mock.patch.object(w, "verteil_text", return_value=verteilung), \
+             mock.patch.object(w, "rumpf_text", return_value=""), \
+             mock.patch.object(w, "gruene_prs", return_value=[]), \
+             mock.patch.object(w, "meilenstein_offen", return_value=0), \
+             mock.patch.object(w, "wecken", return_value=(True, "geweckt")) as wecken:
+            protokoll = w.lauf("ploeffler/GhostWriter", "schluessel", jetzt=JETZT)
+        return protokoll, wecken
+
+    def test_freigegebene_zeile_weckt_mit_q_nummer_und_stand(self):
+        protokoll, wecken = self._lauf(self.VERTEILUNG)
+        gerufen = {aufruf[0][0]["id"]: aufruf[0][1] for aufruf in wecken.call_args_list}
+        self.assertIn("gw-code-5", gerufen, protokoll)
+        text = gerufen["gw-code-5"]
+        self.assertIn("Q502", text)
+        self.assertIn("#1609", text)
+        self.assertIn("#1465", text)
+        self.assertIn("gestartet (W1)", text, "der Wecktext nennt den Stand der Zeile")
+        self.assertIn("freigegebene Zeile", text)
+        self.assertIn("nicht berichten", text)
+
+    def test_nicht_freigegebene_zeile_weckt_nicht(self):
+        verteilung = self.VERTEILUNG.replace("gestartet (W1)", "angelegt, nicht freigegeben")
+        protokoll, wecken = self._lauf(verteilung)
+        self.assertEqual(wecken.call_count, 0, protokoll)
+        self.assertTrue(any("GW-CODE-5: nicht geweckt (keine freigegebene Zeile" in z for z in protokoll),
+                        protokoll)
+
+    def test_label_allein_weckt_nicht(self):
+        """Der Kern von #1609: zugewiesen (Label) ist nicht freigegeben (Zeile)."""
+        protokoll, wecken = self._lauf(self.VERTEILUNG.replace("gestartet (W1)", "angelegt, nicht freigegeben"),
+                                       labels=[(1609, "gw-code-5")])
+        self.assertEqual(wecken.call_count, 0, protokoll)
+        self.assertTrue(any("Label ohne Zeile an #1609" in z for z in protokoll), protokoll)
+
+    def test_erledigte_zeile_weckt_nicht(self):
+        verteilung = self.VERTEILUNG.replace("gestartet (W1)", "erledigt (PR #1812)")
+        _, wecken = self._lauf(verteilung)
+        self.assertEqual(wecken.call_count, 0)
