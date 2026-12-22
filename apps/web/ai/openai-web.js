@@ -51,27 +51,9 @@ function gwOpenaiKeystore(){
     return map && typeof map === "object" ? map : {};
   } catch (e) { return {}; }
 }
-function gwOpenaiKey(){
-  try {
-    if (typeof store === "undefined" || !store) return "";
-    const own = String(store.get(GW_OPENAI_KEY) || "");
-    if (own) return own;
-    const shared = gwOpenaiKeystore()[GW_OPENAI_KEY_NAME];
-    return typeof shared === "string" ? shared : "";
-  } catch (e) { return ""; }
-}
-/* Leerer Wert löscht den Schlüssel. Geschrieben wird dort, wo auch Einstellungen › KI schreibt. */
-function gwOpenaiKeyWrite(key){
-  const value = String(key || "").trim();
-  try {
-    if (typeof store === "undefined" || !store) return false;
-    const map = gwOpenaiKeystore();
-    if (value) map[GW_OPENAI_KEY_NAME] = value; else delete map[GW_OPENAI_KEY_NAME];
-    store.set(GW_OPENAI_KEYS, JSON.stringify(map));
-    if (typeof store.set === "function" && !value && store.get(GW_OPENAI_KEY)) store.set(GW_OPENAI_KEY, "");
-    return value !== "";
-  } catch (e) { return false; }
-}
+function gwOpenaiKey(){ return gwKiKey(GW_OPENAI_KEY_NAME, GW_OPENAI_KEY); }
+/* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
+function gwOpenaiKeyWrite(key){ return gwKiKeyWrite(GW_OPENAI_KEY_NAME, key, GW_OPENAI_KEY); }
 function gwOpenaiRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
   return k.length >= 8 ? t.split(k).join("***") : t;

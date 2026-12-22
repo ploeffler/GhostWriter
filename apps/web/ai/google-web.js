@@ -42,18 +42,9 @@ const GW_GOOGLE_HINWEIS = "Der Schlüssel bleibt in diesem Browser. Google empfi
 const GW_GOOGLE_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_GOOGLE_RUNS = Object.create(null);
 
-function gwGoogleKey(){
-  try { return String((typeof store !== "undefined" && store && store.get(GW_GOOGLE_KEY)) || ""); }
-  catch (e) { return ""; }
-}
-/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
-function gwGoogleKeyWrite(key){
-  const value = String(key || "").trim();
-  try {
-    if (typeof store !== "undefined" && store) { store.set(GW_GOOGLE_KEY, value); return value !== ""; }
-  } catch (e) { return false; }
-  return false;
-}
+function gwGoogleKey(){ return gwKiKey("GEMINI_API_KEY", GW_GOOGLE_KEY); }
+/* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
+function gwGoogleKeyWrite(key){ return gwKiKeyWrite("GEMINI_API_KEY", key, GW_GOOGLE_KEY); }
 /* Der Schlüssel darf nie in einer Meldung stehen, auch wenn der Anbieter ihn zurückspiegelt. */
 function gwGoogleRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");

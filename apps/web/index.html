@@ -1156,7 +1156,7 @@ const rankOf = (e, i) => String(e.date || "") + "|" + String(e.time || "").padEn
 
 /* Gemeinsamer KI-Kern der Web-App (#1216 U0, V0-Vertrag aus Q271).
    Registry GW_AI, einheitliche Fehlerklassen, Verbrauchsfelder und Modellliste. Noch keine
-   Anbieteranfrage, keine Schlüsselablage und keine Änderung am bestehenden Einstellungsverhalten. */
+   Anbieteranfrage. Gemeinsame Schlüsselablage bleibt ausschließlich im Browser (#1732). */
 const GW_AI_OPERATIONS = Object.freeze(["capabilities", "submit", "poll", "continue", "cancel", "usage"]);
 const GW_AI_STATUSES = Object.freeze(["ok", "pending", "uncertain", "error", "capability_missing"]);
 const GW_AI_ERROR_CLASSES = Object.freeze(["auth", "rate_limit", "quota", "budget", "unavailable", "invalid", "capability_missing", "unknown"]);
@@ -1170,6 +1170,46 @@ const GW_AI_USAGE_FIELDS = Object.freeze([
   "dispatch_uncertain", "conflicts", "resumes", "price_source_at", "cost_usd", "cost_status", "cost_missing",
   "accepted", "rework"
 ]);
+
+/* Gemeinsame Ablage hat Vorrang; alte Einzelfelder bleiben nur lesbarer Rückfall.
+   Ein ausdrücklich leerer Eintrag sperrt auch den Rückfall, falls das Bereinigen
+   eines alten Felds am Gerätespeicher scheitert. Werte niemals protokollieren. */
+const GW_KI_KEYS = "gw.ki.keys";
+const GW_KI_LEGACY_KEYS = Object.freeze(Object.assign(Object.create(null), {
+  ANTHROPIC_API_KEY:"gw_anthropic_key", GEMINI_API_KEY:"gw_google_key", OPENAI_API_KEY:"gw_openai_key"
+}));
+function gwKiKeys(){
+  try {
+    if (typeof store === "undefined" || !store) return {};
+    const value = JSON.parse(store.get(GW_KI_KEYS) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch (e) { return {}; }
+}
+function gwKiKey(name, legacy){
+  try {
+    if (typeof store === "undefined" || !store) return "";
+    const keys = gwKiKeys();
+    if (Object.prototype.hasOwnProperty.call(keys, name)) return typeof keys[name] === "string" ? keys[name].trim() : "";
+    const old = legacy || GW_KI_LEGACY_KEYS[name];
+    return old ? String(store.get(old) || "").trim() : "";
+  } catch (e) { return ""; }
+}
+function gwKiKeyWrite(name, key, legacy){
+  const value = String(key || "").trim();
+  try {
+    if (typeof store === "undefined" || !store || !/^[A-Za-z][A-Za-z0-9_]*$/.test(String(name || ""))) return false;
+    const keys = gwKiKeys(), old = legacy || GW_KI_LEGACY_KEYS[name];
+    if (value || old) keys[name] = value; else delete keys[name];
+    store.set(GW_KI_KEYS, JSON.stringify(keys));
+    let oldCleared = !old;
+    if (old) { try { store.set(old, ""); oldCleared = true; } catch (e) { /* Der leere gemeinsame Eintrag verhindert den Rückfall. */ } }
+    if (!value && oldCleared && old) {
+      delete keys[name];
+      try { store.set(GW_KI_KEYS, JSON.stringify(keys)); } catch (e) { /* Der sichere Leer-Eintrag bleibt bestehen. */ }
+    }
+    return value !== "";
+  } catch (e) { return false; }
+}
 
 const GW_AI = {
   providers: {},
@@ -1447,18 +1487,9 @@ const GW_ANTHROPIC_PROVIDER = "anthropic";
 const GW_ANTHROPIC_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_ANTHROPIC_RUNS = Object.create(null);
 
-function gwAnthropicKey(){
-  try { return String((typeof store !== "undefined" && store && store.get(GW_ANTHROPIC_KEY)) || ""); }
-  catch (e) { return ""; }
-}
-/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
-function gwAnthropicKeyWrite(key){
-  const value = String(key || "").trim();
-  try {
-    if (typeof store !== "undefined" && store) { store.set(GW_ANTHROPIC_KEY, value); return value !== ""; }
-  } catch (e) { return false; }
-  return false;
-}
+function gwAnthropicKey(){ return gwKiKey("ANTHROPIC_API_KEY", GW_ANTHROPIC_KEY); }
+/* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
+function gwAnthropicKeyWrite(key){ return gwKiKeyWrite("ANTHROPIC_API_KEY", key, GW_ANTHROPIC_KEY); }
 /* Der Schlüssel darf nie in einer Meldung stehen, auch wenn ein Anbieter ihn zurückspiegelt. */
 function gwAnthropicRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
@@ -1807,18 +1838,9 @@ const GW_GOOGLE_HINWEIS = "Der Schlüssel bleibt in diesem Browser. Google empfi
 const GW_GOOGLE_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_GOOGLE_RUNS = Object.create(null);
 
-function gwGoogleKey(){
-  try { return String((typeof store !== "undefined" && store && store.get(GW_GOOGLE_KEY)) || ""); }
-  catch (e) { return ""; }
-}
-/* Leerer Wert löscht den Schlüssel. Der Rückgabewert sagt nur, ob einer hinterlegt ist. */
-function gwGoogleKeyWrite(key){
-  const value = String(key || "").trim();
-  try {
-    if (typeof store !== "undefined" && store) { store.set(GW_GOOGLE_KEY, value); return value !== ""; }
-  } catch (e) { return false; }
-  return false;
-}
+function gwGoogleKey(){ return gwKiKey("GEMINI_API_KEY", GW_GOOGLE_KEY); }
+/* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
+function gwGoogleKeyWrite(key){ return gwKiKeyWrite("GEMINI_API_KEY", key, GW_GOOGLE_KEY); }
 /* Der Schlüssel darf nie in einer Meldung stehen, auch wenn der Anbieter ihn zurückspiegelt. */
 function gwGoogleRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
@@ -2197,27 +2219,9 @@ function gwOpenaiKeystore(){
     return map && typeof map === "object" ? map : {};
   } catch (e) { return {}; }
 }
-function gwOpenaiKey(){
-  try {
-    if (typeof store === "undefined" || !store) return "";
-    const own = String(store.get(GW_OPENAI_KEY) || "");
-    if (own) return own;
-    const shared = gwOpenaiKeystore()[GW_OPENAI_KEY_NAME];
-    return typeof shared === "string" ? shared : "";
-  } catch (e) { return ""; }
-}
-/* Leerer Wert löscht den Schlüssel. Geschrieben wird dort, wo auch Einstellungen › KI schreibt. */
-function gwOpenaiKeyWrite(key){
-  const value = String(key || "").trim();
-  try {
-    if (typeof store === "undefined" || !store) return false;
-    const map = gwOpenaiKeystore();
-    if (value) map[GW_OPENAI_KEY_NAME] = value; else delete map[GW_OPENAI_KEY_NAME];
-    store.set(GW_OPENAI_KEYS, JSON.stringify(map));
-    if (typeof store.set === "function" && !value && store.get(GW_OPENAI_KEY)) store.set(GW_OPENAI_KEY, "");
-    return value !== "";
-  } catch (e) { return false; }
-}
+function gwOpenaiKey(){ return gwKiKey(GW_OPENAI_KEY_NAME, GW_OPENAI_KEY); }
+/* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
+function gwOpenaiKeyWrite(key){ return gwKiKeyWrite(GW_OPENAI_KEY_NAME, key, GW_OPENAI_KEY); }
 function gwOpenaiRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
   return k.length >= 8 ? t.split(k).join("***") : t;
@@ -4704,7 +4708,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.23", APP_BUILD = "6c2a46f02de1", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.23", APP_BUILD = "d56538a17edb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -5250,9 +5254,9 @@ function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] 
 const KI_SRV_DEFAULT = "http://127.0.0.1:3000/api";
 const KI_WEB_HINT = "Die Antwort ist eine Webseite statt Daten. Bei Open WebUI gehört /api an die Adresse, z. B. " + KI_SRV_DEFAULT + ".";
 function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
-function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
+function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); if (typeof gwKiKey === "function") return gwKiKey(name); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
 function kiKeySet(id){ return kiKeyValue(id).length > 0; }
-function kiKeyWrite(id, value){ if (id === "OPENHANDS_API_KEY" && typeof ohKeyWrite === "function") return ohKeyWrite(value); const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
+function kiKeyWrite(id, value){ if (id === "OPENHANDS_API_KEY" && typeof ohKeyWrite === "function") return ohKeyWrite(value); if (typeof gwKiKeyWrite === "function") return gwKiKeyWrite(id, value); const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
 function kiLocalKey(){ return kiKeys().LOCAL_API_KEY || kiKeys().OPEN_WEBUI_API_KEY || ""; }
 function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || "", key:kiLocalKey()}; } catch (e) { return {url:KI_SRV_DEFAULT, model:"", key:kiLocalKey()}; } }
 function kiOpenAiBase(url){ const u = String(url || "").trim().replace(/\/+$/, ""); return u.replace(/\/v1$/i, ""); }
