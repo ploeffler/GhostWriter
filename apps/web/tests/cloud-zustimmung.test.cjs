@@ -110,12 +110,12 @@ function make(o){
   assert.equal(c.api.SET.aiLib.cloud_consent.granted, true);
   assert.equal(c.calls.filter(x => x.gelesen === "ai.yml").length, 1);
 
-  // 6. Die Bibliothek-Einstellungen sagen, dass Bücher die Zustimmung erben, und tragen keinen Haken mehr (#1238, Q397)
+  // 6. Die Bibliothek-Einstellungen tragen den Haken selbst (#1752) und nennen weiter den Weg ins Buch (#1238, Q397)
   c = make({files:{"ai.yml":erlaubt}});
   await c.api.ohConsentLoad();
   const karte = c.api.libCloudConsentCard();
   assert.match(karte, /erben die Zustimmung/);
-  assert.doesNotMatch(karte, /data-act="lib-cloud-consent"/, "der Haken steht im Buch, nicht in den Bibliothek-Einstellungen");
+  assert.match(karte, /data-act="lib-cloud-consent"/, "der Haken steht in den Bibliothek-Einstellungen (#1752)");
   assert.match(karte, /Bucheinstellungen › Cloud-Übertragung \(Buch\)/);
   assert(!/nicht automatisch/.test(karte) && !/Rückfallebene/.test(karte));
 

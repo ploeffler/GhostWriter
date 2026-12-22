@@ -10,7 +10,7 @@ assert.ok(m, "ohGesundheitLaden gefunden");
 const wort = src.match(/function ohStateName\([\s\S]*?\n\}\n/);
 assert.ok(wort, "ohStateName gefunden");   // swDaten() übersetzt den Zustand damit
 
-const ctx = {Date, console, SW:{}, errText:e => "Fehler: " + ((e && e.message) || e)};
+const ctx = {Date, console, SW:{}, S:{book:{branch:"buch/a"}}, errText:e => "Fehler: " + ((e && e.message) || e)};   // S.book: der Block gehört zum geöffneten Buch (#1751)
 vm.createContext(ctx);
 vm.runInContext(wort[0], ctx);
 harness.run(ctx, ["sandbox-wach-web.js"]);

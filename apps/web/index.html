@@ -5261,7 +5261,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.23", APP_BUILD = "73b1b28a5c65", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.23", APP_BUILD = "ec76b5be1904", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -6604,8 +6604,10 @@ async function ohQuotaLoad(){
   return OH_QUOTA;
 }
 function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.branch : ""; }
-/* Eine Sandbox je Bibliothek: alle Bücher und alle Sitzungen teilen sie und ihren Ordner (#1509 F2 A). */
-function ohSandboxKey(){ return S.book ? S.owner + "/" + S.repo : ""; }
+/* Eine Sandbox je Bibliothek: alle Bücher und alle Sitzungen teilen sie und ihren Ordner (#1509 F2 A).
+   Der Schlüssel hängt am Repository, nicht am offenen Buch (#1746): Sandbox, Anker und Prüfzustand gelten
+   schon, sobald das Repository verbunden ist. */
+function ohSandboxKey(){ return S && S.owner && S.repo ? S.owner + "/" + S.repo : ""; }
 function ohSandboxLabel(){ return "Sandbox der Bibliothek"; }
 function ohConsentLib(){ const c = SET.aiLib && SET.aiLib.cloud_consent; return c && typeof c === "object" && !Array.isArray(c) ? c : null; }
 function ohBookOptOut(){ return !!(S.cfg && S.cfg.cloud_consent === false); }
@@ -6622,7 +6624,7 @@ function ohConsentWhy(){
   const lib = ohConsentLib();
   if (lib && lib.granted === false) return "Die Bibliothek hat die Zustimmung zur Cloud-Übertragung widerrufen.";
   if (lib && lib.granted === true) return "";
-  return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt; der Haken steht im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung (Buch) und gilt für alle Bücher.";
+  return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt; der Haken steht in den Bibliothek-Einstellungen (oder im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung) und gilt für alle Bücher.";
 }
 /* Frisch geschriebenen Stand übernehmen und als geladen merken: ein erneutes Lesen dürfte ihn nicht überschreiben (#1384). */
 function aiLibSet(ai){ SET.aiLib = ai || {}; SET.aiLibFor = S.owner && S.repo ? S.owner + "/" + S.repo : ""; }
@@ -6668,7 +6670,8 @@ async function ohTest(){
     return "Verbindung in Ordnung: " + who + ". Eine neue Sandbox verbraucht einen Tagesplatz und Guthaben; bestehende Sitzungen und Sandboxes bleiben bei erschöpftem Kontingent nutzbar.";
   } catch (e) { return e && e.message ? e.message : "Keine Verbindung zu OpenHands."; }
 }
-/* Verbindungscheck (#1173, Abschnitt 9): Anker lesen, Zustand holen. Resume nur beim Senden.
+/* Verbindungscheck (#1173, Abschnitt 9): Anker lesen, Zustand holen. Das Fortsetzen macht schon das Verbinden
+   (#1746, auch ohne geöffnetes Buch); dieser Check liest nur.
    Ohne Anker wird nichts angelegt; „Sandbox anlegen“ fragt vorher. Läuft beim Öffnen eines Buchs und auf Knopfdruck. */
 function ohCheckAll(){ try { const o = JSON.parse(store.get(OH_CHECK_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
 function ohCheckGet(){ return ohCheckAll()[ohSandboxKey()] || null; }
@@ -6743,8 +6746,7 @@ async function ohBookCheck(opts){
     const page = await ohFetch("/api/v1/sandboxes/search?limit=50").catch(() => null);
     const items = (page && (page.items || page)) || [], counts = ohSandboxCounts(Array.isArray(items) ? items : []);
     let sandbox = "none", since = 0, sbText = "";
-    if (!S.book) sbText = "kein Buch geöffnet";
-    else if (!ohConsentOk()) sbText = "Zustimmung der Bibliothek fehlt";
+    if (!ohConsentOk()) sbText = "Zustimmung der Bibliothek fehlt";   // #1746: der Check gilt der Bibliothek, nicht dem offenen Buch
     else {
       const anchor = await ohAnchorResolve();
       if (!anchor) sbText = "keine Sandbox für diese Bibliothek";
@@ -6757,7 +6759,7 @@ async function ohBookCheck(opts){
             sbText = "Sandbox nicht mehr vorhanden; der Anker bleibt für den Abgleich erhalten";
           } else {
             sandbox = st.state; since = st.since || 0;
-            sbText = ohSandboxLabel() + ": " + ohSandboxWort(st.state) + (st.state === "paused" ? " (wird beim Senden fortgesetzt)" : "") + (since ? " (seit " + fmtTime(since) + ")" : "");
+            sbText = ohSandboxLabel() + ": " + ohSandboxWort(st.state) + (st.state === "paused" ? " (wird beim Verbinden fortgesetzt)" : "") + (since ? " (seit " + fmtTime(since) + ")" : "");
           }
         } catch (e) {
           if (e && (e.status === 404 || e.status === 410)){ sandbox = "missing"; sbText = "Sandbox nicht mehr vorhanden; der Anker bleibt für den Abgleich erhalten"; }
@@ -6993,18 +6995,50 @@ function ohAutoSandbox(state){
 }
 function ohAutoConnect(opts){
   opts = opts || {};
-  if (!S.book) return Promise.resolve(OH_AUTO);
-  if (!opts.force && OH_AUTO.at && Date.now() - OH_AUTO.at < 60000 && OH_AUTO.state !== "error") return Promise.resolve(OH_AUTO);
+  if (!S.owner || !S.repo) return Promise.resolve(OH_AUTO);   // #1746: die Bibliothek genügt, ein offenes Buch ist nicht nötig
+  /* #1748: Auch ein Fehler sperrt den nächsten Versuch 60 s. Sonst startet jedes Rendern eine neue Anfragenserie. */
+  if (!opts.force && OH_AUTO.at && Date.now() - OH_AUTO.at < 60000) return Promise.resolve(OH_AUTO);
   if (OH_AUTO_RUN) return OH_AUTO_RUN;   // ein Lauf zur Zeit, auch bei mehreren Ansichten
+  const vorher = (OH_CHECK && OH_CHECK.sandbox) || "";   // #1749: Stand vor dem Lauf, falls er die Lampe auf „startet“ stellt
   OH_AUTO_RUN = ohAutoConnectRun()
-    .catch(e => { OH_AUTO = {state:"error", text:errText(e) + " Die Bibliothek bleibt nutzbar.", at:Date.now()}; return OH_AUTO; })
+    .catch(e => {
+      OH_AUTO = {state:"error", text:errText(e) + " Die Bibliothek bleibt nutzbar.", at:Date.now()};
+      if ((OH_CHECK && OH_CHECK.sandbox) === "starting") ohAutoSandbox(vorher && vorher !== "starting" ? vorher : "paused");
+      else if (typeof kiHeaderRender === "function") kiHeaderRender();
+      return OH_AUTO;
+    })
     .then(r => { OH_AUTO_RUN = null; ohAutoShow(); return r; });
   return OH_AUTO_RUN;
+}
+/* #1746: Sobald der Anker verbunden ist, liest er das Repository genau einmal neu ein. Der Befehl geht an die
+   Laufzeit des Anker-Gesprächs (`docs/openhands-api-notes.md`, Handprobe 20.12.2026): er weckt sie, zählt als
+   Aktivität, kostet keinen Modellaufruf, und `git fetch` lässt den Arbeitsordner stehen.
+   Genau einmal je Gespräch und Seitenaufbau. */
+let OH_REPO_NEU = "";
+async function ohAnkerRepoNeu(anchor){
+  const id = String((anchor && anchor.conversation_id) || "");
+  if (!id || OH_REPO_NEU === id) return "";
+  try {
+    const rec = await ohSessionRecord(id);
+    const url = String((rec && rec.conversation_url) || "").replace(/\/+$/, ""), sk = String((rec && rec.session_api_key) || "");
+    if (!url || !sk) return "";   // Laufzeit steht noch nicht; der nächste Lauf der Verbindung versucht es erneut
+    OH_REPO_NEU = id;
+    const r = await fetch(url + "/bash/execute_bash_command", {method:"POST", cache:"no-store",
+      headers:{"X-Session-API-Key":sk, "Content-Type":"application/json"},
+      body:JSON.stringify({command:"git fetch origin --prune", timeout:60})});
+    const out = r && r.ok ? await r.json().catch(() => null) : null;
+    return out && Number(out.exit_code) === 0 ? " Der Anker ist verbunden und hat das Repository neu eingelesen." : "";
+  } catch (e) { return ""; }
+}
+async function ohAutoRepoNeu(anchor){
+  const zusatz = await ohAnkerRepoNeu(anchor);
+  if (zusatz){ OH_AUTO = Object.assign({}, OH_AUTO, {text:OH_AUTO.text + zusatz}); ohAutoShow(); }
+  return OH_AUTO;
 }
 async function ohAutoConnectRun(){
   if (!ohKey()){ OH_AUTO = {state:"off", text:"", at:Date.now()}; return OH_AUTO; }
   await ohConsentLoad();
-  if (!ohConsentOk()){ OH_AUTO = {state:"off", text:"KI nicht verbunden: die Zustimmung der Bibliothek fehlt (Bucheinstellungen › Cloud-Übertragung (Buch)).", at:Date.now()}; return OH_AUTO; }
+  if (!ohConsentOk()){ OH_AUTO = {state:"off", text:"KI nicht verbunden: die Zustimmung der Bibliothek fehlt (Bibliothek-Einstellungen oder Bucheinstellungen › Cloud-Übertragung).", at:Date.now()}; return OH_AUTO; }
   const key = ohSandboxKey();
   const found = await ohAnchorFind();
   if (found.conflict){ OH_AUTO = {state:"conflict", text:"Zwei Sandbox-Anker für diese Bibliothek: es wird nichts angelegt. Bitte im Abschnitt OpenHands prüfen.", at:Date.now()}; return OH_AUTO; }
@@ -7015,12 +7049,14 @@ async function ohAutoConnectRun(){
     if (st.sandbox_id && !anchor.sandbox_id){ anchor.sandbox_id = st.sandbox_id; ohAnchorSet(key, anchor); }
     if (st.state === "paused"){
       OH_AUTO = {state:"connecting", text:"Sandbox pausiert; wird fortgesetzt …", at:Date.now()}; ohAutoShow(); ohAutoSandbox("starting");
-      const rr = await ohSandboxResume(anchor.sandbox_id);
+      let rr;
+      try { rr = await ohSandboxResume(anchor.sandbox_id); }
+      catch (e) { ohAutoSandbox("paused"); throw e; }   // #1749: die Lampe bleibt nicht auf „startet“ stehen
       OH_AUTO = {state:"connected", text:"Verbunden: pausierte Sandbox fortgesetzt.", at:Date.now()};
       ohAutoSandbox(rr && rr.state === "running" ? "running" : "starting");   // STARTING ist ehrlich blau, bis sie läuft
-      return OH_AUTO;
+      return ohAutoRepoNeu(anchor);
     }
-    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; ohAutoSandbox("running"); return OH_AUTO; }
+    if (st.state === "running"){ OH_AUTO = {state:"connected", text:"Verbunden: Sandbox läuft.", at:Date.now()}; ohAutoSandbox("running"); return ohAutoRepoNeu(anchor); }
     if (st.state !== "missing"){ OH_AUTO = {state:"unknown", text:"Sandbox-Zustand unbekannt; nichts geändert.", at:Date.now()}; return OH_AUTO; }
   }
   /* #1677: Hier entsteht keine Sandbox mehr. Ein verwaister Anker fällt weg, damit „Sandbox anlegen“ wirklich
@@ -7175,6 +7211,9 @@ function ohForget(id){
 /* Gesundheitsblock der Sandbox (#1251, Q417): frische Antworten von Sandbox, Anker-Sitzung und Repositories.
    Kein Cache, keine Reparatur: nur lesen und anzeigen. Secrets stehen nicht in den übernommenen Feldern. */
 async function ohGesundheitLaden(){
+  /* #1751: Der Block gehört zum geöffneten Buch. Ohne Buch gäbe es keinen Anker und der Block stünde rot auf
+     „Gestört“ – ein Fehlbild ohne Fehler. Also gar nicht erst laden. */
+  if (!S.book){ SW.daten = null; SW.msg = ""; SW.at = 0; SW.laeuft = false; return null; }
   SW.laeuft = true; SW.msg = "";
   try {
     const anchor = await ohAnchorResolve();
@@ -7205,9 +7244,8 @@ function ohBody(){
     <div id="setoh" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite();
   const libText = !libConsent ? "noch nicht erteilt" : libConsent.granted === true ? `erteilt${libConsent.granted_at ? " am " + esc(libConsent.granted_at) : ""}${libConsent.granted_by ? " von " + esc(libConsent.granted_by) : ""}` : `widerrufen${libConsent.revoked_at ? " am " + esc(libConsent.revoked_at) : ""}${libConsent.revoked_by ? " von " + esc(libConsent.revoked_by) : ""}`;
-  const consent = !S.book ? '<p class="dim">Aufträge brauchen ein geöffnetes Buch (Repository und Branch).</p>'
-    : `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts. ${optOut ? "Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts." : "Das offene Buch widerspricht nicht."} Den Widerspruch änderst du in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-consent">Cloud-Übertragung (Buch)</button></p>
-      ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? ' <button class="link" data-act="ps-open-consent">Zustimmung erteilen</button>' : ""}</p>` : ""}`;
+  const consent = `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts.${S.book ? (optOut ? " Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts." : " Das offene Buch widerspricht nicht.") : ""} ${S.book ? 'Den Widerspruch änderst du in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-consent">Cloud-Übertragung (Buch)</button>' : 'Der Haken steht in den <button class="link" data-act="library-settings-open">Bibliothek-Einstellungen</button>.'}</p>
+      ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? (S.book ? ' <button class="link" data-act="ps-open-consent">Zustimmung erteilen</button>' : ' <button class="link" data-act="library-settings-open">Zustimmung erteilen</button>') : ""}</p>` : ""}`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
@@ -7220,18 +7258,20 @@ function ohBody(){
     <p class="dim" style="margin:6px 0">Modell aus <code>ai.yml</code>: ${aiModel ? `<b>${esc(aiModel)}</b>` : '<b>keine Angabe</b> – der Start ist gesperrt, bis Verbindung und Modell in Einstellungen › KI gesetzt sind.'} Kein Schlüssel im Browser und keine <code>secrets</code> beim Start; die Sandbox-Laufzeit kostet Guthaben.</p>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)">Auftrag <textarea id="oh-task" rows="3" placeholder="Was soll OpenHands tun?" style="width:100%"></textarea></label>
     <label style="display:block;margin:6px 0;font-size:var(--font-13)"><input type="checkbox" id="oh-new"> Neue Sitzung statt Senden</label>
-    ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : ""}</section>`;
+    ${quotaHint}${pendingHint}<button class="btn" data-act="set-oh-start"${blocked ? " disabled" : ""}>${sendLabel}</button><div id="setohstart" class="dim" role="status" style="margin-top:6px"></div>` : '<p class="dim" style="margin:6px 0">Ein Auftrag braucht ein geöffnetes Buch (Repository und Branch). Die Sandbox der Bibliothek weckt die App schon vorher.</p>'}</section>`;
   const anchor = ohAnchorGet(ohSandboxKey()), chk = ohCheckGet() || OH_CHECK, sbState = chk.sandbox || (anchor ? "unknown" : "none");
-  const sbLine = !S.book ? "Buch öffnen" : !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxWort(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
+  const sbLine = !yes ? "Zustimmung fehlt" : !anchor ? "keine Sandbox" : ohSandboxLabel() + ": " + (sbState === "none" || sbState === "unknown" ? "Zustand unbekannt" : ohSandboxWort(sbState)) + (chk.since ? ", seit " + esc(fmtTime(chk.since)) : "");
   /* #1413: „Neu initialisieren“ steht immer da – auch ohne Anker und ohne Zustimmung, nie gesperrt. */
   const reinit = S.book ? `<button class="btn" data-act="set-oh-sandbox-reinit">Neu initialisieren</button>${yes ? '<button class="link" data-act="set-oh-secure-first" title="Setzt „stop, gesichert übergeben“ in den Auftrag">Vorher sichern</button>' : ""}` : "";
-  const sbButtons = (!S.book || !yes ? "" : !anchor ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>`
+  const sbButtons = (!yes ? "" : !anchor
+    ? (S.book ? `<button class="btn" data-act="set-oh-sandbox-new"${quota ? " disabled" : ""}>Sandbox anlegen</button>` : "")
     : `<button class="btn" data-act="set-oh-sandbox-pause">Pausieren</button><button class="btn" data-act="set-oh-sandbox-del">Verwerfen</button>`) + reinit;
-  const keineSandbox = S.book && yes && !anchor ? `<p role="status" style="margin:6px 0"><b>Keine Sandbox – anlegen?</b> Der Knopf „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten (#1677).</p>` : "";
-  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Beim Öffnen eines Buchs prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen. Eine pausierte Sandbox wird erst beim Senden fortgesetzt. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; alle Sitzungen teilen ihren Ordner, und im selben Ordner schreibt immer nur ein Gespräch. Eine seit 14 Tagen unbenutzte Sandbox wird beim nächsten Start nach Rückfrage neu aufgebaut. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
+  const keineSandbox = yes && !anchor ? `<p role="status" style="margin:6px 0"><b>Keine Sandbox – anlegen?</b> ${S.book ? 'Der Knopf „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten (#1677).' : 'Angelegt wird im geöffneten Buch: <button class="link" data-act="set-open-library">Buch öffnen</button>; der Knopf fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten (#1677).'}</p>` : "";
+  const check = `<section class="card"><b>Sandbox und Verbindungscheck</b><p class="dim" style="margin:6px 0">Sobald das Repository verbunden ist, prüft die App die Sandbox der Bibliothek: Anker lesen, Zustand holen, eine pausierte Sandbox fortsetzen – auch ohne geöffnetes Buch. Fehlt sie, wird nichts angelegt: „Sandbox anlegen“ fragt vorher und nennt Bibliothek, Buch, Repository, Branch und Kosten. Eine Sandbox gilt für alle Bücher der Bibliothek; alle Sitzungen teilen ihren Ordner, und im selben Ordner schreibt immer nur ein Gespräch. Eine seit 14 Tagen unbenutzte Sandbox wird beim nächsten Start nach Rückfrage neu aufgebaut. Ohne Zustimmung der Bibliothek oder mit Widerspruch des Buchs passiert nichts. „Neu initialisieren“ ist der Ausweg aus jedem Zustand: neue Sandbox, frischer Klon, der alte Anker fällt weg, die alte Sitzung bleibt lesbar; das Tageskontingent steht vorher im Hinweis, gesperrt wird nicht.</p>
     <table class="kv"><tr><td>Sandbox</td><td>${sbLine}</td></tr><tr><td>Zuletzt geprüft</td><td>${chk.at ? esc(fmtTime(chk.at)) : "–"}</td></tr><tr><td>Ergebnis</td><td>${esc(chk.text || "–")}</td></tr></table>
     ${keineSandbox}<div class="row" style="gap:6px">${sbButtons}<button class="btn" data-act="set-oh-check">Jetzt prüfen</button></div>
-    ${typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg}) : ""}
+    ${S.book && typeof swBlockHtml === "function" ? swBlockHtml(SW.daten, {quota:ohQuotaText(OH_QUOTA), msg:SW.msg})
+      : '<p class="dim" role="status" style="margin:6px 0">Der Gesundheitsblock gehört zum geöffneten Buch. <button class="link" data-act="set-open-library">Buch öffnen</button></p>'}
     ${OH_REINIT ? `<p class="dim" role="status" style="margin:6px 0">${esc(OH_REINIT)}</p>` : ""}
     ${OH_AUTO.text ? `<p class="dim" id="setohauto" role="status" style="margin:6px 0">${esc(OH_AUTO.text)}</p>` : ""}
     <div id="setohcheck" class="dim" role="status" style="margin-top:6px"></div><div id="setohsandbox" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -8347,8 +8387,9 @@ function libArea(label, id, value, rows, hint){
 function libSelect(label, id, value, options){
   return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${label}<select id="${id}" style="width:100%">${options.map(([v, t]) => `<option value="${esc(v)}"${String(value || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
 }
-/* Freigabe-Haken im Buch (#1238, Q397): er steht in den Bucheinstellungen, weil er nur dort gebraucht wird.
-   Die Zustimmung selbst bleibt in ai.yml und gilt für alle Bücher (#1384); ein Buch kann nur widersprechen (#1301). */
+/* Freigabe-Haken (#1238, Q397): Die Zustimmung selbst bleibt in ai.yml und gilt für alle Bücher (#1384);
+   ein Buch kann nur widersprechen (#1301). Seit #1752 steht der Haken auch hier, in den Bibliothek-Einstellungen,
+   und braucht kein geöffnetes Buch: das Wecken der Sandbox hängt an der Zustimmung, nicht am Buch. */
 function libCloudConsentCard(){
   const c = ohConsentLib(), granted = !!(c && c.granted === true), canWrite = ohConsentCanWrite();
   const state = !c ? "noch nicht entschieden" : granted ? `erteilt${c.granted_at ? " am " + esc(c.granted_at) : ""}${c.granted_by ? " von " + esc(c.granted_by) : ""}` : `widerrufen${c.revoked_at ? " am " + esc(c.revoked_at) : ""}${c.revoked_by ? " von " + esc(c.revoked_by) : ""}`;
@@ -8356,8 +8397,9 @@ function libCloudConsentCard(){
   return `<section class="card"><b>Zustimmung zur Cloud-Übertragung</b>
     <p class="dim" style="margin:6px 0">Gilt für alle Bücher dieser Bibliothek. Übertragen werden Buchinhalte, der Auftrag und der Sitzungsverlauf an OpenHands Cloud; die Sandbox-Laufzeit kostet Guthaben. Ein Buch kann mit <code>cloud_consent: false</code> in <code>ghostwriter.yml</code> widersprechen, nie aber erlauben, was hier verboten ist.</p>
     <table class="kv"><tr><td>Zustimmung</td><td><b>${state}</b></td></tr>${c && c.granted_at ? `<tr><td>Erteilt</td><td>${esc(c.granted_at)}${c.granted_by ? " · " + esc(c.granted_by) : ""}</td></tr>` : ""}${c && c.revoked_at ? `<tr><td>Widerrufen</td><td>${esc(c.revoked_at)}${c.revoked_by ? " · " + esc(c.revoked_by) : ""}</td></tr>` : ""}</table>
-    <p class="dim" style="margin:6px 0">Der Haken steht im geöffneten Buch unter <b>Bucheinstellungen › Cloud-Übertragung (Buch)</b>. Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang. Ohne Zustimmung der Bibliothek startet nichts.</p>
-    ${open ? '<button class="btn" data-act="ps-open-consent">Cloud-Übertragung im Buch öffnen</button>' : '<p class="note" role="status" style="margin:6px 0">Ohne geöffnetes Buch gibt es keinen Freigabe-Haken. Öffne ein Buch, dann Bucheinstellungen › Cloud-Übertragung (Buch).</p>'}</section>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-13);margin:8px 0"><input type="checkbox" data-act="lib-cloud-consent"${granted ? " checked" : ""}${canWrite ? "" : " disabled"}><span>Buchinhalte und Aufträge dürfen an OpenHands Cloud gehen<div class="dim">Gilt für alle Bücher dieser Bibliothek. Widerruf sperrt sofort jeden neuen Lauf; laufende Sitzungen werden nicht abgebrochen.</div></span></label>
+    <p class="dim" style="margin:6px 0">Der Haken steht hier auch ohne geöffnetes Buch; ohne Zustimmung der Bibliothek weckt die App keine Sandbox und startet nichts. Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang und steht im geöffneten Buch unter <b>Bucheinstellungen › Cloud-Übertragung (Buch)</b>.</p>
+    ${open ? '<button class="btn" data-act="ps-open-consent">Cloud-Übertragung im Buch öffnen</button>' : ""}</section>`;
 }
 /* Nach dem Erteilen oder Widerrufen zurück in die Ansicht, aus der der Klick kam: Buch oder Bibliothek. */
 function libConsentBack(){
@@ -8594,8 +8636,9 @@ async function settingsView(openGroup){
   let active = setTabFrom(openGroup) || setTabFrom(stored);
   if (!active) active = (SET_TABS.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || SET_TABS[0]).key;
   if (stored !== active) store.set(SET_TAB_KEY, active);
-  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“. */
-  if (active === "ki" && ohKey() && !SW.at && !SW.laeuft) ohGesundheitLaden().then(() => settingsView("ki")).catch(() => {});
+  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“.
+     #1751: ohne geöffnetes Buch gibt es keinen Block und keinen Fehlzustand. */
+  if (active === "ki" && S.book && ohKey() && !SW.at && !SW.laeuft) ohGesundheitLaden().then(() => settingsView("ki")).catch(() => {});
   const body = {
     konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
     ki: kiBody(),
@@ -8617,6 +8660,7 @@ document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "library-settings-open"){ ev.preventDefault(); return librarySettingsView(); }
+  if (a === "set-open-library"){ ev.preventDefault(); return show("library"); }   // #1751: „Buch öffnen“ statt eines Blocks, der ohne Buch nichts kann
   if (a === "ps-open-provider"){ ev.preventDefault(); return psExtraOpen("provider"); }
   if (a === "ps-open-consent"){ ev.preventDefault(); return psExtraOpen("consent"); }
   if (a === "lib-set-back"){ ev.preventDefault(); return show("library"); }
@@ -22328,7 +22372,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && NE
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
 /* Cloud-Zustimmung der Bibliothek (#1384): einmal je Repository lesen, sobald eines geöffnet ist, damit ein Lauf
    nicht auf einem leeren SET.aiLib entscheidet. Lesen braucht keine Zustimmung, erst ein Lauf ist Nutzung. */
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); if (S.book && typeof ohAutoConnect === "function") ohAutoConnect().catch(() => {}); }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); if (S.owner && S.repo && typeof ohAutoConnect === "function") ohAutoConnect().catch(() => {}); }; }   // #1746: wecken direkt nach dem Git-Connect, ein geöffnetes Buch ist nicht nötig
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });
 }
