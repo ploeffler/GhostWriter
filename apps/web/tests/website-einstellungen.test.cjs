@@ -103,6 +103,13 @@ async function rejects(fn, re){
   for (const bad of ["seite", "peter/", "/seite", "pe ter/seite", "peter/seite.git", "peter/..", "-peter/seite"])
     assert.equal(a.api.websiteSiteRepoState({site:true, site_repo:bad}).kind, "fehler", bad);
   assert.equal(a.api.websiteSiteRepoState({site:true, site_repo:42}).kind, "fehler");
+  /* Leerzeichen am Rand: eigener Hinweis, wie in scripts/library.py (#1782) */
+  for (const rand of [" peter/seite", "peter/seite ", "peter/seite\n"]){
+    const st = a.api.websiteSiteRepoState({site:true, site_repo:rand});
+    assert.equal(st.kind, "fehler", JSON.stringify(rand));
+    assert.match(st.message, /Leerzeichen/, JSON.stringify(rand));
+  }
+  assert.equal(a.api.websiteSiteRepoState({site:true, site_repo:"peter/seite"}).kind, "gueltig");
 
   /* --- Block schreiben: Kommentare und Reihenfolge bleiben, Löschen nimmt den Schlüssel mit --- */
   let text = a.api.websiteSetTop(LIB, "public", "theme", "nacht");
