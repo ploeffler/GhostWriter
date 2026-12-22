@@ -149,14 +149,61 @@ function aiLaufMerk(id, row, text, schaetzung){
   if (k) AI_LAUF_VERBINDUNG[k] = {row, text:String(text || ""), schaetzung:Number(schaetzung) || 0};
   AI_LAUF_UEBERNAHME = String(text || "");
 }
+/* ---------- Zustimmung vor jedem Lauf (#1743) ----------
+   Ein Lauf schickt Buchinhalte an einen Anbieter. Die Cloud-Zustimmung der Bibliothek gilt deshalb für jede
+   kostenpflichtige Verbindung wie für OpenHands (#1584, #1712, #1713) und wird hier geprüft, nicht in den
+   Formularen: vor HTTP, vor der Budgetreservierung und vor dem Sandbox-/Konversationsstart, für jede
+   Rückfallposition. Eigene OpenAI-kompatible Server laufen im eigenen Netz und brauchen sie nicht; die
+   GitHub-Action des Buchs bleibt unverändert (#1584). */
+function aiLaufEigener(row){
+  if (typeof budgetEigener === "function") return budgetEigener(row);
+  return String((row && row.type) || "") === "openai_compatible";
+}
+function aiLaufZustimmungOk(){
+  if (typeof ohConsentOk !== "function") return false;
+  try { return ohConsentOk() === true; } catch (e) { return false; }
+}
+function aiLaufZustimmungWarum(){
+  try { const w = typeof ohConsentWhy === "function" ? String(ohConsentWhy() || "") : ""; if (w) return w; } catch (e) {}
+  return "Die Bibliothek hat die Cloud-Übertragung nicht erlaubt; der Haken steht im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung (Buch).";
+}
+function aiLaufName(row){ return String((row && (row.name || row.id)) || "Verbindung"); }
+function aiLaufZustimmungGrund(row){
+  return "Position " + ((row && row.platz) || "?") + " (" + aiLaufName(row) + "): Zustimmung fehlt.";
+}
+function aiLaufZustimmungFehler(gesperrt){
+  const wer = (gesperrt || []).map(row => aiLaufName(row) + (row.platz ? " (Position " + row.platz + ")" : "")).join(", ");
+  return {code:"ai_lauf", zustimmung:false,
+    message:"Ohne Zustimmung startet nichts: " + aiLaufZustimmungWarum() + (wer ? " Betroffen: " + wer + "." : "")};
+}
 async function aiLaufMitRueckfall(prompt, opts){
   const rows = aiLaufVerbindungen();
-  if (!rows.length) return gwExecutorWrap(aiLaufImpl()).start(prompt, opts);
-  const lauf = await budgetLauf(rows, {
+  if (!rows.length){
+    const impl = aiLaufImpl();
+    /* Ein ausdrücklich gewählter OpenHands-Weg geht nicht an der Zustimmung vorbei. */
+    if (String(impl.name || "") === "openhands" && !aiLaufZustimmungOk()) throw aiLaufZustimmungFehler([]);
+    return gwExecutorWrap(impl).start(prompt, opts);
+  }
+  /* Frisch lesen: die Zustimmung kann seit dem Öffnen des Buchs widerrufen worden sein. */
+  if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);
+  const offen = aiLaufZustimmungOk(), gesperrt = [];
+  const kette = budgetKette(rows).filter(row => {
+    if (offen || aiLaufEigener(row)) return true;
+    gesperrt.push(row);
+    return false;
+  });
+  if (!kette.length) throw aiLaufZustimmungFehler(gesperrt);
+  const lauf = await budgetLauf(kette, {
     jetzt: opts && opts.jetzt,
     kann: row => !gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []),
     start: async (row, res) => ({id:await gwExecutorWrap(aiLaufImplFuer(row)).start(prompt, aiLaufOpts(row, opts, res))})
   });
+  if (gesperrt.length){
+    const teile = gesperrt.map(aiLaufZustimmungGrund);
+    teile.push("Position " + lauf.verbindung.platz + " (" + aiLaufName(lauf.verbindung) + ") übernimmt den Auftrag.");
+    if (lauf.text) teile.push(lauf.text);
+    lauf.text = teile.join(" ");
+  }
   aiLaufMerk(lauf.id, lauf.verbindung, lauf.text, lauf.reservierung && lauf.reservierung.kosten);
   return lauf.id;
 }
