@@ -1172,3 +1172,44 @@ class SiteSettingsTest(unittest.TestCase):
         r = self.site('set')
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.cfg.read_text(encoding='utf-8'), self.TEXT)
+
+
+class SiteTitelUndRegalTest(unittest.TestCase):
+    """Seitentitel und Regal-Sortierung der Bibliothek (#1766, #1768): `library.py site set` deckt sie mit ab."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        self.cfg = self.d / 'ghostwriter.yml'
+        self.cfg.write_text('project:\n  title: Bibliothek\npublic:\n  site: true\n  site_repo: eigen/seite\n',
+                            encoding='utf-8')
+
+    def site(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/library.py'), 'site', *args, '--repo', str(self.d)],
+                              capture_output=True, text=True, env=dict(os.environ, SECRETS_PRESENT='{}'))
+
+    def test_vorgaben_werden_angezeigt(self):
+        r = self.site('show', '--json')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = json.loads(r.stdout)
+        self.assertEqual(data['site_title'], '')
+        self.assertEqual(data['shelf_sort'], 'reihe')
+
+    def test_set_schreibt_titel_und_sortierung(self):
+        r = self.site('set', '--site-title', ' Aufgeschrieben ', '--shelf-sort', 'neu', '--write')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pub = yaml.safe_load(self.cfg.read_text(encoding='utf-8'))['public']
+        self.assertEqual(pub['site_title'], 'Aufgeschrieben')
+        self.assertEqual(pub['shelf_sort'], 'neu')
+        self.assertEqual(pub['site_repo'], 'eigen/seite')
+        self.assertEqual(json.loads(self.site('show', '--json').stdout)['shelf_sort'], 'neu')
+
+    def test_unbekannte_sortierung_und_leerer_titel_werden_abgelehnt(self):
+        vorher = self.cfg.read_text(encoding='utf-8')
+        for args, needle in ((('--shelf-sort', 'zufall'), 'shelf_sort'), (('--site-title', '   '), 'site_title')):
+            with self.subTest(args=args):
+                r = self.site('set', *args, '--write')
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(needle, r.stdout)
+                self.assertEqual(self.cfg.read_text(encoding='utf-8'), vorher)
