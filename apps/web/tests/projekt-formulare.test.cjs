@@ -68,5 +68,31 @@ function make(opts={}){
  releaseUpload();await firstSave;
  assert.equal(t.calls.filter(x=>x.files).length,1,"genau ein Commit");
  assert.equal(submit.disabled,false);assert.equal(submit.textContent,"Speichern");
+ // #1766 (Q480): Website des Buchs – nur geänderte Felder, public je Kapitel/Abschnitt in genau einer Zeile
+ const GYW='# Bleibt\nproject:\n  title: Test\npublic:\n  show: true\n  content: approved\nstructure:\n  chapters:\n  - id: ch-01\n    title: Eins\n    path: chapters/01\n    status: approved\n    sections:\n    - id: sec-01-01\n      title: Erster\n      path: chapters/01/sections/01.md\n  - id: ch-02\n    title: Zwei\n    path: chapters/02\n    status: approved\n    sections:\n    - id: sec-02-01\n      title: Zweiter\n      path: chapters/02/sections/01.md\n';
+ const gyw=()=>({files:{"ghostwriter.yml":GYW}});
+ t=make(gyw());t.start("website");await t.c.x.psExtraSave("website",{public:{show:true,content:"draft",downloads:["pdf"],notices:["Nicht zur Navigation"],license:"CC BY 4.0"},visibility:[{id:"ch-02",value:false},{id:"sec-01-01",value:true}]});
+ assert.equal(t.c.S.msg.kind,"ok");assert.equal(t.calls.filter(x=>x.files).length,1);
+ assert.equal(t.calls.find(x=>x.files).opts.action,"project.settings.update");assert.match(t.calls.find(x=>x.files).message,/Website \(Buch\) geändert/);
+ const w=t.cfg().public;assert.equal(w.show,true);assert.equal(w.content,"draft");assert.deepEqual(JSON.parse(JSON.stringify(w.downloads)),["pdf"]);assert.deepEqual(JSON.parse(JSON.stringify(w.notices)),["Nicht zur Navigation"]);assert.equal(w.license,"CC BY 4.0");
+ assert.match(t.files["ghostwriter.yml"],/^# Bleibt/);assert.equal((t.files["ghostwriter.yml"].match(/show: true/g)||[]).length,1,"show wird nicht doppelt geschrieben");
+ const wch=t.cfg().structure.chapters;assert.equal(wch[1].public,false);assert.equal(wch[0].public,undefined);assert.equal(wch[0].sections[0].public,true);assert.equal(wch[1].sections[0].public,undefined);
+ assert.match(t.files["ghostwriter.yml"],/  - id: ch-02\n    title: Zwei\n    path: chapters\/02\n    status: approved\n    public: false\n    sections:/,"Kapitelzeile vor sections eingefügt");
+ assert.match(t.files["ghostwriter.yml"],/    - id: sec-01-01\n      title: Erster\n      path: chapters\/01\/sections\/01\.md\n      public: true\n/,"Abschnittszeile nach dem letzten Feld");
+ // Nichts geändert: kein Commit; Vorgaben werden nicht ausgeschrieben; Entfernen nimmt die Zeile wieder weg
+ t=make(gyw());t.start("website");await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:""},visibility:[]});assert.equal(t.calls.some(x=>x.files),false);assert.match(t.c.S.msg.html,/Keine Änderungen/);
+ t=make(gyw());t.start("website");await t.c.x.psExtraSave("website",{public:{show:false,content:"",downloads:[],notices:[],license:""},visibility:[{id:"ch-01",value:null}]});
+ assert.equal(t.cfg().public,undefined,"leerer Block entfällt");assert.doesNotMatch(t.files["ghostwriter.yml"],/public:/);
+ t=make(gyw());t.start("website");await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:""},visibility:[{id:"ch-02",value:false}]});
+ assert.equal(t.cfg().structure.chapters[1].public,false);t.start("website");
+ await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:""},visibility:[{id:"ch-02",value:null}]});
+ assert.equal(t.cfg().structure.chapters[1].public,undefined);assert.doesNotMatch(t.files["ghostwriter.yml"],/public: false/);
+ // Unbekannte Angaben und fremde Einträge werden abgewiesen, nichts geschrieben
+ for(const [d,re] of [[{public:{content:"sometimes"}},/content/],[{public:{show:true},visibility:[{id:"ch-99",value:true}]},/ch-99/],[{unknown:1},/Unbekannte Website-Eingabe/],[{public:{downloads:["PDF!"]}},/downloads/]]){
+   t=make(gyw());t.start("website");await t.c.x.psExtraSave("website",d);assert.equal(t.c.S.msg.kind,"err",JSON.stringify(d));assert.match(t.c.S.msg.html,re,JSON.stringify(d));assert.equal(t.calls.some(x=>x.files),false);assert.equal(t.files["ghostwriter.yml"],GYW);
+ }
+ // Ohne public-Block: der Block entsteht neu, vor structure
+ t=make();t.start("website");await t.c.x.psExtraSave("website",{public:{show:true,content:"draft",downloads:[],notices:[],license:""},visibility:[]});
+ assert.equal(t.c.S.msg.kind,"ok");assert.match(t.files["ghostwriter.yml"],/\npublic:\n {2}show: true\n {2}content: draft\n\nstructure:/);
  console.log("projekt-formulare.test.cjs: ok");
 })().catch(e=>{console.error(e);process.exit(1);});

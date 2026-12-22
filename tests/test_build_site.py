@@ -556,6 +556,92 @@ class TestSeriesShelf(BuildSiteCase):
                 self.assertIn('series-tile', self.page('index.html'))
 
 
+class TestShelfAndTitle(BuildSiteCase):
+    """#1766 (Q480): Seitentitel aus public.site_title und die Reihenfolge des Regals aus public.shelf_sort."""
+
+    def lib(self, **lib_public):
+        return self.library({'site': True, **lib_public}, {'eins': {'show': True}})
+
+    def retitle(self, repo, branch, title):
+        """Titel eines Buchs in seinem Branch ändern (Regal-Sortierung nach Titel prüfen)."""
+        git(repo, 'checkout', '-q', branch)
+        path = repo / 'ghostwriter.yml'
+        cfg = yaml.safe_load(path.read_text(encoding='utf-8'))
+        cfg['project']['title'] = title
+        path.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', f'{branch}: {title}')
+        git(repo, 'checkout', '-q', 'main')
+
+    def shelf(self, repo):
+        """Nur der Regalblock der Startseite (ohne „Neu“, das ebenfalls nach Datum sortiert)."""
+        self.assertEqual(self.build(repo), 0)
+        page = self.page('index.html')
+        start = page.index('<h2>Regal</h2>')
+        return page[start:page.index('</section>', start)]
+
+    def test_seitentitel_aus_public_site_title(self):
+        repo = self.lib(site_title='Meine Bibliothek')
+        self.assertEqual(self.build(repo), 0)
+        home = self.page('index.html')
+        self.assertIn('<h1>Meine Bibliothek</h1>', home)
+        self.assertIn('<title>Meine Bibliothek</title>', home)
+        self.assertNotIn('<h1>repo</h1>', home)
+        self.assertIn('<title>Buch eins – Meine Bibliothek</title>', self.page('buch/eins/index.html'))
+
+    def test_ohne_seitentitel_bleibt_der_name_des_repositorys(self):
+        repo = self.lib()
+        self.assertEqual(self.build(repo), 0)
+        self.assertIn('<h1>repo</h1>', self.page('index.html'))
+
+    def test_leerer_seitentitel_gilt_nicht(self):
+        """Ein leerer Text ist keine Angabe; das Schema verlangt mindestens ein Zeichen (minLength 1)."""
+        repo = self.lib(site_title='   ')
+        self.assertEqual(self.build(repo), 0)
+        self.assertIn('<h1>repo</h1>', self.page('index.html'))
+
+    def test_regal_vorgabe_ist_reihe_und_band(self):
+        repo = self.lib(shelf_sort='reihe')
+        self.retitle(repo, 'buch/eins', 'Zebra')
+        page = self.shelf(repo)
+        self.assertEqual(self.status()['sort'], 'reihe')
+        self.assertIn('Zebra', page)
+
+    def test_regal_nach_titel_sortiert(self):
+        """sort: titel ordnet die Bücher alphabetisch, nicht nach Bandnummer."""
+        repo = self.library({'site': True, 'shelf_sort': 'titel'}, {'a': {'show': True}, 'b': {'show': True}})
+        data = {'books': [{'branch': 'buch/a', 'series': 'ser-s', 'volume': 1}, {'branch': 'buch/b', 'series': 'ser-s', 'volume': 2}],
+                'series': [{'id': 'ser-s', 'title': 'Reihe S'}]}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        self.retitle(repo, 'buch/b', 'Aal')
+        page = self.shelf(repo)
+        self.assertEqual(self.status()['sort'], 'titel')
+        self.assertLess(page.index('>Aal<'), page.index('>Buch a<'))   # Band 2 steht vor Band 1, weil sein Titel zuerst kommt
+
+    def test_regal_neueste_zuerst(self):
+        repo = self.library({'site': True, 'shelf_sort': 'neu'}, {x: {'show': True} for x in ('alt', 'mittel', 'neu')})
+        data = {'books': [{'branch': 'buch/alt', 'updated_at': '2026-01-02'}, {'branch': 'buch/mittel', 'updated_at': '2026-03-04'},
+                          {'branch': 'buch/neu', 'updated_at': '2026-06-07'}], 'series': []}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        page = self.shelf(repo)
+        self.assertEqual(self.status()['sort'], 'neu')
+        self.assertLess(page.index('Buch neu'), page.index('Buch mittel'))
+        self.assertLess(page.index('Buch mittel'), page.index('Buch alt'))
+
+    def test_unbekannte_sortierung_faellt_auf_reihe_zurueck(self):
+        repo = self.lib(shelf_sort='gibtsnicht')
+        self.assertEqual(self.build(repo), 0)
+        st = self.status()
+        self.assertEqual(st['sort'], 'reihe')
+        self.assertTrue(any('gibtsnicht' in n and 'reihe' in n for n in st['notes']))
+
+    def test_sortierungen_und_schema_stimmen_ueberein(self):
+        schema = json.loads((ROOT / 'schemas/ghostwriter.schema.json').read_text(encoding='utf-8'))
+        self.assertEqual(sorted(schema['properties']['public']['properties']['shelf_sort']['enum']), sorted(build_site.SORTS))
+        self.assertEqual(build_site.DEFAULT_SORT, 'reihe')
+        self.assertIn('site_title', schema['properties']['public']['properties'])
+
+
 class TestSingleBook(BuildSiteCase):
     def test_einzelbuch_wie_bibliothek(self):
         book = self.tmp / 'buch'

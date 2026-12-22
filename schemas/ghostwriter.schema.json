@@ -803,11 +803,13 @@
     },
     "public": {
       "type": "object",
-      "description": "Öffentliche Website (#826, #827, scripts/build_site.py): alles standardmäßig aus. In der Bibliothek (Standard-Branch) site, search, feedback; im Buch show, content, downloads, notices, license. Das erste Einschalten braucht eine ausdrückliche Freigabe; veröffentlicht wird nur in einem öffentlichen Repository",
+      "description": "Öffentliche Website (#826, #827, scripts/build_site.py): alles standardmäßig aus. In der Bibliothek (Standard-Branch) site, site_repo, search, site_title, shelf_sort, theme, feedback; im Buch show, content, downloads, notices, license. Das erste Einschalten braucht eine ausdrückliche Freigabe; veröffentlicht wird nur in einem öffentlichen Repository",
       "properties": {
         "site": {"type": "boolean", "description": "Bibliothek: Website veröffentlichen (nur im öffentlichen Repository); fehlt = aus"},
         "site_repo": {"type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$", "description": "Bibliothek (#925): öffentliches Seiten-Repo owner/name, in das site.yml nur das fertige _site schiebt (Branch gh-pages), damit der Buchtext privat bleibt; fehlt = die Website entsteht im eigenen Repository"},
         "search": {"type": "boolean", "description": "Bibliothek: Volltextsuche über alle angezeigten Bücher im Browser; fehlt = aus"},
+        "site_title": {"type": "string", "minLength": 1, "description": "Bibliothek (#1766): frei gewählter Seitentitel der Website (Kopf jeder Seite und Browsertitel); fehlt = Name des Repositorys bzw. Titel der Bibliothek"},
+        "shelf_sort": {"enum": ["reihe", "titel", "neu"], "description": "Bibliothek (#1766): Reihenfolge des Regals – reihe (Vorgabe: Reihen mit ihren Bänden nach Bandnummer, Einzelbücher nach Titel), titel (alphabetisch, auch die Bände einer Reihe), neu (zuletzt geänderte Bücher zuerst); ein unbekannter Wert fällt mit Meldung auf reihe zurück"},
         "theme": {"enum": ["neutral", "klassisch", "revier", "modern", "nacht"], "description": "Bibliothek (#934): Aussehen der Website – neutral (Vorgabe), klassisch, revier, modern, nacht (hoher Kontrast); eigene Anpassung in site/theme.css; ein unbekannter Name fällt mit Meldung auf neutral zurück"},
         "feedback": {"enum": ["issue-form", "off"], "description": "Bibliothek: „Fehler melden“ je Abschnitt als GitHub-Issue (nur wenn Issues im Repository eingeschaltet sind); fehlt = off"},
         "show": {"type": "boolean", "description": "Buch: Pflicht, sonst erscheint das Buch nicht auf der Website"},

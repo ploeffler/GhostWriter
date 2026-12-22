@@ -22,7 +22,8 @@ chapters/, matter/, cover/); `conversations/`, `quellen/`, `checkouts/`, `costs/
 
 Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Schema schemas/ghostwriter.schema.json):
   Bibliothek: site (veröffentlichen), site_repo (owner/name des öffentlichen Seiten-Repos, #925),
-              search (Suche), feedback (issue-form | off)
+              search (Suche), feedback (issue-form | off),
+              site_title (Seitentitel, #1766), shelf_sort (Reihenfolge des Regals, #1766)
   Buch:       show (Pflicht, sonst erscheint das Buch nicht), content (approved | edition | excerpt | listing),
               downloads [pdf, epub, …], notices [Text], license (Text)
   Auf der Seite stehen nur abgeschlossene Abschnitte (Status approved mit passendem Abschlusseintrag).
@@ -60,6 +61,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / 'templates' / 'site'
 THEMES = ('neutral', 'klassisch', 'revier', 'modern', 'nacht')   # #934: Dateien templates/site/themes/<name>.css, Schema-enum public.theme
 DEFAULT_THEME = 'neutral'
+SORTS = ('reihe', 'titel', 'neu')   # #1766: Reihenfolge des Regals, Schema-enum public.shelf_sort
+DEFAULT_SORT = 'reihe'
 EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
@@ -306,12 +309,14 @@ class Site:
         langs = {b['language'] for b in books} or {'de'}
         self.lang = langs.pop() if len(langs) == 1 and next(iter(langs)) in TEXT else 'de'
         self.t = TEXT[self.lang]
-        self.name = args.repo.split('/')[-1] if args.repo else ((lib_config.get('project') or {}).get('title') or 'GhostWriter')
+        self.name = self.site_title()
         self.description = args.description or ''
         self.search = self.pub.get('search') is True
         repo = self.pub.get('site_repo')
         self.site_repo = repo if isinstance(repo, str) else ''
+        self.sort, sort_notes = self.pick_sort()
         self.theme, self.notes = self.pick_theme()
+        self.notes += sort_notes
         # Links zu Auflagen und „Fehler melden“ zeigen ins Bibliotheks-Repo; bei privater Bibliothek mit
         # Seiten-Repo kann sie kein Gast öffnen (#925).
         self.link_repo = '' if (args.private and self.site_repo) else args.repo
@@ -320,6 +325,40 @@ class Site:
         self.feed = ''   # Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028)
         self.feed_label = 'Änderungen'
         self.series_feed_links = []
+
+    def site_title(self):
+        """Seitentitel (#1766): public.site_title, sonst der Name des Repositorys bzw. der Titel der Bibliothek."""
+        wanted = self.pub.get('site_title')
+        if isinstance(wanted, str) and wanted.strip():
+            return wanted.strip()
+        return self.args.repo.split('/')[-1] if self.args.repo else ((self.config.get('project') or {}).get('title') or 'GhostWriter')
+
+    def pick_sort(self):
+        """Reihenfolge des Regals und Meldungen (#1766); ein unbekannter Wert fällt auf reihe zurück."""
+        wanted = self.pub.get('shelf_sort') or DEFAULT_SORT
+        if not isinstance(wanted, str) or wanted not in SORTS:
+            return DEFAULT_SORT, [f'Regal-Sortierung „{wanted}“ ist unbekannt (möglich: {", ".join(SORTS)}); es gilt „{DEFAULT_SORT}“.']
+        return wanted, []
+
+    def shelf_order(self, books):
+        """Bücher in der Reihenfolge des Regals: Reihe/Band/Titel (Vorgabe), Titel, zuletzt geänderte zuerst (#1766)."""
+        if self.sort == 'neu':
+            return sorted(books, key=lambda b: b['updated'] or '', reverse=True)
+        if self.sort == 'titel':
+            return sorted(books, key=lambda b: b['title'].lower())
+        return sorted(books, key=lambda b: (b['series'], b['volume'], b['title'].lower()))
+
+    def series_order(self, groups):
+        """Reihenkacheln in der Reihenfolge des Regals (#1766): nach Reihentitel oder die zuletzt geänderte zuerst."""
+        if self.sort == 'neu':
+            return sorted(groups, key=lambda kv: max((b['updated'] or '' for b in kv[1]), default=''), reverse=True)
+        return sorted(groups, key=lambda kv: self.series_title(kv[0]).lower())
+
+    def volume_order(self, items):
+        """Bände einer Reihe: nach Bandnummer (Vorgabe, auch bei „neu“) oder nach Titel (#1766)."""
+        if self.sort == 'titel':
+            return sorted(items, key=lambda b: b['title'].lower())
+        return sorted(items, key=lambda b: (b['volume'] or 10 ** 6, b['title'].lower()))
 
     def pick_theme(self):
         """Name des Themas und Meldungen; ein unbekannter Name fällt auf neutral zurück (#934)."""
@@ -385,7 +424,7 @@ class Site:
 
     def home(self):
         t = self.t
-        shown = sorted(self.books, key=lambda b: (b['series'], b['volume'], b['title'].lower()))
+        shown = self.shelf_order(self.books)
         body = [f'<header class="hero"><h1>{esc(self.name)}</h1>']
         if self.description:
             body.append(f'<p class="lead">{esc(self.description)}</p>')
@@ -406,7 +445,7 @@ class Site:
                     groups.setdefault(b['series'], []).append(b)
             singles = [b for b in shown if not b['series']]
             if groups:
-                cards = sorted(groups.items(), key=lambda kv: self.series_title(kv[0]).lower())
+                cards = self.series_order(groups.items())
                 body.append('<ul class="shelf-series">' + ''.join(self.series_tile(sid, items) for sid, items in cards) + '</ul>')
             if singles:
                 body.append('<ul class="shelf">' + ''.join(self.tile(b) for b in singles) + '</ul>')
@@ -458,7 +497,7 @@ class Site:
 
     def series_tile(self, sid, items):
         t = self.t
-        items = sorted(items, key=lambda b: (b['volume'] or 10 ** 6, b['title'].lower()))
+        items = self.volume_order(items)
         n = len(items)
         info = self.series_info(sid)
         anchor = self.series_anchor(sid)
@@ -602,7 +641,7 @@ def readme_text(site):
     if site.description:
         lines += [site.description, '']
     lines += [f'## {site.t["shelf"]}', '']
-    for b in sorted(site.books, key=lambda x: (x['series'], x['volume'], x['title'].lower())):
+    for b in site.shelf_order(site.books):
         line = f'- **{b["title"]}**' + (f' – {b["subtitle"]}' if b['subtitle'] else '') + (f' ({site.t["by"]} {b["author"]})' if b['author'] else '')
         lines.append(line + (f': {b["short"]}' if b['short'] else ''))
     return '\n'.join(lines).rstrip() + '\n'
@@ -732,7 +771,7 @@ def build(args):
     publish, reason = status(site, args.private, models)
     (out / 'site-status.json').write_text(json.dumps(
         {'publish': publish, 'reason': reason, 'site_repo': site.site_repo,
-         'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'notes': site.notes},
+         'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'sort': site.sort, 'notes': site.notes},
         ensure_ascii=False, indent=2), encoding='utf-8')
     gh_out = os.environ.get('GITHUB_OUTPUT')
     if gh_out:
