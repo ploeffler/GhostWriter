@@ -230,6 +230,8 @@ def site_repo_problems(cfg, own=''):
     value = pub.get('site_repo') if isinstance(pub, dict) else None
     if value is None:
         return [], []
+    if isinstance(value, str) and value.strip() != value:
+        return [f'public.site_repo „{value}“ hat Leerzeichen am Rand; die Form ist owner/name ohne Leerzeichen (#1782)'], []
     if not isinstance(value, str) or not SITE_REPO.match(value) or value.endswith('.git') \
             or value.split('/', 1)[1] in ('.', '..'):
         return [f'public.site_repo „{value}“ ist kein Repo-Name der Form owner/name '
@@ -275,6 +277,8 @@ def site_state(cfg, own='', previous=None):
     known = site_keys(previous)
     return {'site': pub.get('site') is True, 'site_repo': str(pub.get('site_repo') or ''),
             'theme': str(pub.get('theme') or public_field_schema('theme').get('default') or 'neutral'),
+            'site_title': str(pub.get('site_title') or ''),
+            'shelf_sort': str(pub.get('shelf_sort') or (public_field_schema('shelf_sort').get('enum') or ['reihe'])[0]),
             'search': pub.get('search') is True,
             'feedback': str(pub.get('feedback') or 'off'),
             'key': next((n for n in SITE_KEYS if known.get(n)), ''),
@@ -290,10 +294,12 @@ def site_values(values):
             pattern = public_field_schema('site_repo').get('pattern') or SITE_REPO.pattern
             if value and (not re.match(pattern, value) or value.endswith('.git')):
                 raise ValueError(f'Seiten-Repo „{value}“ ist kein Name der Form owner/name')
-        elif field in ('theme', 'feedback'):
+        elif field in ('theme', 'feedback', 'shelf_sort'):
             allowed = public_field_schema(field).get('enum') or ()
             if value not in allowed:
                 raise ValueError(f'{field} „{value}“ ist nicht erlaubt: {", ".join(allowed)}')
+        elif field == 'site_title' and not (value or '').strip():
+            raise ValueError('site_title darf nicht leer sein; ohne Angabe gilt der Name des Repositorys')
         out[field] = value
     return out
 
@@ -923,6 +929,7 @@ def site_command(ap, a):
                 key_line = 'kein Schlüssel gefunden: Secret SITE_DEPLOY_KEY (Deploy-Key) oder SITE_TOKEN anlegen'
             print(f'Website: {"an" if data["site"] else "aus"}')
             print(f'Seiten-Repo: {data["site_repo"] or "–"}')
+            print(f'Seitentitel: {data["site_title"] or "– (Name des Repositorys)"} · Regal: {data["shelf_sort"]}')
             print(f'Thema: {data["theme"]} · Suche: {"an" if data["search"] else "aus"} · Rückmeldung: {data["feedback"]}')
             print(f'Schlüssel: {key_line}')
             for w in data['warnings']:
@@ -939,12 +946,17 @@ def site_command(ap, a):
         values['site_repo'] = a.site_repo.strip()
     if a.theme:
         values['theme'] = a.theme
+    if a.site_title is not None:
+        values['site_title'] = a.site_title.strip()
+    if a.shelf_sort:
+        values['shelf_sort'] = a.shelf_sort
     if a.search:
         values['search'] = a.search == 'an'
     if a.feedback:
         values['feedback'] = 'issue-form' if a.feedback == 'an' else 'off'
     if not values:
-        ap.error('site set braucht mindestens eine Angabe: --site, --site-repo, --theme, --search, --feedback')
+        ap.error('site set braucht mindestens eine Angabe: --site, --site-repo, --site-title, --shelf-sort, '
+                 '--theme, --search, --feedback')
     try:
         checked = site_values(values)
     except ValueError as error:
@@ -982,6 +994,8 @@ def main(argv):
     ap.add_argument('--site', choices=['an', 'aus'], help='bei site set: Website veröffentlichen')
     ap.add_argument('--site-repo', help='bei site set: Seiten-Repo owner/name (leer = Angabe entfernen)')
     ap.add_argument('--theme', help='bei site set: Thema der Website (Werte aus dem Schema)')
+    ap.add_argument('--site-title', help='bei site set: Seitentitel der Website (leer = Name des Repositorys)')
+    ap.add_argument('--shelf-sort', help='bei site set: Reihenfolge des Regals (Werte aus dem Schema)')
     ap.add_argument('--search', choices=['an', 'aus'], help='bei site set: Suche auf der Website')
     ap.add_argument('--feedback', choices=['an', 'aus'], help='bei site set: Rückmeldung als Issue-Formular')
     ap.add_argument('--write', action='store_true', help='bei site set: ghostwriter.yml schreiben')
