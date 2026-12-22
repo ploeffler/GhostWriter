@@ -118,8 +118,9 @@ async function buchAnkerBereit(){
     initial_message:{content:[{type:"text", text:paket}], run:false}};
   if (S.book.branch) body.selected_branch = S.book.branch;
   if (ai && ai.llm_model) body.llm_model = ai.llm_model;
+  const tags = typeof ohTagsContext === "function" ? ohTagsContext({auftrag:"buchanker", rolle:"anker", model:ai && ai.llm_model}) : null;
   const started = await ohFetch("/api/v1/app-conversations", {method:"POST", body:JSON.stringify(body)});
-  const run = typeof ohWaitStart === "function" ? await ohWaitStart(started, {key, book:typeof ohConsentBook === "function" ? ohConsentBook() : "", kind:"buchanker", sandbox_id:anker.sandbox_id}) : started;
+  const run = typeof ohWaitStart === "function" ? await ohWaitStart(started, {key, book:typeof ohConsentBook === "function" ? ohConsentBook() : "", kind:"buchanker", sandbox_id:anker.sandbox_id, tags}) : started;
   const id = run && (run.id || run.conversation_id);
   if (!id) return {aktion:"ohne-sitzung", paket, grund:plan.grund,
     hinweis:"Der Buch-Anker ist noch nicht bestätigt. Bitte erneut senden; es wird kein zweites Gespräch gebaut."};
