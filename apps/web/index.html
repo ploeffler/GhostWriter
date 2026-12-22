@@ -5848,7 +5848,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.25", APP_BUILD = "f386a9156aa9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.25", APP_BUILD = "3fd71c76ac27", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9928,9 +9928,10 @@ async function sitzungSichernAnschluss(){
   } finally { sitzungSichernSperreFrei(); }
 }
 if (typeof GW_PORTS !== "undefined" && GW_PORTS.sitzung) GW_PORTS.sitzung.sichern = sitzungSichernAnschluss;
-/* Website der Bibliothek in den Bibliothek-Einstellungen (#1766, #1768, #972, Q479).
+/* Website der Bibliothek in den Bibliothek-Einstellungen (#1766, #1768, #972, Q479, Q489).
    Der Reiter zeigt und ändert den Block `public` der Bibliothek (`ghostwriter.yml` auf dem Standard-Branch) und
-   verweist für die Bücher auf deren Bucheinstellungen (Q480). Vertrag mit dem Rahmen (Q485):
+   verweist für die Bücher auf deren Bucheinstellungen (Q480, Q489). Seitentitel `public.site_title` (#1790) und die
+   Regal-Übersicht mit „Einzelbuch“ (#1792) gehören dazu. Vertrag mit dem Rahmen (Q485):
    `websiteTabHtml()` liefert den Reiterinhalt mit dem Behälter `#gw-website`; dieses Modul lädt beim ersten Aufruf
    selbst und tauscht danach nur `#gw-website` aus. Klicks und Auswahlfelder liest es mit einem eigenen Hörer.
    Gespeichert wird wie bei `projekt-einstellungen-web.js`: nur die geänderten Felder, nur an ihrer Stelle im Text
@@ -10045,6 +10046,18 @@ function websiteTopRange(L, top){
   while (e - 1 > s && (L[e - 1].trim() === "" || /^#/.test(L[e - 1]))) e--;
   return [s, e];
 }
+/* Kommentar am Zeilenende („  # …“), auch wenn der Wert in Anführungszeichen steht. */
+function websiteLineComment(line){
+  const s = String(line == null ? "" : line);
+  let q = "";
+  for (let i = 0; i < s.length; i++){
+    const ch = s[i];
+    if (q){ if (ch === q) q = ""; continue; }
+    if (ch === '"' || ch === "'"){ q = ch; continue; }
+    if (ch === "#" && i > 0 && /\s/.test(s[i - 1])){ let k = i - 1; while (k > 0 && /\s/.test(s[k - 1])) k--; return s.slice(k); }
+  }
+  return "";
+}
 function websiteSetTop(text, top, key, value){
   const yaml = websiteYaml(), L = String(text == null ? "" : text).split("\n");
   const dump = ind => yaml.dump({[key]:value}, {lineWidth:-1, indent:2}).replace(/\n$/, "").split("\n").map(l => " ".repeat(ind) + l);
@@ -10067,10 +10080,13 @@ function websiteSetTop(text, top, key, value){
   let i = -1;
   for (let k = r[0] + 1; k < r[1]; k++) if (keyRe.test(L[k])){ i = k; break; }
   if (i >= 0){
+    const comment = websiteLineComment(L[i]);
     let j = i + 1;
     while (j < r[1] && (L[j].trim() === "" || (L[j].length - L[j].trimStart().length) > ci)) j++;
     while (j - 1 > i && L[j - 1].trim() === "") j--;
-    L.splice(i, j - i, ...(value === undefined ? [] : dump(ci)));
+    const fresh = value === undefined ? [] : dump(ci);
+    if (comment && j === i + 1 && fresh.length === 1) fresh[0] += comment;   // Kommentar der geänderten Zeile bleibt
+    L.splice(i, j - i, ...fresh);
   } else if (value !== undefined){
     let last = r[1];
     while (last > r[0] + 1 && L[last - 1].trim() === "") last--;
@@ -10118,10 +10134,16 @@ async function websiteBookPrefix(ref){
   } catch (e) {}
   return prefix;
 }
-/* Je Buch-Branch der Block `public`; geändert wird er in den Bucheinstellungen (Q480), hier nur die Übersicht. */
+/* Je Buch-Branch der Block `public` und die Reihe aus `library.json`; geändert wird das in den Bucheinstellungen
+   (Q480, Q489), hier nur die Übersicht. */
 async function websiteBooks(ref){
-  const out = [], git = websiteGit();
-  const known = new Map((((S && S.lib && S.lib.books) || [])).filter(b => b && b.branch).map(b => [b.branch, b.title_short || b.title || ""]));
+  const out = [], git = websiteGit(), lib = (S && S.lib) || {};
+  const known = new Map(((lib.books) || []).filter(b => b && b.branch).map(b => [b.branch, b.title_short || b.title || ""]));
+  const seriesOf = branch => {
+    const id = (((lib.books) || []).find(b => b && b.branch === branch) || {}).series || "";
+    const s = id ? (((lib.series) || []).find(x => x && x.id === id) || {}) : {};
+    return {series:id, seriesTitle:s.title || id};
+  };
   let branches = [];
   try {
     const prefix = await websiteBookPrefix(ref);
@@ -10131,14 +10153,21 @@ async function websiteBooks(ref){
     let cfg = {};
     try { const f = await websiteReadFile("ghostwriter.yml", branch); cfg = f && f.text ? (websiteYaml().load(f.text) || {}) : {}; } catch (e) { cfg = {}; }
     const p = cfg.project || {};
-    out.push({branch, title:p.title_short || p.title || known.get(branch) || branch, pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})});
+    out.push(Object.assign({branch, title:p.title_short || p.title || known.get(branch) || branch,
+      pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})}, seriesOf(branch)));
   }
   if (!out.length && S && S.cfg && typeof S.cfg === "object"){
-    const cfg = S.cfg, p = cfg.project || {};
-    out.push({branch:(S.book && S.book.branch) || "", title:p.title_short || p.title || (S.book && S.book.title) || "Standard-Branch",
-      pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})});
+    const cfg = S.cfg, p = cfg.project || {}, branch = (S.book && S.book.branch) || "";
+    out.push(Object.assign({branch, title:p.title_short || p.title || (S.book && S.book.title) || "Standard-Branch",
+      pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})}, seriesOf(branch)));
   }
   return out;
+}
+/* Wie das Regal der Seite das Buch zeigt (#1792): eigene Kachel („Einzelbuch“) oder in der Reihenkachel. */
+function websiteShelfText(b){
+  const pub = (b && b.pub) || {};
+  if (pub.standalone === true) return "Einzelbuch";
+  return b && b.series ? `Reihe: ${b.seriesTitle || b.series}` : "Einzelbuch";
 }
 async function websiteSiteRepoExists(pub){
   const st = websiteSiteRepoState(pub || {});
@@ -10223,9 +10252,12 @@ function websiteStandCard(){
   }).join("");
   const unbekannt = typeof pub.theme === "string" && pub.theme && pub.theme !== theme
     ? `<p class="dim" style="margin:6px 0">In der Datei steht „${websiteEsc(pub.theme)}“; diesen Namen kennt das Schema nicht. Es gilt „neutral“, bis du hier speicherst.</p>` : "";
+  const title = pub.site_title === undefined || pub.site_title === null ? "" : String(pub.site_title);
   return `<section class="card" id="gw-website-stand"><b>Website</b>
     <p class="dim" style="margin:6px 0">Die Seite entsteht in der Bibliothek (<code>site.yml</code>). Gespeichert wird als ein Commit an <code>ghostwriter.yml</code> auf dem Standard-Branch; sichtbar wird die Änderung beim nächsten Bau.</p>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="gw-website-site"${pub.site === true ? " checked" : ""}> Website veröffentlichen (<code>public.site</code>)</label>
+    <label style="display:block;margin:6px 0">Seitentitel (<code>public.site_title</code>) <input id="gw-website-site-title" value="${websiteEsc(title)}" placeholder="leer = Name des Repositorys" style="min-width:240px"></label>
+    <p class="dim" style="margin:6px 0">Leer = Name des Repositorys; der Titel steht im Kopf jeder Seite und im Browsertitel.</p>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="gw-website-search"${pub.search === true ? " checked" : ""}> Volltextsuche über alle Bücher (<code>public.search</code>)</label>
     <label style="display:block;margin:6px 0">„Fehler melden“ je Abschnitt (<code>public.feedback</code>) <select id="gw-website-feedback">${feedback}</select></label>
     <label style="display:block;margin:6px 0">Aussehen (<code>public.theme</code>) <select id="gw-website-theme" aria-label="Website-Thema">${options}</select></label>
@@ -10289,24 +10321,29 @@ function websiteBooksCard(){
   const rows = (WEBSITE_STATE.books || []).map(b => {
     const pub = b.pub || {}, downloads = Array.isArray(pub.downloads) && pub.downloads.length ? pub.downloads.map(x => websiteEsc(String(x))).join(", ") : "–";
     return `<tr><td>${websiteEsc(b.title || b.branch)}<div class="dim"><code>${websiteEsc(b.branch || "Standard-Branch")}</code></div></td>
+      <td>${websiteEsc(websiteShelfText(b))}</td>
       <td>${pub.show === true ? "✓" : "–"}</td><td>${websiteEsc(WEBSITE_CONTENT_LABEL[pub.content] || pub.content || WEBSITE_CONTENT_LABEL.approved)}</td><td>${downloads}</td>
       <td><button class="btn" data-act="website-book-settings" data-branch="${websiteEsc(b.branch || "")}">Bucheinstellungen</button></td></tr>`;
   }).join("");
   const body = rows
-    ? `<table class="kv"><tr><th>Buch</th><th>Angezeigt</th><th>Inhalt</th><th>Downloads</th><th></th></tr>${rows}</table>`
+    ? `<table class="kv"><tr><th>Buch</th><th>Im Regal</th><th>Angezeigt</th><th>Inhalt</th><th>Downloads</th><th></th></tr>${rows}</table>`
     : `<p class="dim" style="margin:6px 0">Kein Buch gefunden. Lege im Regal ein Buch an; danach steht es hier.</p>`;
   return `<section class="card" id="gw-website-buecher"><b>Bücher auf der Website</b>
-    <p class="dim" style="margin:6px 0">Übersicht aus den Buch-Branches (<code>public.show</code>, <code>public.content</code>, <code>public.downloads</code>). Geändert wird das je Buch in den Bucheinstellungen; dieser Reiter ändert keine Buchdatei.</p>${body}</section>`;
+    <p class="dim" style="margin:6px 0">Übersicht aus den Buch-Branches (<code>public.show</code>, <code>public.content</code>, <code>public.downloads</code>, <code>public.standalone</code>). „Einzelbuch“ heißt: eigene Kachel im Regal; sonst steht das Buch in der Reihenkachel seiner Reihe. Geändert wird das je Buch in den Bucheinstellungen; dieser Reiter ändert keine Buchdatei.</p>${body}</section>`;
 }
 function websiteFilesCard(){
-  const st = WEBSITE_STATE, files = st.files || {};
+  const st = WEBSITE_STATE, files = st.files || {}, pub = st.cfg.public && typeof st.cfg.public === "object" ? st.cfg.public : {};
   const logo = files.logo ? `eigenes Logo <code>site/${websiteEsc(files.logo)}</code>` : "Vorlage <code>templates/site/logo.svg</code> (kein eigenes Logo)";
   const colors = files.theme ? "eigene Farben in <code>site/theme.css</code> (gelten zusätzlich zum Thema)" : "keine eigenen Farben (<code>site/theme.css</code> fehlt)";
+  const repo = S && S.owner && S.repo ? `${S.owner}/${S.repo}` : "";
+  const title = typeof pub.site_title === "string" && pub.site_title.trim()
+    ? `„${websiteEsc(pub.site_title)}“ (<code>public.site_title</code>)`
+    : `der Name des Repositorys${repo ? ` <code>${websiteEsc(repo)}</code>` : ""}`;
   return `<section class="card" id="gw-website-dateien"><b>Aussehen und Titel</b>
     <table class="kv"><tr><td>Logo</td><td>${logo}</td></tr><tr><td>Eigene Farben</td><td>${colors}</td></tr>
-      <tr><td>Seitentitel</td><td>der Name des Bibliotheks-Repositorys; frei wählbar wird er mit dem Bau der Seite (#1766)</td></tr>
+      <tr><td>Seitentitel</td><td>${title}</td></tr>
       <tr><td>Regal-Sortierung</td><td>fest: Reihe, Band, Titel (wie <code>scripts/build_site.py</code> sortiert)</td></tr></table>
-    <p class="dim" style="margin:6px 0">Logo und Farbdatei legst du als Datei im Repository ab; dieser Reiter zeigt nur, was gilt. Eine Einstellung für Seitentitel und Sortierung braucht den Bau der Seite (Q480).</p></section>`;
+    <p class="dim" style="margin:6px 0">Den Seitentitel änderst du oben im Reiter. Logo und Farbdatei legst du als Datei im Repository ab; dieser Abschnitt zeigt nur, was gilt.</p></section>`;
 }
 function websiteSaveCard(){
   return `<section class="card"><div class="row" style="gap:8px"><button class="btn pri" data-act="website-save">Website-Angaben speichern</button><button class="btn" data-act="website-reload">Neu laden</button></div>
@@ -10342,6 +10379,7 @@ function websiteFormValues(){
   const theme = websiteInput("gw-website-theme"); if (theme) out.theme = String(theme.value || "").trim();
   const search = websiteInput("gw-website-search"); if (search) out.search = !!search.checked;
   const feedback = websiteInput("gw-website-feedback"); if (feedback) out.feedback = String(feedback.value || "").trim();
+  const title = websiteInput("gw-website-site-title"); if (title) out.site_title = String(title.value == null ? "" : title.value).trim();
   return out;
 }
 /* Nur was sich gegenüber der Datei ändert; Vorgabewerte werden nicht ausgeschrieben, ein geleertes Feld
@@ -10363,6 +10401,12 @@ function websiteChanges(pub, fields){
   if (fields.site_repo !== undefined){
     const want = fields.site_repo, now = pub.site_repo === undefined || pub.site_repo === null ? "" : pub.site_repo;
     if (want !== now) out.push({key:"site_repo", value: want === "" ? undefined : want});
+  }
+  /* Seitentitel (#1790): leer heißt „Name des Repositorys“ und bleibt leer, der Schlüssel entfällt dann. */
+  if (fields.site_title !== undefined){
+    const want = String(fields.site_title == null ? "" : fields.site_title).trim(),
+      now = pub.site_title === undefined || pub.site_title === null ? "" : String(pub.site_title);
+    if (want !== now) out.push({key:"site_title", value: want === "" ? undefined : want});
   }
   return out;
 }
@@ -15253,12 +15297,14 @@ function psProviderChanges(cfg,d){
   if (d.search_tools !== undefined){ if (!Array.isArray(d.search_tools)) throw {message:"Suchwerkzeuge müssen eine Liste sein."}; fields.research = Object.assign({},ap.research || {},fields.research || {},{search_tools:psLines(d.search_tools)}); }
   return psDiff(cfg,"ai_providers",fields,{available:[],services:{}});
 }
-/* ---------- Website des Buchs (#1766, Q480) ----------
+/* ---------- Website des Buchs (#1766, Q480, Q489) ----------
    public.show/content/downloads/notices/license im Buch und public je Kapitel/Abschnitt (Schema seit #1005),
    geöffnet über „Website (Buch)“ in den Bucheinstellungen. Gespeichert wird ein Commit auf dem Arbeits-Branch,
    und zwar nur, was sich gegenüber dem Buch wirklich ändert: die Felder unter `public` und je Kapitel/Abschnitt
    genau dessen eine Zeile (psVisibleSet). Danach wird das Ergebnis gegen den erwarteten Stand geprüft
-   (psWebWant); stimmt etwas nicht, wird nichts geschrieben. */
+   (psWebWant); stimmt etwas nicht, wird nichts geschrieben.
+   „Im Regal als Einzelbuch zeigen“ (#1792) steht nur bei einem Buch in einer Reihe und erst, wenn das Schema des
+   Buchs `public.standalone` kennt; sonst schreibt die App ein Feld, das scripts/validate_project.py ablehnt. */
 const PS_WEB_CONTENT = {"": "Vorgabe: nur abgeschlossene Abschnitte", approved: "Nur abgeschlossene Abschnitte", draft: "Alle Abschnitte mit Text, unfertige als „Entwurf“",
   edition: "Stand der letzten Auflage", excerpt: "Leseprobe (erstes Kapitel)", listing: "Nur Buchseite ohne Text"};
 const PS_WEB_FORMATS = [["pdf", "PDF"], ["epub", "EPUB"], ["docx", "DOCX"]];
@@ -15266,22 +15312,38 @@ const PS_WEB_VIS = [["", "wie die Ebene darüber"], ["true", "zeigen"], ["false"
 const psVisValue = v => v === "true" ? true : v === "false" ? false : null;
 const psVisText = v => v === true ? "true" : v === false ? "false" : "";
 const psCanon = v => Array.isArray(v) ? v.map(psCanon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, psCanon(v[k])])) : v;
+/* Reihe des offenen Buchs aus library.json (S.book.series) oder aus den Bänden der Serien; leer = Einzelbuch. */
+function psWebSeries(){
+  const book = S.book || {}, list = (S.lib && S.lib.series) || [], id = book.series || "";
+  const found = id ? list.find(x => x && x.id === id) : list.find(x => x && Array.isArray(x.volumes) && book.branch && x.volumes.includes(book.branch));
+  const sid = id || (found && found.id) || "";
+  return sid ? {id:sid, title:(found && found.title) || sid} : null;
+}
+async function psStandaloneKnown(){
+  try {
+    const schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", S.readRef, true)).text), pub = ((schema || {}).properties || {}).public || {};
+    return !!((pub.properties || {}).standalone);
+  } catch (e) { return false; }
+}
 function psWebPublic(cfg){
   const pub = cfg.public || {}, list = v => Array.isArray(v) ? v.map(String) : [];
   return {show: pub.show === true, content: typeof pub.content === "string" ? pub.content : "", downloads: list(pub.downloads),
-    notices: list(pub.notices), license: typeof pub.license === "string" ? pub.license : ""};
+    notices: list(pub.notices), license: typeof pub.license === "string" ? pub.license : "", standalone: pub.standalone === true};
 }
 function psWebChapters(cfg){
   return (((cfg.structure || {}).chapters) || []).map(ch => ({id: ch.id, title: ch.title || ch.id, public: typeof ch.public === "boolean" ? ch.public : null,
     sections: (ch.sections || []).map(s => ({id: s.id, title: s.title || s.id, public: typeof s.public === "boolean" ? s.public : null}))}));
 }
-/* Nur geänderte Felder: eine fehlende Angabe ist die Vorgabe (aus, approved, keine Downloads/Hinweise/Lizenz) und wird nicht ausgeschrieben. */
+/* Nur geänderte Felder: eine fehlende Angabe ist die Vorgabe (aus, approved, keine Downloads/Hinweise/Lizenz) und wird nicht ausgeschrieben.
+   `standalone` wird nur verglichen, wenn das Formular es anbietet (Buch in Reihe, Schema kennt das Feld). */
 function psWebChanges(cfg, d){
   const pub = cfg.public || {}, now = psWebPublic(cfg), want = (d && d.public) || {}, changes = [], clean = v => (v === false || v === "" || (Array.isArray(v) && !v.length) ? undefined : v);
   const next = {show: want.show === true, content: String(want.content || ""), downloads: (want.downloads || []).map(String),
     notices: psLines(want.notices), license: String(want.license || "").trim()};
-  for (const key of ["show", "content", "downloads", "notices", "license"]){
-    const cur = key in pub ? now[key] : key === "show" ? false : key === "content" || key === "license" ? "" : [];
+  if (want.standalone !== undefined) next.standalone = want.standalone === true;
+  for (const key of ["show", "content", "downloads", "notices", "license", "standalone"]){
+    if (next[key] === undefined) continue;
+    const cur = key in pub ? now[key] : key === "show" || key === "standalone" ? false : key === "content" || key === "license" ? "" : [];
     if (!psEq(cur, next[key])) changes.push({top:"public", key, value: clean(next[key])});
   }
   const current = {};
@@ -15321,12 +15383,18 @@ function psVisibleSet(text, id, value){
   L.splice(at + 1, 0, line);
   return L.join("\n");
 }
-function psWebHtml(cfg){
+function psWebHtml(cfg, o){
+  o = o || {};
   const w = psWebPublic(cfg), formats = [...new Set([...PS_WEB_FORMATS.map(f => f[0]), ...w.downloads])];
   const dl = formats.map(id => psCheckBox("dl_" + id, (PS_WEB_FORMATS.find(f => f[0] === id) || [id, id])[1], w.downloads.includes(id))).join("");
   const vis = (name, value) => `<select class="in" name="${esc(name)}">${PS_WEB_VIS.map(([v, t]) => `<option value="${v}"${psVisText(value) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const shelf = !o.inSeries ? "" : o.standaloneKnown
+    ? psCheckBox("standalone", "Im Regal als Einzelbuch zeigen (public.standalone)", w.standalone)
+      + '<p class="dim">Das Buch bekommt im Regal eine eigene Kachel statt der Reihenkachel. Es bleibt Band der Reihe: Figuren, Wissen und Gestaltung ändern sich nicht.</p>'
+    : '<p class="dim">Der Schalter „Im Regal als Einzelbuch zeigen“ erscheint, sobald das Schema dieses Buchs <code>public.standalone</code> kennt (#1792).</p>';
   let html = '<p>Was auf der öffentlichen Website dieses Buchs steht (<code>public</code> in <code>ghostwriter.yml</code>). Alles ist standardmäßig aus; das erste Einschalten braucht eine ausdrückliche Freigabe.</p>'
     + psCheckBox("show", "Buch auf der Website zeigen (public.show)", w.show)
+    + shelf
     + psSelect("content", "Inhalt (public.content)", PS_WEB_CONTENT, w.content)
     + `<div><b>Downloads (public.downloads)</b><div class="row" style="gap:14px;flex-wrap:wrap;margin-top:4px">${dl}</div><p class="dim">Verlinkt die Formate aus der letzten Auflage (Release).</p></div>`
     + psArea("notices", "Hinweise auf der Buchseite (public.notices, einer je Zeile)", w.notices.join("\n"))
@@ -15350,6 +15418,7 @@ async function psExtraOpen(kind){
     if (kind === "providers" || kind === "ai_disclosure") st.catalog = window.jsyaml.load((await getFile("providers.yml",S.readRef,true)).text) || {};
     if (kind === "ai_disclosure") st.used = await psUsage(cfg);
     if (kind === "plugins") st.plugins = await pluginData();
+    if (kind === "website"){ st.inSeries = !!psWebSeries(); st.standaloneKnown = st.inSeries ? await psStandaloneKnown() : false; }
     if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
     S.psExtra = st; return psExtraRender(st);
   } catch (e){ S.msg = failMsg(e); return show("project"); }
@@ -15380,7 +15449,7 @@ function psExtraRender(st){
   if (kind === "website"){
     st.chapters = psWebChapters(cfg);
     st.formats = [...new Set([...PS_WEB_FORMATS.map(f => f[0]), ...psWebPublic(cfg).downloads])];
-    html = psWebHtml(cfg);
+    html = psWebHtml(cfg, {inSeries:st.inSeries, standaloneKnown:st.standaloneKnown});
   } else if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Verbindung",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
@@ -15456,7 +15525,10 @@ function psExtraInput(st,f){
       visibility.push({id:ch.id, value:psVisValue(val("ch_" + i))});
       ch.sections.forEach((s, k) => visibility.push({id:s.id, value:psVisValue(val(`sec_${i}_${k}`))}));
     });
-    return {public:{show:ck("show"), content:val("content"), downloads:(st.formats || []).filter(id => ck("dl_" + id)), notices:val("notices"), license:val("license")}, visibility};
+    const pub = {show:ck("show"), content:val("content"), downloads:(st.formats || []).filter(id => ck("dl_" + id)), notices:val("notices"), license:val("license")};
+    /* Der Regal-Schalter zählt nur, wenn das Formular ihn zeigt (#1792). */
+    if (st.inSeries && st.standaloneKnown) pub.standalone = ck("standalone");
+    return {public:pub, visibility};
   }
   if (kind === "rules") return {step:"rules",answers:Object.fromEntries(Object.keys(PS_RULES).filter(g => val(g)).map(g => [g,val(g)]))};
   if (kind === "analysis") return {provider:val("provider"),model:val("model"),merge_model:val("merge_model"),price_input_per_mtok:val("price_input_per_mtok"),price_output_per_mtok:val("price_output_per_mtok"),parallel:val("parallel"),languagetool:{language:val("lt_language"),words:val("lt_words"),disabled_rules:val("lt_rules")}};

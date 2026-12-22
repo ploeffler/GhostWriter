@@ -344,12 +344,14 @@ function psProviderChanges(cfg,d){
   if (d.search_tools !== undefined){ if (!Array.isArray(d.search_tools)) throw {message:"Suchwerkzeuge müssen eine Liste sein."}; fields.research = Object.assign({},ap.research || {},fields.research || {},{search_tools:psLines(d.search_tools)}); }
   return psDiff(cfg,"ai_providers",fields,{available:[],services:{}});
 }
-/* ---------- Website des Buchs (#1766, Q480) ----------
+/* ---------- Website des Buchs (#1766, Q480, Q489) ----------
    public.show/content/downloads/notices/license im Buch und public je Kapitel/Abschnitt (Schema seit #1005),
    geöffnet über „Website (Buch)“ in den Bucheinstellungen. Gespeichert wird ein Commit auf dem Arbeits-Branch,
    und zwar nur, was sich gegenüber dem Buch wirklich ändert: die Felder unter `public` und je Kapitel/Abschnitt
    genau dessen eine Zeile (psVisibleSet). Danach wird das Ergebnis gegen den erwarteten Stand geprüft
-   (psWebWant); stimmt etwas nicht, wird nichts geschrieben. */
+   (psWebWant); stimmt etwas nicht, wird nichts geschrieben.
+   „Im Regal als Einzelbuch zeigen“ (#1792) steht nur bei einem Buch in einer Reihe und erst, wenn das Schema des
+   Buchs `public.standalone` kennt; sonst schreibt die App ein Feld, das scripts/validate_project.py ablehnt. */
 const PS_WEB_CONTENT = {"": "Vorgabe: nur abgeschlossene Abschnitte", approved: "Nur abgeschlossene Abschnitte", draft: "Alle Abschnitte mit Text, unfertige als „Entwurf“",
   edition: "Stand der letzten Auflage", excerpt: "Leseprobe (erstes Kapitel)", listing: "Nur Buchseite ohne Text"};
 const PS_WEB_FORMATS = [["pdf", "PDF"], ["epub", "EPUB"], ["docx", "DOCX"]];
@@ -357,22 +359,38 @@ const PS_WEB_VIS = [["", "wie die Ebene darüber"], ["true", "zeigen"], ["false"
 const psVisValue = v => v === "true" ? true : v === "false" ? false : null;
 const psVisText = v => v === true ? "true" : v === false ? "false" : "";
 const psCanon = v => Array.isArray(v) ? v.map(psCanon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, psCanon(v[k])])) : v;
+/* Reihe des offenen Buchs aus library.json (S.book.series) oder aus den Bänden der Serien; leer = Einzelbuch. */
+function psWebSeries(){
+  const book = S.book || {}, list = (S.lib && S.lib.series) || [], id = book.series || "";
+  const found = id ? list.find(x => x && x.id === id) : list.find(x => x && Array.isArray(x.volumes) && book.branch && x.volumes.includes(book.branch));
+  const sid = id || (found && found.id) || "";
+  return sid ? {id:sid, title:(found && found.title) || sid} : null;
+}
+async function psStandaloneKnown(){
+  try {
+    const schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", S.readRef, true)).text), pub = ((schema || {}).properties || {}).public || {};
+    return !!((pub.properties || {}).standalone);
+  } catch (e) { return false; }
+}
 function psWebPublic(cfg){
   const pub = cfg.public || {}, list = v => Array.isArray(v) ? v.map(String) : [];
   return {show: pub.show === true, content: typeof pub.content === "string" ? pub.content : "", downloads: list(pub.downloads),
-    notices: list(pub.notices), license: typeof pub.license === "string" ? pub.license : ""};
+    notices: list(pub.notices), license: typeof pub.license === "string" ? pub.license : "", standalone: pub.standalone === true};
 }
 function psWebChapters(cfg){
   return (((cfg.structure || {}).chapters) || []).map(ch => ({id: ch.id, title: ch.title || ch.id, public: typeof ch.public === "boolean" ? ch.public : null,
     sections: (ch.sections || []).map(s => ({id: s.id, title: s.title || s.id, public: typeof s.public === "boolean" ? s.public : null}))}));
 }
-/* Nur geänderte Felder: eine fehlende Angabe ist die Vorgabe (aus, approved, keine Downloads/Hinweise/Lizenz) und wird nicht ausgeschrieben. */
+/* Nur geänderte Felder: eine fehlende Angabe ist die Vorgabe (aus, approved, keine Downloads/Hinweise/Lizenz) und wird nicht ausgeschrieben.
+   `standalone` wird nur verglichen, wenn das Formular es anbietet (Buch in Reihe, Schema kennt das Feld). */
 function psWebChanges(cfg, d){
   const pub = cfg.public || {}, now = psWebPublic(cfg), want = (d && d.public) || {}, changes = [], clean = v => (v === false || v === "" || (Array.isArray(v) && !v.length) ? undefined : v);
   const next = {show: want.show === true, content: String(want.content || ""), downloads: (want.downloads || []).map(String),
     notices: psLines(want.notices), license: String(want.license || "").trim()};
-  for (const key of ["show", "content", "downloads", "notices", "license"]){
-    const cur = key in pub ? now[key] : key === "show" ? false : key === "content" || key === "license" ? "" : [];
+  if (want.standalone !== undefined) next.standalone = want.standalone === true;
+  for (const key of ["show", "content", "downloads", "notices", "license", "standalone"]){
+    if (next[key] === undefined) continue;
+    const cur = key in pub ? now[key] : key === "show" || key === "standalone" ? false : key === "content" || key === "license" ? "" : [];
     if (!psEq(cur, next[key])) changes.push({top:"public", key, value: clean(next[key])});
   }
   const current = {};
@@ -412,12 +430,18 @@ function psVisibleSet(text, id, value){
   L.splice(at + 1, 0, line);
   return L.join("\n");
 }
-function psWebHtml(cfg){
+function psWebHtml(cfg, o){
+  o = o || {};
   const w = psWebPublic(cfg), formats = [...new Set([...PS_WEB_FORMATS.map(f => f[0]), ...w.downloads])];
   const dl = formats.map(id => psCheckBox("dl_" + id, (PS_WEB_FORMATS.find(f => f[0] === id) || [id, id])[1], w.downloads.includes(id))).join("");
   const vis = (name, value) => `<select class="in" name="${esc(name)}">${PS_WEB_VIS.map(([v, t]) => `<option value="${v}"${psVisText(value) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const shelf = !o.inSeries ? "" : o.standaloneKnown
+    ? psCheckBox("standalone", "Im Regal als Einzelbuch zeigen (public.standalone)", w.standalone)
+      + '<p class="dim">Das Buch bekommt im Regal eine eigene Kachel statt der Reihenkachel. Es bleibt Band der Reihe: Figuren, Wissen und Gestaltung ändern sich nicht.</p>'
+    : '<p class="dim">Der Schalter „Im Regal als Einzelbuch zeigen“ erscheint, sobald das Schema dieses Buchs <code>public.standalone</code> kennt (#1792).</p>';
   let html = '<p>Was auf der öffentlichen Website dieses Buchs steht (<code>public</code> in <code>ghostwriter.yml</code>). Alles ist standardmäßig aus; das erste Einschalten braucht eine ausdrückliche Freigabe.</p>'
     + psCheckBox("show", "Buch auf der Website zeigen (public.show)", w.show)
+    + shelf
     + psSelect("content", "Inhalt (public.content)", PS_WEB_CONTENT, w.content)
     + `<div><b>Downloads (public.downloads)</b><div class="row" style="gap:14px;flex-wrap:wrap;margin-top:4px">${dl}</div><p class="dim">Verlinkt die Formate aus der letzten Auflage (Release).</p></div>`
     + psArea("notices", "Hinweise auf der Buchseite (public.notices, einer je Zeile)", w.notices.join("\n"))
@@ -441,6 +465,7 @@ async function psExtraOpen(kind){
     if (kind === "providers" || kind === "ai_disclosure") st.catalog = window.jsyaml.load((await getFile("providers.yml",S.readRef,true)).text) || {};
     if (kind === "ai_disclosure") st.used = await psUsage(cfg);
     if (kind === "plugins") st.plugins = await pluginData();
+    if (kind === "website"){ st.inSeries = !!psWebSeries(); st.standaloneKnown = st.inSeries ? await psStandaloneKnown() : false; }
     if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
     S.psExtra = st; return psExtraRender(st);
   } catch (e){ S.msg = failMsg(e); return show("project"); }
@@ -471,7 +496,7 @@ function psExtraRender(st){
   if (kind === "website"){
     st.chapters = psWebChapters(cfg);
     st.formats = [...new Set([...PS_WEB_FORMATS.map(f => f[0]), ...psWebPublic(cfg).downloads])];
-    html = psWebHtml(cfg);
+    html = psWebHtml(cfg, {inSeries:st.inSeries, standaloneKnown:st.standaloneKnown});
   } else if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Verbindung",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
@@ -547,7 +572,10 @@ function psExtraInput(st,f){
       visibility.push({id:ch.id, value:psVisValue(val("ch_" + i))});
       ch.sections.forEach((s, k) => visibility.push({id:s.id, value:psVisValue(val(`sec_${i}_${k}`))}));
     });
-    return {public:{show:ck("show"), content:val("content"), downloads:(st.formats || []).filter(id => ck("dl_" + id)), notices:val("notices"), license:val("license")}, visibility};
+    const pub = {show:ck("show"), content:val("content"), downloads:(st.formats || []).filter(id => ck("dl_" + id)), notices:val("notices"), license:val("license")};
+    /* Der Regal-Schalter zählt nur, wenn das Formular ihn zeigt (#1792). */
+    if (st.inSeries && st.standaloneKnown) pub.standalone = ck("standalone");
+    return {public:pub, visibility};
   }
   if (kind === "rules") return {step:"rules",answers:Object.fromEntries(Object.keys(PS_RULES).filter(g => val(g)).map(g => [g,val(g)]))};
   if (kind === "analysis") return {provider:val("provider"),model:val("model"),merge_model:val("merge_model"),price_input_per_mtok:val("price_input_per_mtok"),price_output_per_mtok:val("price_output_per_mtok"),parallel:val("parallel"),languagetool:{language:val("lt_language"),words:val("lt_words"),disabled_rules:val("lt_rules")}};

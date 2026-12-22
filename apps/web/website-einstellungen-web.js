@@ -1,6 +1,7 @@
-/* Website der Bibliothek in den Bibliothek-Einstellungen (#1766, #1768, #972, Q479).
+/* Website der Bibliothek in den Bibliothek-Einstellungen (#1766, #1768, #972, Q479, Q489).
    Der Reiter zeigt und ändert den Block `public` der Bibliothek (`ghostwriter.yml` auf dem Standard-Branch) und
-   verweist für die Bücher auf deren Bucheinstellungen (Q480). Vertrag mit dem Rahmen (Q485):
+   verweist für die Bücher auf deren Bucheinstellungen (Q480, Q489). Seitentitel `public.site_title` (#1790) und die
+   Regal-Übersicht mit „Einzelbuch“ (#1792) gehören dazu. Vertrag mit dem Rahmen (Q485):
    `websiteTabHtml()` liefert den Reiterinhalt mit dem Behälter `#gw-website`; dieses Modul lädt beim ersten Aufruf
    selbst und tauscht danach nur `#gw-website` aus. Klicks und Auswahlfelder liest es mit einem eigenen Hörer.
    Gespeichert wird wie bei `projekt-einstellungen-web.js`: nur die geänderten Felder, nur an ihrer Stelle im Text
@@ -115,6 +116,18 @@ function websiteTopRange(L, top){
   while (e - 1 > s && (L[e - 1].trim() === "" || /^#/.test(L[e - 1]))) e--;
   return [s, e];
 }
+/* Kommentar am Zeilenende („  # …“), auch wenn der Wert in Anführungszeichen steht. */
+function websiteLineComment(line){
+  const s = String(line == null ? "" : line);
+  let q = "";
+  for (let i = 0; i < s.length; i++){
+    const ch = s[i];
+    if (q){ if (ch === q) q = ""; continue; }
+    if (ch === '"' || ch === "'"){ q = ch; continue; }
+    if (ch === "#" && i > 0 && /\s/.test(s[i - 1])){ let k = i - 1; while (k > 0 && /\s/.test(s[k - 1])) k--; return s.slice(k); }
+  }
+  return "";
+}
 function websiteSetTop(text, top, key, value){
   const yaml = websiteYaml(), L = String(text == null ? "" : text).split("\n");
   const dump = ind => yaml.dump({[key]:value}, {lineWidth:-1, indent:2}).replace(/\n$/, "").split("\n").map(l => " ".repeat(ind) + l);
@@ -137,10 +150,13 @@ function websiteSetTop(text, top, key, value){
   let i = -1;
   for (let k = r[0] + 1; k < r[1]; k++) if (keyRe.test(L[k])){ i = k; break; }
   if (i >= 0){
+    const comment = websiteLineComment(L[i]);
     let j = i + 1;
     while (j < r[1] && (L[j].trim() === "" || (L[j].length - L[j].trimStart().length) > ci)) j++;
     while (j - 1 > i && L[j - 1].trim() === "") j--;
-    L.splice(i, j - i, ...(value === undefined ? [] : dump(ci)));
+    const fresh = value === undefined ? [] : dump(ci);
+    if (comment && j === i + 1 && fresh.length === 1) fresh[0] += comment;   // Kommentar der geänderten Zeile bleibt
+    L.splice(i, j - i, ...fresh);
   } else if (value !== undefined){
     let last = r[1];
     while (last > r[0] + 1 && L[last - 1].trim() === "") last--;
@@ -188,10 +204,16 @@ async function websiteBookPrefix(ref){
   } catch (e) {}
   return prefix;
 }
-/* Je Buch-Branch der Block `public`; geändert wird er in den Bucheinstellungen (Q480), hier nur die Übersicht. */
+/* Je Buch-Branch der Block `public` und die Reihe aus `library.json`; geändert wird das in den Bucheinstellungen
+   (Q480, Q489), hier nur die Übersicht. */
 async function websiteBooks(ref){
-  const out = [], git = websiteGit();
-  const known = new Map((((S && S.lib && S.lib.books) || [])).filter(b => b && b.branch).map(b => [b.branch, b.title_short || b.title || ""]));
+  const out = [], git = websiteGit(), lib = (S && S.lib) || {};
+  const known = new Map(((lib.books) || []).filter(b => b && b.branch).map(b => [b.branch, b.title_short || b.title || ""]));
+  const seriesOf = branch => {
+    const id = (((lib.books) || []).find(b => b && b.branch === branch) || {}).series || "";
+    const s = id ? (((lib.series) || []).find(x => x && x.id === id) || {}) : {};
+    return {series:id, seriesTitle:s.title || id};
+  };
   let branches = [];
   try {
     const prefix = await websiteBookPrefix(ref);
@@ -201,14 +223,21 @@ async function websiteBooks(ref){
     let cfg = {};
     try { const f = await websiteReadFile("ghostwriter.yml", branch); cfg = f && f.text ? (websiteYaml().load(f.text) || {}) : {}; } catch (e) { cfg = {}; }
     const p = cfg.project || {};
-    out.push({branch, title:p.title_short || p.title || known.get(branch) || branch, pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})});
+    out.push(Object.assign({branch, title:p.title_short || p.title || known.get(branch) || branch,
+      pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})}, seriesOf(branch)));
   }
   if (!out.length && S && S.cfg && typeof S.cfg === "object"){
-    const cfg = S.cfg, p = cfg.project || {};
-    out.push({branch:(S.book && S.book.branch) || "", title:p.title_short || p.title || (S.book && S.book.title) || "Standard-Branch",
-      pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})});
+    const cfg = S.cfg, p = cfg.project || {}, branch = (S.book && S.book.branch) || "";
+    out.push(Object.assign({branch, title:p.title_short || p.title || (S.book && S.book.title) || "Standard-Branch",
+      pub:(cfg.public && typeof cfg.public === "object" ? cfg.public : {})}, seriesOf(branch)));
   }
   return out;
+}
+/* Wie das Regal der Seite das Buch zeigt (#1792): eigene Kachel („Einzelbuch“) oder in der Reihenkachel. */
+function websiteShelfText(b){
+  const pub = (b && b.pub) || {};
+  if (pub.standalone === true) return "Einzelbuch";
+  return b && b.series ? `Reihe: ${b.seriesTitle || b.series}` : "Einzelbuch";
 }
 async function websiteSiteRepoExists(pub){
   const st = websiteSiteRepoState(pub || {});
@@ -293,9 +322,12 @@ function websiteStandCard(){
   }).join("");
   const unbekannt = typeof pub.theme === "string" && pub.theme && pub.theme !== theme
     ? `<p class="dim" style="margin:6px 0">In der Datei steht „${websiteEsc(pub.theme)}“; diesen Namen kennt das Schema nicht. Es gilt „neutral“, bis du hier speicherst.</p>` : "";
+  const title = pub.site_title === undefined || pub.site_title === null ? "" : String(pub.site_title);
   return `<section class="card" id="gw-website-stand"><b>Website</b>
     <p class="dim" style="margin:6px 0">Die Seite entsteht in der Bibliothek (<code>site.yml</code>). Gespeichert wird als ein Commit an <code>ghostwriter.yml</code> auf dem Standard-Branch; sichtbar wird die Änderung beim nächsten Bau.</p>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="gw-website-site"${pub.site === true ? " checked" : ""}> Website veröffentlichen (<code>public.site</code>)</label>
+    <label style="display:block;margin:6px 0">Seitentitel (<code>public.site_title</code>) <input id="gw-website-site-title" value="${websiteEsc(title)}" placeholder="leer = Name des Repositorys" style="min-width:240px"></label>
+    <p class="dim" style="margin:6px 0">Leer = Name des Repositorys; der Titel steht im Kopf jeder Seite und im Browsertitel.</p>
     <label style="display:block;margin:6px 0"><input type="checkbox" id="gw-website-search"${pub.search === true ? " checked" : ""}> Volltextsuche über alle Bücher (<code>public.search</code>)</label>
     <label style="display:block;margin:6px 0">„Fehler melden“ je Abschnitt (<code>public.feedback</code>) <select id="gw-website-feedback">${feedback}</select></label>
     <label style="display:block;margin:6px 0">Aussehen (<code>public.theme</code>) <select id="gw-website-theme" aria-label="Website-Thema">${options}</select></label>
@@ -359,24 +391,29 @@ function websiteBooksCard(){
   const rows = (WEBSITE_STATE.books || []).map(b => {
     const pub = b.pub || {}, downloads = Array.isArray(pub.downloads) && pub.downloads.length ? pub.downloads.map(x => websiteEsc(String(x))).join(", ") : "–";
     return `<tr><td>${websiteEsc(b.title || b.branch)}<div class="dim"><code>${websiteEsc(b.branch || "Standard-Branch")}</code></div></td>
+      <td>${websiteEsc(websiteShelfText(b))}</td>
       <td>${pub.show === true ? "✓" : "–"}</td><td>${websiteEsc(WEBSITE_CONTENT_LABEL[pub.content] || pub.content || WEBSITE_CONTENT_LABEL.approved)}</td><td>${downloads}</td>
       <td><button class="btn" data-act="website-book-settings" data-branch="${websiteEsc(b.branch || "")}">Bucheinstellungen</button></td></tr>`;
   }).join("");
   const body = rows
-    ? `<table class="kv"><tr><th>Buch</th><th>Angezeigt</th><th>Inhalt</th><th>Downloads</th><th></th></tr>${rows}</table>`
+    ? `<table class="kv"><tr><th>Buch</th><th>Im Regal</th><th>Angezeigt</th><th>Inhalt</th><th>Downloads</th><th></th></tr>${rows}</table>`
     : `<p class="dim" style="margin:6px 0">Kein Buch gefunden. Lege im Regal ein Buch an; danach steht es hier.</p>`;
   return `<section class="card" id="gw-website-buecher"><b>Bücher auf der Website</b>
-    <p class="dim" style="margin:6px 0">Übersicht aus den Buch-Branches (<code>public.show</code>, <code>public.content</code>, <code>public.downloads</code>). Geändert wird das je Buch in den Bucheinstellungen; dieser Reiter ändert keine Buchdatei.</p>${body}</section>`;
+    <p class="dim" style="margin:6px 0">Übersicht aus den Buch-Branches (<code>public.show</code>, <code>public.content</code>, <code>public.downloads</code>, <code>public.standalone</code>). „Einzelbuch“ heißt: eigene Kachel im Regal; sonst steht das Buch in der Reihenkachel seiner Reihe. Geändert wird das je Buch in den Bucheinstellungen; dieser Reiter ändert keine Buchdatei.</p>${body}</section>`;
 }
 function websiteFilesCard(){
-  const st = WEBSITE_STATE, files = st.files || {};
+  const st = WEBSITE_STATE, files = st.files || {}, pub = st.cfg.public && typeof st.cfg.public === "object" ? st.cfg.public : {};
   const logo = files.logo ? `eigenes Logo <code>site/${websiteEsc(files.logo)}</code>` : "Vorlage <code>templates/site/logo.svg</code> (kein eigenes Logo)";
   const colors = files.theme ? "eigene Farben in <code>site/theme.css</code> (gelten zusätzlich zum Thema)" : "keine eigenen Farben (<code>site/theme.css</code> fehlt)";
+  const repo = S && S.owner && S.repo ? `${S.owner}/${S.repo}` : "";
+  const title = typeof pub.site_title === "string" && pub.site_title.trim()
+    ? `„${websiteEsc(pub.site_title)}“ (<code>public.site_title</code>)`
+    : `der Name des Repositorys${repo ? ` <code>${websiteEsc(repo)}</code>` : ""}`;
   return `<section class="card" id="gw-website-dateien"><b>Aussehen und Titel</b>
     <table class="kv"><tr><td>Logo</td><td>${logo}</td></tr><tr><td>Eigene Farben</td><td>${colors}</td></tr>
-      <tr><td>Seitentitel</td><td>der Name des Bibliotheks-Repositorys; frei wählbar wird er mit dem Bau der Seite (#1766)</td></tr>
+      <tr><td>Seitentitel</td><td>${title}</td></tr>
       <tr><td>Regal-Sortierung</td><td>fest: Reihe, Band, Titel (wie <code>scripts/build_site.py</code> sortiert)</td></tr></table>
-    <p class="dim" style="margin:6px 0">Logo und Farbdatei legst du als Datei im Repository ab; dieser Reiter zeigt nur, was gilt. Eine Einstellung für Seitentitel und Sortierung braucht den Bau der Seite (Q480).</p></section>`;
+    <p class="dim" style="margin:6px 0">Den Seitentitel änderst du oben im Reiter. Logo und Farbdatei legst du als Datei im Repository ab; dieser Abschnitt zeigt nur, was gilt.</p></section>`;
 }
 function websiteSaveCard(){
   return `<section class="card"><div class="row" style="gap:8px"><button class="btn pri" data-act="website-save">Website-Angaben speichern</button><button class="btn" data-act="website-reload">Neu laden</button></div>
@@ -412,6 +449,7 @@ function websiteFormValues(){
   const theme = websiteInput("gw-website-theme"); if (theme) out.theme = String(theme.value || "").trim();
   const search = websiteInput("gw-website-search"); if (search) out.search = !!search.checked;
   const feedback = websiteInput("gw-website-feedback"); if (feedback) out.feedback = String(feedback.value || "").trim();
+  const title = websiteInput("gw-website-site-title"); if (title) out.site_title = String(title.value == null ? "" : title.value).trim();
   return out;
 }
 /* Nur was sich gegenüber der Datei ändert; Vorgabewerte werden nicht ausgeschrieben, ein geleertes Feld
@@ -433,6 +471,12 @@ function websiteChanges(pub, fields){
   if (fields.site_repo !== undefined){
     const want = fields.site_repo, now = pub.site_repo === undefined || pub.site_repo === null ? "" : pub.site_repo;
     if (want !== now) out.push({key:"site_repo", value: want === "" ? undefined : want});
+  }
+  /* Seitentitel (#1790): leer heißt „Name des Repositorys“ und bleibt leer, der Schlüssel entfällt dann. */
+  if (fields.site_title !== undefined){
+    const want = String(fields.site_title == null ? "" : fields.site_title).trim(),
+      now = pub.site_title === undefined || pub.site_title === null ? "" : String(pub.site_title);
+    if (want !== now) out.push({key:"site_title", value: want === "" ? undefined : want});
   }
   return out;
 }

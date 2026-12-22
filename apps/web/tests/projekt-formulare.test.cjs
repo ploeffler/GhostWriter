@@ -13,7 +13,7 @@ function make(opts={}){
  GW_PORTS:{git:{account:async()=>opts.account||a,withAccount:async(a,fn)=>fn(()=>{}),repoInfo:async()=>({id:3,permissions:{push:true}}),listDir:async()=>[]}},base:()=>({})};
  vm.createContext(c); vm.runInContext(read("apps/web/vendor/js-yaml.min.js"),c); c.window.jsyaml=vm.runInContext("jsyaml",c);
  vm.runInContext(read("apps/web/projekt-einstellungen-web.js")+'\nthis.x={psExtraSave,psRulePlan,psMinimum,psSuggest,psAnalysisChanges,psProviderChanges,psCheck,psExtraInput,psLegacyRoles,psLegacyHint};',c);
- const start=kind=>{c.S.psExtra={kind,cfg:c.window.jsyaml.load(files["ghostwriter.yml"]),scope:"owner/books/buch/a",account:a,seen:{text:files["ghostwriter.yml"],commit:HEAD},head:HEAD,used:{Recherche:["openai"]},catalog:{providers:[{id:"openai",name:"OpenAI"}]}};};
+ const start=(kind,extra)=>{c.S.psExtra={kind,cfg:c.window.jsyaml.load(files["ghostwriter.yml"]),scope:"owner/books/buch/a",account:a,seen:{text:files["ghostwriter.yml"],commit:HEAD},head:HEAD,used:{Recherche:["openai"]},catalog:{providers:[{id:"openai",name:"OpenAI"}]},...extra};};
  return {c,files,calls,start,cfg:()=>c.window.jsyaml.load(files["ghostwriter.yml"])};
 }
 (async()=>{
@@ -94,5 +94,26 @@ function make(opts={}){
  // Ohne public-Block: der Block entsteht neu, vor structure
  t=make();t.start("website");await t.c.x.psExtraSave("website",{public:{show:true,content:"draft",downloads:[],notices:[],license:""},visibility:[]});
  assert.equal(t.c.S.msg.kind,"ok");assert.match(t.files["ghostwriter.yml"],/\npublic:\n {2}show: true\n {2}content: draft\n\nstructure:/);
+ // #1792 (Q489): Regal-Schalter public.standalone – nur die Änderung, Kommentare bleiben, Ausschalten entfernt den Schlüssel
+ const GYS='# Bleibt\nproject:\n  title: Test\npublic:\n  show: true\n  content: approved\nstructure:\n  chapters: []\n';
+ const schemaStandalone=JSON.stringify((()=>{const s=JSON.parse(schema);s.properties.public.properties.standalone={type:"boolean"};return s;})());
+ const schemaOhne=JSON.stringify((()=>{const s=JSON.parse(schema);delete s.properties.public.properties.standalone;return s;})());
+ const mitRegal=()=>({files:{"ghostwriter.yml":GYS,"schemas/ghostwriter.schema.json":schemaStandalone}});
+ t=make(mitRegal());t.start("website",{inSeries:true,standaloneKnown:true});
+ await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:"",standalone:true},visibility:[]});
+ assert.equal(t.c.S.msg.kind,"ok");assert.equal(t.calls.filter(x=>x.files).length,1);assert.equal(t.cfg().public.standalone,true);
+ assert.match(t.files["ghostwriter.yml"],/^# Bleibt/);assert.match(t.files["ghostwriter.yml"],/public:\n {2}show: true\n {2}content: approved\n {2}standalone: true\nstructure:/,"nur die neue Zeile kommt dazu");
+ t.start("website",{inSeries:true,standaloneKnown:true});
+ await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:"",standalone:false},visibility:[]});
+ assert.equal("standalone" in t.cfg().public,false,"Ausschalten entfernt den Schlüssel");assert.doesNotMatch(t.files["ghostwriter.yml"],/standalone:/);
+ // Ohne Reihe fasst das Formular den Eintrag nicht an, auch wenn er in der Datei steht
+ t=make({files:{"ghostwriter.yml":GYS.replace("  content: approved","  content: approved\n  standalone: true"),"schemas/ghostwriter.schema.json":schemaStandalone}});
+ t.start("website",{inSeries:false,standaloneKnown:false});
+ await t.c.x.psExtraSave("website",{public:{show:true,content:"draft",downloads:[],notices:[],license:""},visibility:[]});
+ assert.equal(t.cfg().public.standalone,true,"ohne Schalter bleibt der Eintrag stehen");assert.equal(t.cfg().public.content,"draft");
+ // Ein Feld, das das Schema nicht kennt, wird nicht geschrieben (älterer Programmstand im Buch)
+ t=make({files:{"ghostwriter.yml":GYW,"schemas/ghostwriter.schema.json":schemaOhne}});t.start("website",{inSeries:true,standaloneKnown:true});
+ await t.c.x.psExtraSave("website",{public:{show:true,content:"approved",downloads:[],notices:[],license:"",standalone:true},visibility:[]});
+ assert.equal(t.c.S.msg.kind,"err");assert.match(t.c.S.msg.html,/unbekanntes Feld/);assert.equal(t.calls.some(x=>x.files),false);assert.equal(t.files["ghostwriter.yml"],GYW);
  console.log("projekt-formulare.test.cjs: ok");
 })().catch(e=>{console.error(e);process.exit(1);});

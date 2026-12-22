@@ -1,5 +1,6 @@
-// Website-Reiter der Bibliothek (#1766, #1768, #972, Q479): Werte lesen und ändern, ungültiger site_repo
-// abgelehnt, nie ein Secret-Wert, Kommentare der Datei bleiben.
+// Website-Reiter der Bibliothek (#1766, #1768, #972, #1790, #1792, Q479, Q489): Werte lesen und ändern, ungültiger
+// site_repo abgelehnt, Seitentitel frei wählbar (leer bleibt leer), Regal-Übersicht zeigt „Einzelbuch“,
+// nie ein Secret-Wert, Kommentare der Datei bleiben.
 // Aufruf: node apps/web/tests/website-einstellungen.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
@@ -24,6 +25,7 @@ const LIB = [
   "  chapters: []",
   ""
 ].join("\n");
+const LIB_TITEL = LIB.replace("  theme: klassisch", "  site_title: Aufgeschrieben   # frei gewählt\n  theme: klassisch");
 
 function makeDoc(inputs){
   return {addEventListener(){}, getElementById:id => (Object.prototype.hasOwnProperty.call(inputs, id) ? inputs[id] : null), querySelector(){ return null; }};
@@ -38,8 +40,9 @@ function load(o){
     "main|ghostwriter.yml": LIB,
     "main|schemas/ghostwriter.schema.json": schema,
     "main|ghostwriter-manifest.yml": "library:\n  book_prefix: buch/\n",
-    "buch/eins|ghostwriter.yml": "project:\n  title: Erstes Buch\npublic:\n  show: true\n  content: excerpt\n  downloads: [pdf, epub]\n",
-    "buch/zwei|ghostwriter.yml": "project:\n  title: Zweites Buch\npublic:\n  show: false\n"
+    "buch/eins|ghostwriter.yml": "project:\n  title: Erstes Buch\npublic:\n  show: true\n  content: excerpt\n  downloads: [pdf, epub]\n  standalone: true\n",
+    "buch/zwei|ghostwriter.yml": "project:\n  title: Zweites Buch\npublic:\n  show: false\n",
+    "buch/drei|ghostwriter.yml": "project:\n  title: Drittes Buch\npublic:\n  show: false\n"
   }, o.files || {});
   const shas = Object.assign({}, o.shas || {});
   const calls = {commits:[], runs:0, secrets:0, rest:[], reads:[]};
@@ -55,10 +58,12 @@ function load(o){
   };
   const ctx = Object.assign({
     console, store, document:makeDoc(inputs), window:{jsyaml:yaml},
-    S:{owner:"peter", repo:"bibliothek", lib:{books:[{branch:"buch/eins", title_short:"Eins"}]}, cfg:null, book:null},
+    S:{owner:"peter", repo:"bibliothek", lib:{books:[{branch:"buch/eins", title_short:"Eins", series:"ser-1"},
+      {branch:"buch/zwei", title_short:"Zwei"}, {branch:"buch/drei", title_short:"Drei", series:"ser-1"}],
+      series:[{id:"ser-1", title:"Nordlicht", volumes:["buch/eins", "buch/drei"]}]}, cfg:null, book:null},
     GW_PORTS:{git:{
       async getFile(p, ref, opt){ return read(p, ref, !!(opt && opt.optional)); },
-      async listBranches(){ return [{name:"buch/eins"}, {name:"buch/zwei"}, {name:"ghostwriter/buch/eins"}]; },
+      async listBranches(){ return [{name:"buch/eins"}, {name:"buch/zwei"}, {name:"buch/drei"}, {name:"ghostwriter/buch/eins"}]; },
       async getBlob(p){ return /themes\/[a-z]+\.png$/.test(p) ? {b64:"iVBORw0KGgo=", mime:"image/png"} : null; },
       async listDir(dir){ return dir === "site" ? [{name:"logo.png"}, {name:"theme.css"}] : []; },
       async listRuns(file, q){ calls.runs++; return o.runs === undefined ? [{id:7, status:"completed", conclusion:"success", created:"2026-12-20T09:00:00Z", url:"https://github.com/peter/bibliothek/actions/runs/7"}] : o.runs; }
@@ -83,7 +88,7 @@ function load(o){
   }, o.withGetFile ? {getFile:async (p, ref, fresh, allowStale) => { calls.reads.push({path:p, fresh:!!fresh, allowStale:!!allowStale}); return read(p, ref, false); }} : {});
   vm.createContext(ctx);
   vm.runInContext(src + "\nthis.api = {websiteTabHtml, websiteInner, websiteLoad, websiteSave, websiteThemes, websiteThemeName, websiteSiteRepoState," +
-    " websiteCheckPublic, websiteSetTop, websiteChanges, websiteFormValues, websitePickTheme, websiteKeyArt, websiteSetKeyArt," +
+    " websiteCheckPublic, websiteSetTop, websiteChanges, websiteFormValues, websitePickTheme, websiteKeyArt, websiteSetKeyArt, websiteShelfText," +
     " websiteBookSettings, WEBSITE_STATE, WEBSITE_KEY_ART_KEY};", ctx);
   return {ctx, api:ctx.api, calls, inputs, files, shas, store};
 }
@@ -130,6 +135,17 @@ async function rejects(fn, re){
   assert.doesNotMatch(weg, /public:/, "leerer Block wird entfernt");
   assert.match(weg, /^project:\n {2}title: X\nstructure:/);
 
+  /* --- Seitentitel (#1790): nur die Änderung, leer entfernt den Schlüssel, Regal-Übersicht mit „Einzelbuch“ (#1792) --- */
+  assert.equal(a.api.websiteShelfText({pub:{standalone:true}, series:"ser-1", seriesTitle:"Nordlicht"}), "Einzelbuch");
+  assert.equal(a.api.websiteShelfText({pub:{}, series:"ser-1", seriesTitle:"Nordlicht"}), "Reihe: Nordlicht");
+  assert.equal(a.api.websiteShelfText({pub:{}}), "Einzelbuch", "ohne Reihe steht das Buch einzeln");
+  const titelNeu = a.api.websiteChanges({}, {site_title:"Aufgeschrieben"});
+  assert.equal(titelNeu.length, 1); assert.equal(titelNeu[0].key, "site_title"); assert.equal(titelNeu[0].value, "Aufgeschrieben");
+  assert.equal(a.api.websiteChanges({site_title:"Alt"}, {site_title:" Alt "}).length, 0, "Leerzeichen am Rand ändern nichts");
+  const titelWeg = a.api.websiteChanges({site_title:"Alt"}, {site_title:""});
+  assert.equal(titelWeg.length, 1); assert.equal(titelWeg[0].key, "site_title"); assert.equal(titelWeg[0].value, undefined, "leer entfernt den Schlüssel");
+  assert.equal(a.api.websiteChanges({}, {}).length, 0, "ohne Titelfeld keine Änderung");
+
   /* --- Lesen: Werte, Thema-Kacheln aus templates/site/themes, Bücher, letzter Lauf, Schlüssel-Status --- */
   const b = load();
   const st = await b.api.websiteLoad();
@@ -153,6 +169,13 @@ async function rejects(fn, re){
   assert.match(html, /data-act="website-book-settings" data-branch="buch\/eins"/);
   assert.match(html, /eigenes Logo <code>site\/logo.png<\/code>/);
   assert.match(html, /eigene Farben in <code>site\/theme.css<\/code>/);
+  assert.match(html, /id="gw-website-site-title" value="" placeholder="leer = Name des Repositorys"/, "Textfeld Seitentitel mit Hinweis");
+  assert.match(html, /Leer = Name des Repositorys/);
+  assert.match(html, /der Name des Repositorys <code>peter\/bibliothek<\/code>/, "ohne Titel gilt der Name des Repositorys");
+  assert.match(html, /<th>Im Regal<\/th>/, "Regal-Spalte in der Buchübersicht");
+  assert.match(html, /Erstes Buch[\s\S]*?<td>Einzelbuch<\/td>/, "public.standalone zeigt Einzelbuch");
+  assert.match(html, /Zweites Buch[\s\S]*?<td>Einzelbuch<\/td>/, "Buch ohne Reihe ist ein Einzelbuch");
+  assert.match(html, /Drittes Buch[\s\S]*?<td>Reihe: Nordlicht<\/td>/, "Buch in Reihe steht in der Reihenkachel");
   assert.doesNotMatch(html, /type="password"/, "kein Feld für einen Schlüssel");
   assert.doesNotMatch(html, /SITE_DEPLOY_KEY="|SITE_TOKEN="/, "nie ein Secret-Wert");
 
@@ -198,6 +221,36 @@ async function rejects(fn, re){
   await leer.api.websiteLoad();
   assert.equal((await leer.api.websiteSave()).changed, true);
   assert.equal("site_repo" in yaml.load(leer.calls.commits[0].files[0].content).public, false);
+
+  /* --- Seitentitel (#1790): lesen, ändern, leer bleibt leer; nur das geänderte Feld, Kommentare bleiben --- */
+  const felder = {"gw-website-site":{checked:true}, "gw-website-site-repo":{value:"peter/seite"}, "gw-website-theme":{value:"klassisch"},
+    "gw-website-search":{checked:false}, "gw-website-feedback":{value:"off"}};
+  const titel = load({files:{"main|ghostwriter.yml":LIB_TITEL}, inputs:Object.assign({}, felder, {"gw-website-site-title":{value:" Meine Bibliothek "}})});
+  await titel.api.websiteLoad();
+  const titelHtml = titel.api.websiteTabHtml();
+  assert.match(titelHtml, /id="gw-website-site-title" value="Aufgeschrieben"/, "vorhandener Titel steht im Feld");
+  assert.match(titelHtml, /„Aufgeschrieben“ \(<code>public\.site_title<\/code>\)/);
+  assert.equal((await titel.api.websiteSave()).changed, true);
+  const titelText = titel.calls.commits[0].files[0].content;
+  assert.equal(yaml.load(titelText).public.site_title, "Meine Bibliothek");
+  assert.deepEqual(yaml.load(titelText).public, {site:true, site_repo:"peter/seite", theme:"klassisch", search:false, site_title:"Meine Bibliothek"});
+  assert.match(titelText, /# Öffentliche Website \(#826\)/, "Kommentar über dem Block bleibt");
+  assert.match(titelText, /site_repo: peter\/seite   # öffentliches Seiten-Repo/, "Kommentar der anderen Zeile bleibt");
+  const titelLeer = load({files:{"main|ghostwriter.yml":LIB_TITEL}, inputs:Object.assign({}, felder, {"gw-website-site-title":{value:"   "}})});
+  await titelLeer.api.websiteLoad();
+  assert.equal((await titelLeer.api.websiteSave()).changed, true);
+  const titelLeerText = titelLeer.calls.commits[0].files[0].content;
+  assert.equal("site_title" in yaml.load(titelLeerText).public, false, "leerer Titel entfernt den Schlüssel und bleibt leer erlaubt");
+  assert.match(titelLeerText, /# Öffentliche Website \(#826\)/);
+  const titelGleich = load({files:{"main|ghostwriter.yml":LIB_TITEL}, inputs:Object.assign({}, felder, {"gw-website-site-title":{value:"Aufgeschrieben"}})});
+  await titelGleich.api.websiteLoad();
+  assert.equal((await titelGleich.api.websiteSave()).changed, false);
+  assert.equal(titelGleich.calls.commits.length, 0, "gleicher Titel schreibt nichts");
+  const titelKommentar = load({files:{"main|ghostwriter.yml":LIB_TITEL}, inputs:Object.assign({}, felder, {"gw-website-site-title":{value:"Neu"}})});
+  await titelKommentar.api.websiteLoad();
+  assert.equal((await titelKommentar.api.websiteSave()).changed, true);
+  const titelKommentarText = titelKommentar.calls.commits[0].files[0].content;
+  assert.match(titelKommentarText, /^ {2}site_title: Neu {3}# frei gewählt$/m, "der Kommentar der Zeile bleibt stehen");
 
   /* --- Der Weg der App (getFile mit Offline-Bestand): Anzeigen darf einen alten Stand nutzen, Speichern nie --- */
   const app = load({withGetFile:true, inputs:{"gw-website-site":{checked:true}, "gw-website-site-repo":{value:"peter/seite"},
