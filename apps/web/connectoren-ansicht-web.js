@@ -66,14 +66,14 @@ function connectorKarte(k, c, verbindungen, jetzt){
         <input type="number" min="0" step="0.01" value="${c.limit_eur != null ? connectorEsc(String(c.limit_eur)) : ""}" placeholder="€" data-connector-limit-eur="${connectorEsc(c.id)}" style="width:90px">
         <button class="btn" type="button" data-act="connector-limit-save" data-id="${connectorEsc(c.id)}">Speichern</button></div>
         <div class="dim">${connectorEsc(nutzung.text)}</div></td></tr>
-      <tr><td>Aufrufe je Lauf</td><td><input type="number" min="0" step="1" value="${c.aufrufe_lauf ? connectorEsc(String(c.aufrufe_lauf)) : ""}" placeholder="0 = kein Deckel" data-connector-aufrufe-lauf="${connectorEsc(c.id)}" style="width:120px"></td></tr>
+      <tr><td>Aufrufe je Lauf</td><td><div class="row" style="gap:4px"><input type="number" min="0" step="1" value="${c.aufrufe_lauf ? connectorEsc(String(c.aufrufe_lauf)) : ""}" placeholder="0 = kein Deckel" data-connector-aufrufe-lauf="${connectorEsc(c.id)}" style="width:120px"><button class="btn" type="button" data-act="connector-lauf-save" data-id="${connectorEsc(c.id)}">Speichern</button></div><div class="dim">0 = kein Deckel</div></td></tr>
     </table>
     <div style="margin-top:10px"><b style="font-size:var(--font-13)">Zuweisung zu KI-Verbindungen</b>${connectorZuweisungFeld(c, verbindungen)}</div>
     <div class="row" style="gap:6px;margin-top:10px">
       <button class="btn" type="button" data-act="connector-pruefen" data-id="${connectorEsc(c.id)}"${k.auth === "token" && !connectorTokenDa(c) ? " disabled" : ""}>Prüfen (listet Werkzeuge, kostenlos)</button>
       <button class="btn" type="button" data-act="connector-entfernen" data-id="${connectorEsc(c.id)}">Entfernen</button>
     </div>
-    <div class="dim" role="status" style="margin-top:6px">${connectorEsc(connectorPruefText(c))}</div>
+    <div class="dim" role="status" data-connector-pruef="${connectorEsc(c.id)}" style="margin-top:6px">${connectorEsc(connectorPruefText(c))}</div>
     ${tools.length ? `<div class="dim">Werkzeuge: ${tools.map(t => connectorEsc(t)).join(", ")}</div>` : ""}
   </section>`;
 }
