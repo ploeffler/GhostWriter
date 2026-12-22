@@ -12,8 +12,8 @@ Was gebaut wird (immer, in jedem Repository; veröffentlicht wird nur durch .git
   buch/<slug>/index.html           Buch: Umschlag, Kurzbeschreibung, Inhalt, Auflagen, Hinweise, Lizenz
   buch/<slug>/<k>-<a>.html         Lesen: ein abgeschlossener Abschnitt mit Inhaltsverzeichnis des Kapitels, Blättern
   suche.html + search-index.json   Suche über alle Bücher im Browser (nur mit public.search), Index beim Bauen
-  site-status.json                 publish ja/nein mit Grund und `site_repo`; bei GITHUB_OUTPUT auch
-                                   `publish=true|false`, `reason` und `site_repo`
+  site-status.json                 publish ja/nein mit Grund, `site_repo` und dem wirksamen Seitentitel `site_title`
+                                   (#1790); bei GITHUB_OUTPUT auch `publish=true|false`, `reason` und `site_repo`
 
 Quellen: Einzelbuch (Standard-Branch hat Kapitel) = der Ordner selbst; sonst Bibliothek = alle Bücher aus den Branches
 (scripts/library.py, Erkennungsregel). Eingelesen wird nur eine feste Erlaubt-Liste (ghostwriter.yml, approvals.yml,
@@ -784,7 +784,7 @@ def build(args):
         return 2
     publish, reason = status(site, args.private, models)
     (out / 'site-status.json').write_text(json.dumps(
-        {'publish': publish, 'reason': reason, 'site_repo': site.site_repo,
+        {'publish': publish, 'reason': reason, 'site_repo': site.site_repo, 'site_title': site.name,
          'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'sort': site.sort, 'notes': site.notes},
         ensure_ascii=False, indent=2), encoding='utf-8')
     gh_out = os.environ.get('GITHUB_OUTPUT')
