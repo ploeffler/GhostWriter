@@ -1286,8 +1286,8 @@ function ohBody(){
     <div id="setoh" class="dim" role="status" style="margin-top:6px"></div></section>`;
   const libConsent = ohConsentLib(), optOut = ohBookOptOut(), canWrite = ohConsentCanWrite();
   const libText = !libConsent ? "noch nicht erteilt" : libConsent.granted === true ? `erteilt${libConsent.granted_at ? " am " + esc(libConsent.granted_at) : ""}${libConsent.granted_by ? " von " + esc(libConsent.granted_by) : ""}` : `widerrufen${libConsent.revoked_at ? " am " + esc(libConsent.revoked_at) : ""}${libConsent.revoked_by ? " von " + esc(libConsent.revoked_by) : ""}`;
-  const consent = `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts.${S.book ? (optOut ? " Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts." : " Das offene Buch widerspricht nicht.") : ""} ${S.book ? 'Den Widerspruch änderst du in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-consent">Cloud-Übertragung (Buch)</button>' : 'Der Haken steht in den <button class="link" data-act="library-settings-open">Bibliothek-Einstellungen</button>.'}</p>
-      ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? (S.book ? ' <button class="link" data-act="ps-open-consent">Zustimmung erteilen</button>' : ' <button class="link" data-act="library-settings-open">Zustimmung erteilen</button>') : ""}</p>` : ""}`;
+  const consent = `<p class="dim" style="margin:6px 0">Zustimmung der Bibliothek: <b>${libText}</b>. Sie gilt für alle Bücher; ein Buch kann nur widersprechen. Ohne Zustimmung der Bibliothek startet nichts.${S.book ? (optOut ? " Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts." : " Das offene Buch widerspricht nicht.") : ""} ${S.book ? 'Den Widerspruch änderst du in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-consent">Cloud-Übertragung (Buch)</button>' : 'Der Haken steht unter <button class="link" data-act="libset-zugang">Bibliothek-Einstellungen › Verbindungen</button>.'}</p>
+      ${!yes ? `<p class="dim" style="margin:6px 0">${esc(ohConsentWhy())}${!libConsent && canWrite ? (S.book ? ' <button class="link" data-act="ps-open-consent">Zustimmung erteilen</button>' : ' <button class="link" data-act="libset-zugang">Zustimmung erteilen</button>') : ""}</p>` : ""}`;
   const sendLabel = sess && sess.own ? "Auftrag senden" : "Sitzung starten";
   const blocked = ohQuotaBlocksStart(), quota = ohQuotaBlocked(), reset = ohQuotaReset(OH_QUOTA);
   const quotaKnown = OH_SERVER_ANCHOR_KNOWN && OH_SERVER_ANCHOR_KEY === ohSandboxKey();
@@ -1422,15 +1422,15 @@ function kiAccessAdd(){
   const used = new Set([...KI_ACCESS_TYPES.map(d => d.id), ...Object.keys(kiAccessRaw()), ...kiAccessExtra().map(x => x.id)]);
   let n = 2; while (used.has("compat-" + n)) n++;
   SET.accessExtra = [...kiAccessExtra(), {id:"compat-" + n, name:"OpenAI-kompatibel " + n}];
-  return librarySettingsView();
+  return librarySettingsView("zugang");
 }
 /* Löschen betrifft nur angelegte Verbindungen; die vier festen Arten schaltet man aus (#1709). */
 function kiAccessDel(id){
   if (KI_ACCESS_TYPES.some(d => d.id === id)) throw {message:"Die vier festen Verbindungen lassen sich nur ausschalten, nicht löschen."};
-  if (!confirm("Verbindung „" + id + "“ löschen? Gespeichert wird erst mit „Verbindungen speichern“.")) return librarySettingsView();
+  if (!confirm("Verbindung „" + id + "“ löschen? Gespeichert wird erst mit „Verbindungen speichern“.")) return librarySettingsView("zugang");
   SET.accessExtra = kiAccessExtra().filter(x => x.id !== id);
   SET.accessGone = [...new Set([...kiAccessGone(), id])];
-  return librarySettingsView();
+  return librarySettingsView("zugang");
 }
 /* Bekannte Felder in ai.yml (#1379): das Schema ist die Quelle; die Liste hier ist nur der Rückfall,
    wenn es nicht lesbar ist (ein Test hält beide gleich). Altfelder werden beim Speichern übergangen und benannt. */
@@ -1503,7 +1503,7 @@ async function kiSaveSeriesAccesses(){
   if (leer){ const rest = Object.assign({}, SET.aiSeries || {}); delete rest.ai; SET.aiSeries = rest; }
   else SET.aiSeries = Object.assign({}, SET.aiSeries || {}, {ai:block});
   S.msg = {kind:"ok", html:`<b>KI-Verbindungen der Serie „${esc(sid)}“ gespeichert.</b> Wirksam: ${w ? esc(w.name) + (w.model ? " · " + esc(w.model) : "") + (w.id === "local" && w.base_url ? " · " + esc(w.base_url) : "") : "keine Verbindung"}.`};
-  return librarySettingsView();
+  return librarySettingsView("ki");
 }
 function kiKeyNamesCard(){
   const names = [...new Set([...kiAccessRows().map(d => d.key_name), ...Object.keys(kiKeys())])].filter(Boolean).sort();
@@ -1546,7 +1546,7 @@ async function kiFetchAccessModels(id){
   if (!list.length) throw {message:"Die Verbindung hat keine Modelle geliefert."};
   SET.accessModels = Object.assign({}, SET.accessModels || {}, {[id]:list});
   S.msg = {kind:"ok", html:`<b>${esc(c.name)}:</b> ${list.length} Modelle geladen.`};
-  return S.view === "library-settings" ? librarySettingsView() : undefined;
+  return S.view === "library-settings" ? librarySettingsView("zugang") : undefined;
 }
 async function kiSaveAccesses(){
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
@@ -1595,13 +1595,13 @@ async function kiSaveAccesses(){
   const errors = []; psCheck(schema, data, "ai", errors);
   if (errors.length) throw {message:"KI-Verbindungen nicht gespeichert: " + errors.join("; ")};
   const diff = changed({"ai.yml":text}, {"ai.yml":(cur && cur.text) || ""});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView("zugang"); }
   await commitDefault(diff, "KI-Verbindungen der Bibliothek geändert", "project.providers.update");
   aiLibSet(ai);
   SET.accessExtra = []; SET.accessGone = [];
   const skipped = built.skipped.length ? ` Übergangen (unbekannte Felder in <code>ai.yml</code>): ${built.skipped.map(k => `<code>${esc(k)}</code>`).join(", ")}.` : "";
   S.msg = {kind:"ok", html:"<b>KI-Verbindungen gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch; Schlüsselwerte bleiben auf diesem Gerät." + skipped};
-  return librarySettingsView();
+  return librarySettingsView("zugang");
 }
 function kiExecutors(){
   const server = kiProxy(), web = typeof MDL !== "undefined" && MDL.pipe && MDL.loaded, key = ohKey();
@@ -1795,10 +1795,12 @@ async function kiExceptionSave(){
   S.msg = {kind:"ok", html:"<b>Ausnahmen gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return settingsView("ki");
 }
-function kiBody(){
+function kiBody(o){
   /* Der Ort folgt der Datei (#1382): Anbieter, Plugins und Widerspruch des Buchs stehen in ghostwriter.yml und
-     damit in den Bucheinstellungen. Hier bleibt nur, was für Gerät und Bibliothek gilt, plus der Weg dorthin. */
-  const provider = S.book
+     damit in den Bucheinstellungen. Seit #1773 steht dieser Reiter selbst in den Bibliothek-Einstellungen; der
+     Verweis auf sie entfällt dort, sonst führt er dorthin. */
+  const inLibrary = !!(o && o.library) || S.view === "library-settings";
+  const provider = inLibrary ? "" : S.book
     ? `<p class="dim" style="margin:6px 0">KI-Verbindung und Modell des offenen Buchs stehen in <code>ghostwriter.yml</code>: <button class="link" data-act="ps-open-provider">KI-Verbindung (Buch)</button></p>`
     : `<section class="card"><b>KI-Verbindungen (Bibliothek)</b><p class="dim" style="margin:6px 0">Der Bibliotheksstandard steht nicht mehr in den allgemeinen Einstellungen. Öffne die eigenen Bibliothek-Einstellungen.</p><button class="btn" data-act="library-settings-open">Bibliothek-Einstellungen öffnen</button></section>`;
   /* Fachwörter (Executor, Herkunftstabelle) erst in der Darstellung „erweitert“ (#1582, Q416). */
@@ -1848,25 +1850,26 @@ function kiuCardKi(){
   return kiuCard({rows, aktiv:kiuAktiveId(), keySet:kiKeySet, sperre:!!SET.kiuBusy,
     hinweis:stand ? stand.text : "Noch nichts geprüft."});
 }
-function kiZugangBody(){
+function kiZugangBody(o){
+  const inLibrary = !!(o && o.library) || S.view === "library-settings";
   const n = Object.keys(kiKeys()).length;
-  return kiuCardKi() + anthropicKeyCard() + `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
+  /* Der Weg in die Bibliothek entfällt im Reiter „Verbindungen“ selbst (#1773). */
+  const weg = inLibrary ? "" : `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Verbindungen der Bibliothek öffnen</button></section>`;
+  return kiuCardKi() + anthropicKeyCard() + weg;
 }
-/* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Reihenfolge nach Zweck; der zuletzt
-   offene Reiter bleibt auf dem Gerät gemerkt (gw.set.tab). */
+/* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Seit #1773 (Q485) bleiben hier nur die Geräte-Reiter;
+   KI, Verbindungen und Connectoren gelten je Repository und stehen in den Bibliothek-Einstellungen
+   (bibliothek-reiter-web.js). Reihenfolge nach Zweck; der zuletzt offene Reiter bleibt gemerkt (gw.set.tab). */
 const SET_TABS = [
   {key:"konto", icon:"ti-user", title:"Konto"},
-  {key:"ki", icon:"ti-robot", title:"KI"},
-  {key:"zugang", icon:"ti-lock", title:"Modelle und Verbindungen"},
-  {key:"connectoren", icon:"ti-package", title:"Connectoren"},
   {key:"darstellung", icon:"ti-message-circle", title:"Darstellung"},
   {key:"geraet", icon:"ti-device-mobile", title:"App und Gerät"},
   {key:"erweitert", icon:"ti-adjustments", title:"Erweitert"},
   {key:"fehler", icon:"ti-alert-triangle", title:"Fehlermeldungen"}
 ];
 const SET_TAB_KEY = "gw.set.tab";
-/* Alte Sprungziele (settingsView("ki") usw.) öffnen den passenden Reiter. */
+/* Alte Sprungziele der Geräte-Einstellungen öffnen den passenden Reiter. */
 const SET_TAB_ALIAS = {aktualisieren:"geraet", antworten:"darstellung", fachleute:"erweitert"};
 function setTabFrom(v){
   const k = String(v == null ? "" : v).trim();
@@ -2247,16 +2250,6 @@ function setStatus(o){
   else if (o.ans.state === "ok") out.darstellung = {state: o.ans.on ? "ok" : "none", text:"Kurz und klar: " + (o.ans.on ? "an" : "aus")};
   else if (o.ans.state === "single") out.darstellung = {state:"none", text:"Einzelbuch – kein Profil"};
   else out.darstellung = {state:"none", text:"kein Profil"};
-  out.ki = kiStatus();
-  const keys = Object.keys(kiKeys()).length;
-  out.zugang = {state: keys ? "ok" : "none", text: keys ? `${keys} Schlüssel gespeichert` : "keine Schlüssel"};
-  if (typeof connectorenLaden === "function" && typeof connectorZustand === "function"){
-    const cs = connectorenLaden();
-    const bereit = cs.filter(c => { try { return connectorZustand(c).state === "bereit"; } catch (e) { return false; } }).length;
-    out.connectoren = cs.length
-      ? {state: bereit ? "ok" : "warn", text: `${cs.length} angelegt, ${bereit} bereit`}
-      : {state:"none", text:"Standard aus"};
-  }
   out.erweitert = {state:"none", text:"Adresse für lokale Server"};
   out.fehler = o.errs.length ? {state:"err", text:`${o.errs.length} gemerkt`} : {state:"ok", text:"keine"};
   return out;
@@ -2398,12 +2391,14 @@ async function ohBookConsentSet(optOut){
   await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
   if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
   S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
-  return bookSettingsBack() || settingsView("ki");
+  return bookSettingsBack() || librarySettingsView("zugang");
 }
-function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView() : bookSettingsBack() || settingsView("ki"); }
+/* Rücksprünge landen seit #1773 im Reiter „Verbindungen“ der Bibliothek-Einstellungen; ein Buchformular kehrt
+   weiter in die Projektübersicht zurück (#1382). */
+function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
 /* Ein Buchformular in den Bucheinstellungen (#1382) kehrt in die Projektübersicht zurück, nicht in die App-Einstellungen. */
 function bookSettingsBack(){ if (S.view !== "project-settings-extra") return null; S.psExtra = null; return show("project"); }
-function kiKeysBack(){ return S.view === "library-settings" ? librarySettingsView() : settingsView("ki"); }
+function kiKeysBack(){ return librarySettingsView("zugang"); }
 function libAssistant(){ return SET.assistant && typeof SET.assistant === "object" && !Array.isArray(SET.assistant) ? SET.assistant : {}; }
 function libSkillSlug(){
   const a = libAssistant(), who = String(a.author || (a.git || {}).name || "autor");
@@ -2455,7 +2450,7 @@ function libCloudConsentCard(){
 }
 /* Nach dem Erteilen oder Widerrufen zurück in die Ansicht, aus der der Klick kam: Buch oder Bibliothek. */
 function libConsentBack(){
-  return S.psExtra && S.psExtra.kind === "consent" && typeof psExtraOpen === "function" ? psExtraOpen("consent") : librarySettingsView();
+  return S.psExtra && S.psExtra.kind === "consent" && typeof psExtraOpen === "function" ? psExtraOpen("consent") : librarySettingsView("zugang");
 }
 async function libCloudConsentSave(granted){
   needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
@@ -2580,11 +2575,11 @@ async function libAssistantSave(){
   text = libYamlBlock(text, "voice", data.voice);
   text = libYamlBlock(text, "confirm", data.confirm);
   const diff = changed({"assistant.yml":text}, {"assistant.yml":(cur && cur.text) || ""});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView(); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return librarySettingsView("bibliothek"); }
   await commitDefault(diff, "Assistenten-Profil der Bibliothek geändert", "assistant.profile.save");
   SET.assistant = data;
   S.msg = {kind:"ok", html:"<b>Assistenten-Profil gespeichert.</b> <code>assistant.yml</code> ist auf dem Standard-Branch."};
-  return librarySettingsView();
+  return librarySettingsView("bibliothek");
 }
 async function libFileSave(kind){
   const path = kind === "providers" ? "providers.yml" : kind === "plugins" ? "ghostwriter-plugins.yml" : "";
@@ -2605,22 +2600,45 @@ async function libFileSave(kind){
   if (!diff.length){ if (out) out.textContent = "Keine Änderung – nichts gespeichert."; return; }
   await commitDefault(diff, path + " geändert", action);
   if (out) out.textContent = "Gespeichert.";
-  return librarySettingsView();
+  return librarySettingsView(kind === "providers" ? "zugang" : "bibliothek");
 }
-async function librarySettingsView(){
+/* Bibliothek-Einstellungen als Reiter (#1773, Q485): Bibliothek, KI, Verbindungen, Connectoren, Website.
+   Alles, was für das Repository gilt, steht hier; die Geräte-Einstellungen behalten Konto, Darstellung,
+   App und Gerät, Erweitert und Fehlermeldungen. Der Reiter „Website“ hängt sich ein, sobald die
+   Seiten-Einstellungen ihre Karte liefern (websiteTabHtml, Q479). Keine KI-Karte ändert ihre Logik, nur Ort,
+   Reiter, Ampel und Sprungziele. */
+async function librarySettingsView(openTab){
   S.view = "library-settings"; crumbs(); busy("Bibliothek-Einstellungen werden geladen …");
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); aiLibSet(d.ai); } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
+  const repo = S.owner && S.repo ? S.owner + "/" + S.repo : "";
+  const tabs = libsetTabs(), status = libsetStatus({repo, books});
+  let active = libsetTabFrom(openTab) || libsetTabFrom(store.get(LIBSET_TAB_KEY));
+  if (!active) active = (tabs.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || tabs[0]).key;
+  if (store.get(LIBSET_TAB_KEY) !== active) store.set(LIBSET_TAB_KEY, active);
+  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“; ohne
+     geöffnetes Buch gibt es keinen Block und keinen Fehlzustand (#1751). */
+  if (active === "ki" && S.book && ohKey() && typeof SW !== "undefined" && !SW.at && !SW.laeuft && typeof ohGesundheitLaden === "function") ohGesundheitLaden().then(() => librarySettingsView("ki")).catch(() => {});
+  const ueberblick = `<section class="card"><b>Überblick</b><table class="kv"><tr><td>Repository</td><td>${esc(repo || "keines verbunden")}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>`;
+  const body = {
+    bibliothek: ueberblick + libAssistantCard()
+      + libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)
+      + (typeof accRepoCard === "function" ? accRepoCard() : ""),
+    /* Schlüssel im Reiter „Verbindungen“, markiert „nur auf diesem Gerät“ (F3, Peter, 22.12.). */
+    ki: kiBody({library:true}),
+    zugang: kiZugangBody({library:true}) + kiLibraryProviderCard()
+      + libFileCard("providers", "Verbindungen und Preise", "providers.yml", "Katalog der Verbindungen, Vorgabemodelle und Preise. Die App liest die Datei; Änderungen gelten für die ganze Bibliothek.", SET.libFiles.providers)
+      + libCloudConsentCard(),
+    connectoren: typeof connectorenAnsichtHtml === "function"
+      ? connectorenAnsichtHtml({verbindungen: typeof kiuZeilen === "function" ? kiuZeilen() : []})
+      : `<section class="card"><b>Connectoren</b><p class="dim">Die Connectoren sind in dieser Fassung nicht geladen.</p></section>`,
+    website: typeof websiteTabHtml === "function" ? websiteTabHtml() : ""
+  };
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Bibliothek-Einstellungen</b><button class="btn" data-act="lib-set-back">Zurück</button></div>${msgBox()}
     <p class="dim">Diese Angaben gelten für die ganze Bibliothek. Ein Buch kann sie in <code>ghostwriter.yml</code> überschreiben.</p>
-    <section class="card"><b>Bibliothek</b><table class="kv"><tr><td>Repository</td><td>${esc((S.owner || "") + "/" + (S.repo || ""))}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>
-    ${kiLibraryProviderCard()}
-    ${libCloudConsentCard()}
-    ${libAssistantCard()}
-    ${libFileCard("providers", "Verbindungen und Preise", "providers.yml", "Katalog der Verbindungen, Vorgabemodelle und Preise. Die App liest die Datei; Änderungen gelten für die ganze Bibliothek.", SET.libFiles.providers)}
-    ${libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)}</div>`;
+    <div class="set-tabs libset-tabs" role="tablist" aria-label="Bibliothek-Einstellungen">${libsetTabsHtml(status, active, tabs)}</div>${libsetPanelsHtml(status, active, body, tabs)}</div>`;
   window.scrollTo(0, 0);
 }
 /* „Bibliothek-Einstellungen“ gehört in den Kopf des Regal-Rahmens (#1385): dieselbe Bauform wie Daten, Neue Serie und
@@ -2641,6 +2659,10 @@ function librarySettingsButton(root){
   if (first && head.insertBefore) head.insertBefore(btn, first); else head.appendChild(btn);
 }
 async function settingsView(openGroup){
+  /* KI, Verbindungen und Connectoren gelten je Repository und stehen seit #1773 in den Bibliothek-Einstellungen.
+     Alte Sprungziele (settingsView("ki") usw., Kopfzeile, Rücksprünge aus Läufen) öffnen dort den passenden Reiter. */
+  const libTab = typeof libsetTabFrom === "function" ? libsetTabFrom(openGroup) : "";
+  if (libTab) return librarySettingsView(libTab);
   if (!SET.back || S.view !== "settings") SET.back = SET.back && S.view === "settings" ? SET.back : {view:S.view || "connect", arg:S.view === "section" ? S.sec && S.sec.id : S.chap};
   S.view = "settings"; crumbs(); busy("Einstellungen werden geladen …"); ohQuotaShow(); if (ohKey()) ohQuotaLoad();
   /* Darstellung des Assistenten-Profils (assistant.yml) entscheidet, ob Fachwörter erscheinen (#1582, Q416). */
@@ -2688,16 +2710,10 @@ async function settingsView(openGroup){
   let active = setTabFrom(openGroup) || setTabFrom(stored);
   if (!active) active = (SET_TABS.find(t => status[t.key] && (status[t.key].state === "warn" || status[t.key].state === "err")) || SET_TABS[0]).key;
   if (stored !== active) store.set(SET_TAB_KEY, active);
-  /* Gesundheitsblock (#1251): beim Öffnen des Reiters einmal frisch lesen, danach nur auf „Prüfen“.
-     #1751: ohne geöffnetes Buch gibt es keinen Block und keinen Fehlzustand. */
-  if (active === "ki" && S.book && ohKey() && !SW.at && !SW.laeuft) ohGesundheitLaden().then(() => settingsView("ki")).catch(() => {});
+  /* #1751: ohne geöffnetes Buch gibt es keinen Block und keinen Fehlzustand. Die bekannten Repositories (#1583)
+     stehen seit #1773 im Reiter „Bibliothek“ der Bibliothek-Einstellungen. */
   const body = {
-    konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
-    ki: kiBody(),
-    zugang: kiZugangBody(),
-    connectoren: typeof connectorenAnsichtHtml === "function"
-      ? connectorenAnsichtHtml({verbindungen: typeof kiuZeilen === "function" ? kiuZeilen() : []})
-      : `<section class="card"><b>Connectoren</b><p class="dim">Die Connectoren sind in dieser Fassung nicht geladen.</p></section>`,
+    konto: github + repoCard,
     darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
     geraet: version + kiModelsCard() + geraet,
     erweitert: kiServerCard() + origin + speicher + ohWatchCard(),
@@ -2963,8 +2979,8 @@ document.addEventListener("click", async ev => {
     catch (e) { OH_SESSIONS = []; OH_SESSIONS_MSG = errText(e); }
     return settingsView("ki"); }
   if (a === "set-oh-forget"){ ev.preventDefault(); ohForget(b.dataset.id); OH_SESSIONS_MSG = "Eintrag verworfen."; return settingsView("ki"); }
-  if (a === "ki-access-add"){ ev.preventDefault(); try { return kiAccessAdd(); } catch (e) { S.msg = failMsg(e); return librarySettingsView(); } }
-  if (a === "ki-access-del"){ ev.preventDefault(); try { return kiAccessDel(b.dataset.id); } catch (e) { S.msg = failMsg(e); return librarySettingsView(); } }
+  if (a === "ki-access-add"){ ev.preventDefault(); try { return kiAccessAdd(); } catch (e) { S.msg = failMsg(e); return librarySettingsView("zugang"); } }
+  if (a === "ki-access-del"){ ev.preventDefault(); try { return kiAccessDel(b.dataset.id); } catch (e) { S.msg = failMsg(e); return librarySettingsView("zugang"); } }
   if (a === "ki-access-save"){ ev.preventDefault(); const el = $("setkiaccess"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiSaveAccesses(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "ki-access-models"){ ev.preventDefault(); const own = kiAccessMsgEl(b.dataset.id); if (own) own.textContent = "Modelle werden geholt …";
@@ -2975,8 +2991,8 @@ document.addEventListener("click", async ev => {
     try { const name = (($("ki-key-name") || {}).value || "").trim().toUpperCase(), value = (($("ki-key-value") || {}).value || "").trim();
       if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw {message:"KEY_NAME muss mit einem Buchstaben beginnen und darf nur A–Z, 0–9 und _ enthalten."};
       if (!value) throw {message:"Bitte einen Schlüsselwert eingeben."};
-      kiKeyWrite(name, value); S.msg = {kind:"ok", html:`<b>${esc(name)} gespeichert.</b> Der Wert bleibt auf diesem Gerät.`}; return librarySettingsView();
-    } catch (e) { S.msg = failMsg(e); return librarySettingsView(); } }
+      kiKeyWrite(name, value); S.msg = {kind:"ok", html:`<b>${esc(name)} gespeichert.</b> Der Wert bleibt auf diesem Gerät.`}; return librarySettingsView("zugang");
+    } catch (e) { S.msg = failMsg(e); return librarySettingsView("zugang"); } }
   if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
     try { await kiSaveProvider(); } catch (e) { if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
   if (a === "set-plugins-save"){ ev.preventDefault(); const el = $("setplugins"); if (el) el.textContent = "Wird gespeichert …";

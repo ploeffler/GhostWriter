@@ -1,4 +1,5 @@
-/* Einstellungen (#1582, Q396): sieben Reiter mit Ampelpunkt, Kurzstatus und Wertetabelle. */
+/* Einstellungen (#1582, Q396): Reiter mit Ampelpunkt, Kurzstatus und Wertetabelle. Seit #1773 tragen die
+   Geräte-Einstellungen fünf Reiter, die Bibliothek-Einstellungen ihre eigenen (dieselbe Bauform, .libset-tabs). */
 .set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .set-head b{font-size:var(--font-20)}
 /* Reiterleiste: am Handy waagrecht scrollbar, nichts bricht um */
@@ -7,6 +8,7 @@
 .set-tab:hover{color:var(--text-primary)}
 .set-tab.on{color:var(--text-primary);border-bottom-color:currentColor;font-weight:600}
 .set-tab .ti{font-size:var(--font-17);line-height:1}
+.libset-tabs{margin-top:10px}
 .set-tabstate{margin:0 0 10px;font-size:var(--font-12)}
 .set-panel>.card{margin:0 0 10px}
 .set-panel>.card:last-child{margin-bottom:0}
