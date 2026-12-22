@@ -1,6 +1,6 @@
 /* Gemeinsamer KI-Kern der Web-App (#1216 U0, V0-Vertrag aus Q271).
    Registry GW_AI, einheitliche Fehlerklassen, Verbrauchsfelder und Modellliste. Noch keine
-   Anbieteranfrage, keine Schlüsselablage und keine Änderung am bestehenden Einstellungsverhalten. */
+   Anbieteranfrage. Gemeinsame Schlüsselablage bleibt ausschließlich im Browser (#1732). */
 const GW_AI_OPERATIONS = Object.freeze(["capabilities", "submit", "poll", "continue", "cancel", "usage"]);
 const GW_AI_STATUSES = Object.freeze(["ok", "pending", "uncertain", "error", "capability_missing"]);
 const GW_AI_ERROR_CLASSES = Object.freeze(["auth", "rate_limit", "quota", "budget", "unavailable", "invalid", "capability_missing", "unknown"]);
@@ -14,6 +14,46 @@ const GW_AI_USAGE_FIELDS = Object.freeze([
   "dispatch_uncertain", "conflicts", "resumes", "price_source_at", "cost_usd", "cost_status", "cost_missing",
   "accepted", "rework"
 ]);
+
+/* Gemeinsame Ablage hat Vorrang; alte Einzelfelder bleiben nur lesbarer Rückfall.
+   Ein ausdrücklich leerer Eintrag sperrt auch den Rückfall, falls das Bereinigen
+   eines alten Felds am Gerätespeicher scheitert. Werte niemals protokollieren. */
+const GW_KI_KEYS = "gw.ki.keys";
+const GW_KI_LEGACY_KEYS = Object.freeze(Object.assign(Object.create(null), {
+  ANTHROPIC_API_KEY:"gw_anthropic_key", GEMINI_API_KEY:"gw_google_key", OPENAI_API_KEY:"gw_openai_key"
+}));
+function gwKiKeys(){
+  try {
+    if (typeof store === "undefined" || !store) return {};
+    const value = JSON.parse(store.get(GW_KI_KEYS) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch (e) { return {}; }
+}
+function gwKiKey(name, legacy){
+  try {
+    if (typeof store === "undefined" || !store) return "";
+    const keys = gwKiKeys();
+    if (Object.prototype.hasOwnProperty.call(keys, name)) return typeof keys[name] === "string" ? keys[name].trim() : "";
+    const old = legacy || GW_KI_LEGACY_KEYS[name];
+    return old ? String(store.get(old) || "").trim() : "";
+  } catch (e) { return ""; }
+}
+function gwKiKeyWrite(name, key, legacy){
+  const value = String(key || "").trim();
+  try {
+    if (typeof store === "undefined" || !store || !/^[A-Za-z][A-Za-z0-9_]*$/.test(String(name || ""))) return false;
+    const keys = gwKiKeys(), old = legacy || GW_KI_LEGACY_KEYS[name];
+    if (value || old) keys[name] = value; else delete keys[name];
+    store.set(GW_KI_KEYS, JSON.stringify(keys));
+    let oldCleared = !old;
+    if (old) { try { store.set(old, ""); oldCleared = true; } catch (e) { /* Der leere gemeinsame Eintrag verhindert den Rückfall. */ } }
+    if (!value && oldCleared && old) {
+      delete keys[name];
+      try { store.set(GW_KI_KEYS, JSON.stringify(keys)); } catch (e) { /* Der sichere Leer-Eintrag bleibt bestehen. */ }
+    }
+    return value !== "";
+  } catch (e) { return false; }
+}
 
 const GW_AI = {
   providers: {},
