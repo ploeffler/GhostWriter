@@ -40,7 +40,6 @@ Quellen mit Titel und Link stehen in `sources`. Zum Gegenlesen durch Zeitzeugen,
   python3 scripts/render_view.py <buch> timeline --text [--status documented,reported] [--repo …]
 """
 import argparse
-import calendar
 import datetime
 import html
 import json
@@ -63,7 +62,152 @@ STATUS_EN = {'documented': 'documented', 'reported': 'reported', 'uncertain': 'u
 KIND_EN = {'overlap': 'overlap', 'gap': 'gap', 'two_dates': 'two dates', 'source': 'report against record',
            'after_death': 'after death', 'before_birth': 'before birth', 'age': 'age', 'text': 'text against chronology',
            'undated': 'undated'}
-ONE_DAY = datetime.timedelta(days=1)
+# ---------- Kalendertage: auch Jahre vor Christus (#1204) ----------
+# In der Datei steht die historische Zählung mit Vorzeichen: „0058“ = 58 n. Chr., „-0058“ = 58 v. Chr. Ein Jahr 0 gibt es
+# nicht; ISO zählt anders (-0058 wäre dort 59 v. Chr.). Gerechnet wird intern mit Tagesnummern wie date.toordinal()
+# (1 = 1.1.1) und der astronomischen Zählung (Jahr 0 = 1 v. Chr.), damit Sortierung und Abstände auch über die Zeitenwende
+# stimmen. Nichts wird in positive Ersatzjahre umgedeutet.
+DATE = re.compile(r'^(-?)(\d{4})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12][0-9]|3[01]))?)?$')
+MONTH_NAMES = {'de': ('Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'),
+               'en': ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')}
+ONE_DAY = 1
+
+
+def days_from_civil(y, m, d):
+    """Tage seit 1970-01-01 (Howard Hinnant); gilt auch für Jahre ≤ 0, also vor Christus."""
+    y -= m <= 2
+    era = y // 400   # Python teilt abrundend; die Anpassung für negative Zahlen entfällt
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+
+def civil_from_days(z):
+    """Tage seit 1970-01-01 → (Jahr, Monat, Tag) in astronomischer Zählung."""
+    z += 719468
+    era = z // 146097   # abrundend wie oben
+    doe = z - era * 146097
+    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    y = yoe + era * 400
+    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    mp = (5 * doy + 2) // 153
+    d = doy - (153 * mp + 2) // 5 + 1
+    m = mp + (3 if mp < 10 else -9)
+    return y + (m <= 2), m, d
+
+
+EPOCH_DAYS = days_from_civil(1, 1, 1)   # der 1.1.1 liegt auf Tagesnummer 1 wie bei date.toordinal()
+
+
+def ordinal(y, m, d):
+    """(Jahr astronomisch, Monat, Tag) → Tagesnummer wie date.toordinal(), auch für Jahre ≤ 0."""
+    return days_from_civil(y, m, d) - EPOCH_DAYS + 1
+
+
+def civil(o):
+    """Tagesnummer → (Jahr astronomisch, Monat, Tag)."""
+    return civil_from_days(int(o) - 1 + EPOCH_DAYS)
+
+
+def leap_year(y):
+    return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+
+
+def days_in_month(y, m):
+    return (31, 29 if leap_year(y) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[m - 1]
+
+
+def iso(o):
+    """Tagesnummer → Datum in der Zählung der Datei: „1944-05-12“, vor Christus „-0058-05-12“ (58 v. Chr.)."""
+    y, m, d = civil(o)
+    return f'-{1 - y:04d}-{m:02d}-{d:02d}' if y <= 0 else f'{y:04d}-{m:02d}-{d:02d}'
+
+
+def year_label(y, language='de'):
+    """Jahr in astronomischer Zählung → Anzeige: „1944“, „58 v. Chr.“, „58 BC“."""
+    if y > 0:
+        return str(y)
+    return f'{1 - y} v. Chr.' if language != 'en' else f'{1 - y} BC'
+
+
+class Tag(int):
+    """Ein Kalendertag als ganze Zahl; `str()` gibt das Datum wie bisher (ISO, vor Christus mit Vorzeichen),
+    `.year`/`.month`/`.day` wie bei datetime.date. `datetime.date` zählt in Vergleichen über seine Tagesnummer."""
+
+    def __new__(cls, value):
+        return int.__new__(cls, int(value))
+
+    def __str__(self):
+        return iso(self)
+
+    def isoformat(self):
+        """wie datetime.date.isoformat(); vor Christus mit Vorzeichen (-0058-05-12)"""
+        return iso(self)
+
+    @property
+    def year(self):
+        return civil(self)[0]
+
+    @property
+    def month(self):
+        return civil(self)[1]
+
+    @property
+    def day(self):
+        return civil(self)[2]
+
+    @staticmethod
+    def _other(x):
+        return x.toordinal() if isinstance(x, datetime.date) else int(x)
+
+    def __lt__(self, x):
+        return int(self) < self._other(x)
+
+    def __le__(self, x):
+        return int(self) <= self._other(x)
+
+    def __gt__(self, x):
+        return int(self) > self._other(x)
+
+    def __ge__(self, x):
+        return int(self) >= self._other(x)
+
+    __hash__ = int.__hash__
+
+
+def parse_date(text):
+    """„1944“, „-0058-05“ → (Jahr astronomisch, Monat oder None, Tag oder None). Wirft ValueError."""
+    m = DATE.match(str(text).strip())
+    if not m:
+        raise ValueError(str(text))
+    sign, year, month, day = m.group(1), int(m.group(2)), m.group(3), m.group(4)
+    if year == 0:
+        raise ValueError('kein Jahr 0')
+    hist = -year if sign else year
+    astro = hist if hist > 0 else hist + 1
+    mon, dd = (int(month) if month else None), (int(day) if day else None)
+    if dd and dd > days_in_month(astro, mon):
+        raise ValueError(str(text))
+    return astro, mon, dd
+
+
+def date_text_label(text, language='de'):
+    """Datum aus der Datei lesbar machen: n. Chr. wie gespeichert, v. Chr. als „12. Mai 58 v. Chr.“ bzw. „12 May 58 BC“."""
+    t = str(text or '').strip()
+    if not t or not t.startswith('-'):
+        return t
+    try:
+        y, m, d = parse_date(t)
+    except ValueError:
+        return t
+    names = MONTH_NAMES['en' if language == 'en' else 'de']
+    year = year_label(y, language)
+    if d and m:
+        return f'{d} {names[m - 1]} {year}' if language == 'en' else f'{d}. {names[m - 1]} {year}'
+    if m:
+        return f'{names[m - 1]} {year}'
+    return year
 
 
 def path(base):
@@ -79,23 +223,22 @@ def read(base):
 
 
 def interval(text):
-    """„1944“ → (1.1.1944, 31.12.1944), „1944-05“ → Mai, „1944-05-12“ → der Tag; leer → None."""
+    """„1944“ → (1.1.1944, 31.12.1944), „1944-05“ → Mai, „1944-05-12“ → der Tag, „-0058“ → 58 v. Chr.; leer → None."""
     if not text:
         return None
-    parts = [int(x) for x in str(text).split('-')]
-    y = parts[0]
-    if len(parts) == 1:
-        return datetime.date(y, 1, 1), datetime.date(y, 12, 31)
-    m = parts[1]
-    if len(parts) == 2:
-        return datetime.date(y, m, 1), datetime.date(y, m, calendar.monthrange(y, m)[1])
-    d = datetime.date(y, m, parts[2])
-    return d, d
+    y, m, d = parse_date(text)
+    if m is None:
+        return Tag(ordinal(y, 1, 1)), Tag(ordinal(y, 12, 31))
+    if d is None:
+        return Tag(ordinal(y, m, 1)), Tag(ordinal(y, m, days_in_month(y, m)))
+    o = ordinal(y, m, d)
+    return Tag(o), Tag(o)
 
 
 # Erzählzeit (#379): Tag 0 liegt intern auf einem festen Datum, damit Sortierung und Prüfungen gleich bleiben.
 # Angezeigt wird nie dieses Datum, sondern „Tag N“.
-EPOCH_BASE = datetime.date(2001, 1, 1)
+EPOCH_BASE = Tag(ordinal(2001, 1, 1))
+MAX_DAY = Tag(ordinal(9999, 12, 31))   # wie bisher datetime.date.max für offene Enden
 WEEKDAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
 WEEKDAY_DE = ('Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag')
 WEEKDAY_EN = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
@@ -106,7 +249,7 @@ def relative(e):
 
 
 def day_interval(day):
-    d = EPOCH_BASE + datetime.timedelta(days=day)
+    d = Tag(int(EPOCH_BASE) + int(day))
     return d, d
 
 
@@ -139,7 +282,7 @@ def sort_key(e):
     start, _ = bounds(e)
     if start and relative(e):   # Erzählzeit (#379): innerhalb eines Tags die Reihenfolge der Einträge (Uhrzeit wird nur angezeigt)
         return (0, start[0], start[1], '', e['id'])
-    return (0, start[0], start[1], '', e['id']) if start else (1, datetime.date.max, datetime.date.max, '', e['id'])
+    return (0, start[0], start[1], '', e['id']) if start else (1, MAX_DAY, MAX_DAY, '', e['id'])
 
 
 def time_label(e):
@@ -162,9 +305,9 @@ def date_label(e, language='de'):
     if e.get('date_text') and language != 'en':
         text = e['date_text']
     elif e.get('kind') == 'span':
-        text = f'{e.get("from") or "?"}–{e.get("to") or ""}'
+        text = f'{date_text_label(e.get("from"), language) or "?"}–{date_text_label(e.get("to"), language)}'
     else:
-        text = e.get('date') or ('undated' if language == 'en' else 'ohne Datum')
+        text = date_text_label(e.get('date'), language) or ('undated' if language == 'en' else 'ohne Datum')
     return ('~' if e.get('estimated') and not e.get('date_text') else '') + text
 
 
@@ -216,8 +359,8 @@ def findings(data, names=None, language='de'):
         for b in items:
             b_start, b_end = bounds(b)
             if last is not None and reach is not None and b_start[0] > reach + ONE_DAY:
-                until = day_label(last['day_to'], language) if relative(last) and isinstance(last.get('day_to'), int) else last.get('to')
-                since = day_label(b['day'], language) if relative(b) else b.get('from')   # Erzählzeit: „Tag N“ (#409)
+                until = day_label(last['day_to'], language) if relative(last) and isinstance(last.get('day_to'), int) else date_text_label(last.get('to'), language)
+                since = day_label(b['day'], language) if relative(b) else date_text_label(b.get('from'), language)   # Erzählzeit: „Tag N“ (#409)
                 add('gap', f'{who(c)}: nothing between “{last["what"]}” (until {until}) and “{b["what"]}” (from {since})'
                     if en else f'{who(c)}: zwischen „{last["what"]}“ (bis {until}) und „{b["what"]}“ (ab {since}) '
                            'fehlt ein Abschnitt', [last['id'], b['id']])
@@ -315,8 +458,7 @@ def text_interval(when):
     dates = []
     for m in DMY.finditer(when):
         try:
-            d = datetime.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
-            dates.append((d, d))
+            dates.append(interval(f'{int(m.group(3)):04d}-{int(m.group(2)):02d}-{int(m.group(1)):02d}'))
         except ValueError:
             return None
     for m in ISO.finditer(when):
@@ -350,7 +492,7 @@ def text_findings(base, config, data, language='de'):
         ids = sorted({ev['id'], entry['id']})
         start, end = bounds(entry)
         span = (start[0], (end or start)[1]) if start and (entry.get('kind') != 'span' or end) else \
-            ((start[0], datetime.date.max) if start else None)
+            ((start[0], MAX_DAY) if start else None)
         said = text_interval(ev.get('when'))
         if span and said and (said[1] < span[0] or said[0] > span[1]):
             out.append({'kind': 'text', 'entries': ids, 'text':
@@ -417,9 +559,18 @@ def references(base, config, data):
         for f in ('date', 'from', 'to'):
             try:
                 interval(e.get(f))
-            except ValueError:
-                errors.append(f'{where}: {f} ist kein gültiges Datum')
+            except ValueError as ex:
+                if 'Jahr 0' in str(ex):
+                    errors.append(f'{where}: {f} hat kein Jahr 0 (58 v. Chr. ist „-0058“; ISO zählt anders)')
+                else:
+                    errors.append(f'{where}: {f} ist kein gültiges Datum')
     return errors
+
+
+def before_christ(e):
+    """Trägt der Eintrag ein Datum vor Christus? Die gepinnte Grafik (Widget „zeitleiste“) rechnet ohne Vorzeichen
+    und zeichnet solche Einträge noch nicht; sie werden im Widget deshalb ausgelassen und benannt (#1204)."""
+    return any(str(e.get(f) or '').startswith('-') for f in ('date', 'from', 'to'))
 
 
 def char_names(config):
@@ -485,7 +636,7 @@ def text_view(base, config, status=None, language='de'):
             wd = weekday_of(e['day'], data.get('epoch'), language)
             y += f' ({wd})' if wd else ''
         else:
-            y = start[0].year if start else None
+            y = year_label(start[0].year, language) if start else None
         if y != year:
             lines += ['', f'*{y if y else t["undated"]}*']
             year = y
@@ -523,8 +674,12 @@ def widget_values(base, config):
                 lanes.append(k)
         place = places.get(e.get('place'), e.get('place') or '')
         ch = chapters.get(e.get('chapter'))
-        row = {'id': e['id'], 'kind': e['kind'], 'lo': str(start[0]) if start else '', 'hi': str(start[1]) if start else '',
-               'end_lo': str(end[0]) if end and e['kind'] == 'span' else '', 'end_hi': str(end[1]) if end and e['kind'] == 'span' else '',
+        bce = before_christ(e)   # Achse der gepinnten Grafik kennt kein v. Chr.: leer lassen statt falsch einordnen
+        row = {'id': e['id'], 'kind': e['kind'], 'bce': bce,
+               'lo': '' if bce or not start else iso(start[0]), 'hi': '' if bce or not start else iso(start[1]),
+               'end_lo': '' if bce or not (end and e['kind'] == 'span') else iso(end[0]),
+               'end_hi': '' if bce or not (end and e['kind'] == 'span') else iso(end[1]),
+               'lo_day': int(start[0]) if start else None, 'hi_day': int(start[1]) if start else None,
                'open': e['kind'] == 'span' and bool(start) and not end, 'label': date_label(e), 'what': e['what'],
                'status': e.get('status', ''), 'estimated': bool(e.get('estimated')), 'lanes': keys,
                'people': ', '.join(names.get(c, c) for c in e.get('characters') or []), 'place': place,
@@ -532,22 +687,30 @@ def widget_values(base, config):
         if relative(e) and e['id'] in day_pos:   # Erzählzeit (#379): Lage auf der Tagesachse, ohne Uhrzeit zwischen den Nachbarn (#394)
             row['minutes'] = round(day_pos[e['id']])
         rows.append(row)
-        if ch and start:
+        if ch and start and not bce:
             last = (end or start)[1]
             lo, hi = band.get(ch[0], (start[0], last))
             band[ch[0]] = (min(lo, start[0]), max(hi, last))
     lane_rows = [{'key': k, 'label': 'Ohne Figur' if k == '@none' else names.get(k, k)} for k in lanes]
-    chapter_rows = [{'label': f'K{n}', 'lo': str(lo), 'hi': str(hi)} for n, (lo, hi) in sorted(band.items())]
+    chapter_rows = [{'label': f'K{n}', 'lo': iso(lo), 'hi': iso(hi)} for n, (lo, hi) in sorted(band.items())]
     hints = [f for f in found if f['kind'] != 'undated']
+    untimed = [e for e in entries if before_christ(e)]
+    count = len(hints) + (1 if untimed else 0)   # der Hinweis zur Achse zählt mit
     values = {'PROJECT_TITLE_SHORT': config['project'].get('title_short') or config['project'].get('title') or '',
               'COUNT_TEXT': f'{len(entries)} {"Eintrag" if len(entries) == 1 else "Einträge"} · '
-                            + (f'{len(hints)} {"Hinweis" if len(hints) == 1 else "Hinweise"}' if hints else 'keine Hinweise'),
+                            + (f'{count} {"Hinweis" if count == 1 else "Hinweise"}' if count else 'keine Hinweise'),
               'TIMELINE_JSON': json.dumps(dict({'entries': rows, 'lanes': lane_rows, 'chapters': chapter_rows},
-                                               **({'epoch': {'base': str(EPOCH_BASE), 'label': data['epoch'].get('label', '')}}
+                                               **({'epoch': {'base': iso(EPOCH_BASE), 'label': data['epoch'].get('label', '')}}
                                                   if data.get('epoch') else {})), ensure_ascii=False),
               'EMPTY_TEXT': '' if entries else ('Noch keine Chronologie. Sie entsteht im Chat aus Figuren, Schauplätzen, '
                                                  'Quellen, Recherche und gesicherten Sitzungen; gespeichert wird nur, was du auswählst.')}
     blocks = {'FINDINGS': [{'F_KIND_TEXT': KIND_DE[f['kind']], 'F_TEXT': f['text'], 'F_ENTRIES': ', '.join(f['entries'])} for f in hints]}
+    if untimed:   # nicht verschweigen: diese Einträge fehlen in der Grafik, Textfassung und Export nennen sie
+        blocks['FINDINGS'].append({'F_KIND_TEXT': 'Achse',
+                                   'F_TEXT': 'Jahre vor Christus zeichnet diese Grafik noch nicht: '
+                                            + ', '.join(f'{e["id"]} ({date_label(e)})' for e in untimed)
+                                            + '. Textfassung (`timeline --text`) und Export (`chronology.py export`) nennen sie.',
+                                   'F_ENTRIES': ', '.join(e['id'] for e in untimed)})
     return values, blocks
 
 
@@ -614,21 +777,22 @@ def export_html(base, config, language='de'):
                     lanes.append(k)
         left, width, lane_h, top = 160, 760, 34, 30
         if rel:   # Erzählzeit (#379): Achse in Tagen, Uhrzeit als Bruchteil des Tags
-            d0, d1 = lo, hi + ONE_DAY
-            total = (d1 - d0).days or 1
-            x = lambda d, m=0: left + width * ((d - d0).days + m / 1440) / total
+            d0, d1 = int(lo), int(hi) + ONE_DAY
+            total = (d1 - d0) or 1
+            x = lambda d, m=0: left + width * (int(d) - d0 + m / 1440) / total
         else:
-            total = (datetime.date(y1, 1, 1) - datetime.date(y0, 1, 1)).days or 1
-            x = lambda d, m=0: left + width * (d - datetime.date(y0, 1, 1)).days / total
+            year0 = int(ordinal(y0, 1, 1))
+            total = int(ordinal(y1, 1, 1)) - year0 or 1
+            x = lambda d, m=0: left + width * (int(d) - year0) / total
         parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {left + width + 20} {top + lane_h * len(lanes) + 30}" '
                  f'role="img" aria-label="{esc(t["title"].lstrip("#🕰️ "))}">']
         if rel:
-            days = (d1 - d0).days
+            days = d1 - d0
             step = max(1, days // 12)
-            ticks = [(d0 + datetime.timedelta(days=i), day_label((d0 - EPOCH_BASE).days + i, language)) for i in range(0, days + 1, step)]
+            ticks = [(Tag(d0 + i), day_label(int(d0 + i - EPOCH_BASE), language)) for i in range(0, days + 1, step)]
         else:
             step = max(1, (y1 - y0) // 10)
-            ticks = [(datetime.date(y, 1, 1), str(y)) for y in range(y0, y1 + 1, step)]
+            ticks = [(Tag(ordinal(y, 1, 1)), year_label(y, language)) for y in range(y0, y1 + 1, step) if y != 0]
         for d, label in ticks:
             xx = x(d)
             parts.append(f'<line x1="{xx:.1f}" y1="{top - 8}" x2="{xx:.1f}" y2="{top + lane_h * len(lanes)}" stroke="#ddd"/>'

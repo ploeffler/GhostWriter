@@ -1,1 +1,6 @@
-/* Buchchronologie: Platzhalter aus Q352 (#1408); Regeln folgen mit dem Modul. */
+/* ---------- Buchchronologie (#1204): Achse mit Jahren vor Christus ----------
+   Genutzt von `buch-chronologie-web.js` (GW_CHRONO.axisHTML); die Zeitleiste selbst zeigt noch das Widget „zeitleiste“. */
+.gw-chr-achse{overflow-x:auto;margin:6px 0 10px}
+.gw-chr-achse svg{display:block;min-width:320px}
+.gw-chr-achse line{stroke:var(--border-strong);stroke-width:1}
+.gw-chr-achse text{fill:var(--text-secondary);font-size:var(--font-11);font-variant-numeric:tabular-nums}
