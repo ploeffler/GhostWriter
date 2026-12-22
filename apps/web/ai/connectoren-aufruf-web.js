@@ -115,8 +115,9 @@ function mcpAnfrageAnteil(provider, c, k, stelle){
     return {name, connector:String(c.id || ""), erlaubnis, max:Number(c.aufrufe_lauf) || 0};
   }
   if (provider === "openai"){
+    /* `authorization` ist das Token selbst; OpenAI setzt `Bearer` beim Aufruf davor. */
     stelle.tools.push({type:"mcp", server_label:name, server_url:k.mcp_url, allowed_tools:erlaubnis,
-      require_approval:"never", authorization:"Bearer " + c.token});
+      require_approval:"never", authorization:c.token});
     return {name, connector:String(c.id || ""), erlaubnis, max:Number(c.aufrufe_lauf) || 0};
   }
   return null;

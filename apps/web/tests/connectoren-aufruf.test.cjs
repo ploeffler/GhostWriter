@@ -250,6 +250,7 @@ const ohneToken = (wert, token) => !JSON.stringify(wert).includes(token);
   assert.equal(oai.server_url, "https://mcp.tavily.com/mcp/");
   assert.deepEqual(Array.from(oai.allowed_tools), ["tavily_search"]);
   assert.equal(oai.require_approval, "never");
+  assert.equal(oai.authorization, TOKEN, "das Token ohne Bearer-Präfix");
   assert.equal(mcp.tools.headers["anthropic-beta"], undefined);
   mcp.release(false);
 

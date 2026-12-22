@@ -4160,8 +4160,9 @@ function mcpAnfrageAnteil(provider, c, k, stelle){
     return {name, connector:String(c.id || ""), erlaubnis, max:Number(c.aufrufe_lauf) || 0};
   }
   if (provider === "openai"){
+    /* `authorization` ist das Token selbst; OpenAI setzt `Bearer` beim Aufruf davor. */
     stelle.tools.push({type:"mcp", server_label:name, server_url:k.mcp_url, allowed_tools:erlaubnis,
-      require_approval:"never", authorization:"Bearer " + c.token});
+      require_approval:"never", authorization:c.token});
     return {name, connector:String(c.id || ""), erlaubnis, max:Number(c.aufrufe_lauf) || 0};
   }
   return null;
@@ -5696,7 +5697,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.24", APP_BUILD = "00ffda0fade4", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.24", APP_BUILD = "38a6eb14e25e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
