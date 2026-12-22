@@ -230,6 +230,8 @@ def site_repo_problems(cfg, own=''):
     value = pub.get('site_repo') if isinstance(pub, dict) else None
     if value is None:
         return [], []
+    if isinstance(value, str) and value.strip() != value:
+        return [f'public.site_repo „{value}“ hat Leerzeichen am Rand; die Form ist owner/name ohne Leerzeichen (#1782)'], []
     if not isinstance(value, str) or not SITE_REPO.match(value) or value.endswith('.git') \
             or value.split('/', 1)[1] in ('.', '..'):
         return [f'public.site_repo „{value}“ ist kein Repo-Name der Form owner/name '
