@@ -13,7 +13,7 @@ function make(o){
     S: o.S || {}, store: {get: k => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v))},
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"), $: id => (o.elements || {})[id] || null,
     document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}, jsyaml: {load: t => JSON.parse(t), dump: v => JSON.stringify(v)}},
-    navigator: {}, GW_PORTS: {}, console, confirm: () => o.confirm !== false,
+    navigator: {}, GW_PORTS: {}, console, URL, confirm: () => o.confirm !== false,
     settingsView: () => {}, librarySettingsView: () => {}, needWrite: () => {}, roleWhy: () => "",
     defaultBranch: async () => "main",
     getFile: async path => ({text: path === "ai.yml" ? JSON.stringify(aiYml) : JSON.stringify(o.schema || {})}),
@@ -22,7 +22,7 @@ function make(o){
     psCheck: (sc, v, path, out) => {},
     fetch: async () => ({ok:true, status:200, json: async () => ({data:[]})})
   };
-  harness.settings(ctx, "kiWhoCard, kiWhoCurrent, kiWhoState, kiWhoSave, kiExceptionCard, kiExceptionSave, kiExceptionOwn, kiCostCard, kiDetail, kiAdvanced, kiBody, kiProvider, kiAccessList, kiLibAi, KI_WHO, KI_EXCEPTION_ROLES, SET, S, GW_ANTHROPIC_KEY", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiWhoCard, kiWhoCurrent, kiWhoState, kiWhoSave, kiExceptionCard, kiExceptionSave, kiExceptionOwn, kiCostCard, kiDetail, kiAdvanced, kiBody, kiProvider, kiAccessList, kiLibAi, KI_WHO, KI_EXCEPTION_ROLES, SET, S, GW_ANTHROPIC_KEY, kidlZeile", ["ki-dienstlinks-web.js"], ["kontingent-web.js"]);
   ctx.settingsView = () => {};
   ctx.api.SET.aiLib = o.aiLib || {};
   ctx.api.SET.assistant = o.assistant;
@@ -42,6 +42,23 @@ function make(o){
   assert.equal(html.includes("kommt noch"), false, "kein Dienst ist mehr angekündigt");
   assert.equal(/disabled/.test(html), false, "keine Wahl ist ausgegraut");
   assert.match(html, /Gilt für die Bibliothek: <b>noch nicht gewählt<\/b>/);
+  /* Jeder Dienst führt zu Startseite, Schlüssel, Bedingungen und Datenschutz; OpenHands zusätzlich zu Kosten (#1747). */
+  const dienstLinks = {
+    "app.all-hands.dev/settings/api-keys": "OpenHands-Schlüssel",
+    "www.openhands.dev/pricing": "OpenHands-Kosten",
+    "www.openhands.dev/tos": "OpenHands-Bedingungen",
+    "platform.claude.com/keys/api-keys": "Claude-Schlüssel",
+    "www.anthropic.com/legal/privacy": "Anthropic-Datenschutz",
+    "aistudio.google.com/app/apikey": "Google-Schlüssel",
+    "ai.google.dev/gemini-api/terms": "Google-Bedingungen",
+    "platform.openai.com/api-keys": "OpenAI-Schlüssel",
+    "openai.com/policies/privacy-policy": "OpenAI-Datenschutz"
+  };
+  for (const [url, name] of Object.entries(dienstLinks)) assert.ok(html.includes(url), name + " fehlt");
+  assert.equal((html.match(/target="_blank"/g) || []).length, 17, "vier Dienste, OpenHands mit Kosten");
+  assert.equal((html.match(/rel="noopener noreferrer"/g) || []).length, 17);
+  assert.equal(/href="javascript:/i.test(html), false, "keine Skriptadresse");
+  assert.equal(/href="http:\/\//i.test(html), false, "nur https");
   assert.match(html, /nur in diesem Browser|in diesem Browser gespeichert|noch kein Schlüssel in diesem Browser/);
 
   // 2. Gewählt ist der Chef aus dem Zugangsregister, sonst der Standard der Bibliothek
