@@ -8,8 +8,8 @@
   "$defs": {
     "date": {
       "type": "string",
-      "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$",
-      "description": "ISO-Datum, auch nur Jahr (1944) oder Monat (1944-05)"
+      "pattern": "^-?[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$",
+      "description": "Datum in der Zählung der Chronologie: Jahr (1944), Monat (1944-05) oder Tag (1944-05-12); ein führendes Minus heißt vor Christus (-0058 = 58 v. Chr., -0058-05-12 = 12. Mai 58 v. Chr.). Ein Jahr 0 gibt es nicht („0000“ meldet `chronology.py check`); Tage wie 1944-02-30 prüft ebenfalls die Chronologie. Das ist die historische Zählung, nicht ISO: ISO -0058 wäre 59 v. Chr. (#1204)"
     },
     "layer": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "Spalte (#450): history, family, research oder eine eigene aus columns"}
   },
