@@ -1,4 +1,4 @@
-// Einstellungen als sieben Reiter (#1582, Q396). Aufruf: node apps/web/tests/einstellungen.test.cjs
+// Einstellungen als acht Reiter (#1582, Q396). Aufruf: node apps/web/tests/einstellungen.test.cjs
 "use strict";
 const assert = require("node:assert/strict");
 const harness = require("./harness-web.cjs");
@@ -18,15 +18,16 @@ const ctx = {
   window:{scrollTo(){}}, document:{addEventListener:(n, f) => { listeners[n] = f; }, getElementById:() => null, documentElement:{style:{setProperty:(k, v) => { vars[k] = v; }}}},
   GW_PORTS:{}
 };
-const A = harness.settings(ctx, "SET_TABS, SET_TAB_KEY, setTabFrom, setStatus, setTabButton, setPanel, settingsView, setColumnsCard, setColumnsOn, setColumnsToggle, setMarginCard, setMarginOn, setMarginToggle");
+const A = harness.settings(ctx, "SET_TABS, SET_TAB_KEY, setTabFrom, setStatus, setTabButton, setPanel, settingsView, setColumnsCard, setColumnsOn, setColumnsToggle, setMarginCard, setMarginOn, setMarginToggle",
+  ["ai/budget-web.js", "ai/connectoren-katalog-web.js", "ai/connectoren-web.js", "connectoren-ansicht-web.js"]);
 ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
 ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
 const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
 
 // Sieben Reiter in der Reihenfolge laut #1582
-assert.equal(A.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,darstellung,geraet,erweitert,fehler");
-assert.equal(A.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
+assert.equal(A.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,connectoren,darstellung,geraet,erweitert,fehler");
+assert.equal(A.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Connectoren|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
 assert.equal(A.SET_TAB_KEY, "gw.set.tab");
 // Alte Sprungziele öffnen den passenden Reiter
 assert.equal(A.setTabFrom("ki"), "ki");
@@ -46,6 +47,8 @@ assert.match(A.setStatus({...base, st:{unsaved:2, storageUsed:0}}).geraet.text, 
 assert.equal(A.setStatus({...base, ver:{warn:true, text:""}}).geraet.state, "warn");
 assert.match(A.setStatus({...base, ver:{warn:true, text:""}}).geraet.text, /Repository weicht ab/);
 assert.equal(A.setStatus(base).zugang.state, "none");
+assert.equal(A.setStatus(base).connectoren.state, "none");
+assert.match(A.setStatus(base).connectoren.text, /Standard aus/);
 assert.match(A.setStatus(base).zugang.text, /keine Schlüssel/);
 mem["gw.ki.keys"] = JSON.stringify({anthropic:"x", openhands:"y"});
 assert.equal(A.setStatus(base).zugang.state, "ok");
@@ -111,13 +114,13 @@ for (const t of A.SET_TABS){
 
 (async () => {
   ctx.S.owner = "o"; ctx.S.repo = "r";
-  // alle sieben Reiter erscheinen, genau einer ist offen, keiner klappt sonst auf
+  // alle acht Reiter erscheinen, genau einer ist offen, keiner klappt sonst auf
   await A.settingsView();
-  assert.equal((app.innerHTML.match(/role="tabpanel"/g) || []).length, 7);
-  assert.equal((app.innerHTML.match(/data-act="set-tab"/g) || []).length, 7);
-  assert.equal((app.innerHTML.match(/ hidden>/g) || []).length, 6, "sechs Reiter sind zu");
+  assert.equal((app.innerHTML.match(/role="tabpanel"/g) || []).length, 8);
+  assert.equal((app.innerHTML.match(/data-act="set-tab"/g) || []).length, 8);
+  assert.equal((app.innerHTML.match(/ hidden>/g) || []).length, 7, "sieben Reiter sind zu");
   const keys = [...app.innerHTML.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(keys, ["konto", "ki", "zugang", "darstellung", "geraet", "erweitert", "fehler"]);
+  assert.deepEqual(keys, ["konto", "ki", "zugang", "connectoren", "darstellung", "geraet", "erweitert", "fehler"]);
   assert.match(app.innerHTML, /id="set-konto"(?![^>]* hidden)/, "Konto ist der erste offene Reiter");
   assert.equal(mem["gw.set.tab"], "konto", "der offene Reiter wird gemerkt");
   // Inhalt je Reiter: jeder Block steht in genau einem Reiter
@@ -130,6 +133,9 @@ for (const t of A.SET_TABS){
   assert.doesNotMatch(slice("ki"), /Ausführender Dienst/, "Fachwörter erst in der Darstellung „erweitert“");
   assert.doesNotMatch(slice("ki"), /OpenAI-kompatible Schnittstelle/, "eigener Server steht in Erweitert");
   assert.match(slice("zugang"), /KI-Verbindungen/);
+  assert.match(slice("connectoren"), /id="gw-connectoren"/, "der Reiter Connectoren steht bereit (#1715, Q466)");
+  assert.match(slice("connectoren"), /Tavily/);
+  assert.match(slice("connectoren"), /Externe Dienste/);
   assert.match(slice("darstellung"), /data-act="set-editor"/);
   assert.match(slice("darstellung"), /Seitenspalten ausblenden/);
   assert.match(slice("darstellung"), /Abstand zum Fensterrand/);

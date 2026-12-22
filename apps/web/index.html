@@ -3948,14 +3948,14 @@ function connectorKarte(k, c, verbindungen, jetzt){
         <input type="number" min="0" step="0.01" value="${c.limit_eur != null ? connectorEsc(String(c.limit_eur)) : ""}" placeholder="€" data-connector-limit-eur="${connectorEsc(c.id)}" style="width:90px">
         <button class="btn" type="button" data-act="connector-limit-save" data-id="${connectorEsc(c.id)}">Speichern</button></div>
         <div class="dim">${connectorEsc(nutzung.text)}</div></td></tr>
-      <tr><td>Aufrufe je Lauf</td><td><input type="number" min="0" step="1" value="${c.aufrufe_lauf ? connectorEsc(String(c.aufrufe_lauf)) : ""}" placeholder="0 = kein Deckel" data-connector-aufrufe-lauf="${connectorEsc(c.id)}" style="width:120px"></td></tr>
+      <tr><td>Aufrufe je Lauf</td><td><div class="row" style="gap:4px"><input type="number" min="0" step="1" value="${c.aufrufe_lauf ? connectorEsc(String(c.aufrufe_lauf)) : ""}" placeholder="0 = kein Deckel" data-connector-aufrufe-lauf="${connectorEsc(c.id)}" style="width:120px"><button class="btn" type="button" data-act="connector-lauf-save" data-id="${connectorEsc(c.id)}">Speichern</button></div><div class="dim">0 = kein Deckel</div></td></tr>
     </table>
     <div style="margin-top:10px"><b style="font-size:var(--font-13)">Zuweisung zu KI-Verbindungen</b>${connectorZuweisungFeld(c, verbindungen)}</div>
     <div class="row" style="gap:6px;margin-top:10px">
       <button class="btn" type="button" data-act="connector-pruefen" data-id="${connectorEsc(c.id)}"${k.auth === "token" && !connectorTokenDa(c) ? " disabled" : ""}>Prüfen (listet Werkzeuge, kostenlos)</button>
       <button class="btn" type="button" data-act="connector-entfernen" data-id="${connectorEsc(c.id)}">Entfernen</button>
     </div>
-    <div class="dim" role="status" style="margin-top:6px">${connectorEsc(connectorPruefText(c))}</div>
+    <div class="dim" role="status" data-connector-pruef="${connectorEsc(c.id)}" style="margin-top:6px">${connectorEsc(connectorPruefText(c))}</div>
     ${tools.length ? `<div class="dim">Werkzeuge: ${tools.map(t => connectorEsc(t)).join(", ")}</div>` : ""}
   </section>`;
 }
@@ -5261,7 +5261,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.23", APP_BUILD = "25334c1af56e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.23", APP_BUILD = "3f661e111485", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7817,6 +7817,7 @@ const SET_TABS = [
   {key:"konto", icon:"ti-user", title:"Konto"},
   {key:"ki", icon:"ti-robot", title:"KI"},
   {key:"zugang", icon:"ti-lock", title:"Modelle und Verbindungen"},
+  {key:"connectoren", icon:"ti-package", title:"Connectoren"},
   {key:"darstellung", icon:"ti-message-circle", title:"Darstellung"},
   {key:"geraet", icon:"ti-device-mobile", title:"App und Gerät"},
   {key:"erweitert", icon:"ti-adjustments", title:"Erweitert"},
@@ -8207,6 +8208,13 @@ function setStatus(o){
   out.ki = kiStatus();
   const keys = Object.keys(kiKeys()).length;
   out.zugang = {state: keys ? "ok" : "none", text: keys ? `${keys} Schlüssel gespeichert` : "keine Schlüssel"};
+  if (typeof connectorenLaden === "function" && typeof connectorZustand === "function"){
+    const cs = connectorenLaden();
+    const bereit = cs.filter(c => { try { return connectorZustand(c).state === "bereit"; } catch (e) { return false; } }).length;
+    out.connectoren = cs.length
+      ? {state: bereit ? "ok" : "warn", text: `${cs.length} angelegt, ${bereit} bereit`}
+      : {state:"none", text:"Standard aus"};
+  }
   out.erweitert = {state:"none", text:"Adresse für lokale Server"};
   out.fehler = o.errs.length ? {state:"err", text:`${o.errs.length} gemerkt`} : {state:"ok", text:"keine"};
   return out;
@@ -8645,6 +8653,9 @@ async function settingsView(openGroup){
     konto: github + (typeof accRepoCard === "function" ? accRepoCard() : "") + repoCard,
     ki: kiBody(),
     zugang: kiZugangBody(),
+    connectoren: typeof connectorenAnsichtHtml === "function"
+      ? connectorenAnsichtHtml({verbindungen: typeof kiuZeilen === "function" ? kiuZeilen() : []})
+      : `<section class="card"><b>Connectoren</b><p class="dim">Die Connectoren sind in dieser Fassung nicht geladen.</p></section>`,
     darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
     geraet: version + kiModelsCard() + geraet,
     erweitert: kiServerCard() + origin + speicher + ohWatchCard(),
@@ -8657,6 +8668,15 @@ async function settingsView(openGroup){
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {settings:settingsView, "library-settings":librarySettingsView});
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal") librarySettingsButton(root); }; }
+/* Connectoren (#1715, Q466): Die Regeln stehen in ai/connectoren-web.js; hier werden nur Klicks gelesen. */
+function connectorEingabe(sel){
+  try { return typeof document !== "undefined" && document.querySelector ? document.querySelector(sel) : null; } catch (e) { return null; }
+}
+function connectorEingabeWert(sel){
+  const el = connectorEingabe(sel);
+  return el ? String(el.value == null ? "" : el.value) : "";
+}
+function connectorMeldung(kind, text){ S.msg = {kind, html:esc(text)}; }
 document.addEventListener("click", async ev => {
   const g = ev.target.closest && ev.target.closest("#gear"); if (g){ ev.preventDefault(); return settingsView(g.classList.contains("warn") ? "aktualisieren" : null); }
   const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b) return;
@@ -8701,6 +8721,98 @@ document.addEventListener("click", async ev => {
     try { await kiWhoSave(b.value); } catch (e) { const msg = (e && e.message) || String(e); if (el) el.textContent = msg; else S.msg = {kind:"err", text:msg}; return settingsView("ki"); } return; }
   if (a === "set-ki-ex-save"){ ev.preventDefault(); const el = $("setkiex"); if (el) el.textContent = "Wird gespeichert …";
     try { await kiExceptionSave(); } catch (e) { const msg = (e && e.message) || String(e); if (el) el.textContent = msg; else S.msg = {kind:"err", text:msg}; return settingsView("ki"); } return; }
+  /* Connectoren (#1715, Q466): anlegen, Token, Erlaubnisliste, Limits, Zuweisung, Prüfen, entfernen. */
+  if (a === "connector-neu"){
+    ev.preventDefault();
+    try { connectorAnlegen(b.dataset.katalog); connectorMeldung("ok", "Connector angelegt. Jetzt Token, Erlaubnisliste und Tageslimit eintragen."); }
+    catch (e) { connectorMeldung("err", (e && e.message) || String(e)); }
+    return settingsView("connectoren");
+  }
+  if (a === "connector-an"){
+    const c = connectorFinden(b.dataset.id);
+    if (c){ c.an = b.checked === true; connectorSichern(c); }
+    return settingsView("connectoren");
+  }
+  if (a === "connector-token-save"){
+    ev.preventDefault();
+    const id = b.dataset.id, v = connectorEingabeWert(`[data-connector-token="${id}"]`).trim();
+    if (!v){ connectorMeldung("err", "Bitte ein Token eingeben."); return settingsView("connectoren"); }
+    const c = connectorFinden(id);
+    if (!c) return;
+    connectorTokenSetzen(c, v);
+    const inp = connectorEingabe(`[data-connector-token="${id}"]`); if (inp) inp.value = "";
+    connectorMeldung("ok", "Token gespeichert. Es bleibt in diesem Browser und wird nie angezeigt.");
+    return settingsView("connectoren");
+  }
+  if (a === "connector-token-del"){
+    ev.preventDefault();
+    const c = connectorFinden(b.dataset.id);
+    if (c){ connectorTokenLoeschen(c); connectorMeldung("ok", "Token gelöscht."); }
+    return settingsView("connectoren");
+  }
+  if (a === "connector-erlaubnis-save"){
+    ev.preventDefault();
+    const id = b.dataset.id, c = connectorFinden(id);
+    if (!c) return;
+    connectorErlaubnisSetzen(c, connectorEingabeWert(`[data-connector-erlaubnis="${id}"]`));
+    connectorMeldung("ok", "Erlaubnisliste gespeichert. Nur diese Werkzeuge laufen.");
+    return settingsView("connectoren");
+  }
+  if (a === "connector-limit-save"){
+    ev.preventDefault();
+    const id = b.dataset.id, c = connectorFinden(id);
+    if (!c) return;
+    c.limit_aufrufe = connectorZahl(connectorEingabeWert(`[data-connector-limit-aufrufe="${id}"]`));
+    c.limit_eur = connectorZahl(connectorEingabeWert(`[data-connector-limit-eur="${id}"]`));
+    connectorSichern(c);
+    connectorMeldung(c.limit_aufrufe || c.limit_eur ? "ok" : "err", c.limit_aufrufe || c.limit_eur ? "Tageslimit gespeichert." : "Ohne Limit startet kein Aufruf. Trage Aufrufe oder Euro ein.");
+    return settingsView("connectoren");
+  }
+  if (a === "connector-lauf-save"){
+    ev.preventDefault();
+    const id = b.dataset.id, c = connectorFinden(id);
+    if (!c) return;
+    c.aufrufe_lauf = connectorZahl(connectorEingabeWert(`[data-connector-aufrufe-lauf="${id}"]`)) || 0;
+    connectorSichern(c);
+    connectorMeldung("ok", c.aufrufe_lauf ? "Aufrufe je Lauf gespeichert." : "Deckel aufgehoben; 0 heißt kein Deckel.");
+    return settingsView("connectoren");
+  }
+  if (a === "connector-gesamt-save"){
+    ev.preventDefault();
+    connectorenGesamtSetzen({
+      limit_aufrufe: connectorZahl(connectorEingabeWert("[data-connector-gesamt-aufrufe]")),
+      limit_eur: connectorZahl(connectorEingabeWert("[data-connector-gesamt-eur]"))
+    });
+    connectorMeldung("ok", "Gesamtlimit gespeichert.");
+    return settingsView("connectoren");
+  }
+  if (a === "connector-zuweisung"){
+    try {
+      const c = connectorFinden(b.dataset.id);
+      if (c) b.checked === true ? connectorZuweisen(c, b.dataset.verbindung) : connectorZuweisungEntfernen(c, b.dataset.verbindung);
+      connectorMeldung("ok", "Zuweisung gespeichert.");
+    } catch (e) { connectorMeldung("err", (e && e.message) || String(e)); }
+    return settingsView("connectoren");
+  }
+  if (a === "connector-pruefen"){
+    ev.preventDefault();
+    const id = b.dataset.id, c = connectorFinden(id);
+    if (!c) return;
+    const el = connectorEingabe(`[data-connector-pruef="${id}"]`);
+    if (el) el.textContent = "Wird geprüft (nur Werkzeugliste, kein Modell) …";
+    try { const r = await connectorPruefen(c); connectorMeldung(r.ok ? "ok" : "err", r.text); }
+    catch (e) { connectorMeldung("err", (e && e.message) || String(e)); }
+    return settingsView("connectoren");
+  }
+  if (a === "connector-entfernen"){
+    ev.preventDefault();
+    const id = b.dataset.id, c = connectorFinden(id);
+    if (!c) return;
+    if (!confirm(`Connector „${id}“ entfernen? Token und Einstellungen werden auf diesem Gerät gelöscht.`)) return;
+    connectorEntfernen(id);
+    connectorMeldung("ok", "Connector entfernt. Token und Einstellungen sind auf diesem Gerät gelöscht.");
+    return settingsView("connectoren");
+  }
   if (a === "set-anth-key-save"){ ev.preventDefault(); const v = (($("set-anth-key") || {}).value || "").trim();
     if (!v){ const el = $("setanth"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     if (typeof gwAnthropicKeyWrite !== "function"){ const el = $("setanth"); if (el) el.textContent = "Der Anthropic-Anschluss ist in dieser Fassung nicht geladen."; return; }

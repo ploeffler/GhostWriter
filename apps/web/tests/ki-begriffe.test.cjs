@@ -52,7 +52,7 @@ pruefe(api.kiZugangBody(), "Modelle und Verbindungen");
 assert.match(api.kiZugangBody(), /KI-Verbindungen/);
 
 // Reiterleiste und Statusmeldung
-assert.equal(api.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
+assert.equal(api.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Connectoren|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
 const srcE = harness.read("einstellungen-web.js");
 assert.match(srcE, /" Verbindungen bereit"/, "der Status zählt Verbindungen");
 assert.match(srcE, /" Verbindungen, Schlüssel fehlt"/, "der Status nennt fehlende Schlüssel an Verbindungen");

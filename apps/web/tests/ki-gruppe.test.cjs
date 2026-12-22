@@ -162,7 +162,7 @@ function make(o){
   assert.equal(/value="sk-/.test(html), false);
 
   // Reiterfolge (#1582): KI steht zwischen Konto und Modelle und Zugänge
-  assert.equal(api.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,darstellung,geraet,erweitert,fehler");
+  assert.equal(api.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,connectoren,darstellung,geraet,erweitert,fehler");
 
   // Verbindungstest: Ablehnung und Erfolg nennen nie den Schlüssel
   const seen = [];
