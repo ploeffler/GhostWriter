@@ -10,10 +10,12 @@
      Verbindungstest: eine winzige Anfrage. `ok:false` mit Klartext in `message`, nie mit Schlüssel.
      `opts`: `{key?, model?, fetch?, prompt?, maxTokens?}`.
    - `gwAnthropicSend(task, opts)` → `Promise<run>`
-     Ein Auftrag, ein Lauf. `task`: `{art, text?, system?, messages?, model?, maxTokens?}`; `art` aus
-     `GW_ANTHROPIC_TASKS`. `opts` wie bei `connect` (plus `signal`). `run`:
+     Ein Auftrag, ein Lauf. `task`: `{art, text?, system?, messages?, model?, maxTokens?, schema?}`; `art` aus
+     `GW_ANTHROPIC_TASKS`. `opts` wie bei `connect` (plus `signal`, `verbindung?`, `jetzt?`, `timeout_ms?`).
+     `run`:
      `{id, provider:"anthropic", model, status, text, usage, error_class, message, stop_reason,
-     started_at, duration_ms}`, `status` aus `GW_AI_STATUSES`. `stop_reason` ist der Grund, warum das Modell
+     started_at, duration_ms, json, protokoll, ohne_werkzeuge, werkzeug_grund, hinweis, server}`,
+     `status` aus `GW_AI_STATUSES`. `stop_reason` ist der Grund, warum das Modell
      aufgehört hat; `max_tokens` heißt: die Antwort ist an der Ausgabegrenze abgeschnitten. A1 führt eine
      Anfrage je Auftrag aus; Änderungspaket, Zwischenstand und Kosten folgen in A2.
    - `gwAnthropicAbort(run)` → `boolean`
@@ -25,6 +27,14 @@
    - Auftragsarten, die A1 noch nicht führt (`kapitel`, `figur`, buchweite Läufe), enden sofort mit
      `status:"error"`, `error_class:"capability_missing"` und einem Satz, der auf A2 verweist; es geht
      keine Anfrage hinaus.
+
+   Connectoren im Lauf (#1716, B5): Ist eine KI-Verbindung mit zugewiesenen Connectoren im Auftrag
+   (`opts.verbindung`), baut `ai/connectoren-aufruf-web.js` die Felder `mcp_servers`, `tools` und den
+   Beta-Kopf. Der Lauf schickt sie mit, prüft die Werkzeugnutzung in der Antwort und fällt bei Fehler,
+   Zeitüberschreitung, erschöpftem Limit, nicht erlaubtem Werkzeug oder verletzter Antwortform **ohne
+   Werkzeuge** zurück: dieselbe Anfrage noch einmal, ohne `mcp_servers`/`tools`, mit dem Grund im
+   Protokoll. `run.protokoll` trägt `{zeit, connector, werkzeug, ok, grund}`, nie ein Token;
+   `run.ohne_werkzeuge` und `run.werkzeug_grund` sagen, ob der Rückfall gegriffen hat.
 
    Die Anfrage selbst liegt hier; wer den Lauf führt (Änderungspaket, Status, Kosten), entscheidet der
    Anschluss in lauf-anschluss-web.js. */
@@ -60,6 +70,10 @@ function gwAnthropicBody(opts){
   };
   if (opts.system) body.system = String(opts.system);
   if (opts.temperature !== undefined) body.temperature = Number(opts.temperature);
+  /* Connectoren (#1716): `mcp_servers` und `tools` kommen fertig aus connectoren-aufruf-web.js. */
+  if (opts.mcp && opts.mcp.body && typeof opts.mcp.body === "object") Object.assign(body, opts.mcp.body);
+  /* Feste Antwortform: nur mit Schema; der alte Beta-Weg `output_format` wird nicht benutzt. */
+  if (opts.schema) body.output_config = {format:{type:"json_schema", schema:opts.schema}};
   return body;
 }
 function gwAnthropicOriginal(payload){
@@ -73,7 +87,9 @@ function gwAnthropicOriginal(payload){
 function gwAnthropicError(status, payload, opts){
   opts = opts || {};
   const code = Number(status) || 0;
-  const original = gwAnthropicRedact(gwAnthropicOriginal(payload), opts.key).slice(0, 200);
+  let original = gwAnthropicRedact(gwAnthropicOriginal(payload), opts.key).slice(0, 200);
+  /* Auch ein Connector-Token darf in keiner Meldung stehen (#1716). */
+  if (typeof opts.redact === "function") original = String(opts.redact(original)).slice(0, 200);
   const said = String(original).toLowerCase();
   let text;
   if (opts.missing) text = "Kein Anthropic-Schlüssel hinterlegt. Trage ihn in Einstellungen › KI ein; er wird nur in diesem Browser gespeichert.";
@@ -82,12 +98,15 @@ function gwAnthropicError(status, payload, opts){
   else if (code === 429) text = "Anthropic bremst gerade (zu viele Anfragen). Warte kurz und versuche es erneut.";
   else if (code === 413 || /too large|too long|too many tokens|context length/.test(said)) text = "Die Anfrage ist zu groß für das Modell. Kürze den Text oder nimm ein größeres Modell.";
   else if (code >= 500) text = "Anthropic ist gerade nicht erreichbar. Versuche es später erneut.";
+  else if (opts.timeout) text = "Anthropic hat nicht rechtzeitig geantwortet (Zeitüberschreitung).";
   else if (opts.aborted) text = "Die Anfrage wurde abgebrochen.";
   else if (opts.network) text = "Keine Verbindung zu Anthropic. Prüfe das Netz.";
   else text = "Anthropic hat die Anfrage abgelehnt.";
-  const cls = opts.missing ? "auth" : opts.network ? "unavailable" : GW_AI.errorClass({status:code});
-  return Object.assign({code:"ai_lauf", status:code, error_class:cls},
+  const cls = opts.missing ? "auth" : (opts.network || opts.timeout) ? "unavailable" : GW_AI.errorClass({status:code});
+  const fehler = Object.assign({code:"ai_lauf", status:code, error_class:cls},
     {message:text + (original ? " Originaltext: " + original : ""), original});
+  if (opts.timeout) fehler.timeout = true;
+  return fehler;
 }
 function gwAnthropicText(payload){
   const blocks = payload && Array.isArray(payload.content) ? payload.content : [];
@@ -112,30 +131,37 @@ async function gwAnthropicRequest(opts){
   if (!send) throw {code:"ai_lauf", error_class:"unavailable", message:"Dieser Browser kann die Anfrage nicht senden."};
   const body = gwAnthropicBody(opts);
   if (!body.model) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte ein Modell wählen."};
+  const headers = {
+    "content-type": "application/json",
+    "x-api-key": key,
+    "anthropic-version": GW_ANTHROPIC_VERSION,
+    "anthropic-dangerous-direct-browser-access": "true"
+  };
+  if (opts.mcp && opts.mcp.headers && typeof opts.mcp.headers === "object") Object.assign(headers, opts.mcp.headers);
   let res;
   try {
     res = await send(GW_ANTHROPIC_URL, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": GW_ANTHROPIC_VERSION,
-        "anthropic-dangerous-direct-browser-access": "true"
-      },
+      headers,
       body: JSON.stringify(body),
       signal: opts.signal
     });
   } catch (e) {
     const name = String((e && e.name) || "");
-    if (name === "AbortError" || (opts.signal && opts.signal.aborted)) throw gwAnthropicError(0, null, {aborted:true, key});
-    throw gwAnthropicError(0, (e && e.message) || "", {network:true, key});
+    if (name === "AbortError" || (opts.signal && opts.signal.aborted)) {
+      if (typeof opts.zeitAbgelaufen === "function" && opts.zeitAbgelaufen())
+        throw gwAnthropicError(0, null, {timeout:true, key, redact:opts.redact});
+      throw gwAnthropicError(0, null, {aborted:true, key, redact:opts.redact});
+    }
+    throw gwAnthropicError(0, (e && e.message) || "", {network:true, key, redact:opts.redact});
   }
   const payload = await (typeof res.json === "function" ? res.json().catch(() => null) : null);
   const status = Number(res.status) || (payload ? 200 : 0);
   const ok = res.ok === undefined ? status === 200 : !!res.ok;
-  if (!ok) throw gwAnthropicError(status, payload, {key});
-  if (!payload) throw gwAnthropicError(status, "Antwort ohne Inhalt", {key});
+  if (!ok) throw gwAnthropicError(status, payload, {key, redact:opts.redact});
+  if (!payload) throw gwAnthropicError(status, "Antwort ohne Inhalt", {key, redact:opts.redact});
   return {ok:true, id:String(payload.id || ""), model:String(payload.model || body.model), text:gwAnthropicText(payload),
+    content:Array.isArray(payload.content) ? payload.content : [],
     stop_reason:String(payload.stop_reason || ""), usage:gwAnthropicUsage(payload)};
 }
 /* Verbindungstest unter dem festen Namen der Schnittstelle. */
@@ -145,12 +171,85 @@ async function gwAnthropicConnect(opts){
 function gwAnthropicRunId(){
   return "ant-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
+/* Connectoren (#1716): die Werkzeugfelder kommen aus dem gemeinsamen Modul. Ohne Verbindung oder ohne
+   geladenes Modul bleibt der Lauf unverändert. */
+function gwAnthropicMcpBauen(opts){
+  if (typeof buildMcpTools !== "function" || !opts || !opts.verbindung) return null;
+  try {
+    return buildMcpTools("anthropic", {verbindung:opts.verbindung,
+      jetzt:opts.jetzt, connectoren:opts.connectoren, kosten:opts.connectorKosten}) || null;
+  } catch (e){
+    return {tools:{body:{}, headers:{}, server:[], pruef:{}}, protokoll:[], release:() => false,
+      leer:true, redact:text => String(text == null ? "" : text)};
+  }
+}
+/* Ein eigenes Zeitfenster je Versuch: der Nutzer bricht über den Lauf ab, die Zeit über den Versuch. */
+function gwAnthropicZeitfenster(controller, ms){
+  const inner = typeof AbortController === "function" ? new AbortController() : null;
+  let abgelaufen = false, timer = null;
+  const onAbort = () => { try { if (inner) inner.abort(); } catch (e) {} };
+  if (inner && controller && controller.signal && typeof controller.signal.addEventListener === "function")
+    controller.signal.addEventListener("abort", onAbort);
+  if (inner && Number(ms) > 0)
+    timer = setTimeout(() => { abgelaufen = true; try { inner.abort(); } catch (e) {} }, Math.floor(Number(ms)));
+  return {
+    signal: inner ? inner.signal : (controller ? controller.signal : undefined),
+    zeitAbgelaufen: () => abgelaufen,
+    stop(){
+      if (timer) clearTimeout(timer);
+      if (inner && controller && controller.signal && typeof controller.signal.removeEventListener === "function")
+        controller.signal.removeEventListener("abort", onAbort);
+    }
+  };
+}
+async function gwAnthropicMcpVersuch(task, opts, mcp, controller, ms, schema){
+  const zeit = gwAnthropicZeitfenster(controller, ms);
+  try {
+    return await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
+      system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
+      mcp:mcp && !mcp.leer ? mcp.tools : null, schema,
+      redact:mcp && typeof mcp.redact === "function" ? mcp.redact : null,
+      signal:zeit.signal, zeitAbgelaufen:zeit.zeitAbgelaufen});
+  } finally { zeit.stop(); }
+}
+function gwAnthropicRueckfallGrund(e){
+  if (!e) return "Fehler";
+  const msg = String(e.message || "");
+  if (e.timeout || /Zeitüberschreitung/i.test(msg)) return "Zeitüberschreitung";
+  if (e.code === "ai_budget" || /Limit|Budget/i.test(msg)) return "Limit erschöpft";
+  if (/nicht erlaubt/i.test(msg)) return "Werkzeug nicht erlaubt";
+  return "Fehler";
+}
+/* Rückfall ohne Werkzeuge: Grund ins Protokoll, Reserven frei, dieselbe Anfrage noch einmal ohne
+   `mcp_servers`/`tools`. Die feste Antwortform gilt weiter. */
+async function gwAnthropicMcpRueckfall(task, opts, mcp, controller, run, ms, grund, schema){
+  if (controller && controller.signal && controller.signal.aborted)
+    throw gwAnthropicError(0, null, {aborted:true, key:opts.key,
+      redact:mcp && typeof mcp.redact === "function" ? mcp.redact : null});
+  const fb = typeof fallbackOhneWerkzeuge === "function"
+    ? fallbackOhneWerkzeuge(run, {mcp, grund})
+    : {grund};
+  if (typeof fallbackOhneWerkzeuge !== "function" && mcp && typeof mcp.release === "function") mcp.release(false);
+  const g = String(fb.grund || grund || "Fehler");
+  run.ohne_werkzeuge = true;
+  run.werkzeug_grund = g;
+  run.hinweis = "Ohne Werkzeuge geantwortet: " + g + ". Der Lauf hat die Connectoren nicht genutzt.";
+  const out = await gwAnthropicMcpVersuch(task, opts, null, controller, ms, schema);
+  if (schema && typeof mcpFormVerwerten === "function"){
+    const form = mcpFormVerwerten(out, {schema});
+    if (!form.ok) throw {code:"ai_lauf", error_class:"invalid",
+      message:(form.message || "Die Antwort entspricht nicht der festen Form.") + " Auch ohne Werkzeuge kam keine gültige Antwort."};
+    out.json = form.json;
+  }
+  return out;
+}
 /* Ein Lauf, der schon läuft: der Lauf selbst und das Ende als Zusage. So kann die Laufschicht den Zustand
    abfragen, während die Antwort noch unterwegs ist. */
 function gwAnthropicRunStart(task, opts){
   task = task || {}; opts = opts || {};
   const run = {id:gwAnthropicRunId(), provider:GW_ANTHROPIC_PROVIDER, model:"", status:"pending", text:"",
-    usage:{}, error_class:"", message:"", stop_reason:"", started_at:Date.now(), duration_ms:0};
+    usage:{}, error_class:"", message:"", stop_reason:"", started_at:Date.now(), duration_ms:0,
+    protokoll:[], ohne_werkzeuge:false, werkzeug_grund:"", hinweis:"", server:[], json:null};
   const art = String(task.art || "chat");
   if (GW_ANTHROPIC_TASKS.indexOf(art) < 0) {
     run.status = "error";
@@ -162,18 +261,65 @@ function gwAnthropicRunStart(task, opts){
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   if (controller) GW_ANTHROPIC_RUNS[run.id] = controller;
   const done = (async () => {
+    const mcp = gwAnthropicMcpBauen(opts);
+    const aktiv = !!(mcp && !mcp.leer);
+    if (mcp && Array.isArray(mcp.protokoll)) run.protokoll = mcp.protokoll;
+    if (aktiv) run.server = mcp.tools.server.slice();
+    /* Zugewiesen, aber keiner bereit (aus, Limit, Token): der Lauf geht ohne Werkzeuge, und der Grund
+       steht am Lauf – der Rückfall ist nicht nur ein Fehlerfall. */
+    if (mcp && !aktiv && run.protokoll.some(z => z.ok === false)){
+      const abgelehnt = run.protokoll.find(z => z.ok === false);
+      run.ohne_werkzeuge = true;
+      run.werkzeug_grund = String(abgelehnt.grund || "");
+      run.hinweis = "Ohne Werkzeuge geantwortet: " + run.werkzeug_grund + ".";
+    }
+    const schema = task.schema || opts.schema || null;
+    const ms = Number(opts.timeout_ms) > 0 ? Number(opts.timeout_ms)
+      : (typeof GW_MCP_ZEIT_MS === "number" ? GW_MCP_ZEIT_MS : 120000);
     try {
-      const out = await gwAnthropicRequest({key:opts.key, fetch:opts.fetch, model:task.model || opts.model,
-        system:task.system, maxTokens:task.maxTokens, prompt:task.text, messages:task.messages,
-        signal:controller ? controller.signal : opts.signal});
+      let out = await gwAnthropicMcpVersuch(task, opts, aktiv ? mcp : null, controller, aktiv ? ms : 0, schema);
+      if (aktiv){
+        const aufrufe = typeof mcpAntwortAufrufe === "function" ? mcpAntwortAufrufe(out.content) : [];
+        if (typeof mcpAntwortProtokoll === "function") mcpAntwortProtokoll(run.protokoll, out.content, aufrufe);
+        const pruef = typeof mcpAufrufePruefen === "function" ? mcpAufrufePruefen(aufrufe, mcp.tools) : {ok:true, grund:""};
+        const form = typeof mcpFormVerwerten === "function" ? mcpFormVerwerten(out, {schema}) : {ok:true, json:null};
+        if (!pruef.ok || !form.ok){
+          out = await gwAnthropicMcpRueckfall(task, opts, mcp, controller, run, ms,
+            !pruef.ok ? pruef.grund : "Form verletzt", schema);
+          run.json = out.json == null ? null : out.json;
+        } else {
+          mcp.release(aufrufe.length > 0);
+          if (form.json !== null) run.json = form.json;
+        }
+      } else if (schema && typeof mcpFormVerwerten === "function"){
+        const form = mcpFormVerwerten(out, {schema});
+        if (!form.ok) throw {code:"ai_lauf", error_class:"invalid",
+          message:form.message || "Die Antwort entspricht nicht der festen Form."};
+        run.json = form.json;
+      }
       /* `max_tokens` heißt: die Antwort ist an der Ausgabegrenze abgeschnitten. Der Lauf merkt es sich,
          damit niemand einen halben Text für voll nimmt. */
       run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
       run.stop_reason = out.stop_reason;
     } catch (e) {
-      run.status = "error";
-      run.error_class = String((e && e.error_class) || "unknown");
-      run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+      /* Ein Fehler mit Werkzeugen ist kein endgültiger Fehler: erst ohne Werkzeuge versuchen. Ein Abbruch
+         durch den Nutzer bleibt ein Abbruch. */
+      if (aktiv && !run.ohne_werkzeuge && !(controller && controller.signal && controller.signal.aborted)){
+        try {
+          const out = await gwAnthropicMcpRueckfall(task, opts, mcp, controller, run, ms,
+            gwAnthropicRueckfallGrund(e), schema);
+          run.model = out.model; run.text = out.text; run.usage = out.usage; run.status = "ok";
+          run.stop_reason = out.stop_reason; run.json = out.json == null ? null : out.json;
+        } catch (e2) {
+          run.status = "error";
+          run.error_class = String((e2 && e2.error_class) || "unknown");
+          run.message = String((e2 && e2.message) || "Die Anfrage ist gescheitert.");
+        }
+      } else {
+        run.status = "error";
+        run.error_class = String((e && e.error_class) || "unknown");
+        run.message = String((e && e.message) || "Die Anfrage ist gescheitert.");
+      }
     }
     run.duration_ms = Date.now() - run.started_at;
     delete GW_ANTHROPIC_RUNS[run.id];
@@ -318,7 +464,7 @@ function gwAnthropicExecutor(){
           "Diese Auftragsart (" + art + ") kann der direkte Anthropic-Anschluss nicht; nimm OpenHands.");
       }
       const started = gwAnthropicRunStart({art, text, system:opts.system, model:opts.model,
-        maxTokens:opts.maxTokens, messages:opts.messages}, opts);
+        maxTokens:opts.maxTokens, messages:opts.messages, schema:opts.schema}, opts);
       gwAnthropicRemember(started.run);
       started.done.then(run => gwAnthropicRemember(run), () => {});
       return started.run.id;
@@ -335,7 +481,11 @@ function gwAnthropicExecutor(){
       const run = GW_ANTHROPIC_LAST[String(id || "")];
       if (!run) return {text:"", summary:null, messages:[]};
       return {text:run.text || "", summary:null, messages:[], usage:run.usage || {},
-        model:run.model || "", error_class:run.error_class || "", stop_reason:run.stop_reason || ""};
+        model:run.model || "", error_class:run.error_class || "", stop_reason:run.stop_reason || "",
+        json:run.json == null ? null : run.json,
+        protokoll:Array.isArray(run.protokoll) ? run.protokoll.slice() : [],
+        ohne_werkzeuge:run.ohne_werkzeuge === true, werkzeug_grund:run.werkzeug_grund || "",
+        hinweis:run.hinweis || ""};
     },
     async cancel(id){
       const run = GW_ANTHROPIC_LAST[String(id || "")];
