@@ -1099,3 +1099,76 @@ class SiteRepoTest(unittest.TestCase):
                 self.assertEqual(r.returncode, code, value)
                 if code:
                     self.assertIn('public.site_repo', r.stdout)
+
+
+class SiteSettingsTest(unittest.TestCase):
+    """Website der Bibliothek (#1768/Q486): `library.py site show|set` ohne Datei von Hand, Schlüssel nie sichtbar."""
+
+    TEXT = ('project:\n  title: Bibliothek\n  title_short: BIB\n\n'
+            'public:\n  site: true\n  site_repo: eigen/seite  # bleibt\n  theme: modern\n')
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        self.cfg = self.d / 'ghostwriter.yml'
+        self.cfg.write_text(self.TEXT, encoding='utf-8')
+
+    def site(self, *args, secrets='{}'):
+        env = dict(os.environ, SECRETS_PRESENT=secrets)
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/library.py'), 'site', *args, '--repo', str(self.d)],
+                              capture_output=True, text=True, env=env)
+
+    def test_show_reports_values_and_key_without_reading_it(self):
+        r = self.site('show', '--json', secrets='{"SITE_TOKEN": true}')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = json.loads(r.stdout)
+        self.assertTrue(data['site'])
+        self.assertEqual(data['site_repo'], 'eigen/seite')
+        self.assertEqual(data['theme'], 'modern')
+        self.assertEqual(data['key'], 'SITE_TOKEN')
+        self.assertEqual(data['keys'], {'SITE_DEPLOY_KEY': False, 'SITE_TOKEN': True})
+
+    def test_show_names_missing_secret(self):
+        r = self.site('show', secrets='{}')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('SITE_DEPLOY_KEY', r.stdout)
+        self.assertIn('SITE_TOKEN', r.stdout)
+        self.assertNotIn('ghp_', r.stdout)
+
+    def test_set_keeps_format_and_comments(self):
+        r = self.site('set', '--site-repo', 'neu/seite', '--theme', 'nacht', '--search', 'an', '--write')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = self.cfg.read_text(encoding='utf-8')
+        self.assertIn('# bleibt', text)
+        self.assertIn('project:\n  title: Bibliothek', text)
+        cfg = yaml.safe_load(text)
+        self.assertEqual(cfg['public']['site_repo'], 'neu/seite')
+        self.assertTrue(cfg['public']['site_repo'])   # Kommentar bleibt an der Zeile
+        self.assertEqual(cfg['public']['theme'], 'nacht')
+        self.assertIs(cfg['public']['search'], True)
+        self.assertEqual(cfg['project']['title'], 'Bibliothek')
+        self.assertIn('Website-Einstellungen der Bibliothek gespeichert', r.stdout)
+
+    def test_set_rejects_wrong_values_without_writing(self):
+        for args, needle in ((('--theme', 'grell'), 'theme'), (('--site-repo', 'ohne-schraegstrich'), 'owner/name'),
+                             (('--site-repo', 'a/b.git'), 'owner/name')):
+            with self.subTest(args=args):
+                r = self.site('set', *args, '--write')
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(needle, r.stdout)
+                self.assertEqual(self.cfg.read_text(encoding='utf-8'), self.TEXT)
+
+    def test_set_creates_public_block(self):
+        self.cfg.write_text('project:\n  title: Bibliothek\n', encoding='utf-8')
+        r = self.site('set', '--site', 'an', '--site-repo', 'eigen/seite', '--write')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cfg = yaml.safe_load(self.cfg.read_text(encoding='utf-8'))
+        self.assertIs(cfg['public']['site'], True)
+        self.assertEqual(cfg['public']['site_repo'], 'eigen/seite')
+        self.assertEqual(cfg['project']['title'], 'Bibliothek')
+
+    def test_set_needs_a_value(self):
+        r = self.site('set')
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.cfg.read_text(encoding='utf-8'), self.TEXT)
