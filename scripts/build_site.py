@@ -25,7 +25,8 @@ Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Sc
               search (Suche), feedback (issue-form | off),
               site_title (Seitentitel, #1766), shelf_sort (Reihenfolge des Regals, #1766)
   Buch:       show (Pflicht, sonst erscheint das Buch nicht), content (approved | edition | excerpt | listing),
-              downloads [pdf, epub, …], notices [Text], license (Text)
+              downloads [pdf, epub, …], notices [Text], license (Text),
+              standalone (true = als Einzelbuch zeigen, obwohl das Buch zu einer Reihe gehört, #1792)
   Auf der Seite stehen nur abgeschlossene Abschnitte (Status approved mit passendem Abschlusseintrag).
 
 Veröffentlicht wird nur, wenn das Repository öffentlich ist (nicht --private) oder public.site_repo gesetzt ist, public.site
@@ -68,6 +69,7 @@ EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
 OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.xml', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'}
+PLACEHOLDER = re.compile(r'\$\{[A-Za-z_][A-Za-z0-9_]*\}')   # nicht ersetzter Platzhalter einer Vorlage (#1791)
 SECRET_PATTERNS = {
     'GitHub-Token': r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|github_pat_[A-Za-z0-9_]{20,}',
     'API-Schlüssel (sk-)': r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}',
@@ -267,6 +269,10 @@ def book_model(entry, lib_config, meta, mode_override=None):
         'editions': [e for e in info.get('editions') or [] if e.get('tag')],
         'cover': cover_file(base), 'chapters': [],
     }
+    if pub.get('standalone') is True:
+        # #1792: nur die Darstellung auf der Website nimmt den Band aus der Reihe; Regal, Pfadleiste,
+        # Reihen-Feeds und Bandzahl behandeln ihn wie ein Buch ohne Reihe. Die Reihe bleibt für die übrigen Bände.
+        model['series'], model['volume'] = '', 0
     if mode == 'listing':
         return model
     structure = (config.get('structure') or {}).get('chapters') or []
@@ -322,7 +328,7 @@ class Site:
         self.link_repo = '' if (args.private and self.site_repo) else args.repo
         self.issues = bool(args.issues) and self.pub.get('feedback', 'off') == 'issue-form' and bool(self.link_repo)
         self.index = []
-        self.feed = ''   # Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028)
+        self.feed = ''   # Titel der Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028); der Link entsteht je Seite (#1791)
         self.feed_label = 'Änderungen'
         self.series_feed_links = []
 
@@ -384,10 +390,14 @@ class Site:
         theme = '<link rel="stylesheet" href="%sthema.css">' % base
         if (self.out / 'theme.css').is_file():
             theme += '\n<link rel="stylesheet" href="%stheme.css">' % base
+        # Der Feed-Link braucht das Präfix der jeweiligen Seite; Template.substitute ersetzt nicht rekursiv,
+        # deshalb entsteht die Zeile hier statt vorab mit Platzhalter (#1791).
+        feed = (f'<link rel="alternate" type="application/rss+xml" title="{esc(self.feed)}" href="{base}rss.xml">'
+                if self.feed else '')
         markup = Template(self.template('base.html')).safe_substitute(
             lang=self.lang, title=esc(f'{title} – {self.name}' if title != self.name else self.name),
             site_name=esc(self.name), base=base, nav=' '.join(nav), body=body, theme=theme,
-            logo=self.logo_name, skip=esc(self.t['skip']), built=esc(self.t['built']), feed=self.feed,
+            logo=self.logo_name, skip=esc(self.t['skip']), built=esc(self.t['built']), feed=feed,
             footer=esc(license_text), description=esc(description or self.description))
         target = self.out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -677,14 +687,15 @@ def build_feed(site, models, args):
         target.write_text(xml, encoding='utf-8')
         site.series_feed_links.append((title, rel))
     text = site_feeds.TEXT.get(site.lang, site_feeds.TEXT['de'])
-    site.page('aenderungen.html', text['history'], site_feeds.history_html(site.name, base, site.lang, events))
     site.feed_label = text['history']
-    site.feed = f'<link rel="alternate" type="application/rss+xml" title="{esc(text["feed_link"])}" href="${{base}}rss.xml">'
+    site.feed = text['feed_link']   # Link im Seitenkopf entsteht je Seite aus dem Titel (#1791)
+    site.page('aenderungen.html', text['history'], site_feeds.history_html(site.name, base, site.lang, events))
     print(f'✓ Feed: {len(events)} Meldungen, höchstens {site_feeds.MAX}', file=sys.stderr)
 
 
 def scan_output(out):
-    """Unerlaubte Pfade, Dateiarten und Schlüsselmuster in der fertigen Seite; nie die Werte nennen."""
+    """Unerlaubte Pfade, Dateiarten, Schlüsselmuster und übrig gebliebene Platzhalter in der fertigen Seite;
+    nie die Werte nennen."""
     problems = []
     for p in sorted(Path(out).rglob('*')):
         if p.is_symlink():
@@ -704,6 +715,9 @@ def scan_output(out):
         for name, pattern in SECRET_PATTERNS.items():
             if re.search(pattern, text):
                 problems.append(f'{rel}: Schlüsselmuster ({name})')
+        if p.suffix.lower() == '.html' and PLACEHOLDER.search(text):
+            # Ein stehen gebliebener Platzhalter heißt: eine Vorlage wurde nicht ersetzt (#1791).
+            problems.append(f'{rel}: Platzhalter der Vorlage nicht ersetzt')
     return problems
 
 
