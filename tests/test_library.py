@@ -1020,6 +1020,13 @@ class SiteRepoTest(unittest.TestCase):
                 self.assertTrue(errors, value)
                 self.assertIn('owner/name', errors[0])
 
+    def test_leerzeichen_am_rand_werden_genannt(self):   # #1782
+        for value in (' owner/name', 'owner/name ', 'owner/name\n'):
+            with self.subTest(value=value):
+                errors, _ = self.problems({'public': {'site': True, 'site_repo': value}})
+                self.assertTrue(errors, value)
+                self.assertIn('Leerzeichen', errors[0])
+
     def test_ohne_site_nur_hinweis(self):
         errors, warnings = self.problems({'public': {'site_repo': 'owner/name'}})
         self.assertEqual(errors, [])
