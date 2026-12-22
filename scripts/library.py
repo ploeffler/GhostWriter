@@ -243,6 +243,61 @@ def site_repo_problems(cfg, own=''):
     return [], warnings
 
 
+SITE_KEYS = ('SITE_DEPLOY_KEY', 'SITE_TOKEN')
+
+
+def public_field_schema(field):
+    """Regel eines Feldes aus dem Block public (schemas/ghostwriter.schema.json); {} ohne lesbares Schema."""
+    try:
+        schema = json.loads((ROOT / 'schemas' / 'ghostwriter.schema.json').read_text(encoding='utf-8'))
+        return schema['properties']['public']['properties'].get(field) or {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def site_keys(previous=None):
+    """{Secret-Name: True|False|None} für die Schlüssel des Seiten-Repos; None = Stand unbekannt (ohne SECRETS_PRESENT)."""
+    import secret_check
+    present = secret_check.presence()
+    if present is None:
+        return {n: (previous or {}).get(n) for n in SITE_KEYS}
+    return {n: present.get(n) is True for n in SITE_KEYS}
+
+
+def site_state(cfg, own='', previous=None):
+    """Zustand der Website in der Bibliothek (#1768): Werte, Vorhandensein der Schlüssel, Befunde.
+
+    Schlüsselwerte werden nie gelesen; `key` nennt nur den Namen des gefundenen Secrets.
+    """
+    pub = (cfg or {}).get('public')
+    pub = pub if isinstance(pub, dict) else {}
+    errors, warnings = site_repo_problems(cfg, own=own)
+    known = site_keys(previous)
+    return {'site': pub.get('site') is True, 'site_repo': str(pub.get('site_repo') or ''),
+            'theme': str(pub.get('theme') or public_field_schema('theme').get('default') or 'neutral'),
+            'search': pub.get('search') is True,
+            'feedback': str(pub.get('feedback') or 'off'),
+            'key': next((n for n in SITE_KEYS if known.get(n)), ''),
+            'keys': {n: known.get(n) for n in SITE_KEYS},
+            'errors': errors, 'warnings': warnings}
+
+
+def site_values(values):
+    """Werte prüfen und für den Block public übersetzen; ValueError nennt den erlaubten Wert."""
+    out = {}
+    for field, value in (values or {}).items():
+        if field == 'site_repo':
+            pattern = public_field_schema('site_repo').get('pattern') or SITE_REPO.pattern
+            if value and (not re.match(pattern, value) or value.endswith('.git')):
+                raise ValueError(f'Seiten-Repo „{value}“ ist kein Name der Form owner/name')
+        elif field in ('theme', 'feedback'):
+            allowed = public_field_schema(field).get('enum') or ()
+            if value not in allowed:
+                raise ValueError(f'{field} „{value}“ ist nicht erlaubt: {", ".join(allowed)}')
+        out[field] = value
+    return out
+
+
 def name_check(title_short, book_list, manifest=None):
     """Branch-Name und Tag-Slug für ein neues Buch; taken = Liste der Gründe, warum er vergeben ist."""
     s = slug(title_short)
@@ -653,13 +708,23 @@ def set_project_fields(text, fields):
 
 def set_structure_fields(text, fields):
     """Felder im Block structure setzen; fehlende Felder hinter den vorhandenen einfügen (#707)."""
+    return set_block_fields_new(text, 'structure', fields)
+
+
+def set_public_fields(text, fields):
+    """Felder im Block public setzen; fehlt der Block, ihn anlegen (#1768)."""
+    return set_block_fields_new(text, 'public', fields)
+
+
+def set_block_fields_new(text, top, fields):
+    """Felder im Block `top` setzen; fehlt der Block, ihn mit diesen Feldern anlegen."""
     lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if re.match(r'^structure:\s*(#.*)?$', line)), None)
+    start = next((i for i, line in enumerate(lines) if re.match(rf'^{re.escape(top)}:\s*(#.*)?$', line)), None)
     if start is None:
         if not fields:
             return text
         body = ''.join(f'  {key}: {json.dumps(value, ensure_ascii=False)}\n' for key, value in fields.items())
-        return text.rstrip('\n') + '\nstructure:\n' + body
+        return text.rstrip('\n') + f'\n{top}:\n' + body
     end = start + 1
     while end < len(lines) and (not lines[end].strip() or re.match(r'^\s', lines[end]) or re.match(r'^-\s', lines[end])):
         end += 1
@@ -834,9 +899,74 @@ def load_manifest():
     return yaml.safe_load((ROOT / MANIFEST).read_text(encoding='utf-8'))
 
 
+def site_command(ap, a):
+    """`site show|set` (#1768): Website der Bibliothek ansehen und einstellen, ohne die Datei von Hand zu ändern.
+
+    Schlüssel werden nur als vorhanden oder fehlend genannt, nie ausgegeben.
+    """
+    cfg_file = Path(a.repo, 'ghostwriter.yml')
+    text = cfg_file.read_text(encoding='utf-8') if cfg_file.is_file() else ''
+    cfg = (yaml.safe_load(text) or {}) if text.strip() else {}
+    action = a.title or 'show'
+    if action == 'show':
+        data = site_state(cfg, own=own_repo(a.repo))
+        if a.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            if data['key']:
+                key_line = f'{data["key"]} vorhanden'
+            elif any(data['keys'].values()):
+                key_line = 'vorhanden: ' + ', '.join(n for n, v in data['keys'].items() if v)
+            elif all(v is None for v in data['keys'].values()):
+                key_line = 'Stand unbekannt (SECRETS_PRESENT fehlt)'
+            else:
+                key_line = 'kein Schlüssel gefunden: Secret SITE_DEPLOY_KEY (Deploy-Key) oder SITE_TOKEN anlegen'
+            print(f'Website: {"an" if data["site"] else "aus"}')
+            print(f'Seiten-Repo: {data["site_repo"] or "–"}')
+            print(f'Thema: {data["theme"]} · Suche: {"an" if data["search"] else "aus"} · Rückmeldung: {data["feedback"]}')
+            print(f'Schlüssel: {key_line}')
+            for w in data['warnings']:
+                print(f'⚠ {w}')
+            for e in data['errors']:
+                print(f'✗ {e}')
+        return 1 if data['errors'] else 0
+    if action != 'set':
+        ap.error('site show | site set')
+    values = {}
+    if a.site:
+        values['site'] = a.site == 'an'
+    if a.site_repo is not None:
+        values['site_repo'] = a.site_repo.strip()
+    if a.theme:
+        values['theme'] = a.theme
+    if a.search:
+        values['search'] = a.search == 'an'
+    if a.feedback:
+        values['feedback'] = 'issue-form' if a.feedback == 'an' else 'off'
+    if not values:
+        ap.error('site set braucht mindestens eine Angabe: --site, --site-repo, --theme, --search, --feedback')
+    try:
+        checked = site_values(values)
+    except ValueError as error:
+        print(f'✗ {error}')
+        return 1
+    new = set_public_fields(text, checked)
+    problems, _ = site_repo_problems(yaml.safe_load(new) or {}, own=own_repo(a.repo))
+    if problems:
+        print('✗ ' + '; '.join(problems))
+        return 1
+    if not a.write:
+        sys.stdout.write(new)
+        return 0
+    cfg_file.write_text(new, encoding='utf-8')
+    print('✓ gespeichert: ' + ', '.join(f'{k}: {json.dumps(v, ensure_ascii=False)}' for k, v in checked.items()))
+    print('Commit: Website-Einstellungen der Bibliothek gespeichert')
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', choices=['list', 'name', 'check', 'build', 'new', 'is', 'check-program', 'sessions'])
+    ap.add_argument('cmd', choices=['list', 'name', 'check', 'build', 'new', 'is', 'check-program', 'sessions', 'site'])
     ap.add_argument('title', nargs='?')
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--namespace', default='refs/remotes/origin', help='Git-Namespace der Branches (Tests: refs/heads)')
@@ -849,6 +979,12 @@ def main(argv):
     ap.add_argument('--create', action='store_true', help='bei new: Branch lokal anlegen und committen')
     ap.add_argument('--series', default='', help='bei new --create: als nächster Band in diese Serie (ser-…, #116)')
     ap.add_argument('--subsections', action='store_true', help='bei new --create: Feingliederung einschalten (Unterabschnitte, ein Medium je Unterabschnitt, #707)')
+    ap.add_argument('--site', choices=['an', 'aus'], help='bei site set: Website veröffentlichen')
+    ap.add_argument('--site-repo', help='bei site set: Seiten-Repo owner/name (leer = Angabe entfernen)')
+    ap.add_argument('--theme', help='bei site set: Thema der Website (Werte aus dem Schema)')
+    ap.add_argument('--search', choices=['an', 'aus'], help='bei site set: Suche auf der Website')
+    ap.add_argument('--feedback', choices=['an', 'aus'], help='bei site set: Rückmeldung als Issue-Formular')
+    ap.add_argument('--write', action='store_true', help='bei site set: ghostwriter.yml schreiben')
     a = ap.parse_args(argv[1:])
     manifest = load_manifest()
     if a.cmd == 'check-program':
@@ -868,6 +1004,8 @@ def main(argv):
         yes = is_book(a.title or '', cfg, manifest, default_branch(a.repo))
         print(f'{a.title}: {"Buch" if yes else "kein Buch"}')
         return 0 if yes else 1
+    if a.cmd == 'site':
+        return site_command(ap, a)
     pulls = json.loads(Path(a.pulls).read_text(encoding='utf-8')) if a.pulls else None
     if a.cmd == 'sessions':
         print(json.dumps(session_backups(a.namespace, a.repo, pulls), ensure_ascii=False, indent=2))
