@@ -2,6 +2,7 @@
 |.kv td,.kv th{padding:5px 8px;border-top:.5px solid var(--border);vertical-align:top;font-size:var(--font-13);text-align:left}
 |.kv td:first-child{width:38%}
 |.kv{width:100%;border-collapse:collapse;margin:6px 0}
+|.libset-tabs{margin-top:10px}
 |.set-head b{font-size:var(--font-20)}
 |.set-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 |.set-panel>.card:last-child{margin-bottom:0}

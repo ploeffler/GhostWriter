@@ -20,25 +20,31 @@ const ctx = {
     querySelector:sel => els[sel] || null},
   GW_PORTS:{}, confirm:() => true
 };
-const A = harness.settings(ctx, "SET_TABS, SET_TAB_KEY, setTabFrom, setStatus, settingsView, connectorenLaden, connectorFinden, connectorenGesamtLaden",
+const A = harness.settings(ctx, "SET_TABS, LIBSET_TABS, setTabFrom, libsetTabFrom, libsetStatus, setStatus, settingsView, librarySettingsView, connectorenLaden, connectorFinden, connectorenGesamtLaden",
   ["ai/budget-web.js", "ai/connectoren-katalog-web.js", "ai/connectoren-web.js", "connectoren-ansicht-web.js"]);
 ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
 ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
+/* Die Bibliothek-Einstellungen laden ai.yml und assistant.yml über kiReadYaml; hier genügt ein leerer Stand. */
+ctx.kiReadYaml = async () => ({});
+ctx.roleWhy = () => "";
+ctx.getFile = async () => { throw {status:404, code:"http_404"}; };
+ctx.window.jsyaml = {load: () => ({}), dump: v => JSON.stringify(v)};
 function klick(dataset, extra){
   const b = {dataset, checked:extra && extra.checked, value:extra && extra.value};
   return listeners.click({target:{closest:sel => sel === "[data-act]" ? b : null}, preventDefault(){}});
 }
 (async () => {
-  // Der Reiter steht in der Reihenfolge und öffnet den Baustein.
-  assert.equal(A.setTabFrom("connectoren"), "connectoren");
-  assert.equal(A.SET_TABS.find(t => t.key === "connectoren").title, "Connectoren");
-  await A.settingsView("connectoren");
-  assert.match(app.innerHTML, /id="set-connectoren"(?![^>]* hidden)/);
+  // Der Reiter steht seit #1773 in den Bibliothek-Einstellungen und öffnet den Baustein.
+  assert.equal(A.libsetTabFrom("connectoren"), "connectoren");
+  assert.equal(A.LIBSET_TABS.find(t => t.key === "connectoren").title, "Connectoren");
+  assert.equal(A.setTabFrom("connectoren"), "", "kein Geräte-Reiter mehr");
+  await A.librarySettingsView("connectoren");
+  assert.match(app.innerHTML, /id="libset-connectoren"(?![^>]* hidden)/);
   assert.match(app.innerHTML, /id="gw-connectoren"/);
   assert.match(app.innerHTML, /Tavily/);
   assert.match(app.innerHTML, /Externe Dienste/);
-  assert.equal(A.setStatus({conn:{}, st:{unsaved:0}, errs:[], ans:null}).connectoren.state, "none");
+  assert.equal(A.libsetStatus({repo:"o/r"}).connectoren.state, "none");
 
   // Anlegen, Token speichern (maskiert), Erlaubnisliste und Limits.
   await klick({act:"connector-neu", katalog:"tavily"});
@@ -68,7 +74,7 @@ function klick(dataset, extra){
   // Hauptschalter an, Zuweisung, Gesamtlimit.
   await klick({act:"connector-an", id:"tavily"}, {checked:true});
   assert.equal(A.connectorFinden("tavily").an, true);
-  assert.equal(A.setStatus({conn:{}, st:{unsaved:0}, errs:[], ans:null}).connectoren.state, "ok", "mit Token, Erlaubnis und Limit ist der Connector bereit");
+  assert.equal(A.libsetStatus({repo:"o/r"}).connectoren.state, "ok", "mit Token, Erlaubnis und Limit ist der Connector bereit");
   await klick({act:"connector-zuweisung", id:"tavily", verbindung:"anthropic"}, {checked:true});
   assert.deepEqual(Array.from(A.connectorFinden("tavily").zuweisungen), ["anthropic"]);
   els["[data-connector-gesamt-aufrufe]"] = {value:"5"};

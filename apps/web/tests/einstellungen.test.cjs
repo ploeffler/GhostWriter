@@ -1,4 +1,5 @@
-// Einstellungen als acht Reiter (#1582, Q396). Aufruf: node apps/web/tests/einstellungen.test.cjs
+// Geräte-Einstellungen als fünf Reiter (#1582, Q396; seit #1773, Q485 ohne KI, Verbindungen und Connectoren,
+// die in den Bibliothek-Einstellungen stehen). Aufruf: node apps/web/tests/einstellungen.test.cjs
 "use strict";
 const assert = require("node:assert/strict");
 const harness = require("./harness-web.cjs");
@@ -25,17 +26,20 @@ ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persis
 ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
 const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
 
-// Sieben Reiter in der Reihenfolge laut #1582
-assert.equal(A.SET_TABS.map(t => t.key).join(","), "konto,ki,zugang,connectoren,darstellung,geraet,erweitert,fehler");
-assert.equal(A.SET_TABS.map(t => t.title).join("|"), "Konto|KI|Modelle und Verbindungen|Connectoren|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
+// Fünf Geräte-Reiter in der Reihenfolge laut #1582; KI, Verbindungen und Connectoren stehen seit #1773 in den
+// Bibliothek-Einstellungen (bibliothek-reiter.test.cjs).
+assert.equal(A.SET_TABS.map(t => t.key).join(","), "konto,darstellung,geraet,erweitert,fehler");
+assert.equal(A.SET_TABS.map(t => t.title).join("|"), "Konto|Darstellung|App und Gerät|Erweitert|Fehlermeldungen");
 assert.equal(A.SET_TAB_KEY, "gw.set.tab");
-// Alte Sprungziele öffnen den passenden Reiter
-assert.equal(A.setTabFrom("ki"), "ki");
+// Alte Sprungziele der Geräte-Einstellungen öffnen den passenden Reiter
+assert.equal(A.setTabFrom("geraet"), "geraet");
 assert.equal(A.setTabFrom("aktualisieren"), "geraet");
 assert.equal(A.setTabFrom("antworten"), "darstellung");
 assert.equal(A.setTabFrom("fachleute"), "erweitert");
 assert.equal(A.setTabFrom("gibtsnicht"), "");
 assert.equal(A.setTabFrom(null), "");
+// Die repo-weiten Sprungziele gehören nicht mehr hierher; settingsView leitet sie in die Bibliothek (#1773).
+for (const k of ["ki", "zugang", "modelle", "connectoren", "website"]) assert.equal(A.setTabFrom(k), "", k + " ist kein Geräte-Reiter");
 // Ampel je Reiter
 assert.equal(A.setStatus(base).konto.state, "ok");
 assert.match(A.setStatus(base).konto.text, /angemeldet als p · Lesen, Schreiben/);
@@ -46,14 +50,9 @@ assert.equal(A.setStatus({...base, st:{unsaved:2, storageUsed:0}}).geraet.state,
 assert.match(A.setStatus({...base, st:{unsaved:2, storageUsed:0}}).geraet.text, /2 nicht hochgeladen/);
 assert.equal(A.setStatus({...base, ver:{warn:true, text:""}}).geraet.state, "warn");
 assert.match(A.setStatus({...base, ver:{warn:true, text:""}}).geraet.text, /Repository weicht ab/);
-assert.equal(A.setStatus(base).zugang.state, "none");
-assert.equal(A.setStatus(base).connectoren.state, "none");
-assert.match(A.setStatus(base).connectoren.text, /Standard aus/);
-assert.match(A.setStatus(base).zugang.text, /keine Schlüssel/);
-mem["gw.ki.keys"] = JSON.stringify({anthropic:"x", openhands:"y"});
-assert.equal(A.setStatus(base).zugang.state, "ok");
-assert.match(A.setStatus(base).zugang.text, /2 Schlüssel gespeichert/);
-delete mem["gw.ki.keys"];
+assert.equal("ki" in A.setStatus(base), false, "die KI-Ampel steht in der Bibliothek (#1773)");
+assert.equal("zugang" in A.setStatus(base), false, "die Schlüssel-Ampel steht in der Bibliothek (#1773)");
+assert.equal("connectoren" in A.setStatus(base), false, "die Connectoren-Ampel steht in der Bibliothek (#1773)");
 assert.equal(A.setStatus({...base, errs:[{fp:"a"}, {fp:"b"}]}).fehler.state, "err");
 assert.equal(A.setStatus({...base, ans:{state:"ok", on:true}}).darstellung.text, "Kurz und klar: an");
 assert.equal(A.setStatus({...base, ans:{state:"none"}}).darstellung.state, "none");
@@ -114,13 +113,13 @@ for (const t of A.SET_TABS){
 
 (async () => {
   ctx.S.owner = "o"; ctx.S.repo = "r";
-  // alle acht Reiter erscheinen, genau einer ist offen, keiner klappt sonst auf
+  // alle fünf Reiter erscheinen, genau einer ist offen, keiner klappt sonst auf
   await A.settingsView();
-  assert.equal((app.innerHTML.match(/role="tabpanel"/g) || []).length, 8);
-  assert.equal((app.innerHTML.match(/data-act="set-tab"/g) || []).length, 8);
-  assert.equal((app.innerHTML.match(/ hidden>/g) || []).length, 7, "sieben Reiter sind zu");
+  assert.equal((app.innerHTML.match(/role="tabpanel"/g) || []).length, 5);
+  assert.equal((app.innerHTML.match(/data-act="set-tab"/g) || []).length, 5);
+  assert.equal((app.innerHTML.match(/ hidden>/g) || []).length, 4, "vier Reiter sind zu");
   const keys = [...app.innerHTML.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(keys, ["konto", "ki", "zugang", "connectoren", "darstellung", "geraet", "erweitert", "fehler"]);
+  assert.deepEqual(keys, ["konto", "darstellung", "geraet", "erweitert", "fehler"]);
   assert.match(app.innerHTML, /id="set-konto"(?![^>]* hidden)/, "Konto ist der erste offene Reiter");
   assert.equal(mem["gw.set.tab"], "konto", "der offene Reiter wird gemerkt");
   // Inhalt je Reiter: jeder Block steht in genau einem Reiter
@@ -129,18 +128,12 @@ for (const t of A.SET_TABS){
   assert.match(slice("konto"), /GitHub/);
   assert.match(slice("konto"), /Repo backup/, "Gesamtsicherung steht bei Konto");
   assert.doesNotMatch(slice("konto"), /Repo update/);
-  assert.match(slice("ki"), /Wer arbeitet für mich\?/, "die Wahl steht im Reiter KI (#1582, Q416)");
-  assert.doesNotMatch(slice("ki"), /Ausführender Dienst/, "Fachwörter erst in der Darstellung „erweitert“");
-  assert.doesNotMatch(slice("ki"), /OpenAI-kompatible Schnittstelle/, "eigener Server steht in Erweitert");
-  assert.match(slice("zugang"), /KI-Verbindungen/);
-  assert.match(slice("connectoren"), /id="gw-connectoren"/, "der Reiter Connectoren steht bereit (#1715, Q466)");
-  assert.match(slice("connectoren"), /Tavily/);
-  assert.match(slice("connectoren"), /Externe Dienste/);
+  assert.doesNotMatch(slice("konto"), /Bekannte Repositories/, "die Repository-Karte steht in der Bibliothek (#1773)");
   assert.match(slice("darstellung"), /data-act="set-editor"/);
   assert.match(slice("darstellung"), /Seitenspalten ausblenden/);
   assert.match(slice("darstellung"), /Abstand zum Fensterrand/);
   assert.match(slice("geraet"), /Repo update/, "Bibliothek aktualisieren steht bei App und Gerät");
-  assert.match(slice("geraet"), /Modell auf diesem Gerät/);
+  assert.match(slice("geraet"), /Modell auf diesem Gerät/, "das Browser-Modell bleibt bei App und Gerät (F3)");
   assert.match(slice("geraet"), /Gerät und Fähigkeiten/);
   assert.match(slice("erweitert"), /OpenAI-kompatible Schnittstelle/);
   assert.match(slice("erweitert"), /Herkunft dieser App/);
@@ -152,25 +145,22 @@ for (const t of A.SET_TABS){
   for (const block of ["Speicher auf diesem Gerät", "Modell auf diesem Gerät", "OpenAI-kompatible Schnittstelle"]){
     assert.equal((app.innerHTML.match(new RegExp(block, "g")) || []).length, 1, block + " steht nur einmal");
   }
+  // die repo-weiten Reiter sind hier weg (#1773)
+  for (const k of ["ki", "zugang", "connectoren"]) assert.equal(app.innerHTML.includes(`id="set-${k}"`), false, "kein Reiter " + k);
+  assert.doesNotMatch(app.innerHTML, /Wer arbeitet für mich\?/, "die KI-Karten stehen in der Bibliothek");
+  assert.doesNotMatch(app.innerHTML, /Schlüssel im Browser/, "die Schlüssel stehen in der Bibliothek");
+  assert.doesNotMatch(app.innerHTML, /id="gw-connectoren"/, "die Connectoren stehen in der Bibliothek");
   assert.doesNotMatch(app.innerHTML, /id="set-plugins"/, "Plugins haben auf der App-Seite keinen Reiter");
-  // #1382: keine buchbezogenen Felder in den allgemeinen Einstellungen, nur der Weg in die Bucheinstellungen
-  ctx.S.book = {branch:"buch/a", title:"Test"};
-  ctx.S.cfg = {ai_providers:{default:{provider:"anthropic", model:"claude-x"}}, cloud_consent:false};
-  await A.settingsView();
-  assert.equal(/id="ki-prov"/.test(app.innerHTML), false, "kein Anbieterfeld des Buchs");
-  assert.equal(/id="ki-model"/.test(app.innerHTML), false, "kein Modellfeld des Buchs");
-  assert.equal(/data-act="set-ki-prov-save"/.test(app.innerHTML), false, "kein Speicherknopf für den Buchwert");
-  assert.equal(/data-act="set-oh-book-optout"/.test(app.innerHTML), false, "kein Widerspruchs-Schalter des Buchs");
-  assert.equal(/<input type="checkbox"[^>]*widerspricht/.test(app.innerHTML), false, "Widerspruch nicht als Feld");
-  assert.match(app.innerHTML, /data-act="ps-open-provider"/, "Weg zu „Modellanbieter (Buch)“");
-  assert.match(app.innerHTML, /data-act="ps-open-consent"/, "Weg zu „Cloud-Übertragung (Buch)“");
-  assert.match(app.innerHTML, /Dieses Buch widerspricht der Cloud-Übertragung, für das offene Buch startet nichts/, "Zustand des Buchs wird genannt");
-  delete ctx.S.book; delete ctx.S.cfg;
   // gemerkter Reiter gilt nach dem Neuladen
   mem["gw.set.tab"] = "fehler";
   await A.settingsView();
   assert.match(app.innerHTML, /id="set-fehler"(?![^>]* hidden)/);
   assert.match(app.innerHTML, /id="set-konto"[^>]* hidden>/);
+  // ein alter, aufgewerteter Reitername führt nicht in einen leeren Reiter
+  mem["gw.set.tab"] = "ki";
+  await A.settingsView();
+  assert.match(app.innerHTML, /id="set-(konto|darstellung|geraet|erweitert|fehler)"(?![^>]* hidden)/);
+  assert.notEqual(mem["gw.set.tab"], "ki", "der alte Name wird durch einen Geräte-Reiter ersetzt");
   // Sprungziel öffnet den passenden Reiter und merkt ihn
   await A.settingsView("geraet");
   assert.match(app.innerHTML, /id="set-geraet"(?![^>]* hidden)/);

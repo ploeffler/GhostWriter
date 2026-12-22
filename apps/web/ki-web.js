@@ -3,7 +3,7 @@
    Auftragssatz über die OpenHands-Verbindung; ohne Verbindung bleibt die Action des Buchs der Weg. Die Karte zeigt
    Zähler und Stand aus dem Repository – nach einem Neuladen allein von dort, nie aus dem Gespräch. */
 const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null, open:false, busy:false,
-  runs:[], runState:{}, runJson:{}};
+  runs:[], runState:{}, runJson:{}, runResult:{}};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
   ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["tension", "Spannung und Tempo"],
   ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
@@ -150,14 +150,28 @@ function kiRunCountText(r){
   const n = r.findings, m = r.sections;
   return `${n} Befund${n === 1 ? "" : "e"}` + (m == null ? "" : ` in ${m} Abschnitt${m === 1 ? "" : "en"}`);
 }
+/* Werkzeug-Protokoll eines Laufs (#1716, Q476): nur Zeit, Connector, Werkzeug, Ergebnis und Grund.
+   Ein Token steht nie darin; Werkzeugausgaben selbst werden nicht angezeigt. */
+function kiRunProtokollHtml(res){
+  if (!res || typeof res !== "object") return "";
+  const zeilen = Array.isArray(res.protokoll) ? res.protokoll : [];
+  const ohne = res.ohne_werkzeuge === true;
+  if (!zeilen.length && !ohne) return "";
+  const rows = zeilen.map(z => `<tr><td class="dim">${esc(String(z.zeit || "").slice(11, 19))}</td><td>${esc(z.connector || "–")}</td><td>${esc(z.werkzeug || "–")}</td><td>${z.ok ? "ok" : "nein"}</td><td class="dim">${esc(z.grund || "")}</td></tr>`).join("");
+  return `<details class="gw-mcp"><summary>Werkzeug-Protokoll${ohne ? " · ohne Werkzeuge" : ""}</summary>`
+    + (ohne ? `<p class="dim" style="margin:6px 0">Rückfall ohne Werkzeuge: ${esc(res.werkzeug_grund || "Grund unbekannt")}</p>` : "")
+    + (rows ? `<table class="kv"><thead><tr><th>Zeit</th><th>Connector</th><th>Werkzeug</th><th>Ergebnis</th><th>Grund</th></tr></thead><tbody>${rows}</tbody></table>` : "")
+    + `</details>`;
+}
 function kiSessionRunsHtml(){
   const runs = (KI.runs || []).filter(r => r.id || r.at);
   if (!runs.length) return "";
   const rows = runs.map(r => {
     const st = (KI.runState || {})[r.id] || {}, js = (KI.runJson || {})[r.kind] || null;
+    const res = (KI.runResult || {})[r.id] || null;
     const stand = st.text || (r.id ? "eingereiht" : "Satz abgeschickt");
     const count = js ? kiRunCountText({findings:js.findings, sections:js.sections}) + " (Meldung des Laufs)" : "";
-    return `<tr><td><b>${esc(r.label)}</b></td><td>${esc(stand)}</td><td class="dim">${esc(count || "Zähler kommt aus dem Repository")}</td></tr>`;
+    return `<tr><td><b>${esc(r.label)}</b></td><td>${esc(stand)}</td><td class="dim">${esc(count || "Zähler kommt aus dem Repository")}${res ? kiRunProtokollHtml(res) : ""}</td></tr>`;
   }).join("");
   return `<section class="card"><b>Gestartete Läufe</b>
     <p class="dim" style="margin:6px 0">Eine Art je Auftrag. Der Zähler aus der Meldung des Laufs ist Anzeige; maßgeblich bleibt der Lauf im Repository.</p>
@@ -172,6 +186,7 @@ async function kiRunRefresh(){
       KI.runState = Object.assign(KI.runState || {}, {[r.id]: st || {}});
       if (st && (st.state === "done" || st.state === "err")){
         const res = await GW_PORTS.ai.result(r.id).catch(() => null), js = kiRunJsonBlock(res && res.text);
+        KI.runResult = Object.assign(KI.runResult || {}, {[r.id]: res || {}});
         if (js) KI.runJson = Object.assign(KI.runJson || {}, {[r.kind]: js});
       }
     } catch (e) { KI.runState = Object.assign(KI.runState || {}, {[r.id]: {state:"err", text:errText(e)}}); }
