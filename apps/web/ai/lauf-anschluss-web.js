@@ -85,7 +85,7 @@ function aiLaufAction(){
   };
   return {
     name: "action",
-    capabilities: () => ({progress:true, cancel:true, cost:false, summary:false}),
+    capabilities: () => ({progress:true, cancel:true, cost:false, summary:false, repoWrite:true}),
     async start(prompt, opts){
       opts = opts || {};
       if (!opts.inputs) throw {message:"Dieser Anschluss braucht die Felder des Formulars (Art und Bereich)."};
@@ -279,6 +279,17 @@ function aiLaufAnschluss(){
     use: name => aiLaufWegSet(name),
     capabilities: () => aiLaufImpl().capabilities(),
     uebernahme: () => aiLaufUebernahme(),
+    /* Wer den Lauf begonnen hat (#1869): die Verbindung der Kennung, sonst der bisherige Weg. */
+    dienst: id => { const e = AI_LAUF_VERBINDUNG[String(id || "")]; return e && e.row ? aiLaufName(e.row) : aiLaufImpl().name; },
+    /* Kann eine eingeschaltete Verbindung diesen Auftrag? Nur für Hinweise vor dem Start (#1869); die
+       verbindliche Prüfung bleibt in aiLaufMitRueckfall. */
+    moeglich: needs => {
+      const rows = aiLaufVerbindungen(), liste = rows.length ? rows : [null];
+      return liste.some(row => {
+        if (row && aiLaufPaarFehler(row)) return false;
+        return !gwExecutorCheck(row ? aiLaufImplFuer(row) : aiLaufImpl(), needs);
+      });
+    },
     /* Der Rahmen prüft `opts.needs` vor dem Start (#1264); ohne Angabe bleibt alles wie bisher. */
     start: (prompt, opts) => aiLaufMitRueckfall(prompt, opts),
     status: id => aiLaufImplVon(id).status(id),
