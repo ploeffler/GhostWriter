@@ -40,7 +40,8 @@ function ports(over){
     ohSessionRecord: async id => ({id, execution_status:"running", created_at:new Date().toISOString(), metrics:{accumulated_cost:0.5}, conversation_ui_url:""}),
     ohFetch: async () => null, ohHistory: () => [], ohEventList: r => r || [],
     ohRunning: st => ["running", "starting", "waiting", "pending", "in_progress"].includes(String(st || "").toLowerCase()),
-    ohCostText: () => "Kosten bisher: 0,5000 USD"
+    ohCostText: () => "Kosten bisher: 0,5000 USD",
+    kiResolveRole: () => over.paar || {provider:"openhands", model:"deepseek-v4.1-flash"}
   };
   vm.createContext(ctx);
   vm.runInContext(["ai/executor-web.js", "ai/lauf-anschluss-web.js", "ports-web.js"].map(read).join("\n") +

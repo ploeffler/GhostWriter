@@ -21,7 +21,8 @@ function ohne(over){
     ohConsentBook: () => "o/r#buch/x", ohPendingGet: () => null, ohPendingResolve: async () => null,
     ohProfileGet: () => "", ohAdoptStart: async r => r.id, ohSessionRecord: async () => null,
     ohFetch: async () => null, ohHistory: () => [], ohEventList: r => r || [],
-    ohRunning: st => ["running", "starting"].includes(String(st || "").toLowerCase()), ohCostText: () => ""
+    ohRunning: st => ["running", "starting"].includes(String(st || "").toLowerCase()), ohCostText: () => "",
+    kiResolveRole: () => ({provider:"openhands", model:"deepseek-v4.1-flash"})
   };
   vm.createContext(ctx);
   vm.runInContext([read("ai/executor-web.js"), read("ai/lauf-anschluss-web.js"), read("ports-web.js")].join("\n") +
