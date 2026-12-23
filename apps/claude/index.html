@@ -579,7 +579,10 @@ async function sectionData(id){
     SECTION_COST_HINT:costTip(x.s.cost, "Summe der Kosteneinträge", projectOnlyCosts()), SECTION_GOAL:part(t, "Ziel des Abschnitts"), SECTION_SUMMARY:part(t, "Kurzbeschreibung"), SECTION_MANUSCRIPT:ms,
     MARKER_COUNT_TEXT:markers.length ? `${markers.length} offene${markers.length === 1 ? "r" : ""} Marker` : "keine offenen Marker",
     FACT_CHECK:h.fact_check || "disabled", APPROVAL_WRITING:String(!!ap.writing || waived), APPROVAL_SECTION:String(!!ap.section),
-    WRITING_NOW_AVAILABLE:S.sample ? "true" : "false", RESEARCH_NOW_AVAILABLE:S.sample ? "true" : "false",   // „Sofort“ braucht Chat oder Modell (#759)
+    /* „Sofort“ antwortet über einen Dienst, der direkt antwortet (#759, #1870): in der Web-App über die eingeschalteten
+       Verbindungen (gwSofortBereit), in der Claude-Fassung über ihren Chat (S.sample). */
+    WRITING_NOW_AVAILABLE:(typeof gwSofortBereit === "function" ? gwSofortBereit() : !!S.sample) ? "true" : "false",
+    RESEARCH_NOW_AVAILABLE:(typeof gwSofortBereit === "function" ? gwSofortBereit() : !!S.sample) ? "true" : "false",
     PREV_SECTION_ID:pid, PREV_SECTION_PROMPT:ptx, NEXT_SECTION_ID:nid, NEXT_SECTION_PROMPT:ntx, MARKERS:markers});
   const chars = charItems();   // Figuren (#1049): Auswahl im Abschnittsformular wie scripts/render_view.py (CHARACTERS_ENABLED, ALL_CHARACTERS)
   if (chars.length){ const on = h.characters || []; d.CHARACTERS_ENABLED = "1"; d.ALL_CHARACTERS = chars.map(c => ({C_ID:c.id, C_NAME:c.name || c.id, C_ON:on.includes(c.id) ? "1" : ""})); }
@@ -681,10 +684,12 @@ function gwRender(name, data){ try {
  } catch (e) { $("gw").innerHTML = `<div class="note err">Ansicht konnte nicht dargestellt werden: ${esc(e.message || e)}</div>`; } }
 function widget(name, data, extra){ $("app").innerHTML = `<div class="one">${msgBox()}<div id="gw"></div>${extra || ""}</div>`; gwRender(name, data); patchRun(); crumbs(); window.scrollTo(0, 0); }
 /* Abschnittssteuerung an die App anpassen (#462): „Sofort“ läuft hier in der App, nicht im Chat. Ist ein Dienst mit
-   Websuche eingestellt, recherchiert die Action „Recherche“: dieser Knopf ist dann aktiv, „Sofort“ (ohne Internet) aus. */
+   Websuche eingestellt, kommt „Mit Internet“ über die Action „Recherche“ dazu; „Sofort“ bleibt, solange ein Dienst
+   direkt antwortet (#1870), und nennt sonst den Grund. */
 function patchRun(){
   const gw = $("gw"); if (!gw || !gw.querySelector(".gw-card[data-task]")) return;
-  gw.querySelectorAll('.gw-opt[data-mode="sofort"][data-available="false"]').forEach(b => { b.title = "Kein Modell verfügbar: In dieser App gibt es dafür noch keinen Chat. Nutze den Chat mit GhostWriter."; });   // Grund statt des allgemeinen Texts (#759)
+  const da = typeof gwSofortDa === "function" ? gwSofortDa() : !!S.sample;
+  gw.querySelectorAll('.gw-opt[data-mode="sofort"][data-available="false"]').forEach(b => { b.title = typeof gwSofortGrund === "function" ? gwSofortGrund() : "Kein Modell verfügbar: In dieser App gibt es dafür noch keinen Chat. Nutze den Chat mit GhostWriter."; });   // Grund statt des allgemeinen Texts (#759, #1870)
   gw.querySelectorAll('.gw-opt[data-mode="sofort"] span').forEach(sp => { const t = sp.lastChild; if (t && t.nodeType === 3) t.nodeValue = " · hier in der App"; });
   webProvider().then(w => {
     const card = gw.querySelector('.gw-card[data-task="Recherche"]'); if (!w || !card || !gw.isConnected) return;
@@ -693,8 +698,9 @@ function patchRun(){
     if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
       n.title = "Recherche mit Websuche über " + w.name + " in der Action „Recherche“";
       n.addEventListener("click", () => runStart({section_id:(S.sec && S.sec.id) || "", task:"research", mode:"web"})); }
-    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
-      n.title = "Claude hat in der App keine Websuche: Recherche mit Internet über den Knopf darüber."; }
+    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, da);
+      n.title = da ? "Recherche aus dem Wissen des Dienstes, ohne Internet: Quellen und Unsicherheiten werden gekennzeichnet."
+        : (typeof gwSofortGrund === "function" ? gwSofortGrund() : "Kein Modell verfügbar."); }
   });
 }
 function desk(name, data, extra, key){
@@ -2111,7 +2117,8 @@ function matchChar(it, items){
 async function characterSuggest(d){
   const sc = suggestScope(d.scope);
   if (!sc){ S.msg = {kind:"info", html:"<b>Das geht in dieser App noch nicht für diesen Bereich.</b> Figuren aus dem Text schlägt die App für das ganze Buch, ein Kapitel oder einen Abschnitt vor."}; return show("characters"); }
-  if (!S.sample){ S.msg = {kind:"warn", html:"Claude ist in dieser Ansicht nicht verfügbar."}; return show("characters"); }
+  if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();   // #1870: ein neu eingeschalteter Dienst gilt sofort, ohne Neuladen
+  if (!S.sample){ S.msg = {kind:"warn", html:typeof gwSofortMeldung === "function" ? gwSofortMeldung() : "Claude ist in dieser Ansicht nicht verfügbar."}; return show("characters"); }
   try {
     busy("Texte werden gelesen …");
     const files = await loadSecFiles(sc.list.map(([, , s]) => ({s})), "Texte werden gelesen");
@@ -2677,18 +2684,19 @@ function flash(kind, html){
   if (old) old.outerHTML = box; else if ($("gw")) $("gw").insertAdjacentHTML("beforebegin", box);
 }
 async function reviewAsk(d){
-  // „Frage stellen“ (#609, #630): entscheidet nichts; Claude antwortet mit dem Eintrag als Zusammenhang, die Karte bleibt offen
+  // „Frage stellen“ (#609, #630): entscheidet nichts; der Dienst antwortet mit dem Eintrag als Zusammenhang, die Karte bleibt offen
   try {
     const file = String(d.file || ""); if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file)) throw {message:"Ungültige Angabe."};
     const question = String(d.question || "").trim(); if (!question) throw {message:"Bitte eine Frage eingeben."};
-    if (!S.sample) throw {message:"Claude ist in dieser App nicht verfügbar. Stelle die Frage im Chat mit GhostWriter."};
+    if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();   // #1870: Rückfrage über jeden eingeschalteten Dienst, nicht nur über Claude
+    if (!S.sample) throw (typeof gwSofortFehler === "function" ? gwSofortFehler() : {message:"Claude ist in dieser App nicht verfügbar. Stelle die Frage im Chat mit GhostWriter."});
     const {data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === d.entry) || [])[1];
     if (!e) throw {message:`Eintrag ${d.entry} nicht gefunden.`};
-    flash("info", `<span class="spin"></span> Claude antwortet …`);
+    flash("info", `<span class="spin"></span> Der Dienst antwortet …`);
     const ctx = [`Hinweis ${e.id} (${e.abschnitt || ""}, ${e.art || ""}): ${e.grund || ""}`, e.alt ? `Alter Wortlaut: ${e.alt}` : "", e.neu ? `Vorschlag: ${e.neu}` : "", (e.varianten || []).length ? "Varianten: " + e.varianten.map((v, i) => `${i + 1}) ${v}`).join(" · ") : "", e.kontext ? `Umfeld: ${e.kontext}` : "", e.frage ? `Frage an den Autor: ${e.frage}` : ""].filter(Boolean).join("\n");
     const r = await S.sample([{role:"user", content:`Du hilfst einem Autor bei einem Prüfhinweis zu seinem Buch. Antworte auf Deutsch, knapp, in Alltagssprache, ohne Datei- oder Werkzeugnamen. Entscheide nichts und behaupte nicht, etwas gespeichert zu haben.\n\n${ctx}\n\nFRAGE DES AUTORS:\n${question}`}], {cache:false});
     flash("ok", `<b>Antwort zu ${esc(d.entry)}:</b><div style="margin-top:6px">${md(r.text || "")}</div><div class="dim" style="margin-top:6px">Es wurde nichts entschieden und nichts gespeichert.</div>`);
-  } catch (e) { flash("err", "<b>Keine Antwort.</b> " + esc(errText(e))); }
+  } catch (e) { flash("err", "<b>Keine Antwort.</b> " + esc(errText(e)) + (e && e.einstellungen === "ki" && typeof gwSofortSetupHtml === "function" ? " " + gwSofortSetupHtml() : "")); }
 }
 async function reviewDecide(d){
   // nacheinander abarbeiten, damit schnelle Klicks sich nicht überschreiben
@@ -2870,7 +2878,10 @@ async function runStart(d){
       return show("section", d.section_id); }
   }
   if (d.mode !== "immediate"){ S.msg = {kind:"info", html:"„Zeitgesteuert“ ist noch nicht verfügbar. Nimm „Sofort“."}; return show("section", d.section_id); }
-  if (!S.sample){ S.msg = {kind:"warn", html:"Claude ist in dieser Ansicht nicht verfügbar."}; return show("section", d.section_id); }
+  /* #1870: „Sofort“ antwortet über jeden eingeschalteten Dienst; welcher, entscheidet die Reihenfolge der
+     Verbindungen, nicht diese Ansicht. Ohne Dienst nennt die Meldung den Grund und führt zu den Einstellungen. */
+  if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();
+  if (!S.sample){ S.msg = {kind:"warn", html:typeof gwSofortMeldung === "function" ? gwSofortMeldung() : "Claude ist in dieser Ansicht nicht verfügbar."}; return show("section", d.section_id); }
   const x = allSecs().find(v => v.s.id === d.section_id), f = await getFile(x.s.path, S.readRef, true), h = front(f.text), ap = h.approvals || {};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   if (d.task === "writing" && !(ap.writing || waived)){ S.msg = {kind:"warn", html:"<b>KI-Entwurf ist für diesen Abschnitt nicht erlaubt.</b> Erlaube zuerst das Schreiben (unten bei „Schreiben und Abschluss“)."}; return show("section", d.section_id); }

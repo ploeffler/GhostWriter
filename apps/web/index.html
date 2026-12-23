@@ -5227,10 +5227,23 @@ function aiLaufZustimmungFehler(gesperrt){
   return {code:"ai_lauf", zustimmung:false,
     message:"Ohne Zustimmung startet nichts: " + aiLaufZustimmungWarum() + (wer ? " Betroffen: " + wer + "." : "")};
 }
+/* #1870: „Sofort“ braucht die Antwort direkt in der App. OpenHands und die GitHub-Action arbeiten im
+   Repository und geben ihr Ergebnis nicht an das Formular zurück; mit `nurDirekt` fallen sie aus der Kette,
+   statt einen Agentenlauf zu starten. Die Ansicht entscheidet das nicht selbst. */
+const AI_LAUF_DIREKT = Object.freeze(["anthropic", "openai", "google", "openai_compatible"]);
+function aiLaufDirekt(name){ return AI_LAUF_DIREKT.indexOf(String(name || "")) >= 0; }
+function aiLaufNurDirekt(rows, opts){
+  const liste = Array.isArray(rows) ? rows : [];
+  if (!(opts && opts.nurDirekt)) return liste;
+  return liste.filter(row => aiLaufDirekt(String((aiLaufImplFuer(row) || {}).name || "")));
+}
 async function aiLaufMitRueckfall(prompt, opts){
-  const rows = aiLaufVerbindungen();
+  const rows = aiLaufNurDirekt(aiLaufVerbindungen(), opts);
   if (!rows.length){
     const impl = aiLaufImpl();
+    if (opts && opts.nurDirekt && !aiLaufDirekt(String(impl.name || "")))
+      throw {code:"ai_setup", setup:true, einstellungen:"ki",
+        message:"Für diesen Auftrag antwortet kein Dienst direkt in der App. OpenHands und die GitHub-Action arbeiten im Repository und liefern kein Ergebnis an das Formular. Schalte in Einstellungen › KI eine Verbindung mit Schlüssel ein."};
     /* Ein ausdrücklich gewählter OpenHands-Weg geht nicht an der Zustimmung vorbei. */
     if (String(impl.name || "") === "openhands" && !aiLaufZustimmungOk()) throw aiLaufZustimmungFehler([]);
     const vorab = aiLaufVorab(rows);
@@ -5578,6 +5591,135 @@ function connectView(retry){
   wireRepoSelection();
   if (retry !== undefined) ($("repoPick") && selected ? $("repoPick") : $("repoIn"))?.focus();
 }
+/* Gemeinsamer Weg der „Sofort“-Aktionen (#1870, Teil A): ein Modellaufruf, der direkt in der App antwortet.
+   KI-Entwurf, Recherche ohne Internet, Figuren vorschlagen, Rückfrage der Hinweisdurchsicht und das kurze
+   Umformulieren an der Markierung rufen alle `S.sample(messages, opts)` auf. Welcher Dienst antwortet,
+   entscheidet hier die Reihenfolge der Verbindungen aus der Bibliothek (Position 1 zuerst), nicht die Ansicht.
+
+   Was hier gilt und nicht in den Ansichten:
+   - Nur Dienste, die direkt antworten (Anthropic, OpenAI, Google, OpenAI-kompatible). OpenHands arbeitet im
+     Repository und liefert kein Ergebnis an das Formular; es fällt mit `nurDirekt` aus der Kette, statt einen
+     Agentenlauf zu starten. Die GitHub-Action bleibt der Weg für alles, was ins Repository schreibt.
+   - Zustimmung der Bibliothek, Tageslimit und Schlüssel gelten wie bei jedem anderen Lauf: gestartet wird über
+     `GW_PORTS.ai`, also über dieselbe Kette mit Reservierung und Rückfall (`aiLaufMitRueckfall`).
+   - Kein Dienst, kein Knopf ohne Grund: `gwSofortGrund()` nennt den Grund im Klartext und `gwSofortSetupHtml()`
+     führt zu Einstellungen › KI.
+   - Ein Fehler trägt Klartext und Klasse; der Auftrag bleibt im Formular, weil die Ansicht ihn behält.
+   - `opts.tools` wird nicht ausgewertet: Ein direkter Modellaufruf hat keinen Repository-Zugriff. Die Ansicht
+     darf Werkzeuge mitgeben, sie gehen nicht hinaus.
+
+   Der Chat (antworten-web.js, `gwAntwortZug`) geht durch dieselbe Kette, darf aber zuerst OpenHands nehmen:
+   Er hält den Verlauf im Blick und braucht kein Ergebnis im Formular. Hier ist OpenHands bewusst draußen. */
+const GW_SOFORT_ARTEN = Object.freeze(["anthropic", "openai", "google", "openai_compatible"]);
+const GW_SOFORT_TAKT_MS = 400, GW_SOFORT_ZEIT_MS = 180000;
+const GW_SOFORT_FEHLER = Object.freeze({
+  auth: "Der Schlüssel wurde abgelehnt. Prüfe ihn in Einstellungen › KI.",
+  rate_limit: "Der Dienst bremst gerade (zu viele Anfragen). Warte kurz und versuche es erneut.",
+  quota: "Das Guthaben beim Dienst reicht nicht. Lade es auf oder nimm eine andere Verbindung.",
+  budget: "Das Tageslimit dieser Verbindung ist erreicht. Weiter geht es am nächsten Tag oder mit einer anderen Verbindung.",
+  unavailable: "Der Dienst ist gerade nicht erreichbar. Versuche es später erneut.",
+  invalid: "Der Dienst hat den Auftrag nicht angenommen; er ist vermutlich zu groß. Kürze den Text.",
+  capability_missing: "Dieser Dienst kann den Auftrag nicht. Nimm eine andere Verbindung in Einstellungen › KI."
+});
+
+function gwSofortArt(row){
+  try { if (typeof kiAccessType === "function") return String(kiAccessType(row) || ""); } catch (e) {}
+  return String((row && (row.type || row.id)) || "");
+}
+/* Die eingeschalteten Verbindungen, die selbst antworten – in ihrer Reihenfolge (Position 1 zuerst). */
+function gwSofortKette(){
+  let rows = [];
+  try { rows = typeof kiAccessList === "function" ? kiAccessList() : []; } catch (e) { rows = []; }
+  return (Array.isArray(rows) ? rows : []).filter(row => row && row.enabled && GW_SOFORT_ARTEN.indexOf(gwSofortArt(row)) >= 0);
+}
+function gwSofortBereit(){ return gwSofortKette().length > 0; }
+/* Kurzform für die Vorlagen: „Sofort“ ist möglich. In der Claude-Fassung fehlt diese Datei; dort gilt S.sample. */
+function gwSofortDa(){ return gwSofortBereit(); }
+function gwSofortName(row){ return String((row && (row.name || row.id)) || "Verbindung"); }
+/* Für Hinweise: wer zuerst gefragt wird. */
+function gwSofortErste(){
+  const kette = gwSofortKette();
+  return kette.length ? {name:gwSofortName(kette[0]), platz:Number(kette[0].position || kette[0].platz) || 1} : null;
+}
+function gwSofortGrund(){
+  return "Kein KI-Dienst eingeschaltet, der sofort antwortet. „Sofort“ braucht eine Verbindung mit Schlüssel – "
+    + "Anthropic, OpenAI, Google oder ein eigener OpenAI-kompatibler Server. OpenHands und die GitHub-Action "
+    + "arbeiten im Repository und liefern kein Ergebnis in die App. Trage den Schlüssel in Einstellungen › KI ein "
+    + "und schalte die Verbindung dort ein.";
+}
+function gwSofortFehler(){
+  return {code:"ai_setup", setup:true, einstellungen:"ki", message:gwSofortGrund()};
+}
+/* Der Weg zu den Einstellungen als Knopf; die Ansichten hängen ihn an ihre Meldung. */
+function gwSofortSetupHtml(){
+  return '<button class="link" data-act="set-ai-setup">Einstellungen › KI</button>';
+}
+/* Meldung einer Ansicht: Grund im Klartext und der Knopf zu den Einstellungen, wenn kein Dienst antwortet. */
+function gwSofortMeldung(){
+  return esc(gwSofortGrund()) + " " + gwSofortSetupHtml();
+}
+/* `S.sample` nach einer Änderung an den Einstellungen neu setzen; ohne Dienst bleibt es leer, damit die
+   Ansichten den Knopf sperren und den Grund nennen können. */
+function gwSofortAuffrischen(){
+  if (typeof S === "object" && S) S.sample = gwSofortBereit() ? gwSofortSample : null;
+  return !!(typeof S === "object" && S && S.sample);
+}
+/* Aus Nachrichten und Wahl wird der Auftrag: Frage, Systemtext, Verlauf. Ein einzelner Text bleibt ein
+   einzelner Zug; ein Verlauf geht als Liste mit, damit ein Figurengespräch seine eigenen Worte kennt. */
+function gwSofortAufgabe(messages, opts){
+  opts = opts || {};
+  const liste = (Array.isArray(messages) ? messages : []).filter(m => m && typeof m === "object");
+  const system = String(opts.system || liste.filter(m => m.role === "system").map(m => String(m.content || "")).join("\n\n")).trim();
+  const zug = liste.filter(m => m.role === "user" || m.role === "assistant")
+    .map(m => ({role:m.role, content:String(m.content || "")})).filter(m => m.content.trim());
+  const frage = zug.filter(m => m.role === "user").pop();
+  const text = String((frage && frage.content) || opts.prompt || "").trim();
+  return {text, system, messages:zug.length > 1 ? zug : []};
+}
+/* Warten, bis der Dienst geantwortet hat. Die direkten Anschlüsse melden den Zustand, die Antwort selbst
+   steht im Ergebnis; ohne Ende kommt der Klartext der Zeitüberschreitung statt eines hängenden Formulars. */
+async function gwSofortWarten(id, opts){
+  const frist = Date.now() + (Number(opts && opts.zeit_ms) > 0 ? Number(opts.zeit_ms) : GW_SOFORT_ZEIT_MS);
+  for (;;){
+    const st = await GW_PORTS.ai.status(id);
+    const state = String((st && st.state) || "");
+    if (state !== "running" && state !== "queued" && state !== "pending") return {st, state};
+    if (Date.now() > frist)
+      throw {code:"ai_lauf", error_class:"unavailable", timeout:true,
+        message:"Der KI-Dienst hat nicht rechtzeitig geantwortet (Zeitüberschreitung). Der Auftrag bleibt im Formular; versuche es erneut."};
+    await new Promise(done => setTimeout(done, GW_SOFORT_TAKT_MS));
+  }
+}
+/* `S.sample`: eine Frage, eine Antwort. Ergebnis wie bei den anderen Läufen: Text, Modell, Verbrauch. */
+async function gwSofortSample(messages, opts){
+  opts = opts || {};
+  if (!gwSofortBereit()) throw gwSofortFehler();
+  const auf = gwSofortAufgabe(messages, opts);
+  if (!auf.text) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte den Auftrag eintragen."};
+  const id = String((await GW_PORTS.ai.start(auf.text, {art:"chat", system:auf.system, messages:auf.messages,
+    model:String(opts.model || ""), maxTokens:Number(opts.maxTokens) || 0, nurDirekt:true, needs:[]})) || "");
+  if (!id) throw {code:"ai_lauf", message:"Der KI-Dienst hat keinen Lauf begonnen. Prüfe die Verbindung in Einstellungen › KI."};
+  const {st, state} = await gwSofortWarten(id, opts);
+  const res = await GW_PORTS.ai.result(id);
+  const text = String((res && res.text) || ""), klasse = String((res && res.error_class) || "");
+  if (klasse || state === "err")
+    throw {code:"ai_lauf", error_class:klasse || "unknown",
+      message:GW_SOFORT_FEHLER[klasse] || String((st && st.text) || "") || "Der Dienst hat den Auftrag nicht beendet."};
+  if (!text.trim())
+    throw {code:"ai_lauf", error_class:"invalid", message:"Der KI-Dienst hat keinen Text geliefert. Bitte noch einmal versuchen."};
+  /* Ohne Live-Ausgabe kommt der Text am Ende in einem Zug; die Ansicht zeigt ihn dann vollständig. */
+  try { if (typeof opts.onText === "function") opts.onText({text}); } catch (e) {}
+  const usd = res && res.usage ? Number(res.usage.cost_usd) : NaN;
+  const uebernahme = typeof GW_PORTS.ai.uebernahme === "function" ? String(GW_PORTS.ai.uebernahme() || "") : "";
+  return {text, model:String((res && res.model) || ""), usage:(res && res.usage) || {},
+    cost:Number.isFinite(usd) ? usd : "", stop_reason:String((res && res.stop_reason) || ""),
+    hinweis:String((res && res.hinweis) || ""), uebernahme};
+}
+GW_PORTS.sofort = {
+  bereit: gwSofortBereit, grund: gwSofortGrund, meldung: gwSofortMeldung, erste: gwSofortErste,
+  kette: () => gwSofortKette().map(row => ({name:gwSofortName(row), art:gwSofortArt(row)})),
+  auffrischen: gwSofortAuffrischen, sample: gwSofortSample
+};
 /* ---------- Netz: online/offline und Erreichbarkeit von GitHub (#662, #1454) ----------
    navigator.onLine allein ist nur ein Hinweis (WLAN ohne Internet meldet „online“). Darum zusätzlich eine kleine Anfrage an GitHub
    ohne Token und ohne Zählung gegen das Limit (rate_limit), mit Zeitlimit: beim Start, bei online/offline, beim Zurückkehren in die App und
@@ -6334,7 +6476,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.29", APP_BUILD = "167e8660e531", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.29", APP_BUILD = "ff889e9e04eb", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -23584,7 +23726,10 @@ async function sectionData(id){
     SECTION_COST_HINT:costTip(x.s.cost, "Summe der Kosteneinträge", projectOnlyCosts()), SECTION_GOAL:part(t, "Ziel des Abschnitts"), SECTION_SUMMARY:part(t, "Kurzbeschreibung"), SECTION_MANUSCRIPT:ms,
     MARKER_COUNT_TEXT:markers.length ? `${markers.length} offene${markers.length === 1 ? "r" : ""} Marker` : "keine offenen Marker",
     FACT_CHECK:h.fact_check || "disabled", APPROVAL_WRITING:String(!!ap.writing || waived), APPROVAL_SECTION:String(!!ap.section),
-    WRITING_NOW_AVAILABLE:S.sample ? "true" : "false", RESEARCH_NOW_AVAILABLE:S.sample ? "true" : "false",   // „Sofort“ braucht Chat oder Modell (#759)
+    /* „Sofort“ antwortet über einen Dienst, der direkt antwortet (#759, #1870): in der Web-App über die eingeschalteten
+       Verbindungen (gwSofortBereit), in der Claude-Fassung über ihren Chat (S.sample). */
+    WRITING_NOW_AVAILABLE:(typeof gwSofortBereit === "function" ? gwSofortBereit() : !!S.sample) ? "true" : "false",
+    RESEARCH_NOW_AVAILABLE:(typeof gwSofortBereit === "function" ? gwSofortBereit() : !!S.sample) ? "true" : "false",
     PREV_SECTION_ID:pid, PREV_SECTION_PROMPT:ptx, NEXT_SECTION_ID:nid, NEXT_SECTION_PROMPT:ntx, MARKERS:markers});
   const chars = charItems();   // Figuren (#1049): Auswahl im Abschnittsformular wie scripts/render_view.py (CHARACTERS_ENABLED, ALL_CHARACTERS)
   if (chars.length){ const on = h.characters || []; d.CHARACTERS_ENABLED = "1"; d.ALL_CHARACTERS = chars.map(c => ({C_ID:c.id, C_NAME:c.name || c.id, C_ON:on.includes(c.id) ? "1" : ""})); }
@@ -23686,10 +23831,12 @@ function gwRender(name, data){ try {
  } catch (e) { $("gw").innerHTML = `<div class="note err">Ansicht konnte nicht dargestellt werden: ${esc(e.message || e)}</div>`; } }
 function widget(name, data, extra){ $("app").innerHTML = `<div class="one">${msgBox()}<div id="gw"></div>${extra || ""}</div>`; gwRender(name, data); patchRun(); crumbs(); window.scrollTo(0, 0); }
 /* Abschnittssteuerung an die App anpassen (#462): „Sofort“ läuft hier in der App, nicht im Chat. Ist ein Dienst mit
-   Websuche eingestellt, recherchiert die Action „Recherche“: dieser Knopf ist dann aktiv, „Sofort“ (ohne Internet) aus. */
+   Websuche eingestellt, kommt „Mit Internet“ über die Action „Recherche“ dazu; „Sofort“ bleibt, solange ein Dienst
+   direkt antwortet (#1870), und nennt sonst den Grund. */
 function patchRun(){
   const gw = $("gw"); if (!gw || !gw.querySelector(".gw-card[data-task]")) return;
-  gw.querySelectorAll('.gw-opt[data-mode="sofort"][data-available="false"]').forEach(b => { b.title = "Kein Modell verfügbar: In dieser App gibt es dafür noch keinen Chat. Nutze den Chat mit GhostWriter."; });   // Grund statt des allgemeinen Texts (#759)
+  const da = typeof gwSofortDa === "function" ? gwSofortDa() : !!S.sample;
+  gw.querySelectorAll('.gw-opt[data-mode="sofort"][data-available="false"]').forEach(b => { b.title = typeof gwSofortGrund === "function" ? gwSofortGrund() : "Kein Modell verfügbar: In dieser App gibt es dafür noch keinen Chat. Nutze den Chat mit GhostWriter."; });   // Grund statt des allgemeinen Texts (#759, #1870)
   gw.querySelectorAll('.gw-opt[data-mode="sofort"] span').forEach(sp => { const t = sp.lastChild; if (t && t.nodeType === 3) t.nodeValue = " · hier in der App"; });
   webProvider().then(w => {
     const card = gw.querySelector('.gw-card[data-task="Recherche"]'); if (!w || !card || !gw.isConnected) return;
@@ -23698,8 +23845,9 @@ function patchRun(){
     if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
       n.title = "Recherche mit Websuche über " + w.name + " in der Action „Recherche“";
       n.addEventListener("click", () => runStart({section_id:(S.sec && S.sec.id) || "", task:"research", mode:"web"})); }
-    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
-      n.title = "Claude hat in der App keine Websuche: Recherche mit Internet über den Knopf darüber."; }
+    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, da);
+      n.title = da ? "Recherche aus dem Wissen des Dienstes, ohne Internet: Quellen und Unsicherheiten werden gekennzeichnet."
+        : (typeof gwSofortGrund === "function" ? gwSofortGrund() : "Kein Modell verfügbar."); }
   });
 }
 function desk(name, data, extra, key){
@@ -25116,7 +25264,8 @@ function matchChar(it, items){
 async function characterSuggest(d){
   const sc = suggestScope(d.scope);
   if (!sc){ S.msg = {kind:"info", html:"<b>Das geht in dieser App noch nicht für diesen Bereich.</b> Figuren aus dem Text schlägt die App für das ganze Buch, ein Kapitel oder einen Abschnitt vor."}; return show("characters"); }
-  if (!S.sample){ S.msg = {kind:"warn", html:"Claude ist in dieser Ansicht nicht verfügbar."}; return show("characters"); }
+  if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();   // #1870: ein neu eingeschalteter Dienst gilt sofort, ohne Neuladen
+  if (!S.sample){ S.msg = {kind:"warn", html:typeof gwSofortMeldung === "function" ? gwSofortMeldung() : "Claude ist in dieser Ansicht nicht verfügbar."}; return show("characters"); }
   try {
     busy("Texte werden gelesen …");
     const files = await loadSecFiles(sc.list.map(([, , s]) => ({s})), "Texte werden gelesen");
@@ -25682,18 +25831,19 @@ function flash(kind, html){
   if (old) old.outerHTML = box; else if ($("gw")) $("gw").insertAdjacentHTML("beforebegin", box);
 }
 async function reviewAsk(d){
-  // „Frage stellen“ (#609, #630): entscheidet nichts; Claude antwortet mit dem Eintrag als Zusammenhang, die Karte bleibt offen
+  // „Frage stellen“ (#609, #630): entscheidet nichts; der Dienst antwortet mit dem Eintrag als Zusammenhang, die Karte bleibt offen
   try {
     const file = String(d.file || ""); if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file)) throw {message:"Ungültige Angabe."};
     const question = String(d.question || "").trim(); if (!question) throw {message:"Bitte eine Frage eingeben."};
-    if (!S.sample) throw {message:"Claude ist in dieser App nicht verfügbar. Stelle die Frage im Chat mit GhostWriter."};
+    if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();   // #1870: Rückfrage über jeden eingeschalteten Dienst, nicht nur über Claude
+    if (!S.sample) throw (typeof gwSofortFehler === "function" ? gwSofortFehler() : {message:"Claude ist in dieser App nicht verfügbar. Stelle die Frage im Chat mit GhostWriter."});
     const {data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === d.entry) || [])[1];
     if (!e) throw {message:`Eintrag ${d.entry} nicht gefunden.`};
-    flash("info", `<span class="spin"></span> Claude antwortet …`);
+    flash("info", `<span class="spin"></span> Der Dienst antwortet …`);
     const ctx = [`Hinweis ${e.id} (${e.abschnitt || ""}, ${e.art || ""}): ${e.grund || ""}`, e.alt ? `Alter Wortlaut: ${e.alt}` : "", e.neu ? `Vorschlag: ${e.neu}` : "", (e.varianten || []).length ? "Varianten: " + e.varianten.map((v, i) => `${i + 1}) ${v}`).join(" · ") : "", e.kontext ? `Umfeld: ${e.kontext}` : "", e.frage ? `Frage an den Autor: ${e.frage}` : ""].filter(Boolean).join("\n");
     const r = await S.sample([{role:"user", content:`Du hilfst einem Autor bei einem Prüfhinweis zu seinem Buch. Antworte auf Deutsch, knapp, in Alltagssprache, ohne Datei- oder Werkzeugnamen. Entscheide nichts und behaupte nicht, etwas gespeichert zu haben.\n\n${ctx}\n\nFRAGE DES AUTORS:\n${question}`}], {cache:false});
     flash("ok", `<b>Antwort zu ${esc(d.entry)}:</b><div style="margin-top:6px">${md(r.text || "")}</div><div class="dim" style="margin-top:6px">Es wurde nichts entschieden und nichts gespeichert.</div>`);
-  } catch (e) { flash("err", "<b>Keine Antwort.</b> " + esc(errText(e))); }
+  } catch (e) { flash("err", "<b>Keine Antwort.</b> " + esc(errText(e)) + (e && e.einstellungen === "ki" && typeof gwSofortSetupHtml === "function" ? " " + gwSofortSetupHtml() : "")); }
 }
 async function reviewDecide(d){
   // nacheinander abarbeiten, damit schnelle Klicks sich nicht überschreiben
@@ -25875,7 +26025,10 @@ async function runStart(d){
       return show("section", d.section_id); }
   }
   if (d.mode !== "immediate"){ S.msg = {kind:"info", html:"„Zeitgesteuert“ ist noch nicht verfügbar. Nimm „Sofort“."}; return show("section", d.section_id); }
-  if (!S.sample){ S.msg = {kind:"warn", html:"Claude ist in dieser Ansicht nicht verfügbar."}; return show("section", d.section_id); }
+  /* #1870: „Sofort“ antwortet über jeden eingeschalteten Dienst; welcher, entscheidet die Reihenfolge der
+     Verbindungen, nicht diese Ansicht. Ohne Dienst nennt die Meldung den Grund und führt zu den Einstellungen. */
+  if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();
+  if (!S.sample){ S.msg = {kind:"warn", html:typeof gwSofortMeldung === "function" ? gwSofortMeldung() : "Claude ist in dieser Ansicht nicht verfügbar."}; return show("section", d.section_id); }
   const x = allSecs().find(v => v.s.id === d.section_id), f = await getFile(x.s.path, S.readRef, true), h = front(f.text), ap = h.approvals || {};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   if (d.task === "writing" && !(ap.writing || waived)){ S.msg = {kind:"warn", html:"<b>KI-Entwurf ist für diesen Abschnitt nicht erlaubt.</b> Erlaube zuerst das Schreiben (unten bei „Schreiben und Abschluss“)."}; return show("section", d.section_id); }
@@ -26838,7 +26991,7 @@ function bbInsert(name, root){
 }
 if (typeof gwDesignStart === "function") gwDesignStart();   // #1448: lokale Designwahl und Helligkeit vor dem ersten Rendern anwenden
 if (typeof gwDichteStart === "function") gwDichteStart();   // #1450: Gerätewert vor dem ersten Rendern anwenden
-S.mcp = null; S.sample = null; S.ready = true;   // kein Konnektor, keine KI in dieser Fassung (Stufe 1, #662)
+S.mcp = null; S.sample = typeof gwSofortSample === "function" && typeof gwSofortBereit === "function" && gwSofortBereit() ? gwSofortSample : null; S.ready = true;   // kein Konnektor; „Sofort“ antwortet über die eingeschalteten Dienste (#1870), sonst nennen die Ansichten den Grund
 if (typeof sitzungStart === "function") sitzungStart();   // #1460: Frist ab letzter Bedienung, Prüfung bei der Rückkehr, Abschirmen beim Ablauf; bei 401 und abgelaufenem Token zur Anmeldung
 if (typeof fortschrittStart === "function") fortschrittStart();   // #1395: Fortschrittsseite und Release-Karte nur für Peter
 document.addEventListener("submit", async ev => {
@@ -26871,7 +27024,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && NE
 OB.all().catch(() => []).then(async a => { const view = typeof wizNeeded === "function" && wizNeeded((a || []).length) ? "wizard" : "connect"; await show(view); if (typeof mdlCheckCrash === "function" && mdlCheckCrash()) await show(view); });   // erster Start: Wizard (#745), unterbrochenen Modellstart melden (#840)
 /* Cloud-Zustimmung der Bibliothek (#1384): einmal je Repository lesen, sobald eines geöffnet ist, damit ein Lauf
    nicht auf einem leeren SET.aiLib entscheidet. Lesen braucht keine Zustimmung, erst ein Lauf ist Nutzung. */
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); if (S.owner && S.repo && typeof ohAutoConnect === "function") ohAutoConnect().catch(() => {}); }; }   // #1746: wecken direkt nach dem Git-Connect, ein geöffnetes Buch ist nicht nötig
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (S.owner && S.repo && typeof ohConsentLoad === "function") ohConsentLoad().catch(() => {}); if (S.owner && S.repo && typeof gwDesignRefresh === "function") gwDesignRefresh().catch(() => {}); if (S.owner && S.repo && typeof ohAutoConnect === "function") ohAutoConnect().catch(() => {}); if (S.owner && S.repo && typeof gwSofortAuffrischen === "function") gwSofortAuffrischen(); }; }   // #1746: wecken direkt nach dem Git-Connect, ein geöffnetes Buch ist nicht nötig
 obRender();
 netProbe().then(ok => { if (ok) GW_PORTS.outbox.flush(); });
 }

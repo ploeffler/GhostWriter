@@ -6,7 +6,10 @@ async function runStart(d){
       return show("section", d.section_id); }
   }
   if (d.mode !== "immediate"){ S.msg = {kind:"info", html:"„Zeitgesteuert“ ist noch nicht verfügbar. Nimm „Sofort“."}; return show("section", d.section_id); }
-  if (!S.sample){ S.msg = {kind:"warn", html:"Claude ist in dieser Ansicht nicht verfügbar."}; return show("section", d.section_id); }
+  /* #1870: „Sofort“ antwortet über jeden eingeschalteten Dienst; welcher, entscheidet die Reihenfolge der
+     Verbindungen, nicht diese Ansicht. Ohne Dienst nennt die Meldung den Grund und führt zu den Einstellungen. */
+  if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();
+  if (!S.sample){ S.msg = {kind:"warn", html:typeof gwSofortMeldung === "function" ? gwSofortMeldung() : "Claude ist in dieser Ansicht nicht verfügbar."}; return show("section", d.section_id); }
   const x = allSecs().find(v => v.s.id === d.section_id), f = await getFile(x.s.path, S.readRef, true), h = front(f.text), ap = h.approvals || {};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   if (d.task === "writing" && !(ap.writing || waived)){ S.msg = {kind:"warn", html:"<b>KI-Entwurf ist für diesen Abschnitt nicht erlaubt.</b> Erlaube zuerst das Schreiben (unten bei „Schreiben und Abschluss“)."}; return show("section", d.section_id); }

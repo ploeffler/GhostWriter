@@ -139,7 +139,10 @@ async function sectionData(id){
     SECTION_COST_HINT:costTip(x.s.cost, "Summe der Kosteneinträge", projectOnlyCosts()), SECTION_GOAL:part(t, "Ziel des Abschnitts"), SECTION_SUMMARY:part(t, "Kurzbeschreibung"), SECTION_MANUSCRIPT:ms,
     MARKER_COUNT_TEXT:markers.length ? `${markers.length} offene${markers.length === 1 ? "r" : ""} Marker` : "keine offenen Marker",
     FACT_CHECK:h.fact_check || "disabled", APPROVAL_WRITING:String(!!ap.writing || waived), APPROVAL_SECTION:String(!!ap.section),
-    WRITING_NOW_AVAILABLE:S.sample ? "true" : "false", RESEARCH_NOW_AVAILABLE:S.sample ? "true" : "false",   // „Sofort“ braucht Chat oder Modell (#759)
+    /* „Sofort“ antwortet über einen Dienst, der direkt antwortet (#759, #1870): in der Web-App über die eingeschalteten
+       Verbindungen (gwSofortBereit), in der Claude-Fassung über ihren Chat (S.sample). */
+    WRITING_NOW_AVAILABLE:(typeof gwSofortBereit === "function" ? gwSofortBereit() : !!S.sample) ? "true" : "false",
+    RESEARCH_NOW_AVAILABLE:(typeof gwSofortBereit === "function" ? gwSofortBereit() : !!S.sample) ? "true" : "false",
     PREV_SECTION_ID:pid, PREV_SECTION_PROMPT:ptx, NEXT_SECTION_ID:nid, NEXT_SECTION_PROMPT:ntx, MARKERS:markers});
   const chars = charItems();   // Figuren (#1049): Auswahl im Abschnittsformular wie scripts/render_view.py (CHARACTERS_ENABLED, ALL_CHARACTERS)
   if (chars.length){ const on = h.characters || []; d.CHARACTERS_ENABLED = "1"; d.ALL_CHARACTERS = chars.map(c => ({C_ID:c.id, C_NAME:c.name || c.id, C_ON:on.includes(c.id) ? "1" : ""})); }

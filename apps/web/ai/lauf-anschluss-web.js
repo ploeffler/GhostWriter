@@ -214,10 +214,23 @@ function aiLaufZustimmungFehler(gesperrt){
   return {code:"ai_lauf", zustimmung:false,
     message:"Ohne Zustimmung startet nichts: " + aiLaufZustimmungWarum() + (wer ? " Betroffen: " + wer + "." : "")};
 }
+/* #1870: „Sofort“ braucht die Antwort direkt in der App. OpenHands und die GitHub-Action arbeiten im
+   Repository und geben ihr Ergebnis nicht an das Formular zurück; mit `nurDirekt` fallen sie aus der Kette,
+   statt einen Agentenlauf zu starten. Die Ansicht entscheidet das nicht selbst. */
+const AI_LAUF_DIREKT = Object.freeze(["anthropic", "openai", "google", "openai_compatible"]);
+function aiLaufDirekt(name){ return AI_LAUF_DIREKT.indexOf(String(name || "")) >= 0; }
+function aiLaufNurDirekt(rows, opts){
+  const liste = Array.isArray(rows) ? rows : [];
+  if (!(opts && opts.nurDirekt)) return liste;
+  return liste.filter(row => aiLaufDirekt(String((aiLaufImplFuer(row) || {}).name || "")));
+}
 async function aiLaufMitRueckfall(prompt, opts){
-  const rows = aiLaufVerbindungen();
+  const rows = aiLaufNurDirekt(aiLaufVerbindungen(), opts);
   if (!rows.length){
     const impl = aiLaufImpl();
+    if (opts && opts.nurDirekt && !aiLaufDirekt(String(impl.name || "")))
+      throw {code:"ai_setup", setup:true, einstellungen:"ki",
+        message:"Für diesen Auftrag antwortet kein Dienst direkt in der App. OpenHands und die GitHub-Action arbeiten im Repository und liefern kein Ergebnis an das Formular. Schalte in Einstellungen › KI eine Verbindung mit Schlüssel ein."};
     /* Ein ausdrücklich gewählter OpenHands-Weg geht nicht an der Zustimmung vorbei. */
     if (String(impl.name || "") === "openhands" && !aiLaufZustimmungOk()) throw aiLaufZustimmungFehler([]);
     const vorab = aiLaufVorab(rows);
