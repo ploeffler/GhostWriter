@@ -180,8 +180,8 @@ async function sitzungSicherung(){
 async function sitzungKontoAbmelden(){
   const id = typeof accActiveId === "function" ? accActiveId() : 0;
   if (id){
-    let ok = await accRemove(id);
-    if (!ok){ GW_PORTS.repoOpeningBook = false; ok = await accRemove(id); }   // die Frist hat Vorrang vor einem laufenden Öffnen
+    let ok = await accRemove(id, {keepRepos:true});
+    if (!ok){ GW_PORTS.repoOpeningBook = false; ok = await accRemove(id, {keepRepos:true}); }   // die Frist hat Vorrang vor einem laufenden Öffnen
     if (!ok){                                                                  // Notweg: Token und Lesecache dieses Kontos direkt entfernen
       if (typeof accWrite === "function" && typeof accRead === "function") accWrite(accRead().filter(x => x.user_id !== id));
       if (GW_PORTS.snap && GW_PORTS.snap.clear) await GW_PORTS.snap.clear(id);
@@ -298,7 +298,7 @@ function sitzungKarteHtml(){
   const min = sitzungMinuten(), a = typeof accActive === "function" ? accActive() : null;
   const opt = SITZUNG_MIN.map(v => `<option value="${v}"${v === min ? " selected" : ""}>${esc(sitzungText(v))}</option>`).join("");
   return `<section class="card" id="gw-sitzung"><b>Sitzung auf diesem Gerät</b>
-    <p class="dim" style="margin:6px 0">${a ? `Angemeldet als <b>${esc(a.login)}</b> (GitHub-Kennung ${a.user_id}). ` : ""}Nach dieser Zeit ohne Eingabe wird abgemeldet: Token, Repository-Verlauf und Offline-Bestand dieses Kontos verschwinden, das Buch ist nicht mehr zu sehen. Ungesicherte Änderungen und Entwürfe bleiben und sind nur unter demselben Konto sichtbar.</p>
+    <p class="dim" style="margin:6px 0">${a ? `Angemeldet als <b>${esc(a.login)}</b> (GitHub-Kennung ${a.user_id}). ` : ""}Nach dieser Zeit ohne Eingabe wird abgemeldet: Token und Offline-Bestand dieses Kontos verschwinden, das Buch ist nicht mehr zu sehen. Die Namen der bekannten Repositories bleiben gespeichert und erscheinen nach der Anmeldung mit demselben Konto wieder. Ungesicherte Änderungen und Entwürfe bleiben und sind nur unter demselben Konto sichtbar.</p>
     <label for="gw-sitzung-frist">Automatisch abmelden nach</label>
     <select class="in" id="gw-sitzung-frist" data-act="sitzung-frist" style="max-width:100%;min-height:40px;font-size:var(--font-16)">${opt}</select>
     <p class="dim" style="margin:10px 0 0"><b>Auf allen Geräten abmelden</b> – dieser Knopf meldet nur dieses Gerät ab. Andere Geräte lassen sich hier nicht abmelden:

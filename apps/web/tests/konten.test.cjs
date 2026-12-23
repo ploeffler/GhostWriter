@@ -3,15 +3,17 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const rd = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 function make(over){
-  const mem = new Map(Object.entries((over && over.store) || {})), calls = [];
+  const mem = new Map(Object.entries((over && over.store) || {})), calls = [], listeners = {};
+  const add = n => (name, f) => { (n[name] = n[name] || []).push(f); };
   const ctx = {store:{get:k => mem.has(k) ? mem.get(k) : null, set:(k, v) => { mem.set(k, v); }}, TOKEN_KEY:"gw.token", LAST_HDR:{expires:"2026-12-31 10:00:00 UTC"},
     S:{files:new Map(), owner:"o", repo:"r", login:"", role:null, lib:{books:[]}, book:null, view:"library", idx:null}, esc:String, $:() => null, deDate:x => x, errText:e => e.message, crumbs(){}, msgBox: () => "", confirm: () => true,
     show: (v, a) => { calls.push({show:v, a}); return Promise.resolve(); }, loadRepo: async r => { calls.push({loadRepo:r}); }, clearWebAccount(){ calls.push({clearWebAccount:true}); }, OB:{all: async () => []},
-    GW_PORTS:{git:{clearAccount(){ calls.push({clearAccount:true}); }}}, document:{addEventListener(){}}, window:{scrollTo(){}}, JSON, Number, String, Promise, Map, Object, Array, Date, RegExp, Set, console};
+    NET:{online:true, github:false}, netProbe: async () => false, obRender(){},
+    GW_PORTS:{git:{clearAccount(){ calls.push({clearAccount:true}); }}}, document:{addEventListener:add(listeners)}, window:{scrollTo(){}, addEventListener:add(listeners)}, JSON, Number, String, Promise, Map, Object, Array, Date, RegExp, Set, console};
   ctx.token = () => ctx.store.get("gw.token") || "";
   vm.createContext(ctx);
   vm.runInContext(rd("snap-web.js") + "\n" + rd("konten-web.js") + "\nthis.api = {accRead, accPublic, accRemember, accSwitch, accRemove, accActiveId, accSnapPrefix, accRepos, accRememberRepo, accForgetRepo, accLegacyRepo, SB};", ctx);
-  return {ctx, calls, mem};
+  return {ctx, calls, mem, listeners};
 }
 const A = {login:"ploeffler", user_id:11}, B = {login:"chillyconcane", user_id:22};
 (async () => {
@@ -87,5 +89,25 @@ const A = {login:"ploeffler", user_id:11}, B = {login:"chillyconcane", user_id:2
   r.mem.set("gw.repo", "b/bib");
   await r.ctx.api.accRemove(22);
   assert.equal(r.ctx.api.accLegacyRepo(), "");
+  // 7 Abmelden behält die Namen der bekannten Repositories, „Entfernen“ löscht sie (#1816).
+  //   Token und Offline-Bestand sind nach dem Abmelden weiterhin weg; erst die erneute Anmeldung mit demselben Konto zeigt die Liste.
+  r = make({store:{"gw.token":"tokA"}});
+  r.ctx.api.accRemember("tokA", A);
+  r.ctx.api.accRememberRepo("o/buch", "");
+  await r.ctx.GW_PORTS.snap.put("o/buch", "main", "a.md", {text:"gelesen"});
+  vm.runInContext(rd("boot-web.js"), r.ctx);   // Knopf „Abmelden“ der Startseite
+  const logout = r.listeners.click.at(-1);
+  await logout({preventDefault(){}, target:{closest:s => s.includes("logout") ? {} : null}});
+  assert.equal(r.mem.get("gw.token"), "", "Token ist nach dem Abmelden weg");
+  assert.equal(r.ctx.api.accRead().length, 0, "Konto ist abgemeldet");
+  assert.equal((await r.ctx.api.SB.all()).length, 0, "Offline-Bestand ist nach dem Abmelden weg");
+  assert.match(r.mem.get("gw.repos.11") || "", /o\/buch/, "die Namen der bekannten Repositories bleiben");
+  assert.equal(r.ctx.api.accRepos().length, 0, "abgemeldet ist die Liste nicht sichtbar");
+  r.mem.set("gw.token", "tokB"); r.ctx.api.accRemember("tokB", B);
+  assert.equal(r.ctx.api.accRepos().length, 0, "ein anderes Konto sieht die Liste nicht");
+  r.mem.set("gw.token", "tokA"); r.ctx.api.accRemember("tokA", A);
+  assert.equal(r.ctx.api.accRepos()[0].repo, "o/buch", "nach der Anmeldung mit demselben Konto ist die Liste wieder da, zuletzt benutzt zuerst");
+  await r.ctx.api.accRemove(11);
+  assert.equal(r.mem.get("gw.repos.11"), "", "„Entfernen“ in der Kontenliste löscht die Namen");
   console.log("konten ok");
 })().catch(e => { console.error(e); process.exit(1); });
