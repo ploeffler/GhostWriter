@@ -70,6 +70,8 @@ function make(over){
   assert.match(karte, /app\.all-hands\.dev\/settings/);
   assert.match(karte, /meldet nur dieses Gerät ab/);
   assert.match(karte, /lassen sich hier nicht abmelden/);
+  assert.match(karte, /bekannten Repositories/);
+  assert.doesNotMatch(karte, /Repository-Verlauf/, "die Namen der Repositories bleiben (#1816)");
 
   // 2 Fristablauf: erst abschirmen, dann genau eine Formularsendung, dann abmelden.
   //   Lesecache weg; ungesicherte Änderung und Entwurf bleiben beim Konto, ein fremdes Konto sieht den Entwurf nicht.
@@ -77,6 +79,7 @@ function make(over){
   t.ctx.LAST_HDR.expires = "2030-01-01 10:00:00 UTC";
   t.api.accRemember("tokA", A);
   await t.api.GW_PORTS.snap.put("o/r", "main", "a.md", {text:"gelesen"});
+  t.mem.set("gw.repos.11", '[{"repo":"o/zuletzt","lastUsed":1}]');
   await t.api.GW_PORTS.outbox.add({repo:"o/r", book:{branch:"buch/x"}, files:[{path:"a.md", content:"wartet"}], seen:{}, message:"M"});
   t.api.S.view = "section"; t.api.S.sec = {id:"s1", path:"chapters/01/sec.md", title:"Erster Abschnitt"};
   t.api.S.secFile = {text:"ALT"}; t.api.S.book = {branch:"buch/x"};
@@ -92,6 +95,7 @@ function make(over){
   assert.equal(t.mem.get("gw.token"), "", "Token des aktiven Kontos ist entfernt");
   assert.equal(t.api.accRead().length, 0, "nur das aktive Konto ist abgemeldet");
   assert.equal((await t.api.SB.all()).length, 0, "Offline-Lesecache ist gelöscht");
+  assert.equal(t.mem.get("gw.repos.11"), '[{"repo":"o/zuletzt","lastUsed":1}]', "die Namen der bekannten Repositories bleiben beim Abmelden");
   const ob = await t.api.OB.all();
   assert.equal(ob.length, 1); assert.equal(ob[0].user_id, 11, "ungesicherte Änderung bleibt beim Konto");
   const entw = Z.entwuerfe(11);
