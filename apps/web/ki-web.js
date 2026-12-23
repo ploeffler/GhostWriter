@@ -3,7 +3,7 @@
    Auftragssatz über die OpenHands-Verbindung; ohne Verbindung bleibt die Action des Buchs der Weg. Die Karte zeigt
    Zähler und Stand aus dem Repository – nach einem Neuladen allein von dort, nie aus dem Gespräch. */
 const KI = {tab:"analysis", msg:"", kind:"", scope:"book", section:"", chapter:"", style:null, anekdote:"", back:null, open:false, busy:false,
-  runs:[], runState:{}, runJson:{}, runResult:{}};
+  runs:[], runState:{}, runJson:{}, runResult:{}, recherche:null};
 const KI_KINDS = [["characters", "Figuren"], ["summaries", "Kurzbeschreibungen"], ["style", "Stil"], ["places", "Schauplätze"],
   ["timeline", "Zeitleiste"], ["continuity", "Widersprüche"], ["language", "Sprache"], ["tension", "Spannung und Tempo"],
   ["chronology", "Chronologie"], ["portraits", "Figurenbilder"]];
@@ -92,20 +92,109 @@ function wholeBookPanel(){
     ${running ? `<button class="btn" data-act="wb-cancel"${WB.canceled ? " disabled" : ""}>${WB.canceled ? "Abbruch angefordert …" : "Abbrechen"}</button>` : `<button class="btn" data-act="wb-restart">Erneut starten</button>`}
     <p class="dim" style="font-size:var(--font-12);margin:8px 0 0">Abbrechen beendet den Lauf, bevor Vorschläge übernommen werden. Es wird nichts am Buch geändert.</p></section>`;
 }
+/* Die KI-Verbindungen der Bibliothek; ohne Einstellungen bleibt die Liste leer. */
+function kiResearchVerbindungen(){
+  try { if (typeof kiAccessList === "function") return kiAccessList().filter(r => r && r.enabled); } catch (e) {}
+  return [];
+}
+function kiResearchVerbindung(id){
+  const k = String(id || "").trim();
+  return kiResearchVerbindungen().find(r => String(r.id) === k) || null;
+}
+function kiResearchEinheit(sectionId){
+  const x = allSecs().find(q => q.s.id === String(sectionId || ""));
+  if (!x) return null;
+  return {kapitel:(x.c && x.c.id) || "", abschnitt:String(x.s.id || ""),
+    ordner:String((x.c && x.c.path) || "") + "/research/" + String(x.s.id || ""), titel:String(x.s.title || "")};
+}
 function kiResearchInputs(form){
   const section = ((form.querySelector('[name="section"]') || {}).value || "").trim();
   if (!section) return {problem:"Bitte einen Abschnitt wählen."};
   const question = ((form.querySelector('[name="question"]') || {}).value || "").trim();
   const provider = ((form.querySelector('[name="provider"]') || {}).value || "").trim();
   const model = ((form.querySelector('[name="model"]') || {}).value || "").trim();
+  const weg = ((form.querySelector('[name="weg"]') || {}).value || "connector").trim() === "action" ? "action" : "connector";
+  const verbindung = ((form.querySelector('[name="verbindung"]') || {}).value || "").trim();
   const low = !!(form.querySelector('[name="confirm_low_budget"]') || {}).checked;
-  return {inputs:{section, question, provider, model, confirm_low_budget:low ? "true" : "false"}};
+  return {inputs:{section, question, provider, model, weg, verbindung, confirm_low_budget:low ? "true" : "false"}};
 }
+/* Die Action bleibt der Ersatz: Sie sucht mit der eingestellten Verbindung im Netz und legt die Recherche
+   ins Änderungspaket. */
+async function kiResearchAction(inputs, grund){
+  const {weg, verbindung, ...rest} = inputs;
+  await GW_PORTS.git.dispatch(KI_RESEARCH_WORKFLOW, S.book.branch, rest);
+  KI.msg = "Recherche gestartet. Das Ergebnis kommt ins Änderungspaket." + (grund ? " " + grund : "");
+  return "";
+}
+/* Recherche über den Connector der gewählten Verbindung (#1717): Treffer sind Hinweise, der Volltext ist der
+   Beleg. Ohne bereiten Connector oder bei einem Fehler übernimmt die Action als Ersatz. */
 async function kiStartResearch(form){
   const {inputs, problem} = kiResearchInputs(form); if (problem) return problem;
-  await GW_PORTS.git.dispatch(KI_RESEARCH_WORKFLOW, S.book.branch, inputs);
-  KI.msg = "Recherche gestartet. Das Ergebnis kommt ins Änderungspaket.";
+  if (inputs.weg !== "connector") return kiResearchAction(inputs);
+  const einheit = kiResearchEinheit(inputs.section);
+  if (!einheit) return "Der gewählte Abschnitt wurde nicht gefunden.";
+  const row = kiResearchVerbindung(inputs.verbindung) || kiResearchVerbindungen()[0] || null;
+  const frage = inputs.question || einheit.titel;
+  if (typeof connectorRechercheLauf !== "function")
+    return kiResearchAction(inputs, "Der Connector ist in dieser Fassung nicht geladen; die Action ist der Ersatz.");
+  let lauf;
+  try {
+    lauf = await connectorRechercheLauf(row, frage, {jetzt:typeof nowIso === "function" ? nowIso() : undefined});
+  } catch (e) {
+    KI.recherche = null;
+    return kiResearchAction(inputs, "Der Connector ist nicht möglich: " + errText(e) + " Die Action ist der Ersatz.");
+  }
+  if (!lauf.ok){
+    KI.recherche = null;
+    return kiResearchAction(inputs, lauf.grund || "Kein Connector bereit; die Action ist der Ersatz.");
+  }
+  KI.recherche = Object.assign({}, lauf, {einheit, verbindung:row ? String(row.id) : "", zitat:null, abgelegt:null});
+  KI.msg = "Recherche über den Connector „" + lauf.connector + "“ beendet: " + lauf.treffer.length +
+    (lauf.treffer.length === 1 ? " Treffer" : " Treffer") + ", " + lauf.volltexte.length +
+    (lauf.volltexte.length === 1 ? " Volltext" : " Volltexte") + " als Beleg. Treffer allein sind nur Hinweise.";
   return "";
+}
+function kiRechercheHtml(){
+  const r = KI.recherche;
+  if (!r) return "";
+  const treffer = (r.treffer || []).map(t => `<tr><td><b>${esc(t.titel || "ohne Titel")}</b>${t.url ? `<div class="dim" style="font-size:var(--font-12)">${esc(t.url)}</div>` : ""}</td><td class="dim">${esc(t.auszug || "")}</td></tr>`).join("");
+  const belege = (r.volltexte || []).map(v => `<tr><td><b>${esc(v.titel || v.url || "Volltext")}</b><div class="dim" style="font-size:var(--font-12)">${esc(v.url || "")}</div></td><td class="dim">${esc(v.datei || "noch nicht abgelegt")}</td><td class="dim">${String(v.text || "").length} Zeichen</td></tr>`).join("");
+  const abgelegt = r.abgelegt
+    ? `<div class="note ok" role="status">Abgelegt im Arbeits-Branch ${esc(r.abgelegt.branch)}: ${esc(r.abgelegt.datei)}${r.abgelegt.url ? ` · <a href="${esc(r.abgelegt.url)}" target="_blank" rel="noopener">Änderungspaket</a>` : ""}</div>`
+    : "";
+  const zitat = r.zitat
+    ? `<div class="note ${r.zitat.ok ? "ok" : "err"}" role="status">${esc(r.zitat.text)}</div>`
+    : "";
+  return `<section class="card"><b>Recherche über Connector „${esc(r.connector)}“</b>
+    <p class="dim" style="margin:6px 0">Frage: ${esc(r.frage)}. Treffer sind Hinweise; Beleg ist nur der gespeicherte Volltext mit Herkunft „Connector“. Ein wörtliches Zitat muss dort stehen.</p>
+    ${treffer ? `<table class="kv"><thead><tr><th>Treffer (Hinweis)</th><th>Auszug</th></tr></thead><tbody>${treffer}</tbody></table>` : '<p class="dim">Die Suche hat keine Treffer geliefert.</p>'}
+    <h4 style="margin:12px 0 6px">Belege (Volltext)</h4>
+    ${belege ? `<table class="kv"><thead><tr><th>Quelle</th><th>Datei</th><th>Umfang</th></tr></thead><tbody>${belege}</tbody></table>` : `<p class="dim">${esc(r.hinweis || "Kein Volltext gespeichert.")}</p>`}
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn pri" data-act="ki-recherche-ablegen"${r.volltexte && r.volltexte.length ? "" : " disabled"}>Volltexte und Fundliste ablegen</button>
+    </div>${abgelegt}
+    <div style="margin-top:12px"><label class="dim" for="ki-zitat">Wörtliches Zitat prüfen</label>
+      <textarea class="in" id="ki-zitat" rows="2" placeholder="Text aus dem Volltext einfügen" style="width:100%;max-width:720px"></textarea>
+      <button class="btn" data-act="ki-zitat-pruefen" style="margin-top:6px">Zitat prüfen</button></div>${zitat}
+  </section>`;
+}
+async function kiRechercheAblegen(){
+  const r = KI.recherche;
+  if (!r || !r.ok) return;
+  const work = typeof prepareWork === "function" ? await prepareWork() : S.readRef;
+  const res = await connectorRechercheAblegen(r, {branch:work, base:S.book.branch, git:GW_PORTS.git,
+    ordner:r.einheit.ordner, abschnitt:r.einheit.abschnitt, datum:typeof nowIso === "function" ? nowIso().slice(0, 10) : undefined});
+  r.abgelegt = res;
+  KI.msg = "Recherche abgelegt: " + res.datei + ". " + res.belege.length +
+    (res.belege.length === 1 ? " Volltext" : " Volltexte") + " gelten als Beleg.";
+  return kiView();
+}
+function kiZitatPruefen(){
+  const r = KI.recherche;
+  if (!r) return;
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("ki-zitat") : null;
+  r.zitat = connectorZitatPruefen(el ? el.value : "", r.volltexte);
+  return kiView();
 }
 function kiRevisionIssues(chapter){
   const secs = (chapter && chapter.sections) || [];
@@ -213,10 +302,17 @@ async function kiPanel(){
     <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="prompt_profile"> Prompt-Profil erstellen (nur Metadaten im Laufprotokoll)</label>
     <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
     <button class="btn pri" data-ki-start="analysis" style="margin-top:8px">Analyse starten</button>${aiHint}</form>`;
+  const researchVerbindungen = kiResearchVerbindungen();
+  const researchVerbindungWahl = researchVerbindungen.length
+    ? researchVerbindungen.map(r => [String(r.id), (r.name || r.id) + (r.model ? " · " + r.model : "")])
+    : [["", "keine Verbindung eingerichtet"]];
   const researchForm = `<form data-ki="research">
     <div style="margin:6px 0"><label class="dim" for="ki-section">Abschnitt</label> <select id="ki-section" class="in" name="section" style="max-width:420px">${kiOptions(kiSectionOptions(), KI.section)}</select></div>
-    <div style="margin:6px 0"><textarea class="in" name="question" rows="2" placeholder="Fragestellung (leer = aus Ziel und Kurzbeschreibung des Abschnitts)" style="width:100%;max-width:720px"></textarea></div>
-    <div style="margin:6px 0"><label class="dim">Verbindung</label> <select class="in" name="provider" style="max-width:220px">${kiOptions([["", "Einstellung des Buchs"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google", "Google Gemini"]], "")}</select>
+    <div style="margin:6px 0"><textarea class="in" name="question" rows="2" placeholder="Fragestellung (leer = Titel des Abschnitts)" style="width:100%;max-width:720px"></textarea></div>
+    <div style="margin:6px 0"><label class="dim" for="ki-weg">Weg</label> <select id="ki-weg" class="in" name="weg" style="max-width:340px">${kiOptions([["connector", "Connector der gewählten Verbindung"], ["action", "GitHub-Action (Ersatz)"]], "connector")}</select></div>
+    <div style="margin:6px 0"><label class="dim" for="ki-verbindung">Verbindung</label> <select id="ki-verbindung" class="in" name="verbindung" style="max-width:340px">${kiOptions(researchVerbindungWahl, researchVerbindungen.length ? String(researchVerbindungen[0].id) : "")}</select>
+      <span class="dim" style="font-size:var(--font-12);margin-left:8px">Gesucht wird über die Connectoren, die dieser Verbindung zugewiesen sind.</span></div>
+    <div style="margin:6px 0"><label class="dim">Action: Verbindung</label> <select class="in" name="provider" style="max-width:220px">${kiOptions([["", "Einstellung des Buchs"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google", "Google Gemini"]], "")}</select>
       <input class="in" name="model" placeholder="Modell (leer = Einstellung)" style="max-width:280px;margin-left:8px"></div>
     <label style="display:block;font-size:var(--font-13)"><input type="checkbox" name="confirm_low_budget"> Auch starten, wenn weniger als 10 % des KI-Budgets übrig sind</label>
     <button class="btn pri" data-ki-start="research" style="margin-top:8px">Recherche starten</button></form>`;
@@ -248,7 +344,7 @@ async function kiPanel(){
       ${kiSessionRunsHtml()}
       ${wholeBookPanel()}
       <section class="card"><b>Letzte Ergebnisse</b>${resultHtml}</section>`
-    : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Die Action sucht mit der eingestellten Verbindung im Netz und legt die Recherche mit Quellen ins Änderungspaket. Übernommen wird erst mit deiner Bestätigung.</p>${researchForm}</section>`
+    : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Gesucht wird über die Connectoren der gewählten Verbindung. Ein Treffer ist ein Hinweis; Beleg ist nur der Volltext, den GhostWriter ins Repository legt (Herkunft „Connector“). Ist kein Connector bereit, übernimmt die GitHub-Action als Ersatz. Übernommen ins Manuskript wird erst nach deiner Bestätigung und Freigabe.</p>${researchForm}</section>${kiRechercheHtml()}`
     : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
        <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`
     : KI.tab === "lektorat" ? await lektoratPanel()
@@ -309,6 +405,8 @@ document.addEventListener("click", async ev => {
   if (t && t.dataset.act === "ki-tab"){ ev.preventDefault(); KI.tab = t.dataset.tab; KI.msg = ""; return kiView(); }
   if (t && t.dataset.act === "ki-setup"){ ev.preventDefault(); return typeof settingsView === "function" ? settingsView("ki") : null; }
   if (t && t.dataset.act === "ki-run-refresh"){ ev.preventDefault(); return kiRunRefresh(); }
+  if (t && t.dataset.act === "ki-recherche-ablegen"){ ev.preventDefault(); return kiRechercheAblegen(); }
+  if (t && t.dataset.act === "ki-zitat-pruefen"){ ev.preventDefault(); return kiZitatPruefen(); }
   if (t && t.dataset.act === "wb-cancel"){ ev.preventDefault(); if (typeof wholeBookCancel === "function") return wholeBookCancel(); }
   if (t && t.dataset.act === "wb-restart"){ ev.preventDefault(); if (typeof wholeBookRestart === "function") return wholeBookRestart(); }
   const b = ev.target.closest && ev.target.closest("[data-ki-start]"); if (!b) return;
