@@ -1052,25 +1052,45 @@ function ohAutoConnect(opts){
     .then(r => { OH_AUTO_RUN = null; ohAutoShow(); return r; });
   return OH_AUTO_RUN;
 }
-/* #1746: Sobald der Anker verbunden ist, liest er das Repository genau einmal neu ein. Der Befehl geht an die
-   Laufzeit des Anker-Gesprächs (`docs/openhands-api-notes.md`, Handprobe 20.12.2026): er weckt sie, zählt als
-   Aktivität, kostet keinen Modellaufruf, und `git fetch` lässt den Arbeitsordner stehen.
-   Genau einmal je Gespräch und Seitenaufbau. */
-let OH_REPO_NEU = "";
-async function ohAnkerRepoNeu(anchor){
-  const id = String((anchor && anchor.conversation_id) || "");
-  if (!id || OH_REPO_NEU === id) return "";
+/* #1746, #1820: Sobald der Anker verbunden ist, gleicht er den Arbeitsordner mit GitHub ab – und zwar
+   vollständig, nicht nur mit `git fetch`. Der Befehl geht an die Laufzeit des Anker-Gesprächs
+   (`docs/openhands-api-notes.md`, Handprobe 20.12.2026): er weckt sie, zählt als Aktivität, kostet keinen
+   Modellaufruf. `gwAbgleichBefehl` holt, wählt den Branch und spult nur vor (`merge --ff-only`); bei
+   ungespeicherten Änderungen oder auseinandergelaufenem Branch hält er an. Das Ergebnis steht in der
+   Meldung, ein Fehlschlag bleibt nicht mehr still, und `force` liest nach einer Pause erneut. */
+let OH_REPO_NEU = {id:"", at:0, text:""};
+async function ohAnkerRepoNeu(anchor, opts){
+  const o = opts || {}, id = String((anchor && anchor.conversation_id) || "");
+  const branch = String(o.branch !== undefined ? o.branch : ((S && S.book && S.book.branch) || ""));
+  if (!id || typeof gwAbgleichBefehl !== "function") return "";
+  if (!gwAbgleichFaellig(OH_REPO_NEU, id, Date.now(), o.force)) return OH_REPO_NEU.text;
+  let rec = null;
+  try { rec = await ohSessionRecord(id); } catch (e) { return ""; }
+  const url = String((rec && rec.conversation_url) || "").replace(/\/+$/, ""), sk = String((rec && rec.session_api_key) || "");
+  if (!url || !sk) return "";   // Laufzeit steht noch nicht; der nächste Lauf der Verbindung versucht es erneut
+  /* Grenze aus #1820: im Ordner wird nicht abgeglichen, solange dort ein Auftrag läuft. */
+  if (!o.trotzLauf && typeof ohRunning === "function" && ohRunning(rec.execution_status)){
+    const text = " Kein Abgleich: in dieser Sitzung läuft noch ein Auftrag.";
+    OH_REPO_NEU = {id, at: Date.now(), text};
+    return text;
+  }
+  let ausgabe = "";
   try {
-    const rec = await ohSessionRecord(id);
-    const url = String((rec && rec.conversation_url) || "").replace(/\/+$/, ""), sk = String((rec && rec.session_api_key) || "");
-    if (!url || !sk) return "";   // Laufzeit steht noch nicht; der nächste Lauf der Verbindung versucht es erneut
-    OH_REPO_NEU = id;
     const r = await fetch(url + "/bash/execute_bash_command", {method:"POST", cache:"no-store",
       headers:{"X-Session-API-Key":sk, "Content-Type":"application/json"},
-      body:JSON.stringify({command:"git fetch origin --prune", timeout:60})});
+      body:JSON.stringify({command:gwAbgleichBefehl(branch), timeout:90})});
     const out = r && r.ok ? await r.json().catch(() => null) : null;
-    return out && Number(out.exit_code) === 0 ? " Der Anker ist verbunden und hat das Repository neu eingelesen." : "";
-  } catch (e) { return ""; }
+    ausgabe = String((out && (out.stdout || out.output)) || "");
+    if (out && !ausgabe && out.stderr) ausgabe = String(out.stderr);
+  } catch (e) { ausgabe = ""; }
+  const ergebnis = gwAbgleichAuswertung(ausgabe);
+  const text = " " + gwAbgleichText(ergebnis, {zeit:gwAbgleichZeit()});
+  OH_REPO_NEU = {id, at: Date.now(), text};
+  return text;
+}
+/* Für „Erneut versuchen“ in der Oberfläche: derselbe Anker, ohne Ruhezeit. */
+function ohAnkerRepoNeuErneut(anchor){
+  return ohAnkerRepoNeu(anchor, {force:true}).catch(() => "");
 }
 async function ohAutoRepoNeu(anchor){
   const zusatz = await ohAnkerRepoNeu(anchor);

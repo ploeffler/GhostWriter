@@ -172,6 +172,9 @@ async function ohStartFigureLocked(id, name, text, context){
     try { item = await ohSessionRecord(rec.conversation_id); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
     if (item){
       if (ohRunning(item.execution_status)) throw {message:"Diese Figur antwortet noch. Bitte warten oder „Neuer Chat“ wählen.", running:true};
+      /* #1820: vor dem Senden den Stand im Arbeitsordner abgleichen; die Figur liest dort weiter. */
+      if (typeof ohAnkerRepoNeu === "function")
+        await ohAnkerRepoNeu({conversation_id:rec.conversation_id}, {force:true, branch:(S.book && S.book.branch) || ""}).catch(() => "");
       await ohSend(rec.conversation_id, figureChatPrompt(name, msg, ""), item);
       ohFigureSet(id, Object.assign({}, rec, {at:Date.now(), profile:rec.profile || ""}));
       return rec.conversation_id;
