@@ -4564,7 +4564,6 @@ async function connectorRechercheAblegen(lauf, o){
   }
   return {ok:true, branch, datei:b.datei, files:b.files.map(f => f.path), belege:b.belege, url};
 }
-
 /* ---------- Connectoren im Lauf: anbieterseitiger MCP-Aufruf (#1716, Q475, B5) ----------
    Der Anbieter (Claude, später OpenAI) ruft den MCP-Server selbst auf; das Token geht als
    `authorization_token` (Claude) bzw. `authorization` (OpenAI) mit. Diese Datei baut nur den Anteil der
@@ -6266,7 +6265,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.28", APP_BUILD = "208aef6ba7a1", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.28", APP_BUILD = "4e7e98d23a96", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;

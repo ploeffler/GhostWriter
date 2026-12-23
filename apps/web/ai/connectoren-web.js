@@ -644,4 +644,3 @@ async function connectorRechercheAblegen(lauf, o){
   }
   return {ok:true, branch, datei:b.datei, files:b.files.map(f => f.path), belege:b.belege, url};
 }
-
