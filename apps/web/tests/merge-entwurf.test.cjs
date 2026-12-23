@@ -68,5 +68,10 @@ function make(over){
   const o = {S:{}, workOf:() => "w", GW_PORTS:{git:{listPRs:async () => [{number:5, html_url:"u", head:{sha:H1}, draft:true, node_id:"N5"}]}}}; vm.createContext(o);
   vm.runInContext(read("shared/s02-dateien.js").match(/async function openPR\(b\)\{[\s\S]*?\n\}/)[0] + "\nthis.openPR = openPR;", o);
   assert.deepEqual(JSON.parse(JSON.stringify(await o.openPR({branch:"b"}))), {number:5, url:"u", head:H1, draft:true, node_id:"N5"});
+  // Format der Bemerkung, wie scripts/merge_notes.py es liest (tests/test_merge_notes.py, WEB_NOTE): beide Seiten halten dieselbe Zeichenfolge
+  const webNote = "<!-- gw-merge-note -->\n**Bemerkung zur Übernahme**\n\n**Schlagwörter:** Text geändert · Bitte prüfen\n\n**Bemerkung:**\n\n> Übergänge geändert.\n> Bitte im Chat prüfen.\n";
+  assert.equal(t.api.mergeNoteBody({text:"Übergänge geändert.\nBitte im Chat prüfen.", tags:["text","pruefen"]}), webNote);
+  assert.equal(t.api.mergeNoteBody({text:"a\n\nb"}), "<!-- gw-merge-note -->\n**Bemerkung zur Übernahme**\n\n**Bemerkung:**\n\n> a\n>\n> b\n", "Leerzeilen bleiben als Zitat");
+  assert.equal(t.api.mergeNoteBody({text:"   ", tags:[]}), "", "ohne Bemerkung und Schlagwörter kein Kommentar");
   console.log("merge-entwurf.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
