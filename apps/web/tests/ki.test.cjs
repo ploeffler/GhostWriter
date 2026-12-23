@@ -61,10 +61,27 @@ const form = (values, checked) => ({
   assert.match(calls[1].prompt, /Umfang „Kapitel 2“/);
   assert.equal(X.KI.runs.length, 3);
 
-  assert.deepEqual(JSON.parse(JSON.stringify(X.kiResearchInputs(form({section:"sec-01", question:" Was ist ein Hafen? ", provider:"openai", model:"gpt-x"})))), {inputs:{section:"sec-01", question:"Was ist ein Hafen?", provider:"openai", model:"gpt-x", confirm_low_budget:"false"}});
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiResearchInputs(form({section:"sec-01", question:" Was ist ein Hafen? ", provider:"openai", model:"gpt-x"})))), {inputs:{section:"sec-01", question:"Was ist ein Hafen?", provider:"openai", model:"gpt-x", weg:"connector", verbindung:"", confirm_low_budget:"false"}});
   assert.match(X.kiResearchInputs(form({})).problem, /Abschnitt/);
   assert.equal(await X.kiStartResearch(form({section:"sec-01", provider:"anthropic"})), "");
   assert.deepEqual(JSON.parse(JSON.stringify(calls[calls.length - 1])), {file:"research.yml", ref:"buch/x", inputs:{section:"sec-01", question:"", provider:"anthropic", model:"", confirm_low_budget:"false"}});
+
+  // Weg „Connector“: die Form nutzt den Connector der gewählten Verbindung; Treffer sind Hinweise (#1717)
+  ctx.kiAccessList = () => [{id:"anthropic", name:"Claude (Anthropic)", enabled:true, model:"claude-x"}];
+  let gesehen = null;
+  ctx.connectorRechercheLauf = async (row, frage) => {
+    gesehen = {row, frage};
+    return {ok:true, herkunft:"Connector", connector:"tavily", frage,
+      treffer:[{titel:"Seite A", url:"https://example.org/a", auszug:"Auszug A"}],
+      volltexte:[{url:"https://example.org/a", titel:"Seite A", text:"Volltext A"}], protokoll:[], hinweis:""};
+  };
+  assert.equal(await X.kiStartResearch(form({section:"sec-01", weg:"connector", verbindung:"anthropic"})), "");
+  assert.equal(gesehen.row.id, "anthropic", "die gewählte Verbindung geht an den Connector-Lauf");
+  assert.equal(gesehen.frage, "Hafen", "ohne Frage gilt der Titel des Abschnitts");
+  assert.equal(X.KI.recherche.connector, "tavily");
+  assert.equal(X.KI.recherche.treffer.length, 1);
+  assert.equal(X.KI.recherche.einheit.abschnitt, "sec-01");
+  assert.match(X.KI.msg, /Treffer allein sind nur Hinweise/);
 
   const issues = X.kiRevisionIssues(chapters[0]);
   assert.equal(issues.length, 2); assert.match(issues[0], /Status „planned“/); assert.match(issues[1], /Manuskript fehlt/);
