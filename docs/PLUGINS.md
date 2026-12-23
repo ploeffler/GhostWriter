@@ -86,6 +86,28 @@ python scripts/plugins.py skill <plugin-ordner>      # Hülle zur Vorschau
 - **Buchprüfung:** `validate_project.py` prüft `plugins.<name>` gegen das Einstellungs-Schema des eingespielten Plugins. Hinweise (kein Fehler): eingeschaltet, aber noch nicht eingespielt; Daten eines ausgeschalteten Plugins.
 - Im Programm-Repository selbst gibt es weder `plugins/` noch `.ghostwriter/plugins/` (`library.py check-program`).
 
+## Teile im Nachspann (#1825)
+
+Ein Plugin mit der Art `blocks` kann Teile des Nachspanns liefern, etwa ein Verzeichnis oder einen Index. Der Eintrag steht in `structure.back_matter` und braucht keine Datei unter `matter/`:
+
+```yaml
+structure:
+  back_matter:
+  - id: mat-index-psm
+    kind: plugin
+    plugin: index
+    part: psm
+    title: PSM-Index
+```
+
+- `plugin` ist der Name des eingeschalteten Plugins, `part` die Kennung des Teils, `id` frei wählbar (`mat-…`) und eindeutig. Mehrere Teile desselben Plugins sind erlaubt, etwa mehrere Verzeichnisse.
+- Die Stelle in der Liste bestimmt, wo der Teil im Buch steht; Kernteile behalten ihre übliche Reihenfolge, Plugin-Teile bleiben, wo der Autor sie eingetragen hat.
+- Dargestellt wird der Teil über den Hook `back_matter` des Plugins: Der Kern ruft ihn je Teil auf und übergibt `part`. Das Plugin muss `part` auswerten, sonst steht derselbe Text mehrfach im Buch. Die Rückgabe ist Markdown (Feld `output: text`), damit die Form in PDF, EPUB, DOCX und Text gleich gilt.
+- Plugin-Teile brauchen keinen Abschluss und keine Freigabe; ein Fehler im Hook wird zum Hinweis, die Auflage läuft weiter.
+- Meldet ein Plugin seine Teile über `structure.back_matter` an, ruft der Kern seinen allgemeinen Hook `back_matter` nicht zusätzlich auf. Ohne angemeldeten Teil bleibt das bisherige Verhalten: ein Text am Ende des Buchs.
+- Anlegen: `python scripts/matter.py <buch> add plugin --plugin index --part psm --title "PSM-Index"`. In der Liste „Vor- und Nachspann“ erscheint der Teil als „vom Plugin“; geändert wird er in den Einstellungen des Plugins (`plugins.index`), nicht wie ein Manuskript.
+- Prüfung: `validate_project.py` prüft eindeutige IDs und dass das Plugin eingeschaltet ist und den Hook `back_matter` anmeldet. Die Regel „Glossar nur einmal“ gilt für Plugin-Teile nicht.
+
 ## PDF-Stil wählen
 
 `pdf-gestaltung` bringt die Stile `klassisch` und `modern` mit. Die Auswahl steht in `plugins/pdf-gestaltung/style.yml`; Bibliothek und Serie können dieselbe Datei führen, das Buch überstimmt einzelne Werte. Der Vorrang ist Bibliothek → Serie → Buch, ausdrücklich gesetzte `typesetting`-Werte im Buch gewinnen. Prüfen mit `python3 scripts/pdf_styles.py <buch> --format pdf`; der Bericht nennt Wert und Herkunft.
