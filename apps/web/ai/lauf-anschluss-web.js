@@ -168,6 +168,44 @@ function aiLaufZustimmungWarum(){
   return "Die Bibliothek hat die Cloud-Übertragung nicht erlaubt; der Haken steht im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung (Buch).";
 }
 function aiLaufName(row){ return String((row && (row.name || row.id)) || "Verbindung"); }
+/* ---------- Paar aus Verbindung und Modell (#1822) ----------
+   Ein OpenHands-Lauf braucht beides; die Sandbox lehnt sonst ab. Geprüft wird vor dem Start und ohne Netz,
+   mit derselben Auflösung wie ohAiConfig(): Buch vor Serie vor Bibliothek, Vorgabemodell des Programms zuletzt. */
+function aiLaufPaar(){
+  let provider = "", model = "";
+  try {
+    const r = typeof kiResolveRole === "function" ? kiResolveRole("default") : null;
+    provider = String((r && r.provider) || "").trim();
+    model = String((r && r.model) || "").trim();
+  } catch (e) {}
+  if (provider && !model && typeof KI_DEFAULT_MODELS === "object" && KI_DEFAULT_MODELS) model = String(KI_DEFAULT_MODELS[provider] || "");
+  return {provider, model, ok:!!(provider && model)};
+}
+function aiLaufPaarText(){
+  return "Für OpenHands fehlt noch die Verbindung mit Modell. Trag beides in Einstellungen › KI ein – für das Buch, die Serie oder die Bibliothek; ohne Modell startet kein Auftrag.";
+}
+function aiLaufPaarGrund(){
+  const p = aiLaufPaar();
+  return p.provider ? "Zur Verbindung „" + p.provider + "“ ist kein Modell eingetragen." : "Es ist keine Verbindung gewählt.";
+}
+/* Der Weg dorthin steht als Ziel bei: das Formular hängt „Einstellungen › KI“ als Schaltfläche an. */
+function aiLaufSetupFehler(){
+  return {code:"ai_setup", setup:true, einstellungen:"ki", message:"Kein Lauf gestartet. " + aiLaufPaarGrund() + " " + aiLaufPaarText()};
+}
+function aiLaufPaarFehler(row){
+  let name = "";
+  try { name = String((aiLaufImplFuer(row) || {}).name || ""); } catch (e) {}
+  return name === "openhands" && !aiLaufPaar().ok ? aiLaufPaarText() : "";
+}
+/* Bleibt nur OpenHands übrig und fehlt das Paar, wird nichts versucht und nichts reserviert. Kann eine andere
+   Position übernehmen, fällt OpenHands mit demselben Satz aus der Kette. */
+function aiLaufVorab(rows){
+  const offen = (rows || []).filter(row => !aiLaufPaarFehler(row));
+  if (rows && rows.length) return offen.length ? null : aiLaufSetupFehler();
+  let name = "";
+  try { name = String((aiLaufImpl() || {}).name || ""); } catch (e) {}
+  return name === "openhands" && !aiLaufPaar().ok ? aiLaufSetupFehler() : null;
+}
 function aiLaufZustimmungGrund(row){
   return "Position " + ((row && row.platz) || "?") + " (" + aiLaufName(row) + "): Zustimmung fehlt.";
 }
@@ -182,6 +220,8 @@ async function aiLaufMitRueckfall(prompt, opts){
     const impl = aiLaufImpl();
     /* Ein ausdrücklich gewählter OpenHands-Weg geht nicht an der Zustimmung vorbei. */
     if (String(impl.name || "") === "openhands" && !aiLaufZustimmungOk()) throw aiLaufZustimmungFehler([]);
+    const vorab = aiLaufVorab(rows);
+    if (vorab) throw vorab;
     return gwExecutorWrap(impl).start(prompt, opts);
   }
   /* Frisch lesen: die Zustimmung kann seit dem Öffnen des Buchs widerrufen worden sein. */
@@ -193,9 +233,16 @@ async function aiLaufMitRueckfall(prompt, opts){
     return false;
   });
   if (!kette.length) throw aiLaufZustimmungFehler(gesperrt);
+  /* Zustimmung vor Modell: ohne sie geht ohnehin nichts hinaus (#1743), der Hinweis auf das Paar käme sonst zu früh. */
+  const vorab = aiLaufVorab(kette);
+  if (vorab) throw vorab;
   const lauf = await budgetLauf(kette, {
     jetzt: opts && opts.jetzt,
-    kann: row => gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []),
+    kann: row => {
+      const fehlt = aiLaufPaarFehler(row);
+      if (fehlt) return fehlt;
+      return gwExecutorCheck(aiLaufImplFuer(row), (opts && opts.needs) || []);
+    },
     start: async (row, res) => ({id:await gwExecutorWrap(aiLaufImplFuer(row)).start(prompt, aiLaufOpts(row, opts, res))})
   });
   if (gesperrt.length){

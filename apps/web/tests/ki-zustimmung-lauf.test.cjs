@@ -117,10 +117,41 @@ async function abgelehnt(t, muster){
   await abgelehnt(t, /Ohne Zustimmung startet nichts/);
   assert.equal(t.ohStarts.length, 0, "keine Sandbox und keine Konversation");
   assert.equal(zustand(t, {id:"openhands", name:"OpenHands", type:"openhands", limit_runs:5}).reserviert, 0);
-  t = make({aiLib:{cloud_consent:{granted:true}, accesses:{openhands:{enabled:true, position:1, limit_runs:5}}}});
+  t = make({aiLib:{cloud_consent:{granted:true}, default_provider:"openhands", default_model:"deepseek-v4.1-flash",
+    accesses:{openhands:{enabled:true, position:1, limit_runs:5}}}});
   assert.equal(await t.ki.kiStartAnalysis(form({scope:"2"}, ["language"])), "");
   assert.equal(t.ohStarts.length, 1, "mit Zustimmung läuft OpenHands wie bisher");
   assert.equal(t.starts.length, 0);
+
+  // 6b. #1822: Ohne Paar aus Verbindung und Modell startet nichts – der Klartext kommt vor dem Start
+  t = make({aiLib:{cloud_consent:{granted:true}, accesses:{openhands:{enabled:true, position:1, limit_runs:5}}}});
+  let ohnePaar;
+  try { await t.ki.kiStartAnalysis(form({scope:"2"}, ["language"])); assert.fail("ohne Modell darf nichts starten"); }
+  catch (err) { ohnePaar = err; }
+  assert.equal(ohnePaar.code, "ai_setup", "eigene Fehlerklasse, kein anonymer Startfehler");
+  assert.equal(ohnePaar.einstellungen, "ki", "das Formular hängt den Weg zu den Einstellungen an");
+  assert.match(ohnePaar.message, /Kein Lauf gestartet/);
+  assert.match(ohnePaar.message, /Verbindung mit Modell/);
+  assert.match(ohnePaar.message, /Einstellungen › KI/);
+  assert.doesNotMatch(ohnePaar.message, /wirksames Paar|Fähigkeit/, "kein Fachwort aus der Innensicht");
+  assert.equal(t.ohStarts.length, 0, "keine Sandbox und keine Konversation");
+  assert.equal(zustand(t, {id:"openhands", name:"OpenHands", type:"openhands", limit_runs:5}).reserviert, 0, "keine Reservierung");
+  // Nennt die Verbindung, wenn nur das Modell fehlt
+  t = make({aiLib:{cloud_consent:{granted:true}, default_provider:"openhands", accesses:{openhands:{enabled:true, position:1, limit_runs:5}}}});
+  await assert.rejects(() => t.ki.kiStartAnalysis(form({scope:"2"}, ["language"])),
+    e => e.code === "ai_setup" && /Zur Verbindung „openhands“ ist kein Modell eingetragen/.test(e.message));
+  assert.equal(t.ohStarts.length, 0);
+
+  // 6c. #1822: Fehlt das Paar nur für OpenHands, übernimmt die nächste Position im Klartext
+  t = make({aiLib:{cloud_consent:{granted:true}, accesses:{
+    openhands:{enabled:true, position:1, limit_runs:5},
+    openai:{enabled:true, position:2, limit_runs:5, key_name:"OPENAI_API_KEY"}}}});
+  assert.equal(await t.ki.kiStartAnalysis(form({scope:"2"}, ["language"])), "");
+  assert.deepEqual(t.starts.map(s => s.art), ["openai"], "die Verbindung mit Modell übernimmt");
+  assert.equal(t.ohStarts.length, 0, "OpenHands wird nicht angesprochen");
+  assert.match(t.anschluss.uebernahme(), /Position 1 \(OpenHands\): Fähigkeit fehlt – Für OpenHands fehlt noch die Verbindung mit Modell/);
+  assert.match(t.anschluss.uebernahme(), /Position 2 \(OpenAI\) übernimmt/);
+  assert.equal(zustand(t, {id:"openhands", name:"OpenHands", type:"openhands", limit_runs:5}).reserviert, 0, "OpenHands reserviert nichts");
 
   // 7. Ohne Verbindung bleibt die GitHub-Action der Weg (#1584): kein Provider, keine Cloud-Zustimmung nötig
   t = make({aiLib:{cloud_consent:{granted:false}, accesses:{}}});
