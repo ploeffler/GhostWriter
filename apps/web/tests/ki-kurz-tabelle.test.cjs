@@ -19,7 +19,8 @@ function make(short){
   X.S.checks = []; X.S.checkScope = "s1";
   let html = await X.checksCard();
   assert.match(html, /&quot;action&quot;:&quot;analysis\.short&quot;/);
-  assert.match(html, /&quot;art&quot;:&quot;lektorat&quot;/);
+  assert.match(html, /&quot;art&quot;:&quot;sprache&quot;/, "Sprachlektorat prüft und trägt ein (#1871 Teil B)");
+  assert.match(html, /&quot;art&quot;:&quot;widersprueche&quot;/, "Widersprüche je Teil stehen in der Tabelle");
   assert.match(html, /&quot;art&quot;:&quot;zusammenfassung&quot;/);
   assert.match(html, /Gleich jetzt/);
   assert.match(html, /id="gw-ki-acc"/);

@@ -53,13 +53,14 @@ function lektoratRow(item, i){
     <td data-label="Befund">${esc(item.text || "")}<div class="dim">${esc(d.alt ? "ALT: „" + d.alt + "“" : "")}</div><div class="dim">${esc(d.neu ? "NEU: " + d.neu : "")}</div></td>
     <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-i="${i}">Verwerfen</button>`}</td></tr>`;
 }
+/* Faktencheck (#1871 Teil B): Die App ruft selbst keine Websuche auf; ein Faktencheck ohne Quellen wäre geraten.
+   Er läuft deshalb über die Recherche des Buchs (GitHub) und nennt die Grenze. */
 async function lektoratFactRow(){
-  const w = await (typeof webProvider === "function" ? webProvider().catch(() => null) : Promise.resolve(null));
   const opts = (typeof kiSectionOptions === "function" ? kiSectionOptions() : []).map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("");
   return `<section class="card"><b>Faktencheck</b>
     <p class="dim" style="margin:6px 0">Eigene Zeile, getrennt von den sprachlichen Hinweisen. Quellen und Widersprüche werden im Ergebnis ausgewiesen.</p>
-    <table class="kv"><tr><td><b>Faktencheck</b><div class="dim">${w ? "Anbieter mit Websuche: " + esc(w.name) : "kein Anbieter mit Websuche"}</div></td><td>${w ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="lek-fact-section" class="in" style="max-width:360px">${opts}</select><button class="btn pri" data-lek="fact">Faktencheck starten (${esc(w.name)})</button></div>`
-      : `<p class="dim">Der Faktencheck bleibt in der Warteschlange; dort kann ein Anbieter mit Websuche eingetragen werden.</p><button class="btn" disabled title="Ohne Anbieter mit Websuche startet die App keinen Faktencheck." aria-disabled="true">In der Warteschlange</button>`}</td></tr></table></section>`;
+    <table class="kv"><tr><td><b>Faktencheck</b><div class="dim">Recherche des Buchs (GitHub), mit Quellen</div></td><td><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="lek-fact-section" class="in" style="max-width:360px">${opts}</select><button class="btn pri" data-lek="fact" title="Startet die Recherche des Buchs über GitHub; Quellen und Widersprüche kommen ins Änderungspaket.">Faktencheck starten</button></div></td></tr></table>
+    <p class="dim" style="margin:6px 0">Die App selbst ruft keine Websuche auf; ein Faktencheck ohne Quellen wäre geraten. Deshalb bleibt dieser Weg bei der Recherche des Buchs.</p></section>`;
 }
 async function lektoratPanel(){
   if (!S.book) return '<section class="card"><p class="dim">Zuerst ein Buch öffnen.</p></section>';
@@ -90,11 +91,17 @@ async function lektoratFactStart(){
   LEK.msg = "Faktencheck gestartet. Das Ergebnis mit Quellen kommt ins Änderungspaket.";
   return kiView();
 }
-/* ---------- Prüfungen direkt (#1871, Q541) ----------
-   Struktur, Schlusskorrektur, Gedächtnis und Qualität laufen über „Gleich jetzt“ im Browser gegen die eingestellte
-   KI-Quelle. Ergebnis ist ein Prüfbericht in editorial/ samt Eintrag in editorial/checks.yml und, soweit die Antwort
-   Befunde nennt, eine Befunddatei für die Hinweisdurchsicht. Der Manuskripttext bleibt unverändert; ein Bericht ist
-   keine Freigabe. Ganze Buch-Läufe und der Weg über OpenHands folgen in #1160 bzw. Q542. */
+/* ---------- Prüfungen direkt (#1871, Q541 Teil A, Q542 Teil B) ----------
+   Struktur, Schlusskorrektur, Sprachlektorat, Gedächtnis und Qualität laufen über „Gleich jetzt“. Ergebnis ist ein
+   Prüfbericht in editorial/ samt Eintrag in editorial/checks.yml und, soweit die Antwort Befunde nennt, eine
+   Befunddatei für die Hinweisdurchsicht. Dazu kommen die Widersprüche je Abschnitt und Kapitel (Teil B); sie laufen
+   als Prüfart analysis:continuity und sagen ihre Grenze: das ganze Buch deckt nur die Analyse über die Action ab.
+   Der Manuskripttext bleibt unverändert; ein Bericht ist keine Freigabe.
+
+   Der direkte Weg ruft nur Verbindungen mit eigenem Aufruf (lokaler Server, Anthropic, OpenAI, Google). OpenHands
+   arbeitet als Agent im Repository und gibt sein Ergebnis nicht an das Formular zurück (#1870); solange es dafür
+   keinen beschlossenen Weg gibt, bleibt es bei der Aktion bzw. beim Klartext. Der Knopf nennt vor dem Start die
+   Quelle. Ganze Buch-Läufe folgen in #1160. */
 const PRUEF_KI = {
   struktur: {kind:"structure", label:"Strukturlektorat", art:"aufbau", kiArt:"struktur",
     regeln:"Du bist Lektor für Struktur. Prüfe Leseversprechen, Kausalität, Motivation, Figurenentwicklung, Chronologie, Wissensstände, Tempo, Übergänge und Informationsverteilung. Satzpolitur zurückstellen, wenn Passagen strukturell geändert werden müssten. Keine neue Handlung oder Strukturentscheidung erfinden."},
@@ -103,7 +110,12 @@ const PRUEF_KI = {
   gedaechtnis: {kind:"story_memory", label:"Buchgedächtnis", art:"kontinuitaet", kiArt:"gedaechtnis",
     regeln:"Du prüfst die Kontinuität. Prüfe den mitgeschickten Text auf Widersprüche bei Figuren, Orten, Zeiten, Gegenständen, Fakten und Wissensständen. Grundlage ist nur dieser Text; Widersprüche zu nicht mitgeschickten Teilen kannst du nicht feststellen und behauptest du nicht. Unbelegtes als Frage kennzeichnen, nichts erfinden."},
   qualitaet: {kind:"quality_correction", label:"Qualitätsprüfung", art:"buchweit", kiArt:"qualitaet",
-    regeln:"Du prüfst die redaktionelle Qualität. Bewerte die fünf Kriterien Erzählstimme, Kontinuität/Buchgedächtnis, Figurenwissen, Tempo/Spannung und Sprache je mit Belegstelle auf der Skala 4 erfüllt, 3 trägt, 2 schwach, 1 verfehlt. Alle mindestens 3: bestanden (alle 4) oder bestanden mit Hinweisen (mindestens eine 3). Ein Kriterium unter 3: nicht bestanden. Blockierende Befunde bleiben blockierend."}
+    regeln:"Du prüfst die redaktionelle Qualität. Bewerte die fünf Kriterien Erzählstimme, Kontinuität/Buchgedächtnis, Figurenwissen, Tempo/Spannung und Sprache je mit Belegstelle auf der Skala 4 erfüllt, 3 trägt, 2 schwach, 1 verfehlt. Alle mindestens 3: bestanden (alle 4) oder bestanden mit Hinweisen (mindestens eine 3). Ein Kriterium unter 3: nicht bestanden. Blockierende Befunde bleiben blockierend."},
+  sprache: {kind:"language", label:"Sprachlektorat", art:"sprache", kiArt:"sprache",
+    regeln:"Du bist Lektor für Sprache. Prüfe Wortwahl, Satzbau, Rhythmus, Wiederholungen, Füllwörter, gleiche Satzanfänge, Zeitform, Erzählhaltung und Ton; dazu Rechtschreibung, Grammatik und Zeichensetzung. Melde, was die Stimme trägt, und schlage keine neue Handlung und keine Struktur vor. Größere Struktur- oder Stimmprobleme nur melden, nicht still überarbeiten. Die überarbeitete Fassung bleibt der Weg über die KI-Aktion Lektorat."},
+  widersprueche: {kind:"analysis:continuity", label:"Widersprüche", art:"kontinuitaet", kiArt:"widersprueche",
+    grenze:"Nur der genannte Bereich geprüft; Widersprüche über das ganze Buch zeigt die Analyse Widersprüche über die Action.",
+    regeln:"Du prüfst die Widersprüche. Vergleiche nur den mitgeschickten Text mit sich selbst: Figuren, Orte, Zeiten, Gegenstände, Zahlen, Fakten und Wissensstände. Widersprüche zwischen nicht mitgeschickten Teilen kannst du nicht feststellen und behauptest du nicht; nenne diese Grenze im Bericht. Jeder Befund nennt beide Stellen."}
 };
 const PRUEF_FORMAT = `Antworte auf Deutsch und NUR in diesem Format:
 <<<BERICHT
@@ -142,20 +154,23 @@ function pruefZiel(scope){
   return t && (t.kind === "section" || t.kind === "chapter") ? t : null;
 }
 function pruefKiQuelle(){ return typeof kiQuelle === "function" ? kiQuelle() : {kind:"none", why:"Keine KI-Quelle."}; }
+/* Nur Verbindungen mit eigenem Aufruf liefern eine Antwort ins Formular. OpenHands arbeitet als Agent im
+   Repository (#1870); es wird hier nicht als Prüfdienst angeboten, sondern im Klartext genannt. */
+function pruefDirekt(q){ return !!q && (q.kind === "proxy" || (q.kind === "key" && q.provider !== "openhands")); }
 function pruefKiReady(art, scope){
-  if (!PRUEF_KI[art]) return false;
-  const q = pruefKiQuelle();
-  if (q.kind === "none" || q.kind === "webgpu") return false;
-  return !!pruefZiel(scope);
+  if (!PRUEF_KI[art] || !pruefZiel(scope)) return false;
+  return pruefDirekt(pruefKiQuelle());
 }
 function pruefKiWhy(art, scope){
   if (!PRUEF_KI[art]) return "Diesen Auftrag gibt es hier nicht.";
-  const q = pruefKiQuelle();
-  if (q.kind === "none") return q.why || "Keine KI-Quelle.";
-  if (q.kind === "webgpu") return "Prüfberichte brauchen einen lokalen Server oder einen Schlüssel; das Modell im Browser ist dafür zu klein.";
   if (!pruefZiel(scope)) return "Prüfungen gibt es je Abschnitt und je Kapitel, nicht für das ganze Buch.";
-  return "";
+  const q = pruefKiQuelle();
+  if (q.kind === "key" && q.provider === "openhands")
+    return "OpenHands arbeitet im Repository und gibt sein Ergebnis nicht an das Formular zurück. Wähle für diese Prüfung eine Verbindung mit eigenem Aufruf oder starte die Prüfung über den Chat mit GhostWriter.";
+  if (q.kind === "webgpu") return "Prüfberichte brauchen einen lokalen Server oder einen Schlüssel; das Modell im Browser ist dafür zu klein.";
+  return q.why || "Keine KI-Quelle.";
 }
+function pruefQuelleLabel(){ return pruefKiQuelle().label || "die App-KI"; }
 async function pruefText(scope, ref){
   const t = pruefZiel(scope); if (!t) throw {message:"Bereich nicht gefunden."};
   const teile = [], ids = [], texte = {}; let commit = "";
@@ -234,6 +249,7 @@ async function pruefDateien(meta, scope, t, p, q, r, work){
   const berichtPfad = await pruefPfad(meta, scope, ".md", work), befundPfad = berichtPfad.replace(/\.md$/, ".yml");
   const befunde = p.befunde ? pruefBefunde(p.befunde, t, meta) : null, hinweise = [];
   if (r.truncated) hinweise.push(`Text gekürzt: geprüft wurden nur die ersten ${KI_SHORT_MAX.toLocaleString("de-DE")} Zeichen.`);
+  if (meta.grenze) hinweise.push(meta.grenze);
   if (p.ergebnis === "unknown") hinweise.push("Ergebnis aus der Antwort nicht lesbar.");
   if (befunde && befunde.length < p.befunde.length) hinweise.push(`${p.befunde.length - befunde.length} ${p.befunde.length - befunde.length === 1 ? "Befund" : "Befunde"} ohne gültige Abschnittsangabe nicht übernommen.`);
   const entries = await pruefBestand(work);
@@ -255,7 +271,7 @@ async function pruefBestand(work){
 }
 async function pruefKurz(art, text){
   const q = pruefKiQuelle();
-  if (q.kind === "webgpu") throw {message:pruefKiWhy(art, "")};
+  if (!pruefDirekt(q)) throw {message:pruefKiWhy(art, "")};
   return kiKurz(art, text, {source:q});
 }
 async function pruefKiRun(art, scope){
@@ -263,11 +279,11 @@ async function pruefKiRun(art, scope){
   if (!pruefKiReady(art, scope)){ if (typeof kiToast === "function") kiToast(pruefKiWhy(art, scope), "warn"); return; }
   const zurueck = typeof chkZurueck === "function" ? chkZurueck() : null;
   if (typeof secKeepSet === "function") secKeepSet();
-  busy(meta.label + " läuft, höchstens 60 Sekunden …");
+  busy(meta.label + " läuft über " + pruefQuelleLabel() + ", höchstens 60 Sekunden …");
   try {
     const work = await prepareWork(), t = await pruefText(scope, work);
     if (!String(t.text).trim()) throw {message:"Dieser Bereich hat noch keinen Text, der geprüft werden kann."};
-    const q = pruefKiQuelle(), r = await pruefKurz(art, pruefAuftrag(meta, t)), p = pruefParse(r.text);
+    const r = await pruefKurz(art, pruefAuftrag(meta, t)), q = r.source || pruefKiQuelle(), p = pruefParse(r.text);
     if (r.truncated && (p.ergebnis === "passed" || p.ergebnis === "passed_with_notes")) p.ergebnis = "incomplete";
     const gebaut = await pruefDateien(meta, scope, t, p, q, r, work);
     const res = await commit(gebaut.files, `${meta.label}: Prüfbericht für ${t.label}`, {action:"analysis.short", ki:{model:r.model, art:meta.kiArt}});
@@ -285,7 +301,8 @@ if (typeof GW_PORTS !== "undefined" && typeof KI_SHORT_TASKS !== "undefined"){
   Object.keys(PRUEF_KI).forEach(art => { KI_SHORT_TASKS[art] = {label:PRUEF_KI[art].label, max:1800, sys:PRUEF_KI[art].regeln + "\n\n" + PRUEF_FORMAT}; });
   const vorherKi = GW_PORTS.kiShort || {ready:() => false, why:() => ""};
   GW_PORTS.kiShort = {ready:(art, scope) => PRUEF_KI[art] ? pruefKiReady(art, scope) : vorherKi.ready(art, scope),
-    why:(art, scope) => PRUEF_KI[art] ? pruefKiWhy(art, scope) : vorherKi.why(art, scope)};
+    why:(art, scope) => PRUEF_KI[art] ? pruefKiWhy(art, scope) : vorherKi.why(art, scope),
+    quelle:art => PRUEF_KI[art] ? pruefQuelleLabel() : (typeof vorherKi.quelle === "function" ? vorherKi.quelle(art) : "")};
   const vorherAkt = GW_PORTS.actions && GW_PORTS.actions["analysis.short"];
   GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"analysis.short":d => {
     const art = String((d && d.art) || "");

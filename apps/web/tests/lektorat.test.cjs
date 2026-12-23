@@ -46,13 +46,14 @@ function make(o){
   assert.equal(hints.hints.map(h => h.id).join(), "hi-002,hi-003"); assert.equal(hints.hints[1].section, "s1");
   assert.equal(api.lektoratMarkApplied({runs:["run-001"]}, "run-007").runs.join(), "run-001,run-007");
 
-  // Liste, Diff, getrennte Widersprüche, Faktencheck ohne Websuche → Warteschlange.
+  // Liste, Diff, getrennte Widersprüche, Faktencheck über die Recherche des Buchs (#1871 Teil B).
   api = make().api;
   await api.lektoratLoad();
   const panel = await api.lektoratPanel();
   assert.match(panel, /Lektorat-Fundstellen/); assert.match(panel, /ALT:/); assert.match(panel, /Komma fehlt/);
   assert.match(panel, /Widersprüche \(getrennt\)/); assert.match(panel, /Alter widersprüchlich/);
-  assert.match(panel, /Faktencheck/); assert.match(panel, /Warteschlange/);
+  assert.match(panel, /Faktencheck/); assert.match(panel, /Faktencheck starten/);
+  assert.match(panel, /ruft keine Websuche auf/); assert.doesNotMatch(panel, /kein Anbieter mit Websuche/);
 
   // Einzelne Stelle übernehmen schreibt story/hints.yml und den angewandten Lauf.
   let r = make(); api = r.api; await api.lektoratLoad(); await api.lektoratApply(0);
@@ -62,9 +63,9 @@ function make(o){
   const applied = c.list.find(x => x.path === "analysis/language/applied.yml").content;
   assert.match(applied, /run-007/); assert.equal(r.api.LEK.decisions[0], "applied");
 
-  // Faktencheck mit Websuche ist eine eigene Aktion und geht über die Recherche-Action.
+  // Faktencheck ist eine eigene Aktion und geht über die Recherche-Action (#1871 Teil B).
   r = make({web:{id:"openai", name:"OpenAI"}}); api = r.api;
-  const fact = await api.lektoratFactRow(); assert.match(fact, /Faktencheck starten \(OpenAI\)/);
+  const fact = await api.lektoratFactRow(); assert.match(fact, /Faktencheck starten/);
   await api.lektoratFactStart();
   const d = r.calls.find(x => x.dispatch); assert.equal(d.dispatch[0], "research.yml"); assert.match(d.dispatch[2].question, /Faktencheck/);
 

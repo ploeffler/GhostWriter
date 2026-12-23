@@ -1,5 +1,5 @@
-// Q541 (#1871 Teil A): Struktur, Schlusskorrektur, Gedächtnis und Qualität starten direkt und legen
-// einen Prüfbericht samt Prüfprotokoll-Eintrag im Buch ab; der Manuskripttext bleibt unverändert.
+// Q541/Q542 (#1871 Teil A und B): Struktur, Schlusskorrektur, Gedächtnis und Qualität starten direkt oder über
+// OpenHands und legen einen Prüfbericht samt Prüfprotokoll-Eintrag im Buch ab; der Manuskripttext bleibt unverändert.
 // Aufruf: node apps/web/tests/pruefungen-direkt.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"),
@@ -58,13 +58,13 @@ function make(o){
   vm.createContext(ctx);
   vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx);
   ctx.window.jsyaml = ctx.jsyaml;
-  vm.runInContext(read("web/lektorat-web.js") + "\nthis.api = {PRUEF_KI, KI_SHORT_TASKS, GW_PORTS, pruefParse, pruefErgebnis, pruefKiReady, pruefKiWhy, pruefText, pruefBefunde, pruefDateien, pruefKiRun};", ctx);
+  vm.runInContext(read("web/lektorat-web.js") + "\nthis.api = {PRUEF_KI, KI_SHORT_TASKS, GW_PORTS, pruefParse, pruefErgebnis, pruefKiReady, pruefKiWhy, pruefQuelleLabel, pruefText, pruefBefunde, pruefDateien, pruefKiRun, lektoratFactRow};", ctx);
   return {api:ctx.api, calls, files, ctx};
 }
 
 /* ---------- Prüfungen-Tabelle: die vier Arten bekommen „Gleich jetzt“ ---------- */
-function tabelle(ready){
-  const ctx = {window:{}, console, GW_PORTS:{kiShort:{ready, why:() => "Keine KI-Quelle."}}, KI:{},
+function tabelle(ready, quelle){
+  const ctx = {window:{}, console, GW_PORTS:{kiShort:{ready, why:() => "Keine KI-Quelle.", quelle}}, KI:{},
     kiQuelle:() => ({kind:"key", label:"Anthropic", ready:true}),
     chapters:() => kapitel, allSecs:() => kapitel.flatMap(c => c.sections.map(s => ({c, s}))), cached:() => null,
     getFile:async p => ({text:p === "editorial/checks.yml" ? "checks: []\n" : p === "ghostwriter.yml" ? "structure: {chapters: []}" : p === "ghostwriter-index.json" ? '{"project":{},"chapters":[]}' : ""})};
@@ -76,14 +76,17 @@ function tabelle(ready){
 }
 
 (async () => {
-  let X = tabelle((art, scope) => ["struktur", "schluss", "gedaechtnis", "qualitaet", "lektorat"].includes(art) && scope !== "book");
+  let X = tabelle((art, scope) => ["struktur", "schluss", "gedaechtnis", "qualitaet", "sprache", "widersprueche", "lektorat"].includes(art) && scope !== "book");
   X.S.checks = []; X.S.checkScope = "s11";
   const html = await X.checksCard();
-  for (const art of ["struktur", "schluss", "gedaechtnis", "qualitaet"])
+  for (const art of ["struktur", "schluss", "gedaechtnis", "qualitaet", "sprache", "widersprueche"])
     assert.match(html, new RegExp("&quot;art&quot;:&quot;" + art + "&quot;"), `Gleich jetzt für ${art}`);
-  assert.match(html, /&quot;art&quot;:&quot;lektorat&quot;/, "Sprachlektorat bleibt beim bisherigen Weg");
+  assert.doesNotMatch(html, /&quot;art&quot;:&quot;lektorat&quot;/, "die überarbeitete Fassung läuft über die KI-Aktion Lektorat");
   assert.match(html, /Bericht kommt ins Buch/, "der Knopf nennt die Wirkung");
   assert.match(html, /Prüfung jetzt über Anthropic ausführen/, "der Knopf nennt vor dem Start die Quelle");
+  const ohTitel = await tabelle((art, scope) => scope !== "book", () => "OpenHands");
+  ohTitel.S.checks = []; ohTitel.S.checkScope = "s11";
+  assert.match(await ohTitel.checksCard(), /Prüfung jetzt über OpenHands ausführen/, "der Knopf nennt OpenHands, wenn es arbeitet");
   X.S.checkScope = "book";
   const buch = await X.checksCard();
   assert.doesNotMatch(buch, /&quot;art&quot;:&quot;struktur&quot;/, "fürs ganze Buch bleibt die Prüfung grau");
@@ -180,6 +183,41 @@ function tabelle(ready){
   const se = r.ctx.jsyaml.load(sc.list.find(f => f.path === "editorial/checks.yml").content).checks[1];
   assert.equal("notes" in se, false, "ohne Befundblock keine Zahl");
   assert.equal(se.kind, "proofreading"); assert.equal(se.result, "passed");
+
+  /* ---------- Teil B: Sprachlektorat mit Prüfeintrag ---------- */
+  r = make({antwort:antwort("# Sprache\n\nZwei Wiederholungen.", [{abschnitt:"1.1", schweregrad:"gering", art:"wiederholung", befund:"„ging“ zweimal"}], "bestanden mit Hinweisen")});
+  await r.api.pruefKiRun("sprache", "s11");
+  const lc = r.calls.find(x => x.list);
+  assert.ok(lc, "Sprachlektorat legt einen Prüfbericht ab");
+  const le = r.ctx.jsyaml.load(lc.list.find(f => f.path === "editorial/checks.yml").content).checks[1];
+  assert.equal(le.kind, "language", "der Prüfeintrag ist ein Sprachlektorat");
+  assert.equal(le.result, "passed_with_notes");
+  assert.equal(le.notes, 1);
+  assert.match(lc.msg, /Sprachlektorat: Prüfbericht für Abschnitt 1\.1/);
+  assert.match(lc.list.find(f => /pruefung-sprache-.*\.md$/.test(f.path)).content, /# Prüfbericht: Sprachlektorat/);
+
+  /* ---------- Teil B: Widersprüche je Abschnitt und Kapitel ---------- */
+  r = make({antwort:antwort("# Widersprüche\n\nZeit springt.", [{abschnitt:"1.2", schweregrad:"wesentlich", art:"kontinuitaet", befund:"Es ist Abend, dann Morgen"}], "nicht bestanden")});
+  await r.api.pruefKiRun("widersprueche", "k1");
+  const wc = r.calls.find(x => x.list);
+  const we = r.ctx.jsyaml.load(wc.list.find(f => f.path === "editorial/checks.yml").content).checks[1];
+  assert.equal(we.kind, "analysis:continuity", "Widersprüche zählen als Analyse Widersprüche");
+  assert.equal(we.result, "failed");
+  assert.match(we.note, /Nur der genannte Bereich geprüft/, "die Grenze steht im Prüfeintrag");
+  assert.match(wc.list.find(f => /\.md$/.test(f.path)).content, /Grenze: Nur der genannten? Bereich geprüft/);
+  assert.match(wc.list.find(f => /\.md$/.test(f.path)).content, /# Prüfbericht: Widersprüche für Kapitel 1/);
+
+  /* ---------- Ohne direkten Aufruf kein stiller Weg über OpenHands ---------- */
+  r = make({quelle:{kind:"key", label:"OpenHands", provider:"openhands", ready:true}});
+  assert.equal(r.api.pruefKiReady("struktur", "s11"), false, "kiKurz kann OpenHands nicht direkt aufrufen");
+  assert.match(r.api.pruefKiWhy("struktur", "s11"), /gibt sein Ergebnis nicht an das Formular zurück/);
+
+  /* ---------- Teil B: Faktencheck bleibt bei der Recherche und nennt die Grenze ---------- */
+  const fakt = await r.api.lektoratFactRow();
+  assert.match(fakt, /data-lek="fact"/, "der Faktencheck lässt sich starten");
+  assert.match(fakt, /Faktencheck starten/, "der Knopf heißt, was er tut");
+  assert.match(fakt, /ruft keine Websuche auf/, "die Grenze steht im Klartext");
+  assert.doesNotMatch(fakt, /kein Anbieter mit Websuche/, "keine tote Abfrage mehr");
 
   /* ---------- Weiche: bisherige Aufträge laufen weiter ---------- */
   r = make();
