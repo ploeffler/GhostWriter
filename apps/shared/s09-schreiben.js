@@ -19,6 +19,7 @@ async function commit(files, message, opts){
   const b = S.book, work = workOf(b);
   files = files.filter(f => f && typeof f.content === "string");
   if (!files.length) return {nothing:true};
+  message += kiZeilen(opts && opts.ki);
   try { await GW_PORTS.git.pushFiles(work, files, message, opts && opts.action, undefined, opts && opts.expected_head_sha); }
   catch (e) { if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts); throw e; }
   let pr = await openPR(b), note = "";
@@ -46,6 +47,29 @@ function savedMsg(what, r){
               : {kind:"warn", html:`<b>${esc(what)}</b> Gespeichert auf dem Arbeits-Branch. Das Änderungspaket konnte nicht angelegt werden: ${esc(r.note)}`};
 }
 const failMsg = e => ({kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e)) + (e && (e.code === "server_unavailable" || e.code === "upstream_error") ? " Möglicherweise ist es trotzdem angekommen – lade neu, bevor du es nochmals versuchst." : "")});
+/* KI-Kennzeichnung am Commit (#1828): Der Wert kommt aus dem Lauf, nie aus einem festen Modellnamen. */
+function kiWert(v){
+  const s = String(v == null ? "" : v).trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  return s || "unbekannt";
+}
+function kiZeilen(ki){
+  if (!ki) return "";
+  const art = String(ki.art || "");
+  return "\n\nKI: " + kiWert(ki.model) + (art ? "\nKI-Art: " + art : "");
+}
+/* Nach „Übernehmen“ der Formulierungshilfe: Modell des Laufs und die passende Art für den nächsten Commit. */
+function kiAusFormulierung(art, text){
+  const m = (typeof MDL !== "undefined" && MDL && MDL.pipe && MDL.pipe.m && MDL.pipe.m.id) ? "lokal-" + MDL.pipe.m.id : "unbekannt";
+  return {section:(typeof S !== "undefined" && S.sec && S.sec.id) || "", text:String(text == null ? "" : text), model:m,
+    art:art === "rechtschreibung" ? "korrektur" : "sprache"};
+}
+function kiFuerAbschnitt(sectionId, manuscript){
+  const u = (typeof FRME !== "undefined" && FRME && FRME.uebernommen) || null;
+  if (u && u.section === sectionId && (!u.text || String(manuscript || "").includes(u.text)))
+    return {model:u.model, art:u.art, ausFormulierung:true};
+  return {model:"keine"};
+}
 async function readAll(paths, ref){ const out = {}; await pool(paths, 8, async p => { try { out[p] = (await getFile(p, ref, true)).text; } catch (e) { out[p] = null; } }); return out; }
 
 /* Text-Bausteine (ghostwriter.yml, Abschnittsdateien, Kapitel-README) */
@@ -140,8 +164,9 @@ async function saveSection(data){
     const cur = local ? {text:seen.text, sha:seen.sha} : await getFile(x.s.path, work, true);
     const h = front(cur.text), ap = h.approvals || {};
     let md = cur.text;
+    const msNeu = data.manuscript != null && data.manuscript.trim() !== msOf(cur.text);
     md = setBlock(md, "Ziel des Abschnitts", data.goal || ""); md = setBlock(md, "Kurzbeschreibung", data.summary || "");
-    if (data.manuscript != null && data.manuscript.trim() !== msOf(cur.text)){
+    if (msNeu){
       if (ap.section) throw {message:"Der Abschnitt ist abgeschlossen. Den Text kannst du erst ändern, wenn du ihn wieder öffnest."};
       md = setBlock(md, "Manuskript", data.manuscript);
     }
@@ -180,7 +205,9 @@ async function saveSection(data){
     const what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
     const seenFiles = {[x.s.path]: cur.sha || null}, baseFiles = {[x.s.path]: cur.text};
     if (placeFile && placeSeen){ seenFiles[placeFile.path] = placeSeen.sha; baseFiles[placeFile.path] = placeSeen.text; }
-    const r = local ? await localCommit(files, what, {action:"section.update", seen:seenFiles, base:baseFiles}) : await commit(files, what, {action:"section.update"});
+    const ki = files.length && msNeu ? kiFuerAbschnitt(x.s.id, data.manuscript) : null;
+    const r = local ? await localCommit(files, what, {action:"section.update", seen:seenFiles, base:baseFiles, ki}) : await commit(files, what, {action:"section.update", ki});
+    if (ki && ki.ausFormulierung && !r.nothing && typeof FRME !== "undefined" && FRME) FRME.uebernommen = null;
     // Stand nach dem Speichern neu merken, sonst hält der nächste Speichervorgang den eigenen Stand für fremd (#932)
     if (md !== cur.text){ try { const nf = await getFile(x.s.path, S.readRef, true); if (nf && nf.text === md) S.secFile = nf; else S.secFile = {text:md, sha:""}; } catch (e) { S.secFile = {text:md, sha:""}; } }
     S.msg = savedMsg("Gespeichert.", r);

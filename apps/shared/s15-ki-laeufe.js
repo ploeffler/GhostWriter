@@ -372,6 +372,7 @@ async function wholeBookRestart(){
 }
 async function saveRun(i){
   const m = S.chat[i], run = m.run, x0 = allSecs().find(v => v.s.id === run.section_id); if (!x0) return;
+  const kiModell = kiWert((run && run.model) || (m && m.model) || "unbekannt");
   const RES_RE = /<<<RECHERCHE\n?([\s\S]*?)RECHERCHE>>>/, body = run.task === "research" ? (RES_RE.exec(m.content) || [])[1] : (PROPOSAL.exec(m.content) || [])[1];
   if (!body){ S.msg = {kind:"err", html:"Im Ergebnis fehlt der Teil zum Speichern. Bitte den Lauf wiederholen."}; return show("section", run.section_id); }
   busy(run.task === "research" ? "Recherche wird gespeichert …" : "Entwurf wird gespeichert …");
@@ -383,18 +384,19 @@ async function saveRun(i){
     const cur = (await getFile(x.s.path, work, true)).text, h = front(cur), files = {}, orig = {[x.s.path]:cur};
     let t = cur;
     if (run.task === "research"){
-      files[`${x.c.path}/research/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: research\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: claude\n---\n\n# Recherchelauf ${n}\n\n> Erstellt mit GhostWriter für Claude, ohne Internetrecherche. Angaben und Quellen vor der Verwendung prüfen.\n\n${body.trim()}\n`;
+      files[`${x.c.path}/research/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: research\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: ${kiModell}\n---\n\n# Recherchelauf ${n}\n\n> Erstellt mit GhostWriter für Claude, ohne Internetrecherche. Angaben und Quellen vor der Verwendung prüfen.\n\n${body.trim()}\n`;
       if (h.status === "planned") t = fmSet(t, "status", "research");
     } else {
       if ((h.approvals || {}).section) throw {message:"Der Abschnitt ist inzwischen abgeschlossen."};
       const old = msOf(cur), had = !EMPTY_MS.includes(old.trim()), newSt = ["writing", "revision"].includes(h.status) && had ? "revision" : "writing";
       t = setBlock(t, "Manuskript", body.trim()); t = fmSet(t, "status", newSt);
       const marks = {}; for (const mm of body.matchAll(MARKER_RE)) marks[mm[1]] = (marks[mm[1]] || 0) + 1;
-      files[`${x.c.path}/writing/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: writing\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: claude\nmode: immediate\n---\n\n# Ghostwriting-Lauf ${n}\n\nProtokoll des Laufs. Der geschriebene Text steht im Manuskript der\nAbschnittsdatei, nicht hier (kein zweites Exemplar des Buchtexts).\n\n## Grundlage\n\n- Recherche: ${(await runFiles(x, "research")).map(r => r.name).join(", ") || "keine"}\n- Ziel und Kurzbeschreibung des Abschnitts\n- Schreibregeln und Buchprofil\n\n## Ergebnis\n\n- Wörter: ${words(body)}\n- Neue Marker: ${Object.entries(marks).map(([k, v]) => `${v}× ${k}`).join(", ") || "keine"}\n- Statuswechsel: ${h.status} → ${newSt}\n\n## Hinweise\n\n${m.content.replace(PROPOSAL, "").trim() || "–"}\n`;
+      files[`${x.c.path}/writing/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: writing\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: ${kiModell}\nmode: immediate\n---\n\n# Ghostwriting-Lauf ${n}\n\nProtokoll des Laufs. Der geschriebene Text steht im Manuskript der\nAbschnittsdatei, nicht hier (kein zweites Exemplar des Buchtexts).\n\n## Grundlage\n\n- Recherche: ${(await runFiles(x, "research")).map(r => r.name).join(", ") || "keine"}\n- Ziel und Kurzbeschreibung des Abschnitts\n- Schreibregeln und Buchprofil\n\n## Ergebnis\n\n- Wörter: ${words(body)}\n- Neue Marker: ${Object.entries(marks).map(([k, v]) => `${v}× ${k}`).join(", ") || "keine"}\n- Statuswechsel: ${h.status} → ${newSt}\n\n## Hinweise\n\n${m.content.replace(PROPOSAL, "").trim() || "–"}\n`;
     }
     files[x.s.path] = t;
     await renumber([x.c.id], files, work, orig);
-    const r = await commit(changed(files, orig), run.task === "research" ? `Recherche für Abschnitt ${num}` : `Entwurf für Abschnitt ${num}`, {action:"run.start"});
+    const r = await commit(changed(files, orig), run.task === "research" ? `Recherche für Abschnitt ${num}` : `Entwurf für Abschnitt ${num}`,
+      run.task === "writing" ? {action:"run.start", ki:{model:kiModell, art:"inhalt"}} : {action:"run.start"});
     m.saved = true; S.msg = savedMsg(run.task === "research" ? "Recherche gespeichert." : "Entwurf gespeichert.", r);
   } catch (e) { S.msg = failMsg(e); }
   show("section", run.section_id);

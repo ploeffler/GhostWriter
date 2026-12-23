@@ -1146,6 +1146,7 @@ async function commit(files, message, opts){
   const b = S.book, work = workOf(b);
   files = files.filter(f => f && typeof f.content === "string");
   if (!files.length) return {nothing:true};
+  message += kiZeilen(opts && opts.ki);
   try { await GW_PORTS.git.pushFiles(work, files, message, opts && opts.action, undefined, opts && opts.expected_head_sha); }
   catch (e) { if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts); throw e; }
   let pr = await openPR(b), note = "";
@@ -1173,6 +1174,29 @@ function savedMsg(what, r){
               : {kind:"warn", html:`<b>${esc(what)}</b> Gespeichert auf dem Arbeits-Branch. Das Änderungspaket konnte nicht angelegt werden: ${esc(r.note)}`};
 }
 const failMsg = e => ({kind:"err", html:"<b>Nicht gespeichert.</b> " + esc(errText(e)) + (e && (e.code === "server_unavailable" || e.code === "upstream_error") ? " Möglicherweise ist es trotzdem angekommen – lade neu, bevor du es nochmals versuchst." : "")});
+/* KI-Kennzeichnung am Commit (#1828): Der Wert kommt aus dem Lauf, nie aus einem festen Modellnamen. */
+function kiWert(v){
+  const s = String(v == null ? "" : v).trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  return s || "unbekannt";
+}
+function kiZeilen(ki){
+  if (!ki) return "";
+  const art = String(ki.art || "");
+  return "\n\nKI: " + kiWert(ki.model) + (art ? "\nKI-Art: " + art : "");
+}
+/* Nach „Übernehmen“ der Formulierungshilfe: Modell des Laufs und die passende Art für den nächsten Commit. */
+function kiAusFormulierung(art, text){
+  const m = (typeof MDL !== "undefined" && MDL && MDL.pipe && MDL.pipe.m && MDL.pipe.m.id) ? "lokal-" + MDL.pipe.m.id : "unbekannt";
+  return {section:(typeof S !== "undefined" && S.sec && S.sec.id) || "", text:String(text == null ? "" : text), model:m,
+    art:art === "rechtschreibung" ? "korrektur" : "sprache"};
+}
+function kiFuerAbschnitt(sectionId, manuscript){
+  const u = (typeof FRME !== "undefined" && FRME && FRME.uebernommen) || null;
+  if (u && u.section === sectionId && (!u.text || String(manuscript || "").includes(u.text)))
+    return {model:u.model, art:u.art, ausFormulierung:true};
+  return {model:"keine"};
+}
 async function readAll(paths, ref){ const out = {}; await pool(paths, 8, async p => { try { out[p] = (await getFile(p, ref, true)).text; } catch (e) { out[p] = null; } }); return out; }
 
 /* Text-Bausteine (ghostwriter.yml, Abschnittsdateien, Kapitel-README) */
@@ -1267,8 +1291,9 @@ async function saveSection(data){
     const cur = local ? {text:seen.text, sha:seen.sha} : await getFile(x.s.path, work, true);
     const h = front(cur.text), ap = h.approvals || {};
     let md = cur.text;
+    const msNeu = data.manuscript != null && data.manuscript.trim() !== msOf(cur.text);
     md = setBlock(md, "Ziel des Abschnitts", data.goal || ""); md = setBlock(md, "Kurzbeschreibung", data.summary || "");
-    if (data.manuscript != null && data.manuscript.trim() !== msOf(cur.text)){
+    if (msNeu){
       if (ap.section) throw {message:"Der Abschnitt ist abgeschlossen. Den Text kannst du erst ändern, wenn du ihn wieder öffnest."};
       md = setBlock(md, "Manuskript", data.manuscript);
     }
@@ -1307,7 +1332,9 @@ async function saveSection(data){
     const what = `Abschnitt ${S.secNo} „${x.s.title}“ gespeichert`;
     const seenFiles = {[x.s.path]: cur.sha || null}, baseFiles = {[x.s.path]: cur.text};
     if (placeFile && placeSeen){ seenFiles[placeFile.path] = placeSeen.sha; baseFiles[placeFile.path] = placeSeen.text; }
-    const r = local ? await localCommit(files, what, {action:"section.update", seen:seenFiles, base:baseFiles}) : await commit(files, what, {action:"section.update"});
+    const ki = files.length && msNeu ? kiFuerAbschnitt(x.s.id, data.manuscript) : null;
+    const r = local ? await localCommit(files, what, {action:"section.update", seen:seenFiles, base:baseFiles, ki}) : await commit(files, what, {action:"section.update", ki});
+    if (ki && ki.ausFormulierung && !r.nothing && typeof FRME !== "undefined" && FRME) FRME.uebernommen = null;
     // Stand nach dem Speichern neu merken, sonst hält der nächste Speichervorgang den eigenen Stand für fremd (#932)
     if (md !== cur.text){ try { const nf = await getFile(x.s.path, S.readRef, true); if (nf && nf.text === md) S.secFile = nf; else S.secFile = {text:md, sha:""}; } catch (e) { S.secFile = {text:md, sha:""}; } }
     S.msg = savedMsg("Gespeichert.", r);
@@ -2980,6 +3007,7 @@ async function wholeBookRestart(){
 }
 async function saveRun(i){
   const m = S.chat[i], run = m.run, x0 = allSecs().find(v => v.s.id === run.section_id); if (!x0) return;
+  const kiModell = kiWert((run && run.model) || (m && m.model) || "unbekannt");
   const RES_RE = /<<<RECHERCHE\n?([\s\S]*?)RECHERCHE>>>/, body = run.task === "research" ? (RES_RE.exec(m.content) || [])[1] : (PROPOSAL.exec(m.content) || [])[1];
   if (!body){ S.msg = {kind:"err", html:"Im Ergebnis fehlt der Teil zum Speichern. Bitte den Lauf wiederholen."}; return show("section", run.section_id); }
   busy(run.task === "research" ? "Recherche wird gespeichert …" : "Entwurf wird gespeichert …");
@@ -2991,18 +3019,19 @@ async function saveRun(i){
     const cur = (await getFile(x.s.path, work, true)).text, h = front(cur), files = {}, orig = {[x.s.path]:cur};
     let t = cur;
     if (run.task === "research"){
-      files[`${x.c.path}/research/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: research\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: claude\n---\n\n# Recherchelauf ${n}\n\n> Erstellt mit GhostWriter für Claude, ohne Internetrecherche. Angaben und Quellen vor der Verwendung prüfen.\n\n${body.trim()}\n`;
+      files[`${x.c.path}/research/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: research\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: ${kiModell}\n---\n\n# Recherchelauf ${n}\n\n> Erstellt mit GhostWriter für Claude, ohne Internetrecherche. Angaben und Quellen vor der Verwendung prüfen.\n\n${body.trim()}\n`;
       if (h.status === "planned") t = fmSet(t, "status", "research");
     } else {
       if ((h.approvals || {}).section) throw {message:"Der Abschnitt ist inzwischen abgeschlossen."};
       const old = msOf(cur), had = !EMPTY_MS.includes(old.trim()), newSt = ["writing", "revision"].includes(h.status) && had ? "revision" : "writing";
       t = setBlock(t, "Manuskript", body.trim()); t = fmSet(t, "status", newSt);
       const marks = {}; for (const mm of body.matchAll(MARKER_RE)) marks[mm[1]] = (marks[mm[1]] || 0) + 1;
-      files[`${x.c.path}/writing/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: writing\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: claude\nmode: immediate\n---\n\n# Ghostwriting-Lauf ${n}\n\nProtokoll des Laufs. Der geschriebene Text steht im Manuskript der\nAbschnittsdatei, nicht hier (kein zweites Exemplar des Buchtexts).\n\n## Grundlage\n\n- Recherche: ${(await runFiles(x, "research")).map(r => r.name).join(", ") || "keine"}\n- Ziel und Kurzbeschreibung des Abschnitts\n- Schreibregeln und Buchprofil\n\n## Ergebnis\n\n- Wörter: ${words(body)}\n- Neue Marker: ${Object.entries(marks).map(([k, v]) => `${v}× ${k}`).join(", ") || "keine"}\n- Statuswechsel: ${h.status} → ${newSt}\n\n## Hinweise\n\n${m.content.replace(PROPOSAL, "").trim() || "–"}\n`;
+      files[`${x.c.path}/writing/${x.s.id}/run-${n}.md`] = `---\nid: run-${n}\ntype: writing\nsection_id: ${x.s.id}\nstatus: completed\ndate: ${today}\nprovider: chat\nmodel: ${kiModell}\nmode: immediate\n---\n\n# Ghostwriting-Lauf ${n}\n\nProtokoll des Laufs. Der geschriebene Text steht im Manuskript der\nAbschnittsdatei, nicht hier (kein zweites Exemplar des Buchtexts).\n\n## Grundlage\n\n- Recherche: ${(await runFiles(x, "research")).map(r => r.name).join(", ") || "keine"}\n- Ziel und Kurzbeschreibung des Abschnitts\n- Schreibregeln und Buchprofil\n\n## Ergebnis\n\n- Wörter: ${words(body)}\n- Neue Marker: ${Object.entries(marks).map(([k, v]) => `${v}× ${k}`).join(", ") || "keine"}\n- Statuswechsel: ${h.status} → ${newSt}\n\n## Hinweise\n\n${m.content.replace(PROPOSAL, "").trim() || "–"}\n`;
     }
     files[x.s.path] = t;
     await renumber([x.c.id], files, work, orig);
-    const r = await commit(changed(files, orig), run.task === "research" ? `Recherche für Abschnitt ${num}` : `Entwurf für Abschnitt ${num}`, {action:"run.start"});
+    const r = await commit(changed(files, orig), run.task === "research" ? `Recherche für Abschnitt ${num}` : `Entwurf für Abschnitt ${num}`,
+      run.task === "writing" ? {action:"run.start", ki:{model:kiModell, art:"inhalt"}} : {action:"run.start"});
     m.saved = true; S.msg = savedMsg(run.task === "research" ? "Recherche gespeichert." : "Entwurf gespeichert.", r);
   } catch (e) { S.msg = failMsg(e); }
   show("section", run.section_id);
