@@ -89,7 +89,7 @@ class ImageServiceTest(unittest.TestCase):
         self.assertEqual(parts[0], {'text': 'Opi im Garten'})
         self.assertEqual(base64.b64decode(parts[1]['inline_data']['data']), Path(rec['uebergeben'] and svc.plan(self.project, 'google', [a])['uebergeben'][0]['datei']).read_bytes())
         self.assertEqual(sent['headers'], {'x-goog-api-key': 'k'})
-        self.assertIn('gemini-2.5-flash-image', sent['url'])
+        self.assertIn('gemini-3.1-flash-lite-image', sent['url'])
         self.assertEqual((folder / 'bild.jpg').read_bytes(), b'JPEGDATA')
         saved = yaml.safe_load((folder / 'handover.yml').read_text(encoding='utf-8'))
         self.assertEqual(saved['modus'], 'bytes')

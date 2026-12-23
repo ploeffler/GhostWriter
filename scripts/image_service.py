@@ -149,7 +149,7 @@ def generate(base, service_id, prompt, reference_ids=(), *, key, model=None, out
         raise ValueError('Die Referenzbilder gehen an den Bilddienst: --consent (Einverständnis der Abgebildeten bzw. der Familie) ist nötig.')
     if not key:
         raise ValueError('Der API-Schlüssel des Dienstes fehlt (Secret).')
-    model = model or model_defaults.default_model(service_id, 'image', 'gemini-2.5-flash-image', root)
+    model = model or model_defaults.default_model(service_id, 'image', 'gemini-3.1-flash-lite-image', root)
     text = prompt + (describe(base, reference_ids) if p['modus'] == 'text-only' and reference_ids else '')
     body = request_body(text, p['uebergeben'])
     data = (post or post_json)(API[service_id].format(model=model), body, {'x-goog-api-key': key})
