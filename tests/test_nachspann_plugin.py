@@ -194,6 +194,18 @@ class AssemblyTest(unittest.TestCase):
         self.assertIn('Den Text dieses Teils liefert das Plugin', detail)
         self.assertNotIn('Manuskript', detail)
 
+    def test_tools_that_expect_a_file_skip_the_part(self):
+        """Werkzeuge mit einer Datei je Teil überspringen Plugin-Teile (#1860)."""
+        import analyze, build_index, checks, stale
+        base = book(self)
+        install(base)
+        configure(base, PART)
+        config = self.config(base)
+        self.assertEqual(stale.warning_lines(base, config), [])
+        self.assertIsNone(checks.manuscript(base, config, 'mat-psm'))
+        self.assertNotIn('PSM-Index', analyze.section_paths(config))
+        self.assertNotIn('mat-psm', [m['id'] for m in build_index.build(base, config)['matter']])
+
     def view(self, base, *args):
         import subprocess
         return subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(base), *args, '--text'],
