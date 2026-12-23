@@ -1,3 +1,17 @@
+/* Prüfungen als Akkordeon (#1455, #1818): gleiches Aussehen in Buch, Kapitel und Abschnitt, auf jedem Bildschirm.
+   Der Zustand auf/zu steht je Gerät in localStorage, getrennt für Buch, Kapitel und Abschnitt. */
+.gw-bw-checkacc,.gw-chk-acc{margin:0}
+.gw-bw-checkacc>summary,.gw-chk-acc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:var(--font-15);font-weight:600;cursor:pointer;list-style:none}
+.gw-bw-checkacc>summary::-webkit-details-marker,.gw-chk-acc>summary::-webkit-details-marker{display:none}
+.gw-bw-checkacc>summary:focus-visible,.gw-chk-acc>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
+.gw-bw-checkacc .gw-bw-acc-i,.gw-chk-acc .gw-bw-acc-i{transition:transform .15s}
+.gw-bw-checkacc[open] .gw-bw-acc-i,.gw-chk-acc[open] .gw-bw-acc-i{transform:rotate(90deg)}
+.gw-bw-checkacc[open]>summary,.gw-chk-acc[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.gw-bw-checkacc>.chk-card,.gw-chk-acc>.chk-card{margin-top:0!important;border-top-left-radius:0;border-top-right-radius:0}
+.gw-bw-checkacc .chk-top>b,.gw-chk-acc .chk-top>b{display:none}
+.gw-chk-holder{margin:0 0 var(--gap-md)}
+.gw-chk-unsaved{margin:6px 0 0}
+
 /* #1455: Breite Buchansicht ab 1400 px – Sitemap links, Kopf/Schreibziel/Prüfungen/Kapitel in der Mitte,
    Figurenliste im rechten Reiter. Unter 1400 px baut abschnitt-breit-web.js die Ansicht nicht um. */
 @media (min-width:1400px){
@@ -30,14 +44,6 @@
 
   /* Prüfungen als Akkordeon, zugeklappt; der Zustand steht je Gerät in localStorage */
   #gw-frame.gw-book-wide>.gw-bw-main>.gw-bw-checkacc{margin:0}
-  .gw-bw-checkacc>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);font-size:var(--font-15);font-weight:600;cursor:pointer;list-style:none}
-  .gw-bw-checkacc>summary::-webkit-details-marker{display:none}
-  .gw-bw-checkacc>summary:focus-visible{outline:2px solid var(--text-accent);outline-offset:2px}
-  .gw-bw-checkacc .gw-bw-acc-i{transition:transform .15s}
-  .gw-bw-checkacc[open] .gw-bw-acc-i{transform:rotate(90deg)}
-  .gw-bw-checkacc[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
-  .gw-bw-checkacc>.chk-card{margin-top:0!important;border-top-left-radius:0;border-top-right-radius:0}
-  .gw-bw-checkacc .chk-top>b{display:none}
 
   /* Figuren-Reiter: Liste mit Name, Rolle und Status */
   .gw-bw-figs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}

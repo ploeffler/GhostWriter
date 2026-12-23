@@ -110,8 +110,20 @@ function figureWideApply(root){
   const one = root.closest ? root.closest(".one") : null; if (one) one.classList.add("one-wide");
 }
 
+/* #1818: dasselbe Akkordeon „Prüfungen“ in der Kapitelansicht, unter dem Kopf und vor den Abschnitten.
+   Bereich ist dieses Kapitel; seine Abschnitte stehen zur Auswahl. Der Zustand steht je Gerät in localStorage. */
+function kapitelChecksApply(root){
+  if (typeof checksCard !== "function" || typeof bookChecksAcc !== "function") return false;
+  const box = root && root.querySelector && root.querySelector("#gw-kapitel");
+  if (!box || box.querySelector("#gw-chk-chapter")) return false;
+  const id = box.dataset && box.dataset.chapterId; if (!id) return false;
+  const holder = document.createElement("div"); holder.id = "gw-chk-chapter"; holder.className = "gw-chk-holder";
+  pruefungenEinsetzen(box, holder, box.querySelector("[data-gw-head]"), false);
+  pruefungenKarte(holder, {scope: id, scopes: chkScopesKapitel(id), local: true, id: "gw-chk-chapter-card", key: "gw.chapter.checks"});
+  return true;
+}
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (prev) prev(name, root);
-  if (name === "kapitelansicht") setTimeout(() => { if (root && root.isConnected) kapitelWideApply(root); }, 0);
+  if (name === "kapitelansicht") setTimeout(() => { if (root && root.isConnected){ kapitelWideApply(root); kapitelChecksApply(root); } }, 0);
   else if (name === "figur-bearbeiten") setTimeout(() => { if (root && root.isConnected) figureWideApply(root); }, 0);
 }; }
