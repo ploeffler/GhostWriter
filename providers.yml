@@ -52,8 +52,8 @@ model_defaults:
     media: {model: minimax/h3-max-turbo/image-to-video, checked_at: "2026-12-02"}
   google:
     research: {model: gemini-3.8-flash, checked_at: "2026-11-25"}   # öffentliche Abkündigungsseite: als Ersatz für 3.5 bis 3.7 genannt
-    # Abschaltung frühestens 2027-03-15 (ältere Fassung der Seite nannte 2026-10-02); Ersatz laut Anbieter gemini-3.1-flash-lite-image.
-    image: {model: gemini-2.5-flash-image, checked_at: "2026-11-25", retire_at: "2027-03-15", note: "Ersatz laut Anbieter gemini-3.1-flash-lite-image; nicht umgestellt, ohne Schlüssel nicht getestet"}
+    # Ersatz für das zum 2027-03-15 abgeschaltete gemini-2.5-flash-image (Anbieter-Empfehlung, Entscheidung Peter 23.12.2026).
+    image: {model: gemini-3.1-flash-lite-image, checked_at: "2026-12-23"}
 
 # Preistabelle (#66): Preise je Anbieter und Modell für die automatische Kostenschätzung („geschätzt“) aus der Nutzung
 # jeder Antwort (Tokens, Suchanfragen). Je Eintrag: `currency`, `input_per_mtok` und `output_per_mtok` (je 1 Mio. Tokens),

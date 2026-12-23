@@ -105,6 +105,13 @@ function chkScopes(){
   if (ser) out.push({id:"series", label:`Serie „${ser.title}“`, off:"Prüfungen für die ganze Serie gibt es noch nicht."});
   return out;
 }
+/* #1818: Bereiche für das Akkordeon in der Kapitelansicht – das Kapitel und seine Abschnitte. */
+function chkScopesKapitel(chapterId){
+  const alle = chkScopes(), c = chapters().find(x => x.id === chapterId), ids = [chapterId];
+  if (c) (c.sections || []).forEach(s => ids.push(s.id));
+  const out = alle.filter(s => ids.includes(s.id));
+  return out.length ? out : alle.filter(s => s.id === "book");
+}
 function chkUnit(scope){
   if (scope === "book") return new Set(allSecs().map(v => v.s.id));
   if (scope === "series") return new Set();
@@ -172,10 +179,12 @@ function chkRow(kind, unit, scope, queued){
 <td data-label="Gleich jetzt">${nowBtn}</td>
 <td data-label="In der Warteschlange">${queue}</td></tr>`;
 }
-async function checksCard(){
-  const scopes = chkScopes();
-  if (!scopes.some(s => s.id === S.checkScope && !s.off)) S.checkScope = "book";
-  const scope = scopes.find(s => s.id === S.checkScope) || scopes[0];
+/* opt: {scope, scopes, fixed, local, id} – Kapitel und Abschnitt (#1818) geben ihren Bereich mit und
+   lassen S.checkScope unberührt; im Abschnitt entfällt die Auswahl, im Kapitel wechselt sie nur diese Karte. */
+async function checksCard(opt){
+  const o = opt || {}, scopes = o.scopes || chkScopes();
+  if (!o.scope && !scopes.some(s => s.id === S.checkScope && !s.off)) S.checkScope = "book";
+  const scope = scopes.find(s => s.id === (o.scope || S.checkScope)) || scopes[0];
   const unit = chkUnit(scope.id), kinds = chkKinds(unit), queued = await chkQueued();
   const opts = scopes.map(s => `<option value="${esc(s.id)}"${s.id === scope.id ? " selected" : ""}${s.off ? " disabled" : ""}>${esc(s.label)}${s.off ? " (noch nicht verfügbar)" : ""}</option>`).join("");
   const rows = scope.off ? `<tr><td colspan="5" class="dim">${esc(scope.off)}</td></tr>` : kinds.map(k => chkRow(k, unit, scope.id, queued)).join("");
@@ -186,8 +195,11 @@ async function checksCard(){
     : GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
-  return `<div class="card chk-card" style="margin-top:16px">
-<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen">${opts}</select></div>
+  const kopf = o.fixed
+    ? `<div class="chk-top"><b>Prüfungen</b><span class="dim chk-fixed" id="chk-scope-fixed">${esc(scope.label)}</span></div>`
+    : `<div class="chk-top"><b>Prüfungen</b><label class="dim" for="chk-scope">Bereich</label><select id="chk-scope" class="chk-scope" aria-label="Bereich der Prüfungen"${o.local ? ' data-chk-local="1"' : ""}>${opts}</select></div>`;
+  return `<div class="card chk-card" id="${esc(o.id || "gw-chk-card")}" style="margin-top:16px">
+${kopf}
 <p class="dim chk-hint">${esc(hint)}</p>
 <div class="chk-wrap"><table class="kv chk-table"><caption class="sr-only">Prüfungen und Aufträge</caption><thead><tr><th>Prüfung</th><th>Ergebnis</th><th>Status</th><th>Gleich jetzt</th><th>In der Warteschlange</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${kiAcc}
@@ -203,7 +215,7 @@ function chkKindFromTag(el){
 }
 function chkScroll(kind){
   const row = document.getElementById("chk-row-" + kind.replace(/[^a-z0-9]+/gi, "-"));
-  if (!row) return;
+  if (!row || !row.scrollIntoView) return;
   row.scrollIntoView({block:"center", behavior:"smooth"});
   row.classList.add("chk-flash");
   setTimeout(() => row.classList.remove("chk-flash"), 1800);
@@ -216,6 +228,7 @@ function wireCheckTags(root){
     const open = ev => {
       if (ev){ ev.preventDefault(); ev.stopPropagation(); }
       const holder = el.closest("[data-id]"), scope = holder ? holder.getAttribute("data-id") : "book";
+      if (typeof GW_PORTS !== "undefined" && GW_PORTS.checkTags && GW_PORTS.checkTags(scope, kind)) return;
       S.checkScope = scope;
       if (!document.getElementById("chk-row-" + kind.replace(/[^a-z0-9]+/gi, "-"))) show("project").then(() => chkScroll(kind));
       else chkScroll(kind);
@@ -226,9 +239,16 @@ function wireCheckTags(root){
 }
 function wireCheckTable(root){
   const sel = root.querySelector("#chk-scope");
-  if (sel && !sel.dataset.chkWired){ sel.dataset.chkWired = "1"; sel.addEventListener("change", () => { S.checkScope = sel.value; show("project"); }); }
+  if (sel && !sel.dataset.chkWired && !sel.dataset.chkLocal){ sel.dataset.chkWired = "1"; sel.addEventListener("change", () => { S.checkScope = sel.value; show("project"); }); }
+}
+/* #1818: aus der Kapitel- oder Abschnittsansicht gestartet, bleibt man dort. */
+function chkZurueck(){
+  if (S.view === "chapter") return ["chapter", S.chap];
+  if (S.view === "section" && S.sec) return ["section", S.sec.id];
+  return null;
 }
 async function analysisQueue(kind, scope){
+  const zurueck = chkZurueck();
   busy("Auftrag wird in die Warteschlange gelegt …");
   try {
     if (kind !== "summaries") throw {message:"In dieser Version lässt sich nur „Kurzbeschreibungen“ einreihen."};
@@ -242,7 +262,7 @@ async function analysisQueue(kind, scope){
     const r = await commit([{path:`jobs/${name}`, content}], `Kurzbeschreibungen für ${sc === "book" ? "das ganze Buch" : "Kapitel " + num} in die Warteschlange`, {action:"analysis.queue"});
     S.msg = savedMsg("Kurzbeschreibungen eingereiht.", r);
   } catch (e) { S.msg = failMsg(e); }
-  return show("project");
+  return zurueck ? show(zurueck[0], zurueck[1]) : show("project");
 }
 /* Zellen einer Tabellenzeile; `\|` bleibt Text, HTML bleibt Text (esc lief schon, #1817) */
 function mdTabZellen(l){
