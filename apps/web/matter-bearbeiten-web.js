@@ -21,8 +21,9 @@ function matterFile(kind, title){
   return `---\nid: ${id}\nkind: ${kind}\n${matterYaml("title", title)}\nstatus: planned\napprovals:\n  writing: false\n  section: false\n---\n\n# ${title}\n\n## Ziel\n\n${goal}\n\n## Manuskript\n\nNoch nicht begonnen.\n`;
 }
 /* Block `  <key>:` mit den Einträgen wie area_block() in scripts/matter.py */
-function matterAreaBlock(key, items){
-  return `  ${key}:\n` + items.map(i => `  - id: ${i.id}\n    kind: ${i.kind}\n    ${matterYaml("title", i.title)}\n    path: ${i.path}\n`).join("");
+function matterAreaBlock(key, items){   // Plugin-Teil (#1825): plugin und part statt path
+  return `  ${key}:\n` + items.map(i => `  - id: ${i.id}\n    kind: ${i.kind}\n    ${matterYaml("title", i.title)}\n`
+    + (i.kind === "plugin" ? `    plugin: ${i.plugin}\n    part: ${i.part}\n` : `    path: ${i.path}\n`)).join("");
 }
 /* structure.<key> ersetzen bzw. vor `  chapters:` einfügen (set_area() in scripts/matter.py); der Rest von ghostwriter.yml bleibt Zeichen für Zeichen */
 function matterSetArea(text, key, items){
@@ -34,8 +35,10 @@ function matterSetArea(text, key, items){
   return text.slice(0, c.index) + block + text.slice(c.index);
 }
 const matterUnsafe = {message:"ghostwriter.yml ließ sich nicht sicher ändern; bitte im Chat mit GhostWriter anlegen."};
-const matterCore = i => ({id:i.id, kind:i.kind, title:i.title, path:i.path});
-const matterPlain = i => Object.keys(i).length === 4 && ["id", "kind", "title", "path"].every(k => i[k] != null);
+const matterCore = i => (i.kind === "plugin" ? {id:i.id, kind:i.kind, title:i.title, plugin:i.plugin, part:i.part} : {id:i.id, kind:i.kind, title:i.title, path:i.path});
+const matterPlain = i => { const keys = Object.keys(i); return i.kind === "plugin"
+  ? keys.length === 5 && ["id", "kind", "title", "plugin", "part"].every(k => i[k] != null)
+  : keys.length === 4 && ["id", "kind", "title", "path"].every(k => i[k] != null); };
 /* Titel eines Eintrags in ghostwriter.yml ändern, nur dessen Zeile; danach gegengeprüft: sonst bleibt alles unverändert (wirft) */
 function matterRetitle(gy, id, title){
   const L = gy.split("\n"), i = L.findIndex(l => new RegExp("^\\s*- id:\\s*[\"']?" + id + "[\"']?\\s*$").test(l)); if (i < 0) throw matterUnsafe;

@@ -712,6 +712,8 @@
   "view.choice.s_skips": " `S` skips.",
   "view.matter.front_and_back_matter": "### 📜 Front and back matter",
   "view.matter.not_created": "*not created*",
+  "view.matter.plugin_part": "Part of plugin “{p_a}” (part “{p_b}”)",
+  "view.matter.plugin_part_hint": "The plugin supplies the text of this part. Change it in the plugin’s settings, not here; it needs no approval.",
   "view.matter.open_marker": "{p_a} open marker{p_b}",
   "view.matter.not_set": "*not set*",
   "view.matter.writing_approval": "| Writing allowed | {p_a} |",

@@ -20,7 +20,7 @@ function make(o){
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
   ctx.front = vm.runInContext("(" + (function(t){ const m = /^---\n([\s\S]*?)\n---\n/.exec(t); try { return (m && window.jsyaml.load(m[1])) || {}; } catch (e) { return {}; } }).toString() + ")", ctx);
   const s03 = read("shared/s03-abschnittsdateien.js"); vm.runInContext(/const msOf = .*\n/.exec(s03)[0] + /function block\(md, h\)\{[\s\S]*?\n\}\n/.exec(s03)[0], ctx);   // die echten Hilfen (msOf, block)
-  vm.runInContext(read("web/matter-web.js") + "\n" + read("web/matter-bearbeiten-web.js") + "\nthis.api = {matterCreate, matterUpdate, matterFile, matterSetArea, matterRetitle, matterHeadSet, matterKind, matterSetGoal, matterSetManuscript};", ctx);
+  vm.runInContext(read("web/matter-web.js") + "\n" + read("web/matter-bearbeiten-web.js") + "\nthis.api = {matterCreate, matterUpdate, matterFile, matterSetArea, matterAreaBlock, matterRetitle, matterHeadSet, matterKind, matterSetGoal, matterSetManuscript};", ctx);
   return {ctx, calls, files};
 }
 const J = x => JSON.parse(JSON.stringify(x));
@@ -69,5 +69,12 @@ const J = x => JSON.parse(JSON.stringify(x));
   ({ctx, calls, files} = make()); ctx.S.matterSeen = {path:"matter/prolog.md", text:"alt", sha:"anders"}; await ctx.api.matterUpdate({matter_id:"prologue", title:"Prolog", goal:"Neu"}); assert.equal(calls.some(x => x.commit), false); assert.match(ctx.S.msg.html, /inzwischen an anderer Stelle geändert/);
   // Aktionen eingetragen
   assert.equal(typeof ctx.GW_PORTS.actions["matter.create"], "function"); assert.equal(typeof ctx.GW_PORTS.actions["matter.update"], "function");
+  // Plugin-Teil (#1825): plugin und part statt path, Kernteile behalten path; Einträge bleiben beim Neuschreiben erhalten
+  const block = ctx.api.matterAreaBlock("back_matter", [
+    {id:"mat-epilog", kind:"epilogue", title:"Epilog", path:"matter/epilog.md"},
+    {id:"mat-index-psm", kind:"plugin", plugin:"index", part:"psm", title:"PSM-Index"}]);
+  assert.match(block, /- id: mat-epilog\n    kind: epilogue\n    title: Epilog\n    path: matter\/epilog.md/);
+  assert.match(block, /- id: mat-index-psm\n    kind: plugin\n    title: PSM-Index\n    plugin: index\n    part: psm/);
+  assert.doesNotMatch(block, /mat-index-psm[\s\S]*path:/);
   console.log("matter-bearbeiten.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

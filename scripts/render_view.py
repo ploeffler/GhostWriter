@@ -210,6 +210,18 @@ def matter_id(kind):
     return 'mat-' + MATTER[kind][2][:-3]
 
 
+def is_plugin_part(item):
+    """Teil, den ein Plugin liefert (structure.back_matter, kind: plugin, #1825); er hat keine Datei."""
+    return (item or {}).get('kind') == 'plugin'
+
+
+def matter_head(base, item):
+    """Kopf eines Vor-/Nachspannteils; ein Plugin-Teil hat keine Datei und keinen Abschluss."""
+    if is_plugin_part(item):
+        return {'status': 'plugin', 'approvals': {'writing': False, 'section': False}}
+    return section_file(base, item)[0]
+
+
 def matter_items(config, area=None):
     """Teile von Vor- und Nachspann in Buchreihenfolge: [(bereich, eintrag)]; area = 'front' oder 'back'."""
     st = config.get('structure') or {}
@@ -224,7 +236,8 @@ def find_matter(config, key):
     """Eintrag nach Art (dedication), ID (mat-widmung), Dateiname (widmung) oder Titel (Widmung)."""
     k = (key or '').strip().lower()
     for _, item in matter_items(config):
-        if k in (item['kind'], item['id'], item['id'][4:], item['title'].lower(), view_matter_kind(item['kind']).lower()):
+        label = view_matter_kind(item['kind']) if item.get('kind') in MATTER else str(item.get('part') or '')
+        if k in (item['kind'], item['id'], item['id'][4:], item['title'].lower(), label.lower()):
             return item
     return None
 
@@ -1198,6 +1211,11 @@ def checkout_blocks(base, config, chapter_id=None):
 def matter_rows(base, config):
     rows = []
     for area, item in matter_items(config):
+        if is_plugin_part(item):
+            rows.append({'MATTER_ID': item['id'], 'MATTER_KIND': item['kind'], 'MATTER_AREA': area,
+                         'MATTER_TITLE': item['title'], 'MATTER_STATUS': 'plugin',
+                         'MATTER_STALE_TEXT': '', 'MATTER_STALE_HINT': '', 'MATTER_MARKERS': '0'})
+            continue
         head, _, _, ms = section_file(base, item)
         rows.append({'MATTER_ID': item['id'], 'MATTER_KIND': item['kind'], 'MATTER_AREA': area,
                      'MATTER_TITLE': item['title'], 'MATTER_STATUS': head['status'],
@@ -1218,18 +1236,25 @@ def matter_view(base, config, args):
             for kind, (area, title, _) in MATTER.items():
                 i = have.get(kind)
                 parts.append({'PART_KIND': kind, 'PART_TITLE': (i['title'] + (f" ⚠ {view_message('stale_marker')}"
-                                                                              if section_file(base, i)[0].get('stale') else ''))
+                                                                              if matter_head(base, i).get('stale') else ''))
                               if i else view_matter_kind(kind), 'PART_AREA': area,
-                              'PART_ID': i['id'] if i else '', 'PART_STATUS': section_file(base, i)[0]['status'] if i else '',
+                              'PART_ID': i['id'] if i else '', 'PART_STATUS': matter_head(base, i)['status'] if i else '',
                               'PART_HINT': view_labels('MATTER_HINTS')[kind]})
+            for _, i in matter_items(config, 'back'):   # Teile aus Plugins (#1825): kein Formular, kein Abschluss
+                if is_plugin_part(i):
+                    parts.append({'PART_KIND': 'plugin', 'PART_TITLE': i['title'], 'PART_AREA': 'back', 'PART_ID': i['id'],
+                                  'PART_STATUS': 'plugin', 'PART_HINT': view_message('view.matter.plugin_part_hint')})
             return fill('vor-nachspann.html', {'PROJECT_TITLE_SHORT': short}, {'PARTS': parts})
         lines = [view_message('view.matter.front_and_back_matter'), '', view_message('view.matter.part_area_status'), '|---|---|---|']
         for kind, (area, title, _) in MATTER.items():
             i = have.get(kind)
-            state = display_status(section_file(base, i)[0]['status']) if i else view_message('view.matter.not_created')
-            if i and section_file(base, i)[0].get('stale'):   # #510
+            state = display_status(matter_head(base, i)['status']) if i else view_message('view.matter.not_created')
+            if i and matter_head(base, i).get('stale'):   # #510
                 state += f" ⚠ {view_message('stale_marker')}"
             lines.append(f'| {i["title"] if i else view_matter_kind(kind)} | {view_message('view.matter.front_matter') if area == "front" else view_message('view.matter.back_matter')} | {state} |')
+        for _, i in matter_items(config, 'back'):   # Teile aus Plugins (#1825)
+            if is_plugin_part(i):
+                lines.append(f'| {i["title"]} | {view_message('view.matter.back_matter')} | {view_message('view.matter.plugin_part', p_a=i.get("plugin") or "", p_b=i.get("part") or "")} |')
         lines += ['', view_message('view.matter.only_approved_parts_enter_an_edition_you'), '', '---']
         items = [(i['title'], view_message('view.matter.open')) for _, i in matter_items(config)]
         items += [(f'+ {view_matter_kind(kind)}', view_message('view.matter.create')) for kind, (_, title, _) in MATTER.items() if kind not in have]
@@ -1239,6 +1264,11 @@ def matter_view(base, config, args):
     if not item:
         have = ', '.join(i['title'] for _, i in matter_items(config)) or view_message('view.matter.none')
         return (view_message('view.matter.the_book_does_not_yet_contain_available', p_a=args.where, p_b=have))
+    if is_plugin_part(item):   # Teil aus einem Plugin (#1825): Text kommt vom Plugin, kein Manuskript, keine Freigabe
+        return '\n'.join([f'### 📜 {item["title"]}', f'{view_message("view.matter.back_matter")} · '
+                           + view_message('view.matter.plugin_part', p_a=item.get('plugin') or '', p_b=item.get('part') or ''),
+                           '', view_message('view.matter.plugin_part_hint'), '', '---',
+                           menu([('Ü', view_message('view.matter.back_to_overview'))])]) + '\n'
     head, goal, _, ms = section_file(base, item)
     kind = item['kind']
     area = view_message('view.matter.front_matter') if MATTER[kind][0] == 'front' else view_message('view.matter.back_matter')
@@ -2566,6 +2596,8 @@ def approval_view(base, config, args, kind):
             effect = view_message('the_chapter_becomes_approved_you_confirm_the_assembled_chapter_in_this_version')
     else:
         item = None if re.fullmatch(r'\d+\.\d+', args.where or '') else find_matter(config, args.where)
+        if item and is_plugin_part(item):   # Plugin-Teil (#1825): kein Manuskript, keine Freigabe
+            raise SystemExit(view_message('view.matter.plugin_part', p_a=item.get('plugin') or '', p_b=item.get('part') or ''))
         if item:   # Vor- oder Nachspann (#57): Schreibfreigabe und Freigabe des Teils wie bei einem Abschnitt
             sec, ch, c, s_ = item, {'status': '', 'path': ''}, 0, 0
             head, goal, summary, ms = section_file(base, item)

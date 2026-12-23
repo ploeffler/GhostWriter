@@ -3,6 +3,7 @@
 
 Aufruf:
   python scripts/matter.py <projektordner> add <art> [--title TITEL]
+  python scripts/matter.py <projektordner> add plugin --plugin <name> --part <teil> [--title TITEL]
   python scripts/matter.py <projektordner> list
   python scripts/matter.py <projektordner> glossary-set "Begriff" "Erklärung" [--new]
   python scripts/matter.py <projektordner> glossary-remove "Begriff"
@@ -18,6 +19,11 @@ glossary-set nimmt einen Begriff ins Glossar auf bzw. ändert seine Erklärung
 gibt (Prüfung auf Doppelungen beim Anlegen, #58). glossary-remove entfernt ihn.
 Beide schreiben die Einträge alphabetisch (DIN 5007-1) unter „## Manuskript“;
 eine Einleitung davor bleibt.
+
+add plugin trägt einen Teil eines Plugins in den Nachspann ein (#1825): nur
+der Eintrag (kind: plugin, plugin, part), keine Datei, keinen Abschluss; den Text
+liefert der Hook back_matter des Plugins, die Stelle bestimmt die Reihenfolge in
+ghostwriter.yml.
 
 add legt matter/<datei>.md aus templates/matter.md an und trägt den Teil in
 ghostwriter.yml ein (structure.front_matter bzw. back_matter, Reihenfolge:
@@ -49,11 +55,12 @@ def kind_of(name):
 
 
 def area_block(key, items):
-    """YAML-Block `  <key>:` mit den Einträgen, eingerückt wie structure.chapters."""
+    """YAML-Block `  <key>:` mit den Einträgen, eingerückt wie structure.chapters. Ein Plugin-Teil (#1825) trägt
+    `plugin` und `part` statt `path`: seinen Text liefert das Plugin."""
     out = [f'  {key}:']
     for i in items:
-        out += [f'  - id: {i["id"]}', f'    kind: {i["kind"]}', f'    title: {yaml.safe_dump(i["title"], allow_unicode=True, width=10**6).splitlines()[0]}',
-                f'    path: {i["path"]}']
+        out += [f'  - id: {i["id"]}', f'    kind: {i["kind"]}', f'    title: {yaml.safe_dump(i["title"], allow_unicode=True, width=10**6).splitlines()[0]}']
+        out += [f'    plugin: {i["plugin"]}', f'    part: {i["part"]}'] if i.get('kind') == 'plugin' else [f'    path: {i["path"]}']
     return '\n'.join(out) + '\n'
 
 
@@ -86,7 +93,11 @@ def add(base, kind, title=None):
     if path.exists():
         raise SystemExit(f'{item["path"]} gibt es schon, steht aber nicht in ghostwriter.yml; bitte prüfen.')
     order = [k for k, v in MATTER.items() if v[0] == area]
-    items = sorted([i for _, i in matter_items(config, area)] + [item], key=lambda i: order.index(i['kind']))
+    items = [i for _, i in matter_items(config, area)]
+    # Kernteile in der Reihenfolge der Arten, Plugin-Teile (#1825) bleiben, wo der Autor sie eingetragen hat
+    at = next((n for n, i in enumerate(items)
+               if i.get('kind') in order and order.index(i['kind']) > order.index(kind)), len(items))
+    items.insert(at, item)
     new = set_area(text, MATTER_AREAS[area], items)
     if (yaml.safe_load(new)['structure'].get(MATTER_AREAS[area]) or []) != items:
         raise SystemExit('ghostwriter.yml ließ sich nicht sicher ändern; bitte von Hand eintragen.')
@@ -99,6 +110,26 @@ def add(base, kind, title=None):
                             'Begriffe, die Leserinnen und Leser nachschlagen können.')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body, encoding='utf-8')
+    cfg_path.write_text(new, encoding='utf-8')
+    return item
+
+
+def add_plugin_part(base, plugin, part, title=None):
+    """Teil eines Plugins in den Nachspann eintragen (#1825): nur der Eintrag, keine Datei; der Text kommt vom Hook
+    `back_matter` des Plugins. Die Stelle in der Liste bestimmt der Autor (Reihenfolge in ghostwriter.yml)."""
+    plugin, part = str(plugin or '').strip(), str(part or '').strip()
+    if not re.fullmatch(r'[a-z][a-z0-9-]*', plugin) or not re.fullmatch(r'[a-z][a-z0-9-]*', part):
+        raise SystemExit('Plugin und Teil brauchen eine Kennung aus Kleinbuchstaben, Ziffern und Bindestrich.')
+    cfg_path = base / 'ghostwriter.yml'
+    text = cfg_path.read_text(encoding='utf-8')
+    config = yaml.safe_load(text)
+    items = [i for _, i in matter_items(config, 'back')]
+    item = {'id': f'mat-{plugin}-{part}', 'kind': 'plugin', 'plugin': plugin, 'part': part, 'title': (title or part).strip()}
+    if any(i.get('id') == item['id'] for i in items):
+        raise SystemExit(f'{item["id"]} steht schon im Nachspann.')
+    new = set_area(text, 'back_matter', items + [item])
+    if (yaml.safe_load(new)['structure'].get('back_matter') or []) != items + [item]:
+        raise SystemExit('ghostwriter.yml ließ sich nicht sicher ändern; bitte von Hand eintragen.')
     cfg_path.write_text(new, encoding='utf-8')
     return item
 
@@ -191,13 +222,16 @@ def main(argv):
     ap.add_argument('kind', nargs='?', help='bei add: Art; bei glossary-*: Begriff')
     ap.add_argument('explanation', nargs='?', help='bei glossary-set: Erklärung')
     ap.add_argument('--title')
+    ap.add_argument('--plugin', help='bei add plugin: Kennung des Plugins')
+    ap.add_argument('--part', help='bei add plugin: Kennung des Teils im Plugin')
     ap.add_argument('--new', action='store_true', help='bei glossary-set: nur neu aufnehmen, nie ändern')
     a = ap.parse_args(argv[1:])
     base = Path(a.project)
     if a.cmd == 'list':
         config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8'))
         for area, i in matter_items(config):
-            print(f'{"Vorspann " if area == "front" else "Nachspann"} {i["id"]:<16} {i["title"]}  ({i["path"]})')
+            where = f'Plugin {i["plugin"]}, Teil {i["part"]}' if i.get('kind') == 'plugin' else i.get('path', '')
+            print(f'{"Vorspann " if area == "front" else "Nachspann"} {i["id"]:<16} {i["title"]}  ({where})')
         return 0
     if a.cmd == 'glossary-set':
         glossary_set(base, a.kind or '', a.explanation or '', a.new)
@@ -218,6 +252,13 @@ def main(argv):
         glossary_remove(base, a.kind or '')
         print(f'✓ Glossar: „{a.kind.strip()}“ entfernt')
         print(f'Commit-Nachricht: Glossar: „{a.kind.strip()}“ entfernt')
+        return 0
+    if a.kind == 'plugin':   # Teil eines Plugins im Nachspann (#1825): kein Manuskript, Text vom Plugin
+        if not (a.plugin and a.part):
+            ap.error('add plugin braucht --plugin und --part')
+        item = add_plugin_part(base, a.plugin, a.part, a.title)
+        print(f'✓ {item["title"]} eingetragen: ghostwriter.yml (back_matter, Plugin {item["plugin"]}, Teil {item["part"]})')
+        print(f'Commit-Nachricht: {item["title"]} im Nachspann eingetragen')
         return 0
     item = add(base, kind_of(a.kind), a.title)
     label = MATTER[item['kind']][1] + ('' if item['title'] == MATTER[item['kind']][1] else f' „{item["title"]}“')

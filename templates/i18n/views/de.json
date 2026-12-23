@@ -712,6 +712,8 @@
   "view.choice.s_skips": " `S` überspringt.",
   "view.matter.front_and_back_matter": "### 📜 Vor- und Nachspann",
   "view.matter.not_created": "*nicht angelegt*",
+  "view.matter.plugin_part": "Teil des Plugins „{p_a}“ (Teil „{p_b}“)",
+  "view.matter.plugin_part_hint": "Den Text dieses Teils liefert das Plugin. Ändern lässt er sich in den Einstellungen des Plugins, nicht hier; eine Freigabe braucht er nicht.",
   "view.matter.open_marker": "{p_a} offene{p_b} Marker",
   "view.matter.not_set": "*offen*",
   "view.matter.writing_approval": "| Schreiben erlaubt | {p_a} |",
