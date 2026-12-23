@@ -262,9 +262,11 @@ async function kiPanel(){
 }
 async function kiInline(){
   if (!S.book){ S.msg = {kind:"info", html:"Zuerst ein Buch öffnen."}; return show("project"); }
-  KI.open = true;
-  if (S.view !== "project"){ KI.open = false; await show("project"); KI.open = true; }
   const doc = typeof document !== "undefined" ? document : null;
+  /* #1818: die KI-Aktionen stehen auch in Kapitel und Abschnitt; dort bleibt man, statt ins Buch zu springen. */
+  const hier = !!(doc && doc.getElementById && doc.getElementById("gw-ki-body"));
+  KI.open = true;
+  if (!hier && S.view !== "project"){ KI.open = false; await show("project"); KI.open = true; }
   const body = doc && doc.getElementById && doc.getElementById("gw-ki-body");
   if (!body){ S.msg = {kind:"err", html:"Die KI-Aktionen sind nicht in der Prüfungen-Karte eingebettet."}; return show("project"); }
   if (KI.busy) return;
@@ -290,7 +292,7 @@ function kiWire(){
 }
 { const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
   if (prev) prev(name, root);
-  if (name !== "projektuebersicht") return;
+  if (name !== "projektuebersicht" && name !== "kapitelansicht" && name !== "abschnitt-bearbeiten") return;
   kiWire();
   const body = typeof document !== "undefined" && document.getElementById && document.getElementById("gw-ki-body");
   if (KI.open && body && !body.dataset.kiLoaded && !KI.busy) kiInline();

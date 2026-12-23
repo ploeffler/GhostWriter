@@ -638,15 +638,77 @@ function bookSitemap(left, rows, matter){
   });
   left.appendChild(nav); BOOK_WIDE.matter = matter || [];
 }
-function bookChecksAcc(card){
-  const d = document.createElement("details"); d.className = "gw-bw-checkacc";
+/* #1455/#1818: Prüfungen als Akkordeon. Der Schlüssel für auf/zu wird mitgegeben (Buch, Kapitel, Abschnitt getrennt). */
+function bookChecksAcc(card, opt){
+  const o = opt || {}, d = document.createElement("details");
+  d.className = "gw-bw-checkacc" + (o.className ? " " + o.className : "");
+  if (o.id) d.id = o.id;
   const s = document.createElement("summary"), i = document.createElement("i"), l = document.createElement("span");
   i.className = "ti ti-chevron-right gw-bw-acc-i"; i.setAttribute("aria-hidden", "true"); l.textContent = "Prüfungen";
   s.appendChild(i); s.appendChild(l); d.appendChild(s); d.appendChild(card);
-  d.open = store.get("gw.book.checks") === "1";
-  d.addEventListener("toggle", () => store.set("gw.book.checks", d.open ? "1" : ""));
+  const key = o.key || "gw.book.checks";
+  d.open = store.get(key) === "1";
+  d.addEventListener("toggle", () => store.set(key, d.open ? "1" : ""));
   return d;
 }
+/* #1818: dasselbe Akkordeon in der Kapitel- und Abschnittsansicht. Die Karte kommt aus checksCard(),
+   der Bereich wird mitgegeben; ein Wechsel zeichnet nur die Karte neu, nicht die Ansicht. */
+let CHK_PENDING = "";
+async function pruefungenKarte(holder, opt){
+  if (!holder || !holder.isConnected) return;
+  let html;
+  try { html = await checksCard(opt); } catch (e) { holder.innerHTML = `<p class="dim">Prüfungen sind nicht lesbar.</p>`; return; }
+  if (!holder.isConnected) return;
+  holder.innerHTML = "";
+  const bau = document.createElement("div"); bau.innerHTML = html;
+  const karte = bau.firstElementChild; if (!karte) return;
+  holder.appendChild(bookChecksAcc(karte, {key: opt.key, className: "gw-chk-acc", id: opt.id}));
+  const sel = holder.querySelector("#chk-scope");
+  if (sel){
+    sel.dataset.chkWired = "1";
+    sel.addEventListener("change", () => pruefungenKarte(holder, Object.assign({}, opt, {scope: sel.value})));
+  }
+  wireCheckTable(holder);
+  wireCheckTags(holder);
+  if (typeof kiWire === "function") kiWire();
+  if (CHK_PENDING){ const k = CHK_PENDING; CHK_PENDING = ""; chkScroll(k); }
+}
+function pruefungenEinsetzen(box, holder, ziel, davor){
+  if (ziel && davor && ziel.before) ziel.before(holder);
+  else if (ziel && ziel.after) ziel.after(holder);
+  else box.insertBefore(holder, box.firstChild);
+}
+/* #1818: Abschnittsansicht – Bereich ist dieser Abschnitt, keine Auswahl, vor dem Text. */
+function abschnittChecksApply(root){
+  const box = root && root.querySelector && root.querySelector("#gw-abschnitt");
+  if (!box || box.querySelector("#gw-chk-section")) return false;
+  const id = box.dataset && box.dataset.sectionId; if (!id) return false;
+  const ms = box.querySelector("#gw-ms"), ziel = (ms && ms.closest && (ms.closest(".gw-f") || ms)) || box.querySelector("[data-gw-head]");
+  const holder = document.createElement("div"); holder.id = "gw-chk-section"; holder.className = "gw-chk-holder";
+  pruefungenEinsetzen(box, holder, ziel, true);
+  const scopes = chkScopes().filter(x => x.id === id);
+  pruefungenKarte(holder, {scope: id, scopes: scopes.length ? scopes : undefined, fixed: true, id: "gw-chk-section-card", key: "gw.section.checks"});
+  if (ms){   /* #1818: ungespeicherter Text – der Hinweis nennt, dass eine Prüfung den gespeicherten Stand liest */
+    const hinweis = document.createElement("p");
+    hinweis.className = "dim gw-chk-unsaved"; hinweis.id = "gw-chk-unsaved"; hinweis.hidden = true;
+    hinweis.textContent = "Ungespeicherte Änderungen: Eine Prüfung liest den gespeicherten Stand.";
+    holder.after(hinweis);
+    const start = ms.value;
+    ms.addEventListener("input", () => { hinweis.hidden = ms.value === start; });
+  }
+  return true;
+}
+/* #1818: Klick auf ein Prüf-Tag in Kapitel oder Abschnitt öffnet das Akkordeon dort statt im Buch. */
+GW_PORTS.checkTags = (scope, kind) => {
+  const host = document.getElementById("gw-chk-chapter") || document.getElementById("gw-chk-section");
+  if (!host) return false;
+  const acc = host.querySelector("details.gw-chk-acc"); if (acc) acc.open = true;
+  const sel = host.querySelector("#chk-scope");
+  if (sel && scope && sel.value !== scope && Array.from(sel.options || []).some(o => o.value === scope)){
+    CHK_PENDING = kind; sel.value = scope; sel.dispatchEvent(new Event("change"));
+  } else if (typeof chkScroll === "function") chkScroll(kind);
+  return true;
+};
 function bookFigureInitials(name){ return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase() || "?"; }
 function bookFigureAvatar(r){
   if (r && r.C_PORTRAIT) return `<img class="gw-bw-fig-av" src="${esc(r.C_PORTRAIT)}" alt="" loading="lazy">`;
@@ -871,6 +933,6 @@ function bookWideRefresh(){
 GW_PORTS.onBookStruct = () => bookWideRefresh();
 
 { const previous = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => {
-  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ wideApply(root); charPicker(root); placePicker(root).catch(() => {}); }
+  if (previous) previous(name, root); if (name === "abschnitt-bearbeiten"){ wideApply(root); charPicker(root); placePicker(root).catch(() => {}); abschnittChecksApply(root); }
   else if (name === "projektuebersicht") setTimeout(() => { if (root && root.isConnected) bookWideApply(root); }, 0);
 }; }
