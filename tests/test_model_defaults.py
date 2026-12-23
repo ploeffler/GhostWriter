@@ -73,7 +73,7 @@ class CheckTest(unittest.TestCase):
         env = {'GEMINI_API_KEY': 'x'}
         lines = md.check(None, env, fetch, today=EARLY)
         self.assertEqual(len(lines), 1, lines)               # Bildmodell fehlt in der Liste, Recherchemodell nicht
-        self.assertIn('gemini-2.5-flash-image', lines[0])
+        self.assertIn('gemini-3.1-flash-lite-image', lines[0])
 
     def test_network_error_is_no_statement(self):
         def fetch(url, headers):
@@ -86,12 +86,19 @@ class RetirementTest(unittest.TestCase):
 
     def test_warns_from_ninety_days_before(self):
         self.assertEqual(md.retirement_lines(EARLY), [])
-        lines = [x for x in md.retirement_lines(datetime.date(2026, 12, 20)) if '(google,' in x]   # fal (#701) warnt ebenfalls
-        self.assertEqual(len(lines), 1, lines)
-        self.assertIn('gemini-2.5-flash-image (google, Bild) wird am 2027-03-15 abgeschaltet', lines[0])
-        self.assertIn('nie automatisch umgestellt', lines[0])
-        later = md.retirement_lines(datetime.date(2027, 3, 16))
-        self.assertTrue(any('ist seit dem 2027-03-15 abgeschaltet' in x for x in later))
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'providers.yml').write_text(
+                'model_defaults:\n  google:\n    image: {model: alt, checked_at: "2026-11-25", retire_at: "2027-03-15", note: "Test"}\n',
+                encoding='utf-8')
+            self.assertEqual(md.retirement_lines(EARLY, d), [])
+            lines = md.retirement_lines(datetime.date(2026, 12, 20), d)
+            self.assertEqual(len(lines), 1, lines)
+            self.assertIn('alt (google, Bild) wird am 2027-03-15 abgeschaltet', lines[0])
+            self.assertIn('nie automatisch umgestellt', lines[0])
+            later = md.retirement_lines(datetime.date(2027, 3, 16), d)
+            self.assertTrue(any('ist seit dem 2027-03-15 abgeschaltet' in x for x in later))
+        self.assertEqual([x for x in md.retirement_lines(datetime.date(2026, 12, 20)) if '(google,' in x], [],
+                         'nach dem Wechsel auf 3.1-flash-lite-image keine Google-Warnung mehr')
 
     def test_openai_research_default_is_not_retired(self):
         """#638: gpt-5 (Abschaltung 2026-12-11) ist ersetzt; die Vorgabe ist gpt-6.1-terra und trägt keine Abschaltung."""
