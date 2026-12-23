@@ -490,6 +490,12 @@ Was jedes Formular schreibt:
 
 Ausnahmen: KI-Läufe (`run.start`, ab v0.4) schreiben Lauf-Datei und Abschnittsstatus nach denselben Regeln in den Arbeits-Branch (Ablauf: „KI-Lauf „Sofort““); einen Kosteneintrag nur, wenn der Lauf kostenpflichtige KI-API-Aufrufe über das Backend gemacht hat. Eine neue Auflage (`edition.create`) bekommt einen eigenen Pull Request, nicht den Arbeits-Branch. Kein Formular und keine Schreibregel gibt mehr als den Text eines Abschnitts im Chat aus.
 
+**KI-Kennzeichnung am Commit (#1828, verbindlich):** Jede Änderung am Buchtext nennt im Commit-Text zwei Zeilen neben `GhostWriter-Aktion`: `KI: <dienst-modell>` und `KI-Art: korrektur|sprache|inhalt|bild`.
+
+- **`KI:`** Kurzname des Modells mit Version, klein, nur `a-z`, `0-9`, Punkt und Strich. Ist der Dienst aus dem Modell nicht eindeutig, steht er davor (`openrouter-<modell>`). Mehrere Modelle in einem Commit bekommen je eine Zeile. Eine Handänderung ohne KI steht mit `KI: keine`; kennt der Assistent sein Modell nicht, schreibt er `KI: unbekannt` und rät nicht.
+- **`KI-Art:`** `korrektur` (nur Rechtschreibung, Grammatik, Zeichensetzung), `sprache` (Stil, Kürzen, Umstellen), `inhalt` (Text erzeugt oder inhaltlich geändert) oder `bild` (Bild erzeugt oder bearbeitet). Bei mehreren Arten gilt die weitestgehende: `inhalt` vor `sprache` vor `korrektur`; `bild` bei Bildern.
+- **Wo:** Nur bei Buchtext und Bildern, nicht bei Einstellungen, Gliederung ohne Text oder Programmänderungen. Ältere Commits ohne diese Zeilen sind kein Prüffehler und werden nicht nachgetragen.
+
 ### KI-Lauf „Sofort“ (verbindlich, ab v0.4)
 
 Die Knöpfe „Recherche · Sofort“ und „KI-Entwurf · Sofort“ im Abschnittsformular senden `run.start` mit `task` (`research` | `writing`) und `mode: immediate`. „Zeitgesteuert“ (`mode: scheduled`) bleibt bis nach v0.5 abgeschaltet; kommt es trotzdem, antworte, dass es noch nicht verfügbar ist, und biete „Sofort“ an.

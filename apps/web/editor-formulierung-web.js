@@ -127,6 +127,7 @@ function frmEdKlick(ev){
     const t = typeof frmUebernehmen === "function" ? frmUebernehmen() : null;
     if (t == null) return;
     const ok = frmEdErsetzen(FRME.md, t, FRME.from, FRME.to);
+    if (ok && typeof kiAusFormulierung === "function") FRME.uebernommen = kiAusFormulierung(FRME.art, t);
     FRME.karte = null; FRME.hinweis = ok ? "Übernommen: der neue Absatz steht im Editor." : "Der Editor nahm den Text nicht an.";
     return frmEdMalen();
   }

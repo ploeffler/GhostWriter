@@ -21,7 +21,8 @@ function el(tag){
 const clock = {t:0}, perf = {now:() => clock.t};
 const ctx = {store:{d:{}, set(k, v){ this.d[k] = v; }, get(k){ return this.d[k] || ""; }}, GW_PORTS:{}, $:() => null,
   esc:escHtml, window:{scrollTo(){}}, console, S:{view:"model"}, navigator:{}, document:{addEventListener(){}, createElement:el, visibilityState:"visible"},
-  setTimeout, Date, performance:perf, Promise, MDL:{pipe:null, lastGen:null, abort:null, probe:{}, timing:{}, fail:{}}};
+  setTimeout, Date, performance:perf, Promise, MDL:{pipe:null, lastGen:null, abort:null, probe:{}, timing:{}, fail:{}},
+  kiAusFormulierung:(art, text) => ({section:"sec-1", text, model:"lokal-qwen35-08b", art:art === "rechtschreibung" ? "korrektur" : "sprache"})};
 vm.createContext(ctx);
 const mdl = harness.read("modelle-web.js");
 for (const name of ["function mdlGenStats", "async function mdlGenerate", "function mdlLastFail"]) {
@@ -136,6 +137,9 @@ api.frmEdKlick({target:{closest:() => ({dataset:{frme:"take"}})}, preventDefault
 assert.equal(fm.value(), NEU + "\n\n" + ABS2, "nur der gewählte Absatz wird ersetzt");
 assert.match(FRME.hinweis, /Übernommen/);
 assert.equal(FRME.karte, null, "nach dem Übernehmen kein zweiter Klick nötig");
+assert.equal(FRME.uebernommen.model, "lokal-qwen35-08b", "Modell des Laufs für den nächsten Commit");
+assert.equal(FRME.uebernommen.art, "sprache", "Umformulieren ist eine Sprachänderung");
+assert.equal(FRME.uebernommen.text, NEU);
 
 // 9) Schließen räumt Panel und Zustand ab
 assert.equal(api.frmEdSchliessen(), true);
