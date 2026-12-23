@@ -234,6 +234,14 @@ function make(extra){
     assert.equal(await ohneKey.api.kiHeaderRefresh(), null, "ohne Schlüssel kein Abruf");
   }
 
+  // 10c) #1815: eine Quelle – bleibt die Auflösung leer, gilt die Wahl der Bibliothek (kiAktivProvider)
+  {
+    const m = make({kiAktivProvider: () => ({provider:"openhands", model:""}), kiProvider: () => ({provider:"", model:""})});
+    const hh = m.api.kiHeaderRender();
+    assert.equal(hh.state, "ok", "OpenHands auf Position 1 ist grün");
+    assert.match(m.text.textContent, /^OpenHands: /, "die Kopfzeile nennt OpenHands");
+  }
+
   // 10) Klick öffnet die KI-Einstellungen
   assert.equal(events.filter(e => e.type === "click").length, 1);
   events.find(e => e.type === "click").fn();
