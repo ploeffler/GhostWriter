@@ -189,7 +189,9 @@ function chkKinds(unit){
   const out = EDITORIAL.slice();
   Object.keys(ANA).forEach(k => {
     const kind = "analysis:" + k;
-    if (kind === "analysis:summaries" || chkLatest(kind, unit)) out.push(kind);
+    /* Widersprüche stehen immer in der Tabelle (#1871 Teil B): sie lassen sich je Abschnitt und Kapitel direkt
+       prüfen, auch bevor der erste Eintrag da ist. */
+    if (kind === "analysis:summaries" || kind === "analysis:continuity" || chkLatest(kind, unit)) out.push(kind);
   });
   return out;
 }
@@ -223,18 +225,24 @@ function chkRow(kind, unit, scope, queued){
   else if (canQueue) queue = `<button class="btn" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.queue", kind:"summaries", scope, label:"Kurzbeschreibungen in die Warteschlange"}))}' title="Kurzbeschreibungen für ${esc(scope === "book" ? "das ganze Buch" : "Kapitel " + num)} als Hintergrundauftrag einreihen.">In die Warteschlange</button>`;
   else if (isSum) queue = `<button class="btn" disabled title="Kurzbeschreibungen gibt es je Kapitel und fürs ganze Buch, nicht je Abschnitt." aria-disabled="true">In die Warteschlange</button>`;
   else queue = `<button class="btn" disabled title="Für diese Prüfung gibt es noch keinen Warteschlangen-Auftrag." aria-disabled="true">In die Warteschlange</button>`;
-  /* #1871: Struktur, Schlusskorrektur, Gedächtnis und Qualität prüfen direkt und legen einen Prüfbericht ab. */
-  const pruefArt = {structure:"struktur", proofreading:"schluss", story_memory:"gedaechtnis", quality_correction:"qualitaet"}[kind] || "";
-  const shortArt = isSum ? "zusammenfassung" : kind === "language" ? "lektorat" : pruefArt;
+  /* #1871: Struktur, Schlusskorrektur, Sprache, Gedächtnis, Qualität und die Widersprüche je Teil prüfen direkt und
+     legen einen Prüfbericht ab. Die überarbeitete Fassung bleibt der Weg über die KI-Aktion Lektorat. */
+  const pruefArt = {structure:"struktur", proofreading:"schluss", story_memory:"gedaechtnis", quality_correction:"qualitaet",
+    language:"sprache", "analysis:continuity":"widersprueche"}[kind] || "";
+  const shortArt = isSum ? "zusammenfassung" : pruefArt;
   const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort ? GW_PORTS.kiShort : null;
   const shortOk = !!(shortArt && shortHook && shortHook.ready(shortArt, scope));
   const shortWhy = shortArt && shortHook && shortHook.why ? shortHook.why(shortArt, scope) : "";
   const canNow = shortOk || (isAna && ana !== "summaries" && (scope === "book" || num) && GW_PORTS.actions && GW_PORTS.actions["analysis.start"]);
   const nowWhy = shortOk ? "" : shortArt && shortWhy ? shortWhy : isSum ? "Kurzbeschreibungen laufen über die Warteschlange." : "Diese Prüfung startet in der App noch nicht. Nutze den Chat mit GhostWriter.";
-  const shortQuelle = shortOk && typeof kiQuelle === "function" ? kiQuelle() : null;   // der Knopf nennt vor dem Start, wer arbeitet
+  /* Der Knopf nennt vor dem Start, wer arbeitet (#1871): die Prüfungen fragen den Weg ab (OpenHands oder direkter
+     Dienst), alles andere die eingestellte Quelle. */
+  const shortQuelle = shortOk && shortHook && typeof shortHook.quelle === "function" ? shortHook.quelle(shortArt)
+    : shortOk && typeof kiQuelle === "function" ? kiQuelle() : null;
+  const shortName = typeof shortQuelle === "string" ? shortQuelle : shortQuelle && shortQuelle.label;
   const nowTitel = shortArt === "lektorat" ? "Lektorat jetzt mit der App-KI ausführen."
     : shortArt === "zusammenfassung" ? "Zusammenfassung jetzt mit der App-KI erstellen."
-    : `Prüfung jetzt über ${shortQuelle && shortQuelle.label ? shortQuelle.label : "die App-KI"} ausführen; der Bericht kommt ins Buch, der Text bleibt unverändert.`;
+    : `Prüfung jetzt über ${shortName || "die App-KI"} ausführen; der Bericht kommt ins Buch, der Text bleibt unverändert.`;
   const nowBtn = shortOk ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.short", art:shortArt, scope}))}' title="${esc(nowTitel)}">Gleich jetzt</button>`
     : canNow ? `<button class="btn chk-now" data-act="run" data-a='${esc(JSON.stringify({action:"analysis.start", kind:ana, scope}))}' title="Analyse jetzt über die Action starten.">Gleich jetzt</button>`
     : `<button class="btn chk-now" disabled title="${esc(nowWhy)}" aria-disabled="true">Gleich jetzt</button>`;
@@ -257,7 +265,7 @@ async function checksCard(opt){
   const kiAcc = typeof KI !== "undefined" ? `<details class="chk-ki" id="gw-ki-acc"><summary>KI-Aktionen</summary><div class="chk-ki-body" id="gw-ki-body"><p class="dim">Wird geladen …</p></div></details>` : "";
   const shortHook = typeof GW_PORTS !== "undefined" && GW_PORTS.kiShort;
   const hint = shortHook
-    ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Struktur, Schlusskorrektur, Gedächtnis und Qualität legen einen Prüfbericht im Buch ab; Lektorat und Zusammenfassungen liefern eine Fassung. Ganze Buch-Läufe folgen in #1160."
+    ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ nutzt lokalen Server, Schlüssel oder geladenes Modell; ohne Quelle ist es ausgegraut. Struktur, Schlusskorrektur, Sprache, Gedächtnis, Qualität und Widersprüche je Teil legen einen Prüfbericht im Buch ab; Lektorat und Zusammenfassungen liefern eine Fassung. Ganze Buch-Läufe folgen in #1160."
     : GW_PORTS.actions && GW_PORTS.actions["analysis.start"]
     ? "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ startet Analysen über die Action; Kurzbeschreibungen laufen über die Warteschlange."
     : "Gemeinsame Aktionsfläche für Abschnitt, Kapitel und Buch. „Gleich jetzt“ ist in dieser App noch nicht verfügbar; Kurzbeschreibungen laufen über die Warteschlange.";
