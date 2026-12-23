@@ -13,7 +13,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: id => (o.elements || {})[id] || null}, window: {scrollTo(){}}, settingsView: () => {}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => (o.confirm !== false), fetch: o.fetch || (async () => ({status:200, ok:true, json: async () => ({data:[]})}))
   };
-  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiServerCard, kiZugangBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiFetchServerModels, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiAccessMsgEl, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_TABS, SET, S", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiKeys, kiKeySet, kiKeyWrite, kiServer, kiStatus, kiBody, kiServerAltCard, kiZugangBody, kiModelsCard, kiKeysBlock, kiProvider, kiProviderIds, kiTest, kiTestServer, kiSaveProvider, kiSaveLibrary, kiLibAi, kiLibServer, kiOriginText, kiLibraryProviderCard, kiExecutorCard, kiExecutors, kiLegacyHint, kiModelProviderIds, kiAccessList, kiAccessCard, kiKeyNamesCard, kiAccessStatus, kiSaveAccesses, kiFetchAccessModels, kiAccessMsgEl, kiOhProfileModels, KI_ACCESS_DEFS, librarySettingsView, librarySettingsButton, GW_PORTS, ohQuotaLoad, ohQuotaText, ohQuotaBlocked, KI_PROVIDERS, SET_TABS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem, calls};
 }
 (async () => {
@@ -22,6 +22,13 @@ function make(o){
   assert.equal(api.kiKeySet("anthropic"), false);
   assert.deepEqual({url:api.kiServer().url, model:api.kiServer().model}, {url:"http://127.0.0.1:3000/api", model:""}, "Open WebUI bedient die Schnittstelle unter /api (#1378)");
   assert.equal(api.kiStatus().state, "none");
+
+  // #1815: Ein Altbuch mit „chat“ verdeckt die gewählte Verbindung nicht; die Kopfzeile nennt OpenHands
+  ({api, mem} = make({store:{"gw.ki.openhands":"oh-test-key"}, S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"chat", model:"qwen3"}}}}}));
+  api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek", accesses:{openhands:{enabled:true, position:1}}};
+  assert.equal(api.kiStatus().state, "ok", "OpenHands mit Schlüssel ist bereit");
+  assert.match(api.kiStatus().text, /^OpenHands/, "die gewählte Verbindung steht in der Kopfzeile");
+  assert.match(api.kiStatus().text, /Bibliothek/, "die Herkunft ist genannt");
 
   // Schlüssel speichern, ersetzen, löschen – liegt nur im Speicher des Browsers
   api.kiKeyWrite("anthropic", KEY);
@@ -42,8 +49,7 @@ function make(o){
   assert.doesNotMatch(ohne, /data-act="set-ki-key-save"/, "kein Schlüsselformular auf der App-Seite");
   assert.match(api.kiModelsCard(), /Modell auf diesem Gerät/);
   assert.match(api.kiKeysBlock(), /Schlüssel im Browser/);
-  assert.doesNotMatch(ohne, /OpenAI-kompatible Schnittstelle/, "der eigene Server steht im Reiter Erweitert");
-  assert.match(api.kiServerCard(), /OpenAI-kompatible Schnittstelle/);
+  assert.doesNotMatch(ohne, /OpenAI-kompatible Schnittstelle/, "der eigene Server steht bei den Verbindungen der Bibliothek");
   assert.match(ohne, /KI-Verbindungen \(Bibliothek\)/, "ohne Buch verweist die Seite auf die Bibliothek-Einstellungen (#1125)");
   assert.match(ohne, /data-act="library-settings-open"/);
   assert.equal(ohne.includes("data-act=\"set-ki-prov-save\""), false, "das Bibliotheksformular steht nicht mehr in den allgemeinen Einstellungen");
@@ -74,7 +80,9 @@ function make(o){
   api.SET.aiLib = {default_provider:"anthropic", default_model:"claude-x"};
   assert.equal(api.kiLegacyHint(), "", "gültige Paare erzeugen keinen Hinweis");
   // Executor-Zustände kommen aus den vorhandenen Angaben, ohne neue Speicherfelder
-  ({api} = make({store:{"gw.ki.openhands":KEY, "gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234"})}}));
+  ({api} = make({store:{"gw.ki.openhands":KEY}}));
+  /* Eigene Server kommen seit #1815 aus den Verbindungen der Bibliothek (gw.ki.server ist Altbestand). */
+  api.SET.aiLib = {default_provider:"local", accesses:{local:{enabled:true, position:1, base_url:"http://127.0.0.1:1234"}}};
   const ex = api.kiExecutors();
   assert.equal(JSON.stringify(ex.map(e => e.id)), JSON.stringify(["openhands", "server", "browser"]));
   assert.equal(ex.find(e => e.id === "openhands").ready, true);
@@ -184,12 +192,6 @@ function make(o){
   ({api} = make());
   assert.match(await api.kiTest("openai"), /Kein Schlüssel gespeichert/);
 
-  // Modelle der OpenAI-kompatiblen Schnittstelle holen (#1303)
-  const askedModels = [];
-  ({api} = make({fetch: async url => { askedModels.push(url); return {status:200, ok:true, json: async () => ({data:[{id:"qwen"}, {id:"llama"}]})}; }}));
-  await api.kiFetchServerModels();
-  assert.equal(askedModels[0], "http://127.0.0.1:3000/api/v1/models");
-  assert.equal(JSON.stringify(api.SET.serverModels), JSON.stringify(["qwen", "llama"]));
   // Lokaler Server: Adresse prüfen, Fehler und Erfolg verständlich
   ({api} = make({store:{"gw.ki.server":JSON.stringify({url:"kein-link"})}}));
   assert.match(await api.kiTestServer(), /http:\/\/ oder https:\/\//);

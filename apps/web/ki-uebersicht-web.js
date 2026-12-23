@@ -105,17 +105,19 @@ function kiuTabelle(o){
     const dienst = typeof kidlZeile === "function" ? kidlZeile(row.type, {base_url:row.base_url}) : "";
     const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>${dienst}`;
     const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
-    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
+    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && Number(stand.ms) > 0 ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
     /* Nutzung heute und Tageslimit je Verbindung (#1711, A4); die Rechnung liegt in budget-web.js. */
     const budget = typeof budgetText === "function" ? budgetText(row, o.jetzt) : "";
     const limit = budget
       ? `<span class="${/Limit erreicht/.test(budget) ? "" : "dim"}"${/Limit erreicht/.test(budget) ? ' style="color:var(--text-danger-strong)"' : ""}>${esc(budget)}</span>`
       : `<span class="dim">–</span>`;
     const fehler = stand && stand.state === "Fehler" ? `<span style="color:var(--text-danger-strong)">${esc(stand.text || "Fehler")}</span>` : `<span class="dim">–</span>`;
+    /* Sprung in die Zeile derselben Verbindung (#1815): Modell, KEY_NAME, Position und Limit je Tag stehen dort. */
+    const einstellungen = `<button class="link" data-act="kiu-open-access" data-id="${esc(row.id)}">Einstellungen</button>`;
     const aktion = art === "sandbox"
-      ? `<a class="btn" href="#setohcheck" data-act="set-oh-check">Sandbox-Block</a>`
-      : art === "" ? `<span class="dim" title="${esc(kiuUnpruefbarText(row.type))}">nicht prüfbar</span>`
-      : `<button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre}>Prüfen</button>`;
+      ? `<div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center"><a class="btn" href="#setohcheck" data-act="set-oh-check" style="white-space:nowrap">Sandbox-Block</a>${einstellungen}</div>`
+      : art === "" ? `<div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center"><span class="dim" title="${esc(kiuUnpruefbarText(row.type))}">nicht prüfbar</span>${einstellungen}</div>`
+      : `<div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center"><button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre} style="white-space:nowrap">Prüfen</button>${einstellungen}</div>`;
     return `<tr><td>${name}</td><td>${status}</td><td>${modell}</td><td>${limit}</td><td>${fehler}</td><td>${aktion}</td></tr>`;
   }).join("");
   return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Nutzung heute und Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;

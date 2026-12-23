@@ -12,7 +12,7 @@ function make(o){
     document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}}, settingsView: () => {}, librarySettingsView: () => {},
     GW_PORTS: {}, console, confirm: () => true, fetch: async () => ({status:200, ok:true, json: async () => ({data:[]})})
   };
-  harness.settings(ctx, "kiStatus, kiBody, kiZugangBody, kiServerCard, kiKeysBlock, kiLibraryProviderCard, kiExecutorCard, kiLegacyHint, kiAccessStatus, kiAccessCard, kiKeyNamesCard, kiAccessList, kizTabelle, kizReihen, KI_ACCESS_DEFS, SET_TABS, LIBSET_TABS, SET, S", null, ["kontingent-web.js"]);
+  harness.settings(ctx, "kiStatus, kiBody, kiZugangBody, kiServerAltCard, kiKeysBlock, kiLibraryProviderCard, kiExecutorCard, kiLegacyHint, kiAccessStatus, kiAccessCard, kiKeyNamesCard, kiAccessList, kizTabelle, kizReihen, KI_ACCESS_DEFS, SET_TABS, LIBSET_TABS, SET, S", null, ["kontingent-web.js"]);
   return {ctx, api: ctx.api, mem};
 }
 /* Alte Begriffe, die in der Oberfläche nicht mehr vorkommen dürfen. „Ausführer“ und „Executor“ gelten nur in „erweitert“. */

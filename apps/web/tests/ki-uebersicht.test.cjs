@@ -162,5 +162,56 @@ const ROW = (x) => Object.assign({id:"anthropic", name:"Claude (Anthropic)", typ
   assert.match(kaputtHtml, /Google hat den Schlüssel abgelehnt/);
   assert.ok(!kaputtHtml.includes(KEY));
 
-  console.log("ki-uebersicht: 13 Abschnitte grün");
+  // 14. Antwortzeit erst mit einer Messung (#1815): 0 ms heißt „noch keine Antwortzeit“
+  ctx.kiuLeeren();
+  ctx.kiuMerken("anthropic", {state:"ok", text:"Verbindung in Ordnung", ms:0});
+  const zeit0 = ctx.kiuTabelle({rows:[ROW()], keySet: () => true});
+  assert.match(zeit0, /noch keine Antwortzeit/);
+  assert.equal(/Antwortzeit 0 ms/.test(zeit0), false, "0 ms ist keine Messung");
+  ctx.kiuMerken("anthropic", {state:"ok", text:"Verbindung in Ordnung", ms:42});
+  assert.match(ctx.kiuTabelle({rows:[ROW()], keySet: () => true}), /Antwortzeit 42 ms/);
+
+  // 15. Jede Zeile führt zu ihren Einstellungen (#1815), auch OpenHands und nicht prüfbare Arten
+  const linkCard = ctx.kiuTabelle({rows:[ROW(), ROW({id:"openhands", type:"openhands", name:"OpenHands"}), ROW({id:"eigen", type:"sonstiges"})], keySet: () => true});
+  assert.equal((linkCard.match(/data-act="kiu-open-access"/g) || []).length, 3, "drei Zeilen, drei Wege");
+  assert.match(linkCard, /data-act="kiu-open-access" data-id="anthropic">Einstellungen</);
+  assert.match(linkCard, /<a class="btn" href="#setohcheck" data-act="set-oh-check" style="white-space:nowrap">Sandbox-Block<\/a><button class="link" data-act="kiu-open-access" data-id="openhands">/);
+
+  // 16. #1815: Übersicht und Verbindungsliste lesen dieselbe Quelle (ai.yml), nicht nur die Vorgaben
+  {
+    const ic = {
+      S:{owner:"ploeffler", repo:"GhostWriter", cfg:{}}, SET:{}, console,
+      store:{get:() => null, set(){}}, esc:s => String(s),
+      document:{addEventListener(){}, getElementById:() => null}, window:{addEventListener(){}, scrollTo(){}},
+      GW_PORTS:{}, $:() => null, fetch:async () => { throw new Error("kein Netz"); }
+    };
+    const ia = harness.settings(ic, "SET, kiuZeilen, kiuTabelle, kiuZuEinstellungen, kiAccessList, kiAccessCard", null, ["kontingent-web.js", "ai/budget-web.js"]);
+    ia.SET.aiLib = {default_provider:"openhands", accesses:{
+      openhands:{enabled:true, boss:true, position:1, limit_runs:10, limit_eur:20},
+      google:{enabled:true, position:2, limit_runs:5, limit_eur:20}}};
+    const zeilen = ia.kiuZeilen();
+    const oh = zeilen.find(z => z.id === "openhands");
+    assert.equal(oh.enabled, true, "eingeschaltete Verbindung ist an, nicht aus");
+    assert.equal(oh.limit_runs, 10, "Läufe je Tag kommen aus ai.yml");
+    assert.equal(oh.limit_eur, 20, "Euro-Limit kommt aus ai.yml");
+    assert.equal(zeilen.find(z => z.id === "google").limit_runs, 5);
+    assert.equal(zeilen.find(z => z.id === "local").enabled, false, "nicht eingeschaltete bleibt aus");
+    const h2 = ia.kiuTabelle({rows:zeilen, aktiv:"openhands", keySet:() => true});
+    assert.equal((h2.match(/●<\/span> aus/g) || []).length, zeilen.filter(z => !z.enabled).length, "nur ausgeschaltete Zeilen zeigen „aus“");
+    assert.equal((h2.match(/●<\/span> aus/g) || []).length > 0, true, "ausgeschaltete Zeilen sind als „aus“ erkennbar");
+    const zeile = id => h2.split("<tr>").find(r => r.includes('data-id="' + id + '"')) || "";
+    assert.equal(zeile("openhands").includes("kein Limit gesetzt"), false, "ein gesetztes Limit steht in der Zeile");
+    assert.equal(zeile("google").includes("kein Limit gesetzt"), false);
+    assert.match(zeile("openhands"), /von 10 Läufen/, "das Limit erscheint als Grenze");
+    assert.match(zeile("google"), /von 5 Läufen/);
+    assert.match(ia.kiAccessCard(), /id="ki-access-row-openhands"/, "die Liste hat dieselbe Kennung als Ziel");
+    const ziel = {id:"", style:{}, scroll:0, scrollIntoView(){ this.scroll++; }};
+    ic.document.getElementById = id => id === "ki-access-row-openhands" ? ziel : null;
+    ia.kiuZuEinstellungen("openhands");
+    assert.equal(ziel.scroll, 1, "der Sprung holt die Zeile ins Bild");
+    assert.equal(ziel.style.backgroundColor, "rgba(255, 214, 102, .28)", "die Zeile wird hervorgehoben");
+    assert.equal(ia.kiuZuEinstellungen(""), null, "ohne Kennung kein Sprung");
+  }
+
+  console.log("ki-uebersicht: 16 Abschnitte grün");
 })().catch(e => { console.error(e); process.exit(1); });
