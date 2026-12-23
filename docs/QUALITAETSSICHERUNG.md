@@ -95,6 +95,10 @@ Die gepflegte Liste mit Erkennungsmustern für Deutsch und Englisch steht in [`t
 
 Die Regel steht in allen Anweisungen, mit denen GhostWriter eine KI Buchtext formulieren oder prüfen lässt: `CLAUDE.md`, `AGENTS.md`, `START.md` (Grundregeln, Schreiben, Kapitelüberarbeitung) und der daraus erzeugte Einstieg samt Open-WebUI-Einstieg sowie die Chat-Analysen „Klappentext“ und „Sprache“. Die Hintergrundanalysen Figuren, Kurzbeschreibungen, Stilprofil, Schauplätze, Zeitleiste, Widersprüche und Spannung/Tempo werten nur aus und formulieren keinen Buchtext; sie bekommen die Regel nicht.
 
+## KI-Kennzeichnung am Commit (#1828)
+
+Jede Änderung am Buchtext nennt im Commit-Text `KI: <dienst-modell>` und `KI-Art: korrektur|sprache|inhalt|bild` (Regel und Schreibweise: `START.md`, „Schreiben ins Repository“, „KI-Kennzeichnung am Commit“). Die Zeilen sagen dem Verlag und dem Entstehungsprotokoll, ob eine KI nur geprüft oder Text erzeugt hat und womit. Eine Handänderung ohne KI steht mit `KI: keine`; kennt der Assistent sein Modell nicht, schreibt er `KI: unbekannt` und rät nicht. Fehlende Zeilen in älteren Commits sind kein Prüffehler und werden nicht nachgetragen. Die Kennzeichnung ändert nichts an der redaktionellen Prüfung oder an einer Freigabe.
+
 ## Neues Material und Erkenntnis-Abgleich
 
 Für nachgereichte Anekdoten, Notizen, Quellen und Erkenntnisse gilt
