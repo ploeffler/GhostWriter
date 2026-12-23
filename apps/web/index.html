@@ -633,6 +633,21 @@ header .gear>span{line-height:1}
 .gw-bez-more .gw-bez-row{margin-top:var(--space-6)}
 .gw-bez-empty{margin:0;font-size:var(--font-12);color:var(--text-muted)}
 .gw-bez-add{color:var(--text-accent)}
+
+/* Beziehungsnetz als Reiter der Buchseite (#645, #1500). */
+.gw-bez-net{display:flex;flex-direction:column;gap:var(--space-10)}
+.gw-bez-net-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-10);font-size:var(--font-12);color:var(--text-secondary)}
+.gw-bez-net-bar label{display:flex;flex-direction:column;gap:4px}
+.gw-bez-net-bar select,.gw-bez-net-bar input{font:inherit;font-size:var(--font-12);padding:4px 8px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--text-primary);min-width:110px}
+.gw-bez-net-bar input{min-width:80px}
+.gw-bez-net-graph{overflow:auto;padding:var(--space-8);border:.5px solid var(--border);border-radius:var(--radius);background:var(--surface-1)}
+.gw-bez-net-svg{display:block;width:100%;height:auto;min-width:420px}
+.gw-bez-net-empty{margin:0;font-size:var(--font-12);color:var(--text-muted)}
+.gw-bez-net-list summary{cursor:pointer;font-size:var(--font-12);color:var(--text-secondary)}
+.gw-bez-net-table{width:100%;border-collapse:collapse;font-size:var(--font-12);margin-top:var(--space-6)}
+.gw-bez-net-table caption{text-align:left;color:var(--text-secondary);padding-bottom:var(--space-4)}
+.gw-bez-net-table th,.gw-bez-net-table td{text-align:left;vertical-align:top;padding:4px 6px;border-bottom:.5px solid var(--border)}
+.gw-bez-net-table th{color:var(--text-secondary);font-weight:500}
 /* Figuren-Auswahl als Chips mit Suchfeld (#1498). Die Kontrollkästchen bleiben im DOM und tragen die Auswahl. */
 .gw-chipbox{position:relative}
 .gw-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:38px;padding:5px 6px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)}
@@ -6002,7 +6017,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.28", APP_BUILD = "dd2fd04563e4", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.28", APP_BUILD = "583e99ec76f6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -18880,10 +18895,217 @@ async function bezHeads(){
   const {items:all} = await allChars(), heads = {};
   await Promise.all(all.map(async it => {
     const head = it._series ? charParts(it._text).head : charParts(await charFile(it)).head;
-    heads[it.id] = {name:it.name, relations:head.relations || []};
+    heads[it.id] = {name:it.name, role:head.role || "", relations:head.relations || []};
   }));
   BEZ_CACHE.heads = heads; BEZ_CACHE.for = key;
   return heads;
+}
+
+/* Beziehungsnetz als Menüpunkt der Buchseite (#645, #1500): Figuren im Kreis, beliebige Beziehungen,
+   Filter nach Kapitel und Zeitraum aus der Chronologie. Dieselbe Einteilung wie scripts/family_tree.py. */
+const BEZ_NET_BOX = {w:150, h:46, margin:36};
+const BEZ_NET_COLOR = {"elternteil":"#555555", "ehe":"#8a5a2b", "geschwister":"#777777", "freundschaft":"#2f7d32",
+  "arbeit":"#1d76db", "dienst":"#6f42c1", "lehre":"#0f766e", "mentorat":"#b45309", "gegnerschaft":"#b91c1c",
+  "nachbarschaft":"#6b7280", "sonstig":"#999999"};
+const BEZ_NET_LABEL = {"elternteil":"Eltern-Kind", "ehe":"Ehe/Partnerschaft", "geschwister":"Geschwister",
+  "freundschaft":"Freundschaft", "arbeit":"Arbeit", "dienst":"Dienst", "lehre":"Lehre", "mentorat":"Mentorat",
+  "gegnerschaft":"Gegnerschaft", "nachbarschaft":"Nachbarschaft", "sonstig":"Sonstige Beziehung"};
+const BEZ_NET_SYMMETRIC = ["ehe", "geschwister", "freundschaft", "arbeit", "gegnerschaft", "nachbarschaft", "sonstig"];
+const BEZ_NET_ROLE = {main:"Hauptfigur", supporting:"Nebenfigur", minor:"Randfigur"};
+const BEZ_NET_UNCERTAIN = /vermutlich|unsicher|angeblich|unbest(?:ä|ae)tigt|uncertain|reported/i;
+
+function bezNetClean(text){
+  return bezNorm(text).replace(/vermutlich|unsicher|angeblich|unbest(?:ä|ae)tigt|uncertain|reported/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function bezNetCategory(kind, table){
+  const row = table[bezNorm(kind)] || table[bezNetClean(kind)];
+  if (row){
+    const cat = row.bedeutung === "kind" ? "elternteil" : row.bedeutung;
+    return {category:cat, label:row.art, directed:BEZ_NET_SYMMETRIC.indexOf(row.bedeutung) < 0};
+  }
+  const low = bezNetClean(kind);
+  if (/vater|mutter|eltern|elternteil|parent|father|mother/.test(low)) return {category:"elternteil", label:kind, directed:true};
+  if (/sohn|tochter|kind|son|daughter|child/.test(low)) return {category:"elternteil", label:kind, directed:true};
+  if (/ehefrau|ehemann|ehepartner|gatte|gattin|gemahl|spouse|husband|wife|verheiratet|married/.test(low)) return {category:"ehe", label:kind, directed:false};
+  if (/bruder|schwester|geschwister|brother|sister|sibling/.test(low)) return {category:"geschwister", label:kind, directed:false};
+  return {category:"sonstig", label:kind, directed:false};
+}
+
+function bezNetStatus(chron){
+  const out = {};
+  ((chron && chron.entries) || []).forEach(e => {
+    if (!e || ["birth", "death"].indexOf(e.kind) < 0 || ["uncertain", "reported"].indexOf(e.status) < 0) return;
+    (e.characters || []).forEach(c => { if (out[c] !== "uncertain") out[c] = e.status; });
+  });
+  return out;
+}
+
+function bezNetGraph(heads, table, ids, chron){
+  heads = heads || {}; table = table || {}; ids = ids || Object.keys(heads);
+  const wanted = new Set(ids), merged = {}, edges = [];
+  ids.forEach(id => {
+    ((heads[id] || {}).relations || []).forEach(rel => {
+      const to = String((rel && rel.to) || ""), kind = String((rel && rel.kind) || "").trim();
+      if (!to || to === id || !heads[to] || !wanted.has(to) || !kind) return;
+      const cat = bezNetCategory(kind, table), key = [id, to].sort().join("|") + "|" + cat.category;
+      let e = merged[key];
+      if (!e){ e = {a:[id, to].sort()[0], b:[id, to].sort()[1], labels:[], category:cat.category,
+                    directed:cat.directed, unsure:false}; merged[key] = e; edges.push(e); }
+      if (e.labels.indexOf(cat.label) < 0) e.labels.push(cat.label);
+      e.unsure = e.unsure || BEZ_NET_UNCERTAIN.test(kind);
+      e.directed = e.directed || cat.directed;
+    });
+  });
+  const linked = new Set();
+  edges.forEach(e => { linked.add(e.a); linked.add(e.b); });
+  const nodes = ids.filter(id => linked.has(id));
+  const isolated = ids.filter(id => !linked.has(id)).map(id => String((heads[id] || {}).name || id));
+  return {nodes, edges, isolated, status:bezNetStatus(chron)};
+}
+
+function bezNetShort(text, n){
+  text = String(text == null ? "" : text);
+  return text.length > n ? text.slice(0, n - 1) + "…" : text;
+}
+
+function bezNetSvg(graph, heads){
+  if (!graph.edges.length) return '<p class="gw-bez-net-empty">Keine Beziehungen im gewählten Ausschnitt.</p>';
+  const ids = graph.nodes, n = ids.length, radius = n <= 1 ? 0 : Math.max(130, 60 + n * 22);
+  const width = Math.max(420, 2 * (radius + BEZ_NET_BOX.w / 2 + BEZ_NET_BOX.margin));
+  const height = Math.max(260, 2 * (radius + BEZ_NET_BOX.h / 2 + BEZ_NET_BOX.margin) + 130);
+  const cx = BEZ_NET_BOX.margin + radius + BEZ_NET_BOX.w / 2, cy = BEZ_NET_BOX.margin + 30 + radius + BEZ_NET_BOX.h / 2;
+  const pos = {}, centers = {};
+  ids.forEach((id, i) => {
+    const angle = -Math.PI / 2 + (n ? 2 * Math.PI * i / n : 0);
+    pos[id] = {x:cx + radius * Math.cos(angle) - BEZ_NET_BOX.w / 2, y:cy + radius * Math.sin(angle) - BEZ_NET_BOX.h / 2};
+    centers[id] = {x:pos[id].x + BEZ_NET_BOX.w / 2, y:pos[id].y + BEZ_NET_BOX.h / 2};
+  });
+  let out = `<svg class="gw-bez-net-svg" viewBox="0 0 ${width.toFixed(0)} ${height.toFixed(0)}" role="img" aria-label="Beziehungsnetz">`;
+  out += `<text x="${BEZ_NET_BOX.margin}" y="26" font-size="17" fill="#222">Beziehungsnetz</text>`;
+  out += `<text x="${BEZ_NET_BOX.margin}" y="44" font-size="11" fill="#666">Nur belegte Angaben aus characters/ und relations – nichts ergänzt. Gestrichelt: unsichere Angabe.</text>`;
+  const many = graph.edges.length > 24;
+  graph.edges.forEach(e => {
+    const a = centers[e.a], b = centers[e.b];
+    if (!a || !b) return;
+    const color = BEZ_NET_COLOR[e.category] || "#777777", label = e.labels.join(" · ");
+    const dash = e.unsure ? ' stroke-dasharray="5 4"' : "";
+    out += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="1.6"${dash}><title>${esc(label)}</title></line>`;
+    if (!many) out += `<text x="${((a.x + b.x) / 2).toFixed(1)}" y="${((a.y + b.y) / 2).toFixed(1)}" text-anchor="middle" font-size="9" fill="${color}" paint-order="stroke" stroke="#ffffff" stroke-width="3">${esc(label)}</text>`;
+  });
+  ids.forEach(id => {
+    const p = pos[id], head = heads[id] || {}, st = graph.status[id];
+    const note = st === "uncertain" ? " (unsicher)" : st === "reported" ? " (Angabe)" : "";
+    const dashed = st === "uncertain" ? ' stroke-dasharray="5 4"' : "";
+    const name = String(head.name || id);
+    out += `<rect x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="${BEZ_NET_BOX.w}" height="${BEZ_NET_BOX.h}" rx="8" fill="#f7f7f4" stroke="#333" stroke-width="1.2"${dashed}><title>${esc(name + note)}</title></rect>`;
+    out += `<text x="${(p.x + BEZ_NET_BOX.w / 2).toFixed(1)}" y="${(p.y + 20).toFixed(1)}" text-anchor="middle" font-size="12" fill="#111">${esc(bezNetShort(name + note, 20))}</text>`;
+    const role = BEZ_NET_ROLE[head.role] || head.role || "";
+    if (role) out += `<text x="${(p.x + BEZ_NET_BOX.w / 2).toFixed(1)}" y="${(p.y + 35).toFixed(1)}" text-anchor="middle" font-size="9" fill="#666">${esc(role)}</text>`;
+  });
+  const cats = Array.from(new Set(graph.edges.map(e => e.category))).sort();
+  const legend = cats.map(c => BEZ_NET_LABEL[c] || c).join(" · ");
+  out += `<text x="${BEZ_NET_BOX.margin}" y="${height - 34}" font-size="10" fill="#666">${esc(legend)}</text>`;
+  out += `<text x="${BEZ_NET_BOX.margin}" y="${height - 20}" font-size="10" fill="#666">Gestrichelt: unsichere Angabe · (unsicher)/(Angabe): Geburt oder Tod so belegt.</text>`;
+  return out + "</svg>";
+}
+
+function bezNetTable(graph, heads){
+  const name = id => String(((heads || {})[id] || {}).name || id);
+  let out = '<table class="gw-bez-net-table"><caption>Beziehungen als Tabelle</caption><thead><tr><th>Figur</th><th>Beziehung</th><th>Figur</th><th>Hinweis</th></tr></thead><tbody>';
+  if (!graph.edges.length) out += '<tr><td colspan="4">Keine Beziehungen im gewählten Ausschnitt.</td></tr>';
+  graph.edges.forEach(e => {
+    out += `<tr><td>${esc(name(e.a))}</td><td>${esc(e.labels.join(" · "))}</td><td>${esc(name(e.b))}</td><td>${e.unsure ? "unsicher" : ""}</td></tr>`;
+  });
+  out += "</tbody></table>";
+  if (graph.isolated.length) out += `<p class="dim">Ohne Beziehung: ${esc(graph.isolated.join(", "))}</p>`;
+  return out;
+}
+
+function bezNetFilter(heads, chron, chapter, from, to){
+  const all = Object.keys(heads || {});
+  if (!chapter && !from && !to) return all;
+  const lo = from && typeof GW_CHRONO !== "undefined" ? (GW_CHRONO.interval(String(from)) || [null, null])[0] : null;
+  const hi = to && typeof GW_CHRONO !== "undefined" ? (GW_CHRONO.interval(String(to)) || [null, null])[1] : null;
+  const keep = new Set();
+  ((chron && chron.entries) || []).forEach(e => {
+    if (!e || !e.characters) return;
+    if (chapter && String(e.chapter || "") !== String(chapter)) return;
+    const b = typeof GW_CHRONO !== "undefined" ? GW_CHRONO.bounds(e, 0) : [null, null];
+    const start = b && b[0], end = b && b[1], startLo = start ? start[0] : null, endHi = end ? end[1] : null;
+    if ((lo != null || hi != null) && startLo == null) return;
+    if (lo != null && endHi != null && endHi < lo) return;
+    if (hi != null && startLo != null && startLo > hi) return;
+    (e.characters || []).forEach(c => { if (heads[c]) keep.add(c); });
+  });
+  return all.filter(id => keep.has(id));
+}
+
+function bezNetShell(){
+  return '<div class="gw-bez-net">'
+    + '<div class="gw-bez-net-bar">'
+    + '<label>Kapitel <select data-bez-chapter><option value="">Alle Kapitel</option></select></label>'
+    + '<label>von <input type="number" data-bez-from min="1" max="9999" placeholder="Jahr"></label>'
+    + '<label>bis <input type="number" data-bez-to min="1" max="9999" placeholder="Jahr"></label>'
+    + '</div>'
+    + '<div class="gw-bez-net-graph" data-bez-graph><p class="dim">Beziehungsnetz wird geladen …</p></div>'
+    + '<details class="gw-bez-net-list"><summary>Als Tabelle</summary><div data-bez-table></div></details>'
+    + '<p class="dim" data-bez-note></p></div>';
+}
+
+async function bezNetRender(pane){
+  const box = pane && pane.querySelector ? pane.querySelector("[data-bez-graph]") : null;
+  if (!box) return;
+  try {
+    const [table, heads, chron] = await Promise.all([
+      bezTable(), bezHeads(),
+      typeof tlYaml === "function" ? tlYaml("story/chronology.yml").catch(() => null) : Promise.resolve(null)
+    ]);
+    const chapter = (pane.querySelector("[data-bez-chapter]") || {}).value || "";
+    const from = ((pane.querySelector("[data-bez-from]") || {}).value || "").trim();
+    const to = ((pane.querySelector("[data-bez-to]") || {}).value || "").trim();
+    const ids = bezNetFilter(heads, chron, chapter, from, to);
+    const graph = bezNetGraph(heads, table, ids, chron);
+    box.innerHTML = bezNetSvg(graph, heads);
+    const list = pane.querySelector("[data-bez-table]"); if (list) list.innerHTML = bezNetTable(graph, heads);
+    const note = pane.querySelector("[data-bez-note]");
+    if (note) note.textContent = `${ids.length} Figuren · ${graph.edges.length} Beziehungen`
+      + (chapter || from || to ? " im gewählten Ausschnitt" : "") + ". Nur belegte Angaben; gestrichelt: unsicher.";
+  } catch (e) {
+    box.innerHTML = '<p class="dim">Beziehungsnetz konnte nicht gelesen werden.</p>';
+  }
+}
+
+function bezNetTab(frame, right){
+  if (!right || !right.querySelector) return;
+  const tabs = right.querySelector(".gw-tabs");
+  if (!tabs || tabs.querySelector('[data-btab="rel"]')) return;
+  const pane = document.createElement("div");
+  pane.className = "gw-pane"; pane.dataset.bpane = "rel"; pane.id = "gw-bpane-rel";
+  pane.setAttribute("role", "tabpanel"); pane.setAttribute("aria-labelledby", "gw-btab-rel");
+  pane.innerHTML = bezNetShell();
+  right.appendChild(pane);
+  const sel = pane.querySelector("[data-bez-chapter]");
+  const chapters = (typeof S !== "undefined" && S.struct) || [];
+  if (sel) sel.insertAdjacentHTML("beforeend", chapters.map(c => `<option value="${esc(c.id)}">${esc(c.title || c.id)}</option>`).join(""));
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "gw-tab"; btn.dataset.btab = "rel"; btn.id = "gw-btab-rel";
+  btn.setAttribute("role", "tab"); btn.setAttribute("aria-controls", "gw-bpane-rel"); btn.setAttribute("aria-selected", "false");
+  btn.title = "Beziehungen";
+  btn.innerHTML = '<i class="ti ti-share gw-tab-i" aria-hidden="true"></i><span class="gw-tab-l">Beziehungen</span>';
+  const hist = tabs.querySelector('[data-btab="history"]');
+  tabs.insertBefore(btn, hist || null);
+  pane.addEventListener("change", () => bezNetRender(pane).catch(() => {}));
+  bezNetRender(pane).catch(() => {});
+  if (typeof bookTab === "function" && typeof BOOK_WIDE !== "undefined" && BOOK_WIDE.tab === "rel") bookTab(frame, "rel");
+}
+
+if (typeof BOOK_TABS !== "undefined" && !BOOK_TABS.some(t => t[0] === "rel")) BOOK_TABS.push(["rel", "Beziehungen", "share"]);
+const bezBookTabsOriginal = typeof bookTabs === "function" ? bookTabs : null;
+if (bezBookTabsOriginal && !bezBookTabsOriginal.bezNet){
+  const bezBookTabsWrapped = function(frame, right){ bezBookTabsOriginal(frame, right); bezNetTab(frame, right); };
+  bezBookTabsWrapped.bezNet = true;
+  bookTabs = bezBookTabsWrapped;
 }
 
 function bezChipHtml(c){
