@@ -49,9 +49,10 @@ const GW_ANTHROPIC_PROVIDER = "anthropic";
 const GW_ANTHROPIC_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_ANTHROPIC_RUNS = Object.create(null);
 
-function gwAnthropicKey(){ return gwKiKey("ANTHROPIC_API_KEY", GW_ANTHROPIC_KEY); }
+/* Ein Weg für alle Dienste (#1868): der KEY_NAME der Verbindung, dann der feste Name, dann alte Kurznamen. */
+function gwAnthropicKey(){ return typeof gwKiKeyFor === "function" ? gwKiKeyFor("ANTHROPIC_API_KEY", typeof kiKeyNameFor === "function" ? kiKeyNameFor("anthropic") : "") : gwKiKey("ANTHROPIC_API_KEY", GW_ANTHROPIC_KEY); }
 /* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
-function gwAnthropicKeyWrite(key){ return gwKiKeyWrite("ANTHROPIC_API_KEY", key, GW_ANTHROPIC_KEY); }
+function gwAnthropicKeyWrite(key){ return typeof gwKiKeyForWrite === "function" ? gwKiKeyForWrite("ANTHROPIC_API_KEY", key, typeof kiKeyNameFor === "function" ? kiKeyNameFor("anthropic") : "") : gwKiKeyWrite("ANTHROPIC_API_KEY", key, GW_ANTHROPIC_KEY); }
 /* Der Schlüssel darf nie in einer Meldung stehen, auch wenn ein Anbieter ihn zurückspiegelt. */
 function gwAnthropicRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
