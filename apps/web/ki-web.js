@@ -307,6 +307,7 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
 document.addEventListener("click", async ev => {
   const t = ev.target.closest && ev.target.closest("[data-act]");
   if (t && t.dataset.act === "ki-tab"){ ev.preventDefault(); KI.tab = t.dataset.tab; KI.msg = ""; return kiView(); }
+  if (t && t.dataset.act === "ki-setup"){ ev.preventDefault(); return typeof settingsView === "function" ? settingsView("ki") : null; }
   if (t && t.dataset.act === "ki-run-refresh"){ ev.preventDefault(); return kiRunRefresh(); }
   if (t && t.dataset.act === "wb-cancel"){ ev.preventDefault(); if (typeof wholeBookCancel === "function") return wholeBookCancel(); }
   if (t && t.dataset.act === "wb-restart"){ ev.preventDefault(); if (typeof wholeBookRestart === "function") return wholeBookRestart(); }
@@ -320,6 +321,8 @@ document.addEventListener("click", async ev => {
     await kiView();
   } catch (e) {
     b.disabled = false; b.textContent = "Starten";
-    S.msg = {kind:"err", html:esc(errText(e))}; await kiView();
+    /* Fehlt das Paar aus Verbindung und Modell (#1822), führt der Satz mit einer Schaltfläche direkt dorthin. */
+    const einrichten = !!(e && (e.code === "ai_setup" || e.einstellungen === "ki"));
+    S.msg = {kind:"err", html:esc(errText(e)) + (einrichten ? ` <button class="link" data-act="ki-setup">Einstellungen › KI</button>` : "")}; await kiView();
   }
 });
