@@ -97,6 +97,7 @@
       "description": "Angemeldete Arten (Entscheidung 26.11.2026, 19:55): instructions = Anleitung und Befehle, templates = Vorlagen und Gerüste, data = eigene Daten und Felder, checks = zusätzliche Prüfungen, jobs = Aufträge für die Warteschlange, exports = Ausgaben neben dem Buch (6a), blocks = Bausteine und Satz-Hooks (6b, Auswertung ab v1.8, #791), views = Ansichten und Widgets",
       "items": {"enum": ["instructions", "templates", "data", "checks", "jobs", "exports", "blocks", "views"]}
     },
+    "level": {"enum": ["book", "library"], "default": "book", "description": "Ebene, auf der das Plugin arbeitet (#1579): book = je Buch, eingeschaltet in ghostwriter.yml (Vorgabe); library = bibliotheksweit, eingeschaltet in den Bibliothek-Einstellungen und mit Zugriff auf mehrere Bücher. Stufe 1 kennt nur die Anmeldung; Einschalten und Ausführen auf Bibliotheksebene folgen in Stufe 2"},
     "capabilities": {
       "type": "object", "additionalProperties": false,
       "description": "Fähigkeitsstufen; network nur mit ausdrücklicher Freigabe im Buch",
