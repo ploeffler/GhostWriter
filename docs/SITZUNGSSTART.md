@@ -21,6 +21,10 @@ Gibt es keine Sicherung, ist es ein frischer Anfang ohne Rückfrage. Gibt es ein
 
 In **Buchsitzungen** gilt das anders: Dort wird eine vorhandene Sicherung **ohne Rückfrage geladen** ([START.md](../START.md)) – der Autor hat beim Sichern entschieden, dass er weiterarbeiten will. Die Rückfrage bleibt der Programmseite vorbehalten, wo Rollen und Aufträge wechseln.
 
+## Stand im Arbeitsordner (#1820)
+
+Eine Sitzung, die in einem Ordner beginnt, arbeitet mit dem Stand von damals; liegt der Branch inzwischen weiter, merkt das niemand. Deshalb der erste Schritt: `python3 scripts/ordner_abgleich.py . --branch <Branch>` holt, wählt den Branch, spult nur vor (`merge --ff-only`) und nennt den Commit. Claude Code ruft das über `.claude/settings.json` (Hook `SessionStart`) selbst auf; OpenHands-Sitzungen und Sitzungen ohne Hook führen es nach `AGENTS.md`/`CLAUDE.md` von Hand aus. Angehalten wird bei nicht gespeicherten Änderungen, auseinandergelaufenem Branch oder einem laufenden Auftrag im Ordner – dann nichts überschreiben, sondern melden. Die Web-App gleicht beim Verbinden, beim Buchwechsel, nach einer Pause und vor dem Senden selbst ab (#1820).
+
 ## Regeln in Kurzform
 
 Vollständig und maßgeblich: [Regeln für Code-Sitzungen](DOKUMENTATION-PFLEGE.md#regeln-für-code-sitzungen), `CLAUDE.md` bzw. `AGENTS.md`.

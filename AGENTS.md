@@ -4,6 +4,8 @@ Dieses Repository ist ein GhostWriter-Repository: ein einzelnes Buch, eine **Bib
 
 ## Immer
 
+**Erster Schritt: Stand abgleichen (#1820).** Vor der ersten Antwort prüfen, ob der Arbeitsordner auf dem Stand des entfernten Branches ist, und nur vorspulen: `python3 scripts/ordner_abgleich.py . --branch <Branch>`. Das Ergebnis nennen („Stand aktuell (a9434f5)“); bei nicht gespeicherten Änderungen, auseinandergelaufenem Branch oder laufendem Auftrag im Ordner anhalten, es sagen und nichts überschreiben. Kein `reset --hard`, kein Force, kein Push.
+
 1. **Zuerst `START.md`:** Vor der ersten Antwort `START.md` lesen und Abschnitt 0 (Wiedereinstieg) befolgen. Ausnahme: Programmarbeit im Hauptrepository; dort Buch-Einstieg, Wiedereinstieg, Widgets und Buchprofil überspringen.
 2. **Darstellungsmodus vor der ersten Ansicht:** Bediensprache nach `START.md` bestimmen. Bei Englisch standardmäßig Text oder tatsächlich unterstützte native Chat-Elemente verwenden; die grafischen Vorlagen sind übersetzt (UI 0.67.0) und lassen sich mit `--ui-ref` ausdrücklich zeigen. Bei Deutsch: Claude zeigt das GhostWriter-Widget gemäß `templates/ui/BEFUELLUNG.md`; ChatGPT verwendet unterstützte native Chat-Ausgaben. Keine Claude-Widgets oder HTML als ChatGPT-Widget voraussetzen. Bei anderen oder unklaren Clients auf Text zurückfallen. Die Umschaltung „Darstellung: einfach/übersichtlich/erweitert“ und „Nur Text“ beachten.
 3. **Repository-Name:** `render_view.py` immer mit `--repo <owner>/<repo>` dieses Repositorys aufrufen.
