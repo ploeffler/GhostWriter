@@ -4,6 +4,7 @@
    genannt: Ansicht und Prüfungen sehen nur accPublic() (Login, Kennung, Ablauf, aktiv). Eingetragen wird ein Konto, sobald GitHub es für den Token bestätigt hat (webAccount in ports-web.js
    ruft accRemember). Ein vorhandenes „gw.token“ wird dabei als erstes Konto übernommen („gw.accLegacy“ merkt es sich: nur dessen Konto darf den älteren, noch nicht nach Konto
    getrennten Offline-Bestand lesen, snap-web.js). Offline-Bestand (snap-web.js) und Outbox (outbox-web.js) sind je Konto getrennt; „Konto entfernen“ löscht nur dessen Token und Bestand.
+   Die Namen der bekannten Repositories („gw.repos.<Kennung>“) überstehen das Abmelden und erscheinen nach der Anmeldung mit demselben Konto wieder; erst „Entfernen“ löscht sie (#1816).
    „Konto hinzufügen“ läuft über die geführte Einrichtung (wizard-web.js, Schritt „Token“). */
 const ACC_KEY = "gw.accounts", ACC_LEGACY = "gw.accLegacy";
 function accRead(){
@@ -130,15 +131,18 @@ async function accSwitch(id){
   accSync();
   return show("connect");
 }
-/* Konto entfernen: nur dessen Token und Offline-Bestand; wartende Änderungen (Outbox) bleiben liegen und werden nur unter diesem Konto hochgeladen */
-async function accRemove(id){
+/* Konto abmelden oder entfernen: Token und Offline-Bestand gehören immer dazu; die Namen der bekannten Repositories („gw.repos.<Kennung>“)
+   bleiben beim Abmelden (keepRepos) und verschwinden erst bei „Entfernen“ in der Kontenliste (#1816). Wartende Änderungen (Outbox) bleiben liegen
+   und werden nur unter diesem Konto hochgeladen. */
+async function accRemove(id, o){
+  o = o || {};
   const list = accRead(), a = list.find(x => x.user_id === id); if (!a) return false;
   const was = a.token === token();
   if (was && GW_PORTS.repoOpeningBook) return false;
   // Der Offline-Speicher ermittelt den alten Kontobezug vor dem Löschen der Kennung.
   const clearing = GW_PORTS.snap && GW_PORTS.snap.clear && GW_PORTS.snap.clear(id);
   accWrite(list.filter(x => x.user_id !== id));
-  store.set(accReposKey(id), "");
+  if (!o.keepRepos) store.set(accReposKey(id), "");
   store.set("gw.repo", "");
   if (accLegacyId() === String(id)) store.set(ACC_LEGACY, "");
   if (was){ if (typeof GW_PORTS.git.clearAccount === "function") GW_PORTS.git.clearAccount(); store.set(TOKEN_KEY, ""); S.login = ""; S.role = null; S.owner = ""; S.lib = null; S.book = null; S.series = null; S.files.clear(); }
@@ -157,7 +161,7 @@ async function accountsView(){
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Konten auf diesem Gerät</b><button class="btn" data-act="acc-back">Zurück</button></div>${msgBox()}
     <section class="card">${list.length ? `<table class="kv">${rows}</table>` : '<p class="dim">Noch kein Konto gespeichert. Melde dich an.</p>'}
       <div style="margin-top:12px"><button class="btn pri" data-act="acc-add">Konto hinzufügen</button></div>
-      <p class="dim" style="font-size:var(--font-12);margin:10px 0 0">Der Wechsel geht ohne Abmelden. Der Offline-Bestand jedes Kontos bleibt erhalten; wartende Änderungen${nOb ? " (" + nOb + " auf diesem Gerät)" : ""} werden nur unter dem Konto hochgeladen, unter dem sie entstanden sind. „Entfernen“ löscht den Token, den Repository-Verlauf und den Offline-Bestand dieses Kontos.</p></section>
+      <p class="dim" style="font-size:var(--font-12);margin:10px 0 0">Der Wechsel geht ohne Abmelden. Der Offline-Bestand jedes Kontos bleibt erhalten; wartende Änderungen${nOb ? " (" + nOb + " auf diesem Gerät)" : ""} werden nur unter dem Konto hochgeladen, unter dem sie entstanden sind. „Entfernen“ löscht den Token, die Liste der bekannten Repositories und den Offline-Bestand dieses Kontos.</p></section>
     <section class="card"><b>Sicherheit</b><p class="dim" style="font-size:var(--font-13);margin:6px 0 0">Jeder weitere Token liegt in diesem Browser auf diesem Gerät. Wer das Gerät oder den Browser nutzen kann, kann ihn verwenden. Wähle eine kurze Ablaufzeit (zum Beispiel 30 Tage) und gib nur die Repositories frei, die du brauchst. Ein klassischer Token ist nur für Repositories fremder Konten nötig, bei denen du Mitarbeiter bist. Entferne Konten, die du nicht mehr brauchst. Tokens werden nie angezeigt oder protokolliert.</p></section></div>`;
   window.scrollTo(0, 0);
 }
@@ -172,7 +176,7 @@ document.addEventListener("click", async ev => {
   if (a === "acc-switch"){ ev.preventDefault(); try { ACC_VIEW.back = null; return await accSwitch(id); } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return accountsView(); } }
   if (a === "acc-remove"){
     ev.preventDefault(); const x = accPublic().find(y => y.user_id === id); if (!x) return;
-    if (!confirm(`Konto „${x.login}“ von diesem Gerät entfernen? Sein Token, sein Repository-Verlauf und sein Offline-Bestand werden gelöscht. Wartende Änderungen bleiben liegen und werden nur unter diesem Konto hochgeladen.`)) return;
+    if (!confirm(`Konto „${x.login}“ von diesem Gerät entfernen? Sein Token, die Liste seiner bekannten Repositories und sein Offline-Bestand werden gelöscht. Wartende Änderungen bleiben liegen und werden nur unter diesem Konto hochgeladen.`)) return;
     const was = x.active;
     if (!await accRemove(id)){ S.msg = {kind:"err", html:"Das Buch wird gerade geöffnet. Bitte kurz warten."}; return accountsView(); } S.msg = {kind:"ok", html:`Konto <b>${esc(x.login)}</b> entfernt.`};
     return was ? (ACC_VIEW.back = null, show("connect")) : accountsView();

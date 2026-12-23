@@ -54,7 +54,7 @@ function server(o){
     document: {addEventListener(){}, getElementById: () => null}, window: {scrollTo(){}}, GW_PORTS:{}, console,
     fetch: async (url, opts) => { asked.push({url, opts}); return o.fetch(url, opts); }
   };
-  const api = harness.settings(ctx, "KI_SRV_DEFAULT, KI_ACCESS_DEFS, KI_WEB_HINT, kiOpenAiBase, kiAccessModelUrl, kiTestServer, kiFetchServerModels, kiBody, kiServerCard, kiServer, SET, S", null, ["kontingent-web.js"]);
+  const api = harness.settings(ctx, "KI_SRV_DEFAULT, KI_ACCESS_DEFS, KI_WEB_HINT, kiOpenAiBase, kiAccessModelUrl, kiTestServer, kiBody, kiServerAltCard, kiServer, kiSrvIn, SET, S", null, ["kontingent-web.js"]);
   return {api, asked, mem};
 }
 const saveApi = save().api;
@@ -103,6 +103,17 @@ const saveApi = save().api;
   api = make({S:{book:{branch:"buch/a"}, cfg:{}}, SET:{aiLib:{default_provider:"anthropic", default_model:"repo", roles:{revision:{provider:"openai", model:"repo"}}}}});
   assert.equal(api.kiResolveRole("default").origin, "library");
   assert.equal(api.kiSeriesId(), "");
+
+  // #1815: Altwerte zählen nicht („chat“, „local_openwebui“), Buchwerte nur bei offenem Buch
+  api = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"chat", model:"qwen3"}}}}, SET:{aiLib:{default_provider:"openhands", default_model:"deepseek", accesses:{openhands:{enabled:true, position:1}}}}});
+  r = api.kiResolveRole("default");
+  assert.deepEqual({p:r.provider, po:r.providerOrigin, m:r.model}, {p:"openhands", po:"library", m:"deepseek"}, "„chat“ im Buch zählt nicht, die Bibliothek gilt");
+  api = make({S:{book:"", cfg:{ai_providers:{default:{provider:"anthropic", model:"alt"}}}}, SET:{aiLib:{default_provider:"openhands", default_model:"deepseek", accesses:{openhands:{enabled:true, position:1}}}}});
+  r = api.kiResolveRole("default");
+  assert.deepEqual({p:r.provider, po:r.providerOrigin}, {p:"openhands", po:"library"}, "ohne offenes Buch gelten keine Buchwerte");
+  api = make({S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"local_openwebui", model:"qwen"}}}}, SET:{aiLib:{default_provider:"local", default_model:"qwen3"}}});
+  r = api.kiResolveRole("default");
+  assert.deepEqual({p:r.provider, m:r.model}, {p:"local", m:"qwen3"}, "„local_openwebui“ ist Altbestand, das Buchmodell fällt mit weg");
 
   // Herkunft je Feld in der Karte; unbekannte Felder und kaputtes YAML werden als Warnung gesammelt, nie als Abbruch.
   api = make({
@@ -173,7 +184,33 @@ const saveApi = save().api;
   assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:3000/api/v1/"), "http://127.0.0.1:3000/api");
   assert.equal(base.api.kiOpenAiBase("http://127.0.0.1:1234/"), "http://127.0.0.1:1234", "LM Studio bleibt ohne Zusatz");
   assert.equal(base.api.kiAccessModelUrl({id:"local", base_url:"http://127.0.0.1:3000/api"}), "http://127.0.0.1:3000/api/v1/models");
-  assert.match(base.api.kiServerCard(), /Bei Open WebUI mit <code>\/api<\/code> eintragen \(<code>http:\/\/127\.0\.0\.1:3000\/api<\/code>\)/);
+  // #1815: Die alte Karte steht nicht mehr in „Erweitert“; ein Gerätewert wird zur Übernahme angeboten.
+  assert.equal(base.api.kiServerAltCard(), "", "ohne Gerätewert keine Alt-Karte");
+  base.mem.set("gw.ki.server", JSON.stringify({url:"http://127.0.0.1:3000", model:"qwen"}));
+  const alt = base.api.kiServerAltCard();
+  assert.match(alt, /Alte Adresse auf diesem Gerät/);
+  assert.match(alt, /http:\/\/127\.0\.0\.1:3000/);
+  assert.match(alt, /data-act="ki-srv-move"/, "Übernehmen ist angeboten");
+  assert.match(alt, /data-act="ki-srv-drop"/, "Verwerfen ist angeboten");
+
+  // #1815: Übernehmen schreibt die alte Adresse in die Verbindung „Eigener Server“, ohne andere Felder zu verlieren
+  {
+    const ai = base.api.kiSrvIn({default_provider:"", accesses:{local:{enabled:false, name:"Mein Server", key_name:"LOCAL_API_KEY", position:2}}},
+      {url:"http://127.0.0.1:3000", model:"qwen3"});
+    assert.equal(ai.accesses.local.enabled, true, "die Verbindung wird eingeschaltet");
+    assert.equal(ai.accesses.local.base_url, "http://127.0.0.1:3000", "die Adresse steht in ai.yml");
+    assert.equal(ai.accesses.local.model, "qwen3", "das Modell kommt mit");
+    assert.equal(ai.accesses.local.name, "Mein Server", "vorhandene Angaben bleiben erhalten");
+    assert.equal(ai.accesses.local.key_name, "LOCAL_API_KEY", "der Schlüsselname bleibt");
+    assert.equal(ai.accesses.local.position, 2, "eine vorhandene Position bleibt");
+    assert.equal(ai.default_provider, "local", "ohne Standard wird der eigene Server Standard");
+    assert.equal(ai.default_model, "qwen3");
+    const neu = base.api.kiSrvIn({}, {url:"http://127.0.0.1:1234/v1", model:""});
+    assert.equal(neu.accesses.local.base_url, "http://127.0.0.1:1234", "ohne /v1 gespeichert");
+    assert.equal(neu.accesses.local.position, 1, "ohne Position gilt 1");
+    assert.equal("model" in neu.accesses.local, false, "ohne Modell wird keines erfunden");
+    assert.equal(neu.default_model, undefined, "ohne Modell kein Standardmodell");
+  }
   // #1382: mit offenem Buch bleiben Anbieter und Modell in den Bucheinstellungen
   base.api.S.book = {branch:"buch/a"};
   const mitBuch = base.api.kiBody();
@@ -202,16 +239,6 @@ const saveApi = save().api;
   const schonApi = server({fetch: async () => seq.shift()});
   assert.match(await schonApi.api.kiTestServer(), /Webseite statt Daten/);
   assert.equal(schonApi.asked.length, 1);
-
-  // „Modelle holen“ nutzt dieselbe Erkennung und nennt den Weg über /api
-  seq = [html, json({data:[{id:"qwen3"}]})];
-  const holen = server({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:3000", model:""})}, fetch: async () => seq.shift()});
-  await holen.api.kiFetchServerModels();
-  assert.deepEqual(holen.api.SET.serverModels, ["qwen3"]);
-  assert.match(holen.api.S.msg.html, /über <code>\/api<\/code>/);
-  seq = [html, html];
-  const holenHtml = server({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:3000", model:""})}, fetch: async () => seq.shift()});
-  await assert.rejects(() => holenHtml.api.kiFetchServerModels(), e => /Webseite statt Daten/.test(e.message));
 
   console.log("ki-konfiguration.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
