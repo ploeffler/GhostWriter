@@ -28,11 +28,12 @@ function make(over){
     ohHistory: ev => (ev && ev.messages) || [],
     ohEventList: r => r || [],
     ohRunning: st => ["running", "starting", "waiting", "pending", "in_progress"].includes(String(st || "").toLowerCase()),
-    ohCostText: () => "Kosten bisher: 0,5000 USD"
+    ohCostText: () => "Kosten bisher: 0,5000 USD",
+    kiResolveRole: () => over.paar === undefined ? {provider:"openhands", model:"deepseek-v4.1-flash"} : over.paar
   };
   vm.createContext(ctx);
   vm.runInContext(read("web/ai/executor-web.js") + "\n" + read("web/ai/lauf-anschluss-web.js") + "\n" + read("web/ports-web.js") +
-    "\n;this.api={GW_PORTS, aiLaufOh, aiLaufAction, aiLaufError, aiLaufPlain, aiLaufTransient, aiLaufMitWiederholung, aiLaufOhLanded, aiLaufWaitSet, aiLaufWegSet};", ctx);
+    "\n;this.api={GW_PORTS, aiLaufOh, aiLaufAction, aiLaufError, aiLaufPlain, aiLaufTransient, aiLaufMitWiederholung, aiLaufOhLanded, aiLaufWaitSet, aiLaufWegSet, aiLaufPaar, aiLaufVorab, aiLaufPaarFehler};", ctx);
   // GitHub nur nachgestellt: der Test prüft die Schicht, nicht den REST-Anschluss
   ctx.api.GW_PORTS.git = {
     listRuns: async () => over.runs || [],
@@ -130,6 +131,35 @@ function make(over){
   assert.match(err.message, /noch nicht bei OpenHands angekommen/);
   assert.match(err.message, /Originaltext: Git provider authentication issue/);
   assert.equal(err.prompt, "P");
+
+  // 8. Paar aus Verbindung und Modell (#1822): Auflösung, Vorgabemodell, Klartext vor dem Start
+  t = make({});
+  assert.deepEqual(JSON.parse(JSON.stringify(t.api.aiLaufPaar())), {provider:"openhands", model:"deepseek-v4.1-flash", ok:true});
+  t = make({paar:{provider:"openhands", model:""}});
+  t.ctx.KI_DEFAULT_MODELS = {openhands:"deepseek-v4.1-flash"};
+  assert.equal(t.api.aiLaufPaar().model, "deepseek-v4.1-flash", "das Vorgabemodell des Programms zählt");
+  assert.equal(t.api.aiLaufPaar().ok, true);
+  delete t.ctx.KI_DEFAULT_MODELS;
+  t = make({key:"sk-test", paar:{provider:"", model:""}});
+  assert.deepEqual(JSON.parse(JSON.stringify(t.api.aiLaufPaar())), {provider:"", model:"", ok:false});
+  const setup = t.api.aiLaufVorab([]);
+  assert.equal(setup.code, "ai_setup");
+  assert.equal(setup.einstellungen, "ki", "das Formular führt zu Einstellungen › KI");
+  assert.match(setup.message, /^Kein Lauf gestartet\. Es ist keine Verbindung gewählt\./);
+  assert.match(setup.message, /Für OpenHands fehlt noch die Verbindung mit Modell/);
+  assert.doesNotMatch(setup.message, /wirksames Paar/);
+  t = make({key:"sk-test", paar:{provider:"openhands", model:""}});
+  assert.match(t.api.aiLaufVorab([]).message, /Zur Verbindung „openhands“ ist kein Modell eingetragen/);
+  // Mit Paar und ausdrücklichem OpenHands-Weg startet der Lauf wie bisher
+  t = make({key:"sk-test"});
+  t.P.ai.use("openhands");
+  assert.equal(await t.P.ai.start("Analysiere."), "conv-1");
+  assert.equal(t.calls.starts, 1, "mit Paar startet OpenHands");
+  // Ohne Paar wird nichts gestartet: der Satz kommt vor dem ersten Aufruf
+  t = make({key:"sk-test", paar:{provider:"", model:""}});
+  t.P.ai.use("openhands");
+  await assert.rejects(() => t.P.ai.start("Analysiere."), e => e.code === "ai_setup" && /Einstellungen › KI/.test(e.message));
+  assert.equal(t.calls.starts, 0, "kein Start ohne Verbindung und Modell");
 
   console.log("lauf-anschluss.test.cjs: ok");
 })().catch(e => { console.error(e && e.stack ? e.stack : e); process.exit(1); });
