@@ -156,6 +156,8 @@ def check(folder, core=None):
                 errors.append(f'plugin.yml: pdf_styles.{name}: {error}')
     if data.get('data_levels') and 'data' not in kinds:
         errors.append('plugin.yml: data_levels nur mit Art „data“ in kinds')
+    if data.get('level') == 'library' and data.get('data_levels') and 'library' not in data['data_levels']:
+        errors.append('plugin.yml: level „library“ verlangt „library“ in data_levels (#1579)')
     for where, rel in _referenced_files(data):
         if '..' in Path(rel).parts or Path(rel).is_absolute() or '\\' in rel:
             errors.append(f'plugin.yml: {where}: Pfad „{rel}“ liegt nicht im Plugin-Ordner')

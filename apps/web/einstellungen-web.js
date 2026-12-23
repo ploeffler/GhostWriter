@@ -2392,6 +2392,16 @@ function setColumnsToggle(on){
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }
+/* „Chat-Funktionen anzeigen“ (#951): Aktionen mit Zustand „chat“ stehen in der Web-App nicht in der Leiste;
+   der Schalter holt sie ausgegraut mit Grund zurück. Die Liste führt apps/shared/s06-darstellung.js. */
+const SET_CHAT_KEY = "gw.set.chat";
+function chatFunktionenZeigen(){ return store.get(SET_CHAT_KEY) === "1"; }
+function setChatToggle(on){ store.set(SET_CHAT_KEY, on ? "1" : ""); return !!on; }
+function setChatCard(){
+  const on = chatFunktionenZeigen();
+  return `<section class="card"><b>Chat-Funktionen anzeigen</b><p class="dim" style="margin:6px 0">Aktionen, die es nur im Chat gibt (Varianten, Assistenten-Fragen, Sammelband freigeben), stehen hier nicht in der Leiste. Der Schalter zeigt sie ausgegraut mit Grund. Gilt ab der nächsten Ansicht und bleibt auf diesem Gerät.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-chat" ${on ? "checked" : ""}><span>Chat-Funktionen anzeigen<div class="dim">Ausgegraut und nicht anklickbar; der Tooltip nennt „Das geht im Chat.“</div></span></label><div id="setchat" class="dim" style="margin-top:6px" role="status"></div></section>`;
+}
 /* Äußerer Abstand des Buchinhalts (#1383): ein Regler für Buch, Abschnitt und Einstellungen, beide Seiten gleich,
    mindestens 15 px, je Gerät. Gesetzt wird nur --gw-margin an der Wurzel; die Ansichten lesen die Variable. */
 const SET_MARGIN_KEY = "gw.margin", SET_MARGIN_OLD = "gw.wide.margin", SET_MARGIN_MIN = 15, SET_MARGIN_MAX = 240, SET_MARGIN_DEF = 24;
@@ -2887,7 +2897,7 @@ async function settingsView(openGroup){
      stehen seit #1773 im Reiter „Bibliothek“ der Bibliothek-Einstellungen. */
   const body = {
     konto: github + repoCard,
-    darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
+    darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setChatCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
     geraet: version + kiModelsCard() + geraet,
     erweitert: origin + speicher + ohWatchCard(),
     fehler
@@ -3194,6 +3204,10 @@ document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");
     if (el) el.textContent = on ? "Gespeichert: nur der Text." : "Gespeichert: Abschnittsliste und Reiter sind wieder da.";
+  }
+  if (ev.target.dataset && ev.target.dataset.act === "set-chat"){
+    const on = setChatToggle(ev.target.checked), el = $("setchat");
+    if (el) el.textContent = on ? "Gespeichert: Chat-Funktionen stehen ausgegraut in der Leiste." : "Gespeichert: Chat-Funktionen sind ausgeblendet.";
   }
   if (ev.target.dataset && ev.target.dataset.act === "lib-cloud-consent"){
     ev.preventDefault(); libCloudConsentSave(ev.target.checked).catch(e => { S.msg = failMsg(e); return libConsentBack(); });

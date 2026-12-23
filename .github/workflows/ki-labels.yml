@@ -1,0 +1,39 @@
+name: KI-Kennzeichnung als Labels
+
+# Q526 (#1828): Die Web-App schreibt `KI: <modell>` und `KI-Art: <art>` in die
+# Commit-Nachricht (Q514). Diese Action macht daraus die Labels `ki:<modell>` und
+# `ki-art:<art>`, legt fehlende Labels an und entfernt veraltete. Nur Buch-Repositories:
+# Im Programm-Repository gibt es keine Buchtext-Commits.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ki-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  labels:
+    # Im Programm-Repository nichts zu tun; Pull Requests aus Forks dürfen keine Labels schreiben.
+    if: >-
+      github.repository != 'ploeffler/GhostWriter' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Labels aus den Commit-Zeilen setzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: python scripts/ki_labels.py --repo "$REPO" --pr "$PR" --apply

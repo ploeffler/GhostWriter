@@ -46,6 +46,23 @@ class AppAktionen(unittest.TestCase):
         expected = {k: v['reason']['de'] for k, v in self.inventory.items()}
         self.assertEqual(embedded, expected, 'index.html neu aus aktionen.json erzeugen (Liste zwischen /*GW-NA*/ und /*GW-NA-END*/)')
 
+    def test_eingebettete_chat_liste_entspricht_aktionen_json(self):
+        """Zustand `chat` blendet die Web-App aus (#951): Liste aus aktionen.json, Schalter „Chat-Funktionen anzeigen“."""
+        src = (ROOT / 'apps' / 'shared' / 's06-darstellung.js').read_text(encoding='utf-8')
+        m = re.search(r'/\*GW-NA-CHAT\*/(.*?)/\*GW-NA-CHAT-END\*/', src, re.S)
+        self.assertTrue(m, 'Marke /*GW-NA-CHAT*/ in apps/shared/s06-darstellung.js fehlt')
+        embedded = json.loads(m.group(1))
+        expected = sorted(k for k, v in self.inventory.items() if v['state'] == 'chat')
+        self.assertEqual(sorted(embedded), expected, 's06-darstellung.js neu aus aktionen.json erzeugen (Liste zwischen /*GW-NA-CHAT*/ und /*GW-NA-CHAT-END*/)')
+        self.assertEqual(len(set(embedded)), len(embedded), 'Aktion doppelt in der Chat-Liste')
+
+    def test_chat_aktionen_haben_einen_grund(self):
+        """Was der Schalter zeigt, braucht den Grund aus dem Inventar (Tooltip „Das geht im Chat.“)."""
+        src = (ROOT / 'apps' / 'shared' / 's06-darstellung.js').read_text(encoding='utf-8')
+        chat = json.loads(re.search(r'/\*GW-NA-CHAT\*/(.*?)/\*GW-NA-CHAT-END\*/', src, re.S).group(1))
+        na = json.loads(re.search(r'/\*GW-NA\*/(.*?)/\*GW-NA-END\*/', src, re.S).group(1))
+        self.assertEqual(sorted(set(chat) - set(na)), [], 'Aktion ohne Grund im Knopf-Inventar')
+
     def test_eintraege_vollstaendig(self):
         for name, e in self.inventory.items():
             self.assertIn(e['state'], ('chat', 'spaeter', 'web'), name)
