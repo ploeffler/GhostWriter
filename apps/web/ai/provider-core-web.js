@@ -22,6 +22,57 @@ const GW_KI_KEYS = "gw.ki.keys";
 const GW_KI_LEGACY_KEYS = Object.freeze(Object.assign(Object.create(null), {
   ANTHROPIC_API_KEY:"gw_anthropic_key", GEMINI_API_KEY:"gw_google_key", OPENAI_API_KEY:"gw_openai_key"
 }));
+/* Ein Schlüsselname je Dienst (#1868): der KEY_NAME der eingetragenen Verbindung gilt, sonst der feste Name.
+   Ältere Fassungen legten denselben Schlüssel unter dem Kurznamen (`anthropic`, `openai`, `google`) ab;
+   diese Einträge bleiben lesbar und werden beim Löschen mit entfernt. Werte niemals protokollieren. */
+const GW_KI_KEY_NAMES = Object.freeze(Object.assign(Object.create(null), {
+  anthropic:"ANTHROPIC_API_KEY", openai:"OPENAI_API_KEY", google:"GEMINI_API_KEY",
+  openhands:"OPENHANDS_API_KEY", local:"LOCAL_API_KEY"
+}));
+const GW_KI_KEY_ALIASES = Object.freeze(Object.assign(Object.create(null), {
+  ANTHROPIC_API_KEY:["anthropic"], OPENAI_API_KEY:["openai"], GEMINI_API_KEY:["google"],
+  LOCAL_API_KEY:["OPEN_WEBUI_API_KEY"], OPENHANDS_API_KEY:[]
+}));
+function gwKiKeyName(provider){
+  const id = String(provider || "").trim();
+  if (GW_KI_KEY_NAMES[id]) return GW_KI_KEY_NAMES[id];
+  return /^[A-Z][A-Z0-9_]*$/.test(id) ? id : "";
+}
+/* Ein Weg für alle Dienste: der eingetragene KEY_NAME, dann der feste Name, dann alte Kurznamen und Altfelder.
+   Ein ausdrücklich leerer Eintrag sperrt die Rückfälle, damit ein gelöschter Schlüssel nicht wiederkehrt. */
+function gwKiKeyFor(provider, keyName){
+  const name = String(keyName || "").trim() || gwKiKeyName(provider);
+  if (!name) return "";
+  try {
+    if (typeof store === "undefined" || !store) return "";
+    const keys = gwKiKeys(), namen = [name], kanonisch = gwKiKeyName(provider);
+    if (kanonisch && kanonisch !== name) namen.push(kanonisch);
+    for (const n of namen){
+      if (Object.prototype.hasOwnProperty.call(keys, n)) return typeof keys[n] === "string" ? keys[n].trim() : "";
+      for (const alias of GW_KI_KEY_ALIASES[n] || []) if (typeof keys[alias] === "string" && keys[alias].trim()) return keys[alias].trim();
+    }
+    for (const n of namen){
+      const legacy = GW_KI_LEGACY_KEYS[n];
+      const value = legacy ? String(store.get(legacy) || "").trim() : "";
+      if (value) return value;
+    }
+    return "";
+  } catch (e) { return ""; }
+}
+/* Löschen entfernt den Schlüssel überall: gemeinsamer Name, alte Kurznamen und Altfeld (#1868). */
+function gwKiKeyForWrite(provider, key, keyName){
+  const name = String(keyName || "").trim() || gwKiKeyName(provider);
+  if (!name) return false;
+  const ok = gwKiKeyWrite(name, key);
+  try {
+    if (typeof store !== "undefined" && store){
+      const keys = gwKiKeys(); let changed = false;
+      for (const alias of GW_KI_KEY_ALIASES[name] || []) if (Object.prototype.hasOwnProperty.call(keys, alias)){ delete keys[alias]; changed = true; }
+      if (changed) store.set(GW_KI_KEYS, JSON.stringify(keys));
+    }
+  } catch (e) { /* Die gemeinsame Ablage bleibt gültig. */ }
+  return ok;
+}
 function gwKiKeys(){
   try {
     if (typeof store === "undefined" || !store) return {};

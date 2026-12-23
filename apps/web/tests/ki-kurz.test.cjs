@@ -43,7 +43,7 @@ function make(o){
   if (o.MDL !== undefined) ctx.MDL = o.MDL;
   if (o.mdlGenerate) ctx.mdlGenerate = o.mdlGenerate;
   if (o.mdlMessages) ctx.mdlMessages = o.mdlMessages;
-  harness.settings(ctx, "KI_SHORT_MAX, KI_SHORT_TIMEOUT, KI_SHORT_TASKS, KI_DEFAULT_MODELS, KI_MODAL, SET, kiProxy, kiQuelle, kiShortReady, kiShortWhy, kiScopeTarget, kiScopeText, kiKurz, kiModalOpen, kiModalClose, kiModalCancel, kiModalDiscard, kiModalBeforeUnload, kiModalGuard, kiModalProposal, kiModalApply, kiToast, GW_PORTS");
+  harness.settings(ctx, "KI_SHORT_MAX, KI_SHORT_TIMEOUT, KI_SHORT_TASKS, KI_DEFAULT_MODELS, KI_MODAL, SET, kiProxy, kiQuelle, kiShortReady, kiShortWhy, kiScopeTarget, kiScopeText, kiKurz, kiModalOpen, kiModalClose, kiModalCancel, kiModalDiscard, kiModalBeforeUnload, kiModalGuard, kiModalProposal, kiModalApply, kiToast, GW_PORTS, kiKeyValue, kiKeySet, kiKeyWrite, kiKeyNameFor, kiDefaultModel");
   if (o.aiLib) ctx.api.SET.aiLib = o.aiLib;
   return {ctx, api: ctx.api, els, writes, listeners, winListeners};
 }
@@ -112,6 +112,52 @@ const LOKAL = (model, url) => ({default_provider:"local", accesses:{local:{enabl
     mdlGenerate: async (messages, onText, max) => { assert.equal(messages[0].task, "zusammenfassen"); assert.equal(max, 600); return "Lokal"; }}));
   r = await api.kiKurz("zusammenfassung", "Text", {source:{kind:"webgpu", label:"Modell", model:"Gemma"}});
   assert.equal(r.text, "Lokal");
+
+  // #1868: Ein Schlüssel zählt unter dem KEY_NAME der Verbindung; der alte Kurzname bleibt lesbar.
+  // Nachgestellt ohne echten Dienst: fetch antwortet wie der jeweilige Anbieter.
+  const DIENSTE = [
+    {id:"anthropic", name:"ANTHROPIC_API_KEY", url:"https://api.anthropic.com/v1/messages", header:"x-api-key"},
+    {id:"openai", name:"OPENAI_API_KEY", url:"https://api.openai.com/v1/chat/completions", header:"Authorization"},
+    {id:"google", name:"GEMINI_API_KEY", url:"https://generativelanguage.googleapis.com/v1beta/models/m-google:generateContent", header:"x-goog-api-key"}
+  ];
+  for (const d of DIENSTE){
+    for (const schreibweise of [d.name, d.id]){
+      let gesehen = null;
+      ({api, ctx} = make({store:{"gw.ki.keys":JSON.stringify({[schreibweise]:KEY})},
+        S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:d.id, model:"m-" + d.id}}}},
+        fetch: async (url, opts) => { gesehen = {url, opts};
+          return {ok:true, status:200, json:async () => ({content:[{text:"Neu"}], choices:[{message:{content:"Neu"}}], candidates:[{content:{parts:[{text:"Neu"}]}}]})}; }}));
+      const q = api.kiQuelle();
+      assert.equal(q.kind, "key", d.id + ": gespeicherter Schlüssel wird gefunden (" + schreibweise + ")");
+      assert.equal(q.provider, d.id);
+      assert.equal(q.keyName, d.name, d.id + ": die Quelle nennt den KEY_NAME");
+      r = await api.kiKurz("zusammenfassung", "Text", {source:q});
+      assert.equal(r.text, "Neu");
+      assert.equal(gesehen.url, d.url);
+      assert.equal(gesehen.opts.headers[d.header], d.id === "openai" ? "Bearer " + KEY : KEY);
+      assert.equal(JSON.stringify(r).includes(KEY), false, "kein Schlüssel im Ergebnis");
+    }
+  }
+
+  // Löschen entfernt den Schlüssel überall; andere Dienste bleiben (#1868).
+  ({api, ctx} = make({store:{"gw.ki.keys":JSON.stringify({ANTHROPIC_API_KEY:KEY, anthropic:KEY, OPENAI_API_KEY:"o-test"})}}));
+  api.kiKeyWrite("anthropic", "");
+  let k = JSON.parse(ctx.store.get("gw.ki.keys"));
+  assert.equal(k.ANTHROPIC_API_KEY, undefined, "gemeinsamer Name gelöscht");
+  assert.equal(k.anthropic, undefined, "alter Kurzname gelöscht");
+  assert.equal(k.OPENAI_API_KEY, "o-test", "andere Dienste bleiben");
+  assert.equal(api.kiKeySet("anthropic"), false);
+
+  // Der KEY_NAME der Verbindung gilt, auch wenn er frei gewählt ist; das Vorgabemodell kommt aus der Verbindung.
+  ({api, ctx} = make({store:{"gw.ki.keys":JSON.stringify({MEIN_SCHLUESSEL:KEY})},
+    aiLib:{default_provider:"anthropic", accesses:{anthropic:{enabled:true, model:"claude-x", key_name:"MEIN_SCHLUESSEL"}}},
+    S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}}));
+  assert.equal(api.kiKeyNameFor("anthropic"), "MEIN_SCHLUESSEL");
+  assert.equal(api.kiQuelle().kind, "key");
+  assert.equal(api.kiQuelle().keyName, "MEIN_SCHLUESSEL");
+  assert.equal(api.KI_DEFAULT_MODELS.anthropic, "claude-sonnet-5-5", "Vorgabemodell aus der Verbindungsliste");
+  assert.equal(api.KI_DEFAULT_MODELS.openai, "gpt-6.1-sol");
+  assert.equal(api.KI_DEFAULT_MODELS.google, "gemini-3.8-flash");
 
   // Fehler ohne Quelle und Netzfehler verständlich.
   ({api, ctx} = make());

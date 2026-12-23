@@ -37,10 +37,30 @@ function kiProviderName(id){ return (KI_PROVIDERS[id] || KI_AGENT_PROVIDERS[id] 
 const KI_SRV_DEFAULT = "http://127.0.0.1:3000/api";
 const KI_WEB_HINT = "Die Antwort ist eine Webseite statt Daten. Bei Open WebUI gehört /api an die Adresse, z. B. " + KI_SRV_DEFAULT + ".";
 function kiKeys(){ try { const o = JSON.parse(store.get(KI_KEYS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
-function kiKeyValue(name){ if (name === "OPENHANDS_API_KEY" && typeof ohKey === "function") return ohKey(); if (typeof gwKiKey === "function") return gwKiKey(name); const v = kiKeys()[name]; return typeof v === "string" ? v : ""; }
+/* Ein Schlüsselname je Dienst (#1868): der KEY_NAME der eingetragenen Verbindung gilt, sonst der feste Name
+   des Dienstes. Alte Kurznamen (`anthropic`, `openai`, `google`) bleiben lesbar. */
+function kiKeyNameFor(provider){
+  const id = String(provider || "").trim();
+  if (!id) return "";
+  const kanonisch = typeof gwKiKeyName === "function" ? gwKiKeyName(id) : "";
+  if (kanonisch && kanonisch === id) return id;
+  let row = null;
+  try { row = (typeof kiAccessList === "function" ? kiAccessList() : []).find(r => r && (r.id === id || r.type === id)); } catch (e) { row = null; }
+  const def = KI_ACCESS_DEFS.find(d => d.id === id);
+  return String((row && row.key_name) || (def && def.key_name) || kanonisch || id);
+}
+/* Vorgabemodell aus der Verbindung (#1868): dieselbe Liste, die das Verbindungsregister nennt. */
+function kiDefaultModel(provider){
+  const id = String(provider || "").trim();
+  let row = null;
+  try { row = (typeof kiAccessList === "function" ? kiAccessList() : []).find(r => r && r.id === id); } catch (e) { row = null; }
+  const def = KI_ACCESS_DEFS.find(d => d.id === id);
+  return String((row && row.model) || (def && def.model) || "");
+}
+function kiKeyValue(name){ if ((name === "OPENHANDS_API_KEY" || name === "openhands") && typeof ohKey === "function") return ohKey(); const target = kiKeyNameFor(name); if (typeof gwKiKeyFor === "function") return gwKiKeyFor(target); if (typeof gwKiKey === "function") return gwKiKey(target || name); const v = kiKeys()[target || name]; return typeof v === "string" ? v : ""; }
 function kiKeySet(id){ return kiKeyValue(id).length > 0; }
-function kiKeyWrite(id, value){ if (id === "OPENHANDS_API_KEY" && typeof ohKeyWrite === "function") return ohKeyWrite(value); if (typeof gwKiKeyWrite === "function") return gwKiKeyWrite(id, value); const k = kiKeys(); if (value) k[id] = value; else delete k[id]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
-function kiLocalKey(){ return kiKeys().LOCAL_API_KEY || kiKeys().OPEN_WEBUI_API_KEY || ""; }
+function kiKeyWrite(id, value){ if ((id === "OPENHANDS_API_KEY" || id === "openhands") && typeof ohKeyWrite === "function") return ohKeyWrite(value); const target = kiKeyNameFor(id); if (typeof gwKiKeyForWrite === "function") return gwKiKeyForWrite(target, value); if (typeof gwKiKeyWrite === "function") return gwKiKeyWrite(target || id, value); const k = kiKeys(); const n = target || id; if (value) k[n] = value; else delete k[n]; store.set(KI_KEYS_KEY, JSON.stringify(k)); }
+function kiLocalKey(){ return kiKeyValue("LOCAL_API_KEY"); }
 function kiServer(){ try { const o = JSON.parse(store.get(KI_SRV_KEY) || "null") || {}; return {url:o.url || KI_SRV_DEFAULT, model:o.model || "", key:kiLocalKey()}; } catch (e) { return {url:KI_SRV_DEFAULT, model:"", key:kiLocalKey()}; } }
 function kiOpenAiBase(url){ const u = String(url || "").trim().replace(/\/+$/, ""); return u.replace(/\/v1$/i, ""); }
 function kiLibAi(){ return (SET.aiLib || {}); }
@@ -70,7 +90,9 @@ const KI_SHORT_TASKS = {
   lektorat: {label:"Lektorat", max:2000, sys:"Du bist ein sorgfältiger Lektor. Verbessere Rechtschreibung, Grammatik und Ausdruck des Textes. Erhalte Inhalt, Handlung, Ton und Erzählstimme. Erfinde nichts dazu. Antworte nur mit dem überarbeiteten Text."},
   zusammenfassung: {label:"Zusammenfassung", max:600, sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."}
 };
-const KI_DEFAULT_MODELS = {anthropic:"claude-3-5-haiku-latest", openai:"gpt-4o-mini", google:"gemini-2.0-flash"};
+/* Vorgabemodell je Dienst aus der Verbindungsliste (#1868): Liste und Aufruf nennen dasselbe Modell.
+   OpenHands bleibt außen vor; dort gilt das Modell der Verbindung. */
+const KI_DEFAULT_MODELS = Object.fromEntries(KI_ACCESS_TYPES.filter(d => d.model && d.id !== "openhands").map(d => [d.id, d.model]));
 /* Eigene Server kommen seit #1815 nur noch aus den eingeschalteten Verbindungen der Bibliothek; der Gerätewert
    `gw.ki.server` ist Altbestand und wird einmal zur Übernahme angeboten (kiServerAltCard). Vorgabe allein gilt nicht. */
 function kiProxy(){
@@ -86,9 +108,10 @@ function kiQuelle(){
   const proxy = kiProxy();
   if (proxy) return {kind:"proxy", label:proxy.name || "OpenAI-kompatible Schnittstelle", url:proxy.url, model:proxy.model, key:proxy.key, quality:"nicht angegeben", ready:true};
   const p = kiProvider();
-  if (p.provider === "openhands" && kiKeySet("OPENHANDS_API_KEY")) return {kind:"key", label:"OpenHands", provider:"openhands", model:p.model, quality:"nicht angegeben", ready:true};
-  const provider = KI_PROVIDERS[p.provider] ? p.provider : Object.keys(KI_PROVIDERS).find(kiKeySet);
-  if (provider && kiKeySet(provider)) return {kind:"key", label:KI_PROVIDERS[provider].name, provider, model:p.provider === provider ? p.model : "", quality:"nicht angegeben", ready:true};
+  if (p.provider === "openhands" && kiKeySet("OPENHANDS_API_KEY")) return {kind:"key", label:"OpenHands", provider:"openhands", keyName:"OPENHANDS_API_KEY", model:p.model, quality:"nicht angegeben", ready:true};
+  /* Ein Schlüssel zählt unter dem KEY_NAME der Verbindung; alte Kurznamen bleiben lesbar (#1868). */
+  const provider = KI_PROVIDERS[p.provider] ? p.provider : Object.keys(KI_PROVIDERS).find(id => kiKeySet(id));
+  if (provider && kiKeySet(provider)) return {kind:"key", label:KI_PROVIDERS[provider].name, provider, keyName:kiKeyNameFor(provider), model:p.provider === provider ? p.model : "", quality:"nicht angegeben", ready:true};
   if (typeof MDL !== "undefined" && MDL.pipe && MDL.loaded){
     const m = MDL.pipe.m, name = m && m.name ? (m.name.de || m.name) : MDL.loaded;
     const quality = m && m.tier ? ({stark:"stark", standard:"Standard", notbehelf:"Notbehelf", mini:"Mini", probe:"Probemodell"}[m.tier] || m.tier) : "unbekannt";
@@ -163,7 +186,7 @@ async function kiKurz(art, text, opts){
         body:JSON.stringify({model:q.model || "local", messages:[{role:"system", content:task.sys}, {role:"user", content:body}], max_tokens:task.max, temperature:0})}, ctl.signal);
       out = (j && j.choices && j.choices[0] && (j.choices[0].message && j.choices[0].message.content || j.choices[0].text)) || "";
     } else if (q.kind === "key"){
-      const key = kiKeys()[q.provider], model = q.model || KI_DEFAULT_MODELS[q.provider] || "";
+      const key = kiKeyValue(q.keyName || q.provider), model = q.model || kiDefaultModel(q.provider) || KI_DEFAULT_MODELS[q.provider] || "";
       if (!key) throw {message:"Kein Schlüssel für " + q.label + " gespeichert."};
       if (!model) throw {message:"Für " + q.label + " ist kein Modell eingetragen."};
       if (q.provider === "anthropic"){
@@ -184,7 +207,7 @@ async function kiKurz(art, text, opts){
       out = await mdlGenerate(mdlMessages(art === "lektorat" ? "lektorat" : "zusammenfassen", body), null, task.max, {});
     } else throw {message:"Unbekannte KI-Quelle."};
     if (!String(out || "").trim()) throw {message:"Die KI hat keine Antwort geliefert."};
-    return {text:String(out).trim(), source:q, model:q.model || KI_DEFAULT_MODELS[q.provider] || "Standard", truncated:String(text || "").length > KI_SHORT_MAX};
+    return {text:String(out).trim(), source:q, model:q.model || kiDefaultModel(q.provider) || KI_DEFAULT_MODELS[q.provider] || "Standard", truncated:String(text || "").length > KI_SHORT_MAX};
   } catch (e) {
     if (timedOut) throw {message:"Zeitlimit von 60 Sekunden überschritten. Nichts übernommen.", timeout:true};
     if (ctl.signal.aborted) throw {canceled:true, message:"Abgebrochen – nichts übernommen."};
@@ -1554,7 +1577,7 @@ async function kiSaveSeriesAccesses(){
 function kiKeyNamesCard(){
   const names = [...new Set([...kiAccessRows().map(d => d.key_name), ...Object.keys(kiKeys())])].filter(Boolean).sort();
   const rows = names.map(n => `<tr><td><code>${esc(n)}</code></td><td>${kiKeySet(n) ? "gesetzt" : "nicht gesetzt"}</td><td><button class="btn" data-act="set-ki-key-del" data-id="${esc(n)}">Löschen</button></td></tr>`).join("");
-  return `<section class="card"><b>Schlüssel</b><p class="dim" style="margin:6px 0">Zentrale Ablage auf diesem Gerät. Die KI-Verbindungen verweisen nur auf den <code>KEY_NAME</code>; Werte werden nie angezeigt und nie ins Repository geschrieben.</p>
+  return `<section class="card"><b>Weitere Schlüssel</b><p class="dim" style="margin:6px 0">Zentrale Ablage auf diesem Gerät. Die KI-Verbindungen verweisen nur auf den <code>KEY_NAME</code>; Werte werden nie angezeigt und nie ins Repository geschrieben. Die vier festen Dienste haben ihr eigenes Feld oben; hier steht ein weiterer <code>KEY_NAME</code> für eigene Verbindungen.</p>
     <table class="kv">${rows}</table>
     <div class="row" style="gap:6px;margin-top:8px"><input id="ki-key-name" placeholder="KEY_NAME" style="min-width:180px"><input id="ki-key-value" type="password" autocomplete="new-password" placeholder="neuer Wert" style="min-width:180px"><button class="btn" data-act="lib-key-save">Speichern</button></div>
     <div id="setkeyname" class="dim" role="status" style="margin-top:6px"></div></section>`;
@@ -1696,11 +1719,13 @@ function kiKeysBlock(){
   const local = `<tr><td>OpenAI-kompatible Schnittstelle<div class="dim">${kiKeySet("LOCAL_API_KEY") ? "Token gespeichert" : "kein Token"}</div></td>
       <td><input type="password" id="ki-key-LOCAL_API_KEY" autocomplete="new-password" placeholder="neuer Token" style="width:100%">
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="LOCAL_API_KEY">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="LOCAL_API_KEY">Löschen</button></div></td></tr>`;
-  const rows = Object.entries(KI_PROVIDERS).map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}</div></td>
+  /* Ein Eingabefeld je Dienst (#1868): Claude hat sein eigenes Feld „Claude (Anthropic)“ auf dieser Seite. */
+  const claude = `<tr data-ki-key-field="claude"><td>${esc(KI_PROVIDERS.anthropic.name)}<div class="dim">Feld „Claude (Anthropic)“ oben auf dieser Seite</div></td><td>${kiKeySet("anthropic") ? "Schlüssel gespeichert" : "kein Schlüssel"}</td></tr>`;
+  const rows = Object.entries(KI_PROVIDERS).filter(([id]) => id !== "anthropic").map(([id, v]) => `<tr><td>${esc(v.name)}<div class="dim">${kiKeySet(id) ? "Schlüssel gespeichert" : "kein Schlüssel"}<br><code>${esc(kiKeyNameFor(id))}</code></div></td>
       <td><input type="password" id="ki-key-${id}" autocomplete="new-password" placeholder="neuer Schlüssel" style="width:100%">
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn" data-act="set-ki-key-save" data-id="${id}">Speichern</button><button class="btn" data-act="set-ki-key-del" data-id="${id}">Löschen</button><button class="btn" data-act="set-ki-key-test" data-id="${id}">Verbindung testen</button></div></td></tr>`).join("");
-  return `<div style="margin-top:12px"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
-    <table class="kv">${rows}${local}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
+  return `<div style="margin-top:12px"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein Schlüssel gehört zum <code>KEY_NAME</code> der Verbindung; ein gespeicherter Wert wird nie angezeigt.</p>
+    <table class="kv">${claude}${rows}${local}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
 }
 /* Altbestand `gw.ki.server` (#1815): Adresse und Modell lagen früher auf dem Gerät; seit #1709/#1714 sind eigene
    Server Verbindungen der Bibliothek. Statt sie still zu verwerfen, bietet diese Karte die Übernahme einmal an. */
@@ -1774,10 +1799,7 @@ function kiWhoCurrent(){
 function kiWhoState(id){
   if (id === "openhands") return ohKey()
     ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
-  if (id === "anthropic" && typeof gwAnthropicKey === "function") return gwAnthropicKey()
-    ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
-  const def = KI_ACCESS_DEFS.find(d => d.id === id);
-  return kiKeySet(def ? def.key_name : id)
+  return kiKeySet(id)
     ? {ok:true, text:"Schlüssel in diesem Browser gespeichert"} : {ok:false, text:"noch kein Schlüssel in diesem Browser"};
 }
 function kiWhoCard(){
@@ -2460,7 +2482,7 @@ function setPanel(t, state, active, body){
 /* Verbindungstest je Anbieter: meldet nur Status und Anzahl der Modelle, nie den Schlüssel oder Antwortinhalte. */
 async function kiTest(id){
   const p = KI_PROVIDERS[id]; if (!p) return "Unbekannte Verbindung.";
-  const key = kiKeys()[id]; if (!key) return "Kein Schlüssel gespeichert.";
+  const key = kiKeyValue(id); if (!key) return "Kein Schlüssel gespeichert.";
   try {
     const r = await fetch(p.url, {headers:p.headers(key), cache:"no-store"});
     if (r.status === 401 || r.status === 403) return "Die Verbindung hat den Schlüssel abgelehnt (HTTP " + r.status + ").";
@@ -3173,6 +3195,8 @@ document.addEventListener("click", async ev => {
     try { const name = (($("ki-key-name") || {}).value || "").trim().toUpperCase(), value = (($("ki-key-value") || {}).value || "").trim();
       if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw {message:"KEY_NAME muss mit einem Buchstaben beginnen und darf nur A–Z, 0–9 und _ enthalten."};
       if (!value) throw {message:"Bitte einen Schlüsselwert eingeben."};
+      const fest = KI_ACCESS_DEFS.find(d => String(d.key_name || "").toUpperCase() === name);
+      if (fest) throw {message:`${name} gehört zum Dienst ${fest.name}. Trage den Wert in dessen Feld ein; je Dienst gibt es ein Feld (#1868).`};
       kiKeyWrite(name, value); S.msg = {kind:"ok", html:`<b>${esc(name)} gespeichert.</b> Der Wert bleibt auf diesem Gerät.`}; return librarySettingsView("zugang");
     } catch (e) { S.msg = failMsg(e); return librarySettingsView("zugang"); } }
   if (a === "set-ki-prov-save"){ ev.preventDefault(); const el = $("setkiprov");
