@@ -13,6 +13,10 @@ function gwWarmNote(text){
   const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("setohcheck") : null;
   if (el) el.textContent = text || "";
 }
+function gwWarmNoteText(){
+  const el = typeof document !== "undefined" && document.getElementById ? document.getElementById("setohcheck") : null;
+  return el ? String(el.textContent || "") : "";
+}
 /* Die Kopfzeile mitziehen (#1487): Das Vorwärmen setzt die Sandbox fort; ohne diesen Schritt bliebe dort
    „Sandbox schläft“ stehen, obwohl sie längst startet oder läuft. */
 function gwWarmSync(state){
@@ -45,6 +49,10 @@ function gwWarmRun(force){
         gwWarmSync("missing");
         gwWarmNote("Sandbox fehlt – in den Einstellungen „Sandbox anlegen“ (nennt Bibliothek, Buch, Repository, Branch und Kosten); von selbst wird nichts angelegt.");
       } else gwWarmSync(st);
+      /* #1820: Rückkehr nach einer Pause – auch der Stand im Arbeitsordner wird nachgelesen, nicht nur die
+         Sandbox geweckt. Kein Modellaufruf; das Ergebnis steht neben dem Sandbox-Hinweis. */
+      const abgleich = await ohAnkerRepoNeu(anchor, {force:true, branch:(S.book && S.book.branch) || ""}).catch(() => "");
+      if (abgleich){ const alt0 = gwWarmNoteText(); gwWarmNote((alt0 ? alt0 + " " : "") + abgleich.trim()); }
       return st;
     } catch (e) { return ""; }
     finally { GW_WARM_RUN = null; }

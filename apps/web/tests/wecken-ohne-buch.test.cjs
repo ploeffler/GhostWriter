@@ -55,7 +55,7 @@ function laufend(o){
   w.ctx.fetch = (orig => async (url, opts) => {
     if (String(url).endsWith("/bash/execute_bash_command")){
       bash.push({url, opts, body:JSON.parse(opts.body)});
-      return json({stdout:"", stderr:"", exit_code:0});
+      return json({stdout:"GW-ABGLEICH aktuell abc1234\n", stderr:"", exit_code:0});
     }
     return orig(url, opts);
   })(w.ctx.fetch);
@@ -104,9 +104,10 @@ function laufend(o){
     const {api, bash, renders} = laufend();
     const r = await api.ohAutoConnect({force:true});
     assert.equal(r.state, "connected");
-    assert.match(r.text, /neu eingelesen/, "der Stand nennt das Neueinlesen");
+    assert.match(r.text, /Stand aktuell \(abc1234/, "der Stand nennt Commit und Ergebnis (#1820)");
     assert.equal(bash.length, 1, "genau ein Befehl an den Agenten-Server");
     assert.match(bash[0].body.command, /git fetch/, "git fetch, kein Modellaufruf");
+    assert.match(bash[0].body.command, /git merge --ff-only/, "der Ordner wird nachgezogen, nicht nur geholt");
     assert.equal(bash[0].opts.headers["X-Session-API-Key"], "session-key-1", "Sitzungsschlüssel aus der Sitzung");
     assert.match(bash[0].url, /^https:\/\/sb-1\.sandbox\.example\/api\/bash\/execute_bash_command$/, "conversation_url endet auf /api");
     await api.ohAutoConnect({force:true});

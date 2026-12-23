@@ -57,6 +57,15 @@ function gwAnthropicBuchPlan(teile, opts){
   plan.hinweis = plan.teile.length ? "" : "Kein Teil passt in die Grenzen; es gibt nichts zu schicken.";
   return plan;
 }
+/* #1820: Vor dem Lauf jeden freigegebenen Teil neu lesen. Der Plan entsteht aus dem frischen Text; was
+   sich geändert hat, steht im Hinweis. Ein Teil, der sich nicht lesen lässt, geht mit dem alten Text mit. */
+async function gwAnthropicBuchPlanFrisch(teile, opts){
+  const o = opts || {};
+  if (typeof gwAbgleichTeileFrisch !== "function")
+    return {plan:gwAnthropicBuchPlan(teile, o), abgleich:"", geaendert:[]};
+  const frisch = await gwAbgleichTeileFrisch(teile, o);
+  return {plan:gwAnthropicBuchPlan(frisch.teile, o), abgleich:frisch.hinweis, geaendert:frisch.geaendert};
+}
 function gwAnthropicBuchId(){
   return "buch-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
@@ -181,10 +190,11 @@ function gwAnthropicBuchExecutor(){
       repoWrite:false, streaming:false, longRuns:false}),
     async start(prompt, opts){
       opts = opts || {};
-      const plan = gwAnthropicBuchPlan(opts.teile, opts);
+      const frisch = await gwAnthropicBuchPlanFrisch(opts.teile, opts), plan = frisch.plan;
       if (!plan.teile.length)
         throw {code:"ai_lauf", error_class:"invalid", message:plan.hinweis || "Bitte Teile des Buchs freigeben."};
       const lauf = gwAnthropicBuchStart(plan, prompt, opts);
+      lauf.abgleich = frisch.abgleich;
       const ids = Object.keys(GW_ANTHROPIC_BUCH_RUNS);
       while (ids.length > GW_ANTHROPIC_BUCH_LETZTE) delete GW_ANTHROPIC_BUCH_RUNS[ids.shift()];
       return lauf.id;

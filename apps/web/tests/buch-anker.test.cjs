@@ -35,7 +35,8 @@ function make(o){
     ohSend: async (id, text) => { sends.push({id, text}); return {success:true}; }
   };
   const ctx = Object.assign({
-    S:{owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a", title:"Buch A"}, readRef:"abcdef1234567890", head:"abcdef1234567890",
+    /* #1820: beim Öffnen ist `readRef` der Branch-Name, der gelesene Commit steht in `head`. */
+    S:{owner:"ploeffler", repo:"GhostWriter", book:{branch:"buch/a", title:"Buch A"}, readRef:"buch/a", head:"abcdef1234567890",
       cfg:{project:{title:"Buch A", author:"Peter", language:"de", book_type:"Roman", target_audience:"Erwachsene"}}, pr:null, chat:[]},
     store:{get:k => (mem.has(k) ? mem.get(k) : null), set:(k, v) => mem.set(k, String(v))},
     GW_PORTS:{}, esc:s => String(s), console
@@ -53,6 +54,22 @@ function make(o){
     assert.equal(api.buchAnkerKey(), KEY_B, "anderes Buch, anderer Anker");
     api.S.book = null;
     assert.equal(api.buchAnkerKey(), "", "ohne offenes Buch kein Anker");
+  }
+
+  // 1b) Der Stand ist der Commit, nicht der Branch-Name (#1820)
+  {
+    const {api} = make();
+    assert.equal(api.buchAnkerStand(), "abcdef1234567890", "Commit aus S.head, nicht „buch/a“");
+    assert.equal(api.buchAnkerStandKurz(), "abcdef1");
+    assert.equal(api.buchAnkerPlan({conversation_id:"conv-a", stand:"abcdef1234567890"}, "abcdef1234567890").aktion, "weiter");
+    assert.equal(api.buchAnkerPlan({conversation_id:"conv-a", stand:"abcdef1234567890"}, "fedcba9876543210").aktion, "neu",
+      "ein neuer Commit auf demselben Branch macht das Kontextpaket neu");
+    api.S.head = ""; api.S.readRef = "buch/a";
+    assert.equal(api.buchAnkerStand(), "buch/a", "ohne Commit bleibt der gelesene Bezug");
+    const paket = api.buchAnkerPaket({sicherungen:0});
+    assert.match(paket, /git fetch origin --prune && git checkout <Branch> && git merge --ff-only/, "nur vorspulen");
+    assert.match(paket, /kein reset --hard/, "die Grenze steht im Paket");
+    assert.doesNotMatch(paket, /&& git reset|push --force/, "nichts, was überschreibt");
   }
 
   // 2) Beim Seitenaufbau passiert nichts: kein Netz, kein Bauen
@@ -95,7 +112,8 @@ function make(o){
     assert.match(paket, /BUCH-ANKER ploeffler\/GhostWriter#buch\/a/);
     assert.match(paket, /Stand des Buch-Branches: abcdef1/);
     assert.match(paket, /Branch im Arbeitsordner: buch\/a/, "das Paket nennt den Branch");
-    assert.match(paket, /git fetch origin && git checkout/, "das Paket sagt, wie der Branch in den Ordner kommt");
+    assert.match(paket, /git fetch origin --prune && git checkout <Branch> && git merge --ff-only/,
+      "das Paket sagt, wie der Branch im Ordner auf den neuen Stand kommt (#1820)");
     assert.match(paket, /Gliederung: 2 Kapitel, 3 Abschnitte/);
     assert.match(paket, /ein Schreiber im Arbeitsordner/, "V3-Regel steht im Paket");
     assert.equal(/Manuskript/.test(paket), false, "kein Buchtext im Paket");

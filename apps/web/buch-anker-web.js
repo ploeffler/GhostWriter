@@ -20,8 +20,13 @@ function buchAnkerDrop(key){
   const o = buchAnkerAll(); if (!key || !o[key]) return false;
   delete o[key]; store.set(GW_ANKER_KEY, Object.keys(o).length ? JSON.stringify(o) : ""); return true;
 }
-/* Der Buchstand ist der gelesene Commit: ändert er sich, ist das Kontextpaket veraltet. */
-function buchAnkerStand(){ return String((typeof S !== "undefined" && S && (S.readRef || S.head)) || ""); }
+/* Der Buchstand ist der gelesene Commit: ändert er sich, ist das Kontextpaket veraltet.
+   `S.readRef` ist beim Öffnen ein Branch-Name; als Stand zählt der Commit aus `S.head` (#1820). */
+function buchAnkerStand(){
+  const s = (typeof S !== "undefined" && S) || {};
+  const head = String(s.head || "");
+  return /^[0-9a-f]{7,40}$/i.test(head) ? head : String(s.readRef || "");
+}
 function buchAnkerStandKurz(stand){ const s = String(stand || buchAnkerStand()); return s ? s.slice(0, 7) : "unbekannt"; }
 /* weiter = Anker passt zum Buchstand; neu = bauen (fehlt, gehört zu einem anderen Stand oder wurde verworfen). */
 function buchAnkerPlan(rec, stand){
@@ -43,8 +48,10 @@ function buchAnkerPaket(opts){
     "Typ/Zielgruppe/Sprache: " + [p.book_type, p.target_audience, p.language].filter(Boolean).join(" · "),
     "Stand des Buch-Branches: " + buchAnkerStandKurz() + " (Commit " + (buchAnkerStand() || "unbekannt") + ")",
     "Branch im Arbeitsordner: " + ((S && S.book && S.book.branch) || "unbekannt")
-      + " – vor der ersten Änderung `git fetch origin && git checkout <Branch>` ausführen; der Ordner wird"
-      + " mit anderen Büchern geteilt und `selected_branch` greift nur beim ersten Anlegen (Handprobe 20.12.2026).",
+      + " – vor der ersten Änderung `git fetch origin --prune && git checkout <Branch> && git merge --ff-only @{u}`"
+      + " ausführen (nur vorspulen, kein reset --hard, kein Force); der Ordner wird mit anderen Büchern geteilt,"
+      + " und `selected_branch` greift nur beim ersten Anlegen (Handprobe 20.12.2026, #1820).",
+    "Standabgleich: bei ungespeicherten Änderungen oder auseinandergelaufenem Branch anhalten und melden, statt zu überschreiben.",
     "Gliederung: " + kap.length + " Kapitel, " + abschnitte + " Abschnitte",
     "Offenes Änderungspaket: " + (S && S.pr && S.pr.number ? "PR #" + S.pr.number : "keins"),
     "Offene Sicherungen: " + (sicherungen == null ? "nicht geprüft" : sicherungen ? sicherungen + " noch nicht übernommen" : "keine"),
@@ -85,7 +92,13 @@ async function buchAnkerBereit(){
   const paket = buchAnkerPaket({sicherungen: await buchAnkerSicherungen()});
   if (plan.aktion === "weiter"){
     const rec = buchAnkerGet(key); buchAnkerSet(key, Object.assign({}, rec, {at:Date.now()}));
-    return {aktion:"weiter", id:rec.conversation_id, sandbox_id:rec.sandbox_id, paket, grund:plan.grund, hinweis:""};
+    /* Vor dem Senden abgleichen (#1820): der Ordner wird geteilt, ein neuer Commit von anderer Stelle wäre
+       sonst unbemerkt. Kein Modellaufruf; ein Fehlschlag steht im Hinweis, gesendet wird trotzdem. */
+    const abgleich = typeof ohAnkerRepoNeu === "function"
+      ? await ohAnkerRepoNeu({conversation_id:rec.conversation_id}, {force:true, branch:(S.book && S.book.branch) || ""})
+        .catch(() => "") : "";
+    return {aktion:"weiter", id:rec.conversation_id, sandbox_id:rec.sandbox_id, paket, grund:plan.grund,
+      abgleich:abgleich.trim(), hinweis:abgleich.trim()};
   }
   let anker = await (typeof ohAnchorResolve === "function" ? ohAnchorResolve() : Promise.resolve(null)).catch(() => null);
   if (!anker || !anker.sandbox_id){

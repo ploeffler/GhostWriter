@@ -55,12 +55,25 @@ const GW_ANTHROPIC_NEEDS = ["anthropicKey"];
 /* Der Weg über den Rahmen: gleiche Form wie jeder Lauf, geführt von `anthropic-web.js`. */
 function gwAnthropicWeg(){ return gwExecutorWrap(gwExecutorMake(GW_ANTHROPIC_PROVIDER)); }
 /* Ein Auftrag über den Rahmen. */
+/* #1820: Vor dem Senden frisch lesen. Anthropic hat keinen Arbeitsordner; der Abschnitt ist der Text, den
+   diese Seite geladen hat. Ist der Branch auf GitHub weiter, geht der neue Text mit – die Eingabe des Autors
+   bleibt, getauscht wird nur der Buchtext. */
+async function gwAnthropicFrisch(opts){
+  const o = Object.assign({}, opts || {});
+  if (!o.pfad || typeof gwAbgleichDateiFrisch !== "function") return {opts:o, abgleich:""};
+  const frisch = await gwAbgleichDateiFrisch(o.pfad, o);
+  if (!frisch || typeof frisch.text !== "string") return {opts:o, abgleich:"Abgleich fehlgeschlagen: der Abschnitt konnte nicht neu gelesen werden; der bisher geladene Text geht mit."};
+  if (frisch.text === String(o.abschnitt || "")) return {opts:o, abgleich:"Stand aktuell."};
+  return {opts:Object.assign({}, o, {abschnitt:frisch.text, commit:frisch.commit}),
+    abgleich:"Stand wurde aktualisiert: der Abschnitt wurde neu gelesen."};
+}
 async function gwAnthropicAuftragStart(prompt, opts){
-  opts = opts || {};
-  const aufgabe = gwAnthropicAufgabe(prompt, opts);
-  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
+  const frisch = await gwAnthropicFrisch(opts);
+  const o = frisch.opts;
+  const aufgabe = gwAnthropicAufgabe(prompt, o);
+  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, o,
     {art:aufgabe.art, system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens,
-     needs:GW_ANTHROPIC_NEEDS}));
+     abgleich:frisch.abgleich, needs:GW_ANTHROPIC_NEEDS}));
 }
 
 /* ---------- Kapitelüberarbeitung (Q414): Vorschlag zuerst, Änderungspaket erst nach Bestätigung ----------
@@ -70,11 +83,12 @@ async function gwAnthropicAuftragStart(prompt, opts){
    übernommen ins Buch wird es wie jedes Paket erst mit dem Merge. */
 const GW_ANTHROPIC_PAKET_AKTION = "ai.kapitel.uebernahme";
 async function gwAnthropicKapitelStart(prompt, opts){
-  opts = opts || {};
-  const aufgabe = gwAnthropicAufgabe(prompt, Object.assign({}, opts, {art:"kapitel"}));
-  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, opts,
+  const frisch = await gwAnthropicFrisch(opts);
+  const o = frisch.opts;
+  const aufgabe = gwAnthropicAufgabe(prompt, Object.assign({}, o, {art:"kapitel"}));
+  return gwAnthropicWeg().start(aufgabe.text, Object.assign({}, o,
     {art:"kapitel", system:aufgabe.system, model:aufgabe.model, maxTokens:aufgabe.maxTokens,
-     needs:GW_ANTHROPIC_NEEDS}));
+     abgleich:frisch.abgleich, needs:GW_ANTHROPIC_NEEDS}));
 }
 /* Aus dem Lauf wird der Vorschlag: was war da, was soll hin, wohin gehört es. Nichts wird geschrieben. */
 async function gwAnthropicPaketVorschlag(id, opts){
