@@ -620,7 +620,8 @@ async function ohAiConfig(){
   const provider = String(r.provider || "").trim();
   let model = String(r.model || "").trim();
   if (provider && !model) model = KI_DEFAULT_MODELS[provider] || "";
-  if (!provider || !model) throw {setup:true, code:"ai_setup", message:"Es fehlt ein wirksames Paar aus Verbindung und Modell. Bitte in Einstellungen › KI für Buch, Serie oder Bibliothek Verbindung und Modell setzen; ohne Modell startet kein OpenHands-Auftrag."};
+  if (!provider || !model) throw {setup:true, code:"ai_setup", einstellungen:"ki",
+    message:typeof aiLaufPaarText === "function" ? aiLaufPaarText() : "Für OpenHands fehlt noch die Verbindung mit Modell. Trag beides in Einstellungen › KI ein – für das Buch, die Serie oder die Bibliothek; ohne Modell startet kein Auftrag."};
   return {provider, model, llm_model:model.startsWith(provider + "/") ? model : provider + "/" + model};
 }
 /* Tageskontingent (#1143, 5a): nur mit Schlüssel, nur in der Kopfzeile, kein Fehlerdialog. */
