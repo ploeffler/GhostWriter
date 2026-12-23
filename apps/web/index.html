@@ -6002,7 +6002,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.27", APP_BUILD = "cd33df79b8d8", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.27", APP_BUILD = "2eb8400bc79b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9261,6 +9261,16 @@ function setColumnsToggle(on){
   Array.prototype.forEach.call(pages, el => el.classList.toggle("gw-texton", !!on));
   return !!on;
 }
+/* „Chat-Funktionen anzeigen“ (#951): Aktionen mit Zustand „chat“ stehen in der Web-App nicht in der Leiste;
+   der Schalter holt sie ausgegraut mit Grund zurück. Die Liste führt apps/shared/s06-darstellung.js. */
+const SET_CHAT_KEY = "gw.set.chat";
+function chatFunktionenZeigen(){ return store.get(SET_CHAT_KEY) === "1"; }
+function setChatToggle(on){ store.set(SET_CHAT_KEY, on ? "1" : ""); return !!on; }
+function setChatCard(){
+  const on = chatFunktionenZeigen();
+  return `<section class="card"><b>Chat-Funktionen anzeigen</b><p class="dim" style="margin:6px 0">Aktionen, die es nur im Chat gibt (Varianten, Assistenten-Fragen, Sammelband freigeben), stehen hier nicht in der Leiste. Der Schalter zeigt sie ausgegraut mit Grund. Gilt ab der nächsten Ansicht und bleibt auf diesem Gerät.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:var(--font-14)"><input type="checkbox" data-act="set-chat" ${on ? "checked" : ""}><span>Chat-Funktionen anzeigen<div class="dim">Ausgegraut und nicht anklickbar; der Tooltip nennt „Das geht im Chat.“</div></span></label><div id="setchat" class="dim" style="margin-top:6px" role="status"></div></section>`;
+}
 /* Äußerer Abstand des Buchinhalts (#1383): ein Regler für Buch, Abschnitt und Einstellungen, beide Seiten gleich,
    mindestens 15 px, je Gerät. Gesetzt wird nur --gw-margin an der Wurzel; die Ansichten lesen die Variable. */
 const SET_MARGIN_KEY = "gw.margin", SET_MARGIN_OLD = "gw.wide.margin", SET_MARGIN_MIN = 15, SET_MARGIN_MAX = 240, SET_MARGIN_DEF = 24;
@@ -9756,7 +9766,7 @@ async function settingsView(openGroup){
      stehen seit #1773 im Reiter „Bibliothek“ der Bibliothek-Einstellungen. */
   const body = {
     konto: github + repoCard,
-    darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
+    darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setChatCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
     geraet: version + kiModelsCard() + geraet,
     erweitert: origin + speicher + ohWatchCard(),
     fehler
@@ -10062,6 +10072,10 @@ document.addEventListener("change", ev => {
   if (ev.target.dataset && ev.target.dataset.act === "set-columns-off"){
     const on = setColumnsToggle(ev.target.checked), el = $("setcols");
     if (el) el.textContent = on ? "Gespeichert: nur der Text." : "Gespeichert: Abschnittsliste und Reiter sind wieder da.";
+  }
+  if (ev.target.dataset && ev.target.dataset.act === "set-chat"){
+    const on = setChatToggle(ev.target.checked), el = $("setchat");
+    if (el) el.textContent = on ? "Gespeichert: Chat-Funktionen stehen ausgegraut in der Leiste." : "Gespeichert: Chat-Funktionen sind ausgeblendet.";
   }
   if (ev.target.dataset && ev.target.dataset.act === "lib-cloud-consent"){
     ev.preventDefault(); libCloudConsentSave(ev.target.checked).catch(e => { S.msg = failMsg(e); return libConsentBack(); });
@@ -22215,12 +22229,35 @@ function blankRaw(root){
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
 const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.save":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+/* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
+   Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
+   (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
+const NA_CHAT = /*GW-NA-CHAT*/["analysis.apply","anecdote.use","chapter.sections.add","chapter.texts.update","figurenbild.change","series.omnibus.approve","series.omnibus.publish","series.omnibus.revoke","variant.adopt","variant.continue","variant.create","variant.discard","variant.update","wizard.answer","wizard.skip"]/*GW-NA-CHAT-END*/;
+function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
+/* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
+   ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */
+function naLeer(el){
+  if (el.hasAttribute("hidden") || (el.style && el.style.display === "none")) return true;
+  if (/^(BUTTON|A|INPUT|SELECT|TEXTAREA|IMG|SVG|CANVAS|IFRAME|VIDEO|PICTURE|I|HR)$/.test(String(el.tagName).toUpperCase())) return false;
+  return Array.prototype.every.call(el.childNodes || [], n => n.nodeType === 3 ? !String(n.nodeValue || "").trim() : n.nodeType !== 1 || naLeer(n));
+}
+function naChatHide(root, b){
+  const box = b.parentElement;
+  b.remove();
+  for (let el = box; el && el !== root && /^(DIV|P|SPAN|LI)$/.test(el.tagName) && !el.hasAttribute("id"); el = el.parentElement){
+    if (!naLeer(el)) break;
+    if (el.style) el.style.display = "none"; else el.setAttribute("hidden", "");
+  }
+}
 function applyNa(root){
+  const chat = [];
   root.querySelectorAll("[data-a],[data-gw-send]").forEach(b => {
     const a = b.getAttribute("data-a") || b.getAttribute("data-gw-send") || "", rw = roleWhy(a), why = rw || (Object.prototype.hasOwnProperty.call(NA, a) ? NA[a] : "");   // Rolle (#762) vor Knopf-Inventar
     if (!why || b.hasAttribute("data-gw-na") || (!rw && GW_PORTS.actions && GW_PORTS.actions[a])) return;
+    if (!rw && naChatWeg() && NA_CHAT.indexOf(a) >= 0){ chat.push(b); return; }   // #951: nur im Chat, ohne Schalter nicht anzeigen
     b.setAttribute("disabled", ""); b.setAttribute("aria-disabled", "true"); b.setAttribute("data-gw-na", why); b.setAttribute("title", why); b.classList.add("gw-na");
   });
+  chat.forEach(b => naChatHide(root, b));
 }
 function gwRender(name, data){ try {
   // Scheiben-Platzhalter (#674): Ohne SLICE bliebe „{{SLICE}}“ im Vorlagenskript stehen und würde den Kopf entfernen (#775).
