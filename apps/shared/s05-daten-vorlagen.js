@@ -58,10 +58,13 @@ async function projectData(){
   const rows = chapters().map((c, i) => {
     let w = 0, done = 0;
     for (const s of c.sections || []){ totalSections += 1; const f = cached(s.path); if (!f) continue; const n = words(msOf(f.text)); w += n; totalWords += n; totalWritten += n > 0 ? 1 : 0; totalApproved += front(f.text).status === "approved" ? 1 : 0; done += front(f.text).status === "approved" ? 1 : 0; }
-    const tags = tagsFor((c.sections || []).map(s => s.id));
+    const ids = (c.sections || []).map(s => s.id), tags = tagsFor(ids), notes = openNotes(ids), need = chapterNeedParts(tags, notes);
     const row = {CHAPTER_NUMBER:i + 1, CHAPTER_TITLE:c.title, CHAPTER_STATUS:c.status, CHAPTER_COST:(c.cost && c.cost.text) || "–", CHAPTER_COST_HINT:costTip(c.cost, "Summe der Abschnittskosten", projectOnlyCosts()),
       CHAPTER_ID:c.id, CHAPTER_WORDS:w, CHAPTER_WORDS_TEXT:fmtNum(w) + (w === 1 ? " Wort" : " Wörter"),
-      CHAPTER_APPROVED_TEXT:(c.sections || []).length ? `${done} von ${c.sections.length}` : "", CHAPTER_CHECKS_JSON:pick(tags, J_SLIM), CHAPTER_NOTES_TEXT:"", CHAPTER_CHECK_DETAILS:""};
+      CHAPTER_APPROVED_TEXT:(c.sections || []).length ? `${done} von ${c.sections.length}` : "", CHAPTER_CHECKS:tags, CHAPTER_CHECKS_JSON:pick(tags, J_SLIM),
+      CHAPTER_NOTES:notes == null ? "" : notes,
+      CHAPTER_NOTES_TEXT:notes == null ? "" : notes ? plural(notes, "offener Hinweis", "offene Hinweise") : "keine offenen Hinweise",
+      CHAPTER_CHECK_DETAILS:need.join(" · ")};
     const sm = staleMarks((c.sections || []).map((s, si) => [`${i + 1}.${si + 1}`, (cached(s.path) || {}).text]));
     row.CHAPTER_STALE_TEXT = sm[0]; row.CHAPTER_STALE_HINT = sm[1];
     return row;
@@ -80,6 +83,7 @@ async function projectData(){
   S.projectGoal = d;
   const ct = await chronologyText(); if (ct) d.CHRONOLOGY_TEXT = ct;
   if (S.checks.length){ d.CHECKS_RECENT_TEXT = recentText(); d.CHECKS_LEGEND = LEGEND_LATEST; }
+  const todo = todoItems(rows, bookStale()); if (todo.length) d.TODO = todo;
   if (S.pr){ const n = S.pr.commits || 1; Object.assign(d, {PENDING_COUNT:n, PENDING_TEXT:plural(n, "Änderung", "Änderungen"), PENDING_PR:S.pr.number}); }
   if ((S.lib.books || []).length >= 2) d.LIBRARY_COUNT = S.lib.books.length;
   if (charItems().length) d.CHARACTER_COUNT = charItems().length;
