@@ -106,6 +106,12 @@ input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);backgroun
 }
 .report h1{font-size:var(--font-26);line-height:1.15;margin:0 0 12px}.report h2{font-size:var(--font-19);margin:20px 0 6px}.report h3{font-size:var(--font-16);margin:14px 0 4px}
 .report p,.report li{max-width:76ch}.report blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid var(--brand)}
+/* Tabellen in Berichten (#1817): volle Kartenbreite, am Handy verschiebt sich nur die Tabelle */
+.md-tab{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:0 0 14px}
+.md-tab table{border-collapse:collapse;width:max-content;min-width:100%;font-size:var(--font-14);line-height:1.45}
+.md-tab th,.md-tab td{border:.5px solid var(--border);padding:6px 10px;text-align:left;vertical-align:top;max-width:28em}
+.md-tab th{background:var(--surface-2);font-weight:600}
+.md-tab td code{white-space:nowrap}
 aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-height:calc(100vh - 90px);background:var(--surface-1);border:.5px solid var(--border)}
 @media(max-width:1100px){aside.claude{position:static;max-height:none}}
 .ch-head{padding:12px 14px;border-bottom:.5px solid var(--border)}.ch-head b{font-size:var(--font-15)}.ch-head p{margin:2px 0 0;font-size:var(--font-12);color:var(--text-muted)}

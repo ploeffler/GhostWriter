@@ -304,8 +304,9 @@ function lesenHwEl(row){
 
 /* ----- Auswahl im Lesetext → Stelle im gespeicherten Text ----- */
 const LESEN_MARKE = /^[ \t]*(?:#{1,6}|[-*+]|\d+[.)])[ \t]+/gm;
+/* Senkrechte Striche trennen in Tabellenzeilen nur die Zellen; im Lesetext stehen sie nicht (#1817). */
 function lesenPlain(s){
-  return String(s).replace(LESEN_MARKE, "").replace(/^&gt;[ \t]?/gm, "").replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  return String(s).replace(LESEN_MARKE, "").replace(/^&gt;[ \t]?/gm, "").replace(/[*`]/g, "").replace(/\|/g, " ").replace(/\s+/g, " ").trim();
 }
 /* Markierten Text im gespeicherten Text suchen; zuerst rund um die zugeordnete Stelle, sonst im ganzen Abschnitt.
    Mehrdeutig heißt: nicht zuordnen (der Autor markiert länger), nie still an einer ähnlichen Stelle befestigen. */
