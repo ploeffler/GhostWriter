@@ -50,6 +50,17 @@
       },
       "additionalProperties": false
     },
+    "plugins": {
+      "type": "object",
+      "description": "Bibliotheksweite Plugins (#1579): im Profil der Bibliothek auf dem Standard-Branch eingeschaltet, nur für Plugins mit `level: library`. Stufe 1 ist die Einschaltstelle (Anmeldung, Mindestversion, Befehl `plugins.py library`); Ansicht im Bücherregal und Ausführung folgen in Stufe 2. Je Buch gilt weiter `ghostwriter.yml` → `plugins`.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean", "description": "true = eingeschaltet; false oder fehlt = aus"}
+        },
+        "additionalProperties": false
+      }
+    },
     "repo": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
