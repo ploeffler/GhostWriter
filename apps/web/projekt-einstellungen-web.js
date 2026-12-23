@@ -732,15 +732,28 @@ GW_PORTS.afterRender = function(name, root){
 const PSK_ARTEN = [["beschreibung", "Beschreibung"], ["klappentext", "Klappentext"], ["beide", "Beide"]];
 const PSK_TEXT = {description:"Beschreibung", description_short:"Kurzbeschreibung", blurb:"Klappentext"};
 const PSK_ABFRAGEN = 90;
+/* #1870: Der Buchkontext geht im Auftrag mit; er kommt aus dem, was das Formular ohnehin geladen hat. */
+const PSK_KONTEXT_MAX = 12000;
 let PSK_WARTE_MS = 4000;
 const PSK = {offen:false, art:"", state:"", hinweis:"", vorschlag:null, id:"", timer:null, altDesc:"", altShort:"", altBlurb:""};
 function pskFeld(id){
   try { const e = document.getElementById(id); return e && e.value != null ? String(e.value) : ""; } catch (e) { return ""; }
 }
-/* Ohne Schlüssel, ohne Zustimmung der Bibliothek oder ohne Schreibrecht gibt es keinen Vorschlag. */
+/* Welche Verbindung arbeitet (#1870): die erste eingeschaltete KI-Verbindung der Bibliothek; OpenHands nur,
+   wenn es dafür eingerichtet ist. Die Sperre „ohne OpenHands-Schlüssel kein Vorschlag“ ist damit weg. */
+function pskVerbindung(){
+  const rows = (() => { try { return typeof kiAccessList === "function" ? kiAccessList().filter(r => r && r.enabled) : []; } catch (e) { return []; } })();
+  const eigen = row => { try { return typeof budgetEigener === "function" ? budgetEigener(row) : String((row && row.type) || "") === "openai_compatible"; } catch (e) { return false; } };
+  if (rows.length) return {rows, eigene:rows.some(eigen)};
+  if (typeof ohKey === "function" && ohKey()) return {rows:[], eigene:false};
+  return null;
+}
+/* Ohne KI-Verbindung, ohne Zustimmung der Bibliothek (nur bei fremden Diensten) oder ohne Schreibrecht
+   gibt es keinen Vorschlag. */
 function pskGrund(){
-  if (typeof ohKey !== "function" || !ohKey()) return "Kein OpenHands-Schlüssel. Einstellungen › KI.";
-  if (typeof ohConsentOk === "function" && !ohConsentOk()) return "Die Zustimmung der Bibliothek zur Cloud-Übertragung fehlt (Bucheinstellungen › Cloud-Übertragung).";
+  const v = pskVerbindung();
+  if (!v) return "Keine KI-Verbindung eingerichtet. Einstellungen › KI.";
+  if (!v.eigene && typeof ohConsentOk === "function" && !ohConsentOk()) return "Die Zustimmung der Bibliothek zur Cloud-Übertragung fehlt (Bucheinstellungen › Cloud-Übertragung).";
   const why = typeof roleWhy === "function" ? roleWhy("project.update") : "";
   return why || "";
 }
@@ -749,16 +762,47 @@ function pskFelder(art){
   if (art === "beide") return ["description", "description_short", "blurb"];
   return ["description", "description_short"];
 }
-/* Der Auftragssatz nennt Umfang, Stilquelle und Grenzen; gespeichert wird von der KI nichts. */
+function pskKurz(text, max){
+  const t = String(text == null ? "" : text).replace(/\s+/g, " ").trim(), n = Number(max) || 240;
+  return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
+}
+/* Der Buchkontext als Text: Profil, Gliederung mit Kurzbeschreibungen und Figuren. Kein Dateizugriff,
+   damit auch ein Dienst ohne Lesezugriff aufs Repository arbeiten kann (#1870). */
+function pskBuchinhalt(){
+  const cfg = (S && S.cfg) || {}, pr = cfg.project || {}, b = (S && S.book) || {}, zeilen = [];
+  const kopf = [pr.title || b.title, pr.author, pr.language ? "Sprache " + pr.language : "",
+    pr.book_type ? "Art " + pr.book_type : "", pr.target_audience ? "Zielgruppe " + pr.target_audience : ""].filter(Boolean);
+  if (kopf.length) zeilen.push("Buch: " + kopf.join(" · "));
+  for (const feld of ["narrative_voice", "voice", "style", "style_notes", "tone"])
+    if (typeof pr[feld] === "string" && pr[feld].trim()) zeilen.push("Profil " + feld + ": " + pskKurz(pr[feld], 400));
+  if (typeof pr.description === "string" && pr.description.trim()) zeilen.push("Bisherige Beschreibung: " + pskKurz(pr.description, 800));
+  const chs = typeof chapters === "function" ? chapters() : [];
+  if (chs.length) zeilen.push("Gliederung:");
+  chs.forEach((c, i) => {
+    if (!c) return;
+    zeilen.push(`${i + 1}. ${pskKurz(c.title || c.id, 160)}`);
+    (c.sections || []).forEach((s, n) => {
+      const kurz = pskKurz((s && (s.short_description || s.summary || s.goal)) || "", 200);
+      zeilen.push(`   ${i + 1}.${n + 1} ${pskKurz((s && (s.title || s.id)) || "", 160)}${kurz ? " – " + kurz : ""}`);
+    });
+  });
+  const figuren = (Array.isArray(cfg.characters) ? cfg.characters : []).filter(x => x && (x.id || x.name))
+    .map(x => pskKurz(x.name || x.id, 80));
+  if (figuren.length) zeilen.push("Figuren: " + figuren.join(", "));
+  const text = zeilen.join("\n");
+  return text.length > PSK_KONTEXT_MAX ? text.slice(0, PSK_KONTEXT_MAX).trimEnd() + "\n[gekürzt]" : text;
+}
+/* Der Auftragssatz nennt Umfang, Stilquelle, Grenzen und trägt den Buchinhalt mit; gespeichert wird nichts. */
 function pskAuftrag(art){
   const b = S.book || {}, title = b.title || b.title_short || S.repo || "dieses Buch", felder = pskFelder(art);
   const was = art === "klappentext" ? "einen Klappentext für die Rückseite"
     : art === "beide" ? "eine Beschreibung, eine Kurzbeschreibung und einen Klappentext" : "eine Beschreibung und eine Kurzbeschreibung";
-  return `Erstelle aus dem bisherigen Buchinhalt von „${title}“ (${S.owner}/${S.repo}, Branch ${S.readRef}) ${was}. `
-    + "Lies dafür Gliederung, Kapitel- und Abschnittstitel, Zusammenfassungen und Figuren sowie das Buchprofil (ghostwriter.yml); Stil und Erzählstimme folgen dem Profil. "
-    + "Keine Floskeln und keine KI-typischen Muster (templates/qa/ki-muster.yml): keine zusammenfassenden Formeln, keine Dreierreihen, keine Moral am Ende, kein Satz, der nur ankündigt, was später kommt. "
+  return `Erstelle aus dem bisherigen Buchinhalt von „${title}“ ${was}. `
+    + "Der Buchinhalt steht am Ende dieses Auftrags; lies keine Dateien und greife nicht auf das Repository zu. Stil und Erzählstimme folgen dem Buchprofil. "
+    + "Keine Floskeln und keine KI-typischen Muster: keine zusammenfassenden Formeln, keine Dreierreihen von Adjektiven, keine Moral am Ende, kein Satz, der nur ankündigt, was später kommt. "
     + "Verrate nichts, was das Buch nicht freigibt (Wendungen, Auflösung, Ende). Beschreibung 3 bis 5 Sätze, Kurzbeschreibung ein Satz, Klappentext 80 bis 150 Wörter. "
-    + `Speichere nichts und ändere keine Datei. Antworte am Ende mit genau einem \`\`\`json-Block mit den Schlüsseln ${felder.join(", ")}.`;
+    + `Speichere nichts und ändere keine Datei. Antworte am Ende mit genau einem \`\`\`json-Block mit den Schlüsseln ${felder.join(", ")}.`
+    + "\n\n--- Buchinhalt ---\n" + pskBuchinhalt();
 }
 /* Antwort auf die Felder zurückführen: JSON-Block (auch ohne schließende Marke), sonst nichts. */
 function pskParse(text){
