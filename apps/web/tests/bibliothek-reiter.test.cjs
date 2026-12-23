@@ -159,7 +159,7 @@ const slice = (html, key, tabs) => {
   const zu = slice(m.app.innerHTML, "zugang", tabs);
   assert.match(zu, /KI-Verbindungen/);
   assert.match(zu, /Schlüssel im Browser/, "die Schlüssel stehen im Reiter Verbindungen");
-  assert.match(zu, /id="ki-key-anthropic"/);
+  assert.match(zu, /data-ki-key-field="claude"/, "Claude hat ein eigenes Feld (#1868)");
   assert.match(zu, /Verbindungen und Preise/, "providers.yml steht hier");
   assert.match(zu, /Zustimmung zur Cloud-Übertragung/, "die Zustimmung steht hier");
   assert.match(zu, /nur auf diesem Gerät/, "die Schlüssel sind als „nur auf diesem Gerät“ markiert (F3)");

@@ -54,9 +54,10 @@ function gwOpenaiKeystore(){
     return map && typeof map === "object" ? map : {};
   } catch (e) { return {}; }
 }
-function gwOpenaiKey(){ return gwKiKey(GW_OPENAI_KEY_NAME, GW_OPENAI_KEY); }
+/* Ein Weg für alle Dienste (#1868): der KEY_NAME der Verbindung, dann der feste Name, dann alte Kurznamen. */
+function gwOpenaiKey(){ return typeof gwKiKeyFor === "function" ? gwKiKeyFor(GW_OPENAI_KEY_NAME, typeof kiKeyNameFor === "function" ? kiKeyNameFor("openai") : "") : gwKiKey(GW_OPENAI_KEY_NAME, GW_OPENAI_KEY); }
 /* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
-function gwOpenaiKeyWrite(key){ return gwKiKeyWrite(GW_OPENAI_KEY_NAME, key, GW_OPENAI_KEY); }
+function gwOpenaiKeyWrite(key){ return typeof gwKiKeyForWrite === "function" ? gwKiKeyForWrite(GW_OPENAI_KEY_NAME, key, typeof kiKeyNameFor === "function" ? kiKeyNameFor("openai") : "") : gwKiKeyWrite(GW_OPENAI_KEY_NAME, key, GW_OPENAI_KEY); }
 function gwOpenaiRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
   return k.length >= 8 ? t.split(k).join("***") : t;

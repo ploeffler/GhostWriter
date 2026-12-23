@@ -42,9 +42,10 @@ const GW_GOOGLE_HINWEIS = "Der Schlüssel bleibt in diesem Browser. Google empfi
 const GW_GOOGLE_TASKS = Object.freeze(["chat", "analyse", "recherche", "kapitel", "figur"]);
 const GW_GOOGLE_RUNS = Object.create(null);
 
-function gwGoogleKey(){ return gwKiKey("GEMINI_API_KEY", GW_GOOGLE_KEY); }
+/* Ein Weg für alle Dienste (#1868): der KEY_NAME der Verbindung, dann der feste Name, dann alte Kurznamen. */
+function gwGoogleKey(){ return typeof gwKiKeyFor === "function" ? gwKiKeyFor("GEMINI_API_KEY", typeof kiKeyNameFor === "function" ? kiKeyNameFor("google") : "") : gwKiKey("GEMINI_API_KEY", GW_GOOGLE_KEY); }
 /* Leerer Wert löscht gemeinsam und sperrt den alten Rückfall. */
-function gwGoogleKeyWrite(key){ return gwKiKeyWrite("GEMINI_API_KEY", key, GW_GOOGLE_KEY); }
+function gwGoogleKeyWrite(key){ return typeof gwKiKeyForWrite === "function" ? gwKiKeyForWrite("GEMINI_API_KEY", key, typeof kiKeyNameFor === "function" ? kiKeyNameFor("google") : "") : gwKiKeyWrite("GEMINI_API_KEY", key, GW_GOOGLE_KEY); }
 /* Der Schlüssel darf nie in einer Meldung stehen, auch wenn der Anbieter ihn zurückspiegelt. */
 function gwGoogleRedact(text, key){
   const t = String(text == null ? "" : text), k = String(key || "");
