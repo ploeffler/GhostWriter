@@ -15,6 +15,41 @@ function kiAiPath(){
   try { if (GW_PORTS.ai && typeof GW_PORTS.ai.provider === "function") return String(GW_PORTS.ai.provider() || "action"); } catch (e) {}
   return "action";
 }
+/* „Analyse“ startet ein Skript und legt das Ergebnis unter analysis/ ab: Sie braucht Schreibzugriff aufs
+   Repository (#1869). OpenHands und die GitHub-Action sagen ihn zu; Claude, OpenAI, Google und eigene Server
+   liefern nur Text. Dann geht keine Anfrage hinaus, sondern der Klartext nennt den Weg. */
+function kiAnalyseGrund(e){
+  const namen = [];
+  for (const p of ((e && e.protokoll) || [])){
+    const n = String((p.row && (p.row.name || p.row.id)) || "").trim();
+    if (n && !namen.includes(n)) namen.push(n);
+  }
+  return "Für „Analyse“ fehlt der Schreibzugriff aufs Repository. "
+    + (namen.length ? namen.join(", ") + " können nur Text liefern" : "Claude, OpenAI, Google und eigene Server können nur Text liefern")
+    + " und kein Skript starten; nichts wird unter analysis/ abgelegt. Nimm OpenHands oder die GitHub-Action des Buchs (Einstellungen › KI).";
+}
+function kiAnalyseOhneRepo(e){
+  if (!e || e.code !== "ai_budget") return false;
+  const text = String(e.message || "") + " " + ((e.protokoll || []).map(p => p.text || "").join(" "));
+  return /Schreibzugriff aufs Repository/.test(text);
+}
+function kiAnalyseMoeglich(){
+  try { if (GW_PORTS.ai && typeof GW_PORTS.ai.moeglich === "function") return GW_PORTS.ai.moeglich(["repoWrite"]) !== false; } catch (e) {}
+  return true;
+}
+function kiAnalyseHatVerbindungen(){
+  try { return typeof kiAccessList === "function" && (kiAccessList() || []).some(r => r && r.enabled); } catch (e) { return false; }
+}
+/* Wer den Lauf wirklich begonnen hat (#1869): die Verbindung der Kennung, sonst der Weg der App. */
+function kiAnalyseWer(id){
+  try { if (GW_PORTS.ai && typeof GW_PORTS.ai.dienst === "function") return String(GW_PORTS.ai.dienst(id) || ""); } catch (e) {}
+  return kiAiPath() === "openhands" ? "openhands" : "action";
+}
+function kiAnalyseWegText(wer){
+  if (wer === "openhands" || wer === "OpenHands") return "die OpenHands-Verbindung";
+  if (wer === "action" || wer === "GitHub-Action") return "die GitHub-Action";
+  return "die Verbindung „" + wer + "“";
+}
 function kiKindLabel(kind){ return (KI_KINDS.find(x => x[0] === kind) || [kind, kind])[1]; }
 
 function kiOptions(items, selected){
@@ -56,19 +91,28 @@ async function kiStartAnalysis(form){
   const {inputs, problem} = kiAnalysisInputs(form); if (problem) return problem;
   const kinds = String(inputs.kind).split(",").filter(Boolean);
   if (typeof ohConsentLoad === "function") await ohConsentLoad().catch(() => null);
-  /* Ein buchweiter Lauf über OpenHands braucht die Sandbox des Buchs; ohne sie steht der Klartext vor dem
-     Start (Q429). Über die Action ist das anders – sie läuft im Repository. */
-  const needs = kiAiPath() === "openhands" && inputs.scope === "book" ? ["sandbox"] : [];
-  for (const kind of kinds){   // eine Art je Auftrag (#1389): eigener Satz, eigener Lauf
-    const one = Object.assign({}, inputs, {kind});
-    const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one, needs})) || "");
-    KI.runs = [{kind, label:kiKindLabel(kind), id, at:typeof nowIso === "function" ? nowIso() : ""}].concat(KI.runs || []).slice(0, 10);
+  /* Der Auftrag verlangt, was er braucht (#1869): Schreibzugriff aufs Repository. Ein Dienst ohne ihn wird
+     ohne Anfrage übergangen; bleibt keiner, steht der Klartext vor dem Start. Ein buchweiter Lauf über
+     OpenHands braucht zusätzlich die Sandbox des Buchs (Q429); über die Action läuft er im Repository. */
+  const needs = ["repoWrite"].concat(kiAiPath() === "openhands" && inputs.scope === "book" ? ["sandbox"] : []);
+  let erster = "";
+  try {
+    for (const kind of kinds){   // eine Art je Auftrag (#1389): eigener Satz, eigener Lauf
+      const one = Object.assign({}, inputs, {kind});
+      const id = String((await GW_PORTS.ai.start(kiAnalysisPrompt(one), {inputs:one, needs})) || "");
+      if (!erster) erster = id;
+      KI.runs = [{kind, label:kiKindLabel(kind), id, at:typeof nowIso === "function" ? nowIso() : ""}].concat(KI.runs || []).slice(0, 10);
+    }
+  } catch (e){
+    if (kiAnalyseOhneRepo(e)) return kiAnalyseGrund(e);
+    throw e;
   }
-  const viaOpenHands = kiAiPath() === "openhands";
+  const wer = kiAnalyseWer(erster), viaOpenHands = wer === "openhands" || wer === "OpenHands";
   if (!viaOpenHands && inputs.scope === "book" && typeof wholeBookStarted === "function") wholeBookStarted(inputs);
-  KI.msg = viaOpenHands
-    ? `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über die OpenHands-Verbindung gestartet. Der Stand steht unten; die Sandbox committet Ergebnis und Befunde ins Repository.`
-    : `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über die GitHub-Action gestartet. Die Action braucht ANTHROPIC_API_KEY oder OPENAI_API_KEY als Repository-Secret.`;
+  KI.msg = `${kinds.length === 1 ? "Analyse" : kinds.length + " Analysen"} über ${kiAnalyseWegText(wer)} gestartet. `
+    + (viaOpenHands ? "Der Stand steht unten; die Sandbox committet Ergebnis und Befunde ins Repository."
+      : wer === "action" || wer === "GitHub-Action" ? "Die Action braucht ANTHROPIC_API_KEY oder OPENAI_API_KEY als Repository-Secret."
+      : "Das Repository führt den Lauf aus; der Stand steht unten.");
   /* Hat eine andere Position übernommen (#1711), nennt der Satz sie und den Grund. */
   const uebernahme = GW_PORTS.ai && typeof GW_PORTS.ai.uebernahme === "function" ? String(GW_PORTS.ai.uebernahme() || "") : "";
   if (uebernahme) KI.msg += " " + uebernahme;
@@ -293,8 +337,11 @@ async function kiPanel(){
   const results = KI.tab === "analysis" ? await kiAnalysisResults() : {runs:[], review:""};
   const kindBoxes = KI_KINDS.map(([k, label]) => `<label style="display:inline-block;margin:2px 12px 2px 0;font-size:var(--font-13)"><input type="checkbox" name="kind" value="${k}"${KI.kind === k ? " checked" : ""}> ${esc(label)}</label>`).join("");
   const scope = KI.scope === "book" ? "book" : (chkScopeNumber(KI.scope) || "book");
-  const aiHint = kiAiPath() === "openhands" ? ""
-    : `<p class="dim" style="font-size:var(--font-12);margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundener KI-Verbindung und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`;
+  const aiHint = !kiAnalyseMoeglich()
+    ? `<p class="note warn" style="font-size:var(--font-12);margin:6px 0">${esc(kiAnalyseGrund())}</p>`
+    : !kiAnalyseHatVerbindungen() && kiAiPath() !== "openhands"
+      ? `<p class="dim" style="font-size:var(--font-12);margin:6px 0">Diese Analyse startet über die GitHub-Action des Buchs; sie braucht <code>ANTHROPIC_API_KEY</code> oder <code>OPENAI_API_KEY</code> als Repository-Secret. Mit verbundener KI-Verbindung und Zustimmung (Einstellungen › KI) läuft sie dort.</p>`
+      : "";
   const analysisForm = `<form data-ki="analysis">
     <div>${kindBoxes}</div>
     <div style="margin:8px 0"><label class="dim" for="ki-scope">Bereich</label> <select id="ki-scope" class="in" name="scope" style="max-width:320px">${kiOptions([["book", "Ganzes Buch"], ...kiChapterOptions()], scope)}</select>

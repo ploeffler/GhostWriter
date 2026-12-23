@@ -49,10 +49,10 @@ function make(over){
   let t = make({});
   for (const name of ["start", "status", "result", "cancel", "capabilities"]) assert.equal(typeof t.P.ai[name], "function", "GW_PORTS.ai." + name);
   assert.equal(t.P.ai.provider(), "action", "ohne Schlüssel läuft die Analyse über die Action");
-  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:true, cancel:true, cost:false, summary:false});
+  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:true, cancel:true, cost:false, summary:false, repoWrite:true}, "die Action läuft im Repository (#1869)");
   t.P.ai.use("openhands");
   assert.equal(t.P.ai.provider(), "openhands");
-  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:false, cancel:false, cost:true, summary:false}, "OpenHands liefert Einheiten-Fortschritt und Abbruch nicht zu");
+  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:false, cancel:false, cost:true, summary:false, repoWrite:true}, "OpenHands liefert Einheiten-Fortschritt und Abbruch nicht zu");
 
   // 1b. #1430: der Weg folgt Schlüssel und Zustimmung, nicht einer Konstante (ohne use())
   t = make({key:"sk-test"});

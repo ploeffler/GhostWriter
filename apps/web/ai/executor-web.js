@@ -129,7 +129,7 @@ function ohSandboxBereit(){
 function aiLaufOh(){
   return {
     name: "openhands",
-    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false}),
+    capabilities: () => ({progress:false, cancel:false, cost:true, summary:false, repoWrite:true}),
     /* Die Sandbox ist keine Zusage des Anschlusses, sondern Lage der App: Formulare, die eine vorhandene
        Sandbox brauchen (buchweiter Lauf), verlangen sie mit `needs:["sandbox"]`; alles andere startet wie bisher. */
     satisfies: need => need === "sandbox" ? ohSandboxBereit() : false,

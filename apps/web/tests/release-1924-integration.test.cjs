@@ -159,15 +159,17 @@ const warnung = t => String(vm.runInContext("OH_LAST.warn", t.ctx) || "");
   assert.equal(t.calls[0].o.body.includes(OPENAI_KEY), false, "kein Schlüssel im Rumpf");
   assert.equal(budgetVon(t, OPENAI_ROW).runs, 1);
 
-  /* 3b. Derselbe Weg aus dem Formular: der Klick auf „Analysieren“ erreicht den gewählten Dienst. */
+  /* 3b. Aus dem Formular gilt die ehrliche Regel (#1869): „Analyse“ braucht den Schreibzugriff aufs Repository.
+     Google liefert nur Text; der Klick startet nichts und nennt den Weg. */
   t = make({aiLib:{cloud_consent:{granted:true},
     accesses:{google:{enabled:true, position:1, limit_runs:5, key_name:"GEMINI_API_KEY", model:"gemini-2.0-flash"}}}});
   const ki = vm.runInContext("({kiStartAnalysis})", t.ctx);
-  assert.equal(await ki.kiStartAnalysis(form({scope:"2"}, ["language"])), "");
+  const problem = await ki.kiStartAnalysis(form({scope:"2"}, ["language"]));
+  assert.match(problem, /Schreibzugriff aufs Repository/, "Google bekommt keinen Skript-Auftrag");
+  assert.match(problem, /Google/, "die Meldung nennt den Dienst");
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(t.calls.length, 1, "der Formulareinstieg startet genau einen Lauf");
-  assert.match(t.calls[0].url, /generativelanguage\.googleapis\.com/, "Google aus dem Formular");
-  assert.equal(vm.runInContext("KI.runs[0].kind", t.ctx), "language");
+  assert.equal(t.calls.length, 0, "der Formulareinstieg startet nichts");
+  assert.equal(vm.runInContext("KI.runs.length", t.ctx), 0, "kein Lauf vorgemerkt");
 
   /* 3c. Ohne Zustimmung geht nichts hinaus – auch nicht über Google oder OpenAI. */
   for (const art of ["google", "openai"]){

@@ -52,9 +52,9 @@ function make(over){
   ctx.GW_PORTS.git = {dispatch:async (file, ref, inputs) => ctx.__dispatch(file, ref, inputs), listRuns:async () => [], runJobs:async () => [], cancelRun:async () => {}};
   ctx.GW_PORTS.ai = vm.runInContext("aiLaufAnschluss()", ctx);
   ctx.ohStart = ctx.__ohStart;
-  vm.runInContext(`GW_EXECUTORS.register("openai", () => ({name:"openai", capabilities:() => ({cost:true}),
+  vm.runInContext(`GW_EXECUTORS.register("openai", () => ({name:"openai", capabilities:() => ({cost:true, repoWrite:true}),
     start:(p, o) => Promise.resolve(__start("openai", p, o)), status:async () => ({}), result:async () => ({}), cancel:async () => ({})}));
-  GW_EXECUTORS.register("openai_compatible", () => ({name:"openai_compatible", capabilities:() => ({}),
+  GW_EXECUTORS.register("openai_compatible", () => ({name:"openai_compatible", capabilities:() => ({repoWrite:true}),
     start:(p, o) => Promise.resolve(__start("openai_compatible", p, o)), status:async () => ({}), result:async () => ({}), cancel:async () => ({})}));`, ctx);
   harness.run(ctx, ["ki-web.js"]);
   vm.runInContext("this.ki = {kiStartAnalysis, KI};", ctx);

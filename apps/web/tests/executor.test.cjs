@@ -58,7 +58,7 @@ function ports(over){
   const impl = t.api.gwExecutorMake("openhands");
   for (const fn of ["capabilities", "start", "status", "result", "cancel"]) assert.equal(typeof impl[fn], "function", fn);
   assert.equal(impl.name, "openhands");
-  assert.deepEqual(JSON.parse(JSON.stringify(impl.capabilities())), {progress:false, cancel:false, cost:true, summary:false},
+  assert.deepEqual(JSON.parse(JSON.stringify(impl.capabilities())), {progress:false, cancel:false, cost:true, summary:false, repoWrite:true},
     "die vier Fähigkeiten der Oberfläche bleiben der Vertrag");
 
   // 2. Unbekannter Executor: Klartext mit den bekannten Namen, kein Absturz
@@ -75,7 +75,8 @@ function ports(over){
   assert.equal(bad.code, "ai_lauf");
   assert.match(bad.message, /Einheiten-Fortschritt, Abbrechen/);
   assert.deepEqual(JSON.parse(JSON.stringify(bad.missing)), ["progress", "cancel"]);
-  assert.equal(t.api.gwExecutorCheck(impl, ["repoWrite"]).message.includes("Schreibzugriff aufs Repository"), true,
+  assert.equal(t.api.gwExecutorCheck(impl, ["repoWrite"]), null, "OpenHands schreibt im Repository (#1869)");
+  assert.equal(t.api.gwExecutorCheck(impl, ["streaming"]).message.includes("Live-Ausgabe"), true,
     "unbekannte Zusagen gelten als nicht vorhanden, solange sie niemand zusagt");
 
   await assert.rejects(() => t.api.gwExecutorWrap(impl).start("Analysiere.", {needs:["progress"]}),
@@ -93,7 +94,7 @@ function ports(over){
   // 7. Über GW_PORTS.ai: gleiche Fassade wie bisher, Prüfung nur, wenn ein Formular etwas verlangt
   t = ports({});
   assert.equal(t.P.ai.provider(), "openhands", "Schlüssel und Zustimmung: OpenHands");
-  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:false, cancel:false, cost:true, summary:false});
+  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:false, cancel:false, cost:true, summary:false, repoWrite:true});
   await assert.rejects(() => t.P.ai.start("Analysiere.", {needs:["cancel"]}), e => e.code === "ai_lauf" && /Abbrechen/.test(e.message));
   assert.equal(t.calls.starts, 0, "kein Start, wenn das Formular Abbrechen verlangt");
   assert.equal(await t.P.ai.start("Analysiere."), "conv-1");
@@ -104,7 +105,7 @@ function ports(over){
   // 8. Rückfall ohne Schlüssel bleibt die Action, ebenfalls hinter dem Rahmen
   t = ports({key:""});
   assert.equal(t.P.ai.provider(), "action");
-  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:true, cancel:true, cost:false, summary:false});
+  assert.deepEqual(JSON.parse(JSON.stringify(t.P.ai.capabilities())), {progress:true, cancel:true, cost:false, summary:false, repoWrite:true}, "die Action läuft im Repository (#1869)");
   await assert.rejects(() => t.P.ai.start("Analysiere.", {needs:["cost"]}), e => /Kostenanzeige/.test(e.message));
 
   console.log("executor.test.cjs: ok");
