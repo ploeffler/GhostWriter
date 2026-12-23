@@ -129,6 +129,12 @@ const FILES = {"chapters/01/sections/01.md":SEC1, "chapters/01/sections/02.md":S
   assert.equal(ctx.api.lesenFind(r1.text, "", 0), null);
   assert.equal(ctx.api.lesenFind(SEC3, "Dritter Abschnitt.", 0).from, SEC3.indexOf("Dritter"));
 
+  // Tabelle im Buchtext (#1817): die Zuordnung überspringt Striche und Trennzeile, die Zellentexte bleiben auffindbar
+  const tabelle = "| Name | Wert |\n|---|---:|\n| Albert | 4 |\n| Berta | 12 |";
+  const tplain = "Name Wert Albert 4 Berta 12", ttok = ctx.api.lesenMapTok(tplain, tabelle);
+  assert.equal(ctx.api.lesenOrig([], ttok[tplain.indexOf("Albert")]), tabelle.indexOf("Albert"));
+  assert.equal(ctx.api.lesenOrig([], ttok[tplain.indexOf("Berta")]), tabelle.indexOf("Berta"), "nach der Trennzeile stimmt die Stelle wieder");
+
   // Meldungen zum Speichern
   assert.equal(ctx.api.lesenSavedText({nothing:true}, "Gespeichert.").kind, "info");
   assert.match(ctx.api.lesenSavedText({local:true}, "Hinweis gespeichert.").text, /Nur auf diesem Gerät gespeichert/);

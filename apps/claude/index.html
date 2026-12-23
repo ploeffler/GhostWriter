@@ -643,7 +643,7 @@ async function show(view, arg){
       return desk("abschnitt-bearbeiten", d, "", "section:" + x.s.id);
     }
     if (view === "merge"){ crumbs(); return widget("aenderungen-uebernehmen", mergeData(), mergeNote()); }
-    if (view === "report"){ $("app").innerHTML = `<div class="one"><div class="card report"><button class="btn" data-go="back" style="margin-bottom:16px">‹ Zurück</button><p class="dim">${esc(S.report.path)}</p>${mdDoc(S.report.text)}</div></div>`; window.scrollTo(0, 0); return; }
+    if (view === "report"){ $("app").innerHTML = `<div class="one"><div class="card report"><button class="btn" data-go="back" style="margin-bottom:16px">‹ Zurück</button><p class="dim">${esc(S.report.path)}</p>${mdDoc(S.report.text, {links:true})}</div></div>`; window.scrollTo(0, 0); return; }
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; $("app").innerHTML = `<div class="one">${msgBox()}</div>`; }
 }
 function chkScopes(){
@@ -795,10 +795,47 @@ async function analysisQueue(kind, scope){
   } catch (e) { S.msg = failMsg(e); }
   return show("project");
 }
-function mdDoc(t){
+/* Tabellen (#1817): Kopfzeile, Trennzeile mit Ausrichtung, Fett/Kursiv/Code in den Zellen. Maskiert wird vorher (esc),
+   deshalb bleibt HTML in einer Zelle Text und nur die Zellinhalte werden ausgezeichnet. `\|` ist ein senkrechter Strich im Text.
+   Die Tabelle steht in einem eigenen Rahmen (.md-table), damit sich am Handy nur sie waagrecht verschiebt, nicht die Seite. */
+function mdCells(line){
+  const s = String(line).trim().replace(/^\|/, "").replace(/\|$/, ""), out = [];
+  let cur = "";
+  for (let i = 0; i < s.length; i++){
+    if (s[i] === "\\" && s[i + 1] === "|"){ cur += "|"; i++; continue; }
+    if (s[i] === "|"){ out.push(cur); cur = ""; continue; }
+    cur += s[i];
+  }
+  out.push(cur);
+  return out.map(c => c.trim());
+}
+const MD_TRENNZEILE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+function mdTable(head, delim, rows, inl){
+  const aligns = delim.map(c => /^:-+:$/.test(c) ? "center" : /^-+:$/.test(c) ? "right" : "");
+  const n = Math.max(head.length, rows.reduce((a, r) => Math.max(a, r.length), 0)), A = i => aligns[i] ? ` style="text-align:${aligns[i]}"` : "";
+  const th = `<thead><tr>${Array.from({length:n}, (_, i) => `<th${A(i)}>${inl(head[i] || "")}</th>`).join("")}</tr></thead>`;
+  const tb = rows.length ? `<tbody>${rows.map(r => `<tr>${Array.from({length:n}, (_, i) => `<td${A(i)}>${inl(r[i] || "")}</td>`).join("")}</tr>`).join("")}</tbody>` : "";
+  return `<div class="md-table"><table>${th}${tb}</table></div>`;
+}
+/* `opt.links` verlinkt nur `https`-Adressen. Ohne die Angabe bleibt es beim Rohtext: Leseansicht und Figurengespräch
+   zeigen den Buchtext unverändert (#1817). */
+function mdDoc(t, opt){
   const L = esc(t.replace(/^---\n[\s\S]*?\n---\n/, "")).split("\n"), out = []; let list = null;
-  const inl = x => x.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
-  for (const l of L){
+  const links = !!(opt && opt.links);
+  const inl = x => {
+    const s = links ? x.replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>') : x;
+    return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+  };
+  for (let i = 0; i < L.length; i++){
+    const l = L[i];
+    if (/\|/.test(l) && i + 1 < L.length && /\|/.test(L[i + 1]) && MD_TRENNZEILE.test(L[i + 1])){
+      if (list){ out.push(`</${list}>`); list = null; }
+      const head = mdCells(l), delim = mdCells(L[i + 1]), rows = [];
+      let j = i + 2;
+      while (j < L.length && /\|/.test(L[j])){ rows.push(mdCells(L[j])); j++; }
+      out.push(mdTable(head, delim, rows, inl));
+      i = j - 1; continue;
+    }
     const li = /^\s*(?:[-*]|\d+[.)])\s+(.*)/.exec(l);
     if (li){ if (!list){ list = /^\s*\d/.test(l) ? "ol" : "ul"; out.push(`<${list}>`); } out.push(`<li>${inl(li[1])}</li>`); continue; }
     if (list){ out.push(`</${list}>`); list = null; }
