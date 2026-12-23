@@ -1,4 +1,5 @@
 // KI-Symbol neben „Beschreibung“ (#1578, Q399): Vorschlag aus dem Buchinhalt, Übernahme nur nach Klick.
+// #1870 Teil C: jede eingerichtete KI-Verbindung arbeitet; der Buchkontext geht im Auftrag mit.
 // Aufruf: node apps/web/tests/ki-beschreibung.test.cjs
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
@@ -13,6 +14,9 @@ const YML = [
   '  description_short: "Ein Satz von früher."',
   "structure:",
   "  chapters: []",
+  "characters:",
+  '  - id: "vercingetorix"',
+  '    name: "Vercingetorix"',
   ""
 ].join("\n");
 const RUECK = "# Rückseite des Umschlags\n\n## Klappentext\n\nAlter Klappentext.\n\n## Über die Autorin\n\nKurz.\n";
@@ -40,7 +44,8 @@ function make(o){
     }
   };
   const stubs = {
-    S:{owner:"ploeffler", repo:"buch-repo", readRef:"buch/x", from:null, msg:null, book:{branch:"buch/x", title:"Der Gallische Krieg"}, cfg:{project:{title:"Der Gallische Krieg"}}},
+    S:{owner:"ploeffler", repo:"buch-repo", readRef:"buch/x", from:null, msg:null, book:{branch:"buch/x", title:"Der Gallische Krieg"},
+      cfg:{project:{title:"Der Gallische Krieg", author:"Asterix", language:"de"}, characters:[{id:"vercingetorix", name:"Vercingetorix"}]}},
     esc:s => String(s), document:doc, console, setTimeout, clearTimeout, Date, JSON, Object, Array, String, Number, Math, Promise, Set, RegExp, Error,
     getFile:async p => { if (!(p in repo)) throw {status:404, message:"fehlt: " + p}; return {text:repo[p], sha:"sha-" + p}; },
     prepareWork:async () => "arbeit/x",
@@ -49,6 +54,9 @@ function make(o){
     busy:t => busyTexte.push(t), show:v => shows.push(v), $:() => null,
     ohKey:() => (o.key === undefined ? "oh-key" : o.key),
     ohConsentOk:() => (o.consent === undefined ? true : o.consent),
+    kiAccessList:() => (o.verbindungen === undefined ? [] : o.verbindungen),
+    budgetEigener:row => String((row && row.type) || "") === "openai_compatible",
+    chapters:() => [{title:"Erstes Kapitel", sections:[{title:"Der Brief", short_description:"Ein Brief liegt herum."}]}],
     roleWhy:() => o.rolleGrund || "",
     GW_PORTS:{
       actions:{}, afterRender:undefined,
@@ -68,15 +76,16 @@ function make(o){
   vm.runInContext(s09, ctx); vm.runInContext(s11, ctx);
   Object.assign(ctx, stubs);
   vm.runInContext(modul, ctx);
-  vm.runInContext("this.api = {pskGrund, pskAuftrag, pskFelder, pskParse, pskStart, pskUebernehmen, pskVerwerfen, pskHtml, pskEinbau, pskGeaendert, PSK, setWarte:ms => { PSK_WARTE_MS = ms; }};", ctx);
+  vm.runInContext("this.api = {pskGrund, pskAuftrag, pskFelder, pskParse, pskStart, pskUebernehmen, pskVerwerfen, pskHtml, pskEinbau, pskGeaendert, pskBuchinhalt, pskKurz, PSK, PSK_KONTEXT_MAX, setWarte:ms => { PSK_WARTE_MS = ms; }};", ctx);
   ctx.api.setWarte(1);
   return {api:ctx.api, ctx, repo, commits, shows, starts, busyTexte, felder, label, box,
     root:(o.mitLabel === false ? {querySelector:() => null} : {querySelector:sel => sel === 'label[for="gw-desc"]' ? label : sel === "#psk-box" && label.eingefuegt ? {} : null})};
 }
 
 (async () => {
-  // 1. Ohne Schlüssel, ohne Zustimmung, ohne Schreibrecht: kein Symbol, keine Erklärung im Formular.
-  for (const [o, wort] of [[{key:""}, "Schlüssel"], [{consent:false}, "Zustimmung"], [{rolleGrund:"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}, "Leserechte"]]){
+  // 1. Ohne Verbindung, ohne Zustimmung (bei fremdem Dienst), ohne Schreibrecht: kein Symbol, keine Erklärung im Formular.
+  for (const [o, wort] of [[{key:""}, "KI-Verbindung"], [{consent:false}, "Zustimmung"],
+    [{rolleGrund:"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}, "Leserechte"]]){
     const m = make(o);
     assert.match(m.api.pskGrund(), new RegExp(wort), "Grund fehlt: " + wort);
     assert.equal(m.api.pskEinbau("projektdaten-bearbeiten", m.root), false, "ohne Voraussetzung kein Einbau");
@@ -84,6 +93,18 @@ function make(o){
     const r = await m.api.pskStart("beide");
     assert.equal(r.ok, false); assert.equal(m.starts.length, 0, "ohne Voraussetzung startet nichts");
   }
+
+  // 1b. #1870: Eine eingerichtete Verbindung genügt – ganz ohne OpenHands-Schlüssel. Ein eigener Server
+  // braucht keine Cloud-Zustimmung; der fremde Dienst schon.
+  const ohneOh = make({key:"", verbindungen:[{id:"anthropic", enabled:true, type:"anthropic"}]});
+  assert.equal(ohneOh.api.pskGrund(), "", "die Verbindung ersetzt den OpenHands-Schlüssel");
+  assert.equal(ohneOh.api.pskEinbau("projektdaten-bearbeiten", ohneOh.root), true, "mit Verbindung gibt es das Symbol");
+  const eigener = make({key:"", consent:false, verbindungen:[{id:"compat-2", enabled:true, type:"openai_compatible"}]});
+  assert.equal(eigener.api.pskGrund(), "", "ein eigener Server braucht die Cloud-Zustimmung nicht");
+  const fremd = make({key:"", consent:false, verbindungen:[{id:"anthropic", enabled:true, type:"anthropic"}]});
+  assert.match(fremd.api.pskGrund(), /Zustimmung/, "ohne Zustimmung kein fremder Dienst");
+  const aus = make({key:"", verbindungen:[{id:"anthropic", enabled:false, type:"anthropic"}]});
+  assert.match(aus.api.pskGrund(), /KI-Verbindung/, "eine ausgeschaltete Verbindung zählt nicht");
 
   // 2. Einbau nur im Formular „Projektdaten bearbeiten“, direkt hinter der Bezeichnung, genau einmal.
   const m = make();
@@ -95,10 +116,19 @@ function make(o){
   assert.equal(m.api.pskEinbau("projektuebersicht", m.root), false, "andere Seiten bekommen kein Symbol");
   assert.equal(m.api.pskEinbau("projektdaten-bearbeiten", make({mitLabel:false}).root), false, "ohne Feld kein Symbol");
 
-  // 3. Der Auftragssatz nennt Buch, Umfang, Stilquelle, Grenzen und die erwarteten Schlüssel.
+  // 3. Der Auftragssatz nennt Buch, Umfang, Grenzen und die erwarteten Schlüssel und trägt den Buchinhalt mit.
   const p = m.api.pskAuftrag("beide");
-  for (const teil of ["Der Gallische Krieg", "ploeffler/buch-repo", "buch/x", "Beschreibung", "Kurzbeschreibung", "Klappentext",
-    "ghostwriter.yml", "ki-muster.yml", "Speichere nichts", "description, description_short, blurb"]) assert.ok(p.includes(teil), "Auftrag ohne: " + teil);
+  for (const teil of ["Der Gallische Krieg", "Beschreibung", "Kurzbeschreibung", "Klappentext",
+    "Speichere nichts", "description, description_short, blurb", "--- Buchinhalt ---",
+    "Erstes Kapitel", "1.1 Der Brief – Ein Brief liegt herum.", "Figuren: Vercingetorix", "Sprache de"]) assert.ok(p.includes(teil), "Auftrag ohne: " + teil);
+  assert.ok(p.includes("lies keine Dateien"), "der Dienst braucht keinen Lesezugriff aufs Repository");
+  assert.ok(!p.includes("Lies dafür"), "die alte Anweisung, im Repository zu lesen, ist weg");
+  // Der Kontext ist gedeckelt, damit der Auftrag nicht unbegrenzt wächst.
+  const lang = make();
+  lang.ctx.S.cfg.structure = {chapters:Array.from({length:400}, (_, i) => ({title:"Kapitel " + i, sections:[{title:"Abschnitt mit einem sehr langen Titel " + i}]}))};
+  const kontext = lang.api.pskBuchinhalt();
+  assert.ok(kontext.length <= lang.api.PSK_KONTEXT_MAX + 20, "Kontext bleibt im Deckel: " + kontext.length);
+  assert.equal(lang.api.pskKurz("  a   b  ", 40), "a b", "Leerraum wird zusammengezogen");
   assert.deepEqual([...m.api.pskFelder("beschreibung")], ["description", "description_short"]);
   assert.deepEqual([...m.api.pskFelder("klappentext")], ["blurb"]);
 

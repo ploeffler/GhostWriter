@@ -345,7 +345,8 @@ async function kiPanel(){
       ${wholeBookPanel()}
       <section class="card"><b>Letzte Ergebnisse</b>${resultHtml}</section>`
     : KI.tab === "research" ? `<section class="card"><b>Recherche starten</b><p class="dim" style="margin:6px 0">Gesucht wird über die Connectoren der gewählten Verbindung. Ein Treffer ist ein Hinweis; Beleg ist nur der Volltext, den GhostWriter ins Repository legt (Herkunft „Connector“). Ist kein Connector bereit, übernimmt die GitHub-Action als Ersatz. Übernommen ins Manuskript wird erst nach deiner Bestätigung und Freigabe.</p>${researchForm}</section>${kiRechercheHtml()}`
-    : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die KI-Überarbeitung selbst bleibt im Chat.</p>${revForm}</section>
+    : KI.tab === "revision" ? `<section class="card"><b>Kapitelüberarbeitung vorbereiten</b><p class="dim" style="margin:6px 0">Prüft die Voraussetzungen und reiht die Rundumprüfung ein. Die Überarbeitung mit KI steht darunter (#1870).</p>${revForm}</section>
+       ${typeof kiKapitelPanel === "function" ? kiKapitelPanel() : ""}
        <section class="card"><b>Kapitel</b><table class="kv"><thead><tr><th>Kapitel</th><th>Stand</th><th>Hinweise</th></tr></thead><tbody>${revRows || '<tr><td colspan="3" class="dim">Keine Kapitel.</td></tr>'}</tbody></table></section>`
     : KI.tab === "lektorat" ? await lektoratPanel()
     : KI.tab === "import" ? await kiImportPanel()
@@ -414,7 +415,9 @@ document.addEventListener("click", async ev => {
   const kind = b.dataset.kiStart, form = b.closest("form");
   b.disabled = true; b.textContent = "Wird gestartet …";
   try {
-    const problem = kind === "analysis" ? await kiStartAnalysis(form) : kind === "research" ? await kiStartResearch(form) : await kiStartRevision(form);
+    const problem = kind === "analysis" ? await kiStartAnalysis(form) : kind === "research" ? await kiStartResearch(form)
+      : kind === "kapitel" && typeof kiKapitelStartForm === "function" ? await kiKapitelStartForm(form)
+      : await kiStartRevision(form);
     if (problem){ b.disabled = false; b.textContent = "Starten"; S.msg = {kind:"warn", html:esc(problem)}; return kiView(); }
     await kiView();
   } catch (e) {
