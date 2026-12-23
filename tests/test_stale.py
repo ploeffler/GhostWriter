@@ -95,6 +95,16 @@ class StaleTest(unittest.TestCase):
         self.assertIn('Als veraltet markiert', out)
         self.assertIn('1.1', out)
 
+    def test_plugin_part_in_back_matter_does_not_break_the_edition(self):
+        """Ein Plugin-Teil im Nachspann hat keine Datei und keinen Vermerk; die Auflage darf daran nicht abbrechen (#1860)."""
+        self.config['structure'].setdefault('back_matter', []).append(
+            {'id': 'mat-demo', 'kind': 'plugin', 'plugin': 'demo', 'part': 'liste', 'title': 'Demo'})
+        self.assertEqual(stale.warning_lines(self.base, self.config), [])
+        stale.mark(self.base, self.config, '1.1', 'Zeitzeugin widerspricht', date='2026-11-25')
+        lines = stale.warning_lines(self.base, self.config)
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith('1.1 '))
+
 
 if __name__ == '__main__':
     unittest.main()

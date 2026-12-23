@@ -2534,7 +2534,7 @@ def apply_timeline(base, config, data, choices):
 
 def section_paths(config):
     """{„N.M“ bzw. Titel eines Teils: Pfad der Datei}."""
-    out = {i['title']: i['path'] for _, i in matter_items(config)}
+    out = {i['title']: i['path'] for _, i in matter_items(config) if i.get('path')}   # Plugin-Teile haben keine Datei (#1860)
     for ci, ch in enumerate(config['structure']['chapters'], start=1):
         for si, sec in enumerate(ch['sections'], start=1):
             out[f'{ci}.{si}'] = sec['path']

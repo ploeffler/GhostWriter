@@ -153,7 +153,7 @@ def manuscript(base, config, sid):
         if s['id'] == sid:
             return section_file(Path(base), s)[3]
     for i in matter(config):
-        if i['id'] == sid:
+        if i['id'] == sid and i.get('path'):   # Plugin-Teil hat keine Datei (#1860)
             p = Path(base) / i['path']
             if p.is_file():
                 text = p.read_text(encoding='utf-8')
@@ -178,7 +178,7 @@ def digests(base, config, ids):
 def digests_at(base, config, ids, commit):
     """Fingerabdrücke der Fassung in commit (#406): Manuskript wie section_file, aus git show gelesen."""
     paths = {s['id']: s['path'] for _, s in sections(config)}
-    paths.update({i['id']: i['path'] for i in matter(config)})
+    paths.update({i['id']: i['path'] for i in matter(config) if i.get('path')})   # Plugin-Teile haben keine Datei (#1860)
     out = {}
     for sid in ids:
         if sid not in paths:

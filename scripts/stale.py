@@ -82,8 +82,10 @@ def stale_sections(base, config):
             note = section_file(Path(base), sec)[0].get('stale')
             if note:
                 out.append((f'{c}.{s}', sec, note))
-    from render_view import matter_items
+    from render_view import is_plugin_part, matter_items
     for _, item in matter_items(config):
+        if is_plugin_part(item):   # Plugin-Teil hat keine Datei, also keinen Vermerk (#1860)
+            continue
         note = section_file(Path(base), item)[0].get('stale')
         if note:
             out.append((item['id'], item, note))
