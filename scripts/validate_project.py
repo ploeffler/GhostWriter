@@ -19,7 +19,9 @@ Geprüft werden:
 - Vor- und Nachspann (structure.front_matter/back_matter, #57): Datei vorhanden,
   Kopf gegen schemas/matter.schema.json, ID, Art und Titel wie in ghostwriter.yml,
   ID passt zur Art (mat-widmung …), Datei unter matter/, jede Art höchstens einmal;
-  Verfasser und Ort/Datum nur bei Vorwort und Nachwort; Glossar ohne doppelte Begriffe
+  Verfasser und Ort/Datum nur bei Vorwort und Nachwort; Glossar ohne doppelte Begriffe.
+  Teile aus Plugins (kind: plugin, #1825) haben keine eigene Datei: eigene ID, mehrere
+  Teile je Plugin erlaubt, Plugin eingeschaltet und mit Hook back_matter (scripts/blocks.py)
 - Figuren (characters, #53): Datei, Kopf gegen schemas/character.schema.json,
   ID und Name wie in ghostwriter.yml, Beziehungen und `characters` in Abschnitten
   bzw. Teilen verweisen auf bekannte Figuren
@@ -362,6 +364,8 @@ def check_project(project_dir):
         if mid in matter_ids:
             errors.append(f'{config_path}: Vor-/Nachspann-ID doppelt: {mid}')
         matter_ids.add(mid)
+        if kind == 'plugin':   # Plugin-Teil (#1825): keine Datei, keine Artregel; Plugin und Hook prüft blocks.py
+            continue
         if kind in seen_kinds:
             errors.append(f'{config_path}: {MATTER[kind][1]} steht mehrfach im Vor-/Nachspann')
         seen_kinds.add(kind)
@@ -459,7 +463,7 @@ def check_project(project_dir):
             if r['to'] not in char_ids:
                 errors.append(f'{path}: Beziehung zu unbekannter Figur {r["to"]}')
     refs = [(base / s['path']) for ch in config['structure']['chapters'] for s in ch['sections']] + \
-           [(base / i['path']) for _, i in matter_items(config)]
+           [(base / i['path']) for _, i in matter_items(config) if i.get('path')]
     for path in refs:
         if not path.is_file():
             continue
@@ -701,6 +705,8 @@ def check_project(project_dir):
                         elif record and record.get('action') == 'granted':
                             errors.append(f'{section["path"]}: Abschnittsfreigabe in approvals.yml nicht zurückgenommen')
                 for _, item in matter_items(config):
+                    if not item.get('path'):   # Plugin-Teil (#1825): Freigabe führt das Plugin, nicht der Kern
+                        continue
                     head, _, _, manuscript = section_file(base, item)
                     record = latest.get(('matter', item['id']))
                     if head.get('status') == 'approved':

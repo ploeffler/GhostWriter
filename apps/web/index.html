@@ -6002,7 +6002,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.27", APP_BUILD = "cd33df79b8d8", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.27", APP_BUILD = "5377ef24c56e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9090,11 +9090,85 @@ function pluginFieldHtml(name, key, sc, value, required, disabled){
   const hint = (required ? '<div class="dim">Pflichtfeld</div>' : "") + (help ? `<div class="dim">${esc(help)}</div>` : "");
   const kind = Array.isArray(sc.enum) ? "enum" : sc.type === "boolean" ? "bool" : sc.type === "integer" || sc.type === "number" ? "number" : sc.type === "object" || sc.type === "array" ? "json" : "text";
   const empty = value === undefined || value === null ? "" : value, common = `id="${esc(id)}" data-plugin-field="${esc(key)}" data-plugin-kind="${kind}"${disabled ? " disabled" : ""}`;
+  if (kind === "json"){
+    const list = pluginListItem(sc);
+    if (list) return pluginListHtml(key, id, title, hint, list, empty, disabled);
+  }
   if (kind === "enum") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option>${sc.enum.map(v => `<option value="${esc(String(v))}"${String(empty) === String(v) ? " selected" : ""}>${esc(String(v))}</option>`).join("")}</select>${hint}</label>`;
   if (kind === "bool") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<select ${common} style="width:100%"><option value="">nicht gesetzt</option><option value="true"${empty === true ? " selected" : ""}>an</option><option value="false"${empty === false ? " selected" : ""}>aus</option></select>${hint}</label>`;
   if (kind === "number") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<input type="number" ${common} value="${esc(empty)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">${hint}</label>`;
   if (kind === "json") return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<textarea ${common} rows="4" style="width:100%" placeholder="JSON oder leer">${esc(empty === "" ? "" : JSON.stringify(empty, null, 2))}</textarea>${hint}</label>`;
   return `<label style="display:block;margin:6px 0;font-size:var(--font-13)">${title}<input type="text" ${common} value="${esc(empty)}"${sc.pattern ? ` pattern="${esc(sc.pattern)}"` : ""} style="width:100%">${hint}</label>`;
+}
+/* Liste in Plugin-Einstellungen (#1825): ein Feld für Listen von Werten oder von einfachen Objekten (z. B. Spalten eines Verzeichnisses).
+   Verschachtelte Listen und freie Objekte bleiben das JSON-Feld; alles andere wäre im Chat nicht bedienbar. */
+function pluginScalarKind(sc){
+  if (!sc || typeof sc !== "object" || Array.isArray(sc)) return null;
+  if (Array.isArray(sc.enum)) return "enum";
+  if (sc.type === "boolean") return "bool";
+  if (sc.type === "integer" || sc.type === "number") return "number";
+  return sc.type === "string" ? "text" : null;
+}
+function pluginListItem(sc){
+  const items = sc && !Array.isArray(sc) ? sc.items : null;
+  if (!items || typeof items !== "object" || Array.isArray(items)) return null;
+  const own = pluginScalarKind(items);
+  if (own) return {scalar:true, kind:own, schema:items, props:[]};
+  if (items.type !== "object" || !items.properties || typeof items.properties !== "object" || Array.isArray(items.properties)) return null;
+  const props = [];
+  for (const [k, v] of Object.entries(items.properties)){
+    const kind = pluginScalarKind(v);
+    if (!kind) return null;
+    props.push([k, v, kind]);
+  }
+  return props.length ? {scalar:false, kind:"object", schema:items, props} : null;
+}
+function pluginCellHtml(col, kind, sc, value, disabled){
+  const common = `data-plugin-cell="${esc(col)}" data-cell-kind="${kind}"${disabled ? " disabled" : ""}`, v = value === undefined || value === null ? "" : value;
+  if (kind === "enum") return `<select ${common} style="width:100%"><option value=""></option>${(sc.enum || []).map(x => `<option value="${esc(String(x))}"${String(v) === String(x) ? " selected" : ""}>${esc(String(x))}</option>`).join("")}</select>`;
+  if (kind === "bool") return `<select ${common} style="width:100%"><option value=""></option><option value="true"${v === true ? " selected" : ""}>an</option><option value="false"${v === false ? " selected" : ""}>aus</option></select>`;
+  if (kind === "number") return `<input type="number" ${common} value="${esc(v)}"${sc.minimum != null ? ` min="${esc(sc.minimum)}"` : ""}${sc.maximum != null ? ` max="${esc(sc.maximum)}"` : ""} step="${sc.type === "integer" ? "1" : "any"}" style="width:100%">`;
+  return `<input type="text" ${common} value="${esc(v)}" style="width:100%">`;
+}
+function pluginRowHtml(item, value, disabled){
+  const cells = item.scalar ? `<td>${pluginCellHtml("wert", item.kind, item.schema, value, disabled)}</td>`
+    : item.props.map(([k, sc, kind]) => `<td>${pluginCellHtml(k, kind, sc, (value || {})[k], disabled)}</td>`).join("");
+  return `<tr data-plugin-row>${cells}<td class="dim" style="white-space:nowrap"><button class="link" data-act="plugin-row-up" title="nach oben"${disabled ? " disabled" : ""}>↑</button> <button class="link" data-act="plugin-row-down" title="nach unten"${disabled ? " disabled" : ""}>↓</button> <button class="link" data-act="plugin-row-del" title="entfernen"${disabled ? " disabled" : ""}>✕</button></td></tr>`;
+}
+function pluginListHtml(key, id, title, hint, item, value, disabled){
+  const rows = (Array.isArray(value) ? value : []).map(v => pluginRowHtml(item, v, disabled)).join("");
+  const head = (item.scalar ? [["wert", item.schema]] : item.props).map(([k, sc]) => `<th>${esc(pluginText(sc.title, pluginLang()) || k)}</th>`).join("");
+  return `<fieldset data-plugin-list="${esc(key)}" style="margin:6px 0;font-size:var(--font-13);min-width:0"><legend>${title}</legend>
+    <div style="overflow-x:auto"><table style="width:100%"><thead><tr>${head}<th></th></tr></thead><tbody data-plugin-rows>${rows}</tbody></table></div>
+    <template data-plugin-template>${pluginRowHtml(item, undefined, disabled)}</template>
+    <button class="link" data-act="plugin-row-add"${disabled ? " disabled" : ""}>+ Zeile</button>
+    <input type="hidden" id="${esc(id)}" data-plugin-field="${esc(key)}" data-plugin-kind="list"${item.scalar ? ' data-plugin-scalar="1"' : ""}${disabled ? " disabled" : ""}>
+    ${hint}</fieldset>`;
+}
+/* Zeile hinzufügen, entfernen oder verschieben; die Werte liest savePluginSettings aus den Zeilen (pluginFieldValue). */
+function pluginRowAction(act, btn){
+  const list = btn.closest && btn.closest("[data-plugin-list]"), rows = list && list.querySelector("[data-plugin-rows]"), row = btn.closest("[data-plugin-row]"), tpl = list && list.querySelector("template[data-plugin-template]");
+  if (act === "plugin-row-add"){ const first = tpl && tpl.content && tpl.content.firstElementChild; if (rows && first) rows.appendChild(first.cloneNode(true)); }
+  else if (act === "plugin-row-del"){ if (row && row.remove) row.remove(); }
+  else if (act === "plugin-row-up"){ if (row && rows && row.previousElementSibling) rows.insertBefore(row, row.previousElementSibling); }
+  else if (act === "plugin-row-down"){ if (row && rows && row.nextElementSibling) rows.insertBefore(row.nextElementSibling, row); }
+}
+function pluginCellValue(el){
+  const kind = el.dataset.cellKind, raw = String(el.value == null ? "" : el.value).trim();
+  if (!raw) return undefined;
+  if (kind === "bool") return raw === "true";
+  if (kind === "number"){ const n = Number(raw); if (!Number.isFinite(n)) throw {message:`„${el.dataset.pluginCell}“ ist keine Zahl.`}; return n; }
+  return raw;
+}
+function pluginListValue(el){
+  const list = el.closest && el.closest("[data-plugin-list]"), scalar = el.dataset.pluginScalar === "1", out = [];
+  for (const row of (list && list.querySelectorAll("[data-plugin-row]")) || []){
+    const cells = [...(row.querySelectorAll("[data-plugin-cell]") || [])], value = {};
+    for (const cell of cells){ const v = pluginCellValue(cell); if (v !== undefined) value[cell.dataset.pluginCell] = v; }
+    if (scalar){ const v = cells.length ? pluginCellValue(cells[0]) : undefined; if (v !== undefined) out.push(v); }
+    else if (Object.keys(value).length) out.push(value);
+  }
+  return out.length ? out : undefined;
 }
 function pluginSettingsForm(r){
   const props = pluginSchemaProps(r.schema), keys = Object.keys(props);
@@ -9214,6 +9288,7 @@ async function savePlugins(){
 function pluginBack(){ return bookSettingsBack() || settingsView("plugins"); }
 function pluginFieldValue(el){
   const kind = el.dataset.pluginKind, raw = String(el.value == null ? "" : el.value).trim();
+  if (kind === "list") return pluginListValue(el);
   if (!raw) return undefined;
   if (kind === "bool") return raw === "true";
   if (kind === "number"){ const n = Number(raw); if (!Number.isFinite(n)) throw {message:`„${el.dataset.pluginField}“ ist keine Zahl.`}; return n; }
@@ -10041,6 +10116,7 @@ document.addEventListener("click", async ev => {
   if (a === "lib-plugin-config"){ ev.preventDefault(); const d = $("plugin-cfg-" + b.dataset.plugin); if (d){ d.open = true; const f = d.querySelector && d.querySelector("input, select, textarea"); if (f && f.focus) f.focus(); } }
   if (a === "lib-plugin-save"){ ev.preventDefault(); const name = b.dataset.plugin, el = $("plugin-msg-" + name);
     try { await savePluginSettings(name); } catch (e) { if (el) el.textContent = errText(e); else { S.msg = failMsg(e); return pluginBack(); } } }
+  if (a === "plugin-row-add" || a === "plugin-row-del" || a === "plugin-row-up" || a === "plugin-row-down"){ ev.preventDefault(); return pluginRowAction(a, b); }
 });
 /* Der Schieberegler wirkt beim Ziehen sofort (#1383); „change“ nennt den gespeicherten Wert. */
 document.addEventListener("input", ev => {
