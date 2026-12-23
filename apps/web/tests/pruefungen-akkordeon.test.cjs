@@ -129,5 +129,38 @@ const leer = {querySelector(){ return {dataset:{sectionId:"s12", chapterId:"k1"}
 assert.equal(ctx3.api.abschnittChecksApply(leer), false, "ohne Prüf-Karte kein Einsatz im Abschnitt");
 assert.equal(ctx3.api.kapitelChecksApply(leer), false, "ohne Prüf-Karte kein Einsatz im Kapitel");
 
+/* ---------- ungespeicherter Text im Abschnitt bleibt über Bericht und Lauf stehen ---------- */
+const klicks = [];
+const ms = {value:"Neuer Text", dispatchEvent(){ klicks.push("input"); }};
+const knoten = {tag:"ansicht"};
+const app = {firstElementChild:knoten, innerHTML:"", appendChild(){}};
+const ctx4 = {GW_PORTS:{}, console, esc:String, Event:function(t){ this.type = t; },
+  document:{getElementById:id => id === "gw-ms" ? ms : id === "app" ? app : null,
+    addEventListener:(t, h) => { if (t === "click") ctx4.klick = h; }},
+  S:{view:"section", sec:{id:"s12"}}, crumbs(){}, window:{scrollTo(){}}};
+vm.createContext(ctx4);
+vm.runInContext([read("../shared/s01-kern.js"), read("../shared/s06-darstellung.js"),
+  "\nS.view = \"section\"; S.sec = {id:\"s12\"};\nthis.api = {secKeepSet, secKeepTake, secDraftSet, secDraftTake};"].join("\n"), ctx4);
+
+// Bericht öffnen: die Ansicht wird gemerkt und beim Zurück wieder eingesetzt
+ctx4.api.secKeepSet();
+assert.equal(ctx4.api.secKeepTake("s11"), null, "anderer Abschnitt bekommt die gemerkte Ansicht nicht");
+ctx4.api.secKeepSet();
+assert.equal(ctx4.api.secKeepTake("s12"), knoten, "derselbe Abschnitt bekommt seine Ansicht zurück");
+assert.equal(ctx4.api.secKeepTake("s12"), null, "die Ansicht wird nur einmal zurückgegeben");
+
+// Lauf starten: nur der Text wird gemerkt und nach dem Neuzeichnen zurückgeholt
+const knopf = (data) => ({dataset:data, hasAttribute:n => n in data, closest:() => ({dataset:data, hasAttribute:n => n in data})});
+ctx4.klick({target:{closest:() => knopf({act:"run"})}});
+assert.equal(ctx4.api.secDraftTake("s12"), "Neuer Text", "Text nach „Prüfung starten“ gemerkt");
+assert.equal(ctx4.api.secDraftTake("s12"), null, "der gemerkte Text wird nur einmal genutzt");
+ctx4.klick({target:{closest:() => knopf({a:"analysis.queue"})}});
+assert.equal(ctx4.api.secDraftTake("s12"), "Neuer Text", "Text nach dem Einreihen gemerkt");
+ctx4.klick({target:{closest:() => knopf({act:"save"})}});
+assert.equal(ctx4.api.secDraftTake("s12"), null, "Speichern verwirft den gemerkten Text");
+ctx4.klick({target:{closest:() => knopf({"data-report":"editorial/x.md"})}});
+assert.equal(ctx4.api.secDraftTake("s12"), null, "Bericht merkt die Ansicht, nicht den Text");
+assert.equal(ctx4.api.secKeepTake("s12"), knoten, "Bericht merkt die Ansicht des Abschnitts");
+
 console.log("pruefungen-akkordeon.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
