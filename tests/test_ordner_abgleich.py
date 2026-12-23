@@ -39,6 +39,8 @@ class OrdnerAbgleich(unittest.TestCase):
         self.zweit = self.base / 'zweit'
         subprocess.run(['git', 'clone', '-q', '-b', 'main', str(self.origin), str(self.zweit)], check=True,
                        capture_output=True)
+        for key, wert in (('user.email', 'test@example.org'), ('user.name', 'Test')):
+            git(self.zweit, 'config', key, wert)
 
     def tearDown(self):
         self.tmp.cleanup()
