@@ -4,6 +4,8 @@ Dieses Repository ist ein GhostWriter-Repository: ein einzelnes Buch, eine **Bib
 
 ## Immer
 
+**Erster Schritt: Stand abgleichen (#1820).** Vor der ersten Antwort prüfen, ob der Arbeitsordner auf dem Stand des entfernten Branches ist, und nur vorspulen: `python3 scripts/ordner_abgleich.py . --branch <Branch>`. Das Ergebnis nennen („Stand aktuell (a9434f5)“); bei nicht gespeicherten Änderungen, auseinandergelaufenem Branch oder laufendem Auftrag im Ordner anhalten, es sagen und nichts überschreiben. Kein `reset --hard`, kein Force, kein Push.
+
 1. **Zuerst `START.md`:** Vor der ersten Antwort `START.md` lesen und Abschnitt 0 (Wiedereinstieg) befolgen. Ausnahme: Programmarbeit im Hauptrepository; dort Buch-Einstieg, Wiedereinstieg, Widgets und Buchprofil überspringen. Der Ablauf steht vollständig dort; einen allgemeinen Skill `ghostwriter` mit eigenem Ablauf gibt es nicht mehr (#569).
 2. **Darstellungsmodus vor der ersten Ansicht:** Zuerst die Bediensprache nach `START.md` bestimmen. Bei Englisch standardmäßig Text oder unterstützte native Chat-Elemente verwenden; die Widgets sind übersetzt (UI 0.80.0, alle 49 Vorlagen) und lassen sich mit `--ui-ref` ausdrücklich zeigen. Bei Deutsch zeigt Claude Widgets; `--text` verwenden, wenn ein Widget nicht erscheint oder der Benutzer Text verlangt (`templates/ui/BEFUELLUNG.md`, „Darstellungsmodus“).
 3. **Repository-Name:** `render_view.py` immer mit `--repo <owner>/<repo>` dieses Repositorys aufrufen.
