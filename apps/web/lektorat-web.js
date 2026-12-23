@@ -90,6 +90,208 @@ async function lektoratFactStart(){
   LEK.msg = "Faktencheck gestartet. Das Ergebnis mit Quellen kommt ins Änderungspaket.";
   return kiView();
 }
+/* ---------- Prüfungen direkt (#1871, Q541) ----------
+   Struktur, Schlusskorrektur, Gedächtnis und Qualität laufen über „Gleich jetzt“ im Browser gegen die eingestellte
+   KI-Quelle. Ergebnis ist ein Prüfbericht in editorial/ samt Eintrag in editorial/checks.yml und, soweit die Antwort
+   Befunde nennt, eine Befunddatei für die Hinweisdurchsicht. Der Manuskripttext bleibt unverändert; ein Bericht ist
+   keine Freigabe. Ganze Buch-Läufe und der Weg über OpenHands folgen in #1160 bzw. Q542. */
+const PRUEF_KI = {
+  struktur: {kind:"structure", label:"Strukturlektorat", art:"aufbau", kiArt:"struktur",
+    regeln:"Du bist Lektor für Struktur. Prüfe Leseversprechen, Kausalität, Motivation, Figurenentwicklung, Chronologie, Wissensstände, Tempo, Übergänge und Informationsverteilung. Satzpolitur zurückstellen, wenn Passagen strukturell geändert werden müssten. Keine neue Handlung oder Strukturentscheidung erfinden."},
+  schluss: {kind:"proofreading", label:"Schlusskorrektur", art:"sprache", kiArt:"korrektur",
+    regeln:"Du bist Korrektor. Prüfe Rechtschreibung, Grammatik, Zeichensetzung, fehlende oder doppelte Wörter, Namen, Zahlen, Schreibweisen, Verweise, Überschriften und Absatzmarkierungen. Nenne jede Stelle auffindbar. Größere Struktur- oder Stimmprobleme nur melden, nicht still überarbeiten."},
+  gedaechtnis: {kind:"story_memory", label:"Buchgedächtnis", art:"kontinuitaet", kiArt:"gedaechtnis",
+    regeln:"Du prüfst die Kontinuität. Prüfe den mitgeschickten Text auf Widersprüche bei Figuren, Orten, Zeiten, Gegenständen, Fakten und Wissensständen. Grundlage ist nur dieser Text; Widersprüche zu nicht mitgeschickten Teilen kannst du nicht feststellen und behauptest du nicht. Unbelegtes als Frage kennzeichnen, nichts erfinden."},
+  qualitaet: {kind:"quality_correction", label:"Qualitätsprüfung", art:"buchweit", kiArt:"qualitaet",
+    regeln:"Du prüfst die redaktionelle Qualität. Bewerte die fünf Kriterien Erzählstimme, Kontinuität/Buchgedächtnis, Figurenwissen, Tempo/Spannung und Sprache je mit Belegstelle auf der Skala 4 erfüllt, 3 trägt, 2 schwach, 1 verfehlt. Alle mindestens 3: bestanden (alle 4) oder bestanden mit Hinweisen (mindestens eine 3). Ein Kriterium unter 3: nicht bestanden. Blockierende Befunde bleiben blockierend."}
+};
+const PRUEF_FORMAT = `Antworte auf Deutsch und NUR in diesem Format:
+<<<BERICHT
+<Markdown-Bericht: Buch und Umfang, geprüfte Textfassung, Befunde mit Fundstelle und Schweregrad, offene Punkte, Gesamteinschätzung>
+BERICHT>>>
+<<<BEFUNDE
+[{"abschnitt":"<Nummer wie 1.2 aus der Abschnittsliste>","schweregrad":"gering|mittel|wesentlich|blockierend","art":"rechtschreibung|zeichensetzung|grammatik|wiederholung|satzbau|sprache|fakt|kontinuitaet|ton|aufbau|buchweit","befund":"<was offen ist>","richtung":"<mögliche Änderungsrichtung>"}]
+BEFUNDE>>>
+<<<ERGEBNIS
+passed | passed_with_notes | failed | incomplete
+ERGEBNIS>>>
+Ändere nichts am Text. Erfinde keine Stellen, Zitate, Zahlen oder Quellen. Ist nichts offen, schreibe in BEFUNDE [].`;
+const PRUEF_ARTEN = ["rechtschreibung", "zeichensetzung", "grammatik", "wiederholung", "satzbau", "sprache", "fakt", "kontinuitaet", "ton", "aufbau", "buchweit"];
+const PRUEF_SCHWERE = ["gering", "mittel", "wesentlich", "blockierend"];
+const PRUEF_RESULT_MAP = {"passed":"passed", "bestanden":"passed", "passed with notes":"passed_with_notes",
+  "bestanden mit hinweisen":"passed_with_notes", "failed":"failed", "nicht bestanden":"failed",
+  "incomplete":"incomplete", "unvollständig":"incomplete", "unvollstaendig":"incomplete",
+  "nicht vollständig prüfbar":"incomplete", "nicht vollstaendig pruefbar":"incomplete",
+  "unknown":"unknown", "unbekannt":"unknown"};
+const PRUEF_RESULT_TEXT = {passed:"bestanden", passed_with_notes:"bestanden mit Hinweisen", failed:"nicht bestanden", incomplete:"unvollständig", unknown:"Ergebnis unbekannt"};
+const PRUEF_HEAD = "# Prüfprotokoll (#331): gelaufene Prüfungen mit Umfang, Fassung und Ergebnis.\n# Ein Eintrag ist keine Freigabe. Pflege: python3 scripts/checks.py record …\n";
+const PRUEF_RE = {bericht:/<<<BERICHT\n?([\s\S]*?)BERICHT>>>/, befund:/<<<BEFUNDE\n?([\s\S]*?)BEFUNDE>>>/, ergebnis:/<<<ERGEBNIS\n?([\s\S]*?)ERGEBNIS>>>/};
+function pruefErgebnis(raw){
+  const k = String(raw || "").toLowerCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ").trim();
+  return PRUEF_RESULT_MAP[k] || "unknown";
+}
+function pruefParse(text){
+  const body = String(text || ""), pick = re => { const m = re.exec(body); return m ? m[1].trim() : ""; };
+  const raw = pick(PRUEF_RE.befund);
+  let befunde = null;
+  if (raw){ try { const d = JSON.parse(raw); if (Array.isArray(d)) befunde = d; } catch (e) {} }
+  return {bericht:pick(PRUEF_RE.bericht) || body.trim(), ergebnis:pruefErgebnis(pick(PRUEF_RE.ergebnis)), befunde};
+}
+function pruefZiel(scope){
+  const t = typeof kiScopeTarget === "function" ? kiScopeTarget(scope) : null;
+  return t && (t.kind === "section" || t.kind === "chapter") ? t : null;
+}
+function pruefKiQuelle(){ return typeof kiQuelle === "function" ? kiQuelle() : {kind:"none", why:"Keine KI-Quelle."}; }
+function pruefKiReady(art, scope){
+  if (!PRUEF_KI[art]) return false;
+  const q = pruefKiQuelle();
+  if (q.kind === "none" || q.kind === "webgpu") return false;
+  return !!pruefZiel(scope);
+}
+function pruefKiWhy(art, scope){
+  if (!PRUEF_KI[art]) return "Diesen Auftrag gibt es hier nicht.";
+  const q = pruefKiQuelle();
+  if (q.kind === "none") return q.why || "Keine KI-Quelle.";
+  if (q.kind === "webgpu") return "Prüfberichte brauchen einen lokalen Server oder einen Schlüssel; das Modell im Browser ist dafür zu klein.";
+  if (!pruefZiel(scope)) return "Prüfungen gibt es je Abschnitt und je Kapitel, nicht für das ganze Buch.";
+  return "";
+}
+async function pruefText(scope, ref){
+  const t = pruefZiel(scope); if (!t) throw {message:"Bereich nicht gefunden."};
+  const teile = [], ids = [], texte = {}; let commit = "";
+  if (t.kind === "chapter"){
+    const ci = chapters().indexOf(t.chapter);
+    for (const [si, s] of (t.chapter.sections || []).entries()){
+      const f = await getFile(s.path, ref, true), ms = msOf(f.text);
+      commit = commit || String(f.commit || "");
+      const nr = `${ci + 1}.${si + 1}`;
+      ids.push({id:s.id, nr}); texte[s.id] = ms;
+      if (ms.trim()) teile.push(`## ${nr} ${s.title}\n\n${ms}`);
+    }
+  } else {
+    const ci = chapters().indexOf(t.chapter), si = (t.chapter.sections || []).indexOf(t.section), nr = `${ci + 1}.${si + 1}`;
+    const f = await getFile(t.section.path, ref, true), ms = msOf(f.text);
+    commit = String(f.commit || "");
+    ids.push({id:t.section.id, nr}); texte[t.section.id] = ms;
+    if (ms.trim()) teile.push(`## ${nr} ${t.section.title}\n\n${ms}`);
+  }
+  return {text:teile.join("\n\n"), ids, texte, commit, label:t.label};
+}
+function pruefAuftrag(meta, t){
+  return `BEREICH: ${t.label}\nAUFGABE: ${meta.label}. ${meta.regeln}\n\nABSCHNITTE (Nummer = Kennung für Befunde)\n${t.ids.map(x => `${x.nr} = ${x.id}`).join("\n")}\n\nTEXT\n${t.text}`;
+}
+function pruefAbschnitt(w, t){
+  const v = String(w == null ? "" : w).trim(); if (!v) return "";
+  const sid = typeof lektoratSectionId === "function" ? lektoratSectionId(v) : "";
+  if (sid) return sid;
+  if (t.ids.some(x => x.id === v)) return v;
+  return t.ids.length === 1 ? t.ids[0].id : "";
+}
+function pruefBefunde(list, t, meta){
+  const out = [];
+  (list || []).forEach(b => {
+    if (!b || typeof b !== "object") return;
+    const befund = String(b.befund || "").trim(), abschnitt = pruefAbschnitt(b.abschnitt, t);
+    if (!befund || !abschnitt) return;
+    out.push({abschnitt, schweregrad:PRUEF_SCHWERE.includes(String(b.schweregrad || "")) ? String(b.schweregrad) : "mittel",
+      art:PRUEF_ARTEN.includes(String(b.art || "")) ? String(b.art) : meta.art, befund, richtung:String(b.richtung || "").trim()});
+  });
+  return out;
+}
+function pruefBefundYml(bericht, befunde){
+  return window.jsyaml.dump({bericht, befunde:befunde.map((b, i) => {
+    const e = {id:`b-${String(i + 1).padStart(3, "0")}`, abschnitt:b.abschnitt, schweregrad:b.schweregrad, art:b.art, befund:b.befund};
+    if (b.richtung) e.richtung = b.richtung;
+    e.status = "offen";
+    return e;
+  })}, {lineWidth:-1, noRefs:true});
+}
+function pruefJetzt(){
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return {date:`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time:`${p(d.getHours())}:${p(d.getMinutes())}`};
+}
+async function pruefPfad(meta, scope, endung, work){
+  const basis = `editorial/pruefung-${meta.kiArt}-${slug(scope)}-${pruefJetzt().date}`;
+  const da = new Set((await listDir("editorial", work)).map(e => e.name));
+  let pfad = basis + endung, n = 2;
+  while (da.has(pfad.replace(/^editorial\//, ""))) pfad = `${basis}-${n++}${endung}`;
+  return pfad;
+}
+async function pruefEintrag(entries, meta, scope, p, bericht, t){
+  const nums = entries.map(e => (/^pr-(\d+)$/.exec(String((e && e.id) || "")) || [])[1]).filter(Boolean).map(Number);
+  const jetzt = pruefJetzt(), eintrag = {id:`pr-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, "0")}`,
+    kind:meta.kind, scope:[scope], date:jetzt.date, time:jetzt.time, result:p.ergebnis};
+  if (/^[0-9a-f]{7,40}$/.test(String(t.commit || ""))) eintrag.commit = String(t.commit);
+  const dg = {};
+  for (const x of t.ids){ const d = await sha16(t.texte[x.id] || ""); if (d) dg[x.id] = d; }
+  if (Object.keys(dg).length) eintrag.digests = dg;
+  eintrag.report = bericht;
+  if (p.befunde) eintrag.notes = p.befunde.length;
+  if (p.note) eintrag.note = p.note;
+  return eintrag;
+}
+async function pruefDateien(meta, scope, t, p, q, r, work){
+  const berichtPfad = await pruefPfad(meta, scope, ".md", work), befundPfad = berichtPfad.replace(/\.md$/, ".yml");
+  const befunde = p.befunde ? pruefBefunde(p.befunde, t, meta) : null, hinweise = [];
+  if (r.truncated) hinweise.push(`Text gekürzt: geprüft wurden nur die ersten ${KI_SHORT_MAX.toLocaleString("de-DE")} Zeichen.`);
+  if (p.ergebnis === "unknown") hinweise.push("Ergebnis aus der Antwort nicht lesbar.");
+  if (befunde && befunde.length < p.befunde.length) hinweise.push(`${p.befunde.length - befunde.length} ${p.befunde.length - befunde.length === 1 ? "Befund" : "Befunde"} ohne gültige Abschnittsangabe nicht übernommen.`);
+  const entries = await pruefBestand(work);
+  const eintrag = await pruefEintrag(entries, meta, scope, Object.assign({}, p, {befunde, note:hinweise.join(" ")}), berichtPfad, t);
+  const md = [`# Prüfbericht: ${meta.label} für ${t.label}`, "",
+    `- Bereich: ${t.label}`, `- Abschnitte: ${t.ids.map(x => x.nr).join(", ")}`,
+    `- Geprüfte Fassung: ${eintrag.commit || "Arbeitsstand"}`, `- Quelle: ${q.label || "KI"}${r.model ? " (" + r.model + ")" : ""}`,
+    `- Datum: ${eintrag.date}, ${eintrag.time}`, `- Ergebnis: ${PRUEF_RESULT_TEXT[p.ergebnis] || p.ergebnis}`,
+    ...(hinweise.length ? [`- Grenze: ${hinweise.join(" ")}`] : []), "", p.bericht, ""].join("\n");
+  const files = [{path:berichtPfad, content:md}];
+  if (befunde) files.push({path:befundPfad, content:pruefBefundYml(berichtPfad, befunde)});
+  files.push({path:"editorial/checks.yml", content:PRUEF_HEAD + window.jsyaml.dump({checks:entries.concat([eintrag])}, {lineWidth:-1, noRefs:true})});
+  return {files, eintrag, berichtPfad, befunde};
+}
+async function pruefBestand(work){
+  const cur = await getFile("editorial/checks.yml", work, true).catch(() => null);
+  const have = (cur && window.jsyaml.load(cur.text || "")) || {};
+  return Array.isArray(have.checks) ? have.checks : [];
+}
+async function pruefKurz(art, text){
+  const q = pruefKiQuelle();
+  if (q.kind === "webgpu") throw {message:pruefKiWhy(art, "")};
+  return kiKurz(art, text, {source:q});
+}
+async function pruefKiRun(art, scope){
+  const meta = PRUEF_KI[art]; if (!meta) return;
+  if (!pruefKiReady(art, scope)){ if (typeof kiToast === "function") kiToast(pruefKiWhy(art, scope), "warn"); return; }
+  const zurueck = typeof chkZurueck === "function" ? chkZurueck() : null;
+  if (typeof secKeepSet === "function") secKeepSet();
+  busy(meta.label + " läuft, höchstens 60 Sekunden …");
+  try {
+    const work = await prepareWork(), t = await pruefText(scope, work);
+    if (!String(t.text).trim()) throw {message:"Dieser Bereich hat noch keinen Text, der geprüft werden kann."};
+    const q = pruefKiQuelle(), r = await pruefKurz(art, pruefAuftrag(meta, t)), p = pruefParse(r.text);
+    if (r.truncated && (p.ergebnis === "passed" || p.ergebnis === "passed_with_notes")) p.ergebnis = "incomplete";
+    const gebaut = await pruefDateien(meta, scope, t, p, q, r, work);
+    const res = await commit(gebaut.files, `${meta.label}: Prüfbericht für ${t.label}`, {action:"analysis.short", ki:{model:r.model, art:meta.kiArt}});
+    S.msg = savedMsg(`${meta.label}: Prüfbericht im Buch (${PRUEF_RESULT_TEXT[p.ergebnis] || p.ergebnis}).`, res);
+  } catch (e) { S.msg = failMsg(e); }
+  const behalten = zurueck && zurueck[0] === "section" ? secKeepTake(zurueck[1]) : null;
+  if (behalten){
+    SEC_DRAFT = null; $("app").innerHTML = ""; $("app").appendChild(behalten); crumbs(); window.scrollTo(0, 0);
+    if (GW_PORTS.chkAuffrischen) GW_PORTS.chkAuffrischen(msgBox());
+    S.msg = null; return;
+  }
+  return zurueck ? show(zurueck[0], zurueck[1]) : show("project");
+}
+if (typeof GW_PORTS !== "undefined" && typeof KI_SHORT_TASKS !== "undefined"){
+  Object.keys(PRUEF_KI).forEach(art => { KI_SHORT_TASKS[art] = {label:PRUEF_KI[art].label, max:1800, sys:PRUEF_KI[art].regeln + "\n\n" + PRUEF_FORMAT}; });
+  const vorherKi = GW_PORTS.kiShort || {ready:() => false, why:() => ""};
+  GW_PORTS.kiShort = {ready:(art, scope) => PRUEF_KI[art] ? pruefKiReady(art, scope) : vorherKi.ready(art, scope),
+    why:(art, scope) => PRUEF_KI[art] ? pruefKiWhy(art, scope) : vorherKi.why(art, scope)};
+  const vorherAkt = GW_PORTS.actions && GW_PORTS.actions["analysis.short"];
+  GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"analysis.short":d => {
+    const art = String((d && d.art) || "");
+    return PRUEF_KI[art] ? pruefKiRun(art, String((d && d.scope) || "")) : vorherAkt ? vorherAkt(d) : undefined;
+  }});
+}
 document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-lek]"); if (!b) return;
   ev.preventDefault();
