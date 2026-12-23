@@ -210,7 +210,8 @@ class CitationBuildTest(unittest.TestCase):
             self.assertEqual(build_edition.main(['build_edition.py', str(base), '--edition', '1', '--out', str(out), '--formats', 'epub']), 0)
         cmd = [c for c in seen if c[0] == 'pandoc'][0]
         order = [a for a in cmd if a in ('--citeproc',) or a.endswith('.lua')]
-        self.assertEqual([Path(a).name if a.endswith('.lua') else a for a in order], ['merkkasten.lua', 'zitat-schutz.lua', '--citeproc'])
+        self.assertEqual([Path(a).name if a.endswith('.lua') else a for a in order],
+                         ['merkkasten.lua', 'tabellen.lua', 'zitat-schutz.lua', '--citeproc'])
 
     @unittest.skipUnless(HAS_PDF, 'xelatex oder pdftotext fehlen')
     def test_pdf_command_line_has_citeproc_and_language_style(self):
