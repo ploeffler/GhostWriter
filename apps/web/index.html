@@ -5943,7 +5943,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.27", APP_BUILD = "7785f2f04910", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.27", APP_BUILD = "def71bb6f79a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -6203,7 +6203,8 @@ function kizHerkunftText(o, level){
 function kizText(v){ return v === "" || v == null ? '<span class="dim">–</span>' : esc(String(v)); }
 /* Eine Tabelle für alle drei Ebenen. `level`: library (Basis, an/aus, Position, anlegen/löschen) |
    series (erben/an/aus) | book (Anzeige). `prefix` bestimmt die Feldkennungen (Vorgabe kiz), `models` die
-   geholten Modellnamen je Verbindung, `status(zeile)` liefert Punkt und Text. */
+   geholten Modellnamen je Verbindung, `status(zeile)` liefert Punkt und Text. Jede Zeile trägt zusätzlich
+   `id="<prefix>-row-<Kennung>"` als Sprungziel aus der Übersicht (#1815). */
 function kizTabelle(o){
   o = o || {};
   const level = o.level || "library", defs = o.defs || [], eigen = o.eigen || {}, geerbt = o.geerbt || {}, pre = o.prefix || "kiz";
@@ -6247,7 +6248,7 @@ function kizTabelle(o){
     const dienst = typeof kidlZeile === "function" ? kidlZeile(r.type, {base_url:r.base_url}) : "";
     const st = typeof o.status === "function" ? o.status(r) : null;
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
-    return `<tr><td>${steuerung}${dienst}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
+    return `<tr id="${pre}-row-${def.id}"><td>${steuerung}${dienst}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
   }).join("");
   /* Denkmodus-Hinweis bei OpenAI-kompatiblen Verbindungen (#1391): über die Schnittstelle lässt er sich hier nicht abschalten. */
   const denk = defs.some(d => kizArt(d) === "openai_compatible")
@@ -6390,17 +6391,19 @@ function kiuTabelle(o){
     const dienst = typeof kidlZeile === "function" ? kidlZeile(row.type, {base_url:row.base_url}) : "";
     const name = `${esc(row.name || kiuArtName(row.type))}<div class="dim">${esc(kiuArtName(row.type))}${row.platz ? " · Position " + esc(String(row.platz)) : ""}${aktiv}</div>${dienst}`;
     const status = `${kiuPunkt(st.tone)} ${esc(st.text)}${st.why ? `<div class="dim">${esc(st.why)}</div>` : ""}`;
-    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && stand.ms != null ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
+    const modell = `${row.model ? esc(row.model) : '<span class="dim">kein Modell</span>'}${stand && Number(stand.ms) > 0 ? `<div class="dim">Antwortzeit ${esc(kiuMs(stand.ms))}</div>` : `<div class="dim">noch keine Antwortzeit</div>`}`;
     /* Nutzung heute und Tageslimit je Verbindung (#1711, A4); die Rechnung liegt in budget-web.js. */
     const budget = typeof budgetText === "function" ? budgetText(row, o.jetzt) : "";
     const limit = budget
       ? `<span class="${/Limit erreicht/.test(budget) ? "" : "dim"}"${/Limit erreicht/.test(budget) ? ' style="color:var(--text-danger-strong)"' : ""}>${esc(budget)}</span>`
       : `<span class="dim">–</span>`;
     const fehler = stand && stand.state === "Fehler" ? `<span style="color:var(--text-danger-strong)">${esc(stand.text || "Fehler")}</span>` : `<span class="dim">–</span>`;
+    /* Sprung in die Zeile derselben Verbindung (#1815): Modell, KEY_NAME, Position und Limit je Tag stehen dort. */
+    const einstellungen = `<button class="link" data-act="kiu-open-access" data-id="${esc(row.id)}">Einstellungen</button>`;
     const aktion = art === "sandbox"
-      ? `<a class="btn" href="#setohcheck" data-act="set-oh-check">Sandbox-Block</a>`
-      : art === "" ? `<span class="dim" title="${esc(kiuUnpruefbarText(row.type))}">nicht prüfbar</span>`
-      : `<button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre}>Prüfen</button>`;
+      ? `<div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center"><a class="btn" href="#setohcheck" data-act="set-oh-check" style="white-space:nowrap">Sandbox-Block</a>${einstellungen}</div>`
+      : art === "" ? `<div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center"><span class="dim" title="${esc(kiuUnpruefbarText(row.type))}">nicht prüfbar</span>${einstellungen}</div>`
+      : `<div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center"><button class="btn" data-act="kiu-check" data-id="${esc(row.id)}"${sperre} style="white-space:nowrap">Prüfen</button>${einstellungen}</div>`;
     return `<tr><td>${name}</td><td>${status}</td><td>${modell}</td><td>${limit}</td><td>${fehler}</td><td>${aktion}</td></tr>`;
   }).join("");
   return `<table class="kv"><tr><td class="dim">Verbindung</td><td class="dim">Status</td><td class="dim">Modell und Antwortzeit</td><td class="dim">Nutzung heute und Limit</td><td class="dim">Letzter Fehler</td><td class="dim">Aktionen</td></tr>${body}</table>`;
@@ -6933,6 +6936,14 @@ function kiProvider(){
   return {provider:r.provider, model:r.model, origin:r.providerOrigin !== "none" ? r.providerOrigin : r.modelOrigin,
     providerOrigin:r.providerOrigin, modelOrigin:r.modelOrigin};
 }
+/* Kopfzeile, Statuszeile und Auswahl aus einer Quelle (#1815): die Auflösung Buch → Serie → Bibliothek,
+   ohne Wahl die erste eingeschaltete Verbindung (kiWhoCurrent). */
+function kiAktivProvider(){
+  const p = kiProvider();
+  if (p.provider) return p;
+  const who = typeof kiWhoCurrent === "function" ? kiWhoCurrent() : "";
+  return who ? {provider:who, model:"", origin:"library", providerOrigin:"library", modelOrigin:"none"} : p;
+}
 function kiOriginText(o){ return o === "book" ? "aus Buch" : o === "series" ? "aus Serie" : o === "library" ? "aus Bibliothek" : o === "program" ? "aus Programm" : "keine Angabe"; }
 function kiLibServer(){ const s = kiLibAi().local_server || {}; return {url:String(s.url || ""), model:String(s.model || "")}; }
 /* ---------- App-KI-Gateway und „Gleich jetzt“ (#1159, Q247) ----------
@@ -6945,17 +6956,20 @@ const KI_SHORT_TASKS = {
   zusammenfassung: {label:"Zusammenfassung", max:600, sys:"Fasse den Text in wenigen Sätzen zusammen. Erfinde nichts dazu. Antworte nur mit der Zusammenfassung."}
 };
 const KI_DEFAULT_MODELS = {anthropic:"claude-3-5-haiku-latest", openai:"gpt-4o-mini", google:"gemini-2.0-flash"};
-/* Nur ein ausdrücklich gespeicherter Server (oder der Bibliotheks-Standard) gilt als Proxy; die Vorgabe allein nicht. */
+/* Eigene Server kommen seit #1815 nur noch aus den eingeschalteten Verbindungen der Bibliothek; der Gerätewert
+   `gw.ki.server` ist Altbestand und wird einmal zur Übernahme angeboten (kiServerAltCard). Vorgabe allein gilt nicht. */
 function kiProxy(){
-  const raw = store.get(KI_SRV_KEY);
-  if (raw){ const s = kiServer(); if (/^https?:\/\//i.test(s.url)) return {url:kiOpenAiBase(s.url), model:s.model, key:s.key}; }
-  const lib = kiLibServer();
-  if (/^https?:\/\//i.test(lib.url)) return {url:kiOpenAiBase(lib.url), model:lib.model, key:kiLocalKey()};
-  return null;
+  let rows = [];
+  try { rows = typeof kiAccessList === "function" ? kiAccessList() : []; } catch (e) { rows = []; }
+  const hit = rows.filter(r => r && r.enabled && String(r.type) === "openai_compatible" && /^https?:\/\//i.test(String(r.base_url || "")))
+    .sort((a, b) => (Number(a.position || a.platz) || 999) - (Number(b.position || b.platz) || 999))[0];
+  if (!hit) return null;
+  return {url:kiOpenAiBase(hit.base_url), model:String(hit.model || ""), name:String(hit.name || ""),
+    key:String(hit.key_name ? kiKeyValue(hit.key_name) : kiLocalKey())};
 }
 function kiQuelle(){
   const proxy = kiProxy();
-  if (proxy) return {kind:"proxy", label:"OpenAI-kompatible Schnittstelle", url:proxy.url, model:proxy.model, key:proxy.key, quality:"nicht angegeben", ready:true};
+  if (proxy) return {kind:"proxy", label:proxy.name || "OpenAI-kompatible Schnittstelle", url:proxy.url, model:proxy.model, key:proxy.key, quality:"nicht angegeben", ready:true};
   const p = kiProvider();
   if (p.provider === "openhands" && kiKeySet("OPENHANDS_API_KEY")) return {kind:"key", label:"OpenHands", provider:"openhands", model:p.model, quality:"nicht angegeben", ready:true};
   const provider = KI_PROVIDERS[p.provider] ? p.provider : Object.keys(KI_PROVIDERS).find(kiKeySet);
@@ -7210,17 +7224,27 @@ if (typeof GW_PORTS !== "undefined"){
   GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"analysis.short": d => kiShortRun((d && d.art) || "", (d && d.scope) || "")});
 }
 function kiStatus(){
-  const p = kiProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet), oh = ohConv(), accesses = typeof kiAccessList === "function" ? kiAccessList().filter(a => a.enabled) : [];
+  /* Eine Quelle für Kopfzeile, Statuszeile und Auswahl (#1815): Buch → Serie → Bibliothek, ohne Wahl die erste
+     eingeschaltete Verbindung. Altwerte wie „chat“ zählen nicht mehr. */
+  const p = kiAktivProvider(), withKey = Object.keys(KI_PROVIDERS).filter(kiKeySet), oh = ohConv(), accesses = typeof kiAccessList === "function" ? kiAccessList().filter(a => a.enabled) : [];
   if (oh && OH_LAST.state === "err") return {state:"err", text:"OpenHands: " + (OH_LAST.text || "Fehler")};
   const chk = ohCheckGet() || OH_CHECK;
   if (chk.state === "err") return {state:"warn", text:"OpenHands-Prüfung: " + (chk.text || "Fehler")};
   const proxy = typeof kiProxy === "function" ? kiProxy() : null;
-  if (proxy && (!p.provider || p.provider === "chat" || p.provider === "local" || p.provider === "local_openwebui")) return {state:"ok", text:"OpenAI-kompatible Schnittstelle" + (proxy.model ? " · " + proxy.model : "")};
-  if ((!p.provider || p.provider === "chat") && accesses.length){
+  const gewaehlt = p.provider ? (typeof kiAccessList === "function" ? kiAccessList().find(r => r.id === p.provider) : null) : null;
+  /* Ein eigener Server wird mit seinem Namen genannt, nicht als „local · kein Schlüssel“ (#1815). */
+  if (gewaehlt && String(gewaehlt.type) === "openai_compatible"){
+    const name = String(gewaehlt.name || "OpenAI-kompatible Schnittstelle") + (gewaehlt.model ? " · " + gewaehlt.model : "");
+    if (!gewaehlt.enabled) return {state:"warn", text:name + " · aus"};
+    if (!gewaehlt.base_url) return {state:"warn", text:name + " · Adresse fehlt"};
+    return {state:"ok", text:name};
+  }
+  if (proxy && !p.provider) return {state:"ok", text:(proxy.name || "OpenAI-kompatible Schnittstelle") + (proxy.model ? " · " + proxy.model : "")};
+  if (!p.provider && accesses.length){
     const ready = accesses.filter(a => kiKeySet(a.key_name) || (kiAccessType(a) === "openai_compatible" && a.base_url)).length;
     return ready ? {state:"ok", text:ready + " von " + accesses.length + " Verbindungen bereit"} : {state:"warn", text:accesses.length + " Verbindungen, Schlüssel fehlt"};
   }
-  if (!p.provider || p.provider === "chat") return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
+  if (!p.provider) return withKey.length ? {state:"ok", text:withKey.length + " Schlüssel im Browser"} : {state:"none", text:"nur auf diesem Gerät"};
   if (p.provider === "openhands") return ohKey() ? {state:"ok", text:"OpenHands" + (p.model ? " · " + p.model : "") + (p.origin === "library" ? " (Bibliothek)" : "")} : {state:"warn", text:"OpenHands · kein Schlüssel" + (p.origin === "library" ? " (Bibliothek)" : "")};
   if (!kiKeySet(p.provider)) return {state:"warn", text:p.provider + " · kein Schlüssel" + (p.origin === "library" ? " (Bibliothek)" : "")};
   return {state:"ok", text:p.provider + (p.model ? " · " + p.model : "") + (p.origin === "library" ? " (Bibliothek)" : "")};
@@ -7534,7 +7558,7 @@ function ohConsentBook(){ return S.book ? S.owner + "/" + S.repo + "#" + S.book.
 function ohSandboxKey(){ return S && S.owner && S.repo ? S.owner + "/" + S.repo : ""; }
 function ohSandboxLabel(){ return "Sandbox der Bibliothek"; }
 function ohConsentLib(){ const c = SET.aiLib && SET.aiLib.cloud_consent; return c && typeof c === "object" && !Array.isArray(c) ? c : null; }
-function ohBookOptOut(){ return !!(S.cfg && S.cfg.cloud_consent === false); }
+function ohBookOptOut(){ return !!(S.book && S.cfg && S.cfg.cloud_consent === false); }
 function ohConsentCanWrite(){ return typeof roleWhy !== "function" || !roleWhy("project.providers.update"); }
 /* Cloud-Zustimmung gilt für die Bibliothek (#1384): Lesen braucht keine Zustimmung, ein Lauf ist Nutzung und braucht sie.
    Ohne Zustimmung der Bibliothek startet nichts; ein Geräte-Ersatz gibt es nicht, ein Buch kann nur widersprechen. */
@@ -7551,7 +7575,11 @@ function ohConsentWhy(){
   return "Die Bibliothek hat die Cloud-Übertragung noch nicht erlaubt; der Haken steht in den Bibliothek-Einstellungen (oder im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung) und gilt für alle Bücher.";
 }
 /* Frisch geschriebenen Stand übernehmen und als geladen merken: ein erneutes Lesen dürfte ihn nicht überschreiben (#1384). */
-function aiLibSet(ai){ SET.aiLib = ai || {}; SET.aiLibFor = S.owner && S.repo ? S.owner + "/" + S.repo : ""; }
+function aiLibSet(ai){
+  SET.aiLib = ai || {}; SET.aiLibFor = S.owner && S.repo ? S.owner + "/" + S.repo : "";
+  /* Die Kopfzeile hängt an ai.yml (#1815): nach dem Laden neu zeichnen, nicht erst beim nächsten Klick. */
+  if (typeof kiHeaderRender === "function") kiHeaderRender();
+}
 /* ai.yml einmal je Repository lesen, damit ein Lauf nicht auf einem leeren SET.aiLib entscheidet (#1384).
    Scheitert das Lesen, bleibt der bisherige Stand; die nächste Prüfung versucht es erneut. */
 async function ohConsentLoad(){
@@ -8558,16 +8586,53 @@ function kiKeysBlock(){
   return `<div style="margin-top:12px"><b>Schlüssel im Browser</b><p class="dim" style="margin:6px 0">Nur auf diesem Gerät, wie der GitHub-Token: nie sichtbar, nie im Protokoll, jederzeit löschbar. Ein gespeicherter Schlüssel wird nie angezeigt.</p>
     <table class="kv">${rows}${local}</table><div id="setkikey" class="dim" role="status" style="margin-top:6px"></div></div>`;
 }
-function kiServerCard(){
-  const srv = kiServer();
-  return `<section class="card"><b>OpenAI-kompatible Schnittstelle (z. B. Open WebUI)</b><p class="dim" style="margin:6px 0">Basis-URL <b>ohne</b> <code>/v1</code>; die App hängt <code>/v1/models</code> und <code>/v1/chat/completions</code> selbst an. Bei Open WebUI mit <code>/api</code> eintragen (<code>${KI_SRV_DEFAULT}</code>); LM Studio und Ollama ohne Zusatz. Der Token ist optional und bleibt auf diesem Gerät. Der Test schickt nur „Antworte mit OK.“, keinen Buchinhalt, und nennt Antwortzeit und Modell.</p>
-    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Basis-URL <input id="ki-srv-url" type="url" value="${esc(srv.url)}" placeholder="${KI_SRV_DEFAULT}" style="width:100%"></label>
-    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Modell <input id="ki-srv-model" type="text" list="ki-srv-models" value="${esc(srv.model)}" placeholder="Modellname" style="width:100%"><datalist id="ki-srv-models">${(SET.serverModels || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
-    <p class="dim" style="margin:6px 0">Modelle mit Denkmodus (z. B. <code>qwen3</code>) antworten ein Vielfaches langsamer: ein Absatz auf der CPU rund 40 s statt 3 s. Über diese Schnittstelle lässt sich das Denken nicht abschalten; lege im Server ein Modell mit <code>think: false</code> an (Open WebUI: <b>Arbeitsbereich › Modelle</b>) und wähle es hier (#1391).</p>
-    <label style="display:block;margin:6px 0;font-size:var(--font-13)">Token (optional) <input id="ki-srv-key" type="password" autocomplete="new-password" value="" placeholder="${srv.key ? "gespeichert – leer lassen" : "kein Token"}" style="width:100%"></label>
-    <div class="row" style="gap:8px"><button class="btn" data-act="set-ki-srv-save">Speichern</button><button class="btn" data-act="ki-srv-models">Modelle holen</button><button class="btn" data-act="set-ki-srv-test">Verbindung testen</button></div>
-    <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div>
-    <p class="dim" style="margin:6px 0">CORS: Der Server muss die Herkunft dieser App erlauben; die Adresse steht unter <b>Erweitert › Herkunft dieser App</b>.</p></section>`;
+/* Altbestand `gw.ki.server` (#1815): Adresse und Modell lagen früher auf dem Gerät; seit #1709/#1714 sind eigene
+   Server Verbindungen der Bibliothek. Statt sie still zu verwerfen, bietet diese Karte die Übernahme einmal an. */
+function kiServerAlt(){
+  const raw = store.get(KI_SRV_KEY);
+  if (!raw) return null;
+  try { const o = JSON.parse(raw) || {}; return {url:String(o.url || ""), model:String(o.model || "")}; } catch (e) { return {url:"", model:""}; }
+}
+function kiServerAltCard(){
+  const alt = kiServerAlt();
+  if (!alt) return "";
+  return `<section class="card" id="set-ki-srv-alt"><b>Alte Adresse auf diesem Gerät</b>
+    <p style="margin:6px 0">Früher stand der eigene Server auf diesem Gerät: <code>${esc(alt.url || "ohne Adresse")}</code>${alt.model ? ` mit Modell <code>${esc(alt.model)}</code>` : ""}. Seit #1815 gehören eigene Server zu den KI-Verbindungen der Bibliothek. Übernimm die Angabe in die Verbindung „Eigener Server (OpenAI-kompatibel)“ oder verwirf sie.</p>
+    <p class="dim" style="margin:6px 0">Die Adresse steht nach der Übernahme in <code>ai.yml</code> und damit im Repository. Ist das Repository öffentlich, ist sie dort lesbar. Der Token bleibt unter <code>LOCAL_API_KEY</code> auf diesem Gerät.</p>
+    <div class="row" style="gap:8px"><button class="btn pri" data-act="ki-srv-move">In „Eigener Server“ übernehmen</button><button class="btn" data-act="set-ki-srv-test">Adresse prüfen</button><button class="btn" data-act="ki-srv-drop">Verwerfen</button></div>
+    <div id="setkisrv" class="dim" role="status" style="margin-top:6px"></div></section>`;
+}
+/* Übernehmen schreibt ai.yml (Commit erst nach Freigabefrage) und löscht danach den Gerätewert.
+   Die Umformung selbst ist rein und geprüft (kiSrvIn); sie lässt vorhandene Angaben stehen. */
+function kiSrvIn(ai, alt){
+  const a = ai && typeof ai === "object" ? ai : {}, quell = alt || {};
+  const accesses = a.accesses && typeof a.accesses === "object" && !Array.isArray(a.accesses) ? a.accesses : {};
+  const vorhanden = accesses.local && typeof accesses.local === "object" ? accesses.local : {};
+  const e = Object.assign({}, vorhanden, {enabled:true, base_url:kiOpenAiBase(quell.url)});
+  if (quell.model) e.model = quell.model;
+  if (!(Number(e.position) > 0)) e.position = 1;
+  accesses.local = e; a.accesses = accesses;
+  if (!String(a.default_provider || "").trim()){ a.default_provider = "local"; if (e.model) a.default_model = e.model; }
+  return a;
+}
+async function kiSrvMove(){
+  const alt = kiServerAlt();
+  if (!alt) throw {message:"Keine alte Adresse auf diesem Gerät."};
+  const url = kiOpenAiBase(alt.url);
+  if (!/^https?:\/\//i.test(url)) throw {message:"Die alte Adresse ist unvollständig. Trage sie in der Verbindung „Eigener Server“ ein und verwirf den Gerätewert."};
+  needWrite(); const denied = typeof roleWhy === "function" ? roleWhy("project.providers.update") : ""; if (denied) throw {message:denied};
+  if (!confirm("Adresse und Modell vom Gerät in die Verbindung „Eigener Server (OpenAI-kompatibel)“ übernehmen?\n\nAdresse: " + url + (alt.model ? "\nModell: " + alt.model : "") + "\n\nDie Angabe wird als Commit in ai.yml geschrieben und danach auf diesem Gerät gelöscht. Bei einem öffentlichen Repository ist die Adresse dort lesbar.")) return librarySettingsView("zugang");
+  await kiAiWrite(ai => kiSrvIn(ai, alt), "Eigenen Server vom Gerät in die Bibliothek übernommen");
+  store.set(KI_SRV_KEY, "");
+  S.msg = {kind:"ok", html:"<b>Übernommen.</b> Der eigene Server steht jetzt bei den KI-Verbindungen der Bibliothek; die Angabe auf diesem Gerät ist gelöscht."};
+  return librarySettingsView("zugang");
+}
+function kiSrvDrop(){
+  if (!kiServerAlt()) return librarySettingsView("zugang");
+  if (!confirm("Alte Adresse auf diesem Gerät verwerfen?\n\nDie Verbindung „Eigener Server“ in der Bibliothek bleibt unverändert.")) return librarySettingsView("zugang");
+  store.set(KI_SRV_KEY, "");
+  S.msg = {kind:"ok", html:"Alte Adresse auf diesem Gerät verworfen."};
+  return librarySettingsView("zugang");
 }
 /* Reiter „KI“: „Wer arbeitet für mich?“ (#1582, Q416). Ein Begriff, ein Standard: der Chef im Verbindungsregister
    (accesses.*.boss in ai.yml) ist der Standard der Bibliothek. Fachwörter wie Executor, Sandbox und Verbindung
@@ -8738,14 +8803,35 @@ async function anthropicTestText(){
   return "Verbindung in Ordnung" + (r.model ? " · Modell " + r.model : "") + (said ? " · Antwort: „" + (said.length > 80 ? said.slice(0, 80) + "…" : said) + "“" : "") + ".";
 }
 /* Reiter „Modelle und Verbindungen“ (#1582): Schlüssel der Dienste und der Weg zu den Verbindungen der Bibliothek. */
-/* Übersicht der Verbindungen (#1710, A3): dieselben Zeilen wie in der Bibliothek, oben im Reiter „KI“. */
+/* Übersicht der Verbindungen (#1710, A3): dieselben Zeilen wie in der Bibliothek, oben im Reiter „KI“.
+   Quelle ist kiAccessList() (#1815): nur dort stehen Status und Tageslimits; kiAccessRows() kennt weder das eine
+   noch das andere. */
 function kiuZeilen(){
-  return kiAccessRows().map(r => ({id:r.id, name:r.name, type:r.type, model:String(r.model || ""),
-    key_name:String(r.key_name || ""), base_url:String(r.base_url || ""), enabled:!!r.enabled, platz:Number(r.position || 0)}));
+  let list = [];
+  try { list = typeof kiAccessList === "function" ? kiAccessList() : []; } catch (e) { list = []; }
+  return list.map(r => ({id:r.id, name:r.name, type:r.type, model:String(r.model || ""),
+    key_name:String(r.key_name || ""), base_url:String(r.base_url || ""), enabled:!!r.enabled,
+    limit_runs:r.limit_runs, limit_eur:r.limit_eur, platz:Number(r.position || r.platz || 0)}));
 }
 function kiuAktiveId(){
   const defs = kiAccessRows(), w = kizWirksam(kizReihen(defs, kiAccessRaw(), {}), defs);
   return w ? w.id : "";
+}
+/* Sprung aus der Übersicht in die Zeile derselben Verbindung (#1815): Reiter wechseln ohne Neuladen,
+   damit nicht gespeicherte Eingaben bleiben, dann die Zeile kurz hervorheben. */
+function kiuZuEinstellungen(id){
+  const k = String(id || ""), doc = typeof document !== "undefined" ? document : null;
+  if (!k || !doc || typeof doc.getElementById !== "function") return null;
+  if (typeof libsetShow === "function") libsetShow("zugang");
+  const el = doc.getElementById("ki-access-row-" + k);
+  if (!el) return null;
+  if (el.scrollIntoView) el.scrollIntoView({behavior:"smooth", block:"center"});
+  if (el.style){
+    el.style.transition = "background-color .4s";
+    el.style.backgroundColor = "rgba(255, 214, 102, .28)";
+    if (typeof setTimeout === "function") setTimeout(() => { el.style.backgroundColor = ""; }, 2000);
+  }
+  return el;
 }
 function kiuCardKi(){
   const rows = kiuZeilen(), stand = rows.map(r => kiuStand(r.id)).filter(Boolean).pop();
@@ -8758,7 +8844,7 @@ function kiZugangBody(o){
   /* Der Weg in die Bibliothek entfällt im Reiter „Verbindungen“ selbst (#1773). */
   const weg = inLibrary ? "" : `<section class="card"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Schlüssel liegen nur in diesem Browser. ${n ? `Gespeichert: ${n}.` : "Noch keiner gespeichert."} Gespeicherte Schlüssel werden nie angezeigt.</p>
     <button class="btn" data-act="library-settings-open">Verbindungen der Bibliothek öffnen</button></section>`;
-  return kiuCardKi() + anthropicKeyCard() + weg;
+  return kiuCardKi() + kiServerAltCard() + anthropicKeyCard() + weg;
 }
 /* Einstellungen als Reiter mit Ampelpunkt (#1582, Q396). Seit #1773 (Q485) bleiben hier nur die Geräte-Reiter;
    KI, Verbindungen und Connectoren gelten je Repository und stehen in den Bibliothek-Einstellungen
@@ -9218,18 +9304,6 @@ async function kiTestServer(){
     return "Verbindung in Ordnung (" + m.list.length + " Modelle" + (m.base === url ? "" : " über /api") + "). Testlauf: " + id + " in " + (Date.now() - started) + " ms.";
   } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
 }
-async function kiFetchServerModels(){
-  const srv = kiServer(), url = kiOpenAiBase(srv.url);
-  if (!/^https?:\/\//i.test(url)) throw {message:"Bitte eine Adresse mit http:// oder https:// eintragen."};
-  const h = {}; if (srv.key) h.Authorization = "Bearer " + srv.key;
-  const m = await kiServerModels(url, h);
-  if (m.html) throw {message:KI_WEB_HINT};
-  if (!m.ok) throw {message:"Modellliste nicht erreichbar (HTTP " + m.status + ")."};
-  if (!m.list.length) throw {message:"Der Server hat keine Modelle geliefert."};
-  SET.serverModels = m.list;
-  S.msg = {kind:"ok", html:`<b>${m.list.length} Modelle</b> geladen${m.base === url ? "" : " (über <code>/api</code>)"}; das Modell lässt sich jetzt wählen.`};
-  return S.view === "ki" ? settingsView("ki") : undefined;
-}
 /* Verbindung und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
 async function kiSaveProvider(){
   if (!S.book || S.view === "library-settings") return kiSaveLibrary();   /* Bibliothek-Einstellungen schreiben ai.yml, auch bei offenem Buch (#1382) */
@@ -9624,7 +9698,7 @@ async function settingsView(openGroup){
     konto: github + repoCard,
     darstellung: (typeof ansCard === "function" ? ansCard(ans) : "") + editorCard + setColumnsCard() + setMarginCard() + (typeof gwDichteEinstellungHtml === "function" ? gwDichteEinstellungHtml() : "") + (typeof gwDesignEinstellungHtml === "function" ? gwDesignEinstellungHtml() : ""),
     geraet: version + kiModelsCard() + geraet,
-    erweitert: kiServerCard() + origin + speicher + ohWatchCard(),
+    erweitert: origin + speicher + ohWatchCard(),
     fehler
   };
   $("app").innerHTML = `<div class="one"><div class="set-head"><b>Einstellungen</b><button class="btn" data-act="set-back">Zurück</button></div>${msgBox()}<div class="set-tabs" role="tablist" aria-label="Einstellungen">${SET_TABS.map(t => setTabButton(t, status[t.key], t.key === active)).join("")}</div>${SET_TABS.map(t => setPanel(t, status[t.key], t.key === active, body[t.key])).join("")}
@@ -9672,12 +9746,11 @@ document.addEventListener("click", async ev => {
   if (a === "set-shell-reset"){ ev.preventDefault(); if (!confirm("Nur die Dateien der GhostWriter-App-Hülle und ihr Service Worker werden neu geladen. Token, nicht hochgeladene Änderungen, Offline-Bestand und heruntergeladene Modelle bleiben erhalten. Fortfahren?")) return; await updResetShell(); }
   if (a === "set-clear-errors"){ errStore([]); settingsView(); }
   if (a === "set-ki-models"){ ev.preventDefault(); return show("model"); }
-  if (a === "set-ki-srv-save"){ ev.preventDefault(); const el = $("setkisrv");
-    const k = (($("ki-srv-key") || {}).value || "").trim(); if (k) kiKeyWrite("LOCAL_API_KEY", k);
-    store.set(KI_SRV_KEY, JSON.stringify({url:kiOpenAiBase((($("ki-srv-url") || {}).value || "").trim()), model:(($("ki-srv-model") || {}).value || "").trim()}));
-    if (el) el.textContent = "Gespeichert. Adresse und Modell bleiben auf diesem Gerät."; }
   if (a === "set-ki-srv-test"){ ev.preventDefault(); const el = $("setkisrv"); if (el){ el.textContent = "Wird geprüft …"; el.textContent = await kiTestServer(); } }
-  if (a === "ki-srv-models"){ ev.preventDefault(); try { await kiFetchServerModels(); } catch (e) { const el = $("setkisrv"); if (el) el.textContent = errText(e); else S.msg = failMsg(e); } }
+  /* Altbestand gw.ki.server (#1815): übernehmen oder verwerfen, nie stillschweigend löschen. */
+  if (a === "ki-srv-move"){ ev.preventDefault(); try { await kiSrvMove(); } catch (e) { S.msg = failMsg(e); return librarySettingsView("zugang"); } return; }
+  if (a === "ki-srv-drop"){ ev.preventDefault(); return kiSrvDrop(); }
+  if (a === "kiu-open-access"){ ev.preventDefault(); return kiuZuEinstellungen(b.dataset.id); }
   if (a === "set-ki-key-save"){ ev.preventDefault(); const id = b.dataset.id, inp = $("ki-key-" + id), v = ((inp || {}).value || "").trim();
     if (!v){ const el = $("setkikey"); if (el) el.textContent = "Bitte einen Schlüssel eingeben."; return; }
     kiKeyWrite(id, v); if (inp) inp.value = ""; return kiKeysBack(); }
@@ -9959,16 +10032,26 @@ function kiRoleEntry(obj, role){
   if ((!v || typeof v !== "object") && role === "default" && (obj.default_provider || obj.default_model)) v = {provider:obj.default_provider, model:obj.default_model};
   return {provider:String((v && v.provider) || ""), model:String((v && v.model) || "")};
 }
-function kiBookRole(role){ return kiRoleEntry((S.cfg || {}).ai_providers || {}, role); }
+/* Altwerte der Verbindung (#1322a): „chat“ wird laut Schema nicht mehr verwendet, „local_openwebui“ war der
+   Geräteserver. Sie zählen wie „keine Angabe“; das Modell dazu fällt mit weg (#1815). „local“ bleibt eine
+   gültige Kennung der Bibliothek (eingebauter eigener Server). */
+const KI_LEGACY_PROVIDER = ["chat", "local_openwebui"];
+function kiProviderWert(v){ const s = String(v == null ? "" : v).trim(); return KI_LEGACY_PROVIDER.includes(s) ? "" : s; }
+function kiRoleWert(r){
+  const raw = String((r && r.provider) || "").trim(), p = kiProviderWert(raw);
+  return {provider:p, model:raw && !p ? "" : String((r && r.model) || "")};
+}
+/* Buchwerte gelten nur, wenn ein Buch offen ist (#1815): S.cfg bleibt nach dem Schließen stehen. */
+function kiBookRole(role){ return S.book ? kiRoleWert(kiRoleEntry((S.cfg || {}).ai_providers || {}, role)) : {provider:"", model:""}; }
 function kiSeriesRole(role){
-  const a = SET.aiSeries || {}, ai = kiSeriesAi(), boss = String(ai.default_provider || ""), acc = ai.accesses || {};
+  const a = SET.aiSeries || {}, ai = kiSeriesAi(), boss = kiProviderWert(ai.default_provider), acc = ai.accesses || {};
   if (role === "default" && boss && acc[boss]) return {provider:boss, model:String(acc[boss].model || "")};
-  return kiRoleEntry(a.ai_providers || ai, role);
+  return kiRoleWert(kiRoleEntry(a.ai_providers || ai, role));
 }
 function kiRepoRole(role){
   const a = SET.aiLib || {};
-  if (role === "default") return {provider:String(a.default_provider || ""), model:String(a.default_model || "")};
-  return kiRoleEntry(a.roles || (a.ai_providers || {}), role);
+  if (role === "default") return kiRoleWert({provider:a.default_provider, model:a.default_model});
+  return kiRoleWert(kiRoleEntry(a.roles || (a.ai_providers || {}), role));
 }
 function kiProgramRole(role, provider){
   const d = ((SET.providers || {}).model_defaults || {})[provider] || {};
@@ -10735,7 +10818,10 @@ websiteBind();
    Die Textzeile nennt den Zustand kurz und vollständig (#1487): „OpenHands: verbunden, Sandbox schläft“.
    Der Modellname steht nur im Tooltip, damit nichts abgeschnitten wird; groß: Text, klein: nur die Lampe. */
 function kiHeaderProvider(st){
-  try { if (typeof kiProvider === "function"){ const p = kiProvider(); if (p && p.provider) return String(p.provider); } } catch (e) {}
+  try {
+    const p = typeof kiAktivProvider === "function" ? kiAktivProvider() : (typeof kiProvider === "function" ? kiProvider() : null);
+    if (p && p.provider) return String(p.provider);
+  } catch (e) {}
   return /^OpenHands\b/i.test(String((st && st.text) || "")) ? "openhands" : "";
 }
 function kiHeaderCheck(){
