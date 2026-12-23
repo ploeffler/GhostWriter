@@ -668,10 +668,10 @@ async function pruefungenKarte(holder, opt){
     sel.dataset.chkWired = "1";
     sel.addEventListener("change", () => pruefungenKarte(holder, Object.assign({}, opt, {scope: sel.value})));
   }
-  wireCheckTable(holder);
-  wireCheckTags(holder);
+  if (typeof wireCheckTable === "function") wireCheckTable(holder);
+  if (typeof wireCheckTags === "function") wireCheckTags(holder);
   if (typeof kiWire === "function") kiWire();
-  if (CHK_PENDING){ const k = CHK_PENDING; CHK_PENDING = ""; chkScroll(k); }
+  if (CHK_PENDING){ const k = CHK_PENDING; CHK_PENDING = ""; if (typeof chkScroll === "function") chkScroll(k); }
 }
 function pruefungenEinsetzen(box, holder, ziel, davor){
   if (ziel && davor && ziel.before) ziel.before(holder);
@@ -680,6 +680,7 @@ function pruefungenEinsetzen(box, holder, ziel, davor){
 }
 /* #1818: Abschnittsansicht – Bereich ist dieser Abschnitt, keine Auswahl, vor dem Text. */
 function abschnittChecksApply(root){
+  if (typeof checksCard !== "function" || typeof bookChecksAcc !== "function") return false;
   const box = root && root.querySelector && root.querySelector("#gw-abschnitt");
   if (!box || box.querySelector("#gw-chk-section")) return false;
   const id = box.dataset && box.dataset.sectionId; if (!id) return false;

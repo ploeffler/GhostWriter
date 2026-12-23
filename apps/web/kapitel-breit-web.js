@@ -113,6 +113,7 @@ function figureWideApply(root){
 /* #1818: dasselbe Akkordeon „Prüfungen“ in der Kapitelansicht, unter dem Kopf und vor den Abschnitten.
    Bereich ist dieses Kapitel; seine Abschnitte stehen zur Auswahl. Der Zustand steht je Gerät in localStorage. */
 function kapitelChecksApply(root){
+  if (typeof checksCard !== "function" || typeof bookChecksAcc !== "function") return false;
   const box = root && root.querySelector && root.querySelector("#gw-kapitel");
   if (!box || box.querySelector("#gw-chk-chapter")) return false;
   const id = box.dataset && box.dataset.chapterId; if (!id) return false;

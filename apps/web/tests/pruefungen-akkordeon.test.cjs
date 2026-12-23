@@ -119,5 +119,15 @@ platz.length = 0;
 ctx2.api.pruefungenEinsetzen(box, {}, null, true);
 assert.deepEqual(platz, ["anfang"], "ohne Ziel an den Anfang der Karte");
 
+/* ---------- ohne Prüf-Karte (s04/s06 fehlen) bricht die Ansicht nicht ---------- */
+const ctx3 = {GW_PORTS:{}, S:{}, store:{get(){ return ""; }, set(){}}, esc:String, console,
+  document:{createElement(){ return {appendChild(){}, setAttribute(){}, addEventListener(){}}; }}};
+vm.createContext(ctx3);
+vm.runInContext([read("spaltengeruest-web.js"), read("abschnitt-breit-web.js"), read("kapitel-breit-web.js"),
+  "\nthis.api = {abschnittChecksApply, kapitelChecksApply};"].join("\n"), ctx3);
+const leer = {querySelector(){ return {dataset:{sectionId:"s12", chapterId:"k1"}, querySelector(){ return null; }}; }};
+assert.equal(ctx3.api.abschnittChecksApply(leer), false, "ohne Prüf-Karte kein Einsatz im Abschnitt");
+assert.equal(ctx3.api.kapitelChecksApply(leer), false, "ohne Prüf-Karte kein Einsatz im Kapitel");
+
 console.log("pruefungen-akkordeon.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
