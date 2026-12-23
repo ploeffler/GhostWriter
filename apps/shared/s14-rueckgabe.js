@@ -264,18 +264,19 @@ function flash(kind, html){
   if (old) old.outerHTML = box; else if ($("gw")) $("gw").insertAdjacentHTML("beforebegin", box);
 }
 async function reviewAsk(d){
-  // „Frage stellen“ (#609, #630): entscheidet nichts; Claude antwortet mit dem Eintrag als Zusammenhang, die Karte bleibt offen
+  // „Frage stellen“ (#609, #630): entscheidet nichts; der Dienst antwortet mit dem Eintrag als Zusammenhang, die Karte bleibt offen
   try {
     const file = String(d.file || ""); if (!/^editorial\/durchsicht-[^/]+\.yml$/.test(file)) throw {message:"Ungültige Angabe."};
     const question = String(d.question || "").trim(); if (!question) throw {message:"Bitte eine Frage eingeben."};
-    if (!S.sample) throw {message:"Claude ist in dieser App nicht verfügbar. Stelle die Frage im Chat mit GhostWriter."};
+    if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();   // #1870: Rückfrage über jeden eingeschalteten Dienst, nicht nur über Claude
+    if (!S.sample) throw (typeof gwSofortFehler === "function" ? gwSofortFehler() : {message:"Claude ist in dieser App nicht verfügbar. Stelle die Frage im Chat mit GhostWriter."});
     const {data} = await reviewLoad(file), e = (reviewEntries(data).find(([, x]) => x.id === d.entry) || [])[1];
     if (!e) throw {message:`Eintrag ${d.entry} nicht gefunden.`};
-    flash("info", `<span class="spin"></span> Claude antwortet …`);
+    flash("info", `<span class="spin"></span> Der Dienst antwortet …`);
     const ctx = [`Hinweis ${e.id} (${e.abschnitt || ""}, ${e.art || ""}): ${e.grund || ""}`, e.alt ? `Alter Wortlaut: ${e.alt}` : "", e.neu ? `Vorschlag: ${e.neu}` : "", (e.varianten || []).length ? "Varianten: " + e.varianten.map((v, i) => `${i + 1}) ${v}`).join(" · ") : "", e.kontext ? `Umfeld: ${e.kontext}` : "", e.frage ? `Frage an den Autor: ${e.frage}` : ""].filter(Boolean).join("\n");
     const r = await S.sample([{role:"user", content:`Du hilfst einem Autor bei einem Prüfhinweis zu seinem Buch. Antworte auf Deutsch, knapp, in Alltagssprache, ohne Datei- oder Werkzeugnamen. Entscheide nichts und behaupte nicht, etwas gespeichert zu haben.\n\n${ctx}\n\nFRAGE DES AUTORS:\n${question}`}], {cache:false});
     flash("ok", `<b>Antwort zu ${esc(d.entry)}:</b><div style="margin-top:6px">${md(r.text || "")}</div><div class="dim" style="margin-top:6px">Es wurde nichts entschieden und nichts gespeichert.</div>`);
-  } catch (e) { flash("err", "<b>Keine Antwort.</b> " + esc(errText(e))); }
+  } catch (e) { flash("err", "<b>Keine Antwort.</b> " + esc(errText(e)) + (e && e.einstellungen === "ki" && typeof gwSofortSetupHtml === "function" ? " " + gwSofortSetupHtml() : "")); }
 }
 async function reviewDecide(d){
   // nacheinander abarbeiten, damit schnelle Klicks sich nicht überschreiben

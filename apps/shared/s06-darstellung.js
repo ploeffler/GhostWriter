@@ -71,10 +71,12 @@ function gwRender(name, data){ try {
  } catch (e) { $("gw").innerHTML = `<div class="note err">Ansicht konnte nicht dargestellt werden: ${esc(e.message || e)}</div>`; } }
 function widget(name, data, extra){ $("app").innerHTML = `<div class="one">${msgBox()}<div id="gw"></div>${extra || ""}</div>`; gwRender(name, data); patchRun(); crumbs(); window.scrollTo(0, 0); }
 /* Abschnittssteuerung an die App anpassen (#462): „Sofort“ läuft hier in der App, nicht im Chat. Ist ein Dienst mit
-   Websuche eingestellt, recherchiert die Action „Recherche“: dieser Knopf ist dann aktiv, „Sofort“ (ohne Internet) aus. */
+   Websuche eingestellt, kommt „Mit Internet“ über die Action „Recherche“ dazu; „Sofort“ bleibt, solange ein Dienst
+   direkt antwortet (#1870), und nennt sonst den Grund. */
 function patchRun(){
   const gw = $("gw"); if (!gw || !gw.querySelector(".gw-card[data-task]")) return;
-  gw.querySelectorAll('.gw-opt[data-mode="sofort"][data-available="false"]').forEach(b => { b.title = "Kein Modell verfügbar: In dieser App gibt es dafür noch keinen Chat. Nutze den Chat mit GhostWriter."; });   // Grund statt des allgemeinen Texts (#759)
+  const da = typeof gwSofortDa === "function" ? gwSofortDa() : !!S.sample;
+  gw.querySelectorAll('.gw-opt[data-mode="sofort"][data-available="false"]').forEach(b => { b.title = typeof gwSofortGrund === "function" ? gwSofortGrund() : "Kein Modell verfügbar: In dieser App gibt es dafür noch keinen Chat. Nutze den Chat mit GhostWriter."; });   // Grund statt des allgemeinen Texts (#759, #1870)
   gw.querySelectorAll('.gw-opt[data-mode="sofort"] span').forEach(sp => { const t = sp.lastChild; if (t && t.nodeType === 3) t.nodeValue = " · hier in der App"; });
   webProvider().then(w => {
     const card = gw.querySelector('.gw-card[data-task="Recherche"]'); if (!w || !card || !gw.isConnected) return;
@@ -83,8 +85,9 @@ function patchRun(){
     if (sched){ const n = swap(sched, `<i class="ti ti-file-search" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Mit Internet</span> · GitHub-Action (${esc(w.name)})</span>`, true);
       n.title = "Recherche mit Websuche über " + w.name + " in der Action „Recherche“";
       n.addEventListener("click", () => runStart({section_id:(S.sec && S.sec.id) || "", task:"research", mode:"web"})); }
-    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, false);
-      n.title = "Claude hat in der App keine Websuche: Recherche mit Internet über den Knopf darüber."; }
+    if (now){ const n = swap(now, `<i class="ti ti-bolt" style="font-size:var(--font-16);color:var(--text-secondary)" aria-hidden="true"></i><span style="font-size:var(--font-13)"><span style="font-weight:500">Sofort</span> · hier in der App</span><span class="gw-later">ohne Internet</span>`, da);
+      n.title = da ? "Recherche aus dem Wissen des Dienstes, ohne Internet: Quellen und Unsicherheiten werden gekennzeichnet."
+        : (typeof gwSofortGrund === "function" ? gwSofortGrund() : "Kein Modell verfügbar."); }
   });
 }
 function desk(name, data, extra, key){

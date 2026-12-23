@@ -255,7 +255,8 @@ function matchChar(it, items){
 async function characterSuggest(d){
   const sc = suggestScope(d.scope);
   if (!sc){ S.msg = {kind:"info", html:"<b>Das geht in dieser App noch nicht für diesen Bereich.</b> Figuren aus dem Text schlägt die App für das ganze Buch, ein Kapitel oder einen Abschnitt vor."}; return show("characters"); }
-  if (!S.sample){ S.msg = {kind:"warn", html:"Claude ist in dieser Ansicht nicht verfügbar."}; return show("characters"); }
+  if (typeof gwSofortAuffrischen === "function") gwSofortAuffrischen();   // #1870: ein neu eingeschalteter Dienst gilt sofort, ohne Neuladen
+  if (!S.sample){ S.msg = {kind:"warn", html:typeof gwSofortMeldung === "function" ? gwSofortMeldung() : "Claude ist in dieser Ansicht nicht verfügbar."}; return show("characters"); }
   try {
     busy("Texte werden gelesen …");
     const files = await loadSecFiles(sc.list.map(([, , s]) => ({s})), "Texte werden gelesen");
