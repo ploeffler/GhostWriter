@@ -43,6 +43,55 @@ function historyFor(ids){
   });
   return out;
 }
+/* Offene Hinweise je Einheit (#362, #437, wie scripts/checks.py open_notes): neuester Eintrag je Prüfart, ein Bericht zählt nur einmal.
+   null, wenn kein Eintrag `notes` führt – dann nichts anzeigen statt raten. */
+function openNotes(ids){
+  const unit = new Set(ids); if (!unit.size || !S.checks.length) return null;
+  const latest = {};
+  for (const [i, e] of touching(unit)){ const r = rankOf(e, i); if (!latest[e.kind] || r >= latest[e.kind][0]) latest[e.kind] = [r, e]; }
+  const perReport = {};
+  for (const [r, e] of Object.values(latest)){
+    const k = e.report ? "report:" + e.report : "kind:" + e.kind;
+    if (!perReport[k] || r >= perReport[k][0]) perReport[k] = [r, e];
+  }
+  const found = Object.values(perReport).map(([, e]) => e.notes).filter(n => Number.isInteger(n));
+  return found.length ? found.reduce((a, b) => a + b, 0) : null;
+}
+/* Buchweite Prüfungen, deren Text sich seither geändert hat (#538, wie checks.py book_stale). */
+function bookStale(){
+  if (!S.checks.length) return [];
+  const ids = allSecs().map(v => v.s.id), latest = {};
+  S.checks.forEach((e, i) => {
+    if (!(e.scope || []).includes("book")) return;
+    const r = rankOf(e, i);
+    if (!latest[e.kind] || r >= latest[e.kind][0]) latest[e.kind] = [r, e];
+  });
+  return Object.entries(latest).sort((a, b) => a[0].localeCompare(b[0]))
+    .filter(([, [, e]]) => stateOf(e, ids) === "changed").map(([kind]) => ({kind, label:label(kind)[0]}));
+}
+/* „Handlungsbedarf“ je Kapitel (#538, wie checks.py chapter_need_parts): nicht bestanden, seit Prüfung geändert, offene Hinweise. */
+function chapterNeedParts(tags, notes){
+  const parts = [];
+  for (const t of tags || []){
+    if (t.CK_RESULT === "failed") parts.push((t.CK_LABEL || label(t.CK_KIND)[0]) + " nicht bestanden");
+    else if (t.CK_STATE === "changed") parts.push((t.CK_LABEL || label(t.CK_KIND)[0]) + ": Text seit der Prüfung geändert, neu prüfen");
+  }
+  if (notes) parts.push(plural(notes, "offener Hinweis", "offene Hinweise"));
+  return parts;
+}
+/* Block `TODO` der Projektübersicht (#593, wie checks.py todo_widget): buchweite Prüfungen zuerst, dann je Kapitel. */
+const TODO_MAX = 8;
+function todoItems(rows, stale){
+  const out = [];
+  for (const b of stale || []) out.push({TODO_TEXT:"Buch neu prüfen (" + b.label + ")", TODO_ACTION:"", TODO_ARGS:"{}", TODO_ACTION2:"", TODO_ARGS2:"{}"});
+  for (const r of rows){
+    const parts = chapterNeedParts(r.CHAPTER_CHECKS, r.CHAPTER_NOTES);
+    if (!parts.length) continue;
+    out.push({TODO_TEXT:"Kapitel " + r.CHAPTER_NUMBER + ": " + parts.join(" · "), TODO_ACTION:"view.chapter",
+      TODO_ARGS:JSON.stringify({chapter_id:r.CHAPTER_ID}), TODO_ACTION2:r.CHAPTER_NOTES ? "view.notes_review" : "", TODO_ARGS2:"{}"});
+  }
+  return out.slice(0, TODO_MAX);
+}
 const pick = (list, keys) => JSON.stringify(list.map(t => Object.fromEntries(keys.map(k => [k, t[k] || ""]))));
 const J_FULL = ["CK_TAG","CK_PILL","CK_TEXT","CK_RESULT","CK_STATE","CK_REPORT"], J_SLIM = ["CK_TAG","CK_TEXT","CK_RESULT","CK_STATE","CK_REPORT"];
 const J_HIST = ["CK_KIND","CK_LABEL","CK_WHEN","CK_DATE","CK_TAG","CK_MARK","CK_TEXT","CK_RESULT","CK_STATE","CK_REPORT","CK_ID","CK_NOTE"];
