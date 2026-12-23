@@ -2,7 +2,9 @@
 """Bausteine im Text und Satz-Hooks der Plugins (Art 6b, #791, Q27).
 
 Ein Plugin mit der Art `blocks` liefert Bausteine (wie Shortcodes) und Hooks an festen Stellen des Buchbaus
-(`plugin.yml` → `blocks`, `hooks`; Schema schemas/plugin.schema.json, Anleitung docs/PLUGINS.md).
+(`plugin.yml` → `blocks`, `hooks`; Schema schemas/plugin.schema.json, Anleitung docs/PLUGINS.md). Dazu liefert es
+Teile des Nachspanns (#1825): `structure.back_matter` trägt einen Eintrag mit `kind: plugin`, `plugin` und `part`;
+dargestellt wird er über den Hook `back_matter` des Plugins. Mehrere Teile je Plugin sind erlaubt.
 
 Schreibweise im Manuskript (pandoc-Attribute, wie die übrigen Verweise):
 
@@ -181,19 +183,19 @@ def _judge(defs, use):
 # ---------- Prüfung ----------
 
 def problems(base, config=None, texts=None, edition=False):
-    """(Fehler, Hinweise) zu den Bausteinen im Manuskript. `texts`: [(Fundstelle, Markdown)]; ohne Angabe das Manuskript
-    (scripts/sources.py → manuscript_files). Fehler: ungültiger Name oder Attribute, falsche Form; mit `edition=True` außerdem ein
-    fehlender Baustein mit `required_for_edition`. Hinweise: unbekannter Baustein, Plugin aus, unbekannter Hook."""
+    """(Fehler, Hinweise) zu den Bausteinen im Manuskript und den Plugin-Teilen im Nachspann. `texts`: [(Fundstelle, Markdown)];
+    ohne Angabe das Manuskript (scripts/sources.py → manuscript_files). Fehler: ungültiger Name oder Attribute, falsche Form; mit
+    `edition=True` außerdem ein fehlender Baustein mit `required_for_edition`. Hinweise: unbekannter Baustein, Plugin aus, unbekannter Hook."""
     base = Path(base)
+    if config is None and (base / 'ghostwriter.yml').is_file():
+        config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
+    errors, hints = part_problems(base, config or {})
     if texts is None:
         import sources
         texts = []
-        if config is None and (base / 'ghostwriter.yml').is_file():
-            config = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8')) or {}
         for name, path in sources.manuscript_files(base, config):
             if path.is_file():
                 texts.append((name, path.read_text(encoding='utf-8')))
-    errors, hints = [], []
     if not any('.baustein' in t for _, t in texts):
         return errors, hints + _hook_hints(base)
     defs = definitions(base)
@@ -208,6 +210,44 @@ def problems(base, config=None, texts=None, edition=False):
                 (errors if edition and required else hints).append(f'{where}, Zeile {use.line}: {hint}'
                                                                    + (' (Pflicht für die Auflage)' if required else ''))
     return errors, hints + _hook_hints(base)
+
+
+# ---------- Plugin-Teile im Nachspann (#1825) ----------
+
+def plugin_parts(config):
+    """Teile im Nachspann, die ein Plugin liefert: structure.back_matter mit kind: plugin, in Buchreihenfolge."""
+    items = ((config or {}).get('structure') or {}).get('back_matter') or []
+    return [i for i in items if isinstance(i, dict) and i.get('kind') == 'plugin']
+
+
+def part_script(base, name):
+    """((Ordner, Skript), None) des back_matter-Hooks eines eingeschalteten Plugins oder (None, Grund). Ein Plugin-Teil wird
+    über diesen Hook dargestellt (docs/PLUGINS.md, „Satz-Hooks“); das Plugin bekommt `part` und entscheidet, was es zeigt."""
+    for entry in plugins.registry(base):
+        if entry['name'] != (name or ''):
+            continue
+        if 'blocks' not in entry['kinds']:
+            return None, f'Plugin „{name}“ hat die Art blocks nicht'
+        hook = (entry['data'].get('hooks') or {}).get('back_matter') if isinstance(entry['data'].get('hooks'), dict) else None
+        if not (isinstance(hook, dict) and isinstance(hook.get('script'), str)):
+            return None, f'Plugin „{name}“ meldet keinen Hook back_matter an'
+        return (entry['folder'], hook['script']), None
+    return None, f'Plugin „{name}“ ist nicht eingeschaltet oder nicht eingespielt'
+
+
+def part_problems(base, config):
+    """(Fehler, Hinweise) zu Plugin-Teilen im Nachspann (#1825): eindeutige ID, eingeschaltetes Plugin, angemeldeter Hook
+    back_matter. Mehrere Teile desselben Plugins sind erlaubt (z. B. mehrere Verzeichnisse)."""
+    errors, seen = [], set()
+    for item in plugin_parts(config):
+        mid = item.get('id') or '(ohne ID)'
+        if mid in seen:
+            errors.append(f'Plugin-Teil {mid} steht mehrfach im Nachspann')
+        seen.add(mid)
+        _, why = part_script(base, item.get('plugin'))
+        if why:
+            errors.append(f'Plugin-Teil {mid}: {why}')
+    return errors, []
 
 
 def _hook_hints(base):

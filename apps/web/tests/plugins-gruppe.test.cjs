@@ -6,7 +6,7 @@ const harness = require("./harness-web.cjs");
 
 const GY = "# Kommentar bleibt\nproject:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true   # gemeinsamer Bestand\n    # Region folgt unten\nstructure:\n  chapters: []\n";
 const MANIFEST = "plugins:\n  defaults:\n    base: [leserunde, veroeffentlichen]\n    book_types:\n      guide: [reiseführer, wanderführer]\n    meta:\n      leserunde:\n        title: {de: Leserunde, en: Reading round}\n        description: {de: Testleser-Runden, en: Test-reader rounds}\n      erinnerung:\n        title: {de: Erinnerung}\n        description: {de: Nur auf Deutsch}\n";
-const FILM = "name: film\ntitle: {de: Film, en: Film}\nversion: 0.1.0\ndescription: {de: Teaser und Kurzfilm, en: Teaser}\nsettings:\n  type: object\n  required: [region]\n  properties:\n    region:\n      type: string\n      title: {de: Region, en: Region}\n      description: {de: Zielgebiet des Films, en: Film region}\n    level:\n      type: string\n      title: {de: Stufe}\n      enum: [leicht, streng]\n    count:\n      type: integer\n      minimum: 1\n    strict:\n      type: boolean\n    options:\n      type: object\n";
+const FILM = "name: film\ntitle: {de: Film, en: Film}\nversion: 0.1.0\ndescription: {de: Teaser und Kurzfilm, en: Teaser}\nsettings:\n  type: object\n  required: [region]\n  properties:\n    region:\n      type: string\n      title: {de: Region, en: Region}\n      description: {de: Zielgebiet des Films, en: Film region}\n    level:\n      type: string\n      title: {de: Stufe}\n      enum: [leicht, streng]\n    count:\n      type: integer\n      minimum: 1\n    strict:\n      type: boolean\n    options:\n      type: object\n    verzeichnisse:\n      type: array\n      title: {de: Verzeichnisse}\n      description: {de: Mehrere Verzeichnisse je Art}\n      items:\n        type: object\n        properties:\n          id: {type: string, title: {de: Kennung}}\n          titel: {type: string, title: {de: Titel}}\n          breite: {type: integer}\n          art: {type: string, enum: [text, datum]}\n    stichworte:\n      type: array\n      items: {type: string}\n    tief:\n      type: array\n      items:\n        type: array\n        items: {type: string}\n";
 const GUIDE = "name: guide\ntitle: {de: Guide, en: Guide}\nversion: 0.2.0\ndescription: {de: Revierführer, en: Guide}\n";
 
 function make(o){
@@ -31,7 +31,7 @@ function make(o){
   };
   harness.run(ctx, ["vendor/js-yaml.min.js"]);
   ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, pluginSettingSet, savePlugins, savePluginSettings, SET_TABS", ["projekt-einstellungen-web.js"]);
+  harness.settings(ctx, "pluginStatus, pluginNames, pluginData, pluginBody, pluginSettingSet, savePlugins, savePluginSettings, pluginFieldValue, pluginRowAction, SET_TABS", ["projekt-einstellungen-web.js"]);
   ctx.settingsView = () => { calls.push({settings:true}); };
   return {ctx, files, calls, api:ctx.api};
 }
@@ -155,6 +155,56 @@ function make(o){
   m.files["ghostwriter.yml"] = GY.replace("book_type: Reiseführer", "book_type: Roman");
   await assert.rejects(() => m.api.savePlugins(), e => /inzwischen an anderer Stelle geändert/.test(e.message));
   assert.equal(m.calls.some(c => c.files), false);
+
+  // Listen in Plugin-Einstellungen (#1825): Tabelle aus Zeilen statt JSON, mehrere Verzeichnisse je Art
+  m = make({S:{book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{book_type:"Reiseführer"}, plugins:{film:{use_library:true}}}}});
+  const pdList = await m.api.pluginData(), filmList = pdList.rows.find(r => r.name === "film"), htmlList = m.api.pluginBody(pdList);
+  assert.equal(JSON.stringify(filmList.schema.properties.verzeichnisse.type), '"array"');
+  assert.match(htmlList, /data-plugin-list="verzeichnisse"/);
+  assert.match(htmlList, /data-plugin-kind="list"/);
+  assert.match(htmlList, /<legend>Verzeichnisse<\/legend>/);
+  assert.match(htmlList, /Mehrere Verzeichnisse je Art/);
+  assert.match(htmlList, /<th>Kennung<\/th><th>Titel<\/th>/);
+  assert.match(htmlList, /data-act="plugin-row-add"/);
+  assert.match(htmlList, /data-plugin-template/);
+  assert.match(htmlList, /data-plugin-list="stichworte"/, "Liste einfacher Werte");
+  assert.match(htmlList, /data-plugin-field="tief" data-plugin-kind="json"/, "verschachtelte Liste bleibt JSON");
+
+  // Wert aus Zeilen lesen: leere Zellen fallen weg, Zahlen werden Zahlen, leere Liste = nichts gesetzt
+  const cell = (col, kind, value) => ({dataset:{pluginCell:col, cellKind:kind}, value});
+  const listField = (key, rows, scalar) => ({dataset:{pluginField:key, pluginKind:"list", pluginScalar:scalar ? "1" : undefined},
+    closest:() => ({querySelectorAll: sel => /data-plugin-row/.test(sel) ? rows.map(cells => ({querySelectorAll: s => /data-plugin-cell/.test(s) ? cells : []})) : []})});
+  const verzeichnisse = m.api.pluginFieldValue(listField("verzeichnisse", [
+    [cell("id", "text", "psm"), cell("titel", "text", "PSM-Index"), cell("breite", "number", "20"), cell("art", "enum", "datum")],
+    [cell("id", "text", " orte "), cell("titel", "text", "")]]));
+  assert.equal(JSON.stringify(verzeichnisse), JSON.stringify([{id:"psm", titel:"PSM-Index", breite:20, art:"datum"}, {id:"orte"}]));
+  const stichworte = m.api.pluginFieldValue(listField("stichworte", [[cell("wert", "text", "Neem")], [cell("wert", "text", "")]], true));
+  assert.equal(JSON.stringify(stichworte), JSON.stringify(["Neem"]));
+  assert.equal(m.api.pluginFieldValue(listField("verzeichnisse", [])), undefined, "leere Liste = nicht gesetzt");
+
+  // Zeilen hinzufügen und entfernen arbeiten auf der Tabelle im Feld
+  let added = null, removed = false;
+  const rowEl = {remove(){ removed = true; }, previousElementSibling:null, nextElementSibling:null};
+  const rowsEl = {appendChild(el){ added = el; }};
+  const tplEl = {content:{firstElementChild:{cloneNode(){ return {tag:"neu"}; }}}};
+  const listEl = {querySelector: sel => /data-plugin-rows/.test(sel) ? rowsEl : /data-plugin-template/.test(sel) ? tplEl : null};
+  const rowButton = {closest: sel => /data-plugin-list/.test(sel) ? listEl : rowEl};
+  m.api.pluginRowAction("plugin-row-add", rowButton);
+  assert.equal(added.tag, "neu");
+  m.api.pluginRowAction("plugin-row-del", rowButton);
+  assert.equal(removed, true);
+
+  // Speichern schreibt die Liste nach ghostwriter.yml, Kommentare bleiben
+  m = make({S:{book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{book_type:"Reiseführer"}, plugins:{film:{use_library:true, region:"Adria"}}}},
+    files:{"ghostwriter.yml":GY.replace("    use_library: true   # gemeinsamer Bestand", "    use_library: true   # gemeinsamer Bestand\n    region: Adria")},
+    fields:[listField("verzeichnisse", [[cell("id", "text", "psm"), cell("titel", "text", "PSM-Index"), cell("art", "enum", "datum")]])]});
+  await m.api.pluginData();
+  await m.api.savePluginSettings("film");
+  const cfgList = m.ctx.window.jsyaml.load(m.files["ghostwriter.yml"]);
+  assert.equal(JSON.stringify(cfgList.plugins.film.verzeichnisse), JSON.stringify([{id:"psm", titel:"PSM-Index", art:"datum"}]));
+  assert.equal(cfgList.plugins.film.use_library, true);
+  assert.match(m.files["ghostwriter.yml"], /# Kommentar bleibt/);
+  assert.equal(m.calls.find(c => c.files).message, "Plugin film: Einstellungen geändert");
 
   console.log("plugins-gruppe.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

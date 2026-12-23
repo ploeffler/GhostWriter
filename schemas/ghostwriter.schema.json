@@ -935,17 +935,34 @@
         },
         "back_matter": {
           "type": "array",
-          "description": "Nachspann nach dem letzten Kapitel (#57, #58): Epilog, Nachwort, Glossar, Danksagung; fehlt = keiner",
+          "description": "Nachspann nach dem letzten Kapitel (#57, #58): Epilog, Nachwort, Glossar, Danksagung; dazu Teile aus Plugins (kind: plugin, #1825), mehrfach erlaubt und ohne Datei unter matter/; fehlt = keiner",
           "items": {
-            "type": "object",
-            "required": ["id", "kind", "title", "path"],
-            "properties": {
-              "id": {"type": "string", "pattern": "^mat-[a-z0-9][a-z0-9-]*$"},
-              "kind": {"enum": ["epilogue", "afterword", "glossary", "acknowledgments"]},
-              "title": {"type": "string", "minLength": 1},
-              "path": {"type": "string", "pattern": "^matter/[^/]+\\.md$"}
-            },
-            "additionalProperties": false
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["id", "kind", "title", "path"],
+                "properties": {
+                  "id": {"type": "string", "pattern": "^mat-[a-z0-9][a-z0-9-]*$"},
+                  "kind": {"enum": ["epilogue", "afterword", "glossary", "acknowledgments"]},
+                  "title": {"type": "string", "minLength": 1},
+                  "path": {"type": "string", "pattern": "^matter/[^/]+\\.md$"}
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Teil eines Plugins (#1825): plugin = Name des eingeschalteten Plugins, part = Name des Teils in diesem Plugin; die ID mat-<name> benennt den Teil, mehrere Teile desselben Plugins sind erlaubt",
+                "required": ["id", "kind", "title", "plugin", "part"],
+                "properties": {
+                  "id": {"type": "string", "pattern": "^mat-[a-z0-9][a-z0-9-]*$"},
+                  "kind": {"const": "plugin"},
+                  "title": {"type": "string", "minLength": 1},
+                  "plugin": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+                  "part": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}
+                },
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "chapters": {
