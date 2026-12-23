@@ -122,6 +122,27 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
   assert.equal(bar.style.display, "none", "die leere Leiste darin verschwindet");
 }
 
+// Der Schalter selbst: Standard aus, je Gerät gespeichert, Karte zeigt den Stand
+{
+  const start = einstellungen.indexOf("const SET_CHAT_KEY"), ende = einstellungen.indexOf("/* Äußerer Abstand des Buchinhalts");
+  assert.ok(start > 0 && ende > start, "Schalterteil in einstellungen-web.js nicht gefunden");
+  const speicher = new Map();
+  const ctx = {store:{get:k => (speicher.has(k) ? speicher.get(k) : null), set:(k, v) => speicher.set(k, v)}, console, Object, String};
+  vm.createContext(ctx);
+  vm.runInContext(einstellungen.slice(start, ende) + "\nthis.api = {chatFunktionenZeigen, setChatToggle, setChatCard, SET_CHAT_KEY};", ctx);
+  const a = ctx.api;
+  assert.equal(a.SET_CHAT_KEY, "gw.set.chat");
+  assert.equal(a.chatFunktionenZeigen(), false, "Standard: aus, Chat-Knöpfe sind ausgeblendet");
+  assert.doesNotMatch(a.setChatCard(), /checked/, "Karte ohne Haken");
+  assert.equal(a.setChatToggle(true), true);
+  assert.equal(speicher.get("gw.set.chat"), "1", "an wird gemerkt");
+  assert.equal(a.chatFunktionenZeigen(), true);
+  assert.match(a.setChatCard(), /data-act="set-chat" checked/, "Karte mit Haken");
+  assert.equal(a.setChatToggle(false), false);
+  assert.equal(speicher.get("gw.set.chat"), "", "aus wird gemerkt");
+  assert.equal(a.chatFunktionenZeigen(), false);
+}
+
 // Schalter in den Einstellungen: Karte im Reiter „Darstellung“, je Gerät gespeichert
 assert.match(einstellungen, /data-act="set-chat"/);
 assert.match(einstellungen, /function chatFunktionenZeigen\(\)/);
