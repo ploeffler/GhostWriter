@@ -120,6 +120,12 @@ input.in,textarea.in{width:100%;border:.5px solid var(--border-strong);backgroun
 }
 .report h1{font-size:var(--font-26);line-height:1.15;margin:0 0 12px}.report h2{font-size:var(--font-19);margin:20px 0 6px}.report h3{font-size:var(--font-16);margin:14px 0 4px}
 .report p,.report li{max-width:76ch}.report blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid var(--brand)}
+/* Tabellen in Berichten (#1817): volle Kartenbreite, am Handy verschiebt sich nur die Tabelle */
+.md-tab{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:0 0 14px}
+.md-tab table{border-collapse:collapse;width:max-content;min-width:100%;font-size:var(--font-14);line-height:1.45}
+.md-tab th,.md-tab td{border:.5px solid var(--border);padding:6px 10px;text-align:left;vertical-align:top;max-width:28em}
+.md-tab th{background:var(--surface-2);font-weight:600}
+.md-tab td code{white-space:nowrap}
 aside.claude{position:sticky;top:70px;display:flex;flex-direction:column;max-height:calc(100vh - 90px);background:var(--surface-1);border:.5px solid var(--border)}
 @media(max-width:1100px){aside.claude{position:static;max-height:none}}
 .ch-head{padding:12px 14px;border-bottom:.5px solid var(--border)}.ch-head b{font-size:var(--font-15)}.ch-head p{margin:2px 0 0;font-size:var(--font-12);color:var(--text-muted)}
@@ -5996,7 +6002,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.27", APP_BUILD = "69f09725ffc2", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.27", APP_BUILD = "0750beb2acc4", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -21502,8 +21508,9 @@ function lesenHwEl(row){
 
 /* ----- Auswahl im Lesetext → Stelle im gespeicherten Text ----- */
 const LESEN_MARKE = /^[ \t]*(?:#{1,6}|[-*+]|\d+[.)])[ \t]+/gm;
+/* Senkrechte Striche trennen in Tabellenzeilen nur die Zellen; im Lesetext stehen sie nicht (#1817). */
 function lesenPlain(s){
-  return String(s).replace(LESEN_MARKE, "").replace(/^&gt;[ \t]?/gm, "").replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  return String(s).replace(LESEN_MARKE, "").replace(/^&gt;[ \t]?/gm, "").replace(/[*`]/g, "").replace(/\|/g, " ").replace(/\s+/g, " ").trim();
 }
 /* Markierten Text im gespeicherten Text suchen; zuerst rund um die zugeordnete Stelle, sonst im ganzen Abschnitt.
    Mehrdeutig heißt: nicht zuordnen (der Autor markiert länger), nie still an einer ähnlichen Stelle befestigen. */
@@ -22259,7 +22266,7 @@ async function show(view, arg){
       return desk("abschnitt-bearbeiten", d, "", "section:" + x.s.id);
     }
     if (view === "merge"){ crumbs(); return widget("aenderungen-uebernehmen", mergeData(), mergeNote()); }
-    if (view === "report"){ $("app").innerHTML = `<div class="one"><div class="card report"><button class="btn" data-go="back" style="margin-bottom:16px">‹ Zurück</button><p class="dim">${esc(S.report.path)}</p>${mdDoc(S.report.text)}</div></div>`; window.scrollTo(0, 0); return; }
+    if (view === "report"){ $("app").innerHTML = `<div class="one"><div class="card report"><button class="btn" data-go="back" style="margin-bottom:16px">‹ Zurück</button><p class="dim">${esc(S.report.path)}</p>${mdDoc(S.report.text, {report:true})}</div></div>`; window.scrollTo(0, 0); return; }
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; $("app").innerHTML = `<div class="one">${msgBox()}</div>`; }
 }
 function chkScopes(){
@@ -22431,20 +22438,88 @@ async function analysisQueue(kind, scope){
   } catch (e) { S.msg = failMsg(e); }
   return zurueck ? show(zurueck[0], zurueck[1]) : show("project");
 }
-function mdDoc(t){
-  const L = esc(t.replace(/^---\n[\s\S]*?\n---\n/, "")).split("\n"), out = []; let list = null;
-  const inl = x => x.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
-  for (const l of L){
-    const li = /^\s*(?:[-*]|\d+[.)])\s+(.*)/.exec(l);
-    if (li){ if (!list){ list = /^\s*\d/.test(l) ? "ol" : "ul"; out.push(`<${list}>`); } out.push(`<li>${inl(li[1])}</li>`); continue; }
-    if (list){ out.push(`</${list}>`); list = null; }
-    const h = /^(#{1,4})\s+(.*)/.exec(l);
-    if (h) out.push(`<h${h[1].length}>${inl(h[2])}</h${h[1].length}>`);
-    else if (/^&gt;\s?/.test(l)) out.push(`<blockquote>${inl(l.replace(/^&gt;\s?/, ""))}</blockquote>`);
-    else if (/^\s*\|/.test(l)) out.push(`<p><code>${l}</code></p>`);
-    else if (l.trim() && !/^-{3,}$/.test(l.trim())) out.push(`<p>${inl(l)}</p>`);
+/* Zellen einer Tabellenzeile; `\|` bleibt Text, HTML bleibt Text (esc lief schon, #1817) */
+function mdTabZellen(l){
+  let s = l.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  const teile = []; let cur = "";
+  for (let i = 0; i < s.length; i++){
+    if (s[i] === "\\" && s[i + 1] === "|"){ cur += "|"; i++; continue; }
+    if (s[i] === "|"){ teile.push(cur); cur = ""; continue; }
+    cur += s[i];
   }
-  if (list) out.push(`</${list}>`);
+  teile.push(cur);
+  return teile.map(x => x.trim());
+}
+const mdTabTrenn = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+const mdTabAusricht = z => /^:-+:$/.test(z) ? "center" : /^-+:$/.test(z) ? "right" : /^:-+$/.test(z) ? "left" : "";
+
+function mdDoc(t, opt){
+  const bericht = !!(opt && opt.report);
+  const L = esc(t.replace(/^---\n[\s\S]*?\n---\n/, "")).split("\n"), out = [];
+  const inl = x => x.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+  /* Berichte verlinken nur https; der Buchtext (Leseansicht, Figurengespräch) bleibt unverändert. */
+  const zelle = x => {
+    const y = inl(x);
+    return bericht ? y.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,
+      '<a class="link" href="$2" target="_blank" rel="noopener">$1</a>') : y;
+  };
+  let list = null, stapel = [], absatz = [];
+  const listeZu = n => {
+    while (stapel.length > n){
+      const s = stapel.pop(), html = `<${s.tag}>${s.punkte.map(p => `<li>${p}</li>`).join("")}</${s.tag}>`;
+      const eltern = stapel[stapel.length - 1];
+      if (eltern && eltern.punkte.length) eltern.punkte[eltern.punkte.length - 1] += html;
+      else out.push(html);
+    }
+  };
+  const spuelen = () => { if (absatz.length){ out.push(`<p>${absatz.join("<br>")}</p>`); absatz = []; } };
+  const block = () => { if (bericht){ spuelen(); listeZu(0); } };
+  for (let i = 0; i < L.length; i++){
+    const l = L[i];
+    const li = /^(\s*)(?:[-*]|\d+[.)])\s+(.*)/.exec(l);
+    if (li){
+      const tag = /^\s*\d/.test(l) ? "ol" : "ul";
+      if (!bericht){
+        if (!list){ list = tag; out.push(`<${list}>`); }
+        out.push(`<li>${inl(li[2])}</li>`);
+        continue;
+      }
+      spuelen();
+      let ebene = Math.min(3, Math.floor(li[1].replace(/\t/g, "  ").length / 2));
+      if (!stapel.length) ebene = 0;
+      listeZu(ebene + 1);
+      if (stapel.length === ebene + 1 && stapel[ebene].tag === tag) stapel[ebene].punkte.push(zelle(li[2]));
+      else { listeZu(ebene); stapel.push({tag, ebene, punkte: [zelle(li[2])]}); }
+      continue;
+    }
+    if (!bericht && list){ out.push(`</${list}>`); list = null; }
+    if (!l.trim()){ spuelen(); continue; }
+    if (/^\s*\|/.test(l) && i + 1 < L.length && mdTabTrenn(L[i + 1])){
+      const kopf = mdTabZellen(l), aus = mdTabZellen(L[i + 1]).map(mdTabAusricht), zeilen = [];
+      let j = i + 2;
+      while (j < L.length && /^\s*\|/.test(L[j])) zeilen.push(mdTabZellen(L[j++]));
+      block();
+      const st = n => aus[n] ? ` style="text-align:${aus[n]}"` : "";
+      out.push(`<div class="md-tab"><table><thead><tr>`
+        + kopf.map((z, n) => `<th${st(n)}>${zelle(z)}</th>`).join("")
+        + `</tr></thead><tbody>`
+        + zeilen.map(r => `<tr>${kopf.map((_, n) => `<td${st(n)}>${zelle(r[n] === undefined ? "" : r[n])}</td>`).join("")}</tr>`).join("")
+        + `</tbody></table></div>`);
+      i = j - 1;
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)/.exec(l);
+    if (h){ block(); out.push(`<h${h[1].length}>${zelle(h[2])}</h${h[1].length}>`); continue; }
+    if (/^&gt;\s?/.test(l)){ block(); out.push(`<blockquote>${zelle(l.replace(/^&gt;\s?/, ""))}</blockquote>`); continue; }
+    if (/^-{3,}$/.test(l.trim())){ block(); continue; }
+    if (/^\s*\|/.test(l)){ block(); out.push(`<p><code>${l}</code></p>`); continue; }
+    if (bericht) absatz.push(zelle(l));
+    else out.push(`<p>${inl(l)}</p>`);
+  }
+  spuelen();
+  if (bericht) listeZu(0); else if (list) out.push(`</${list}>`);
   return out.join("");
 }
 
