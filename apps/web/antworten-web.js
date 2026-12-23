@@ -1,4 +1,4 @@
-/* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
+/* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) und der gemeinsame Antwortweg (#1870) ----------
    Schalter für `answer_style` im Assistenten-Profil (assistant.yml auf dem Standard-Branch). Die App selbst antwortet nicht; die Einstellung gilt für jeden
    neuen Chat mit GhostWriter. Wie im Chat („Kurz und klar dauerhaft“, START.md „Assistenten-Profil“) ändert ein Commit beide Dateien: assistant.yml und den
    daraus erzeugten persönlichen Skill. Die Zeile im Skill ist dieselbe wie in scripts/assistant.py (display_line); test_app_web prüft das gegen das Skript.
@@ -68,3 +68,91 @@ document.addEventListener("change", async ev => {
   catch (e) { el.checked = !on; if (out) out.textContent = "Nicht gespeichert: " + (e && e.code ? errText(e) : (e && e.message) || String(e)); }
   el.disabled = false;
 });
+
+
+/* ---------- Gemeinsamer Antwortweg für Abschnitts-Chat und Figurengespräch (#1870) ----------
+   Ist OpenHands für die Bibliothek eingerichtet, bleibt es dabei: es liest das Repository selbst und kennt
+   den Arbeitsordner. Sonst geht derselbe Auftrag über `GW_PORTS.ai` an die eingeschalteten Verbindungen;
+   welche antwortet, entscheidet ihre Position, nicht die Ansicht. Der Text geht mit, weil ein direkter Dienst
+   das Repository nicht liest. Geschrieben wird auf keinem Weg etwas: das Ergebnis ist ein Vorschlag und kommt
+   erst nach Bestätigung ins Buch. Zustimmung der Bibliothek, Guthaben und Tageslimit prüft der gemeinsame
+   Anschluss (ai/lauf-anschluss-web.js) für jede Position, bevor etwas hinausgeht. */
+function gwAntwortOhBereit(){
+  try { return typeof ohKey === "function" && !!ohKey() && typeof ohConsentOk === "function" && ohConsentOk() === true; }
+  catch (e) { return false; }
+}
+function gwAntwortVerbindungen(){
+  try { return typeof aiLaufVerbindungen === "function" ? aiLaufVerbindungen() : []; } catch (e) { return []; }
+}
+/* Eigene OpenAI-kompatible Server laufen im eigenen Netz und brauchen die Cloud-Zustimmung nicht (#1743). */
+function gwAntwortDirektBereit(){
+  const rows = gwAntwortVerbindungen(); if (!rows.length) return false;
+  try { if (typeof aiLaufZustimmungOk === "function" && aiLaufZustimmungOk()) return true; } catch (e) {}
+  return rows.some(row => { try { return typeof aiLaufEigener === "function" && aiLaufEigener(row); } catch (e) { return false; } });
+}
+function gwAntwortWeg(){
+  if (gwAntwortOhBereit()) return "openhands";
+  return gwAntwortDirektBereit() ? "direkt" : "keiner";
+}
+/* Warum kein Dienst antworten kann, in einem Satz für die Ansicht. */
+function gwAntwortGrund(){
+  if (gwAntwortVerbindungen().length){
+    try { const w = typeof aiLaufZustimmungWarum === "function" ? String(aiLaufZustimmungWarum() || "") : ""; if (w) return w; } catch (e) {}
+    return "Die Zustimmung der Bibliothek fehlt; der Haken steht im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung (Buch).";
+  }
+  return "Kein Dienst eingerichtet: Trage in Einstellungen › KI eine Verbindung ein (OpenHands oder einen Dienst mit Schlüssel).";
+}
+/* Wartezeit zwischen zwei Fragen nach dem Stand; Tests setzen sie auf 0. */
+let GW_ANTWORT_WARTE = 3000;
+async function gwAntwortWarten(id, opts){
+  opts = opts || {};
+  const pause = Number(opts.pause) >= 0 ? Number(opts.pause) : GW_ANTWORT_WARTE,
+    tries = Number(opts.tries) > 0 ? Math.floor(Number(opts.tries)) : 60;
+  for (let i = 0; i < tries; i++){
+    if (pause) await new Promise(done => setTimeout(done, pause));
+    if (typeof opts.lebt === "function" && !opts.lebt()) return null;
+    const st = await GW_PORTS.ai.status(id);
+    if (typeof opts.melde === "function") opts.melde(st);
+    if (!st || ["done", "err", "canceled", "gone"].indexOf(String(st.state)) >= 0) return st;
+  }
+  return null;
+}
+/* Ein Zug über den direkten Weg: Frage hinein, Antwort heraus. `opts` geht an den Anschluss (art, system,
+   messages, model); `lebt` sagt, ob die Ansicht noch offen ist, `melde` bekommt jeden Zwischenstand. */
+async function gwAntwortZug(prompt, opts){
+  opts = opts || {};
+  if (!gwAntwortDirektBereit())
+    throw {code:"ai_setup", setup:true, einstellungen:"ki", message:"Kein Lauf gestartet. " + gwAntwortGrund()};
+  const text = String(prompt || "").trim();
+  if (!text) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte den Auftrag eintragen."};
+  const id = await GW_PORTS.ai.start(text, opts);
+  if (!id) throw {code:"ai_lauf", message:"Der Dienst hat den Auftrag nicht angenommen."};
+  const st = await gwAntwortWarten(id, opts);
+  if (!st) return {id, text:"", offen:true, stand:null};
+  if (st.state === "err" || st.state === "canceled")
+    throw {code:"ai_lauf", id, message:String(st.text || "Der Lauf ist mit einem Fehler zu Ende gegangen.")};
+  const res = await GW_PORTS.ai.result(id).catch(() => null);
+  return {id, text:String((res && res.text) || "").trim(), offen:false, stand:st, usage:(res && res.usage) || {}};
+}
+/* Verlauf als Nachrichtenliste: endet er mit einer Frage, wird der neue Zug angehängt statt eine zweite
+   Frage zu öffnen (Anthropic verlangt abwechselnde Rollen). */
+function gwAntwortVerlauf(verlauf, frage){
+  const out = Array.isArray(verlauf) ? verlauf.map(z => ({role:String((z && z.role) || "user"), content:String((z && z.content) || "")})) : [];
+  const text = String(frage || "").trim();
+  if (!text) return out;
+  const letzte = out[out.length - 1];
+  if (letzte && letzte.role === "user"){
+    out[out.length - 1] = {role:"user", content:(letzte.content ? letzte.content + "\n\n" : "") + text};
+    return out;
+  }
+  out.push({role:"user", content:text});
+  return out;
+}
+/* Systemtext je Art; ohne den Auftrags-Anschluss bleibt ein knapper Ersatz. */
+function gwAntwortSystem(art){
+  const a = String(art || "chat");
+  try { if (typeof GW_ANTHROPIC_SYSTEM === "object" && GW_ANTHROPIC_SYSTEM && GW_ANTHROPIC_SYSTEM[a]) return GW_ANTHROPIC_SYSTEM[a]; } catch (e) {}
+  return a === "figur"
+    ? "Du bist eine Figur aus einem Buch und antwortest in ihrer Stimme, in der ersten Person und auf Deutsch. Du weißt nur, was diese Figur weiß; erfinde nichts, was nicht belegt ist."
+    : "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.";
+}
