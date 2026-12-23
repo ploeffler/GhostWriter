@@ -660,6 +660,7 @@ async function pruefungenKarte(holder, opt){
   try { html = await checksCard(opt); } catch (e) { holder.innerHTML = `<p class="dim">Prüfungen sind nicht lesbar.</p>`; return; }
   if (!holder.isConnected) return;
   holder.innerHTML = "";
+  if (opt.nachricht){ const n = document.createElement("div"); n.innerHTML = opt.nachricht; holder.appendChild(n); }   // #1818: Meldung über der Karte
   const bau = document.createElement("div"); bau.innerHTML = html;
   const karte = bau.firstElementChild; if (!karte) return;
   holder.appendChild(bookChecksAcc(karte, {key: opt.key, className: "gw-chk-acc", id: opt.id}));
@@ -699,6 +700,13 @@ function abschnittChecksApply(root){
   }
   return true;
 }
+/* #1818: nur die Karte im Abschnitt neu zeichnen; der ungespeicherte Text und die Ansicht bleiben stehen. */
+GW_PORTS.chkAuffrischen = nachricht => {
+  const holder = document.getElementById("gw-chk-section");
+  if (!holder || !S.sec) return false;
+  pruefungenKarte(holder, {scope: S.sec.id, fixed: true, id: "gw-chk-section-card", key: "gw.section.checks", nachricht: nachricht || ""});
+  return true;
+};
 /* #1818: Klick auf ein Prüf-Tag in Kapitel oder Abschnitt öffnet das Akkordeon dort statt im Buch. */
 GW_PORTS.checkTags = (scope, kind) => {
   const host = document.getElementById("gw-chk-chapter") || document.getElementById("gw-chk-section");

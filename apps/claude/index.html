@@ -679,8 +679,40 @@ function desk(name, data, extra, key){
   $("app").innerHTML = GW_PORTS.noChat ? `<div class="one">${msgBox()}<div id="gw"></div>${extra || ""}</div>` : `<div class="desk"><div>${msgBox()}<div id="gw"></div>${extra || ""}</div>${claudePanel()}</div>`;
   gwRender(name, data); patchRun(); crumbs(); renderChat(); wireCheckTags($("app")); wireCheckTable($("app")); window.scrollTo(0, 0);
 }
+/* #1818: Bericht aus dem Abschnitt öffnen und zurück: ungespeicherter Text bleibt stehen.
+   Statt den Abschnitt neu zu laden, wird die alte Ansicht wieder eingesetzt; jede andere Ansicht verwirft sie. */
+let SEC_KEEP = null;
+function secKeepSet(){
+  if (typeof document === "undefined" || !document.getElementById) return;
+  const ms = document.getElementById("gw-ms"), box = $("app") && $("app").firstElementChild;
+  if (ms && S.sec && S.sec.id && box) SEC_KEEP = {id:S.sec.id, node:box};
+}
+function secKeepTake(id){
+  if (!SEC_KEEP || SEC_KEEP.id !== id) return null;
+  const n = SEC_KEEP.node; SEC_KEEP = null; return n;
+}
+/* Text des Abschnitts über einen Lauf oder eine Einreihung hinweg behalten (#1818). */
+let SEC_DRAFT = null;
+function secDraftSet(){
+  if (typeof document === "undefined" || !document.getElementById) return;
+  const ms = document.getElementById("gw-ms");
+  if (ms && S.sec && S.sec.id) SEC_DRAFT = {id:S.sec.id, text:ms.value};
+}
+function secDraftTake(id){
+  const t = SEC_DRAFT && SEC_DRAFT.id === id ? SEC_DRAFT.text : null;
+  SEC_DRAFT = null; return t;
+}
+/* Vor dem Klick merken: der Handler lädt erst und leert dabei die Ansicht (s18, s15). Jeder andere Knopf verwirft den Text. */
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", ev => {
+  const b = ev.target && ev.target.closest && ev.target.closest("button"); if (!b) return;
+  if (b.hasAttribute("data-report")){ secKeepSet(); SEC_DRAFT = null; return; }
+  const act = (b.dataset && b.dataset.act) || "", a = (b.dataset && b.dataset.a) || "";
+  if (/^(run|offres|webres|webcancel)$/.test(act) || /^(analysis|research)\./.test(a)){ secDraftSet(); return; }
+  SEC_DRAFT = null;
+}, true);
 async function show(view, arg){
   S.view = view;
+  if (SEC_KEEP && view !== "report" && !(view === "section" && SEC_KEEP.id === arg)) SEC_KEEP = null;
   try {
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(arg); }
@@ -696,10 +728,15 @@ async function show(view, arg){
     if (view === "characters"){ S.chap = null; S.sec = null; crumbs(); busy("Figuren werden geladen …"); return widget("figuren", await charListData()); }
     if (view === "data"){ S.book = null; S.chap = null; S.sec = null; crumbs(); busy("Daten werden gesammelt …"); const d = await dataData(); return widget("daten", d); }
     if (view === "section"){
+      const behalten = secKeepTake(arg);   // #1818: Rückkehr aus einem Bericht, Text und Hinweis bleiben
+      if (behalten){ SEC_DRAFT = null; $("app").innerHTML = ""; $("app").appendChild(behalten); crumbs(); window.scrollTo(0, 0); return; }
       busy("Abschnitt wird geladen …");
       const {d, x, f} = await sectionData(arg);
       S.sec = x.s; S.secNo = d.SECTION_NUMBER; S.chap = chapters().indexOf(x.c); S.secFile = f;
-      return desk("abschnitt-bearbeiten", d, "", "section:" + x.s.id);
+      const r = desk("abschnitt-bearbeiten", d, "", "section:" + x.s.id);
+      const entwurf = secDraftTake(x.s.id), ms = document.getElementById("gw-ms");   // #1818: Text nach einem Lauf zurückholen
+      if (entwurf != null && ms){ ms.value = entwurf; ms.dispatchEvent(new Event("input", {bubbles:true})); }
+      return r;
     }
     if (view === "merge"){ crumbs(); return widget("aenderungen-uebernehmen", mergeData(), mergeNote()); }
     if (view === "report"){ $("app").innerHTML = `<div class="one"><div class="card report"><button class="btn" data-go="back" style="margin-bottom:16px">‹ Zurück</button><p class="dim">${esc(S.report.path)}</p>${mdDoc(S.report.text, {report:true})}</div></div>`; window.scrollTo(0, 0); return; }
@@ -859,6 +896,7 @@ function chkZurueck(){
 }
 async function analysisQueue(kind, scope){
   const zurueck = chkZurueck();
+  secKeepSet();   // #1818: ungespeicherter Text im Abschnitt überlebt das Einreihen
   busy("Auftrag wird in die Warteschlange gelegt …");
   try {
     if (kind !== "summaries") throw {message:"In dieser Version lässt sich nur „Kurzbeschreibungen“ einreihen."};
@@ -872,6 +910,13 @@ async function analysisQueue(kind, scope){
     const r = await commit([{path:`jobs/${name}`, content}], `Kurzbeschreibungen für ${sc === "book" ? "das ganze Buch" : "Kapitel " + num} in die Warteschlange`, {action:"analysis.queue"});
     S.msg = savedMsg("Kurzbeschreibungen eingereiht.", r);
   } catch (e) { S.msg = failMsg(e); }
+  /* #1818: im Abschnitt nur die Karte neu zeichnen; ungespeicherter Text bleibt stehen. */
+  const behalten = zurueck && zurueck[0] === "section" ? secKeepTake(zurueck[1]) : null;
+  if (behalten){
+    SEC_DRAFT = null; $("app").innerHTML = ""; $("app").appendChild(behalten); crumbs(); window.scrollTo(0, 0);
+    if (GW_PORTS.chkAuffrischen) GW_PORTS.chkAuffrischen(msgBox());
+    S.msg = null; return;
+  }
   return zurueck ? show(zurueck[0], zurueck[1]) : show("project");
 }
 /* Zellen einer Tabellenzeile; `\|` bleibt Text, HTML bleibt Text (esc lief schon, #1817) */
