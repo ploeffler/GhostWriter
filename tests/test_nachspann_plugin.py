@@ -13,8 +13,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import assemble  # noqa: E402
 import blocks  # noqa: E402
 import matter  # noqa: E402
+import render_view  # noqa: E402
 import validate_project  # noqa: E402
 
 HOOK = "import json,sys\njson.load(sys.stdin)\nprint('# Verzeichnis')\n"
@@ -138,6 +140,85 @@ class PluginPartTest(unittest.TestCase):
         base = book(self)
         self.assertEqual(validate_project.check_project(base), [])
         self.assertEqual(blocks.problems(base), ([], []))
+
+
+class AssemblyTest(unittest.TestCase):
+    """Q529: der Teil steht an seiner Stelle im Nachspann, der Hook läuft nicht doppelt."""
+
+    def config(self, base):
+        return yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+
+    def test_parts_stand_in_book_order(self):
+        base = book(self)
+        install(base)
+        configure(base, PART, dict(PART, id='mat-orte', part='orte', title='Ortsindex'))
+        matter.add(base, 'epilogue')
+        parts = assemble.matter_parts(base, self.config(base))
+        back = [p for p in parts if p[0] == 'back']
+        ids = [p[1]['id'] for p in back]
+        self.assertEqual(ids[-2:], ['mat-psm', 'mat-orte'], 'Plugin-Teile in der Reihenfolge von ghostwriter.yml')
+        self.assertIn('mat-epilog', ids)
+        md = {p[1]['id']: p[2] for p in back}
+        self.assertEqual(md['mat-psm'], '# Verzeichnis\n')
+        self.assertEqual(md['mat-orte'], '# Verzeichnis\n')
+        self.assertTrue(next(p[3] for p in back if p[1]['id'] == 'mat-psm'), 'Plugin-Teile brauchen keinen Abschluss')
+
+    def test_hook_is_not_applied_a_second_time(self):
+        base = book(self)
+        install(base)
+        configure(base, PART)
+        ctx = blocks.context(base, self.config(base), 'de')
+        text, findings = blocks.expand('Kapiteltext.\n', 'pdf', ctx)
+        self.assertEqual(text.count('# Verzeichnis'), 0, text)
+        self.assertEqual(findings, [])
+        self.assertIn('index', blocks.declared_plugins(self.config(base)))
+
+    def test_hook_still_appends_without_declared_part(self):
+        base = book(self)
+        install(base)
+        ctx = blocks.context(base, self.config(base), 'de')
+        text, _ = blocks.expand('Kapiteltext.\n', 'pdf', ctx)
+        self.assertIn('# Verzeichnis', text)
+
+    def test_matter_view_and_list_know_the_part(self):
+        base = book(self)
+        install(base)
+        configure(base, PART)
+        rows = render_view.matter_rows(base, self.config(base))
+        row = next(r for r in rows if r['MATTER_ID'] == 'mat-psm')
+        self.assertEqual((row['MATTER_KIND'], row['MATTER_STATUS'], row['MATTER_AREA']), ('plugin', 'plugin', 'back'))
+        out = self.view(base, 'matter')
+        self.assertIn('PSM-Index', out)
+        self.assertIn('Teil des Plugins „index“ (Teil „psm“)', out)
+        detail = self.view(base, 'matter', 'mat-psm')
+        self.assertIn('Den Text dieses Teils liefert das Plugin', detail)
+        self.assertNotIn('Manuskript', detail)
+
+    def view(self, base, *args):
+        import subprocess
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(base), *args, '--text'],
+                              capture_output=True, text=True, check=True).stdout
+
+
+class AddPartTest(unittest.TestCase):
+    """Q529: den Teil eintragen, ohne dass die Kernteile ihre Felder verlieren."""
+
+    def test_add_writes_plugin_and_part_without_path(self):
+        base = book(self)
+        install(base)
+        item = matter.add_plugin_part(base, 'index', 'psm', title='PSM-Index')
+        self.assertEqual(item, {'id': 'mat-index-psm', 'kind': 'plugin', 'plugin': 'index', 'part': 'psm', 'title': 'PSM-Index'})
+        cfg = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        entry = cfg['structure']['back_matter'][-1]
+        self.assertEqual((entry['kind'], entry['plugin'], entry['part']), ('plugin', 'index', 'psm'))
+        self.assertNotIn('path', entry)
+        with self.assertRaises(SystemExit):
+            matter.add_plugin_part(base, 'index', 'psm')
+        out = matter.add(base, 'epilogue')
+        cfg = yaml.safe_load((base / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        self.assertEqual([i['id'] for i in cfg['structure']['back_matter']], ['mat-epilog', 'mat-glossar', 'mat-index-psm'])
+        self.assertEqual(cfg['structure']['back_matter'][2]['plugin'], 'index')
+        self.assertIn('path', cfg['structure']['back_matter'][0])
 
 
 if __name__ == '__main__':

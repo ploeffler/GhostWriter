@@ -9,6 +9,8 @@ const MATTER_KINDS = {
   afterword:["back", "Nachwort", "Nachbetrachtung nach dem Epilog"], glossary:["back", "Glossar", "Begriffe zum Nachschlagen, alphabetisch"], acknowledgments:["back", "Danksagung", "Dank am Ende des Buchs"]};
 const MATTER_SIGNED_KINDS = ["foreword", "afterword"], MATTER_GHOST = ["prologue", "epilogue", "foreword", "afterword"], MATTER_RESEARCH_KINDS = MATTER_GHOST.concat(["glossary"]);
 const matterItems = () => ["front_matter", "back_matter"].flatMap(k => ((S.cfg.structure || {})[k] || []).filter(i => i && i.id));
+/* Teil eines Plugins (#1825): kein Manuskript, kein Abschluss; den Text liefert der Hook back_matter des Plugins */
+const matterPlugin = i => !!i && i.kind === "plugin";
 /* Eintrag nach Art (dedication), ID (mat-widmung), Dateiname (widmung) oder Titel (Widmung) */
 function matterFind(key){
   const k = String(key || "").trim().toLowerCase();
@@ -35,6 +37,9 @@ async function matterListData(){
     const i = have.get(kind), t = i ? await matterText(i) : "", h = front(t), stale = i && h.stale;
     parts.push({PART_KIND:kind, PART_TITLE:i ? (i.title || title) + (stale ? " ⚠ veraltet" : "") : title, PART_AREA:area, PART_ID:i ? i.id : "", PART_STATUS:i ? h.status || i.status || "planned" : "", PART_HINT:hint});
   }
+  for (const i of matterItems().filter(matterPlugin))   // Teile aus Plugins (#1825): ohne Datei und ohne Abschluss
+    parts.push({PART_KIND:"plugin", PART_TITLE:i.title || i.part, PART_AREA:"back", PART_ID:i.id, PART_STATUS:"plugin",
+      PART_HINT:`Teil des Plugins „${i.plugin}“ (Teil „${i.part}“); den Text liefert das Plugin, eine Freigabe braucht er nicht.`});
   return {PROJECT_TITLE_SHORT:shortTitle(), PARTS:parts};
 }
 async function matterPartData(item){
@@ -57,6 +62,10 @@ async function matterView(id){
   try {
     if (!id) return widget("vor-nachspann", await matterListData());
     const item = matterFind(id);
+    if (matterPlugin(item)){   // #1825: kein Formular; der Text kommt aus den Einstellungen des Plugins
+      S.msg = {kind:"info", html:esc(`${item.title || item.part}: Teil des Plugins „${item.plugin}“ (Teil „${item.part}“). Den Text liefert das Plugin, eine Freigabe braucht er nicht; ändern lässt er sich in den Einstellungen des Plugins.`)};
+      return show("matter");
+    }
     if (!item){ S.msg = {kind:"err", html:esc(`Das Buch enthält „${id}“ noch nicht. Vorhandene Teile: ${matterItems().map(i => i.title).join(", ") || "keine"}. Anlegen geht im Chat.`)}; return show("matter"); }
     return widget("teil-bearbeiten", await matterPartData(item));
   } catch (e) { S.msg = {kind:"err", html:"<b>Vor- und Nachspann ließen sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }

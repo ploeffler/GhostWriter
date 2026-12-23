@@ -235,6 +235,25 @@ def part_script(base, name):
     return None, f'Plugin „{name}“ ist nicht eingeschaltet oder nicht eingespielt'
 
 
+def declared_plugins(config):
+    """Namen der Plugins, die Teile im Nachspann liefern (structure.back_matter)."""
+    return {str(i.get('plugin')) for i in plugin_parts(config) if i.get('plugin')}
+
+
+def part_markdown(base, item, language='de'):
+    """(Markdown, Fehler) eines Plugin-Teils im Nachspann (#1825): der Hook `back_matter` des Plugins bekommt `part`
+    und entscheidet, was er zeigt. Immer Markdown (`output: text`), damit der Teil an seiner Stelle im Buch steht,
+    unabhängig vom Ausgabeformat; die Formatierung übernimmt der Satz."""
+    found, why = part_script(base, item.get('plugin'))
+    if why:
+        return '', why
+    folder, script = found
+    payload = {'hook': 'back_matter', 'output': 'text', 'language': language,
+               'part': item.get('part'), 'part_entry': dict(item)}
+    out, error = run_script(folder, script, payload, base, item.get('plugin'))
+    return out.strip('\n'), error
+
+
 def part_problems(base, config):
     """(Fehler, Hinweise) zu Plugin-Teilen im Nachspann (#1825): eindeutige ID, eingeschaltetes Plugin, angemeldeter Hook
     back_matter. Mehrere Teile desselben Plugins sind erlaubt (z. B. mehrere Verzeichnisse)."""
@@ -356,9 +375,12 @@ def _hooks(base, point):
 def apply_hooks(text, fmt, ctx, findings):
     base, language = ctx['base'], ctx.get('lang') or 'de'
     output = OUTPUTS.get(fmt, 'text')
+    declared = declared_plugins(ctx.get('config'))   # ihre Teile stehen schon an ihrer Stelle im Nachspann (#1825)
     for point in ('front_matter', 'back_matter'):
         added = []
         for _, name, folder, script in _hooks(base, point):
+            if point == 'back_matter' and name in declared:
+                continue
             out, error = run_script(folder, script, {'hook': point, 'output': output, 'language': language}, base, name)
             if error:
                 findings.append(f'Plugin {name}: Hook {point}: {error}; übersprungen')

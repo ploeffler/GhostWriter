@@ -53,5 +53,17 @@ function make(cfg, opts){
   await ctx.api.matterView("prologue"); assert.equal(calls.at(-1).show, "matter"); assert.equal(ctx.S.msg.kind, "err");
   ctx.S.book = null; await ctx.api.matterView(); assert.equal(calls.at(-1).show, "library");
   ctx.GW_PORTS.actions["view.matter"]({matter_id:"glossary"}); assert.deepEqual(calls.at(-1), {show:"matter", a:"glossary"});
+  // Teil eines Plugins (#1825): in der Liste, ohne Datei; die Ansicht erklärt, dass das Plugin den Text liefert
+  const pc = {structure:{back_matter:[{id:"mat-index-psm", kind:"plugin", plugin:"index", part:"psm", title:"PSM-Index"}]}};
+  const pl = make(pc);
+  const plist = await pl.ctx.api.matterListData();
+  assert.equal(plist.PARTS.length, 8, "sieben Arten und der Plugin-Teil");
+  const pp = plist.PARTS[7];
+  assert.deepEqual([pp.PART_KIND, pp.PART_ID, pp.PART_STATUS, pp.PART_AREA, pp.PART_TITLE], ["plugin", "mat-index-psm", "plugin", "back", "PSM-Index"]);
+  assert.match(pp.PART_HINT, /Teil des Plugins „index“ \(Teil „psm“\)/);
+  assert.equal(pl.calls.length, 0, "kein Lesen einer Manuskriptdatei für Plugin-Teile");
+  await pl.ctx.api.matterView("mat-index-psm"); assert.equal(pl.calls.at(-1).show, "matter");
+  assert.match(pl.ctx.S.msg.html, /Einstellungen des Plugins/); assert.equal(pl.ctx.S.msg.kind, "info");
+  assert.equal(pl.ctx.api.matterFind("mat-index-psm").part, "psm");
   console.log("matter.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

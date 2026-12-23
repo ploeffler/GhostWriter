@@ -6002,7 +6002,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.27", APP_BUILD = "5377ef24c56e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.27", APP_BUILD = "5b24cd64484f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -15133,6 +15133,8 @@ const MATTER_KINDS = {
   afterword:["back", "Nachwort", "Nachbetrachtung nach dem Epilog"], glossary:["back", "Glossar", "Begriffe zum Nachschlagen, alphabetisch"], acknowledgments:["back", "Danksagung", "Dank am Ende des Buchs"]};
 const MATTER_SIGNED_KINDS = ["foreword", "afterword"], MATTER_GHOST = ["prologue", "epilogue", "foreword", "afterword"], MATTER_RESEARCH_KINDS = MATTER_GHOST.concat(["glossary"]);
 const matterItems = () => ["front_matter", "back_matter"].flatMap(k => ((S.cfg.structure || {})[k] || []).filter(i => i && i.id));
+/* Teil eines Plugins (#1825): kein Manuskript, kein Abschluss; den Text liefert der Hook back_matter des Plugins */
+const matterPlugin = i => !!i && i.kind === "plugin";
 /* Eintrag nach Art (dedication), ID (mat-widmung), Dateiname (widmung) oder Titel (Widmung) */
 function matterFind(key){
   const k = String(key || "").trim().toLowerCase();
@@ -15159,6 +15161,9 @@ async function matterListData(){
     const i = have.get(kind), t = i ? await matterText(i) : "", h = front(t), stale = i && h.stale;
     parts.push({PART_KIND:kind, PART_TITLE:i ? (i.title || title) + (stale ? " ⚠ veraltet" : "") : title, PART_AREA:area, PART_ID:i ? i.id : "", PART_STATUS:i ? h.status || i.status || "planned" : "", PART_HINT:hint});
   }
+  for (const i of matterItems().filter(matterPlugin))   // Teile aus Plugins (#1825): ohne Datei und ohne Abschluss
+    parts.push({PART_KIND:"plugin", PART_TITLE:i.title || i.part, PART_AREA:"back", PART_ID:i.id, PART_STATUS:"plugin",
+      PART_HINT:`Teil des Plugins „${i.plugin}“ (Teil „${i.part}“); den Text liefert das Plugin, eine Freigabe braucht er nicht.`});
   return {PROJECT_TITLE_SHORT:shortTitle(), PARTS:parts};
 }
 async function matterPartData(item){
@@ -15181,6 +15186,10 @@ async function matterView(id){
   try {
     if (!id) return widget("vor-nachspann", await matterListData());
     const item = matterFind(id);
+    if (matterPlugin(item)){   // #1825: kein Formular; der Text kommt aus den Einstellungen des Plugins
+      S.msg = {kind:"info", html:esc(`${item.title || item.part}: Teil des Plugins „${item.plugin}“ (Teil „${item.part}“). Den Text liefert das Plugin, eine Freigabe braucht er nicht; ändern lässt er sich in den Einstellungen des Plugins.`)};
+      return show("matter");
+    }
     if (!item){ S.msg = {kind:"err", html:esc(`Das Buch enthält „${id}“ noch nicht. Vorhandene Teile: ${matterItems().map(i => i.title).join(", ") || "keine"}. Anlegen geht im Chat.`)}; return show("matter"); }
     return widget("teil-bearbeiten", await matterPartData(item));
   } catch (e) { S.msg = {kind:"err", html:"<b>Vor- und Nachspann ließen sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
@@ -15210,8 +15219,9 @@ function matterFile(kind, title){
   return `---\nid: ${id}\nkind: ${kind}\n${matterYaml("title", title)}\nstatus: planned\napprovals:\n  writing: false\n  section: false\n---\n\n# ${title}\n\n## Ziel\n\n${goal}\n\n## Manuskript\n\nNoch nicht begonnen.\n`;
 }
 /* Block `  <key>:` mit den Einträgen wie area_block() in scripts/matter.py */
-function matterAreaBlock(key, items){
-  return `  ${key}:\n` + items.map(i => `  - id: ${i.id}\n    kind: ${i.kind}\n    ${matterYaml("title", i.title)}\n    path: ${i.path}\n`).join("");
+function matterAreaBlock(key, items){   // Plugin-Teil (#1825): plugin und part statt path
+  return `  ${key}:\n` + items.map(i => `  - id: ${i.id}\n    kind: ${i.kind}\n    ${matterYaml("title", i.title)}\n`
+    + (i.kind === "plugin" ? `    plugin: ${i.plugin}\n    part: ${i.part}\n` : `    path: ${i.path}\n`)).join("");
 }
 /* structure.<key> ersetzen bzw. vor `  chapters:` einfügen (set_area() in scripts/matter.py); der Rest von ghostwriter.yml bleibt Zeichen für Zeichen */
 function matterSetArea(text, key, items){
@@ -15223,8 +15233,10 @@ function matterSetArea(text, key, items){
   return text.slice(0, c.index) + block + text.slice(c.index);
 }
 const matterUnsafe = {message:"ghostwriter.yml ließ sich nicht sicher ändern; bitte im Chat mit GhostWriter anlegen."};
-const matterCore = i => ({id:i.id, kind:i.kind, title:i.title, path:i.path});
-const matterPlain = i => Object.keys(i).length === 4 && ["id", "kind", "title", "path"].every(k => i[k] != null);
+const matterCore = i => (i.kind === "plugin" ? {id:i.id, kind:i.kind, title:i.title, plugin:i.plugin, part:i.part} : {id:i.id, kind:i.kind, title:i.title, path:i.path});
+const matterPlain = i => { const keys = Object.keys(i); return i.kind === "plugin"
+  ? keys.length === 5 && ["id", "kind", "title", "plugin", "part"].every(k => i[k] != null)
+  : keys.length === 4 && ["id", "kind", "title", "path"].every(k => i[k] != null); };
 /* Titel eines Eintrags in ghostwriter.yml ändern, nur dessen Zeile; danach gegengeprüft: sonst bleibt alles unverändert (wirft) */
 function matterRetitle(gy, id, title){
   const L = gy.split("\n"), i = L.findIndex(l => new RegExp("^\\s*- id:\\s*[\"']?" + id + "[\"']?\\s*$").test(l)); if (i < 0) throw matterUnsafe;
