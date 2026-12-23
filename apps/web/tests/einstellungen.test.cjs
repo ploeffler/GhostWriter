@@ -188,14 +188,14 @@ for (const t of A.SET_TABS){
   assert.match(slice("geraet"), /Repo update/, "Bibliothek aktualisieren steht bei App und Gerät");
   assert.match(slice("geraet"), /Modell auf diesem Gerät/, "das Browser-Modell bleibt bei App und Gerät (F3)");
   assert.match(slice("geraet"), /Gerät und Fähigkeiten/);
-  assert.match(slice("erweitert"), /OpenAI-kompatible Schnittstelle/);
+  assert.doesNotMatch(slice("erweitert"), /OpenAI-kompatible Schnittstelle/, "die alte Server-Karte ist entfernt (#1815); eigene Server stehen bei den Verbindungen");
   assert.match(slice("erweitert"), /Herkunft dieser App/);
   assert.match(slice("erweitert"), /Speicher auf diesem Gerät/);
   assert.match(slice("erweitert"), /Sitzung beobachten/);
   assert.match(slice("fehler"), /Fehlermeldungen/);
   assert.match(slice("fehler"), /data-act="err-report-free"/, "vorbereiteter Fehler-Link ohne Eintrag (#963, Q400)");
   assert.match(slice("fehler"), /Fehler ohne Eintrag melden/);
-  for (const block of ["Speicher auf diesem Gerät", "Modell auf diesem Gerät", "OpenAI-kompatible Schnittstelle"]){
+  for (const block of ["Speicher auf diesem Gerät", "Modell auf diesem Gerät"]){
     assert.equal((app.innerHTML.match(new RegExp(block, "g")) || []).length, 1, block + " steht nur einmal");
   }
   // die repo-weiten Reiter sind hier weg (#1773)

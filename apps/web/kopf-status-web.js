@@ -5,7 +5,10 @@
    Die Textzeile nennt den Zustand kurz und vollständig (#1487): „OpenHands: verbunden, Sandbox schläft“.
    Der Modellname steht nur im Tooltip, damit nichts abgeschnitten wird; groß: Text, klein: nur die Lampe. */
 function kiHeaderProvider(st){
-  try { if (typeof kiProvider === "function"){ const p = kiProvider(); if (p && p.provider) return String(p.provider); } } catch (e) {}
+  try {
+    const p = typeof kiAktivProvider === "function" ? kiAktivProvider() : (typeof kiProvider === "function" ? kiProvider() : null);
+    if (p && p.provider) return String(p.provider);
+  } catch (e) {}
   return /^OpenHands\b/i.test(String((st && st.text) || "")) ? "openhands" : "";
 }
 function kiHeaderCheck(){

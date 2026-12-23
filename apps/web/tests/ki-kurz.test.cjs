@@ -44,25 +44,28 @@ function make(o){
   if (o.mdlGenerate) ctx.mdlGenerate = o.mdlGenerate;
   if (o.mdlMessages) ctx.mdlMessages = o.mdlMessages;
   harness.settings(ctx, "KI_SHORT_MAX, KI_SHORT_TIMEOUT, KI_SHORT_TASKS, KI_DEFAULT_MODELS, KI_MODAL, SET, kiProxy, kiQuelle, kiShortReady, kiShortWhy, kiScopeTarget, kiScopeText, kiKurz, kiModalOpen, kiModalClose, kiModalCancel, kiModalDiscard, kiModalBeforeUnload, kiModalGuard, kiModalProposal, kiModalApply, kiToast, GW_PORTS");
+  if (o.aiLib) ctx.api.SET.aiLib = o.aiLib;
   return {ctx, api: ctx.api, els, writes, listeners, winListeners};
 }
 const source = {kind:"proxy", label:"OpenAI-kompatible Schnittstelle", url:"http://127.0.0.1:1234", model:"qwen", ready:true};
+/* Eigene Server stehen seit #1815 in den Verbindungen der Bibliothek, nicht mehr in gw.ki.server. */
+const LOKAL = (model, url) => ({default_provider:"local", accesses:{local:{enabled:true, position:1, base_url:url || "http://127.0.0.1:1234", model:model || ""}}});
 
 (async () => {
   // Quellenreihenfolge: Proxy vor Schlüssel vor WebGPU; ohne Quelle „none“ mit Grund.
   let {api, ctx} = make();
   assert.equal(api.kiQuelle().kind, "none");
   assert.match(api.kiQuelle().why, /Keine KI-Quelle/);
-  ({api, ctx} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234", model:"qwen"}), "gw.ki.keys":JSON.stringify({anthropic:"sk-test"})},
-    S:{cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}}));
+  ({api, ctx} = make({store:{"gw.ki.keys":JSON.stringify({anthropic:"sk-test"})}, aiLib:LOKAL("qwen"),
+    S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}}));
   assert.deepEqual({k:api.kiQuelle().kind, u:api.kiQuelle().url, m:api.kiQuelle().model}, {k:"proxy", u:"http://127.0.0.1:1234", m:"qwen"});
-  ({api, ctx} = make({store:{"gw.ki.keys":JSON.stringify({anthropic:"sk-test"})}, S:{cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}}));
+  ({api, ctx} = make({store:{"gw.ki.keys":JSON.stringify({anthropic:"sk-test"})}, S:{book:{branch:"buch/a"}, cfg:{ai_providers:{default:{provider:"anthropic", model:"claude-x"}}}}}));
   assert.deepEqual({k:api.kiQuelle().kind, p:api.kiQuelle().provider, m:api.kiQuelle().model}, {k:"key", p:"anthropic", m:"claude-x"});
   ({api, ctx} = make({MDL:{pipe:{m:{name:{de:"Gemma"}}}, loaded:"gemma", abort:null}}));
   assert.deepEqual({k:api.kiQuelle().kind, m:api.kiQuelle().model}, {k:"webgpu", m:"Gemma"});
 
   // „Gleich jetzt“ nur für Abschnitt/Kapitel, nie fürs ganze Buch; Lektorat nur je Abschnitt.
-  ({api, ctx} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234"})}}));
+  ({api, ctx} = make({aiLib:LOKAL("")}));
   assert.equal(api.kiShortReady("zusammenfassung", "sec-1"), true);
   assert.equal(api.kiShortReady("zusammenfassung", "ch1"), true);
   assert.equal(api.kiShortReady("zusammenfassung", "book"), false);
@@ -72,7 +75,7 @@ const source = {kind:"proxy", label:"OpenAI-kompatible Schnittstelle", url:"http
   assert.match(api.kiShortWhy("lektorat", "ch1"), /je Abschnitt/);
 
   // Text und alter Stand: Abschnitt (Manuskript/Kurzbeschreibung) und Kapitel (alle Abschnitte).
-  ({api, ctx} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234"})}}));
+  ({api, ctx} = make({aiLib:LOKAL("")}));
   let t = await api.kiScopeText("sec-1", "zusammenfassung");
   assert.equal(t.text, "Der alte Text.");
   assert.equal(t.old, "Alt.");
@@ -117,7 +120,7 @@ const source = {kind:"proxy", label:"OpenAI-kompatible Schnittstelle", url:"http
   await assert.rejects(() => api.kiKurz("lektorat", "Text", {source}), e => /CORS/.test(e.message));
 
   // Modal: Titel, Quelle/Modell/Kontext, blockiert Navigation, Escape/Abbruch verwirft ohne Speicher.
-  ({api, ctx} = make({store:{"gw.ki.server":JSON.stringify({url:"http://127.0.0.1:1234", model:"qwen"})}}));
+  ({api, ctx} = make({aiLib:LOKAL("qwen")}));
   const host = api.kiModalOpen({art:"lektorat", scope:"sec-1", source, target:{kind:"section", id:"sec-1"}, label:"Abschnitt 1.1"});
   assert.equal(api.KI_MODAL.open, true);
   assert.equal(host.hidden, false);

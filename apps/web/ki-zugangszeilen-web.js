@@ -67,7 +67,8 @@ function kizHerkunftText(o, level){
 function kizText(v){ return v === "" || v == null ? '<span class="dim">–</span>' : esc(String(v)); }
 /* Eine Tabelle für alle drei Ebenen. `level`: library (Basis, an/aus, Position, anlegen/löschen) |
    series (erben/an/aus) | book (Anzeige). `prefix` bestimmt die Feldkennungen (Vorgabe kiz), `models` die
-   geholten Modellnamen je Verbindung, `status(zeile)` liefert Punkt und Text. */
+   geholten Modellnamen je Verbindung, `status(zeile)` liefert Punkt und Text. Jede Zeile trägt zusätzlich
+   `id="<prefix>-row-<Kennung>"` als Sprungziel aus der Übersicht (#1815). */
 function kizTabelle(o){
   o = o || {};
   const level = o.level || "library", defs = o.defs || [], eigen = o.eigen || {}, geerbt = o.geerbt || {}, pre = o.prefix || "kiz";
@@ -111,7 +112,7 @@ function kizTabelle(o){
     const dienst = typeof kidlZeile === "function" ? kidlZeile(r.type, {base_url:r.base_url}) : "";
     const st = typeof o.status === "function" ? o.status(r) : null;
     const status = st ? `<span style="color:${st.tone === "ok" ? "var(--status-ki-ok)" : st.tone === "warn" ? "var(--text-danger-strong)" : "var(--status-ki-idle)"}">●</span> <span class="dim">${esc(st.text)}</span>` : "";
-    return `<tr><td>${steuerung}${dienst}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
+    return `<tr id="${pre}-row-${def.id}"><td>${steuerung}${dienst}</td><td>${modell}${url}</td><td>${key}</td><td>${pos}</td><td>${limit}</td><td>${status}</td></tr>`;
   }).join("");
   /* Denkmodus-Hinweis bei OpenAI-kompatiblen Verbindungen (#1391): über die Schnittstelle lässt er sich hier nicht abschalten. */
   const denk = defs.some(d => kizArt(d) === "openai_compatible")
