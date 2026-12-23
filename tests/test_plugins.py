@@ -277,6 +277,19 @@ class CheckTest(unittest.TestCase):
         self.assertIn('plugin.yml: settings.use_library gehört dem Kern',
                       plugins.check(make_plugin(self.base, data), '1.7.0'))
 
+    def test_library_level_is_allowed(self):
+        data = dict(HELLO, level='library', data_levels=['library'])
+        self.assertEqual(plugins.check(make_plugin(self.base, data), '1.7.0'), [])
+
+    def test_library_level_needs_library_data_level(self):
+        data = dict(HELLO, level='library')
+        self.assertIn('plugin.yml: level „library“ verlangt „library“ in data_levels (#1579)',
+                      plugins.check(make_plugin(self.base, data), '1.7.0'))
+
+    def test_unknown_level_is_rejected(self):
+        errors = plugins.check(make_plugin(self.base, dict(HELLO, level='world')), '1.7.0')
+        self.assertTrue(any(e.startswith('plugin.yml: level') for e in errors), errors)
+
     def test_cli(self):
         folder = make_plugin(self.base)
         self.assertEqual(plugins.main(['check', str(folder), '--core-version', '1.7.0']), 0)
