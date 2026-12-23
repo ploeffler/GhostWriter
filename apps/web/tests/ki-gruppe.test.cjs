@@ -33,11 +33,11 @@ function make(o){
   // Schlüssel speichern, ersetzen, löschen – liegt nur im Speicher des Browsers
   api.kiKeyWrite("anthropic", KEY);
   assert.equal(api.kiKeySet("anthropic"), true);
-  assert.equal(api.kiKeys().anthropic, KEY);
-  assert.match(mem.get("gw.ki.keys"), /anthropic/);
+  assert.equal(JSON.parse(mem.get("gw.ki.keys")).ANTHROPIC_API_KEY, KEY, "ein Feld schreibt den KEY_NAME der Verbindung (#1868)");
+  assert.equal(JSON.parse(mem.get("gw.ki.keys")).anthropic, undefined, "kein zweiter Kurzname");
   api.kiKeyWrite("anthropic", "");
   assert.equal(api.kiKeySet("anthropic"), false);
-  assert.equal(JSON.parse(mem.get("gw.ki.keys")).anthropic, undefined);
+  assert.equal(JSON.parse(mem.get("gw.ki.keys")).ANTHROPIC_API_KEY, undefined);
 
   // Ohne Buch und ohne Bibliotheks-Standard: Status zeigt die Schlüssel, die Gruppe den Bibliotheks-Abschnitt (#1125)
   ({api} = make({store:{"gw.ki.keys":JSON.stringify({google:KEY})}}));
@@ -67,7 +67,7 @@ function make(o){
   api.SET.assistant = {};
   assert.match(libCard, /<b>KI-Verbindung \(Bibliothek\)<\/b>/);
   assert.match(libCard, /Schlüssel im Browser/);
-  assert.match(libCard, /id="ki-key-anthropic"/);
+  assert.match(libCard, /data-ki-key-field="claude"/, "Claude hat ein eigenes Feld; die Tabelle verweist darauf (#1868)");
   ({api} = make({store:{"gw.ki.openhands":KEY}}));
   api.SET.aiLib = {default_provider:"openhands", default_model:"deepseek-v4.1-flash"};
   assert.equal(api.kiStatus().state, "ok");
@@ -159,7 +159,7 @@ function make(o){
   assert.equal(/data-act="set-ki-prov-save"/.test(html), false, "kein Speicherknopf für den Buchwert");
   assert.match(html, /data-act="ps-open-provider"/, "der Weg zu „Modellanbieter (Buch)“ bleibt sichtbar");
   assert.doesNotMatch(html, /type="password" id="ki-key-anthropic"/, "Schlüssel stehen in den Bibliothek-Einstellungen");
-  assert.match(api.kiKeysBlock(), /type="password" id="ki-key-anthropic"/);
+  assert.match(api.kiKeysBlock(), /data-ki-key-field="claude"/, "Claude steht als Verweis in der Tabelle, das Feld liegt in der Claude-Karte (#1868)");
 
   // Mit Schlüssel: Status ok; Schlüssel erscheint nirgends im HTML, auch nicht als Wert eines Eingabefelds
   ({api} = make({S, store:{"gw.ki.keys":JSON.stringify({anthropic:KEY})}}));

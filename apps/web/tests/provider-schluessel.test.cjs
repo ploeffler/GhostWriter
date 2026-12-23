@@ -82,5 +82,20 @@ function make(stored, opts){
   const t=make({"gw.ki.keys":JSON.stringify({ANTHROPIC_API_KEY:KEY})});
   assert.match(t.api.kiZugangBody(),/gespeichert/);
   assert.equal(t.api.kiZugangBody().includes(KEY),false);
+  // #1868: Ein alter Kurzname bleibt lesbar, und ein Feld schreibt den KEY_NAME der Verbindung.
+  for (const spec of SPECS){
+    let kurz=make({"gw.ki.keys":JSON.stringify({[spec.id]:KEY})});
+    assert.equal(kurz.api.kiKeyValue(spec.id),KEY,spec.id+": alter Kurzname bleibt lesbar");
+    assert.equal(kurz.api[spec.read](),KEY,spec.id+": Adapter liest den Kurznamen");
+    assert.equal(kurz.api.kiAccessStatus({id:spec.id,key_name:spec.name,enabled:true}).tone,"ok");
+    kurz.api.kiKeyWrite(spec.id,"");
+    const rest=JSON.parse(kurz.mem.get("gw.ki.keys"));
+    assert.equal(rest[spec.id],undefined,spec.id+": Löschen entfernt den Kurznamen");
+    assert.equal(kurz.api[spec.read](),"",spec.id+": nach dem Löschen kein Wiederauferstehen");
+    let feld=make({});
+    assert.equal(feld.api.kiKeyWrite(spec.id,KEY),true);
+    assert.equal(JSON.parse(feld.mem.get("gw.ki.keys"))[spec.name],KEY,spec.id+": ein Feld schreibt den gemeinsamen Namen");
+    assert.equal(JSON.parse(feld.mem.get("gw.ki.keys"))[spec.id],undefined,spec.id+": kein zweiter Kurzname");
+  }
   console.log("provider-schluessel.test.cjs: gemeinsame Quelle, Rückfall, Anzeigen, echte Adapter und Löschung grün");
 })().catch(e => { console.error(e); process.exitCode=1; });

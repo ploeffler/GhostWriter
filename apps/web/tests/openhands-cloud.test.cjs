@@ -446,7 +446,7 @@ const seq = (...a) => { let n = 0; return {status:200, ok:true, json: async () =
   assert.equal(await startModel({S:{...S, book:{branch:"buch/a", series:"ser-a"}}, SET:{aiLib:{default_provider:"anthropic", default_model:"claude-3-5-haiku-latest"}}, after:{aiSeries:{ai_providers:{default:{provider:"google", model:"gemini-2.0-flash"}}}}, store:pairStore, routes:pairRoutes}),
     "google/gemini-2.0-flash", "Serie geht vor Bibliothek");
   assert.equal(await startModel({S:{...S, cfg:{ai_providers:{default:{provider:"openai"}}}}, SET:{aiLib:{default_provider:"anthropic", default_model:"claude-3-5-haiku-latest"}}, store:pairStore, routes:pairRoutes}),
-    "openai/gpt-4o-mini", "Anbieter ohne Modell nimmt das Standardmodell des Anbieters, nicht das Modell der Bibliothek");
+    "openai/gpt-6.1-sol", "Anbieter ohne Modell nimmt das Standardmodell des Anbieters aus der Verbindungsliste (#1868), nicht das Modell der Bibliothek");
 
   // Fehlendes Modell: klare Meldung, kein Start
   ({api, seen} = make({S, SET:{aiLib:{cloud_consent:{granted:true}}}, store:{"gw.ki.openhands":KEY, "gw.ki.openhands.consent":JSON.stringify([bookKey])}, routes:profileRoutes}));
