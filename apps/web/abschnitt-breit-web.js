@@ -214,10 +214,31 @@ function wideChat(main, nd, msEl){
   main.appendChild(panel);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-wchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
-  let msgs = [], busy = false, loaded = false, loading = false, fresh = false, ownBook = false;
+  /* #1870: Ist OpenHands nicht eingerichtet, geht derselbe Auftrag mit dem Abschnitt als Text an die
+     eingeschaltete Verbindung (GW_PORTS.ai). Der Weg wird bei jeder Aktion neu bestimmt, damit eine gerade
+     eingerichtete Verbindung ohne Neuladen greift. Geschrieben wird auf keinem Weg etwas. */
+  const weg = () => typeof gwAntwortWeg === "function" ? gwAntwortWeg()
+    : (typeof ohKey === "function" && !!ohKey() && typeof ohConsentOk === "function" && ohConsentOk() ? "openhands" : "keiner");
+  const kann = () => weg() === "direkt" ? true : weg() === "openhands" && !!ohKey() && ohConsentOk() && !ohQuotaBlocksStart();
+  const uebernahme = () => { try { return typeof aiLaufUebernahme === "function" ? String(aiLaufUebernahme() || "") : ""; } catch (e) { return ""; } };
+  let msgs = [], busy = false, loaded = false, loading = false, fresh = false, ownBook = false, direkt = [];
   const say = t => { if (msg) msg.textContent = t; };
-  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
+  const sync = () => { send.disabled = !loaded || busy || !kann() || !ta.value.trim(); };
+  const queueButton = () => { const q = panel.querySelector('[data-wchat="queue"]'); if (q) q.hidden = weg() === "direkt"; };
+  const renderDirekt = () => {
+    loaded = true; msgs = direkt.slice(); ownBook = true;
+    log.innerHTML = msgs.length ? msgs.map((m, i) => m.kind === "message"
+      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div>${m.from === "Agent" ? `<button type="button" class="link" data-wchat-prop="${i}">Als Vorschlag übernehmen</button>` : ""}</div>`
+      : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
+    log.scrollTop = log.scrollHeight;
+    hint.textContent = weg() === "direkt"
+      ? (uebernahme() || "Ohne OpenHands geht der Abschnitt als Text an die eingeschaltete Verbindung; die Position entscheidet.")
+      : gwAntwortGrund();
+    cost.textContent = "";
+    queueButton(); sync();
+  };
   const render = st => {
+    if (weg() === "direkt") return renderDirekt();
     loaded = true;
     Object.assign(OH_LAST, {text:st.text, messages:st.messages || [], ui_url:st.ui_url || "", error:st.error || "", cost:st.cost || "", tokens:st.tokens, profile:st.profile || "", state:st.state});
     const raw = st.messages || [];
@@ -236,9 +257,14 @@ function wideChat(main, nd, msEl){
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? (own ? "Sitzung bereit." : "Noch keine Sitzung für dieses Buch. Die erste Nachricht startet sie.")
       : ohRunning(st.text) ? "Läuft …" : "Bereit.";
-    sync();
+    queueButton(); sync();
   };
   const load = async () => {
+    if (weg() === "direkt"){ renderDirekt(); return; }
+    if (weg() === "keiner"){
+      loaded = true; log.innerHTML = `<p class="dim">Noch kein Verlauf.</p>`;
+      hint.textContent = gwAntwortGrund(); cost.textContent = ""; sync(); return;
+    }
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
     try {
@@ -259,19 +285,29 @@ function wideChat(main, nd, msEl){
     }
   };
   const newChat = () => {
-    fresh = true; loaded = true; msgs = [];
+    fresh = true; loaded = true; msgs = []; direkt = [];
     log.innerHTML = `<p class="dim">Neuer Chat: Die nächste Nachricht beginnt eine neue Sitzung.</p>`;
     hint.textContent = "Neuer Chat: Die nächste Nachricht beginnt eine neue Sitzung.";
     say(""); sync();
   };
   const start = async () => {
-    const text = ta.value.trim(); if (!text) return;
+    const text = ta.value.trim(); if (!text || send.disabled) return;
     busy = true; sync(); say("Wird gesendet …");
     try {
       const prev = wideChatNeighbor(nd, "prev"), next = wideChatNeighbor(nd, "next");
       const [pt, nt] = await Promise.all([prev ? wideChatNeighborText(prev, "prev") : null, next ? wideChatNeighborText(next, "next") : null]);
       const ctx = wideChatContext(sec, pt, nt, wideText());
       const prompt = wideChatPrompt(ctx.text, text);
+      if (weg() === "direkt"){
+        direkt.push({kind:"message", from:"du", text});
+        ta.value = ""; renderDirekt(); say("Gesendet. Die Antwort läuft …");
+        const r = await gwAntwortZug(prompt, {art:"chat", system:WCHAT_ROLE,
+          lebt:() => panel.isConnected, melde:x => { if (x && x.text) hint.textContent = String(x.text); }});
+        if (!r.text){ say(r.offen ? "Die Antwort ist noch nicht da. Bitte „Verlauf neu laden“." : "Der Dienst hat keinen Text geliefert."); return; }
+        direkt.push({kind:"message", from:"Agent", text:r.text});
+        renderDirekt(); say("Antwort ist da. „Als Vorschlag übernehmen“ setzt eine Änderung erst nach deiner Bestätigung.");
+        return;
+      }
       const anker = typeof GW_PORTS !== "undefined" ? GW_PORTS.buchAnker : null;
       if (anker && typeof anker.senden === "function"){
         if (fresh && typeof anker.verwerfen === "function") anker.verwerfen();
@@ -280,8 +316,10 @@ function wideChat(main, nd, msEl){
       } else await ohStart(prompt, wideChatStartOpts(ownBook, fresh) || undefined);
       fresh = false;
       ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
-    } catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
-    busy = false; sync();
+    } catch (e) {
+      say((e && e.message) || "Senden fehlgeschlagen.");
+      if (weg() === "direkt" && e && e.einstellungen === "ki") hint.textContent = String(e.message || "");
+    } finally { busy = false; sync(); }
   };
   panel.addEventListener("click", async ev => {
     const b = ev.target.closest && ev.target.closest("[data-wchat]");
@@ -302,6 +340,7 @@ function wideChat(main, nd, msEl){
   if (det.open) load();
   else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ det.open = true; ensure(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }
 }
+
 /* Chronologie bei Figuren & Orte: Einträge von story/chronology.yml, die in diesem Kapitel erzählt werden oder eine Figur dieses Abschnitts betreffen (nur lesend, aus zeitleiste-web.js) */
 function wideChronRows(entries, chapterId, chars, names, places){
   const sort = typeof tlSort === "function" ? tlSort : () => 0, lab = typeof tlLabel === "function" ? tlLabel : e => String(e.date || "");

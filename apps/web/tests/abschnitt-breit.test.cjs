@@ -117,7 +117,9 @@ const src = read("abschnitt-breit-web.js");
 assert.match(src, /wideChat\(main, nd, byRole\.ms\)/);
 assert.match(src, /data-wchat="send"/); assert.match(src, /Kontext: /); assert.match(src, /data-wchat-prop/);
 // A1: Quota sperrt im Abschnitts-Chat nur die Neuanlage, nicht das Senden in bestehender Sandbox
-assert.match(src, /send\.disabled = !loaded \|\| busy \|\| !ohKey\(\) \|\| !ohConsentOk\(\) \|\| ohQuotaBlocksStart\(\)/);
+// (#1870: dieselbe Regel steht jetzt in kann(), weil der direkte Weg ohne Sandbox sendet)
+assert.match(src, /const kann = \(\) => weg\(\) === "direkt" \? true : weg\(\) === "openhands" && !!ohKey\(\) && ohConsentOk\(\) && !ohQuotaBlocksStart\(\)/);
+assert.doesNotMatch(src, /const kann = .*ohQuotaBlocked\(\)/);
 // #1491: Figurenreiter zeigt ein Foto (28 px, 70 % der 40 px der Gesamtliste) oder Initialen
 assert.equal(ctx.api.bookFigureInitials("Anna Maria"), "AM");
 assert.equal(ctx.api.bookFigureInitials("  "), "?");

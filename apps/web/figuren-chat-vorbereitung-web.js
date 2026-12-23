@@ -70,6 +70,12 @@ function figureVorbereitungChain(e, work){
    Wechselt Konto oder Buch, werden die alten Ergebnisse verworfen und der neue Lauf schließt sich an. */
 function figureVorbereitungStart(id, name, context){
   const key = figureVorbereitungKey(id), gen = figureVorbereitungGen(), cur = FIG_VORBEREITUNG.get(key);
+  /* #1870: Ohne OpenHands antwortet der eingerichtete Dienst mit dem mitgeschickten Text; es gibt keinen
+     Gesprächsraum und keine Sandbox vorzubereiten. */
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt"){
+    figureVorbereitungSet(key, "ready", "bereit", gen);
+    return Promise.resolve(figureVorbereitungState(id));
+  }
   if (typeof ohKey === "function" && !ohKey()){
     figureVorbereitungSet(key, "none", "nicht verbunden", gen);
     return Promise.resolve(figureVorbereitungState(id));

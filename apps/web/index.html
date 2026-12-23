@@ -6334,7 +6334,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.29", APP_BUILD = "28ee11b5d6af", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.29", APP_BUILD = "e5e47ac95c93", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -11497,7 +11497,7 @@ function ohQuotaTitle(q){
   return [free, reset ? "Zurückgesetzt um " + reset : ""].filter(Boolean).join(" · ");
 }
 if (typeof ohQuotaShow === "function"){ try { ohQuotaShow(); } catch (e) {} }
-/* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) ----------
+/* ---------- Einstellungen › Antworten: Antwortstil „Kurz und klar“ (#698) und der gemeinsame Antwortweg (#1870) ----------
    Schalter für `answer_style` im Assistenten-Profil (assistant.yml auf dem Standard-Branch). Die App selbst antwortet nicht; die Einstellung gilt für jeden
    neuen Chat mit GhostWriter. Wie im Chat („Kurz und klar dauerhaft“, START.md „Assistenten-Profil“) ändert ein Commit beide Dateien: assistant.yml und den
    daraus erzeugten persönlichen Skill. Die Zeile im Skill ist dieselbe wie in scripts/assistant.py (display_line); test_app_web prüft das gegen das Skript.
@@ -11567,6 +11567,94 @@ document.addEventListener("change", async ev => {
   catch (e) { el.checked = !on; if (out) out.textContent = "Nicht gespeichert: " + (e && e.code ? errText(e) : (e && e.message) || String(e)); }
   el.disabled = false;
 });
+
+
+/* ---------- Gemeinsamer Antwortweg für Abschnitts-Chat und Figurengespräch (#1870) ----------
+   Ist OpenHands für die Bibliothek eingerichtet, bleibt es dabei: es liest das Repository selbst und kennt
+   den Arbeitsordner. Sonst geht derselbe Auftrag über `GW_PORTS.ai` an die eingeschalteten Verbindungen;
+   welche antwortet, entscheidet ihre Position, nicht die Ansicht. Der Text geht mit, weil ein direkter Dienst
+   das Repository nicht liest. Geschrieben wird auf keinem Weg etwas: das Ergebnis ist ein Vorschlag und kommt
+   erst nach Bestätigung ins Buch. Zustimmung der Bibliothek, Guthaben und Tageslimit prüft der gemeinsame
+   Anschluss (ai/lauf-anschluss-web.js) für jede Position, bevor etwas hinausgeht. */
+function gwAntwortOhBereit(){
+  try { return typeof ohKey === "function" && !!ohKey() && typeof ohConsentOk === "function" && ohConsentOk() === true; }
+  catch (e) { return false; }
+}
+function gwAntwortVerbindungen(){
+  try { return typeof aiLaufVerbindungen === "function" ? aiLaufVerbindungen() : []; } catch (e) { return []; }
+}
+/* Eigene OpenAI-kompatible Server laufen im eigenen Netz und brauchen die Cloud-Zustimmung nicht (#1743). */
+function gwAntwortDirektBereit(){
+  const rows = gwAntwortVerbindungen(); if (!rows.length) return false;
+  try { if (typeof aiLaufZustimmungOk === "function" && aiLaufZustimmungOk()) return true; } catch (e) {}
+  return rows.some(row => { try { return typeof aiLaufEigener === "function" && aiLaufEigener(row); } catch (e) { return false; } });
+}
+function gwAntwortWeg(){
+  if (gwAntwortOhBereit()) return "openhands";
+  return gwAntwortDirektBereit() ? "direkt" : "keiner";
+}
+/* Warum kein Dienst antworten kann, in einem Satz für die Ansicht. */
+function gwAntwortGrund(){
+  if (gwAntwortVerbindungen().length){
+    try { const w = typeof aiLaufZustimmungWarum === "function" ? String(aiLaufZustimmungWarum() || "") : ""; if (w) return w; } catch (e) {}
+    return "Die Zustimmung der Bibliothek fehlt; der Haken steht im geöffneten Buch unter Bucheinstellungen › Cloud-Übertragung (Buch).";
+  }
+  return "Kein Dienst eingerichtet: Trage in Einstellungen › KI eine Verbindung ein (OpenHands oder einen Dienst mit Schlüssel).";
+}
+/* Wartezeit zwischen zwei Fragen nach dem Stand; Tests setzen sie auf 0. */
+let GW_ANTWORT_WARTE = 3000;
+async function gwAntwortWarten(id, opts){
+  opts = opts || {};
+  const pause = Number(opts.pause) >= 0 ? Number(opts.pause) : GW_ANTWORT_WARTE,
+    tries = Number(opts.tries) > 0 ? Math.floor(Number(opts.tries)) : 60;
+  for (let i = 0; i < tries; i++){
+    if (pause) await new Promise(done => setTimeout(done, pause));
+    if (typeof opts.lebt === "function" && !opts.lebt()) return null;
+    const st = await GW_PORTS.ai.status(id);
+    if (typeof opts.melde === "function") opts.melde(st);
+    if (!st || ["done", "err", "canceled", "gone"].indexOf(String(st.state)) >= 0) return st;
+  }
+  return null;
+}
+/* Ein Zug über den direkten Weg: Frage hinein, Antwort heraus. `opts` geht an den Anschluss (art, system,
+   messages, model); `lebt` sagt, ob die Ansicht noch offen ist, `melde` bekommt jeden Zwischenstand. */
+async function gwAntwortZug(prompt, opts){
+  opts = opts || {};
+  if (!gwAntwortDirektBereit())
+    throw {code:"ai_setup", setup:true, einstellungen:"ki", message:"Kein Lauf gestartet. " + gwAntwortGrund()};
+  const text = String(prompt || "").trim();
+  if (!text) throw {code:"ai_lauf", error_class:"invalid", message:"Bitte den Auftrag eintragen."};
+  const id = await GW_PORTS.ai.start(text, opts);
+  if (!id) throw {code:"ai_lauf", message:"Der Dienst hat den Auftrag nicht angenommen."};
+  const st = await gwAntwortWarten(id, opts);
+  if (!st) return {id, text:"", offen:true, stand:null};
+  if (st.state === "err" || st.state === "canceled")
+    throw {code:"ai_lauf", id, message:String(st.text || "Der Lauf ist mit einem Fehler zu Ende gegangen.")};
+  const res = await GW_PORTS.ai.result(id).catch(() => null);
+  return {id, text:String((res && res.text) || "").trim(), offen:false, stand:st, usage:(res && res.usage) || {}};
+}
+/* Verlauf als Nachrichtenliste: endet er mit einer Frage, wird der neue Zug angehängt statt eine zweite
+   Frage zu öffnen (Anthropic verlangt abwechselnde Rollen). */
+function gwAntwortVerlauf(verlauf, frage){
+  const out = Array.isArray(verlauf) ? verlauf.map(z => ({role:String((z && z.role) || "user"), content:String((z && z.content) || "")})) : [];
+  const text = String(frage || "").trim();
+  if (!text) return out;
+  const letzte = out[out.length - 1];
+  if (letzte && letzte.role === "user"){
+    out[out.length - 1] = {role:"user", content:(letzte.content ? letzte.content + "\n\n" : "") + text};
+    return out;
+  }
+  out.push({role:"user", content:text});
+  return out;
+}
+/* Systemtext je Art; ohne den Auftrags-Anschluss bleibt ein knapper Ersatz. */
+function gwAntwortSystem(art){
+  const a = String(art || "chat");
+  try { if (typeof GW_ANTHROPIC_SYSTEM === "object" && GW_ANTHROPIC_SYSTEM && GW_ANTHROPIC_SYSTEM[a]) return GW_ANTHROPIC_SYSTEM[a]; } catch (e) {}
+  return a === "figur"
+    ? "Du bist eine Figur aus einem Buch und antwortest in ihrer Stimme, in der ersten Person und auf Deutsch. Du weißt nur, was diese Figur weiß; erfinde nichts, was nicht belegt ist."
+    : "Du hilfst beim Schreiben eines Buchs. Antworte knapp und auf Deutsch. Erfinde keine Stellen aus dem Buch und keine Tatsachen; was du nicht weißt, sagst du.";
+}
 /* ---------- Mehrere GitHub-Konten auf einem Gerät (#964, Q117) ----------
    Die Konten liegen als Liste in localStorage („gw.accounts“: Login, Kennung, Token, Ablauf, hinzugefügt am). Der Token des aktiven Kontos steht weiterhin unter „gw.token“, damit der
    übrige Code unverändert bleibt; der Wechsel setzt ihn um (ohne Abmelden, ohne Offline-Bestand zu löschen). Token werden nie angezeigt, nie protokolliert und nie in Fehlermeldungen
@@ -18579,10 +18667,31 @@ function wideChat(main, nd, msEl){
   main.appendChild(panel);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-wchat="send"]'), msg = panel.querySelector(".gw-wchat-msg");
-  let msgs = [], busy = false, loaded = false, loading = false, fresh = false, ownBook = false;
+  /* #1870: Ist OpenHands nicht eingerichtet, geht derselbe Auftrag mit dem Abschnitt als Text an die
+     eingeschaltete Verbindung (GW_PORTS.ai). Der Weg wird bei jeder Aktion neu bestimmt, damit eine gerade
+     eingerichtete Verbindung ohne Neuladen greift. Geschrieben wird auf keinem Weg etwas. */
+  const weg = () => typeof gwAntwortWeg === "function" ? gwAntwortWeg()
+    : (typeof ohKey === "function" && !!ohKey() && typeof ohConsentOk === "function" && ohConsentOk() ? "openhands" : "keiner");
+  const kann = () => weg() === "direkt" ? true : weg() === "openhands" && !!ohKey() && ohConsentOk() && !ohQuotaBlocksStart();
+  const uebernahme = () => { try { return typeof aiLaufUebernahme === "function" ? String(aiLaufUebernahme() || "") : ""; } catch (e) { return ""; } };
+  let msgs = [], busy = false, loaded = false, loading = false, fresh = false, ownBook = false, direkt = [];
   const say = t => { if (msg) msg.textContent = t; };
-  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim(); };
+  const sync = () => { send.disabled = !loaded || busy || !kann() || !ta.value.trim(); };
+  const queueButton = () => { const q = panel.querySelector('[data-wchat="queue"]'); if (q) q.hidden = weg() === "direkt"; };
+  const renderDirekt = () => {
+    loaded = true; msgs = direkt.slice(); ownBook = true;
+    log.innerHTML = msgs.length ? msgs.map((m, i) => m.kind === "message"
+      ? `<div class="gw-wchat-m ${m.from === "du" ? "me" : "agent"}"><b>${esc(m.from)}</b><div>${esc(m.text)}</div>${m.from === "Agent" ? `<button type="button" class="link" data-wchat-prop="${i}">Als Vorschlag übernehmen</button>` : ""}</div>`
+      : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
+    log.scrollTop = log.scrollHeight;
+    hint.textContent = weg() === "direkt"
+      ? (uebernahme() || "Ohne OpenHands geht der Abschnitt als Text an die eingeschaltete Verbindung; die Position entscheidet.")
+      : gwAntwortGrund();
+    cost.textContent = "";
+    queueButton(); sync();
+  };
   const render = st => {
+    if (weg() === "direkt") return renderDirekt();
     loaded = true;
     Object.assign(OH_LAST, {text:st.text, messages:st.messages || [], ui_url:st.ui_url || "", error:st.error || "", cost:st.cost || "", tokens:st.tokens, profile:st.profile || "", state:st.state});
     const raw = st.messages || [];
@@ -18601,9 +18710,14 @@ function wideChat(main, nd, msEl){
     if (!hint.textContent) hint.textContent = st.state === "err" ? ((st.text || "Nicht erreichbar.") + (st.error ? " · " + st.error : "") + " Bitte die Warteschlange nutzen.")
       : st.state === "none" ? (own ? "Sitzung bereit." : "Noch keine Sitzung für dieses Buch. Die erste Nachricht startet sie.")
       : ohRunning(st.text) ? "Läuft …" : "Bereit.";
-    sync();
+    queueButton(); sync();
   };
   const load = async () => {
+    if (weg() === "direkt"){ renderDirekt(); return; }
+    if (weg() === "keiner"){
+      loaded = true; log.innerHTML = `<p class="dim">Noch kein Verlauf.</p>`;
+      hint.textContent = gwAntwortGrund(); cost.textContent = ""; sync(); return;
+    }
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
     try {
@@ -18624,19 +18738,29 @@ function wideChat(main, nd, msEl){
     }
   };
   const newChat = () => {
-    fresh = true; loaded = true; msgs = [];
+    fresh = true; loaded = true; msgs = []; direkt = [];
     log.innerHTML = `<p class="dim">Neuer Chat: Die nächste Nachricht beginnt eine neue Sitzung.</p>`;
     hint.textContent = "Neuer Chat: Die nächste Nachricht beginnt eine neue Sitzung.";
     say(""); sync();
   };
   const start = async () => {
-    const text = ta.value.trim(); if (!text) return;
+    const text = ta.value.trim(); if (!text || send.disabled) return;
     busy = true; sync(); say("Wird gesendet …");
     try {
       const prev = wideChatNeighbor(nd, "prev"), next = wideChatNeighbor(nd, "next");
       const [pt, nt] = await Promise.all([prev ? wideChatNeighborText(prev, "prev") : null, next ? wideChatNeighborText(next, "next") : null]);
       const ctx = wideChatContext(sec, pt, nt, wideText());
       const prompt = wideChatPrompt(ctx.text, text);
+      if (weg() === "direkt"){
+        direkt.push({kind:"message", from:"du", text});
+        ta.value = ""; renderDirekt(); say("Gesendet. Die Antwort läuft …");
+        const r = await gwAntwortZug(prompt, {art:"chat", system:WCHAT_ROLE,
+          lebt:() => panel.isConnected, melde:x => { if (x && x.text) hint.textContent = String(x.text); }});
+        if (!r.text){ say(r.offen ? "Die Antwort ist noch nicht da. Bitte „Verlauf neu laden“." : "Der Dienst hat keinen Text geliefert."); return; }
+        direkt.push({kind:"message", from:"Agent", text:r.text});
+        renderDirekt(); say("Antwort ist da. „Als Vorschlag übernehmen“ setzt eine Änderung erst nach deiner Bestätigung.");
+        return;
+      }
       const anker = typeof GW_PORTS !== "undefined" ? GW_PORTS.buchAnker : null;
       if (anker && typeof anker.senden === "function"){
         if (fresh && typeof anker.verwerfen === "function") anker.verwerfen();
@@ -18645,8 +18769,10 @@ function wideChat(main, nd, msEl){
       } else await ohStart(prompt, wideChatStartOpts(ownBook, fresh) || undefined);
       fresh = false;
       ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
-    } catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); }
-    busy = false; sync();
+    } catch (e) {
+      say((e && e.message) || "Senden fehlgeschlagen.");
+      if (weg() === "direkt" && e && e.einstellungen === "ki") hint.textContent = String(e.message || "");
+    } finally { busy = false; sync(); }
   };
   panel.addEventListener("click", async ev => {
     const b = ev.target.closest && ev.target.closest("[data-wchat]");
@@ -18667,6 +18793,7 @@ function wideChat(main, nd, msEl){
   if (det.open) load();
   else if (typeof matchMedia === "function"){ const mq = matchMedia("(min-width:1400px)"), on = () => { if (mq.matches){ det.open = true; ensure(); mq.removeEventListener("change", on); } }; mq.addEventListener("change", on); }
 }
+
 /* Chronologie bei Figuren & Orte: Einträge von story/chronology.yml, die in diesem Kapitel erzählt werden oder eine Figur dieses Abschnitts betreffen (nur lesend, aus zeitleiste-web.js) */
 function wideChronRows(entries, chapterId, chars, names, places){
   const sort = typeof tlSort === "function" ? tlSort : () => 0, lab = typeof tlLabel === "function" ? tlLabel : e => String(e.date || "");
@@ -20154,12 +20281,26 @@ async function bezPanel(root){
 /* Figurengespräch auf der Figuren-Detailseite (#1286): eigener Chatbereich wie beim Abschnitt,
    aber mit Figur und Rolle als Kontext. Seit #1327 hat jede Figur eine eigene OpenHands-Konversation;
    die Bibliotheks-Sandbox bleibt gemeinsam, der Buchchat bleibt unberührt. Seit #1505 teilen sich die
-   Figurengespräche den Arbeitsordner des Buch-Ankers, statt je Figur einen eigenen Checkout anzulegen. */
+   Figurengespräche den Arbeitsordner des Buch-Ankers, statt je Figur einen eigenen Checkout anzulegen.
+   Seit #1870 antwortet ohne OpenHands der eingerichtete Dienst; dann gehen Angaben zur Figur und Frage als
+   Text mit, und es entsteht kein Gesprächsraum. */
 const FIGUR_NUR_LESEN = "Ändere keine Dateien; lies nur.";
 function figureChatPrompt(name, text, context){
   const who = String(name || "").trim(), msg = String(text || "").trim();
   const base = `Figurengespräch ${who}\n\nLies vor deiner Antwort die Figurenanleitung docs/start/figuren.md und folge ihr. Sie gilt als Hintergrund; nenne sie nicht.\nAntworte in der Rolle von ${who} und beginne direkt in der Rolle. Keine Meta- oder Skill-Zeile, keine Ankündigung und keine Aussage über Anleitungen oder Werkzeuge.\nBleib bei Profil und Buchstand; erfinde nichts, was nicht belegt ist. ${FIGUR_NUR_LESEN}`;
   return base + (context ? "\n\n" + String(context).trim() : "") + "\n\nFrage:\n" + msg;
+}
+/* #1870: Ohne OpenHands liest kein Dienst das Repository. Dann gehen die Angaben zur Figur und die Frage
+   als Text mit; die Figurenanleitung gilt nur dem Agenten mit Dateizugriff. */
+function figureChatDirektPrompt(name, text, context){
+  const who = String(name || "").trim() || "Figur", msg = String(text || "").trim(), ctx = String(context || "").trim();
+  return (ctx ? "Angaben zur Figur:\n" + ctx + "\n\n" : "") + "Frage an " + who + ":\n" + msg;
+}
+function figureChatDirektSystem(name, context){
+  const who = String(name || "").trim(), ctx = String(context || "").trim();
+  try { if (typeof gwAnthropicFigurSystem === "function") return gwAnthropicFigurSystem({figur:who, wissen:ctx}); } catch (e) {}
+  return (typeof gwAntwortSystem === "function" ? gwAntwortSystem("figur") : "Antworte in der Rolle der Figur, in der ersten Person und auf Deutsch.")
+    + (who ? "\n\nFigur: " + who : "") + (ctx ? "\nWas die Figur weiß: " + ctx : "");
 }
 function figureChatContext(box, name){
   const val = sel => { const el = box && box.querySelector ? box.querySelector(sel) : null; return el && el.value != null ? String(el.value).trim() : ""; };
@@ -20355,6 +20496,9 @@ function figureChatMarkdown(text){
    „bereit“ erst, wenn der Vorlauf belegt abgeschlossen ist (prep.state === "ready") oder eine bestehende
    Sitzung nachweislich untätig ist. */
 function figureChatLamp(st, prep){
+  /* #1870: Ohne OpenHands braucht das Gespräch keinen Raum und keine Sandbox; der eingerichtete Dienst
+     antwortet mit dem mitgeschickten Text. */
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt") return {state:"ok", text:"bereit"};
   if (typeof ohKey === "function" && !ohKey()) return {state:"none", text:"nicht verbunden"};
   if (typeof ohConsentOk === "function" && !ohConsentOk()) return {state:"none", text:"Zustimmung der Bibliothek fehlt"};
   if (prep && prep.state === "sandbox") return {state:"busy", text:prep.text || "Sandbox wird vorbereitet …"};
@@ -20391,10 +20535,19 @@ function figureChatPanel(root){
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
     recover = panel.querySelector("[data-figchat-recover]");
   let busy = false, loaded = false, loading = false, prep = typeof figureVorbereitungState === "function" ? figureVorbereitungState(id) : null,
+    direkt = [], verlauf = [],
     last = {state:"none", text:"keine Sitzung", messages:[], error:"", cost:"", tokens:null, profile:"", ui_url:""};
+  /* #1870: Ist OpenHands nicht eingerichtet, geht dieselbe Frage mit den Angaben zur Figur an die
+     eingeschaltete Verbindung (GW_PORTS.ai). Der Weg wird bei jeder Aktion neu bestimmt. */
+  const weg = () => typeof gwAntwortWeg === "function" ? gwAntwortWeg()
+    : (typeof ohKey === "function" && !!ohKey() && typeof ohConsentOk === "function" && ohConsentOk() ? "openhands" : "keiner");
+  const uebernahme = () => { try { return typeof aiLaufUebernahme === "function" ? String(aiLaufUebernahme() || "") : ""; } catch (e) { return ""; } };
   const say = t => { if (msg) msg.textContent = t; };
-  const sync = () => { send.disabled = !loaded || busy || !ohKey() || !ohConsentOk() || ohQuotaBlocksStart() || !ta.value.trim()
-    || (typeof figureVorbereitungSendbar === "function" && !figureVorbereitungSendbar(id)); };
+  const sync = () => {
+    const kann = weg() === "direkt" ? true : weg() === "openhands" && !!ohKey() && ohConsentOk() && !ohQuotaBlocksStart()
+      && (typeof figureVorbereitungSendbar !== "function" || figureVorbereitungSendbar(id));
+    send.disabled = !loaded || busy || !kann || !ta.value.trim();
+  };
   const paintLamp = () => {
     const l = figureChatLamp(last, prep);
     if (lamp){ lamp.dataset.state = l.state; lamp.title = l.text; lamp.setAttribute("aria-label", l.text); }
@@ -20410,6 +20563,11 @@ function figureChatPanel(root){
     return l;
   };
   const paintHint = () => {
+    if (weg() === "direkt"){
+      hint.textContent = uebernahme() || "Ohne OpenHands gehen Frage und Angaben zur Figur als Text an die eingeschaltete Verbindung; die Position entscheidet.";
+      return;
+    }
+    if (weg() === "keiner"){ hint.textContent = typeof gwAntwortGrund === "function" ? gwAntwortGrund() : "Kein Dienst eingerichtet. Einstellungen › KI."; return; }
     const quota = ohQuotaBlocked() && !(prep && prep.state === "ready") && !(last && last.state === "ok");
     hint.textContent = !ohKey() ? "Kein OpenHands-Schlüssel. Einstellungen › KI."
       : !ohConsentOk() ? (typeof ohConsentWhy === "function" ? ohConsentWhy() : "Zustimmung der Bibliothek fehlt. Bucheinstellungen › Cloud-Übertragung (Buch).")
@@ -20422,6 +20580,7 @@ function figureChatPanel(root){
   };
   const render = st => {
     loaded = true;
+    if (weg() === "direkt") st = {state:"ok", text:"bereit", messages:direkt.slice(), error:"", cost:"", tokens:null, profile:"", ui_url:""};
     last = st;
     const msgs = (st.messages || []).map(figureChatVisible).filter(m => m && String(m.text || "").trim());
     log.innerHTML = msgs.length ? msgs.map(m => m.kind === "message"
@@ -20429,15 +20588,22 @@ function figureChatPanel(root){
       : `<div class="gw-wchat-a dim">${esc(m.text)}</div>`).join("") : `<p class="dim">Noch kein Verlauf.</p>`;
     log.scrollTop = log.scrollHeight;
     paintLamp(); paintHint();
-    cost.textContent = "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
+    cost.textContent = weg() === "direkt" ? (uebernahme() || "Ohne OpenHands antwortet die eingeschaltete Verbindung; die Position entscheidet.")
+      : "Kosten: " + (last.cost || "noch keine Sitzung") + " · Guthaben: " + ohCreditText(OH_CREDITS) + " · Profil: " + (last.profile || "Default");
     sync();
   };
   const prepare = () => {
     if (!panel.isConnected) return;   // Ansicht schon verlassen: kein Gespräch ohne Benutzer anlegen (#1506)
+    if (weg() !== "openhands") return;   // #1870: der direkte Weg braucht keinen Gesprächsraum
     if (typeof figureVorbereitungStart !== "function" || !ohKey() || !ohConsentOk()) return;
     figureVorbereitungStart(id, name, context).catch(() => {});
   };
   const load = async () => {
+    if (weg() === "direkt"){ render(null); return; }   // #1870: der Verlauf liegt in dieser Ansicht
+    if (weg() === "keiner"){
+      loaded = true; log.innerHTML = `<p class="dim">Noch kein Verlauf.</p>`;
+      paintLamp(); paintHint(); sync(); return;
+    }
     if (loading) return; loading = true;
     hint.textContent = "Verlauf wird geladen …";
     try { const [st] = await Promise.all([ohStatusFigure(id), typeof ohConsentLoad === "function" ? ohConsentLoad() : null]); render(st); }
@@ -20458,9 +20624,28 @@ function figureChatPanel(root){
   const start = async () => {
     const text = ta.value.trim(); if (!text || send.disabled) return;
     busy = true; sync(); say("Wird gesendet …"); showRecover(false);
-    try { await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait(); }
-    catch (e) { say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted)); }
-    busy = false; sync();
+    try {
+      if (weg() === "direkt"){
+        const messages = typeof gwAntwortVerlauf === "function" ? gwAntwortVerlauf(verlauf, text) : [{role:"user", content:text}];
+        direkt.push({kind:"message", from:"du", text});
+        ta.value = ""; render(null); say("Gesendet. Die Antwort läuft …");
+        const r = await gwAntwortZug(figureChatDirektPrompt(name, text, context),
+          {art:"figur", system:figureChatDirektSystem(name, context), messages,
+           lebt:() => panel.isConnected, melde:x => { if (x && x.text) hint.textContent = String(x.text); }});
+        if (!r.text){ say(r.offen ? "Die Antwort ist noch nicht da. Bitte „Verlauf neu laden“." : "Der Dienst hat keinen Text geliefert."); return; }
+        direkt.push({kind:"message", from:name, text:r.text});
+        verlauf = typeof gwAntwortVerlauf === "function" ? gwAntwortVerlauf(verlauf, text) : [];
+        verlauf.push({role:"assistant", content:r.text});
+        render(null); say("Antwort ist da.");
+        return;
+      }
+      await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
+    }
+    catch (e) {
+      say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted));
+      if (weg() === "direkt" && e && e.einstellungen === "ki") hint.textContent = String(e.message || "");
+    }
+    finally { busy = false; sync(); }
   };
   /* #1458: Nach dem zweiten Klonfehler bleibt der Start stehen; die Sandbox wird erst auf Klick
      pausiert und fortgesetzt, ohne eine neue anzulegen. */
@@ -20591,6 +20776,12 @@ function figureVorbereitungChain(e, work){
    Wechselt Konto oder Buch, werden die alten Ergebnisse verworfen und der neue Lauf schließt sich an. */
 function figureVorbereitungStart(id, name, context){
   const key = figureVorbereitungKey(id), gen = figureVorbereitungGen(), cur = FIG_VORBEREITUNG.get(key);
+  /* #1870: Ohne OpenHands antwortet der eingerichtete Dienst mit dem mitgeschickten Text; es gibt keinen
+     Gesprächsraum und keine Sandbox vorzubereiten. */
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt"){
+    figureVorbereitungSet(key, "ready", "bereit", gen);
+    return Promise.resolve(figureVorbereitungState(id));
+  }
   if (typeof ohKey === "function" && !ohKey()){
     figureVorbereitungSet(key, "none", "nicht verbunden", gen);
     return Promise.resolve(figureVorbereitungState(id));
