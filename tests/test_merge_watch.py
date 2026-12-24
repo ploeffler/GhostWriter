@@ -227,15 +227,15 @@ class AttentionTests(unittest.TestCase):
 
 class VersionBoundTests(unittest.TestCase):
     def test_default_boundary_reaches_1_9_30(self):
-        self.assertEqual(AUTO_MERGE_BIS, "1.9.30")
+        self.assertEqual(AUTO_MERGE_BIS, "1.9.31")
         self.assertTrue(auto_merge_allowed("1.9.20"))
-        self.assertTrue(auto_merge_allowed("1.9.30"))
-        self.assertFalse(auto_merge_allowed("1.9.31"))
+        self.assertTrue(auto_merge_allowed("1.9.31"))
+        self.assertFalse(auto_merge_allowed("1.9.32"))
 
     def test_auto_ready_reports_default_boundary(self):
-        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.31")
+        ok, reason = auto_ready(pr(labels=[]), checks(), "APPROVED", 99, 5, "1.9.32")
         self.assertFalse(ok)
-        self.assertIn("Auto-Merge endet mit 1.9.30", reason)
+        self.assertIn("Auto-Merge endet mit 1.9.31", reason)
 
     def test_allowed_up_to_given_release(self):
         self.assertTrue(auto_merge_allowed("1.9.7", "1.9.10"))
@@ -453,7 +453,7 @@ class BoundaryTests(unittest.TestCase):
     """Grenze aus der Repository-Variable, Konstante nur Rückfall (#1593, Q422)."""
 
     def test_explicit_value_wins(self):
-        self.assertEqual(resolve_bis("1.9.30", "1.9.25", "1.9.22"), ("1.9.30", "Angabe"))
+        self.assertEqual(resolve_bis("1.9.31", "1.9.25", "1.9.22"), ("1.9.31", "Angabe"))
 
     def test_target_variable_wins_over_program_variable(self):
         self.assertEqual(resolve_bis(None, "1.9.25", "1.9.22"), ("1.9.25", "Variable des Repositories"))
@@ -466,8 +466,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(resolve_bis(None, "", "  "), (AUTO_MERGE_BIS, "Rückfall im Programm"))
 
     def test_repo_variable_reads_value(self):
-        with patch("scripts.merge_watch.gh", return_value={"value": "1.9.30"}) as gh:
-            self.assertEqual(repo_variable("o/r"), "1.9.30")
+        with patch("scripts.merge_watch.gh", return_value={"value": "1.9.31"}) as gh:
+            self.assertEqual(repo_variable("o/r"), "1.9.31")
         gh.assert_called_once_with("repos/o/r/actions/variables/AUTO_MERGE_BIS")
 
     def test_repo_variable_missing_is_none(self):
@@ -497,11 +497,11 @@ class MainWiringTests(unittest.TestCase):
         return out.getvalue(), label, var, cur
 
     def test_default_run_keeps_main_repository(self):
-        text, label, var, cur = self.run_main([], variable="1.9.30")
+        text, label, var, cur = self.run_main([], variable="1.9.31")
         label.assert_called_once_with("ploeffler/GhostWriter")
         var.assert_called_once_with("ploeffler/GhostWriter")
         cur.assert_called_once_with("ploeffler/GhostWriter")
-        self.assertIn("Auto-Merge bis 1.9.30 (Variable des Repositories)", text)
+        self.assertIn("Auto-Merge bis 1.9.31 (Variable des Repositories)", text)
         self.assertIn("Geprüfte Checks: `validate` und `library`", text)
         self.assertIn("Queue-Issue 806", text)
         self.assertIn("Prüfstart validate.yml", text)
@@ -528,7 +528,7 @@ class MainWiringTests(unittest.TestCase):
         self.assertIn("Prüfstart keiner", text)
 
     def test_explicit_bis_wins_without_variable_call(self):
-        text, _, var, _ = self.run_main(["--bis", "1.9.40"], variable="1.9.30")
+        text, _, var, _ = self.run_main(["--bis", "1.9.40"], variable="1.9.31")
         self.assertIn("Auto-Merge bis 1.9.40 (Angabe)", text)
         var.assert_not_called()
 
