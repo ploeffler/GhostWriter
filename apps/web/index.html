@@ -6487,7 +6487,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.31", APP_BUILD = "faa98f378ae0", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.31", APP_BUILD = "83980133ad8d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7427,6 +7427,93 @@ async function libsetRepoKlick(ev){
 }
 document.addEventListener("click", ev => { if (libsetZugangKlick(ev)) return; if (libsetTabKlick(ev)) return; }, false);
 document.addEventListener("click", ev => { libsetRepoKlick(ev).catch(e => { if (typeof failMsg === "function") S.msg = failMsg(e); }); }, true);
+
+/* ---------- Bibliotheksweite Plugins (#1579, Stufe 2): Einschalten per Klick ----------
+   Ein Plugin mit `level: library` (z. B. sammelband) wird nicht je Buch, sondern für die ganze Bibliothek
+   in assistant.yml auf dem Standard-Branch eingeschaltet (Kernschalter #1883). Die Karte zeigt die
+   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`); ein Klick
+   schreibt `plugins.<name>.enabled`. Nur `level: library` lässt sich hier einschalten. Das Programm selbst
+   holt der nächste Update-Lauf. */
+const LIB_PLUGIN_TOKEN = /^[a-z][a-z0-9-]*$/;
+function libPluginEntries(){
+  const p = SET.assistant && SET.assistant.plugins;
+  return p && typeof p === "object" && !Array.isArray(p) ? p : {};
+}
+async function libPluginsData(){
+  const entries = libPluginEntries();
+  let dirs = new Set();
+  try {
+    const rows = await GW_PORTS.git.listDir(".ghostwriter/plugins", "");
+    dirs = new Set((rows || []).filter(f => f && f.type === "dir" && LIB_PLUGIN_TOKEN.test(f.name)).map(f => f.name));
+  } catch (e) { dirs = new Set(); }
+  const names = [...new Set([...Object.keys(entries), ...dirs])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
+  const metas = {};
+  await Promise.all(names.map(async n => {
+    if (!dirs.has(n)) { metas[n] = null; return; }
+    try {
+      const f = await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, "", false, false, {optional:true});
+      metas[n] = f ? (window.jsyaml.load(f.text) || {}) : null;
+    } catch (e) { metas[n] = null; }
+  }));
+  return names.map(n => {
+    const meta = metas[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
+    return {name:n, installed:!!metas[n], level, version:String(meta.version || ""),
+      title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library"};
+  });
+}
+function libPluginsCardHtml(rows){
+  const on = rows.filter(r => r.enabled && r.allowed && r.installed).length;
+  const body = rows.length ? `<table class="kv"><tr><th>Plugin</th><th>Zustand</th><th>Eingeschaltet</th></tr>${rows.map(r => {
+    const state = !r.allowed ? `<span class="dim">kein bibliotheksweites Plugin (level: ${esc(r.level)})</span>`
+      : !r.installed ? `<span class="dim">noch nicht eingespielt – der nächste Update-Lauf holt es</span>`
+      : r.enabled ? "eingeschaltet" : "aus";
+    const box = r.allowed
+      ? `<input type="checkbox" data-act="lib-plugin-toggle" data-name="${esc(r.name)}" ${r.enabled ? "checked" : ""} aria-label="${esc(r.title)} einschalten">`
+      : `<span class="dim">–</span>`;
+    return `<tr><td><b>${esc(r.title)}</b><div class="dim"><code>${esc(r.name)}</code>${r.version ? " · " + esc(r.version) : ""}</div></td><td>${state}</td><td>${box}</td></tr>`;
+  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin eingetragen. Ein Sammelband entsteht aus <code>plugins/sammelband/&lt;slug&gt;.yml</code> auf dem Standard-Branch; das Plugin schaltest du hier ein.</p>`;
+  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
+}
+async function libPluginsCard(){
+  try { return libPluginsCardHtml(await libPluginsData()); }
+  catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
+}
+/* assistant.yml: plugins.<name>.enabled setzen, alles andere bleibt (Kommentare gehen beim Schreiben verloren). */
+function libPluginYaml(text, name, on){
+  const doc = (window.jsyaml.load(String(text || "")) || {});
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw {message:"assistant.yml ist kein Objekt."};
+  const plugins = doc.plugins && typeof doc.plugins === "object" && !Array.isArray(doc.plugins) ? doc.plugins : {};
+  plugins[name] = Object.assign({}, plugins[name] && typeof plugins[name] === "object" ? plugins[name] : {}, {enabled:!!on});
+  doc.plugins = plugins;
+  return window.jsyaml.dump(doc, {lineWidth:-1, noArrayIndent:true});
+}
+async function libPluginToggle(name, on){
+  if (!LIB_PLUGIN_TOKEN.test(String(name || ""))) throw {message:"Unbekannter Plugin-Name."};
+  const denied = typeof roleWhy === "function" ? roleWhy("assistant.profile.save") : "";
+  if (denied) throw {message:denied};
+  const cur = await libReadFile("assistant.yml");
+  if (!cur || cur.error) throw {message:"assistant.yml ist nicht lesbar; im Chat mit „Profil“ anlegen."};
+  const text = libPluginYaml(cur.text || "", name, on);
+  await commitDefault([{path:"assistant.yml", content:text}],
+    `Bibliothek: Plugin „${name}“ ${on ? "eingeschaltet" : "ausgeschaltet"}`, "assistant.profile.save");
+  SET.assistant = window.jsyaml.load(text) || SET.assistant;
+  return true;
+}
+document.addEventListener("change", async ev => {
+  const el = ev.target;
+  if (!el || !el.dataset || el.dataset.act !== "lib-plugin-toggle") return;
+  const name = el.dataset.name, on = !!el.checked, out = $("libplugins");
+  el.disabled = true; if (out) out.textContent = "Wird gespeichert …";
+  try {
+    await libPluginToggle(name, on);
+    if (out) out.textContent = on ? `„${name}“ eingeschaltet. Das Programm holt der nächste Update-Lauf.` : `„${name}“ ausgeschaltet.`;
+  } catch (e) {
+    el.checked = !on;
+    if (out) out.textContent = "Nicht gespeichert: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)));
+  }
+  el.disabled = false;
+});
+
 /* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112, #1298) ----------
    Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Darstellung und Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
    Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf).
@@ -10246,6 +10333,7 @@ async function librarySettingsView(openTab){
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); aiLibSet(d.ai); } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
+  const libPlugins = typeof libPluginsCard === "function" ? await libPluginsCard() : "";
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
   const repo = S.owner && S.repo ? S.owner + "/" + S.repo : "";
   const tabs = libsetTabs(), status = libsetStatus({repo, books});
@@ -10257,7 +10345,7 @@ async function librarySettingsView(openTab){
   if (active === "ki" && S.book && ohKey() && typeof SW !== "undefined" && !SW.at && !SW.laeuft && typeof ohGesundheitLaden === "function") ohGesundheitLaden().then(() => librarySettingsView("ki")).catch(() => {});
   const ueberblick = `<section class="card"><b>Überblick</b><table class="kv"><tr><td>Repository</td><td>${esc(repo || "keines verbunden")}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>`;
   const body = {
-    bibliothek: ueberblick + libAssistantCard()
+    bibliothek: ueberblick + libAssistantCard() + libPlugins
       + libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)
       + (typeof accRepoCard === "function" ? accRepoCard() : ""),
     /* Schlüssel im Reiter „Verbindungen“, markiert „nur auf diesem Gerät“ (F3, Peter, 22.12.). */
@@ -15932,7 +16020,31 @@ function regalPatch(root){
   shelf.dataset.acc = "1"; shelf.style.display = "block"; shelf.textContent = "";
   groups.forEach(g => shelf.appendChild(regalGroup(g)));
 }
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); } }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); regalCollections(root); } }; }
+
+/* ---------- Sammelbände im Regal (#1579, Stufe 2) ----------
+   Bibliotheksweite Sammelbände (Plugin sammelband) stehen in library.json unter `collections`, sobald das Plugin
+   in den Bibliothek-Einstellungen eingeschaltet ist. Sie sind keine Bücher (kein eigener Branch, kein Manuskript):
+   die Karte nennt Titel, Teile, Quellstand und die bisherigen Auflagen. Gelesen wird beim Bau aus den Quellbüchern. */
+function regalCollections(root){
+  const cols = S.lib && Array.isArray(S.lib.collections) ? S.lib.collections : [];
+  if (!cols.length) return;
+  const shelf = root.querySelector && root.querySelector(".gw-shelf");
+  if (!shelf || (shelf.querySelector && shelf.querySelector("[data-collections]"))) return;
+  const d = document.createElement("details");
+  d.className = "gw-acc"; d.dataset.collections = "1"; d.open = true;
+  d.innerHTML = `<summary><span class="gw-acct">Sammelbände</span><span class="gw-accm">${cols.length === 1 ? "1 Sammelband" : cols.length + " Sammelbände"}</span></summary>`;
+  const body = document.createElement("div"); body.className = "gw-shelf";
+  cols.forEach(c => {
+    const card = document.createElement("div"); card.className = "gw-card"; card.dataset.collection = c.slug || "";
+    const eds = (c.editions || []).map(e => "Auflage " + e.number).join(", ");
+    const stand = c.source === "edition" ? "letzte Auflage der Quellbücher" : "aktueller Quellstand";
+    const bad = (c.problems || []).length;
+    card.innerHTML = `<div class="gw-book"><b>${esc(c.title || c.slug || "Sammelband")}</b>${c.subtitle ? ` <span class="dim">${esc(c.subtitle)}</span>` : ""}<div class="st"><span>${Number(c.parts) || 0} Teile · ${Number(c.sections) || 0} Abschnitte</span></div><div class="dim">Stand: ${esc(stand)}${eds ? " · " + esc(eds) : " · noch keine Auflage"}</div>${bad ? `<div class="err">${bad} Verweisproblem${bad === 1 ? "" : "e"}</div>` : ""}</div>`;
+    body.appendChild(card);
+  });
+  d.appendChild(body); shelf.appendChild(d);
+}
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.

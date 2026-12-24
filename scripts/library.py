@@ -673,6 +673,13 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
     ser = series_entries(cwd, out)
     if ser:
         data['series'] = ser
+    try:   # Dynamische Sammelbände (#1579): nur wenn das Plugin sammelband eingeschaltet ist
+        import build_collection as gw_collections
+        cols = gw_collections.shelf_entries(cwd)
+        if cols:
+            data['collections'] = cols
+    except Exception:   # noqa: BLE001 – ein kaputter Sammelband verhindert das Regal nicht
+        pass
     return data
 
 

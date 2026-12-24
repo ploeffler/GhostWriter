@@ -377,6 +377,13 @@ def library_enabled(library, core=None):
     return [{'name': st['name'], 'version': st['version']} for st in library_status(library, core) if st['state'] == 'ok']
 
 
+def library_wanted(library):
+    """Namen der in assistant.yml eingeschalteten bibliotheksweiten Plugins (`enabled: true`), nach Name sortiert.
+    Unabhängig davon, ob das Programm schon eingespielt ist – der Update-Lauf braucht die Liste zum Einspielen (#1579)."""
+    return sorted(str(name) for name, entry in library_entries(library).items()
+                  if isinstance(entry, dict) and entry.get('enabled') is True and NAME_RE.fullmatch(str(name)))
+
+
 # ---------- Registry (B0, #812): ein Weg zu den eingeschalteten, gültigen Plugins ----------
 #
 # Alle Andockstellen (Befehle, Vorlagen, Daten, Prüfungen, Aufträge, Exporte, Bausteine, Ansichten) fragen die Registry

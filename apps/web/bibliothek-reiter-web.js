@@ -118,3 +118,90 @@ async function libsetRepoKlick(ev){
 }
 document.addEventListener("click", ev => { if (libsetZugangKlick(ev)) return; if (libsetTabKlick(ev)) return; }, false);
 document.addEventListener("click", ev => { libsetRepoKlick(ev).catch(e => { if (typeof failMsg === "function") S.msg = failMsg(e); }); }, true);
+
+/* ---------- Bibliotheksweite Plugins (#1579, Stufe 2): Einschalten per Klick ----------
+   Ein Plugin mit `level: library` (z. B. sammelband) wird nicht je Buch, sondern für die ganze Bibliothek
+   in assistant.yml auf dem Standard-Branch eingeschaltet (Kernschalter #1883). Die Karte zeigt die
+   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`); ein Klick
+   schreibt `plugins.<name>.enabled`. Nur `level: library` lässt sich hier einschalten. Das Programm selbst
+   holt der nächste Update-Lauf. */
+const LIB_PLUGIN_TOKEN = /^[a-z][a-z0-9-]*$/;
+function libPluginEntries(){
+  const p = SET.assistant && SET.assistant.plugins;
+  return p && typeof p === "object" && !Array.isArray(p) ? p : {};
+}
+async function libPluginsData(){
+  const entries = libPluginEntries();
+  let dirs = new Set();
+  try {
+    const rows = await GW_PORTS.git.listDir(".ghostwriter/plugins", "");
+    dirs = new Set((rows || []).filter(f => f && f.type === "dir" && LIB_PLUGIN_TOKEN.test(f.name)).map(f => f.name));
+  } catch (e) { dirs = new Set(); }
+  const names = [...new Set([...Object.keys(entries), ...dirs])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
+  const metas = {};
+  await Promise.all(names.map(async n => {
+    if (!dirs.has(n)) { metas[n] = null; return; }
+    try {
+      const f = await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, "", false, false, {optional:true});
+      metas[n] = f ? (window.jsyaml.load(f.text) || {}) : null;
+    } catch (e) { metas[n] = null; }
+  }));
+  return names.map(n => {
+    const meta = metas[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
+    return {name:n, installed:!!metas[n], level, version:String(meta.version || ""),
+      title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library"};
+  });
+}
+function libPluginsCardHtml(rows){
+  const on = rows.filter(r => r.enabled && r.allowed && r.installed).length;
+  const body = rows.length ? `<table class="kv"><tr><th>Plugin</th><th>Zustand</th><th>Eingeschaltet</th></tr>${rows.map(r => {
+    const state = !r.allowed ? `<span class="dim">kein bibliotheksweites Plugin (level: ${esc(r.level)})</span>`
+      : !r.installed ? `<span class="dim">noch nicht eingespielt – der nächste Update-Lauf holt es</span>`
+      : r.enabled ? "eingeschaltet" : "aus";
+    const box = r.allowed
+      ? `<input type="checkbox" data-act="lib-plugin-toggle" data-name="${esc(r.name)}" ${r.enabled ? "checked" : ""} aria-label="${esc(r.title)} einschalten">`
+      : `<span class="dim">–</span>`;
+    return `<tr><td><b>${esc(r.title)}</b><div class="dim"><code>${esc(r.name)}</code>${r.version ? " · " + esc(r.version) : ""}</div></td><td>${state}</td><td>${box}</td></tr>`;
+  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin eingetragen. Ein Sammelband entsteht aus <code>plugins/sammelband/&lt;slug&gt;.yml</code> auf dem Standard-Branch; das Plugin schaltest du hier ein.</p>`;
+  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
+}
+async function libPluginsCard(){
+  try { return libPluginsCardHtml(await libPluginsData()); }
+  catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
+}
+/* assistant.yml: plugins.<name>.enabled setzen, alles andere bleibt (Kommentare gehen beim Schreiben verloren). */
+function libPluginYaml(text, name, on){
+  const doc = (window.jsyaml.load(String(text || "")) || {});
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw {message:"assistant.yml ist kein Objekt."};
+  const plugins = doc.plugins && typeof doc.plugins === "object" && !Array.isArray(doc.plugins) ? doc.plugins : {};
+  plugins[name] = Object.assign({}, plugins[name] && typeof plugins[name] === "object" ? plugins[name] : {}, {enabled:!!on});
+  doc.plugins = plugins;
+  return window.jsyaml.dump(doc, {lineWidth:-1, noArrayIndent:true});
+}
+async function libPluginToggle(name, on){
+  if (!LIB_PLUGIN_TOKEN.test(String(name || ""))) throw {message:"Unbekannter Plugin-Name."};
+  const denied = typeof roleWhy === "function" ? roleWhy("assistant.profile.save") : "";
+  if (denied) throw {message:denied};
+  const cur = await libReadFile("assistant.yml");
+  if (!cur || cur.error) throw {message:"assistant.yml ist nicht lesbar; im Chat mit „Profil“ anlegen."};
+  const text = libPluginYaml(cur.text || "", name, on);
+  await commitDefault([{path:"assistant.yml", content:text}],
+    `Bibliothek: Plugin „${name}“ ${on ? "eingeschaltet" : "ausgeschaltet"}`, "assistant.profile.save");
+  SET.assistant = window.jsyaml.load(text) || SET.assistant;
+  return true;
+}
+document.addEventListener("change", async ev => {
+  const el = ev.target;
+  if (!el || !el.dataset || el.dataset.act !== "lib-plugin-toggle") return;
+  const name = el.dataset.name, on = !!el.checked, out = $("libplugins");
+  el.disabled = true; if (out) out.textContent = "Wird gespeichert …";
+  try {
+    await libPluginToggle(name, on);
+    if (out) out.textContent = on ? `„${name}“ eingeschaltet. Das Programm holt der nächste Update-Lauf.` : `„${name}“ ausgeschaltet.`;
+  } catch (e) {
+    el.checked = !on;
+    if (out) out.textContent = "Nicht gespeichert: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)));
+  }
+  el.disabled = false;
+});
+

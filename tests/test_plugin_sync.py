@@ -70,6 +70,29 @@ class SyncTest(unittest.TestCase):
     def sync(self, book=None, channel='release', **kw):
         return plugin_sync.sync(book or self.book, channel, url=str(self.src), **kw)
 
+    def test_library_installs_plugin_from_assistant_yml(self):
+        """#1579: bibliotheksweite Plugins (assistant.yml) landen mit --library im Standard-Branch."""
+        make_plugin(self.src / 'plugins', dict(HELLO, name='sam', level='library', data_levels=['library']), name='sam')
+        git(self.src, 'add', '-A')
+        git(self.src, 'commit', '-qm', 'sam')
+        git(self.src, 'tag', 'sam-v0.1.0')
+        lib = self.tmp / 'library'
+        lib.mkdir()
+        (lib / 'ghostwriter-manifest.yml').write_text('version: 1.7.0\n', encoding='utf-8')
+        (lib / 'assistant.yml').write_text(
+            yaml.safe_dump({'format': 1, 'plugins': {'sam': {'enabled': True}}}), encoding='utf-8')
+        results, errors = self.sync(lib, library=True)
+        self.assertEqual([r['status'] for r in results], ['updated'], (results, errors))
+        self.assertTrue((lib / '.ghostwriter/plugins/sam/plugin.yml').is_file())
+        lib2 = self.tmp / 'library2'
+        lib2.mkdir()
+        (lib2 / 'ghostwriter-manifest.yml').write_text('version: 1.7.0\n', encoding='utf-8')
+        (lib2 / 'assistant.yml').write_text(
+            yaml.safe_dump({'format': 1, 'plugins': {'sam': {'enabled': True}}}), encoding='utf-8')
+        results, _ = self.sync(lib2, library=False)
+        self.assertEqual(results, [], 'ohne --library bleibt die Bibliothek unberührt')
+        self.assertFalse((lib2 / '.ghostwriter/plugins/sam').exists())
+
     def test_installs_enabled_plugin_with_state_and_wrappers(self):
         results, errors = self.sync()
         self.assertEqual([r['status'] for r in results], ['updated'])
