@@ -58,13 +58,13 @@ const leiste = (...kinder) => knoten("div", {style:"display:flex"}, kinder);
 
 // Zustand „chat“ aus aktionen.json: Liste im Quelltext, nicht geraten
 const chat = make().api.NA_CHAT;
-assert.ok(chat.includes("analysis.apply"), "Analysen sind Chat-Aktionen");
+assert.ok(chat.includes("figurenbild.change"), "Figurenbilder ändern ist eine Chat-Aktion");
 assert.ok(chat.includes("wizard.answer"), "Assistenten-Fragen sind Chat-Aktionen");
 assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Aktion");
 
 // Ohne Schalter (Claude-Web-App, Beschluss 27.11.2026) bleibt alles wie bisher: ausgegraut mit Grund
 {
-  const ctx = make({}), bar = leiste(knopf("analysis.apply")), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({}), bar = leiste(knopf("figurenbild.change")), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 1, "Knopf bleibt stehen");
   assert.equal(bar.children[0].getAttribute("data-gw-na"), "Das geht im Chat.");
@@ -74,7 +74,7 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
 
 // Schalter aus (Standard): Chat-Knopf weg, die leere Leiste mit ihm
 {
-  const ctx = make({chat:false}), bar = leiste(knopf("analysis.apply"), knopf("wizard.answer")), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({chat:false}), bar = leiste(knopf("figurenbild.change"), knopf("wizard.answer")), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 0, "keine Chat-Knöpfe");
   assert.equal(bar.style.display, "none", "leere Leiste verschwindet");
@@ -82,7 +82,7 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
 
 // Ein Hinweis als Text hält die Leiste offen („Mehr im Chat“ bleibt)
 {
-  const ctx = make({chat:false}), hinweis = knoten("span", {}, ["Mehr im Chat"]), bar = leiste(knopf("analysis.apply"), hinweis), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({chat:false}), hinweis = knoten("span", {}, ["Mehr im Chat"]), bar = leiste(knopf("figurenbild.change"), hinweis), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 1, "nur der Knopf geht");
   assert.equal(bar.children[0], hinweis, "Hinweis bleibt");
@@ -91,7 +91,7 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
 
 // Rolle bleibt sichtbar mit eigenem Grund, auch bei ausgeschaltetem Schalter (#762)
 {
-  const ctx = make({chat:false, rolle:{"analysis.apply":"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}}), bar = leiste(knopf("analysis.apply")), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({chat:false, rolle:{"figurenbild.change":"Du hast in diesem Buch nur Leserechte (Rolle Leser)."}}), bar = leiste(knopf("figurenbild.change")), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 1, "Rollensperre wird nicht ausgeblendet");
   assert.equal(bar.children[0].getAttribute("data-gw-na"), "Du hast in diesem Buch nur Leserechte (Rolle Leser).");
@@ -99,7 +99,7 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
 
 // Schalter an: derselbe Knopf wieder ausgegraut mit Grund
 {
-  const ctx = make({chat:true}), bar = leiste(knopf("analysis.apply")), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({chat:true}), bar = leiste(knopf("figurenbild.change")), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 1);
   assert.equal(bar.children[0].getAttribute("title"), "Das geht im Chat.");
@@ -116,7 +116,7 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
 
 // Nur der leere Rahmen fällt, ein Block mit Inhalt (Abschnitt) bleibt
 {
-  const ctx = make({chat:false}), bar = leiste(knopf("analysis.apply")), abschnitt = knoten("section", {class:"card"}, [knoten("b", {}, ["Kopf"]), bar]), root = knoten("div", {id:"gw"}, [abschnitt]);
+  const ctx = make({chat:false}), bar = leiste(knopf("figurenbild.change")), abschnitt = knoten("section", {class:"card"}, [knoten("b", {}, ["Kopf"]), bar]), root = knoten("div", {id:"gw"}, [abschnitt]);
   ctx.api.applyNa(root);
   assert.equal(abschnitt.style.display, undefined, "Abschnitt bleibt");
   assert.equal(bar.style.display, "none", "die leere Leiste darin verschwindet");
