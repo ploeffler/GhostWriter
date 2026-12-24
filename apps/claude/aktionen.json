@@ -242,27 +242,27 @@
       }
     },
     "image.add": {
-      "state": "spaeter",
-      "version": "1.9.0",
+      "state": "web",
+      "version": "1.9.31",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
       }
     },
     "image.layout": {
-      "state": "spaeter",
-      "version": "1.9.0",
+      "state": "web",
+      "version": "1.9.31",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
       }
     },
     "image.place": {
-      "state": "spaeter",
-      "version": "1.9.0",
+      "state": "web",
+      "version": "1.9.31",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
       }
     },
     "image.prompt": {
@@ -346,11 +346,11 @@
       }
     },
     "material.add": {
-      "state": "spaeter",
-      "version": "1.9.0",
+      "state": "web",
+      "version": "1.9.31",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
       }
     },
     "matter.create": {
