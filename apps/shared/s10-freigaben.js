@@ -3,12 +3,67 @@ const EMPTY_MS = ["", "Noch nicht begonnen.", "Offen."];
 async function login(){ if (S.login) return S.login; try { S.login = (await GW_PORTS.git.me()) || "chat"; } catch (e) { if (gwNetErr(e)) return "chat"; S.login = "chat"; } return S.login; }   // ein Netzfehler wird nicht festgehalten: nach Rückkehr des Netzes wird neu gelesen (#744)
 async function sha256full(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t.trim())); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
 function nowIso(){ const d = new Date(), o = -d.getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${o >= 0 ? "+" : "-"}${p(Math.trunc(o / 60))}:${p(o % 60)}`; }
+/* Bildordner des Buchs wie image_folders() in scripts/images.py (#1894) */
+function imgBookFolders(){
+  const st = S.cfg.structure || {}, out = [], seen = new Set();
+  const add = f => { if (f && !seen.has(f)){ seen.add(f); out.push(f); } };
+  for (const list of [chapters(), st.chapters || []]) for (const ch of list || []) for (const s of (ch && ch.sections) || []) add(`${ch.path}/images/${s.id}`);
+  for (const key of ["front_matter", "back_matter"]) for (const it of st[key] || []) add(`matter/images/${it.id}`);
+  return out;
+}
+/* Bildbeschreibung nach Kennung wie all_images() in scripts/images.py: zuerst der gemerkte Ordner und der der offenen
+   Bilder-Ansicht, erst dann das ganze Buch – so kostet die Freigabe aus der Ansicht einen Zugriff (#1894) */
+async function imgApprovalFind(imageId, ref){
+  const id = String(imageId || "");
+  if (!/^img-[a-z0-9][a-z0-9-]*$/.test(id)) throw {message:"Bild-Kennung fehlt oder ist ungültig."};
+  const known = (S.imgPath || {})[id], all = imgBookFolders(), near = S.imgSec ? "/images/" + S.imgSec : "";
+  const stages = [[known], [all.find(f => near && f.endsWith(near))], all].map(list => list.filter(Boolean));
+  const find = async folder => {
+    const f = await getFile(`${folder}/${id}.yml`, ref).catch(() => null);
+    if (!f) return null;
+    let meta = {}; try { meta = window.jsyaml.load(f.text) || {}; } catch (e) { meta = {}; }
+    return meta.id && meta.id !== id ? null : {folder, path:`${folder}/${id}.yml`, meta:Object.assign({id}, meta)};
+  };
+  let hit = null;
+  for (const list of stages){ hit = (await pool(list, 8, find)).find(Boolean); if (hit) break; }
+  if (!hit) throw {message:`Bild ${id} nicht gefunden`};
+  S.imgPath = Object.assign(S.imgPath || {}, {[id]:hit.folder});
+  hit.meta = Object.assign({}, hit.meta, window.jsyaml.load((await getFile(hit.path, ref, true)).text) || {});
+  const names = (await listDir(hit.folder, ref).catch(() => [])).map(e => e.name || String(e));
+  hit.hasFile = names.includes(String(hit.meta.file || ""));
+  return hit;
+}
+/* Nur die Statuszeile ersetzen: die Bildbeschreibung bleibt sonst, wie sie abgelegt wurde (#1894) */
+function imgStatusSet(text, status){
+  const t = String(text == null ? "" : text);
+  if (/^status:/m.test(t)) return t.replace(/^(status:[ \t]*)([^#\n]*?)([ \t]*(#.*)?)$/m, (a, p, val, c) => p + status + (c || ""));
+  return t.replace(/\s*$/, "\n") + `status: ${status}\n`;
+}
 async function approvalState(data){
   const kind = data.kind, revoke = !!data.revoke, checks = [], add = (s, t) => checks.push({CHECK_STATE:s, CHECK_TEXT:t});
-  // Bildfreigabe (#1873): die Bilder-Ansicht bietet den Knopf, die Freigabe selbst geht in dieser App noch nicht
-  if (kind === "image") throw {message:"Bildfreigaben gibt es in dieser App noch nicht. Im Chat mit GhostWriter gibst du das Bild frei."};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   let v = {};
+  if (kind === "image"){   // Bildfreigabe (#1894): `status` in der Bildbeschreibung, Eintrag kind: image im Protokoll
+    const loc = await imgApprovalFind(data.image_id || data.section_id, S.readRef), meta = loc.meta, approved = meta.status === "approved";
+    v = {target:meta.id, label:`Bild „${meta.caption || meta.id}“`, path:loc.path, meta, hasFile:loc.hasFile, secId:String(meta.section_id || "")};
+    if (revoke){
+      v.title = "Bildfreigabe zurücknehmen"; v.button = "Zurücknehmen";
+      if (!approved) add("block", "Das Bild ist nicht freigegeben.");
+      v.effect = "Das Bild wird wieder Entwurf; steht es in freigegebenem Text, verhindert das die nächste Auflage.";
+    } else {
+      v.title = "Bild freigeben"; v.button = "Freigeben";
+      if (approved) add("block", "Das Bild ist bereits freigegeben.");
+      if (!loc.hasFile) add("block", "Die Bilddatei fehlt.");
+      const w = Number(meta.width_px) || 0;
+      add(w >= 1500 ? "ok" : "warn", w ? `${w} px breit.` : "Größe unbekannt.");
+      add(meta.caption ? "ok" : "warn", meta.caption ? "Bildunterschrift vorhanden." : "Keine Bildunterschrift.");
+      add(meta.alt ? "ok" : "warn", meta.alt ? "Alternativtext vorhanden." : "Kein Alternativtext (EPUB).");
+      if (meta.ai_generated) add("ok", (S.cfg.images || {}).credit_in_imprint === false
+        ? "KI-erzeugt; der Bildnachweis im Impressum ist ausgeschaltet." : "KI-erzeugt; der Bildnachweis im Impressum nennt das.");
+      v.effect = "Das Bild wird freigegeben und kommt an seiner Stelle im Text in die nächste Auflage.";
+    }
+    return {v, checks, kind, revoke};
+  }
   if (kind === "chapter"){
     const ci = chIndex(data.chapter_id), c = chapters()[ci];
     const fl = await readAll(c.sections.map(s => s.path), S.readRef), open = c.sections.filter(s => front(fl[s.path] || "").status !== "approved").length;
@@ -91,6 +146,7 @@ function confirmedHead(expected, current){
 }
 async function approve(data){
   busy("Wird festgehalten …");
+  let backTo = "";
   try {
     const work = await prepareWork(); await loadBookData(work);
     const headSha = confirmedHead(data.expected_head_sha, S.head);
@@ -102,7 +158,13 @@ async function approve(data){
     const gyPath = "ghostwriter.yml";
     const load = async p => { if (!(p in files)){ const t = (await getFile(p, work, true).catch(() => ({text:null}))).text; files[p] = t; orig[p] = t; } return files[p]; };
     let msg = "";
-    if (kind === "chapter"){
+    if (kind === "image"){
+      const p = v.path; backTo = v.secId;
+      const t = await load(p); if (t == null) throw {message:`Die Bildbeschreibung ${p} ließ sich nicht lesen.`};
+      files[p] = imgStatusSet(t, revoke ? "draft" : "approved");
+      entry("image", v.target, revoke ? "revoked" : "granted");
+      msg = `Bild „${v.meta.caption || v.target}“${revoke ? ": Freigabe zurückgenommen" : " freigegeben"}`;
+    } else if (kind === "chapter"){
       const c = v.c, newSt = revoke ? "in_progress" : "approved";
       const st = splitStructure(await load(gyPath)); setLine(st.chs[v.ci].head, "status", newSt, st); files[gyPath] = joinStructure(st);
       const rp = c.path + "/README.md"; const r = await load(rp); if (r != null) files[rp] = r.replace(/(^## Kapitelstatus\n\n)`[^`]*`/m, `$1\`${newSt}\``);
@@ -139,6 +201,6 @@ async function approve(data){
     const r = await commit(changed(files, orig), msg, {action:"approval.confirm"});
     S.msg = savedMsg(msg + ".", r);
   } catch (e) { S.msg = failMsg(e); }
-  back();
+  return backTo ? show("images", backTo) : back();
 }
 
