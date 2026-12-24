@@ -6487,7 +6487,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.29", APP_BUILD = "15d1a6b36be6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.29", APP_BUILD = "b4c4e1e55ddc", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -12647,7 +12647,7 @@ async function runsView(){
   $("app").innerHTML = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Ausgabe und Läufe${lib ? "" : '<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ' + esc(book.title_short || book.title || "") + "</span>"}</b><span>${book ? `<button class="btn" data-act="runs-scope">${lib ? "Nur dieses Buch" : "Alle Läufe der Bibliothek"}</button> ` : ""}<button class="btn" data-act="runs-back">Zurück</button></span></div>${msgBox()}
     <section class="card"><b>Starten</b><p class="dim" style="margin:6px 0">Startet eine Action im Buch-Repository. Der Token braucht dafür zusätzlich das Recht „Actions“ (Lesen und Schreiben). Ohne dieses Recht kannst du die Läufe nur ansehen.${RUN.msg ? `<br><b>${esc(RUN.msg)}</b>` : ""}</p>${forms}</section>
     <section class="card"><div style="display:flex;justify-content:space-between"><b>${lib ? "Letzte Läufe der Bibliothek" : "Letzte Läufe dieses Buchs"}</b><button class="btn" data-act="runs-refresh" title="Neu laden"><i class="ti ti-refresh"></i></button></div>${rows}</section>
-    <section class="card"><b>${lib ? "Auflagen und Vorabfassungen der Bibliothek" : "Auflagen und Vorabfassungen dieses Buchs"}</b>${rel}<p class="dim" style="font-size:var(--font-12)">Eine neue <b>Auflage</b> (Auflagen-Änderungspaket mit Freigaben) legst du in dieser Fassung noch im Chat mit GhostWriter an; danach baut die Action „Auflage veröffentlichen“ und das Ergebnis erscheint hier.</p></section></div>`;
+    <section class="card"><b>${lib ? "Auflagen und Vorabfassungen der Bibliothek" : "Auflagen und Vorabfassungen dieses Buchs"}</b>${rel}<p class="dim" style="font-size:var(--font-12)">Eine neue <b>Auflage</b> (Auflagen-Änderungspaket mit Freigaben) bereitest du hier vor: <button class="link" data-act="edition.create.open">Neue Auflage vorbereiten</button>. Danach baut die Action „Auflage veröffentlichen“ und das Ergebnis erscheint hier.</p></section></div>`;
   window.scrollTo(0, 0);
   runsWatch(runs);
 }
@@ -12687,7 +12687,7 @@ async function runDispatch(kind, form, confirmed){
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {runs:runsView});
 GW_PORTS.actions = {
-  "edition.create.open": () => { RUN.focus = ""; return runsView(); }, "edition.proof": () => { RUN.focus = "proof"; return runsView(); }, "edition.preview": () => { RUN.focus = "preview"; return runsView(); },
+  "edition.proof": () => { RUN.focus = "proof"; return runsView(); }, "edition.preview": () => { RUN.focus = "preview"; return runsView(); },
   "manuscript.export": () => { RUN.focus = "manuscript"; return runsView(); }, "checkout.start": () => { RUN.focus = "checkout"; return runsView(); },
   "backup.create": () => { RUN.focus = "backup"; return settingsView(); }, "update.apply": () => { RUN.focus = "update"; return settingsView(); },
   "library.edition.open": d => editionOpen(d || {})
@@ -17683,6 +17683,531 @@ async function timelineView(){
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {timeline:timelineView});
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.timeline": () => { S.msg = null; return show("timeline"); }});
+/* ---------- Karte der Schauplätze (#1873 B, view.map) ----------
+   „Karte zeigen“ zeigt die Orte aus story/places.yml mit ihrer Lage und die Stationen aus story/chronology.yml
+   („wer war wann wo“). Die App rechnet dasselbe wie scripts/places_map.py (Web-Mercator, Gradnetz, Maßstab,
+   Unschärfekreis aus `accuracy`, Route je Figur, Orte ohne Koordinate getrennt) und zeichnet das SVG selbst:
+   das Widget „karte“ der Oberfläche erwartet ein fertiges SVG aus Python. Ohne KI, ohne Netz, ohne Kartenkacheln.
+   Filter je Figur, Kapitel und Zeitraum wie bei `places_map.py text`; nur lesend. */
+const KT_SOURCE_COLOR = {confirmed:"#2f6f4e", text:"#3d6fa8", derived:"#a8782f", estimate:"#8a4fa8"};
+const KT_SOURCE_TEXT = {confirmed:"bestätigt", text:"aus der Vorlage", derived:"hergeleitet", estimate:"geschätzt"};
+const KT_ROUTE_COLORS = ["#c0392b", "#1f77b4", "#2ca02c", "#9467bd", "#e67e22", "#17becf", "#8c564b", "#d62728"];
+const KT_EARTH_M = 6371008.8, KT_UNIT_M = {m:1, km:1000, sm:1852};
+const KT = {character:"", chapter:"", from:"", to:""};
+const ktM = (v, u) => Number(v || 0) * (KT_UNIT_M[u || "m"] || 1);
+/* Web-Mercator wie places_map.merc; auf ±85° begrenzt. */
+const ktMerc = lat => Math.log(Math.tan(Math.PI / 4 + (Math.max(Math.min(lat, 85), -85) * Math.PI / 180) / 2));
+/* Nächstkleinere runde Zahl aus 1, 2, 5 · 10^n (places_map.nice). */
+function ktNice(value, steps){
+  if (!(value > 0)) return 1;
+  const exp = Math.floor(Math.log10(value)); let best = Math.pow(10, exp);
+  for (const s of steps || [1, 2, 5]) if (s * Math.pow(10, exp) <= value) best = s * Math.pow(10, exp);
+  return best;
+}
+const ktCoord = pos => {   // 45°40,0′ N, 13°23,0′ E wie places_map.coord_text
+  const one = (v, p, n) => { const a = Math.abs(v); let deg = Math.floor(a), mins = Math.round((a - deg) * 600) / 10; if (mins >= 60){ deg += 1; mins = 0; } return `${deg}°${mins.toFixed(1).padStart(4, "0").replace(".", ",")}′ ${v >= 0 ? p : n}`; };
+  return `${one(pos.lat, "N", "S")}, ${one(pos.lon, "E", "W")}`;
+};
+const ktAccuracy = pos => pos.accuracy == null || pos.accuracy === "" ? "" : `±${String(pos.accuracy).replace(".", ",")} ${pos.accuracy_unit || "m"}`;
+function ktChapterSections(cfg, chapterId){
+  const ch = ((cfg.structure || {}).chapters || []).find(c => c.id === chapterId);
+  return ch ? new Set([chapterId].concat((ch.sections || []).map(s => s.id))) : null;
+}
+/* --from/--to wie places_map.parse_bound: Datum (Jahr, Monat, Tag) oder Erzähltag. Ergebnis: [früh, spät] in ms. */
+function ktBound(text, upper){
+  const s = String(text == null ? "" : text).trim().replace("−", "-"); if (!s) return null;
+  if (/^-?\d+$/.test(s) && (s.startsWith("-") || s.length < 4)){ const d = TL_BASE + Number(s) * TL_DAY; return [d, d]; }
+  const iv = tlInterval(s); return iv ? (upper ? iv[1] : iv[0]) : null;
+}
+/* Orte und Stationen filtern (places_map.select): mit Lage, ohne Lage, Stationen [Eintrag, Ort, Beginn, Ende]. */
+function ktSelect(places, entries, cfg, opt){
+  opt = opt || {};
+  const byId = new Map(places.map(p => [p.id, p])), byName = new Map();
+  places.forEach(p => [p.name].concat(p.aliases || []).forEach(n => { const k = String(n || "").trim().toLowerCase(); if (k && !byName.has(k)) byName.set(k, p); }));
+  const find = ref => byId.get(ref) || byName.get(String(ref || "").trim().toLowerCase()) || null;
+  const lo = ktBound(opt.from), hi = ktBound(opt.to, true), secs = opt.chapter ? ktChapterSections(cfg, opt.chapter) : null;
+  const stations = [];
+  for (const e of entries.slice().sort(tlSort)){
+    const place = find(e.place); if (!place) continue;
+    if (opt.character && !(e.characters || []).includes(opt.character)) continue;
+    if (opt.chapter && e.chapter !== opt.chapter) continue;
+    const [start, end] = tlBounds(e);
+    if (lo || hi){
+      if (!start) continue;
+      const last = end ? end[1] : (lo && !hi ? start[1] : Infinity);
+      if ((hi && start[0] > hi) || (lo && last < lo)) continue;
+    }
+    stations.push([e, place, start, end]);
+  }
+  const used = new Set(stations.map(s => s[1].id));
+  let shown = places;
+  if (opt.character || lo || hi) shown = places.filter(p => used.has(p.id));
+  else if (opt.chapter) shown = places.filter(p => used.has(p.id) || (secs && (p.sections || []).some(x => secs.has(x))));
+  const hasPos = p => p.position && typeof p.position === "object" && Number.isFinite(Number(p.position.lat)) && Number.isFinite(Number(p.position.lon));
+  return {withPos:shown.filter(hasPos), without:shown.filter(p => !hasPos(p)), stations};
+}
+/* Route je Figur (places_map.routes): Orte mit Lage in zeitlicher Reihenfolge, gleicher Ort hintereinander einmal. */
+function ktRoutes(stations, character){
+  const out = new Map();
+  for (const [e, place, start] of stations){
+    if (!start || !place.position) continue;
+    for (const c of e.characters || []){
+      if (character && c !== character) continue;
+      const seq = out.get(c) || []; if (!seq.length || seq[seq.length - 1].id !== place.id) seq.push(place);
+      out.set(c, seq);
+    }
+  }
+  return [...out.entries()].filter(([, seq]) => seq.length > 1);
+}
+/* Gemeinsame Projektion (places_map.map_layout): X/Y, Ränder, Maßstab, Gradnetz. */
+function ktLayout(places, width){
+  if (!places.length) return null;
+  width = width || 900;
+  let lats = places.map(p => Number(p.position.lat)), lons = places.map(p => Number(p.position.lon));
+  let lat0 = Math.min(...lats), lat1 = Math.max(...lats), lon0 = Math.min(...lons), lon1 = Math.max(...lons);
+  const span = Math.max(lat1 - lat0, (lon1 - lon0) * Math.cos((lat0 + lat1) / 2 * Math.PI / 180), 0.02);
+  const pad = span * 0.15, cosC = Math.max(Math.cos((lat0 + lat1) / 2 * Math.PI / 180), 0.1);
+  lat0 = Math.max(lat0 - pad, -85); lat1 = Math.min(lat1 + pad, 85);
+  lon0 -= pad / cosC; lon1 += pad / cosC;
+  if (lat1 - lat0 < span){ const mid = (lat0 + lat1) / 2; lat0 = mid - span / 2; lat1 = mid + span / 2; }
+  if (lon1 - lon0 < span / cosC){ const mid = (lon0 + lon1) / 2; lon0 = mid - span / cosC / 2; lon1 = mid + span / cosC / 2; }
+  const xSpan = (lon1 - lon0) * Math.PI / 180, ySpan = ktMerc(lat1) - ktMerc(lat0), margin = 40, inner = width - 2 * margin;
+  let k = inner / xSpan;
+  const heightInner = Math.min(Math.max(ySpan * k, 260), 900);
+  if (ySpan) k = Math.min(k, heightInner / ySpan);
+  const offX = margin + (inner - xSpan * k) / 2, offY = margin + (heightInner - ySpan * k) / 2;
+  return {X:lon => offX + (lon - lon0) * Math.PI / 180 * k, Y:lat => offY + (ktMerc(lat1) - ktMerc(lat)) * k,
+    width, height: Math.round(heightInner + 2 * margin + 20), margin, inner, k, lat0, lat1, lon0, lon1, midLat:(lat0 + lat1) / 2};
+}
+/* Karte als SVG (places_map.svg_map): Gradnetz, Maßstab, Unschärfekreise, Routen, Orte. */
+function ktSvg(places, routeMap, names, width){
+  const layout = ktLayout(places, width); if (!layout) return "";
+  const {X, Y, margin, inner, k, lat0, lat1, lon0, lon1} = layout, width2 = layout.width, height = layout.height;
+  const e = x => esc(String(x == null ? "" : x));
+  const degLabel = (v, p, n) => { let t = String(Math.abs(v).toFixed(4)).replace(/0+$/, "").replace(/\.$/, ""); return `${t.replace(".", ",")}° ${v >= 0 ? p : n}`; };
+  const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width2} ${height}" role="img" aria-label="Karte der Schauplätze" font-family="system-ui,sans-serif">`,
+    `<rect x="0" y="0" width="${width2}" height="${height}" fill="#f7f8fa"/>`];
+  const step = ktNice(Math.max(lat1 - lat0, lon1 - lon0) / 5);
+  for (let g = Math.ceil(lat0 / step) * step; g <= lat1; g += step){
+    const y = Y(g);
+    parts.push(`<line x1="${margin}" y1="${y.toFixed(1)}" x2="${width2 - margin}" y2="${y.toFixed(1)}" stroke="#dde1e6"/><text x="${margin - 4}" y="${(y + 3).toFixed(1)}" font-size="10" text-anchor="end" fill="#777">${degLabel(g, "N", "S")}</text>`);
+  }
+  for (let g = Math.ceil(lon0 / step) * step; g <= lon1; g += step){
+    const x = X(g);
+    parts.push(`<line x1="${x.toFixed(1)}" y1="${margin}" x2="${x.toFixed(1)}" y2="${height - margin - 20}" stroke="#dde1e6"/><text x="${x.toFixed(1)}" y="${margin - 6}" font-size="10" text-anchor="middle" fill="#777">${degLabel(g, "E", "W")}</text>`);
+  }
+  const mPerPx = KT_EARTH_M * Math.cos(layout.midLat * Math.PI / 180) / k, barM = ktNice(mPerPx * inner / 5), barPx = barM / mPerPx, by = height - margin + 2;
+  parts.push(`<line x1="${margin}" y1="${by}" x2="${(margin + barPx).toFixed(1)}" y2="${by}" stroke="#333" stroke-width="3"/><text x="${margin}" y="${by + 14}" font-size="10" fill="#333">${barM >= 1000 ? `${barM / 1000} km` : `${barM} m`}</text>`);
+  routeMap.forEach(([c, seq], n) => {
+    const color = KT_ROUTE_COLORS[n % KT_ROUTE_COLORS.length], pts = seq.map(p => `${X(Number(p.position.lon)).toFixed(1)},${Y(Number(p.position.lat)).toFixed(1)}`).join(" ");
+    parts.push(`<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-opacity="0.8" stroke-linejoin="round"><title>${e(names.get(c) || c)}</title></polyline>`);
+  });
+  for (const p of places){
+    const pos = p.position, x = X(Number(pos.lon)), y = Y(Number(pos.lat)), src = pos.source || null;
+    const color = KT_SOURCE_COLOR[src] || "#666666", acc = pos.accuracy == null || pos.accuracy === "" ? 0 : ktM(pos.accuracy, pos.accuracy_unit);
+    const rAcc = acc * k / (KT_EARTH_M * Math.max(Math.cos(Number(pos.lat) * Math.PI / 180), 0.01));
+    const tip = `<title>${e(p.name)}: ${e(ktCoord(pos))} · ${e(KT_SOURCE_TEXT[src] || "Herkunft offen")} ${e(ktAccuracy(pos))}</title>`;
+    if (rAcc >= 3) parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.min(rAcc, width2).toFixed(1)}" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-opacity="0.4"/>`);
+    parts.push(src === "estimate" || !src ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#fff" stroke="${color}" stroke-width="2" stroke-dasharray="2 2">${tip}</circle>`
+      : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${color}">${tip}</circle>`);
+    parts.push(`<text x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" font-size="12" fill="#222">${e(p.name)}</text>`);
+  }
+  parts.push("</svg>");
+  return parts.join("");
+}
+async function ktYaml(path){ try { return window.jsyaml.load((await getFile(path, S.readRef, true)).text) || null; } catch (e) { return null; } }
+async function karteData(opt){
+  opt = Object.assign({}, KT, opt || {});
+  const pl = (await ktYaml("story/places.yml")) || {}, ch = (await ktYaml("story/chronology.yml")) || {};
+  const places = ((pl.places) || []).filter(p => p && p.id), entries = ((ch.entries) || []).filter(e => e && e.id);
+  const names = new Map(((S.cfg.characters) || []).filter(c => c && c.id).map(c => [c.id, c.name || c.id]));
+  const sel = ktSelect(places, entries, S.cfg || {}, opt), routeMap = ktRoutes(sel.stations, opt.character);
+  const chapters = ((S.cfg.structure || {}).chapters || []);
+  const chapterLabel = id => { const n = chapters.findIndex(c => c.id === id); return n < 0 ? (id || "") : `${n + 1}: ${chapters[n].title || ""}`; };
+  const stations = sel.stations.map(([en, place, start]) => ({when:tlLabel(en), where:place.name || place.id, who:(en.characters || []).map(c => names.get(c) || c).join(", "),
+    what:en.what || "", chapter:chapterLabel(en.chapter), hasPos:!!(place.position && place.position.lat != null)}));
+  const routes = routeMap.map(([c, seq], n) => ({name:names.get(c) || c, color:KT_ROUTE_COLORS[n % KT_ROUTE_COLORS.length], places:seq.map(p => p.name || p.id).join(" → ")}));
+  return {places:sel.withPos.map(p => ({id:p.id, name:p.name || p.id, position:ktCoord(p.position), source:KT_SOURCE_TEXT[p.position.source] || "Herkunft offen",
+      accuracy:ktAccuracy(p.position), note:p.position.note || ""})), without:sel.without.map(p => ({id:p.id, name:p.name || p.id})),
+    stations, routes, svg:ktSvg(sel.withPos, routeMap, names, 900),
+    counts:{withPos:sel.withPos.length, without:sel.without.length, stations:sel.stations.length}};
+}
+async function karteView(){
+  if (!S.book){ S.msg = {kind:"info", html:esc("Die Karte gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  S.chap = null; S.sec = null; crumbs(); busy("Karte wird gerechnet …");
+  try {
+    const d = await karteData(), chars = ((S.cfg.characters) || []).filter(c => c && c.id), chapters = ((S.cfg.structure || {}).chapters || []);
+    const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? "selected" : ""}>${esc(label)}</option>`;
+    const filter = `<div class="row" style="gap:10px;flex-wrap:wrap;margin:6px 0">
+      <select class="in" data-kt="character" style="max-width:220px">${opt("", "alle Figuren", !KT.character)}${chars.map(c => opt(c.id, c.name || c.id, KT.character === c.id)).join("")}</select>
+      <select class="in" data-kt="chapter" style="max-width:240px">${opt("", "alle Kapitel", !KT.chapter)}${chapters.map((c, i) => opt(c.id, `${i + 1}: ${c.title || ""}`, KT.chapter === c.id)).join("")}</select>
+      <input class="in" data-kt="from" value="${esc(KT.from)}" placeholder="von (1944, 1944-05 oder Tag −3)" style="max-width:220px">
+      <input class="in" data-kt="to" value="${esc(KT.to)}" placeholder="bis" style="max-width:140px">
+      <button class="btn" data-kt-apply>Filter anwenden</button></div>`;
+    const list = rows => rows.length ? `<table class="kv">${rows.join("")}</table>` : "";
+    const legend = `<p class="legend" style="font-size:var(--font-12);margin:6px 0">Herkunft der Koordinate: ${Object.keys(KT_SOURCE_COLOR).map(s => `<span style="color:${KT_SOURCE_COLOR[s]}">${s === "estimate" ? "◌" : "●"} ${esc(KT_SOURCE_TEXT[s])}</span>`).join(" · ")}${d.routes.length ? `<br>Routen: ${d.routes.map(r => `<span style="color:${r.color}">━ ${esc(r.name)}</span>`).join(" · ")}` : ""}</p>`;
+    const html = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Karte der Schauplätze<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><span><button class="btn" data-act="view.timeline">Zeitleiste</button> <button class="btn" data-go="project">Zurück</button></span></div>${msgBox()}
+      <section class="card"><b>${plural(d.counts.withPos, "Ort", "Orte")} mit Lage · ${plural(d.counts.without, "Ort", "Orte")} ohne Koordinate · ${plural(d.counts.stations, "Station", "Stationen")}</b>${filter}
+        ${d.svg ? `<div style="margin-top:8px">${d.svg}</div>` : `<p class="dim">Noch kein Ort mit Koordinate (<code>position</code> in <code>story/places.yml</code>).</p>`}${legend}
+        <p class="dim" style="font-size:var(--font-12)">Erzeugt aus <code>story/places.yml</code> und <code>story/chronology.yml</code>; Arbeitsmittel, nie Teil des Buchs. Nur bestätigte Koordinaten hat der Autor geprüft.</p></section>
+      ${d.places.length ? `<section class="card"><b>Orte mit Lage</b>${list(d.places.map(p => `<tr><td><b>${esc(p.name)}</b> <span class="dim">${esc(p.id)}</span></td><td>${esc(p.position)}<div class="dim">${esc([p.source, p.accuracy, p.note].filter(Boolean).join(" · "))}</div></td></tr>`))}</section>` : ""}
+      ${d.without.length ? `<section class="card"><b>Ohne Koordinate</b><p class="dim" style="margin:6px 0">${d.without.map(p => `${esc(p.name)} <span class="dim">${esc(p.id)}</span>`).join(", ")}</p></section>` : ""}
+      ${d.stations.length ? `<section class="card"><b>Wer war wann wo</b>${list(d.stations.map(s => `<tr><td>${esc(s.when)}</td><td><b>${esc(s.where)}</b>${s.hasPos ? "" : ' <span class="dim">(keine Lage)</span>'}<div class="dim">${esc([s.who, s.what, s.chapter].filter(Boolean).join(" · "))}</div></td></tr>`))}</section>` : '<section class="card"><b>Wer war wann wo</b><p class="dim">Keine Stationen: Einträge der Chronologie mit <code>place</code> fehlen.</p></section>'}
+      ${d.routes.length ? `<section class="card"><b>Routen</b>${list(d.routes.map(r => `<tr><td><span style="color:${r.color}">━</span> <b>${esc(r.name)}</b></td><td>${esc(r.places)}</td></tr>`))}
+        <p class="dim" style="font-size:var(--font-12);margin:6px 0">Eine Route verbindet nur Orte mit Koordinate; eine Station ohne Lage fehlt in der Linie, der Ort steht oben unter „Ohne Koordinate“.</p></section>` : ""}</div>`;
+    $("app").innerHTML = html; crumbs(); window.scrollTo(0, 0);
+  } catch (e) { S.msg = {kind:"err", html:"<b>Die Karte ließ sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {karte:karteView});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.map": d => { const o = d || {}; KT.character = String(o.character || ""); KT.chapter = String(o.chapter || ""); KT.from = String(o.from || ""); KT.to = String(o.to || ""); return karteView(); }});
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("[data-kt-apply]"); if (!b) return;
+  ev.preventDefault();
+  document.querySelectorAll("[data-kt]").forEach(el => { KT[el.dataset.kt] = el.value.trim(); });
+  return karteView();
+});
+/* ---------- Gegenlesen in der eigenen Web-App (#1873 B, checkout.end, checkout.return, checkout.aufbau) ----------
+   Auschecken startet die Action „Auschecken zum Gegenlesen“ (runs-web.js). Hier kommt der Rückweg:
+   - checkout.end: Checkout ausdrücklich beenden oder abbrechen, mit Grund und als eigene Auswahl mit Bestätigung.
+     Wie scripts/checkout.py end: nur `status` und `beendet` ändern sich, alles andere in checkouts.yml bleibt stehen
+     (Zeilenänderung statt Neuschreiben, danach Prüfung des Ergebnisses). Nie durch Zeit oder Chatende.
+   - checkout.return: Rückgabe einchecken. Die App lädt die Datei (DOCX, PDF, Foto) unter `.ghostwriter/eingang/` in den
+     Arbeits-Branch und startet die Action „Rückgabe einchecken“ (`checkin.yml`, scripts/checkin.py). Zuordnung, Befunde
+     und Ablage entstehen dort; der Checkout bleibt bestehen.
+   - checkout.aufbau: ausgewählte Aufbau-Änderungen einer Rückgabe übernehmen, nur bei beendetem Checkout und nur mit
+     ausdrücklicher Bestätigung; die Action führt `checkin.py aufbau … --apply … --confirm` aus (scripts/sections.py).
+   Die Widgets „checkouts“ und „rueckgabe“ schicken dieselben Aktionen; ein Klick ohne Grund öffnet hier das Formular. */
+const GL = {end:"", msg:"", ids:{}};
+
+function glEntry(entry){ return entry && entry.id ? entry : null; }
+/* Bereich wie checkout.py scope_text: „ganzes Buch“ bzw. „Kapitel 3–5“. */
+function glScope(entry){
+  const ids = chapters().map(c => c.id), chs = ((entry.bereich || {}).chapters) || [];
+  if ((entry.bereich || {}).book) return "ganzes Buch";
+  const nums = chs.map(c => ids.indexOf(c) + 1).filter(n => n > 0).sort((a, b) => a - b);
+  if (!nums.length) return chs.join(", ") || "unbekannt";
+  const runs = []; let start = nums[0];
+  nums.forEach((n, i) => { const next = nums[i + 1]; if (next !== n + 1){ runs.push(start === n ? String(start) : `${start}–${n}`); start = next; } });
+  return "Kapitel " + runs.join(", ");
+}
+/* Frist wie checkout.py overdue: Tage über der Frist, nie automatisch entsperrt. */
+function glDue(entry){
+  const frist = String(entry.frist || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(frist)) return {text:"", late:0};
+  const days = Math.floor((Date.now() - Date.parse(frist + "T00:00:00Z")) / 86400000);
+  return days > 0 ? {text:`Frist ${deDate(frist)} · ${plural(days, "Tag", "Tage")} über`, late:days} : {text:`Frist ${deDate(frist)}`, late:0};
+}
+function glRuns(cfg){ return ((cfg && cfg.structure) || {}).chapters || []; }
+async function glReturns(id){
+  try { return (await GW_PORTS.git.listDir(`checkouts/${id}`, S.readRef)).filter(e => e.dir).map(e => e.name).sort(); } catch (e) { return []; }
+}
+/* Nur die beabsichtigten Felder ändern (checkout.py end): `status` ersetzen und `beendet` anhängen, sonst nichts. */
+function glEndText(text, id, ended){
+  const lines = text.split("\n"), idOf = l => { const m = /^\s*-\s+id:\s*(.+?)\s*$/.exec(l); return m ? m[1].replace(/^['"]|['"]$/g, "") : null; };
+  const start = lines.findIndex(l => idOf(l) === id);
+  if (start < 0) throw {message:`Der Checkout ${id} steht nicht in checkouts.yml.`};
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) if (/^- /.test(lines[i]) || (/^\S/.test(lines[i]) && lines[i].trim())){ end = i; break; }
+  const indent = (/^(\s*)/.exec(lines[start])[1]) + "  ";
+  let statusLine = -1, beendetLine = -1;
+  for (let i = start + 1; i < end; i++){
+    if (new RegExp("^" + indent + "status:").test(lines[i])) statusLine = i;
+    if (new RegExp("^" + indent + "beendet:").test(lines[i])) beendetLine = i;
+  }
+  if (statusLine < 0) throw {message:`Der Eintrag ${id} hat keine Statuszeile; bitte im Chat beenden.`};
+  if (beendetLine >= 0) throw {message:`Der Checkout ${id} ist schon beendet.`};
+  const block = window.jsyaml.dump({beendet:ended}, {lineWidth:-1}).replace(/\n$/, "").split("\n").map(l => indent + l);
+  const insertAt = (() => { let i = end; while (i > start + 1 && !lines[i - 1].trim()) i--; return i; })();
+  lines.splice(insertAt, 0, ...block);
+  lines[statusLine] = `${indent}status: ${ended.abgebrochen ? "abgebrochen" : "beendet"}`;
+  return lines.join("\n");
+}
+/* Ergebnis prüfen: genau ein Eintrag geändert, und dort nur `status` und `beendet`. */
+function glEndCheck(before, after, id){
+  const a = (window.jsyaml.load(before) || {}).checkouts || [], b = (window.jsyaml.load(after) || {}).checkouts || [];
+  if (a.length !== b.length) throw {message:"checkouts.yml ließ sich nicht sicher ändern; bitte im Chat beenden."};
+  a.forEach((e, i) => {
+    const n = b[i];
+    if (JSON.stringify(e) === JSON.stringify(n)) return;
+    if (e.id !== id || n.id !== id) throw {message:"checkouts.yml ließ sich nicht sicher ändern; bitte im Chat beenden."};
+    const rest = Object.assign({}, n); delete rest.status; delete rest.beendet;
+    const old = Object.assign({}, e); delete old.status;
+    if (JSON.stringify(rest) !== JSON.stringify(old)) throw {message:"checkouts.yml ließ sich nicht sicher ändern; bitte im Chat beenden."};
+  });
+}
+/* checkout.end: mit Grund sofort ausführen (der zweite Klick im Formular ist die Bestätigung), ohne Grund das Formular zeigen. */
+async function glEnd(d){
+  const id = String((d && d.id) || ""), reason = String((d && d.reason) || "").trim(), abort = !!(d && d.abort);
+  if (!reason){ GL.end = id; GL.msg = ""; return show("checkouts"); }
+  busy("Checkout wird beendet …");
+  try {
+    const work = await prepareWork(), cur = await getFile("checkouts.yml", work, true), text = cur.text;
+    const entry = ((window.jsyaml.load(text) || {}).checkouts || []).find(e => e.id === id);
+    if (!entry) throw {message:`Der Checkout ${id} steht nicht in checkouts.yml.`};
+    if ((entry.status || "ausgecheckt") !== "ausgecheckt") throw {message:`${id} ist schon ${entry.status}.`};
+    if (!S.role || !S.role.write) throw {message:"Nur Eigentümer und wer ausgecheckt hat, dürfen einen Checkout beenden."};
+    const next = glEndText(text, id, {zeit:new Date().toISOString().replace(/\.\d+Z$/, "Z"), von:S.login || "", grund:reason, abgebrochen:abort});
+    glEndCheck(text, next, id);
+    const what = `${id} ${abort ? "abgebrochen" : "beendet"}`;
+    S.msg = savedMsg(`${what}: ${reason}`, await commit(changed({"checkouts.yml":next}, {"checkouts.yml":text}), what, {action:"checkout.end"}));
+  } catch (e) { S.msg = failMsg(e); }
+  GL.end = ""; show("checkouts");
+}
+/* Datei in den Arbeits-Branch legen (binär über git/blobs; pushFiles der Anschlüsse nimmt nur Text). */
+async function glPushDatei(branch, path, b64, message, action){
+  const base = `/repos/${S.owner}/${S.repo}`, ref = await rest("GET", `${base}/git/ref/heads/${encPath(branch)}`), head = ref.object.sha;
+  const parent = await rest("GET", `${base}/git/commits/${head}`);
+  const blob = await rest("POST", `${base}/git/blobs`, {content:b64, encoding:"base64"});
+  const tree = await rest("POST", `${base}/git/trees`, {base_tree:parent.tree.sha, tree:[{path, mode:"100644", type:"blob", sha:blob.sha}]});
+  const msg = message + "\n\n" + GW_PORTS.agent + (action ? `\nGhostWriter-Aktion: ${action}` : "");
+  const commit = await rest("POST", `${base}/git/commits`, {message:msg, tree:tree.sha, parents:[head]});
+  await rest("PATCH", `${base}/git/refs/heads/${encPath(branch)}`, {sha:commit.sha, force:false});
+}
+const glB64 = buf => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const glSafeName = n => String(n || "rueckgabe").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "rueckgabe";
+/* checkout.return: Datei ablegen und die Action starten; sie ordnet zu, schreibt Befunde und räumt die Ablage. */
+async function glReturn(d){
+  const file = d && d.file, id = String((d && d.checkout) || "");
+  if (!file) return "Bitte eine Rückgabe wählen (DOCX, PDF, Foto oder Scan).";
+  if (file.size > 20 * 1024 * 1024) return "Die Datei ist größer als 20 MB. Bitte im Chat mit GhostWriter einchecken.";
+  needWrite(); busy("Rückgabe wird abgelegt …");
+  try {
+    const work = await prepareWork(), path = `.ghostwriter/eingang/${glSafeName(file.name)}`;
+    await glPushDatei(work, path, glB64(await file.arrayBuffer()), `Rückgabe ${file.name} abgelegt (Einchecken startet)`, "checkout.return");
+    await GW_PORTS.git.dispatch("checkin.yml", work, {aufgabe:"einchecken", dateien:path, checkout:id, ordner:"", ids:"", dry_run:"false"});
+    GL.msg = `<b>Rückgabe abgelegt, Einchecken gestartet.</b> Die Action ordnet die Seiten zu und schreibt die Befunde; das Ergebnis erscheint als Änderungspaket und unter <button class="link" data-act="gl-runs">Ausgabe und Läufe</button>. Der Checkout bleibt bestehen, bis du ihn beendest.`;
+  } catch (e) { GL.msg = `<b>Nicht eingecheckt.</b> ${esc(errText(e))}`; }
+  return "";
+}
+/* checkout.aufbau: Auswahl der Rückgabe übernehmen (nur bei beendetem Checkout, nur mit Bestätigung). */
+async function glAufbau(d){
+  const folder = String((d && d.folder) || ""), ids = Array.isArray(d && d.ids) ? d.ids.map(String) : String((d && d.ids) || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (!/^checkouts\/GW-[A-Z0-9]{4}\/rueckgabe-[\d-]+$/.test(folder)) return "Bitte eine Rückgabe wählen.";
+  if (!ids.length) return "Bitte mindestens eine Aufbau-Änderung auswählen.";
+  needWrite(); busy("Aufbau-Änderungen werden übernommen …");
+  try {
+    const work = await prepareWork();
+    await GW_PORTS.git.dispatch("checkin.yml", work, {aufgabe:"aufbau", dateien:"", checkout:"", ordner:folder, ids:ids.join(","), dry_run:"false"});
+    GL.msg = `<b>Übernahme gestartet.</b> Die Action führt <code>checkin.py aufbau</code> aus und committet das Ergebnis auf dem Arbeits-Branch; den Stand siehst du unter <button class="link" data-act="gl-runs">Ausgabe und Läufe</button>. Das Buch selbst ändert sich erst mit „Buchänderungen übernehmen“.`;
+  } catch (e) { GL.msg = `<b>Nicht gestartet.</b> ${esc(errText(e))}`; }
+  return "";
+}
+async function glReturnReport(folder){
+  try { return window.jsyaml.load((await getFile(folder + "/rueckgabe.yml", S.readRef, true)).text) || {}; } catch (e) { return null; }
+}
+async function checkoutsView(){
+  if (!S.book){ S.msg = {kind:"info", html:esc("Das Gegenlesen gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  S.chap = null; S.sec = null; crumbs(); busy("Checkouts werden gelesen …");
+  const file = await getFile("checkouts.yml", S.readRef, true).catch(() => null);
+  const all = file ? ((window.jsyaml.load(file.text) || {}).checkouts || []) : [], cos = all.filter(e => e && e.id);
+  const canEnd = !!(S.role && S.role.write);
+  const rows = [];
+  for (const e of cos.slice().reverse()){
+    const due = glDue(e), open = (e.status || "ausgecheckt") === "ausgecheckt", rets = await glReturns(e.id);
+    const retRows = [];
+    for (const r of rets){
+      const report = await glReturnReport(`checkouts/${e.id}/${r}`), aufbau = (report && report.aufbau) || [], todo = aufbau.filter(a => (a.status || "offen") === "offen");
+      const boxes = todo.map(a => `<label style="display:block;font-size:var(--font-13)"><input type="checkbox" data-gl-aufbau="${esc(a.id)}" data-gl-folder="checkouts/${esc(e.id)}/${esc(r)}"> ${esc(a.art || "")} · ${esc(a.titel || a.alt || a.abschnitt || "")}</label>`).join("");
+      retRows.push(`<li><div><b>${esc(r)}</b> <span class="w">· ${esc((report && report.datum) ? deDate(report.datum) : "")}${report && report.art ? " · " + esc(report.art) : ""}</span></div>
+        <div class="dim" style="font-size:var(--font-12)">${esc(plural((report && report.befunde) || 0, "Befund", "Befunde"))}${aufbau.length ? ` · ${plural(aufbau.length, "Aufbau-Änderung", "Aufbau-Änderungen")}, ${todo.length} offen` : ""}</div>
+        <div style="margin-top:4px"><button class="btn" data-act="checkin" data-f="${esc(`checkouts/${e.id}/${r}`)}">Rückgabe ansehen</button></div>
+        ${boxes ? `<div style="margin-top:6px"><div class="dim" style="font-size:var(--font-12)">${open ? "Erst den Checkout beenden, dann lassen sich Aufbau-Änderungen übernehmen." : "Auswählen, was übernommen wird (nur mit Bestätigung):"}</div>${boxes}
+          <button class="btn" data-gl-aufbau-start="${esc(`checkouts/${e.id}/${r}`)}" ${open || !canEnd ? "disabled" : ""}>Ausgewählte Aufbau-Änderungen übernehmen</button></div>` : ""}</li>`);
+    }
+    const endForm = GL.end === e.id ? `<form data-gl-end="${esc(e.id)}" style="margin-top:8px">
+        <div style="margin:4px 0"><input class="in" name="reason" placeholder="Grund (Pflicht), z. B. „Gegenlesen abgeschlossen“" style="max-width:460px"></div>
+        <label style="font-size:var(--font-13)"><input type="checkbox" name="abort"> abbrechen statt beenden (nichts übernommen)</label>
+        <div style="margin-top:6px"><button class="btn pri" data-gl-end-go="${esc(e.id)}">Ja, ${esc(e.id)} beenden</button> <button class="btn" data-gl-end-cancel>Zurück</button></div>
+        <div class="dim" style="font-size:var(--font-12);margin-top:4px">Die Sperre fällt damit für alle Abschnitte des Bereichs. Freigaben ändert das nicht.</div></form>` : "";
+    rows.push(`<li style="margin-bottom:14px"><div><b>${esc(e.id)}</b> <span class="w">· ${esc(glScope(e))} · ${open ? "ausgecheckt" : esc(e.status || "")}${e.gegenleser ? " an " + esc(e.gegenleser) : ""}${e.zeit ? " seit " + esc(deDate(e.zeit)) : ""}</span></div>
+      ${due.text ? `<div class="dim" style="font-size:var(--font-12)${due.late ? ";color:var(--err)" : ""}">${esc(due.text)}</div>` : ""}
+      <div style="margin-top:4px">${open && canEnd ? `<button class="btn" data-gl-end-open="${esc(e.id)}">Checkout beenden</button>` : ""}
+        <label class="btn" style="cursor:pointer">Rückgabe einchecken<input type="file" hidden data-gl-return="${esc(e.id)}" accept=".docx,.pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp"></label></div>
+      ${endForm}${retRows.length ? `<ul style="margin:8px 0 0;padding-left:18px">${retRows.join("")}</ul>` : ""}</li>`);
+  }
+  const html = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Checkouts<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><span><button class="btn" data-act="gl-runs">Ausgabe und Läufe</button> <button class="btn" data-go="project">Zurück</button></span></div>
+    ${GL.msg ? `<div class="note info" role="status" style="margin-bottom:10px">${GL.msg}</div>` : ""}${msgBox()}
+    <section class="card"><b>Bereiche zum Gegenlesen</b><p class="dim" style="margin:6px 0">Auschecken sperrt einen Bereich und baut DOCX und PDF; <button class="link" data-act="checkout.start">Auschecken zum Gegenlesen</button>. Eine Rückgabe (DOCX, PDF, Foto) wird über die Kennung dem Checkout zugeordnet; der Checkout bleibt bestehen, bis du ihn ausdrücklich beendest. Beenden, Einchecken und Übernehmen sind eigene Schritte mit Bestätigung.</p>
+      ${cos.length ? `<ul style="margin:0;padding-left:18px">${rows.join("")}</ul>` : '<p class="dim">Kein Checkout in diesem Buch.</p>'}</section></div>`;
+  $("app").innerHTML = html; crumbs(); window.scrollTo(0, 0);
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {checkouts:checkoutsView});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "checkout.end": d => glEnd(d || {}),
+  "checkout.return": d => glReturn(d || {}),
+  "checkout.aufbau": d => glAufbau(d || {}),
+  "view.checkouts": () => { GL.msg = ""; GL.end = ""; return checkoutsView(); },
+  "gl-runs": () => runsView()
+});
+document.addEventListener("click", async ev => {
+  const t = ev.target.closest ? ev.target.closest("[data-act],[data-gl-end-open],[data-gl-end-go],[data-gl-end-cancel],[data-gl-aufbau-start]") : null; if (!t) return;
+  if (t.dataset.glEndOpen){ ev.preventDefault(); GL.end = t.dataset.glEndOpen; GL.msg = ""; return checkoutsView(); }
+  if (t.dataset.glEndCancel){ ev.preventDefault(); GL.end = ""; return checkoutsView(); }
+  if (t.dataset.glEndGo){
+    ev.preventDefault(); const id = t.dataset.glEndGo, form = t.closest("form"), reason = ((form.querySelector('[name="reason"]') || {}).value || "").trim(), abort = !!(form.querySelector('[name="abort"]') || {}).checked;
+    if (!reason){ GL.msg = "Bitte einen Grund angeben."; return checkoutsView(); }
+    t.disabled = true; t.textContent = "Wird beendet …"; return glEnd({id, reason, abort});
+  }
+  if (t.dataset.glAufbauStart){
+    ev.preventDefault(); const folder = t.dataset.glAufbauStart, ids = [...document.querySelectorAll("[data-gl-aufbau]")].filter(x => x.checked && x.dataset.glFolder === folder).map(x => x.dataset.glAufbau);
+    const problem = await glAufbau({folder, ids}); if (problem){ GL.msg = esc(problem); return checkoutsView(); }
+    return checkoutsView();
+  }
+});
+document.addEventListener("change", async ev => {
+  const i = ev.target.closest ? ev.target.closest("[data-gl-return]") : null; if (!i || !i.files || !i.files.length) return;
+  const problem = await glReturn({file:i.files[0], checkout:i.dataset.glReturn}); if (problem) GL.msg = esc(problem);
+  return checkoutsView();
+});
+/* ---------- Neue Auflage (#1873 B, edition.create) ----------
+   Eine Auflage ist ein unveränderlicher Stand des Buchs (START.md, „Neue Auflage“). Die App prüft die Voraussetzungen,
+   stellt die Release Notes zusammen, zeigt beides zur Freigabe und legt dann das Auflagen-Änderungspaket an:
+   Branch `ghostwriter/auflage-N` vom Buch-Branch, ein Commit „Auflage N vorbereitet“ mit `project.current_edition: N`
+   in ghostwriter.yml und den Release Notes in editions/auflage-N.md, Pull Request „Auflage N: <Name>“ in den Buch-Branch.
+   Gemergt wird nie automatisch; nach dem Merge baut die Action „Auflage veröffentlichen“ (edition.yml) die Dateien.
+   Geprüft wird wie scripts/assemble.py check mit dem, was der Index ohnehin führt (Status, Freigaben, Marker je Abschnitt);
+   die vollständige Satzprüfung bleibt bei der Action. Probedruck und Vorabfassung stehen daneben (runs-web.js). */
+const AU = {step:"form", name:"", tag:"", date:"", formats:[], notes:"", problems:null, period:"", msg:""};
+const auEditionNo = () => Number((((S.cfg || {}).project) || {}).current_edition || 0) + 1;
+const auShort = () => ((S.cfg || {}).project || {}).title_short || ((S.cfg || {}).project || {}).title || ((S.cfg || {}).project || {}).working_title || "";
+const auSuffix = () => { const p = (S.cfg || {}).project || {}; return p.translation_of ? `-${slug(String(p.language || "").split("-")[0]) || "xx"}` : ""; };
+const auDefaults = () => { const n = auEditionNo(), short = auShort() || "Buch"; return {name:`${short} – Auflage ${n}`, tag:`${tagSlug(short) + auSuffix()}-auflage-${n}`, date:new Date().toISOString().slice(0, 10),
+  formats:(((S.cfg || {}).typesetting || {}).formats) || ["pdf", "epub", "docx"]}; };
+const AU_FORMATS = [["pdf", "PDF"], ["pdf_print", "Druck-PDF"], ["docx", "DOCX"], ["epub", "EPUB"]];
+const MARKER_NAME = {anekdote:"Platzhalter-Anekdote", quelle:"Quelle prüfen", medizin:"Medizin prüfen", recht:"Recht prüfen", kontinuitaet:"Kontinuität prüfen"};
+/* Voraussetzungen wie assemble.py problems, aus dem Index (Status, Freigaben, Marker je Abschnitt) und dem Vor- und Nachspann. */
+function auCheck(){
+  const idx = S.idx || {}, chs = (idx.chapters || []).length ? idx.chapters : (S.struct || []), out = [];
+  if (!(idx.chapters || []).length) out.push("Die Übersichtsdatei des Buchs (ghostwriter-index.json) fehlt; ohne sie lässt sich die Auflage nicht prüfen. Bitte „Übersichtsdatei aktualisieren“ laufen lassen.");
+  if (!auShort()) out.push("Das Buch hat noch keinen Titel; Name und Tag der Auflage entstehen aus dem (Kurz-)Titel.");
+  const approved = chs.filter(c => c.status === "approved");
+  if (!approved.length) out.push(`Kein Kapitel ist abgeschlossen (0 von ${chs.length}); eine Auflage enthält nur abgeschlossene Kapitel.`);
+  for (const c of approved){
+    const open = (c.sections || []).filter(s => s.status !== "approved");
+    if (open.length) out.push(`Kapitel ${c.number || ""} „${c.title}“ ist abgeschlossen, enthält aber nicht abgeschlossene Abschnitte: ` + open.map(s => `${s.number || ""} „${s.title}“`).join("; "));
+    const marks = Object.entries(c.markers || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${MARKER_NAME[k] || k} (${v})`);
+    if (marks.length) out.push(`Offene Marker in Kapitel ${c.number || ""} „${c.title}“: ${marks.join(", ")}`);
+  }
+  for (const m of (idx.matter || [])){
+    if (m.status !== "approved") continue;
+    const marks = Object.entries(m.markers || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${MARKER_NAME[k] || k} (${v})`);
+    if (marks.length) out.push(`Offene Marker in „${m.title}“: ${marks.join(", ")}`);
+  }
+  return out;
+}
+/* Änderungen seit der letzten Auflage für die Release Notes (ohne automatische Commits der Actions). */
+async function auCommits(){
+  const last = ((((S.book || {}).editions) || []).filter(e => e && (e.date || e.published)).pop() || {}), date = last.date || last.published || "";
+  const since = /^\d{4}-\d{2}-\d{2}/.test(date) ? new Date(date).toISOString() : new Date(Date.now() - 90 * 86400000).toISOString();
+  let list = [];
+  try { list = await rest("GET", `/repos/${S.owner}/${S.repo}/commits?sha=${encodeURIComponent(S.book.branch)}&since=${encodeURIComponent(since)}&per_page=100`); } catch (e) { return {lines:[], period:""}; }
+  const skip = /^(Übersichtsdatei|Kosten|Buchverlauf|Zeitleiste|Bücherregal|Sitzung|Bereich zum Gegenlesen|Rückgabe|Auflage \d+ vorbereitet)/i;
+  const lines = (Array.isArray(list) ? list : []).filter(c => {
+    const m = String((c.commit || {}).message || ""), who = ((c.author || {}).login) || "";
+    return m && !/^Merge /.test(m) && !skip.test(m) && !/\[bot\]$/.test(who) && who !== "github-actions";
+  }).map(c => String((c.commit || {}).message || "").split("\n")[0].trim());
+  return {lines:[...new Set(lines)].slice(0, 40), period:deDate(since.slice(0, 10))};
+}
+async function auflageOpen(){
+  if (!S.book){ S.msg = {kind:"info", html:esc("Eine Auflage gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  S.chap = null; S.sec = null; crumbs(); busy("Auflage wird vorbereitet …");
+  const def = auDefaults(), c = await auCommits();
+  AU.step = "form"; AU.problems = null; AU.msg = "";
+  AU.name = AU.name || def.name; AU.tag = AU.tag || def.tag; AU.date = AU.date || def.date;
+  AU.formats = AU.formats.length ? AU.formats : def.formats.slice();
+  AU.notes = AU.notes || (c.lines.length ? c.lines.map(l => `- ${l}`).join("\n") : "");
+  AU.period = c.period;
+  return auflageView();
+}
+function auflageView(){
+  const n = auEditionNo(), def = auDefaults(), checked = f => AU.formats.includes(f) ? "checked" : "";
+  const formats = AU_FORMATS.map(f => `<label style="margin-right:10px;font-size:var(--font-13)"><input type="checkbox" data-au-fmt value="${f[0]}" ${checked(f[0])}> ${f[1]}</label>`).join("");
+  const problems = AU.problems;
+  const list = problems && problems.length ? `<div class="note warn" style="margin:6px 0"><b>So lässt sich noch keine Auflage anlegen:</b><ul style="margin:6px 0 0;padding-left:18px">${problems.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>` : "";
+  const form = `<form data-au-form>
+    <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Name</label><br><input class="in" name="name" value="${esc(AU.name)}" style="max-width:420px"></div>
+    <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Tag</label><br><input class="in" name="tag" value="${esc(AU.tag)}" style="max-width:420px"></div>
+    <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Erscheinungsdatum</label><br><input class="in" name="date" value="${esc(AU.date)}" placeholder="JJJJ-MM-TT" style="max-width:180px"></div>
+    <div style="margin:6px 0">${formats}</div>
+    <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Release Notes${AU.period ? ` (aus den Änderungen seit ${esc(AU.period)} zusammengestellt, änderbar)` : ""}</label><br>
+      <textarea class="in" name="notes" rows="8" style="width:100%;max-width:760px">${esc(AU.notes)}</textarea></div>
+    <div style="margin-top:8px"><button class="btn pri" data-au-review>Auflage prüfen</button></div></form>`;
+  const confirm = `<div class="note info" style="margin:6px 0"><b>Auflage ${n}: ${esc(AU.name)}</b>
+      <div style="margin-top:4px">Tag <code>${esc(AU.tag)}</code> · ${esc(AU.date)} · ${esc(AU.formats.join(", ") || "keine Formate")}</div>
+      <div class="dim" style="font-size:var(--font-12);margin-top:4px">Angelegt wird ein Änderungspaket (Branch <code>ghostwriter/auflage-${n}</code>, Release Notes in <code>editions/auflage-${n}.md</code>). Übernommen wird es erst mit deiner Bestätigung; danach baut die Action „Auflage veröffentlichen“ die Dateien, den Tag <code>${esc(AU.tag)}</code> und ein im Repository sichtbares Release.</div>
+      <details style="margin-top:6px"><summary>Release Notes ansehen</summary><pre style="white-space:pre-wrap;font-size:var(--font-12);max-height:280px;overflow:auto">${esc(AU.notes || "–")}</pre></details></div>
+    <button class="btn pri" data-au-create>Ja, Auflagen-Änderungspaket anlegen</button> <button class="btn" data-au-back>Noch ändern</button>`;
+  const html = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Neue Auflage<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-go="project">Zurück</button></div>
+    ${AU.msg ? `<div class="note ${AU.step === "confirm" ? "info" : "err"}" role="status" style="margin-bottom:10px">${AU.msg}</div>` : ""}${msgBox()}
+    <section class="card"><b>Auflage ${n} vorbereiten</b><p class="dim" style="margin:6px 0">Eine Auflage ist ein unveränderlicher Stand des Buchs mit PDF, DOCX und EPUB. Sie enthält nur abgeschlossene Kapitel und Abschnitte und keine offenen Marker. Eine veröffentlichte Auflage bleibt unverändert; Korrekturen sammeln sich bis zur nächsten Auflage. Ohne Auflage zum Prüfen: <button class="link" data-act="edition.proof">Probedruck</button> oder <button class="link" data-act="edition.preview">Vorabfassung</button>.</p>
+      ${list}${AU.step === "confirm" ? confirm : form}</section></div>`;
+  $("app").innerHTML = html; crumbs(); window.scrollTo(0, 0);
+}
+function auReadForm(){
+  const f = document.querySelector("[data-au-form]"); if (!f) return;
+  const val = n => ((f.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  AU.name = val("name"); AU.tag = val("tag"); AU.date = val("date"); AU.notes = (f.querySelector('[name="notes"]') || {}).value || "";
+  AU.formats = [...document.querySelectorAll("[data-au-fmt]")].filter(x => x.checked).map(x => x.value);
+}
+/* edition.create: Änderungspaket anlegen. Prüfung und Freigabe sind vorher passiert (zwei Schritte). */
+async function auflageCreate(d){
+  const n = auEditionNo(), name = String((d && d.name) || AU.name).trim(), tag = String((d && d.tag) || AU.tag).trim(), date = String((d && d.date) || AU.date).trim();
+  const notes = String((d && d.notes) != null ? d.notes : AU.notes).trim(), formats = (d && d.formats) || AU.formats;
+  if (!name || !tag) return "Bitte Name und Tag angeben.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Das Erscheinungsdatum bitte als JJJJ-MM-TT angeben.";
+  if (!formats.length) return "Bitte mindestens ein Format wählen.";
+  const problems = auCheck(); if (problems.length){ AU.problems = problems; AU.step = "form"; AU.msg = ""; return auflageView(); }
+  const branch = `ghostwriter/auflage-${n}`;
+  busy("Auflagen-Änderungspaket wird angelegt …");
+  try {
+    needWrite();
+    const w = roleWhy("edition.create"); if (w) throw {message:w};
+    const open = (await GW_PORTS.git.listPRs({state:"open"})).find(p => p.head && p.head.ref === branch || new RegExp(`^Auflage ${n}:`).test(String(p.title || "")));
+    if (open) throw {message:`Für Auflage ${n} ist schon ein Änderungspaket offen (#${open.number}). Bitte dort weiterarbeiten.`};
+    const cfgFile = await getFile("ghostwriter.yml", S.book.branch, true);
+    if (Number((((window.jsyaml.load(cfgFile.text) || {}).project || {}).current_edition || 0)) !== n - 1) throw {message:`Die Auflagenzählung in ghostwriter.yml ist nicht mehr ${n - 1}. Bitte die Seite neu laden.`};
+    const cfgText = setProjectFields(cfgFile.text, {current_edition:n});
+    const included = ((S.cfg.structure || {}).chapters || []).map((c, i) => `${i + 1} „${c.title || ""}“`).join(", ");
+    const md = [`# Auflage ${n}: ${name}`, "", `- Tag: \`${tag}\``, `- Erscheinungsdatum: ${date}`, `- Formate: ${formats.join(", ")}`, "",
+      "## Release Notes", "", notes || "Keine Anmerkungen.", "", "## Enthalten", "",
+      ((S.idx.chapters || []).filter(c => c.status === "approved").map(c => `Kapitel ${c.number} „${c.title}“`).join(", ") || included), ""].join("\n");
+    await GW_PORTS.git.createBranch(branch, S.book.branch);
+    await GW_PORTS.git.pushFiles(branch, [{path:"ghostwriter.yml", content:cfgText}, {path:`editions/auflage-${n}.md`, content:md}],
+      `Auflage ${n} vorbereitet`, "edition.create");
+    await GW_PORTS.git.createPR({head:branch, base:S.book.branch, title:`Auflage ${n}: ${name}`,
+      body:`Angelegt mit ${GW_PORTS.agent} (Aktion edition.create).\n\nTag \`${tag}\`, Erscheinungsdatum ${date}, Formate: ${formats.join(", ")}.\n\nRelease Notes: \`editions/auflage-${n}.md\`.\n\nNach der Übernahme baut die Action „Auflage veröffentlichen“ (edition.yml) die Dateien, den Tag und das Release. Veröffentlichte Auflagen bleiben unverändert.`});
+    AU.step = "form"; AU.msg = ""; AU.notes = ""; AU.name = ""; AU.tag = "";
+    S.msg = {kind:"ok", html:`<b>Auflage ${n} vorbereitet.</b> Das Änderungspaket <a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/compare/${esc(S.book.branch)}...${esc(branch)}" target="_blank" rel="noopener">ghostwriter/auflage-${n}</a> ist offen. Übernommen wird es in der Buchübersicht; danach baut die Action „Auflage veröffentlichen“ die Dateien und legt Tag und Release an.`};
+    return show("project");
+  } catch (e) { AU.msg = `<b>Nicht angelegt.</b> ${esc(errText(e))}`; AU.step = "form"; return auflageView(); }
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {auflage:auflageView});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "edition.create.open": () => auflageOpen(),
+  "edition.create": d => auflageCreate(d || {})
+});
+document.addEventListener("click", async ev => {
+  const t = ev.target.closest ? ev.target.closest("[data-au-review],[data-au-create],[data-au-back]") : null; if (!t) return;
+  ev.preventDefault();
+  if (t.dataset.auReview !== undefined){
+    auReadForm(); AU.problems = auCheck();
+    if (AU.problems.length){ AU.step = "form"; AU.msg = ""; return auflageView(); }
+    AU.step = "confirm"; AU.msg = "";
+    return auflageView();
+  }
+  if (t.dataset.auBack !== undefined){ AU.step = "form"; AU.msg = ""; return auflageView(); }
+  const data = {name:AU.name, tag:AU.tag, date:AU.date, formats:AU.formats, notes:AU.notes};
+  return act({action:"edition.create", data, text:"Neue Auflage anlegen"});
+});
+/* Einstiege in der Projektübersicht (#1873 B): Karte, Checkouts und Auflage ohne Chat. Der Haken in
+   apps/shared/s06-darstellung.js blendet die Karte nur ein, wenn die App sie kennt (Claude-App: nein). */
+GW_PORTS.workCards = async function(){
+  if (!S.book) return "";
+  const b = (id, label, act, hint) => `<div style="margin:2px 0"><button class="btn" data-act="${act}">${label}</button> <span class="dim" style="font-size:var(--font-12)">${hint}</span></div>`;
+  return `<div class="card" style="margin-top:16px"><b>Ohne Chat</b><p class="dim" style="margin:2px 0 6px">Arbeitsmittel, die keinen KI-Dienst brauchen:</p>
+    ${b("", "Karte der Schauplätze", "view.map", "Orte mit Lage, Routen je Figur und wer wann wo war")}
+    ${b("", "Checkouts", "view.checkouts", "Gegenlesen ausgeben, Rückgabe einchecken, Checkout beenden")}
+    ${b("", "Neue Auflage vorbereiten", "edition.create.open", "prüfen, Release Notes bearbeiten, Änderungspaket anlegen")}</div>`;
+};
 /* ---------- Bevollmächtigungen: weitere Konten zum Abschließen berechtigen, für mehrere Bücher in einem Lauf (#924) ----------
    Der Eigentümer erteilt Bevollmächtigungen; persönliche Bearbeiter können sie per Issue anfragen. Ersetzt `approval_authority.py delegate` plus einen Review von Hand je Buch (docs/SPEICHERN.md, „Zusätzliche Freigabeberechtigte“).
    Ablauf: Bücher wählen, Zielkonto prüfen (Login und Kennung zur Kontrolle), „Bevollmächtigen“, Sicherheitsabfrage mit der Liste der Bücher. Danach entsteht
@@ -23850,7 +24375,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.save":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.save":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","checkout.end":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","checkout.return":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
@@ -23951,7 +24476,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(arg); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Die Daten zum Buch werden geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Die Daten zum Buch werden geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.workCards ? await GW_PORTS.workCards() : "") + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
@@ -25633,7 +26158,7 @@ async function checkoutsData(){
 async function checkinCard(){
   const cos = await checkoutsData(), rows = [];
   for (const c of cos) for (const r of c.rueckgaben || []) rows.push(`<li><div><b>${esc(c.id)}</b> <span class="w">· ${esc(r.art)} vom ${esc(deDate(r.datum))} · ${r.befunde || 0} Befunde</span></div><button class="btn" data-act="checkin" data-f="${esc(r.ordner)}">Rückgabe ansehen</button></li>`);
-  return rows.length ? `<div class="card" style="margin-top:16px"><b>Rückgaben vom Gegenlesen</b><p class="dim" style="margin:2px 0 4px">Eingecheckte Rückgaben ansehen. Einchecken und Übernehmen von Aufbau-Änderungen geht im Chat mit GhostWriter.</p><ul style="margin:0;padding-left:18px">${rows.slice(-4).reverse().join("")}</ul></div>` : "";
+  return rows.length ? `<div class="card" style="margin-top:16px"><b>Rückgaben vom Gegenlesen</b><p class="dim" style="margin:2px 0 4px">Eingecheckte Rückgaben ansehen. Einchecken und Übernehmen von Aufbau-Änderungen steht unter <button class="link" data-act="view.checkouts">Checkouts</button>.</p><ul style="margin:0;padding-left:18px">${rows.slice(-4).reverse().join("")}</ul></div>` : "";
 }
 async function checkinData(folder){
   if (!/^checkouts\/GW-[A-Z0-9]{4}\/rueckgabe-[\d-]+$/.test(folder)) throw {message:"Ungültige Angabe."};
@@ -26847,7 +27372,7 @@ const APPROVAL_ACTIONS = ["approval.open", "approval.confirm", "edition.create.o
 const WRITE_ACTIONS = ["section.update", "project.edit", "project.update", "chapter.create.open", "chapter.create", "chapter.edit.open", "chapter.update", "section.create.open", "section.create",
   "chapter.reorder.open", "section.reorder.open", "chapter.reorder", "section.reorder", "changes.merge.open", "changes.merge", "queue.prioritize", "queue.cancel", "queue.retry",
   "section.mark_stale", "section.clear_stale", "notes_review.decide", "notes_review.ask", "notes_review.plan", "notes_review.apply", "character.suggest.apply", "character.series.update",
-  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "project.ai_disclosure.open", "project.ai_disclosure.update", "project.analysis.open", "project.analysis.update", "project.providers.open", "project.providers.update", "project.rules.open", "project.rules.update", "project.settings.open", "project.settings.update", "project.output.open", "project.output.update", "project.plugins.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "run.start", "analysis.queue"];
+  "character.detach", "character.align", "character.adopt", "character.create", "character.update", "matter.create", "matter.update", "project.ai_disclosure.open", "project.ai_disclosure.update", "project.analysis.open", "project.analysis.update", "project.providers.open", "project.providers.update", "project.rules.open", "project.rules.update", "project.settings.open", "project.settings.update", "project.output.open", "project.output.update", "project.plugins.update", "matter.glossary.update", "matter.glossary.from_series", "matter.glossary.to_series", "series.omnibus.update", "checkout.end", "checkout.return", "checkout.aufbau", "run.start", "analysis.queue"];
 function teamRole(cfg, login, push){   // push: GitHub-Schreibrecht (true/false), null = unbekannt
   const entries = (cfg && cfg.team) || [], lc = String(login || "").toLowerCase();
   const entry = entries.find(e => String(e.github || "").toLowerCase() === lc) || null;

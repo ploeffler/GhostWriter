@@ -8,7 +8,7 @@ async function checkoutsData(){
 async function checkinCard(){
   const cos = await checkoutsData(), rows = [];
   for (const c of cos) for (const r of c.rueckgaben || []) rows.push(`<li><div><b>${esc(c.id)}</b> <span class="w">· ${esc(r.art)} vom ${esc(deDate(r.datum))} · ${r.befunde || 0} Befunde</span></div><button class="btn" data-act="checkin" data-f="${esc(r.ordner)}">Rückgabe ansehen</button></li>`);
-  return rows.length ? `<div class="card" style="margin-top:16px"><b>Rückgaben vom Gegenlesen</b><p class="dim" style="margin:2px 0 4px">Eingecheckte Rückgaben ansehen. Einchecken und Übernehmen von Aufbau-Änderungen geht im Chat mit GhostWriter.</p><ul style="margin:0;padding-left:18px">${rows.slice(-4).reverse().join("")}</ul></div>` : "";
+  return rows.length ? `<div class="card" style="margin-top:16px"><b>Rückgaben vom Gegenlesen</b><p class="dim" style="margin:2px 0 4px">Eingecheckte Rückgaben ansehen. Einchecken und Übernehmen von Aufbau-Änderungen steht unter <button class="link" data-act="view.checkouts">Checkouts</button>.</p><ul style="margin:0;padding-left:18px">${rows.slice(-4).reverse().join("")}</ul></div>` : "";
 }
 async function checkinData(folder){
   if (!/^checkouts\/GW-[A-Z0-9]{4}\/rueckgabe-[\d-]+$/.test(folder)) throw {message:"Ungültige Angabe."};

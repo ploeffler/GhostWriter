@@ -63,7 +63,8 @@ const X = ctx.__x, form = (values, checked) => ({values, querySelectorAll: () =>
   // Fehlertexte beim Starten
   assert.match(X.runErr({code:"http_404"}), /fehlt die Action/); assert.match(X.runErr({code:"http_403"}), /Actions/); assert.match(X.runErr({code:"http_422", message:"Unexpected inputs"}), /nicht angenommen/);
   // Aktionen der Ansichten gehen in diese Ansicht
-  for (const a of ["edition.create.open", "edition.proof", "edition.preview", "manuscript.export", "checkout.start"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
+  // edition.create.open gehört seit #1873 B zur Auflage (apps/web/auflage-web.js), nicht mehr in diese Ansicht
+  for (const a of ["edition.proof", "edition.preview", "manuscript.export", "checkout.start"]) assert.equal(typeof X.GW_PORTS.actions[a], "function", a);
   assert.equal(typeof X.GW_PORTS.views.runs, "function");
   // Umfang (v1.6): im Buch nur dessen Läufe (Buch- und Arbeits-Branch), in der Bibliothek alle mit Buchname
   const asked = [], mk = (id, branch, created) => ({id, name:"n" + id, branch, created, status:"completed", conclusion:"success", url:"u"});
