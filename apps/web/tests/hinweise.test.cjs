@@ -28,7 +28,7 @@ async function commit(files, message, opts){
 async function localCommit(files, message, opts){ LOG.push({local:true, files, message, action:opts && opts.action, seen:opts.seen, base:opts.base}); files.forEach(f => { FILES.work[f.path] = {text:f.content, sha:""}; }); return {local:true, pending:1}; }
 GW_PORTS.outbox = {offline: () => !NET, pending: async () => false, overlay: async () => []};
 ` + read("markieren-web.js") + "\n" + read("hinweise-web.js") + `
-this.api = {hwParse, hwDump, hwMerge, hwMergeTexts, hwApply, hwNew, hwResolve, hwDescribe, hwAnchorFor, hwIs, hwSave, hwClean, hwId, anchorOf, S, FILES, LOG, HW, setNet:v => { NET = v; }, failNext:e => FAIL.push(e), hwPath};
+this.api = {hwParse, hwDump, hwMerge, hwMergeTexts, hwApply, hwNew, hwResolve, hwDescribe, hwAnchorFor, hwIs, hwSave, hwClean, hwId, anchorOf, S, FILES, LOG, HW, setNet:v => { NET = v; }, failNext:e => FAIL.push(e), hwPath, hwDoneVorschlag, hwVorschlagZahl};
 `, ctx);
 const X = ctx.api, clone = x => JSON.parse(JSON.stringify(x));
 const A = {quote:"eine Stelle", before:"Zweiter Absatz hat ", after:" im Satz.", paragraph:2, base:"sha256:0123456789abcdef"};
@@ -115,5 +115,30 @@ g = X.hwAnchorFor(D, {quote:"Wort", before:"", after:"", paragraph:1}, bs); asse
   res = await X.hwSave(add("hw-77777777"), "Hinweis"); assert.ok(res.local); const lc = X.LOG[X.LOG.length - 1]; assert.equal(lc.local, true); assert.equal(lc.seen[p0], "s-alt"); assert.deepEqual(clone(X.hwParse(lc.files[0].content).notes.map(x => x.id)), ["hw-1a2b3c4d", "hw-77777777"]);
   X.setNet(true);
   // Rolle ohne Schreibrecht: die Oberfläche fängt es mit needWrite ab (hwDo), hwSave selbst schreibt nur nach Prüfung des Aufrufers
+  // Erledigung aus der tatsächlichen Änderung (#1035, Stufe 2): Vorschlag nur bei geänderter oder verschwundener Stelle
+  const QL = "Der Wind frischte am Nachmittag stark auf und drehte";
+  const AQ = {quote:QL, before:"", after:" nach Westen.", paragraph:1};
+  const hint = id => ({id, kind:"question", text:"Bitte prüfen", state:"open", created:"2026-12-01T10:00:00Z", anchor:AQ});
+  const TX = "Der Wind frischte am Nachmittag stark auf und drehte nach Westen.";
+  let rr = X.hwResolve(AQ, TX, null); assert.equal(rr.status, "found");
+  assert.equal(X.hwDoneVorschlag(hint("hw-00000002"), rr), null, "unveränderte Stelle: kein Vorschlag");
+  rr = X.hwResolve(AQ, "Der Wind frischte am Nachmittag stark nach und drehte nach Westen.", null); assert.equal(rr.status, "changed");
+  let vv = X.hwDoneVorschlag(hint("hw-00000002"), rr);
+  assert.equal(vv.grund, "changed"); assert.match(vv.hinweis, /neuer Fassung/); assert.match(vv.note, /Der Wind frischte/);
+  rr = X.hwResolve(AQ, "Am Morgen war es still.", null); assert.equal(rr.status, "lost");
+  vv = X.hwDoneVorschlag(hint("hw-00000002"), rr); assert.equal(vv.grund, "lost"); assert.match(vv.note, /nicht mehr im Text/);
+  const mehr = {quote:"eine Stelle", before:"", after:"", paragraph:3};
+  rr = X.hwResolve(mehr, "eine Stelle\n\neine Stelle", null); assert.equal(rr.status, "ambiguous");
+  assert.equal(X.hwDoneVorschlag({id:"hw-00000002", kind:"note", text:"x", state:"open", created:"2026-12-01", anchor:mehr}, rr), null, "mehrdeutig: kein Vorschlag");
+  assert.equal(X.hwDoneVorschlag(Object.assign(hint("hw-00000003"), {state:"done"}), X.hwResolve(AQ, "Am Morgen war es still.", null)), null, "erledigt: kein Vorschlag");
+  assert.equal(X.hwDoneVorschlag({id:"hw-00000004", kind:"note", text:"x", state:"open", created:"2026-12-01"}, X.hwResolve(null, TX, null)), null, "ganzer Abschnitt: kein Vorschlag");
+  assert.equal(X.hwVorschlagZahl([hint("hw-00000002"), Object.assign(hint("hw-00000005"), {state:"done"})], "Am Morgen war es still.", null), 1, "die Kopfzeile zählt nur offene");
+  // Der Klick trägt den Befund als done_note ein; Wiederöffnen räumt ihn weg
+  let lw = X.hwApply([hint("hw-00000002")], {type:"state", id:"hw-00000002", state:"done", at:"2026-12-24T10:00:00Z", note:vv.note});
+  assert.equal(lw[0].state, "done"); assert.equal(lw[0].done_note, vv.note);
+  lw = X.hwApply(lw, {type:"state", id:"hw-00000002", state:"open", at:"2026-12-24T11:00:00Z"});
+  assert.equal(lw[0].done_note, undefined);
+  lw = X.hwApply([hint("hw-00000002")], {type:"state", id:"hw-00000002", state:"done", at:"2026-12-24T10:00:00Z", note:""});
+  assert.equal(lw[0].done_note, undefined, "ohne Befund keine erfundene Notiz");
   console.log("hinweise.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
