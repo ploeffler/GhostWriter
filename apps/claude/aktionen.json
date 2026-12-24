@@ -114,43 +114,38 @@
       }
     },
     "character.talk.apply": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.end": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.start": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.switch": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.until": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "checkout.aufbau": {
@@ -698,27 +693,24 @@
       }
     },
     "character.talk.capture": {
-      "state": "spaeter",
-      "version": "1.9.21",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "This does not work in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.evaluate": {
-      "state": "spaeter",
-      "version": "1.9.21",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "This does not work in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.save": {
-      "state": "spaeter",
-      "version": "1.9.21",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "This does not work in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     }
   }
