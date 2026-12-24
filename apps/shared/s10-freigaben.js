@@ -5,6 +5,8 @@ async function sha256full(t){ const b = await crypto.subtle.digest("SHA-256", ne
 function nowIso(){ const d = new Date(), o = -d.getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${o >= 0 ? "+" : "-"}${p(Math.trunc(o / 60))}:${p(o % 60)}`; }
 async function approvalState(data){
   const kind = data.kind, revoke = !!data.revoke, checks = [], add = (s, t) => checks.push({CHECK_STATE:s, CHECK_TEXT:t});
+  // Bildfreigabe (#1873): die Bilder-Ansicht bietet den Knopf, die Freigabe selbst geht in dieser App noch nicht
+  if (kind === "image") throw {message:"Bildfreigaben gibt es in dieser App noch nicht. Im Chat mit GhostWriter gibst du das Bild frei."};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   let v = {};
   if (kind === "chapter"){
