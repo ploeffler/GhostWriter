@@ -174,12 +174,26 @@ const hwText = () => { const ed = hwEd(); return ed ? ed.value() : hwSaved(); };
 let hwBaseMemo = {t:null, b:null};
 async function hwBase(t){ if (hwBaseMemo.t === t) return hwBaseMemo.b; const b = typeof sha16 === "function" ? await sha16(t) : null; hwBaseMemo = {t, b}; return b; }
 const hwShort = (t, n) => { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + " …" : t; };
+/* Ein Hinweis wird erst erledigt, wenn der Autor klickt. Hat sich die gebundene Stelle aber tatsächlich
+   geändert oder ist sie verschwunden, nennt die Liste das als Vorschlag, und der Klick trägt den Befund als
+   Notiz ein. Bei mehrdeutiger, unveränderter oder schon erledigter Stelle gibt es keinen Vorschlag (#1035). */
+function hwDoneVorschlag(n, r){
+  if (!n || n.state !== "open" || !n.anchor || !r) return null;
+  const q = hwShort(n.anchor.quote, 60);
+  if (r.status === "changed") return {grund:"changed", hinweis:"Die Stelle steht in neuer Fassung im Text.", note:`Stelle geändert: „${q}“ steht in neuer Fassung.`};
+  if (r.status === "lost") return {grund:"lost", hinweis:"Die Stelle steht nicht mehr im Text.", note:`Stelle nicht mehr im Text: „${q}“.`};
+  return null;
+}
+function hwVorschlagZahl(notes, text, base){
+  return (notes || []).filter(n => hwDoneVorschlag(n, hwResolve(n.anchor, text, base))).length;
+}
 function hwItem(n, text, base, open){
-  const r = hwResolve(n.anchor, text, base), warn = hwDescribe(r), a = n.anchor, jump = a && (r.status === "found" || r.status === "check" || r.status === "changed");
+  const r = hwResolve(n.anchor, text, base), warn = hwDescribe(r), a = n.anchor, v = hwDoneVorschlag(n, r), jump = a && (r.status === "found" || r.status === "check" || r.status === "changed");
   return `<li class="gw-hw-i${n.state === "done" ? " done" : ""}" data-id="${esc(n.id)}"><div class="gw-hw-top"><b class="gw-hw-k">${esc(HW_KIND_DE[n.kind])}</b> <span class="dim">${esc(HW_STATE_DE[n.state])}${n.created ? " · " + esc(String(n.created).slice(0, 10)) : ""}${n.author ? " · " + esc(n.author) : ""}</span></div>`
     + `<p class="gw-hw-t">${esc(n.text)}</p>`
     + (a ? `<p class="gw-hw-q dim">Stelle: „${esc(hwShort(a.quote, 90))}“${r.status === "found" && r.paragraph ? ` (Absatz ${r.paragraph})` : ""}</p>` : `<p class="gw-hw-q dim">zum ganzen Abschnitt</p>`)
     + (warn ? `<p class="gw-hw-w" role="note">⚠ ${esc(warn)}</p>` : "")
+    + (v ? `<p class="gw-hw-v dim" role="note">${esc(v.hinweis)} „Erledigt“ trägt den Befund als Notiz ein.</p>` : "")
     + (n.done_note ? `<p class="gw-hw-q dim">erledigt: ${esc(n.done_note)}</p>` : "")
     + `<div class="gw-hw-a">${jump ? `<button type="button" class="link" data-hw="jump">Zur Stelle</button>` : ""}`
     + (n.state === "open" ? `<button type="button" class="link" data-hw="done">Erledigt</button>` : `<button type="button" class="link" data-hw="reopen">Wieder öffnen</button>`)
@@ -190,8 +204,8 @@ async function hwDraw(){
   const el = HW.el; if (!el || !document.contains(el)) return;
   const text = hwText(), base = await hwBase(text), shown = HW.notes.filter(n => HW.showDone || n.state === "open"), open = HW.notes.filter(n => n.state === "open").length, done = HW.notes.length - open;
   if (HW.el !== el) return;
-  const m = HW.msg;
-  el.innerHTML = `<div class="gw-hw-head"><b>Hinweise zu diesem Abschnitt</b> <span class="dim">${HW.ready ? (open ? open + " offen" : "keine offen") : "wird gelesen …"}</span></div>`
+  const vor = hwVorschlagZahl(HW.notes, text, base), m = HW.msg;
+  el.innerHTML = `<div class="gw-hw-head"><b>Hinweise zu diesem Abschnitt</b> <span class="dim">${HW.ready ? (open ? open + " offen" : "keine offen") + (vor ? `, ${vor} mit geänderter Stelle` : "") : "wird gelesen …"}</span></div>`
     + (HW.local ? `<p class="gw-hw-w" role="status">⬆ Nur auf diesem Gerät gespeichert, noch nicht hochgeladen.</p>` : "")
     + (HW.error ? `<p class="gw-hw-w" role="alert">${esc(HW.error)} Es wird nichts gespeichert, damit nichts verloren geht.</p>` : "")
     + (shown.length ? `<ul class="gw-hw-l">${shown.map(n => hwItem(n, text, base)).join("")}</ul>` : HW.ready && !HW.error ? `<p class="dim">Noch keine Hinweise. Markiere im Text eine Stelle und wähle „Bemerkung“, oder halte etwas zum ganzen Abschnitt fest.</p>` : "")
@@ -207,7 +221,11 @@ function hwBind(el){
     if (!note || HW.busy) return;
     if (act === "jump"){ const r = hwResolve(note.anchor, hwText(), await hwBase(hwText())); if (r.from != null && typeof wideJump === "function" && hwEd()) wideJump(r.from, r.to); return; }
     if (act === "remember") return memOpen({text:"", scope:"section", note:id});
-    if (act === "done") return hwDo({type:"state", id, state:"done", at:hwStamp()}, `Hinweis ${id} erledigt`, "Als erledigt gespeichert.");
+    if (act === "done"){
+      const t = hwText(), v = hwDoneVorschlag(note, hwResolve(note.anchor, t, await hwBase(t)));
+      return hwDo({type:"state", id, state:"done", at:hwStamp(), note:v ? v.note : ""}, `Hinweis ${id} erledigt`,
+        v ? "Als erledigt gespeichert; der Befund steht als Notiz dabei." : "Als erledigt gespeichert.");
+    }
     if (act === "reopen") return hwDo({type:"state", id, state:"open", at:hwStamp()}, `Hinweis ${id} wieder geöffnet`, "Wieder geöffnet.");
     if (act === "reanchor"){
       const ed = hwEd(), sel = ed && markSelection(ed);
