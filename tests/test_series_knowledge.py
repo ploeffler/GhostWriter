@@ -5,6 +5,7 @@ Die Beispielbibliothek hat acht Bände mit rund 400 KB synthetischem Wissen."""
 import contextlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import characters  # noqa: E402
 import series_knowledge as sk  # noqa: E402
 
 FILLER = 'Die Chronik verzeichnet Beobachtungen, Namen und Ortsangaben, die für spätere Bände wichtig werden können. '
@@ -259,6 +261,81 @@ class ErrorTest(unittest.TestCase):
         code, out = self.run_cli('check', 'ser-leer', '--text', str(self.repo / 'fehlt.md'))
         self.assertEqual(code, 1)
         self.assertIn('gibt es nicht', out)
+
+
+class FigureRulesTest(unittest.TestCase):
+    """Einschränkungen je Figur (#1624): Bände, die sie kennt, und gesperrte Abschnitte oder Stichwörter."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.book = Path(tmp.name) / 'buch'
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', self.book)
+        write_library(self.book, 4)
+        self.s, self.sections, self.files = sk.load(self.book, 'ser-synt')
+
+    def rules(self, volumes=(), blocked=()):
+        return {'id': 'char-opi', 'name': 'Opi', 'volumes': list(volumes), 'blocked': list(blocked)}
+
+    def test_scope_begrenzt_baende(self):
+        shown, later, blocked = sk.scope(self.sections, 4, self.rules(volumes=[2]))
+        self.assertTrue(shown)
+        self.assertTrue(all(x['band'] is None or x['band'] <= 2 for x in shown))
+        self.assertEqual(later, [])
+        self.assertTrue(blocked)
+        self.assertTrue(all(x['band'] > 2 for x in blocked))
+
+    def test_scope_blockt_stichwort(self):
+        shown, _, blocked = sk.scope(self.sections, None, self.rules(blocked=['Ereignis 1figuren']))
+        self.assertEqual([x['id'] for x in blocked], ['band-01/figuren-band-1'])
+        self.assertNotIn('band-01/figuren-band-1', [x['id'] for x in shown])
+
+    def test_scope_blockt_abschnitts_id(self):
+        shown, _, blocked = sk.scope(self.sections, None, self.rules(blocked=['band-02/figuren-band-2']))
+        self.assertEqual([x['id'] for x in blocked], ['band-02/figuren-band-2'])
+        self.assertNotIn('band-02/figuren-band-2', [x['id'] for x in shown])
+
+    def test_show_nennt_gesperrten_abschnitt_nicht(self):
+        rows, missing = sk.show(self.sections, ['band-01/figuren-band-1'], 4, self.rules(blocked=['Ereignis 1figuren']))
+        self.assertEqual(rows, [])
+        self.assertIn('gesperrt', missing[0])
+
+    def test_index_nennt_figur_ohne_titel(self):
+        text = '\n'.join(sk.index(self.s, self.sections, self.files, 4, self.rules(volumes=[1], blocked=['Ereignis 1figuren'])))
+        self.assertIn('Figur „Opi“', text)
+        self.assertIn('durch die Figur gesperrt', text)
+        self.assertNotIn('Figuren Band 1', text)
+
+    def test_find_ueberspringt_gesperrtes(self):
+        rows = sk.find(self.sections, 'Ereignis 1figuren', 4, 10, self.rules(blocked=['Ereignis 1figuren']))
+        self.assertEqual(rows, [])
+
+    def test_figure_rules_liest_kopf(self):
+        characters.add(self.book, 'Opi', 'supporting')
+        characters.update(self.book, 'Opi', {'series_knowledge': {'volumes': [1], 'blocked': ['Figuren', 'Ostheim']}})
+        rules = sk.figure_rules(self.book, 'Opi')
+        self.assertEqual(rules['name'], 'Opi')
+        self.assertEqual(rules['volumes'], [1])
+        self.assertEqual(rules['blocked'], ['Figuren', 'Ostheim'])
+
+    def test_figure_ohne_einschraenkung(self):
+        characters.add(self.book, 'Opi', 'supporting')
+        rules = sk.figure_rules(self.book, 'Opi')
+        self.assertEqual((rules['volumes'], rules['blocked']), ([], []))
+
+    def test_figure_rules_ohne_buch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(sk.Failure):
+                sk.figure_rules(Path(tmp), 'Opi')
+
+    def test_cli_mit_figur(self):
+        characters.add(self.book, 'Opi', 'supporting')
+        characters.update(self.book, 'Opi', {'series_knowledge': {'volumes': [1]}})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = sk.main([str(self.book), 'index', 'ser-synt', '--volume', '4', '--figure', 'Opi'])
+        self.assertEqual(code, 0)
+        self.assertIn('Wissen bis Band 1', out.getvalue())
 
 
 if __name__ == '__main__':
