@@ -356,7 +356,8 @@ Nächster Schritt.
         self.assertEqual(len(out), 4)   # je Sprache beide Meldungen
 
     def test_release_candidate_needs_no_released_row(self):
-        out = self.problems(manifest=lambda t: re.sub(r'^version: (\S+)', r'version: \1-rc.1', t, count=1, flags=re.M))
+        # Ein Release-Kandidat der nächsten Patch-Version braucht keine Zeile unter „Veröffentlicht“.
+        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 2.0.1-rc.1', t, count=1, flags=re.M))
         self.assertEqual(out, [])
 
     def test_workflow_step_missing_in_roadmap(self):
@@ -421,7 +422,7 @@ class VersionNotesTest(unittest.TestCase):
         kachel = [h for h in hints if h.startswith('assets/readme/ausblick.svg')]
         self.assertEqual(len(kachel), 1, hints)
         self.assertIn('build_readme_callouts.py', kachel[0])
-        self.assertIn('Version 1.9.', kachel[0])
+        self.assertRegex(kachel[0], r'Version \d+\.\d+\.\d+ genannt')
 
     def test_missing_note_is_hint_outside_release(self):
         """Starter aus älteren Programmständen haben die Versionszeile nie bekommen (#1109)."""
