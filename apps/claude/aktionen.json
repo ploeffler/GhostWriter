@@ -1,5 +1,5 @@
 {
-  "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in der Web-App noch nicht, geplant für `version` (Stand der Planung in #806); web = geht in der eigenen Web-App (apps/web, `GW_PORTS.actions`), in der Claude-Web-App nicht. Vorschlag der Einteilung, von Peter zu bestätigen. Test: tests/test_app_aktionen.py.",
+  "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in der Web-App noch nicht, geplant für `version` (Stand der Planung in #806); web = geht in der eigenen Web-App (apps/web, `GW_PORTS.actions`), in der Claude-Web-App nicht; gestrichen = bewusst nicht in der Web-App, Grund in `reason`, kein `version`. Vorschlag der Einteilung, von Peter zu bestätigen. Tests: tests/test_app_aktionen.py (Einordnung), tests/test_aktionen_abnahme.py (Gesamtabnahme 2.0.0).",
   "actions": {
     "analysis.apply": {
       "state": "web",

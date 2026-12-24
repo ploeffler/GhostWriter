@@ -65,9 +65,11 @@ class AppAktionen(unittest.TestCase):
 
     def test_eintraege_vollstaendig(self):
         for name, e in self.inventory.items():
-            self.assertIn(e['state'], ('chat', 'spaeter', 'web'), name)
+            self.assertIn(e['state'], ('chat', 'spaeter', 'web', 'gestrichen'), name)
             if e['state'] == 'spaeter':
                 self.assertRegex(str(e['version']), r'^\d+\.\d+\.\d+$', name + ': geplante Version fehlt')
+            if e['state'] == 'gestrichen':
+                self.assertIsNone(e['version'], name + ': gestrichen braucht keine geplante Version')
             self.assertTrue(e['reason']['de'] and e['reason']['en'], name)
 
 
