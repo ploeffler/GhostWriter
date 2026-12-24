@@ -5500,7 +5500,7 @@ const GW_PORTS = {
       const ref = await rest("GET", `${base}/git/ref/heads/${encPath(branch)}`), head = ref.object.sha;
       if (expectedHead && head !== expectedHead) throw {code:"http_409", status:409, message:"Der Branch wurde inzwischen geändert. Formular neu öffnen."};
       const parent = await rest("GET", `${base}/git/commits/${head}`);
-      const blobs = await Promise.all(files.map(f => rest("POST", `${base}/git/blobs`, {content:String(f.content), encoding:"utf-8"})));
+      const blobs = await Promise.all(files.map(f => rest("POST", `${base}/git/blobs`, typeof f.content === "string" ? {content:f.content, encoding:"utf-8"} : {content:String(f.b64 || ""), encoding:"base64"})));   // b64: Bilder (#1873)
       const entries = files.map((f, i) => ({path:f.path, mode:"100644", type:"blob", sha:blobs[i].sha}));
       if (removes){
         const t = await rest("GET", `${base}/git/trees/${parent.tree.sha}?recursive=1`), pre = removes.prefixes || [], one = removes.paths || [];
@@ -6487,7 +6487,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.30", APP_BUILD = "4eba166d3543", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.30", APP_BUILD = "066e5b70e9c9", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -17547,12 +17547,17 @@ if (typeof document !== "undefined" && document.addEventListener) document.addEv
   if (k === "drop"){ pskVerwerfen(); return pskNeu(); }
   if (k === "take"){ const r = await pskUebernehmen(); if (r.ok) return show("project"); PSK.hinweis = r.grund || ""; return pskNeu(); }
 });
-/* ---------- Bilder eines Abschnitts (#951, view.images) ----------
+/* ---------- Bilder eines Abschnitts (#951, view.images; Ablage, Lage und Einfügen #1873 A) ----------
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
-   Nur lesend: Freigeben, Lage ändern, Bild erzeugen oder hochladen bleiben im Chat (die Knöpfe image.* sind über das Knopf-Inventar ausgegraut). */
+   Schreibend wie scripts/images.py: `image.add` legt ein Bild ab (Datei, `img-….yml`, bei KI-Bildern das Auftragsprotokoll `run-NNN.md`), `image.layout` speichert
+   Lage und Breite, `image.place` setzt `![](bild:img-…)` als eigenen Absatz in den Text. Der Bild-Auftrag (`image.prompt`) bleibt im Chat, weil er einen KI-Dienst braucht. */
 const IMG_REF = /!\[([^\]]*)\]\(bild:(img-[a-z0-9][a-z0-9-]*)\)(\{[^}]*\})?/g;
 const IMG_SOURCE = {chat:"im Chat erzeugt", copy:"Prompt kopiert", own:"eigenes Bild"};
+const IMG_POSITIONS = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"];
+const IMG_POSITION_DE = {"top-left":"oben links", "top-center":"oben mittig", "top-right":"oben rechts",
+  "bottom-left":"unten links", "bottom-center":"unten mittig", "bottom-right":"unten rechts"};
+const IMG_MAX_BYTES = 20000000;   // wie media_policy.MAX_UPLOAD_BYTES: kein größerer Upload im Browser
 /* Abschnitt oder Teil nach ID: {item, folder} mit Bildordner relativ zum Projekt.
    Die Abschnittsansicht, die den Knopf „Bilder“ zeigt, kennt das Buch aus chapters() (S.struct: ghostwriter.yml, sonst der Index); dieselbe Quelle gilt hier,
    zuerst. Nur auf cfg.structure zu schauen fand Abschnitte nicht, die allein im Index stehen (#1024). Vor- und Nachspann stehen in cfg.structure. */
@@ -17581,12 +17586,382 @@ async function imagesData(id){
 }
 async function imagesView(id){
   if (!S.book){ S.msg = {kind:"info", html:esc("Bilder gehören zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  S.imgSec = id;   // Ziel für Lage und Einfügen: das Widget schickt bei image.layout keine Abschnittskennung mit
   crumbs(); busy("Bilder werden geladen …");
-  try { return widget("bilder", await imagesData(id)); }
+  try { return widget("bilder", await imagesData(id), imgAddCard(id)); }
   catch (e) { S.msg = {kind:"err", html:"<b>Die Bilder ließen sich nicht laden.</b> " + esc(errText(e))}; return show(S.sec ? "section" : "project", S.sec ? S.sec.id : undefined); }
 }
+
+/* ---------- Reine Rechnungen (ohne Netz und DOM, geprüft in apps/web/tests/bilder.test.cjs) ---------- */
+/* Kennung wie tag_slug() in scripts/render_view.py: Umlaute ausschreiben, Akzente weg, nur a–z, 0–9 und „-“, höchstens 40 Zeichen */
+function imgSlug(text){
+  const t = String(text == null ? "" : text).replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss");
+  return t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase().replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+}
+/* Absätze mit ihrer Stelle im Text: für „nach Absatz 3“ und die Zuordnung zum Unterabschnitt */
+function imgParas(ms){
+  const t = String(ms == null ? "" : ms), out = [], re = /\n{2,}/g; let start = 0, m;
+  while ((m = re.exec(t))){ out.push({text:t.slice(start, m.index), at:start}); start = m.index + m[0].length; }
+  out.push({text:t.slice(start), at:start});
+  return out;
+}
+/* Unterabschnitte wie subsection_units() in scripts/images.py (#707): Ebene 3 beginnt einen, Ebenen 1–2 beenden ihn */
+function imgUnits(text){
+  const t = String(text == null ? "" : text), out = [], re = /^#{1,3}[ \t]+.*$/gm; let title = null, start = 0, m;
+  while ((m = re.exec(t))){
+    out.push({title, start, text:t.slice(start, m.index)});
+    title = /^###[ \t]/.test(m[0]) ? (m[0].slice(3).replace(/[ \t#]+$/, "").trim() || null) : null;
+    start = m.index + m[0].length;
+  }
+  out.push({title, start, text:t.slice(start)});
+  return out;
+}
+/* Lage und Breite setzen, wie layout() in scripts/images.py: „text“ entfernt die Lage, Breite 10–100 */
+function imgLayoutNext(meta, position, width){
+  const next = Object.assign({}, meta || {});
+  if (position != null && position !== ""){
+    const p = String(position);
+    if (p === "text") delete next.position;
+    else if (IMG_POSITIONS.includes(p)) next.position = p;
+    else throw {message:"Lage: " + IMG_POSITIONS.map(x => IMG_POSITION_DE[x]).join(", ") + " oder an der Stelle im Text"};
+  }
+  if (width != null && width !== ""){
+    const w = Number(width);
+    if (!Number.isInteger(w) || w < 10 || w > 100) throw {message:"Breite in Prozent: 10 bis 100"};
+    next.width_pct = w;
+  }
+  return next;
+}
+function imgLayoutText(meta){
+  return `${IMG_POSITION_DE[(meta || {}).position] || "an der Stelle im Text"}, ${(meta || {}).width_pct == null ? 100 : meta.width_pct} % der Seitenbreite`;
+}
+/* Bild als eigenen Absatz einfügen: where = "start" | "end" | n (nach Absatz n). Höchstens ein Medium je Abschnitt
+   (mit Feingliederung je Unterabschnitt), jedes Bild nur einmal im Buch – wie placement_problems() in scripts/images.py. */
+function imgPlaceText(ms, id, where, subsections){
+  const text = String(ms == null ? "" : ms), iid = String(id || "");
+  if (!/^img-[a-z0-9][a-z0-9-]*$/.test(iid)) throw {message:"Bild-Kennung fehlt oder ist ungültig."};
+  if (new RegExp("bild:" + iid + "(?![a-z0-9-])").test(text)) throw {message:`Das Bild ${iid} steht schon im Text.`};
+  if (!text.trim()) return `![](bild:${iid})`;   // leerer Abschnitt: das Bild ist der erste Absatz
+  const paras = imgParas(text), n = where === "start" ? 0 : where === "end" ? paras.length : Number(where);
+  if (!Number.isInteger(n) || n < 0 || n > paras.length) throw {message:"Bitte die Stelle im Text wählen."};
+  const at = n === paras.length ? text.length : paras[n].at, unit = imgUnits(text).filter(u => u.start <= at).pop() || {text};
+  const hier = subsections ? [...unit.text.matchAll(IMG_REF)].length : [...text.matchAll(IMG_REF)].length;
+  if (hier) throw {message:`Im ${subsections ? "Unterabschnitt" : "Abschnitt"} steht schon ein Bild; erlaubt ist eines. Ein zweites gehört in einen eigenen ${subsections ? "Unterabschnitt" : "Abschnitt"}.`};
+  const out = paras.map(p => p.text); out.splice(n, 0, `![](bild:${iid})`);
+  return out.join("\n\n");
+}
+/* Kennungen im Bildordner: Beschreibungen und Bilddateien, damit keine zweite Datei gleichen Namens entsteht */
+function imgTaken(names){
+  const out = new Set();
+  for (const n of names || []){ const m = /^(img-[a-z0-9][a-z0-9-]*?)\.(?:yml|png|jpg)$/.exec(String(n)); if (m) out.add(m[1]); }
+  return out;
+}
+function imgNextId(taken, caption, title){
+  const base = "img-" + (imgSlug(caption || title) || "bild");
+  const has = id => taken && typeof taken.has === "function" ? taken.has(id) : (taken || []).includes(id);
+  let id = base, n = 2;
+  while (has(id)){ id = `${base}-${n}`; n++; }
+  return id;
+}
+function imgNextRun(names){
+  const n = Math.max(0, ...(names || []).map(x => { const m = /^run-(\d{3})\.md$/.exec(String(x)); return m ? Number(m[1]) : 0; }));
+  return "run-" + String(n + 1).padStart(3, "0");
+}
+/* Bildbeschreibung wie add() in scripts/images.py; Feldreihenfolge und -namen wie im Schema (schemas/image.schema.json) */
+function imgMetaNew(o){
+  const ext = o.ext, resized = !!o.resized;
+  const meta = {id:o.id, section_id:o.section_id, file:o.id + ext, caption:String(o.caption || "").trim(), alt:String(o.alt || o.caption || "").trim(),
+    status:"draft", ai_generated:(o.source || "chat") !== "own", source:o.source || "chat",
+    original_file:(resized ? "originals/" + o.id + ext : o.id + ext), original_sha256:o.sha};
+  if (o.prompt) meta.prompt = String(o.prompt).trim();
+  if (o.run) meta.run = o.run;
+  if (o.credit) meta.credit = String(o.credit).trim();
+  if (o.w){ meta.width_px = o.w; meta.height_px = o.h; }
+  return meta;
+}
+/* Auftragsprotokoll run-NNN.md: unveränderlich, deshalb nur beim Anlegen (wie add() in scripts/images.py) */
+function imgRunMd(o){
+  const now = new Date(), iso = now.toISOString().replace(/\.\d{3}Z$/, "");
+  const head = {id:o.run, type:"illustration", section_id:o.section_id, status:"completed", date:iso.slice(0, 10), created_at:iso,
+    provider:o.provider || "chat", model:"", source:o.source || "chat", characters:[], variants:1, selected:o.id + o.ext, visual_references:[]};
+  return "---\n" + window.jsyaml.dump(head, {lineWidth:-1, noRefs:true}) + "---\n\n"
+    + `# Bildauftrag ${String(o.run).slice(4)}\n\n## Prompt\n\n${String(o.prompt || "").trim() || "(nicht festgehalten)"}\n\n`
+    + `## Ergebnis\n\nAusgewählt: \`${o.id}${o.ext}\` aus 1 Variante(n). Status: Entwurf, Freigabe offen.\n`;
+}
+function imgFileProblem(file){
+  if (!file) return "Bitte eine Bilddatei wählen (PNG oder JPEG).";
+  if (!/\.(png|jpe?g)$/i.test(String(file.name || ""))) return "Nur PNG oder JPEG.";
+  if (Number(file.size) > IMG_MAX_BYTES) return "Die Bilddatei ist größer als 20 MB.";
+  if (typeof file.arrayBuffer !== "function") return "Die Datei ließ sich nicht lesen.";
+  return "";
+}
+const imgExt = name => /\.jpe?g$/i.test(String(name || "")) ? ".jpg" : ".png";
+const imgMaxPx = () => Math.max(1, Number((S.cfg && S.cfg.images || {}).max_px) || 3000);
+function imgB64(bytes){
+  let s = ""; const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  return btoa(s);
+}
+async function imgSha256(bytes){
+  if (typeof crypto === "undefined" || !crypto.subtle) throw {message:"Dieser Browser kann keine Prüfsumme berechnen. Bitte die App über https öffnen."};
+  const d = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
+/* ---------- Ablage, Lage und Einfügen (Netz) ---------- */
+/* Beschreibung eines Bildes frisch vom Arbeits-Branch: {tg, path, meta, text} */
+async function imgLocate(work, imageId, sectionId){
+  const id = String(imageId || "");
+  if (!/^img-[a-z0-9][a-z0-9-]*$/.test(id)) throw {message:"Bild-Kennung fehlt oder ist ungültig."};
+  const tg = imgTarget(sectionId || S.imgSec);
+  if (!tg) throw imgMissing(sectionId || S.imgSec);
+  const path = `${tg.folder}/${id}.yml`, f = await getFile(path, work, true).catch(e => { throw {message:`Die Beschreibung ${path} ließ sich nicht lesen: ${errText(e)}`}; });
+  const meta = window.jsyaml.load(f.text) || {};
+  if (meta.id && meta.id !== id) throw {message:`Die Beschreibung ${path} gehört zu ${meta.id}.`};
+  return {tg, path, meta, text:f.text};
+}
+async function imgSaveLayout(d){
+  busy("Lage wird gespeichert …");
+  let back = (d && d.section_id) || S.imgSec;
+  try {
+    const work = await prepareWork(), loc = await imgLocate(work, d && d.image_id, d && d.section_id);
+    back = loc.tg.item.id;
+    const next = imgLayoutNext(loc.meta, d && d.position, d && d.width), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+    // nur schreiben, wenn sich ein Wert ändert: sonst würde die Datei nur neu formatiert
+    const files = JSON.stringify(next) === JSON.stringify(loc.meta) ? [] : [{path:loc.path, content:text}];
+    const r = files.length ? await commit(files, `Bild „${loc.meta.caption || next.id}“: Platzierung geändert`, {action:"image.layout"}) : {nothing:true};
+    S.msg = savedMsg(`Bild „${loc.meta.caption || next.id}“: ${imgLayoutText(next)}.`, r);
+  } catch (e) { S.msg = failMsg(e); }
+  return back ? show("images", back) : show("project");
+}
+/* Bild ablegen: Datei unverändert (bei Verkleinerung unter originals/), Beschreibung und bei KI-Bildern das Protokoll in einem Commit */
+async function imgAdd(d){
+  busy("Bild wird abgelegt …");
+  const secId = (d && d.section_id) || S.imgSec;
+  try {
+    const tg = imgTarget(secId); if (!tg) throw imgMissing(secId);
+    const file = d && d.file, problem = imgFileProblem(file); if (problem) throw {message:problem};
+    const caption = String((d && d.caption) || "").trim(); if (!caption) throw {message:"Bitte eine Bildunterschrift angeben."};
+    const source = ["chat", "copy", "own"].includes(d && d.source) ? d.source : "chat";
+    const bytes = new Uint8Array(await file.arrayBuffer()), maxPx = imgMaxPx(), dim = await imgSize(file);
+    let out = {bytes, w:dim.w, h:dim.h, resized:false};
+    if (Math.max(dim.w, dim.h) > maxPx){
+      if (!d.confirmResize) throw {message:`Das Bild ist größer als ${maxPx} px. Verkleinern ausdrücklich bestätigen; das Original bleibt erhalten.`};
+      out = await imgShrink(file, maxPx);
+    }
+    const ext = imgExt(file.name), work = await prepareWork();
+    const names = (await listDir(tg.folder, work).catch(() => [])).map(e => e.name);
+    const id = imgNextId(imgTaken(names), caption, tg.item.title), sha = await imgSha256(bytes);
+    const run = source === "own" ? "" : imgNextRun(names);
+    const meta = imgMetaNew({id, section_id:tg.item.id, ext, caption, alt:d.alt, source, prompt:d.prompt, credit:d.credit, run, sha, w:out.w, h:out.h, resized:out.resized});
+    const files = [{path:`${tg.folder}/${id}${ext}`, b64:imgB64(out.bytes)}];
+    if (out.resized) files.push({path:`${tg.folder}/originals/${id}${ext}`, b64:imgB64(bytes)});
+    files.push({path:`${tg.folder}/${id}.yml`, content:window.jsyaml.dump(meta, {lineWidth:-1, noRefs:true})});
+    if (run) files.push({path:`${tg.folder}/${run}.md`, content:imgRunMd({id, ext, run, section_id:tg.item.id, source, prompt:d.prompt})});
+    const r = await commit(files, `Bild „${caption}“ abgelegt`, {action:"image.add"});
+    S.msg = savedMsg(`Bild ${id} abgelegt (Entwurf, ${out.w} × ${out.h} px${out.resized ? ", verkleinert" : ""}). In den Text kommt es mit „In den Text“.`, r);
+    return show("images", tg.item.id);
+  } catch (e) { S.msg = failMsg(e); return show(secId ? "images" : "project", secId); }
+}
+/* Stelle im Text wählen (der Knopf „In den Text“ im Widget schickt image.place ohne Abschnitt) */
+async function imgPlaceView(d){
+  const id = String((d && d.image_id) || ""), secId = (d && d.section_id) || S.imgSec;
+  crumbs(); busy("Abschnitt wird geladen …");
+  try {
+    const tg = imgTarget(secId); if (!tg) throw imgMissing(secId);
+    const f = await getFile(tg.item.path, S.readRef, true), paras = imgParas(msOf(f.text));
+    const opts = [`<option value="start">Am Anfang</option>`].concat(paras.map((p, i) => {
+      const t = p.text.replace(/\s+/g, " ").trim().slice(0, 60) || "(leer)";
+      return `<option value="${i + 1}"${i === paras.length - 1 ? " selected" : ""}>Nach Absatz ${i + 1}: ${esc(t)}${p.text.length > 60 ? " …" : ""}</option>`;
+    }), [`<option value="end">Am Ende</option>`]);
+    S.view = "images-place";
+    $("app").innerHTML = `<div class="one">${msgBox()}<section class="card"><b>Bild in den Text setzen</b>
+      <p class="dim">${esc(id)} in Abschnitt „${esc(tg.item.title || tg.item.id)}“. Die Zeile <code>![](bild:${esc(id)})</code> kommt als eigener Absatz in den Text; erlaubt ist ein Bild je Abschnitt.</p>
+      <label class="dim" for="img-wo">Stelle</label> <select class="in" id="img-wo" name="wo" style="max-width:520px">${opts.join("")}</select>
+      <div class="row" style="margin-top:8px;gap:8px"><button class="btn pri" data-img-place-save="${esc(id)}" data-img-place-sec="${esc(tg.item.id)}">Einfügen</button>
+      <button class="btn" data-go="back">Abbrechen</button></div></section></div>`;
+    window.scrollTo(0, 0);
+  } catch (e) { S.msg = failMsg(e); return show("images", secId); }
+}
+async function imgPlaceSave(id, secId){
+  busy("Bild wird eingefügt …");
+  try {
+    const work = await prepareWork(), tg = imgTarget(secId); if (!tg) throw imgMissing(secId);
+    const cur = await getFile(tg.item.path, work, true), ap = front(cur.text).approvals || {};
+    if (ap.section) throw {message:"Der Abschnitt ist abgeschlossen. Ein Bild lässt sich erst einfügen, wenn er wieder geöffnet ist."};
+    const wo = ($("img-wo") || {}).value || "end", ms = imgPlaceText(msOf(cur.text), id, wo, !!((S.cfg.structure || {}).subsections));
+    const text = setBlock(cur.text, "Manuskript", ms), files = changed({[tg.item.path]:text}, {[tg.item.path]:cur.text});
+    const name = await getFile(`${tg.folder}/${id}.yml`, work, true).then(f => (window.jsyaml.load(f.text) || {}).caption, () => "") || id;
+    const r = files.length ? await commit(files, `Bild „${name}“ in Abschnitt „${tg.item.title || tg.item.id}“ eingefügt`, {action:"image.place"}) : {nothing:true};
+    S.msg = savedMsg(`Bild „${name}“ eingefügt.`, r);
+  } catch (e) { S.msg = failMsg(e); }
+  return show("images", secId);
+}
+/* Größe und Verkleinerung im Browser (canvas): das Original bleibt unverändert erhalten */
+async function imgSize(file){
+  if (typeof createImageBitmap === "function"){ const b = await createImageBitmap(file), s = {w:b.width, h:b.height}; if (b.close) b.close(); return s; }
+  const url = URL.createObjectURL(file);
+  try { return await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok({w:im.naturalWidth, h:im.naturalHeight}); im.onerror = () => no({message:"Das Bild lässt sich nicht lesen."}); im.src = url; }); }
+  finally { URL.revokeObjectURL(url); }
+}
+async function imgShrink(file, maxPx){
+  const b = await createImageBitmap(file), scale = maxPx / Math.max(b.width, b.height);
+  const w = Math.max(1, Math.round(b.width * scale)), h = Math.max(1, Math.round(b.height * scale));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").drawImage(b, 0, 0, w, h); if (b.close) b.close();
+  const mime = imgExt(file.name) === ".jpg" ? "image/jpeg" : "image/png";
+  const blob = await new Promise(ok => c.toBlob(ok, mime, 0.9));
+  if (!blob) throw {message:"Das Bild ließ sich nicht verkleinern."};
+  return {bytes:new Uint8Array(await blob.arrayBuffer()), w, h, resized:true};
+}
+
+/* ---------- Formular unter den Bildern ---------- */
+function imgAddCard(id){
+  const src = Object.keys(IMG_SOURCE).map(k => `<option value="${k}">${esc(IMG_SOURCE[k])}</option>`).join("");
+  return `<section class="card" style="margin-top:12px"><b>Bild hinzufügen</b>
+    <p class="dim">Eigenes Bild oder ein Bild, das du im Chat erzeugt hast: es wird als Entwurf abgelegt und erst nach der Freigabe ins Buch übernommen.
+    Größer als ${imgMaxPx()} px wird es nur nach deiner Bestätigung verkleinert; das Original bleibt erhalten.</p>
+    <form data-img-add="${esc(id || "")}" style="display:flex;flex-direction:column;gap:6px;max-width:760px">
+      <input type="file" name="datei" accept="image/png,image/jpeg" required>
+      <input class="in" name="caption" placeholder="Bildunterschrift (Pflicht)" required>
+      <input class="in" name="alt" placeholder="Alternativtext für Screenreader (leer = Bildunterschrift)">
+      <div class="row" style="gap:8px;flex-wrap:wrap"><select class="in" name="source" style="max-width:220px">${src}</select>
+      <input class="in" name="credit" placeholder="Bildnachweis (optional)" style="max-width:240px"></div>
+      <textarea class="in" name="prompt" rows="2" placeholder="Bild-Auftrag, mit dem es erzeugt wurde (optional, steht im Auftragsprotokoll)"></textarea>
+      <label class="dim"><input type="checkbox" name="resize"> Verkleinern erlauben, falls das Bild die Höchstkante überschreitet</label>
+      <div><button type="button" class="btn pri" data-img-add-save>Bild ablegen</button></div>
+    </form></section>`;
+}
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {images:imagesView});
-GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"view.images": data => { S.msg = null; const id = data && data.section_id; if (!id){ S.msg = {kind:"info", html:esc("Bilder zeigt die App je Abschnitt: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } return show("images", id); }});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "view.images": data => { S.msg = null; const id = data && data.section_id; if (!id){ S.msg = {kind:"info", html:esc("Bilder zeigt die App je Abschnitt: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } return show("images", id); },
+  "image.add": data => { const id = (data && data.section_id) || (S.sec && S.sec.id); if (!id){ S.msg = {kind:"info", html:esc("Bilder legt die App je Abschnitt ab: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } S.msg = null; return show("images", id); },
+  "image.layout": data => imgSaveLayout(data || {}),
+  "image.place": data => imgPlaceView(data || {})
+});
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("click", async ev => {
+    const add = ev.target.closest && ev.target.closest("[data-img-add-save]");
+    if (add){
+      ev.preventDefault();
+      const form = add.closest("form") || document, val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+      const pick = form.querySelector('[name="datei"]'), file = pick && pick.files && pick.files[0];
+      await imgAdd({section_id:add.dataset.imgAdd || S.imgSec, file, caption:val("caption"), alt:val("alt"), source:val("source") || "chat",
+        credit:val("credit"), prompt:val("prompt"), confirmResize:!!(form.querySelector('[name="resize"]') || {}).checked});
+      return;
+    }
+    const place = ev.target.closest && ev.target.closest("[data-img-place-save]");
+    if (place){ ev.preventDefault(); await imgPlaceSave(place.dataset.imgPlaceSave, place.dataset.imgPlaceSec); }
+  });
+}
+/* ---------- Material einbringen (#1873 A, material.add) ----------
+   Wie `python3 scripts/material.py . add` (START.md, „Material einbringen“): der Upload wird unverändert unter
+   quellen/<datum>-<kurzname>/original.<endung> abgelegt, dazu material.yml mit Art, Name, Datum, Original, Minderjährigen,
+   Beschreibung, offenen Fragen, Aufbereitung und Personen (schemas/material.schema.json). Ein vorhandener Ordner wird nie
+   überschrieben. Aufbereiten (OpenCV), Nummerieren und Colorieren brauchen den Rechner bzw. einen Dienst und bleiben im Chat;
+   Fotos mit Minderjährigen und Dokumente gehen nie an externe Dienste (Programmgrenze `material.external_allowed`). */
+const MAT_ARTS = {foto:"Foto", "foto-vom-foto":"Foto von einem Foto", dokument:"Dokument", rueckgabe:"Rückgabe"};
+const MAT_MAX_BYTES = 50000000;   // GitHub nimmt Blobs bis 100 MB; größere Uploads im Browser nicht anbieten
+const MAT_EXT = /\.(png|jpe?g|tiff?|heic|webp|pdf|docx|odt|txt|md)$/i;
+
+/* Kurzname wie slug() in scripts/material.py: Umlaute ausschreiben, dann nur a–z, 0–9 und „-“ */
+function matSlug(text){
+  const t = String(text == null ? "" : text).replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss");
+  return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+/* Datum als JJJJ-MM-TT (leer = heute); ein unmögliches Datum wird abgelehnt, nicht umgedeutet */
+function matDatum(text){
+  const t = String(text == null ? "" : text).trim() || new Date().toISOString().slice(0, 10);
+  const d = new Date(t + "T00:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t) throw {message:"Datum als JJJJ-MM-TT angeben."};
+  return t;
+}
+function matFolder(datum, name){ return `quellen/${datum}-${matSlug(name)}`; }
+/* material.yml wie add() in scripts/material.py; die Reihenfolge der Felder bleibt dort dieselbe */
+function matMeta(o){
+  return {art:o.art, name:o.name, datum:o.datum, original:o.original, minderjaehrige:!!o.minors,
+    beschreibung:"", offen:[], bearbeitung:[], personen:[]};
+}
+function matFileProblem(file){
+  if (!file) return "Bitte eine Datei wählen (Foto oder Dokument).";
+  if (!MAT_EXT.test(String(file.name || ""))) return "Nur PNG, JPEG, TIFF, HEIC, WebP, PDF, DOCX, ODT, TXT oder MD.";
+  if (Number(file.size) > MAT_MAX_BYTES) return "Die Datei ist größer als 50 MB.";
+  if (typeof file.arrayBuffer !== "function") return "Die Datei ließ sich nicht lesen.";
+  return "";
+}
+const matArtProblem = art => MAT_ARTS[art] ? "" : "Art: " + Object.entries(MAT_ARTS).map(([k, v]) => `${k} (${v})`).join(", ");
+const matOriginal = name => "original" + (String(name || "").match(/\.[A-Za-z0-9]+$/) || [""])[0].toLowerCase();
+
+async function materialList(){
+  const dirs = await listDir("quellen", S.readRef).catch(() => []), out = [];
+  for (const e of (dirs || []).filter(x => x.type === "dir" || (x.type == null && !String(x.name).includes(".")))){
+    try { out.push(Object.assign({folder:e.name}, window.jsyaml.load((await getFile(`quellen/${e.name}/material.yml`, S.readRef, true)).text) || {})); } catch (err) {}
+  }
+  return out.sort((a, b) => String(a.folder).localeCompare(String(b.folder)));
+}
+
+/* Material ablegen: Original unverändert und material.yml in einem Commit auf den Arbeits-Branch */
+async function matAdd(d){
+  busy("Material wird abgelegt …");
+  try {
+    const file = d && d.file, problem = matFileProblem(file); if (problem) throw {message:problem};
+    const artProblem = matArtProblem(d && d.art); if (artProblem) throw {message:artProblem};
+    const name = String((d && d.name) || "").trim(); if (!name) throw {message:"Bitte einen Kurznamen angeben."};
+    const datum = matDatum(d.datum), folder = matFolder(datum, name);
+    if (!matSlug(name)) throw {message:"Der Kurzname braucht Buchstaben oder Zahlen."};
+    const work = await prepareWork();
+    if (await getFile(`${folder}/material.yml`, work, true).then(() => true, () => false)) throw {message:`${folder} gibt es schon; anderen Kurznamen wählen.`};
+    const original = matOriginal(file.name), bytes = new Uint8Array(await file.arrayBuffer());
+    const files = [{path:`${folder}/${original}`, b64:imgB64(bytes)},
+      {path:`${folder}/material.yml`, content:window.jsyaml.dump(matMeta({art:d.art, name, datum, original, minors:d.minors}), {lineWidth:-1, noRefs:true})}];
+    const r = await commit(files, `Material „${name}“ abgelegt`, {action:"material.add"});
+    S.msg = savedMsg(`Material „${name}“ in ${folder} abgelegt (Original unverändert). Beschreiben, Aufbereiten und Nummerieren gehen im Chat weiter.`, r);
+  } catch (e) { S.msg = failMsg(e); }
+  return materialView();
+}
+
+async function materialView(){
+  if (!S.book){ S.msg = {kind:"info", html:esc("Material gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  crumbs(); busy("Material wird geladen …");
+  let items = [], note = "";
+  try { items = await materialList(); } catch (e) { note = `<p class="dim">Die Liste ließ sich nicht lesen: ${esc(errText(e))}</p>`; }
+  const rows = items.length ? items.map(m => `<tr><td><code>${esc(m.folder)}</code></td><td>${esc(MAT_ARTS[m.art] || m.art || "")}</td><td>${esc(m.name || "")}</td>
+      <td>${m.minderjaehrige ? "ja" : "nein"}</td><td>${m.bearbeitet ? "ja" : "nein"}</td><td>${(m.offen || []).length}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="dim">Noch kein Material abgelegt.</td></tr>`;
+  const arts = Object.entries(MAT_ARTS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  S.view = "material";
+  $("app").innerHTML = `<div class="one">${msgBox()}
+    <section class="card"><b>Material</b>
+      <p class="dim">Fotos, Dokumente und Rückgaben liegen im Buch unter <code>quellen/</code>. Das Original bleibt immer unverändert.</p>
+      ${note}<table class="kv"><thead><tr><th>Ordner</th><th>Art</th><th>Name</th><th>Minderjährige</th><th>Aufbereitet</th><th>Offene Fragen</th></tr></thead><tbody>${rows}</tbody></table></section>
+    <section class="card" style="margin-top:12px"><b>Material einbringen</b>
+      <p class="dim">Der Upload wird als Original abgelegt. Aufbereiten, Nummerieren und Abschreiben macht der Chat; Fotos mit Kindern oder Jugendlichen
+      und Dokumente gehen nie an einen externen Dienst. Im Zweifel „Minderjährige zu sehen“ ankreuzen.</p>
+      <form data-mat-add style="display:flex;flex-direction:column;gap:6px;max-width:760px">
+        <input type="file" name="datei" accept=".png,.jpg,.jpeg,.tif,.tiff,.heic,.webp,.pdf,.docx,.odt,.txt,.md" required>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><select class="in" name="art" style="max-width:220px">${arts}</select>
+          <input class="in" name="name" placeholder="Kurzname (Pflicht)" style="max-width:240px" required>
+          <input class="in" name="datum" placeholder="Datum JJJJ-MM-TT (leer = heute)" style="max-width:240px"></div>
+        <label class="dim"><input type="checkbox" name="minors"> Kinder oder Jugendliche zu sehen</label>
+        <div><button type="button" class="btn pri" data-mat-save>Material ablegen</button></div>
+      </form></section></div>`;
+  window.scrollTo(0, 0);
+}
+
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {material:materialView});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "material.add": () => { S.msg = null; return materialView(); }
+});
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("click", async ev => {
+    const save = ev.target.closest && ev.target.closest("[data-mat-save]");
+    if (!save) return;
+    ev.preventDefault();
+    const form = save.closest("form") || document, val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+    const pick = form.querySelector('[name="datei"]'), file = pick && pick.files && pick.files[0];
+    await matAdd({file, art:val("art"), name:val("name"), datum:val("datum"), minors:!!(form.querySelector('[name="minors"]') || {}).checked});
+  });
+}
 /* ---------- Zeitleiste (#951, view.timeline) ----------
    „Zeitleiste zeigen“ in der Projektübersicht zeigt die Chronologie des Buchs (story/chronology.yml) mit dem Widget „zeitleiste“ aus ghostwriter-ui.
    Die Daten entstehen im Browser wie in scripts/chronology.py widget_values(): Einträge nach Datum geordnet, Spur je Figur, Kapitelband, Erzählzeit (epoch, day, time).
@@ -23868,7 +24243,7 @@ function blankRaw(root){
 }
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
-const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.save":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in dieser App noch nicht.","image.layout":"Das geht in dieser App noch nicht.","image.place":"Das geht in dieser App noch nicht.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in dieser App noch nicht.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat."}/*GW-NA-END*/;
+const NA = /*GW-NA*/{"analysis.apply":"Das geht im Chat.","analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","analysis.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.capture":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.plan":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.show":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.suggest":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","anecdote.use":"Das geht im Chat.","backup.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.research.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.revision.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","chapter.sections.add":"Das geht im Chat.","chapter.texts.update":"Das geht im Chat.","character.talk.apply":"Das geht in dieser App noch nicht.","character.talk.end":"Das geht in dieser App noch nicht.","character.talk.start":"Das geht in dieser App noch nicht.","character.talk.switch":"Das geht in dieser App noch nicht.","character.talk.until":"Das geht in dieser App noch nicht.","checkout.aufbau":"Das geht in dieser App noch nicht.","checkout.end":"Das geht in dieser App noch nicht.","checkout.return":"Das geht in dieser App noch nicht.","checkout.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.create":"Das geht in dieser App noch nicht.","edition.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.preview":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","edition.proof":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.change":"Das geht im Chat.","figurenbild.pick":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","figurenbild.stil.save":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.layout":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.place":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","image.prompt":"Das geht in dieser App noch nicht.","import.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.edit":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","import.outline.start":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.book.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","library.edition.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","manuscript.export":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","material.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.from_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.suggest":"Das geht in dieser App noch nicht.","matter.glossary.to_series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.glossary.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","matter.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.ai_disclosure.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.analysis.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.output.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.providers.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.rules.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","project.settings.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.create.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.approve":"Das geht im Chat.","series.omnibus.edit.open":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.omnibus.publish":"Das geht im Chat.","series.omnibus.revoke":"Das geht im Chat.","series.omnibus.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.reorder":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.update":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.add":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","series.volume.remove":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","update.apply":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","variant.adopt":"Das geht im Chat.","variant.continue":"Das geht im Chat.","variant.create":"Das geht im Chat.","variant.discard":"Das geht im Chat.","variant.update":"Das geht im Chat.","view.images":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.map":"Das geht in dieser App noch nicht.","view.matter":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.series":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","view.timeline":"Das geht in der eigenen Web-App, nicht in der Claude-Web-App.","wizard.answer":"Das geht im Chat.","wizard.skip":"Das geht im Chat.","character.talk.capture":"Das geht in dieser App noch nicht.","character.talk.evaluate":"Das geht in dieser App noch nicht.","character.talk.save":"Das geht in dieser App noch nicht."}/*GW-NA-END*/;
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
@@ -24602,16 +24977,21 @@ async function prepareWork(book){
 async function commit(files, message, opts){
   needWrite();   // Rolle und GitHub-Recht (#762)
   const b = S.book, work = workOf(b);
-  files = files.filter(f => f && typeof f.content === "string");
+  files = files.filter(f => f && (typeof f.content === "string" || typeof f.b64 === "string"));   // b64: Bilder (#1873)
   if (!files.length) return {nothing:true};
   message += kiZeilen(opts && opts.ki);
   try { await GW_PORTS.git.pushFiles(work, files, message, opts && opts.action, undefined, opts && opts.expected_head_sha); }
-  catch (e) { if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts); throw e; }
+  catch (e) {
+    if (e && (e.code === "offline" || e.code === "server_unavailable") && files.some(f => typeof f.b64 === "string"))
+      throw {code:e.code, message:"Bilder lassen sich nur mit Verbindung zu GitHub hochladen; die Warteschlange kennt nur Text. Es wurde nichts gespeichert."};   // #1873
+    if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts);
+    throw e;
+  }
   let pr = await openPR(b), note = "";
   if (!pr){ try { await GW_PORTS.git.createPR({head:work, base:b.branch, title:`GhostWriter: Änderungen für ${b.branch}`, body:"Angelegt mit " + GW_PORTS.agent + ". Übernahme ins Buch nur nach ausdrücklicher Bestätigung."}); pr = await openPR(b); } catch (e) { note = errText(e); } }
   if (pr) await prCommits(pr);
   S.pr = pr;
-  await loadBookData(work, files);
+  await loadBookData(work, files.filter(f => typeof f.content === "string"));
   return {pr, note};
 }
 /* Ohne Netz (nur Anschlüsse mit Outbox, #662): erst auf diesem Gerät sichern, später hochladen. Gelesen wird die lokale Fassung sofort. */
@@ -24828,6 +25208,8 @@ async function sha256full(t){ const b = await crypto.subtle.digest("SHA-256", ne
 function nowIso(){ const d = new Date(), o = -d.getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${o >= 0 ? "+" : "-"}${p(Math.trunc(o / 60))}:${p(o % 60)}`; }
 async function approvalState(data){
   const kind = data.kind, revoke = !!data.revoke, checks = [], add = (s, t) => checks.push({CHECK_STATE:s, CHECK_TEXT:t});
+  // Bildfreigabe (#1873): die Bilder-Ansicht bietet den Knopf, die Freigabe selbst geht in dieser App noch nicht
+  if (kind === "image") throw {message:"Bildfreigaben gibt es in dieser App noch nicht. Im Chat mit GhostWriter gibst du das Bild frei."};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   let v = {};
   if (kind === "chapter"){
