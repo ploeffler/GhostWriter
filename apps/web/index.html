@@ -6487,7 +6487,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.31", APP_BUILD = "68e62e7090fa", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.31", APP_BUILD = "0e8552da17fd", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -22662,7 +22662,7 @@ async function talkCollect(id, name){
       break;
     }
   }
-  if (got){ st.insights = got.insights; st.fund = got.fund; st.phase = "insights"; talkPersist(); }
+  if (got){ st.insights = got.insights; st.fund = got.fund; st.phase = got.fund ? "fund" : "insights"; talkPersist(); }
   return got;
 }
 async function talkStart(d){
@@ -22760,10 +22760,12 @@ async function talkCapture(d){
   if (!fig) return talkShow("", {kind:"warn", html:"Bitte eine Figur wählen."});
   const decision = String((d && d.decision) || ""), kind = String((d && d.kind) || ""), text = String((d && d.text) || "").trim();
   st.fund = {kind, target:String((d && d.target) || ""), text, decision, source:"Gespräch mit " + (fig.name || fig.id)};
+  st.phase = "insights";
   if (decision !== "apply"){
+    if (decision === "discard") st.fund = null;
     talkPersist();
-    return talkShow(fig.id, {kind:"info", html: decision === "later" ? "Das Fundstück bleibt in der Ausbeute; geschrieben wurde nichts."
-      : "Nichts geschrieben: das Fundstück bleibt im Gespräch."});
+    return talkShow(fig.id, {kind:"info", html: decision === "discard" ? "Fundstück verworfen; geschrieben wurde nichts."
+      : "Das Fundstück bleibt in der Ausbeute; geschrieben wurde nichts."});
   }
   if (!text) return talkShow(fig.id, {kind:"warn", html:"Bitte den Inhalt des Fundstücks eintragen; geschrieben wurde nichts."});
   try {
@@ -22873,6 +22875,9 @@ async function talkView(){
   catch (e) { S.msg = {kind:"err", html:"<b>Die Gesprächsansicht ließ sich nicht laden.</b> " + esc(errText(e))}; return show("characters"); }
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {talk:talkView});
+/* Die Karte schickt ein Fundstück der Art „anekdote“ als `anecdote.capture`. Mit Text aus dem Gespräch übernimmt
+   das die Steuerkarte; ohne Text bleibt es beim Erfassen in der Anekdotenansicht. */
+const talkAnecdotePrev = GW_PORTS.actions && GW_PORTS.actions["anecdote.capture"];
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "character.talk.start": d => talkStart(d || {}),
   "character.talk.end": () => talkEnd(),
@@ -22881,7 +22886,10 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "character.talk.apply": d => talkApply(d || {}),
   "character.talk.capture": d => talkCapture(d || {}),
   "character.talk.evaluate": d => talkEvaluate(d || {}),
-  "character.talk.save": d => talkSave(d || {})
+  "character.talk.save": d => talkSave(d || {}),
+  "anecdote.capture": d => (d && String(d.text || "").trim())
+    ? talkCapture(Object.assign({}, d, {kind:"anekdote"}))
+    : (talkAnecdotePrev ? talkAnecdotePrev(d) : talkShow("", {kind:"info", html:"Anekdoten erfasst du in der Anekdotenansicht."}))
 });
 if (typeof document !== "undefined" && typeof document.addEventListener === "function")
   document.addEventListener("click", ev => {
