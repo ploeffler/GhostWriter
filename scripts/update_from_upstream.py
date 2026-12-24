@@ -772,7 +772,11 @@ def update_plugins(branch, channel, args):
     None, wenn das Buch keine Plugins nutzt; sonst ein Ergebnis wie update_branch (status updated|current|skipped|failed)."""
     base = f'origin/{branch}'
     config = yaml.safe_load(show(base, 'ghostwriter.yml') or '{}') or {}
-    if not (config.get('plugins') or exists(base, PLUGIN_STATE)) or not exists(base, 'scripts/plugin_sync.py'):
+    profile = (yaml.safe_load(show(base, 'assistant.yml') or '{}') or {}) if branch == default_branch() else {}
+    lib_plugins = profile.get('plugins') if isinstance(profile.get('plugins'), dict) else {}
+    lib_enabled = any(isinstance(v, dict) and v.get('enabled') is True for v in lib_plugins.values())
+    library = branch == default_branch() and lib_enabled
+    if not (config.get('plugins') or exists(base, PLUGIN_STATE) or lib_enabled) or not exists(base, 'scripts/plugin_sync.py'):
         return None
     if (config.get('updates') or {}).get('auto') is False:
         return None
@@ -783,6 +787,8 @@ def update_plugins(branch, channel, args):
         version = (yaml.safe_load(show(base, MANIFEST) or '{}') or {}).get('version')
         out_file = Path(wt, '.plugin-sync.json')
         cmd = ['scripts/plugin_sync.py', '.', '--channel', channel, '--json', str(out_file)]
+        if library:
+            cmd.append('--library')
         if version:
             cmd += ['--core-version', str(version)]
         code, out = run(cmd, wt)

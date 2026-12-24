@@ -2817,6 +2817,7 @@ async function librarySettingsView(openTab){
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); aiLibSet(d.ai); } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
+  const libPlugins = typeof libPluginsCard === "function" ? await libPluginsCard() : "";
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
   const repo = S.owner && S.repo ? S.owner + "/" + S.repo : "";
   const tabs = libsetTabs(), status = libsetStatus({repo, books});
@@ -2828,7 +2829,7 @@ async function librarySettingsView(openTab){
   if (active === "ki" && S.book && ohKey() && typeof SW !== "undefined" && !SW.at && !SW.laeuft && typeof ohGesundheitLaden === "function") ohGesundheitLaden().then(() => librarySettingsView("ki")).catch(() => {});
   const ueberblick = `<section class="card"><b>Überblick</b><table class="kv"><tr><td>Repository</td><td>${esc(repo || "keines verbunden")}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>`;
   const body = {
-    bibliothek: ueberblick + libAssistantCard()
+    bibliothek: ueberblick + libAssistantCard() + libPlugins
       + libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)
       + (typeof accRepoCard === "function" ? accRepoCard() : ""),
     /* Schlüssel im Reiter „Verbindungen“, markiert „nur auf diesem Gerät“ (F3, Peter, 22.12.). */

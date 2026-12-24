@@ -62,7 +62,7 @@ function make(o){
     verText: () => ({warn:false, text:"App 1.0"}), VER:{ver:null, repo:""}, APP_VERSION:"1.0",
     RUN:{repoMsg:null, focus:null}, errBrowser: () => "X · Y", NET:{online:true, github:true}, location:{origin:"https://x"}
   };
-  const api = harness.settings(ctx, "LIBSET_TABS, LIBSET_TAB_KEY, LIBSET_ALIAS, libsetTabs, libsetTabFrom, libsetStatus, libsetTabButton, libsetPanel, libsetTabsHtml, libsetPanelsHtml, libsetShow, libsetTabKlick, libsetRepoKlick, librarySettingsView, librarySettingsButton, SET_TABS, setTabFrom, setStatus, settingsView, kiBody, kiZugangBody, kiKeysBack, kiSaveBack, libConsentBack, libFileSave, libAssistantSave, libReadFile, GW_PORTS, SET, S",
+  const api = harness.settings(ctx, "LIBSET_TABS, LIBSET_TAB_KEY, LIBSET_ALIAS, libsetTabs, libsetTabFrom, libsetStatus, libsetTabButton, libsetPanel, libsetTabsHtml, libsetPanelsHtml, libsetShow, libsetTabKlick, libsetRepoKlick, librarySettingsView, librarySettingsButton, SET_TABS, setTabFrom, setStatus, settingsView, kiBody, kiZugangBody, kiKeysBack, kiSaveBack, libConsentBack, libFileSave, libAssistantSave, libReadFile, libPluginsCard, libPluginsCardHtml, libPluginsData, libPluginToggle, libPluginYaml, GW_PORTS, SET, S",
     ["ai/budget-web.js", "ai/connectoren-katalog-web.js", "ai/connectoren-web.js", "connectoren-ansicht-web.js"],
     ["kontingent-web.js", "konten-web.js"]);
   /* Nach dem Laden überschreiben die echten Funktionen die Platzhalter; hier gelten die Testwerte. */
@@ -244,6 +244,41 @@ const slice = (html, key, tabs) => {
   const fremd = make();
   fremd.ctx.S.view = "settings";
   assert.equal(await fremd.api.libsetRepoKlick({target:{closest:()=>({dataset:{act:"acc-repo-add"}})}, preventDefault(){}, stopPropagation(){}}), false);
+
+  // Bibliotheksweite Plugins (#1579): Karte, Zustände und Umschalten per Klick
+  const rows = [
+    {name:"sammelband", installed:true, level:"library", version:"0.1.1", title:"Sammelband", enabled:false, allowed:true},
+    {name:"alt", installed:true, level:"book", version:"1.0", title:"Alt", enabled:false, allowed:false},
+    {name:"neu", installed:false, level:"library", version:"", title:"Neu", enabled:true, allowed:true}
+  ];
+  const card = m.api.libPluginsCardHtml(rows);
+  assert.match(card, /Plugins der Bibliothek/);
+  assert.match(card, /data-act="lib-plugin-toggle" data-name="sammelband"/);
+  assert.match(card, /noch nicht eingespielt/, "ein eingetragenes, aber nicht eingespieltes Plugin wird genannt");
+  assert.match(card, /kein bibliotheksweites Plugin \(level: book\)/, "Buch-Plugins lassen sich hier nicht einschalten");
+  assert.doesNotMatch(card, /data-name="alt"/, "ein Buch-Plugin bekommt keinen Schalter");
+  const pl = make({files:{
+    "assistant.yml":JSON.stringify({format:1, plugins:{sammelband:{enabled:false}}}),
+    ".ghostwriter/plugins/sammelband/plugin.yml":JSON.stringify({name:"sammelband", level:"library", version:"0.1.1", title:{de:"Sammelband"}})
+  }});
+  pl.ctx.GW_PORTS.git.listDir = async () => [{name:"sammelband", type:"dir"}];
+  pl.api.SET.assistant = {format:1, plugins:{sammelband:{enabled:false}}};
+  const data = await pl.api.libPluginsData();
+  assert.equal(data.length, 1);
+  assert.equal(data[0].name, "sammelband");
+  assert.equal(data[0].allowed, true);
+  assert.equal(data[0].installed, true);
+  assert.equal(data[0].enabled, false);
+  await pl.api.libPluginToggle("sammelband", true);
+  assert.equal(pl.calls.length, 1);
+  assert.equal(pl.calls[0].action, "assistant.profile.save");
+  assert.equal(pl.calls[0].diff[0].path, "assistant.yml");
+  assert.equal(JSON.parse(pl.calls[0].diff[0].content).plugins.sammelband.enabled, true);
+  assert.equal(pl.api.SET.assistant.plugins.sammelband.enabled, true);
+  let bad = ""; try { await pl.api.libPluginToggle("../böse", true); } catch (e) { bad = (e && e.message) || String(e); }
+  assert.match(bad, /Unbekannter Plugin-Name/);
+  const yml = pl.api.libPluginYaml(JSON.stringify({format:1, plugins:{sammelband:{enabled:true}}}), "sammelband", false);
+  assert.equal(JSON.parse(yml).plugins.sammelband.enabled, false);
 
   console.log("bibliothek-reiter.test.cjs: ok");
 })();
