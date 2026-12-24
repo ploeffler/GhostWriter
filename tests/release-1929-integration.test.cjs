@@ -83,42 +83,44 @@ const chatLeiste = (...kinder) => chatKnoten("div", {style: "display:flex"}, kin
 
 function chatFall() {
   const chat = chatCtx().api.NA_CHAT;
-  assert.ok(chat.includes("wizard.answer"), "Assistenten-Fragen sind Chat-Aktionen");
+  assert.ok(chat.includes("figurenbild.change"), "Figurenbild-Änderung ist eine Chat-Aktion (Bilddienst)");
+  // Q560 (#1873): Assistenten-Fragen gehen jetzt in der Web-App; das Beispiel ist seither figurenbild.change.
+  assert.equal(chat.includes("wizard.answer"), false, "Assistenten-Fragen sind Web-App-Aktionen");
   // Q551 (#1873 C): Varianten laufen in der Web-App, nicht mehr im Chat; das Beispiel ist seither wizard.answer.
   assert.equal(chat.includes("variant.create"), false, "Varianten sind Web-App-Aktionen");
   assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Aktion");
 
   /* Ohne Schalter (andere Clients) bleibt der Chat-Knopf ausgegraut mit Grund stehen. */
-  let ctx = chatCtx({}), bar = chatLeiste(chatKnopf("wizard.answer"));
+  let ctx = chatCtx({}), bar = chatLeiste(chatKnopf("figurenbild.change"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children.length, 1, "ohne Schalter bleibt der Knopf stehen");
-  assert.equal(bar.children[0].getAttribute("data-gw-na"), "Das geht im Chat.");
+  assert.match(bar.children[0].getAttribute("data-gw-na"), /Bilddienst/, "Grund aus dem Inventar (figurenbild.change)");
 
   /* Schalter aus (Standard): Chat-Knopf und leere Leiste verschwinden, Hinweis und Rollensperre bleiben. */
   ctx = chatCtx({chat: false});
-  bar = chatLeiste(chatKnopf("wizard.answer"), chatKnopf("wizard.answer"));
+  bar = chatLeiste(chatKnopf("figurenbild.change"), chatKnopf("figurenbild.change"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children.length, 0, "keine Chat-Knöpfe bei ausgeschaltetem Schalter");
   assert.equal(bar.style.display, "none", "die leere Leiste verschwindet");
 
   ctx = chatCtx({chat: false});
   const hinweis = chatKnoten("span", {}, ["Mehr im Chat"]);
-  bar = chatLeiste(chatKnopf("wizard.answer"), hinweis);
+  bar = chatLeiste(chatKnopf("figurenbild.change"), hinweis);
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.deepEqual(bar.children, [hinweis], "der Hinweis „Mehr im Chat“ bleibt allein stehen");
 
-  ctx = chatCtx({chat: false, rolle: {"wizard.answer": "Du hast in diesem Buch nur Leserechte (Rolle Leser)."}});
-  bar = chatLeiste(chatKnopf("wizard.answer"));
+  ctx = chatCtx({chat: false, rolle: {"figurenbild.change": "Du hast in diesem Buch nur Leserechte (Rolle Leser)."}});
+  bar = chatLeiste(chatKnopf("figurenbild.change"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children.length, 1, "eine Rollensperre wird nicht ausgeblendet");
   assert.match(bar.children[0].getAttribute("data-gw-na"), /Rolle Leser/);
 
   /* Schalter an: derselbe Knopf kommt ausgegraut mit Grund zurück; „später“ bleibt unverändert. */
   ctx = chatCtx({chat: true});
-  bar = chatLeiste(chatKnopf("wizard.answer"));
+  bar = chatLeiste(chatKnopf("figurenbild.change"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children[0].getAttribute("aria-disabled"), "true");
-  assert.equal(bar.children[0].getAttribute("title"), "Das geht im Chat.");
+  assert.match(bar.children[0].getAttribute("title"), /Bilddienst/);
 
   ctx = chatCtx({chat: false});
   bar = chatLeiste(chatKnopf("image.add"));

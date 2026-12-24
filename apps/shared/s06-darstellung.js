@@ -63,13 +63,13 @@ const NA = /*GW-NA*/{
   "edition.create.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.preview": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.proof": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "figurenbild.change": "Das geht im Chat.",
+  "figurenbild.change": "Braucht einen Bilddienst, und die App ruft keinen auf: das geänderte Bild entsteht im Chat und wird dort als Variante mit Eingabebild abgelegt.",
   "figurenbild.pick": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "figurenbild.stil.save": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "image.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "image.layout": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "image.place": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "image.prompt": "Das geht in dieser App noch nicht.",
+  "image.prompt": "Geht in der eigenen Web-App ohne KI-Dienst: der Bild-Auftrag wird im Browser zusammengesetzt und zum Kopieren ausgegeben, nichts wird geschrieben.",
   "import.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "import.edit": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "import.outline.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -82,7 +82,7 @@ const NA = /*GW-NA*/{
   "material.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.glossary.from_series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "matter.glossary.suggest": "Das geht in dieser App noch nicht.",
+  "matter.glossary.suggest": "Geht in der eigenen Web-App über den eingeschalteten KI-Dienst; übernommen wird nur, was angehakt ist. Ohne Dienst nennt die Ansicht den Grund.",
   "matter.glossary.to_series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.glossary.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -121,13 +121,13 @@ const NA = /*GW-NA*/{
   "view.matter": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.timeline": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "wizard.answer": "Das geht im Chat.",
-  "wizard.skip": "Das geht im Chat."
+  "wizard.answer": "Geht in der eigenen Web-App: die Assistenten-Fragen stehen im Buch-Einstieg, die Antworten gehen beim Anlegen in ghostwriter.yml.",
+  "wizard.skip": "Geht in der eigenen Web-App: ein Schritt lässt sich überspringen, die Angabe bleibt offen und wird nicht geschrieben."
 }/*GW-NA-END*/;
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
-const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change", "wizard.answer", "wizard.skip"]/*GW-NA-CHAT-END*/;
+const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change"]/*GW-NA-CHAT-END*/;
 function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
 /* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
    ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */

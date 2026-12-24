@@ -5,7 +5,7 @@
      remove und set (glossary-remove, glossary-set). Ein Begriff darf keinen Doppelpunkt enthalten und braucht eine Erklärung; ein abgeschlossenes Glossar behält seinen Text.
    - matter.glossary.from_series: Begriff der Serie (series/<ser-id>/glossary.yml, Standard-Branch) ins Glossar des Buchs übernehmen bzw. die Kopie angleichen (ein Commit im Buch).
    - matter.glossary.to_series: Begriff des Buchs mit seiner Erklärung in die Serie übernehmen: ein Commit direkt auf dem Standard-Branch (kein Änderungspaket), wie bei den Figuren der Serie.
-   `matter.glossary.suggest` braucht eine KI und bleibt bei den KI-Aktionen. Der Vergleich der Begriffe mit der Serie (Block SERIES_TERMS) steht in matterSeriesTerms() (compare_terms in scripts/series.py). */
+   `matter.glossary.suggest` schlägt Begriffe aus dem abgeschlossenen Text vor (#58, #1873): über den eingeschalteten KI-Dienst, als Auswahl, ohne Schreiben bis zum Anhaken. Der Vergleich der Begriffe mit der Serie (Block SERIES_TERMS) steht in matterSeriesTerms() (compare_terms in scripts/series.py). */
 const MATTER_TERM_STATE = {missing:"nur in der Serie (gilt per Verweis)", same:"im Buch, gleich wie Serie", differs:"im Buch, weicht von der Serie ab", own:"nur in diesem Buch"};
 const matterTermKey = t => String(t || "").trim().toLowerCase().replace(/ß/g, "ss");
 /* Begriffe der Serie gegen das Glossar des Bandes: [{term, text, state, book_text}] mit state missing | same | differs, dazu own (nur im Buch); entries: [[Begriff, Erklärung]] */
@@ -100,5 +100,115 @@ async function matterToSeries(d){
   } catch (e) { S.msg = failMsg(e); }
   S.from = null; show("matter", "glossary");
 }
+/* ---------- Begriffe vorschlagen (#58, matter.glossary.suggest; Web-App #1873, Q560) ----------
+   Vorschläge kommen aus dem abgeschlossenen Text des Buchs (Abschnitte mit `approvals.section`) über den direkten
+   KI-Dienst aus 1.9.30 (`S.sample`, gwSofortSample). Gezeigt werden Begriff, Erklärungsentwurf und Fundstelle;
+   geschrieben wird nichts, bis der Benutzer Vorschläge anhakt – dann läuft `matter.glossary.update` (ein Commit).
+   Ohne Dienst nennt die Ansicht den Grund im Klartext und den Weg zu Einstellungen › KI statt eines grauen Knopfs. */
+const MATTER_SUGGEST_MAX = 12000;   // Zeichen des abgeschlossenen Textes, die in den Auftrag gehen
+function matterSuggestPrompt(corpus, terms){
+  const have = (terms || []).map(([t]) => String(t || "")).filter(Boolean);
+  return "Aus dem folgenden abgeschlossenen Buchtext schlage Begriffe für ein Glossar vor.\n\n"
+    + "Regeln: nur Begriffe, die im Text vorkommen und eine Erklärung brauchen; keine Namen von Figuren; keine Begriffe, "
+    + `die schon im Glossar stehen (${have.length ? have.join(", ") : "noch keine"}); je Zeile genau ein Vorschlag im `
+    + "Format „Begriff | Erklärung in einem Satz | Fundstelle“ (Kapitel oder Abschnitt); höchstens 8 Vorschläge, "
+    + `keine Einleitung, keine Nummerierung.\n\nText:\n\n${corpus}`;
+}
+/* Antwort lesen: „Begriff | Erklärung | Fundstelle“ je Zeile, Aufzählungszeichen und Nummern erlaubt */
+function matterSuggestParse(text){
+  const out = [];
+  for (const line of String(text || "").split(/\r?\n/)){
+    const m = /^\s*(?:[-*•]|\d+[.)])?\s*(.+?)\s*\|\s*(.+?)\s*(?:\|\s*(.*?)\s*)?$/.exec(line);
+    if (!m) continue;
+    const term = m[1].replace(/^[„"']+|[“"']+$/g, "").trim(), explanation = m[2].trim(), source = String(m[3] || "").trim();
+    if (!term || !explanation || term.includes(":") || term.length > 60) continue;
+    out.push({term, explanation, source});
+  }
+  return out;
+}
+/* Nur Neues: was schon im Glossar steht oder im selben Vorschlag doppelt vorkommt, fällt weg */
+function matterSuggestNew(list, entries){
+  const have = new Set((entries || []).map(([t]) => matterTermKey(t))), out = [];
+  for (const s of list || []){
+    const k = matterTermKey(s && s.term); if (!s || !s.term || !k || have.has(k)) continue;
+    have.add(k); out.push(s);
+  }
+  return out;
+}
+/* Abgeschlossener Text des Buchs mit Kapitel- und Abschnittstitel als Fundstelle; leer, wenn nichts abgeschlossen ist */
+async function matterApprovedCorpus(){
+  const parts = [];
+  for (const ch of (typeof chapters === "function" ? chapters() : []) || []){
+    for (const s of ch.sections || []){
+      let t = ""; try { t = (await getFile(s.path, S.readRef, true)).text; } catch (e) { continue; }
+      if (!((front(t).approvals || {}).section)) continue;
+      const body = msOf(t).trim(); if (!body) continue;
+      parts.push(`## ${ch.title || ch.id} · ${s.title || s.id}\n\n${body}`);
+    }
+  }
+  return parts.join("\n\n");
+}
+/* matter.glossary.suggest: Vorschläge holen und als Auswahl zeigen; nichts schreiben */
+async function matterGlossarySuggest(d){
+  const item = matterFind((d && d.matter_id) || "glossary");
+  S.glossSuggest = null;
+  if (!item){ S.msg = {kind:"err", html:esc("Es gibt noch kein Glossar. Lege es zuerst an.")}; return show("matter"); }
+  if (typeof S.sample !== "function"){
+    S.msg = {kind:"warn", html:"<b>Kein KI-Dienst eingeschaltet, der sofort antwortet.</b> "
+      + (typeof gwSofortMeldung === "function" ? gwSofortMeldung() : esc("Einstellungen › KI"))};
+    return show("matter", "glossary");
+  }
+  busy("Vorschläge werden geholt …");
+  try {
+    const cur = await getFile(item.path, S.readRef, true), [, entries] = matterSplit(cur.text);
+    const corpus = (await matterApprovedCorpus()).slice(0, MATTER_SUGGEST_MAX);
+    if (!corpus) throw {message:"Es gibt noch keinen abgeschlossenen Abschnitt. Begriffe schlägt die App erst aus abgeschlossenem Text vor; „Abschließen“ steht im Abschnitt."};
+    const res = await S.sample([{role:"user", content:matterSuggestPrompt(corpus, entries)}],
+      {system:"Du hilfst beim Glossar eines Buchs. Antworte nur mit den Zeilen im verlangten Format, ohne Vorrede."});
+    const neu = matterSuggestNew(matterSuggestParse(res && res.text), entries);
+    S.glossSuggest = {matter:item.id, items:neu, model:String((res && res.model) || "")};
+    S.msg = neu.length ? {kind:"ok", html:`<b>${neu.length} Vorschläge</b> aus dem abgeschlossenen Text. Anhaken, was ins Glossar soll; geschrieben wird erst dann.`}
+      : {kind:"info", html:esc("Der Dienst hat keine neuen Begriffe vorgeschlagen: alles Genannte steht schon im Glossar.")};
+  } catch (e) {
+    S.msg = e && e.setup ? {kind:"warn", html:esc(e.message) + (typeof gwSofortSetupHtml === "function" ? " " + gwSofortSetupHtml() : "")} : failMsg(e);
+  }
+  return show("matter", "glossary");
+}
+/* Auswahl der Vorschläge aufnehmen: ein Commit über matter.glossary.update, nur die angehakten Begriffe */
+async function matterSuggestTake(picks){
+  const sug = S.glossSuggest;
+  if (!sug || !sug.items.length) { S.msg = {kind:"warn", html:esc("Es stehen keine Vorschläge bereit. „Begriffe vorschlagen“ holt neue.")}; return show("matter", "glossary"); }
+  const set = (picks || []).map(i => sug.items[i]).filter(Boolean).map(s => ({term:s.term, explanation:s.explanation}));
+  if (!set.length) { S.msg = {kind:"warn", html:esc("Nichts angehakt. Wähle die Begriffe, die ins Glossar sollen.")}; return show("matter", "glossary"); }
+  S.glossSuggest = null;
+  return matterGlossaryUpdate({matter_id:sug.matter, set});
+}
+/* Karte unter dem Glossar: Knopf, Vorschläge, Auswahl; ohne Dienst steht der Grund da, kein grauer Knopf */
+function matterSuggestCard(item){
+  const sug = S.glossSuggest && S.glossSuggest.matter === item.id ? S.glossSuggest : null;
+  const bereit = typeof S.sample === "function";
+  const rows = sug && sug.items.length ? sug.items.map((s, i) => `<label style="display:block;margin:8px 0;font-size:var(--font-13)"><input type="checkbox" data-gloss-pick="${i}" checked>
+      <b>${esc(s.term)}</b>${s.source ? ` <span class="dim">· ${esc(s.source)}</span>` : ""}<br><span class="dim" style="margin-left:20px;display:inline-block">${esc(s.explanation)}</span></label>`).join("") : "";
+  const actions = sug && sug.items.length
+    ? `<div class="row" style="gap:8px;margin-top:6px"><button class="btn pri" data-gloss-take>Ausgewählte aufnehmen</button><button class="btn" data-gloss-drop>Verwerfen</button></div>`
+    : `<div class="row" style="gap:8px;margin-top:6px"><button class="btn" data-gloss-suggest>Begriffe vorschlagen</button></div>`;
+  return `<section class="card" style="margin-top:12px"><b>Glossarbegriffe vorschlagen</b>
+    <p class="dim" style="margin:6px 0">Vorschläge aus dem abgeschlossenen Text mit Erklärungsentwurf und Fundstelle. Aufgenommen wird nur, was angehakt ist, und zwar in einem Commit.
+    ${bereit ? "" : "<b>Kein KI-Dienst eingeschaltet, der sofort antwortet.</b> Ohne Dienst bleibt der Knopf weg; der Weg steht in Einstellungen › KI."}</p>
+    ${actions}${rows}</section>`;
+}
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.glossary.update": data => matterGlossaryUpdate(data || {}), "matter.glossary.from_series": data => matterFromSeries(data),
-  "matter.glossary.to_series": data => matterToSeries(data)});
+  "matter.glossary.to_series": data => matterToSeries(data), "matter.glossary.suggest": data => matterGlossarySuggest(data || {})});
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-gloss-suggest], [data-gloss-take], [data-gloss-drop]");
+    if (!b) return;
+    ev.preventDefault();
+    try {
+      if (b.hasAttribute("data-gloss-suggest")) return await matterGlossarySuggest({matter_id:"glossary"});
+      if (b.hasAttribute("data-gloss-drop")){ S.glossSuggest = null; S.msg = {kind:"info", html:esc("Vorschläge verworfen. Ins Glossar wurde nichts geschrieben.")}; return show("matter", "glossary"); }
+      const picks = [...document.querySelectorAll("[data-gloss-pick]")].filter(x => x.checked).map(x => Number(x.dataset.glossPick));
+      return await matterSuggestTake(picks);
+    } catch (e) { S.msg = failMsg(e); return show("matter", "glossary"); }
+  });
+}

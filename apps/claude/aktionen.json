@@ -216,8 +216,8 @@
       "state": "chat",
       "version": null,
       "reason": {
-        "de": "Das geht im Chat.",
-        "en": "Available in the chat."
+        "de": "Braucht einen Bilddienst, und die App ruft keinen auf: das geänderte Bild entsteht im Chat und wird dort als Variante mit Eingabebild abgelegt.",
+        "en": "Needs an image service, and the app calls none: the changed image is created in the chat and filed there as a variant with the input image."
       }
     },
     "figurenbild.pick": {
@@ -261,11 +261,11 @@
       }
     },
     "image.prompt": {
-      "state": "spaeter",
-      "version": "1.9.0",
+      "state": "web",
+      "version": "2.0.0",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Geht in der eigenen Web-App ohne KI-Dienst: der Bild-Auftrag wird im Browser zusammengesetzt und zum Kopieren ausgegeben, nichts wird geschrieben.",
+        "en": "Works in the standalone web app without an AI service: the image prompt is composed in the browser and offered for copying; nothing is written."
       }
     },
     "import.apply": {
@@ -365,11 +365,11 @@
       }
     },
     "matter.glossary.suggest": {
-      "state": "spaeter",
-      "version": "1.8.9",
+      "state": "web",
+      "version": "2.0.0",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Geht in der eigenen Web-App über den eingeschalteten KI-Dienst; übernommen wird nur, was angehakt ist. Ohne Dienst nennt die Ansicht den Grund.",
+        "en": "Works in the standalone web app through the enabled AI service; only checked suggestions are added. Without a service the view states the reason."
       }
     },
     "matter.glossary.to_series": {
@@ -677,19 +677,19 @@
       }
     },
     "wizard.answer": {
-      "state": "chat",
-      "version": null,
+      "state": "web",
+      "version": "2.0.0",
       "reason": {
-        "de": "Das geht im Chat.",
-        "en": "Available in the chat."
+        "de": "Geht in der eigenen Web-App: die Assistenten-Fragen stehen im Buch-Einstieg, die Antworten gehen beim Anlegen in ghostwriter.yml.",
+        "en": "Works in the standalone web app: the assistant questions sit in the new-book form and the answers are written to ghostwriter.yml when the book is created."
       }
     },
     "wizard.skip": {
-      "state": "chat",
-      "version": null,
+      "state": "web",
+      "version": "2.0.0",
       "reason": {
-        "de": "Das geht im Chat.",
-        "en": "Available in the chat."
+        "de": "Geht in der eigenen Web-App: ein Schritt lässt sich überspringen, die Angabe bleibt offen und wird nicht geschrieben.",
+        "en": "Works in the standalone web app: a step can be skipped, the answer stays open and nothing is written."
       }
     },
     "character.talk.capture": {

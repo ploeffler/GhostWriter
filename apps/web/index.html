@@ -6494,7 +6494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.31", APP_BUILD = "5ef93a55887a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.31", APP_BUILD = "1682ca67d852", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -14123,7 +14123,8 @@ async function kiFigurenPanel(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" name="merkmale" value="${esc((style.merkmale || []).join(", "))}" placeholder="Merkmale (Komma)" style="max-width:320px"><input class="in" name="ausschluesse" value="${esc((style.ausschluesse || []).join(", "))}" placeholder="Ausschlüsse (Komma)" style="max-width:320px"></div>
     <textarea class="in" name="freitext" rows="2" placeholder="Freitext" style="width:100%;max-width:760px;margin-top:6px">${esc(style.freitext || "")}</textarea>
     <button class="btn" data-ki-fig-style-save style="margin-top:6px">Bildstil speichern</button></form>`;
-  return `<section class="card"><b>Figurenbilder</b><p class="dim" style="margin:6px 0">Varianten je Figur. „Gewählt“ ist nur eine Auswahl, keine Referenzfreigabe; neue Bilder und Änderungen entstehen im Chat.</p>${rows || '<p class="dim">Keine Figuren im Buch.</p>'}</section>
+  return `<section class="card"><b>Figurenbilder</b><p class="dim" style="margin:6px 0">Varianten je Figur. „Gewählt“ ist nur eine Auswahl, keine Referenzfreigabe.
+    <b>Gezielte Änderung (<code>figurenbild.change</code>) geht nur im Chat:</b> sie braucht einen Bilddienst, und diese App ruft keinen auf. Im Chat entsteht die Änderung als neue Variante mit dem bisherigen Bild als Eingabe; hier wählst du sie danach aus.</p>${rows || '<p class="dim">Keine Figuren im Buch.</p>'}</section>
     <section class="card"><b>Bildstil</b><p class="dim" style="margin:6px 0">Gilt für neue Figurenbilder. Leere Felder bleiben unverändert.</p>${styleForm}</section>`;
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
@@ -16918,12 +16919,12 @@ function setProjectFields(text, fields){
   }
   return lines.join("");
 }
-/* Felder im Block structure setzen; fehlende Felder hinter den vorhandenen einfügen (library.py set_structure_fields, #707) */
-function setStructureFields(text, fields){
-  const lines = text.split(/(?<=\n)/), start = lines.findIndex(l => /^structure:\s*(#.*)?\n?$/.test(l));
+/* Felder eines Blocks setzen; fehlende Felder hinter den vorhandenen einfügen, fehlende Blöcke am Ende anlegen (library.py set_structure_fields, #707) */
+function setBlockFields(text, block, fields){
+  const lines = text.split(/(?<=\n)/), start = lines.findIndex(l => new RegExp("^" + block + ":\\s*(#.*)?\\n?$").test(l));
   if (start < 0){
     if (!Object.keys(fields).length) return text;
-    return text.replace(/\s*$/, "\n") + "structure:\n" + Object.entries(fields).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}\n`).join("");
+    return text.replace(/\s*$/, "\n") + block + ":\n" + Object.entries(fields).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}\n`).join("");
   }
   let end = start + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]) || /^-\s/.test(lines[end]))) end++;
@@ -16940,15 +16941,165 @@ function setStructureFields(text, fields){
   }
   return lines.join("");
 }
+function setStructureFields(text, fields){ return setBlockFields(text, "structure", fields); }
+/* Felder aus mehreren Blöcken in einem Zug: ["project.book_type", "sachbuch"], ["changes.auto_merge", true] … */
+function bookSetFields(text, pairs){
+  let out = text;
+  for (const [path, value] of pairs || []){
+    const i = String(path).indexOf(".");
+    out = setBlockFields(out, i > 0 ? path.slice(0, i) : "project", {[i > 0 ? path.slice(i + 1) : path]: value});
+  }
+  return out;
+}
+
+/* ---------- Assistenten-Fragen im Buch-Einstieg (#81; wizard.answer, wizard.skip; #1873 Q560) ----------
+   Die Schritte mit festen Antwortmöglichkeiten aus templates/wizard-choices.yml stehen als Karten unter dem Formular;
+   das sind dieselben Karten, die der Chat zeigt. Antworten werden gesammelt (S.bookAnswers) und beim Anlegen in
+   ghostwriter.yml geschrieben: project.*, changes.auto_merge, ai_disclosure.mode. „Überspringen“ (wizard.skip) lässt
+   die Angabe offen und schreibt nichts. Vor der Freigabe der Struktur wird wie im Chat nichts geschrieben – hier
+   entsteht alles in dem einen Commit, der das Buch anlegt. structure.subsections gehört weiter dem Schalter im Formular. */
+const BOOK_WIZ_STEPS = ["wizard.4", "wizard.5", "wizard.6", "wizard.12", "wizard.13", "wizard.14"];
+async function bookWizardSteps(def){
+  if (Array.isArray(S.bookWizardCache)) return S.bookWizardCache;
+  let doc = {};
+  try { doc = window.jsyaml.load((await getFile("templates/wizard-choices.yml", def || await defaultBranch(), true)).text) || {}; } catch (e) { doc = {}; }
+  const steps = doc.steps || {}, out = [];
+  for (const id of BOOK_WIZ_STEPS){
+    const st = steps[id]; if (!st || !Array.isArray(st.questions)) continue;
+    out.push({id, title:st.title || "", subtitle:st.subtitle || "", note:st.note || "",
+      questions:st.questions.filter(q => q && q.key).map(q => ({key:String(q.key), field:String(q.field || ""), header:String(q.header || ""), text:String(q.text || ""), multi:!!q.multi,
+        options:(q.options || []).filter(o => o && o.value != null).map(o => ({value:String(o.value), label:String(o.label || o.value), desc:String(o.desc || ""), recommended:!!o.recommended}))}))});
+  }
+  S.bookWizardCache = out;
+  return out;
+}
+/* Antworten und Übersprungenes merken; die Feingliederung (Schritt 5) setzt denselben Schalter wie das Formular */
+function bookWizardApply(stepId, answers, skip){
+  const id = String(stepId || ""); if (!id) return {};
+  S.bookAnswers = S.bookAnswers || {}; S.bookSkip = S.bookSkip || {};
+  if (skip){ S.bookSkip[id] = true; delete S.bookAnswers[id]; }
+  else {
+    S.bookSkip[id] = false;
+    S.bookAnswers[id] = Object.assign({}, S.bookAnswers[id] || {}, answers || {});
+    const sub = S.bookAnswers[id].subsections;
+    if (sub !== undefined && sub !== null) S.bookSubsections = String(sub) === "true";
+  }
+  return S.bookAnswers;
+}
+/* Eine Antwort in den Wert des Felds übersetzen; undefined = nicht schreiben. Eigene Antworten gelten nur, wo Text steht. */
+function bookWizardValue(q, raw){
+  const other = raw && typeof raw === "object" && !Array.isArray(raw) ? String(raw.other || "").trim() : "";
+  const field = q.field;
+  if (field === "structure.subsections" || field === "changes.auto_merge"){
+    if (raw === undefined || raw === null || raw === "") return undefined;
+    return String(raw) === "true";
+  }
+  if (field === "project.language"){ const v = other || String(raw == null ? "" : raw); return /^[a-z]{2,3}(-[A-Za-z]{2,8})?$/.test(v) ? v : undefined; }
+  if (field === "project.translations_planned"){
+    const list = (Array.isArray(raw) ? raw : [raw]).map(x => x && typeof x === "object" ? String(x.other || "").trim() : String(x == null ? "" : x));
+    const codes = list.filter(x => x && x !== "keine" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(x));
+    return codes.length ? codes : (list.includes("keine") ? [] : undefined);
+  }
+  if (field === "ai_disclosure.mode"){ const v = String(raw == null ? "" : raw); return ["functions", "short", "detailed", "custom"].includes(v) ? v : undefined; }
+  const v = other || String(raw == null ? "" : raw).trim();
+  if (!v) return undefined;
+  if (field === "project.target_audience"){ const opt = q.options.find(o => o.value === raw); return opt ? opt.label : v; }
+  return v;
+}
+/* Antworten zu Feldern in der Reihenfolge der Karten; zwei Antworten auf dasselbe Textfeld stehen mit „·“ nebeneinander */
+function bookWizardFields(steps, answers, skipped){
+  const map = new Map();
+  for (const st of steps || []){
+    if ((skipped || {})[st.id]) continue;
+    const a = (answers || {})[st.id] || {};
+    for (const q of st.questions){
+      if (!q.field || q.field === "structure.subsections") continue;
+      const v = bookWizardValue(q, a[q.key]);
+      if (v === undefined) continue;
+      const before = map.get(q.field);
+      if (before !== undefined && Array.isArray(before) && Array.isArray(v)) map.set(q.field, before.concat(v));
+      else if (before !== undefined && q.field === "project.target_audience") map.set(q.field, `${before} · ${v}`);
+      else map.set(q.field, v);
+    }
+  }
+  return [...map.entries()];
+}
+/* Die Antworten aus dem Formular lesen (nur im Browser); null, wenn keine Karte steht */
+function bookWizardRead(){
+  if (typeof document === "undefined" || !document.querySelectorAll) return null;
+  const inputs = document.querySelectorAll("[data-wz-step]");
+  if (!inputs.length) return null;
+  const answers = {}, skipped = {}, others = {};
+  for (const el of inputs){
+    const step = el.dataset.wzStep, key = el.dataset.wzQ;
+    if (el.hasAttribute("data-wz-skip")){ if (el.checked) skipped[step] = true; continue; }
+    if (el.hasAttribute("data-wz-other")){ const t = String(el.value || "").trim(); if (t) others[`${step}|${key}`] = t; continue; }
+    if (!el.checked) continue;
+    const a = answers[step] = answers[step] || {}, val = el.dataset.wzVal;
+    if (el.dataset.wzMulti === "1") a[key] = (a[key] || []).concat([val]); else a[key] = val;
+  }
+  for (const [k, text] of Object.entries(others)){
+    const [step, key] = k.split("|"), a = answers[step] = answers[step] || {};
+    a[key] = Array.isArray(a[key]) ? a[key].filter(x => x !== "keine").concat([{other:text}]) : {other:text};
+  }
+  return {answers, skipped};
+}
+function bookWizardCard(steps, answers, skipped){
+  if (!steps || !steps.length) return "";
+  answers = answers || {}; skipped = skipped || {};
+  const blocks = steps.map((st, i) => {
+    const a = answers[st.id] || {}, sk = !!skipped[st.id];
+    const qs = st.questions.map(q => {
+      const cur = a[q.key], other = cur && typeof cur === "object" && !Array.isArray(cur) ? String(cur.other || "") : "";
+      const opts = q.options.map(o => {
+        const on = Array.isArray(cur) ? cur.includes(o.value) : cur === o.value;
+        return `<label style="display:flex;gap:8px;align-items:flex-start;margin:3px 0;font-size:var(--font-13);cursor:pointer"><input type="${q.multi ? "checkbox" : "radio"}" name="wz-${esc(st.id)}-${esc(q.key)}" data-wz-step="${esc(st.id)}" data-wz-q="${esc(q.key)}" data-wz-val="${esc(o.value)}"${q.multi ? ' data-wz-multi="1"' : ""}${on ? " checked" : ""} style="margin-top:3px">
+          <span><b>${esc(o.label)}</b>${o.desc ? `<br><span class="dim" style="font-size:var(--font-12)">${esc(o.desc)}</span>` : ""}${o.recommended ? ' <span class="dim" style="font-size:var(--font-12)">· empfohlen</span>' : ""}</span></label>`;
+      }).join("");
+      return `<div style="margin:8px 0"><div class="dim" style="font-size:var(--font-12)">${esc(q.header)}</div><div style="font-size:var(--font-13)">${esc(q.text)}</div>${opts}
+        <input class="in" data-wz-step="${esc(st.id)}" data-wz-q="${esc(q.key)}" data-wz-other value="${esc(other)}" placeholder="Andere Antwort (optional)" style="max-width:360px;margin-top:2px"></div>`;
+    }).join("");
+    return `<details style="margin:8px 0"${i === 0 ? " open" : ""}><summary><b>${esc(st.subtitle || st.id)}</b>${sk ? ' <span class="dim">· übersprungen</span>' : ""}</summary>
+      <div style="padding:6px 0 2px">${qs}
+      <label class="dim" style="display:block;margin-top:6px;font-size:var(--font-12);cursor:pointer"><input type="checkbox" data-wz-step="${esc(st.id)}" data-wz-skip${sk ? " checked" : ""}> Diesen Schritt überspringen (Angabe bleibt offen)</label>
+      ${st.note ? `<p class="dim" style="font-size:var(--font-12);margin:6px 0 0">${esc(st.note)}</p>` : ""}</div></details>`;
+  }).join("");
+  return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">
+    <b>Assistenten-Fragen</b><p class="dim" style="font-size:var(--font-12);margin:4px 0 0">Dieselben Auswahlkarten wie im Chat (<code>templates/wizard-choices.yml</code>). Die Antworten gehen beim Anlegen in <code>ghostwriter.yml</code>; übersprungene Angaben bleiben offen.</p>${blocks}</div>`;
+}
+/* wizard.answer und wizard.skip: Antwort übernehmen und das Formular neu zeigen */
+async function bookWizardAction(d, skip){
+  const step = String((d && d.step) || "");
+  if (!step){ S.msg = {kind:"warn", html:esc("Die Auswahlkarte nennt den Schritt als „step“.")}; return show("library"); }
+  bookWizardApply(step, (d && d.answers) || {}, skip);
+  if (S.view === "form" && S.bookForm){
+    S.bookForm = Object.assign({}, S.bookForm, {SUBSECTIONS:!!S.bookSubsections});
+    return bookShowForm(S.bookForm);
+  }
+  S.msg = {kind:"ok", html:skip ? `<b>${esc(step)} übersprungen.</b> Die Angabe bleibt offen; sie gilt, wenn du „Neues Buch“ anlegst.`
+    : `<b>Antwort zu ${esc(step)} gemerkt.</b> Sie gilt, wenn du „Neues Buch“ anlegst.`};
+  return show("library");
+}
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("change", ev => {
+    const el = ev.target;
+    if (!el || !el.hasAttribute || !el.hasAttribute("data-wz-step")) return;
+    const read = bookWizardRead(); if (!read) return;
+    S.bookAnswers = read.answers; S.bookSkip = read.skipped;
+    const sub = (read.answers["wizard.5"] || {}).subsections;
+    if (sub !== undefined) S.bookSubsections = String(sub) === "true";
+  });
+}
 /* Feingliederung (#707): Zusatzfeld unter dem Buchformular; der Wert wird beim Anlegen in structure.subsections geschrieben. */
 function bookSubsectionsExtra(checked){
   return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">`
     + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:var(--font-14);cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
     + `<span><b>Feingliederung</b><br><span style="font-size:var(--font-12);color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
 }
-function bookShowForm(data){
+async function bookShowForm(data){
   S.bookSubsections = !!(data && data.SUBSECTIONS);
-  form("buch-anlegen", data, bookSubsectionsExtra(S.bookSubsections));
+  const steps = await bookWizardSteps();
+  form("buch-anlegen", data, bookSubsectionsExtra(S.bookSubsections) + bookWizardCard(steps, S.bookAnswers, S.bookSkip));
   if (typeof document === "undefined") return;
   const box = document.getElementById("gw-sub");
   if (box){ S.bookSubsections = box.checked; box.addEventListener("change", () => { S.bookSubsections = box.checked; }); }
@@ -16972,7 +17123,7 @@ async function bookFormData(draft, soft){
 }
 async function bookCreateOpen(data){
   S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.bookSubsections = false;
-  try { bookShowForm(await bookFormData(data)); }
+  try { S.bookForm = await bookFormData(data); await bookShowForm(S.bookForm); }
   catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; show("library"); }
 }
 async function bookCreate(d){
@@ -16998,6 +17149,9 @@ async function bookCreate(d){
     if (check.taken.length) return again(check.taken.join("; "));
     let cfgText = setProjectFields(cfgFile.text, {working_title:title, title_short:short, author});
     if (subsections) cfgText = setStructureFields(cfgText, {subsections:true});
+    const read = bookWizardRead(), wizAnswers = (d && d.answers) || (read && read.answers) || S.bookAnswers || {}, wizSkip = (d && d.skipped) || (read && read.skipped) || S.bookSkip || {};
+    const wiz = bookWizardFields(await bookWizardSteps(def), wizAnswers, wizSkip);   // Assistenten-Fragen (#1873): wizard.answer / wizard.skip
+    if (wiz.length) cfgText = bookSetFields(cfgText, wiz);
     const files = [{path:"ghostwriter.yml", content:cfgText}];
     let hasState = true; try { await getFile(".ghostwriter/update.yml", def, true); } catch (e) { hasState = false; }
     if (!hasState) files.push({path:".ghostwriter/update.yml", content:window.jsyaml.dump({upstream:man.upstream, version:man.version, commit:cfgFile.commit || "", updated_at:new Date().toISOString().replace(/\.\d+Z$/, "Z"), skipped_workflows:[]}, {lineWidth:-1})});
@@ -17013,13 +17167,14 @@ async function bookCreate(d){
     S.msg = {kind:volume === -1 ? "warn" : "ok", html:`<b>Neues Buch „${esc(title)}“ angelegt</b> (${esc(check.branch)}).` + (volume > 0 ? ` Es ist Band ${volume} der Serie „${esc(sy.title || sid)}“.` : "")
       + (volume === -1 ? ` Der Eintrag in der Serie ist nicht gelungen: ${esc(S.seriesErr)} Trage das Buch in der Serie nach.` : "")
       + " Der Einstiegsdialog (Gliederung, Stil) läuft im Chat auf diesem Buch. Im Bücherregal steht es als „im Aufbau“; „Neu laden“ holt es von GitHub, sobald die Action „Bücherregal aktualisieren“ gelaufen ist."};
-    S.bookSubsections = false; S.from = null; return show("library");
+    S.bookSubsections = false; S.bookAnswers = {}; S.bookSkip = {}; S.from = null; return show("library");
   } catch (e) {
     if (e && e.status === 422 && /Reference already exists/i.test(e.message || "")) return again("Branch gibt es schon (inzwischen angelegt).");
     S.msg = {kind:"err", html:"<b>Nicht angelegt.</b> " + esc(errText(e))}; S.from = {view:"library"}; return show("library");
   }
 }
-GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"library.book.create.open": data => bookCreateOpen(data), "library.book.create": data => bookCreate(data || {})});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"library.book.create.open": data => bookCreateOpen(data), "library.book.create": data => bookCreate(data || {}),
+  "wizard.answer": data => bookWizardAction(data || {}, false), "wizard.skip": data => bookWizardAction(data || {}, true)});
 /* ---------- Vor- und Nachspann (#951, view.matter) ----------
    „Vor- und Nachspann“ in der Projektübersicht zeigt die Liste der möglichen Teile (Widget „vor-nachspann“), ein Teil öffnet sich mit dem Widget „teil-bearbeiten“.
    Nur lesend, wie scripts/render_view.py matter_view(): Ziel, Manuskript, offene Marker, Freigaben, Verfasser und Ort/Datum, Begriffe des Glossars. Anlegen und Speichern
@@ -17089,7 +17244,8 @@ async function matterView(id){
       return show("matter");
     }
     if (!item){ S.msg = {kind:"err", html:esc(`Das Buch enthält „${id}“ noch nicht. Vorhandene Teile: ${matterItems().map(i => i.title).join(", ") || "keine"}. Anlegen geht im Chat.`)}; return show("matter"); }
-    return widget("teil-bearbeiten", await matterPartData(item));
+    const data = await matterPartData(item);
+    return widget("teil-bearbeiten", data, item.kind === "glossary" && typeof matterSuggestCard === "function" ? matterSuggestCard(item) : "");   // Vorschläge (#1873, matter.glossary.suggest)
   } catch (e) { S.msg = {kind:"err", html:"<b>Vor- und Nachspann ließen sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {matter:matterView});
@@ -17233,7 +17389,7 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.create": data 
      remove und set (glossary-remove, glossary-set). Ein Begriff darf keinen Doppelpunkt enthalten und braucht eine Erklärung; ein abgeschlossenes Glossar behält seinen Text.
    - matter.glossary.from_series: Begriff der Serie (series/<ser-id>/glossary.yml, Standard-Branch) ins Glossar des Buchs übernehmen bzw. die Kopie angleichen (ein Commit im Buch).
    - matter.glossary.to_series: Begriff des Buchs mit seiner Erklärung in die Serie übernehmen: ein Commit direkt auf dem Standard-Branch (kein Änderungspaket), wie bei den Figuren der Serie.
-   `matter.glossary.suggest` braucht eine KI und bleibt bei den KI-Aktionen. Der Vergleich der Begriffe mit der Serie (Block SERIES_TERMS) steht in matterSeriesTerms() (compare_terms in scripts/series.py). */
+   `matter.glossary.suggest` schlägt Begriffe aus dem abgeschlossenen Text vor (#58, #1873): über den eingeschalteten KI-Dienst, als Auswahl, ohne Schreiben bis zum Anhaken. Der Vergleich der Begriffe mit der Serie (Block SERIES_TERMS) steht in matterSeriesTerms() (compare_terms in scripts/series.py). */
 const MATTER_TERM_STATE = {missing:"nur in der Serie (gilt per Verweis)", same:"im Buch, gleich wie Serie", differs:"im Buch, weicht von der Serie ab", own:"nur in diesem Buch"};
 const matterTermKey = t => String(t || "").trim().toLowerCase().replace(/ß/g, "ss");
 /* Begriffe der Serie gegen das Glossar des Bandes: [{term, text, state, book_text}] mit state missing | same | differs, dazu own (nur im Buch); entries: [[Begriff, Erklärung]] */
@@ -17328,8 +17484,118 @@ async function matterToSeries(d){
   } catch (e) { S.msg = failMsg(e); }
   S.from = null; show("matter", "glossary");
 }
+/* ---------- Begriffe vorschlagen (#58, matter.glossary.suggest; Web-App #1873, Q560) ----------
+   Vorschläge kommen aus dem abgeschlossenen Text des Buchs (Abschnitte mit `approvals.section`) über den direkten
+   KI-Dienst aus 1.9.30 (`S.sample`, gwSofortSample). Gezeigt werden Begriff, Erklärungsentwurf und Fundstelle;
+   geschrieben wird nichts, bis der Benutzer Vorschläge anhakt – dann läuft `matter.glossary.update` (ein Commit).
+   Ohne Dienst nennt die Ansicht den Grund im Klartext und den Weg zu Einstellungen › KI statt eines grauen Knopfs. */
+const MATTER_SUGGEST_MAX = 12000;   // Zeichen des abgeschlossenen Textes, die in den Auftrag gehen
+function matterSuggestPrompt(corpus, terms){
+  const have = (terms || []).map(([t]) => String(t || "")).filter(Boolean);
+  return "Aus dem folgenden abgeschlossenen Buchtext schlage Begriffe für ein Glossar vor.\n\n"
+    + "Regeln: nur Begriffe, die im Text vorkommen und eine Erklärung brauchen; keine Namen von Figuren; keine Begriffe, "
+    + `die schon im Glossar stehen (${have.length ? have.join(", ") : "noch keine"}); je Zeile genau ein Vorschlag im `
+    + "Format „Begriff | Erklärung in einem Satz | Fundstelle“ (Kapitel oder Abschnitt); höchstens 8 Vorschläge, "
+    + `keine Einleitung, keine Nummerierung.\n\nText:\n\n${corpus}`;
+}
+/* Antwort lesen: „Begriff | Erklärung | Fundstelle“ je Zeile, Aufzählungszeichen und Nummern erlaubt */
+function matterSuggestParse(text){
+  const out = [];
+  for (const line of String(text || "").split(/\r?\n/)){
+    const m = /^\s*(?:[-*•]|\d+[.)])?\s*(.+?)\s*\|\s*(.+?)\s*(?:\|\s*(.*?)\s*)?$/.exec(line);
+    if (!m) continue;
+    const term = m[1].replace(/^[„"']+|[“"']+$/g, "").trim(), explanation = m[2].trim(), source = String(m[3] || "").trim();
+    if (!term || !explanation || term.includes(":") || term.length > 60) continue;
+    out.push({term, explanation, source});
+  }
+  return out;
+}
+/* Nur Neues: was schon im Glossar steht oder im selben Vorschlag doppelt vorkommt, fällt weg */
+function matterSuggestNew(list, entries){
+  const have = new Set((entries || []).map(([t]) => matterTermKey(t))), out = [];
+  for (const s of list || []){
+    const k = matterTermKey(s && s.term); if (!s || !s.term || !k || have.has(k)) continue;
+    have.add(k); out.push(s);
+  }
+  return out;
+}
+/* Abgeschlossener Text des Buchs mit Kapitel- und Abschnittstitel als Fundstelle; leer, wenn nichts abgeschlossen ist */
+async function matterApprovedCorpus(){
+  const parts = [];
+  for (const ch of (typeof chapters === "function" ? chapters() : []) || []){
+    for (const s of ch.sections || []){
+      let t = ""; try { t = (await getFile(s.path, S.readRef, true)).text; } catch (e) { continue; }
+      if (!((front(t).approvals || {}).section)) continue;
+      const body = msOf(t).trim(); if (!body) continue;
+      parts.push(`## ${ch.title || ch.id} · ${s.title || s.id}\n\n${body}`);
+    }
+  }
+  return parts.join("\n\n");
+}
+/* matter.glossary.suggest: Vorschläge holen und als Auswahl zeigen; nichts schreiben */
+async function matterGlossarySuggest(d){
+  const item = matterFind((d && d.matter_id) || "glossary");
+  S.glossSuggest = null;
+  if (!item){ S.msg = {kind:"err", html:esc("Es gibt noch kein Glossar. Lege es zuerst an.")}; return show("matter"); }
+  if (typeof S.sample !== "function"){
+    S.msg = {kind:"warn", html:"<b>Kein KI-Dienst eingeschaltet, der sofort antwortet.</b> "
+      + (typeof gwSofortMeldung === "function" ? gwSofortMeldung() : esc("Einstellungen › KI"))};
+    return show("matter", "glossary");
+  }
+  busy("Vorschläge werden geholt …");
+  try {
+    const cur = await getFile(item.path, S.readRef, true), [, entries] = matterSplit(cur.text);
+    const corpus = (await matterApprovedCorpus()).slice(0, MATTER_SUGGEST_MAX);
+    if (!corpus) throw {message:"Es gibt noch keinen abgeschlossenen Abschnitt. Begriffe schlägt die App erst aus abgeschlossenem Text vor; „Abschließen“ steht im Abschnitt."};
+    const res = await S.sample([{role:"user", content:matterSuggestPrompt(corpus, entries)}],
+      {system:"Du hilfst beim Glossar eines Buchs. Antworte nur mit den Zeilen im verlangten Format, ohne Vorrede."});
+    const neu = matterSuggestNew(matterSuggestParse(res && res.text), entries);
+    S.glossSuggest = {matter:item.id, items:neu, model:String((res && res.model) || "")};
+    S.msg = neu.length ? {kind:"ok", html:`<b>${neu.length} Vorschläge</b> aus dem abgeschlossenen Text. Anhaken, was ins Glossar soll; geschrieben wird erst dann.`}
+      : {kind:"info", html:esc("Der Dienst hat keine neuen Begriffe vorgeschlagen: alles Genannte steht schon im Glossar.")};
+  } catch (e) {
+    S.msg = e && e.setup ? {kind:"warn", html:esc(e.message) + (typeof gwSofortSetupHtml === "function" ? " " + gwSofortSetupHtml() : "")} : failMsg(e);
+  }
+  return show("matter", "glossary");
+}
+/* Auswahl der Vorschläge aufnehmen: ein Commit über matter.glossary.update, nur die angehakten Begriffe */
+async function matterSuggestTake(picks){
+  const sug = S.glossSuggest;
+  if (!sug || !sug.items.length) { S.msg = {kind:"warn", html:esc("Es stehen keine Vorschläge bereit. „Begriffe vorschlagen“ holt neue.")}; return show("matter", "glossary"); }
+  const set = (picks || []).map(i => sug.items[i]).filter(Boolean).map(s => ({term:s.term, explanation:s.explanation}));
+  if (!set.length) { S.msg = {kind:"warn", html:esc("Nichts angehakt. Wähle die Begriffe, die ins Glossar sollen.")}; return show("matter", "glossary"); }
+  S.glossSuggest = null;
+  return matterGlossaryUpdate({matter_id:sug.matter, set});
+}
+/* Karte unter dem Glossar: Knopf, Vorschläge, Auswahl; ohne Dienst steht der Grund da, kein grauer Knopf */
+function matterSuggestCard(item){
+  const sug = S.glossSuggest && S.glossSuggest.matter === item.id ? S.glossSuggest : null;
+  const bereit = typeof S.sample === "function";
+  const rows = sug && sug.items.length ? sug.items.map((s, i) => `<label style="display:block;margin:8px 0;font-size:var(--font-13)"><input type="checkbox" data-gloss-pick="${i}" checked>
+      <b>${esc(s.term)}</b>${s.source ? ` <span class="dim">· ${esc(s.source)}</span>` : ""}<br><span class="dim" style="margin-left:20px;display:inline-block">${esc(s.explanation)}</span></label>`).join("") : "";
+  const actions = sug && sug.items.length
+    ? `<div class="row" style="gap:8px;margin-top:6px"><button class="btn pri" data-gloss-take>Ausgewählte aufnehmen</button><button class="btn" data-gloss-drop>Verwerfen</button></div>`
+    : `<div class="row" style="gap:8px;margin-top:6px"><button class="btn" data-gloss-suggest>Begriffe vorschlagen</button></div>`;
+  return `<section class="card" style="margin-top:12px"><b>Glossarbegriffe vorschlagen</b>
+    <p class="dim" style="margin:6px 0">Vorschläge aus dem abgeschlossenen Text mit Erklärungsentwurf und Fundstelle. Aufgenommen wird nur, was angehakt ist, und zwar in einem Commit.
+    ${bereit ? "" : "<b>Kein KI-Dienst eingeschaltet, der sofort antwortet.</b> Ohne Dienst bleibt der Knopf weg; der Weg steht in Einstellungen › KI."}</p>
+    ${actions}${rows}</section>`;
+}
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"matter.glossary.update": data => matterGlossaryUpdate(data || {}), "matter.glossary.from_series": data => matterFromSeries(data),
-  "matter.glossary.to_series": data => matterToSeries(data)});
+  "matter.glossary.to_series": data => matterToSeries(data), "matter.glossary.suggest": data => matterGlossarySuggest(data || {})});
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest && ev.target.closest("[data-gloss-suggest], [data-gloss-take], [data-gloss-drop]");
+    if (!b) return;
+    ev.preventDefault();
+    try {
+      if (b.hasAttribute("data-gloss-suggest")) return await matterGlossarySuggest({matter_id:"glossary"});
+      if (b.hasAttribute("data-gloss-drop")){ S.glossSuggest = null; S.msg = {kind:"info", html:esc("Vorschläge verworfen. Ins Glossar wurde nichts geschrieben.")}; return show("matter", "glossary"); }
+      const picks = [...document.querySelectorAll("[data-gloss-pick]")].filter(x => x.checked).map(x => Number(x.dataset.glossPick));
+      return await matterSuggestTake(picks);
+    } catch (e) { S.msg = failMsg(e); return show("matter", "glossary"); }
+  });
+}
 /* ---------- Bucheinstellungen und Ausgabeoptionen (#1059, #951 Gruppe 1b: project.settings.open/update, project.output.open/update) ----------
    Die Formulare sind die Widgets „projekteinstellungen“ und „ausgabeoptionen“ (ghostwriter-ui). Die Werte kommen aus ghostwriter.yml des Buchs (templates/ui/BEFUELLUNG.md, Aktionstabelle;
    Vorbild für die Daten: scripts/render_view.py project_settings_view und output_view). Gespeichert wird ein Commit auf den Arbeits-Branch (Änderungspaket) wie bei den übrigen
@@ -18258,7 +18524,8 @@ if (typeof document !== "undefined" && document.addEventListener) document.addEv
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
    Schreibend wie scripts/images.py: `image.add` legt ein Bild ab (Datei, `img-….yml`, bei KI-Bildern das Auftragsprotokoll `run-NNN.md`), `image.layout` speichert
-   Lage und Breite, `image.place` setzt `![](bild:img-…)` als eigenen Absatz in den Text. Der Bild-Auftrag (`image.prompt`) bleibt im Chat, weil er einen KI-Dienst braucht. */
+   Lage und Breite, `image.place` setzt `![](bild:img-…)` als eigenen Absatz in den Text. Der Bild-Auftrag (`image.prompt`) wird hier zusammengesetzt wie in
+   scripts/images.py (Stil, Szene, Figuren) und nur angezeigt und kopiert; erzeugen lässt sich das Bild im Chat oder bei einem Bilddienst. */
 const IMG_REF = /!\[([^\]]*)\]\(bild:(img-[a-z0-9][a-z0-9-]*)\)(\{[^}]*\})?/g;
 const IMG_SOURCE = {chat:"im Chat erzeugt", copy:"Prompt kopiert", own:"eigenes Bild"};
 const IMG_POSITIONS = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"];
@@ -18295,7 +18562,7 @@ async function imagesView(id){
   if (!S.book){ S.msg = {kind:"info", html:esc("Bilder gehören zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
   S.imgSec = id;   // Ziel für Lage und Einfügen: das Widget schickt bei image.layout keine Abschnittskennung mit
   crumbs(); busy("Bilder werden geladen …");
-  try { return widget("bilder", await imagesData(id), imgAddCard(id)); }
+  try { const d = await imagesData(id); return widget("bilder", d, imgAddCard(id) + imgPromptCard(imgPromptSeed(id, d))); }
   catch (e) { S.msg = {kind:"err", html:"<b>Die Bilder ließen sich nicht laden.</b> " + esc(errText(e))}; return show(S.sec ? "section" : "project", S.sec ? S.sec.id : undefined); }
 }
 
@@ -18522,6 +18789,106 @@ async function imgShrink(file, maxPx){
   return {bytes:new Uint8Array(await blob.arrayBuffer()), w, h, resized:true};
 }
 
+/* ---------- Bild-Auftrag (#1873, image.prompt; wie build_prompt() in scripts/images.py) ----------
+   Der Auftrag ist Text und braucht keinen KI-Dienst: Bildstil des Buchs, die Szene, für jede beteiligte Figur ihre
+   feste Bildbeschreibung (`visual`, sonst `appearance`, sonst `short`) und die Vorgaben der Art. Bei einer Grafik
+   sind die angegebenen Beschriftungen erwünscht. Angezeigt und kopiert wird der Auftrag; geschrieben wird nichts,
+   erzeugen lässt sich das Bild im Chat oder bei einem Bilddienst. */
+function imgPromptText(o){
+  o = o || {};
+  const kind = o.kind === "graphic" ? "graphic" : "illustration";
+  const labels = (Array.isArray(o.labels) ? o.labels : String(o.labels || "").split(",")).map(x => String(x).trim()).filter(Boolean);
+  if (labels.length && kind !== "graphic") throw {message:"Beschriftungen gibt es nur bei Grafiken."};
+  const scene = String(o.scene || "").trim();
+  if (!scene) throw {message:"Bitte die Szene beschreiben."};
+  const parts = [];
+  if (String(o.style || "").trim()) parts.push(`Stil: ${String(o.style).trim()}`);
+  parts.push(`${kind === "graphic" ? "Grafik" : "Szene"}: ${scene}`);
+  const chars = (o.characters || []).filter(c => c && c.name);
+  if (chars.length) parts.push("Figuren (immer genau so darstellen):\n" + chars.map(c => `- ${c.name}: ${String(c.look || "").trim()}`.replace(/: $/, "")).join("\n"));
+  if (kind === "graphic"){
+    parts.push(labels.length ? "Beschriftungen genau so und gut lesbar (keine weiteren Texte, keine Logos):\n" + labels.map(l => `- „${l}“`).join("\n")
+      : "Beschriftungen nur, wo sie zum Verständnis nötig sind, gut lesbar und richtig geschrieben; keine Logos.");
+    parts.push("Klare, sachliche Darstellung. Hochformat oder Querformat passend zum Inhalt.");
+  } else {
+    parts.push("Ohne Schrift, Buchstaben oder Logos im Bild. Hochformat oder Querformat passend zur Szene.");
+  }
+  return parts.join("\n\n");
+}
+/* Namen (oder Kennungen) aus dem Formular zu Figuren des Buchs; unbekannte Namen sind ein Fehler wie im Skript */
+function imgPromptResolve(names){
+  const list = charItems(), out = [];
+  for (const raw of names || []){
+    const k = String(raw || "").trim().toLowerCase(); if (!k) continue;
+    const hit = list.find(c => [String(c.id), String(c.id).replace(/^char-/, ""), String(c.name || "")].map(x => x.toLowerCase()).includes(k));
+    if (!hit) throw {message:`Figur „${raw}“ nicht gefunden.`};
+    out.push(hit.id);
+  }
+  return out;
+}
+/* Feste Bildbeschreibung je Figur aus ihrem Kopf (character_file in scripts/render_view.py) */
+async function imgPromptChars(ids){
+  const byId = new Map(charItems().map(c => [c.id, c])), out = [];
+  for (const id of ids || []){
+    const c = byId.get(id); if (!c) continue;
+    let head = {};
+    try { head = charParts(await charFile(c)).head || {}; } catch (e) { head = {}; }
+    out.push({name:c.name || c.id, look:String(head.visual || head.appearance || head.short || "")});
+  }
+  return out;
+}
+/* Angaben des Auftrags für den Abschnitt: Stil des Buchs, Szene und Figuren (aus dem Kopf des Abschnitts, sonst aus dem Auftrag) */
+async function imgPromptData(id, d){
+  const tg = imgTarget(id); if (!tg) throw imgMissing(id);
+  const head = front((await getFile(tg.item.path, S.readRef, true)).text), a = d || {};
+  const ids = Array.isArray(a.characters) && a.characters.length ? imgPromptResolve(a.characters) : (head.characters || []);
+  const characters = await imgPromptChars(ids);
+  return {id:tg.item.id, style:String(((S.cfg || {}).images || {}).style || ""), scene:String(a.scene || ""),
+    kind:a.kind === "graphic" ? "graphic" : "illustration", labels:Array.isArray(a.labels) ? a.labels.join(", ") : String(a.labels || ""),
+    characters, names:characters.map(c => c.name)};
+}
+/* Vorgaben für das Formular: Figuren des Abschnitts, dazu Szene und Art aus dem Auftrag, der die Ansicht geöffnet hat */
+function imgPromptSeed(id, d){
+  const a = S.imgPromptArgs && S.imgPromptArgs.section_id === id ? S.imgPromptArgs : {};
+  const secNames = String((d && d.TARGET_CHARACTERS) || "").split(",").map(x => x.trim()).filter(Boolean);
+  return {id, scene:String(a.scene || ""), kind:a.kind === "graphic" ? "graphic" : "illustration",
+    labels:Array.isArray(a.labels) ? a.labels.join(", ") : String(a.labels || ""),
+    names:Array.isArray(a.characters) && a.characters.length ? a.characters : secNames};
+}
+/* Der Auftrag wird gesetzt, gezeigt und kopiert; gespeichert wird dabei nichts */
+async function imgPromptBuild(form, id){
+  const val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  const p = await imgPromptData(id, {scene:val("scene"), kind:val("kind"), labels:val("labels"),
+    characters:val("characters") ? val("characters").split(",").map(x => x.trim()).filter(Boolean) : null});
+  const text = imgPromptText(p);
+  S.imgPrompt = {id, text};
+  const out = document.getElementById("img-prompt-out");
+  if (out){ out.textContent = text; out.style.display = "block"; }
+  form.querySelectorAll("[data-img-prompt-copy], [data-img-prompt-use]").forEach(b => { b.hidden = false; });
+  return text;
+}
+function imgPromptCard(p){
+  p = p || {};
+  const opt = (v, label, on) => `<option value="${v}"${on ? " selected" : ""}>${esc(label)}</option>`;
+  return `<section class="card" style="margin-top:12px"><b>Bild-Auftrag</b>
+    <p class="dim">Setzt den Auftrag zusammen wie <code>scripts/images.py prompt</code>: Bildstil des Buchs, die Szene und die feste Bildbeschreibung jeder beteiligten Figur.
+    Die App erzeugt kein Bild; den Auftrag gibst du im Chat oder bei einem Bilddienst ab und legst das Ergebnis unter „Bild hinzufügen“ ab. Hier wird nichts gespeichert.</p>
+    <form data-img-prompt="${esc(p.id || "")}" style="display:flex;flex-direction:column;gap:6px;max-width:760px">
+      <textarea class="in" name="scene" rows="3" placeholder="Szene beschreiben, z. B. „Der Leuchtturm bei Sturm von der Mole aus“">${esc(p.scene || "")}</textarea>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><select class="in" name="kind" style="max-width:240px">${opt("illustration", "Illustration (Szene, ohne Schrift)", p.kind !== "graphic")}${opt("graphic", "Grafik (Diagramm, Karte)", p.kind === "graphic")}</select>
+      <input class="in" name="labels" value="${esc(p.labels || "")}" placeholder="Beschriftungen, nur bei Grafik (Komma)" style="max-width:320px">
+      <input class="in" name="characters" value="${esc((p.names || []).join(", "))}" placeholder="Figuren (Komma, leer = Figuren des Abschnitts)" style="max-width:320px"></div>
+      <div class="row" style="gap:8px"><button type="button" class="btn pri" data-img-prompt-build>Auftrag zusammensetzen</button><button type="button" class="btn" data-img-prompt-copy hidden>Kopieren</button><button type="button" class="btn" data-img-prompt-use hidden>Als Prompt beim Ablegen</button></div>
+    </form>
+    <pre id="img-prompt-out" style="white-space:pre-wrap;margin:8px 0 0;display:none"></pre></section>`;
+}
+async function imgPromptCopy(){
+  const text = String((S.imgPrompt && S.imgPrompt.text) || "");
+  if (!text) throw {message:"Bitte zuerst den Auftrag zusammensetzen."};
+  try { await navigator.clipboard.writeText(text); S.msg = {kind:"ok", html:"Der Bild-Auftrag steht in der Zwischenablage."}; }
+  catch (e) { S.msg = {kind:"warn", html:"Kopieren ging nicht. Der Auftrag steht unter dem Formular und lässt sich dort markieren."}; }
+}
+
 /* ---------- Formular unter den Bildern ---------- */
 function imgAddCard(id){
   const src = Object.keys(IMG_SOURCE).map(k => `<option value="${k}">${esc(IMG_SOURCE[k])}</option>`).join("");
@@ -18544,7 +18911,12 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "view.images": data => { S.msg = null; const id = data && data.section_id; if (!id){ S.msg = {kind:"info", html:esc("Bilder zeigt die App je Abschnitt: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } return show("images", id); },
   "image.add": data => { const id = (data && data.section_id) || (S.sec && S.sec.id); if (!id){ S.msg = {kind:"info", html:esc("Bilder legt die App je Abschnitt ab: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } S.msg = null; return show("images", id); },
   "image.layout": data => imgSaveLayout(data || {}),
-  "image.place": data => imgPlaceView(data || {})
+  "image.place": data => imgPlaceView(data || {}),
+  "image.prompt": data => {   // #1873: Auftrag zusammensetzen (kein KI-Dienst nötig, nichts wird geschrieben)
+    const id = (data && data.section_id) || (S.sec && S.sec.id) || S.imgSec;
+    if (!id){ S.msg = {kind:"info", html:esc("Den Bild-Auftrag setzt die App je Abschnitt zusammen: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); }
+    S.msg = null; S.imgPromptArgs = data || {}; return show("images", id);
+  }
 });
 if (typeof document !== "undefined" && document.addEventListener){
   document.addEventListener("click", async ev => {
@@ -18559,6 +18931,24 @@ if (typeof document !== "undefined" && document.addEventListener){
     }
     const place = ev.target.closest && ev.target.closest("[data-img-place-save]");
     if (place){ ev.preventDefault(); await imgPlaceSave(place.dataset.imgPlaceSave, place.dataset.imgPlaceSec); }
+    const build = ev.target.closest && ev.target.closest("[data-img-prompt-build]");
+    if (build){
+      ev.preventDefault();
+      const form = build.closest("form") || document;
+      try { await imgPromptBuild(form, (form.dataset && form.dataset.imgPrompt) || S.imgSec); }
+      catch (e) { S.msg = {kind:"warn", html:esc(errText(e))}; }
+      return;
+    }
+    const copy = ev.target.closest && ev.target.closest("[data-img-prompt-copy]");
+    if (copy){ ev.preventDefault(); try { await imgPromptCopy(); } catch (e) { S.msg = {kind:"warn", html:esc(errText(e))}; } return; }
+    const use = ev.target.closest && ev.target.closest("[data-img-prompt-use]");
+    if (use){   // der Auftrag wandert in das Feld „Bild-Auftrag“ beim Ablegen; gespeichert wird weiterhin nichts
+      ev.preventDefault();
+      const text = String((S.imgPrompt && S.imgPrompt.text) || ""), field = document.querySelector('[data-img-add] [name="prompt"]');
+      if (!text) S.msg = {kind:"warn", html:esc("Bitte zuerst den Auftrag zusammensetzen.")};
+      else if (field){ field.value = text; S.msg = {kind:"ok", html:"Der Auftrag steht beim Ablegen im Feld „Bild-Auftrag“."}; }
+      else S.msg = {kind:"warn", html:esc("Das Feld „Bild-Auftrag“ steht nicht auf dieser Seite.")};
+    }
   });
 }
 /* ---------- Material einbringen (#1873 A, material.add) ----------
@@ -26409,13 +26799,13 @@ const NA = /*GW-NA*/{
   "edition.create.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.preview": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.proof": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "figurenbild.change": "Das geht im Chat.",
+  "figurenbild.change": "Braucht einen Bilddienst, und die App ruft keinen auf: das geänderte Bild entsteht im Chat und wird dort als Variante mit Eingabebild abgelegt.",
   "figurenbild.pick": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "figurenbild.stil.save": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "image.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "image.layout": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "image.place": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "image.prompt": "Das geht in dieser App noch nicht.",
+  "image.prompt": "Geht in der eigenen Web-App ohne KI-Dienst: der Bild-Auftrag wird im Browser zusammengesetzt und zum Kopieren ausgegeben, nichts wird geschrieben.",
   "import.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "import.edit": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "import.outline.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -26428,7 +26818,7 @@ const NA = /*GW-NA*/{
   "material.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.glossary.from_series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "matter.glossary.suggest": "Das geht in dieser App noch nicht.",
+  "matter.glossary.suggest": "Geht in der eigenen Web-App über den eingeschalteten KI-Dienst; übernommen wird nur, was angehakt ist. Ohne Dienst nennt die Ansicht den Grund.",
   "matter.glossary.to_series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.glossary.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "matter.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -26467,13 +26857,13 @@ const NA = /*GW-NA*/{
   "view.matter": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.timeline": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "wizard.answer": "Das geht im Chat.",
-  "wizard.skip": "Das geht im Chat."
+  "wizard.answer": "Geht in der eigenen Web-App: die Assistenten-Fragen stehen im Buch-Einstieg, die Antworten gehen beim Anlegen in ghostwriter.yml.",
+  "wizard.skip": "Geht in der eigenen Web-App: ein Schritt lässt sich überspringen, die Angabe bleibt offen und wird nicht geschrieben."
 }/*GW-NA-END*/;
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
-const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change", "wizard.answer", "wizard.skip"]/*GW-NA-CHAT-END*/;
+const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change"]/*GW-NA-CHAT-END*/;
 function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
 /* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
    ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */
