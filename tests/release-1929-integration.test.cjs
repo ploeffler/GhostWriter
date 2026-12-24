@@ -83,38 +83,39 @@ const chatLeiste = (...kinder) => chatKnoten("div", {style: "display:flex"}, kin
 
 function chatFall() {
   const chat = chatCtx().api.NA_CHAT;
-  assert.ok(chat.includes("variant.create"), "Varianten sind Chat-Aktionen");
   assert.ok(chat.includes("wizard.answer"), "Assistenten-Fragen sind Chat-Aktionen");
+  // Q551 (#1873 C): Varianten laufen in der Web-App, nicht mehr im Chat; das Beispiel ist seither wizard.answer.
+  assert.equal(chat.includes("variant.create"), false, "Varianten sind Web-App-Aktionen");
   assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Aktion");
 
   /* Ohne Schalter (andere Clients) bleibt der Chat-Knopf ausgegraut mit Grund stehen. */
-  let ctx = chatCtx({}), bar = chatLeiste(chatKnopf("variant.create"));
+  let ctx = chatCtx({}), bar = chatLeiste(chatKnopf("wizard.answer"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children.length, 1, "ohne Schalter bleibt der Knopf stehen");
   assert.equal(bar.children[0].getAttribute("data-gw-na"), "Das geht im Chat.");
 
   /* Schalter aus (Standard): Chat-Knopf und leere Leiste verschwinden, Hinweis und Rollensperre bleiben. */
   ctx = chatCtx({chat: false});
-  bar = chatLeiste(chatKnopf("variant.create"), chatKnopf("wizard.answer"));
+  bar = chatLeiste(chatKnopf("wizard.answer"), chatKnopf("wizard.answer"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children.length, 0, "keine Chat-Knöpfe bei ausgeschaltetem Schalter");
   assert.equal(bar.style.display, "none", "die leere Leiste verschwindet");
 
   ctx = chatCtx({chat: false});
   const hinweis = chatKnoten("span", {}, ["Mehr im Chat"]);
-  bar = chatLeiste(chatKnopf("variant.create"), hinweis);
+  bar = chatLeiste(chatKnopf("wizard.answer"), hinweis);
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.deepEqual(bar.children, [hinweis], "der Hinweis „Mehr im Chat“ bleibt allein stehen");
 
-  ctx = chatCtx({chat: false, rolle: {"variant.create": "Du hast in diesem Buch nur Leserechte (Rolle Leser)."}});
-  bar = chatLeiste(chatKnopf("variant.create"));
+  ctx = chatCtx({chat: false, rolle: {"wizard.answer": "Du hast in diesem Buch nur Leserechte (Rolle Leser)."}});
+  bar = chatLeiste(chatKnopf("wizard.answer"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children.length, 1, "eine Rollensperre wird nicht ausgeblendet");
   assert.match(bar.children[0].getAttribute("data-gw-na"), /Rolle Leser/);
 
   /* Schalter an: derselbe Knopf kommt ausgegraut mit Grund zurück; „später“ bleibt unverändert. */
   ctx = chatCtx({chat: true});
-  bar = chatLeiste(chatKnopf("variant.create"));
+  bar = chatLeiste(chatKnopf("wizard.answer"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
   assert.equal(bar.children[0].getAttribute("aria-disabled"), "true");
   assert.equal(bar.children[0].getAttribute("title"), "Das geht im Chat.");
@@ -122,7 +123,8 @@ function chatFall() {
   ctx = chatCtx({chat: false});
   bar = chatLeiste(chatKnopf("image.add"));
   ctx.api.applyNa(chatKnoten("div", {id: "gw"}, [bar]));
-  assert.equal(bar.children[0].getAttribute("data-gw-na"), "Das geht in dieser App noch nicht.");
+  // Q549 (#1873 A): Bilder und Material laufen in der Web-App; „später“ bleibt für den Rest.
+  assert.match(bar.children[0].getAttribute("data-gw-na"), /eigenen Web-App/);
 
   /* Der Schalter selbst: Standard aus, je Gerät gemerkt, Karte zeigt den Stand. */
   const einstellungen = readWeb("einstellungen-web.js");
