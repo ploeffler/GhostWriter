@@ -42,10 +42,10 @@ VARIABLE_BIS = "AUTO_MERGE_BIS"
 LABEL_READY = "merge-bereit"
 LABEL_BLOCK = "braucht-entscheidung"
 # Rückfall, wenn die Repository-Variable AUTO_MERGE_BIS fehlt (#1593): Stand der
-# Dauerfreigabe „auto-merge bis v1.9.31“ von GW-CODEBOSS an GW-MERGE. Im
+# Dauerfreigabe „auto-merge bis v2.0.0“ von GW-CODEBOSS an GW-MERGE. Im
 # Normalfall setzt GW-CODEBOSS die Variable vor jedem Start; die Konstante wird
 # dann nicht mehr gepflegt.
-AUTO_MERGE_BIS = "1.9.31"
+AUTO_MERGE_BIS = "2.0.0"
 REQUIRED_CHECKS = ("validate",)
 # `library` läuft nur bei Bibliotheksdateien; fehlt sie, ist sie nicht anwendbar.
 OPTIONAL_CHECKS = ("library",)
