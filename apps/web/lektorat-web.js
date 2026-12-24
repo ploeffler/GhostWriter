@@ -1,24 +1,43 @@
-/* ---------- Lektorat-Fundstellen und Faktencheck (#1161, Q243) ----------
+/* ---------- Lektorat-Fundstellen und Faktencheck (#1161, Q243; Analyse übernehmen 2.0.0, #1873) ----------
    Liest den neuesten Sprachlauf analysis/language/run-NNN.json als strukturierte Liste. Jede Fundstelle lässt sich
-   einzeln übernehmen (als Hinweis in story/hints.yml) oder verwerfen; der Manuskripttext bleibt unverändert.
-   Widersprüche stehen getrennt. Der Faktencheck ist eine eigene Zeile und startet nur mit einem Anbieter mit Websuche;
-   ohne einen solchen bleibt der Weg über die Warteschlange. */
-const LEK = {run:"", items:[], decisions:{}, msg:"", loadedFor:"", continuity:[]};
+   einzeln übernehmen (als Hinweis in story/hints.yml) oder verwerfen; „Alle übernehmen“ übernimmt den ganzen Lauf
+   wie `analysis.apply` im Chat. Dasselbe gilt für die Spannungsbefunde (analysis/tension/, Quelle `tension`).
+   Der Manuskripttext bleibt unverändert. Widersprüche stehen getrennt. Der Faktencheck ist eine eigene Zeile und
+   startet nur mit einem Anbieter mit Websuche; ohne einen solchen bleibt der Weg über die Warteschlange. */
+const LEK = {run:"", items:[], decisions:{}, msg:"", loadedFor:"", continuity:[], tension:[], tensionRun:"", tensionScope:"book"};
 const LEK_KIND = {ai_pattern:"KI-typisches Muster", long_sentence:"Langer Satz", repetition:"Wortwiederholung", same_start:"Gleiche Satzanfänge",
-  filler:"Füllwörter", spelling:"Rechtschreibung", grammar:"Grammatik", punctuation:"Zeichensetzung", typography:"Typografie"};
+  filler:"Füllwörter", spelling:"Rechtschreibung", grammar:"Grammatik", punctuation:"Zeichensetzung", typography:"Typografie",
+  no_conflict:"Kein Konflikt", no_goal:"Kein Ziel", no_obstacle:"Kein Hindernis", reflection_only:"Nur Reflexion", flat_tension:"Spannung flach",
+  long_sentences:"Lange Sätze", no_scene_change:"Kein Szenenwechsel", slow_pace:"Tempo langsam", fast_pace:"Tempo schnell"};
+const LEK_SOURCE = {language:"Sprache", tension:"Spannung und Tempo"};
 
 function lektoratParseRun(data){
   data = data || {};
-  return {run:String(data.run || ""), items:Array.isArray(data.items) ? data.items.filter(x => x && x.where && x.text) : [],
+  return {run:String(data.run || ""), scope:String(data.scope || "book"), items:Array.isArray(data.items) ? data.items.filter(x => x && x.where && x.text) : [],
     continuity:Array.isArray(data.continuity) ? data.continuity : []};
 }
 function lektoratDiff(item){
   return {alt:String((item && item.quote) || ""), neu:String((item && item.text) || "")};
 }
-function lektoratHintsAdd(have, item, section){
-  const hints = ((have && have.hints) || []).filter(h => !(h.source === "language" && h.section === section));
-  const next = Math.max(0, ...hints.map(h => Number(String(h.id || "").slice(3)) || 0)) + 1;
-  hints.push({id:`hi-${String(next).padStart(3, "0")}`, section, source:"language", kind:item.kind || "ai_pattern", text:item.text, quote:item.quote || ""});
+/* Hinweise eines Laufs übernehmen wie `apply_language`/`apply_tension` in scripts/analyze.py: die Hinweise der
+   gelesenen Abschnitte werden ersetzt, dann die gewählten eingefügt, nach Abschnitt sortiert (#1873) */
+function lektoratCovered(scope){
+  const s = String(scope || "book");
+  if (!s || s === "book" || s === "buch") return new Set(allSecs().map(v => v.s.id));
+  const ch = chapters()[Number(s) - 1];
+  return new Set(((ch && ch.sections) || []).map(x => x.id));
+}
+function lektoratHintsFor(have, items, source, covered){
+  const hints = ((have && have.hints) || []).filter(h => !(h.source === source && covered.has(h.section)));
+  let next = Math.max(0, ...hints.map(h => Number(String(h.id || "").slice(3)) || 0)) + 1;
+  for (const it of items){
+    const section = lektoratSectionId(it.where);
+    if (!section) continue;
+    hints.push({id:`hi-${String(next).padStart(3, "0")}`, section, source, kind:it.kind || "ai_pattern", text:it.text, quote:it.quote || ""});
+    next++;
+  }
+  const order = new Map(allSecs().map((v, i) => [v.s.id, i]));
+  hints.sort((a, b) => (order.has(a.section) ? order.get(a.section) : 1e6) - (order.has(b.section) ? order.get(b.section) : 1e6));
   return {hints};
 }
 function lektoratMarkApplied(have, run){
@@ -35,9 +54,9 @@ async function lektoratLoad(force){
   const key = [S.owner, S.repo, S.readRef, S.book && S.book.branch].join("|");
   if (!force && LEK.loadedFor === key) return;
   LEK.loadedFor = key; LEK.run = ""; LEK.items = []; LEK.continuity = []; LEK.decisions = {};
+  LEK.tension = []; LEK.tensionRun = ""; LEK.tensionScope = "book";
   const files = (await listDir("analysis/language", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
-  if (!files.length) return;
-  try {
+  if (files.length) try {
     const text = (await getFile(`analysis/language/${files[0].name}`, S.readRef, true)).text;
     const parsed = lektoratParseRun(JSON.parse(text));
     LEK.run = parsed.run || files[0].name.replace(/\.json$/, ""); LEK.items = parsed.items;
@@ -46,12 +65,25 @@ async function lektoratLoad(force){
     const cf = (await listDir("analysis/continuity", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
     if (cf.length) LEK.continuity = lektoratParseRun(JSON.parse((await getFile(`analysis/continuity/${cf[0].name}`, S.readRef, true)).text)).items;
   } catch (e) {}
+  try {
+    const tf = (await listDir("analysis/tension", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
+    if (tf.length){
+      const parsed = lektoratParseRun(JSON.parse((await getFile(`analysis/tension/${tf[0].name}`, S.readRef, true)).text));
+      LEK.tensionRun = parsed.run || tf[0].name.replace(/\.json$/, ""); LEK.tension = parsed.items; LEK.tensionScope = parsed.scope;
+    }
+  } catch (e) {}
 }
-function lektoratRow(item, i){
-  const d = lektoratDiff(item), decision = LEK.decisions[i] || "";
-  return `<tr data-lek-row="${i}"><td data-label="Stelle"><b>${esc(item.where || "")}</b><div class="dim">${esc(LEK_KIND[item.kind] || item.kind || "")}</div></td>
+function lektoratRow(item, i, kind){
+  const d = lektoratDiff(item), decision = LEK.decisions[`${kind}:${i}`] || "";
+  return `<tr data-lek-row="${kind}:${i}"><td data-label="Stelle"><b>${esc(item.where || "")}</b><div class="dim">${esc(LEK_KIND[item.kind] || item.kind || "")}</div></td>
     <td data-label="Befund">${esc(item.text || "")}<div class="dim">${esc(d.alt ? "ALT: „" + d.alt + "“" : "")}</div><div class="dim">${esc(d.neu ? "NEU: " + d.neu : "")}</div></td>
-    <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-i="${i}">Verwerfen</button>`}</td></tr>`;
+    <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-kind="${kind}" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-kind="${kind}" data-i="${i}">Verwerfen</button>`}</td></tr>`;
+}
+/* „Alle übernehmen“ = `analysis.apply` mit allen offenen Vorschlägen eines Laufs, wie im Chat (#1873) */
+function lektoratAllButton(kind, items){
+  const open = items.map((_, i) => i).filter(i => !LEK.decisions[`${kind}:${i}`]);
+  if (!open.length) return "";
+  return `<button class="btn pri" data-lek="apply-all" data-kind="${kind}" style="margin-top:6px" title="Übernimmt alle offenen Vorschläge dieses Laufs in einem Änderungspaket.">Alle ${open.length} übernehmen</button>`;
 }
 /* Faktencheck (#1871 Teil B): Die App ruft selbst keine Websuche auf; ein Faktencheck ohne Quellen wäre geraten.
    Er läuft deshalb über die Recherche des Buchs (GitHub) und nennt die Grenze. */
@@ -65,24 +97,50 @@ async function lektoratFactRow(){
 async function lektoratPanel(){
   if (!S.book) return '<section class="card"><p class="dim">Zuerst ein Buch öffnen.</p></section>';
   await lektoratLoad();
-  const rows = LEK.items.length ? LEK.items.map(lektoratRow).join("") : '<tr><td colspan="3" class="dim">Kein Sprachlauf gefunden. Starte unter „Analyse“ die Art „Sprache“.</td></tr>';
+  const rows = LEK.items.length ? LEK.items.map((it, i) => lektoratRow(it, i, "language")).join("") : '<tr><td colspan="3" class="dim">Kein Sprachlauf gefunden. Starte unter „Analyse“ die Art „Sprache“.</td></tr>';
+  const tensionRows = LEK.tension.length ? LEK.tension.map((it, i) => lektoratRow(it, i, "tension")).join("") : '<tr><td colspan="3" class="dim">Kein Spannungslauf gefunden. Starte unter „Analyse“ die Art „Spannung“.</td></tr>';
   const cont = LEK.continuity.length ? LEK.continuity.map(it => `<div style="margin:6px 0"><b>${esc(it.where || "")}</b> ${esc(it.text || "")}${(it.facts || []).length ? `<div class="dim">${it.facts.map(f => esc([f.about, f.fact, f.where, f.quote].filter(Boolean).join(" · "))).join("<br>")}</div>` : ""}</div>`).join("") : '<p class="dim">Keine Widersprüche im neuesten Lauf.</p>';
   return `<section class="card"><b>Lektorat-Fundstellen</b><p class="dim" style="margin:6px 0">Strukturierte Liste aus <code>analysis/language/${esc(LEK.run || "run-NNN")}.json</code>. Übernehmen legt nur einen Hinweis in <code>story/hints.yml</code> ab; der Text bleibt unverändert.</p>
     ${LEK.msg ? `<div class="note info" role="status">${esc(LEK.msg)}</div>` : ""}
-    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${rows}</tbody></table></div>${lektoratAllButton("language", LEK.items)}</section>
+    <section class="card"><b>Spannung und Tempo</b><p class="dim" style="margin:6px 0">Befunde aus <code>analysis/tension/${esc(LEK.tensionRun || "run-NNN")}.json</code>. Übernehmen legt ebenfalls nur Hinweise in <code>story/hints.yml</code> ab (Quelle <code>tension</code>); der Text bleibt unverändert.</p>
+    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${tensionRows}</tbody></table></div>${lektoratAllButton("tension", LEK.tension)}</section>
     <section class="card"><b>Widersprüche (getrennt)</b>${cont}</section>${await lektoratFactRow()}`;
 }
-async function lektoratApply(i){
-  const it = LEK.items[i]; if (!it) throw {message:"Fundstelle nicht gefunden."};
+/* Übernehmen wie `analysis.apply`: die Hinweise der gelesenen Abschnitte werden ersetzt, der Lauf gilt als erledigt
+   (`analysis/<art>/applied.yml`). Einzeln heißt der Commit wie bisher, alle zusammen wie im Chat (#1873) */
+async function lektoratApply(i, kind){
+  const source = kind === "tension" ? "tension" : "language";
+  const items = source === "tension" ? LEK.tension : LEK.items, run = source === "tension" ? LEK.tensionRun : LEK.run;
+  const it = items[i]; if (!it) throw {message:"Fundstelle nicht gefunden."};
   const section = lektoratSectionId(it.where); if (!section) throw {message:"Abschnitt zur Fundstelle nicht gefunden."};
   const work = await prepareWork(), path = "story/hints.yml";
   const cur = await getFile(path, work, true).catch(() => null), have = (cur && window.jsyaml.load(cur.text || "")) || {};
-  const next = lektoratHintsAdd(have, it, section), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
-  const apPath = "analysis/language/applied.yml", apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
-  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, LEK.run), {lineWidth:-1, noRefs:true});
+  const next = lektoratHintsFor(have, [it], source, new Set([section])), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+  const apPath = `analysis/${source}/applied.yml`, apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
+  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, run), {lineWidth:-1, noRefs:true});
   const r = await commit([{path, content:text}, {path:apPath, content:apText}], `Lektorat-Hinweis ${it.where} übernommen`, {action:"analysis.apply"});
-  LEK.decisions[i] = "applied"; LEK.msg = "Hinweis übernommen; der Manuskripttext ist unverändert.";
+  LEK.decisions[`${source}:${i}`] = "applied"; LEK.msg = "Hinweis übernommen; der Manuskripttext ist unverändert.";
   S.msg = savedMsg("Lektorat-Hinweis übernommen.", r);
+  return r;
+}
+async function lektoratApplyAll(kind){
+  const source = kind === "tension" ? "tension" : "language";
+  const items = source === "tension" ? LEK.tension : LEK.items, run = source === "tension" ? LEK.tensionRun : LEK.run;
+  const idx = items.map((_, i) => i).filter(i => !LEK.decisions[`${source}:${i}`]);
+  if (!idx.length) throw {message:"Keine offenen Vorschläge in diesem Lauf."};
+  const chosen = idx.map(i => items[i]);
+  const covered = lektoratCovered(source === "tension" ? LEK.tensionScope : "book");
+  const work = await prepareWork(), path = "story/hints.yml";
+  const cur = await getFile(path, work, true).catch(() => null), have = (cur && window.jsyaml.load(cur.text || "")) || {};
+  const next = lektoratHintsFor(have, chosen, source, covered), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+  const apPath = `analysis/${source}/applied.yml`, apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
+  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, run), {lineWidth:-1, noRefs:true});
+  const n = next.hints.filter(h => h.source === source && covered.has(h.section)).length;
+  const r = await commit([{path, content:text}, {path:apPath, content:apText}], `Analyse übernommen: ${LEK_SOURCE[source]} (${n} Hinweise)`, {action:"analysis.apply"});
+  idx.forEach(i => { LEK.decisions[`${source}:${i}`] = "applied"; });
+  LEK.msg = `${n} Hinweise übernommen; der Manuskripttext ist unverändert.`;
+  S.msg = savedMsg(`Analyse übernommen: ${LEK_SOURCE[source]}.`, r);
   return r;
 }
 async function lektoratFactStart(){
@@ -309,13 +367,31 @@ if (typeof GW_PORTS !== "undefined" && typeof KI_SHORT_TASKS !== "undefined"){
     return PRUEF_KI[art] ? pruefKiRun(art, String((d && d.scope) || "")) : vorherAkt ? vorherAkt(d) : undefined;
   }});
 }
+/* `analysis.apply` aus einem Widget (#1873): Übernehmen geht in der App für Sprache und Spannung im Lektorat;
+   die übrigen Arten bleiben im Chat, weil ihre Ziele eigene Schreibwege haben (Kurzbeschreibungen, Stilprofil,
+   Orte, Glossar, Zeitleiste, Widersprüche, Chronologie). Die App sagt das, statt still nichts zu tun. */
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "analysis.apply": d => {
+    const kind = String((d && d.kind) || "");
+    KI.tab = "lektorat"; KI.msg = "";
+    if (kind && !["language", "tension", ""].includes(kind))
+      LEK.msg = `„${kind}“ übernimmt die App noch nicht: Kurzbeschreibungen, Stilprofil, Orte, Glossar, Zeitleiste, Widersprüche und Chronologie übernimmt der Chat. Sprache und Spannung stehen hier.`;
+    return kiView();
+  }
+});
 document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-lek]"); if (!b) return;
   ev.preventDefault();
-  if (b.dataset.lek === "discard"){ LEK.decisions[b.dataset.i] = "discarded"; return kiView(); }
+  const kind = b.dataset.kind || "language", i = Number(b.dataset.i);
+  if (b.dataset.lek === "discard"){ LEK.decisions[`${kind}:${i}`] = "discarded"; return kiView(); }
   if (b.dataset.lek === "apply"){
     b.disabled = true; b.textContent = "Wird übernommen …";
-    try { await lektoratApply(Number(b.dataset.i)); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
+    try { await lektoratApply(i, kind); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
+    return kiView();
+  }
+  if (b.dataset.lek === "apply-all"){
+    b.disabled = true; b.textContent = "Wird übernommen …";
+    try { await lektoratApplyAll(kind); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
     return kiView();
   }
   if (b.dataset.lek === "fact"){

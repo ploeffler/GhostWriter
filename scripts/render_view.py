@@ -3613,6 +3613,14 @@ def library_view(base, config, args):
             out += ['*Hier steht noch kein Buch.*']
         if empty_series:
             out += ['', 'Serien ohne Band: ' + ', '.join(f'„{s["S_TITLE"]}“ (`{s["S_KEY"]}`)' for s in empty_series)]
+        cols = data.get('collections') or []
+        if cols:   # Dynamische Sammelbände (#1579): Verweise auf Quellbücher, kein eigener Branch
+            out += ['', '**Sammelbände** (Plugin sammelband, Verweise auf Quellbücher)']
+            for c in cols:
+                ed = c.get('latest_edition')
+                stand = 'letzte Auflage der Quellbücher' if c.get('source') == 'edition' else 'aktueller Quellstand'
+                out.append(f'- **{c.get("title") or c.get("slug")}** · {c.get("parts", 0)} Teile · Stand: {stand}'
+                           + (f' · Auflage {ed["number"]}' if ed else ' · noch keine Auflage'))
         items = ([('1' if len(rows) == 1 else f'1–{len(rows)}', 'Buch öffnen')] if rows else [])
         if editions:
             items.append((edition_keys(editions), view_message('library.edition_open')))

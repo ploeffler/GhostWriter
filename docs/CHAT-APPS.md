@@ -69,7 +69,11 @@ Lokale Modelle mit Denkmodus, etwa `qwen3`, denken mit, wenn man sie über die O
 
 Der Tab „Lektorat“ in den KI-Aktionen liest den neuesten Sprachlauf `analysis/language/run-NNN.json` als strukturierte Liste. Jede Fundstelle zeigt Stelle, Befund, ALT-Zitat und die Entscheidung; „Übernehmen“ legt sie als Hinweis in `story/hints.yml` ab, „Verwerfen“ lässt sie stehen. Der Manuskripttext wird nie automatisch geändert. Widersprüche aus `analysis/continuity` stehen getrennt. Der Faktencheck ist eine eigene Zeile: Er startet nur mit einem Anbieter mit Websuche und weist Quellen aus; ohne einen solchen bleibt der Weg über die Warteschlange.
 
+**Ganze Läufe übernehmen (`analysis.apply`, 2.0.0, #1873):** „Alle N übernehmen“ übernimmt die offenen Vorschläge eines Laufs in einem Änderungspaket – wie `python3 scripts/analyze.py . apply run-NNN --kind <art> <auswahl>` im Chat: Die Hinweise der gelesenen Abschnitte werden ersetzt, der Rest bleibt, und der Lauf steht danach in `analysis/<art>/applied.yml` (Commit „Analyse übernommen: Sprache (N Hinweise)“). Das gilt für Sprache und für die Spannungs- und Tempobefunde aus `analysis/tension` (Quelle `tension`, eigener Abschnitt „Spannung und Tempo“). Kurzbeschreibungen, Stilprofil, Orte, Glossar, Zeitleiste, Widersprüche und Chronologie übernimmt weiter der Chat; die App sagt das, wenn ein Widget sie schickt.
 
+## Anekdoten: Einbau in der Web-App (#1873)
+
+Die Ansicht „Anekdoten“ hält den Einbau fest: Fassung (anonymisiert, abgewandelt, original), Wahrheitsgehalt, Ersetzungen („Original=Im Buch“, je Zeile) und Einverständnis echter Personen (anonymisiert, liegt vor, nicht nötig mit Begründung). Geprüft wird wie in `scripts/anekdoten.py use`: kein zweiter Einbau in denselben Abschnitt, „original“ nicht mit „anonymisiert“, „nicht nötig“ nur mit Begründung; eine frühere Verwendung wird als Hinweis genannt. Der Eintrag unter `anekdoten/<id>.yml` bekommt die Verwendung mit Datum, die Vormerkung fällt weg. Der Text im Abschnitt entsteht als Vorschlag im Chat; die App schreibt kein Manuskript und zeigt den Originaltext nicht in Leser-Ansichten.
 
 ## Einstieg mit OpenHands (#1373)
 

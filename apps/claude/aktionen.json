@@ -2,11 +2,11 @@
   "_comment": "Knopf-Inventar der Claude-Web-App (#662, #597): jede Aktion der Widgets (Aktionstabelle in templates/ui/BEFUELLUNG.md) ist entweder in apps/claude/index.html behandelt (`case`) oder hier mit Zustand und Grund eingetragen. state: chat = geht im Chat; spaeter = geht in der Web-App noch nicht, geplant für `version` (Stand der Planung in #806); web = geht in der eigenen Web-App (apps/web, `GW_PORTS.actions`), in der Claude-Web-App nicht. Vorschlag der Einteilung, von Peter zu bestätigen. Test: tests/test_app_aktionen.py.",
   "actions": {
     "analysis.apply": {
-      "state": "chat",
-      "version": null,
+      "state": "web",
+      "version": "2.0.0",
       "reason": {
-        "de": "Das geht im Chat.",
-        "en": "Available in the chat."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
       }
     },
     "analysis.open": {
@@ -58,11 +58,11 @@
       }
     },
     "anecdote.use": {
-      "state": "chat",
-      "version": null,
+      "state": "web",
+      "version": "2.0.0",
       "reason": {
-        "de": "Das geht im Chat.",
-        "en": "Available in the chat."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "Works in the standalone web app, not in the Claude web app."
       }
     },
     "backup.create": {
@@ -114,43 +114,38 @@
       }
     },
     "character.talk.apply": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.end": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.start": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.switch": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.until": {
-      "state": "spaeter",
-      "version": "2.0.0",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "Not available in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "checkout.aufbau": {
@@ -698,27 +693,24 @@
       }
     },
     "character.talk.capture": {
-      "state": "spaeter",
-      "version": "1.9.21",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "This does not work in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.evaluate": {
-      "state": "spaeter",
-      "version": "1.9.21",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "This does not work in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     },
     "character.talk.save": {
-      "state": "spaeter",
-      "version": "1.9.21",
+      "state": "web",
       "reason": {
-        "de": "Das geht in dieser App noch nicht.",
-        "en": "This does not work in this app yet."
+        "de": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+        "en": "This works in the dedicated web app, not in the Claude web app."
       }
     }
   }

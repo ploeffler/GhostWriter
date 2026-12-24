@@ -251,6 +251,10 @@ function figureChatPanel(root){
     + `<div class="gw-wchat-recover" data-figchat-recover hidden><button type="button" class="btn" data-figchat="retry">Erneut versuchen</button> <button type="button" class="btn" data-figchat="sandbox-reset">Sandbox pausieren und fortsetzen</button></div></details>`;
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
+  const talkHost = document.createElement("div"); talkHost.className = "gw-talk-host"; talkHost.dataset.talkHost = "1";
+  const beforeHint = panel.querySelector(".gw-wchat-hint");
+  if (beforeHint && beforeHint.parentNode === panel && typeof panel.insertBefore === "function") panel.insertBefore(talkHost, beforeHint);
+  else if (typeof panel.appendChild === "function") panel.appendChild(talkHost);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
     recover = panel.querySelector("[data-figchat-recover]");
@@ -347,19 +351,20 @@ function figureChatPanel(root){
     try {
       if (weg() === "direkt"){
         const messages = typeof gwAntwortVerlauf === "function" ? gwAntwortVerlauf(verlauf, text) : [{role:"user", content:text}];
-        direkt.push({kind:"message", from:"du", text});
+        const ctx = talkActiveContext(id) || context;   // #431: die Stelle im Buch gilt als Spoilergrenze
+        direkt.push({kind:"message", from:"du", text}); talkNote(id, "user", "du", text);
         ta.value = ""; render(null); say("Gesendet. Die Antwort läuft …");
-        const r = await gwAntwortZug(figureChatDirektPrompt(name, text, context),
-          {art:"figur", system:figureChatDirektSystem(name, context), messages,
+        const r = await gwAntwortZug(figureChatDirektPrompt(name, text, ctx),
+          {art:"figur", system:figureChatDirektSystem(name, ctx), messages,
            lebt:() => panel.isConnected, melde:x => { if (x && x.text) hint.textContent = String(x.text); }});
         if (!r.text){ say(r.offen ? "Die Antwort ist noch nicht da. Bitte „Verlauf neu laden“." : "Der Dienst hat keinen Text geliefert."); return; }
-        direkt.push({kind:"message", from:name, text:r.text});
+        direkt.push({kind:"message", from:name, text:r.text}); talkNote(id, "assistant", name, r.text);
         verlauf = typeof gwAntwortVerlauf === "function" ? gwAntwortVerlauf(verlauf, text) : [];
         verlauf.push({role:"assistant", content:r.text});
         render(null); say("Antwort ist da.");
         return;
       }
-      await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
+      await ohStartFigure(id, name, text, talkActiveContext(id) || context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
     }
     catch (e) {
       say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted));
@@ -399,6 +404,7 @@ function figureChatPanel(root){
   sync();
   const det = panel.querySelector("details");
   det.addEventListener("toggle", () => { if (det.open && !loaded) load(); });
+  if (typeof talkMount === "function") talkMount(talkHost, id, name).catch(() => {});
   if (det.open) load();
 }
 /* #1506: Die zuletzt geöffnete Figur merken; beim Wechsel der Ansicht oder der Figur läuft die Bremse.
@@ -424,3 +430,526 @@ function figureChatLeave(name, root){
   if (typeof window !== "undefined" && typeof window.addEventListener === "function")
     window.addEventListener("pagehide", () => { if (FIGUR_OFFEN) figureChatBrake(FIGUR_OFFEN, {keepalive:true}).catch(() => {}); });
 }
+
+/* ---------- Geführtes Figurengespräch (#431, #1624, #1891) ----------
+   Die Widgets `figurengespraech` (Steuerkarte) und `gespraechsansicht` (Verlauf mit Ausbeute) aus ghostwriter-ui
+   steuern das Gespräch; die Antworten der Figur stehen im Chat. Figur und Stelle bestimmen den Wissensstand, die
+   Stelle gilt als Spoilergrenze und geht in jede Frage mit. „Wissen einschränken“ schreibt Bände und gesperrte
+   Abschnitte der Figur (character.update). Übernommen wird nur Angekreuztes und erst nach dem Klick: Erkenntnisse
+   ins Figurenprofil (character.talk.apply), Fundstücke (character.talk.capture), Sitzungssicherung als Paket
+   (character.talk.save). Das Manuskript bleibt unberührt; ohne Haken wird nichts gesichert und nichts übernommen. */
+const TALK_FIELDS = {traits:"Eigenschaften", voice:"Sprechweise", short:"Ein Satz", appearance:"Aussehen", age:"Alter",
+  description:"Beschreibung", notes:"Notizen", relation:"Beziehung"};
+const TALK_KINDS = {anekdote:"Anekdote", eigenschaft:"Figur-Eigenschaft", chronologie:"Chronologie", widerspruch:"Widerspruch", recherche:"Recherche"};
+const TALK_KEY = "gw.figurengespraech";
+const TALK_KNOW = new Map(), TALK_TURNS = new Map();
+let TALK = null, TALK_WAIT = 3000, TALK_TRIES = 20;
+
+function talkBookKey(){ return typeof S !== "undefined" && S.book ? S.owner + "/" + S.repo + "#" + S.book.branch : ""; }
+function talkStoreAll(){
+  try { const o = JSON.parse(store.get(TALK_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+}
+function talkBlank(key){
+  return {key, figure:"", until:"", phase:"start", eval:false, insights:[], fund:null, saved:false, session:"", at:0};
+}
+function talkState(){
+  const key = talkBookKey();
+  if (!key) return talkBlank("");
+  if (!TALK || TALK.key !== key) TALK = Object.assign(talkBlank(key), talkStoreAll()[key] || {});
+  return TALK;
+}
+function talkPersist(){
+  const st = talkState();
+  if (!st.key) return;
+  const all = talkStoreAll(); all[st.key] = st;
+  try { store.set(TALK_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function talkClear(){
+  const st = talkState();
+  Object.assign(st, talkBlank(st.key));
+  TALK_KNOW.clear(); TALK_TURNS.delete(talkBookKey());
+  talkPersist();
+}
+/* Verlauf der Fragen und Antworten je Buch und Figur; über OpenHands gilt der echte Verlauf. */
+function talkTurns(id){
+  const key = talkBookKey() + "#" + String(id || "");
+  if (!TALK_TURNS.has(key)) TALK_TURNS.set(key, []);
+  return TALK_TURNS.get(key);
+}
+function talkNote(id, role, name, text){
+  const t = String(text || "").trim();
+  if (!t) return;
+  talkTurns(id).push({role:role === "assistant" ? "assistant" : "user", name:String(name || ""), content:t});
+}
+async function talkTranscript(id){
+  const weg = typeof gwAntwortWeg === "function" ? gwAntwortWeg() : "keiner";
+  if (weg === "openhands"){
+    const st = await ohStatusFigure(id).catch(() => null), msgs = (st && st.messages) || [];
+    const out = msgs.map(figureChatVisible).filter(m => m && m.kind === "message" && String(m.text || "").trim())
+      .map(m => ({role:m.from === "du" ? "user" : "assistant", name:String(m.from || ""), content:String(m.text)}));
+    if (out.length) return out;
+  }
+  return talkTurns(id).slice();
+}
+/* Stelle im Buch: „bis Ende Kapitel N“ und jeder Abschnitt, Wert wie `characters.py interview --bis`. */
+function talkPlaces(){
+  const out = [], chs = typeof chapters === "function" ? chapters() : [];
+  chs.forEach((c, ci) => {
+    out.push({P_VALUE:String(ci + 1), P_LABEL:`bis Ende Kapitel ${ci + 1}: ${c.title || ""}`.replace(/: $/, "")});
+    (c.sections || []).forEach((s, si) => out.push({P_VALUE:`${ci + 1}.${si + 1}`, P_LABEL:`${ci + 1}.${si + 1} ${s.title || ""}`.trim()}));
+  });
+  return out;
+}
+function talkLimit(until){
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(until || "").trim());
+  return m ? {ch:Number(m[1]), sec:m[2] ? Number(m[2]) : 0} : null;
+}
+function talkUntilText(until){
+  const v = String(until || "").trim();
+  if (!v) return "ganzes Buch";
+  const hit = talkPlaces().find(p => p.P_VALUE === v);
+  return hit ? hit.P_LABEL : v;
+}
+function talkFigure(nameOrId){
+  const key = String(nameOrId || "").trim().toLowerCase();
+  if (!key) return null;
+  const figs = charItems();
+  return figs.find(c => String(c.id).toLowerCase() === key) || figs.find(c => String(c.name || "").toLowerCase() === key) || null;
+}
+/* Wissensstand wie `characters.knowledge`: Ereignisse bis zur Stelle, belegt über `characters`, sonst angenähert
+   über den Auftritt der Figur im Abschnitt. Ereignisse nach der Stelle zählen nicht (Spoilerschutz). */
+async function talkKnowledge(item, until){
+  const key = talkBookKey() + "|" + item.id + "|" + String(until || ""), hit = TALK_KNOW.get(key);
+  if (hit) return hit;
+  const lim = talkLimit(until), secs = [];
+  (typeof chapters === "function" ? chapters() : []).forEach((c, ci) => (c.sections || []).forEach((s, si) => {
+    const n = ci + 1, m = si + 1;
+    if (!lim || n < lim.ch || (n === lim.ch && (!lim.sec || m <= lim.sec))) secs.push(s);
+  }));
+  const heads = await pool(secs, 8, async s => { try { return front((await getFile(s.path, S.readRef, true)).text) || {}; } catch (e) { return {}; } });
+  const appears = new Set(secs.filter((s, i) => ((heads[i] || {}).characters || []).includes(item.id)).map(s => s.id));
+  let events = [];
+  try {
+    const tl = window.jsyaml.load((await getFile("story/timeline.yml", S.readRef, true)).text) || {};
+    events = (tl.events || []).filter(e => e && secs.some(s => s.id === e.section));
+  } catch (e) { events = []; }
+  let sure = 0, near = 0;
+  for (const ev of events){
+    if ("characters" in ev){ if ((ev.characters || []).includes(item.id)) sure++; }
+    else if (appears.has(ev.section)) near++;
+  }
+  const res = {count:sure + near, sure, near};
+  TALK_KNOW.set(key, res);
+  return res;
+}
+async function talkKnowledgeText(item, until){
+  const k = await talkKnowledge(item, until);
+  if (!k.count) return "keine Ereignisse bis hierher";
+  return plural(k.count, "Ereignis", "Ereignisse") + " (" + k.sure + " belegt, " + k.near + " angenähert)";
+}
+function talkContext(until){
+  return until
+    ? "Wissensstand: bis " + talkUntilText(until) + ". Kenne nur, was bis dahin geschieht, und verrate nichts aus späteren Kapiteln (Spoilerschutz)."
+    : "Wissensstand: das ganze Buch.";
+}
+/* Gilt die Spoilergrenze für diese Figur? Dann geht sie in jede Frage aus dem Chatfeld mit. */
+function talkActiveContext(id){
+  const st = talkState();
+  if (!st.figure || st.figure !== String(id || "") || st.phase !== "active" || !st.until) return "";
+  return talkContext(st.until);
+}
+function talkInsightRows(list, head){
+  return (list || []).map((ins, i) => {
+    const f = String((ins && ins.field) || ""), cur = head ? head[f] : null;
+    const curText = Array.isArray(cur) ? cur.join(", ") : (cur == null ? "" : String(cur));
+    return {I_IDX:i, I_FIELD:f, I_FIELD_TEXT:TALK_FIELDS[f] || f, I_TEXT:String((ins && ins.text) || ""), I_CURRENT:curText || "–"};
+  });
+}
+function talkFundTarget(target){
+  const t = String(target || "");
+  if (TALK_FIELDS[t]) return TALK_FIELDS[t];
+  if (t === "widerspruch") return "Widerspruchsnotiz";
+  if (t === "story/timeline.yml") return "story/timeline.yml (Vorschlag)";
+  return t || "Feld der Figur";
+}
+async function talkPortrait(item, head){
+  try {
+    const refs = await refImages().catch(() => []);
+    return await portraitData(portraitOf(item.id, head || {}, refs), 96);
+  } catch (e) { return ""; }
+}
+async function talkCardData(){
+  const st = talkState(), item = talkFigure(st.figure), head = item ? charParts(await charFile(item)).head : {};
+  const until = String(st.until || ""), ser = await loadSeries().catch(() => null);
+  const sk = head.series_knowledge || {}, vols = (ser && ser.volumes) || [];
+  const figures = charItems().slice()
+    .sort((a, b) => (a.id === st.figure ? -1 : b.id === st.figure ? 1 : String(a.name || a.id).localeCompare(String(b.name || b.id), "de")))
+    .map(c => ({F_ID:c.id, F_NAME:c.name || c.id, F_PORTRAIT:""}));
+  return {
+    SLICE:"",
+    TALK_PHASE:["start", "active", "insights", "fund"].includes(st.phase) ? st.phase : "start",
+    TALK_FIGURE_ID:item ? item.id : "", TALK_FIGURE_NAME:item ? (item.name || item.id) : "", TALK_PORTRAIT:item ? await talkPortrait(item, head) : "",
+    TALK_UNTIL:until, TALK_UNTIL_TEXT:talkUntilText(until),
+    TALK_KNOWLEDGE_TEXT:item && until ? await talkKnowledgeText(item, until).catch(() => "") : "",
+    TALK_EVAL:st.eval ? "1" : "", TALK_SAVE:"", TALK_TAKE:"",
+    SK_ENABLED:ser && vols.length ? "1" : "", SK_VOLUME_LIST:(sk.volumes || []).join(","),
+    SK_BLOCKED:(sk.blocked || []).join(", "), SK_SAVED:"",
+    FUND_KIND:st.fund ? String(st.fund.kind || "") : "", FUND_KIND_TEXT:st.fund ? (TALK_KINDS[st.fund.kind] || "") : "",
+    FUND_TARGET:st.fund ? String(st.fund.target || "") : "", FUND_TARGET_TEXT:st.fund ? talkFundTarget(st.fund.target) : "",
+    FUND_SOURCE:st.fund ? String(st.fund.source || "") : "", FUND_TEXT:st.fund ? String(st.fund.text || "") : "",
+    FIGURES:figures, PLACES:talkPlaces(), INSIGHTS:talkInsightRows(st.insights, head),
+    SK_VOLUMES:vols.map((b, i) => ({SKV_N:String(i + 1), SKV_LABEL:"Band " + (i + 1) + (S.book && b === S.book.branch ? " (dieser Band)" : "")}))
+  };
+}
+async function talkMount(host, id){
+  if (!talkRealHost(host)) return;
+  const st = talkState();
+  if (!st.key) return;
+  if (!st.figure){ st.figure = String(id || ""); st.at = st.at || Date.now(); talkPersist(); }
+  await talkPaint(host);
+}
+/* Nur im echten Dokument zeichnen; Prüfungen und Fremdrahmen reichen einfache Objekte herein. */
+function talkRealHost(host){
+  return !!(host && host.isConnected && typeof Element !== "undefined" && host instanceof Element);
+}
+async function talkPaint(host){
+  if (!talkRealHost(host)) return;
+  const st = talkState();
+  host.innerHTML = `<div class="gw-talk-card" role="region" aria-label="Figurengespräch"></div>`
+    + `<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0">`
+    + `<button type="button" class="btn" data-talk="yield">Ausbeute lesen</button>`
+    + `<button type="button" class="btn" data-talk="view">Gesprächsansicht</button>`
+    + `<button type="button" class="btn" data-talk="new">Neues Gespräch</button></div>`
+    + `<p class="dim gw-talk-msg" role="status" aria-live="polite">${st.phase === "insights" ? "Ausbeute geprüft: übernommen wird nur Angekreuztes und erst nach „Ausführen“." : ""}</p>`;
+  const card = host.querySelector ? host.querySelector(".gw-talk-card") : null;
+  if (!card) return;
+  try {
+    if (!window.GW || typeof window.GW.render !== "function") throw {message:"Die Darstellungslaufzeit der Widgets fehlt."};
+    window.GW.render("figurengespraech", await talkCardData(), card, "de");
+    if (typeof applyNa === "function") applyNa(card);
+  } catch (e) { card.innerHTML = `<div class="note err">Die Steuerkarte ließ sich nicht darstellen: ${esc((e && e.message) || e)}</div>`; }
+}
+/* ---------- Aktionen character.talk.* ---------- */
+async function talkShow(id, msg){
+  if (msg) S.msg = msg;
+  if (S.view === "talk") return show("talk");
+  if (!id) return;
+  S.from = {view:"characters"};
+  try { return await form("figur-bearbeiten", await charEditData(id)); }
+  catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return show("characters"); }
+}
+async function talkSend(id, name, text, until){
+  const ctx = talkContext(until), msg = String(text || "").trim();
+  if (!msg) return "";
+  talkNote(id, "user", "du", msg);
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt"){
+    const hist = talkTurns(id).slice(0, -1).map(t => ({role:t.role, content:t.content}));
+    const r = await gwAntwortZug(figureChatDirektPrompt(name, msg, ctx),
+      {art:"figur", system:figureChatDirektSystem(name, ctx), messages:gwAntwortVerlauf(hist, figureChatDirektPrompt(name, msg, ctx))});
+    if (r && r.text) talkNote(id, "assistant", name, r.text);
+    return (r && r.text) || "";
+  }
+  await ohStartFigure(id, name, msg, ctx);
+  return "";
+}
+function talkYieldPrompt(name, until){
+  return "Ausbeute Figurengespräch " + (String(name || "").trim() || "Figur") + (until ? " bis " + talkUntilText(until) : "") + "\n\n"
+    + "Beende das Rollenspiel. Lies den bisherigen Verlauf und schlage nur vor, was die Figur im Gespräch Neues gezeigt hat. "
+    + "Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:\n"
+    + '{"insights":[{"field":"traits","text":"…"}],"fund":null}\n'
+    + "Erlaubte Felder: " + Object.keys(TALK_FIELDS).join(", ") + ". Höchstens fünf Vorschläge, jeder ein Satz, nichts erfinden. "
+    + 'Nur wenn es ein Fundstück gibt: {"kind":"anekdote|eigenschaft|chronologie|widerspruch|recherche","target":"anekdoten/|story/timeline.yml|widerspruch|recherche/|<Feld der Figur>","text":"…"}. '
+    + "Schreibe keine Dateien und ändere nichts.";
+}
+/* Ausbeute aus einer Antwort lesen: JSON im Text oder im Codeblock, Felder und Fundstück geprüft. */
+function talkParseYield(text){
+  const raw = String(text || ""), cands = [];
+  for (const m of raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) cands.push(m[1]);
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a >= 0 && b > a) cands.push(raw.slice(a, b + 1));
+  for (const c of cands){
+    let obj;
+    try { obj = JSON.parse(String(c).trim()); } catch (e) { continue; }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) continue;
+    const insights = (Array.isArray(obj.insights) ? obj.insights : [])
+      .filter(x => x && TALK_FIELDS[String(x.field || "")] && String(x.text || "").trim())
+      .slice(0, 8).map(x => ({field:String(x.field), text:String(x.text).trim()}));
+    const f = obj.fund;
+    const fund = f && typeof f === "object" && TALK_KINDS[String(f.kind || "")] && String(f.text || "").trim()
+      ? {kind:String(f.kind), target:String(f.target || ""), text:String(f.text).trim()} : null;
+    if (!insights.length && !fund) continue;
+    return {insights, fund};
+  }
+  return null;
+}
+async function talkYield(id, name, until){
+  const prompt = talkYieldPrompt(name, until);
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt"){
+    const hist = talkTurns(id).map(t => ({role:t.role, content:t.content}));
+    const r = await gwAntwortZug(prompt, {art:"figur", system:gwAntwortSystem("figur"), messages:gwAntwortVerlauf(hist, prompt)});
+    if (r && r.text) talkNote(id, "assistant", name, r.text);
+    return (r && r.text) || "";
+  }
+  const rec = ohFigureGet(id);
+  if (!rec || !rec.conversation_id) return "";
+  const item = await ohSessionRecord(rec.conversation_id).catch(() => null);
+  await ohSend(rec.conversation_id, prompt, item);
+  return "";
+}
+/* Ausbeute aus dem Verlauf holen; ohne brauchbare Antwort bleibt es beim Gespräch. */
+async function talkCollect(id, name){
+  const st = talkState();
+  const weg = typeof gwAntwortWeg === "function" ? gwAntwortWeg() : "keiner";
+  let got = null;
+  for (let i = 0; i < (weg === "openhands" ? TALK_TRIES : 1); i++){
+    if (weg === "openhands"){
+      if (TALK_WAIT) await new Promise(done => setTimeout(done, TALK_WAIT));
+      const hist = await talkTranscript(id).catch(() => []), last = hist[hist.length - 1];
+      if (last && last.role === "assistant"){ got = talkParseYield(last.content); if (got) break; }
+      const stt = await ohStatusFigure(id).catch(() => null);
+      if (stt && stt.state === "err") break;
+    } else {
+      const hist = talkTurns(id), last = hist[hist.length - 1];
+      if (last && last.role === "assistant") got = talkParseYield(last.content);
+      break;
+    }
+  }
+  if (got){ st.insights = got.insights; st.fund = got.fund; st.phase = got.fund ? "fund" : "insights"; talkPersist(); }
+  return got;
+}
+async function talkStart(d){
+  const fig = talkFigure(d && d.figure);
+  if (!fig) return talkShow(talkState().figure, {kind:"warn", html:"Bitte eine Figur wählen."});
+  const st = talkState();
+  st.figure = fig.id; st.until = String((d && d.until) || "").trim(); st.phase = "active";
+  st.insights = []; st.fund = null; st.saved = false; st.session = ""; st.eval = false; st.at = Date.now();
+  talkPersist();
+  let sent = "";
+  try { sent = await talkSend(fig.id, fig.name, "Beginne das Gespräch in deiner Rolle mit einem Satz und warte dann auf meine Frage.", st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Das Gespräch ist eingerichtet, die erste Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"ok", html:`Figurengespräch mit <b>${esc(fig.name)}</b> begonnen, Wissensstand ${esc(talkUntilText(st.until))}. `
+    + "Die Antworten stehen im Chat; die Stelle gilt als Spoilergrenze." + (sent ? "" : " Senden im Chat.")});
+}
+async function talkEnd(){
+  const st = talkState(), fig = talkFigure(st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  try { await talkYield(fig.id, fig.name, st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"err", html:"Die Ausbeute ließ sich nicht holen: " + esc((e && e.message) || e)}); }
+  const got = await talkCollect(fig.id, fig.name);
+  if (!got) return talkShow(fig.id, {kind:"warn", html:"<b>Gespräch beendet.</b> Die Ausbeute kam noch nicht als Vorschläge zurück. „Ausbeute lesen“ liest sie aus dem Verlauf; übernommen wird nur, was du ankreuzt."});
+  return talkShow(fig.id, {kind:"ok", html:`<b>Gespräch beendet.</b> ${got.insights.length ? plural(got.insights.length, "Vorschlag", "Vorschläge") + " fürs Profil" : "Keine Vorschläge fürs Profil"}`
+    + (got.fund ? ", ein Fundstück" : "") + ". Nichts ist übernommen; bitte einzeln ankreuzen und „Ausführen“."});
+}
+async function talkUntil(d){
+  const st = talkState(), fig = talkFigure(st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  const until = String((d && d.until) || "").trim();
+  if (until && until !== "book" && !talkLimit(until)) return talkShow(fig.id, {kind:"warn", html:"Die Stelle muss ein Abschnitt (2.3) oder ein Kapitel (2) sein."});
+  st.until = until === "book" ? "" : until; st.phase = "active"; talkPersist();
+  try { await talkSend(fig.id, fig.name, "Neue Stelle: " + talkUntilText(st.until) + ". Lies den Buchstand bis dorthin neu und führe das Gespräch mit dieser Grenze weiter.", st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Stelle gesetzt, die Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"ok", html:`Stelle geändert: ${esc(talkUntilText(st.until))}. Die Figur kennt nur, was bis dahin geschieht.`});
+}
+async function talkSwitch(d){
+  const st = talkState(), old = talkFigure(st.figure), fig = talkFigure(d && d.figure);
+  if (!fig) return talkShow(old ? old.id : "", {kind:"warn", html:"Bitte die Figur wählen, zu der gewechselt werden soll."});
+  st.figure = fig.id; st.until = String((d && d.until) || "").trim(); st.phase = "active";
+  st.insights = []; st.fund = null; st.saved = false; st.session = ""; st.eval = false; st.at = Date.now();
+  talkPersist();
+  try { await talkSend(fig.id, fig.name, "Beginne das Gespräch in deiner Rolle mit einem Satz und warte dann auf meine Frage.", st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Gewechselt, die erste Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"ok", html:`Figur gewechselt: <b>${esc(fig.name)}</b>.`
+    + (old && old.id !== fig.id ? " Die Erkenntnisse der vorigen Figur sind verworfen; übernommen wurde nichts." : "")});
+}
+/* Nur die angekreuzten Erkenntnisse; Listenfelder ergänzen, Textfelder ersetzen. */
+function talkApplyPatch(head, choices){
+  const patch = {}, h = head || {};
+  for (const c of choices || []){
+    const f = String((c && c.field) || ""), t = String((c && c.text) || "").trim();
+    if (!TALK_FIELDS[f] || !t) continue;
+    if (f === "traits"){
+      const cur = Array.isArray(h.traits) ? h.traits.slice() : (h.traits ? String(h.traits).split(",").map(x => x.trim()).filter(Boolean) : []);
+      const add = t.split(",").map(x => x.trim()).filter(x => x && !cur.includes(x));
+      patch.traits = cur.concat(add).join(", ");
+    } else patch[f] = t;
+  }
+  return patch;
+}
+async function talkWriteFigure(id, patch, message, action){
+  needWrite();
+  const it = charItems().find(c => c.id === id);
+  if (!it) throw {message:"Figur nicht gefunden."};
+  const cur = await charFile(it), {head, desc, notes} = charParts(cur), {text} = charApply(head, desc, notes, patch);
+  const files = changed({[it.path]:text}, {[it.path]:cur});
+  if (!files.length) return {nothing:true};
+  return commit(files, message, {action});
+}
+async function talkApply(d){
+  const st = talkState(), fig = talkFigure((d && d.figure) || st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Bitte eine Figur wählen."});
+  const choices = Array.isArray(d && d.choices) ? d.choices : [];
+  if (!choices.length) return talkShow(fig.id, {kind:"info", html:"Nichts ausgewählt: es wird nichts übernommen."});
+  const head = charParts(await charFile(fig)).head, patch = talkApplyPatch(head, choices);
+  if (!Object.keys(patch).length) return talkShow(fig.id, {kind:"info", html:"Keine gültige Erkenntnis angekreuzt: es wird nichts übernommen."});
+  let r;
+  try { r = await talkWriteFigure(fig.id, patch, `Erkenntnisse aus dem Figurengespräch in „${fig.name || fig.id}“ übernommen`, "character.talk.apply"); }
+  catch (e) { return talkShow(fig.id, failMsg(e)); }
+  const msg = savedMsg(`Erkenntnisse in „${fig.name || fig.id}“ übernommen.`, r);
+  return talkShow(fig.id, {kind:msg.kind, html:msg.html + " Nur die angekreuzten Felder; das Manuskript bleibt unverändert."});
+}
+async function talkWriteAnecdote(fig, text){
+  needWrite();
+  const entries = await GW_PORTS.git.listDir("anekdoten", S.readRef).catch(() => []);
+  const nums = entries.map(e => { const m = /^anek-(\d+)-/.exec(String(e.name || "")); return m ? Number(m[1]) : 0; });
+  const titel = "Fundstück aus dem Gespräch mit " + (fig.name || fig.id);
+  const id = "anek-" + String(Math.max(0, ...nums) + 1).padStart(3, "0") + "-" + (tagSlug(titel) || "fundstueck");
+  const data = {id, titel, text:String(text).trim(), quelle:"Gespräch mit " + (fig.name || fig.id), erfasst_am:new Date().toISOString().slice(0, 10)};
+  const yml = window.jsyaml.dump(data, {lineWidth:-1});
+  return commit([{path:"anekdoten/" + id + ".yml", content:yml}], `Anekdote aus dem Figurengespräch mit „${fig.name || fig.id}“ erfasst`, {action:"character.talk.capture"});
+}
+async function talkCapture(d){
+  const st = talkState(), fig = talkFigure((d && d.figure) || st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Bitte eine Figur wählen."});
+  const decision = String((d && d.decision) || ""), kind = String((d && d.kind) || ""), text = String((d && d.text) || "").trim();
+  st.fund = {kind, target:String((d && d.target) || ""), text, decision, source:"Gespräch mit " + (fig.name || fig.id)};
+  st.phase = "insights";
+  if (decision !== "apply"){
+    if (decision === "discard") st.fund = null;
+    talkPersist();
+    return talkShow(fig.id, {kind:"info", html: decision === "discard" ? "Fundstück verworfen; geschrieben wurde nichts."
+      : "Das Fundstück bleibt in der Ausbeute; geschrieben wurde nichts."});
+  }
+  if (!text) return talkShow(fig.id, {kind:"warn", html:"Bitte den Inhalt des Fundstücks eintragen; geschrieben wurde nichts."});
+  try {
+    if (kind === "anekdote"){
+      const r = await talkWriteAnecdote(fig, text);
+      st.fund = null; talkPersist();
+      return talkShow(fig.id, savedMsg("Anekdote aus dem Gespräch erfasst.", r));
+    }
+    if (kind === "eigenschaft"){
+      const field = TALK_FIELDS[st.fund.target] ? st.fund.target : "notes";
+      const r = await talkWriteFigure(fig.id, {[field]:text}, `Figur „${fig.name || fig.id}“: Fundstück aus dem Figurengespräch übernommen`, "character.talk.capture");
+      st.fund = null; talkPersist();
+      return talkShow(fig.id, savedMsg(`„${TALK_FIELDS[field]}“ in „${fig.name || fig.id}“ übernommen.`, r));
+    }
+  } catch (e) { return talkShow(fig.id, failMsg(e)); }
+  talkPersist();
+  return talkShow(fig.id, {kind:"warn", html:`Ein Fundstück der Art „${esc(TALK_KINDS[kind] || kind)}“ schreibt die Web-App nicht selbst; es bleibt in der Ausbeute und wird im Chat übernommen.`});
+}
+async function talkEvaluate(d){
+  const st = talkState(), fig = talkFigure(st.figure);
+  st.eval = !!(d && (d.evaluate === true || d.evaluate === "true"));
+  talkPersist();
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  const msg = st.eval ? "Werte dieses Gespräch für das Buch aus; schlage Fundstücke vor, schreibe nichts ohne Bestätigung."
+    : "Keine Auswertung mehr; nur Rollenspiel.";
+  try { await talkSend(fig.id, fig.name, msg, st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Schalter gesetzt, die Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"info", html: st.eval ? "Auswertung an: die Figur schlägt Fundstücke vor, geschrieben wird nichts." : "Auswertung aus: nur Rollenspiel."});
+}
+function talkSessionId(fig, at){
+  const d = new Date(at || Date.now()), p = n => String(n).padStart(2, "0");
+  const stamp = d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + "-" + p(d.getUTCHours()) + p(d.getUTCMinutes());
+  return ("figur-" + (tagSlug((fig && fig.name) || "figur") || "figur") + "-" + stamp).slice(0, 79);
+}
+function talkCanonical(value){ return JSON.stringify(value, null, 2) + "\n"; }
+async function talkSha256(text){
+  const c = typeof window !== "undefined" ? window.crypto : null;
+  if (!c || !c.subtle) throw {message:"Die Sicherung braucht einen sicheren Kontext (https); hier lässt sich der Prüfwert nicht bilden."};
+  const d = await c.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+/* Sitzungssicherung wie `scripts/chat_backup.py`: Branch ghostwriter/chat/<session>, `session.json` und der
+   Verlauf unter `conversation/`, die Prüfwert-Ablage daneben; übernommen wird im Chat mit „Session übernehmen“. */
+async function talkBackup(fig){
+  needWrite();
+  const st = talkState(), base = S.book && S.book.branch, turns = await talkTranscript(fig.id);
+  if (!base) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (!turns.length) throw {message:"Es gibt noch keinen Gesprächsbeitrag zum Sichern."};
+  const session = st.session || talkSessionId(fig, st.at || Date.now()), branch = "ghostwriter/chat/" + session;
+  const head = (await GW_PORTS.git.getFile("ghostwriter.yml", base)).commit;
+  if (!head) throw {message:"Der Stand des Buch-Branch ließ sich nicht lesen; bitte erneut versuchen."};
+  const context = {project:S.owner + "/" + S.repo, figure:fig.name || fig.id, until:st.until || "book"};
+  const info = {format_version:1, session, base, source_commit:head, context};
+  const conv = {context, coverage:{description:"Figurengespräch aus der Web-App; Beiträge vollständig, Ausbeute ungeprüft.", gaps:[]},
+    messages:turns.map((t, i) => ({id:"m" + String(i + 1).padStart(4, "0"), role:t.role, content:t.content}))};
+  const convText = talkCanonical(conv), digest = await talkSha256(convText);
+  const files = [{path:`conversations/${session}/session.json`, content:talkCanonical(info)},
+    {path:`conversations/${session}/conversation/latest.json`, content:convText},
+    {path:`conversations/${session}/conversation/${digest}.json`, content:convText}];
+  const open = (await GW_PORTS.git.listPRs({state:"open", head:branch})).find(p => p.head && p.head.ref === branch);
+  if (!open) await GW_PORTS.git.createBranch(branch, base);
+  await GW_PORTS.git.pushFiles(branch, files, `Chat-Sicherung: ${session}${open ? " fortgeschrieben" : ""} (Figurengespräch mit ${fig.name || fig.id})`);
+  if (!open) await GW_PORTS.git.createPR({head:branch, base, title:`Chat-Sicherung: ${session}`,
+    body:`Sicherung des Figurengesprächs mit „${fig.name || fig.id}“, Wissensstand ${talkUntilText(st.until)}.\n\n`
+      + "Gesichert sind die Beiträge und die Ausbeute; übernommen wird im Chat mit „Session übernehmen“. Am Manuskript wurde nichts geändert.\n\n"
+      + GW_PORTS.agent});
+  st.session = session; st.saved = true; talkPersist();
+  return {branch, session, created:!open};
+}
+async function talkSave(d){
+  const st = talkState(), fig = talkFigure((d && d.figure) || st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  try {
+    const r = await talkBackup(fig);
+    return talkShow(fig.id, {kind:"ok", html:`<b>Gespräch gesichert.</b> Änderungspaket <a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/tree/${esc(r.branch)}" target="_blank" rel="noopener">${esc(r.session)}</a>`
+      + (r.created ? " ist offen" : " ist fortgeschrieben") + "; übernommen wird im Chat mit „Session übernehmen“."});
+  } catch (e) { return talkShow(fig.id, failMsg(e)); }
+}
+async function talkReadYield(){
+  const st = talkState(), fig = talkFigure(st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  const got = await talkCollect(fig.id, fig.name);
+  if (!got) return talkShow(fig.id, {kind:"warn", html:"Im Verlauf steht noch keine Ausbeute als JSON. Die Antwort der Figur muss zuerst da sein."});
+  return talkShow(fig.id, {kind:"ok", html:`Ausbeute gelesen: ${plural(got.insights.length, "Vorschlag", "Vorschläge")}` + (got.fund ? " und ein Fundstück" : "") + ". Übernommen wird nur Angekreuztes."});
+}
+/* ---------- Gesprächsansicht (Widget `gespraechsansicht`) ---------- */
+async function talkViewData(){
+  const st = talkState(), item = talkFigure(st.figure), head = item ? charParts(await charFile(item)).head : {};
+  const until = String(st.until || ""), turns = item ? await talkTranscript(item.id) : [];
+  const rows = turns.map(t => ({T_ROLE:t.role === "user" ? "author" : "figure", T_NAME:t.role === "user" ? "Du" : (item ? (item.name || item.id) : "Figur"), T_TEXT:t.content}));
+  const at = st.at ? new Date(st.at) : new Date();
+  return {
+    SLICE:"",
+    TA_FIGURE_ID:item ? item.id : "", TA_FIGURE_NAME:item ? (item.name || item.id) : "", TA_PORTRAIT:item ? await talkPortrait(item, head) : "",
+    TA_UNTIL:until, TA_UNTIL_TEXT:talkUntilText(until),
+    TA_KNOWLEDGE_TEXT:item && until ? await talkKnowledgeText(item, until).catch(() => "") : "",
+    TA_DATE_TEXT:"Gespräch vom " + String(at.getDate()).padStart(2, "0") + "." + String(at.getMonth() + 1).padStart(2, "0") + "." + at.getFullYear(),
+    TA_SAVED:st.saved ? "1" : "", TA_EMPTY:rows.length ? "" : "1",
+    TURNS:rows, INSIGHTS:talkInsightRows(st.insights, head),
+    FIGURES:charItems().map(c => ({F_ID:c.id, F_NAME:c.name || c.id})), PLACES:talkPlaces()
+  };
+}
+async function talkView(){
+  if (!S.book){ S.msg = {kind:"info", html:esc("Ein Figurengespräch gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  crumbs(); busy("Gesprächsansicht wird geladen …");
+  try { return widget("gespraechsansicht", await talkViewData()); }
+  catch (e) { S.msg = {kind:"err", html:"<b>Die Gesprächsansicht ließ sich nicht laden.</b> " + esc(errText(e))}; return show("characters"); }
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {talk:talkView});
+/* Die Karte schickt ein Fundstück der Art „anekdote“ als `anecdote.capture`. Mit Text aus dem Gespräch übernimmt
+   das die Steuerkarte; ohne Text bleibt es beim Erfassen in der Anekdotenansicht. */
+const talkAnecdotePrev = GW_PORTS.actions && GW_PORTS.actions["anecdote.capture"];
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "character.talk.start": d => talkStart(d || {}),
+  "character.talk.end": () => talkEnd(),
+  "character.talk.until": d => talkUntil(d || {}),
+  "character.talk.switch": d => talkSwitch(d || {}),
+  "character.talk.apply": d => talkApply(d || {}),
+  "character.talk.capture": d => talkCapture(d || {}),
+  "character.talk.evaluate": d => talkEvaluate(d || {}),
+  "character.talk.save": d => talkSave(d || {}),
+  "anecdote.capture": d => (d && String(d.text || "").trim())
+    ? talkCapture(Object.assign({}, d, {kind:"anekdote"}))
+    : (talkAnecdotePrev ? talkAnecdotePrev(d) : talkShow("", {kind:"info", html:"Anekdoten erfasst du in der Anekdotenansicht."}))
+});
+if (typeof document !== "undefined" && typeof document.addEventListener === "function")
+  document.addEventListener("click", ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest("[data-talk]") : null;
+    if (!b) return;
+    ev.preventDefault();
+    const st = talkState(), fig = talkFigure(st.figure), kind = b.dataset.talk;
+    if (kind === "view") return show("talk");
+    if (kind === "new"){ talkClear(); return talkShow(fig ? fig.id : "", {kind:"info", html:"Neues Gespräch vorbereitet: Figur und Stelle wählen."}); }
+    if (kind === "yield") return talkReadYield();
+  });

@@ -33,28 +33,28 @@ function blankRaw(root){
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
 const NA = /*GW-NA*/{
-  "analysis.apply": "Das geht im Chat.",
+  "analysis.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.plan": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.show": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.suggest": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "anecdote.use": "Das geht im Chat.",
+  "anecdote.use": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "backup.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.revision.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.sections.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.texts.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "character.talk.apply": "Das geht in dieser App noch nicht.",
-  "character.talk.capture": "Das geht in dieser App noch nicht.",
-  "character.talk.end": "Das geht in dieser App noch nicht.",
-  "character.talk.evaluate": "Das geht in dieser App noch nicht.",
-  "character.talk.save": "Das geht in dieser App noch nicht.",
-  "character.talk.start": "Das geht in dieser App noch nicht.",
-  "character.talk.switch": "Das geht in dieser App noch nicht.",
-  "character.talk.until": "Das geht in dieser App noch nicht.",
+  "character.talk.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.evaluate": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.save": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.switch": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.until": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.aufbau": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.return": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -127,7 +127,7 @@ const NA = /*GW-NA*/{
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
-const NA_CHAT = /*GW-NA-CHAT*/["analysis.apply", "anecdote.use", "figurenbild.change"]/*GW-NA-CHAT-END*/;
+const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change"]/*GW-NA-CHAT-END*/;
 function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
 /* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
    ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */

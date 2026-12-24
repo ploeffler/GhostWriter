@@ -4,7 +4,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const src = fs.readFileSync(path.join(__dirname, "..", "regal-web.js"), "utf8");
 const ctx = {S:{owner:"o", repo:"r", lib:{books:[]}}, GW_PORTS:{}, store:{get(){}, set(){}}, esc:String, deDate:iso => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; },
   runRelOfBook:(r, b) => (r.tag || "").startsWith(b.branch.replace("buch/", "") + "-"), document:{}, Set, Array, JSON, String, Promise, encodeURIComponent};
-vm.runInNewContext(src + "\n;this.__x = {regalLinks, regalButtons};", ctx);
+vm.runInNewContext(src + "\n;this.__x = {regalLinks, regalButtons, regalCollections};", ctx);
 const book = {branch:"buch/malta", editions:[{number:1, date:"2026-11-20", tag:"malta-auflage-1"}, {number:2}]};
 const rels = [{tag:"malta-vorab-3", name:"Malta Vorabfassung 3", pre:true, date:"2026-11-26T10:00:00Z", url:"https://x/vorab3"},
   {tag:"malta-auflage-1", name:"Auflage 1", pre:false, date:"2026-11-20T10:00:00Z", url:"https://x/a1"}, {tag:"anderes-vorab-1", name:"Anderes", pre:true, date:"2026-11-25T10:00:00Z", url:"https://x/o"}];
@@ -81,6 +81,34 @@ assert.deepEqual(drin.head.children.map(b => b.id), ["gw-data", "gw-newseries", 
 assert.equal(drin.bar.removed, false);
 assert.equal(drin.settings.classList.contains("gw-regal-btn") && drin.settings.classList.contains("gw-regal-settings"), true, "auch ein Knopf im Kopf bekommt die Bauform");
 assert.equal(drin.settings.classList.contains("btn"), false);
+
+// Sammelbände im Regal (#1579): nur mit library.json.collections, Karte nennt Teile, Stand und Auflagen
+function fakeEl(tag){
+  return {tagName:tag || "div", className:"", dataset:{}, innerHTML:"", children:[], appended:[],
+    appendChild(el){ this.appended.push(el); }, querySelector(){ return null; }};
+}
+ctx.document = {createElement: t => fakeEl(t)};
+ctx.S.lib = {books:[], collections:[
+  {slug:"nordadria", title:"Nordadria", subtitle:"Golf von Venedig", source:"edition", parts:2, sections:3,
+   editions:[{number:1, tag:"nordadria-auflage-1"}], problems:[]},
+  {slug:"kaputt", title:"Kaputt", source:"latest", parts:1, sections:1, editions:[], problems:["x"]}
+]};
+const colShelf = fakeEl("div");
+const colRoot = {querySelector: sel => sel === ".gw-shelf" ? colShelf : null};
+ctx.__x.regalCollections(colRoot);
+const box = colShelf.appended[0];
+assert.equal(box.dataset.collections, "1");
+assert.match(box.innerHTML, /Sammelbände/);
+assert.equal(box.appended[0].appended.length, 2, "je Sammelband eine Karte");
+assert.match(box.appended[0].appended[0].innerHTML, /Nordadria/);
+assert.match(box.appended[0].appended[0].innerHTML, /2 Teile · 3 Abschnitte/);
+assert.match(box.appended[0].appended[0].innerHTML, /letzte Auflage der Quellbücher · Auflage 1/);
+assert.match(box.appended[0].appended[1].innerHTML, /1 Verweisproblem/);
+// ohne collections bleibt das Regal unverändert
+ctx.S.lib = {books:[]};
+const leer = fakeEl("div");
+ctx.__x.regalCollections({querySelector: sel => sel === ".gw-shelf" ? leer : null});
+assert.equal(leer.appended.length, 0);
 
 const css = fs.readFileSync(path.join(__dirname, "..", "regal.css"), "utf8");
 assert.match(css, /#gw-regal \[data-gw-head\] \.gw-regal-btn/);

@@ -646,28 +646,28 @@ function blankRaw(root){
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
 const NA = /*GW-NA*/{
-  "analysis.apply": "Das geht im Chat.",
+  "analysis.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.plan": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.show": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.suggest": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "anecdote.use": "Das geht im Chat.",
+  "anecdote.use": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "backup.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.revision.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.sections.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.texts.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "character.talk.apply": "Das geht in dieser App noch nicht.",
-  "character.talk.capture": "Das geht in dieser App noch nicht.",
-  "character.talk.end": "Das geht in dieser App noch nicht.",
-  "character.talk.evaluate": "Das geht in dieser App noch nicht.",
-  "character.talk.save": "Das geht in dieser App noch nicht.",
-  "character.talk.start": "Das geht in dieser App noch nicht.",
-  "character.talk.switch": "Das geht in dieser App noch nicht.",
-  "character.talk.until": "Das geht in dieser App noch nicht.",
+  "character.talk.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.evaluate": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.save": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.switch": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.until": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.aufbau": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.return": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -740,7 +740,7 @@ const NA = /*GW-NA*/{
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
-const NA_CHAT = /*GW-NA-CHAT*/["analysis.apply", "anecdote.use", "figurenbild.change"]/*GW-NA-CHAT-END*/;
+const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change"]/*GW-NA-CHAT-END*/;
 function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
 /* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
    ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */
@@ -2022,7 +2022,7 @@ async function reorder(chapterId, order){
 
 /* Figuren (#53): characters/<id>.md, Liste in ghostwriter.yml → characters (wie scripts/characters.py) */
 const ROLE_DE = {main:"Hauptfigur", supporting:"Nebenfigur", minor:"Randfigur"};
-const CHAR_FIELDS = ["id", "name", "role", "short", "age", "appearance", "traits", "voice", "visual", "portrait", "relations"];
+const CHAR_FIELDS = ["id", "name", "role", "short", "age", "appearance", "traits", "voice", "visual", "portrait", "series_knowledge", "relations"];
 const charItems = () => ((S.cfg && S.cfg.characters) || []).filter(c => c && c.id);
 const tagSlug = t => String(t).replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 function charParts(text){
@@ -2144,11 +2144,25 @@ async function charEditData(id){
     CHARACTER_PORTRAIT:pic, CHARACTER_PORTRAIT_ID:pic && pref ? pref.id : "", CHARACTER_SOURCE:src, CHARACTER_SOURCE_TEXT:SOURCE_DE[src] || "", SERIES_ID:ser ? ser.id : "", SERIES_TITLE:ser ? ser.title || "" : "",
     RELATIONS:(head.relations || []).map(r => ({R_TO:r.to, R_NAME:names.get(r.to) || r.to, R_KIND:r.kind})), OTHERS:all.filter(c => c.id !== it.id).map(c => ({O_ID:c.id, O_NAME:c.name}))});
 }
+/* Serienwissen-Einschränkung einer Figur (#1624, #1891): Bände als Zahlen ab 1, gesperrte Abschnitte und
+   Stichwörter als Text. Leere Angaben entfernen das Feld, wie `null` in `characters.py`. */
+function charSeriesKnowledge(v){
+  if (v == null) return null;
+  if (typeof v !== "object" || Array.isArray(v)) throw {message:"series_knowledge muss ein Objekt mit volumes und blocked sein."};
+  const extra = Object.keys(v).filter(k => k !== "volumes" && k !== "blocked");
+  if (extra.length) throw {message:"series_knowledge: unbekannte Felder " + extra.join(", ") + " (erlaubt: volumes, blocked)."};
+  const uniq = a => [...new Set(a)];
+  const volumes = uniq((Array.isArray(v.volumes) ? v.volumes : []).map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 1)).sort((a, b) => a - b);
+  const blocked = uniq((Array.isArray(v.blocked) ? v.blocked : []).map(x => String(x == null ? "" : x).trim()).filter(Boolean));
+  return volumes.length || blocked.length ? {volumes, blocked} : null;
+}
 function charApply(head, desc, notes, d){
   head = Object.assign({}, head);
   for (const k of CHAR_FIELDS.slice(1)){
     if (!(k in d)) continue;
     let v = d[k]; if (typeof v === "string") v = v.trim();
+    /* #1624/#1891: Einschränkung des Serienwissens, gesetzt in der Steuerkarte des Figurengesprächs. */
+    if (k === "series_knowledge"){ v = charSeriesKnowledge(v); if (!v){ delete head[k]; continue; } head[k] = v; continue; }
     if (k === "traits" && typeof v === "string") v = v.split(",").map(t => t.trim()).filter(Boolean);
     if (v === "" || v == null || (Array.isArray(v) && !v.length)) delete head[k]; else head[k] = v;
   }
