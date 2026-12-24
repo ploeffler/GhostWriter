@@ -30,7 +30,7 @@ vm.createContext(ctx);
 vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx);
 ctx.window.jsyaml = ctx.jsyaml;
 vm.runInContext(read("shared/s15-ki-laeufe.js") + "\n" + read("web/markieren-web.js") +
-  "\nthis.api = {kiTextPrompt, kiTextParse, kiTextQueue, kiTextCheck, markKiSection, markKiImmediatePrompt, markKiApplyRange, anchorOf, anchorFind, MARK_ACTIONS, MARK_KI};", ctx);
+  "\nthis.api = {kiTextPrompt, kiTextParse, kiTextQueue, kiTextCheck, markKiSection, markKiApplyRange, anchorOf, anchorFind, MARK_ACTIONS, MARK_KI};", ctx);
 const X = ctx.api;
 
 (async () => {
@@ -99,10 +99,6 @@ const X = ctx.api;
   apply = X.markKiApplyRange("Wort und Wort", {quote:"Wort", before:"", after:"", paragraph:1}, "neu", "sha256:cccc");
   assert.equal(apply.ok, false); assert.equal(apply.status, "ambiguous");
 
-  // Sofort-Umformulieren: Prompt enthält ALT, Umgebung und das NEU-Format
-  const ip = X.markKiImmediatePrompt(a2, "kürzer");
-  assert.match(ip, /MARKIERTER TEXT \(ALT\):\neine Stelle/);
-  assert.match(ip, /ANWEISUNG:\nkürzer/); assert.match(ip, /<<<NEU/);
   assert.deepEqual(JSON.parse(JSON.stringify(X.MARK_ACTIONS.map(a => a.id))), ["marker", "ki-research", "ki-rewrite", "ki-check"]);
 
   console.log("ki-textstellen.test.cjs: ok");
