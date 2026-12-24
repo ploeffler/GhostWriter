@@ -1,2 +1,7 @@
 @media (min-width:1400px)|#gw-kapitel.gw-side-grid .gw-bw-sn{font-size:var(--font-13)}
 @media (min-width:1400px)|#gw-kapitel.gw-side-grid>.gw-side-main{min-width:0}
+|.gw-np-a{margin-top:8px}
+|.gw-np-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-bottom:6px}
+|.gw-np-h{margin:4px 0;font-size:var(--font-12)}
+|.gw-np-t{margin:4px 0;overflow-wrap:anywhere}
+|.gw-np{margin:16px 0;padding:12px 14px;border:.5px solid var(--border-strong);background:var(--surface-1)}

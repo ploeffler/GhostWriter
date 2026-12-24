@@ -193,6 +193,31 @@ Ein Abschnitt oder Kapitel darf nicht als redaktionell bestanden bezeichnet werd
 
 Gespeicherte Prüfungen kommen zusätzlich ins Prüfprotokoll `editorial/checks.yml` (#331, `scripts/checks.py record`, Felder in [DATA-MODEL](DATA-MODEL.md#prüfprotokoll-331)): Prüfart `quality_correction` für Qualitätskorrekturen, die Lektoratsarten wie in der [Lektoratsanleitung](LEKTORAT.md). Die Ansichten zeigen daraus Tags; ein Tag ist keine Freigabe. Jeder Eintrag bekommt `--notes <n>` mit der Zahl der offenen Hinweise (0, wenn keine offen sind); die Projektübersicht zeigt sie je Kapitel (#362). Die Textfassung der Projektübersicht nennt unter **Handlungsbedarf** (#538) nur, was jetzt zu tun ist: je Kapitel nicht bestandene Prüfungen, Prüfungen mit seit der Prüfung geändertem Text (Stern im Tag) und offene Hinweise; ein buchweiter Eintrag, dessen Text sich seit der Prüfung in einem Abschnitt geändert hat, erscheint als **„Buch neu prüfen (<Prüfart>)“**; ohne Bedarf entfällt die Zeile. Die Projektübersicht der Web-App zeigt denselben Handlungsbedarf und dieselben offenen Hinweise aus dem Prüfprotokoll; sie berechnet sie mit denselben Regeln und erfindet keine Zahl, wenn `notes` fehlt (#1035, Stufe 1). Die Kopfzeile „Letzte Prüfungen“ erscheint nur noch in der Darstellung „erweitert“. Die Prüfhistorie bleibt in den Prüfdetails und der Kapitelansicht. Ein Tag zeigt nur den letzten Stand je Prüfart; ältere Läufe stehen in Kapitelansicht und Abschnittsformular unter „Frühere Prüfungen“ (#340). Berichte aus der Zeit vor dem Prüfprotokoll listet `scripts/checks.py import <buch>` als Vorschlag zum Nachtragen; eingetragen wird erst mit `--apply` und ohne erfundene Ergebnisse (sonst „Ergebnis unbekannt“). Vor dem Eintragen jede Vorschlagszeile mit dem Bericht vergleichen, denn eingetragene Werte lassen sich nicht mehr ändern: einzelne Berichte mit `--skip <bericht>` auslassen, Umfang oder Ergebnis mit `--only <bericht> --scope … --result …` berichtigen (#347). Nicht erkannte Berichte von Hand mit `record … --report <bericht> --date <tag>` nachtragen: Mit einem Datum vor heute bekommt der Eintrag keinen Fingerabdruck des heutigen Stands (#344). Eine fehlende Uhrzeit ergänzt `checks.py set <buch> pr-NNN --time HH:MM` (#345).
 
+## Nachprüfung als Gruppe (#1035, Stufe 2)
+
+Nach einer Korrektur ist selten nur eine Prüfart betroffen. Die Kapitelansicht der Web-App bündelt deshalb, was jetzt fällig ist, zu **einer Nachprüfung**: ein Lesedurchgang, je Prüfart ein Eintrag.
+
+- **Fällig** ist eine Prüfart, wenn ihr Text seit der Prüfung geändert ist oder sie nicht bestanden hat. Maßgeblich sind allein die Fingerabdrücke im Prüfprotokoll (`stateOf`, wie `scripts/checks.py`); „Stand unbekannt“ zählt nicht als fällig, und ohne Prüfeintrag gibt es keine Nachprüfung (dann fehlt die erste Prüfung).
+- **Gebündelt** werden Sprache, Schlusskorrektur, Qualität und Buchgedächtnis. Hat sich Text geändert, gehören Schlusskorrektur und Qualität dazu, auch wenn dafür noch kein Eintrag steht ([Lektoratsanleitung](LEKTORAT.md), Schritt 6); ist eine davon schon aktuell, wird sie nicht wiederholt.
+- **Eigene Schritte** sind Strukturlektorat und Analysen. Sie stehen daneben, werden nicht mitgezählt und nicht ersetzt.
+- Die Gruppe nennt Prüfarten, betroffene Abschnitte und Grund. „Für den Chat merken“ füllt die [Merkliste](BEDIENGLOSSAR.md#merkliste) mit der Handliste vor.
+- **Eingetragen wird nichts von selbst.** Erst der Durchgang und danach `checks.py record` je Prüfart schreiben den Stand; der Klick merkt nur vor. Ein Prüfabschluss ist keine Autorenfreigabe.
+
+### Testkapitel-Durchlauf
+
+Der Weg von der Recherche bis zur Entscheidung über den Abschluss lässt sich an einem Testkapitel durchspielen; `apps/web/tests/testkapitel-durchlauf.test.cjs` geht ihn Schritt für Schritt durch:
+
+1. Recherche und Manuskript stehen, geprüft ist nichts: keine Nachprüfung, kein erfundener Bedarf.
+2. Struktur- und Sprachlektorat sind eingetragen und aktuell: nichts zu tun.
+3. Ein Hinweis ist erledigt, der Text von Abschnitt 1.2 hat sich geändert: die Gruppe nennt Sprache, Schlusskorrektur und Qualität für 1.2; die überholte Strukturprüfung steht als eigener Schritt.
+4. „Für den Chat merken“ füllt nur die Merkliste; das Prüfprotokoll bleibt unverändert.
+5. Nachprüfung gelesen und eingetragen: der Durchgang ist erledigt, Schlusskorrektur und Qualität werden nicht erneut verlangt; offen bleibt die Strukturprüfung.
+6. Strukturprüfung nicht bestanden: eigener Schritt, kein Durchgang.
+7. Strukturlektorat nachgeholt: alles aktuell.
+8. Altbestand ohne Fingerabdruck: „Stand unbekannt“, keine Behauptung und kein Bedarf.
+
+Die Nachprüfung ersetzt keine Prüfung und keine Freigabe: Sie zeigt nur, was nach den vorhandenen Einträgen zu tun ist.
+
 ## Individuelles Buchprofil
 
 Allgemeine Regeln gelten für alle Bücher. Jedes Buch benötigt zusätzlich ein eigenes, versioniertes Projektprofil, das die individuellen Vorgaben festhält, zum Beispiel:
