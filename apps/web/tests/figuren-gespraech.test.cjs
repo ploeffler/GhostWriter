@@ -14,7 +14,7 @@ const parse = t => { try { return typeof t === "object" ? t : JSON.parse(t); } c
 
 function make(o){
   o = o || {};
-  const store = new Map(), prList = [], calls = {push:[], branch:[], pr:[], commits:[], sends:[]};
+  const store = new Map(), prList = [], calls = {push:[], branch:[], pr:[], commits:[], sends:[], ansicht:[]};
   const dateien = Object.assign({
     "manuskript/01/01.md":{characters:["char-anna"]},
     "manuskript/01/02.md":{characters:[]},
@@ -32,7 +32,7 @@ function make(o){
     window:{crypto:globalThis.crypto, jsyaml:{load:t => parse(t), dump:o => JSON.stringify(o)}},
     store:{get:k => (store.has(k) ? store.get(k) : null), set:(k, v) => store.set(k, v)},
     S:{owner:"o", repo:"r", book:{branch:"buch/anna"}, cfg:{characters:FIGUREN}},
-    GW_PORTS:{git:{
+    GW_PORTS:{actions:{}, git:{
       getFile:async p => ({text:"", commit:"a".repeat(40)}),
       listDir:async () => [],
       listPRs:async () => prList,
@@ -67,10 +67,12 @@ function make(o){
     ohFigureGet:() => null, ohSessionRecord:async () => null, ohSend:async () => {},
     show(){}, form(){}, widget(){}, busy(){}, crumbs(){}, applyNa(){}, charEditData:async () => ({}), Element:undefined
   };
+  /* Die Anekdotenansicht meldet sich vor dem Laden an; die Steuerkarte darf sie nur ohne Text erreichen. */
+  if (o.anecdote) ctx.GW_PORTS.actions["anecdote.capture"] = () => { calls.ansicht.push("anekdoten"); };
   vm.createContext(ctx);
   vm.runInContext(src + "\nthis.api = {talkPlaces, talkUntilText, talkParseYield, talkApplyPatch, talkCardData, talkContext," +
     " talkActiveContext, talkKnowledgeText, talkSessionId, talkBackup, talkStart, talkApply, talkState, talkNote, talkClear," +
-    " talkViewData, GW_PORTS};", ctx);
+    " talkViewData, talkEnd, talkCapture, talkCollect, GW_PORTS};", ctx);
   return {ctx, api:ctx.api, calls, store};
 }
 
@@ -226,6 +228,50 @@ const json = v => JSON.parse(JSON.stringify(v));
     assert.equal(json(d.TURNS).map(t => t.T_ROLE).join(","), "author,figure");
     assert.equal(d.TURNS[1].T_NAME, "Anna");
     assert.match(d.TA_DATE_TEXT, /^Gespräch vom \d\d\.\d\d\.\d{4}$/);
+  }
+
+  // Fundstück: eigene Stufe, Übernehmen mit Klick, Verwerfen schreibt nichts
+  {
+    const antwort = '{"insights":[{"field":"voice","text":"knapp"}],"fund":{"kind":"anekdote","target":"anekdoten/","text":"Am Hafen verlor er den Hut."}}';
+    const {api, calls} = make({antwort});
+    await api.talkStart({figure:"Anna", until:"1.1"});
+    await api.talkEnd();
+    assert.equal(api.talkState().phase, "fund", "ein Fundstück bekommt seine eigene Stufe");
+    assert.equal(api.talkState().fund.kind, "anekdote");
+    await api.talkCapture({figure:"char-anna", kind:"anekdote", target:"anekdoten/", text:"Am Hafen verlor er den Hut.", decision:"apply"});
+    assert.equal(calls.commits.length, 1);
+    const datei = calls.commits[0].files[0];
+    assert.match(datei.path, /^anekdoten\/anek-001-[a-z0-9-]+\.yml$/);
+    const anek = JSON.parse(datei.content);
+    assert.equal(anek.id, datei.path.slice("anekdoten/".length, -".yml".length), "Dateiname ist die Id");
+    for (const k of ["id", "titel", "text", "erfasst_am"]) assert.ok(anek[k], "Pflichtfeld " + k);
+    assert.deepEqual(Object.keys(anek).sort(), ["erfasst_am", "id", "quelle", "text", "titel"], "nur Felder des Schemas");
+    assert.equal(calls.commits[0].opts.action, "character.talk.capture");
+    assert.equal(api.talkState().fund, null);
+    assert.equal(api.talkState().phase, "insights");
+  }
+  {
+    const antwort = '{"insights":[],"fund":{"kind":"widerspruch","target":"widerspruch","text":"Er war schon einmal dort."}}';
+    const {api, calls} = make({antwort});
+    await api.talkStart({figure:"Anna", until:""});
+    await api.talkEnd();
+    assert.equal(api.talkState().phase, "fund");
+    await api.talkCapture({figure:"char-anna", kind:"widerspruch", target:"widerspruch", text:"Er war schon einmal dort.", decision:"discard"});
+    assert.equal(calls.commits.length, 0, "Verwerfen schreibt nichts");
+    assert.equal(api.talkState().fund, null);
+    assert.equal(api.talkState().phase, "insights");
+  }
+
+  // anecdote.capture der Karte: mit Text aus dem Gespräch übernimmt die Karte, ohne Text die Anekdotenansicht
+  {
+    const {api, calls} = make({anecdote:true});
+    api.talkState().figure = "char-anna";
+    await api.GW_PORTS.actions["anecdote.capture"]({figure:"char-anna", kind:"anekdote", text:"Am Hafen verlor er den Hut.", decision:"apply"});
+    assert.equal(calls.commits.length, 1, "Text aus dem Gespräch wird übernommen");
+    assert.equal(calls.ansicht.length, 0, "die Anekdotenansicht bleibt außen vor");
+    await api.GW_PORTS.actions["anecdote.capture"]({kind:"anekdote"});
+    assert.equal(calls.ansicht.length, 1, "ohne Text geht es an die Anekdotenansicht");
+    assert.equal(calls.commits.length, 1, "und schreibt nichts");
   }
 
   // Die acht Aktionen sind angebunden, die Ansicht „talk“ auch
