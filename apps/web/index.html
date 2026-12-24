@@ -6487,7 +6487,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.31", APP_BUILD = "0e8552da17fd", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.31", APP_BUILD = "662abd371764", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -13463,27 +13463,46 @@ document.addEventListener("click", async ev => {
   if (k === "drop"){ kiKapitelVerwerfen(); return kiKapitelNeu(); }
   if (k === "stop"){ KI_KAP.abgebrochen = true; KI_KAP.hinweis = "Wird nach dem laufenden Abschnitt angehalten …"; return kiKapitelNeu(); }
 });
-/* ---------- Lektorat-Fundstellen und Faktencheck (#1161, Q243) ----------
+/* ---------- Lektorat-Fundstellen und Faktencheck (#1161, Q243; Analyse übernehmen 2.0.0, #1873) ----------
    Liest den neuesten Sprachlauf analysis/language/run-NNN.json als strukturierte Liste. Jede Fundstelle lässt sich
-   einzeln übernehmen (als Hinweis in story/hints.yml) oder verwerfen; der Manuskripttext bleibt unverändert.
-   Widersprüche stehen getrennt. Der Faktencheck ist eine eigene Zeile und startet nur mit einem Anbieter mit Websuche;
-   ohne einen solchen bleibt der Weg über die Warteschlange. */
-const LEK = {run:"", items:[], decisions:{}, msg:"", loadedFor:"", continuity:[]};
+   einzeln übernehmen (als Hinweis in story/hints.yml) oder verwerfen; „Alle übernehmen“ übernimmt den ganzen Lauf
+   wie `analysis.apply` im Chat. Dasselbe gilt für die Spannungsbefunde (analysis/tension/, Quelle `tension`).
+   Der Manuskripttext bleibt unverändert. Widersprüche stehen getrennt. Der Faktencheck ist eine eigene Zeile und
+   startet nur mit einem Anbieter mit Websuche; ohne einen solchen bleibt der Weg über die Warteschlange. */
+const LEK = {run:"", items:[], decisions:{}, msg:"", loadedFor:"", continuity:[], tension:[], tensionRun:"", tensionScope:"book"};
 const LEK_KIND = {ai_pattern:"KI-typisches Muster", long_sentence:"Langer Satz", repetition:"Wortwiederholung", same_start:"Gleiche Satzanfänge",
-  filler:"Füllwörter", spelling:"Rechtschreibung", grammar:"Grammatik", punctuation:"Zeichensetzung", typography:"Typografie"};
+  filler:"Füllwörter", spelling:"Rechtschreibung", grammar:"Grammatik", punctuation:"Zeichensetzung", typography:"Typografie",
+  no_conflict:"Kein Konflikt", no_goal:"Kein Ziel", no_obstacle:"Kein Hindernis", reflection_only:"Nur Reflexion", flat_tension:"Spannung flach",
+  long_sentences:"Lange Sätze", no_scene_change:"Kein Szenenwechsel", slow_pace:"Tempo langsam", fast_pace:"Tempo schnell"};
+const LEK_SOURCE = {language:"Sprache", tension:"Spannung und Tempo"};
 
 function lektoratParseRun(data){
   data = data || {};
-  return {run:String(data.run || ""), items:Array.isArray(data.items) ? data.items.filter(x => x && x.where && x.text) : [],
+  return {run:String(data.run || ""), scope:String(data.scope || "book"), items:Array.isArray(data.items) ? data.items.filter(x => x && x.where && x.text) : [],
     continuity:Array.isArray(data.continuity) ? data.continuity : []};
 }
 function lektoratDiff(item){
   return {alt:String((item && item.quote) || ""), neu:String((item && item.text) || "")};
 }
-function lektoratHintsAdd(have, item, section){
-  const hints = ((have && have.hints) || []).filter(h => !(h.source === "language" && h.section === section));
-  const next = Math.max(0, ...hints.map(h => Number(String(h.id || "").slice(3)) || 0)) + 1;
-  hints.push({id:`hi-${String(next).padStart(3, "0")}`, section, source:"language", kind:item.kind || "ai_pattern", text:item.text, quote:item.quote || ""});
+/* Hinweise eines Laufs übernehmen wie `apply_language`/`apply_tension` in scripts/analyze.py: die Hinweise der
+   gelesenen Abschnitte werden ersetzt, dann die gewählten eingefügt, nach Abschnitt sortiert (#1873) */
+function lektoratCovered(scope){
+  const s = String(scope || "book");
+  if (!s || s === "book" || s === "buch") return new Set(allSecs().map(v => v.s.id));
+  const ch = chapters()[Number(s) - 1];
+  return new Set(((ch && ch.sections) || []).map(x => x.id));
+}
+function lektoratHintsFor(have, items, source, covered){
+  const hints = ((have && have.hints) || []).filter(h => !(h.source === source && covered.has(h.section)));
+  let next = Math.max(0, ...hints.map(h => Number(String(h.id || "").slice(3)) || 0)) + 1;
+  for (const it of items){
+    const section = lektoratSectionId(it.where);
+    if (!section) continue;
+    hints.push({id:`hi-${String(next).padStart(3, "0")}`, section, source, kind:it.kind || "ai_pattern", text:it.text, quote:it.quote || ""});
+    next++;
+  }
+  const order = new Map(allSecs().map((v, i) => [v.s.id, i]));
+  hints.sort((a, b) => (order.has(a.section) ? order.get(a.section) : 1e6) - (order.has(b.section) ? order.get(b.section) : 1e6));
   return {hints};
 }
 function lektoratMarkApplied(have, run){
@@ -13500,9 +13519,9 @@ async function lektoratLoad(force){
   const key = [S.owner, S.repo, S.readRef, S.book && S.book.branch].join("|");
   if (!force && LEK.loadedFor === key) return;
   LEK.loadedFor = key; LEK.run = ""; LEK.items = []; LEK.continuity = []; LEK.decisions = {};
+  LEK.tension = []; LEK.tensionRun = ""; LEK.tensionScope = "book";
   const files = (await listDir("analysis/language", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
-  if (!files.length) return;
-  try {
+  if (files.length) try {
     const text = (await getFile(`analysis/language/${files[0].name}`, S.readRef, true)).text;
     const parsed = lektoratParseRun(JSON.parse(text));
     LEK.run = parsed.run || files[0].name.replace(/\.json$/, ""); LEK.items = parsed.items;
@@ -13511,12 +13530,25 @@ async function lektoratLoad(force){
     const cf = (await listDir("analysis/continuity", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
     if (cf.length) LEK.continuity = lektoratParseRun(JSON.parse((await getFile(`analysis/continuity/${cf[0].name}`, S.readRef, true)).text)).items;
   } catch (e) {}
+  try {
+    const tf = (await listDir("analysis/tension", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
+    if (tf.length){
+      const parsed = lektoratParseRun(JSON.parse((await getFile(`analysis/tension/${tf[0].name}`, S.readRef, true)).text));
+      LEK.tensionRun = parsed.run || tf[0].name.replace(/\.json$/, ""); LEK.tension = parsed.items; LEK.tensionScope = parsed.scope;
+    }
+  } catch (e) {}
 }
-function lektoratRow(item, i){
-  const d = lektoratDiff(item), decision = LEK.decisions[i] || "";
-  return `<tr data-lek-row="${i}"><td data-label="Stelle"><b>${esc(item.where || "")}</b><div class="dim">${esc(LEK_KIND[item.kind] || item.kind || "")}</div></td>
+function lektoratRow(item, i, kind){
+  const d = lektoratDiff(item), decision = LEK.decisions[`${kind}:${i}`] || "";
+  return `<tr data-lek-row="${kind}:${i}"><td data-label="Stelle"><b>${esc(item.where || "")}</b><div class="dim">${esc(LEK_KIND[item.kind] || item.kind || "")}</div></td>
     <td data-label="Befund">${esc(item.text || "")}<div class="dim">${esc(d.alt ? "ALT: „" + d.alt + "“" : "")}</div><div class="dim">${esc(d.neu ? "NEU: " + d.neu : "")}</div></td>
-    <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-i="${i}">Verwerfen</button>`}</td></tr>`;
+    <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-kind="${kind}" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-kind="${kind}" data-i="${i}">Verwerfen</button>`}</td></tr>`;
+}
+/* „Alle übernehmen“ = `analysis.apply` mit allen offenen Vorschlägen eines Laufs, wie im Chat (#1873) */
+function lektoratAllButton(kind, items){
+  const open = items.map((_, i) => i).filter(i => !LEK.decisions[`${kind}:${i}`]);
+  if (!open.length) return "";
+  return `<button class="btn pri" data-lek="apply-all" data-kind="${kind}" style="margin-top:6px" title="Übernimmt alle offenen Vorschläge dieses Laufs in einem Änderungspaket.">Alle ${open.length} übernehmen</button>`;
 }
 /* Faktencheck (#1871 Teil B): Die App ruft selbst keine Websuche auf; ein Faktencheck ohne Quellen wäre geraten.
    Er läuft deshalb über die Recherche des Buchs (GitHub) und nennt die Grenze. */
@@ -13530,24 +13562,50 @@ async function lektoratFactRow(){
 async function lektoratPanel(){
   if (!S.book) return '<section class="card"><p class="dim">Zuerst ein Buch öffnen.</p></section>';
   await lektoratLoad();
-  const rows = LEK.items.length ? LEK.items.map(lektoratRow).join("") : '<tr><td colspan="3" class="dim">Kein Sprachlauf gefunden. Starte unter „Analyse“ die Art „Sprache“.</td></tr>';
+  const rows = LEK.items.length ? LEK.items.map((it, i) => lektoratRow(it, i, "language")).join("") : '<tr><td colspan="3" class="dim">Kein Sprachlauf gefunden. Starte unter „Analyse“ die Art „Sprache“.</td></tr>';
+  const tensionRows = LEK.tension.length ? LEK.tension.map((it, i) => lektoratRow(it, i, "tension")).join("") : '<tr><td colspan="3" class="dim">Kein Spannungslauf gefunden. Starte unter „Analyse“ die Art „Spannung“.</td></tr>';
   const cont = LEK.continuity.length ? LEK.continuity.map(it => `<div style="margin:6px 0"><b>${esc(it.where || "")}</b> ${esc(it.text || "")}${(it.facts || []).length ? `<div class="dim">${it.facts.map(f => esc([f.about, f.fact, f.where, f.quote].filter(Boolean).join(" · "))).join("<br>")}</div>` : ""}</div>`).join("") : '<p class="dim">Keine Widersprüche im neuesten Lauf.</p>';
   return `<section class="card"><b>Lektorat-Fundstellen</b><p class="dim" style="margin:6px 0">Strukturierte Liste aus <code>analysis/language/${esc(LEK.run || "run-NNN")}.json</code>. Übernehmen legt nur einen Hinweis in <code>story/hints.yml</code> ab; der Text bleibt unverändert.</p>
     ${LEK.msg ? `<div class="note info" role="status">${esc(LEK.msg)}</div>` : ""}
-    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${rows}</tbody></table></div>${lektoratAllButton("language", LEK.items)}</section>
+    <section class="card"><b>Spannung und Tempo</b><p class="dim" style="margin:6px 0">Befunde aus <code>analysis/tension/${esc(LEK.tensionRun || "run-NNN")}.json</code>. Übernehmen legt ebenfalls nur Hinweise in <code>story/hints.yml</code> ab (Quelle <code>tension</code>); der Text bleibt unverändert.</p>
+    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${tensionRows}</tbody></table></div>${lektoratAllButton("tension", LEK.tension)}</section>
     <section class="card"><b>Widersprüche (getrennt)</b>${cont}</section>${await lektoratFactRow()}`;
 }
-async function lektoratApply(i){
-  const it = LEK.items[i]; if (!it) throw {message:"Fundstelle nicht gefunden."};
+/* Übernehmen wie `analysis.apply`: die Hinweise der gelesenen Abschnitte werden ersetzt, der Lauf gilt als erledigt
+   (`analysis/<art>/applied.yml`). Einzeln heißt der Commit wie bisher, alle zusammen wie im Chat (#1873) */
+async function lektoratApply(i, kind){
+  const source = kind === "tension" ? "tension" : "language";
+  const items = source === "tension" ? LEK.tension : LEK.items, run = source === "tension" ? LEK.tensionRun : LEK.run;
+  const it = items[i]; if (!it) throw {message:"Fundstelle nicht gefunden."};
   const section = lektoratSectionId(it.where); if (!section) throw {message:"Abschnitt zur Fundstelle nicht gefunden."};
   const work = await prepareWork(), path = "story/hints.yml";
   const cur = await getFile(path, work, true).catch(() => null), have = (cur && window.jsyaml.load(cur.text || "")) || {};
-  const next = lektoratHintsAdd(have, it, section), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
-  const apPath = "analysis/language/applied.yml", apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
-  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, LEK.run), {lineWidth:-1, noRefs:true});
+  const next = lektoratHintsFor(have, [it], source, new Set([section])), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+  const apPath = `analysis/${source}/applied.yml`, apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
+  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, run), {lineWidth:-1, noRefs:true});
   const r = await commit([{path, content:text}, {path:apPath, content:apText}], `Lektorat-Hinweis ${it.where} übernommen`, {action:"analysis.apply"});
-  LEK.decisions[i] = "applied"; LEK.msg = "Hinweis übernommen; der Manuskripttext ist unverändert.";
+  LEK.decisions[`${source}:${i}`] = "applied"; LEK.msg = "Hinweis übernommen; der Manuskripttext ist unverändert.";
   S.msg = savedMsg("Lektorat-Hinweis übernommen.", r);
+  return r;
+}
+async function lektoratApplyAll(kind){
+  const source = kind === "tension" ? "tension" : "language";
+  const items = source === "tension" ? LEK.tension : LEK.items, run = source === "tension" ? LEK.tensionRun : LEK.run;
+  const idx = items.map((_, i) => i).filter(i => !LEK.decisions[`${source}:${i}`]);
+  if (!idx.length) throw {message:"Keine offenen Vorschläge in diesem Lauf."};
+  const chosen = idx.map(i => items[i]);
+  const covered = lektoratCovered(source === "tension" ? LEK.tensionScope : "book");
+  const work = await prepareWork(), path = "story/hints.yml";
+  const cur = await getFile(path, work, true).catch(() => null), have = (cur && window.jsyaml.load(cur.text || "")) || {};
+  const next = lektoratHintsFor(have, chosen, source, covered), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+  const apPath = `analysis/${source}/applied.yml`, apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
+  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, run), {lineWidth:-1, noRefs:true});
+  const n = next.hints.filter(h => h.source === source && covered.has(h.section)).length;
+  const r = await commit([{path, content:text}, {path:apPath, content:apText}], `Analyse übernommen: ${LEK_SOURCE[source]} (${n} Hinweise)`, {action:"analysis.apply"});
+  idx.forEach(i => { LEK.decisions[`${source}:${i}`] = "applied"; });
+  LEK.msg = `${n} Hinweise übernommen; der Manuskripttext ist unverändert.`;
+  S.msg = savedMsg(`Analyse übernommen: ${LEK_SOURCE[source]}.`, r);
   return r;
 }
 async function lektoratFactStart(){
@@ -13774,13 +13832,31 @@ if (typeof GW_PORTS !== "undefined" && typeof KI_SHORT_TASKS !== "undefined"){
     return PRUEF_KI[art] ? pruefKiRun(art, String((d && d.scope) || "")) : vorherAkt ? vorherAkt(d) : undefined;
   }});
 }
+/* `analysis.apply` aus einem Widget (#1873): Übernehmen geht in der App für Sprache und Spannung im Lektorat;
+   die übrigen Arten bleiben im Chat, weil ihre Ziele eigene Schreibwege haben (Kurzbeschreibungen, Stilprofil,
+   Orte, Glossar, Zeitleiste, Widersprüche, Chronologie). Die App sagt das, statt still nichts zu tun. */
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "analysis.apply": d => {
+    const kind = String((d && d.kind) || "");
+    KI.tab = "lektorat"; KI.msg = "";
+    if (kind && !["language", "tension", ""].includes(kind))
+      LEK.msg = `„${kind}“ übernimmt die App noch nicht: Kurzbeschreibungen, Stilprofil, Orte, Glossar, Zeitleiste, Widersprüche und Chronologie übernimmt der Chat. Sprache und Spannung stehen hier.`;
+    return kiView();
+  }
+});
 document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-lek]"); if (!b) return;
   ev.preventDefault();
-  if (b.dataset.lek === "discard"){ LEK.decisions[b.dataset.i] = "discarded"; return kiView(); }
+  const kind = b.dataset.kind || "language", i = Number(b.dataset.i);
+  if (b.dataset.lek === "discard"){ LEK.decisions[`${kind}:${i}`] = "discarded"; return kiView(); }
   if (b.dataset.lek === "apply"){
     b.disabled = true; b.textContent = "Wird übernommen …";
-    try { await lektoratApply(Number(b.dataset.i)); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
+    try { await lektoratApply(i, kind); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
+    return kiView();
+  }
+  if (b.dataset.lek === "apply-all"){
+    b.disabled = true; b.textContent = "Wird übernommen …";
+    try { await lektoratApplyAll(kind); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
     return kiView();
   }
   if (b.dataset.lek === "fact"){
@@ -13971,10 +14047,32 @@ document.addEventListener("click", async ev => {
     await kiView();
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
 });
-/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.4) ----------
-   Erfasst eigene Erlebnisse im Original unter `anekdoten/`, merkt sie für einen Abschnitt vor und zeigt offene
-   Platzhalter. Der Einbau in den Manuskripttext bleibt im Chat: Dort werden Fassung, Wahrheit und Einverständnis
-   ausdrücklich gewählt. */
+/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.4; Einbau 2.0.0, #1873) ----------
+   Erfasst eigene Erlebnisse im Original unter `anekdoten/`, merkt sie für einen Abschnitt vor, zeigt offene
+   Platzhalter und hält den Einbau fest (`anecdote.use`): Fassung, Wahrheitsgehalt, Ersetzungen und Einverständnis
+   wie in `scripts/anekdoten.py use`. Der Text im Abschnitt entsteht als Vorschlag im Chat; die App schreibt kein
+   Manuskript. */
+const ANEK_FASSUNG = [["anonymisiert", "anonymisiert"], ["abgewandelt", "abgewandelt"], ["original", "original (mit Einverständnis)"]];
+const ANEK_WAHRHEIT = [["woertlich", "wörtlich (belegt)"], ["frei", "frei erzählt (Kern wahr)"], ["anlass", "nur als Anlass (fiktionalisiert)"]];
+const ANEK_EINVERSTAENDNIS = [["anonymisiert", "Personen anonymisiert"], ["liegt_vor", "Einverständnis liegt vor"], ["nicht_noetig", "nicht nötig (Begründung nötig)"]];
+function anekOptions(list, selected){
+  return list.map(([v, l]) => `<option value="${v}"${v === selected ? " selected" : ""}>${esc(l)}</option>`).join("");
+}
+function anekSectionOptions(selected){
+  const out = [];
+  chapters().forEach((c, ci) => (c.sections || []).forEach((s, si) => {
+    out.push(`<option value="${esc(s.id)}"${s.id === selected ? " selected" : ""}>${ci + 1}.${si + 1} ${esc(s.title)}</option>`);
+  }));
+  return out.join("");
+}
+function anekSectionLabel(id){
+  for (const [ci, c] of chapters().entries()){
+    const si = (c.sections || []).findIndex(s => s.id === id);
+    if (si >= 0) return `${ci + 1}.${si + 1} ${c.sections[si].title}`;
+  }
+  return String(id || "");
+}
+
 async function kiAnekdotenData(){
   let files = [];
   try { files = (await listDir("anekdoten", S.readRef)).filter(e => /^anek-[0-9]{3,}(-[a-z0-9-]+)?\.yml$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) {}
@@ -14019,6 +14117,46 @@ async function kiAnekdotePlan(id, section){
   KI.msg = `${id} ist für ${section} vorgemerkt.`;
   return "";
 }
+/* Einbau festhalten wie `anekdoten.py use`: Prüfungen und Hinweise wörtlich wie im Skript, der Text bleibt unberührt */
+function anekUseCheck(entry, data, book){
+  if (!data.section) return {problem:"Bitte einen Abschnitt wählen."};
+  for (const u of entry.verwendungen || [])
+    if (u.abschnitt === data.section && u.buch === book) return {problem:`Schon in ${anekSectionLabel(data.section)} verwendet (${u.am}); nichts doppelt festhalten.`};
+  const warnings = (entry.verwendungen || []).map(u => `Schon verwendet: ${u.buch}, ${anekSectionLabel(u.abschnitt)} (${u.fassung}, ${u.am})`);
+  if (data.fassung === "original" && data.einverstaendnis === "anonymisiert")
+    return {problem:"Fassung „original“ kann nicht „anonymisiert“ sein: Einverständnis „liegt vor“ oder „nicht nötig“ mit Begründung wählen."};
+  if (data.einverstaendnis === "nicht_noetig" && !data.notiz) return {problem:"„nicht nötig“ braucht eine Begründung."};
+  for (const r of data.ersetzungen) if (!r.original || !r.im_buch) return {problem:"Ersetzung als „Original=Im Buch“ angeben."};
+  if (data.fassung !== "original" && !data.ersetzungen.length && (entry.personen || []).length)
+    warnings.push("Keine Ersetzungen angegeben, obwohl der Eintrag Personen nennt: Namen im Text prüfen.");
+  return {warnings};
+}
+function anekUseEntry(entry, data, book, am){
+  const use = {abschnitt:data.section, buch:book, fassung:data.fassung, wahrheit:data.wahrheit};
+  if (data.ersetzungen.length) use.ersetzungen = data.ersetzungen;
+  use.einverstaendnis = Object.assign({stand:data.einverstaendnis}, data.notiz ? {notiz:data.notiz} : {});
+  use.am = am;
+  const out = Object.assign({}, entry, {verwendungen:(entry.verwendungen || []).concat([use]), eingeplant_fuer:null});
+  return out;
+}
+async function kiAnekdoteUse(form, id){
+  const val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  const path = `anekdoten/${id}.yml`;
+  let entry = {}; try { entry = window.jsyaml.load((await getFile(path, S.readRef, true)).text) || {}; } catch (e) {}
+  if (!entry.id) return "Anekdote nicht gefunden.";
+  const ersetzungen = val("ersetzungen").split(/\n/).map(x => x.trim()).filter(Boolean).map(x => {
+    const i = x.indexOf("="); return i < 0 ? {original:"", im_buch:""} : {original:x.slice(0, i).trim(), im_buch:x.slice(i + 1).trim()};
+  });
+  const data = {section:val("abschnitt"), fassung:val("fassung") || "anonymisiert", wahrheit:val("wahrheit") || "frei",
+    einverstaendnis:val("einverstaendnis") || "anonymisiert", notiz:val("notiz"), ersetzungen};
+  const book = ((S.cfg.project || {}).title_short || (S.cfg.project || {}).working_title || (S.cfg.project || {}).title || S.repo || "");
+  const check = anekUseCheck(entry, data, book); if (check.problem) return check.problem;
+  const next = anekUseEntry(entry, data, book, new Date().toISOString().slice(0, 10));
+  await commit([{path, content:window.jsyaml.dump(next, {lineWidth:-1})}], `Anekdote „${entry.titel || id}“ für Abschnitt ${anekSectionLabel(data.section)} verwendet`, {action:"anecdote.use"});
+  KI.msg = `Einbau für ${anekSectionLabel(data.section)} festgehalten.` + (check.warnings.length ? " " + check.warnings.join(" ") : "")
+    + " Der Text im Abschnitt entsteht als Vorschlag im Chat; die App schreibt kein Manuskript.";
+  return "";
+}
 async function kiAnekdotenMarkers(){
   await loadSecFiles(allSecs(), "Abschnitte werden geprüft");
   const out = [];
@@ -14028,9 +14166,21 @@ async function kiAnekdotenMarkers(){
   }
   return out;
 }
+function anekUseForm(a){
+  const sec = a.eingeplant_fuer || "";
+  return `<form data-ki-anek-use="${esc(a.id)}" style="margin-top:8px;border-top:0.5px solid var(--border);padding-top:8px">
+    <p class="dim" style="margin:0 0 6px;font-size:var(--font-12)">Einbau festhalten: Fassung, Wahrheitsgehalt, Ersetzungen und Einverständnis. Der Text im Abschnitt entsteht als Vorschlag im Chat.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" name="abschnitt" style="max-width:320px">${anekSectionOptions(sec)}</select>
+      <select class="in" name="fassung" style="max-width:220px">${anekOptions(ANEK_FASSUNG, "anonymisiert")}</select>
+      <select class="in" name="wahrheit" style="max-width:240px">${anekOptions(ANEK_WAHRHEIT, "frei")}</select>
+      <select class="in" name="einverstaendnis" style="max-width:260px">${anekOptions(ANEK_EINVERSTAENDNIS, "anonymisiert")}</select></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" name="notiz" placeholder="Begründung (bei „nicht nötig“)" style="max-width:360px"></div>
+    <textarea class="in" name="ersetzungen" rows="2" placeholder="Ersetzungen, je Zeile Original=Im Buch" style="width:100%;max-width:520px;margin-top:6px"></textarea>
+    <button class="btn pri" data-ki-anek-use-save="${esc(a.id)}" style="margin-top:6px">Einbau festhalten</button></form>`;
+}
 async function kiAnekdotenPanel(){
   const items = await kiAnekdotenData(), markers = await kiAnekdotenMarkers(), next = kiAnekdotenNextId(items);
-  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:var(--font-13)">${esc(a.text || "")}</p><p class="dim" style="font-size:var(--font-12)">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p></details>`).join("")
+  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:var(--font-13)">${esc(a.text || "")}</p><p class="dim" style="font-size:var(--font-12)">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p>${(a.verwendungen || []).map(u => `<p class="dim" style="font-size:var(--font-12)">verwendet in ${esc(anekSectionLabel(u.abschnitt))} · ${esc(u.fassung)} · ${esc(u.wahrheit)} · ${esc(u.am)}</p>`).join("")}${anekUseForm(a)}</details>`).join("")
     : '<p class="dim">Noch keine Anekdote erfasst.</p>';
   const capture = `<section class="card"><b>Anekdote erfassen</b><p class="dim" style="margin:6px 0">Im Original mit echten Namen, Orten und Zeit. Anonymisiert oder abgewandelt wird erst beim Einbau im Chat.</p>
     <form data-ki-anek="capture"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="titel" placeholder="Titel" style="max-width:320px"><input class="in" name="ort" placeholder="Ort" style="max-width:180px"><input class="in" name="zeit" placeholder="Zeit (ungenau erlaubt)" style="max-width:200px"></div>
@@ -14040,15 +14190,26 @@ async function kiAnekdotenPanel(){
     <button class="btn pri" data-ki-anek-save style="margin-top:6px">Anekdote ${esc(next)} erfassen</button></form></section>`;
   const markerRows = markers.length ? markers.map(m => `<tr><td><code>${esc(m.section)}</code></td><td>${esc(m.title)}</td><td class="dim">${esc(m.hint || "ohne Hinweis")}</td></tr>`).join("") : '<tr><td colspan="3" class="dim">Keine offenen Anekdoten-Platzhalter.</td></tr>';
   return `<section class="card"><b>Anekdoten</b>${list}</section>${capture}
-    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:var(--font-12);margin-top:6px">Der Einbau mit Fassung, Wahrheit und Einverständnis bleibt im Chat.</p></section>`;
+    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:var(--font-12);margin-top:6px">Der Einbau hält Fassung, Wahrheit und Einverständnis fest; der Text im Abschnitt entsteht als Vorschlag im Chat.</p></section>`;
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "anecdote.capture": d => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
   "anecdote.show": () => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
   "anecdote.suggest": () => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
+  "anecdote.use": d => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
   "anecdote.plan": d => { KI.tab = "anekdoten"; KI.msg = ""; if (d && d.id && (d.section || d.section_id)) return kiAnekdotePlan(d.id, d.section || d.section_id).then(p => { if (p) S.msg = {kind:"warn", html:esc(p)}; return kiView(); }); return kiView(); }
 });
 document.addEventListener("click", async ev => {
+  const use = ev.target.closest && ev.target.closest("[data-ki-anek-use-save]");
+  if (use){
+    ev.preventDefault();
+    try {
+      const problem = await kiAnekdoteUse(use.closest("form") || document, use.dataset.kiAnekUseSave || "");
+      if (problem) S.msg = {kind:"warn", html:esc(problem)};
+      await kiView();
+    } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
+    return;
+  }
   const save = ev.target.closest && ev.target.closest("[data-ki-anek-save]");
   if (!save) return;
   ev.preventDefault();
@@ -25972,14 +26133,14 @@ function blankRaw(root){
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
 const NA = /*GW-NA*/{
-  "analysis.apply": "Das geht im Chat.",
+  "analysis.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.plan": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.show": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.suggest": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "anecdote.use": "Das geht im Chat.",
+  "anecdote.use": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "backup.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -26066,7 +26227,7 @@ const NA = /*GW-NA*/{
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
-const NA_CHAT = /*GW-NA-CHAT*/["analysis.apply", "anecdote.use", "figurenbild.change", "wizard.answer", "wizard.skip"]/*GW-NA-CHAT-END*/;
+const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change", "wizard.answer", "wizard.skip"]/*GW-NA-CHAT-END*/;
 function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
 /* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
    ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */
