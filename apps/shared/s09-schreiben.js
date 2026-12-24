@@ -17,16 +17,21 @@ async function prepareWork(book){
 async function commit(files, message, opts){
   needWrite();   // Rolle und GitHub-Recht (#762)
   const b = S.book, work = workOf(b);
-  files = files.filter(f => f && typeof f.content === "string");
+  files = files.filter(f => f && (typeof f.content === "string" || typeof f.b64 === "string"));   // b64: Bilder (#1873)
   if (!files.length) return {nothing:true};
   message += kiZeilen(opts && opts.ki);
   try { await GW_PORTS.git.pushFiles(work, files, message, opts && opts.action, undefined, opts && opts.expected_head_sha); }
-  catch (e) { if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts); throw e; }
+  catch (e) {
+    if (e && (e.code === "offline" || e.code === "server_unavailable") && files.some(f => typeof f.b64 === "string"))
+      throw {code:e.code, message:"Bilder lassen sich nur mit Verbindung zu GitHub hochladen; die Warteschlange kennt nur Text. Es wurde nichts gespeichert."};   // #1873
+    if (GW_PORTS.outbox && e && (e.code === "offline" || e.code === "server_unavailable")) return localCommit(files, message, opts);
+    throw e;
+  }
   let pr = await openPR(b), note = "";
   if (!pr){ try { await GW_PORTS.git.createPR({head:work, base:b.branch, title:`GhostWriter: Änderungen für ${b.branch}`, body:"Angelegt mit " + GW_PORTS.agent + ". Übernahme ins Buch nur nach ausdrücklicher Bestätigung."}); pr = await openPR(b); } catch (e) { note = errText(e); } }
   if (pr) await prCommits(pr);
   S.pr = pr;
-  await loadBookData(work, files);
+  await loadBookData(work, files.filter(f => typeof f.content === "string"));
   return {pr, note};
 }
 /* Ohne Netz (nur Anschlüsse mit Outbox, #662): erst auf diesem Gerät sichern, später hochladen. Gelesen wird die lokale Fassung sofort. */

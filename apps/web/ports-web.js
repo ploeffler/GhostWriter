@@ -182,7 +182,7 @@ const GW_PORTS = {
       const ref = await rest("GET", `${base}/git/ref/heads/${encPath(branch)}`), head = ref.object.sha;
       if (expectedHead && head !== expectedHead) throw {code:"http_409", status:409, message:"Der Branch wurde inzwischen geändert. Formular neu öffnen."};
       const parent = await rest("GET", `${base}/git/commits/${head}`);
-      const blobs = await Promise.all(files.map(f => rest("POST", `${base}/git/blobs`, {content:String(f.content), encoding:"utf-8"})));
+      const blobs = await Promise.all(files.map(f => rest("POST", `${base}/git/blobs`, typeof f.content === "string" ? {content:f.content, encoding:"utf-8"} : {content:String(f.b64 || ""), encoding:"base64"})));   // b64: Bilder (#1873)
       const entries = files.map((f, i) => ({path:f.path, mode:"100644", type:"blob", sha:blobs[i].sha}));
       if (removes){
         const t = await rest("GET", `${base}/git/trees/${parent.tree.sha}?recursive=1`), pre = removes.prefixes || [], one = removes.paths || [];

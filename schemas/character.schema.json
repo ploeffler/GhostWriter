@@ -15,6 +15,15 @@
     "voice": {"type": "string", "description": "Sprechweise, typische Wendungen"},
     "visual": {"type": "string", "description": "feste Bildbeschreibung für Illustrationen (#54)"},
     "portrait": {"type": "string", "pattern": "^ref-img-[a-z0-9][a-z0-9-]*$", "description": "Referenzbild als Profilbild (#417); ohne Angabe das erste freigegebene visual_reference mit Link person:<id>"},
+    "series_knowledge": {
+      "type": "object",
+      "description": "Welches Serienwissen die Figur kennt (#1624); ohne Angabe alles bis zum Gesprächsband",
+      "properties": {
+        "volumes": {"type": "array", "items": {"type": "integer", "minimum": 1}, "uniqueItems": true, "description": "Bände, deren Serienwissen die Figur kennt"},
+        "blocked": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Abschnitts-IDs oder Stichwörter, die die Figur nicht wissen darf"}
+      },
+      "additionalProperties": false
+    },
     "relations": {
       "type": "array",
       "items": {

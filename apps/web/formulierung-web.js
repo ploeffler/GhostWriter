@@ -52,11 +52,30 @@ function frmVergleich(alt, neu){
   if (j) teile.push({t:"gleich", s:wa.slice(wa.length - j).join(" ")});
   return {gleich:a === n, alt:frmZahlen(a), neu:frmZahlen(n), teile, weg:!!weg, dazu:!!dazu};
 }
-/* Ein Lauf: Absatz und Art hinein, geprüfter Vorschlag heraus. `opts.onText` bekommt den Zwischenstand. */
+/* Ein Lauf: Absatz und Art hinein, geprüfter Vorschlag heraus. `opts.onText` bekommt den Zwischenstand.
+   Welcher Dienst antwortet, entscheidet dieselbe Kette wie an der Markierung (#1872): OpenHands zuerst, sonst
+   die eingeschaltete Verbindung, zuletzt das Modell im Browser. Damit ist das Modell auf dem Gerät einer der
+   Dienste und die Formulierungshilfe braucht keinen eigenen Weg. */
 async function frmLauf(text, art, opts){
   const o = opts || {}, p = frmPruef(text);
   FRM.hinweis = "";
   if (!p.ok) return {ok:false, grund:p.grund};
+  const weg = typeof markKiWeg === "function" ? markKiWeg() : "browser";
+  if (weg === "openhands" || weg === "direkt"){
+    FRM.alt = p.text; FRM.art = frmArt(art).id; FRM.neu = ""; FRM.fehler = ""; FRM.gen = null; FRM.laeuft = true; FRM.stop = false;
+    try {
+      const msgs = frmMessages(p.text, FRM.art);
+      const r = await markKiZug(msgs[1].content, {system:msgs[0].content, art:"rewrite", maxTokens:o.maxTokens || FRM_MAXTOK});
+      const neu = frmSaeubern(r.text);
+      if (!neu) return {ok:false, grund:"Der Dienst hat keinen Text geliefert. Bitte erneut versuchen.", weg};
+      if (neu === FRM.alt) return {ok:false, grund:"Der Vorschlag ist gleich dem Absatz; nichts zu übernehmen.", gleich:true, neu, weg};
+      FRM.neu = neu;
+      return {ok:true, alt:FRM.alt, neu, weg, vergleich:frmVergleich(FRM.alt, neu), abgebrochen:false};
+    } catch (e) {
+      FRM.fehler = (e && e.message) || String(e);
+      return {ok:false, grund:"Der Vorschlag ist gescheitert: " + FRM.fehler, weg};
+    } finally { FRM.laeuft = false; }
+  }
   if (typeof mdlGenerate !== "function") return {ok:false, grund:"Ohne Modell im Browser gibt es keinen Vorschlag. Nutze den Chat mit GhostWriter."};
   if (!MDL.pipe) return {ok:false, grund:"Es ist kein Modell geladen. Lade zuerst unter „Modell im Browser“ eines."};
   FRM.alt = p.text; FRM.art = frmArt(art).id; FRM.neu = ""; FRM.fehler = ""; FRM.gen = null; FRM.laeuft = true; FRM.stop = false;
