@@ -1,0 +1,135 @@
+name: Rückgabe einchecken
+
+# Rückgabe vom Gegenlesen einchecken (#573) und Aufbau-Änderungen übernehmen (#209), ohne Chat:
+# scripts/checkin.py liest die Rückgabe (DOCX, PDF, Scan), ordnet die Seiten über die Kennung zu, schreibt
+# Befunde und die Ablage checkouts/<kennung>/rueckgabe-<datum>/ und trägt auf Wunsch ausgewählte Aufbau-Änderungen
+# über scripts/sections.py nach. Der Lauf committet sein Ergebnis auf den Branch, von dem er gestartet wurde
+# (in der Web-App der Arbeits-Branch, nie der Buch-Branch). Der Checkout wird nie beendet; das bleibt eine eigene
+# Auswahl mit Bestätigung (scripts/checkout.py end).
+# Gestartet aus der Web-App (Aktionen checkout.return und checkout.aufbau) oder unter Actions → Rückgabe
+# einchecken → Run workflow. Die Datei liegt vorher im Repository; die Web-App lädt sie unter
+# .ghostwriter/eingang/ ab und dieser Lauf räumt sie nach dem Einchecken weg.
+
+on:
+  workflow_dispatch:
+    inputs:
+      aufgabe:
+        description: 'einchecken (Rückgabe einlesen) oder aufbau (Aufbau-Änderungen übernehmen)'
+        type: choice
+        options: ['einchecken', 'aufbau']
+        default: 'einchecken'
+      dateien:
+        description: 'nur einchecken: Pfade im Repository, mit Komma getrennt'
+        required: false
+        default: ''
+      checkout:
+        description: 'nur einchecken: Kennung GW-XXXX (leer = aus der Datei erkennen)'
+        required: false
+        default: ''
+      ordner:
+        description: 'nur aufbau: Ablageordner der Rückgabe, z. B. checkouts/GW-7F3A/rueckgabe-2026-12-01'
+        required: false
+        default: ''
+      ids:
+        description: 'nur aufbau: Kennungen der Aufbau-Änderungen, z. B. a-001,a-003'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Probelauf: nur lesen und melden, nichts committen'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: checkin-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checkin:
+    # Arbeits-Branches und Buch-Branches; der Standard-Branch einer Bibliothek trägt kein Buch (#39)
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && (github.ref_name == github.event.repository.default_branch
+          || startsWith(github.ref_name, 'buch/')
+          || startsWith(github.ref_name, 'ghostwriter/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Abhängigkeiten
+        run: |
+          pip install pyyaml jsonschema python-docx pypdf opencv-python-headless numpy
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pandoc poppler-utils >/dev/null
+
+      - name: Rückgabe einchecken
+        env:
+          AUFGABE: ${{ inputs.aufgabe }}
+          DATEIEN: ${{ inputs.dateien }}
+          CHECKOUT: ${{ inputs.checkout }}
+          ORDNER: ${{ inputs.ordner }}
+          IDS: ${{ inputs.ids }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -o pipefail
+          if [ "$AUFGABE" = "aufbau" ]; then
+            [ -n "$ORDNER" ] || { echo "::error::Für aufbau fehlt der Ordner der Rückgabe."; exit 1; }
+            [ -n "$IDS" ] || { echo "::error::Für aufbau fehlen die Kennungen der Aufbau-Änderungen."; exit 1; }
+            python scripts/checkin.py . aufbau "$ORDNER" --apply "$IDS" --confirm | tee checkin.log
+          else
+            IFS=',' read -r -a files <<< "$DATEIEN"
+            args=()
+            for f in "${files[@]}"; do [ -n "$f" ] && args+=("$f"); done
+            [ ${#args[@]} -gt 0 ] || { echo "::error::Keine Datei angegeben."; exit 1; }
+            for f in "${args[@]}"; do [ -f "$f" ] || { echo "::error::Datei fehlt im Repository: $f"; exit 1; }; done
+            extra=()
+            [ -n "$CHECKOUT" ] && extra+=(--checkout "$CHECKOUT")
+            python scripts/checkin.py . "${args[@]}" "${extra[@]}" --repo "$GITHUB_REPOSITORY" | tee checkin.log
+          fi
+          {
+            echo "## Rückgabe"
+            echo
+            echo '```'
+            cat checkin.log
+            echo '```'
+            echo
+            echo "Der Checkout bleibt bestehen; beendet wird er nur ausdrücklich („Checkout beenden“)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ergebnis committen
+        if: ${{ inputs.dry_run == false }}
+        env:
+          AUFGABE: ${{ inputs.aufgabe }}
+          DATEIEN: ${{ inputs.dateien }}
+        run: |
+          set -o pipefail
+          if [ "$AUFGABE" != "aufbau" ]; then   # die abgelegte Datei steckt jetzt in checkouts/<kennung>/; die Ablage davor räumen
+            IFS=',' read -r -a files <<< "$DATEIEN"
+            for f in "${files[@]}"; do [ -n "$f" ] && git rm -q --ignore-unmatch "$f"; done
+          fi
+          if git diff --quiet && git diff --cached --quiet; then
+            echo "Nichts zu committen." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python scripts/validate_project.py . || true   # nur melden: die Rückgabe selbst ist kein Buchstand
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if [ "$AUFGABE" = "aufbau" ]; then msg="Aufbau-Änderungen aus der Rückgabe übernommen"; else msg="Rückgabe vom Gegenlesen eingecheckt"; fi
+          git commit -qm "$msg
+
+          GhostWriter-Aktion: checkout.$([ "$AUFGABE" = "aufbau" ] && echo aufbau || echo return)"
+          git push -q origin "HEAD:$GITHUB_REF_NAME"
+          echo "Ergebnis auf \`$GITHUB_REF_NAME\` committet." >> "$GITHUB_STEP_SUMMARY"

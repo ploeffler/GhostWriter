@@ -55,11 +55,11 @@ const NA = /*GW-NA*/{
   "character.talk.start": "Das geht in dieser App noch nicht.",
   "character.talk.switch": "Das geht in dieser App noch nicht.",
   "character.talk.until": "Das geht in dieser App noch nicht.",
-  "checkout.aufbau": "Das geht in dieser App noch nicht.",
-  "checkout.end": "Das geht in dieser App noch nicht.",
-  "checkout.return": "Das geht in dieser App noch nicht.",
+  "checkout.aufbau": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "checkout.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "checkout.return": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "edition.create": "Das geht in dieser App noch nicht.",
+  "edition.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.create.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.preview": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "edition.proof": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -117,7 +117,7 @@ const NA = /*GW-NA*/{
   "variant.discard": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "variant.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.images": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "view.map": "Das geht in dieser App noch nicht.",
+  "view.map": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.matter": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.series": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "view.timeline": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -224,7 +224,7 @@ async function show(view, arg){
     if (GW_PORTS.views && GW_PORTS.views[view]) return GW_PORTS.views[view](arg);   // Ansichten, die nur ein Anschluss kennt (eigene Web-App: Einstellungen)
     if (view === "connect"){ crumbs(); return connectView(arg); }
     if (view === "library"){ S.series = null; S.book = null; S.chap = null; S.sec = null; crumbs(); return widget("buecherregal", libraryData()); }
-    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Die Daten zum Buch werden geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
+    if (view === "project"){ S.chap = null; S.sec = null; crumbs(); busy("Die Daten zum Buch werden geladen …"); await ensureBookStruct(); const d = await projectData(), rv = (await chatBackupHint()) + (await reviewCard(true)); const r = desk("projektuebersicht", d, roleNote() + await checksCard() + queueCard() + await checkinCard() + (GW_PORTS.workCards ? await GW_PORTS.workCards() : "") + (GW_PORTS.styleCard ? await GW_PORTS.styleCard() : ""), "project"); placeReviewCard(rv); return r; }
     if (view === "checkin"){ crumbs(); busy("Rückgabe wird gelesen …"); return widget("rueckgabe", await checkinData(arg)); }
     if (view === "chapter"){ S.chap = arg; S.sec = null; crumbs(); busy("Kapitel wird geladen …"); const d = await chapterData(arg); return desk("kapitelansicht", d, "", "chapter:" + (chapters()[arg] || {}).id); }
     if (view === "queue"){ crumbs(); busy("Warteschlange wird gelesen …"); return widget("warteschlange", await queueData()); }
