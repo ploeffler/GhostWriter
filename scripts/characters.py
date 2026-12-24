@@ -193,6 +193,14 @@ def profile_lines(base, item, names, level='###'):
             out.append(f'- {label}: {head[key]}')
     if head.get('traits'):
         out.append('- Eigenschaften: ' + ', '.join(head['traits']))
+    sk = head.get('series_knowledge') or {}
+    if sk:
+        parts = []
+        if sk.get('volumes'):
+            parts.append('Bände ' + ', '.join(str(v) for v in sk['volumes']))
+        if sk.get('blocked'):
+            parts.append('gesperrt: ' + ', '.join(sk['blocked']))
+        out.append('- Serienwissen: ' + '; '.join(parts))
     for r in head.get('relations') or []:
         out.append(f'- Beziehung: {r["kind"]} von {names.get(r["to"], r["to"])}')
     if desc:
@@ -310,7 +318,8 @@ def interview(base, key, until, max_chars=12000):
     return text
 
 
-HEAD_FIELDS = ['id', 'name', 'role', 'short', 'age', 'appearance', 'traits', 'voice', 'visual', 'portrait', 'relations']
+HEAD_FIELDS = ['id', 'name', 'role', 'short', 'age', 'appearance', 'traits', 'voice', 'visual', 'portrait',
+               'series_knowledge', 'relations']
 
 
 BEZIEHUNGSARTEN_FILE = ROOT / 'templates/figuren/beziehungsarten.yml'
@@ -413,6 +422,42 @@ def chip(to, name, label, derived, conflict):
             'aria': f'{mark}{label} {name}{mark}, Figur öffnen', 'title': title}
 
 
+def series_knowledge_value(value):
+    """`series_knowledge` prüfen und ordnen (#1624): Bände als Zahlen, gesperrte Abschnitte und Stichwörter als Text."""
+    if value in ('', [], None):
+        return None
+    if not isinstance(value, dict):
+        raise SystemExit('series_knowledge muss ein Objekt mit `volumes` und `blocked` sein.')
+    extra = set(value) - {'volumes', 'blocked'}
+    if extra:
+        raise SystemExit('series_knowledge: unbekannte Felder ' + ', '.join(sorted(extra)) + ' (erlaubt: volumes, blocked).')
+    volumes = value.get('volumes') or []
+    if isinstance(volumes, str):
+        volumes = [v.strip() for v in volumes.split(',') if v.strip()]
+    if not isinstance(volumes, list):
+        raise SystemExit('series_knowledge.volumes muss eine Liste von Bandnummern sein.')
+    nums = []
+    for v in volumes:
+        try:
+            n = int(str(v).strip())
+        except ValueError:
+            raise SystemExit(f'series_knowledge.volumes: „{v}“ ist keine Bandnummer.')
+        if n < 1:
+            raise SystemExit('series_knowledge.volumes: Bandnummern beginnen bei 1.')
+        nums.append(n)
+    blocked = value.get('blocked') or []
+    if isinstance(blocked, str):
+        blocked = [b.strip() for b in blocked.split(',') if b.strip()]
+    if not isinstance(blocked, list) or not all(isinstance(b, str) and b.strip() for b in blocked):
+        raise SystemExit('series_knowledge.blocked muss eine Liste von Abschnitts-IDs oder Stichwörtern sein.')
+    out = {}
+    if nums:
+        out['volumes'] = sorted(set(nums))
+    if blocked:
+        out['blocked'] = [b.strip() for b in blocked]
+    return out or None
+
+
 def apply(head, desc, notes, data):
     """Formularwerte auf Kopf, Beschreibung und Notizen anwenden → (geordneter Kopf, Dateitext)."""
     for k in HEAD_FIELDS[1:]:
@@ -422,6 +467,8 @@ def apply(head, desc, notes, data):
                 v = v.strip()
             if k == 'traits' and isinstance(v, str):
                 v = [t.strip() for t in v.split(',') if t.strip()]
+            if k == 'series_knowledge':
+                v = series_knowledge_value(v)
             if v in ('', [], None):
                 head.pop(k, None)
             else:

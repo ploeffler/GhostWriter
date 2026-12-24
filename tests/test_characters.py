@@ -42,6 +42,21 @@ class CharacterTest(unittest.TestCase):
         m = re.search(r'GW\.render\("([^"]+)",(.*)\)</script>', self.run_view(*args))
         return m.group(1), widget_json(m.group(2).replace('<\\/', '</'))
 
+    def test_series_knowledge_im_kopf(self):
+        """#1624: Bände und gesperrte Abschnitte/Stichwörter je Figur, geprüft und im Profil genannt."""
+        self.add_three()
+        characters.update(self.base, 'Opi', {'series_knowledge': {'volumes': ['2', 1], 'blocked': ['Figuren', 'Ostheim']}})
+        _, config = load(self.base)
+        head, _, _ = characters.character_file(self.base, characters.find_character(config, 'Opi'))
+        self.assertEqual(head['series_knowledge'], {'volumes': [1, 2], 'blocked': ['Figuren', 'Ostheim']})
+        self.assertIn('- Serienwissen: Bände 1, 2; gesperrt: Figuren, Ostheim', characters.profile(self.base, 'Opi'))
+        for bad in ({'volumes': ['zwei']}, {'volumes': [0]}, {'blocked': [3]}, {'anderes': 1}, 'ja'):
+            with self.assertRaises(SystemExit):
+                characters.update(self.base, 'Opi', {'series_knowledge': bad})
+        characters.update(self.base, 'Opi', {'series_knowledge': None})
+        head, _, _ = characters.character_file(self.base, characters.find_character(config, 'Opi'))
+        self.assertNotIn('series_knowledge', head)
+
     def test_without_characters_nothing_changes(self):
         _, config = load(self.base)
         self.assertNotIn('characters', build_index.build(self.base, config))
