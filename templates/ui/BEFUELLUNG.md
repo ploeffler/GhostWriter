@@ -393,6 +393,25 @@ In der Ausbeute (`insights`) ist „Erkenntnisse übernehmen“ die **Erlaubnis*
 
 Aktionen: `character.talk.start|end|until|switch|apply|capture|evaluate|save` (siehe unten), `anecdote.capture` für Anekdoten, `form.cancel`.
 
+### `gespraechsansicht.html`
+
+Gesprächsansicht für ein geführtes Figurengespräch (#431, ab UI 1.9.31). Kein eigener Befehl: Der Assistent gibt sie mit `GW.render("gespraechsansicht", …)` aus, wenn der Benutzer den Verlauf mit der Ausbeute sehen will. Anzeige mit Aktionsleiste: Verlauf, Profilbild, Figur, Stelle und Wissensstand, danach dieselbe Ausbeute wie in der Steuerkarte. Ein Widget kann die Chatbeiträge nicht lesen; den Verlauf liefert der Assistent als Daten. Nichts wird von selbst gesichert oder ins Figurenprofil übernommen.
+
+| Platzhalter | Quelle |
+|---|---|
+| `TA_FIGURE_ID`, `TA_FIGURE_NAME`, `TA_PORTRAIT` | Figur des Gesprächs; Profilbild als kleine Ableitung des freigegebenen Referenzbilds (#417), leer = Anfangsbuchstabe |
+| `TA_UNTIL`, `TA_UNTIL_TEXT` | Stelle als Eingabewert (`2.3`) und als Text („Kapitel 2“); leer = ganzes Buch |
+| `TA_KNOWLEDGE_TEXT` | Herkunft des Wissensstands („7 Ereignisse, 5 belegt, 2 angenähert“), wie in der Steuerkarte |
+| `TA_DATE_TEXT` | „Gespräch vom 24.12.2026“, sprachgerecht vom Assistenten |
+| `TA_SAVED` | `1` = Gespräch ist gesichert (Branch/PR); zeigt den Hinweis im Kopf |
+| `TA_EMPTY` | `1` = keine Beiträge; zeigt den Leerhinweis |
+| Block `TURNS`: `T_ROLE`, `T_NAME`, `T_TEXT` | Verlauf: Rolle (`author` \| `figure`), Sprecher und Beitrag; der Assistent übernimmt sie aus dem Gespräch |
+| Block `INSIGHTS`: `I_IDX`, `I_FIELD`, `I_FIELD_TEXT`, `I_TEXT`, `I_CURRENT` | Vorschläge wie in `figurengespraech`; nichts vorangehakt |
+| Block `FIGURES`: `F_ID`, `F_NAME` | Auswahl für „Figur wechseln“ |
+| Block `PLACES`: `P_VALUE`, `P_LABEL` | Auswahl für „Stelle ändern“ |
+
+Aktionen: `character.talk.start` („Gespräch fortsetzen“), `character.talk.until` („Stelle ändern“), `character.talk.switch` („Figur wechseln“), `character.talk.apply` und `character.talk.save` (Ausbeute), `form.cancel` – dieselben Aktionen wie in der Steuerkarte. „Ausführen“ übernimmt erst die angekreuzten Erkenntnisse, dann die Sitzungssicherung; ohne Haken wird nichts gesichert und nichts übernommen.
+
 ### `figuren-vorschlag.html`
 
 Auswahl „Figuren aus dem Text“ (`render_view.py character-suggest --draft vorschlaege.json`, `START.md`, „Figuren“, Schritt 6). Ausgelöst mit dem Personen-Symbol (`ti-user-search`) in Serie, Projektübersicht, Figurenliste, Kapitel, Abschnitt und Teil – nicht im Bücherregal.

@@ -106,9 +106,9 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
   assert.equal(bar.children[0].getAttribute("aria-disabled"), "true");
 }
 
-// Zustand „später“ bleibt unverändert: sichtbar, ausgegraut, eigener Grund
+// Zustand „später“ bleibt unverändert: sichtbar, ausgegraut, eigener Grund (image.add ist seit #1873 in der Web-App)
 {
-  const ctx = make({chat:false}), bar = leiste(knopf("image.add")), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({chat:false}), bar = leiste(knopf("character.talk.start")), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 1, "„später“ wird nicht ausgeblendet");
   assert.equal(bar.children[0].getAttribute("data-gw-na"), "Das geht in dieser App noch nicht.");
