@@ -2,7 +2,8 @@
    Der Knopf „Bilder“ im Abschnitt zeigt die Bilder des Abschnitts (auch eines Teils von Vor- und Nachspann, `mat-…`) mit dem Widget „bilder“ aus ghostwriter-ui.
    Gelesen aus dem Bildordner des Abschnitts (<kapitel>/images/<abschnitt-id>/img-*.yml bzw. matter/images/<teil-id>/) und der Abschnittsdatei, wie in scripts/render_view.py images_view().
    Schreibend wie scripts/images.py: `image.add` legt ein Bild ab (Datei, `img-….yml`, bei KI-Bildern das Auftragsprotokoll `run-NNN.md`), `image.layout` speichert
-   Lage und Breite, `image.place` setzt `![](bild:img-…)` als eigenen Absatz in den Text. Der Bild-Auftrag (`image.prompt`) bleibt im Chat, weil er einen KI-Dienst braucht. */
+   Lage und Breite, `image.place` setzt `![](bild:img-…)` als eigenen Absatz in den Text. Der Bild-Auftrag (`image.prompt`) wird hier zusammengesetzt wie in
+   scripts/images.py (Stil, Szene, Figuren) und nur angezeigt und kopiert; erzeugen lässt sich das Bild im Chat oder bei einem Bilddienst. */
 const IMG_REF = /!\[([^\]]*)\]\(bild:(img-[a-z0-9][a-z0-9-]*)\)(\{[^}]*\})?/g;
 const IMG_SOURCE = {chat:"im Chat erzeugt", copy:"Prompt kopiert", own:"eigenes Bild"};
 const IMG_POSITIONS = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"];
@@ -39,7 +40,7 @@ async function imagesView(id){
   if (!S.book){ S.msg = {kind:"info", html:esc("Bilder gehören zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
   S.imgSec = id;   // Ziel für Lage und Einfügen: das Widget schickt bei image.layout keine Abschnittskennung mit
   crumbs(); busy("Bilder werden geladen …");
-  try { return widget("bilder", await imagesData(id), imgAddCard(id)); }
+  try { const d = await imagesData(id); return widget("bilder", d, imgAddCard(id) + imgPromptCard(imgPromptSeed(id, d))); }
   catch (e) { S.msg = {kind:"err", html:"<b>Die Bilder ließen sich nicht laden.</b> " + esc(errText(e))}; return show(S.sec ? "section" : "project", S.sec ? S.sec.id : undefined); }
 }
 
@@ -266,6 +267,106 @@ async function imgShrink(file, maxPx){
   return {bytes:new Uint8Array(await blob.arrayBuffer()), w, h, resized:true};
 }
 
+/* ---------- Bild-Auftrag (#1873, image.prompt; wie build_prompt() in scripts/images.py) ----------
+   Der Auftrag ist Text und braucht keinen KI-Dienst: Bildstil des Buchs, die Szene, für jede beteiligte Figur ihre
+   feste Bildbeschreibung (`visual`, sonst `appearance`, sonst `short`) und die Vorgaben der Art. Bei einer Grafik
+   sind die angegebenen Beschriftungen erwünscht. Angezeigt und kopiert wird der Auftrag; geschrieben wird nichts,
+   erzeugen lässt sich das Bild im Chat oder bei einem Bilddienst. */
+function imgPromptText(o){
+  o = o || {};
+  const kind = o.kind === "graphic" ? "graphic" : "illustration";
+  const labels = (Array.isArray(o.labels) ? o.labels : String(o.labels || "").split(",")).map(x => String(x).trim()).filter(Boolean);
+  if (labels.length && kind !== "graphic") throw {message:"Beschriftungen gibt es nur bei Grafiken."};
+  const scene = String(o.scene || "").trim();
+  if (!scene) throw {message:"Bitte die Szene beschreiben."};
+  const parts = [];
+  if (String(o.style || "").trim()) parts.push(`Stil: ${String(o.style).trim()}`);
+  parts.push(`${kind === "graphic" ? "Grafik" : "Szene"}: ${scene}`);
+  const chars = (o.characters || []).filter(c => c && c.name);
+  if (chars.length) parts.push("Figuren (immer genau so darstellen):\n" + chars.map(c => `- ${c.name}: ${String(c.look || "").trim()}`.replace(/: $/, "")).join("\n"));
+  if (kind === "graphic"){
+    parts.push(labels.length ? "Beschriftungen genau so und gut lesbar (keine weiteren Texte, keine Logos):\n" + labels.map(l => `- „${l}“`).join("\n")
+      : "Beschriftungen nur, wo sie zum Verständnis nötig sind, gut lesbar und richtig geschrieben; keine Logos.");
+    parts.push("Klare, sachliche Darstellung. Hochformat oder Querformat passend zum Inhalt.");
+  } else {
+    parts.push("Ohne Schrift, Buchstaben oder Logos im Bild. Hochformat oder Querformat passend zur Szene.");
+  }
+  return parts.join("\n\n");
+}
+/* Namen (oder Kennungen) aus dem Formular zu Figuren des Buchs; unbekannte Namen sind ein Fehler wie im Skript */
+function imgPromptResolve(names){
+  const list = charItems(), out = [];
+  for (const raw of names || []){
+    const k = String(raw || "").trim().toLowerCase(); if (!k) continue;
+    const hit = list.find(c => [String(c.id), String(c.id).replace(/^char-/, ""), String(c.name || "")].map(x => x.toLowerCase()).includes(k));
+    if (!hit) throw {message:`Figur „${raw}“ nicht gefunden.`};
+    out.push(hit.id);
+  }
+  return out;
+}
+/* Feste Bildbeschreibung je Figur aus ihrem Kopf (character_file in scripts/render_view.py) */
+async function imgPromptChars(ids){
+  const byId = new Map(charItems().map(c => [c.id, c])), out = [];
+  for (const id of ids || []){
+    const c = byId.get(id); if (!c) continue;
+    let head = {};
+    try { head = charParts(await charFile(c)).head || {}; } catch (e) { head = {}; }
+    out.push({name:c.name || c.id, look:String(head.visual || head.appearance || head.short || "")});
+  }
+  return out;
+}
+/* Angaben des Auftrags für den Abschnitt: Stil des Buchs, Szene und Figuren (aus dem Kopf des Abschnitts, sonst aus dem Auftrag) */
+async function imgPromptData(id, d){
+  const tg = imgTarget(id); if (!tg) throw imgMissing(id);
+  const head = front((await getFile(tg.item.path, S.readRef, true)).text), a = d || {};
+  const ids = Array.isArray(a.characters) && a.characters.length ? imgPromptResolve(a.characters) : (head.characters || []);
+  const characters = await imgPromptChars(ids);
+  return {id:tg.item.id, style:String(((S.cfg || {}).images || {}).style || ""), scene:String(a.scene || ""),
+    kind:a.kind === "graphic" ? "graphic" : "illustration", labels:Array.isArray(a.labels) ? a.labels.join(", ") : String(a.labels || ""),
+    characters, names:characters.map(c => c.name)};
+}
+/* Vorgaben für das Formular: Figuren des Abschnitts, dazu Szene und Art aus dem Auftrag, der die Ansicht geöffnet hat */
+function imgPromptSeed(id, d){
+  const a = S.imgPromptArgs && S.imgPromptArgs.section_id === id ? S.imgPromptArgs : {};
+  const secNames = String((d && d.TARGET_CHARACTERS) || "").split(",").map(x => x.trim()).filter(Boolean);
+  return {id, scene:String(a.scene || ""), kind:a.kind === "graphic" ? "graphic" : "illustration",
+    labels:Array.isArray(a.labels) ? a.labels.join(", ") : String(a.labels || ""),
+    names:Array.isArray(a.characters) && a.characters.length ? a.characters : secNames};
+}
+/* Der Auftrag wird gesetzt, gezeigt und kopiert; gespeichert wird dabei nichts */
+async function imgPromptBuild(form, id){
+  const val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  const p = await imgPromptData(id, {scene:val("scene"), kind:val("kind"), labels:val("labels"),
+    characters:val("characters") ? val("characters").split(",").map(x => x.trim()).filter(Boolean) : null});
+  const text = imgPromptText(p);
+  S.imgPrompt = {id, text};
+  const out = document.getElementById("img-prompt-out");
+  if (out){ out.textContent = text; out.style.display = "block"; }
+  form.querySelectorAll("[data-img-prompt-copy], [data-img-prompt-use]").forEach(b => { b.hidden = false; });
+  return text;
+}
+function imgPromptCard(p){
+  p = p || {};
+  const opt = (v, label, on) => `<option value="${v}"${on ? " selected" : ""}>${esc(label)}</option>`;
+  return `<section class="card" style="margin-top:12px"><b>Bild-Auftrag</b>
+    <p class="dim">Setzt den Auftrag zusammen wie <code>scripts/images.py prompt</code>: Bildstil des Buchs, die Szene und die feste Bildbeschreibung jeder beteiligten Figur.
+    Die App erzeugt kein Bild; den Auftrag gibst du im Chat oder bei einem Bilddienst ab und legst das Ergebnis unter „Bild hinzufügen“ ab. Hier wird nichts gespeichert.</p>
+    <form data-img-prompt="${esc(p.id || "")}" style="display:flex;flex-direction:column;gap:6px;max-width:760px">
+      <textarea class="in" name="scene" rows="3" placeholder="Szene beschreiben, z. B. „Der Leuchtturm bei Sturm von der Mole aus“">${esc(p.scene || "")}</textarea>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><select class="in" name="kind" style="max-width:240px">${opt("illustration", "Illustration (Szene, ohne Schrift)", p.kind !== "graphic")}${opt("graphic", "Grafik (Diagramm, Karte)", p.kind === "graphic")}</select>
+      <input class="in" name="labels" value="${esc(p.labels || "")}" placeholder="Beschriftungen, nur bei Grafik (Komma)" style="max-width:320px">
+      <input class="in" name="characters" value="${esc((p.names || []).join(", "))}" placeholder="Figuren (Komma, leer = Figuren des Abschnitts)" style="max-width:320px"></div>
+      <div class="row" style="gap:8px"><button type="button" class="btn pri" data-img-prompt-build>Auftrag zusammensetzen</button><button type="button" class="btn" data-img-prompt-copy hidden>Kopieren</button><button type="button" class="btn" data-img-prompt-use hidden>Als Prompt beim Ablegen</button></div>
+    </form>
+    <pre id="img-prompt-out" style="white-space:pre-wrap;margin:8px 0 0;display:none"></pre></section>`;
+}
+async function imgPromptCopy(){
+  const text = String((S.imgPrompt && S.imgPrompt.text) || "");
+  if (!text) throw {message:"Bitte zuerst den Auftrag zusammensetzen."};
+  try { await navigator.clipboard.writeText(text); S.msg = {kind:"ok", html:"Der Bild-Auftrag steht in der Zwischenablage."}; }
+  catch (e) { S.msg = {kind:"warn", html:"Kopieren ging nicht. Der Auftrag steht unter dem Formular und lässt sich dort markieren."}; }
+}
+
 /* ---------- Formular unter den Bildern ---------- */
 function imgAddCard(id){
   const src = Object.keys(IMG_SOURCE).map(k => `<option value="${k}">${esc(IMG_SOURCE[k])}</option>`).join("");
@@ -288,7 +389,12 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "view.images": data => { S.msg = null; const id = data && data.section_id; if (!id){ S.msg = {kind:"info", html:esc("Bilder zeigt die App je Abschnitt: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } return show("images", id); },
   "image.add": data => { const id = (data && data.section_id) || (S.sec && S.sec.id); if (!id){ S.msg = {kind:"info", html:esc("Bilder legt die App je Abschnitt ab: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); } S.msg = null; return show("images", id); },
   "image.layout": data => imgSaveLayout(data || {}),
-  "image.place": data => imgPlaceView(data || {})
+  "image.place": data => imgPlaceView(data || {}),
+  "image.prompt": data => {   // #1873: Auftrag zusammensetzen (kein KI-Dienst nötig, nichts wird geschrieben)
+    const id = (data && data.section_id) || (S.sec && S.sec.id) || S.imgSec;
+    if (!id){ S.msg = {kind:"info", html:esc("Den Bild-Auftrag setzt die App je Abschnitt zusammen: im Abschnitt auf „Bilder“ tippen.")}; return show("project"); }
+    S.msg = null; S.imgPromptArgs = data || {}; return show("images", id);
+  }
 });
 if (typeof document !== "undefined" && document.addEventListener){
   document.addEventListener("click", async ev => {
@@ -303,5 +409,23 @@ if (typeof document !== "undefined" && document.addEventListener){
     }
     const place = ev.target.closest && ev.target.closest("[data-img-place-save]");
     if (place){ ev.preventDefault(); await imgPlaceSave(place.dataset.imgPlaceSave, place.dataset.imgPlaceSec); }
+    const build = ev.target.closest && ev.target.closest("[data-img-prompt-build]");
+    if (build){
+      ev.preventDefault();
+      const form = build.closest("form") || document;
+      try { await imgPromptBuild(form, (form.dataset && form.dataset.imgPrompt) || S.imgSec); }
+      catch (e) { S.msg = {kind:"warn", html:esc(errText(e))}; }
+      return;
+    }
+    const copy = ev.target.closest && ev.target.closest("[data-img-prompt-copy]");
+    if (copy){ ev.preventDefault(); try { await imgPromptCopy(); } catch (e) { S.msg = {kind:"warn", html:esc(errText(e))}; } return; }
+    const use = ev.target.closest && ev.target.closest("[data-img-prompt-use]");
+    if (use){   // der Auftrag wandert in das Feld „Bild-Auftrag“ beim Ablegen; gespeichert wird weiterhin nichts
+      ev.preventDefault();
+      const text = String((S.imgPrompt && S.imgPrompt.text) || ""), field = document.querySelector('[data-img-add] [name="prompt"]');
+      if (!text) S.msg = {kind:"warn", html:esc("Bitte zuerst den Auftrag zusammensetzen.")};
+      else if (field){ field.value = text; S.msg = {kind:"ok", html:"Der Auftrag steht beim Ablegen im Feld „Bild-Auftrag“."}; }
+      else S.msg = {kind:"warn", html:esc("Das Feld „Bild-Auftrag“ steht nicht auf dieser Seite.")};
+    }
   });
 }

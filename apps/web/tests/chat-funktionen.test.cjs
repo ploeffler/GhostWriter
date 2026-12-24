@@ -59,7 +59,8 @@ const leiste = (...kinder) => knoten("div", {style:"display:flex"}, kinder);
 // Zustand „chat“ aus aktionen.json: Liste im Quelltext, nicht geraten
 const chat = make().api.NA_CHAT;
 assert.ok(chat.includes("analysis.apply"), "Analysen sind Chat-Aktionen");
-assert.ok(chat.includes("wizard.answer"), "Assistenten-Fragen sind Chat-Aktionen");
+assert.ok(chat.includes("figurenbild.change"), "Figurenbild-Änderung ist eine Chat-Aktion (Bilddienst)");
+assert.equal(chat.includes("wizard.answer"), false, "Assistenten-Fragen gehen seit #1873 in der Web-App");
 assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Aktion");
 
 // Ohne Schalter (Claude-Web-App, Beschluss 27.11.2026) bleibt alles wie bisher: ausgegraut mit Grund
@@ -74,7 +75,7 @@ assert.equal(chat.includes("image.add"), false, "„später“ ist keine Chat-Ak
 
 // Schalter aus (Standard): Chat-Knopf weg, die leere Leiste mit ihm
 {
-  const ctx = make({chat:false}), bar = leiste(knopf("analysis.apply"), knopf("wizard.answer")), root = knoten("div", {id:"gw"}, [bar]);
+  const ctx = make({chat:false}), bar = leiste(knopf("analysis.apply"), knopf("figurenbild.change")), root = knoten("div", {id:"gw"}, [bar]);
   ctx.api.applyNa(root);
   assert.equal(bar.children.length, 0, "keine Chat-Knöpfe");
   assert.equal(bar.style.display, "none", "leere Leiste verschwindet");

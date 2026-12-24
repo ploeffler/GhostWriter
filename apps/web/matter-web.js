@@ -67,7 +67,8 @@ async function matterView(id){
       return show("matter");
     }
     if (!item){ S.msg = {kind:"err", html:esc(`Das Buch enthält „${id}“ noch nicht. Vorhandene Teile: ${matterItems().map(i => i.title).join(", ") || "keine"}. Anlegen geht im Chat.`)}; return show("matter"); }
-    return widget("teil-bearbeiten", await matterPartData(item));
+    const data = await matterPartData(item);
+    return widget("teil-bearbeiten", data, item.kind === "glossary" && typeof matterSuggestCard === "function" ? matterSuggestCard(item) : "");   // Vorschläge (#1873, matter.glossary.suggest)
   } catch (e) { S.msg = {kind:"err", html:"<b>Vor- und Nachspann ließen sich nicht laden.</b> " + esc(errText(e))}; return show("project"); }
 }
 GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {matter:matterView});

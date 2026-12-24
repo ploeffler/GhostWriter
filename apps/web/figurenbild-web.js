@@ -61,7 +61,8 @@ async function kiFigurenPanel(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" name="merkmale" value="${esc((style.merkmale || []).join(", "))}" placeholder="Merkmale (Komma)" style="max-width:320px"><input class="in" name="ausschluesse" value="${esc((style.ausschluesse || []).join(", "))}" placeholder="Ausschlüsse (Komma)" style="max-width:320px"></div>
     <textarea class="in" name="freitext" rows="2" placeholder="Freitext" style="width:100%;max-width:760px;margin-top:6px">${esc(style.freitext || "")}</textarea>
     <button class="btn" data-ki-fig-style-save style="margin-top:6px">Bildstil speichern</button></form>`;
-  return `<section class="card"><b>Figurenbilder</b><p class="dim" style="margin:6px 0">Varianten je Figur. „Gewählt“ ist nur eine Auswahl, keine Referenzfreigabe; neue Bilder und Änderungen entstehen im Chat.</p>${rows || '<p class="dim">Keine Figuren im Buch.</p>'}</section>
+  return `<section class="card"><b>Figurenbilder</b><p class="dim" style="margin:6px 0">Varianten je Figur. „Gewählt“ ist nur eine Auswahl, keine Referenzfreigabe.
+    <b>Gezielte Änderung (<code>figurenbild.change</code>) geht nur im Chat:</b> sie braucht einen Bilddienst, und diese App ruft keinen auf. Im Chat entsteht die Änderung als neue Variante mit dem bisherigen Bild als Eingabe; hier wählst du sie danach aus.</p>${rows || '<p class="dim">Keine Figuren im Buch.</p>'}</section>
     <section class="card"><b>Bildstil</b><p class="dim" style="margin:6px 0">Gilt für neue Figurenbilder. Leere Felder bleiben unverändert.</p>${styleForm}</section>`;
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {

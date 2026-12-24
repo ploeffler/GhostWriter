@@ -39,12 +39,12 @@ function setProjectFields(text, fields){
   }
   return lines.join("");
 }
-/* Felder im Block structure setzen; fehlende Felder hinter den vorhandenen einfügen (library.py set_structure_fields, #707) */
-function setStructureFields(text, fields){
-  const lines = text.split(/(?<=\n)/), start = lines.findIndex(l => /^structure:\s*(#.*)?\n?$/.test(l));
+/* Felder eines Blocks setzen; fehlende Felder hinter den vorhandenen einfügen, fehlende Blöcke am Ende anlegen (library.py set_structure_fields, #707) */
+function setBlockFields(text, block, fields){
+  const lines = text.split(/(?<=\n)/), start = lines.findIndex(l => new RegExp("^" + block + ":\\s*(#.*)?\\n?$").test(l));
   if (start < 0){
     if (!Object.keys(fields).length) return text;
-    return text.replace(/\s*$/, "\n") + "structure:\n" + Object.entries(fields).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}\n`).join("");
+    return text.replace(/\s*$/, "\n") + block + ":\n" + Object.entries(fields).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}\n`).join("");
   }
   let end = start + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]) || /^-\s/.test(lines[end]))) end++;
@@ -61,15 +61,165 @@ function setStructureFields(text, fields){
   }
   return lines.join("");
 }
+function setStructureFields(text, fields){ return setBlockFields(text, "structure", fields); }
+/* Felder aus mehreren Blöcken in einem Zug: ["project.book_type", "sachbuch"], ["changes.auto_merge", true] … */
+function bookSetFields(text, pairs){
+  let out = text;
+  for (const [path, value] of pairs || []){
+    const i = String(path).indexOf(".");
+    out = setBlockFields(out, i > 0 ? path.slice(0, i) : "project", {[i > 0 ? path.slice(i + 1) : path]: value});
+  }
+  return out;
+}
+
+/* ---------- Assistenten-Fragen im Buch-Einstieg (#81; wizard.answer, wizard.skip; #1873 Q560) ----------
+   Die Schritte mit festen Antwortmöglichkeiten aus templates/wizard-choices.yml stehen als Karten unter dem Formular;
+   das sind dieselben Karten, die der Chat zeigt. Antworten werden gesammelt (S.bookAnswers) und beim Anlegen in
+   ghostwriter.yml geschrieben: project.*, changes.auto_merge, ai_disclosure.mode. „Überspringen“ (wizard.skip) lässt
+   die Angabe offen und schreibt nichts. Vor der Freigabe der Struktur wird wie im Chat nichts geschrieben – hier
+   entsteht alles in dem einen Commit, der das Buch anlegt. structure.subsections gehört weiter dem Schalter im Formular. */
+const BOOK_WIZ_STEPS = ["wizard.4", "wizard.5", "wizard.6", "wizard.12", "wizard.13", "wizard.14"];
+async function bookWizardSteps(def){
+  if (Array.isArray(S.bookWizardCache)) return S.bookWizardCache;
+  let doc = {};
+  try { doc = window.jsyaml.load((await getFile("templates/wizard-choices.yml", def || await defaultBranch(), true)).text) || {}; } catch (e) { doc = {}; }
+  const steps = doc.steps || {}, out = [];
+  for (const id of BOOK_WIZ_STEPS){
+    const st = steps[id]; if (!st || !Array.isArray(st.questions)) continue;
+    out.push({id, title:st.title || "", subtitle:st.subtitle || "", note:st.note || "",
+      questions:st.questions.filter(q => q && q.key).map(q => ({key:String(q.key), field:String(q.field || ""), header:String(q.header || ""), text:String(q.text || ""), multi:!!q.multi,
+        options:(q.options || []).filter(o => o && o.value != null).map(o => ({value:String(o.value), label:String(o.label || o.value), desc:String(o.desc || ""), recommended:!!o.recommended}))}))});
+  }
+  S.bookWizardCache = out;
+  return out;
+}
+/* Antworten und Übersprungenes merken; die Feingliederung (Schritt 5) setzt denselben Schalter wie das Formular */
+function bookWizardApply(stepId, answers, skip){
+  const id = String(stepId || ""); if (!id) return {};
+  S.bookAnswers = S.bookAnswers || {}; S.bookSkip = S.bookSkip || {};
+  if (skip){ S.bookSkip[id] = true; delete S.bookAnswers[id]; }
+  else {
+    S.bookSkip[id] = false;
+    S.bookAnswers[id] = Object.assign({}, S.bookAnswers[id] || {}, answers || {});
+    const sub = S.bookAnswers[id].subsections;
+    if (sub !== undefined && sub !== null) S.bookSubsections = String(sub) === "true";
+  }
+  return S.bookAnswers;
+}
+/* Eine Antwort in den Wert des Felds übersetzen; undefined = nicht schreiben. Eigene Antworten gelten nur, wo Text steht. */
+function bookWizardValue(q, raw){
+  const other = raw && typeof raw === "object" && !Array.isArray(raw) ? String(raw.other || "").trim() : "";
+  const field = q.field;
+  if (field === "structure.subsections" || field === "changes.auto_merge"){
+    if (raw === undefined || raw === null || raw === "") return undefined;
+    return String(raw) === "true";
+  }
+  if (field === "project.language"){ const v = other || String(raw == null ? "" : raw); return /^[a-z]{2,3}(-[A-Za-z]{2,8})?$/.test(v) ? v : undefined; }
+  if (field === "project.translations_planned"){
+    const list = (Array.isArray(raw) ? raw : [raw]).map(x => x && typeof x === "object" ? String(x.other || "").trim() : String(x == null ? "" : x));
+    const codes = list.filter(x => x && x !== "keine" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(x));
+    return codes.length ? codes : (list.includes("keine") ? [] : undefined);
+  }
+  if (field === "ai_disclosure.mode"){ const v = String(raw == null ? "" : raw); return ["functions", "short", "detailed", "custom"].includes(v) ? v : undefined; }
+  const v = other || String(raw == null ? "" : raw).trim();
+  if (!v) return undefined;
+  if (field === "project.target_audience"){ const opt = q.options.find(o => o.value === raw); return opt ? opt.label : v; }
+  return v;
+}
+/* Antworten zu Feldern in der Reihenfolge der Karten; zwei Antworten auf dasselbe Textfeld stehen mit „·“ nebeneinander */
+function bookWizardFields(steps, answers, skipped){
+  const map = new Map();
+  for (const st of steps || []){
+    if ((skipped || {})[st.id]) continue;
+    const a = (answers || {})[st.id] || {};
+    for (const q of st.questions){
+      if (!q.field || q.field === "structure.subsections") continue;
+      const v = bookWizardValue(q, a[q.key]);
+      if (v === undefined) continue;
+      const before = map.get(q.field);
+      if (before !== undefined && Array.isArray(before) && Array.isArray(v)) map.set(q.field, before.concat(v));
+      else if (before !== undefined && q.field === "project.target_audience") map.set(q.field, `${before} · ${v}`);
+      else map.set(q.field, v);
+    }
+  }
+  return [...map.entries()];
+}
+/* Die Antworten aus dem Formular lesen (nur im Browser); null, wenn keine Karte steht */
+function bookWizardRead(){
+  if (typeof document === "undefined" || !document.querySelectorAll) return null;
+  const inputs = document.querySelectorAll("[data-wz-step]");
+  if (!inputs.length) return null;
+  const answers = {}, skipped = {}, others = {};
+  for (const el of inputs){
+    const step = el.dataset.wzStep, key = el.dataset.wzQ;
+    if (el.hasAttribute("data-wz-skip")){ if (el.checked) skipped[step] = true; continue; }
+    if (el.hasAttribute("data-wz-other")){ const t = String(el.value || "").trim(); if (t) others[`${step}|${key}`] = t; continue; }
+    if (!el.checked) continue;
+    const a = answers[step] = answers[step] || {}, val = el.dataset.wzVal;
+    if (el.dataset.wzMulti === "1") a[key] = (a[key] || []).concat([val]); else a[key] = val;
+  }
+  for (const [k, text] of Object.entries(others)){
+    const [step, key] = k.split("|"), a = answers[step] = answers[step] || {};
+    a[key] = Array.isArray(a[key]) ? a[key].filter(x => x !== "keine").concat([{other:text}]) : {other:text};
+  }
+  return {answers, skipped};
+}
+function bookWizardCard(steps, answers, skipped){
+  if (!steps || !steps.length) return "";
+  answers = answers || {}; skipped = skipped || {};
+  const blocks = steps.map((st, i) => {
+    const a = answers[st.id] || {}, sk = !!skipped[st.id];
+    const qs = st.questions.map(q => {
+      const cur = a[q.key], other = cur && typeof cur === "object" && !Array.isArray(cur) ? String(cur.other || "") : "";
+      const opts = q.options.map(o => {
+        const on = Array.isArray(cur) ? cur.includes(o.value) : cur === o.value;
+        return `<label style="display:flex;gap:8px;align-items:flex-start;margin:3px 0;font-size:var(--font-13);cursor:pointer"><input type="${q.multi ? "checkbox" : "radio"}" name="wz-${esc(st.id)}-${esc(q.key)}" data-wz-step="${esc(st.id)}" data-wz-q="${esc(q.key)}" data-wz-val="${esc(o.value)}"${q.multi ? ' data-wz-multi="1"' : ""}${on ? " checked" : ""} style="margin-top:3px">
+          <span><b>${esc(o.label)}</b>${o.desc ? `<br><span class="dim" style="font-size:var(--font-12)">${esc(o.desc)}</span>` : ""}${o.recommended ? ' <span class="dim" style="font-size:var(--font-12)">· empfohlen</span>' : ""}</span></label>`;
+      }).join("");
+      return `<div style="margin:8px 0"><div class="dim" style="font-size:var(--font-12)">${esc(q.header)}</div><div style="font-size:var(--font-13)">${esc(q.text)}</div>${opts}
+        <input class="in" data-wz-step="${esc(st.id)}" data-wz-q="${esc(q.key)}" data-wz-other value="${esc(other)}" placeholder="Andere Antwort (optional)" style="max-width:360px;margin-top:2px"></div>`;
+    }).join("");
+    return `<details style="margin:8px 0"${i === 0 ? " open" : ""}><summary><b>${esc(st.subtitle || st.id)}</b>${sk ? ' <span class="dim">· übersprungen</span>' : ""}</summary>
+      <div style="padding:6px 0 2px">${qs}
+      <label class="dim" style="display:block;margin-top:6px;font-size:var(--font-12);cursor:pointer"><input type="checkbox" data-wz-step="${esc(st.id)}" data-wz-skip${sk ? " checked" : ""}> Diesen Schritt überspringen (Angabe bleibt offen)</label>
+      ${st.note ? `<p class="dim" style="font-size:var(--font-12);margin:6px 0 0">${esc(st.note)}</p>` : ""}</div></details>`;
+  }).join("");
+  return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">
+    <b>Assistenten-Fragen</b><p class="dim" style="font-size:var(--font-12);margin:4px 0 0">Dieselben Auswahlkarten wie im Chat (<code>templates/wizard-choices.yml</code>). Die Antworten gehen beim Anlegen in <code>ghostwriter.yml</code>; übersprungene Angaben bleiben offen.</p>${blocks}</div>`;
+}
+/* wizard.answer und wizard.skip: Antwort übernehmen und das Formular neu zeigen */
+async function bookWizardAction(d, skip){
+  const step = String((d && d.step) || "");
+  if (!step){ S.msg = {kind:"warn", html:esc("Die Auswahlkarte nennt den Schritt als „step“.")}; return show("library"); }
+  bookWizardApply(step, (d && d.answers) || {}, skip);
+  if (S.view === "form" && S.bookForm){
+    S.bookForm = Object.assign({}, S.bookForm, {SUBSECTIONS:!!S.bookSubsections});
+    return bookShowForm(S.bookForm);
+  }
+  S.msg = {kind:"ok", html:skip ? `<b>${esc(step)} übersprungen.</b> Die Angabe bleibt offen; sie gilt, wenn du „Neues Buch“ anlegst.`
+    : `<b>Antwort zu ${esc(step)} gemerkt.</b> Sie gilt, wenn du „Neues Buch“ anlegst.`};
+  return show("library");
+}
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("change", ev => {
+    const el = ev.target;
+    if (!el || !el.hasAttribute || !el.hasAttribute("data-wz-step")) return;
+    const read = bookWizardRead(); if (!read) return;
+    S.bookAnswers = read.answers; S.bookSkip = read.skipped;
+    const sub = (read.answers["wizard.5"] || {}).subsections;
+    if (sub !== undefined) S.bookSubsections = String(sub) === "true";
+  });
+}
 /* Feingliederung (#707): Zusatzfeld unter dem Buchformular; der Wert wird beim Anlegen in structure.subsections geschrieben. */
 function bookSubsectionsExtra(checked){
   return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">`
     + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:var(--font-14);cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
     + `<span><b>Feingliederung</b><br><span style="font-size:var(--font-12);color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
 }
-function bookShowForm(data){
+async function bookShowForm(data){
   S.bookSubsections = !!(data && data.SUBSECTIONS);
-  form("buch-anlegen", data, bookSubsectionsExtra(S.bookSubsections));
+  const steps = await bookWizardSteps();
+  form("buch-anlegen", data, bookSubsectionsExtra(S.bookSubsections) + bookWizardCard(steps, S.bookAnswers, S.bookSkip));
   if (typeof document === "undefined") return;
   const box = document.getElementById("gw-sub");
   if (box){ S.bookSubsections = box.checked; box.addEventListener("change", () => { S.bookSubsections = box.checked; }); }
@@ -93,7 +243,7 @@ async function bookFormData(draft, soft){
 }
 async function bookCreateOpen(data){
   S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.bookSubsections = false;
-  try { bookShowForm(await bookFormData(data)); }
+  try { S.bookForm = await bookFormData(data); await bookShowForm(S.bookForm); }
   catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; show("library"); }
 }
 async function bookCreate(d){
@@ -119,6 +269,9 @@ async function bookCreate(d){
     if (check.taken.length) return again(check.taken.join("; "));
     let cfgText = setProjectFields(cfgFile.text, {working_title:title, title_short:short, author});
     if (subsections) cfgText = setStructureFields(cfgText, {subsections:true});
+    const read = bookWizardRead(), wizAnswers = (d && d.answers) || (read && read.answers) || S.bookAnswers || {}, wizSkip = (d && d.skipped) || (read && read.skipped) || S.bookSkip || {};
+    const wiz = bookWizardFields(await bookWizardSteps(def), wizAnswers, wizSkip);   // Assistenten-Fragen (#1873): wizard.answer / wizard.skip
+    if (wiz.length) cfgText = bookSetFields(cfgText, wiz);
     const files = [{path:"ghostwriter.yml", content:cfgText}];
     let hasState = true; try { await getFile(".ghostwriter/update.yml", def, true); } catch (e) { hasState = false; }
     if (!hasState) files.push({path:".ghostwriter/update.yml", content:window.jsyaml.dump({upstream:man.upstream, version:man.version, commit:cfgFile.commit || "", updated_at:new Date().toISOString().replace(/\.\d+Z$/, "Z"), skipped_workflows:[]}, {lineWidth:-1})});
@@ -134,10 +287,11 @@ async function bookCreate(d){
     S.msg = {kind:volume === -1 ? "warn" : "ok", html:`<b>Neues Buch „${esc(title)}“ angelegt</b> (${esc(check.branch)}).` + (volume > 0 ? ` Es ist Band ${volume} der Serie „${esc(sy.title || sid)}“.` : "")
       + (volume === -1 ? ` Der Eintrag in der Serie ist nicht gelungen: ${esc(S.seriesErr)} Trage das Buch in der Serie nach.` : "")
       + " Der Einstiegsdialog (Gliederung, Stil) läuft im Chat auf diesem Buch. Im Bücherregal steht es als „im Aufbau“; „Neu laden“ holt es von GitHub, sobald die Action „Bücherregal aktualisieren“ gelaufen ist."};
-    S.bookSubsections = false; S.from = null; return show("library");
+    S.bookSubsections = false; S.bookAnswers = {}; S.bookSkip = {}; S.from = null; return show("library");
   } catch (e) {
     if (e && e.status === 422 && /Reference already exists/i.test(e.message || "")) return again("Branch gibt es schon (inzwischen angelegt).");
     S.msg = {kind:"err", html:"<b>Nicht angelegt.</b> " + esc(errText(e))}; S.from = {view:"library"}; return show("library");
   }
 }
-GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"library.book.create.open": data => bookCreateOpen(data), "library.book.create": data => bookCreate(data || {})});
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {"library.book.create.open": data => bookCreateOpen(data), "library.book.create": data => bookCreate(data || {}),
+  "wizard.answer": data => bookWizardAction(data || {}, false), "wizard.skip": data => bookWizardAction(data || {}, true)});
