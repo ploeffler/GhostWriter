@@ -1054,7 +1054,11 @@ def main(argv):
                     help='„Manuskript ausgeben“ (#260): PDF des Arbeitsstands, Geplantes in Stichworten')
     ap.add_argument('--excerpt', metavar='AUFTRAG',
                     help='Auszug als Teil-Auflage (#713): jobs/request-NNN.yml mit type: excerpt')
-    ap.add_argument('--check', action='store_true', help='mit --excerpt: Auswahl und Pflichtangaben nur prüfen')
+    ap.add_argument('--collection', metavar='SLUG',
+                    help='Auflage eines Sammelbands (#1579): plugins/sammelband/<SLUG>.yml der Bibliothek')
+    ap.add_argument('--source', choices=('latest', 'edition'),
+                    help='mit --collection: Stand der Quellbücher (sonst aus dem Sammelband)')
+    ap.add_argument('--check', action='store_true', help='mit --excerpt oder --collection: nur prüfen, nichts bauen')
     ap.add_argument('--chapter', help='mit --manuscript: nur dieses Kapitel (Nummer oder ID)')
     ap.add_argument('--chapters', help='mit --proof bzw. --preview: nur diese Kapitel, z. B. „1-4“ oder „1,3“ (#413)')
     ap.add_argument('--out')
@@ -1065,13 +1069,21 @@ def main(argv):
     args = ap.parse_args(argv[1:])
 
     if args.excerpt:
-        if args.edition is not None or args.proof or args.preview is not None or args.manuscript or args.chapter or args.chapters:
-            ap.error('--excerpt nicht mit --edition, --proof, --preview, --manuscript, --chapter oder --chapters')
+        if args.edition is not None or args.proof or args.preview is not None or args.manuscript or args.chapter or args.chapters or args.collection:
+            ap.error('--excerpt nicht mit --edition, --proof, --preview, --manuscript, --chapter, --chapters oder --collection')
         import excerpt
         return excerpt.build(args.project, args.excerpt, out=args.out, date=args.date,
                              formats=args.formats, commit=args.commit, check=args.check)
+    if args.collection:
+        if args.proof or args.preview is not None or args.manuscript or args.chapter or args.chapters:
+            ap.error('--collection nicht mit --proof, --preview, --manuscript, --chapter oder --chapters')
+        if args.edition is None:
+            ap.error('--collection braucht --edition N')
+        import build_collection as gw_collections
+        return gw_collections.build(args.project, args.collection, args.edition, source=args.source, out=args.out,
+                                 date=args.date, formats=args.formats, commit=args.commit, check=args.check)
     if args.check:
-        ap.error('--check nur mit --excerpt')
+        ap.error('--check nur mit --excerpt oder --collection')
 
     if args.chapter and not args.manuscript:
         ap.error('--chapter nur mit --manuscript')

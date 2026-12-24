@@ -171,12 +171,14 @@ def sync_one(book, repo, name, channel, core, state, dry_run):
     return res
 
 
-def sync(book, channel='release', core=None, dry_run=False, url=None, token=''):
-    """Alle eingeschalteten Plugins im Buch einspielen. Gibt (Ergebnisse, Hüllenfehler) zurück."""
+def sync(book, channel='release', core=None, dry_run=False, url=None, token='', library=False):
+    """Alle eingeschalteten Plugins im Buch einspielen. Gibt (Ergebnisse, Hüllenfehler) zurück.
+    `library=True`: zusätzlich die bibliotheksweiten Plugins (`level: library`) aus `assistant.yml` der Bibliothek
+    einspielen (#1579); sie landen im Standard-Branch, weil dort die Bibliothek liegt."""
     book = Path(book)
     core = core or plugins.core_version(book)
     state = read_state(book)
-    wanted = sorted(plugins.enabled(book))
+    wanted = sorted(set(plugins.enabled(book)) | (set(plugins.library_wanted(book)) if library else set()))
     results = []
     if wanted:
         url = url or os.environ.get('GHOSTWRITER_PLUGINS_URL') or f'https://github.com/{state.get("repository") or DEFAULT_REPO}.git'
@@ -209,13 +211,16 @@ def main(argv=None):
     ap.add_argument('--channel', default=os.environ.get('GHOSTWRITER_UPDATE_CHANNEL') or 'release')
     ap.add_argument('--core-version')
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--library', action='store_true',
+                    help='auch bibliotheksweite Plugins (level: library) aus assistant.yml einspielen (#1579)')
     ap.add_argument('--json', help='Ergebnisse als JSON in diese Datei schreiben')
     args = ap.parse_args(argv)
     channel = (args.channel or 'release').strip().lower()
     if channel not in CHANNELS:
         print(f'Unbekannter Kanal „{args.channel}“. Erlaubt: release, rc, main.', file=sys.stderr)
         return 2
-    results, errors = sync(args.book, channel, args.core_version, args.dry_run, token=os.environ.get('GHOSTWRITER_UPDATE_TOKEN', ''))
+    results, errors = sync(args.book, channel, args.core_version, args.dry_run,
+                           token=os.environ.get('GHOSTWRITER_UPDATE_TOKEN', ''), library=args.library)
     icon = {'updated': '✓', 'current': '✓', 'waiting': '⏳', 'missing': '⚠', 'failed': '✗'}
     for r in results:
         print(f'{icon[r["status"]]} {r["text"]}')

@@ -6494,7 +6494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "1.9.31", APP_BUILD = "60cb4868ba32", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "1.9.31", APP_BUILD = "5ef93a55887a", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7434,6 +7434,92 @@ async function libsetRepoKlick(ev){
 }
 document.addEventListener("click", ev => { if (libsetZugangKlick(ev)) return; if (libsetTabKlick(ev)) return; }, false);
 document.addEventListener("click", ev => { libsetRepoKlick(ev).catch(e => { if (typeof failMsg === "function") S.msg = failMsg(e); }); }, true);
+
+/* ---------- Bibliotheksweite Plugins (#1579, Stufe 2): Einschalten per Klick ----------
+   Ein Plugin mit `level: library` (z. B. sammelband) wird nicht je Buch, sondern für die ganze Bibliothek
+   in assistant.yml auf dem Standard-Branch eingeschaltet (Kernschalter #1883). Die Karte zeigt die
+   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`); ein Klick
+   schreibt `plugins.<name>.enabled`. Nur `level: library` lässt sich hier einschalten. Das Programm selbst
+   holt der nächste Update-Lauf. */
+const LIB_PLUGIN_TOKEN = /^[a-z][a-z0-9-]*$/;
+function libPluginEntries(){
+  const p = SET.assistant && SET.assistant.plugins;
+  return p && typeof p === "object" && !Array.isArray(p) ? p : {};
+}
+async function libPluginsData(){
+  const entries = libPluginEntries();
+  let dirs = new Set();
+  try {
+    const rows = await GW_PORTS.git.listDir(".ghostwriter/plugins", "");
+    dirs = new Set((rows || []).filter(f => f && f.type === "dir" && LIB_PLUGIN_TOKEN.test(f.name)).map(f => f.name));
+  } catch (e) { dirs = new Set(); }
+  const names = [...new Set([...Object.keys(entries), ...dirs])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
+  const metas = {};
+  await Promise.all(names.map(async n => {
+    if (!dirs.has(n)) { metas[n] = null; return; }
+    try {
+      const f = await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, "", false, false, {optional:true});
+      metas[n] = f ? (window.jsyaml.load(f.text) || {}) : null;
+    } catch (e) { metas[n] = null; }
+  }));
+  return names.map(n => {
+    const meta = metas[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
+    return {name:n, installed:!!metas[n], level, version:String(meta.version || ""),
+      title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library"};
+  });
+}
+function libPluginsCardHtml(rows){
+  const on = rows.filter(r => r.enabled && r.allowed && r.installed).length;
+  const body = rows.length ? `<table class="kv"><tr><th>Plugin</th><th>Zustand</th><th>Eingeschaltet</th></tr>${rows.map(r => {
+    const state = !r.allowed ? `<span class="dim">kein bibliotheksweites Plugin (level: ${esc(r.level)})</span>`
+      : !r.installed ? `<span class="dim">noch nicht eingespielt – der nächste Update-Lauf holt es</span>`
+      : r.enabled ? "eingeschaltet" : "aus";
+    const box = r.allowed
+      ? `<input type="checkbox" data-act="lib-plugin-toggle" data-name="${esc(r.name)}" ${r.enabled ? "checked" : ""} aria-label="${esc(r.title)} einschalten">`
+      : `<span class="dim">–</span>`;
+    return `<tr><td><b>${esc(r.title)}</b><div class="dim"><code>${esc(r.name)}</code>${r.version ? " · " + esc(r.version) : ""}</div></td><td>${state}</td><td>${box}</td></tr>`;
+  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin eingetragen. Ein Sammelband entsteht aus <code>plugins/sammelband/&lt;slug&gt;.yml</code> auf dem Standard-Branch; das Plugin schaltest du hier ein.</p>`;
+  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
+}
+async function libPluginsCard(){
+  try { return libPluginsCardHtml(await libPluginsData()); }
+  catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
+}
+/* assistant.yml: plugins.<name>.enabled setzen, alles andere bleibt (Kommentare gehen beim Schreiben verloren). */
+function libPluginYaml(text, name, on){
+  const doc = (window.jsyaml.load(String(text || "")) || {});
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw {message:"assistant.yml ist kein Objekt."};
+  const plugins = doc.plugins && typeof doc.plugins === "object" && !Array.isArray(doc.plugins) ? doc.plugins : {};
+  plugins[name] = Object.assign({}, plugins[name] && typeof plugins[name] === "object" ? plugins[name] : {}, {enabled:!!on});
+  doc.plugins = plugins;
+  return window.jsyaml.dump(doc, {lineWidth:-1, noArrayIndent:true});
+}
+async function libPluginToggle(name, on){
+  if (!LIB_PLUGIN_TOKEN.test(String(name || ""))) throw {message:"Unbekannter Plugin-Name."};
+  const denied = typeof roleWhy === "function" ? roleWhy("assistant.profile.save") : "";
+  if (denied) throw {message:denied};
+  const cur = await libReadFile("assistant.yml");
+  if (!cur || cur.error) throw {message:"assistant.yml ist nicht lesbar; im Chat mit „Profil“ anlegen."};
+  const text = libPluginYaml(cur.text || "", name, on);
+  await commitDefault([{path:"assistant.yml", content:text}],
+    `Bibliothek: Plugin „${name}“ ${on ? "eingeschaltet" : "ausgeschaltet"}`, "assistant.profile.save");
+  SET.assistant = window.jsyaml.load(text) || SET.assistant;
+  return true;
+}
+document.addEventListener("change", async ev => {
+  const el = ev.target;
+  if (!el || !el.dataset || el.dataset.act !== "lib-plugin-toggle") return;
+  const name = el.dataset.name, on = !!el.checked, out = $("libplugins");
+  el.disabled = true; if (out) out.textContent = "Wird gespeichert …";
+  try {
+    await libPluginToggle(name, on);
+    if (out) out.textContent = on ? `„${name}“ eingeschaltet. Das Programm holt der nächste Update-Lauf.` : `„${name}“ ausgeschaltet.`;
+  } catch (e) {
+    el.checked = !on;
+    if (out) out.textContent = "Nicht gespeichert: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)));
+  }
+  el.disabled = false;
+});
 /* ---------- Einstellungen: Gruppen als Akkordeon (#1057, #662, #1112, #1298) ----------
    Sieben Gruppen nach Zweck (Konto und Repository, Aktualisieren, Darstellung und Antworten, KI, Dieses Gerät, Für Fachleute, Fehlermeldungen), jede mit Kurzstatus-Zeile und Statuspunkt.
    Eine Gruppe erscheint erst, wenn ihre Funktion umgesetzt ist (kein toter Knopf).
@@ -10253,6 +10339,7 @@ async function librarySettingsView(openTab){
   try { const d = await kiReadYaml("ai.yml", "ai.yml"); aiLibSet(d.ai); } catch (e) { SET.aiLib = SET.aiLib || {}; }
   try { SET.assistant = await kiReadYaml("assistant.yml", "assistant.yml"); } catch (e) { SET.assistant = SET.assistant || {}; }
   SET.libFiles = {providers: await libReadFile("providers.yml"), plugins: await libReadFile("ghostwriter-plugins.yml")};
+  const libPlugins = typeof libPluginsCard === "function" ? await libPluginsCard() : "";
   const books = Array.isArray(S.lib && S.lib.books) ? S.lib.books.length : 0;
   const repo = S.owner && S.repo ? S.owner + "/" + S.repo : "";
   const tabs = libsetTabs(), status = libsetStatus({repo, books});
@@ -10264,7 +10351,7 @@ async function librarySettingsView(openTab){
   if (active === "ki" && S.book && ohKey() && typeof SW !== "undefined" && !SW.at && !SW.laeuft && typeof ohGesundheitLaden === "function") ohGesundheitLaden().then(() => librarySettingsView("ki")).catch(() => {});
   const ueberblick = `<section class="card"><b>Überblick</b><table class="kv"><tr><td>Repository</td><td>${esc(repo || "keines verbunden")}</td></tr><tr><td>Bücher</td><td>${books}</td></tr></table></section>`;
   const body = {
-    bibliothek: ueberblick + libAssistantCard()
+    bibliothek: ueberblick + libAssistantCard() + libPlugins
       + libFileCard("plugins", "Plugin-Quelle und Stand", "ghostwriter-plugins.yml", "Wird vom Update-Lauf gepflegt. Nur ändern, wenn du Quelle, Tag oder Prüfsumme bewusst setzen willst.", SET.libFiles.plugins)
       + (typeof accRepoCard === "function" ? accRepoCard() : ""),
     /* Schlüssel im Reiter „Verbindungen“, markiert „nur auf diesem Gerät“ (F3, Peter, 22.12.). */
@@ -13470,27 +13557,46 @@ document.addEventListener("click", async ev => {
   if (k === "drop"){ kiKapitelVerwerfen(); return kiKapitelNeu(); }
   if (k === "stop"){ KI_KAP.abgebrochen = true; KI_KAP.hinweis = "Wird nach dem laufenden Abschnitt angehalten …"; return kiKapitelNeu(); }
 });
-/* ---------- Lektorat-Fundstellen und Faktencheck (#1161, Q243) ----------
+/* ---------- Lektorat-Fundstellen und Faktencheck (#1161, Q243; Analyse übernehmen 2.0.0, #1873) ----------
    Liest den neuesten Sprachlauf analysis/language/run-NNN.json als strukturierte Liste. Jede Fundstelle lässt sich
-   einzeln übernehmen (als Hinweis in story/hints.yml) oder verwerfen; der Manuskripttext bleibt unverändert.
-   Widersprüche stehen getrennt. Der Faktencheck ist eine eigene Zeile und startet nur mit einem Anbieter mit Websuche;
-   ohne einen solchen bleibt der Weg über die Warteschlange. */
-const LEK = {run:"", items:[], decisions:{}, msg:"", loadedFor:"", continuity:[]};
+   einzeln übernehmen (als Hinweis in story/hints.yml) oder verwerfen; „Alle übernehmen“ übernimmt den ganzen Lauf
+   wie `analysis.apply` im Chat. Dasselbe gilt für die Spannungsbefunde (analysis/tension/, Quelle `tension`).
+   Der Manuskripttext bleibt unverändert. Widersprüche stehen getrennt. Der Faktencheck ist eine eigene Zeile und
+   startet nur mit einem Anbieter mit Websuche; ohne einen solchen bleibt der Weg über die Warteschlange. */
+const LEK = {run:"", items:[], decisions:{}, msg:"", loadedFor:"", continuity:[], tension:[], tensionRun:"", tensionScope:"book"};
 const LEK_KIND = {ai_pattern:"KI-typisches Muster", long_sentence:"Langer Satz", repetition:"Wortwiederholung", same_start:"Gleiche Satzanfänge",
-  filler:"Füllwörter", spelling:"Rechtschreibung", grammar:"Grammatik", punctuation:"Zeichensetzung", typography:"Typografie"};
+  filler:"Füllwörter", spelling:"Rechtschreibung", grammar:"Grammatik", punctuation:"Zeichensetzung", typography:"Typografie",
+  no_conflict:"Kein Konflikt", no_goal:"Kein Ziel", no_obstacle:"Kein Hindernis", reflection_only:"Nur Reflexion", flat_tension:"Spannung flach",
+  long_sentences:"Lange Sätze", no_scene_change:"Kein Szenenwechsel", slow_pace:"Tempo langsam", fast_pace:"Tempo schnell"};
+const LEK_SOURCE = {language:"Sprache", tension:"Spannung und Tempo"};
 
 function lektoratParseRun(data){
   data = data || {};
-  return {run:String(data.run || ""), items:Array.isArray(data.items) ? data.items.filter(x => x && x.where && x.text) : [],
+  return {run:String(data.run || ""), scope:String(data.scope || "book"), items:Array.isArray(data.items) ? data.items.filter(x => x && x.where && x.text) : [],
     continuity:Array.isArray(data.continuity) ? data.continuity : []};
 }
 function lektoratDiff(item){
   return {alt:String((item && item.quote) || ""), neu:String((item && item.text) || "")};
 }
-function lektoratHintsAdd(have, item, section){
-  const hints = ((have && have.hints) || []).filter(h => !(h.source === "language" && h.section === section));
-  const next = Math.max(0, ...hints.map(h => Number(String(h.id || "").slice(3)) || 0)) + 1;
-  hints.push({id:`hi-${String(next).padStart(3, "0")}`, section, source:"language", kind:item.kind || "ai_pattern", text:item.text, quote:item.quote || ""});
+/* Hinweise eines Laufs übernehmen wie `apply_language`/`apply_tension` in scripts/analyze.py: die Hinweise der
+   gelesenen Abschnitte werden ersetzt, dann die gewählten eingefügt, nach Abschnitt sortiert (#1873) */
+function lektoratCovered(scope){
+  const s = String(scope || "book");
+  if (!s || s === "book" || s === "buch") return new Set(allSecs().map(v => v.s.id));
+  const ch = chapters()[Number(s) - 1];
+  return new Set(((ch && ch.sections) || []).map(x => x.id));
+}
+function lektoratHintsFor(have, items, source, covered){
+  const hints = ((have && have.hints) || []).filter(h => !(h.source === source && covered.has(h.section)));
+  let next = Math.max(0, ...hints.map(h => Number(String(h.id || "").slice(3)) || 0)) + 1;
+  for (const it of items){
+    const section = lektoratSectionId(it.where);
+    if (!section) continue;
+    hints.push({id:`hi-${String(next).padStart(3, "0")}`, section, source, kind:it.kind || "ai_pattern", text:it.text, quote:it.quote || ""});
+    next++;
+  }
+  const order = new Map(allSecs().map((v, i) => [v.s.id, i]));
+  hints.sort((a, b) => (order.has(a.section) ? order.get(a.section) : 1e6) - (order.has(b.section) ? order.get(b.section) : 1e6));
   return {hints};
 }
 function lektoratMarkApplied(have, run){
@@ -13507,9 +13613,9 @@ async function lektoratLoad(force){
   const key = [S.owner, S.repo, S.readRef, S.book && S.book.branch].join("|");
   if (!force && LEK.loadedFor === key) return;
   LEK.loadedFor = key; LEK.run = ""; LEK.items = []; LEK.continuity = []; LEK.decisions = {};
+  LEK.tension = []; LEK.tensionRun = ""; LEK.tensionScope = "book";
   const files = (await listDir("analysis/language", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
-  if (!files.length) return;
-  try {
+  if (files.length) try {
     const text = (await getFile(`analysis/language/${files[0].name}`, S.readRef, true)).text;
     const parsed = lektoratParseRun(JSON.parse(text));
     LEK.run = parsed.run || files[0].name.replace(/\.json$/, ""); LEK.items = parsed.items;
@@ -13518,12 +13624,25 @@ async function lektoratLoad(force){
     const cf = (await listDir("analysis/continuity", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
     if (cf.length) LEK.continuity = lektoratParseRun(JSON.parse((await getFile(`analysis/continuity/${cf[0].name}`, S.readRef, true)).text)).items;
   } catch (e) {}
+  try {
+    const tf = (await listDir("analysis/tension", S.readRef)).filter(e => /^run-\d+\.json$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name));
+    if (tf.length){
+      const parsed = lektoratParseRun(JSON.parse((await getFile(`analysis/tension/${tf[0].name}`, S.readRef, true)).text));
+      LEK.tensionRun = parsed.run || tf[0].name.replace(/\.json$/, ""); LEK.tension = parsed.items; LEK.tensionScope = parsed.scope;
+    }
+  } catch (e) {}
 }
-function lektoratRow(item, i){
-  const d = lektoratDiff(item), decision = LEK.decisions[i] || "";
-  return `<tr data-lek-row="${i}"><td data-label="Stelle"><b>${esc(item.where || "")}</b><div class="dim">${esc(LEK_KIND[item.kind] || item.kind || "")}</div></td>
+function lektoratRow(item, i, kind){
+  const d = lektoratDiff(item), decision = LEK.decisions[`${kind}:${i}`] || "";
+  return `<tr data-lek-row="${kind}:${i}"><td data-label="Stelle"><b>${esc(item.where || "")}</b><div class="dim">${esc(LEK_KIND[item.kind] || item.kind || "")}</div></td>
     <td data-label="Befund">${esc(item.text || "")}<div class="dim">${esc(d.alt ? "ALT: „" + d.alt + "“" : "")}</div><div class="dim">${esc(d.neu ? "NEU: " + d.neu : "")}</div></td>
-    <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-i="${i}">Verwerfen</button>`}</td></tr>`;
+    <td data-label="Entscheidung">${decision === "applied" ? '<span class="res passed">übernommen</span>' : decision === "discarded" ? '<span class="dim">verworfen</span>' : `<button class="btn" data-lek="apply" data-kind="${kind}" data-i="${i}">Übernehmen</button> <button class="btn" data-lek="discard" data-kind="${kind}" data-i="${i}">Verwerfen</button>`}</td></tr>`;
+}
+/* „Alle übernehmen“ = `analysis.apply` mit allen offenen Vorschlägen eines Laufs, wie im Chat (#1873) */
+function lektoratAllButton(kind, items){
+  const open = items.map((_, i) => i).filter(i => !LEK.decisions[`${kind}:${i}`]);
+  if (!open.length) return "";
+  return `<button class="btn pri" data-lek="apply-all" data-kind="${kind}" style="margin-top:6px" title="Übernimmt alle offenen Vorschläge dieses Laufs in einem Änderungspaket.">Alle ${open.length} übernehmen</button>`;
 }
 /* Faktencheck (#1871 Teil B): Die App ruft selbst keine Websuche auf; ein Faktencheck ohne Quellen wäre geraten.
    Er läuft deshalb über die Recherche des Buchs (GitHub) und nennt die Grenze. */
@@ -13537,24 +13656,50 @@ async function lektoratFactRow(){
 async function lektoratPanel(){
   if (!S.book) return '<section class="card"><p class="dim">Zuerst ein Buch öffnen.</p></section>';
   await lektoratLoad();
-  const rows = LEK.items.length ? LEK.items.map(lektoratRow).join("") : '<tr><td colspan="3" class="dim">Kein Sprachlauf gefunden. Starte unter „Analyse“ die Art „Sprache“.</td></tr>';
+  const rows = LEK.items.length ? LEK.items.map((it, i) => lektoratRow(it, i, "language")).join("") : '<tr><td colspan="3" class="dim">Kein Sprachlauf gefunden. Starte unter „Analyse“ die Art „Sprache“.</td></tr>';
+  const tensionRows = LEK.tension.length ? LEK.tension.map((it, i) => lektoratRow(it, i, "tension")).join("") : '<tr><td colspan="3" class="dim">Kein Spannungslauf gefunden. Starte unter „Analyse“ die Art „Spannung“.</td></tr>';
   const cont = LEK.continuity.length ? LEK.continuity.map(it => `<div style="margin:6px 0"><b>${esc(it.where || "")}</b> ${esc(it.text || "")}${(it.facts || []).length ? `<div class="dim">${it.facts.map(f => esc([f.about, f.fact, f.where, f.quote].filter(Boolean).join(" · "))).join("<br>")}</div>` : ""}</div>`).join("") : '<p class="dim">Keine Widersprüche im neuesten Lauf.</p>';
   return `<section class="card"><b>Lektorat-Fundstellen</b><p class="dim" style="margin:6px 0">Strukturierte Liste aus <code>analysis/language/${esc(LEK.run || "run-NNN")}.json</code>. Übernehmen legt nur einen Hinweis in <code>story/hints.yml</code> ab; der Text bleibt unverändert.</p>
     ${LEK.msg ? `<div class="note info" role="status">${esc(LEK.msg)}</div>` : ""}
-    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${rows}</tbody></table></div>${lektoratAllButton("language", LEK.items)}</section>
+    <section class="card"><b>Spannung und Tempo</b><p class="dim" style="margin:6px 0">Befunde aus <code>analysis/tension/${esc(LEK.tensionRun || "run-NNN")}.json</code>. Übernehmen legt ebenfalls nur Hinweise in <code>story/hints.yml</code> ab (Quelle <code>tension</code>); der Text bleibt unverändert.</p>
+    <div class="chk-wrap"><table class="kv"><thead><tr><th>Stelle</th><th>Befund</th><th>Entscheidung</th></tr></thead><tbody>${tensionRows}</tbody></table></div>${lektoratAllButton("tension", LEK.tension)}</section>
     <section class="card"><b>Widersprüche (getrennt)</b>${cont}</section>${await lektoratFactRow()}`;
 }
-async function lektoratApply(i){
-  const it = LEK.items[i]; if (!it) throw {message:"Fundstelle nicht gefunden."};
+/* Übernehmen wie `analysis.apply`: die Hinweise der gelesenen Abschnitte werden ersetzt, der Lauf gilt als erledigt
+   (`analysis/<art>/applied.yml`). Einzeln heißt der Commit wie bisher, alle zusammen wie im Chat (#1873) */
+async function lektoratApply(i, kind){
+  const source = kind === "tension" ? "tension" : "language";
+  const items = source === "tension" ? LEK.tension : LEK.items, run = source === "tension" ? LEK.tensionRun : LEK.run;
+  const it = items[i]; if (!it) throw {message:"Fundstelle nicht gefunden."};
   const section = lektoratSectionId(it.where); if (!section) throw {message:"Abschnitt zur Fundstelle nicht gefunden."};
   const work = await prepareWork(), path = "story/hints.yml";
   const cur = await getFile(path, work, true).catch(() => null), have = (cur && window.jsyaml.load(cur.text || "")) || {};
-  const next = lektoratHintsAdd(have, it, section), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
-  const apPath = "analysis/language/applied.yml", apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
-  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, LEK.run), {lineWidth:-1, noRefs:true});
+  const next = lektoratHintsFor(have, [it], source, new Set([section])), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+  const apPath = `analysis/${source}/applied.yml`, apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
+  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, run), {lineWidth:-1, noRefs:true});
   const r = await commit([{path, content:text}, {path:apPath, content:apText}], `Lektorat-Hinweis ${it.where} übernommen`, {action:"analysis.apply"});
-  LEK.decisions[i] = "applied"; LEK.msg = "Hinweis übernommen; der Manuskripttext ist unverändert.";
+  LEK.decisions[`${source}:${i}`] = "applied"; LEK.msg = "Hinweis übernommen; der Manuskripttext ist unverändert.";
   S.msg = savedMsg("Lektorat-Hinweis übernommen.", r);
+  return r;
+}
+async function lektoratApplyAll(kind){
+  const source = kind === "tension" ? "tension" : "language";
+  const items = source === "tension" ? LEK.tension : LEK.items, run = source === "tension" ? LEK.tensionRun : LEK.run;
+  const idx = items.map((_, i) => i).filter(i => !LEK.decisions[`${source}:${i}`]);
+  if (!idx.length) throw {message:"Keine offenen Vorschläge in diesem Lauf."};
+  const chosen = idx.map(i => items[i]);
+  const covered = lektoratCovered(source === "tension" ? LEK.tensionScope : "book");
+  const work = await prepareWork(), path = "story/hints.yml";
+  const cur = await getFile(path, work, true).catch(() => null), have = (cur && window.jsyaml.load(cur.text || "")) || {};
+  const next = lektoratHintsFor(have, chosen, source, covered), text = window.jsyaml.dump(next, {lineWidth:-1, noRefs:true});
+  const apPath = `analysis/${source}/applied.yml`, apCur = await getFile(apPath, work, true).catch(() => null), apHave = (apCur && window.jsyaml.load(apCur.text || "")) || {};
+  const apText = window.jsyaml.dump(lektoratMarkApplied(apHave, run), {lineWidth:-1, noRefs:true});
+  const n = next.hints.filter(h => h.source === source && covered.has(h.section)).length;
+  const r = await commit([{path, content:text}, {path:apPath, content:apText}], `Analyse übernommen: ${LEK_SOURCE[source]} (${n} Hinweise)`, {action:"analysis.apply"});
+  idx.forEach(i => { LEK.decisions[`${source}:${i}`] = "applied"; });
+  LEK.msg = `${n} Hinweise übernommen; der Manuskripttext ist unverändert.`;
+  S.msg = savedMsg(`Analyse übernommen: ${LEK_SOURCE[source]}.`, r);
   return r;
 }
 async function lektoratFactStart(){
@@ -13781,13 +13926,31 @@ if (typeof GW_PORTS !== "undefined" && typeof KI_SHORT_TASKS !== "undefined"){
     return PRUEF_KI[art] ? pruefKiRun(art, String((d && d.scope) || "")) : vorherAkt ? vorherAkt(d) : undefined;
   }});
 }
+/* `analysis.apply` aus einem Widget (#1873): Übernehmen geht in der App für Sprache und Spannung im Lektorat;
+   die übrigen Arten bleiben im Chat, weil ihre Ziele eigene Schreibwege haben (Kurzbeschreibungen, Stilprofil,
+   Orte, Glossar, Zeitleiste, Widersprüche, Chronologie). Die App sagt das, statt still nichts zu tun. */
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "analysis.apply": d => {
+    const kind = String((d && d.kind) || "");
+    KI.tab = "lektorat"; KI.msg = "";
+    if (kind && !["language", "tension", ""].includes(kind))
+      LEK.msg = `„${kind}“ übernimmt die App noch nicht: Kurzbeschreibungen, Stilprofil, Orte, Glossar, Zeitleiste, Widersprüche und Chronologie übernimmt der Chat. Sprache und Spannung stehen hier.`;
+    return kiView();
+  }
+});
 document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-lek]"); if (!b) return;
   ev.preventDefault();
-  if (b.dataset.lek === "discard"){ LEK.decisions[b.dataset.i] = "discarded"; return kiView(); }
+  const kind = b.dataset.kind || "language", i = Number(b.dataset.i);
+  if (b.dataset.lek === "discard"){ LEK.decisions[`${kind}:${i}`] = "discarded"; return kiView(); }
   if (b.dataset.lek === "apply"){
     b.disabled = true; b.textContent = "Wird übernommen …";
-    try { await lektoratApply(Number(b.dataset.i)); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
+    try { await lektoratApply(i, kind); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
+    return kiView();
+  }
+  if (b.dataset.lek === "apply-all"){
+    b.disabled = true; b.textContent = "Wird übernommen …";
+    try { await lektoratApplyAll(kind); } catch (e) { LEK.msg = typeof errText === "function" ? errText(e) : String(e); }
     return kiView();
   }
   if (b.dataset.lek === "fact"){
@@ -13978,10 +14141,32 @@ document.addEventListener("click", async ev => {
     await kiView();
   } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
 });
-/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.4) ----------
-   Erfasst eigene Erlebnisse im Original unter `anekdoten/`, merkt sie für einen Abschnitt vor und zeigt offene
-   Platzhalter. Der Einbau in den Manuskripttext bleibt im Chat: Dort werden Fassung, Wahrheit und Einverständnis
-   ausdrücklich gewählt. */
+/* ---------- Anekdoten in der eigenen Web-App (#951 Gruppe 3, 1.9.4; Einbau 2.0.0, #1873) ----------
+   Erfasst eigene Erlebnisse im Original unter `anekdoten/`, merkt sie für einen Abschnitt vor, zeigt offene
+   Platzhalter und hält den Einbau fest (`anecdote.use`): Fassung, Wahrheitsgehalt, Ersetzungen und Einverständnis
+   wie in `scripts/anekdoten.py use`. Der Text im Abschnitt entsteht als Vorschlag im Chat; die App schreibt kein
+   Manuskript. */
+const ANEK_FASSUNG = [["anonymisiert", "anonymisiert"], ["abgewandelt", "abgewandelt"], ["original", "original (mit Einverständnis)"]];
+const ANEK_WAHRHEIT = [["woertlich", "wörtlich (belegt)"], ["frei", "frei erzählt (Kern wahr)"], ["anlass", "nur als Anlass (fiktionalisiert)"]];
+const ANEK_EINVERSTAENDNIS = [["anonymisiert", "Personen anonymisiert"], ["liegt_vor", "Einverständnis liegt vor"], ["nicht_noetig", "nicht nötig (Begründung nötig)"]];
+function anekOptions(list, selected){
+  return list.map(([v, l]) => `<option value="${v}"${v === selected ? " selected" : ""}>${esc(l)}</option>`).join("");
+}
+function anekSectionOptions(selected){
+  const out = [];
+  chapters().forEach((c, ci) => (c.sections || []).forEach((s, si) => {
+    out.push(`<option value="${esc(s.id)}"${s.id === selected ? " selected" : ""}>${ci + 1}.${si + 1} ${esc(s.title)}</option>`);
+  }));
+  return out.join("");
+}
+function anekSectionLabel(id){
+  for (const [ci, c] of chapters().entries()){
+    const si = (c.sections || []).findIndex(s => s.id === id);
+    if (si >= 0) return `${ci + 1}.${si + 1} ${c.sections[si].title}`;
+  }
+  return String(id || "");
+}
+
 async function kiAnekdotenData(){
   let files = [];
   try { files = (await listDir("anekdoten", S.readRef)).filter(e => /^anek-[0-9]{3,}(-[a-z0-9-]+)?\.yml$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) {}
@@ -14026,6 +14211,46 @@ async function kiAnekdotePlan(id, section){
   KI.msg = `${id} ist für ${section} vorgemerkt.`;
   return "";
 }
+/* Einbau festhalten wie `anekdoten.py use`: Prüfungen und Hinweise wörtlich wie im Skript, der Text bleibt unberührt */
+function anekUseCheck(entry, data, book){
+  if (!data.section) return {problem:"Bitte einen Abschnitt wählen."};
+  for (const u of entry.verwendungen || [])
+    if (u.abschnitt === data.section && u.buch === book) return {problem:`Schon in ${anekSectionLabel(data.section)} verwendet (${u.am}); nichts doppelt festhalten.`};
+  const warnings = (entry.verwendungen || []).map(u => `Schon verwendet: ${u.buch}, ${anekSectionLabel(u.abschnitt)} (${u.fassung}, ${u.am})`);
+  if (data.fassung === "original" && data.einverstaendnis === "anonymisiert")
+    return {problem:"Fassung „original“ kann nicht „anonymisiert“ sein: Einverständnis „liegt vor“ oder „nicht nötig“ mit Begründung wählen."};
+  if (data.einverstaendnis === "nicht_noetig" && !data.notiz) return {problem:"„nicht nötig“ braucht eine Begründung."};
+  for (const r of data.ersetzungen) if (!r.original || !r.im_buch) return {problem:"Ersetzung als „Original=Im Buch“ angeben."};
+  if (data.fassung !== "original" && !data.ersetzungen.length && (entry.personen || []).length)
+    warnings.push("Keine Ersetzungen angegeben, obwohl der Eintrag Personen nennt: Namen im Text prüfen.");
+  return {warnings};
+}
+function anekUseEntry(entry, data, book, am){
+  const use = {abschnitt:data.section, buch:book, fassung:data.fassung, wahrheit:data.wahrheit};
+  if (data.ersetzungen.length) use.ersetzungen = data.ersetzungen;
+  use.einverstaendnis = Object.assign({stand:data.einverstaendnis}, data.notiz ? {notiz:data.notiz} : {});
+  use.am = am;
+  const out = Object.assign({}, entry, {verwendungen:(entry.verwendungen || []).concat([use]), eingeplant_fuer:null});
+  return out;
+}
+async function kiAnekdoteUse(form, id){
+  const val = n => ((form.querySelector(`[name="${n}"]`) || {}).value || "").trim();
+  const path = `anekdoten/${id}.yml`;
+  let entry = {}; try { entry = window.jsyaml.load((await getFile(path, S.readRef, true)).text) || {}; } catch (e) {}
+  if (!entry.id) return "Anekdote nicht gefunden.";
+  const ersetzungen = val("ersetzungen").split(/\n/).map(x => x.trim()).filter(Boolean).map(x => {
+    const i = x.indexOf("="); return i < 0 ? {original:"", im_buch:""} : {original:x.slice(0, i).trim(), im_buch:x.slice(i + 1).trim()};
+  });
+  const data = {section:val("abschnitt"), fassung:val("fassung") || "anonymisiert", wahrheit:val("wahrheit") || "frei",
+    einverstaendnis:val("einverstaendnis") || "anonymisiert", notiz:val("notiz"), ersetzungen};
+  const book = ((S.cfg.project || {}).title_short || (S.cfg.project || {}).working_title || (S.cfg.project || {}).title || S.repo || "");
+  const check = anekUseCheck(entry, data, book); if (check.problem) return check.problem;
+  const next = anekUseEntry(entry, data, book, new Date().toISOString().slice(0, 10));
+  await commit([{path, content:window.jsyaml.dump(next, {lineWidth:-1})}], `Anekdote „${entry.titel || id}“ für Abschnitt ${anekSectionLabel(data.section)} verwendet`, {action:"anecdote.use"});
+  KI.msg = `Einbau für ${anekSectionLabel(data.section)} festgehalten.` + (check.warnings.length ? " " + check.warnings.join(" ") : "")
+    + " Der Text im Abschnitt entsteht als Vorschlag im Chat; die App schreibt kein Manuskript.";
+  return "";
+}
 async function kiAnekdotenMarkers(){
   await loadSecFiles(allSecs(), "Abschnitte werden geprüft");
   const out = [];
@@ -14035,9 +14260,21 @@ async function kiAnekdotenMarkers(){
   }
   return out;
 }
+function anekUseForm(a){
+  const sec = a.eingeplant_fuer || "";
+  return `<form data-ki-anek-use="${esc(a.id)}" style="margin-top:8px;border-top:0.5px solid var(--border);padding-top:8px">
+    <p class="dim" style="margin:0 0 6px;font-size:var(--font-12)">Einbau festhalten: Fassung, Wahrheitsgehalt, Ersetzungen und Einverständnis. Der Text im Abschnitt entsteht als Vorschlag im Chat.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" name="abschnitt" style="max-width:320px">${anekSectionOptions(sec)}</select>
+      <select class="in" name="fassung" style="max-width:220px">${anekOptions(ANEK_FASSUNG, "anonymisiert")}</select>
+      <select class="in" name="wahrheit" style="max-width:240px">${anekOptions(ANEK_WAHRHEIT, "frei")}</select>
+      <select class="in" name="einverstaendnis" style="max-width:260px">${anekOptions(ANEK_EINVERSTAENDNIS, "anonymisiert")}</select></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input class="in" name="notiz" placeholder="Begründung (bei „nicht nötig“)" style="max-width:360px"></div>
+    <textarea class="in" name="ersetzungen" rows="2" placeholder="Ersetzungen, je Zeile Original=Im Buch" style="width:100%;max-width:520px;margin-top:6px"></textarea>
+    <button class="btn pri" data-ki-anek-use-save="${esc(a.id)}" style="margin-top:6px">Einbau festhalten</button></form>`;
+}
 async function kiAnekdotenPanel(){
   const items = await kiAnekdotenData(), markers = await kiAnekdotenMarkers(), next = kiAnekdotenNextId(items);
-  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:var(--font-13)">${esc(a.text || "")}</p><p class="dim" style="font-size:var(--font-12)">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p></details>`).join("")
+  const list = items.length ? items.map(a => `<details style="margin:6px 0"><summary><b>${esc(a.titel || a.id)}</b> <span class="dim">· ${esc(a.id)}${a.eingeplant_fuer ? ` · vorgemerkt für ${esc(a.eingeplant_fuer)}` : ""}${a.verwendungen && a.verwendungen.length ? " · verwendet" : ""}</span></summary><p style="white-space:pre-wrap;font-size:var(--font-13)">${esc(a.text || "")}</p><p class="dim" style="font-size:var(--font-12)">${[a.ort, a.zeit, (a.themen || []).join(", ")].filter(Boolean).map(x => esc(x)).join(" · ")}</p>${(a.verwendungen || []).map(u => `<p class="dim" style="font-size:var(--font-12)">verwendet in ${esc(anekSectionLabel(u.abschnitt))} · ${esc(u.fassung)} · ${esc(u.wahrheit)} · ${esc(u.am)}</p>`).join("")}${anekUseForm(a)}</details>`).join("")
     : '<p class="dim">Noch keine Anekdote erfasst.</p>';
   const capture = `<section class="card"><b>Anekdote erfassen</b><p class="dim" style="margin:6px 0">Im Original mit echten Namen, Orten und Zeit. Anonymisiert oder abgewandelt wird erst beim Einbau im Chat.</p>
     <form data-ki-anek="capture"><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><input class="in" name="titel" placeholder="Titel" style="max-width:320px"><input class="in" name="ort" placeholder="Ort" style="max-width:180px"><input class="in" name="zeit" placeholder="Zeit (ungenau erlaubt)" style="max-width:200px"></div>
@@ -14047,15 +14284,26 @@ async function kiAnekdotenPanel(){
     <button class="btn pri" data-ki-anek-save style="margin-top:6px">Anekdote ${esc(next)} erfassen</button></form></section>`;
   const markerRows = markers.length ? markers.map(m => `<tr><td><code>${esc(m.section)}</code></td><td>${esc(m.title)}</td><td class="dim">${esc(m.hint || "ohne Hinweis")}</td></tr>`).join("") : '<tr><td colspan="3" class="dim">Keine offenen Anekdoten-Platzhalter.</td></tr>';
   return `<section class="card"><b>Anekdoten</b>${list}</section>${capture}
-    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:var(--font-12);margin-top:6px">Der Einbau mit Fassung, Wahrheit und Einverständnis bleibt im Chat.</p></section>`;
+    <section class="card"><b>Offene Platzhalter</b><table class="kv"><thead><tr><th>Abschnitt</th><th>Titel</th><th>Hinweis</th></tr></thead><tbody>${markerRows}</tbody></table><p class="dim" style="font-size:var(--font-12);margin-top:6px">Der Einbau hält Fassung, Wahrheit und Einverständnis fest; der Text im Abschnitt entsteht als Vorschlag im Chat.</p></section>`;
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
   "anecdote.capture": d => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
   "anecdote.show": () => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
   "anecdote.suggest": () => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
+  "anecdote.use": d => { KI.tab = "anekdoten"; KI.msg = ""; return kiView(); },
   "anecdote.plan": d => { KI.tab = "anekdoten"; KI.msg = ""; if (d && d.id && (d.section || d.section_id)) return kiAnekdotePlan(d.id, d.section || d.section_id).then(p => { if (p) S.msg = {kind:"warn", html:esc(p)}; return kiView(); }); return kiView(); }
 });
 document.addEventListener("click", async ev => {
+  const use = ev.target.closest && ev.target.closest("[data-ki-anek-use-save]");
+  if (use){
+    ev.preventDefault();
+    try {
+      const problem = await kiAnekdoteUse(use.closest("form") || document, use.dataset.kiAnekUseSave || "");
+      if (problem) S.msg = {kind:"warn", html:esc(problem)};
+      await kiView();
+    } catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; await kiView(); }
+    return;
+  }
   const save = ev.target.closest && ev.target.closest("[data-ki-anek-save]");
   if (!save) return;
   ev.preventDefault();
@@ -15939,7 +16187,31 @@ function regalPatch(root){
   shelf.dataset.acc = "1"; shelf.style.display = "block"; shelf.textContent = "";
   groups.forEach(g => shelf.appendChild(regalGroup(g)));
 }
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); } }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); regalCollections(root); } }; }
+
+/* ---------- Sammelbände im Regal (#1579, Stufe 2) ----------
+   Bibliotheksweite Sammelbände (Plugin sammelband) stehen in library.json unter `collections`, sobald das Plugin
+   in den Bibliothek-Einstellungen eingeschaltet ist. Sie sind keine Bücher (kein eigener Branch, kein Manuskript):
+   die Karte nennt Titel, Teile, Quellstand und die bisherigen Auflagen. Gelesen wird beim Bau aus den Quellbüchern. */
+function regalCollections(root){
+  const cols = S.lib && Array.isArray(S.lib.collections) ? S.lib.collections : [];
+  if (!cols.length) return;
+  const shelf = root.querySelector && root.querySelector(".gw-shelf");
+  if (!shelf || (shelf.querySelector && shelf.querySelector("[data-collections]"))) return;
+  const d = document.createElement("details");
+  d.className = "gw-acc"; d.dataset.collections = "1"; d.open = true;
+  d.innerHTML = `<summary><span class="gw-acct">Sammelbände</span><span class="gw-accm">${cols.length === 1 ? "1 Sammelband" : cols.length + " Sammelbände"}</span></summary>`;
+  const body = document.createElement("div"); body.className = "gw-shelf";
+  cols.forEach(c => {
+    const card = document.createElement("div"); card.className = "gw-card"; card.dataset.collection = c.slug || "";
+    const eds = (c.editions || []).map(e => "Auflage " + e.number).join(", ");
+    const stand = c.source === "edition" ? "letzte Auflage der Quellbücher" : "aktueller Quellstand";
+    const bad = (c.problems || []).length;
+    card.innerHTML = `<div class="gw-book"><b>${esc(c.title || c.slug || "Sammelband")}</b>${c.subtitle ? ` <span class="dim">${esc(c.subtitle)}</span>` : ""}<div class="st"><span>${Number(c.parts) || 0} Teile · ${Number(c.sections) || 0} Abschnitte</span></div><div class="dim">Stand: ${esc(stand)}${eds ? " · " + esc(eds) : " · noch keine Auflage"}</div>${bad ? `<div class="err">${bad} Verweisproblem${bad === 1 ? "" : "e"}</div>` : ""}</div>`;
+    body.appendChild(card);
+  });
+  d.appendChild(body); shelf.appendChild(d);
+}
 /* ---------- Serienansicht (#742, #955) ----------
    „Serie öffnen ›“ im Bücherregal zeigt die Serie mit dem Widget „serie“ aus ghostwriter-ui: Titel, Art, Bände in Reihenfolge (die Zeile öffnet den Band), Figuren und Begriffe der Serie, Sammelband.
    Gelesen aus series/<ser-id>/ auf dem Standard-Branch (series.yml, characters/char-*.md, glossary.yml, omnibus.yml); die Bände aus library.json.
@@ -22334,6 +22606,10 @@ function figureChatPanel(root){
     + `<div class="gw-wchat-recover" data-figchat-recover hidden><button type="button" class="btn" data-figchat="retry">Erneut versuchen</button> <button type="button" class="btn" data-figchat="sandbox-reset">Sandbox pausieren und fortsetzen</button></div></details>`;
   const head = box.querySelector(":scope > div");
   box.insertBefore(panel, head && head.nextSibling);
+  const talkHost = document.createElement("div"); talkHost.className = "gw-talk-host"; talkHost.dataset.talkHost = "1";
+  const beforeHint = panel.querySelector(".gw-wchat-hint");
+  if (beforeHint && beforeHint.parentNode === panel && typeof panel.insertBefore === "function") panel.insertBefore(talkHost, beforeHint);
+  else if (typeof panel.appendChild === "function") panel.appendChild(talkHost);
   const hint = panel.querySelector(".gw-wchat-hint"), log = panel.querySelector(".gw-wchat-log"), cost = panel.querySelector(".gw-wchat-cost"),
     ta = panel.querySelector("textarea"), send = panel.querySelector('[data-figchat="send"]'), msg = panel.querySelector(".gw-wchat-msg"), lamp = panel.querySelector(".gw-figchat-lamp"), state = panel.querySelector(".gw-figchat-state"),
     recover = panel.querySelector("[data-figchat-recover]");
@@ -22430,19 +22706,20 @@ function figureChatPanel(root){
     try {
       if (weg() === "direkt"){
         const messages = typeof gwAntwortVerlauf === "function" ? gwAntwortVerlauf(verlauf, text) : [{role:"user", content:text}];
-        direkt.push({kind:"message", from:"du", text});
+        const ctx = talkActiveContext(id) || context;   // #431: die Stelle im Buch gilt als Spoilergrenze
+        direkt.push({kind:"message", from:"du", text}); talkNote(id, "user", "du", text);
         ta.value = ""; render(null); say("Gesendet. Die Antwort läuft …");
-        const r = await gwAntwortZug(figureChatDirektPrompt(name, text, context),
-          {art:"figur", system:figureChatDirektSystem(name, context), messages,
+        const r = await gwAntwortZug(figureChatDirektPrompt(name, text, ctx),
+          {art:"figur", system:figureChatDirektSystem(name, ctx), messages,
            lebt:() => panel.isConnected, melde:x => { if (x && x.text) hint.textContent = String(x.text); }});
         if (!r.text){ say(r.offen ? "Die Antwort ist noch nicht da. Bitte „Verlauf neu laden“." : "Der Dienst hat keinen Text geliefert."); return; }
-        direkt.push({kind:"message", from:name, text:r.text});
+        direkt.push({kind:"message", from:name, text:r.text}); talkNote(id, "assistant", name, r.text);
         verlauf = typeof gwAntwortVerlauf === "function" ? gwAntwortVerlauf(verlauf, text) : [];
         verlauf.push({role:"assistant", content:r.text});
         render(null); say("Antwort ist da.");
         return;
       }
-      await ohStartFigure(id, name, text, context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
+      await ohStartFigure(id, name, text, talkActiveContext(id) || context); ta.value = ""; say("Gesendet. Die Antwort läuft …"); await wait();
     }
     catch (e) {
       say((e && e.message) || "Senden fehlgeschlagen."); showRecover(!!(e && e.retryExhausted));
@@ -22482,6 +22759,7 @@ function figureChatPanel(root){
   sync();
   const det = panel.querySelector("details");
   det.addEventListener("toggle", () => { if (det.open && !loaded) load(); });
+  if (typeof talkMount === "function") talkMount(talkHost, id, name).catch(() => {});
   if (det.open) load();
 }
 /* #1506: Die zuletzt geöffnete Figur merken; beim Wechsel der Ansicht oder der Figur läuft die Bremse.
@@ -22507,6 +22785,529 @@ function figureChatLeave(name, root){
   if (typeof window !== "undefined" && typeof window.addEventListener === "function")
     window.addEventListener("pagehide", () => { if (FIGUR_OFFEN) figureChatBrake(FIGUR_OFFEN, {keepalive:true}).catch(() => {}); });
 }
+
+/* ---------- Geführtes Figurengespräch (#431, #1624, #1891) ----------
+   Die Widgets `figurengespraech` (Steuerkarte) und `gespraechsansicht` (Verlauf mit Ausbeute) aus ghostwriter-ui
+   steuern das Gespräch; die Antworten der Figur stehen im Chat. Figur und Stelle bestimmen den Wissensstand, die
+   Stelle gilt als Spoilergrenze und geht in jede Frage mit. „Wissen einschränken“ schreibt Bände und gesperrte
+   Abschnitte der Figur (character.update). Übernommen wird nur Angekreuztes und erst nach dem Klick: Erkenntnisse
+   ins Figurenprofil (character.talk.apply), Fundstücke (character.talk.capture), Sitzungssicherung als Paket
+   (character.talk.save). Das Manuskript bleibt unberührt; ohne Haken wird nichts gesichert und nichts übernommen. */
+const TALK_FIELDS = {traits:"Eigenschaften", voice:"Sprechweise", short:"Ein Satz", appearance:"Aussehen", age:"Alter",
+  description:"Beschreibung", notes:"Notizen", relation:"Beziehung"};
+const TALK_KINDS = {anekdote:"Anekdote", eigenschaft:"Figur-Eigenschaft", chronologie:"Chronologie", widerspruch:"Widerspruch", recherche:"Recherche"};
+const TALK_KEY = "gw.figurengespraech";
+const TALK_KNOW = new Map(), TALK_TURNS = new Map();
+let TALK = null, TALK_WAIT = 3000, TALK_TRIES = 20;
+
+function talkBookKey(){ return typeof S !== "undefined" && S.book ? S.owner + "/" + S.repo + "#" + S.book.branch : ""; }
+function talkStoreAll(){
+  try { const o = JSON.parse(store.get(TALK_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+}
+function talkBlank(key){
+  return {key, figure:"", until:"", phase:"start", eval:false, insights:[], fund:null, saved:false, session:"", at:0};
+}
+function talkState(){
+  const key = talkBookKey();
+  if (!key) return talkBlank("");
+  if (!TALK || TALK.key !== key) TALK = Object.assign(talkBlank(key), talkStoreAll()[key] || {});
+  return TALK;
+}
+function talkPersist(){
+  const st = talkState();
+  if (!st.key) return;
+  const all = talkStoreAll(); all[st.key] = st;
+  try { store.set(TALK_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function talkClear(){
+  const st = talkState();
+  Object.assign(st, talkBlank(st.key));
+  TALK_KNOW.clear(); TALK_TURNS.delete(talkBookKey());
+  talkPersist();
+}
+/* Verlauf der Fragen und Antworten je Buch und Figur; über OpenHands gilt der echte Verlauf. */
+function talkTurns(id){
+  const key = talkBookKey() + "#" + String(id || "");
+  if (!TALK_TURNS.has(key)) TALK_TURNS.set(key, []);
+  return TALK_TURNS.get(key);
+}
+function talkNote(id, role, name, text){
+  const t = String(text || "").trim();
+  if (!t) return;
+  talkTurns(id).push({role:role === "assistant" ? "assistant" : "user", name:String(name || ""), content:t});
+}
+async function talkTranscript(id){
+  const weg = typeof gwAntwortWeg === "function" ? gwAntwortWeg() : "keiner";
+  if (weg === "openhands"){
+    const st = await ohStatusFigure(id).catch(() => null), msgs = (st && st.messages) || [];
+    const out = msgs.map(figureChatVisible).filter(m => m && m.kind === "message" && String(m.text || "").trim())
+      .map(m => ({role:m.from === "du" ? "user" : "assistant", name:String(m.from || ""), content:String(m.text)}));
+    if (out.length) return out;
+  }
+  return talkTurns(id).slice();
+}
+/* Stelle im Buch: „bis Ende Kapitel N“ und jeder Abschnitt, Wert wie `characters.py interview --bis`. */
+function talkPlaces(){
+  const out = [], chs = typeof chapters === "function" ? chapters() : [];
+  chs.forEach((c, ci) => {
+    out.push({P_VALUE:String(ci + 1), P_LABEL:`bis Ende Kapitel ${ci + 1}: ${c.title || ""}`.replace(/: $/, "")});
+    (c.sections || []).forEach((s, si) => out.push({P_VALUE:`${ci + 1}.${si + 1}`, P_LABEL:`${ci + 1}.${si + 1} ${s.title || ""}`.trim()}));
+  });
+  return out;
+}
+function talkLimit(until){
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(until || "").trim());
+  return m ? {ch:Number(m[1]), sec:m[2] ? Number(m[2]) : 0} : null;
+}
+function talkUntilText(until){
+  const v = String(until || "").trim();
+  if (!v) return "ganzes Buch";
+  const hit = talkPlaces().find(p => p.P_VALUE === v);
+  return hit ? hit.P_LABEL : v;
+}
+function talkFigure(nameOrId){
+  const key = String(nameOrId || "").trim().toLowerCase();
+  if (!key) return null;
+  const figs = charItems();
+  return figs.find(c => String(c.id).toLowerCase() === key) || figs.find(c => String(c.name || "").toLowerCase() === key) || null;
+}
+/* Wissensstand wie `characters.knowledge`: Ereignisse bis zur Stelle, belegt über `characters`, sonst angenähert
+   über den Auftritt der Figur im Abschnitt. Ereignisse nach der Stelle zählen nicht (Spoilerschutz). */
+async function talkKnowledge(item, until){
+  const key = talkBookKey() + "|" + item.id + "|" + String(until || ""), hit = TALK_KNOW.get(key);
+  if (hit) return hit;
+  const lim = talkLimit(until), secs = [];
+  (typeof chapters === "function" ? chapters() : []).forEach((c, ci) => (c.sections || []).forEach((s, si) => {
+    const n = ci + 1, m = si + 1;
+    if (!lim || n < lim.ch || (n === lim.ch && (!lim.sec || m <= lim.sec))) secs.push(s);
+  }));
+  const heads = await pool(secs, 8, async s => { try { return front((await getFile(s.path, S.readRef, true)).text) || {}; } catch (e) { return {}; } });
+  const appears = new Set(secs.filter((s, i) => ((heads[i] || {}).characters || []).includes(item.id)).map(s => s.id));
+  let events = [];
+  try {
+    const tl = window.jsyaml.load((await getFile("story/timeline.yml", S.readRef, true)).text) || {};
+    events = (tl.events || []).filter(e => e && secs.some(s => s.id === e.section));
+  } catch (e) { events = []; }
+  let sure = 0, near = 0;
+  for (const ev of events){
+    if ("characters" in ev){ if ((ev.characters || []).includes(item.id)) sure++; }
+    else if (appears.has(ev.section)) near++;
+  }
+  const res = {count:sure + near, sure, near};
+  TALK_KNOW.set(key, res);
+  return res;
+}
+async function talkKnowledgeText(item, until){
+  const k = await talkKnowledge(item, until);
+  if (!k.count) return "keine Ereignisse bis hierher";
+  return plural(k.count, "Ereignis", "Ereignisse") + " (" + k.sure + " belegt, " + k.near + " angenähert)";
+}
+function talkContext(until){
+  return until
+    ? "Wissensstand: bis " + talkUntilText(until) + ". Kenne nur, was bis dahin geschieht, und verrate nichts aus späteren Kapiteln (Spoilerschutz)."
+    : "Wissensstand: das ganze Buch.";
+}
+/* Gilt die Spoilergrenze für diese Figur? Dann geht sie in jede Frage aus dem Chatfeld mit. */
+function talkActiveContext(id){
+  const st = talkState();
+  if (!st.figure || st.figure !== String(id || "") || st.phase !== "active" || !st.until) return "";
+  return talkContext(st.until);
+}
+function talkInsightRows(list, head){
+  return (list || []).map((ins, i) => {
+    const f = String((ins && ins.field) || ""), cur = head ? head[f] : null;
+    const curText = Array.isArray(cur) ? cur.join(", ") : (cur == null ? "" : String(cur));
+    return {I_IDX:i, I_FIELD:f, I_FIELD_TEXT:TALK_FIELDS[f] || f, I_TEXT:String((ins && ins.text) || ""), I_CURRENT:curText || "–"};
+  });
+}
+function talkFundTarget(target){
+  const t = String(target || "");
+  if (TALK_FIELDS[t]) return TALK_FIELDS[t];
+  if (t === "widerspruch") return "Widerspruchsnotiz";
+  if (t === "story/timeline.yml") return "story/timeline.yml (Vorschlag)";
+  return t || "Feld der Figur";
+}
+async function talkPortrait(item, head){
+  try {
+    const refs = await refImages().catch(() => []);
+    return await portraitData(portraitOf(item.id, head || {}, refs), 96);
+  } catch (e) { return ""; }
+}
+async function talkCardData(){
+  const st = talkState(), item = talkFigure(st.figure), head = item ? charParts(await charFile(item)).head : {};
+  const until = String(st.until || ""), ser = await loadSeries().catch(() => null);
+  const sk = head.series_knowledge || {}, vols = (ser && ser.volumes) || [];
+  const figures = charItems().slice()
+    .sort((a, b) => (a.id === st.figure ? -1 : b.id === st.figure ? 1 : String(a.name || a.id).localeCompare(String(b.name || b.id), "de")))
+    .map(c => ({F_ID:c.id, F_NAME:c.name || c.id, F_PORTRAIT:""}));
+  return {
+    SLICE:"",
+    TALK_PHASE:["start", "active", "insights", "fund"].includes(st.phase) ? st.phase : "start",
+    TALK_FIGURE_ID:item ? item.id : "", TALK_FIGURE_NAME:item ? (item.name || item.id) : "", TALK_PORTRAIT:item ? await talkPortrait(item, head) : "",
+    TALK_UNTIL:until, TALK_UNTIL_TEXT:talkUntilText(until),
+    TALK_KNOWLEDGE_TEXT:item && until ? await talkKnowledgeText(item, until).catch(() => "") : "",
+    TALK_EVAL:st.eval ? "1" : "", TALK_SAVE:"", TALK_TAKE:"",
+    SK_ENABLED:ser && vols.length ? "1" : "", SK_VOLUME_LIST:(sk.volumes || []).join(","),
+    SK_BLOCKED:(sk.blocked || []).join(", "), SK_SAVED:"",
+    FUND_KIND:st.fund ? String(st.fund.kind || "") : "", FUND_KIND_TEXT:st.fund ? (TALK_KINDS[st.fund.kind] || "") : "",
+    FUND_TARGET:st.fund ? String(st.fund.target || "") : "", FUND_TARGET_TEXT:st.fund ? talkFundTarget(st.fund.target) : "",
+    FUND_SOURCE:st.fund ? String(st.fund.source || "") : "", FUND_TEXT:st.fund ? String(st.fund.text || "") : "",
+    FIGURES:figures, PLACES:talkPlaces(), INSIGHTS:talkInsightRows(st.insights, head),
+    SK_VOLUMES:vols.map((b, i) => ({SKV_N:String(i + 1), SKV_LABEL:"Band " + (i + 1) + (S.book && b === S.book.branch ? " (dieser Band)" : "")}))
+  };
+}
+async function talkMount(host, id){
+  if (!talkRealHost(host)) return;
+  const st = talkState();
+  if (!st.key) return;
+  if (!st.figure){ st.figure = String(id || ""); st.at = st.at || Date.now(); talkPersist(); }
+  await talkPaint(host);
+}
+/* Nur im echten Dokument zeichnen; Prüfungen und Fremdrahmen reichen einfache Objekte herein. */
+function talkRealHost(host){
+  return !!(host && host.isConnected && typeof Element !== "undefined" && host instanceof Element);
+}
+async function talkPaint(host){
+  if (!talkRealHost(host)) return;
+  const st = talkState();
+  host.innerHTML = `<div class="gw-talk-card" role="region" aria-label="Figurengespräch"></div>`
+    + `<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0">`
+    + `<button type="button" class="btn" data-talk="yield">Ausbeute lesen</button>`
+    + `<button type="button" class="btn" data-talk="view">Gesprächsansicht</button>`
+    + `<button type="button" class="btn" data-talk="new">Neues Gespräch</button></div>`
+    + `<p class="dim gw-talk-msg" role="status" aria-live="polite">${st.phase === "insights" ? "Ausbeute geprüft: übernommen wird nur Angekreuztes und erst nach „Ausführen“." : ""}</p>`;
+  const card = host.querySelector ? host.querySelector(".gw-talk-card") : null;
+  if (!card) return;
+  try {
+    if (!window.GW || typeof window.GW.render !== "function") throw {message:"Die Darstellungslaufzeit der Widgets fehlt."};
+    window.GW.render("figurengespraech", await talkCardData(), card, "de");
+    if (typeof applyNa === "function") applyNa(card);
+  } catch (e) { card.innerHTML = `<div class="note err">Die Steuerkarte ließ sich nicht darstellen: ${esc((e && e.message) || e)}</div>`; }
+}
+/* ---------- Aktionen character.talk.* ---------- */
+async function talkShow(id, msg){
+  if (msg) S.msg = msg;
+  if (S.view === "talk") return show("talk");
+  if (!id) return;
+  S.from = {view:"characters"};
+  try { return await form("figur-bearbeiten", await charEditData(id)); }
+  catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; return show("characters"); }
+}
+async function talkSend(id, name, text, until){
+  const ctx = talkContext(until), msg = String(text || "").trim();
+  if (!msg) return "";
+  talkNote(id, "user", "du", msg);
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt"){
+    const hist = talkTurns(id).slice(0, -1).map(t => ({role:t.role, content:t.content}));
+    const r = await gwAntwortZug(figureChatDirektPrompt(name, msg, ctx),
+      {art:"figur", system:figureChatDirektSystem(name, ctx), messages:gwAntwortVerlauf(hist, figureChatDirektPrompt(name, msg, ctx))});
+    if (r && r.text) talkNote(id, "assistant", name, r.text);
+    return (r && r.text) || "";
+  }
+  await ohStartFigure(id, name, msg, ctx);
+  return "";
+}
+function talkYieldPrompt(name, until){
+  return "Ausbeute Figurengespräch " + (String(name || "").trim() || "Figur") + (until ? " bis " + talkUntilText(until) : "") + "\n\n"
+    + "Beende das Rollenspiel. Lies den bisherigen Verlauf und schlage nur vor, was die Figur im Gespräch Neues gezeigt hat. "
+    + "Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:\n"
+    + '{"insights":[{"field":"traits","text":"…"}],"fund":null}\n'
+    + "Erlaubte Felder: " + Object.keys(TALK_FIELDS).join(", ") + ". Höchstens fünf Vorschläge, jeder ein Satz, nichts erfinden. "
+    + 'Nur wenn es ein Fundstück gibt: {"kind":"anekdote|eigenschaft|chronologie|widerspruch|recherche","target":"anekdoten/|story/timeline.yml|widerspruch|recherche/|<Feld der Figur>","text":"…"}. '
+    + "Schreibe keine Dateien und ändere nichts.";
+}
+/* Ausbeute aus einer Antwort lesen: JSON im Text oder im Codeblock, Felder und Fundstück geprüft. */
+function talkParseYield(text){
+  const raw = String(text || ""), cands = [];
+  for (const m of raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) cands.push(m[1]);
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a >= 0 && b > a) cands.push(raw.slice(a, b + 1));
+  for (const c of cands){
+    let obj;
+    try { obj = JSON.parse(String(c).trim()); } catch (e) { continue; }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) continue;
+    const insights = (Array.isArray(obj.insights) ? obj.insights : [])
+      .filter(x => x && TALK_FIELDS[String(x.field || "")] && String(x.text || "").trim())
+      .slice(0, 8).map(x => ({field:String(x.field), text:String(x.text).trim()}));
+    const f = obj.fund;
+    const fund = f && typeof f === "object" && TALK_KINDS[String(f.kind || "")] && String(f.text || "").trim()
+      ? {kind:String(f.kind), target:String(f.target || ""), text:String(f.text).trim()} : null;
+    if (!insights.length && !fund) continue;
+    return {insights, fund};
+  }
+  return null;
+}
+async function talkYield(id, name, until){
+  const prompt = talkYieldPrompt(name, until);
+  if (typeof gwAntwortWeg === "function" && gwAntwortWeg() === "direkt"){
+    const hist = talkTurns(id).map(t => ({role:t.role, content:t.content}));
+    const r = await gwAntwortZug(prompt, {art:"figur", system:gwAntwortSystem("figur"), messages:gwAntwortVerlauf(hist, prompt)});
+    if (r && r.text) talkNote(id, "assistant", name, r.text);
+    return (r && r.text) || "";
+  }
+  const rec = ohFigureGet(id);
+  if (!rec || !rec.conversation_id) return "";
+  const item = await ohSessionRecord(rec.conversation_id).catch(() => null);
+  await ohSend(rec.conversation_id, prompt, item);
+  return "";
+}
+/* Ausbeute aus dem Verlauf holen; ohne brauchbare Antwort bleibt es beim Gespräch. */
+async function talkCollect(id, name){
+  const st = talkState();
+  const weg = typeof gwAntwortWeg === "function" ? gwAntwortWeg() : "keiner";
+  let got = null;
+  for (let i = 0; i < (weg === "openhands" ? TALK_TRIES : 1); i++){
+    if (weg === "openhands"){
+      if (TALK_WAIT) await new Promise(done => setTimeout(done, TALK_WAIT));
+      const hist = await talkTranscript(id).catch(() => []), last = hist[hist.length - 1];
+      if (last && last.role === "assistant"){ got = talkParseYield(last.content); if (got) break; }
+      const stt = await ohStatusFigure(id).catch(() => null);
+      if (stt && stt.state === "err") break;
+    } else {
+      const hist = talkTurns(id), last = hist[hist.length - 1];
+      if (last && last.role === "assistant") got = talkParseYield(last.content);
+      break;
+    }
+  }
+  if (got){ st.insights = got.insights; st.fund = got.fund; st.phase = got.fund ? "fund" : "insights"; talkPersist(); }
+  return got;
+}
+async function talkStart(d){
+  const fig = talkFigure(d && d.figure);
+  if (!fig) return talkShow(talkState().figure, {kind:"warn", html:"Bitte eine Figur wählen."});
+  const st = talkState();
+  st.figure = fig.id; st.until = String((d && d.until) || "").trim(); st.phase = "active";
+  st.insights = []; st.fund = null; st.saved = false; st.session = ""; st.eval = false; st.at = Date.now();
+  talkPersist();
+  let sent = "";
+  try { sent = await talkSend(fig.id, fig.name, "Beginne das Gespräch in deiner Rolle mit einem Satz und warte dann auf meine Frage.", st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Das Gespräch ist eingerichtet, die erste Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"ok", html:`Figurengespräch mit <b>${esc(fig.name)}</b> begonnen, Wissensstand ${esc(talkUntilText(st.until))}. `
+    + "Die Antworten stehen im Chat; die Stelle gilt als Spoilergrenze." + (sent ? "" : " Senden im Chat.")});
+}
+async function talkEnd(){
+  const st = talkState(), fig = talkFigure(st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  try { await talkYield(fig.id, fig.name, st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"err", html:"Die Ausbeute ließ sich nicht holen: " + esc((e && e.message) || e)}); }
+  const got = await talkCollect(fig.id, fig.name);
+  if (!got) return talkShow(fig.id, {kind:"warn", html:"<b>Gespräch beendet.</b> Die Ausbeute kam noch nicht als Vorschläge zurück. „Ausbeute lesen“ liest sie aus dem Verlauf; übernommen wird nur, was du ankreuzt."});
+  return talkShow(fig.id, {kind:"ok", html:`<b>Gespräch beendet.</b> ${got.insights.length ? plural(got.insights.length, "Vorschlag", "Vorschläge") + " fürs Profil" : "Keine Vorschläge fürs Profil"}`
+    + (got.fund ? ", ein Fundstück" : "") + ". Nichts ist übernommen; bitte einzeln ankreuzen und „Ausführen“."});
+}
+async function talkUntil(d){
+  const st = talkState(), fig = talkFigure(st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  const until = String((d && d.until) || "").trim();
+  if (until && until !== "book" && !talkLimit(until)) return talkShow(fig.id, {kind:"warn", html:"Die Stelle muss ein Abschnitt (2.3) oder ein Kapitel (2) sein."});
+  st.until = until === "book" ? "" : until; st.phase = "active"; talkPersist();
+  try { await talkSend(fig.id, fig.name, "Neue Stelle: " + talkUntilText(st.until) + ". Lies den Buchstand bis dorthin neu und führe das Gespräch mit dieser Grenze weiter.", st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Stelle gesetzt, die Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"ok", html:`Stelle geändert: ${esc(talkUntilText(st.until))}. Die Figur kennt nur, was bis dahin geschieht.`});
+}
+async function talkSwitch(d){
+  const st = talkState(), old = talkFigure(st.figure), fig = talkFigure(d && d.figure);
+  if (!fig) return talkShow(old ? old.id : "", {kind:"warn", html:"Bitte die Figur wählen, zu der gewechselt werden soll."});
+  st.figure = fig.id; st.until = String((d && d.until) || "").trim(); st.phase = "active";
+  st.insights = []; st.fund = null; st.saved = false; st.session = ""; st.eval = false; st.at = Date.now();
+  talkPersist();
+  try { await talkSend(fig.id, fig.name, "Beginne das Gespräch in deiner Rolle mit einem Satz und warte dann auf meine Frage.", st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Gewechselt, die erste Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"ok", html:`Figur gewechselt: <b>${esc(fig.name)}</b>.`
+    + (old && old.id !== fig.id ? " Die Erkenntnisse der vorigen Figur sind verworfen; übernommen wurde nichts." : "")});
+}
+/* Nur die angekreuzten Erkenntnisse; Listenfelder ergänzen, Textfelder ersetzen. */
+function talkApplyPatch(head, choices){
+  const patch = {}, h = head || {};
+  for (const c of choices || []){
+    const f = String((c && c.field) || ""), t = String((c && c.text) || "").trim();
+    if (!TALK_FIELDS[f] || !t) continue;
+    if (f === "traits"){
+      const cur = Array.isArray(h.traits) ? h.traits.slice() : (h.traits ? String(h.traits).split(",").map(x => x.trim()).filter(Boolean) : []);
+      const add = t.split(",").map(x => x.trim()).filter(x => x && !cur.includes(x));
+      patch.traits = cur.concat(add).join(", ");
+    } else patch[f] = t;
+  }
+  return patch;
+}
+async function talkWriteFigure(id, patch, message, action){
+  needWrite();
+  const it = charItems().find(c => c.id === id);
+  if (!it) throw {message:"Figur nicht gefunden."};
+  const cur = await charFile(it), {head, desc, notes} = charParts(cur), {text} = charApply(head, desc, notes, patch);
+  const files = changed({[it.path]:text}, {[it.path]:cur});
+  if (!files.length) return {nothing:true};
+  return commit(files, message, {action});
+}
+async function talkApply(d){
+  const st = talkState(), fig = talkFigure((d && d.figure) || st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Bitte eine Figur wählen."});
+  const choices = Array.isArray(d && d.choices) ? d.choices : [];
+  if (!choices.length) return talkShow(fig.id, {kind:"info", html:"Nichts ausgewählt: es wird nichts übernommen."});
+  const head = charParts(await charFile(fig)).head, patch = talkApplyPatch(head, choices);
+  if (!Object.keys(patch).length) return talkShow(fig.id, {kind:"info", html:"Keine gültige Erkenntnis angekreuzt: es wird nichts übernommen."});
+  let r;
+  try { r = await talkWriteFigure(fig.id, patch, `Erkenntnisse aus dem Figurengespräch in „${fig.name || fig.id}“ übernommen`, "character.talk.apply"); }
+  catch (e) { return talkShow(fig.id, failMsg(e)); }
+  const msg = savedMsg(`Erkenntnisse in „${fig.name || fig.id}“ übernommen.`, r);
+  return talkShow(fig.id, {kind:msg.kind, html:msg.html + " Nur die angekreuzten Felder; das Manuskript bleibt unverändert."});
+}
+async function talkWriteAnecdote(fig, text){
+  needWrite();
+  const entries = await GW_PORTS.git.listDir("anekdoten", S.readRef).catch(() => []);
+  const nums = entries.map(e => { const m = /^anek-(\d+)-/.exec(String(e.name || "")); return m ? Number(m[1]) : 0; });
+  const titel = "Fundstück aus dem Gespräch mit " + (fig.name || fig.id);
+  const id = "anek-" + String(Math.max(0, ...nums) + 1).padStart(3, "0") + "-" + (tagSlug(titel) || "fundstueck");
+  const data = {id, titel, text:String(text).trim(), quelle:"Gespräch mit " + (fig.name || fig.id), erfasst_am:new Date().toISOString().slice(0, 10)};
+  const yml = window.jsyaml.dump(data, {lineWidth:-1});
+  return commit([{path:"anekdoten/" + id + ".yml", content:yml}], `Anekdote aus dem Figurengespräch mit „${fig.name || fig.id}“ erfasst`, {action:"character.talk.capture"});
+}
+async function talkCapture(d){
+  const st = talkState(), fig = talkFigure((d && d.figure) || st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Bitte eine Figur wählen."});
+  const decision = String((d && d.decision) || ""), kind = String((d && d.kind) || ""), text = String((d && d.text) || "").trim();
+  st.fund = {kind, target:String((d && d.target) || ""), text, decision, source:"Gespräch mit " + (fig.name || fig.id)};
+  st.phase = "insights";
+  if (decision !== "apply"){
+    if (decision === "discard") st.fund = null;
+    talkPersist();
+    return talkShow(fig.id, {kind:"info", html: decision === "discard" ? "Fundstück verworfen; geschrieben wurde nichts."
+      : "Das Fundstück bleibt in der Ausbeute; geschrieben wurde nichts."});
+  }
+  if (!text) return talkShow(fig.id, {kind:"warn", html:"Bitte den Inhalt des Fundstücks eintragen; geschrieben wurde nichts."});
+  try {
+    if (kind === "anekdote"){
+      const r = await talkWriteAnecdote(fig, text);
+      st.fund = null; talkPersist();
+      return talkShow(fig.id, savedMsg("Anekdote aus dem Gespräch erfasst.", r));
+    }
+    if (kind === "eigenschaft"){
+      const field = TALK_FIELDS[st.fund.target] ? st.fund.target : "notes";
+      const r = await talkWriteFigure(fig.id, {[field]:text}, `Figur „${fig.name || fig.id}“: Fundstück aus dem Figurengespräch übernommen`, "character.talk.capture");
+      st.fund = null; talkPersist();
+      return talkShow(fig.id, savedMsg(`„${TALK_FIELDS[field]}“ in „${fig.name || fig.id}“ übernommen.`, r));
+    }
+  } catch (e) { return talkShow(fig.id, failMsg(e)); }
+  talkPersist();
+  return talkShow(fig.id, {kind:"warn", html:`Ein Fundstück der Art „${esc(TALK_KINDS[kind] || kind)}“ schreibt die Web-App nicht selbst; es bleibt in der Ausbeute und wird im Chat übernommen.`});
+}
+async function talkEvaluate(d){
+  const st = talkState(), fig = talkFigure(st.figure);
+  st.eval = !!(d && (d.evaluate === true || d.evaluate === "true"));
+  talkPersist();
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  const msg = st.eval ? "Werte dieses Gespräch für das Buch aus; schlage Fundstücke vor, schreibe nichts ohne Bestätigung."
+    : "Keine Auswertung mehr; nur Rollenspiel.";
+  try { await talkSend(fig.id, fig.name, msg, st.until); }
+  catch (e) { return talkShow(fig.id, {kind:"warn", html:"Schalter gesetzt, die Nachricht ging nicht hinaus: " + esc((e && e.message) || e)}); }
+  return talkShow(fig.id, {kind:"info", html: st.eval ? "Auswertung an: die Figur schlägt Fundstücke vor, geschrieben wird nichts." : "Auswertung aus: nur Rollenspiel."});
+}
+function talkSessionId(fig, at){
+  const d = new Date(at || Date.now()), p = n => String(n).padStart(2, "0");
+  const stamp = d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + "-" + p(d.getUTCHours()) + p(d.getUTCMinutes());
+  return ("figur-" + (tagSlug((fig && fig.name) || "figur") || "figur") + "-" + stamp).slice(0, 79);
+}
+function talkCanonical(value){ return JSON.stringify(value, null, 2) + "\n"; }
+async function talkSha256(text){
+  const c = typeof window !== "undefined" ? window.crypto : null;
+  if (!c || !c.subtle) throw {message:"Die Sicherung braucht einen sicheren Kontext (https); hier lässt sich der Prüfwert nicht bilden."};
+  const d = await c.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+/* Sitzungssicherung wie `scripts/chat_backup.py`: Branch ghostwriter/chat/<session>, `session.json` und der
+   Verlauf unter `conversation/`, die Prüfwert-Ablage daneben; übernommen wird im Chat mit „Session übernehmen“. */
+async function talkBackup(fig){
+  needWrite();
+  const st = talkState(), base = S.book && S.book.branch, turns = await talkTranscript(fig.id);
+  if (!base) throw {message:"Ein Figurengespräch braucht ein geöffnetes Buch (Repository und Branch)."};
+  if (!turns.length) throw {message:"Es gibt noch keinen Gesprächsbeitrag zum Sichern."};
+  const session = st.session || talkSessionId(fig, st.at || Date.now()), branch = "ghostwriter/chat/" + session;
+  const head = (await GW_PORTS.git.getFile("ghostwriter.yml", base)).commit;
+  if (!head) throw {message:"Der Stand des Buch-Branch ließ sich nicht lesen; bitte erneut versuchen."};
+  const context = {project:S.owner + "/" + S.repo, figure:fig.name || fig.id, until:st.until || "book"};
+  const info = {format_version:1, session, base, source_commit:head, context};
+  const conv = {context, coverage:{description:"Figurengespräch aus der Web-App; Beiträge vollständig, Ausbeute ungeprüft.", gaps:[]},
+    messages:turns.map((t, i) => ({id:"m" + String(i + 1).padStart(4, "0"), role:t.role, content:t.content}))};
+  const convText = talkCanonical(conv), digest = await talkSha256(convText);
+  const files = [{path:`conversations/${session}/session.json`, content:talkCanonical(info)},
+    {path:`conversations/${session}/conversation/latest.json`, content:convText},
+    {path:`conversations/${session}/conversation/${digest}.json`, content:convText}];
+  const open = (await GW_PORTS.git.listPRs({state:"open", head:branch})).find(p => p.head && p.head.ref === branch);
+  if (!open) await GW_PORTS.git.createBranch(branch, base);
+  await GW_PORTS.git.pushFiles(branch, files, `Chat-Sicherung: ${session}${open ? " fortgeschrieben" : ""} (Figurengespräch mit ${fig.name || fig.id})`);
+  if (!open) await GW_PORTS.git.createPR({head:branch, base, title:`Chat-Sicherung: ${session}`,
+    body:`Sicherung des Figurengesprächs mit „${fig.name || fig.id}“, Wissensstand ${talkUntilText(st.until)}.\n\n`
+      + "Gesichert sind die Beiträge und die Ausbeute; übernommen wird im Chat mit „Session übernehmen“. Am Manuskript wurde nichts geändert.\n\n"
+      + GW_PORTS.agent});
+  st.session = session; st.saved = true; talkPersist();
+  return {branch, session, created:!open};
+}
+async function talkSave(d){
+  const st = talkState(), fig = talkFigure((d && d.figure) || st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  try {
+    const r = await talkBackup(fig);
+    return talkShow(fig.id, {kind:"ok", html:`<b>Gespräch gesichert.</b> Änderungspaket <a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/tree/${esc(r.branch)}" target="_blank" rel="noopener">${esc(r.session)}</a>`
+      + (r.created ? " ist offen" : " ist fortgeschrieben") + "; übernommen wird im Chat mit „Session übernehmen“."});
+  } catch (e) { return talkShow(fig.id, failMsg(e)); }
+}
+async function talkReadYield(){
+  const st = talkState(), fig = talkFigure(st.figure);
+  if (!fig) return talkShow("", {kind:"warn", html:"Es läuft kein Figurengespräch."});
+  const got = await talkCollect(fig.id, fig.name);
+  if (!got) return talkShow(fig.id, {kind:"warn", html:"Im Verlauf steht noch keine Ausbeute als JSON. Die Antwort der Figur muss zuerst da sein."});
+  return talkShow(fig.id, {kind:"ok", html:`Ausbeute gelesen: ${plural(got.insights.length, "Vorschlag", "Vorschläge")}` + (got.fund ? " und ein Fundstück" : "") + ". Übernommen wird nur Angekreuztes."});
+}
+/* ---------- Gesprächsansicht (Widget `gespraechsansicht`) ---------- */
+async function talkViewData(){
+  const st = talkState(), item = talkFigure(st.figure), head = item ? charParts(await charFile(item)).head : {};
+  const until = String(st.until || ""), turns = item ? await talkTranscript(item.id) : [];
+  const rows = turns.map(t => ({T_ROLE:t.role === "user" ? "author" : "figure", T_NAME:t.role === "user" ? "Du" : (item ? (item.name || item.id) : "Figur"), T_TEXT:t.content}));
+  const at = st.at ? new Date(st.at) : new Date();
+  return {
+    SLICE:"",
+    TA_FIGURE_ID:item ? item.id : "", TA_FIGURE_NAME:item ? (item.name || item.id) : "", TA_PORTRAIT:item ? await talkPortrait(item, head) : "",
+    TA_UNTIL:until, TA_UNTIL_TEXT:talkUntilText(until),
+    TA_KNOWLEDGE_TEXT:item && until ? await talkKnowledgeText(item, until).catch(() => "") : "",
+    TA_DATE_TEXT:"Gespräch vom " + String(at.getDate()).padStart(2, "0") + "." + String(at.getMonth() + 1).padStart(2, "0") + "." + at.getFullYear(),
+    TA_SAVED:st.saved ? "1" : "", TA_EMPTY:rows.length ? "" : "1",
+    TURNS:rows, INSIGHTS:talkInsightRows(st.insights, head),
+    FIGURES:charItems().map(c => ({F_ID:c.id, F_NAME:c.name || c.id})), PLACES:talkPlaces()
+  };
+}
+async function talkView(){
+  if (!S.book){ S.msg = {kind:"info", html:esc("Ein Figurengespräch gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
+  crumbs(); busy("Gesprächsansicht wird geladen …");
+  try { return widget("gespraechsansicht", await talkViewData()); }
+  catch (e) { S.msg = {kind:"err", html:"<b>Die Gesprächsansicht ließ sich nicht laden.</b> " + esc(errText(e))}; return show("characters"); }
+}
+GW_PORTS.views = Object.assign(GW_PORTS.views || {}, {talk:talkView});
+/* Die Karte schickt ein Fundstück der Art „anekdote“ als `anecdote.capture`. Mit Text aus dem Gespräch übernimmt
+   das die Steuerkarte; ohne Text bleibt es beim Erfassen in der Anekdotenansicht. */
+const talkAnecdotePrev = GW_PORTS.actions && GW_PORTS.actions["anecdote.capture"];
+GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
+  "character.talk.start": d => talkStart(d || {}),
+  "character.talk.end": () => talkEnd(),
+  "character.talk.until": d => talkUntil(d || {}),
+  "character.talk.switch": d => talkSwitch(d || {}),
+  "character.talk.apply": d => talkApply(d || {}),
+  "character.talk.capture": d => talkCapture(d || {}),
+  "character.talk.evaluate": d => talkEvaluate(d || {}),
+  "character.talk.save": d => talkSave(d || {}),
+  "anecdote.capture": d => (d && String(d.text || "").trim())
+    ? talkCapture(Object.assign({}, d, {kind:"anekdote"}))
+    : (talkAnecdotePrev ? talkAnecdotePrev(d) : talkShow("", {kind:"info", html:"Anekdoten erfasst du in der Anekdotenansicht."}))
+});
+if (typeof document !== "undefined" && typeof document.addEventListener === "function")
+  document.addEventListener("click", ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest("[data-talk]") : null;
+    if (!b) return;
+    ev.preventDefault();
+    const st = talkState(), fig = talkFigure(st.figure), kind = b.dataset.talk;
+    if (kind === "view") return show("talk");
+    if (kind === "new"){ talkClear(); return talkShow(fig ? fig.id : "", {kind:"info", html:"Neues Gespräch vorbereitet: Figur und Stelle wählen."}); }
+    if (kind === "yield") return talkReadYield();
+  });
 /* Figurengespräch vorbereiten (#1452): Beim Öffnen der Figurenseite den vorhandenen Gesprächsraum
    reaktivieren oder auf der Bibliotheks-Sandbox anlegen und den technischen Vorlauf starten. Die
    Benutzerfrage geht danach über denselben Nachrichtenpfad an dieselbe Konversation. Der Vorlauf ist
@@ -25578,28 +26379,28 @@ function blankRaw(root){
 /* Knopf-Inventar (#662): Aktionen, die diese App nicht kann, sind vor dem Klick ausgegraut. Die Liste steht in aktionen.json (Test: tests/test_app_aktionen.py);
    sobald die eingebaute Laufzeit UI 0.80.0 hat, übernimmt GW.capabilities das. */
 const NA = /*GW-NA*/{
-  "analysis.apply": "Das geht im Chat.",
+  "analysis.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "analysis.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.plan": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.show": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "anecdote.suggest": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "anecdote.use": "Das geht im Chat.",
+  "anecdote.use": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "backup.create": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.open": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.research.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.revision.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.sections.add": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "chapter.texts.update": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
-  "character.talk.apply": "Das geht in dieser App noch nicht.",
-  "character.talk.capture": "Das geht in dieser App noch nicht.",
-  "character.talk.end": "Das geht in dieser App noch nicht.",
-  "character.talk.evaluate": "Das geht in dieser App noch nicht.",
-  "character.talk.save": "Das geht in dieser App noch nicht.",
-  "character.talk.start": "Das geht in dieser App noch nicht.",
-  "character.talk.switch": "Das geht in dieser App noch nicht.",
-  "character.talk.until": "Das geht in dieser App noch nicht.",
+  "character.talk.apply": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.capture": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.evaluate": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.save": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.start": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.switch": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
+  "character.talk.until": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.aufbau": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.end": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
   "checkout.return": "Das geht in der eigenen Web-App, nicht in der Claude-Web-App.",
@@ -25672,7 +26473,7 @@ const NA = /*GW-NA*/{
 /* #951: Aktionen mit Zustand „chat“ (Liste aus apps/claude/aktionen.json, Abgleich tests/test_app_aktionen.py).
    Sie gehen nur im Chat und stehen in der Web-App nicht in der Leiste; der Schalter „Chat-Funktionen anzeigen“
    (apps/web/einstellungen-web.js) holt sie ausgegraut mit Grund zurück. Ohne den Schalter bleibt alles wie bisher. */
-const NA_CHAT = /*GW-NA-CHAT*/["analysis.apply", "anecdote.use", "figurenbild.change", "wizard.answer", "wizard.skip"]/*GW-NA-CHAT-END*/;
+const NA_CHAT = /*GW-NA-CHAT*/["figurenbild.change", "wizard.answer", "wizard.skip"]/*GW-NA-CHAT-END*/;
 function naChatWeg(){ return typeof chatFunktionenZeigen === "function" && !chatFunktionenZeigen(); }
 /* Leere Leisten verschwinden mit (#951): Der umschließende Block fällt nur, wenn nichts Sichtbares mehr darin steht;
    ein Hinweis als Text (etwa „Mehr im Chat“) hält ihn offen, Tabellenzellen und Bereiche bleiben stehen. */
@@ -26631,12 +27432,67 @@ const EMPTY_MS = ["", "Noch nicht begonnen.", "Offen."];
 async function login(){ if (S.login) return S.login; try { S.login = (await GW_PORTS.git.me()) || "chat"; } catch (e) { if (gwNetErr(e)) return "chat"; S.login = "chat"; } return S.login; }   // ein Netzfehler wird nicht festgehalten: nach Rückkehr des Netzes wird neu gelesen (#744)
 async function sha256full(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t.trim())); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
 function nowIso(){ const d = new Date(), o = -d.getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${o >= 0 ? "+" : "-"}${p(Math.trunc(o / 60))}:${p(o % 60)}`; }
+/* Bildordner des Buchs wie image_folders() in scripts/images.py (#1894) */
+function imgBookFolders(){
+  const st = S.cfg.structure || {}, out = [], seen = new Set();
+  const add = f => { if (f && !seen.has(f)){ seen.add(f); out.push(f); } };
+  for (const list of [chapters(), st.chapters || []]) for (const ch of list || []) for (const s of (ch && ch.sections) || []) add(`${ch.path}/images/${s.id}`);
+  for (const key of ["front_matter", "back_matter"]) for (const it of st[key] || []) add(`matter/images/${it.id}`);
+  return out;
+}
+/* Bildbeschreibung nach Kennung wie all_images() in scripts/images.py: zuerst der gemerkte Ordner und der der offenen
+   Bilder-Ansicht, erst dann das ganze Buch – so kostet die Freigabe aus der Ansicht einen Zugriff (#1894) */
+async function imgApprovalFind(imageId, ref){
+  const id = String(imageId || "");
+  if (!/^img-[a-z0-9][a-z0-9-]*$/.test(id)) throw {message:"Bild-Kennung fehlt oder ist ungültig."};
+  const known = (S.imgPath || {})[id], all = imgBookFolders(), near = S.imgSec ? "/images/" + S.imgSec : "";
+  const stages = [[known], [all.find(f => near && f.endsWith(near))], all].map(list => list.filter(Boolean));
+  const find = async folder => {
+    const f = await getFile(`${folder}/${id}.yml`, ref).catch(() => null);
+    if (!f) return null;
+    let meta = {}; try { meta = window.jsyaml.load(f.text) || {}; } catch (e) { meta = {}; }
+    return meta.id && meta.id !== id ? null : {folder, path:`${folder}/${id}.yml`, meta:Object.assign({id}, meta)};
+  };
+  let hit = null;
+  for (const list of stages){ hit = (await pool(list, 8, find)).find(Boolean); if (hit) break; }
+  if (!hit) throw {message:`Bild ${id} nicht gefunden`};
+  S.imgPath = Object.assign(S.imgPath || {}, {[id]:hit.folder});
+  hit.meta = Object.assign({}, hit.meta, window.jsyaml.load((await getFile(hit.path, ref, true)).text) || {});
+  const names = (await listDir(hit.folder, ref).catch(() => [])).map(e => e.name || String(e));
+  hit.hasFile = names.includes(String(hit.meta.file || ""));
+  return hit;
+}
+/* Nur die Statuszeile ersetzen: die Bildbeschreibung bleibt sonst, wie sie abgelegt wurde (#1894) */
+function imgStatusSet(text, status){
+  const t = String(text == null ? "" : text);
+  if (/^status:/m.test(t)) return t.replace(/^(status:[ \t]*)([^#\n]*?)([ \t]*(#.*)?)$/m, (a, p, val, c) => p + status + (c || ""));
+  return t.replace(/\s*$/, "\n") + `status: ${status}\n`;
+}
 async function approvalState(data){
   const kind = data.kind, revoke = !!data.revoke, checks = [], add = (s, t) => checks.push({CHECK_STATE:s, CHECK_TEXT:t});
-  // Bildfreigabe (#1873): die Bilder-Ansicht bietet den Knopf, die Freigabe selbst geht in dieser App noch nicht
-  if (kind === "image") throw {message:"Bildfreigaben gibt es in dieser App noch nicht. Im Chat mit GhostWriter gibst du das Bild frei."};
   const waived = ((S.cfg.workflow || {}).require_section_writing_approval === false);
   let v = {};
+  if (kind === "image"){   // Bildfreigabe (#1894): `status` in der Bildbeschreibung, Eintrag kind: image im Protokoll
+    const loc = await imgApprovalFind(data.image_id || data.section_id, S.readRef), meta = loc.meta, approved = meta.status === "approved";
+    v = {target:meta.id, label:`Bild „${meta.caption || meta.id}“`, path:loc.path, meta, hasFile:loc.hasFile, secId:String(meta.section_id || "")};
+    if (revoke){
+      v.title = "Bildfreigabe zurücknehmen"; v.button = "Zurücknehmen";
+      if (!approved) add("block", "Das Bild ist nicht freigegeben.");
+      v.effect = "Das Bild wird wieder Entwurf; steht es in freigegebenem Text, verhindert das die nächste Auflage.";
+    } else {
+      v.title = "Bild freigeben"; v.button = "Freigeben";
+      if (approved) add("block", "Das Bild ist bereits freigegeben.");
+      if (!loc.hasFile) add("block", "Die Bilddatei fehlt.");
+      const w = Number(meta.width_px) || 0;
+      add(w >= 1500 ? "ok" : "warn", w ? `${w} px breit.` : "Größe unbekannt.");
+      add(meta.caption ? "ok" : "warn", meta.caption ? "Bildunterschrift vorhanden." : "Keine Bildunterschrift.");
+      add(meta.alt ? "ok" : "warn", meta.alt ? "Alternativtext vorhanden." : "Kein Alternativtext (EPUB).");
+      if (meta.ai_generated) add("ok", (S.cfg.images || {}).credit_in_imprint === false
+        ? "KI-erzeugt; der Bildnachweis im Impressum ist ausgeschaltet." : "KI-erzeugt; der Bildnachweis im Impressum nennt das.");
+      v.effect = "Das Bild wird freigegeben und kommt an seiner Stelle im Text in die nächste Auflage.";
+    }
+    return {v, checks, kind, revoke};
+  }
   if (kind === "chapter"){
     const ci = chIndex(data.chapter_id), c = chapters()[ci];
     const fl = await readAll(c.sections.map(s => s.path), S.readRef), open = c.sections.filter(s => front(fl[s.path] || "").status !== "approved").length;
@@ -26719,6 +27575,7 @@ function confirmedHead(expected, current){
 }
 async function approve(data){
   busy("Wird festgehalten …");
+  let backTo = "";
   try {
     const work = await prepareWork(); await loadBookData(work);
     const headSha = confirmedHead(data.expected_head_sha, S.head);
@@ -26730,7 +27587,13 @@ async function approve(data){
     const gyPath = "ghostwriter.yml";
     const load = async p => { if (!(p in files)){ const t = (await getFile(p, work, true).catch(() => ({text:null}))).text; files[p] = t; orig[p] = t; } return files[p]; };
     let msg = "";
-    if (kind === "chapter"){
+    if (kind === "image"){
+      const p = v.path; backTo = v.secId;
+      const t = await load(p); if (t == null) throw {message:`Die Bildbeschreibung ${p} ließ sich nicht lesen.`};
+      files[p] = imgStatusSet(t, revoke ? "draft" : "approved");
+      entry("image", v.target, revoke ? "revoked" : "granted");
+      msg = `Bild „${v.meta.caption || v.target}“${revoke ? ": Freigabe zurückgenommen" : " freigegeben"}`;
+    } else if (kind === "chapter"){
       const c = v.c, newSt = revoke ? "in_progress" : "approved";
       const st = splitStructure(await load(gyPath)); setLine(st.chs[v.ci].head, "status", newSt, st); files[gyPath] = joinStructure(st);
       const rp = c.path + "/README.md"; const r = await load(rp); if (r != null) files[rp] = r.replace(/(^## Kapitelstatus\n\n)`[^`]*`/m, `$1\`${newSt}\``);
@@ -26767,7 +27630,7 @@ async function approve(data){
     const r = await commit(changed(files, orig), msg, {action:"approval.confirm"});
     S.msg = savedMsg(msg + ".", r);
   } catch (e) { S.msg = failMsg(e); }
-  back();
+  return backTo ? show("images", backTo) : back();
 }
 
 /* Projektdaten */
@@ -26892,7 +27755,7 @@ async function reorder(chapterId, order){
 
 /* Figuren (#53): characters/<id>.md, Liste in ghostwriter.yml → characters (wie scripts/characters.py) */
 const ROLE_DE = {main:"Hauptfigur", supporting:"Nebenfigur", minor:"Randfigur"};
-const CHAR_FIELDS = ["id", "name", "role", "short", "age", "appearance", "traits", "voice", "visual", "portrait", "relations"];
+const CHAR_FIELDS = ["id", "name", "role", "short", "age", "appearance", "traits", "voice", "visual", "portrait", "series_knowledge", "relations"];
 const charItems = () => ((S.cfg && S.cfg.characters) || []).filter(c => c && c.id);
 const tagSlug = t => String(t).replace(/[äÄ]/g, "ae").replace(/[öÖ]/g, "oe").replace(/[üÜ]/g, "ue").replace(/ß/g, "ss").normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 function charParts(text){
@@ -27014,11 +27877,25 @@ async function charEditData(id){
     CHARACTER_PORTRAIT:pic, CHARACTER_PORTRAIT_ID:pic && pref ? pref.id : "", CHARACTER_SOURCE:src, CHARACTER_SOURCE_TEXT:SOURCE_DE[src] || "", SERIES_ID:ser ? ser.id : "", SERIES_TITLE:ser ? ser.title || "" : "",
     RELATIONS:(head.relations || []).map(r => ({R_TO:r.to, R_NAME:names.get(r.to) || r.to, R_KIND:r.kind})), OTHERS:all.filter(c => c.id !== it.id).map(c => ({O_ID:c.id, O_NAME:c.name}))});
 }
+/* Serienwissen-Einschränkung einer Figur (#1624, #1891): Bände als Zahlen ab 1, gesperrte Abschnitte und
+   Stichwörter als Text. Leere Angaben entfernen das Feld, wie `null` in `characters.py`. */
+function charSeriesKnowledge(v){
+  if (v == null) return null;
+  if (typeof v !== "object" || Array.isArray(v)) throw {message:"series_knowledge muss ein Objekt mit volumes und blocked sein."};
+  const extra = Object.keys(v).filter(k => k !== "volumes" && k !== "blocked");
+  if (extra.length) throw {message:"series_knowledge: unbekannte Felder " + extra.join(", ") + " (erlaubt: volumes, blocked)."};
+  const uniq = a => [...new Set(a)];
+  const volumes = uniq((Array.isArray(v.volumes) ? v.volumes : []).map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 1)).sort((a, b) => a - b);
+  const blocked = uniq((Array.isArray(v.blocked) ? v.blocked : []).map(x => String(x == null ? "" : x).trim()).filter(Boolean));
+  return volumes.length || blocked.length ? {volumes, blocked} : null;
+}
 function charApply(head, desc, notes, d){
   head = Object.assign({}, head);
   for (const k of CHAR_FIELDS.slice(1)){
     if (!(k in d)) continue;
     let v = d[k]; if (typeof v === "string") v = v.trim();
+    /* #1624/#1891: Einschränkung des Serienwissens, gesetzt in der Steuerkarte des Figurengesprächs. */
+    if (k === "series_knowledge"){ v = charSeriesKnowledge(v); if (!v){ delete head[k]; continue; } head[k] = v; continue; }
     if (k === "traits" && typeof v === "string") v = v.split(",").map(t => t.trim()).filter(Boolean);
     if (v === "" || v == null || (Array.isArray(v) && !v.length)) delete head[k]; else head[k] = v;
   }

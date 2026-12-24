@@ -94,4 +94,28 @@ function regalPatch(root){
   shelf.dataset.acc = "1"; shelf.style.display = "block"; shelf.textContent = "";
   groups.forEach(g => shelf.appendChild(regalGroup(g)));
 }
-{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); } }; }
+{ const prev = GW_PORTS.afterRender; GW_PORTS.afterRender = (name, root) => { if (prev) prev(name, root); if (name === "buecherregal"){ regalButtons(root); regalPatch(root); regalCollections(root); } }; }
+
+/* ---------- Sammelbände im Regal (#1579, Stufe 2) ----------
+   Bibliotheksweite Sammelbände (Plugin sammelband) stehen in library.json unter `collections`, sobald das Plugin
+   in den Bibliothek-Einstellungen eingeschaltet ist. Sie sind keine Bücher (kein eigener Branch, kein Manuskript):
+   die Karte nennt Titel, Teile, Quellstand und die bisherigen Auflagen. Gelesen wird beim Bau aus den Quellbüchern. */
+function regalCollections(root){
+  const cols = S.lib && Array.isArray(S.lib.collections) ? S.lib.collections : [];
+  if (!cols.length) return;
+  const shelf = root.querySelector && root.querySelector(".gw-shelf");
+  if (!shelf || (shelf.querySelector && shelf.querySelector("[data-collections]"))) return;
+  const d = document.createElement("details");
+  d.className = "gw-acc"; d.dataset.collections = "1"; d.open = true;
+  d.innerHTML = `<summary><span class="gw-acct">Sammelbände</span><span class="gw-accm">${cols.length === 1 ? "1 Sammelband" : cols.length + " Sammelbände"}</span></summary>`;
+  const body = document.createElement("div"); body.className = "gw-shelf";
+  cols.forEach(c => {
+    const card = document.createElement("div"); card.className = "gw-card"; card.dataset.collection = c.slug || "";
+    const eds = (c.editions || []).map(e => "Auflage " + e.number).join(", ");
+    const stand = c.source === "edition" ? "letzte Auflage der Quellbücher" : "aktueller Quellstand";
+    const bad = (c.problems || []).length;
+    card.innerHTML = `<div class="gw-book"><b>${esc(c.title || c.slug || "Sammelband")}</b>${c.subtitle ? ` <span class="dim">${esc(c.subtitle)}</span>` : ""}<div class="st"><span>${Number(c.parts) || 0} Teile · ${Number(c.sections) || 0} Abschnitte</span></div><div class="dim">Stand: ${esc(stand)}${eds ? " · " + esc(eds) : " · noch keine Auflage"}</div>${bad ? `<div class="err">${bad} Verweisproblem${bad === 1 ? "" : "e"}</div>` : ""}</div>`;
+    body.appendChild(card);
+  });
+  d.appendChild(body); shelf.appendChild(d);
+}
