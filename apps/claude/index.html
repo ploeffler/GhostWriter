@@ -3145,12 +3145,45 @@ function kiTextParse(text){
   return {alt:pick(KI_TEXT_RE.alt), neu:pick(KI_TEXT_RE.neu), befund:pick(KI_TEXT_RE.befund)};
 }
 const kiTextPlain = t => String(t || "").replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/^\s*# .*\n+/, "").trim();
+/* ---------- Aufträge an der Markierung bleiben an ihrer Stelle (#1872) ----------
+   Ein eingereihter Auftrag gehört zum Abschnitt, nicht zum Gespräch: er wird im Browser gemerkt (je Repository,
+   Buch und Abschnitt) und beim Öffnen des Abschnitts wieder gezeigt. Gemerkt werden Name, Art, Zeitpunkt und die
+   Fundstelle, damit ein fertiger Vorschlag nach dem Neuladen noch eingesetzt werden kann. */
+const KI_TEXT_STORE = "gw.kiText";
+function kiTextStore(){
+  try { return typeof store === "object" && store ? store : null; } catch (e) { return null; }
+}
+function kiTextStoreKey(sectionId){
+  return [KI_TEXT_STORE, S.owner || "", S.repo || "", (S.book && S.book.branch) || "", String(sectionId || "")].join("|");
+}
+function kiTextJobsOf(sectionId){
+  const st = kiTextStore(), list = [];
+  if (st){ try { const raw = JSON.parse(st.get(kiTextStoreKey(sectionId)) || "[]"); if (Array.isArray(raw)) list.push(...raw); } catch (e) {} }
+  return list.filter(j => j && typeof j.name === "string" && j.name);
+}
+function kiTextRemember(job){
+  job = job || {}; const name = String(job.name || ""); if (!name) return null;
+  const rec = {name, kind:String(job.kind || "research"), at:String(job.at || nowIso()),
+    anchor:job.anchor && typeof job.anchor === "object" ? job.anchor : null};
+  const list = kiTextJobsOf(job.section).filter(j => j.name !== name); list.unshift(rec);
+  const st = kiTextStore(); if (st) st.set(kiTextStoreKey(job.section), JSON.stringify(list.slice(0, 20)));
+  const mine = S.kiTextJobs = S.kiTextJobs || {}; mine[job.section] = mine[job.section] || [];
+  if (mine[job.section].indexOf(name) < 0) mine[job.section].push(name);
+  return rec;
+}
+function kiTextForget(sectionId, name){
+  const list = kiTextJobsOf(sectionId).filter(j => j.name !== name), st = kiTextStore();
+  if (st) st.set(kiTextStoreKey(sectionId), JSON.stringify(list));
+  const mine = (S.kiTextJobs || {})[sectionId];
+  if (Array.isArray(mine)) S.kiTextJobs[sectionId] = mine.filter(n => n !== name);
+  return list;
+}
 async function kiTextQueue(kind, anchor, instruction){
   const k = KI_TEXT_KINDS[kind]; if (!k) throw {message:"Unbekannter KI-Auftrag."};
   if (!S.book) throw {message:"Ein KI-Auftrag braucht ein geöffnetes Buch."};
   if (!S.sec) throw {message:"Bitte zuerst einen Abschnitt öffnen."};
-  // Nur mit Anbieter und Websuche: die Action „Recherche“ schickt sonst eine Suchanfrage aus der Frage an einen Suchdienst.
-  if (!(await webProvider())) throw {message:"Für KI-Aufträge an der Markierung ist ein KI-Anbieter mit Websuche nötig. Ohne Internet nutze den Chat."};
+  // Nur „Recherche“ geht über die Action, und nur mit Anbieter und Websuche: sie schickt sonst eine Suchanfrage aus der Frage an einen Suchdienst.
+  if (!(await webProvider())) throw {message:"Für „Recherche“ über GitHub ist ein KI-Anbieter mit Websuche nötig. Ohne Websuche laufen „Umformulieren“ und „Prüfen“ direkt über den gewählten Dienst."};
   const work = await prepareWork();
   // Der Auftrag startet die Action in der Fassung des Arbeits-Branchs (#462); ist sie älter, erst auf den Buchstand bringen.
   const wf = async ref => ((await listDir(".github/workflows", ref)).find(e => e.name === "research.yml") || {}).sha || "";
@@ -3168,7 +3201,7 @@ async function kiTextQueue(kind, anchor, instruction){
   const name = "request-" + String(Math.max(0, ...list.map(e => (/^request-(\d+)\.yml$/.exec(e.name) || [])[1] || 0).map(Number)) + 1).padStart(3, "0");
   const data = {type:"research", section_id:x.s.id, requested_at:nowIso(), requested_by:"web-app", question:kiTextPrompt(kind, anchor, instruction)};
   const r = await commit([{path:`${dir}/${name}.yml`, content:window.jsyaml.dump(data, {lineWidth:-1})}], `KI-Auftrag „${k.label}“ für Abschnitt ${x.s.id}`, {action:"research.queue"});
-  const mine = S.kiTextJobs = S.kiTextJobs || {}; mine[x.s.id] = mine[x.s.id] || []; if (!mine[x.s.id].includes(name)) mine[x.s.id].push(name);
+  kiTextRemember({name, section:x.s.id, kind, anchor, at:data.requested_at});
   return {name, section_id:x.s.id, pr:r.pr, local:r.local};
 }
 async function kiTextCheck(sectionId, name){

@@ -12,6 +12,11 @@ Aufruf:
   python scripts/series_knowledge.py <repo> show <ser-id> <abschnitt-id> [<abschnitt-id> …] [--volume N | --book buch/x]
   python scripts/series_knowledge.py <repo> check <ser-id> --text <datei|-> [--volume N | --book buch/x] [--json]
 
+Je Aufruf optional `--figure <Name|char-…>`: Dann gelten zusätzlich die Einschränkungen der Figur (#1624) aus
+ihrem Kopf (`series_knowledge.volumes` = Bände, deren Wissen sie kennt; `series_knowledge.blocked` =
+Abschnitts-IDs oder Stichwörter, die sie nicht wissen darf). Gesperrte Abschnitte werden nicht geladen und
+nicht mit Titel genannt. `--figure` braucht den Buch-Checkout (`--book` und `characters/`).
+
 Bandangabe und Spoilerschutz: Jeder Abschnitt gehört zu einem Band. Sichtbar ist er ab diesem Band;
 der Gesprächsband kommt aus `--volume` oder, ersatzweise, aus `--book` über die Bandreihenfolge in
 `series/<ser-id>/series.yml`. Abschnitte späterer Bände werden nicht geladen und im Index nicht mit
@@ -158,6 +163,56 @@ def visible(sections, volume):
     return [x for x in sections if volume is None or x['band'] is None or x['band'] <= volume]
 
 
+def figure_rules(base, figure):
+    """Einschränkungen je Figur (#1624) aus ihrem Kopf: bekannte Bände und gesperrte Abschnitte/Stichwörter."""
+    if not figure:
+        return None
+    if not (base / 'ghostwriter.yml').is_file():
+        raise Failure(f'Figur „{figure}“ nicht lesbar: {base} ist kein Buch-Checkout (dort liegen characters/).')
+    import characters
+    _, config = characters.load(base)
+    item = characters.find_character(config, figure)
+    if not item:
+        raise Failure(f'Figur „{figure}“ nicht gefunden.')
+    head, _, _ = characters.character_file(base, item)
+    rules = head.get('series_knowledge') or {}
+    return {'id': item['id'], 'name': item['name'],
+            'volumes': sorted(int(v) for v in rules.get('volumes') or []),
+            'blocked': [str(b) for b in rules.get('blocked') or []]}
+
+
+def scope(sections, volume, rules=None):
+    """Sichtbar nach Spoilerschutz (#1627) und Einschränkung der Figur (#1624) → (sichtbar, später, gesperrt)."""
+    shown = visible(sections, volume)
+    shown_ids = {x['id'] for x in shown}
+    later = [x for x in sections if x['id'] not in shown_ids]
+    if not rules:
+        return shown, later, []
+    cap = max(rules['volumes']) if rules['volumes'] else None
+    keep, blocked = [], []
+    for x in shown:
+        if cap is not None and x['band'] is not None and x['band'] > cap:
+            blocked.append(x)
+        elif any(b == x['id'] or b.casefold() in (x['title'] + '\n' + x['text']).casefold() for b in rules['blocked']):
+            blocked.append(x)
+        else:
+            keep.append(x)
+    return keep, later, blocked
+
+
+def rule_note(rules, blocked):
+    """Ein Satz zur Einschränkung der Figur (#1624), ohne Titel gesperrter Abschnitte."""
+    if not rules:
+        return None
+    parts = ['Wissen bis Band ' + str(max(rules['volumes']))] if rules['volumes'] else []
+    if rules['blocked']:
+        parts.append(count(len(rules['blocked']), 'gesperrte Angabe', 'gesperrte Angaben'))
+    text = f'Figur „{rules["name"]}“: ' + ('; '.join(parts) or 'ohne Einschränkung')
+    if blocked:
+        text += f'; {count(len(blocked), "Abschnitt", "Abschnitte")} dadurch gesperrt (nicht genannt)'
+    return text + '.'
+
+
 def band_label(band):
     return f'Band {band}' if band else 'ohne Bandangabe'
 
@@ -170,17 +225,21 @@ def count(n, one, many):
     return f'{n} {one if n == 1 else many}'
 
 
-def index(s, sections, files, volume):
+def index(s, sections, files, volume, rules=None):
     vols = series.volumes(s)
-    shown = visible(sections, volume)
-    hidden = len(sections) - len(shown)
+    shown, later, blocked = scope(sections, volume, rules)
+    hidden = len(later)
     size = sum(x['chars'] for x in sections)
     lines = [f'Serie „{s.get("title") or s.get("id")}“ ({s.get("id")}) · {len(vols)} Bände'
              + (f' · Gespräch in Band {volume}' if volume else '')]
     lines.append(f'Wissen: {count(len(sections), "Abschnitt", "Abschnitte")} in {count(len(files), "Datei", "Dateien")}, {kb(size)}'
-                 + (f'; sichtbar {len(shown)}, später {hidden}' if volume else ''))
+                 + (f'; sichtbar {len(shown)}, später {hidden}' if volume else '')
+                 + (f'; durch die Figur gesperrt {len(blocked)}' if blocked else ''))
     if not sections:
         lines.append('Kein Serienwissen hinterlegt (series/' + str(s.get('id')) + '/wissen/ ist leer).')
+    note = rule_note(rules, blocked)
+    if note:
+        lines.append(note)
     for x in shown:
         lines.append(f'[{x["id"]}] {x["title"]} · {band_label(x["band"])} · {x["words"]} Wörter · {x["path"]}:{x["line"]}')
     if hidden:
@@ -197,12 +256,12 @@ def snippet(text, terms):
     return ('… ' if start else '') + piece + (' …' if start + SNIPPET < len(text) else '')
 
 
-def find(sections, query, volume, limit):
+def find(sections, query, volume, limit, rules=None):
     terms = [t for t in re.split(r'\s+', str(query or '').casefold()) if t]
     if not terms:
         raise Failure('Bitte Suchbegriffe angeben, z. B. `find ser-x "Hafen Nebel"`.')
     rows = []
-    for x in visible(sections, volume):
+    for x in scope(sections, volume, rules)[0]:
         hay = (x['title'] + '\n' + x['text']).casefold()
         if all(t in hay for t in terms):
             rows.append({**{k: v for k, v in x.items() if k != 'text'},
@@ -211,14 +270,17 @@ def find(sections, query, volume, limit):
     return rows[:max(1, limit)]
 
 
-def show(sections, ids, volume):
+def show(sections, ids, volume, rules=None):
     """(geforderte Abschnitte, Meldungen zu fehlenden oder gesperrten Abschnitten)."""
     by_id = {x['id']: x for x in sections}
+    blocked_ids = {x['id'] for x in scope(sections, volume, rules)[2]}
     out, missing = [], []
     for sid in ids:
         x = by_id.get(sid)
         if x is None:
             missing.append(f'{sid}: Abschnitt gibt es nicht (Index mit `index` ansehen).')
+        elif sid in blocked_ids:
+            missing.append(f'{sid}: für diese Figur gesperrt (Einschränkung in ihrem Profil).')
         elif volume is not None and x['band'] is not None and x['band'] > volume:
             missing.append(f'{sid}: gehört zu {band_label(x["band"])} und ist für ein Gespräch in Band {volume} gesperrt (Spoilerschutz).')
         else:
@@ -226,9 +288,9 @@ def show(sections, ids, volume):
     return out, missing
 
 
-def check(sections, text, volume):
+def check(sections, text, volume, rules=None):
     """(geprüfte Abschnitte, Hinweise zur Textübernahme)."""
-    rows = [x for x in visible(sections, volume) if x['text']]
+    rows = [x for x in scope(sections, volume, rules)[0] if x['text']]
     hints = []
     for x in rows:
         for line, phrase in books_knowledge.find_overlaps(text, x['text']):
@@ -256,6 +318,7 @@ def main(argv=None):
         p.add_argument('--volume', '--band', dest='volume', type=int,
                        help='Band, in dem das Gespräch spielt (Spoilerschutz)')
         p.add_argument('--book', help='Buch-Branch des Gesprächs; der Band kommt aus series.yml')
+        p.add_argument('--figure', help='Figur (Name oder char-…): ihre Einschränkung gilt zusätzlich (#1624)')
         p.add_argument('--json', action='store_true')
         if name == 'find':
             p.add_argument('query')
@@ -268,22 +331,26 @@ def main(argv=None):
     try:
         s, sections, files = load(Path(a.base), a.series_id)
         volume = volume_of(s, a.volume, a.book)
+        rules = figure_rules(Path(a.base), a.figure)
         if a.cmd == 'index':
-            shown = visible(sections, volume)
+            shown, later, blocked = scope(sections, volume, rules)
             if a.json:
                 meta = {'series': s.get('id'), 'title': s.get('title'), 'volumes': len(series.volumes(s)),
-                        'volume': volume, 'hidden': len(sections) - len(shown), 'files': files,
+                        'volume': volume, 'hidden': len(later), 'blocked': len(blocked), 'figure': rules, 'files': files,
                         'sections': [{k: v for k, v in x.items() if k != 'text'} for x in shown]}
                 print(json.dumps(meta, ensure_ascii=False, indent=1))
             else:
-                print('\n'.join(index(s, sections, files, volume)))
+                print('\n'.join(index(s, sections, files, volume, rules)))
             return 0
         if a.cmd == 'find':
-            rows = find(sections, a.query, volume, a.limit)
-            hidden = len(sections) - len(visible(sections, volume))
+            rows = find(sections, a.query, volume, a.limit, rules)
+            _, later, blocked = scope(sections, volume, rules)
+            hidden = len(later)
+            note = rule_note(rules, blocked)
             if a.json:
                 print(json.dumps({'series': s.get('id'), 'query': a.query, 'volume': volume,
-                                  'hidden': hidden, 'results': rows}, ensure_ascii=False, indent=1))
+                                  'hidden': hidden, 'blocked': len(blocked), 'figure': rules,
+                                  'results': rows}, ensure_ascii=False, indent=1))
             else:
                 for r in rows:
                     print(f'[{r["id"]}] {r["title"]} · {band_label(r["band"])} · {r["hits"]} Treffer · {r["path"]}:{r["line"]}\n    {r["snippet"]}')
@@ -291,9 +358,14 @@ def main(argv=None):
                       else f'{count(len(rows), "Abschnitt", "Abschnitte")}; mit `show {a.series_id} <id>` nachladen.')
                 if hidden:
                     print(f'{count(hidden, "Abschnitt", "Abschnitte")} späterer Bände nicht durchsucht (Spoilerschutz bis Band {volume}).')
+                if note:
+                    print(note)
             return 0
         if a.cmd == 'show':
-            rows, missing = show(sections, a.ids, volume)
+            rows, missing = show(sections, a.ids, volume, rules)
+            note = rule_note(rules, scope(sections, volume, rules)[2])
+            if note:
+                print(note)
             for x in rows:
                 print(f'## {x["title"]}\nHerkunft: {x["path"]}, Abschnitt „{x["title"]}“ · {band_label(x["band"])}')
                 print(x['text'] or '(Abschnitt ohne eigenen Text; Unterabschnitte stehen im Index.)')
@@ -302,11 +374,14 @@ def main(argv=None):
                 print(f'✗ {msg}')
             return 1 if missing else 0
         text = read_text(a.text)
-        rows, hints = check(sections, text, volume)
-        hidden = len(sections) - len(visible(sections, volume))
+        rows, hints = check(sections, text, volume, rules)
+        _, later, blocked = scope(sections, volume, rules)
+        hidden = len(later)
+        note = rule_note(rules, blocked)
         if a.json:
             print(json.dumps({'series': s.get('id'), 'volume': volume, 'checked': len(rows),
-                              'hidden': hidden, 'hints': hints}, ensure_ascii=False, indent=1))
+                              'hidden': hidden, 'blocked': len(blocked), 'figure': rules,
+                              'hints': hints}, ensure_ascii=False, indent=1))
         else:
             for h in hints:
                 print(f'⚠ mögliche Textübernahme aus {h["path"]}, Abschnitt „{h["title"]}“ ({band_label(h["band"])}): '
@@ -315,6 +390,8 @@ def main(argv=None):
             print('Keine Hinweise.' if not hints else f'{len(hints)} Hinweise (keine Sperre).')
             print(f'Geprüft gegen {count(len(rows), "sichtbaren Abschnitt", "sichtbare Abschnitte")}'
                   + (f'; {count(hidden, "Abschnitt", "Abschnitte")} späterer Bände nicht geladen' if hidden else '') + '.')
+            if note:
+                print(note)
         return 0
     except Failure as e:
         print(f'✗ {e}')

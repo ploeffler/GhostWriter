@@ -545,6 +545,9 @@ traits: [geduldig, brummig]
 voice: bedächtig, sagt oft „na, schau an“
 visual: weißer Bart, grüner Filzhut, karierte Weste   # gleich bleibende Bildmerkmale (#54)
 portrait: ref-img-opi-profil   # Profilbild (#417), optional; sonst erstes freigegebenes visual_reference mit Link person:char-opi
+series_knowledge:       # optional (#1624): welches Serienwissen die Figur kennt
+  volumes: [1, 2]       # nur diese Bände; ohne Angabe alle bis zum Gesprächsband
+  blocked: [Ostheim, band-03/figuren]   # Abschnitts-IDs oder Stichwörter, die sie nicht wissen darf
 relations:
 - to: char-strolchi
   kind: Besitzer          # „Opi ist Besitzer von Strolchi“
@@ -556,6 +559,8 @@ Darunter `## Beschreibung` und `## Notizen`. Abschnitte und Teile von Vor- und N
 **Stammbaum (Stufe 1, #645):** `python3 scripts/family_tree.py <buch> [--out stammbaum.svg]` liest nur `characters/` und `story/chronology.yml` und zeichnet Eltern-Kind-, Ehe- und Geschwisterlinien über Generationen. Unbekannte Beziehungsarten werden nicht gedeutet; unsichere oder berichtete Geburts- und Todesangaben tragen „(unsicher)“ bzw. „(Angabe)“, unsichere Beziehungen eine gestrichelte Linie. Nichts wird ergänzt. Die Ausgabe ist eine erzeugte Datei, kein Buchinhalt; Widget und Abbildung im Buch folgen später.
 
 Figurenliste und Figurenansicht zeigen ein Profilbild (#417) als verkleinerte Ableitung des Referenzbilds; das Original wird nicht in den Chat geladen.
+
+**Serienwissen je Figur (#1624).** Der Kopf trägt optional `series_knowledge` mit `volumes` (Bände, deren Serienwissen die Figur kennt; ohne Angabe alle bis zum Gesprächsband) und `blocked` (Abschnitts-IDs oder Stichwörter, die sie nicht wissen darf). `python3 scripts/series_knowledge.py . index <ser-id> --book buch/<slug> --figure <Name|char-…>` wendet beides zusätzlich zum Spoilerschutz an: gesperrte Abschnitte werden nicht geladen und nicht mit Titel genannt. Die Steuerkarte des Figurengesprächs schreibt die Angabe über `character.update` (Schaltfläche „Wissen einschränken“); gespeichert wird erst nach dem Klick. Beide Felder sind freiwillig und rückwärtskompatibel, die Datenversion bleibt 1.
 
 **Kennung je Anbieter und Altersstufen (#801).** In der Figurenliste in `ghostwriter.yml` stehen je Figur optional zwei Felder. `provider_names` nennt die Kennung bei einem Bild- oder Stimmdienst (Schlüssel = Anbieter-ID, z. B. `fal` oder `elevenlabs`); `age_stages` beschreibt Altersstufen mit einem freigegebenen Referenzbild. Beide gehören dem Buch, nicht dem Figurenkopf, und enthalten nie Schlüssel oder Zugangsdaten.
 
