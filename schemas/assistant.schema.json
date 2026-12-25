@@ -34,8 +34,8 @@
     },
     "answer_style": {
       "type": "string",
-      "enum": ["standard", "kurz-und-klar"],
-      "description": "Antwortstil (#698): kurz-und-klar = Ergebnis zuerst, wenige Punkte, eine Frage als Auswahl, Alltagssprache (Skill ghostwriter-kurz-und-klar); fehlt = standard. Regelt die Form, der Antwortmodus (answers) die Detailtiefe; beide sind kombinierbar. „Kurz und klar an/aus“ im Chat geht vor."
+      "enum": ["standard", "kurz-und-klar", "vorlesbar"],
+      "description": "Antwortstil (#698, #1826): kurz-und-klar = Ergebnis zuerst, wenige Punkte, eine Frage als Auswahl, Alltagssprache (Skill ghostwriter-kurz-und-klar); vorlesbar = kurze, vorlesbare Ausgabe ohne Tabellen, Symbole und Fettschrift, Buchtext angesagt und abgegrenzt (Regeln in docs/QUALITAETSSICHERUNG.md); fehlt = standard. Regelt die Form, der Antwortmodus (answers) die Detailtiefe; beide sind kombinierbar. „Kurz und klar an/aus“ und „Vorlesbar an/aus“ im Chat gehen vor."
     },
     "answer_backup": {
       "type": "string",

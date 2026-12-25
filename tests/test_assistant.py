@@ -196,6 +196,20 @@ class ProfileTest(unittest.TestCase):
         _, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_style': 'einfach'})
         self.assertTrue(errs)
 
+    def test_answer_style_vorlesbar(self):   # #1826
+        prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_style': 'vorlesbar'})
+        self.assertEqual(errs, [])
+        skill = assistant.skill_path(self.d, prof).read_text(encoding='utf-8')
+        self.assertIn('Antwortstil „Vorlesbar“', skill)
+        self.assertIn('docs/QUALITAETSSICHERUNG.md', skill)
+        self.assertIn('vor dem Senden', skill)
+        self.assertNotIn('ghostwriter-kurz-und-klar', skill)
+        prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'answer_style': 'kurz-und-klar'})
+        self.assertEqual(errs, [])
+        skill = assistant.skill_path(self.d, prof).read_text(encoding='utf-8')
+        self.assertNotIn('Antwortstil „Vorlesbar“', skill, 'Stilzeilen ersetzen sich, sie stapeln sich nicht')
+        self.assertIn('ghostwriter-kurz-und-klar', skill)
+
     def test_confirm_series_create(self):   # #997
         prof, errs, _ = assistant.set_profile(self.d, {**PROFILE, 'confirm': {'series_create': False}})
         self.assertEqual(errs, [])
@@ -336,12 +350,14 @@ class EntryFilesTest(unittest.TestCase):
             self.assertIn('assistant.yml', t)
             self.assertNotIn('.claude/skills/ghostwriter/SKILL.md', t)
 
-    def test_answer_style_rule_in_entry_files(self):   # #921
-        """Der Antwortstil „Kurz und klar“ steht als eigene Regel in beiden Einstiegsdateien, mit „vor dem Senden“."""
+    def test_answer_style_rule_in_entry_files(self):   # #921, #1826
+        """Beide Antwortstile stehen als eigene Regel in beiden Einstiegsdateien, mit „vor dem Senden“."""
         for f in ('CLAUDE.md', 'AGENTS.md'):
             t = (ROOT / f).read_text(encoding='utf-8')
-            self.assertIn('**Antwortstil „Kurz und klar“', t)
+            self.assertIn('**Antwortstil „Kurz und klar“ und „Vorlesbar“', t)
             self.assertIn('`ghostwriter-kurz-und-klar` vor der ersten Antwort', t)
+            self.assertIn('„Antwortstil Vorlesbar“ in `docs/QUALITAETSSICHERUNG.md`', t)
+            self.assertIn('„Vorlesbar an/aus“', t)
             self.assertIn('vor dem Senden daran messen', t)
 
     def test_update_keeps_personal_skill(self):

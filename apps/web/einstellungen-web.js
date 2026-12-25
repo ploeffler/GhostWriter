@@ -2482,7 +2482,7 @@ function setStatus(o){
   const verText = upd ? "neue Fassung bereit" : ver.warn ? "Repository weicht ab" : ver.text || ("App " + APP_VERSION);
   out.geraet = {state: upd || ver.warn || !!o.st.unsaved ? "warn" : "ok", text: verText + (o.st.unsaved ? ` · ${o.st.unsaved} nicht hochgeladen` : ` · ${fmtBytes(o.st.storageUsed)} belegt`)};
   if (!o.ans) out.darstellung = {state:"none", text:"nicht verfügbar"};
-  else if (o.ans.state === "ok") out.darstellung = {state: o.ans.on ? "ok" : "none", text:"Kurz und klar: " + (o.ans.on ? "an" : "aus")};
+  else if (o.ans.state === "ok") out.darstellung = {state: o.ans.style && o.ans.style !== "standard" ? "ok" : "none", text:"Antwortstil: " + ({"kurz-und-klar":"Kurz und klar", vorlesbar:"Vorlesbar"}[o.ans.style] || "Standard")};
   else if (o.ans.state === "single") out.darstellung = {state:"none", text:"Einzelbuch – kein Profil"};
   else out.darstellung = {state:"none", text:"kein Profil"};
   out.erweitert = {state:"none", text:"Adresse für lokale Server"};

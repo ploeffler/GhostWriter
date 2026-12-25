@@ -50,6 +50,17 @@ OWN_END = '<!-- Ende eigene Ergänzungen -->'
 OWN_RE = re.compile(re.escape(OWN_START) + r'\n?(.*?)' + re.escape(OWN_END), re.S)
 DISPLAY = {'einfach': 'Darstellung: einfach', 'uebersichtlich': 'Darstellung: übersichtlich',
            'erweitert': 'Darstellung: erweitert', 'text': 'Nur Text'}
+ANSWER_STYLE = {
+    'kurz-und-klar': ('- Antwortstil „Kurz und klar“ (#698, #921) ist der Standard dieses Repositorys: den Skill `ghostwriter-kurz-und-klar` '
+                      'vor der ersten Antwort laden und jede Chat-Antwort vor dem Senden daran messen (Ergebnis zuerst, höchstens fünf Punkte, eine Frage); '
+                      '„Kurz und klar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; '
+                      'Fehler, Risiken, Kosten und Freigaben fallen nie weg.'),
+    'vorlesbar': ('- Antwortstil „Vorlesbar“ (#1826) ist der Standard dieses Repositorys: die Regeln unter „Antwortstil Vorlesbar“ in '
+                  '`docs/QUALITAETSSICHERUNG.md` vor der ersten Antwort lesen und jede Chat-Antwort vor dem Senden daran messen '
+                  '(Ergebnis zuerst, nichts, was man sehen muss, Buchtext angesagt und abgegrenzt, Auswahl mit einem Wort oder einer Zahl); '
+                  '„Vorlesbar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; '
+                  'Fehler, Risiken, Kosten und Freigaben fallen nie weg.'),
+}
 SUBAGENT_DEFAULT = {'proofreading': 'small', 'extraction': 'small', 'language': 'medium', 'continuity': 'medium',
                     'structure': 'large', 'writing': 'large', 'research_search': 'small', 'research_review': 'medium',
                     'chapter_research': 'medium'}
@@ -217,11 +228,8 @@ def display_line(profile):
         parts.append('- Darstellungsmodus in Claude: Widget (`render_view.py` ohne `--text`).')
     if ans:
         parts.append(f'- Antwortmodus: {ANSWERS[ans]} als Standard dieses Repositorys; „Erweiterte Antworten an/aus“ im Chat geht vor.')
-    if profile.get('answer_style') == 'kurz-und-klar':
-        parts.append('- Antwortstil „Kurz und klar“ (#698, #921) ist der Standard dieses Repositorys: den Skill `ghostwriter-kurz-und-klar` '
-                     'vor der ersten Antwort laden und jede Chat-Antwort vor dem Senden daran messen (Ergebnis zuerst, höchstens fünf Punkte, eine Frage); '
-                     '„Kurz und klar an/aus“ im Chat geht vor. Er regelt die Form, der Antwortmodus die Detailtiefe; '
-                     'Fehler, Risiken, Kosten und Freigaben fallen nie weg.')
+    if profile.get('answer_style') in ANSWER_STYLE:
+        parts.append(ANSWER_STYLE[profile['answer_style']])
     if profile.get('answer_backup') == 'hintergrund':
         parts.append('- Antwortsicherung im Abschnittsdialog: im Hintergrund (`chat_backup.py answer-checkpoint … --background`), '
                      'nächste Frage sofort; vor der nächsten Sicherung `chat_backup.py wait <session>` (START.md, #487).')

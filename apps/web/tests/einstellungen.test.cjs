@@ -27,7 +27,7 @@ const A = harness.settings(ctx, "SET_TABS, SET_TAB_KEY, setTabFrom, setStatus, s
 ctx.setConn = async () => ({login:"p", repo:"o/r", perms:{pull:true, push:true}, rate:null, expires:""});
 ctx.setDevice = async () => ({storageUsed:1048576, storageQuota:10485760, persisted:true});
 ctx.setStore = async () => ({unsaved:0, bytes:0, hull:0});
-const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", on:false}, ver:{warn:false, text:"App 1.0"}};
+const base = {conn:{login:"p", repo:"o/r", perms:{pull:true, push:true}, expires:""}, st:{unsaved:0, storageUsed:1048576}, errs:[], ans:{state:"ok", style:"standard"}, ver:{warn:false, text:"App 1.0"}};
 
 /* Eigener Kontext für alles, was ohne geöffnetes Buch gilt: Netzantworten, Dateien und Commits werden gestellt,
    die Funktionen kommen unverändert aus einstellungen-web.js (#1788, #1748, #1749, #1751, #1752). */
@@ -107,7 +107,11 @@ assert.equal("ki" in A.setStatus(base), false, "die KI-Ampel steht in der Biblio
 assert.equal("zugang" in A.setStatus(base), false, "die Schlüssel-Ampel steht in der Bibliothek (#1773)");
 assert.equal("connectoren" in A.setStatus(base), false, "die Connectoren-Ampel steht in der Bibliothek (#1773)");
 assert.equal(A.setStatus({...base, errs:[{fp:"a"}, {fp:"b"}]}).fehler.state, "err");
-assert.equal(A.setStatus({...base, ans:{state:"ok", on:true}}).darstellung.text, "Kurz und klar: an");
+assert.equal(A.setStatus(base).darstellung.state, "none", "Standard ist der ruhige Zustand");
+assert.equal(A.setStatus(base).darstellung.text, "Antwortstil: Standard");
+assert.equal(A.setStatus({...base, ans:{state:"ok", style:"kurz-und-klar"}}).darstellung.text, "Antwortstil: Kurz und klar");
+assert.equal(A.setStatus({...base, ans:{state:"ok", style:"vorlesbar"}}).darstellung.text, "Antwortstil: Vorlesbar");
+assert.equal(A.setStatus({...base, ans:{state:"ok", style:"vorlesbar"}}).darstellung.state, "ok");
 assert.equal(A.setStatus({...base, ans:{state:"none"}}).darstellung.state, "none");
 // „Seitenspalten ausblenden“ (#1308): Schalter je Gerät, alter Knopf über dem Manuskript entfällt
 assert.match(A.setColumnsCard(), /<b>Seitenspalten ausblenden<\/b>/);

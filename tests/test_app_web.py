@@ -130,7 +130,7 @@ class WebApp(unittest.TestCase):
 
 
     @unittest.skipUnless(shutil.which('node'), 'Node nicht vorhanden')
-    def test_kurz_und_klar_wie_assistant_py(self):   # #698: Schalter der Web-App ergibt denselben Skill wie scripts/assistant.py
+    def test_kurz_und_klar_wie_assistant_py(self):   # #698, #1826: Auswahl der Web-App ergibt denselben Skill wie scripts/assistant.py
         import os
         import sys
         import tempfile
@@ -146,15 +146,16 @@ class WebApp(unittest.TestCase):
                 prof = {**base, **extra}
                 own = '- eigene Zeile\n- Antwortmodus: eigen\n'
                 off = assistant.with_own(assistant.render(d, prof), own)
-                on = assistant.with_own(assistant.render(d, {**prof, 'answer_style': 'kurz-und-klar'}), own)
-                self.assertNotEqual(off, on, name)
-                cases.append({'name': name, 'off': off, 'on': on})
+                for style in ('kurz-und-klar', 'vorlesbar'):
+                    on = assistant.with_own(assistant.render(d, {**prof, 'answer_style': style}), own)
+                    self.assertNotEqual(off, on, name + ' ' + style)
+                    cases.append({'name': name + ' ' + style, 'style': style, 'off': off, 'on': on})
             f = Path(d, 'cases.json')
             f.write_text(json.dumps(cases, ensure_ascii=False), encoding='utf-8')
             r = subprocess.run(['node', str(WEB / 'tests' / 'antworten.test.cjs')], capture_output=True, text=True, timeout=60,
                                env={**os.environ, 'GW_ANS_CASES': str(f)})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn(f'{len(variants)} Fälle gegen assistant.py', r.stdout)
+        self.assertIn(f'{len(cases)} Fälle gegen assistant.py', r.stdout)
 
     def test_ai_studio_regeln_und_anleitung(self):
         # #667: der AI-Studio-Agent bekommt eigene Regeln, eine getrennte Ablage und eine Anleitung de/en

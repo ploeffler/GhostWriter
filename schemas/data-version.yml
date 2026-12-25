@@ -2,4 +2,4 @@
 # Ändert sich ein Schema, muss DATA_VERSION steigen und eine Migration dazukommen –
 # oder die Änderung ist rückwärtskompatibel (nur neue, optionale Felder); dann nur hier neu schreiben.
 data_version: 1
-schema_sha256: ebbb250c559027fbbae47adeb5acc7bac807ca0eac158c0d0946700c79cf585c
+schema_sha256: 54466b7f25251f82757528bc0a2aed036dadaf18ee516182fb1675c0681194bf
