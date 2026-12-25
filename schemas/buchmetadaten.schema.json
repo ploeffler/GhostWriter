@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ploeffler/GhostWriter/schemas/buchmetadaten.schema.json",
+  "title": "Buchmetadaten getrennt erfasst (buchmetadaten.yml, #1016)",
+  "description": "Personen und Rollen, Textfassung, Sprachbearbeitung, Umfang und Rechte der konkreten Textgrundlage. Getrennt von `project.author` in ghostwriter.yml: dort steht die Anzeige, hier steht, wer was ist. Alle Angaben sind freiwillig; was fehlt, bleibt unbekannt bzw. ungeprüft. Die Angaben sind kein Quellenbeleg und keine Rechtefreigabe.",
+  "type": "object",
+  "properties": {
+    "contributors": {
+      "type": "array",
+      "description": "Personen mit ihrer Rolle. Der vollständige Name bleibt erhalten, `display` ist nur die kurze Anzeige; „Nach“ gehört nie in den Namen",
+      "items": {
+        "type": "object",
+        "required": ["name", "role"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "description": "vollständiger Name"},
+          "display": {"type": "string", "minLength": 1, "description": "kurze Anzeige, z. B. „W. Hauff“; fehlt = name"},
+          "role": {"enum": ["original_author", "translator", "editor", "adapter", "illustrator", "other"],
+                   "description": "original_author = Originalautor, translator = Übersetzer, editor = Bearbeiter oder Herausgeber, adapter = Bearbeiter einer Fassung, illustrator = Illustrator"},
+          "note": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "text_basis": {
+      "type": "object",
+      "description": "Textgrundlage dieser Fassung: Fassung, sprachliche Eingriffe, Umfang, Rechte der konkreten Ausgabe und Nachweise",
+      "properties": {
+        "version": {"enum": ["original", "adaptation", "translation", "adaptation_of_translation"],
+                    "description": "Originaltext, Bearbeitung, Übersetzung oder Bearbeitung einer Übersetzung"},
+        "language_editing": {"type": "array", "uniqueItems": true,
+                             "items": {"enum": ["unchanged", "spelling_modernised", "simplified", "other"]},
+                             "description": "tatsächlich ausgeführte sprachliche Eingriffe; mehrere möglich"},
+        "extent": {"enum": ["complete", "abridged", "excerpt"], "description": "Umfang mit Bezug auf das Ausgangswerk"},
+        "rights": {
+          "type": "object",
+          "description": "Rechte der konkreten Textgrundlage, nicht des ganzen Buchs; fehlt = ungeprüft",
+          "properties": {
+            "status": {"enum": ["unchecked", "public_domain", "licensed"]},
+            "scope": {"type": "array", "items": {"type": "string", "minLength": 1},
+                      "description": "Geltungsraum der Prüfung, z. B. Österreich und Deutschland"},
+            "note": {"type": "string"}
+          },
+          "additionalProperties": false
+        },
+        "evidence": {
+          "type": "array",
+          "description": "Nachweise; bei abweichender Grundlage je Textteil ein eigener Eintrag",
+          "items": {
+            "type": "object",
+            "required": ["basis"],
+            "properties": {
+              "basis": {"type": "string", "minLength": 1, "description": "konkret verwendete Ausgabe oder Fassung"},
+              "source": {"type": "string", "description": "Quellverweis"},
+              "scope": {"type": "string", "description": "Geltungsraum der Prüfung"},
+              "rights_check": {"type": "string", "description": "Verweis auf die dokumentierte Rechteprüfung"},
+              "sections": {"type": "array", "items": {"type": "string", "pattern": "^(sec|mat)-[a-z0-9][a-z0-9-]*$"},
+                           "uniqueItems": true, "description": "Teile mit dieser Grundlage; leer = ganzes Buch"}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "anyOf": [{"required": ["contributors"]}, {"required": ["text_basis"]}]
+}

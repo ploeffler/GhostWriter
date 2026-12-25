@@ -267,6 +267,9 @@ def check_project(project_dir):
     if (base / 'assistant.yml').is_file():   # Assistenten-Profil und persönlicher Skill (#136)
         import assistant
         errors += [f'{base}/{e}' for e in assistant.check(base)]
+    if (base / 'buchmetadaten.yml').is_file():   # Buchmetadaten getrennt erfasst (#1016)
+        import book_metadata
+        errors += [f'{base}/buchmetadaten.yml: {e}' for e in book_metadata.problems(base)]
     if (base / 'profil').is_dir():   # persönliche Designvorgabe je Login (#1448)
         for path in sorted((base / 'profil').glob('*.yml')):
             if not re.fullmatch(r'[a-z0-9-]+', path.stem):
