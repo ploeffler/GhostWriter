@@ -193,6 +193,70 @@ class SectionsTest(unittest.TestCase):
         self.assertNotIn('| 1.9 |', text)
         self.assertIn('## Prüfliste für den Autor', text)
 
+    def test_chapter_remove_archiviert_und_nummeriert_neu(self):
+        """#948: Kapitelordner nach archiv/, Kapitel und Abschnitte in retired, folgende Kapitel neu nummeriert."""
+        before = self.config()['structure']['chapters']
+        gone = before[1]
+        ids_gone = [s['id'] for s in gone['sections']]
+        with self.assertRaises(SystemExit):
+            sections.cmd_chapter_remove(self.base, '2')   # Manuskripte im Kapitel: nur mit --confirm
+        out = sections.cmd_chapter_remove(self.base, '2', confirm=True)
+        self.assertIn('entfernt', out)
+        cfg = self.config()
+        self.assertNotIn(gone['id'], [c['id'] for c in cfg['structure']['chapters']])
+        self.assertEqual(len(cfg['structure']['chapters']), len(before) - 1)
+        archived = self.base / 'archiv/02-der-blick-auf-sich-selbst'
+        self.assertTrue((archived / 'README.md').is_file())
+        self.assertTrue((archived / 'sections').is_dir())
+        retired = {r['id']: r for r in cfg['structure']['retired']}
+        self.assertEqual(retired[gone['id']]['action'], 'removed')
+        self.assertEqual(retired[gone['id']]['archive'], 'archiv/02-der-blick-auf-sich-selbst')
+        for sid in ids_gone:
+            self.assertEqual(retired[sid]['action'], 'removed')
+            self.assertTrue((self.base / retired[sid]['archive']).is_file())
+        # folgende Kapitel tragen ihre neue Nummer
+        third = self.base / before[2]['path'] / 'README.md'
+        self.assertIn('# Kapitel 2 ', third.read_text(encoding='utf-8'))
+        self.valid()
+
+    def test_chapter_remove_verweigert_letztes_kapitel_und_abgeschlossenes(self):
+        cfg = self.config()
+        for ch in cfg['structure']['chapters'][1:]:
+            sections.cmd_chapter_remove(self.base, ch['id'], confirm=True)
+        with self.assertRaises(SystemExit):
+            sections.cmd_chapter_remove(self.base, '1', confirm=True)
+
+    def test_chapter_remove_verweigert_abgeschlossenes_kapitel(self):
+        sec = self.config()['structure']['chapters'][1]['sections'][0]
+        path = self.base / sec['path']
+        path.write_text(re.sub(r'(?m)^status: .*$', 'status: approved', path.read_text(encoding='utf-8'), count=1),
+                        encoding='utf-8')
+        with self.assertRaises(SystemExit):
+            sections.cmd_chapter_remove(self.base, '2', confirm=True)
+        self.assertTrue((self.base / 'chapters/02-der-blick-auf-sich-selbst').is_dir())
+
+    def test_retired_kapitel_id_ist_erlaubt(self):
+        """#948: structure.retired nimmt auch Kapitel-IDs auf; die Prüfung bleibt grün."""
+        text = (self.base / 'ghostwriter.yml').read_text(encoding='utf-8')
+        record = ('  retired:\n  - id: ch-99-altes-kapitel\n    title: Altes Kapitel\n    action: removed\n'
+                  "    archive: archiv/99-altes-kapitel\n    at: '2026-12-25'\n")
+        text = re.sub(r'(?m)^  chapters:', record + '  chapters:', text, count=1)
+        (self.base / 'ghostwriter.yml').write_text(text, encoding='utf-8')
+        self.valid()
+
+    def test_chapter_export_kopiert_ohne_das_buch_zu_aendern(self):
+        """#948: Kapitel für einen späteren Band bereitlegen; das Buch bleibt unverändert."""
+        before = (self.base / 'ghostwriter.yml').read_text(encoding='utf-8')
+        target = Path(self.tmp.name) / 'neuer-band'
+        out = sections.cmd_chapter_export(self.base, '3', str(target))
+        self.assertIn('bereitgelegt', out)
+        self.assertTrue((target / '03-anfangen-dranbleiben-abschliessen/README.md').is_file())
+        self.assertTrue((target / '03-anfangen-dranbleiben-abschliessen/sections').is_dir())
+        self.assertEqual((self.base / 'ghostwriter.yml').read_text(encoding='utf-8'), before)
+        self.assertTrue((self.base / 'chapters/03-anfangen-dranbleiben-abschliessen').is_dir())
+        with self.assertRaises(SystemExit):
+            sections.cmd_chapter_export(self.base, '3', str(target))
+
     def test_move_to_other_chapter(self):
         cfg = self.config()
         ch2 = cfg['structure']['chapters'][1]
