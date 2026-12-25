@@ -47,7 +47,7 @@ TEXT = {
            'place_one': 'Ort', 'places': 'Orte', 'station_one': 'Station', 'routes': 'Wer war wann wo',
            'none_char': 'ohne Figur', 'empty': 'Noch kein Ort mit Koordinate (`position` in `story/places.yml`).',
            'no_stations': 'Keine Stationen: Einträge der Chronologie mit `place` fehlen.',
-           'legend': 'Herkunft der Koordinate', 'accuracy': 'Genauigkeit', 'filter': 'Filter',
+           'legend': 'Herkunft der Koordinate', 'accuracy': 'Genauigkeit', 'filter': 'Filter', 'images': 'Bilder',
            'head': ('Wann', 'Wo', 'Wer', 'Was', 'Kapitel', 'ID'), 'nopos': 'keine Lage', 'all': 'alle',
            'src': {'confirmed': 'bestätigt', 'text': 'aus der Vorlage', 'derived': 'hergeleitet', 'estimate': 'geschätzt',
                    None: 'Herkunft offen'},
@@ -57,7 +57,7 @@ TEXT = {
            'place_one': 'place', 'places': 'places', 'station_one': 'station', 'routes': 'Who was where when',
            'none_char': 'without character', 'empty': 'No place with coordinates yet (`position` in `story/places.yml`).',
            'no_stations': 'No stations: chronology entries with `place` are missing.',
-           'legend': 'Origin of the coordinates', 'accuracy': 'accuracy', 'filter': 'Filter',
+           'legend': 'Origin of the coordinates', 'accuracy': 'accuracy', 'filter': 'Filter', 'images': 'images',
            'head': ('When', 'Where', 'Who', 'What', 'Chapter', 'ID'), 'nopos': 'no position', 'all': 'all',
            'src': {'confirmed': 'confirmed', 'text': 'from the source text', 'derived': 'derived', 'estimate': 'estimated',
                    None: 'origin unknown'},
@@ -194,6 +194,13 @@ def text_view(base, config, characters=None, chapter=None, date_from=None, date_
     names = chron.char_names(config)
     with_pos, without, stations = select(base, config, characters, chapter, date_from, date_to)
     title = config['project'].get('title_short') or config['project'].get('title') or ''
+    import images
+    by_place = images.images_by_place(base, config)
+
+    def image_note(pid):
+        items = by_place.get(pid) or []
+        return f' · {t["images"]}: ' + ', '.join(f'{cap} (`{iid}`)' if cap else f'`{iid}`' for iid, cap in items) if items else ''
+
     n = len(with_pos) + len(without)
     lines = [f'### 🗺️ {t["title"]}: {title}', '',
              f'{n} {t["place_one"] if n == 1 else t["places"]} · {len(with_pos)} {t["with"]} · {len(without)} {t["without"]} · '
@@ -204,12 +211,13 @@ def text_view(base, config, characters=None, chapter=None, date_from=None, date_
         for p in with_pos:
             pos = p['position']
             extra = ' · '.join(x for x in (t['src'].get(pos.get('source')), accuracy_text(pos, language)) if x)
-            lines.append(f'- {p.get("name")} (`{p["id"]}`): {coord_text(pos, language)} · {extra}')
+            lines.append(f'- {p.get("name")} (`{p["id"]}`): {coord_text(pos, language)} · {extra}{image_note(p["id"])}')
         lines.append('')
     else:
         lines += [t['empty'], '']
     if without:
-        lines.append(f'**{t["without"][0].upper() + t["without"][1:]}:** ' + ', '.join(f'{p.get("name")} (`{p["id"]}`)' for p in without))
+        lines.append(f'**{t["without"][0].upper() + t["without"][1:]}:** '
+                     + ', '.join(f'{p.get("name")} (`{p["id"]}`){image_note(p["id"])}' for p in without))
         lines.append('')
     lines.append(f'**{t["routes"]}**')
     if not stations:

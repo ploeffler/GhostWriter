@@ -91,6 +91,28 @@ class ImageTest(unittest.TestCase):
         self.assertIn(meta['id'], r.stdout)
         self.assertNotIn('None', r.stdout)
 
+    def test_linked_places_in_image_and_place_view(self):   # #748
+        import render_view
+        import places_map
+        (self.base / 'story').mkdir(exist_ok=True)
+        (self.base / 'story/places.yml').write_text(yaml.safe_dump({'places': [
+            {'id': 'pl-bank', 'name': 'Bank am Hof', 'position': {'lat': 47.5, 'lon': 11.1, 'source': 'confirmed'}},
+            {'id': 'pl-wald', 'name': 'Wald'}]}, allow_unicode=True), encoding='utf-8')
+        meta, _ = self.add(places=['pl-bank', 'pl-wald'])
+        _, config = load(self.base)
+        self.assertEqual(images.images_by_place(self.base, config)['pl-wald'], [(meta['id'], 'Opi und Strolchi auf der Bank')])
+        self.assertIn('Bank am Hof, Wald', render_view.images_book_view(self.base, config))
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/render_view.py'), str(self.base), 'images', '1.1', '--text', '--repo', 'o/r'],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('| Orte |', r.stdout)
+        self.assertIn('Bank am Hof, Wald', r.stdout)
+        text = places_map.text_view(self.base, config)
+        self.assertIn('Bank am Hof (`pl-bank`): 47°30,0′ N, 11°06,0′ E · bestätigt · Bilder: '
+                      f'Opi und Strolchi auf der Bank (`{meta["id"]}`)', text)
+        self.assertIn('Wald (`pl-wald`) · Bilder: Opi und Strolchi auf der Bank', text)
+        self.assertIn('images: Opi und Strolchi auf der Bank', places_map.text_view(self.base, config, language='en'))
+
     def test_prompt_uses_style_and_character_looks(self):
         _, config = load(self.base)
         prompt, ids = images.build_prompt(self.base, config, '1.1', 'Beide sitzen auf der Bank, Abendlicht')
