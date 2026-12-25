@@ -14,6 +14,7 @@ from scripts.merge_watch import (
     auto_ready,
     checks_label,
     conflict_reason,
+    decide,
     evaluate,
     merge_one,
     needs_attention,
@@ -44,6 +45,13 @@ def checks(validate="success", library="success", extra=None):
         {"name": "library", "status": "completed", "conclusion": library},
     ]
     return runs + (extra or [])
+
+
+def run(name, conclusion, ident=None, started="2026-12-23T18:10:00Z"):
+    entry = {"name": name, "status": "completed", "conclusion": conclusion, "started_at": started}
+    if ident is not None:
+        entry["id"] = ident
+    return entry
 
 
 class FakeApi:
@@ -162,6 +170,77 @@ class EvaluateTests(unittest.TestCase):
     def test_unknown_check_state_is_not_ready(self):
         ok, _ = evaluate(pr(mergeable_state=None), checks())
         self.assertTrue(ok)
+
+
+class NewestRunTests(unittest.TestCase):
+    """#1858: Je Prüfname zählt der neueste Lauf, nicht der letzte der Liste."""
+
+    def test_newer_success_beside_older_skipped_is_ready(self):
+        runs = [run("validate", "success", 158827399650), run("validate", "skipped", 158827154385)]
+        for ordered in (runs, list(reversed(runs))):
+            ok, reason = evaluate(pr(), ordered)
+            self.assertTrue(ok, reason)
+
+    def test_newer_skipped_after_older_success_blocks(self):
+        runs = [run("validate", "skipped", 158837164829), run("validate", "success", 158827399650)]
+        for ordered in (runs, list(reversed(runs))):
+            ok, reason = evaluate(pr(), ordered)
+            self.assertFalse(ok)
+            self.assertEqual(reason, "Prüfung validate nicht grün")
+
+    def test_newest_run_by_start_time_without_ids(self):
+        older = run("validate", "skipped", started="2026-12-23T18:09:00Z")
+        newer = run("validate", "success", started="2026-12-23T18:10:00Z")
+        ok, reason = evaluate(pr(), [newer, older])
+        self.assertTrue(ok, reason)
+
+    def test_stale_failure_does_not_alert(self):
+        runs = [run("validate", "success", 2), run("validate", "failure", 1)]
+        self.assertIsNone(needs_attention(pr(), runs, "APPROVED"))
+
+    def test_newest_failure_alerts(self):
+        runs = [run("validate", "failure", 2), run("validate", "success", 1)]
+        self.assertIn("validate", needs_attention(pr(), runs, "APPROVED"))
+
+
+class DecideTests(unittest.TestCase):
+    """#1859: Bei Label merge-bereit nennt der Wächter den echten Grund."""
+
+    def decide(self, runs=None, **changes):
+        runs = checks() if runs is None else runs
+
+        def api(path, method="GET", fields=None, accept=None):
+            if path.endswith("/check-runs"):
+                return {"check_runs": runs}
+            if path.endswith("/reviews?per_page=100"):
+                return []
+            if "/commits/" in path:
+                return {"commit": {"committer": {"date": "2026-12-23T18:00:00Z"}}}
+            raise AssertionError(f"unerwarteter Aufruf {method} {path}")
+
+        with patch("scripts.merge_watch.gh", api):
+            return decide("o/r", pr(**changes), 5)
+
+    def test_labelled_draft_names_the_draft(self):
+        self.assertEqual(self.decide(draft=True), (False, "Entwurf", False))
+
+    def test_labelled_block_label_names_the_block(self):
+        ok, reason, _ = self.decide(labels=[{"name": "merge-bereit"}, {"name": "braucht-entscheidung"}])
+        self.assertFalse(ok)
+        self.assertEqual(reason, "Label braucht-entscheidung gesetzt")
+
+    def test_labelled_red_check_names_the_check(self):
+        ok, reason, _ = self.decide(checks(validate="failure"))
+        self.assertFalse(ok)
+        self.assertEqual(reason, "Prüfung validate nicht grün")
+
+    def test_labelled_green_pr_is_merged(self):
+        self.assertEqual(self.decide(), (True, "bereit", False))
+
+    def test_unlabelled_green_pr_is_labelled_by_the_watch(self):
+        ok, reason, labelled = self.decide(labels=[])
+        self.assertTrue(ok, reason)
+        self.assertTrue(labelled)
 
 
 class AutoReadyTests(unittest.TestCase):
