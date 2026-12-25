@@ -114,6 +114,7 @@ def checks(base, entry, data=None):
             'jobs_waiting': waiting.get('waiting', 0) + waiting.get('waiting_budget', 0),
             'series': in_series, 'editions': entry.get('editions') or [],
             'checkouts': entry.get('checkouts') or [], 'backups': backups,
+            'archived': bool(entry.get('archived')),
             'archived_branch': library.archive_branch(branch, manifest),
             'archived_work_branch': library.archive_branch(work, manifest),
             'archive_taken': bool(git(base, 'rev-parse', '-q', '--verify',
@@ -139,8 +140,14 @@ def check_text(c):
         lines.append(f'- Gesprächssicherungen: {len(c["backups"])}')
     if c['open_pulls']:
         lines.append('- offenes Änderungspaket wird mitarchiviert; der Pull Request bleibt offen')
-    if c['archive_taken']:
+    if c['archive_taken'] and not c['archived']:
         lines.append(f'- ⚠️ {c["archived_branch"]} gibt es schon; erst den alten Archiv-Branch umbenennen')
+    if c['archived']:
+        lines += ['Endgültig löschen bleibt beim Eigentümer in GitHub; das Skript löscht nichts. Dort zu löschen:',
+                  f'  - Branches {c["archived_branch"]} und {c["archived_work_branch"]}',
+                  '  - offene Pull Requests des Buchs (Liste im Repository)']
+        lines += [f'  - Auflage {e.get("number")}: Tag {e.get("tag")} samt Release und Auflagen-Branch'
+                  for e in c['editions']]
     return '\n'.join(lines)
 
 
@@ -179,7 +186,7 @@ def archive(base, entry, confirm, repo='', with_backup=True, with_series=False, 
         raise SystemExit('Das Einzelbuch auf dem Standard-Branch lässt sich nicht archivieren; '
                          'dafür einen Buch-Branch anlegen (bibliothek.new) oder den Branch in GitHub sichern.')
     c = checks(base, entry, data)
-    if c['archive_taken']:
+    if c['archive_taken'] and not c['archived']:
         raise SystemExit(f'{c["archived_branch"]} gibt es schon; erst den alten Archiv-Branch umbenennen. Nichts geändert.')
     steps = [f'{entry["branch"]} → {c["archived_branch"]}', f'{entry["work_branch"]} → {c["archived_work_branch"]}']
     lines = [check_text(c)]

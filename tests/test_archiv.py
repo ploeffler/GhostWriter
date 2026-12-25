@@ -100,6 +100,15 @@ class ArchivTest(unittest.TestCase):
         self.assertIn('Band in Serie: ser-adhs (Band 1)', text)
         self.assertIn('Auflagen: 0', text)
 
+    def test_archiviertes_buch_nennt_was_in_github_zu_loeschen_ist(self):
+        _, entry = self.archived()
+        text = archiv.check_text(archiv.checks(self.base, entry))
+        self.assertIn('Endgültig löschen bleibt beim Eigentümer', text)
+        self.assertIn('archiv/buch/adhs', text)
+        self.assertIn('archiv/ghostwriter/buch/adhs', text)
+        self.assertNotIn('Endgültig löschen', archiv.check_text(archiv.checks(self.base, archiv.find(
+            library.build_library('refs/heads', self.base, MANIFEST), 'buch/garten'))))
+
     # ---------- Archivieren ----------
 
     def test_archivieren_verlangt_den_titel(self):
