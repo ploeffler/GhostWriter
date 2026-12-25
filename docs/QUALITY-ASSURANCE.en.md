@@ -278,9 +278,27 @@ The user can change response mode at any time:
 - **“Extended answers on”** or **“Debugger mode on”**: Show technical detail, repository/file paths, branches, commits, validation messages, causes and status more fully.
 - **“Extended answers off”**, **“Debugger mode off”** or **“Simple mode”**: Return to concise, everyday explanations.
 
-**“Short and clear on” / “Short and clear off” (#698):** Answer style, independent of the response mode: result first, at most 3–5 points, one question as a choice, decisions one at a time, a separate “👉 You: …” line, everyday language, recommendation first for research. The procedure is in the skill `ghostwriter-kurz-und-klar` (ghostwriter-skills). Errors, risks, costs and approvals are never dropped. As the library default: `answer_style: kurz-und-klar` in `assistant.yml` (“Short and clear permanently”). In the own web app, use the switch “Kurz und klar” under Einstellungen › Antworten (Settings › Answers; libraries only; one commit with `assistant.yml` and the personal skill, `apps/web/README.md`).
+**“Short and clear on” / “Short and clear off” (#698):** Answer style, independent of the response mode: result first, at most 3–5 points, one question as a choice, decisions one at a time, a separate “👉 You: …” line, everyday language, recommendation first for research. The procedure is in the skill `ghostwriter-kurz-und-klar` (ghostwriter-skills). Errors, risks, costs and approvals are never dropped. As the library default: `answer_style: kurz-und-klar` in `assistant.yml` (“Short and clear permanently”). In the own web app, choose “Kurz und klar” under Einstellungen › Antworten (Settings › Answers; libraries only; one commit with `assistant.yml` and the personal skill, `apps/web/README.md`).
 
 The selected mode lasts for the current chat until changed. Do not claim it has been saved permanently unless an explicitly available project setting is used.
+
+### Read-aloud answer style (#1826)
+
+For people who cannot type or cannot see: the chat program handles speaking and listening, GhostWriter delivers short, read-aloud output. The style governs only the form of chat answers; response mode and display mode still apply, widgets are dropped.
+
+**“Read-aloud on” / “Read-aloud off”** applies to the current chat; “Read-aloud permanently” sets `answer_style: vorlesbar` in `assistant.yml`. In the web app the choice sits under Einstellungen › Antworten next to “Standard” and “Kurz und klar”.
+
+1. **Result first,** few short sentences; more only on “more”.
+2. **Nothing that must be seen:** no tables, symbols, bold or bars; links, paths and check IDs only on request.
+3. **Announce book text:** “Buchtext” before and “Ende Buchtext” after. The saved book text never changes.
+4. **Choice with a word or a number,** at most three options, one question per answer.
+5. **Explain changes** instead of before and after side by side: “In the second sentence, … becomes …”.
+6. **Split longer output,** with “continue”, “back”, “again” and “where are we?”.
+7. **Describe images, covers and page views** in words.
+8. **Dictation:** repeat what was heard briefly, check names against characters, places and the glossary, ask when unsure.
+9. **Approvals:** say beforehand what is being approved, then require an unambiguous confirmation; a casual “yes” is not enough.
+
+Errors, risks, costs and open approvals are always named. The style includes no speech output and no speech recognition of its own; whether a voice mode can read and save depends on the chat program (in ChatGPT, approvals for app actions in web and app work only on screen). A trial with speech output in Claude, ChatGPT and Gemini is still pending.
 
 ## Advisory mode (#1353)
 
