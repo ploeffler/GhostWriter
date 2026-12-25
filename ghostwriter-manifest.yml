@@ -136,7 +136,8 @@ plugins:
       figuren: [roman, erzählung, erzaehlung, kinderbuch, novelle, krimi, fantasy]
       erinnerung: [erfahrungsbericht, memoiren, erinnerung, biografie, biographie, autobiografie, familiengeschichte]
       guide: [revierführer, reiseführer, wanderführer, radführer, stadtführer, revierfuehrer, reisefuehrer, wanderfuehrer]
-    # Anzeige-Metadaten für vorgeschlagene Plugins (#1302); die eingespielte plugin.yml hat Vorrang.
+    # Anzeige-Metadaten und Katalog der Buch-Plugins (#1302, #1919); die eingespielte plugin.yml hat Vorrang.
+    # Jeder Eintrag ist eine Zeile in „Plugins im Buch“; bibliotheksweite Plugins (sammelband) stehen nicht hier.
     meta:
       leserunde:
         title: {de: Leserunde, en: Reading round}
@@ -158,6 +159,36 @@ plugins:
         description:
           de: Führer-Bücher als Einheiten planen, mit Steckbrief, Ortsangaben, Seekarten-Koordinaten, GPX, Übersichtskarten und Geocoding-Vorschlägen
           en: Plan guide books as units, with fact sheets, place references, nautical coordinates, GPX, overview maps and geocoding suggestions
+      film:
+        title: {de: Film, en: Film}
+        description:
+          de: Aus einem Buch einen Teaser oder Kurzfilm planen, vorproduzieren, prüfen, schneiden und im Buch-Repository ablegen
+          en: Plan, pre-produce, check, cut and archive a teaser or short film from a book in the book repository
+      index:
+        title: {de: Index, en: Index}
+        description:
+          de: Verzeichnisse am Buchende mit frei wählbaren Spalten und Verweisen auf die Textstellen, z. B. Pflanzenschutzmittel, Orte, Rezepte oder Stichwörter
+          en: Directories at the end of the book with configurable columns and links to the text, e.g. plant protection products, places, recipes or keywords
+      bildnachweis:
+        title: {de: Bildnachweis, en: Image credits}
+        description:
+          de: Urheber und Quellen der verwendeten Bilder am Buchende nennen, wahlweise mit Abbildungsverzeichnis
+          en: Name the creators and sources of the images used at the end of the book, optionally with a list of figures
+      autor-werk:
+        title: {de: Autor und Werk, en: Author and works}
+        description:
+          de: Seiten am Buchende über den Autor und seine weiteren Bücher, dazu eine Bitte um Rezension und ein Link auf Website oder Newsletter
+          en: Pages at the end of the book about the author and their other books, plus a request for a review and a link to a website or newsletter
+      fal:
+        title: {de: fal.ai, en: fal.ai}
+        description:
+          de: Arbeitsregeln und Stolpersteine für Medien mit fal.ai (Bilder, Figuren, Training, Videos)
+          en: Working rules and pitfalls for media with fal.ai (images, characters, training, videos)
+      hello:
+        title: {de: Hallo, en: Hello}
+        description:
+          de: Beispiel-Plugin, das das Plugin-Format zeigt und eine kurze Begrüßung ins Buch schreibt
+          en: Example plugin that shows the plugin format and writes a short greeting into the book
       veroeffentlichen:
         title: {de: Veröffentlichen, en: Publishing}
         description:
