@@ -13,7 +13,7 @@
   </tr>
 </table>
 
-<p align="center"><a href="https://ploeffler.github.io/GhostWriter/was-ghostwriter-kann.en.html"><img src="assets/readme/funktionen.en.svg" alt="What GhostWriter can do. Eight areas, one sentence each with a way into the guide: book work in chat, web app, library and series, characters and images, research with sources, proofreading, plugins and the library website. In the program today; what is planned is in the roadmap" width="696"></a></p>
+<p align="center"><a href="https://ploeffler.github.io/GhostWriter/was-ghostwriter-kann.en.html"><img src="assets/readme/funktionen.en.svg" alt="What GhostWriter can do. Two pages: What a book can do – from the first idea to the proof print, plus extended abilities by project – and What the library can do – shelf, series, collections, team and own website. In the program today; plans are on the roadmap" width="696"></a></p>
 
 <p align="center"><a href="https://ploeffler.github.io/GhostWriter/schreibpraxis.en.html"><img src="assets/readme/schreibpraxis.en.svg" alt="Writing practice. Six walkthroughs show how conversations become your own texts – from developing a book to research and clear references. Real writing processes and clearly labelled simulations" width="696"></a></p>
 

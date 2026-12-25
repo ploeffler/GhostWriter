@@ -9,6 +9,8 @@ Aufruf:
   python scripts/sections.py <projektordner> rename <abschnitt> <titel>
   python scripts/sections.py <projektordner> reorder <abschnitt> [--after <abschnitt>]
   python scripts/sections.py <projektordner> subsections on|off
+  python scripts/sections.py <projektordner> chapter-remove <kapitel> [--confirm]
+  python scripts/sections.py <projektordner> chapter-export <kapitel> --to <ordner>
 
 Abschnitte werden mit ID (`sec-…`) oder Nummer (`7.2`) angegeben, Kapitel mit
 ID (`ch-…`) oder Nummer (`7`); `--position` zählt ab 1 (Standard: am Ende).
@@ -33,6 +35,10 @@ subsections schaltet die Feingliederung (#707) ein oder aus: `structure.subsecti
         Medium je Unterabschnitt (`### …` im Manuskript) statt je Abschnitt. Ausschalten geht nur, solange kein Abschnitt
         mehr als ein Medium hat; sonst nennt das Skript die Fundstellen und ändert nichts. Text, Freigaben und Gliederung
         bleiben unverändert.
+
+chapter-remove entfernt ein ganzes Kapitel (#948): der Kapitelordner samt Laufdateien wandert nach archiv/, Kapitel und
+        Abschnitte kommen in structure.retired, die folgenden Kapitel werden neu nummeriert. Ein Manuskript nur mit
+        --confirm. chapter-export legt ein Kapitel für einen späteren Band bereit (Kopie des Ordners, Buch unverändert).
 
 Gemeinsam: abgeschlossene Abschnitte (Status approved bzw. approvals.section)
 werden nicht angefasst – erst die Freigabe zurücknehmen. Nummern und
@@ -334,13 +340,16 @@ def update_links(base, replacements):
     return sorted(changed)
 
 
-def leftovers(base, ids, numbers):
-    """Verweise, die das Skript nicht sicher ersetzen kann: alte IDs, „Abschnitt N.M“."""
+def leftovers(base, ids, numbers, chapter_numbers=()):
+    """Verweise, die das Skript nicht sicher ersetzen kann: alte IDs, „Abschnitt N.M“, „Kapitel N“."""
     out = []
-    pats = [re.escape(i) for i in ids] + [rf'Abschnitt(?:s)? {re.escape(n)}\b' for n in numbers]
+    pats = ([re.escape(i) for i in ids] + [rf'Abschnitt(?:s)? {re.escape(n)}\b' for n in numbers]
+            + [rf'Kapitel {re.escape(n)}\b' for n in chapter_numbers])
     rx = re.compile('|'.join(pats)) if pats else None
     for f in book_files(base) if rx else []:
         for i, line in enumerate(f.read_text(encoding='utf-8').splitlines(), start=1):
+            if chapter_numbers and re.match(r'# Kapitel \d+ [–-]', line):
+                continue   # neu nummerierte Kapitelüberschrift, kein Verweis
             if rx.search(line):
                 out.append(f'{f.relative_to(base)}:{i}')
     return out
@@ -430,13 +439,13 @@ def retire(base, config, text, ch, sec, action, into=None, manuscript_mode=None,
     return text, record, repl, num
 
 
-def finish(base, config, text, records, repl, ids, numbers):
+def finish(base, config, text, records, repl, ids, numbers, chapter_numbers=()):
     if records:
         text = add_retired(text, records)
     (base / 'ghostwriter.yml').write_text(text, encoding='utf-8')
     renumber(base, config)
     changed = update_links(base, repl)
-    left = leftovers(base, [i for i in ids if i not in repl or repl[i] == i], numbers)
+    left = leftovers(base, [i for i in ids if i not in repl or repl[i] == i], numbers, chapter_numbers)
     return changed, left
 
 
@@ -466,6 +475,77 @@ def cmd_remove(base, ref, into=None, confirm=False, manuscript_mode=None):
     text, rec, repl, num = retire(base, config, text, ch, sec, 'removed', confirm=confirm)
     changed, left = finish(base, config, text, [rec], repl, [sec['id']], [num])
     return report(config, 'entfernt', [rec], changed, left)
+
+
+def archive_chapter(base, ch):
+    """Kapitelordner samt Laufdateien nach archiv/ verschieben (#948)."""
+    name = Path(ch['path']).name
+    dst, n = base / 'archiv' / name, 2
+    while dst.exists():
+        dst, n = base / 'archiv' / f'{name}-{n}', n + 1
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(base / ch['path']), str(dst))
+    return dst
+
+
+def cmd_chapter_remove(base, ref, confirm=False):
+    """Ganzes Kapitel entfernen (#948): Ordner nach archiv/, Kapitel und Abschnitte in structure.retired,
+    folgende Kapitel neu nummeriert. Die IDs behalten ihr altes Kapitelpräfix (wie move)."""
+    text, config = load(base)
+    ch = chapter_of(config, ref)
+    chapters = config['structure']['chapters']
+    if len(chapters) == 1:
+        raise SystemExit('Das Buch braucht mindestens ein Kapitel')
+    check_unlocked(base, *ch['sections'])
+    ci = chapters.index(ch) + 1
+    if not confirm and any(has_manuscript(read_section(base, s)[1]) for s in ch['sections']):
+        raise SystemExit(f'Kapitel {ci} „{ch["title"]}“ hat Manuskripte; entfernen nur mit --confirm '
+                         '(der Kapitelordner wandert nach archiv/).')
+    dst = archive_chapter(base, ch)
+    records = [{'id': ch['id'], 'title': ch['title'], 'action': 'removed', 'at': today(),
+                'archive': str(dst.relative_to(base))}]
+    repl = {ch['path']: records[0]['archive']}
+    for sec in ch['sections']:
+        archive = str((dst / Path(sec['path']).relative_to(ch['path'])).relative_to(base))
+        records.append({'id': sec['id'], 'title': sec['title'], 'action': 'removed', 'at': today(), 'archive': archive})
+        repl[sec['path']] = archive
+    text, _ = remove_entry(text, ch['id'])
+    rest = [c for c in chapters if c['id'] != ch['id']]
+    config['structure']['chapters'] = rest
+    wf = config.get('workflow') or {}
+    own = {s['id'] for s in ch['sections']}
+    if wf.get('current_chapter_id') == ch['id']:
+        new = rest[min(ci - 1, len(rest) - 1)]
+        text = re.sub(rf'(?m)^(\s*current_chapter_id:\s*).*$', lambda m: m.group(1) + new['id'], text, count=1)
+        if wf.get('current_section_id') in own:
+            text = set_current(text, wf['current_section_id'], (new['sections'] or [{}])[0].get('id'))
+    elif wf.get('current_section_id') in own:
+        text = set_current(text, wf['current_section_id'], None)
+    changed, left = finish(base, config, text, records, repl, [s['id'] for s in ch['sections']], [], [str(ci)])
+    lines = [f'✓ Kapitel {ci} „{ch["title"]}“ entfernt, Ordner aufbewahrt: {records[0]["archive"]}',
+             f'✓ {len(ch["sections"])} Abschnitte in structure.retired eingetragen (IDs behalten ihr Kapitelpräfix)']
+    if changed:
+        lines.append('Verweise angepasst: ' + ', '.join(changed))
+    if left:
+        lines.append('⚠️ Bitte prüfen (alte Nummer oder ID): ' + ', '.join(left))
+    return '\n'.join(lines) + '\n'
+
+
+def cmd_chapter_export(base, ref, target):
+    """Kapitel für einen anderen Band bereitlegen (#948): Ordner samt Laufdateien kopieren, das Buch bleibt unverändert."""
+    _, config = load(base)
+    ch = chapter_of(config, ref)
+    dst = Path(target).expanduser()
+    if not dst.is_absolute():
+        dst = Path.cwd() / dst
+    folder = dst / Path(ch['path']).name
+    if folder.exists():
+        raise SystemExit(f'{folder} gibt es schon; bitte einen freien Zielordner wählen')
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(base / ch['path'], folder)
+    return (f'✓ Kapitel „{ch["title"]}“ mit {len(ch["sections"])} Abschnitten bereitgelegt: {folder}\n'
+            'Die IDs behalten ihr Kapitelpräfix; im neuen Band über section.add bzw. section.move einordnen. '
+            'Das Buch selbst ist unverändert.\n')
 
 
 def cmd_move(base, ref, chapter_ref, position=None):
@@ -689,6 +769,12 @@ def main(argv=None):
     ro.add_argument('--after')
     su = sub.add_parser('subsections')
     su.add_argument('state', choices=('on', 'off'))
+    cr = sub.add_parser('chapter-remove')
+    cr.add_argument('chapter')
+    cr.add_argument('--confirm', action='store_true')
+    ce = sub.add_parser('chapter-export')
+    ce.add_argument('chapter')
+    ce.add_argument('--to', required=True, help='Zielordner für den späteren Band')
     a = ap.parse_args(argv)
     base = a.project.resolve()
     if a.cmd == 'subsections':
@@ -703,6 +789,10 @@ def main(argv=None):
         out = cmd_merge(base, a.sources, a.target, a.manuscript)
     elif a.cmd == 'remove':
         out = cmd_remove(base, a.section, a.into, a.confirm, a.manuscript)
+    elif a.cmd == 'chapter-remove':
+        out = cmd_chapter_remove(base, a.chapter, a.confirm)
+    elif a.cmd == 'chapter-export':
+        out = cmd_chapter_export(base, a.chapter, a.to)
     else:
         out = cmd_move(base, a.section, a.chapter, a.position)
     sys.stdout.write(out)

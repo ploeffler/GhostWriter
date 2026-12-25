@@ -2136,8 +2136,10 @@ async function setStore(){
   return o;
 }
 /* Plugins (#816, Q30): je Buch in ghostwriter.yml unter plugins.<name>; nicht eingetragen = aus.
-   Angezeigt werden eingeschaltete, eingespielte, vorgeschlagene und Plugins mit eigenen Daten. */
+   Angezeigt werden der Katalog aus plugins.defaults.meta, eingeschaltete, eingespielte, vorgeschlagene
+   und Plugins mit eigenen Daten (#1919). */
 const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
+const PLUGIN_LIBRARY = new Set(["sammelband"]);   // bibliotheksweit (#1579), gehört in die Bibliothek-Einstellungen
 function pluginLang(){
   let v = "";
   try { if (typeof store !== "undefined" && store && store.get) v = store.get("gw.lang") || ""; } catch (e) {}
@@ -2284,12 +2286,26 @@ function pluginStatus(){
   const n = pluginNames().size;
   return n ? {state:"ok", text:n + " eingeschaltet"} : {state:"none", text:"keine eingeschaltet"};
 }
+function pluginKindKey(value){
+  return String(value == null ? "" : value).toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]+/g, "");
+}
+function pluginCatalog(manifest){
+  const d = ((manifest || {}).plugins || {}).defaults || {};
+  const meta = d.meta && typeof d.meta === "object" && !Array.isArray(d.meta) ? d.meta : {}, out = new Set();
+  for (const [name, entry] of Object.entries(meta)){
+    if (!PLUGIN_NAME.test(name) || PLUGIN_LIBRARY.has(name)) continue;
+    const level = entry && typeof entry === "object" && !Array.isArray(entry) ? String(entry.level || "book") : "book";
+    if (level !== "book") continue;
+    out.add(name);
+  }
+  return out;
+}
 function pluginSuggestions(cfg, manifest){
   const d = ((manifest || {}).plugins || {}).defaults || {}, base = Array.isArray(d.base) ? d.base : [];
   const types = d.book_types && typeof d.book_types === "object" ? d.book_types : {};
-  const kind = String(((cfg || {}).project || {}).book_type || "").toLocaleLowerCase("de").split(/\s+/).filter(Boolean).join(" ");
+  const kind = pluginKindKey(((cfg || {}).project || {}).book_type);
   const out = new Map(base.filter(n => PLUGIN_NAME.test(n)).map(n => [n, "base"]));
-  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => kind.includes(String(k).toLocaleLowerCase("de"))) && !out.has(name)) out.set(name, "book_type");
+  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => { const key = pluginKindKey(k); return key && kind.includes(key); }) && !out.has(name)) out.set(name, "book_type");
   return out;
 }
 async function pluginDirNames(dir){
@@ -2304,12 +2320,13 @@ async function pluginData(){
   let manifest = {};
   try { manifest = window.jsyaml.load((await getFile("ghostwriter-manifest.yml", S.readRef, false)).text) || {}; } catch (e) {}
   const [installed, data] = await Promise.all([pluginDirNames(".ghostwriter/plugins"), pluginDirNames("plugins")]);
-  const sug = pluginSuggestions(cfg, manifest), names = [...new Set([...Object.keys(on), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
+  const cat = pluginCatalog(manifest), sug = pluginSuggestions(cfg, manifest),
+    names = [...new Set([...Object.keys(on), ...cat.keys(), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
   await Promise.all([...installed].map(async n => { try { metas[n] = window.jsyaml.load((await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, S.readRef, false)).text) || {}; } catch (e) { metas[n] = null; } }));
   const rows = names.map(n => {
     const m = metas[n], meta = pluginMeta(manifest, n, m);
     const own = on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? on[n] : {}, schema = m && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings) ? m.settings : null;
-    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : "unset", reason:sug.get(n) || "",
+    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : cat.has(n) ? "catalog" : "unset", reason:sug.get(n) || "",
       installed:installed.has(n), data:data.has(n), title:meta.title, version:m ? String(m.version || "") : "",
       description:meta.description, schema, settings:own, missing:pluginMissing(schema, own),
       own:Object.keys(own)};
@@ -2327,6 +2344,7 @@ function pluginBody(pd){
     if (r.origin === "default") bits.push(r.reason === "base" ? "Vorschlag Grundpaket" : "Vorschlag Buchtyp");
     else if (r.enabled) bits.push("eingeschaltet");
     else if (r.installed) bits.push("eingespielt, aus");
+    else if (r.origin === "catalog") bits.push("verfügbar");
     if (r.enabled && !r.installed) bits.push("noch nicht eingespielt");
     if (r.data) bits.push("Daten vorhanden");
     if (r.own.length) bits.push("eigene Einstellungen: " + r.own.join(", "));
@@ -2335,7 +2353,7 @@ function pluginBody(pd){
     const config = r.enabled ? (Object.keys(pluginSchemaProps(r.schema)).length ? `<button class="btn" data-act="lib-plugin-config" data-plugin="${esc(r.name)}">Konfigurieren</button>${pluginSettingsForm(r)}` : '<span class="dim">keine Einstellungen</span>') : "";
     return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div>${config}</td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
   }).join("");
-  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
+  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Alle verfügbaren Buch-Plugins stehen zur Auswahl; Vorschläge für das Grundpaket und den Buchtyp sind markiert. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
     <table class="kv"><tr><th>Plugin</th><th>Stand</th></tr>${tr}</table>
     <button class="btn" data-act="set-plugins-save">Auswahl speichern</button><div id="setplugins" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>`;
@@ -2528,13 +2546,13 @@ async function kiTestServer(){
   } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
 }
 /* Verbindung und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
-async function kiSaveProvider(){
+async function kiSaveProvider(keep){
   if (!S.book || S.view === "library-settings") return kiSaveLibrary();   /* Bibliothek-Einstellungen schreiben ai.yml, auch bei offenem Buch (#1382) */
   const prov = (($("ki-prov") || {}).value || ""), model = kiModelValue();
   if (!prov) throw {message:"Bitte eine KI-Verbindung wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
-  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
+  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(keep); }
   if (!confirm("KI-Verbindung ändern?\n\nVerbindung: " + kiProviderName(prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
   const a = await GW_PORTS.git.account({fresh:true});
   return GW_PORTS.git.withAccount(a, async guard => {
@@ -2547,7 +2565,7 @@ async function kiSaveProvider(){
     const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
     if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
     S.msg = savedMsg("KI-Verbindung gespeichert.", await commit(diff, "KI-Verbindung geändert", {action:"project.providers.update"}));
-    return kiSaveBack();
+    return kiSaveBack(keep);
   });
 }
 /* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
@@ -2582,25 +2600,25 @@ async function kiSaveLibrary(){
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return kiSaveBack();
 }
-async function ohBookConsentSet(optOut){
+async function ohBookConsentSet(optOut, keep){
   if (!S.book) throw {message:"Die Buch-Zustimmung braucht ein geöffnetes Buch."};
   needWrite(); const denied = roleWhy("project.settings.update"); if (denied) throw {message:denied};
-  if (optOut === ohBookOptOut()) return bookSettingsBack() || settingsView("ki");
+  if (optOut === ohBookOptOut()) return keep ? psExtraOpen("consent", true) : bookSettingsBack() || settingsView("ki");
   if (!confirm(optOut ? "Dieses Buch von der Cloud-Übertragung ausnehmen?\n\nOpenHands-Aufträge für dieses Buch starten nicht mehr. Die Bibliothekszustimmung bleibt unverändert." : "Widerspruch dieses Buchs aufheben?\n\nEs gilt wieder die Zustimmung der Bibliothek.")) return;
   const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), text = libYamlScalar(cur.text, "cloud_consent", optOut ? false : undefined);
   const data = window.jsyaml.load(text) || {};
   if (optOut && data.cloud_consent !== false) throw {message:"Der Widerspruch ließ sich nicht sicher schreiben. Es wurde nichts gespeichert."};
   if (!optOut && "cloud_consent" in data) throw {message:"Der Widerspruch ließ sich nicht sicher entfernen. Es wurde nichts gespeichert."};
   const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return bookSettingsBack() || settingsView("ki"); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return keep ? psExtraOpen("consent", true) : bookSettingsBack() || settingsView("ki"); }
   await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
   if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
   S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
-  return bookSettingsBack() || librarySettingsView("zugang");
+  return keep ? psExtraOpen("consent", true) : bookSettingsBack() || librarySettingsView("zugang");
 }
 /* Rücksprünge landen seit #1773 im Reiter „Verbindungen“ der Bibliothek-Einstellungen; ein Buchformular kehrt
    weiter in die Projektübersicht zurück (#1382). */
-function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
+function kiSaveBack(keep){ if (keep && typeof psExtraOpen === "function") return psExtraOpen("ki", true); return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
 /* Ein Buchformular in den Bucheinstellungen (#1382) kehrt in die Projektübersicht zurück, nicht in die App-Einstellungen. */
 function bookSettingsBack(){ if (S.view !== "project-settings-extra") return null; S.psExtra = null; return show("project"); }
 function kiKeysBack(){ return librarySettingsView("zugang"); }

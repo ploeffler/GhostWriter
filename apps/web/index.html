@@ -6494,7 +6494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.0.1", APP_BUILD = "eb138f5c7f4f", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.0.1", APP_BUILD = "fdadb124d26b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7438,10 +7438,15 @@ document.addEventListener("click", ev => { libsetRepoKlick(ev).catch(e => { if (
 /* ---------- Bibliotheksweite Plugins (#1579, Stufe 2): Einschalten per Klick ----------
    Ein Plugin mit `level: library` (z. B. sammelband) wird nicht je Buch, sondern für die ganze Bibliothek
    in assistant.yml auf dem Standard-Branch eingeschaltet (Kernschalter #1883). Die Karte zeigt die
-   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`); ein Klick
+   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`), dazu die bekannten
+   bibliotheksweiten Plugins aus LIB_PLUGIN_KNOWN auch ohne Eintrag (#1918); ein Klick
    schreibt `plugins.<name>.enabled`. Nur `level: library` lässt sich hier einschalten. Das Programm selbst
    holt der nächste Update-Lauf. */
 const LIB_PLUGIN_TOKEN = /^[a-z][a-z0-9-]*$/;
+/* Bekannte bibliotheksweite Plugins (#1918, Q575): stehen hier fest, damit sich ein Plugin auch in einer
+   Bibliothek ohne Eintrag in assistant.yml und ohne eingespielte Datei einschalten lässt; bisher zeigte die
+   Karte in diesem Fall nur einen Leertext ohne Kästchen (Henne-Ei). */
+const LIB_PLUGIN_KNOWN = [{name:"sammelband", level:"library", title:{de:"Sammelband", en:"Collected volume"}}];
 function libPluginEntries(){
   const p = SET.assistant && SET.assistant.plugins;
   return p && typeof p === "object" && !Array.isArray(p) ? p : {};
@@ -7453,7 +7458,9 @@ async function libPluginsData(){
     const rows = await GW_PORTS.git.listDir(".ghostwriter/plugins", "");
     dirs = new Set((rows || []).filter(f => f && f.type === "dir" && LIB_PLUGIN_TOKEN.test(f.name)).map(f => f.name));
   } catch (e) { dirs = new Set(); }
-  const names = [...new Set([...Object.keys(entries), ...dirs])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
+  const known = {};
+  LIB_PLUGIN_KNOWN.forEach(k => { known[k.name] = k; });
+  const names = [...new Set([...Object.keys(entries), ...dirs, ...Object.keys(known)])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
   const metas = {};
   await Promise.all(names.map(async n => {
     if (!dirs.has(n)) { metas[n] = null; return; }
@@ -7463,26 +7470,29 @@ async function libPluginsData(){
     } catch (e) { metas[n] = null; }
   }));
   return names.map(n => {
-    const meta = metas[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
+    const meta = metas[n] || known[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
     return {name:n, installed:!!metas[n], level, version:String(meta.version || ""),
       title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library"};
   });
 }
-function libPluginsCardHtml(rows){
-  const on = rows.filter(r => r.enabled && r.allowed && r.installed).length;
+function libPluginsCardHtml(rows, pluginsFile){
+  const on = rows.filter(r => r.enabled && r.allowed).length;
   const body = rows.length ? `<table class="kv"><tr><th>Plugin</th><th>Zustand</th><th>Eingeschaltet</th></tr>${rows.map(r => {
     const state = !r.allowed ? `<span class="dim">kein bibliotheksweites Plugin (level: ${esc(r.level)})</span>`
-      : !r.installed ? `<span class="dim">noch nicht eingespielt – der nächste Update-Lauf holt es</span>`
+      : !r.installed ? `<span class="dim">fehlt noch – wird beim nächsten Update-Lauf eingespielt</span>`
       : r.enabled ? "eingeschaltet" : "aus";
     const box = r.allowed
       ? `<input type="checkbox" data-act="lib-plugin-toggle" data-name="${esc(r.name)}" ${r.enabled ? "checked" : ""} aria-label="${esc(r.title)} einschalten">`
       : `<span class="dim">–</span>`;
     return `<tr><td><b>${esc(r.title)}</b><div class="dim"><code>${esc(r.name)}</code>${r.version ? " · " + esc(r.version) : ""}</div></td><td>${state}</td><td>${box}</td></tr>`;
-  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin eingetragen. Ein Sammelband entsteht aus <code>plugins/sammelband/&lt;slug&gt;.yml</code> auf dem Standard-Branch; das Plugin schaltest du hier ein.</p>`;
-  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
+  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin bekannt.</p>`;
+  const missing = !pluginsFile
+    ? `<p class="dim" style="margin:6px 0">Die Datei <code>ghostwriter-plugins.yml</code> (Karte „Plugin-Quelle und Stand“) entsteht erst beim ersten Update-Lauf nach dem Einschalten; bis dahin steht nur der Eintrag in <code>assistant.yml</code>.</p>`
+    : "";
+  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}${missing}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
 }
 async function libPluginsCard(){
-  try { return libPluginsCardHtml(await libPluginsData()); }
+  try { return libPluginsCardHtml(await libPluginsData(), SET.libFiles ? SET.libFiles.plugins : null); }
   catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
 }
 /* assistant.yml: plugins.<name>.enabled setzen, alles andere bleibt (Kommentare gehen beim Schreiben verloren). */
@@ -9658,8 +9668,10 @@ async function setStore(){
   return o;
 }
 /* Plugins (#816, Q30): je Buch in ghostwriter.yml unter plugins.<name>; nicht eingetragen = aus.
-   Angezeigt werden eingeschaltete, eingespielte, vorgeschlagene und Plugins mit eigenen Daten. */
+   Angezeigt werden der Katalog aus plugins.defaults.meta, eingeschaltete, eingespielte, vorgeschlagene
+   und Plugins mit eigenen Daten (#1919). */
 const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
+const PLUGIN_LIBRARY = new Set(["sammelband"]);   // bibliotheksweit (#1579), gehört in die Bibliothek-Einstellungen
 function pluginLang(){
   let v = "";
   try { if (typeof store !== "undefined" && store && store.get) v = store.get("gw.lang") || ""; } catch (e) {}
@@ -9806,12 +9818,26 @@ function pluginStatus(){
   const n = pluginNames().size;
   return n ? {state:"ok", text:n + " eingeschaltet"} : {state:"none", text:"keine eingeschaltet"};
 }
+function pluginKindKey(value){
+  return String(value == null ? "" : value).toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]+/g, "");
+}
+function pluginCatalog(manifest){
+  const d = ((manifest || {}).plugins || {}).defaults || {};
+  const meta = d.meta && typeof d.meta === "object" && !Array.isArray(d.meta) ? d.meta : {}, out = new Set();
+  for (const [name, entry] of Object.entries(meta)){
+    if (!PLUGIN_NAME.test(name) || PLUGIN_LIBRARY.has(name)) continue;
+    const level = entry && typeof entry === "object" && !Array.isArray(entry) ? String(entry.level || "book") : "book";
+    if (level !== "book") continue;
+    out.add(name);
+  }
+  return out;
+}
 function pluginSuggestions(cfg, manifest){
   const d = ((manifest || {}).plugins || {}).defaults || {}, base = Array.isArray(d.base) ? d.base : [];
   const types = d.book_types && typeof d.book_types === "object" ? d.book_types : {};
-  const kind = String(((cfg || {}).project || {}).book_type || "").toLocaleLowerCase("de").split(/\s+/).filter(Boolean).join(" ");
+  const kind = pluginKindKey(((cfg || {}).project || {}).book_type);
   const out = new Map(base.filter(n => PLUGIN_NAME.test(n)).map(n => [n, "base"]));
-  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => kind.includes(String(k).toLocaleLowerCase("de"))) && !out.has(name)) out.set(name, "book_type");
+  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => { const key = pluginKindKey(k); return key && kind.includes(key); }) && !out.has(name)) out.set(name, "book_type");
   return out;
 }
 async function pluginDirNames(dir){
@@ -9826,12 +9852,13 @@ async function pluginData(){
   let manifest = {};
   try { manifest = window.jsyaml.load((await getFile("ghostwriter-manifest.yml", S.readRef, false)).text) || {}; } catch (e) {}
   const [installed, data] = await Promise.all([pluginDirNames(".ghostwriter/plugins"), pluginDirNames("plugins")]);
-  const sug = pluginSuggestions(cfg, manifest), names = [...new Set([...Object.keys(on), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
+  const cat = pluginCatalog(manifest), sug = pluginSuggestions(cfg, manifest),
+    names = [...new Set([...Object.keys(on), ...cat.keys(), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
   await Promise.all([...installed].map(async n => { try { metas[n] = window.jsyaml.load((await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, S.readRef, false)).text) || {}; } catch (e) { metas[n] = null; } }));
   const rows = names.map(n => {
     const m = metas[n], meta = pluginMeta(manifest, n, m);
     const own = on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? on[n] : {}, schema = m && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings) ? m.settings : null;
-    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : "unset", reason:sug.get(n) || "",
+    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : cat.has(n) ? "catalog" : "unset", reason:sug.get(n) || "",
       installed:installed.has(n), data:data.has(n), title:meta.title, version:m ? String(m.version || "") : "",
       description:meta.description, schema, settings:own, missing:pluginMissing(schema, own),
       own:Object.keys(own)};
@@ -9849,6 +9876,7 @@ function pluginBody(pd){
     if (r.origin === "default") bits.push(r.reason === "base" ? "Vorschlag Grundpaket" : "Vorschlag Buchtyp");
     else if (r.enabled) bits.push("eingeschaltet");
     else if (r.installed) bits.push("eingespielt, aus");
+    else if (r.origin === "catalog") bits.push("verfügbar");
     if (r.enabled && !r.installed) bits.push("noch nicht eingespielt");
     if (r.data) bits.push("Daten vorhanden");
     if (r.own.length) bits.push("eigene Einstellungen: " + r.own.join(", "));
@@ -9857,7 +9885,7 @@ function pluginBody(pd){
     const config = r.enabled ? (Object.keys(pluginSchemaProps(r.schema)).length ? `<button class="btn" data-act="lib-plugin-config" data-plugin="${esc(r.name)}">Konfigurieren</button>${pluginSettingsForm(r)}` : '<span class="dim">keine Einstellungen</span>') : "";
     return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div>${config}</td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
   }).join("");
-  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
+  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Alle verfügbaren Buch-Plugins stehen zur Auswahl; Vorschläge für das Grundpaket und den Buchtyp sind markiert. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
     <table class="kv"><tr><th>Plugin</th><th>Stand</th></tr>${tr}</table>
     <button class="btn" data-act="set-plugins-save">Auswahl speichern</button><div id="setplugins" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>`;
@@ -10050,13 +10078,13 @@ async function kiTestServer(){
   } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
 }
 /* Verbindung und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
-async function kiSaveProvider(){
+async function kiSaveProvider(keep){
   if (!S.book || S.view === "library-settings") return kiSaveLibrary();   /* Bibliothek-Einstellungen schreiben ai.yml, auch bei offenem Buch (#1382) */
   const prov = (($("ki-prov") || {}).value || ""), model = kiModelValue();
   if (!prov) throw {message:"Bitte eine KI-Verbindung wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
-  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
+  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(keep); }
   if (!confirm("KI-Verbindung ändern?\n\nVerbindung: " + kiProviderName(prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
   const a = await GW_PORTS.git.account({fresh:true});
   return GW_PORTS.git.withAccount(a, async guard => {
@@ -10069,7 +10097,7 @@ async function kiSaveProvider(){
     const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
     if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
     S.msg = savedMsg("KI-Verbindung gespeichert.", await commit(diff, "KI-Verbindung geändert", {action:"project.providers.update"}));
-    return kiSaveBack();
+    return kiSaveBack(keep);
   });
 }
 /* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
@@ -10104,25 +10132,25 @@ async function kiSaveLibrary(){
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return kiSaveBack();
 }
-async function ohBookConsentSet(optOut){
+async function ohBookConsentSet(optOut, keep){
   if (!S.book) throw {message:"Die Buch-Zustimmung braucht ein geöffnetes Buch."};
   needWrite(); const denied = roleWhy("project.settings.update"); if (denied) throw {message:denied};
-  if (optOut === ohBookOptOut()) return bookSettingsBack() || settingsView("ki");
+  if (optOut === ohBookOptOut()) return keep ? psExtraOpen("consent", true) : bookSettingsBack() || settingsView("ki");
   if (!confirm(optOut ? "Dieses Buch von der Cloud-Übertragung ausnehmen?\n\nOpenHands-Aufträge für dieses Buch starten nicht mehr. Die Bibliothekszustimmung bleibt unverändert." : "Widerspruch dieses Buchs aufheben?\n\nEs gilt wieder die Zustimmung der Bibliothek.")) return;
   const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), text = libYamlScalar(cur.text, "cloud_consent", optOut ? false : undefined);
   const data = window.jsyaml.load(text) || {};
   if (optOut && data.cloud_consent !== false) throw {message:"Der Widerspruch ließ sich nicht sicher schreiben. Es wurde nichts gespeichert."};
   if (!optOut && "cloud_consent" in data) throw {message:"Der Widerspruch ließ sich nicht sicher entfernen. Es wurde nichts gespeichert."};
   const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return bookSettingsBack() || settingsView("ki"); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return keep ? psExtraOpen("consent", true) : bookSettingsBack() || settingsView("ki"); }
   await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
   if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
   S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
-  return bookSettingsBack() || librarySettingsView("zugang");
+  return keep ? psExtraOpen("consent", true) : bookSettingsBack() || librarySettingsView("zugang");
 }
 /* Rücksprünge landen seit #1773 im Reiter „Verbindungen“ der Bibliothek-Einstellungen; ein Buchformular kehrt
    weiter in die Projektübersicht zurück (#1382). */
-function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
+function kiSaveBack(keep){ if (keep && typeof psExtraOpen === "function") return psExtraOpen("ki", true); return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
 /* Ein Buchformular in den Bucheinstellungen (#1382) kehrt in die Projektübersicht zurück, nicht in die App-Einstellungen. */
 function bookSettingsBack(){ if (S.view !== "project-settings-extra") return null; S.psExtra = null; return show("project"); }
 function kiKeysBack(){ return librarySettingsView("zugang"); }
@@ -17663,6 +17691,7 @@ async function psOutputData(){
 async function psOpen(widgetName, load, what, keepMsg){
   if (!S.book){ S.msg = {kind:"info", html:esc(`${what} gehören zu einem Buch. Öffne zuerst ein Buch.`)}; return show("library"); }
   S.from = here(); if (!keepMsg) S.msg = null; busy(`${what} werden geladen …`);
+  if (widgetName === "projekteinstellungen") S.psGeneralDirty = false;
   try { return form(widgetName, await load()); }
   catch (e) { S.msg = {kind:"err", html:`<b>${esc(what)} ließen sich nicht laden.</b> ${esc(errText(e))}`}; S.from = null; return show("project"); }
 }
@@ -17818,8 +17847,45 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
    und damit hier, nicht in den allgemeinen Einstellungen. */
 const PS_EXTRA = {website:"Website (Buch)", ai_disclosure:"KI-Angabe im Buch", rules:"Grundregeln", analysis:"Analyse-Einstellungen", providers:"KI-Verbindungen des Buchs",
   provider:"KI-Verbindung (Buch)", plugins:"Plugins im Buch", consent:"Cloud-Übertragung (Buch)"};
+/* Tabs der Bucheinstellungen (#1920): Allgemein ist das Widget, die übrigen Seiten stehen als Reiter darüber.
+   Die drei KI-Unterseiten teilen sich einen Reiter, behalten aber ihre getrennten Speicherwege. */
+const PS_TABS = [{key:"general", label:"Allgemein"}, {key:"website", label:"Website"}, {key:"ki", label:"KI"}, {key:"rules", label:"Grundregeln"},
+  {key:"analysis", label:"Analyse"}, {key:"plugins", label:"Plugins"}, {key:"consent", label:"Cloud"}];
+const PS_TAB_ALIAS = {providers:"ki", provider:"ki", ai_disclosure:"ki"};
 /* Die Website des Buchs speichert mit derselben Aktion wie die Bucheinstellungen (#1766, Q480). */
 const PS_EXTRA_ACTION = {website:"project.settings.update"};
+function psTabOf(kind){ return PS_TAB_ALIAS[kind] || kind; }
+function psTabTitle(kind){ return kind === "ki" ? "KI" : PS_EXTRA[kind] || kind; }
+function psTabButtons(active){
+  return PS_TABS.map(t => `<button type="button" class="set-tab${t.key === active ? " on" : ""}" role="tab" id="ps-tab-${t.key}" aria-selected="${t.key === active}" aria-controls="ps-panel-${t.key}" data-ps-tab="${t.key}">${esc(t.label)}</button>`).join("");
+}
+function psTabBar(active){
+  return `<div class="set-tabs ps-tabs" role="tablist" aria-label="Bucheinstellungen">${psTabButtons(active)}</div>`;
+}
+function psTabGo(key){
+  if (!PS_TABS.some(t => t.key === key)) return;
+  const st = S.psExtra, dirty = S.view === "project-settings-extra" ? !!(st && st.dirty) : !!S.psGeneralDirty;
+  if (dirty && !confirm("Änderungen in diesem Reiter sind nicht gespeichert. Trotzdem wechseln?")) return;
+  S.psGeneralDirty = false;
+  if (key === "general") return psOpen("projekteinstellungen", psSettingsData, "Bucheinstellungen");
+  return psExtraOpen(key);
+}
+function psBindTabs(root){
+  const bar = root && root.querySelector ? root.querySelector(".ps-tabs") : null;
+  if (!bar) return;
+  bar.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ps-tab]"); if (b) psTabGo(b.dataset.psTab); });
+  bar.addEventListener("keydown", e => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const bs = [...bar.querySelectorAll("[data-ps-tab]")], i = bs.indexOf(document.activeElement);
+    const n = e.key === "Home" ? 0 : e.key === "End" ? bs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + bs.length) % bs.length;
+    e.preventDefault(); bs[n].focus(); bs[n].click();
+  });
+}
+function psBindDirty(st, form){
+  if (!form || !form.addEventListener) return;
+  const mark = () => { st.dirty = true; };
+  form.addEventListener("input", mark); form.addEventListener("change", mark);
+}
 const PS_RULES = {
   facts:{nonfiction:{ai_settings:{hallucination_policy:"strict", source_policy:"required", uncertainty_policy:"explicit"}}, fiction:{ai_settings:{hallucination_policy:"standard", source_policy:"recommended", uncertainty_policy:"normal"}}},
   creativity:{careful:{ai_settings:{creativity:"conservative", web_research:"mandatory"}}, balanced:{ai_settings:{creativity:"balanced", web_research:"research"}}, free:{ai_settings:{creativity:"creative", web_research:"research"}}},
@@ -18053,17 +18119,20 @@ function psWebHtml(cfg, o){
   return html;
 }
 
-async function psExtraOpen(kind){
+async function psExtraOpen(kind, keepMsg){
+  const tab = psTabOf(kind);
   if (!S.book){ S.msg = {kind:"info",html:esc("Öffne zuerst ein Buch.")}; return show("library"); }
-  S.from = here(); S.msg = null; busy(`${PS_EXTRA[kind]} werden geladen …`);
+  S.from = here(); if (!keepMsg) S.msg = null; busy(`${psTabTitle(tab)} werden geladen …`);
   try {
     const scope = psScope(), cfg = await psLoad(), a = await GW_PORTS.git.account({fresh:true});
-    const st = {kind,cfg,scope,account:a,seen:S.psSeen,readRef:S.readRef,head:S.head || "",used:{},catalog:{}};
-    if (kind === "rules") st.policy = (window.jsyaml.load((await getFile("workflow.yml",S.readRef,true)).text) || {}).global_ai_policy || {};
-    if (kind === "providers" || kind === "ai_disclosure") st.catalog = window.jsyaml.load((await getFile("providers.yml",S.readRef,true)).text) || {};
-    if (kind === "ai_disclosure") st.used = await psUsage(cfg);
-    if (kind === "plugins") st.plugins = await pluginData();
-    if (kind === "website"){ st.inSeries = !!psWebSeries(); st.standaloneKnown = st.inSeries ? await psStandaloneKnown() : false; }
+    const st = {kind:tab,focus:kind !== tab ? kind : "",cfg,scope,account:a,seen:S.psSeen,readRef:S.readRef,head:S.head || "",used:{},catalog:{}};
+    if (tab === "rules") st.policy = (window.jsyaml.load((await getFile("workflow.yml",S.readRef,true)).text) || {}).global_ai_policy || {};
+    if (tab === "ki"){
+      try { st.catalog = window.jsyaml.load((await getFile("providers.yml",S.readRef,true)).text) || {}; } catch (e) { st.catalog = {}; }
+      try { st.used = await psUsage(cfg); } catch (e) { st.used = {}; }
+    }
+    if (tab === "plugins") st.plugins = await pluginData();
+    if (tab === "website"){ st.inSeries = !!psWebSeries(); st.standaloneKnown = st.inSeries ? await psStandaloneKnown() : false; }
     if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
     S.psExtra = st; return psExtraRender(st);
   } catch (e){ S.msg = failMsg(e); return show("project"); }
@@ -18082,13 +18151,78 @@ function psLegacyHint(ap){
   if (!rs.length) return "";
   return `<p class="dim" role="status">Altwerte: ${esc(rs.map(r => PS_ROLE_LABEL[r]).join(", "))} nennen „native“ als Modell oder „openhands“ als Verbindung. Beides ist kein Modellname; die Einträge bleiben stehen, bis du sie hier änderst.</p>`;
 }
+function psProvidersHtml(st){
+  const ap = st.cfg.ai_providers || {}, rows = [...(st.catalog.providers || []),...(st.catalog.search_tools || []),...(st.catalog.queue_agents || [])].filter(p => p.id !== "manual"); st.services = rows;
+  let html = '<p>Hier stehen die Dienste des Buchs. Nur den Namen eines GitHub-Secrets eintragen, niemals seinen Schlüssel. <a target="_blank" rel="noopener" href="https://github.com/' + esc(S.owner + "/" + S.repo) + '/settings/secrets/actions">GitHub-Secrets öffnen</a></p>';
+  rows.forEach((p,i) => { const s = (ap.services || {})[p.id] || {}; html += `<details class="card"><summary>${esc(p.name || p.id)}</summary>` + psCheckBox(`available_${i}`,"Für dieses Buch verfügbar",(ap.available || []).includes(p.id))
+    + psSelect(`access_${i}`,"Zugriffsart",Object.fromEntries((p.access && p.access.length ? p.access : ["api","app","local","cli","web","github"]).map(v => [v,v])),s.access || (p.access || ["api"])[0])
+    + psInput(`model_${i}`,"Modell",s.model) + psInput(`secret_${i}`,"Name des GitHub-Secrets",s.api_key_secret,"text",'autocomplete="off" pattern="[A-Za-z_][A-Za-z0-9_]*"') + psCheckBox(`github_${i}`,"App mit GitHub verbunden",s.github_connected)
+    + psInput(`plan_${i}`,"Plan",s.plan) + psCheckBox(`free_${i}`,"Gratiskonto",s.tier === "free") + psInput(`cost_${i}`,"Monatliche Kosten",s.monthly_cost,"number",'min="0" step="any"') + psArea(`note_${i}`,"Bemerkung",s.note) + '</details>'; });
+  const opts = Object.assign({"":"Wie Vorgabe",chat:"Aktueller Chat"},Object.fromEntries(rows.map(p => [p.id,p.name || p.id])));
+  for (const role of Object.keys(PS_ROLE_LABEL)) html += psSelect(`role_${role}`,PS_ROLE_LABEL[role],opts,(ap[role] || {}).provider || "");
+  html += psLegacyHint(ap);
+  html += psSelect("queue_agent","Agent für die Warteschlange",Object.assign({manual:"von Hand"},Object.fromEntries((st.catalog.queue_agents || []).map(p => [p.id,p.name || p.id]))),(ap.queue_processing || {}).agent || "manual") + psArea("search_tools","Suchwerkzeuge (Dienst-IDs, eine je Zeile)",((ap.research || {}).search_tools || []).join("\n"));
+  return html;
+}
+function psProviderHtml(){
+  /* Buchwert aus ghostwriter.yml; gespeichert wird mit der Buch-Logik in einstellungen-web.js (project.providers.update). */
+  const p = kiProvider();
+  /* Dieselben Zeilen wie Bibliothek und Serie (#1440): das Buch sieht die wirksamen Werte mit Herkunft und
+     überschreibt nur Verbindung und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
+  const zeilen = `<div style="margin-top:10px"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Verbindung und Modell, Schlüssel und URL kommen aus Serie oder Bibliothek.</p>
+      ${kizTabelle({level:"book", defs:kiAccessRows(), eigen:{}, geerbt:kizEbene({defs:kiAccessRows(), lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
+  return `<p class="dim">KI-Verbindung und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek.</p>${kiLegacyHint()}
+    <label>KI-Verbindung<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
+    <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
+}
+function psDisclosureHtml(st){
+  const a = psDisclosureSettings(st.cfg);
+  return `<p>Die Mindestangabe und das Kennzeichen „KI-unterstützt“ bleiben immer im Buch.</p><blockquote id="psMinimum">${esc(psMinimum(st.cfg,a.functions))}</blockquote>` + psSelect("mode","Angabe",{functions:"Nur Mindestangabe",short:"Mindestangabe und ein Satz",detailed:"Mindestangabe und je Aufgabe",custom:"Mindestangabe und eigener Text"},a.mode)
+    + psSelect("placement","Ort",{imprint:"Impressum",foreword:"Vorwort",afterword:"Nachwort",page:"Eigene Seite am Ende"},a.placement) + psCheckBox("name_services","Dienste im Zusatz namentlich nennen",a.name_services) + psArea("functions","Funktionen im Mustersatz (eine je Zeile, leer = Vorgabe)",(a.functions || []).join("\n"))
+    + `<p class="dim">Protokollierte Aufgaben: ${esc(Object.keys(st.used).join(", ") || "keine abgeschlossenen KI-Läufe")}</p><button class="btn" type="button" id="psSuggest">Zusatz aus den Läufen vorschlagen</button>` + psArea("text","Zusatz (Speichern bestätigt diesen Wortlaut)",a.text) + '<p class="dim">Vorgaben von Verlagen und Plattformen sowie gesetzliche Kennzeichnungspflichten bitte selbst prüfen.</p>';
+}
+function psKiRender(st){
+  S.view = "project-settings-extra";
+  $("app").innerHTML = `<div class="one">${msgBox()}${psTabBar("ki")}<div id="ps-panel-ki" role="tabpanel" aria-labelledby="ps-tab-ki">
+    <h2>KI</h2>
+    <form id="psKiProviders" class="card" data-ps-part="providers" style="display:grid;gap:14px"><h3>KI-Verbindungen des Buchs</h3>${psProvidersHtml(st)}<div id="psKiErrProviders" role="alert"></div><div class="row"><button class="btn pri" type="submit">Speichern</button></div></form>
+    <form id="psKiProvider" class="card" data-ps-part="provider" style="display:grid;gap:14px"><h3>KI-Verbindung (Buch)</h3>${psProviderHtml()}<div id="psKiErrProvider" role="alert"></div><div class="row"><button class="btn pri" type="submit">Speichern</button></div></form>
+    <form id="psKiDisclosure" class="card" data-ps-part="ai_disclosure" style="display:grid;gap:14px"><h3>KI-Angabe im Buch</h3>${psDisclosureHtml(st)}<div id="psKiErrDisclosure" role="alert"></div><div class="row"><button class="btn pri" type="submit">Speichern</button></div></form>
+  </div></div>`;
+  crumbs(); window.scrollTo(0,0);
+  const part = kind => Object.assign({}, st, {kind});
+  for (const [id, kind, err] of [["psKiProviders","providers","psKiErrProviders"],["psKiProvider","provider","psKiErrProvider"],["psKiDisclosure","ai_disclosure","psKiErrDisclosure"]]){
+    const f = $(id); if (!f) continue; psBindDirty(st, f);
+    f.onsubmit = async e => { e.preventDefault(); if (!e.currentTarget.reportValidity()) return;
+      try {
+        if (kind === "provider") return await kiSaveProvider(true);
+        return await psExtraSave(kind, psExtraInput(part(kind), e.currentTarget), {keep:true, form:id, err});
+      } catch (x){ $(err).textContent = errText(x); } };
+  }
+  const f = $("psKiDisclosure");
+  if (f && f.elements && f.elements.mode){
+    const refresh = clear => {
+      if (clear) f.elements.text.value = "";
+      f.elements.text.disabled = f.elements.mode.value === "functions";
+      $("psSuggest").disabled = !["short","detailed"].includes(f.elements.mode.value);
+      $("psMinimum").textContent = psMinimum(st.cfg,psLines(f.elements.functions.value));
+    };
+    f.elements.mode.onchange = () => refresh(true); f.elements.name_services.onchange = () => refresh(true); f.elements.functions.oninput = () => refresh(false); refresh(false);
+    $("psSuggest").onclick = () => { const text = psSuggest(st.used,f.elements.mode.value,f.elements.name_services.checked,st.catalog); if (text) f.elements.text.value = text; else $("psKiErrDisclosure").textContent = "Für diesen Modus und die protokollierten Läufe gibt es keinen Zusatz vorzuschlagen."; };
+  }
+  psBindTabs($("app"));
+  const focusId = {providers:"psKiProviders", provider:"psKiProvider", ai_disclosure:"psKiDisclosure"}[st.focus], target = focusId && $(focusId);
+  if (target && target.scrollIntoView) target.scrollIntoView({block:"start"});
+}
 function psExtraRender(st){
   const cfg = st.cfg, kind = st.kind; let html = "";
+  if (kind === "ki" || kind === "providers" || kind === "provider" || kind === "ai_disclosure") return psKiRender(Object.assign({}, st, {kind:"ki", focus:kind === "ki" ? st.focus : kind}));
   if (kind === "plugins"){   /* Plugin-Auswahl des Buchs: Schalter und Speichern liegen in einstellungen-web.js (#1382). */
     S.view = "project-settings-extra";
-    $("app").innerHTML = `<div class="one">${msgBox()}${pluginBody(st.plugins)}<div class="row" style="margin-top:12px"><button class="btn" id="psExtraCancel">Zurück</button></div></div>`;
+    $("app").innerHTML = `<div class="one">${msgBox()}${psTabBar("plugins")}<div id="ps-panel-plugins" role="tabpanel" aria-labelledby="ps-tab-plugins">${pluginBody(st.plugins)}<div class="row" style="margin-top:12px"><button class="btn" id="psExtraCancel">Zurück zu Allgemein</button></div></div></div>`;
     crumbs(); window.scrollTo(0,0);
-    $("psExtraCancel").onclick = () => { S.psExtra = null; return show("project"); };
+    $("psExtraCancel").onclick = () => psTabGo("general");
+    psBindTabs($("app"));
     return;
   }
   if (kind === "website"){
@@ -18103,16 +18237,6 @@ function psExtraRender(st){
   } else if (kind === "rules"){
     html = '<p>Jede Stufe setzt die Regeln ihrer Gruppe gemeinsam. Lockern braucht einen zweiten, ausdrücklichen Klick. Abschnitt und Kapitel abschließen bleibt immer Pflicht.</p>';
     for (const g of Object.keys(PS_RULES)) html += psSelect(g,({facts:"Faktentreue",creativity:"Kreativität und Recherche",approvals:"Freigaben"})[g],Object.assign({"":"Eigene Werte beibehalten"},PS_LEVELS[g]),psRuleLevel(cfg,g));
-  } else if (kind === "provider"){
-    /* Buchwert aus ghostwriter.yml; gespeichert wird mit der Buch-Logik in einstellungen-web.js (project.providers.update). */
-    const p = kiProvider();
-    /* Dieselben Zeilen wie Bibliothek und Serie (#1440): das Buch sieht die wirksamen Werte mit Herkunft und
-       überschreibt nur Verbindung und Modell; die URL des eigenen Servers steht in der Zeile des Servers. */
-    const zeilen = `<div style="margin-top:10px"><b>KI-Verbindungen</b><p class="dim" style="margin:6px 0">Gleiche Zeilen wie in Bibliothek und Serie. Hier nur zur Ansicht: das Buch überschreibt Verbindung und Modell, Schlüssel und URL kommen aus Serie oder Bibliothek.</p>
-        ${kizTabelle({level:"book", defs:kiAccessRows(), eigen:{}, geerbt:kizEbene({defs:kiAccessRows(), lib:kiAccessRaw(), serie:kiSeriesAi().accesses || {}}), prefix:"ki-buch", status:kiAccessStatus})}</div>`;
-    html = `<p class="dim">KI-Verbindung und Modell des Buchs aus <code>ghostwriter.yml</code> (Herkunft: ${esc(kiOriginText(p.origin))}). Ohne eigene Angabe gilt der Standard der Bibliothek.</p>${kiLegacyHint()}
-      <label>KI-Verbindung<select class="in" id="ki-prov">${kiProviderOptions()}</select></label>
-      <label>Modell${kiModelBox(p.provider, p.model, "in")}</label>` + zeilen;
   } else if (kind === "consent"){
     /* Freigabe-Haken und Widerspruch (#1238, Q397): der Haken steht hier, im Buch. Die Zustimmung selbst gilt für die
        Bibliothek und bleibt in ai.yml (#1384); ein Buch kann nur widersprechen, nie erlauben (#1301). */
@@ -18123,43 +18247,17 @@ function psExtraRender(st){
       + `<p class="dim">Neue Bücher erben die Zustimmung und fragen nicht erneut; ein Widerspruch des Buchs hat Vorrang. Ohne Zustimmung der Bibliothek startet nichts. Ohne geöffnetes Buch gibt es diesen Haken nicht.</p>`
       + psCheckBox("optout","Dieses Buch widerspricht der Cloud-Übertragung",cfg.cloud_consent === false)
       + `<p class="dim">Mit Widerspruch starten für dieses Buch keine OpenHands-Aufträge. Gespeichert wird <code>cloud_consent: false</code> in <code>ghostwriter.yml</code>; Aufheben entfernt den Eintrag.</p>`;
-  } else if (kind === "ai_disclosure"){
-    const a = psDisclosureSettings(cfg);
-    html = `<p>Die Mindestangabe und das Kennzeichen „KI-unterstützt“ bleiben immer im Buch.</p><blockquote id="psMinimum">${esc(psMinimum(cfg,a.functions))}</blockquote>` + psSelect("mode","Angabe",{functions:"Nur Mindestangabe",short:"Mindestangabe und ein Satz",detailed:"Mindestangabe und je Aufgabe",custom:"Mindestangabe und eigener Text"},a.mode)
-      + psSelect("placement","Ort",{imprint:"Impressum",foreword:"Vorwort",afterword:"Nachwort",page:"Eigene Seite am Ende"},a.placement) + psCheckBox("name_services","Dienste im Zusatz namentlich nennen",a.name_services) + psArea("functions","Funktionen im Mustersatz (eine je Zeile, leer = Vorgabe)",(a.functions || []).join("\n"))
-      + `<p class="dim">Protokollierte Aufgaben: ${esc(Object.keys(st.used).join(", ") || "keine abgeschlossenen KI-Läufe")}</p><button class="btn" type="button" id="psSuggest">Zusatz aus den Läufen vorschlagen</button>` + psArea("text","Zusatz (Speichern bestätigt diesen Wortlaut)",a.text) + '<p class="dim">Vorgaben von Verlagen und Plattformen sowie gesetzliche Kennzeichnungspflichten bitte selbst prüfen.</p>';
-  } else {
-    const ap = cfg.ai_providers || {}, rows = [...(st.catalog.providers || []),...(st.catalog.search_tools || []),...(st.catalog.queue_agents || [])].filter(p => p.id !== "manual"); st.services = rows;
-    html = '<p>Hier stehen die Dienste des Buchs. Nur den Namen eines GitHub-Secrets eintragen, niemals seinen Schlüssel. <a target="_blank" rel="noopener" href="https://github.com/' + esc(S.owner + "/" + S.repo) + '/settings/secrets/actions">GitHub-Secrets öffnen</a></p>';
-    rows.forEach((p,i) => { const s = (ap.services || {})[p.id] || {}; html += `<details class="card"><summary>${esc(p.name || p.id)}</summary>` + psCheckBox(`available_${i}`,"Für dieses Buch verfügbar",(ap.available || []).includes(p.id))
-      + psSelect(`access_${i}`,"Zugriffsart",Object.fromEntries((p.access && p.access.length ? p.access : ["api","app","local","cli","web","github"]).map(v => [v,v])),s.access || (p.access || ["api"])[0])
-      + psInput(`model_${i}`,"Modell",s.model) + psInput(`secret_${i}`,"Name des GitHub-Secrets",s.api_key_secret,"text",'autocomplete="off" pattern="[A-Za-z_][A-Za-z0-9_]*"') + psCheckBox(`github_${i}`,"App mit GitHub verbunden",s.github_connected)
-      + psInput(`plan_${i}`,"Plan",s.plan) + psCheckBox(`free_${i}`,"Gratiskonto",s.tier === "free") + psInput(`cost_${i}`,"Monatliche Kosten",s.monthly_cost,"number",'min="0" step="any"') + psArea(`note_${i}`,"Bemerkung",s.note) + '</details>'; });
-    const opts = Object.assign({"":"Wie Vorgabe",chat:"Aktueller Chat"},Object.fromEntries(rows.map(p => [p.id,p.name || p.id])));
-    for (const role of Object.keys(PS_ROLE_LABEL)) html += psSelect(`role_${role}`,PS_ROLE_LABEL[role],opts,(ap[role] || {}).provider || "");
-    html += psLegacyHint(ap);
-    html += psSelect("queue_agent","Agent für die Warteschlange",Object.assign({manual:"von Hand"},Object.fromEntries((st.catalog.queue_agents || []).map(p => [p.id,p.name || p.id]))),(ap.queue_processing || {}).agent || "manual") + psArea("search_tools","Suchwerkzeuge (Dienst-IDs, eine je Zeile)",((ap.research || {}).search_tools || []).join("\n"));
   }
   S.view = "project-settings-extra";
-  $("app").innerHTML = `<div class="one">${msgBox()}<form id="psExtraForm" class="card" style="display:grid;gap:14px"><h2>${esc(PS_EXTRA[kind])}</h2>${html}<div id="psExtraError" role="alert"></div><div class="row"><button class="btn" type="button" id="psExtraCancel">Abbrechen</button><button class="btn pri" type="submit">Speichern</button></div></form></div>`;
+  $("app").innerHTML = `<div class="one">${msgBox()}${psTabBar(psTabOf(kind))}<form id="psExtraForm" class="card" style="display:grid;gap:14px" role="tabpanel" aria-labelledby="ps-tab-${psTabOf(kind)}"><h2>${esc(psTabTitle(kind))}</h2>${html}<div id="psExtraError" role="alert"></div><div class="row"><button class="btn" type="button" id="psExtraCancel">Zurück zu Allgemein</button><button class="btn pri" type="submit">Speichern</button></div></form></div>`;
   crumbs(); window.scrollTo(0,0);
-  $("psExtraCancel").onclick = () => { S.psExtra = null; return show("project"); };
-  if (kind === "ai_disclosure"){
-    const f = $("psExtraForm"), refresh = clear => {
-      if (clear) f.elements.text.value = "";
-      f.elements.text.disabled = f.elements.mode.value === "functions";
-      $("psSuggest").disabled = !["short","detailed"].includes(f.elements.mode.value);
-      $("psMinimum").textContent = psMinimum(cfg,psLines(f.elements.functions.value));
-    };
-    f.elements.mode.onchange = () => refresh(true); f.elements.name_services.onchange = () => refresh(true); f.elements.functions.oninput = () => refresh(false); refresh(false);
-    $("psSuggest").onclick = () => { const text = psSuggest(st.used,f.elements.mode.value,f.elements.name_services.checked,st.catalog); if (text) f.elements.text.value = text; else $("psExtraError").textContent = "Für diesen Modus und die protokollierten Läufe gibt es keinen Zusatz vorzuschlagen."; };
-  }
+  $("psExtraCancel").onclick = () => psTabGo("general");
+  psBindTabs($("app")); psBindDirty(st, $("psExtraForm"));
   $("psExtraForm").onsubmit = async e => { e.preventDefault(); const f = e.currentTarget; if (!f.reportValidity()) return;
     try {
-      /* Anbieter und Widerspruch speichern mit ihrer bestehenden Buch-Logik; die Felder sind nur umgehängt (#1382). */
-      if (kind === "provider") return await kiSaveProvider();
-      if (kind === "consent") return await ohBookConsentSet(f.elements.optout.checked);
-      return psExtraSave(kind,psExtraInput(st,f));
+      /* Der Widerspruch speichert mit seiner bestehenden Buch-Logik; die Felder sind nur umgehängt (#1382). */
+      if (kind === "consent") return await ohBookConsentSet(f.elements.optout.checked, true);
+      return psExtraSave(kind,psExtraInput(st,f),{keep:true});
     } catch (x){ $("psExtraError").textContent = errText(x); } };
 }
 function psExtraInput(st,f){
@@ -18219,17 +18317,17 @@ async function psRulesActor(cfg,ledger){
   }
   throw {message:"Persönliches Freigaberecht konnte nicht verifiziert werden. Eigentümer oder gültige Bevollmächtigung erforderlich."};
 }
-async function psExtraSave(kind,d){
-  const st = S.psExtra;
+async function psExtraSave(kind,d,opts){
+  const st = S.psExtra, keep = !!(opts && opts.keep), part = !!(st && st.kind === "ki" && ["providers","provider","ai_disclosure"].includes(kind));
   if (st && st.saving) return;
   if (st) st.saving = true;
-  const form = typeof $ === "function" ? $("psExtraForm") : null;
+  const form = typeof $ === "function" ? $((opts && opts.form) || "psExtraForm") : null;
   const submit = form && form.querySelector ? form.querySelector('button[type="submit"]') : null;
   const label = submit && submit.textContent;
   if (submit){ submit.disabled = true; submit.textContent = "Wird hochgeladen …"; }
   try {
     needWrite(); const denied = roleWhy(PS_EXTRA_ACTION[kind] || `project.${kind}.update`); if (denied) throw {message:denied};
-    if (!st || st.kind !== kind || st.scope !== psScope()) throw {message:"Buch gewechselt. Formular neu öffnen."};
+    if (!st || (!part && st.kind !== kind) || st.scope !== psScope()) throw {message:"Buch gewechselt. Formular neu öffnen."};
     const a = await GW_PORTS.git.account({fresh:true});
     if (a.user_id !== st.account.user_id || a.key !== st.account.key) throw {message:"Konto gewechselt. Formular neu öffnen."};
     return await GW_PORTS.git.withAccount(a,async guard => {
@@ -18295,9 +18393,11 @@ async function psExtraSave(kind,d){
       const diff = changed(files,orig);
       if (!diff.length) S.msg = {kind:"info",html:"Keine Änderungen – nichts gespeichert."};
       else S.msg = savedMsg(`${PS_EXTRA[kind]} gespeichert.`,await commit(diff,`${PS_EXTRA[kind]} geändert`,{action:PS_EXTRA_ACTION[kind] || `project.${kind}.update`,expected_head_sha:head}));
-      S.psExtra = null; return show("project");
+      S.psExtra = null;
+      if (keep) return psExtraOpen(part ? "ki" : kind, true);
+      return show("project");
     });
-  } catch (e){ S.msg = failMsg(e); if (typeof $ === "function" && $("psExtraError")) $("psExtraError").textContent = errText(e); else return show("project"); }
+  } catch (e){ S.msg = failMsg(e); const err = (opts && opts.err) || "psExtraError"; if (typeof $ === "function" && $(err)) $(err).textContent = errText(e); else return show("project"); }
   finally { if (st) st.saving = false; if (submit && submit.isConnected){ submit.disabled = false; submit.textContent = label || "Speichern"; } }
 }
 GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
@@ -18314,10 +18414,20 @@ GW_PORTS.actions = Object.assign(GW_PORTS.actions || {}, {
 const psPreviousRender = GW_PORTS.afterRender;
 GW_PORTS.afterRender = function(name, root){
   if (psPreviousRender) psPreviousRender(name, root);
-  if (name !== "projekteinstellungen") return;
-  const bar = document.createElement("div"); bar.className = "row"; bar.style.marginTop = "12px";
-  for (const [kind,label] of Object.entries(PS_EXTRA)){ const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = label; b.addEventListener("click",() => psExtraOpen(kind)); bar.appendChild(b); }
-  root.appendChild(bar);
+  if (name !== "projekteinstellungen" || !root) return;
+  /* Die KI-Angabe steht im Reiter KI (#1920); die Schaltfläche des Widgets entfällt hier. */
+  const disclosure = root.querySelector ? root.querySelector('[data-a="project.ai_disclosure.open"]') : null;
+  if (disclosure) disclosure.remove();
+  const bar = document.createElement("div"); bar.className = "set-tabs ps-tabs"; bar.setAttribute("role", "tablist"); bar.setAttribute("aria-label", "Bucheinstellungen");
+  bar.innerHTML = psTabButtons("general");
+  root.insertBefore(bar, root.firstChild);
+  psBindTabs(root);
+  const form = root.matches && root.matches("form") ? root : root.querySelector ? root.querySelector("form") : null;
+  if (form){
+    if (!form.id) form.id = "ps-panel-general";
+    form.setAttribute("role", "tabpanel"); form.setAttribute("aria-labelledby", "ps-tab-general");
+    form.addEventListener("input", () => { S.psGeneralDirty = true; });
+  }
 };
 
 /* ---------- KI-Vorschlag für Beschreibung und Klappentext (#1578, Q399) ----------

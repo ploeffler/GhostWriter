@@ -918,16 +918,16 @@
         },
         "retired": {
           "type": "array",
-          "description": "Entfernte, zusammengelegte Abschnitte (#293, scripts/sections.py): Einträge in approvals.yml und editorial/checks.yml zu diesen IDs gelten als historisch; keine Freigabe",
+          "description": "Entfernte, zusammengelegte Abschnitte und entfernte Kapitel (#293, #948, scripts/sections.py): Einträge in approvals.yml und editorial/checks.yml zu diesen IDs gelten als historisch; keine Freigabe",
           "items": {
             "type": "object",
             "required": ["id", "title", "action", "at"],
             "properties": {
-              "id": {"type": "string", "pattern": "^sec-[a-z0-9][a-z0-9-]*$"},
+              "id": {"type": "string", "pattern": "^(?:ch|sec)-[a-z0-9][a-z0-9-]*$"},
               "title": {"type": "string"},
               "action": {"enum": ["merged", "removed"]},
               "merged_into": {"type": "string", "pattern": "^sec-[a-z0-9][a-z0-9-]*$"},
-              "archive": {"type": "string", "description": "Ablage der Abschnittsdatei unter archiv/ (nur action removed)"},
+              "archive": {"type": "string", "description": "Ablage der Abschnitts- oder Kapiteldatei unter archiv/ (nur action removed)"},
               "at": {"type": "string", "format": "date"}
             },
             "additionalProperties": false
