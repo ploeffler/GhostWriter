@@ -1032,5 +1032,58 @@ class TestThemes(BuildSiteCase):
         self.assertGreaterEqual(contrast(theme_blocks(css)[0]['fg'], theme_blocks(css)[0]['bg']), 7)
 
 
+class TestBookMetadata(BuildSiteCase):
+    """Getrennte Buchmetadaten auf der Website (#1016): Namen ohne „Nach“, Textgrundlage als eigene Zeile."""
+
+    def branch_meta(self, repo, slug, author, meta=None):
+        git(repo, 'checkout', '-q', f'buch/{slug}')
+        cfg = repo / 'ghostwriter.yml'
+        data = yaml.safe_load(cfg.read_text(encoding='utf-8'))
+        data['project']['author'] = author
+        cfg.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
+        if meta is not None:
+            import book_metadata
+            book_metadata.write(repo, meta)
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'metadaten')
+        git(repo, 'checkout', '-q', 'main')
+
+    def test_structured_names_and_text_basis_on_book_page(self):
+        repo = self.library({'site': True}, {'eins': {'show': True}})
+        self.branch_meta(repo, 'eins', 'Nach W. Hauff', {
+            'contributors': [{'name': 'Wilhelm Hauff', 'display': 'W. Hauff', 'role': 'original_author'},
+                             {'name': 'Alexander von Chamisso', 'display': 'A. von Chamisso', 'role': 'original_author'}],
+            'text_basis': {'version': 'adaptation', 'language_editing': ['simplified'], 'extent': 'complete',
+                           'rights': {'status': 'public_domain', 'scope': ['Österreich', 'Deutschland']},
+                           'evidence': [{'basis': 'Hauffs Werke, Band 1 (1828)'}]}})
+        self.assertEqual(self.build(repo), 0)
+        page = self.page('buch/eins/index.html')
+        self.assertIn('von W. Hauff, A. von Chamisso', page)
+        self.assertNotIn('Nach W. Hauff', page)
+        self.assertIn('Bearbeitung · sprachlich vereinfacht · vollständig · Rechte der Textgrundlage: gemeinfrei '
+                      '(Österreich, Deutschland) · Nachweis: Hauffs Werke, Band 1 (1828)', page)
+        self.assertIn('von W. Hauff, A. von Chamisso', self.page('index.html'))   # Regalkachel
+
+    def test_legacy_note_without_people_is_shown_without_von(self):
+        repo = self.library({'site': True}, {'zwei': {'show': True}})
+        self.branch_meta(repo, 'zwei', 'Nach W. Hauff')
+        self.assertEqual(self.build(repo), 0)
+        page = self.page('buch/zwei/index.html')
+        self.assertIn('<p class="muted">Nach W. Hauff</p>', page)
+        self.assertNotIn('von Nach', page)
+
+    def test_series_tile_names_the_works_once(self):
+        repo = self.library({'site': True}, {'a': {'show': True}, 'b': {'show': True}})
+        self.branch_meta(repo, 'a', 'Nach W. Hauff')
+        self.branch_meta(repo, 'b', 'Nach A. von Chamisso')
+        data = {'books': [{'branch': 'buch/a', 'series': 's1', 'volume': 1},
+                          {'branch': 'buch/b', 'series': 's1', 'volume': 2}], 'series': []}
+        (repo / 'library.json').write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(self.build(repo), 0)
+        page = self.page('index.html')
+        self.assertIn('Nach Werken von W. Hauff und A. von Chamisso', page)
+        self.assertNotIn('von Nach', page)
+
+
 if __name__ == '__main__':
     unittest.main()

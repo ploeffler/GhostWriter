@@ -57,6 +57,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assemble  # noqa: E402
 from render_view import number_headings  # noqa: E402
+import book_metadata  # noqa: E402
 import library  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,7 +66,7 @@ THEMES = ('neutral', 'klassisch', 'revier', 'modern', 'nacht')   # #934: Dateien
 DEFAULT_THEME = 'neutral'
 SORTS = ('reihe', 'titel', 'neu')   # #1766: Reihenfolge des Regals, Schema-enum public.shelf_sort
 DEFAULT_SORT = 'reihe'
-EXPORT = ('ghostwriter.yml', 'approvals.yml', 'chapters', 'matter', 'cover')
+EXPORT = ('ghostwriter.yml', 'approvals.yml', 'buchmetadaten.yml', 'chapters', 'matter', 'cover')
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
@@ -91,7 +92,8 @@ TEXT = {
            'volume': 'Band', 'chapter': 'Kapitel', 'built': 'Gebaut mit GhostWriter', 'notices': 'Hinweise',
            'excerpt': 'Leseprobe', 'draft': 'Entwurf', 'draft_book': 'Dieses Buch ist ein Entwurf: Nicht abgeschlossene Abschnitte sind als „Entwurf“ gekennzeichnet.', 'cover': 'Umschlag von', 'type_none': 'Weitere',
            'series_badge': 'Reihe', 'volumes': 'Bände', 'volumes_one': 'Band', 'show_volumes': 'Bände zeigen',
-           'start_vol1': 'Mit Band 1 beginnen', 'new_in_series': 'Neu in der Reihe', 'series_vols': 'Bände der Reihe'},
+           'start_vol1': 'Mit Band 1 beginnen', 'new_in_series': 'Neu in der Reihe', 'series_vols': 'Bände der Reihe',
+           'after_works': 'Nach Werken von', 'and_word': ' und '},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
            'by': 'by', 'toc': 'Contents', 'read': 'Read', 'editions': 'Editions', 'edition': 'Edition',
            'downloads': 'Downloads', 'prev': 'Previous', 'next': 'Next', 'home': 'Home', 'search': 'Search',
@@ -102,7 +104,8 @@ TEXT = {
            'volume': 'Volume', 'chapter': 'Chapter', 'built': 'Built with GhostWriter', 'notices': 'Notices',
            'excerpt': 'Excerpt', 'draft': 'Draft', 'draft_book': 'This book is a draft: sections that are not finished are marked “Draft”.', 'cover': 'Cover of', 'type_none': 'Other',
            'series_badge': 'Series', 'volumes': 'volumes', 'volumes_one': 'volume', 'show_volumes': 'Show volumes',
-           'start_vol1': 'Start with volume 1', 'new_in_series': 'New in the series', 'series_vols': 'Volumes of the series'},
+           'start_vol1': 'Start with volume 1', 'new_in_series': 'New in the series', 'series_vols': 'Volumes of the series',
+           'after_works': 'After works by', 'and_word': ' and '},
 }
 ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
                 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span'}
@@ -257,10 +260,12 @@ def book_model(entry, lib_config, meta, mode_override=None):
                 mode = 'listing'
         elif entry['ref']:
             mode = 'listing'
+    book_meta = book_metadata.read(base)
     model = {
         'slug': slug, 'title': project.get('title') or project.get('working_title') or slug,
         'cover_title': project.get('title_short') or project.get('title') or project.get('working_title') or slug,
-        'subtitle': project.get('subtitle') or '', 'author': project.get('author') or '',
+        'subtitle': project.get('subtitle') or '',
+        'author': book_metadata.author_line(book_meta, project.get('author') or ''), 'book_meta': book_meta,
         'language': project.get('language') or 'de', 'short': project.get('description_short') or '',
         'description': project.get('description') or '', 'type': (project.get('book_type') or '').strip(),
         'mode': mode, 'public': pub, 'notices': [str(n) for n in pub.get('notices') or []],
@@ -524,7 +529,7 @@ class Site:
         if n > 4:
             strip += f'<span class="more">+{n - 4}</span>'
         subtitle = (info.get('subtitle') or '').strip()   # Serienuntertitel (#1015): eigener Wert für die Vorlage
-        by_text = f'{t["by"]} {by}' if by else ''
+        by_text = book_metadata.series_by_text(authors, t['by'], t['after_works'], t['and_word']) if by else ''
         sub_line = f'<span class="muted subtitle">{esc(subtitle)}</span>' if subtitle else ''
         # Vorgabe: Untertitel statt der aus den Bänden zusammengesetzten Autorenliste, sonst die Autorenliste wie bisher
         byline = sub_line or (f'<span class="muted">{esc(by_text)}</span>' if by else '')
@@ -559,7 +564,7 @@ class Site:
         return (f'<li data-type="{esc(b["type"])}"><a href="buch/{esc(b["slug"])}/index.html">{cover}'
                 f'<strong>{esc(b["title"])}</strong>'
                 + (f'<span>{esc(b["subtitle"])}</span>' if b['subtitle'] else '')
-                + (f'<span class="muted">{esc(self.t["by"])} {esc(b["author"])}</span>' if b['author'] else '')
+                + (f'<span class="muted">{esc(book_metadata.by_text(b["author"], self.t["by"]))}</span>' if b['author'] else '')
                 + '</a></li>')
 
     def book(self, b):
@@ -575,7 +580,10 @@ class Site:
         if b['subtitle']:
             body.append(f'<p class="lead">{esc(b["subtitle"])}</p>')
         if b['author']:
-            body.append(f'<p class="muted">{esc(t["by"])} {esc(b["author"])}</p>')
+            body.append(f'<p class="muted">{esc(book_metadata.by_text(b["author"], t["by"]))}</p>')
+        basis_line = book_metadata.text_basis_line(b.get('book_meta') or {}, self.lang)
+        if basis_line:
+            body.append(f'<p class="muted">{esc(basis_line)}</p>')
         if b['series']:
             body.append(f'<p class="muted">{esc(t["series_badge"])}: <a href="../../index.html#{self.series_anchor(b["series"])}">{esc(self.series_title(b["series"]))}</a>' + (f', {esc(t["volume"])} {b["volume"]}' if b['volume'] else '') + '</p>')
         if b['short'] or b['description']:
@@ -658,7 +666,7 @@ def readme_text(site):
         lines += [site.description, '']
     lines += [f'## {site.t["shelf"]}', '']
     for b in site.shelf_order(site.books):
-        line = f'- **{b["title"]}**' + (f' – {b["subtitle"]}' if b['subtitle'] else '') + (f' ({site.t["by"]} {b["author"]})' if b['author'] else '')
+        line = f'- **{b["title"]}**' + (f' – {b["subtitle"]}' if b['subtitle'] else '') + (f' ({book_metadata.by_text(b["author"], site.t["by"])})' if b['author'] else '')
         lines.append(line + (f': {b["short"]}' if b['short'] else ''))
     return '\n'.join(lines).rstrip() + '\n'
 
