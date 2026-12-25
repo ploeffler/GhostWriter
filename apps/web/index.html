@@ -6494,7 +6494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.0.1", APP_BUILD = "3e4ce054ff1e", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.0.1", APP_BUILD = "f9d3be65b5c6", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -9668,8 +9668,10 @@ async function setStore(){
   return o;
 }
 /* Plugins (#816, Q30): je Buch in ghostwriter.yml unter plugins.<name>; nicht eingetragen = aus.
-   Angezeigt werden eingeschaltete, eingespielte, vorgeschlagene und Plugins mit eigenen Daten. */
+   Angezeigt werden der Katalog aus plugins.defaults.meta, eingeschaltete, eingespielte, vorgeschlagene
+   und Plugins mit eigenen Daten (#1919). */
 const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
+const PLUGIN_LIBRARY = new Set(["sammelband"]);   // bibliotheksweit (#1579), gehört in die Bibliothek-Einstellungen
 function pluginLang(){
   let v = "";
   try { if (typeof store !== "undefined" && store && store.get) v = store.get("gw.lang") || ""; } catch (e) {}
@@ -9816,12 +9818,26 @@ function pluginStatus(){
   const n = pluginNames().size;
   return n ? {state:"ok", text:n + " eingeschaltet"} : {state:"none", text:"keine eingeschaltet"};
 }
+function pluginKindKey(value){
+  return String(value == null ? "" : value).toLocaleLowerCase("de").replace(/[^a-z0-9äöüß]+/g, "");
+}
+function pluginCatalog(manifest){
+  const d = ((manifest || {}).plugins || {}).defaults || {};
+  const meta = d.meta && typeof d.meta === "object" && !Array.isArray(d.meta) ? d.meta : {}, out = new Set();
+  for (const [name, entry] of Object.entries(meta)){
+    if (!PLUGIN_NAME.test(name) || PLUGIN_LIBRARY.has(name)) continue;
+    const level = entry && typeof entry === "object" && !Array.isArray(entry) ? String(entry.level || "book") : "book";
+    if (level !== "book") continue;
+    out.add(name);
+  }
+  return out;
+}
 function pluginSuggestions(cfg, manifest){
   const d = ((manifest || {}).plugins || {}).defaults || {}, base = Array.isArray(d.base) ? d.base : [];
   const types = d.book_types && typeof d.book_types === "object" ? d.book_types : {};
-  const kind = String(((cfg || {}).project || {}).book_type || "").toLocaleLowerCase("de").split(/\s+/).filter(Boolean).join(" ");
+  const kind = pluginKindKey(((cfg || {}).project || {}).book_type);
   const out = new Map(base.filter(n => PLUGIN_NAME.test(n)).map(n => [n, "base"]));
-  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => kind.includes(String(k).toLocaleLowerCase("de"))) && !out.has(name)) out.set(name, "book_type");
+  for (const [name, keys] of Object.entries(types)) if (PLUGIN_NAME.test(name) && kind && Array.isArray(keys) && keys.some(k => { const key = pluginKindKey(k); return key && kind.includes(key); }) && !out.has(name)) out.set(name, "book_type");
   return out;
 }
 async function pluginDirNames(dir){
@@ -9836,12 +9852,13 @@ async function pluginData(){
   let manifest = {};
   try { manifest = window.jsyaml.load((await getFile("ghostwriter-manifest.yml", S.readRef, false)).text) || {}; } catch (e) {}
   const [installed, data] = await Promise.all([pluginDirNames(".ghostwriter/plugins"), pluginDirNames("plugins")]);
-  const sug = pluginSuggestions(cfg, manifest), names = [...new Set([...Object.keys(on), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
+  const cat = pluginCatalog(manifest), sug = pluginSuggestions(cfg, manifest),
+    names = [...new Set([...Object.keys(on), ...cat.keys(), ...sug.keys(), ...installed, ...data])].filter(n => PLUGIN_NAME.test(n)).sort(), metas = {};
   await Promise.all([...installed].map(async n => { try { metas[n] = window.jsyaml.load((await getFile(`.ghostwriter/plugins/${n}/plugin.yml`, S.readRef, false)).text) || {}; } catch (e) { metas[n] = null; } }));
   const rows = names.map(n => {
     const m = metas[n], meta = pluginMeta(manifest, n, m);
     const own = on[n] && typeof on[n] === "object" && !Array.isArray(on[n]) ? on[n] : {}, schema = m && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings) ? m.settings : null;
-    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : "unset", reason:sug.get(n) || "",
+    return {name:n, enabled:Object.hasOwn(on, n), origin:Object.hasOwn(on, n) ? "book" : sug.has(n) ? "default" : cat.has(n) ? "catalog" : "unset", reason:sug.get(n) || "",
       installed:installed.has(n), data:data.has(n), title:meta.title, version:m ? String(m.version || "") : "",
       description:meta.description, schema, settings:own, missing:pluginMissing(schema, own),
       own:Object.keys(own)};
@@ -9859,6 +9876,7 @@ function pluginBody(pd){
     if (r.origin === "default") bits.push(r.reason === "base" ? "Vorschlag Grundpaket" : "Vorschlag Buchtyp");
     else if (r.enabled) bits.push("eingeschaltet");
     else if (r.installed) bits.push("eingespielt, aus");
+    else if (r.origin === "catalog") bits.push("verfügbar");
     if (r.enabled && !r.installed) bits.push("noch nicht eingespielt");
     if (r.data) bits.push("Daten vorhanden");
     if (r.own.length) bits.push("eigene Einstellungen: " + r.own.join(", "));
@@ -9867,7 +9885,7 @@ function pluginBody(pd){
     const config = r.enabled ? (Object.keys(pluginSchemaProps(r.schema)).length ? `<button class="btn" data-act="lib-plugin-config" data-plugin="${esc(r.name)}">Konfigurieren</button>${pluginSettingsForm(r)}` : '<span class="dim">keine Einstellungen</span>') : "";
     return `<tr><td><label><input type="checkbox" data-plugin="${esc(r.name)}"${r.enabled ? " checked" : ""}> <b>${esc(r.title)}</b></label><div class="dim"><code>${esc(r.name)}</code> · ${esc(description)}</div>${config}</td><td class="dim">${esc(bits.join(" · "))}</td></tr>`;
   }).join("");
-  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
+  return `<section class="card"><b>Plugins im Buch</b><p class="dim" style="margin:6px 0">Plugins erweitern das Buch um Abläufe für einen Buchtyp oder eine Aufgabe. Alle verfügbaren Buch-Plugins stehen zur Auswahl; Vorschläge für das Grundpaket und den Buchtyp sind markiert. Nicht eingetragen heißt ausgeschaltet; beim Ausschalten wird der Eintrag samt Einstellungen aus <code>ghostwriter.yml</code> entfernt, die Daten unter <code>plugins/&lt;name&gt;/</code> bleiben erhalten. Die Einstellungen je Plugin stehen direkt darunter.</p>
     <table class="kv"><tr><th>Plugin</th><th>Stand</th></tr>${tr}</table>
     <button class="btn" data-act="set-plugins-save">Auswahl speichern</button><div id="setplugins" class="dim" role="status" style="margin-top:6px"></div>
     <p class="dim">Ein eingeschaltetes Plugin wird beim nächsten Update-Lauf nach <code>.ghostwriter/plugins/&lt;name&gt;/</code> geholt.</p></section>`;
