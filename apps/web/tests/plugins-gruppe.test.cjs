@@ -1,11 +1,11 @@
 // Plugins-Gruppe in den Einstellungen (#816, Q30): je Buch ein- und ausschalten, Herkunft und Stand zeigen.
 // Aufruf: node apps/web/tests/plugins-gruppe.test.cjs
 "use strict";
-const assert = require("node:assert/strict"), vm = require("node:vm");
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const harness = require("./harness-web.cjs");
 
 const GY = "# Kommentar bleibt\nproject:\n  book_type: Reiseführer\nplugins:\n  film:\n    use_library: true   # gemeinsamer Bestand\n    # Region folgt unten\nstructure:\n  chapters: []\n";
-const MANIFEST = "plugins:\n  defaults:\n    base: [leserunde, veroeffentlichen]\n    book_types:\n      guide: [reiseführer, wanderführer]\n    meta:\n      leserunde:\n        title: {de: Leserunde, en: Reading round}\n        description: {de: Testleser-Runden, en: Test-reader rounds}\n      erinnerung:\n        title: {de: Erinnerung}\n        description: {de: Nur auf Deutsch}\n";
+const MANIFEST = "plugins:\n  defaults:\n    base: [leserunde, veroeffentlichen]\n    book_types:\n      guide: [reiseführer, wanderführer]\n    meta:\n      leserunde:\n        title: {de: Leserunde, en: Reading round}\n        description: {de: Testleser-Runden, en: Test-reader rounds}\n      erinnerung:\n        title: {de: Erinnerung}\n        description: {de: Nur auf Deutsch}\n      film:\n        title: {de: Film, en: Film}\n        description: {de: Teaser und Kurzfilm, en: Teaser}\n      index:\n        title: {de: Index, en: Index}\n        description: {de: Verzeichnisse am Buchende, en: Directories at the end}\n      hello:\n        title: {de: Hallo, en: Hello}\n        description: {de: Beispiel-Plugin, en: Example plugin}\n      sammelband:\n        level: library\n        title: {de: Sammelband, en: Collection}\n        description: {de: Bibliotheksweit, en: Library-wide}\n";
 const FILM = "name: film\ntitle: {de: Film, en: Film}\nversion: 0.1.0\ndescription: {de: Teaser und Kurzfilm, en: Teaser}\nsettings:\n  type: object\n  required: [region]\n  properties:\n    region:\n      type: string\n      title: {de: Region, en: Region}\n      description: {de: Zielgebiet des Films, en: Film region}\n    level:\n      type: string\n      title: {de: Stufe}\n      enum: [leicht, streng]\n    count:\n      type: integer\n      minimum: 1\n    strict:\n      type: boolean\n    options:\n      type: object\n    verzeichnisse:\n      type: array\n      title: {de: Verzeichnisse}\n      description: {de: Mehrere Verzeichnisse je Art}\n      items:\n        type: object\n        properties:\n          id: {type: string, title: {de: Kennung}}\n          titel: {type: string, title: {de: Titel}}\n          breite: {type: integer}\n          art: {type: string, enum: [text, datum]}\n    stichworte:\n      type: array\n      items: {type: string}\n    tief:\n      type: array\n      items:\n        type: array\n        items: {type: string}\n";
 const GUIDE = "name: guide\ntitle: {de: Guide, en: Guide}\nversion: 0.2.0\ndescription: {de: Revierführer, en: Guide}\n";
 
@@ -46,12 +46,15 @@ function make(o){
   m = make();
   assert.equal(JSON.stringify(m.api.pluginStatus()), JSON.stringify({state:"ok", text:"1 eingeschaltet"}));
   const pd = await m.api.pluginData();
-  assert.equal(JSON.stringify(pd.rows.map(r => r.name)), JSON.stringify(["erinnerung", "film", "guide", "leserunde", "veroeffentlichen"]));
-  const film = pd.rows.find(r => r.name === "film"), guide = pd.rows.find(r => r.name === "guide"), erinnerung = pd.rows.find(r => r.name === "erinnerung"), leserunde = pd.rows.find(r => r.name === "leserunde"), veroeffentlichen = pd.rows.find(r => r.name === "veroeffentlichen");
+  assert.equal(JSON.stringify(pd.rows.map(r => r.name)), JSON.stringify(["erinnerung", "film", "guide", "hello", "index", "leserunde", "veroeffentlichen"]));
+  const film = pd.rows.find(r => r.name === "film"), guide = pd.rows.find(r => r.name === "guide"), erinnerung = pd.rows.find(r => r.name === "erinnerung"), leserunde = pd.rows.find(r => r.name === "leserunde"), veroeffentlichen = pd.rows.find(r => r.name === "veroeffentlichen"), hello = pd.rows.find(r => r.name === "hello"), index = pd.rows.find(r => r.name === "index");
   assert.equal(JSON.stringify({enabled:film.enabled, installed:film.installed, title:film.title, version:film.version, own:film.own}), JSON.stringify({enabled:true, installed:true, title:"Film", version:"0.1.0", own:["use_library"]}));
   assert.equal(film.description, "Teaser und Kurzfilm", "eingespielte Beschreibung");
   assert.equal(JSON.stringify({enabled:guide.enabled, origin:guide.origin, reason:guide.reason, installed:guide.installed}), JSON.stringify({enabled:false, origin:"default", reason:"book_type", installed:true}));
-  assert.equal(JSON.stringify({enabled:erinnerung.enabled, origin:erinnerung.origin, data:erinnerung.data}), JSON.stringify({enabled:false, origin:"unset", data:true}));
+  assert.equal(JSON.stringify({enabled:erinnerung.enabled, origin:erinnerung.origin, data:erinnerung.data}), JSON.stringify({enabled:false, origin:"catalog", data:true}));
+  assert.equal(JSON.stringify({enabled:hello.enabled, origin:hello.origin, installed:hello.installed, title:hello.title, description:hello.description}), JSON.stringify({enabled:false, origin:"catalog", installed:false, title:"Hallo", description:"Beispiel-Plugin"}), "Katalog-Plugin ohne Eintrag, Einspielung oder Vorschlag");
+  assert.equal(JSON.stringify({origin:index.origin, title:index.title}), JSON.stringify({origin:"catalog", title:"Index"}));
+  assert.equal(pd.rows.some(r => r.name === "sammelband"), false, "bibliotheksweites Plugin gehört nicht in den Buch-Katalog");
   assert.equal(JSON.stringify({title:leserunde.title, description:leserunde.description}), JSON.stringify({title:"Leserunde", description:"Testleser-Runden"}), "nur vorgeschlagen: Metadaten aus dem Manifest");
   assert.equal(JSON.stringify({title:veroeffentlichen.title, description:veroeffentlichen.description}), JSON.stringify({title:"veroeffentlichen", description:""}), "ohne Metadaten bleibt der technische Name");
   assert.equal(m.ctx.S.pluginsSeen.text, GY);
@@ -59,6 +62,12 @@ function make(o){
   const html = m.api.pluginBody(pd);
   assert.match(html, /data-plugin="film" checked/);
   assert.match(html, /data-plugin="guide"/);
+  assert.match(html, /data-plugin="hello"/);
+  assert.match(html, /data-plugin="index"/);
+  assert.match(html, /<b>Hallo<\/b>/);
+  assert.match(html, /Beispiel-Plugin/);
+  assert.match(html, /verfügbar<\/td>/, "Katalog-Plugin ist als verfügbar markiert");
+  assert.doesNotMatch(html, /data-plugin="sammelband"/);
   assert.match(html, /<b>Leserunde<\/b>/);
   assert.match(html, /Testleser-Runden/);
   assert.match(html, /keine Beschreibung hinterlegt/);
@@ -120,6 +129,28 @@ function make(o){
   assert.equal(JSON.stringify({title:leserundeEn.title, description:leserundeEn.description}), JSON.stringify({title:"Reading round", description:"Test-reader rounds"}));
   assert.equal(JSON.stringify({title:erinnerungEn.title, description:erinnerungEn.description}), JSON.stringify({title:"Erinnerung", description:"Nur auf Deutsch"}), "Rückfall auf die andere Sprache");
 
+  // Buch ohne Buchtyp (#1919): der Katalog bleibt vollständig, Buchtyp-Vorschläge entfallen
+  m = make({S:{book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{}, plugins:{}}}});
+  const pdNoType = await m.api.pluginData(), guideNoType = pdNoType.rows.find(r => r.name === "guide"), helloNoType = pdNoType.rows.find(r => r.name === "hello");
+  assert.equal(JSON.stringify({origin:guideNoType.origin, installed:guideNoType.installed}), JSON.stringify({origin:"unset", installed:true}), "ohne Buchtyp kein Buchtyp-Vorschlag");
+  assert.equal(helloNoType.origin, "catalog");
+  assert.equal(pdNoType.rows.length, 7, "Katalog, Grundpaket, Einspielung und Daten zusammen");
+
+  // Buchtyp mit Bindestrich: Stichwort greift trotzdem (#1919)
+  m = make({S:{book:{branch:"buch/a"}, readRef:"buch/a", cfg:{project:{book_type:"Reise-Führer"}, plugins:{}}}});
+  const pdHyphen = await m.api.pluginData(), guideHyphen = pdHyphen.rows.find(r => r.name === "guide");
+  assert.equal(JSON.stringify({origin:guideHyphen.origin, reason:guideHyphen.reason}), JSON.stringify({origin:"default", reason:"book_type"}));
+
+  // Das echte Manifest nennt alle Buch-Plugins aus #1919, sammelband bleibt draußen
+  m = make();
+  const realManifest = m.ctx.window.jsyaml.load(fs.readFileSync(path.join(__dirname, "../../../ghostwriter-manifest.yml"), "utf8")), realMeta = realManifest.plugins.defaults.meta;
+  for (const name of ["film", "index", "bildnachweis", "autor-werk", "fal", "hello"]){
+    assert.equal(!!realMeta[name], true, `Katalog-Metadaten für ${name}`);
+    assert.equal(!!(realMeta[name].title && (realMeta[name].title.de || realMeta[name].title.en)), true, `Titel für ${name}`);
+    assert.equal(!!(realMeta[name].description && (realMeta[name].description.de || realMeta[name].description.en)), true, `Beschreibung für ${name}`);
+  }
+  assert.equal("sammelband" in realMeta, false, "sammelband bleibt aus dem Buch-Katalog");
+
   // Nichts geändert: kein Commit
   m = make({boxes:[{checked:true, dataset:{plugin:"film"}}]});
   await m.api.savePlugins();
@@ -148,6 +179,14 @@ function make(o){
   assert.match(m.files["ghostwriter.yml"], /^# Kommentar bleibt\n/);
   assert.equal(m.ctx.S.msg.kind, "ok");
   assert.equal(m.calls.some(c => c.settings), true);
+
+  // Katalog-Plugin einschalten: ein Commit, Eintrag in ghostwriter.yml
+  m = make({boxes:[{checked:false, dataset:{plugin:"film"}}, {checked:true, dataset:{plugin:"hello"}}]});
+  await m.api.pluginData();
+  await m.api.savePlugins();
+  const cfgCat = m.ctx.window.jsyaml.load(m.files["ghostwriter.yml"]);
+  assert.equal(JSON.stringify(Object.keys(cfgCat.plugins)), JSON.stringify(["hello"]));
+  assert.equal(JSON.stringify(cfgCat.plugins.hello), "{}");
 
   // ghostwriter.yml inzwischen geändert: nichts überschreiben
   m = make({boxes:[{checked:false, dataset:{plugin:"film"}}]});
