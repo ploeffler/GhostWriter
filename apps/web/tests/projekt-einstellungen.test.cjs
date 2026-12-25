@@ -39,10 +39,23 @@ function buch(o){
     changed: (f, orig) => Object.entries(f).filter(([p, c]) => c != null && c !== orig[p]).map(([p, content]) => ({path:p, content})),
     commit: async (fs_, message, opts) => { calls.push({files:fs_.map(f => f.path), message, action:opts.action}); fs_.forEach(f => { files[f.path] = f.content; }); return {}; },
     savedMsg: w => ({kind:"ok", html:w}), failMsg: e => ({kind:"err", html:e.message}), show: v => calls.push({show:v}), form: (n, d) => calls.push({form:n, data:d}),
-    GW_PORTS:{git:{account:async () => ({user_id:1, key:"k", login:"o"}), listDir:async () => { throw {status:404}; }}, actions:{}}};
+    GW_PORTS:{git:{account:async () => ({user_id:1, key:"k", login:"o"}), withAccount:async (a, fn) => fn(() => {}), listDir:async () => { throw {status:404}; }}, actions:{}}};
   harness.run(ctx, ["vendor/js-yaml.min.js"]); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  harness.settings(ctx, "PS_EXTRA, psExtraOpen, psExtraRender, psExtraInput, SET", null, ["projekt-einstellungen-web.js"]);
+  harness.settings(ctx, "PS_EXTRA, PS_TABS, psTabOf, psTabBar, psTabButtons, psTabGo, psExtraOpen, psExtraRender, psExtraInput, psExtraSave, SET", null, ["projekt-einstellungen-web.js"]);
   return {ctx, files, calls, els, api:ctx.api};
+}
+/* Kleiner DOM-Ersatz für afterRender (#1920): Reiterleiste einsetzen, Schaltfläche der KI-Angabe entfernen. */
+function fakeEl(tag){
+  const el = {tagName:String(tag).toUpperCase(), attrs:{}, children:[], className:"", innerHTML:"", parentNode:null, removed:false,
+    setAttribute(k, v){ this.attrs[k] = String(v); }, getAttribute(k){ return this.attrs[k] ?? null; }, addEventListener(){},
+    matches(sel){ return sel === "form" && this.tagName === "FORM"; },
+    remove(){ this.removed = true; if (this.parentNode){ const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); } },
+    insertBefore(node, ref){ node.parentNode = this; const i = this.children.indexOf(ref); if (i < 0) this.children.push(node); else this.children.splice(i, 0, node); return node; },
+    get firstChild(){ return this.children[0] || null; },
+    querySelector(sel){ return this.querySelectorAll(sel)[0] || null; },
+    querySelectorAll(sel){ const out = []; const walk = n => { for (const c of n.children){ if (sel === "form" && c.tagName === "FORM") out.push(c); else if (sel === ".ps-tabs" && c.className.split(/\s+/).includes("ps-tabs")) out.push(c); else if (sel === '[data-a="project.ai_disclosure.open"]' && c.attrs["data-a"] === "project.ai_disclosure.open") out.push(c); walk(c); } }; walk(this); return out; }
+  };
+  return el;
 }
 (async () => {
   let {ctx, files, calls} = make(); const A = () => ctx.api;
@@ -122,7 +135,40 @@ function buch(o){
   assert.match(h, /<select class="in" id="ki-prov">/, "Anbieterauswahl");
   assert.match(h, /<input id="ki-model" class="in" type="text" value="claude-x" placeholder="Modellname"/, "Modell des Buchs");
   assert.match(h, /Herkunft: aus Buch/);
-  assert.equal(typeof b.els.psExtraForm.onsubmit, "function");
+  assert.equal(typeof b.els.psKiProvider.onsubmit, "function");
+  // #1920: ein Reiter KI mit drei Abschnitten, jeder speichert weiter getrennt
+  assert.match(h, /role="tablist" aria-label="Bucheinstellungen"/);
+  assert.match(h, /class="set-tab on" role="tab" id="ps-tab-ki"/);
+  for (const part of ["KI-Verbindungen des Buchs", "KI-Verbindung (Buch)", "KI-Angabe im Buch"]) assert.ok(h.includes(part), part);
+  for (const id of ["psKiProviders", "psKiProvider", "psKiDisclosure"]) assert.equal(typeof b.els[id].onsubmit, "function", id);
+  assert.deepEqual(J(b.api.PS_TABS.map(t => t.key)), ["general", "website", "ki", "rules", "analysis", "plugins", "consent"]);
+  assert.equal(b.api.psTabOf("providers"), "ki"); assert.equal(b.api.psTabOf("provider"), "ki"); assert.equal(b.api.psTabOf("ai_disclosure"), "ki");
+  assert.equal(b.api.psTabOf("plugins"), "plugins");
+  const bar = b.api.psTabBar("ki");
+  assert.match(bar, /aria-selected="true"[^>]*data-ps-tab="ki"/, "KI ist der aktive Reiter");
+  assert.match(bar, /data-ps-tab="general"/);
+  // Die drei KI-Abschnitte speichern über denselben Reiter-Zustand, aber getrennt; nach dem Speichern bleibt der Reiter stehen.
+  b = buch({files:{"ghostwriter.yml":GY0.replace("structure:", "ai_providers:\n  default:\n    provider: anthropic\n    model: claude-x\nstructure:")}});
+  await b.api.psExtraOpen("ki"); assert.equal(b.ctx.S.psExtra.kind, "ki");
+  await b.api.psExtraSave("providers", {available:["anthropic"], services:{}, roles:{}}, {keep:true});
+  assert.equal(b.ctx.S.msg.kind, "ok", b.ctx.S.msg.html); assert.equal(b.ctx.S.view, "project-settings-extra");
+  assert.match(b.els.app.innerHTML, /id="ps-panel-ki"/);
+  assert.deepEqual(J(b.calls.find(c => c.files)), {files:["ghostwriter.yml"], message:"KI-Verbindungen des Buchs geändert", action:"project.providers.update"});
+  // afterRender: Reiterleiste oben, Schaltfläche „KI-Angabe im Buch“ entfällt
+  b = buch(); b.ctx.document.createElement = fakeEl;
+  const root = fakeEl("div"), disclosure = fakeEl("button"), form = fakeEl("form");
+  disclosure.setAttribute("data-a", "project.ai_disclosure.open"); root.children.push(disclosure, form); disclosure.parentNode = root; form.parentNode = root;
+  b.ctx.GW_PORTS.afterRender("projekteinstellungen", root);
+  assert.equal(disclosure.removed, true, "Schaltfläche der KI-Angabe entfernt");
+  assert.equal(root.children[0].className, "set-tabs ps-tabs");
+  assert.match(root.children[0].innerHTML, /aria-selected="true"[^>]*data-ps-tab="general"/);
+  assert.equal((root.children[0].innerHTML.match(/data-ps-tab=/g) || []).length, 7, "sieben Reiter");
+  assert.equal(root.children[0].innerHTML.includes("data-ps-tab=\"ki\""), true);
+  // Ungespeicherte Änderungen: der Wechsel fragt nach und bleibt bei „nein“ stehen
+  b = buch(); b.ctx.S.view = "project-settings-extra"; b.ctx.S.psExtra = {dirty:true}; let asked = 0; b.ctx.confirm = () => { asked++; return false; };
+  b.api.psTabGo("website"); assert.equal(asked, 1); assert.equal(b.ctx.S.view, "project-settings-extra");
+  b.ctx.S.view = "project"; b.ctx.S.psGeneralDirty = true; b.ctx.S.psExtra = null; asked = 0;
+  b.api.psTabGo("plugins"); assert.equal(asked, 1); assert.equal(b.ctx.S.view, "project");
   // Widerspruch: Schalter mit Zustand des Buchs und Zustimmung der Bibliothek
   b = buch({files:{"ghostwriter.yml":GY0 + "cloud_consent: false\n"}}); b.api.SET.aiLib = {cloud_consent:{granted:true, granted_by:"o"}};
   await b.api.psExtraOpen("consent");
