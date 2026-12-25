@@ -6494,7 +6494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.0.1", APP_BUILD = "506b60bf1fb5", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.0.1", APP_BUILD = "8d39226acbf5", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7438,10 +7438,15 @@ document.addEventListener("click", ev => { libsetRepoKlick(ev).catch(e => { if (
 /* ---------- Bibliotheksweite Plugins (#1579, Stufe 2): Einschalten per Klick ----------
    Ein Plugin mit `level: library` (z. B. sammelband) wird nicht je Buch, sondern für die ganze Bibliothek
    in assistant.yml auf dem Standard-Branch eingeschaltet (Kernschalter #1883). Die Karte zeigt die
-   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`); ein Klick
+   eingetragenen und die eingespielten Plugins (`.ghostwriter/plugins/<name>/plugin.yml`), dazu die bekannten
+   bibliotheksweiten Plugins aus LIB_PLUGIN_KNOWN auch ohne Eintrag (#1918); ein Klick
    schreibt `plugins.<name>.enabled`. Nur `level: library` lässt sich hier einschalten. Das Programm selbst
    holt der nächste Update-Lauf. */
 const LIB_PLUGIN_TOKEN = /^[a-z][a-z0-9-]*$/;
+/* Bekannte bibliotheksweite Plugins (#1918, Q575): stehen hier fest, damit sich ein Plugin auch in einer
+   Bibliothek ohne Eintrag in assistant.yml und ohne eingespielte Datei einschalten lässt; bisher zeigte die
+   Karte in diesem Fall nur einen Leertext ohne Kästchen (Henne-Ei). */
+const LIB_PLUGIN_KNOWN = [{name:"sammelband", level:"library", title:{de:"Sammelband", en:"Collected volume"}}];
 function libPluginEntries(){
   const p = SET.assistant && SET.assistant.plugins;
   return p && typeof p === "object" && !Array.isArray(p) ? p : {};
@@ -7453,7 +7458,9 @@ async function libPluginsData(){
     const rows = await GW_PORTS.git.listDir(".ghostwriter/plugins", "");
     dirs = new Set((rows || []).filter(f => f && f.type === "dir" && LIB_PLUGIN_TOKEN.test(f.name)).map(f => f.name));
   } catch (e) { dirs = new Set(); }
-  const names = [...new Set([...Object.keys(entries), ...dirs])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
+  const known = {};
+  LIB_PLUGIN_KNOWN.forEach(k => { known[k.name] = k; });
+  const names = [...new Set([...Object.keys(entries), ...dirs, ...Object.keys(known)])].filter(n => LIB_PLUGIN_TOKEN.test(n)).sort();
   const metas = {};
   await Promise.all(names.map(async n => {
     if (!dirs.has(n)) { metas[n] = null; return; }
@@ -7463,26 +7470,29 @@ async function libPluginsData(){
     } catch (e) { metas[n] = null; }
   }));
   return names.map(n => {
-    const meta = metas[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
+    const meta = metas[n] || known[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
     return {name:n, installed:!!metas[n], level, version:String(meta.version || ""),
       title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library"};
   });
 }
-function libPluginsCardHtml(rows){
-  const on = rows.filter(r => r.enabled && r.allowed && r.installed).length;
+function libPluginsCardHtml(rows, pluginsFile){
+  const on = rows.filter(r => r.enabled && r.allowed).length;
   const body = rows.length ? `<table class="kv"><tr><th>Plugin</th><th>Zustand</th><th>Eingeschaltet</th></tr>${rows.map(r => {
     const state = !r.allowed ? `<span class="dim">kein bibliotheksweites Plugin (level: ${esc(r.level)})</span>`
-      : !r.installed ? `<span class="dim">noch nicht eingespielt – der nächste Update-Lauf holt es</span>`
+      : !r.installed ? `<span class="dim">fehlt noch – wird beim nächsten Update-Lauf eingespielt</span>`
       : r.enabled ? "eingeschaltet" : "aus";
     const box = r.allowed
       ? `<input type="checkbox" data-act="lib-plugin-toggle" data-name="${esc(r.name)}" ${r.enabled ? "checked" : ""} aria-label="${esc(r.title)} einschalten">`
       : `<span class="dim">–</span>`;
     return `<tr><td><b>${esc(r.title)}</b><div class="dim"><code>${esc(r.name)}</code>${r.version ? " · " + esc(r.version) : ""}</div></td><td>${state}</td><td>${box}</td></tr>`;
-  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin eingetragen. Ein Sammelband entsteht aus <code>plugins/sammelband/&lt;slug&gt;.yml</code> auf dem Standard-Branch; das Plugin schaltest du hier ein.</p>`;
-  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
+  }).join("")}</table>` : `<p class="dim" style="margin:6px 0">Kein bibliotheksweites Plugin bekannt.</p>`;
+  const missing = !pluginsFile
+    ? `<p class="dim" style="margin:6px 0">Die Datei <code>ghostwriter-plugins.yml</code> (Karte „Plugin-Quelle und Stand“) entsteht erst beim ersten Update-Lauf nach dem Einschalten; bis dahin steht nur der Eintrag in <code>assistant.yml</code>.</p>`
+    : "";
+  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}${missing}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
 }
 async function libPluginsCard(){
-  try { return libPluginsCardHtml(await libPluginsData()); }
+  try { return libPluginsCardHtml(await libPluginsData(), SET.libFiles ? SET.libFiles.plugins : null); }
   catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
 }
 /* assistant.yml: plugins.<name>.enabled setzen, alles andere bleibt (Kommentare gehen beim Schreiben verloren). */

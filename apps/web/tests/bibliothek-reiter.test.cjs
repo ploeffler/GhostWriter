@@ -251,12 +251,36 @@ const slice = (html, key, tabs) => {
     {name:"alt", installed:true, level:"book", version:"1.0", title:"Alt", enabled:false, allowed:false},
     {name:"neu", installed:false, level:"library", version:"", title:"Neu", enabled:true, allowed:true}
   ];
-  const card = m.api.libPluginsCardHtml(rows);
+  const card = m.api.libPluginsCardHtml(rows, {text:"plugins: {}\n"});
   assert.match(card, /Plugins der Bibliothek/);
   assert.match(card, /data-act="lib-plugin-toggle" data-name="sammelband"/);
-  assert.match(card, /noch nicht eingespielt/, "ein eingetragenes, aber nicht eingespieltes Plugin wird genannt");
+  assert.match(card, /wird beim nächsten Update-Lauf eingespielt/, "ein eingetragenes, aber nicht eingespieltes Plugin wird genannt");
   assert.match(card, /kein bibliotheksweites Plugin \(level: book\)/, "Buch-Plugins lassen sich hier nicht einschalten");
   assert.doesNotMatch(card, /data-name="alt"/, "ein Buch-Plugin bekommt keinen Schalter");
+  assert.doesNotMatch(card, /ghostwriter-plugins\.yml/, "mit vorhandener Datei kein Hinweis darauf");
+
+  // Leerfall (#1918, Q575): Bibliothek ohne Eintrag, ohne Ordner und ohne ghostwriter-plugins.yml.
+  // sammelband steht fest im Programm und lässt sich hier einschalten; der Hinweis nennt den Update-Lauf.
+  const leer = make();
+  const leerData = await leer.api.libPluginsData();
+  assert.equal(leerData.map(r => r.name).join(","), "sammelband", "das bekannte Plugin steht auch ohne Eintrag da");
+  assert.equal(leerData[0].title, "Sammelband");
+  assert.equal(leerData[0].allowed, true, "sammelband ist bibliotheksweit");
+  assert.equal(leerData[0].installed, false);
+  assert.equal(leerData[0].enabled, false);
+  const leerCard = leer.api.libPluginsCardHtml(leerData, null);
+  assert.match(leerCard, /data-act="lib-plugin-toggle" data-name="sammelband"/, "das Kästchen „Einschalten“ steht da");
+  assert.doesNotMatch(leerCard, /checked/, "eingeschaltet ist es noch nicht");
+  assert.match(leerCard, /fehlt noch – wird beim nächsten Update-Lauf eingespielt/);
+  assert.match(leerCard, /ghostwriter-plugins\.yml<\/code> \(Karte „Plugin-Quelle und Stand“\) entsteht erst beim ersten Update-Lauf/,
+    "die fehlende Datei wird erklärt");
+  // Einschalten schreibt plugins.sammelband.enabled in assistant.yml – auch ohne eingespieltes Plugin
+  await leer.api.libPluginToggle("sammelband", true);
+  assert.equal(leer.calls.length, 1);
+  assert.equal(leer.calls[0].diff[0].path, "assistant.yml");
+  assert.equal(JSON.parse(leer.calls[0].diff[0].content).plugins.sammelband.enabled, true);
+  // Ist die Datei da, entfällt der Hinweis
+  assert.doesNotMatch(leer.api.libPluginsCardHtml(leerData, {text:"plugins: {}\n"}), /ghostwriter-plugins\.yml/);
   const pl = make({files:{
     "assistant.yml":JSON.stringify({format:1, plugins:{sammelband:{enabled:false}}}),
     ".ghostwriter/plugins/sammelband/plugin.yml":JSON.stringify({name:"sammelband", level:"library", version:"0.1.1", title:{de:"Sammelband"}})
