@@ -62,7 +62,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = 'ghostwriter-manifest.yml'
-DEFAULTS = {'book_prefix': 'buch/', 'work_prefix': 'ghostwriter/'}
+DEFAULTS = {'book_prefix': 'buch/', 'work_prefix': 'ghostwriter/', 'archive_prefix': 'archiv/'}
 
 
 def slug(text):
@@ -113,6 +113,17 @@ def work_branch(branch, manifest=None):
     return settings(manifest)['work_prefix'] + branch
 
 
+def archive_branch(branch, manifest=None):
+    """Archivname eines Branchs (#761): `buch/x` → `archiv/buch/x`, `ghostwriter/buch/x` → `archiv/ghostwriter/buch/x`."""
+    return settings(manifest)['archive_prefix'] + branch
+
+
+def unarchive_branch(name, manifest=None):
+    """Ursprünglicher Name eines Archiv-Branchs; None, wenn der Branch nicht im Archiv liegt."""
+    prefix = settings(manifest)['archive_prefix']
+    return name[len(prefix):] if name.startswith(prefix) and len(name) > len(prefix) else None
+
+
 def short_title(config):
     p = (config or {}).get('project') or {}
     return p.get('title_short') or p.get('title') or p.get('working_title') or ''
@@ -140,6 +151,8 @@ def is_book(name, config, manifest=None, default=None):
         return has_chapters(config)
     if any(fnmatch.fnmatch(name, pat) for pat in s['skip']):
         return False
+    if name.startswith(s['archive_prefix']):
+        return False   # archiviertes Buch: eigener Abschnitt im Regal (#761)
     if name.startswith(s['book_prefix']):
         return config is not None
     return has_chapters(config)
@@ -175,6 +188,19 @@ def translation_hints(book_list):
 def books(branch_configs, manifest=None, default=None):
     """branch_configs: {branch: config|None} -> Liste der Bücher (sortiert nach Branch)."""
     return [describe(n, c, manifest) for n, c in sorted(branch_configs.items()) if is_book(n, c, manifest, default)]
+
+
+def archived_books(branch_configs, manifest=None, default=None):
+    """Archivierte Bücher (#761) aus `archiv/…`: Regal-Eintrag mit dem ursprünglichen Branch und dem Archiv-Branch."""
+    out = []
+    for name, config in sorted(branch_configs.items()):
+        original = unarchive_branch(name, manifest)
+        if not original or not is_book(original, config, manifest, default):
+            continue
+        entry = describe(original, config, manifest)
+        entry['archived_branch'] = name
+        out.append(entry)
+    return out
 
 
 EDITION_SUFFIX = re.compile(r'-auflage-(\d+)')
@@ -670,6 +696,9 @@ def build_library(namespace='refs/remotes/origin', cwd=ROOT, manifest=None, pull
         pass
     data = {'format': 1, 'repo': current_repo(cwd), 'program': program_info(cwd, manifest), 'secret_names': names,
             'books': out, 'sessions': session_backups(namespace, cwd, pulls)}
+    archived = archived_books(configs, manifest, default_branch(cwd))   # #761: eigener Abschnitt im Regal
+    if archived:
+        data['archived'] = archived
     ser = series_entries(cwd, out)
     if ser:
         data['series'] = ser

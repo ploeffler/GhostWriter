@@ -2546,13 +2546,13 @@ async function kiTestServer(){
   } catch (e) { return "Keine Verbindung: Server nicht erreichbar oder Freigabe (CORS) fehlt."; }
 }
 /* Verbindung und Modell ändern: Commit in ghostwriter.yml erst nach Freigabefrage, Rechteprüfung wie bei den Projekteinstellungen. */
-async function kiSaveProvider(){
+async function kiSaveProvider(keep){
   if (!S.book || S.view === "library-settings") return kiSaveLibrary();   /* Bibliothek-Einstellungen schreiben ai.yml, auch bei offenem Buch (#1382) */
   const prov = (($("ki-prov") || {}).value || ""), model = kiModelValue();
   if (!prov) throw {message:"Bitte eine KI-Verbindung wählen. Der bisherige Eintrag bleibt unverändert stehen."};
   needWrite(); const denied = roleWhy("project.providers.update"); if (denied) throw {message:denied};
   const old = kiProvider();
-  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
+  if (old.provider === prov && old.model === model){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(keep); }
   if (!confirm("KI-Verbindung ändern?\n\nVerbindung: " + kiProviderName(prov) + (model ? "\nModell: " + model : "") + "\n\nDie Änderung wird als Commit in ghostwriter.yml geschrieben.")) return;
   const a = await GW_PORTS.git.account({fresh:true});
   return GW_PORTS.git.withAccount(a, async guard => {
@@ -2565,7 +2565,7 @@ async function kiSaveProvider(){
     const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
     if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return kiSaveBack(); }
     S.msg = savedMsg("KI-Verbindung gespeichert.", await commit(diff, "KI-Verbindung geändert", {action:"project.providers.update"}));
-    return kiSaveBack();
+    return kiSaveBack(keep);
   });
 }
 /* Ohne offenes Buch: Standard der Bibliothek in ai.yml auf dem Standard-Branch (#1125). Keine Schlüssel in der Datei. */
@@ -2600,25 +2600,25 @@ async function kiSaveLibrary(){
   S.msg = {kind:"ok", html:"<b>KI-Standard der Bibliothek gespeichert.</b> <code>ai.yml</code> ist auf dem Standard-Branch."};
   return kiSaveBack();
 }
-async function ohBookConsentSet(optOut){
+async function ohBookConsentSet(optOut, keep){
   if (!S.book) throw {message:"Die Buch-Zustimmung braucht ein geöffnetes Buch."};
   needWrite(); const denied = roleWhy("project.settings.update"); if (denied) throw {message:denied};
-  if (optOut === ohBookOptOut()) return bookSettingsBack() || settingsView("ki");
+  if (optOut === ohBookOptOut()) return keep ? psExtraOpen("consent", true) : bookSettingsBack() || settingsView("ki");
   if (!confirm(optOut ? "Dieses Buch von der Cloud-Übertragung ausnehmen?\n\nOpenHands-Aufträge für dieses Buch starten nicht mehr. Die Bibliothekszustimmung bleibt unverändert." : "Widerspruch dieses Buchs aufheben?\n\nEs gilt wieder die Zustimmung der Bibliothek.")) return;
   const work = await prepareWork(), cur = await getFile("ghostwriter.yml", work, true), text = libYamlScalar(cur.text, "cloud_consent", optOut ? false : undefined);
   const data = window.jsyaml.load(text) || {};
   if (optOut && data.cloud_consent !== false) throw {message:"Der Widerspruch ließ sich nicht sicher schreiben. Es wurde nichts gespeichert."};
   if (!optOut && "cloud_consent" in data) throw {message:"Der Widerspruch ließ sich nicht sicher entfernen. Es wurde nichts gespeichert."};
   const diff = changed({"ghostwriter.yml":text}, {"ghostwriter.yml":cur.text});
-  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return bookSettingsBack() || settingsView("ki"); }
+  if (!diff.length){ S.msg = {kind:"info", html:"Keine Änderung – nichts gespeichert."}; return keep ? psExtraOpen("consent", true) : bookSettingsBack() || settingsView("ki"); }
   await commit(diff, optOut ? "Buch widerspricht der Cloud-Übertragung" : "Widerspruch des Buchs aufgehoben", {action:"project.settings.update"});
   if (optOut) S.cfg.cloud_consent = false; else delete S.cfg.cloud_consent;
   S.msg = {kind:"ok", html:optOut ? "<b>Dieses Buch widerspricht der Cloud-Übertragung.</b> Neue Aufträge starten nicht." : "<b>Widerspruch aufgehoben.</b> Es gilt wieder die Zustimmung der Bibliothek."};
-  return bookSettingsBack() || librarySettingsView("zugang");
+  return keep ? psExtraOpen("consent", true) : bookSettingsBack() || librarySettingsView("zugang");
 }
 /* Rücksprünge landen seit #1773 im Reiter „Verbindungen“ der Bibliothek-Einstellungen; ein Buchformular kehrt
    weiter in die Projektübersicht zurück (#1382). */
-function kiSaveBack(){ return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
+function kiSaveBack(keep){ if (keep && typeof psExtraOpen === "function") return psExtraOpen("ki", true); return S.view === "library-settings" ? librarySettingsView("zugang") : bookSettingsBack() || librarySettingsView("zugang"); }
 /* Ein Buchformular in den Bucheinstellungen (#1382) kehrt in die Projektübersicht zurück, nicht in die App-Einstellungen. */
 function bookSettingsBack(){ if (S.view !== "project-settings-extra") return null; S.psExtra = null; return show("project"); }
 function kiKeysBack(){ return librarySettingsView("zugang"); }
