@@ -4405,6 +4405,16 @@ def character_talk_view(base, config, args):
     insights = []
     labels = TALK_FIELD_LABELS
     head = character_file(base, item)[0] if item else {}
+    sk = head.get('series_knowledge') or {}
+    import library
+    import series
+    try:
+        ser, band = library.book_series(base)
+        vols = series.volumes(ser) if ser else []
+    except Exception:                     # eine unlesbare Serie darf die Karte nicht verhindern
+        band, vols = None, []
+    sk_volumes = [{'SKV_N': str(n), 'SKV_LABEL': f'Band {n}' + (' (dieser Band)' if n == band else '')}
+                  for n in range(1, len(vols) + 1)]
     for n, ins in enumerate(draft.get('insights') or []):
         field = str(ins.get('field') or '')
         if field not in labels:
@@ -4417,16 +4427,25 @@ def character_talk_view(base, config, args):
               'TALK_PORTRAIT': next((f['F_PORTRAIT'] for f in figures if item and f['F_ID'] == item['id']), ''),
               'TALK_UNTIL': until, 'TALK_UNTIL_TEXT': until_text, 'TALK_KNOWLEDGE_TEXT': knowledge,
               'TALK_EVAL': '1' if draft.get('eval') else '', 'TALK_SAVE': '1' if draft.get('save') else '',
-              'TALK_TAKE': '1' if draft.get('take') else '', **fund}
+              'TALK_TAKE': '1' if draft.get('take') else '',
+              'SK_ENABLED': '1' if vols else '',
+              'SK_VOLUME_LIST': ','.join(str(v) for v in sk.get('volumes') or []),
+              'SK_BLOCKED': ', '.join(str(b) for b in sk.get('blocked') or []),
+              'SK_SAVED': '1' if draft.get('saved') else '', **fund}
     if not args.text:
-        return fill('figurengespraech.html', values, {'FIGURES': figures, 'PLACES': places, 'INSIGHTS': insights})
+        return fill('figurengespraech.html', values, {'FIGURES': figures, 'PLACES': places, 'INSIGHTS': insights, 'SK_VOLUMES': sk_volumes})
     name = item['name'] if item else ''
+    sk_hint = ('Restrict knowledge: ' if en else 'Wissen einschränken: ') + \
+              ('`python scripts/characters.py . update <id> \'{"series_knowledge": {"volumes": [1, 2], "blocked": ["keyword"]}}\'`' if en else
+               '`python scripts/characters.py . update <id> \'{"series_knowledge": {"volumes": [1, 2], "blocked": ["Stichwort"]}}\'`')
     if phase == 'start':
         out = ['### 💬 Character conversation' if en else '### 💬 Figurengespräch', '',
                ('Pick a character and, optionally, a position in the book: ' + ('`Talk to <Name> until <place>`' ) if en else
                 'Figur und, wenn gewünscht, eine Stelle im Buch wählen: `Figurengespräch <Name> bis <Stelle>`'), '']
         out += [f'- {f["F_NAME"]}' for f in figures] or ['- –']
         out += ['', ('Places: `2.3` (section), `2` (end of chapter 2).' if en else 'Stellen: `2.3` (Abschnitt), `2` (bis Ende Kapitel 2).')]
+        if vols:
+            out += ['', sk_hint]
     elif phase == 'active':
         out = [('### 💬 Conversation with ' if en else '### 💬 Gespräch mit ') + name, f'{"Knowledge up to" if en else "Wissensstand bis"}: {until_text}' + (f' · {knowledge}' if knowledge else ''), '',
                ('The conversation runs in the chat. Controls: `End conversation` · `Change position: until <place>` · `Talk to <Name> until <place>` (switch character).' if en else
