@@ -93,7 +93,7 @@ This sequence follows the 1.9.6–1.9.10 fine planning of 14 December 2026 and t
 |---|---|
 | **Follow-up** | Mini tier for weak phones after the measurements (#1110); manual device acceptance of offline work (#1358, #1370); sandbox heartbeat (#1545); acceptance of the conversation view in the chat clients (#431, #1624) per `docs/abnahme-2.0.md` |
 | **Later** | AI source/foundation (#525), website index and map (#828), audiobook workflow and plugin (#1007) |
-| **Publishing** | “Guide” and “Publishing” plugins, trailer export in the “Film” plugin; was planned for 2.1, no version yet |
+| **2.3 · Publishing** | “Guide” and “Publishing” plugins, trailer export in the “Film” plugin; was planned for 2.1 |
 | **2.2 · Appearance** | Designs: appearance of the web app interface (#1033, no later than this version); groundwork is the design values as tokens (#1445, since 1.9.19) and splitting the CSS by view (#1408). Choosing the website theme in the web app (#972) has been done since 1.9.25 |
 | **2.5 · Translation** | Translation of the book (#75) |
 

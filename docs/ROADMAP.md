@@ -93,7 +93,7 @@ Die folgende Folge beruht auf der Feinplanung 1.9.6–1.9.10 vom 14. Dezember 20
 |---|---|
 | **Anschluss** | Mini-Stufe für schwache Handys nach Messwerten (#1110); Geräteabnahme der Offline-Arbeit von Hand (#1358, #1370); Heartbeat der Sandbox (#1545); Abnahme der Gesprächsansicht in den Chat-Clients (#431, #1624) nach `docs/abnahme-2.0.md` |
 | **Später** | KI-Quelle/Grundgerüst (#525), Website-Register und Karte (#828), Hörbuch-Workflow und Plugin (#1007) |
-| **Veröffentlichen** | Plugins „Guide“ und „Veröffentlichen“, Trailer-Export im Plugin „Film“; war für 2.1 vorgesehen, noch ohne Version |
+| **2.3 · Veröffentlichen** | Plugins „Guide“ und „Veröffentlichen“, Trailer-Export im Plugin „Film“; war für 2.1 vorgesehen |
 | **2.2 · Gestaltung** | Designs: Gestaltung der Web-App-Oberfläche (#1033, spätestens für diese Version); Vorarbeiten sind die Gestaltungswerte als Tokens (#1445, seit 1.9.19) und die Aufteilung des CSS nach Ansicht (#1408). Das Website-Thema in der Web-App zu wählen (#972) ist seit 1.9.25 erledigt |
 | **2.5 · Übersetzung** | Übersetzung des Buchs (#75) |
 
