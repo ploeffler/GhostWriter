@@ -123,6 +123,21 @@ def all_images(base, config):
     return out
 
 
+def images_by_place(base, config):
+    """{Ort-ID: [(Bild-ID, Bildunterschrift)]}: Bilder, die einem Ort zugeordnet sind (#748)."""
+    out = {}
+    for iid, v in all_images(base, config).items():
+        for pid in v[0].get('places') or []:
+            out.setdefault(pid, []).append((iid, v[0].get('caption') or ''))
+    return out
+
+
+def place_labels(base):
+    """{Ort-ID: Name} aus story/places.yml; unbekannte IDs bleiben als ID stehen (#748)."""
+    import place_refs
+    return {pid: p.get('name') or pid for pid, p in place_refs.load_places(base).items()}
+
+
 POSITIONS = ('top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right')
 POSITION_DE = {'top-left': 'oben links', 'top-center': 'oben mittig', 'top-right': 'oben rechts',
                'bottom-left': 'unten links', 'bottom-center': 'unten mittig', 'bottom-right': 'unten rechts'}
