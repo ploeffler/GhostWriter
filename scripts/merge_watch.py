@@ -70,6 +70,29 @@ def conflict_reason(message):
     return None
 
 
+def run_order(run):
+    """Vergleichsschlüssel für Prüfläufe: höchste ID, sonst spätestes `started_at`."""
+    ident = run.get("id")
+    stamp = str(run.get("started_at") or run.get("completed_at") or "")
+    return (ident is not None, ident if ident is not None else 0, stamp)
+
+
+def newest_by_name(checks):
+    """Je Prüfname der neueste Lauf (#1858).
+
+    Die GitHub-API liefert die Läufe nach ID absteigend, der letzte Eintrag ist
+    damit der älteste. Ein übersprungener Lauf vom Push auf den Arbeitsbranch
+    darf deshalb einen grünen Lauf desselben Namens nicht verdecken.
+    """
+    newest = {}
+    for run in checks or []:
+        name = run.get("name") or ""
+        current = newest.get(name)
+        if current is None or run_order(run) > run_order(current):
+            newest[name] = run
+    return newest
+
+
 def blockers(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS, optional=OPTIONAL_CHECKS):
     """Gründe, die gegen einen Merge sprechen. Reine Funktion, ohne Netzwerk."""
     labels = {label["name"] for label in pr.get("labels") or []}
@@ -91,19 +114,15 @@ def blockers(pr, checks, review_decision="APPROVED", required=REQUIRED_CHECKS, o
         return ["Konflikt mit main"]
     if review_decision == "CHANGES_REQUESTED":
         return ["offener Änderungswunsch"]
-    by_name = {}
-    for run in checks or []:
-        name = run.get("name") or ""
-        if name in required or name in optional:
-            by_name[name] = run
+    newest = newest_by_name(checks)
     for name in required:
-        run = by_name.get(name)
+        run = newest.get(name)
         if run is None:
             return [f"Prüfung {name} fehlt"]
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             return [f"Prüfung {name} nicht grün"]
     for name in optional:
-        run = by_name.get(name)
+        run = newest.get(name)
         if run is not None and (run.get("status") != "completed" or run.get("conclusion") != "success"):
             return [f"Prüfung {name} nicht grün"]
     return []
@@ -261,7 +280,7 @@ def needs_attention(pr, checks, decision):
         return "Konflikt mit main"
     if decision == "CHANGES_REQUESTED":
         return "offener Änderungswunsch"
-    for run in checks or []:
+    for run in newest_by_name(checks).values():
         if run.get("status") == "completed" and run.get("conclusion") not in ("success", "skipped", "neutral"):
             return f"Prüfung {run.get('name')} {run.get('conclusion')}"
     return None
@@ -344,6 +363,8 @@ def decide(repo, pr, min_age, version=None, bis=None, required=REQUIRED_CHECKS, 
     ok, reason = evaluate(pr, checks, decision, required, optional, version, bis)
     if ok:
         return True, reason, False
+    if LABEL_READY in {label["name"] for label in pr.get("labels") or []}:
+        return False, reason, False
     age = head_age_minutes(repo, pr["head"]["sha"])
     ok, reason = auto_ready(pr, checks, decision, age, min_age, version, bis, required, optional)
     return ok, reason, ok
