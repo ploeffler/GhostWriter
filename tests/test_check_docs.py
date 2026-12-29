@@ -357,7 +357,10 @@ Nächster Schritt.
 
     def test_release_candidate_needs_no_released_row(self):
         # Ein Release-Kandidat der nächsten Patch-Version braucht keine Zeile unter „Veröffentlicht“.
-        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', 'version: 2.0.1-rc.1', t, count=1, flags=re.M))
+        # Aus der Manifest-Version abgeleitet: eine feste Nummer läge nach jedem Release hinter den Schritten in workflow.yml.
+        major, minor, patch_no, _ = check_docs.version_key(yaml.safe_load(check_docs.read('ghostwriter-manifest.yml'))['version'])
+        rc = f'version: {major}.{minor}.{patch_no + 1}-rc.1'
+        out = self.problems(manifest=lambda t: re.sub(r'^version: \S+', rc, t, count=1, flags=re.M))
         self.assertEqual(out, [])
 
     def test_workflow_step_missing_in_roadmap(self):
