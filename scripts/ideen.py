@@ -10,6 +10,9 @@ Bereiche heute:
   abschnitt   5 bis 10 Vorschläge für Wendungen, Konflikte und Szenen eines Abschnitts (#1683, Q597);
               Übernahme als Brainstorming-Lauf des Abschnitts (`<kapitel>/brainstorming/<abschnitt>/run-NNN.md`)
 
+  figuren_orte  neue Figuren, Orte und Namen für das ganze Buch (#1683, Q598, `scripts/ideen_figuren_orte.py`);
+              Übernahme über `characters.py` bzw. `story/places.yml`, Orte nie mit erfundener Koordinate
+
 Aufruf:
   python scripts/ideen.py <buch> areas
   python scripts/ideen.py <buch> plan <bereich> <ziel> [--json]       Kosten vorher und was gesendet würde; es wird nichts gesendet
@@ -377,6 +380,10 @@ def main(argv):
         print(n)
     return 0
 
+
+# Weitere Bereiche liegen in eigenen Dateien und tragen sich beim Import ein (Q598).
+sys.modules.setdefault('ideen', sys.modules[__name__])   # auch beim Start als Skript gilt dieses Modul
+import ideen_figuren_orte  # noqa: E402,F401
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv))
