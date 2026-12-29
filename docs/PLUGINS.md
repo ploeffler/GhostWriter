@@ -4,7 +4,7 @@ Deutsch · [English](PLUGINS.en.md)
 
 Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
 
-**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, Stufe 1 mit Gerüst, Steckbrief und Prüfungen); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten und Prüfungen); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
 
 ## Begriffe
 
@@ -107,6 +107,37 @@ structure:
 - Meldet ein Plugin seine Teile über `structure.back_matter` an, ruft der Kern seinen allgemeinen Hook `back_matter` nicht zusätzlich auf. Ohne angemeldeten Teil bleibt das bisherige Verhalten: ein Text am Ende des Buchs.
 - Anlegen: `python scripts/matter.py <buch> add plugin --plugin index --part psm --title "PSM-Index"`. In der Liste „Vor- und Nachspann“ erscheint der Teil als „vom Plugin“; geändert wird er in den Einstellungen des Plugins (`plugins.index`), nicht wie ein Manuskript.
 - Prüfung: `validate_project.py` prüft eindeutige IDs und dass das Plugin eingeschaltet ist und den Hook `back_matter` anmeldet. Die Regel „Glossar nur einmal“ gilt für Plugin-Teile nicht.
+
+## Veröffentlichen an Ziele (#1329)
+
+Das bibliotheksweite Plugin `publish` liefert freigegebene Inhalte an ein oder mehrere Ziele aus. Einschalten in den Bibliothek-Einstellungen, Reiter „Bibliothek“, unter **Plugins der Bibliothek**; das Programm kommt mit dem nächsten Update-Lauf. Danach zeigt die Seite je Ziel eine Karte mit Feldern, Namen des Secrets, Stand, **Probelauf** und **Jetzt veröffentlichen**.
+
+| Ziel | Was ausgeliefert wird | Secret (nur in GitHub hinterlegen) |
+|---|---|---|
+| `website` | die gebaute Website in ein Seiten-Repo (GitHub Pages) | `SITE_TOKEN` oder `SITE_DEPLOY_KEY` |
+| `sftp` | dieselbe Website auf einen Webspace, per SFTP, FTPS oder rsync | `SFTP_KEY` oder `SFTP_PASSWORD` |
+| `wordpress` | Kapitel oder Abschnitte als Seiten oder Beiträge | `WP_APP_PASSWORD` (Anwendungspasswort) |
+
+- **Lauf:** Beide Knöpfe starten die Action „Veröffentlichen“ (`publish.yml`) auf dem Standard-Branch, nie von selbst; „Jetzt veröffentlichen“ fragt vorher nach. Der Stand je Ziel steht danach in `plugins/publish/status.yml` und auf der Karte. Ein Ziel, das scheitert, hält die anderen nicht auf.
+- **Zuerst der Probelauf:** Er prüft Einstellungen und Zugang und ändert nichts am Ziel.
+- **Nur Freigegebenes:** Es gelten dieselben Regeln wie für die Website (`public.show`, `public.content`, abgeschlossene Abschnitte). Wird etwas zurückgezogen, verschwindet es beim nächsten Lauf; WordPress legt es in den Papierkorb. Ist kein Buch mehr freigegeben, wird die Website nicht neu gebaut: Dann die alte Seite am Ziel von Hand entfernen.
+- **Eigener Ordner:** Das Ziel `sftp` löscht nur in einem leeren oder von GhostWriter markierten Ordner. WordPress ändert nur Seiten und Beiträge, die GhostWriter selbst angelegt hat.
+- **Von Hand:** `python scripts/plugins.py library-run publish . --target website` ist der Probelauf, mit `--apply` wird veröffentlicht.
+
+In `plugin.yml` meldet ein bibliotheksweites Plugin (`level: library`) seine Ziele unter `targets` an: je Ziel `title`, `description`, `script`, `secrets` und `fields` (JSON-Schema der Felder). Die Einstellungen stehen in `assistant.yml` unter `plugins.<name>.config.targets.<ziel>`, Secrets nur mit ihrem Namen.
+
+## Hörbuch (#1007)
+
+Das Plugin `hoerbuch` liest ein Kapitel oder ausgewählte Abschnitte mit der Engine Tontaube vor. Im Buch einschalten, dann unter Actions „Hörbuch mit Tontaube erzeugen“ starten und das Kapitel angeben. Der Lauf arbeitet auf dem Rechner von GitHub, höchstens fünf Stunden je Lauf; reicht das nicht, nimmt ein zweiter Lauf die fertigen Abschnitte wieder auf.
+
+- **Ergebnis:** WAV je Abschnitt, bei einem vollständigen Kapitel auch eine WAV- und eine MP3-Datei, als Anhang einer Veröffentlichung im Buch-Repository. Lesetext und Messwerte liegen unter `exports/hoerbuch/<kapitel>/`. Audio kommt nie ins Repository.
+- **Geprüft wird der Text,** nicht die Aussprache: Anhören bleibt deine Aufgabe.
+- **Lizenz:** Das Sprachmodell TontaubeV1.1-Turbo ist nicht Open Source. Nicht gewerbliche Nutzung ist frei; gewerbliche Nutzung ist frei bis 200.000 EUR Umsatz im Jahr und verlangt den Hinweis „Powered by TontaubeV1“, darüber braucht es eine Lizenz des Anbieters. Viele Plattformen verlangen die Kennzeichnung als KI-Stimme. Einzelheiten: [Lizenz und Quellen](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/hoerbuch/README.md).
+- Läufe in einem privaten Repository zählen auf das Minuten-Kontingent von GitHub Actions.
+
+## Auftrags-Queue (#835)
+
+Das Plugin `queue` reiht Buchaufträge als GitHub-Issues ein, zeigt sie als erzeugte Tabelle und hält Übergaben fest. Es ist eine Oberfläche für die vorhandene Warteschlange (`scripts/jobs.py`), keine zweite. **Stufe 1:** Ausgeführt werden die Aufträge von der Sitzung; auf GitHub läuft kein Agent. Einrichten: [Anleitung im Plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/queue/README.md).
 
 ## PDF-Stil wählen
 

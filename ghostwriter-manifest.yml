@@ -13,7 +13,7 @@ name: GhostWriter
 
 # Programmversion. Wird beim Merge eines Versionsschritts nach main erhöht.
 # Ein Buch wird nie auf eine ältere Version zurückgesetzt.
-version: 2.1.0
+version: 2.2.0
 
 upstream:
   repo: ploeffler/GhostWriter
@@ -138,7 +138,7 @@ plugins:
       erinnerung: [erfahrungsbericht, memoiren, erinnerung, biografie, biographie, autobiografie, familiengeschichte]
       guide: [revierführer, reiseführer, wanderführer, radführer, stadtführer, revierfuehrer, reisefuehrer, wanderfuehrer]
     # Anzeige-Metadaten und Katalog der Buch-Plugins (#1302, #1919); die eingespielte plugin.yml hat Vorrang.
-    # Jeder Eintrag ist eine Zeile in „Plugins im Buch“; bibliotheksweite Plugins (sammelband) stehen nicht hier.
+    # Jeder Eintrag ist eine Zeile in „Plugins im Buch“; bibliotheksweite Plugins (sammelband, publish) stehen nicht hier.
     meta:
       leserunde:
         title: {de: Leserunde, en: Reading round}
@@ -185,13 +185,23 @@ plugins:
         description:
           de: Arbeitsregeln und Stolpersteine für Medien mit fal.ai (Bilder, Figuren, Training, Videos)
           en: Working rules and pitfalls for media with fal.ai (images, characters, training, videos)
+      hoerbuch:
+        title: {de: Hörbuch, en: Audiobook}
+        description:
+          de: Ein Kapitel oder ausgewählte Abschnitte vorlesen lassen, mit geprüftem Lesetext, als WAV und MP3
+          en: Have a chapter or selected sections read aloud, with a checked reading text, as WAV and MP3
+      queue:
+        title: {de: Auftrags-Queue, en: Job queue}
+        description:
+          de: Buchaufträge als GitHub-Issues einreihen, als Tabelle anzeigen und Übergaben festhalten; ausgeführt werden sie von der Sitzung
+          en: Queue book jobs as GitHub issues, show them as a table and record handovers; the session executes them
       hello:
         title: {de: Hallo, en: Hello}
         description:
           de: Beispiel-Plugin, das das Plugin-Format zeigt und eine kurze Begrüßung ins Buch schreibt
           en: Example plugin that shows the plugin format and writes a short greeting into the book
       veroeffentlichen:
-        title: {de: Veröffentlichen, en: Publishing}
+        title: {de: Verlagspaket, en: Submission package}   # nicht mit `publish` verwechseln (bibliotheksweit, #1329)
         description:
           de: Paket für Verlag und Agentur aus dem freigegebenen Buchstand mit Exposé, Synopsis, Leseprobe und Anschreiben
           en: Submission package for publishers and agencies from the approved book, with synopsis, sample and cover letter
