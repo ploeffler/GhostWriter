@@ -24,7 +24,7 @@ function load(opts){
   const store = opts.store || makeStore(), doc = makeDoc(), files = Object.assign({}, opts.files), calls = {get:[], push:[]};
   const ctx = {
     store, document:doc, console,
-    S:{owner:opts.owner || "lib", repo:opts.repo || "book", login:opts.login || "peter"},
+    S:{owner:opts.owner === undefined ? "lib" : opts.owner, repo:opts.repo === undefined ? "book" : opts.repo, login:opts.login || "peter"},
     GW_PORTS:{git:{
       async getFile(p, branch, o){
         calls.get.push({path:p, branch, optional:!!(o && o.optional)});
@@ -161,6 +161,43 @@ function load(opts){
   assert.match(html, /data-act="gw-design-theme"/);
   assert.match(html, /value="ozean" selected/);
   assert.match(settingsSrc, /darstellung:[^\n]*gwDesignEinstellungHtml\(\)/, "Designzeile hängt im Reiter Darstellung");
+
+  // #1033: Beim Start und offline steht die Instanz (Konto und Repository) noch nicht fest. Dann malt die App
+  // die zuletzt gewählte Gestaltung des Geräts, statt auf Standard zurückzufallen.
+  const mitBuch = load({acc:1});
+  assert.equal(mitBuch.ctx.api.gwDesignStart().source, "standard", "frisches Gerät startet mit Standard");
+  mitBuch.ctx.api.gwDesignSetLocal("ozean");
+  assert.equal(JSON.parse(mitBuch.store.get("gw.design.last")).design, "ozean", "Wahl wird als Gerätewahl gemerkt");
+
+  const nachNeustart = load({store:mitBuch.store, acc:0, owner:0, repo:0});
+  assert.equal(nachNeustart.ctx.api.gwDesignStart().design, "ozean", "Neustart ohne bekannte Instanz behält die Wahl");
+  assert.equal(nachNeustart.doc.documentElement.getAttribute("data-design"), "ozean");
+  assert.equal(nachNeustart.ctx.api.gwDesignOn().source, "last");
+  assert.match(nachNeustart.ctx.api.gwDesignStatusHtml(), /Zuletzt gewählt:<\/b> Ozean/);
+
+  mitBuch.ctx.api.gwDesignSetLocal("standard");
+  assert.equal(JSON.parse(mitBuch.store.get("gw.design.last")).design, "standard", "ausdrückliches Standard wird gemerkt");
+  assert.equal(load({store:mitBuch.store, acc:0, owner:0, repo:0}).ctx.api.gwDesignStart().design, "standard");
+
+  mitBuch.ctx.api.gwDesignSetLocal("ozean");
+  const offlineOhneWahl = load({store:mitBuch.store, acc:7, offline:true});
+  await offlineOhneWahl.ctx.api.gwDesignRefresh();
+  assert.equal(offlineOhneWahl.ctx.api.gwDesignOn().design, "ozean", "offline bleibt die zuletzt gewählte Gestaltung");
+  assert.match(offlineOhneWahl.ctx.api.gwDesignStatusHtml(), /Zuletzt gewählt:<\/b> Ozean/);
+
+  const ohneVorgabe = load({store:mitBuch.store, acc:8, files:{}});
+  await ohneVorgabe.ctx.api.gwDesignRefresh();
+  assert.equal(ohneVorgabe.ctx.api.gwDesignOn().design, "standard", "gelesene Instanz ohne Wahl gilt als Standard");
+  assert.equal(JSON.parse(ohneVorgabe.store.get("gw.design.last")).design, "ozean", "gelesene Instanz ohne Wahl überschreibt die Gerätewahl nicht");
+
+  // #1033: Die Vorlage setzt Design und Helligkeit schon vor dem ersten Bild vorab; sie nennt dieselben
+  // Schlüssel und dieselben Designs wie das Modul, damit beides nicht auseinanderläuft.
+  const vorlage = fs.readFileSync(path.join(__dirname, "..", "index.src.html"), "utf8");
+  assert.ok(vorlage.indexOf("gw.design.last") < vorlage.indexOf("<body>"), "Vorabsetzung steht im Kopf vor dem Inhalt");
+  assert.match(vorlage, /localStorage\.getItem\("gw\.design\.last"\)/);
+  assert.match(vorlage, /localStorage\.getItem\("gw\.design\.theme"\)/);
+  const frühListe = (vorlage.match(/if\(gwL&&\[([^\]]+)\]/) || [])[1] || "";
+  assert.equal(frühListe.replace(/"/g, ""), parsed.ctx.api.GW_DESIGN_IDS.filter(x => x !== "standard").join(","), "Vorabsetzung nennt dieselben Designs wie das Modul");
 
   console.log("design-auswahl.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
