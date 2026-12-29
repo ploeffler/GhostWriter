@@ -22,19 +22,19 @@ def names(items):
 class SuggestTest(unittest.TestCase):
     def test_manifest_has_the_agreed_defaults(self):
         base, types = plugins.default_rules()
-        self.assertEqual(base, ['leserunde', 'veroeffentlichen'])
+        self.assertEqual(base, ['leserunde', 'verlag'])
         self.assertEqual(sorted(types), ['erinnerung', 'figuren', 'guide'])
         self.assertNotIn('film', base + list(types))
 
     def test_base_for_every_type(self):
-        self.assertEqual(names(plugins.suggest('')), ['leserunde', 'veroeffentlichen'])
-        self.assertEqual(names(plugins.suggest('Sachbuch')), ['leserunde', 'veroeffentlichen'])
+        self.assertEqual(names(plugins.suggest('')), ['leserunde', 'verlag'])
+        self.assertEqual(names(plugins.suggest('Sachbuch')), ['leserunde', 'verlag'])
 
     def test_type_adds_plugins(self):
-        self.assertEqual(names(plugins.suggest('Roman')), ['leserunde', 'veroeffentlichen', 'figuren'])
-        self.assertEqual(names(plugins.suggest('Historischer ROMAN')), ['leserunde', 'veroeffentlichen', 'figuren'])
-        self.assertEqual(names(plugins.suggest('Erfahrungsbericht')), ['leserunde', 'veroeffentlichen', 'erinnerung'])
-        self.assertEqual(names(plugins.suggest('Revierführer Adria')), ['leserunde', 'veroeffentlichen', 'guide'])
+        self.assertEqual(names(plugins.suggest('Roman')), ['leserunde', 'verlag', 'figuren'])
+        self.assertEqual(names(plugins.suggest('Historischer ROMAN')), ['leserunde', 'verlag', 'figuren'])
+        self.assertEqual(names(plugins.suggest('Erfahrungsbericht')), ['leserunde', 'verlag', 'erinnerung'])
+        self.assertEqual(names(plugins.suggest('Revierführer Adria')), ['leserunde', 'verlag', 'guide'])
         s = plugins.suggest('Kinderbuch')[-1]
         self.assertEqual((s['name'], s['reason'], s['book_type']), ('figuren', 'book_type', 'Kinderbuch'))
 
@@ -45,7 +45,7 @@ class SuggestTest(unittest.TestCase):
         r = subprocess.run([sys.executable, str(ROOT / 'scripts/plugins.py'), 'suggest', '--book-type', 'Roman', '--json'],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(names(json.loads(r.stdout)['suggested']), ['leserunde', 'veroeffentlichen', 'figuren'])
+        self.assertEqual(names(json.loads(r.stdout)['suggested']), ['leserunde', 'verlag', 'figuren'])
 
 
 class BookTest(unittest.TestCase):
@@ -60,7 +60,7 @@ class BookTest(unittest.TestCase):
         self.config['project']['book_type'] = 'Roman'
         self.config['plugins'] = {'figuren': {}, 'leserunde': {}}
         hints = plugins.type_change_hints(self.base, self.config, 'Revierführer')
-        self.assertEqual(hints, {'enable': ['guide', 'veroeffentlichen'], 'disable': ['figuren']})
+        self.assertEqual(hints, {'enable': ['guide', 'verlag'], 'disable': ['figuren']})
 
     def test_plugin_with_own_data_is_never_suggested_for_disabling(self):
         self.config['project']['book_type'] = 'Roman'

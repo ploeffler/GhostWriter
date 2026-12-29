@@ -13,7 +13,7 @@ name: GhostWriter
 
 # Programmversion. Wird beim Merge eines Versionsschritts nach main erhöht.
 # Ein Buch wird nie auf eine ältere Version zurückgesetzt.
-version: 2.2.0
+version: 2.3.0
 
 upstream:
   repo: ploeffler/GhostWriter
@@ -132,7 +132,7 @@ library:
 # Vorschläge vor dem Anlegen, die Einstellungen-Ansicht zeigt Wert und Herkunft; bestehende Bücher bekommen nichts nachträglich.
 plugins:
   defaults:
-    base: [leserunde, veroeffentlichen]
+    base: [leserunde, verlag]
     book_types:
       figuren: [roman, erzählung, erzaehlung, kinderbuch, novelle, krimi, fantasy]
       erinnerung: [erfahrungsbericht, memoiren, erinnerung, biografie, biographie, autobiografie, familiengeschichte]
@@ -200,11 +200,11 @@ plugins:
         description:
           de: Beispiel-Plugin, das das Plugin-Format zeigt und eine kurze Begrüßung ins Buch schreibt
           en: Example plugin that shows the plugin format and writes a short greeting into the book
-      veroeffentlichen:
-        title: {de: Verlagspaket, en: Submission package}   # nicht mit `publish` verwechseln (bibliotheksweit, #1329)
+      verlag:
+        title: {de: Verlag und Agentur, en: Publisher and agent package}   # „Verlagspaket“; nicht mit `publish` verwechseln (bibliotheksweit, #1329)
         description:
-          de: Paket für Verlag und Agentur aus dem freigegebenen Buchstand mit Exposé, Synopsis, Leseprobe und Anschreiben
-          en: Submission package for publishers and agencies from the approved book, with synopsis, sample and cover letter
+          de: Exposé, Synopsis, Leseprobe, Anschreiben und Vita aus dem freigegebenen Buchstand, dazu die Prüfung für KDP, Tolino Media, BoD und epubli
+          en: Expose, synopsis, reading sample, cover letter and bio from the approved book, plus the platform check for KDP, Tolino Media, BoD and epubli
   # Kernfunktionen, die in Plugins umziehen (Q31, #812/#645): „uses“ = Dateien im Buch, an denen die Nutzung erkennbar ist (nie der Text).
   # Ein Update schaltet das Plugin nur in Büchern ein, die die Funktion nutzen; die Daten bleiben an ihrem Platz.
   migrate:

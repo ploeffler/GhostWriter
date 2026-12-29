@@ -50,6 +50,10 @@ Without `writing_goals`, progress stays visible without a target. There are no r
 
 Choose **New book** (`Neues Buch` in the German form) or enter `New book: <title>`. Enter a working title and, optionally, a short title and author. The form previews the branch name and warns if it is already in use. For travel and non-fiction books with several images per section, tick **detailed outline** (subsections, one media item per subsection). After creation, the book has its own branch. See [chat views](INTERFACES.en.md) for examples.
 
+**Start with nothing but an idea (since 2.3.0, #1680):** At the top of the web app's bookshelf is the card **Start a new book**. Write down what it should be about and choose **Start the book**. The form opens with a working title taken from the first words; change it or create the book right away. Your idea is then stored in the book as the note `ideen/start.md`. Narrative voice, AI service and approval level come up only when you need them.
+
+If an AI service that answers directly is connected, **Suggest title and profile (AI)** proposes a title, audience, book type and language. Only this click sends the idea to the service; nothing is saved until you create the book. The suggestion is not available in the form through OpenHands.
+
 ## 5. Develop the outline
 
 The assistant asks about subject, goal, audience, book type, language and style. Fixed choices can be presented as cards; open questions remain a conversation. Together you develop chapters and sections, with goals and summaries.
@@ -75,6 +79,16 @@ Work follows a [creation cycle](CREATION-CYCLE.en.md): introduce new ideas, requ
 
 - **Save and apply:** Changes are collected until you choose to apply them, unless you enabled immediate application.
 - **Commands:** `Home`, `Overview`, `Chapter 3`, `Section 3.2`, `New chapter`, `Proof`, `Edition` and `Help` are English chat commands. German commands remain available. Terms are explained in the [user glossary](USER-GLOSSARY.en.md).
+
+### Get ideas and learn a style from text
+
+**Idea tool (since 2.3.0, #1683):** Three chat commands fetch suggestions from the AI: `Ideen für Abschnitt 3.2` (ideas for section 3.2: turns, conflicts, scenes), `Ideen für Figuren und Orte` (characters and places) and `Ideen für die Handlung` (plot: what-if turns for the whole book). The assistant first states the estimated cost and what is sent to the AI service; it runs only after your yes. You then decide per idea: accept, adapt or discard. Without a selection nothing in the book changes.
+
+- Selected section ideas go into the section's brainstorming, characters and places into their lists, plot turns are noted in `story/handlung-ideen.yml`. The manuscript stays untouched.
+- New places get no coordinates; name suggestions are only shown, not saved.
+- Whether a turn contradicts the timeline is the AI's judgement. The only check is that the events it names exist. For series, knowledge is used only up to this book's volume.
+
+**Learn a style from text (since 2.3.0, #1679):** The assistant describes the style of the whole book, a chapter or a pasted sample (300 to 2,000 words). You choose from the findings and save them as this book's style profile or as the default voice for all books. The sample itself is never saved, but it is sent to the AI service for the analysis. An existing description of your default voice stays until you explicitly replace it.
 
 ### Save change packages and merge them
 

@@ -4,7 +4,7 @@ Deutsch · [English](PLUGINS.en.md)
 
 Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
 
-**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten und Prüfungen); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten und Prüfungen); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)); mit 2.3.0 kommt `verlag` ([Verlagspaket](#verlagspaket-651)). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
 
 ## Begriffe
 
@@ -138,6 +138,28 @@ Das Plugin `hoerbuch` liest ein Kapitel oder ausgewählte Abschnitte mit der Eng
 ## Auftrags-Queue (#835)
 
 Das Plugin `queue` reiht Buchaufträge als GitHub-Issues ein, zeigt sie als erzeugte Tabelle und hält Übergaben fest. Es ist eine Oberfläche für die vorhandene Warteschlange (`scripts/jobs.py`), keine zweite. **Stufe 1:** Ausgeführt werden die Aufträge von der Sitzung; auf GitHub läuft kein Agent. Einrichten: [Anleitung im Plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/queue/README.md).
+
+## Verlagspaket (#651)
+
+Das Plugin `verlag` (Kürzel VP) entwirft Unterlagen für Verlage und Agenturen aus dem freigegebenen Buchstand: Exposé, Synopsis, Leseprobe, Anschreiben je Empfänger und Autorenvita, auf Wunsch mit einer Liste der Angeschriebenen. Im Buch einschalten, dann im Chat `Verlagspaket` schreiben.
+
+- **Nur Freigegebenes:** Offene Abschnitte kommen in keine Unterlage; der Assistent nennt sie.
+- **Nichts erfunden:** Vergleichstitel kommen nur aus den Einstellungen, Angaben zur Person nur von dir. Fehlt etwas, fragt der Assistent.
+- **Du gibst frei:** Jeder Entwurf braucht deine ausdrückliche Freigabe. Ändert sich der Text danach, gilt er als veraltet und wird neu vorgelegt.
+- **Kein Versand:** Das Plugin hat keinen Netzzugriff; abschicken musst du selbst.
+- **Ausgabe:** Entwürfe sind Markdown unter `plugins/verlag/entwuerfe/`, Anschreiben liegen unter `exports/verlag/`. Die Leseprobe setzt der Buchsatz als Auszug (PDF und DOCX).
+
+Einstellungen und Befehle: [Anleitung im Plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/verlag/ANLEITUNG.md).
+
+### Plattformprüfung (#655)
+
+Dasselbe Plugin prüft Buch und gebaute Dateien für den Selbstverlag gegen die Vorgaben von **Amazon KDP, Tolino Media, BoD und epubli**: Seitenformat, Seitenzahl, Beschnitt, Umschlag mit Rücken, eingebettete Schriften, Bildauflösung, EPUB-Aufbau, Metadaten und ISBN. Plattformen und Dateien trägst du in `plugins/verlag/pruefung.yml` ein.
+
+- **Drei Ergebnisse je Plattform:** „passt“, „anpassen“ mit Grund oder „nicht vollständig geprüft“, wenn eine Datei, ein Werkzeug oder eine Vorgabe fehlt.
+- **Vorgaben mit Quelle und Prüfdatum:** Sie liegen als Daten im Plugin, Stand 29.12.2026. Was die Plattform nicht öffentlich nennt, steht nicht drin. Nach zwölf Monaten erinnert die Prüfung ans Abgleichen.
+- **Maßgeblich bleibt die Plattform.** Die Prüfung lädt nichts hoch und ändert nichts. Die Rückenbreite nennt bei BoD nur der Rechner des Anbieters; trage sie als `print.spine_mm` ein.
+
+Aufruf und Felder: [Plattformprüfung im Plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/verlag/pruefungen/README.md).
 
 ## PDF-Stil wählen
 
