@@ -159,3 +159,44 @@ class WorkflowRunTriggerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishWorkflowTest(unittest.TestCase):
+    """#1329, Q586: publish.yml startet die Ziele bibliotheksweiter Plugins nur von Hand (Probelauf oder veröffentlichen)."""
+
+    def setUp(self):
+        self.data = yaml.safe_load((ROOT / '.github' / 'workflows' / 'publish.yml').read_text(encoding='utf-8'))
+
+    def steps(self):
+        return self.data['jobs']['publish']['steps']
+
+    def test_only_manual_start(self):
+        on = self.data.get('on', self.data.get(True))
+        self.assertEqual(list(on), ['workflow_dispatch'])
+        self.assertEqual(set(on['workflow_dispatch']['inputs']), {'target', 'apply'})
+        self.assertEqual(on['workflow_dispatch']['inputs']['apply']['type'], 'boolean')
+        self.assertIs(on['workflow_dispatch']['inputs']['apply']['default'], False)
+        self.assertEqual(on['workflow_dispatch']['inputs']['target']['default'], '')
+
+    def test_not_in_program_repository(self):
+        self.assertEqual(self.data['jobs']['publish']['if'], "github.repository != 'ploeffler/GhostWriter'")
+
+    def test_minimal_permissions(self):
+        self.assertEqual(self.data['permissions'], {'contents': 'write'})
+        self.assertNotIn('permissions', self.data['jobs']['publish'])
+
+    def test_secrets_only_in_the_run_step(self):
+        holders = [s.get('name') for s in self.steps()
+                   if any(str(v).startswith('${{ secrets.') for v in (s.get('env') or {}).values())]
+        self.assertEqual(holders, ['Ziele ausführen'])
+        scope = next(s for s in self.steps() if s.get('name') == 'Umfang aus den Eingaben')
+        self.assertEqual(set(scope['env']), {'TARGET_IN', 'APPLY_IN'})
+
+    def test_inputs_only_through_env(self):
+        for step in self.steps():
+            self.assertNotIn('${{ inputs.', str(step.get('run') or ''), step.get('name'))
+
+    def test_state_is_committed(self):
+        text = str(self.steps()[-1].get('run') or '')
+        self.assertIn('plugins/publish/status.yml', text)
+        self.assertIn('git push', text)

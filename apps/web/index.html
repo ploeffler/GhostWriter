@@ -6506,7 +6506,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.1.0", APP_BUILD = "12f7969cd5dd", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.1.0", APP_BUILD = "ca60a0d8d04b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7533,9 +7533,10 @@ async function libPluginsCard(){
 /* ---------- Ziele bibliotheksweiter Plugins (#1329, Q586): je Ziel eine Karte ----------
    Ein Plugin mit `targets` in der plugin.yml (z. B. publish = Veröffentlichen) zeigt je Ziel eine Karte:
    Einstellungen aus assistant.yml → plugins.<name>.config.targets.<ziel>, Secret-Namen, Stand aus
-   plugins/<name>/status.yml, Probelauf und „Jetzt veröffentlichen“. Geändert wird nur assistant.yml; die App
-   führt kein Skript aus, sondern kopiert den Befehl für den Chat (`plugins.py library-run`). Ein Ziel blockiert
-   die anderen nie, veröffentlicht werden nur freigegebene Inhalte. */
+   plugins/<name>/status.yml, Probelauf und „Jetzt veröffentlichen“. Geändert wird nur assistant.yml. Die Knöpfe
+   starten die Action `publish.yml` im Standard-Branch (Handstart über den dispatch-Port); erst wenn das nicht geht,
+   kopiert der Knopf den Befehl für den Chat (`plugins.py library-run`) als Rückfall. Ein Ziel blockiert die
+   anderen nie, veröffentlicht werden nur freigegebene Inhalte. */
 const LIB_TARGET_STATES = {ok:"grün", warnung:"gelb", fehler:"rot", aus:"aus", unbekannt:"noch kein Lauf"};
 function libTargetStateText(state){ return LIB_TARGET_STATES[String(state || "")] || String(state || ""); }
 async function libTargetStatus(plugin){
@@ -7570,6 +7571,7 @@ function libTargetCardHtml(row, t){
     <b>${esc(row.title)} · ${esc(t.title)}</b>
     <p class="dim" style="margin:6px 0">${esc(t.description)}</p>
     <p class="dim" style="margin:6px 0">Nur freigegebene Inhalte; ein Ziel blockiert die anderen nie. Secrets (nur der Name, der Wert steht nie in der Bibliothek): ${secrets}.</p>
+    <p class="dim" style="margin:6px 0">Probelauf und „Jetzt veröffentlichen“ starten die Action <code>${esc(LIB_TARGET_WORKFLOW)}</code> im Standard-Branch; lässt sie sich nicht starten, steht der Befehl für den Chat bereit.</p>
     <p style="margin:6px 0"><b>Stand:</b> ${stand}${t.message ? " · " + esc(t.message) : ""}</p>
     <label class="dim"><input type="checkbox" data-target-enabled${t.enabled ? " checked" : ""}> Ziel eingeschaltet</label>
     ${keys.length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${keys.map(k => libTargetFieldHtml(k, props[k], t.config[k])).join("")}</div>` : ""}
@@ -7613,11 +7615,23 @@ async function libTargetSave(card){
     `Bibliothek: Ziel „${plugin}/${target}“ eingestellt`, "assistant.profile.save");
   SET.assistant = window.jsyaml.load(text) || SET.assistant;
 }
+const LIB_TARGET_WORKFLOW = "publish.yml";
 async function libTargetRun(card, apply){
-  const command = libTargetCommand(card.dataset.plugin, card.dataset.target, apply);
-  let copied = true;
-  try { await navigator.clipboard.writeText(command); } catch (e) { copied = false; }
-  return {command, copied};
+  const target = card.dataset.target, command = libTargetCommand(card.dataset.plugin, target, apply);
+  if (apply && typeof confirm === "function"
+      && !confirm(`Jetzt veröffentlichen? „${target}“ bekommt den freigegebenen Stand der Bibliothek.`)) {
+    return {command, cancelled:true};
+  }
+  try {
+    const git = GW_PORTS && GW_PORTS.git;
+    if (!git || typeof git.dispatch !== "function") throw {message:"Der Start von Actions ist hier nicht verfügbar."};
+    await git.dispatch(LIB_TARGET_WORKFLOW, await defaultBranch(), {target, apply: apply ? "true" : "false"});
+    return {command, started:true};
+  } catch (e) {
+    let copied = true;
+    try { await navigator.clipboard.writeText(command); } catch (err) { copied = false; }
+    return {command, copied, error:e};
+  }
 }
 function libTargetKlick(ev){
   const b = ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
@@ -7633,11 +7647,17 @@ function libTargetKlick(ev){
       .then(() => { b.disabled = false; });
     return true;
   }
-  libTargetRun(card, b.dataset.apply === "1").then(({command, copied}) => {
-    say((copied ? "Befehl kopiert: " : "Befehl: ") + command + " – im Chat ausführen; ohne --apply ist es ein Probelauf.");
-    S.msg = {kind:"ok", html:copied
-      ? `Der Befehl steht in der Zwischenablage: <code>${esc(command)}</code>`
-      : `Kopieren ging nicht. Der Befehl steht auf der Karte: <code>${esc(command)}</code>`};
+  libTargetRun(card, b.dataset.apply === "1").then(res => {
+    if (res.cancelled) { say("Abgebrochen; nichts gestartet."); return; }
+    if (res.started) {
+      say("Lauf gestartet: Actions → „Veröffentlichen“; der Stand erscheint nach dem Lauf auf der Karte.");
+      S.msg = {kind:"ok", html:`Lauf gestartet: die Action <code>${esc(LIB_TARGET_WORKFLOW)}</code> veröffentlicht „${esc(card.dataset.target)}“; der Stand erscheint nach dem Lauf auf der Karte.`};
+    } else {
+      say((res.copied ? "Befehl kopiert: " : "Befehl: ") + res.command + " – im Chat ausführen; ohne --apply ist es ein Probelauf.");
+      S.msg = {kind:"warn", html:`Die Action ließ sich nicht starten (${esc(typeof errText === "function" ? errText(res.error) : ((res.error && res.error.message) || String(res.error)))}). `
+        + (res.copied ? `Der Befehl steht in der Zwischenablage: <code>${esc(res.command)}</code>`
+                      : `Der Befehl steht auf der Karte: <code>${esc(res.command)}</code>`)};
+    }
     if (typeof render === "function") render();
   }).catch(e => say("Nicht möglich: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))));
   return true;

@@ -62,7 +62,7 @@ function make(o){
     verText: () => ({warn:false, text:"App 1.0"}), VER:{ver:null, repo:""}, APP_VERSION:"1.0",
     RUN:{repoMsg:null, focus:null}, errBrowser: () => "X · Y", NET:{online:true, github:true}, location:{origin:"https://x"}
   };
-  const api = harness.settings(ctx, "LIBSET_TABS, LIBSET_TAB_KEY, LIBSET_ALIAS, libsetTabs, libsetTabFrom, libsetStatus, libsetTabButton, libsetPanel, libsetTabsHtml, libsetPanelsHtml, libsetShow, libsetTabKlick, libsetRepoKlick, librarySettingsView, librarySettingsButton, SET_TABS, setTabFrom, setStatus, settingsView, kiBody, kiZugangBody, kiKeysBack, kiSaveBack, libConsentBack, libFileSave, libAssistantSave, libReadFile, libPluginsCard, libPluginsCardHtml, libPluginsData, libPluginToggle, libPluginYaml, libTargetStatus, libTargetStateText, libTargetCommand, libTargetFieldHtml, libTargetCardHtml, libTargetYaml, GW_PORTS, SET, S",
+  const api = harness.settings(ctx, "LIBSET_TABS, LIBSET_TAB_KEY, LIBSET_ALIAS, libsetTabs, libsetTabFrom, libsetStatus, libsetTabButton, libsetPanel, libsetTabsHtml, libsetPanelsHtml, libsetShow, libsetTabKlick, libsetRepoKlick, librarySettingsView, librarySettingsButton, SET_TABS, setTabFrom, setStatus, settingsView, kiBody, kiZugangBody, kiKeysBack, kiSaveBack, libConsentBack, libFileSave, libAssistantSave, libReadFile, libPluginsCard, libPluginsCardHtml, libPluginsData, libPluginToggle, libPluginYaml, libTargetStatus, libTargetStateText, libTargetCommand, libTargetFieldHtml, libTargetCardHtml, libTargetYaml, libTargetRun, LIB_TARGET_WORKFLOW, GW_PORTS, SET, S",
     ["ai/budget-web.js", "ai/connectoren-katalog-web.js", "ai/connectoren-web.js", "connectoren-ansicht-web.js"],
     ["kontingent-web.js", "konten-web.js"]);
   /* Nach dem Laden überschreiben die echten Funktionen die Platzhalter; hier gelten die Testwerte. */
@@ -351,6 +351,7 @@ const slice = (html, key, tabs) => {
   // Befehl für den Chat: mit --apply wird veröffentlicht, ohne ist es ein Probelauf
   assert.equal(ziel.api.libTargetCommand("publish", "website", false), "python scripts/plugins.py library-run publish . --target website");
   assert.equal(ziel.api.libTargetCommand("publish", "website", true), "python scripts/plugins.py library-run publish . --target website --apply");
+  assert.match(zielCard, /Action <code>publish\.yml<\/code>/, "die Karte nennt die Action, nicht nur den Befehl");
   assert.equal(ziel.api.libTargetStateText("fehler"), "rot");
   assert.equal(ziel.api.libTargetStateText("unbekannt"), "noch kein Lauf");
   // Einstellungen schreiben: Feld ändern, leeres Feld fällt weg, andere Ziele bleiben, enabled kommt mit
@@ -364,6 +365,32 @@ const slice = (html, key, tabs) => {
   assert.equal(written.plugins.publish.config.targets.sftp.enabled, true, "andere Ziele bleiben");
   assert.equal(written.plugins.sammelband.enabled, true, "andere Plugins bleiben");
   assert.equal(written.plugins.publish.enabled, true, "der Plugin-Schalter bleibt");
+  // Knöpfe starten die Action publish.yml (Q586): dispatch mit Ziel und apply, „Jetzt veröffentlichen“ fragt vorher.
+  const dispatch = [], clip = [];
+  ziel.ctx.navigator = {clipboard:{writeText: async t => clip.push(t)}};
+  ziel.ctx.GW_PORTS.git.dispatch = async (file, ref, inputs) => { dispatch.push({file, ref, inputs}); };
+  const cardEl = {dataset:{plugin:"publish", target:"website"}};
+  let res = await ziel.api.libTargetRun(cardEl, false);
+  assert.equal(res.started, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(dispatch[0])), {file:"publish.yml", ref:"main", inputs:{target:"website", apply:"false"}});
+  assert.equal(clip.length, 0, "bei gestarteter Action wird nichts kopiert");
+  res = await ziel.api.libTargetRun(cardEl, true);
+  assert.equal(res.started, true);
+  assert.equal(dispatch[1].inputs.apply, "true");
+  ziel.ctx.confirm = () => false;
+  res = await ziel.api.libTargetRun(cardEl, true);
+  assert.equal(res.cancelled, true, "ohne Rückfrage wird nichts veröffentlicht");
+  assert.equal(dispatch.length, 2);
+  ziel.ctx.confirm = () => true;
+  // Lässt sich die Action nicht starten (fehlt oder kein Recht „Actions“), bleibt der Befehl als Rückfall.
+  ziel.ctx.GW_PORTS.git.dispatch = async () => { throw {status:404, message:"Not Found"}; };
+  res = await ziel.api.libTargetRun(cardEl, false);
+  assert.equal(res.started, undefined);
+  assert.match(res.command, /library-run publish \. --target website/);
+  assert.equal(res.copied, true);
+  assert.equal(clip.length, 1, "der Befehl landet in der Zwischenablage");
+  res = await ziel.api.libTargetRun(cardEl, true);
+  assert.match(clip[1], /--apply$/, "Rückfall veröffentlicht mit --apply");
 
   console.log("bibliothek-reiter.test.cjs: ok");
 })();

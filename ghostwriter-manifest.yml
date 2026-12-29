@@ -54,7 +54,7 @@ managed:
   - templates/
   - daten/                    # erzeugte Messdaten, z. B. Rechenzeit je Auftrag (#1417, #1406)
   - assets/
-  - .github/workflows/
+  - .github/workflows/          # darunter publish.yml (Q586, #1329): Handstart der Ziele aus den Bibliothek-Einstellungen, läuft nie im Programm-Repository
 
 # Workflows, die nur im Hauptrepository laufen (#1380): Das Update liefert sie in Buch- und Bibliotheksrepos
 # nicht aus und entfernt vorhandene Kopien. Erkennungsregel: Jeder Job des Workflows trägt die Bedingung
