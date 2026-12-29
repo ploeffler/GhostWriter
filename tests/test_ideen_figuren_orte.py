@@ -51,6 +51,9 @@ class FigurenOrteTest(unittest.TestCase):
         self.assertIn('Küche', context)
         self.assertIn('## Vorhandene Figuren', context)
         self.assertFalse((self.base / 'analysis/ideen').exists())
+        for part in ('Buchprofil', 'Vorhandene Figuren', 'Vorhandene Orte', 'Regeln gegen KI-typische Muster'):
+            self.assertIn(part, p['parts'])
+            self.assertIn(part, p['sends'])
 
     def test_nichts_ohne_auswahl_und_uebernahme_ueber_die_schreibstellen(self):
         data = ideen.run(self.base, 'figuren_orte', 'buch')

@@ -74,7 +74,7 @@ def context(base, config, target):
     parts = [ideen.profile_context(config), ideen.style_context(base, config), known_context(base, config),
              ideen.series_context(base, config, ' '.join(str(config.get('project', {}).get(k) or '') for k in
                                                           ('title', 'description_short', 'description')), notes),
-             analyze.ai_patterns_prompt(config) or '']
+             '## Regeln gegen KI-typische Muster\n\n' + (analyze.ai_patterns_prompt(config) or '')]
     return '\n'.join(p for p in parts if p).strip() + '\n', notes
 
 
