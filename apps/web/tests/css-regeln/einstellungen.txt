@@ -14,3 +14,5 @@
 |.set-tabstate{margin:0 0 10px;font-size:var(--font-12)}
 |.set-tabs{display:flex;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;margin:0 0 12px;border-bottom:.5px solid var(--border)}
 |.set-tab{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;background:none;border:0;border-bottom:2px solid transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-13);padding:8px 10px;cursor:pointer}
+|[data-gw-design-einstellung="1"] .gw-design-row{display:block;margin:8px 0;font-size:var(--font-14)}
+|[data-gw-design-einstellung="1"] select{min-height:28px;margin-top:2px;padding:2px 6px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);color:var(--text-primary);font:var(--font-14)/1.4 var(--font-ui)}

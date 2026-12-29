@@ -41,6 +41,14 @@
 @@include informationsdichte.css@@
 @@include lesen.css@@
 </style>
+<script>/* #1033: Design und Helligkeit vor dem ersten Bild setzen, damit beim Start und offline nichts springt.
+   Schlüssel wie in design-auswahl-web.js (gw.design.last, gw.design.theme); die Wahl der Instanz verfeinert der Start. */
+try{var gwR=document.documentElement;
+var gwT=null;try{gwT=localStorage.getItem("gw.design.theme");}catch(e){}
+if(gwT==="light"||gwT==="dark")gwR.setAttribute("data-theme",gwT);
+var gwL=null;try{gwL=JSON.parse(localStorage.getItem("gw.design.last")||"null");}catch(e){}
+if(gwL&&["papier","kontrast","ozean"].indexOf(gwL.design)>=0)gwR.setAttribute("data-design",gwL.design);}catch(e){}
+</script>
 </head>
 <body>
 <header>
