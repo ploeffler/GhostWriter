@@ -202,6 +202,44 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual(validate_project.check_project(self.base), [])
         self.assertIsNone(analyze.latest(self.base, 'style'))
 
+    def test_style_from_sample_and_voice(self):
+        """#1679: Textprobe als Quelle, nie gespeichert; Speichern als Standardstimme in assistant.yml."""
+        words = ('Der Wind trug den Geruch von Regen über die Dächer und ich ging langsam weiter. ' * 40).split()
+        sample = ' '.join(words[:400])
+        self.fake.write_text(json.dumps({'style': {'extract': {analyze.SAMPLE_KEY: {
+            'perspective': 'ich', 'tense': 'Präteritum', 'tone': 'ruhig',
+            'evidence': [{'field': f, 'where': 'Textprobe', 'quote': 'ich ging langsam weiter'}
+                         for f in ('perspective', 'tense', 'tone')]}}}}), encoding='utf-8')
+        with self.assertRaises(SystemExit):
+            analyze.run(self.base, 'style', sample='zu kurz')
+        with self.assertRaises(SystemExit):
+            analyze.run(self.base, 'characters', sample=sample)
+        p = analyze.plan(self.base, load(self.base)[1], 'style', sample=sample)
+        self.assertEqual((p['scope'], p['todo']), ('textprobe', 1))
+        head = analyze.run(self.base, 'style', sample=sample, now='2026-12-29T12:00:00+01:00')
+        self.assertEqual(head['scope'], 'textprobe')
+        stored = ''.join(f.read_text(encoding='utf-8') for f in (self.base / 'analysis').rglob('*') if f.is_file())
+        self.assertNotIn('ich ging langsam weiter', stored)           # weder Probe noch Zitate
+        self.assertFalse((self.base / 'analysis/cache/style').exists())
+        res = json.loads((self.base / 'analysis/style/run-001.json').read_text(encoding='utf-8'))
+        idx = [i for i, it in enumerate(res['items']) if it['field'] in ('perspective', 'tone')]
+        (self.base / 'assistant.yml').write_text('format: 1\nrepo: test/buch\nskill: tester-auf-buch\n', encoding='utf-8')
+        changed = analyze.apply(self.base, 'run-001', 'style', [{'index': i} for i in idx], target='voice')
+        self.assertIn('assistant.yml', changed)
+        voice = yaml.safe_load((self.base / 'assistant.yml').read_text(encoding='utf-8'))['voice']
+        self.assertEqual((voice['perspective'], voice['tone']), ('ich', ['ruhig']))
+        self.assertIn('Erzählperspektive: ich', voice['text'])
+        self.assertNotIn('Wind', voice['text'])
+        self.assertNotIn('style', load(self.base)[1])                  # Stilprofil des Buchs unberührt
+
+    def test_style_voice_needs_profile(self):
+        words = ' '.join(['Wort'] * 400)
+        self.fake.write_text(json.dumps({'style': {'extract': {analyze.SAMPLE_KEY: {
+            'perspective': 'ich', 'evidence': [{'field': 'perspective', 'where': 'Textprobe', 'quote': 'Wort Wort'}]}}}}), encoding='utf-8')
+        analyze.run(self.base, 'style', sample=words)
+        with self.assertRaises(SystemExit):
+            analyze.apply(self.base, 'run-001', 'style', [{'index': 0}], target='voice')
+
     def test_glossary_terms(self):
         """#490: Begriffe nur mit Fundstelle, Erklärung nur mit eigener Fundstelle, Übernahme einzeln, Vorhandenes bleibt."""
         _, config = load(self.base)
