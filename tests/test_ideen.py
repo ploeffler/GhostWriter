@@ -101,7 +101,7 @@ class IdeenTest(unittest.TestCase):
         self.assertEqual([c['event'] for c in idea['conflicts']], ['ev-001'])
         self.assertEqual(idea['conflicts'][0]['what'], 'Der Termin findet statt')
         self.assertEqual(idea['consequences'], ['Umplanung'])
-        self.assertEqual(idea['checked'], 'gegen die Zeitleiste geprüft')
+        self.assertEqual(idea['checked'], 'von der KI mit der Zeitleiste abgeglichen, Ereignis-IDs geprüft')
         before = (story / 'timeline.yml').read_text(encoding='utf-8')
         self.assertFalse((story / 'handlung-ideen.yml').exists())
         changed = ideen.apply(self.base, 'handlung', 'run-001', [{'index': 0, 'action': 'uebernehmen'}])
@@ -110,6 +110,36 @@ class IdeenTest(unittest.TestCase):
         self.assertEqual((saved['id'], saved['status']), ('wend-001', 'vorgemerkt'))
         self.assertEqual((story / 'timeline.yml').read_text(encoding='utf-8'), before)
         self.assertEqual(validate_project.check_project(self.base), [])
+
+    def test_handlung_broken_list_not_overwritten(self):
+        _, config = load(self.base)
+        story = self.base / 'story'
+        story.mkdir(exist_ok=True)
+        (story / 'handlung-ideen.yml').write_text('ideas: [unvollständig\n  - x: : :', encoding='utf-8')
+        broken = (story / 'handlung-ideen.yml').read_text(encoding='utf-8')
+        fake = Path(os.environ['GHOSTWRITER_FAKE_LLM'])
+        fake.write_text(json.dumps({'ideen': {'answer': {'ideas': [{'title': 'T', 'text': 'X'}]}}}), encoding='utf-8')
+        ideen.run(self.base, 'handlung', 'buch')
+        with self.assertRaises(SystemExit) as cm:
+            ideen.apply(self.base, 'handlung', 'run-001', [{'index': 0, 'action': 'uebernehmen'}])
+        self.assertIn('nichts geschrieben', str(cm.exception))
+        self.assertEqual((story / 'handlung-ideen.yml').read_text(encoding='utf-8'), broken)
+        self.assertFalse((self.base / 'analysis/ideen/handlung/applied.yml').exists())   # Lauf bleibt offen
+
+    def test_handlung_long_timeline_is_disclosed(self):
+        import ideen_handlung
+        story = self.base / 'story'
+        story.mkdir(exist_ok=True)
+        events = [{'id': f'ev-{i:03d}', 'section': 'x', 'when': 't', 'what': 'w', 'quote': 'q'} for i in range(1, 91)]
+        (story / 'timeline.yml').write_text(yaml.safe_dump({'events': events, 'notes': []}), encoding='utf-8')
+        _, config = load(self.base)
+        context, notes = ideen_handlung.context(self.base, config, 'buch')
+        self.assertIn('ev-080', context)
+        self.assertNotIn('ev-081', context)
+        self.assertTrue(any('nur die ersten 80 von 90' in n for n in notes))
+        self.assertTrue(any('nur die ersten 80 von 90' in n for n in ideen.plan(self.base, 'handlung', 'buch')['notes']))
+        ideas, _ = ideen_handlung.verify({'ideas': [{'title': 'T', 'text': 'X'}]}, self.base, config)
+        self.assertIn('nur die ersten 80 von 90', ideas[0]['checked'])
 
     def test_handlung_without_timeline_is_unchecked(self):
         import ideen_handlung

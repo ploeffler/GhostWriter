@@ -10,9 +10,10 @@ Ziel ist das ganze Buch (Wort `buch`). Antwort der KI: `{"ideas": [{title, kind,
 conflicts: [{event, reason}]}]}`; `title` die Wendung, `text` das Was-wäre-wenn, `consequences` die Folgen für Handlung
 und Figuren, `conflicts` Stellen der Zeitleiste (`ev-NNN`), mit denen die Wendung kollidieren würde.
 
-Prüfung ohne KI (verify): Ein Konflikt gilt nur, wenn die genannte Ereignis-ID in `story/timeline.yml` steht; die
-Ereignisse tragen dann Zeit und Beschreibung aus der Zeitleiste. Unbekannte IDs entfallen und werden gezählt. Gibt es
-keine Zeitleiste, steht an jeder Idee „ungeprüft“; es wird nichts als geprüft ausgegeben, was nicht geprüft werden konnte.
+Prüfung ohne KI (verify): Ob eine Wendung mit der Zeitleiste kollidiert, sagt allein die KI; geprüft wird nur, dass die
+genannte Ereignis-ID in `story/timeline.yml` steht (Zeit und Beschreibung kommen dann aus der Zeitleiste). Unbekannte IDs
+entfallen und werden gezählt. Die KI sieht höchstens die ersten 80 Ereignisse; bei mehr steht das im Kostenvoranschlag und
+an jeder Wendung. Ohne Zeitleiste steht „ungeprüft“.
 
 Spoilerschutz (#1627): Serienwissen und „Was bisher geschah“ nur bis zum Band des Buchs (`ideen.series_context`).
 
@@ -53,6 +54,19 @@ def read_yaml(path):
         return {}
 
 
+def read_list_strict(path):
+    """Vorhandene Merkliste lesen; ist die Datei beschädigt, abbrechen statt zu überschreiben."""
+    if not Path(path).is_file():
+        return {}
+    try:
+        data = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    except yaml.YAMLError as e:
+        raise SystemExit(f'{path}: nicht lesbar ({e.__class__.__name__}); nichts geschrieben. Datei prüfen oder umbenennen.')
+    if not isinstance(data, dict) or not isinstance(data.get('ideas', []), list):
+        raise SystemExit(f'{path}: unerwarteter Aufbau (erwartet `ideas:` als Liste); nichts geschrieben.')
+    return data
+
+
 def timeline(base):
     data = read_yaml(Path(base) / 'story' / 'timeline.yml')
     return [e for e in data.get('events') or [] if isinstance(e, dict) and e.get('id')], data.get('notes') or []
@@ -78,7 +92,7 @@ def timeline_context(base):
         return '\n'.join(lines + ['- noch keine Zeitleiste (Analyse „Zeitleiste“ fehlt): Wendungen bleiben ungeprüft']) + '\n'
     lines += [f'- {e["id"]} ({e.get("when") or "ohne Zeitangabe"}): {e.get("what") or ""}' for e in events[:MAX_EVENTS]]
     if len(events) > MAX_EVENTS:
-        lines.append(f'- … {len(events) - MAX_EVENTS} weitere Ereignisse nicht aufgeführt')
+        lines.append(f'- … {len(events) - MAX_EVENTS} weitere Ereignisse nicht aufgeführt (die KI sieht nur die ersten {MAX_EVENTS} von {len(events)})')
     if notes:
         lines += ['', '## Bekannte Widersprüche und Zeitsprünge', '']
         lines += [f'- {n.get("kind") or "hinweis"}: {n.get("text") or ""}' for n in notes[:MAX_NOTES]]
@@ -94,8 +108,12 @@ def context(base, config, target):
     parts = [ideen.profile_context(config), ideen.style_context(base, config), chapters_context(base, config),
              figures_context(base, config), timeline_context(base), ideen.series_context(base, config, query, notes),
              '## Regeln gegen KI-typische Muster\n\n' + (analyze.ai_patterns_prompt(config) or '')]
-    if not timeline(base)[0]:
-        notes.append('Keine Zeitleiste: die Wendungen können nicht gegen sie geprüft werden.')
+    events = timeline(base)[0]
+    if not events:
+        notes.append('Keine Zeitleiste: die Wendungen können nicht gegen sie abgeglichen werden.')
+    elif len(events) > MAX_EVENTS:
+        notes.append(f'Zeitleiste gekürzt: nur die ersten {MAX_EVENTS} von {len(events)} Ereignissen gehen an die KI; '
+                     'Konflikte mit den übrigen erkennt sie nicht.')
     return '\n'.join(p for p in parts if p).strip() + '\n', notes
 
 
@@ -126,7 +144,9 @@ def verify(answer, base, config):
                 dropped += 1   # Ereignis nicht in der Zeitleiste: nicht als Befund ausgeben
         ideas.append({'title': title, 'kind': 'wendung', 'text': text, 'consequences': clean_list(i.get('consequences')),
                       'conflicts': conflicts,
-                      'checked': 'gegen die Zeitleiste geprüft' if events else 'ungeprüft (keine Zeitleiste)'})
+                      'checked': (f'von der KI mit der Zeitleiste abgeglichen, Ereignis-IDs geprüft'
+                                  + (f' (nur die ersten {MAX_EVENTS} von {len(events)} Ereignissen sichtbar)' if len(events) > MAX_EVENTS else ''))
+                      if events else 'ungeprüft (keine Zeitleiste)'})
     return ideas, dropped
 
 
@@ -136,7 +156,7 @@ def apply(base, config, data, picks):
     if not chosen:
         return []
     path = Path(base) / 'story' / 'handlung-ideen.yml'
-    have = read_yaml(path)
+    have = read_list_strict(path)
     items = have.get('ideas') or []
     now = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     for p in chosen:
