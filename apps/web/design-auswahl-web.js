@@ -1,5 +1,6 @@
 /* Design-Auswahl (#1448): vier Varianten aus #1447, Helligkeit getrennt.
-   Vorrang: lokale Wahl dieser Instanz → bestätigte Profil-Vorgabe → Standard.
+   Vorrang: lokale Wahl dieser Instanz → bestätigte Profil-Vorgabe → zuletzt gewählte Gestaltung des
+   Geräts (nur beim Start und offline, #1033) → Standard.
    Profil: profil/<login>.yml im Bibliotheks-Repository, ausschließlich design und updated. */
 const GW_DESIGNS = [
   {id:"standard", label:"Standard"},
@@ -9,7 +10,7 @@ const GW_DESIGNS = [
 ];
 const GW_DESIGN_IDS = GW_DESIGNS.map(d => d.id);
 const GW_THEMES = [["auto", "Automatisch"], ["light", "Hell"], ["dark", "Dunkel"]];
-const GW_DESIGN_LOCAL_KEY = "gw.design.local.", GW_DESIGN_PROFILE_KEY = "gw.design.profile.", GW_DESIGN_THEME_KEY = "gw.design.theme";
+const GW_DESIGN_LOCAL_KEY = "gw.design.local.", GW_DESIGN_PROFILE_KEY = "gw.design.profile.", GW_DESIGN_THEME_KEY = "gw.design.theme", GW_DESIGN_LAST_KEY = "gw.design.last";
 const GW_DESIGN = {inst:"", profile:null, loaded:false, loading:false, error:""};
 
 function gwDesignRead(key){ try { return typeof store !== "undefined" && store ? store.get(key) : null; } catch (e) { return null; } }
@@ -38,6 +39,17 @@ function gwDesignLocal(){
   const o = gwDesignJson(GW_DESIGN_LOCAL_KEY + gwDesignInstance());
   return o && GW_DESIGN_IDS.includes(o.design) ? o : null;
 }
+/* Zuletzt gewählte Gestaltung dieses Geräts (#1033): sie wird gemalt, solange die Instanz (Konto und
+   Repository) noch nicht feststeht oder ihre Vorgabe nicht gelesen ist, also beim Start und offline.
+   Ist die Instanz bekannt und gelesen, gilt allein ihre Wahl – Standard, wenn sie keine hat. */
+function gwDesignLast(){
+  const o = gwDesignJson(GW_DESIGN_LAST_KEY);
+  return o && GW_DESIGN_IDS.includes(o.design) ? o.design : "";
+}
+function gwDesignLastSet(design){
+  gwDesignWrite(GW_DESIGN_LAST_KEY, JSON.stringify({design:GW_DESIGN_IDS.includes(design) ? design : "standard", at:Date.now()}));
+}
+function gwDesignInstanzOffen(instance){ return !instance || /:ohne-repo$/.test(instance); }
 function gwDesignProfileCached(){
   const o = gwDesignJson(GW_DESIGN_PROFILE_KEY + gwDesignInstance());
   return o && GW_DESIGN_IDS.includes(o.design) ? o : null;
@@ -55,9 +67,10 @@ function gwDesignTheme(){
   return v === "light" || v === "dark" ? v : "auto";
 }
 function gwDesignOn(){
-  const local = gwDesignLocal(), profile = gwDesignProfile(), theme = gwDesignTheme(), instance = gwDesignInstance();
+  const local = gwDesignLocal(), profile = gwDesignProfile(), theme = gwDesignTheme(), instance = gwDesignInstance(), last = gwDesignLast();
   if (local) return {design:local.design, source:"local", local:local.design, profile:profile ? profile.design : "", theme, instance};
   if (profile && GW_DESIGN_IDS.includes(profile.design)) return {design:profile.design, source:"profile", local:"", profile:profile.design, theme, instance};
+  if (last && (gwDesignInstanzOffen(instance) || !!GW_DESIGN.error)) return {design:last, source:"last", local:"", profile:"", theme, instance};
   return {design:"standard", source:"standard", local:"", profile:"", theme, instance};
 }
 function gwDesignApply(){
@@ -74,6 +87,7 @@ function gwDesignStart(){ return gwDesignApply(); }
 function gwDesignSetLocal(design){
   if (!GW_DESIGN_IDS.includes(design)) design = "standard";
   gwDesignWrite(GW_DESIGN_LOCAL_KEY + gwDesignInstance(), JSON.stringify({design, at:Date.now()}));
+  gwDesignLastSet(design);
   return gwDesignApply();
 }
 function gwDesignResetLocal(){
@@ -136,6 +150,7 @@ async function gwDesignRefresh(force){
     GW_DESIGN.loaded = true;
   } finally { GW_DESIGN.loading = false; }
   const on = gwDesignApply();
+  if (on.source === "local" || on.source === "profile") gwDesignLastSet(on.design);
   if (typeof document !== "undefined" && document.getElementById && document.getElementById("gw-design-state")) gwDesignCardRefresh();
   return on;
 }
@@ -165,6 +180,7 @@ async function gwDesignProfileSave(design){
   const p = {design, updated, at:Date.now(), path, sha:""};
   GW_DESIGN.inst = gwDesignInstance(); GW_DESIGN.profile = p; GW_DESIGN.loaded = true; GW_DESIGN.error = "";
   gwDesignProfileCache(p);
+  gwDesignLastSet(design);
   gwDesignResetLocal();
   return p;
 }
@@ -179,6 +195,8 @@ function gwDesignStatusHtml(){
     text = "<b>Profil-Vorgabe:</b> " + gwDesignLabel(on.design);
     if (profile && profile.updated) text += " (Stand " + gwDesignEsc(String(profile.updated).slice(0, 10)) + ")";
     text += ". Gilt auf allen Geräten ohne eigene Wahl.";
+  } else if (on.source === "last"){
+    text = "<b>Zuletzt gewählt:</b> " + gwDesignLabel(on.design) + ". Gilt, bis die Wahl dieses Buchs gelesen ist.";
   } else text = GW_DESIGN.error ? "<b>Standard.</b>" : "<b>Standard.</b> Keine Profil-Vorgabe.";
   if (GW_DESIGN.error) text += " <span class=\"dim\">Profil-Vorgabe nicht gelesen: " + gwDesignEsc(GW_DESIGN.error) + "</span>";
   return text;
@@ -189,8 +207,8 @@ function gwDesignEinstellungHtml(){
   const themes = GW_THEMES.map(([v, t]) => `<option value="${v}"${on.theme === v ? " selected" : ""}>${gwDesignEsc(t)}</option>`).join("");
   return `<section class="card" data-gw-design-einstellung="1"><b>Design</b>`
     + `<p class="dim" style="margin:6px 0">Gilt für die Arbeitsoberfläche. Die Helligkeit ist davon getrennt und bleibt auf diesem Gerät.</p>`
-    + `<label style="display:block;margin:6px 0;font-size:var(--font-14)">Design <select data-act="gw-design">${designs}</select></label>`
-    + `<label style="display:block;margin:6px 0;font-size:var(--font-14)">Helligkeit <select data-act="gw-design-theme">${themes}</select></label>`
+    + `<label class="gw-design-row">Design <select data-act="gw-design">${designs}</select></label>`
+    + `<label class="gw-design-row">Helligkeit <select data-act="gw-design-theme">${themes}</select></label>`
     + `<div id="gw-design-state" class="dim" role="status" style="margin:6px 0">${gwDesignStatusHtml()}</div>`
     + `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-act="gw-design-profile"${canProfile ? "" : " disabled"}>Als Profil-Vorgabe speichern</button>`
     + `<button class="btn" data-act="gw-design-reset"${local ? "" : " disabled"}>Profil-Vorgabe verwenden</button>`
@@ -201,9 +219,14 @@ function gwDesignMsg(text, kind){
   if (el){ el.className = kind === "err" ? "note err" : "dim"; el.textContent = text || ""; }
 }
 function gwDesignCardRefresh(){
-  const state = typeof document !== "undefined" && document.getElementById ? document.getElementById("gw-design-state") : null;
+  const doc = typeof document !== "undefined" && document.getElementById ? document : null;
+  if (!doc) return;
+  const state = doc.getElementById("gw-design-state");
   if (state) state.innerHTML = gwDesignStatusHtml();
-  const reset = typeof document !== "undefined" && document.querySelector ? document.querySelector('[data-act="gw-design-reset"]') : null;
+  const on = gwDesignOn(), design = doc.querySelector('[data-act="gw-design"]'), theme = doc.querySelector('[data-act="gw-design-theme"]');
+  if (design) design.value = on.design;
+  if (theme) theme.value = on.theme;
+  const reset = doc.querySelector('[data-act="gw-design-reset"]');
   if (reset) reset.disabled = !gwDesignLocal();
 }
 function gwDesignBind(){
