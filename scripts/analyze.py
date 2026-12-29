@@ -15,6 +15,7 @@ Arten (`--kind`, Vorgabe characters; mehrere mit Komma):
               („## Ziel des Abschnitts“, „## Kurzbeschreibung“) bzw. die README.md des Kapitels
   style       Stilprofil (Erzählperspektive, Zeitform, Anrede, Sprachebene, Ton, Stilmittel) je Abschnitt, dazu
               Zahlen ohne KI (Wörter je Satz, Anteil wörtlicher Rede); übernommen nach ghostwriter.yml (`style`)
+              oder als Standardstimme (assistant.yml `voice`); Quelle auch eine Textprobe (`--sample`, #1679)
   places      Schauplätze mit Art, Beschreibung und Abschnitten; andere Bezeichnungen desselben Orts über
               merge_model; übernommen nach story/places.yml
   glossary    Glossar-Begriffe (#490): Fachwörter, Abkürzungen und Bezeichnungen, die der Text nennt, mit Erklärung nur,
@@ -393,14 +394,32 @@ def cached(base, kind, key, fp):
     return None
 
 
-def plan(base, config, kind='characters', scope=None):
+def sample_check(kind, sample):
+    """Textprobe prüfen (nur für die Analyse `style`, 300 bis 2000 Wörter); → bereinigter Text."""
+    if kind != 'style':
+        raise SystemExit('Eine Textprobe gibt es nur für die Analyse „Stilprofil“ (--kind style).')
+    text = (sample or '').strip()
+    n = len(text.split())
+    if n < SAMPLE_MIN_WORDS or n > SAMPLE_MAX_WORDS:
+        raise SystemExit(f'Textprobe: {n} Wörter; erlaubt sind {SAMPLE_MIN_WORDS} bis {SAMPLE_MAX_WORDS}.')
+    return text
+
+
+def sample_blocks(text):
+    """Die Textprobe als einziger Block; sie wird nirgends gespeichert."""
+    return [(SAMPLE_KEY, 'Textprobe', {'Textprobe': text})]
+
+
+def plan(base, config, kind='characters', scope=None, sample=None):
     s = settings(config)
     spec = KINDS[kind]
     rows, chars_new, results = [], 0, {}
     context = spec['context'](base, config) if spec['context'] else ''
-    for key, title, texts in spec.get('blocks', blocks)(base, config, scope, spec['matter'], split=not spec.get('local')):
+    units = (sample_blocks(sample_check(kind, sample)) if sample is not None else
+             spec.get('blocks', blocks)(base, config, scope, spec['matter'], split=not spec.get('local')))
+    for key, title, texts in units:
         fp = extraction_fingerprint(base, config, kind, texts, context)
-        data = cached(base, kind, key, fp)
+        data = None if sample is not None else cached(base, kind, key, fp)
         hit = data is not None
         if hit:
             results[key] = data['items']
@@ -426,7 +445,7 @@ def plan(base, config, kind='characters', scope=None):
     cost = None
     if s.get('price_input_per_mtok') is not None and s.get('price_output_per_mtok') is not None:
         cost = round(tin / 1e6 * float(s['price_input_per_mtok']) + tout / 1e6 * float(s['price_output_per_mtok']), 2)
-    return {'kind': kind, 'label': spec['label'], 'scope': scope or 'book', 'blocks': rows, 'todo': len(todo),
+    return {'kind': kind, 'label': spec['label'], 'scope': 'textprobe' if sample is not None else (scope or 'book'), 'blocks': rows, 'todo': len(todo),
             'cached': len(rows) - len(todo), 'input_tokens': tin, 'output_tokens': tout, 'cost_estimate': cost,
             'estimate_note': ('Zusammenführen großer Ergebnislisten kann zusätzliche paarweise Aufrufe benötigen; keine Kostenobergrenze.'
                               if spec['merge'] else '')}
@@ -732,6 +751,11 @@ def summaries_combine(base, config, results, todo, prev, ask):
 
 STYLE_FIELDS = ('perspective', 'tense', 'address', 'register', 'tone', 'features')
 STYLE_LISTS = ('tone', 'features')   # mehrere Werte, mit Komma
+# Stil aus Text lernen (#1679): Textprobe als Quelle der Analyse `style`, Speichern als Stilprofil des Buchs oder als
+# Standardstimme. Die Felder von `style` (ghostwriter.yml) und `voice` (assistant.yml) heißen gleich.
+STYLE_VOICE_FIELDS = STYLE_FIELDS
+SAMPLE_MIN_WORDS, SAMPLE_MAX_WORDS = 300, 2000
+SAMPLE_KEY = 'textprobe'
 
 
 def text_stats(texts):
@@ -2051,7 +2075,7 @@ def cost_entry(s, provider, model, run_id, tin, tout, when, n, label='Figuren', 
     return entry
 
 
-def run(base, kind='characters', scope=None, now=None):
+def run(base, kind='characters', scope=None, now=None, sample=None):
     base = Path(base)
     _, config = load(base)
     spec = KINDS[kind]
@@ -2062,9 +2086,13 @@ def run(base, kind='characters', scope=None, now=None):
     run_id = next_run(folder)
     todo, results, calls = [], {}, []
     context = spec['context'](base, config) if spec['context'] else ''
-    for bkey, title, texts in spec.get('blocks', blocks)(base, config, scope, spec['matter'], split=not spec.get('local')):
+    if sample is not None:
+        scope = 'textprobe'
+    units = (sample_blocks(sample_check(kind, sample)) if sample is not None else
+             spec.get('blocks', blocks)(base, config, scope, spec['matter'], split=not spec.get('local')))
+    for bkey, title, texts in units:
         fp = extraction_fingerprint(base, config, kind, texts, context)
-        hit = cached(base, kind, bkey, fp)
+        hit = None if sample is not None else cached(base, kind, bkey, fp)
         if hit:
             results[bkey] = hit['items']
         else:
@@ -2096,6 +2124,8 @@ def run(base, kind='characters', scope=None, now=None):
         user = f'BLOCK: {bkey}\n\n' + (f'{context}\n\n' if context else '') + f'## {title}\n\n{block_text(texts)}'
         text, tin, tout = call_llm(provider, key, model, spec['system'], user, kind)
         items, dropped = verify_for(base, config, kind, parse_json(text), texts)
+        if sample is not None:
+            items['evidence'] = []   # die Fundstellen sind Zitate aus der Probe: nichts davon wird gespeichert (#1679)
         return bkey, fp, items, dropped, tin, tout
 
     dropped_total = 0
@@ -2105,7 +2135,7 @@ def run(base, kind='characters', scope=None, now=None):
             dropped_total += dropped
             if not local and key:
                 calls.append((model, tin, tout))
-            if not (spec.get('optional_ai') and not key):   # Messwerte allein nicht als KI-Ergebnis zwischenspeichern
+            if sample is None and not (spec.get('optional_ai') and not key):   # Messwerte allein nicht als KI-Ergebnis zwischenspeichern
                 cdir = cache_dir(base, kind)
                 cdir.mkdir(parents=True, exist_ok=True)
                 (cdir / f'{bkey}.json').write_text(json.dumps({'version': 2, 'fingerprint': fp, 'model': None if local else model, 'items': items},
@@ -2394,6 +2424,50 @@ def apply_style(base, config, data, choices):
     return ['ghostwriter.yml']
 
 
+def voice_text_of(items, stats, chosen):
+    """Verdichtete Beschreibung der Stimme (nie Probentext) aus den gewählten Angaben und den Zahlen."""
+    parts = [f'{STYLE_DE[f]}: {chosen[f] if isinstance(chosen[f], str) else ", ".join(chosen[f])}' for f in STYLE_FIELDS if chosen.get(f)]
+    if (stats or {}).get('sentence_length_avg') is not None:
+        parts.append(f'Sätze im Mittel {stats["sentence_length_avg"]} Wörter'.replace('.', ',', 1))
+    if (stats or {}).get('dialogue_share') is not None:
+        parts.append(f'Anteil wörtlicher Rede {round(stats["dialogue_share"] * 100)} %')
+    return '. '.join(parts) + '.' if parts else ''
+
+
+def apply_style_voice(base, data, choices, voice_text=None):
+    """Stilvorschlag als Standardstimme (`voice` in assistant.yml) speichern; die Felder heißen wie im Stilprofil.
+    `voice.text` ist die verdichtete Beschreibung (oder voice_text), nie die Probe. → [geänderte Dateien]"""
+    import assistant
+    items = data.get('items') or []
+    chosen = {}
+    for c in choices:
+        it = items[int(c['index'])]
+        v = c.get('value', it['value'])
+        v = as_list(v) if it['field'] in STYLE_LISTS else str(v or '').strip()
+        if v and it['field'] in STYLE_VOICE_FIELDS:
+            chosen[it['field']] = v
+    if not chosen and not voice_text:
+        return []
+    voice = dict(chosen)
+    text = (voice_text or voice_text_of(items, data.get('stats'), chosen)).strip()
+    if len(text) > 6000:
+        raise SystemExit('voice.text ist länger als 6000 Zeichen.')
+    profile = assistant.load(base)
+    if profile is None:
+        raise SystemExit('Kein assistant.yml: zuerst das Assistenten-Profil anlegen (python scripts/assistant.py . draft), '
+                         'oder den Stil als Stilprofil des Buchs speichern (--target book).')
+    old_text = str(((profile.get('voice') or {}).get('text')) or '').strip()
+    if old_text and not voice_text:   # vom Autor geschriebenen Text nie ohne Auftrag überschreiben
+        print(f'Hinweis: voice.text bleibt unverändert (vorhanden). Erzeugter Vorschlag: {text} '
+              '(übernehmen mit --voice-text).')
+    elif text:
+        voice['text'] = text
+    prof, errs, result = assistant.set_profile(base, {'voice': voice})
+    if errs:
+        raise SystemExit('assistant.yml: ' + '; '.join(errs))
+    return result['files']
+
+
 def story_file(base, name):
     return Path(base) / 'story' / f'{name}.yml'
 
@@ -2659,14 +2733,18 @@ APPLY = {'summaries': apply_summaries, 'style': apply_style, 'places': apply_pla
          'continuity': apply_continuity, 'language': apply_language, 'tension': apply_tension}
 
 
-def apply(base, run_id, kind, choices):
-    """Ausgewählte Vorschläge eines Laufs übernehmen und den Lauf als erledigt vermerken. → [geänderte Dateien]"""
+def apply(base, run_id, kind, choices, target='book', voice_text=None):
+    """Ausgewählte Vorschläge eines Laufs übernehmen und den Lauf als erledigt vermerken. → [geänderte Dateien]
+    target 'voice' (nur Stilprofil, #1679): als Standardstimme in assistant.yml statt als Stilprofil des Buchs."""
     base = Path(base)
+    if target not in ('book', 'voice') or (target == 'voice' and kind != 'style'):
+        raise SystemExit('--target voice gibt es nur für die Analyse „Stilprofil“ (book oder voice).')
     if kind not in APPLY:
         raise SystemExit(f'{kind}: übernehmen mit scripts/characters.py apply' if kind == 'characters' else f'unbekannte Art {kind}')
     data = json.loads((base / 'analysis' / kind / f'{run_id}.json').read_text(encoding='utf-8'))
     _, config = load(base)
-    changed = APPLY[kind](base, config, data, choices)
+    changed = (apply_style_voice(base, data, choices, voice_text) if target == 'voice'
+               else APPLY[kind](base, config, data, choices))
     mark_applied(base, run_id, kind)
     return changed
 
@@ -2679,6 +2757,9 @@ def main(argv):
     ap.add_argument('--kind', default='characters', help='Art bzw. mehrere mit Komma: ' + ', '.join(KINDS))
     ap.add_argument('--scope')
     ap.add_argument('--json', action='store_true')
+    ap.add_argument('--sample', help='Textprobe (Datei oder - für Eingabe) statt Buch, nur --kind style; 300 bis 2000 Wörter, wird nicht gespeichert (#1679)')
+    ap.add_argument('--target', default='book', choices=['book', 'voice'], help='apply: Stilprofil des Buchs (book) oder Standardstimme in assistant.yml (voice)')
+    ap.add_argument('--voice-text', help='apply --target voice: eigene verdichtete Beschreibung statt der erzeugten')
     a = ap.parse_intermixed_args(argv[1:])
     kinds = [k.strip() for k in a.kind.split(',') if k.strip()]
     for k in kinds:
@@ -2698,8 +2779,15 @@ def main(argv):
         print('✓ Analyse-Einstellungen gespeichert: ghostwriter.yml' + ('' if block else ' (alles auf Vorgabe)'))
         return 0
     _, config = load(base)
+    sample = None
+    if a.sample is not None:
+        if a.cmd not in ('plan', 'run'):
+            ap.error('--sample gilt nur für plan und run')
+        sample = sys.stdin.read() if a.sample == '-' else Path(a.sample).read_text(encoding='utf-8')
+        if len(kinds) != 1 or kinds[0] != 'style':
+            ap.error('--sample braucht --kind style')
     if a.cmd == 'plan':
-        plans = [plan(base, config, k, a.scope) for k in kinds]
+        plans = [plan(base, config, k, a.scope, sample) for k in kinds]
         if a.json:
             print(json.dumps(plans[0] if len(plans) == 1 else plans, ensure_ascii=False, indent=1))
             return 0
@@ -2727,13 +2815,13 @@ def main(argv):
         raw = a.args[1]
         choices = json.loads(Path(raw).read_text(encoding='utf-8') if Path(raw).is_file() else raw)
         choices = choices.get('choices', []) if isinstance(choices, dict) else choices
-        changed = apply(base, a.args[0], kinds[0], choices)
+        changed = apply(base, a.args[0], kinds[0], choices, a.target, a.voice_text)
         print(f'✓ {KINDS[kinds[0]]["label"]}: {len(changed)} Dateien geändert, {a.args[0]} als erledigt vermerkt')
         for c in changed:
             print(f'  {c}')
         return 0
     for k in kinds:
-        head = run(base, k, a.scope)
+        head = run(base, k, a.scope, sample=sample)
         label = KINDS[k]['label']
         print(f'✓ {label}-Analyse {head["id"]}: {head["suggestions"]} Vorschläge, {head["blocks_analysed"]} Blöcke gelesen, '
               f'{head["blocks_cached"]} aus dem Zwischenspeicher, {head["dropped_without_evidence"]} Angaben ohne Fundstelle verworfen')
