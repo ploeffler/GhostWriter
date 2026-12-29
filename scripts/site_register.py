@@ -67,7 +67,7 @@ def read_places(base):
             continue
         out.append({'name': str(item['name']).strip(), 'aliases': strings(item.get('aliases')),
                     'kind': str(item.get('kind') or '').strip(), 'short': str(item.get('short') or '').strip(),
-                    'sections': strings(item.get('sections'))})
+                    'sections': strings(item.get('sections')), 'position': item.get('position')})
     return out
 
 
@@ -159,7 +159,8 @@ def collect(models):
             for (kind, key), item in hits.items():
                 entry = merged[kind].setdefault(key, {'name': item['name'], 'kind': kind, 'books': {}, 'slug': '', 'aliases': []})
                 entry['aliases'] += [a for a in item['aliases'] if a not in entry['aliases']]
-                book = entry['books'].setdefault(model['slug'], {'model': model, 'short': '', 'kind': '', 'sections': []})
+                book = entry['books'].setdefault(model['slug'], {'model': model, 'short': '', 'kind': '', 'sections': [], 'position': None})
+                book['position'] = book['position'] or item.get('position')
                 book['short'] = book['short'] or item['short']
                 book['kind'] = book['kind'] or item['kind']
                 book['sections'].append(s)

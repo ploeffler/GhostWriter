@@ -1163,3 +1163,61 @@ class TestRegister(BuildSiteCase):
         props = schema['properties']['public']['properties']
         for key in ('characters', 'places', 'terms'):
             self.assertEqual(props[key]['type'], 'boolean')
+
+
+def _places(position):
+    return ('places:\n- id: pl-kueche\n  name: Küchentisch\n  short: Hier liegt der Brief.\n' + position
+            + '- id: pl-geheim\n  name: Schlüsseln\n  public: false\n  position: {lat: 1.0, lon: 2.0, source: confirmed}\n')
+
+
+CONFIRMED = '  position: {lat: 45.6495, lon: 13.7768, source: confirmed}\n'
+
+
+class TestMap(BuildSiteCase):
+    """#828, Q601: Karte mit bestätigten Koordinaten (scripts/site_map.py)."""
+
+    def build_with(self, pos, books=None):
+        books = books or {'eins': {'show': True, 'places': True, 'notices': ['Nicht zur Navigation']}}
+        repo = self.library({'site': True}, books, extra={k: {'story/places.yml': _places(pos)} for k in books})
+        self.assertEqual(self.build(repo), 0)
+
+    def test_bestaetigter_ort_erscheint_mit_menuepunkt_und_nachweis(self):
+        self.build_with(CONFIRMED)
+        karte = self.page('karte.html')
+        self.assertIn('href="karte.html"', self.page('index.html'))
+        self.assertIn('href="buch/eins/1-1.html"', karte)           # Klick zur Fundstelle
+        self.assertIn('© OpenStreetMap contributors · ODbL 1.0', karte)
+        self.assertIn('Nicht zur Navigation', karte)                 # public.notices
+        self.assertNotIn('Schlüsseln', karte)                        # public: false
+        self.assertNotIn('<image', karte)                            # nichts vor dem Klick
+        self.assertNotIn('src="http', karte)
+        self.assertNotIn('src="http', karte)
+        self.assertNotIn('<script src="http', karte)
+
+    def test_nicht_bestaetigte_koordinaten_ergeben_keine_karte(self):
+        for pos in ('  position: {lat: 45.6, lon: 13.7, source: estimate}\n', '  position: {lat: 45.6, lon: 13.7}\n', ''):
+            for old in self.tmp.iterdir():
+                if old != self.out:
+                    shutil.rmtree(old)
+            self.build_with(pos)
+            self.assertFalse((self.out / 'karte.html').exists(), pos)
+            self.assertNotIn('karte.html', self.page('index.html'))
+
+    def test_ohne_places_schalter_keine_karte(self):
+        self.build_with(CONFIRMED, {'eins': {'show': True}})
+        self.assertFalse((self.out / 'karte.html').exists())
+
+    def test_farbe_je_buch(self):
+        self.build_with(CONFIRMED, {'eins': {'show': True, 'places': True}, 'zwei': {'show': True, 'places': True}})
+        karte = self.page('karte.html')
+        self.assertIn('#c0392b', karte)
+        self.assertIn('#1f77b4', karte)
+        self.assertIn('buch/eins/1-1.html', karte)
+        self.assertIn('buch/zwei/1-1.html', karte)
+
+    def test_kacheln_nur_als_daten(self):
+        import site_map
+        box = site_map.layout([{'lat': 45.6495, 'lon': 13.7768}])
+        tiles = site_map.tiles(box)
+        self.assertTrue(1 <= len(tiles) <= site_map.MAX_TILES)
+        self.assertEqual(site_map.confirmed({'lat': 'x', 'lon': 1, 'source': 'confirmed'}), None)
