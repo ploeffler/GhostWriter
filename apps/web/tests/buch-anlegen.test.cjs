@@ -14,7 +14,7 @@ function make(o){
       repoInfo: async () => ({permissions:{push:o.push !== false}}), createBranch: async (n, f) => { calls.push({createBranch:n, from:f}); if (o.exists) throw {status:422, message:"Reference already exists"}; },
       pushFiles: async (b, f, m, a, r) => { calls.push({pushFiles:b, files:f, message:m, action:a, removes:r}); if (o.pushFail && b === "main") throw {message:"geschützter Branch"}; }}}, console};
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/buch-anlegen-web.js") + "\nthis.api = {bookSlug, setProjectFields, setStructureFields, bookFormData, bookNameCheck, bookCreate, bookCreateOpen, bookIdeaTitle, bookIdeaFile, bookIdeaExtra};", ctx);
+  vm.runInContext(read("web/buch-anlegen-web.js") + "\nthis.api = {bookSlug, setProjectFields, setStructureFields, bookFormData, bookNameCheck, bookCreate, bookCreateOpen, bookIdeaTitle, bookIdeaFile, bookIdeaExtra, bookIdeaSuggest, bookIdeaParse, bookIdeaPrompt, bookWizardSteps};", ctx);
   return {ctx, calls};
 }
 (async () => {
@@ -83,5 +83,22 @@ function make(o){
   ({ctx, calls} = make()); await ctx.api.bookCreate({working_title:"Ohne Idee"}); assert.equal(calls.find(c => c.pushFiles).files.some(f => f.path === "ideen/start.md"), false);
   ({ctx, calls} = make()); await ctx.api.bookCreate({idea:"", working_title:""}); assert.match(calls.at(-1).d.ERROR_TEXT, /Arbeitstitel fehlt/);
   ({ctx, calls} = make()); await ctx.api.bookCreateOpen({idea:"Meine Idee", working_title:"Meine Idee"}); assert.equal(ctx.S.bookIdea, "Meine Idee"); assert.match(calls.at(-1).form === "buch-anlegen" ? JSON.stringify(calls.at(-1).d) : "", /Meine Idee/);
+  // KI-Vorschlag aus der Idee (#1680): nur über S.sample, nichts gespeichert, Werte nur aus den Auswahlkarten
+  const WIZ = fs.readFileSync(path.join(__dirname, "..", "..", "..", "templates", "wizard-choices.yml"), "utf8");
+  ({ctx, calls} = make({files:{"templates/wizard-choices.yml":WIZ}}));
+  assert.doesNotMatch(ctx.api.bookIdeaExtra(""), /gw-idea-suggest/, "ohne Dienst kein Knopf"); assert.match(ctx.api.bookIdeaExtra(""), /Ohne KI-Verbindung/);
+  const sample = []; ctx.S.sample = async (m, o) => { sample.push({m, o}); return {text:'Hier: {"working_title":"Zwei Schwestern","title_short":"Schwestern","audience":"allgemein","book_type":"roman","language":"de"}', model:"test-modell", cost:0.0012}; };
+  assert.match(ctx.api.bookIdeaExtra(""), /gw-idea-suggest/); assert.match(ctx.api.bookIdeaExtra(""), /erst nach Klick/);
+  const steps = await ctx.api.bookWizardSteps(); const pr = ctx.api.bookIdeaPrompt("Zwei Schwestern am Meer", steps); assert.match(pr, /audience: betroffene/); assert.match(pr, /book_type: sachbuch/); assert.match(pr, /Zwei Schwestern am Meer$/);
+  const parsed = ctx.api.bookIdeaParse('x {"working_title":"T","audience":"allgemein","book_type":"roman","language":"fr"} y', steps);
+  assert.equal(parsed.working_title, "T"); assert.equal(JSON.stringify(parsed.answers), JSON.stringify({"wizard.4":{audience:"allgemein"}, "wizard.6":{language:"fr"}}), "unbekannter Buchtyp wird verworfen");
+  assert.equal(ctx.api.bookIdeaParse("keine Antwort", steps), null);
+  ctx.S.bookIdea = "Zwei Schwestern am Meer"; await ctx.api.bookIdeaSuggest();
+  assert.equal(sample.length, 1); assert.equal(calls.some(c => c.pushFiles || c.createBranch), false, "nichts gespeichert");
+  assert.equal(calls.at(-1).form, "buch-anlegen"); assert.equal(calls.at(-1).d.WORKING_TITLE, "Zwei Schwestern"); assert.equal(calls.at(-1).d.TITLE_SHORT, "Schwestern");
+  assert.match(ctx.S.bookIdeaMsg, /test-modell/); assert.match(ctx.S.bookIdeaMsg, /0\.0012 USD/); assert.equal(ctx.S.bookAnswers["wizard.4"].audience, "allgemein");
+  ctx.S.sample = async () => ({text:"kein JSON", model:"m"}); await ctx.api.bookIdeaSuggest(); assert.match(ctx.S.bookIdeaMsg, /nicht lesen/);
+  ctx.S.sample = async () => { throw {message:"Schlüssel abgelehnt"}; }; await ctx.api.bookIdeaSuggest(); assert.match(ctx.S.bookIdeaMsg, /Schlüssel abgelehnt/); assert.equal(calls.at(-1).form, "buch-anlegen");
+  ctx.S.bookIdea = ""; await ctx.api.bookIdeaSuggest(); assert.match(ctx.S.bookIdeaMsg, /Schreib zuerst/);
   console.log("buch-anlegen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
