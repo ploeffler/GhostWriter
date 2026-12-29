@@ -73,6 +73,16 @@ Die Arbeit ist ein [Erstellungskreislauf](ERSTELLUNGSKREISLAUF.md): Du kannst je
 - **Speichern und übernehmen:** Jede Änderung wird zuerst gesammelt; mit **Buchänderungen übernehmen** steht sie im Buch (oder sofort, wenn du das eingeschaltet hast).
 - **Befehle** gehen immer: `Start`, `Übersicht`, `Kapitel 3`, `Abschnitt 3.2`, `Neues Kapitel`, `Probedruck`, `Auflage`, `Hilfe`.
 
+### Ideen holen und Stil aus Text lernen
+
+**Ideenwerkzeug (seit 2.3.0, #1683):** Drei Befehle im Chat holen Vorschläge der KI: `Ideen für Abschnitt 3.2` (Wendungen, Konflikte, Szenen), `Ideen für Figuren und Orte` und `Ideen für die Handlung` (Was-wäre-wenn für das ganze Buch). Der Assistent nennt zuerst die geschätzten Kosten und was an den KI-Dienst geht; erst nach deinem Ja läuft es. Danach entscheidest du je Idee: übernehmen, abwandeln oder verwerfen. Ohne Auswahl ändert sich am Buch nichts.
+
+- Gewählte Ideen zum Abschnitt landen im Brainstorming des Abschnitts, Figuren und Orte in ihren Listen, Wendungen als Vormerkung in `story/handlung-ideen.yml`. Das Manuskript bleibt unberührt.
+- Neue Orte bekommen keine Koordinaten; Namensvorschläge werden nur genannt, nicht gespeichert.
+- Ob eine Wendung der Zeitleiste widerspricht, schätzt die KI ein. Geprüft wird nur, dass die genannten Ereignisse existieren. Bei Serien fließt Wissen nur bis zum Band dieses Buchs ein.
+
+**Stil aus Text lernen (seit 2.3.0, #1679):** Der Assistent beschreibt den Stil des ganzen Buchs, eines Kapitels oder einer eingefügten Textprobe (300 bis 2000 Wörter). Du wählst aus den Angaben aus und speicherst sie als Stilprofil dieses Buchs oder als Standardstimme für alle Bücher. Die Probe selbst wird nie gespeichert, geht zur Analyse aber an den KI-Dienst. Eine vorhandene Beschreibung deiner Standardstimme bleibt stehen, bis du sie ausdrücklich ersetzt.
+
 ### Änderungspakete schnüren und übernehmen
 
 Der [grafische Speicherablauf](SPEICHERN.md) zeigt die zwei Wege und die Zustände **vorbereitet**, **gespeichert**, **übernommen** und **abgeschlossen** (inhaltlich bestätigt). Sie bedeuten jeweils etwas anderes.

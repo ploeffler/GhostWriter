@@ -76,6 +76,16 @@ Work follows a [creation cycle](CREATION-CYCLE.en.md): introduce new ideas, requ
 - **Save and apply:** Changes are collected until you choose to apply them, unless you enabled immediate application.
 - **Commands:** `Home`, `Overview`, `Chapter 3`, `Section 3.2`, `New chapter`, `Proof`, `Edition` and `Help` are English chat commands. German commands remain available. Terms are explained in the [user glossary](USER-GLOSSARY.en.md).
 
+### Get ideas and learn a style from text
+
+**Idea tool (since 2.3.0, #1683):** Three chat commands fetch suggestions from the AI: `Ideen für Abschnitt 3.2` (ideas for section 3.2: turns, conflicts, scenes), `Ideen für Figuren und Orte` (characters and places) and `Ideen für die Handlung` (plot: what-if turns for the whole book). The assistant first states the estimated cost and what is sent to the AI service; it runs only after your yes. You then decide per idea: accept, adapt or discard. Without a selection nothing in the book changes.
+
+- Selected section ideas go into the section's brainstorming, characters and places into their lists, plot turns are noted in `story/handlung-ideen.yml`. The manuscript stays untouched.
+- New places get no coordinates; name suggestions are only shown, not saved.
+- Whether a turn contradicts the timeline is the AI's judgement. The only check is that the events it names exist. For series, knowledge is used only up to this book's volume.
+
+**Learn a style from text (since 2.3.0, #1679):** The assistant describes the style of the whole book, a chapter or a pasted sample (300 to 2,000 words). You choose from the findings and save them as this book's style profile or as the default voice for all books. The sample itself is never saved, but it is sent to the AI service for the analysis. An existing description of your default voice stays until you explicitly replace it.
+
 ### Save change packages and merge them
 
 Related book changes are saved together in a change package (pull request). A confirmed upload means **saved, not yet merged**; **Apply changes** confirms the current package and merges it into the book version. Immediate application, if deliberately enabled, applies only to ordinary book changes.

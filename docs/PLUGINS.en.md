@@ -4,7 +4,7 @@
 
 Plugins extend GhostWriter with workflows for particular book types or tasks, such as an area guide or a film package. They live in their own repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), each plugin in its own folder with its own version (tag `<name>-v<version>`). A book uses a plugin only once it is enabled.
 
-**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). Available plugins are `film` (teaser and short film, version 0.1.0), `erinnerung` (anecdotes and material, version 0.2.0), `figuren` (character images and character conversation, version 0.1.0), `pdf-gestaltung` (two declarative PDF styles, version 0.1.0, tag `pdf-gestaltung-v0.1.0`) and `guide` (area, travel and hiking guides, with scaffold, fact sheet, maps and checks); new with 2.2.0 are `hoerbuch` ([audiobook](#audiobook-1007)), `queue` ([job queue](#job-queue-835)) and the library-wide `publish` ([publishing](#publishing-to-targets-1329)). All plugins with their versions are listed in the [plugin repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` is the example for the format. Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
+**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). Available plugins are `film` (teaser and short film, version 0.1.0), `erinnerung` (anecdotes and material, version 0.2.0), `figuren` (character images and character conversation, version 0.1.0), `pdf-gestaltung` (two declarative PDF styles, version 0.1.0, tag `pdf-gestaltung-v0.1.0`) and `guide` (area, travel and hiking guides, with scaffold, fact sheet, maps and checks); new with 2.2.0 are `hoerbuch` ([audiobook](#audiobook-1007)), `queue` ([job queue](#job-queue-835)) and the library-wide `publish` ([publishing](#publishing-to-targets-1329)); `verlag` ([publisher package](#publisher-package-651)) arrives with 2.3.0. All plugins with their versions are listed in the [plugin repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` is the example for the format. Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
 
 ## Terms
 
@@ -138,6 +138,18 @@ The `hoerbuch` plugin reads a chapter or selected sections aloud with the Tontau
 ## Job queue (#835)
 
 The `queue` plugin queues book jobs as GitHub issues, shows them as a generated table and records handovers. It is an interface to the existing queue (`scripts/jobs.py`), not a second one. **Stage 1:** the session executes the jobs; no agent runs on GitHub. Setup: [guide in the plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/queue/README.en.md).
+
+## Publisher package (#651)
+
+The `verlag` plugin (short VP) drafts documents for publishers and agents from the approved state of the book: exposé, synopsis, reading sample, cover letter per recipient and author bio, optionally with a list of recipients contacted. Enable it in the book, then write `Publisher package` (`Verlagspaket`) in the chat.
+
+- **Approved content only:** Open sections never enter a document; the assistant names them.
+- **Nothing invented:** Comparable titles come only from the settings, personal details only from you. The assistant asks for anything missing.
+- **You sign off:** Every draft needs your explicit approval. If the text changes afterwards, the draft counts as outdated and is presented again.
+- **Nothing is sent:** The plugin has no network access; you send the documents yourself.
+- **Output:** Drafts are Markdown under `plugins/verlag/entwuerfe/`, cover letters are under `exports/verlag/`. The reading sample is typeset as an excerpt (PDF and DOCX).
+
+Settings and commands: [guide in the plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/verlag/ANLEITUNG.md) (German).
 
 ## Choosing a PDF style
 
