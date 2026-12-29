@@ -1,0 +1,391 @@
+name: Hörbuch mit Tontaube erzeugen
+
+# Vertont ein Kapitel oder ausgewählte Abschnitte mit Tontaube (#1007, Q125). Das Sprachmodell läuft
+# auf dem Actions-Rechner (CPU, kein Schlüssel, keine Kosten je Aufruf); die Engine ist auf einen
+# geprüften Stand festgelegt, Modell und Stimme sind fest. Nur von Hand und nur für ein Kapitel,
+# nie für das ganze Buch: Actions → Hörbuch mit Tontaube erzeugen → Run workflow (auf dem Buch-Branch).
+#
+# Ergebnis (Entscheidung Peter, 04.12.2026):
+#   - Audiodateien (WAV je Abschnitt, dazu Kapitel-WAV und -MP3) als Anhang der Veröffentlichung
+#     `hoerbuch-<kapitel>` im Buch-Repository. Ein erneuter Lauf ergänzt und ersetzt nur diese Dateien,
+#     ein vorhandener Anhang wird vorher geholt und wiederverwendet (Wiederaufnahme).
+#   - Lesetext und Metadaten als Commit unter exports/hoerbuch/<kapitel>/ auf dem Arbeits-Branch
+#     (Änderungspaket, übernommen wird erst nach Bestätigung). Audio kommt nie ins Repository.
+#
+# Schnittstelle zum Plugin `hoerbuch` (ghostwriter-plugins, Q126): Das Plugin liegt im Buch unter
+# .ghostwriter/plugins/hoerbuch/. Dieser Ablauf ruft genau einen Befehl auf und übergibt Kapitel,
+# Abschnitte, Engine-Adresse, Laufzeitgrenze, Modell, Stimme, Tag und Lauf-Adresse; das Plugin
+# schreibt in den Ergebnisordner:
+#   lesetext.txt     vorgelesener Text, Abschnitte durch Leerzeile getrennt
+#   abschnitte.json  [{section, title, source, words, text_sha256}]
+#   messwerte.json   Modell, Stimme, Engine-Stand, je Abschnitt Wörter, Erzeugungs-, Audiodauer, Faktor
+#   hoerbuch.yml     chapter, folder, title, tag, model, voice, engine, sections, vollstaendig, audio, generated_at, run
+#   abschnitt-NN.wav je Abschnitt, dazu kapitel.wav und kapitel.mp3, sobald alle Abschnitte des Kapitels fertig sind
+# Rückgabe 0 nur, wenn jeder gewählte Abschnitt vertont und der Lesetext vollständig ist; sonst bleibt
+# das Teilergebnis liegen und der Lauf meldet den Fehler. Kommentar und Eingaben stehen im Issue #1007.
+# Lizenz und Namensnennung der Engine prüft A25; bis dahin bleiben die Audiodateien im Repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      chapter:
+        description: 'Kapitel: Ordnername (z. B. 03-anfangen-dranbleiben-abschliessen) oder Nummer (3)'
+        required: true
+      sections:
+        description: 'Abschnitte: Nummern, IDs oder Dateinamen, mit Komma getrennt (z. B. 3.1,3.3); leer = alle Abschnitte'
+        required: false
+        default: ''
+
+permissions:
+  contents: write        # Arbeits-Branch, Veröffentlichung und Anhänge
+  pull-requests: write   # Änderungspaket für Lesetext und Metadaten
+
+concurrency:
+  group: hoerbuch-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ENGINE_REPO: craitech/tontaube
+  ENGINE_REF: 32e683d6b06ed81b0fcbb225eb2f19659da8476b   # v1.4.0, im Machbarkeitstest vom 04.12.2026 geprüft
+  ENGINE_MODEL: turbo                                    # TontaubeV1.1-Turbo
+  MODEL_NAME: TontaubeV1.1-Turbo
+  VOICE: Juri
+  DEADLINE_SECONDS: '18000'   # Synthese höchstens 5 Stunden; der Job endet nach 350 Minuten
+  PLUGIN_ENTRY: .ghostwriter/plugins/hoerbuch/scripts/hoerbuch.py
+
+jobs:
+  hoerbuch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ergebnisordner festlegen
+        run: echo "RESULT=$RUNNER_TEMP/hoerbuch" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Abhängigkeiten
+        run: pip install pyyaml jsonschema
+
+      - name: Buch, Branch und Plugin prüfen
+        id: buch
+        env:
+          GHOSTWRITER_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          upstream=$(python -c "import yaml; print((yaml.safe_load(open('ghostwriter-manifest.yml')).get('upstream') or {}).get('repo', ''))")
+          if [ "$upstream" = "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Dieser Ablauf gehört in ein Buch-Repository; im Hauptrepository gibt es keine Kapitel."
+            exit 1
+          fi
+          prefix=$(sed -n 's/^[[:space:]]*work_prefix:[[:space:]]*["'"'"']\{0,1\}\([^"'"'"' ]*\).*/\1/p' ghostwriter-manifest.yml | head -n1)
+          prefix=${prefix:-ghostwriter/}
+          book=${GITHUB_REF_NAME#"$prefix"}
+          if ! python scripts/library.py is "$book" --dir . >/dev/null; then
+            echo "::error::$book ist kein Buch. Den Lauf auf dem Buch-Branch starten (Run workflow → Branch wählen)."
+            exit 1
+          fi
+          python scripts/plugins.py list --json > "$RUNNER_TEMP/plugins.json"
+          python - "$RUNNER_TEMP/plugins.json" <<'PY'
+          import json
+          import sys
+
+          try:
+              rows = {row['name']: row for row in json.load(open(sys.argv[1], encoding='utf-8'))}
+          except (OSError, ValueError) as exc:
+              print(f'::error::Der Plugin-Stand ließ sich nicht lesen: {exc}')
+              raise SystemExit(1)
+          entry = rows.get('hoerbuch')
+          if entry is None:
+              print('::error::Das Plugin hoerbuch ist nicht eingeschaltet. In ghostwriter.yml unter plugins.hoerbuch eintragen '
+                    'und das Plugin einspielen (python scripts/plugin_sync.py).')
+              raise SystemExit(1)
+          if entry.get('state') != 'ok':
+              details = '; '.join(entry.get('errors') or []) or 'Plugin fehlt oder ist fehlerhaft'
+              print(f"::error::Das Plugin hoerbuch ist {entry.get('state')}: {details}")
+              raise SystemExit(1)
+          PY
+          if [ ! -f "$PLUGIN_ENTRY" ]; then
+            echo "::error::$PLUGIN_ENTRY fehlt. Das Plugin hoerbuch einspielen (python scripts/plugin_sync.py) oder den Kern aktualisieren."
+            exit 1
+          fi
+          target=$(python -c "import sys; sys.path.insert(0, 'scripts'); import library; print(library.work_branch(sys.argv[1]))" "$book")
+          echo "book=$book" >> "$GITHUB_OUTPUT"
+          echo "branch=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Kapitel und Abschnitte bestimmen
+        id: auswahl
+        env:
+          CHAPTER_INPUT: ${{ inputs.chapter }}
+          SECTIONS_INPUT: ${{ inputs.sections }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          import pathlib
+          import re
+          import sys
+
+          import yaml
+
+
+          def fail(message):
+              print(f'::error::{message}', file=sys.stderr)
+              raise SystemExit(1)
+
+
+          root = pathlib.Path('chapters')
+          chapters = sorted(p for p in root.iterdir() if p.is_dir() and (p / 'sections').is_dir()) if root.is_dir() else []
+          if not chapters:
+              fail('Keine Kapitel gefunden (chapters/<kapitel>/sections/). Den Lauf auf dem Buch-Branch starten.')
+
+          wanted = os.environ.get('CHAPTER_INPUT', '').strip()
+          if not wanted:
+              fail('Eingabe chapter fehlt.')
+          hits = [p for p in chapters if p.name == wanted]
+          if not hits and wanted.isdigit():
+              hits = [p for p in chapters if p.name.split('-', 1)[0] == wanted.zfill(2)]
+          if len(hits) != 1:
+              fail(f'Kapitel {wanted!r} nicht eindeutig gefunden. Vorhanden: ' + ', '.join(p.name for p in chapters))
+          chapter = hits[0]
+
+          files = sorted((chapter / 'sections').glob('*.md'))
+          if not files:
+              fail(f'Kapitel {chapter.name} hat keine Abschnitte unter sections/.')
+
+
+          def keys(path):
+              """Alle Kennungen, unter denen ein Abschnitt gemeint sein kann: Dateiname, Nummer, stabile ID."""
+              meta = {}
+              header = re.match(r'^---\r?\n(.*?)\r?\n---', path.read_text(encoding='utf-8'), re.S)
+              if header:
+                  try:
+                      meta = yaml.safe_load(header.group(1)) or {}
+                  except yaml.YAMLError:
+                      meta = {}
+              values = {path.name, path.stem, path.name.split('-', 1)[0], str((meta or {}).get('number') or ''),
+                        str((meta or {}).get('id') or '')}
+              return {value for value in values if value}
+
+
+          tokens = [token for token in re.split(r'[,\s]+', os.environ.get('SECTIONS_INPUT', '')) if token]
+          chosen = []
+          for token in tokens:
+              found = [p for p in files if token in keys(p)]
+              if not found:
+                  found = [p for p in files if any(key.startswith(token) for key in keys(p))]
+              if len(found) != 1:
+                  fail(f'Abschnitt {token!r} nicht eindeutig gefunden. Vorhanden: ' + ', '.join(p.name for p in files))
+              if found[0] not in chosen:
+                  chosen.append(found[0])
+          if not tokens:
+              chosen = files
+
+          title = ''
+          readme = chapter / 'README.md'
+          if readme.is_file():
+              title = next((line[2:].strip() for line in readme.read_text(encoding='utf-8').splitlines()
+                            if line.startswith('# ')), '')
+          print(f'chapter={chapter.as_posix()}')
+          print(f'folder={chapter.name}')
+          print(f'title={title or chapter.name}')
+          print(f'sections={",".join(p.as_posix() for p in chosen)}')
+          print(f'count={len(chosen)}')
+          print(f'vollstaendig={"true" if len(chosen) == len(files) else "false"}')
+          print(f'tag=hoerbuch-{chapter.name}')
+          PY
+
+      - name: Engine holen (fester Stand)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ env.ENGINE_REF }}
+          path: .tontaube-engine
+          persist-credentials: false
+
+      - name: Voraussetzungen installieren
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg libopus0 g++
+          python -m pip install --quiet uv
+
+      - name: Modell laden und Server starten
+        env:
+          LITE_DEVICE: cpu
+        run: |
+          mkdir -p "$RESULT"
+          cd .tontaube-engine
+          uv run --python 3.12 --frozen --extra cpu tontaube serve --model "$ENGINE_MODEL" --device cpu > "$RESULT/server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/tontaube.pid"
+          for attempt in $(seq 1 180); do
+            if curl --silent --fail http://127.0.0.1:8080/readyz > /dev/null; then
+              echo "Engine nach $((attempt * 5)) Sekunden bereit"
+              exit 0
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/tontaube.pid")" 2>/dev/null; then
+              tail -60 "$RESULT/server.log"
+              echo "::error::Die Engine wurde beendet, bevor sie bereit war."
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Modell nach 15 Minuten nicht bereit."
+          exit 1
+
+      - name: Vorhandene Abschnitte aus der Veröffentlichung holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.auswahl.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release download "$TAG" --pattern 'abschnitt-*.wav' --dir "$RESULT" --clobber \
+              || echo "::warning::Vorhandene Abschnitte konnten nicht geholt werden; der Lauf erzeugt alle gewählten neu."
+            echo "Vorhandene Abschnitte aus $TAG geholt (Wiederaufnahme)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Lesetext prüfen und Abschnitte vertonen
+        id: synthese
+        continue-on-error: true
+        env:
+          CHAPTER: ${{ steps.auswahl.outputs.chapter }}   # Kapitelordner (nur lesend; keine Änderung am Manuskript)
+          SECTIONS: ${{ steps.auswahl.outputs.sections }}
+          TAG: ${{ steps.auswahl.outputs.tag }}
+          VOLLSTAENDIG: ${{ steps.auswahl.outputs.vollstaendig }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          args=(run --chapter "$CHAPTER" --output "$RESULT" --engine http://127.0.0.1:8080
+                --deadline-seconds "$DEADLINE_SECONDS" --model "$MODEL_NAME" --voice "$VOICE"
+                --engine-ref "$ENGINE_REF" --tag "$TAG" --run-url "$RUN_URL" --vollstaendig "$VOLLSTAENDIG")
+          IFS=',' read -ra files <<< "$SECTIONS"
+          for file in "${files[@]}"; do
+            [ -n "$file" ] && args+=(--section "$file")
+          done
+          python "$PLUGIN_ENTRY" "${args[@]}"
+
+      - name: Server stoppen
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/tontaube.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/tontaube.pid")" 2>/dev/null || true
+          fi
+
+      - name: Ergebnis prüfen
+        if: steps.synthese.outcome == 'success'
+        id: ergebnis
+        env:
+          EXPECTED: ${{ steps.auswahl.outputs.count }}
+        run: |
+          for name in hoerbuch.yml lesetext.txt messwerte.json abschnitte.json; do
+            if [ ! -f "$RESULT/$name" ]; then
+              echo "::error::Das Plugin hat $name nicht geschrieben; Absprache in #1007 prüfen."
+              exit 1
+            fi
+          done
+          count=$(find "$RESULT" -maxdepth 1 -name 'abschnitt-*.wav' | wc -l)
+          if [ "$count" -lt "$EXPECTED" ]; then
+            echo "::error::Nur $count von $EXPECTED gewählten Abschnitten als Audio vorhanden."
+            exit 1
+          fi
+          python - "$RESULT/hoerbuch.yml" <<'PY' >> "$GITHUB_OUTPUT"
+          import sys
+
+          import yaml
+
+          data = yaml.safe_load(open(sys.argv[1], encoding='utf-8')) or {}
+          print(f'vollstaendig={str(bool(data.get("vollstaendig"))).lower()}')
+          print(f'titel={data.get("title") or ""}')
+          PY
+
+      - name: Veröffentlichung anlegen und Audiodateien anhängen
+        if: always() && steps.synthese.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.auswahl.outputs.tag }}
+          TITLE: ${{ steps.auswahl.outputs.title }}
+          VOLLSTAENDIG: ${{ steps.ergebnis.outputs.vollstaendig || 'false' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Nur Audio in die Veröffentlichung; Lesetext und Metadaten kommen als Commit.
+          mapfile -t assets < <(find "$RESULT" -maxdepth 1 -name 'abschnitt-*.wav' | sort)
+          if [ "$VOLLSTAENDIG" = "true" ]; then
+            mapfile -t chapter_files < <(find "$RESULT" -maxdepth 1 \( -name 'kapitel.wav' -o -name 'kapitel.mp3' \) | sort)
+            assets+=("${chapter_files[@]}")
+          fi
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::warning::Keine Audiodateien erzeugt; nichts anzuhängen."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/hoerbuch-notes.md" <<EOF
+          Hörbuch-Kapitel „$TITLE“, erzeugt mit GhostWriter (Tontaube).
+
+          - Modell: $MODEL_NAME, Stimme: $VOICE (CPU im Actions-Rechner)
+          - Engine: $ENGINE_REPO, Stand $ENGINE_REF
+          - Vorgelesener Text und Messwerte: zeigt der Lauf unter $RUN_URL
+          - Vollständig: $VOLLSTAENDIG (false: nur ausgewählte Abschnitte)
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            echo "Anhänge von $TAG ersetzt (${#assets[@]} Dateien)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" \
+              --title "Hörbuch: $TITLE" --notes-file "$RUNNER_TEMP/hoerbuch-notes.md"
+            echo "Veröffentlichung $TAG angelegt (${#assets[@]} Dateien)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Lesetext und Metadaten committen
+        if: steps.synthese.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOOK: ${{ steps.buch.outputs.book }}
+          WORK: ${{ steps.buch.outputs.branch }}
+          FOLDER: ${{ steps.auswahl.outputs.folder }}
+        run: |
+          if git ls-remote --exit-code --heads origin "$WORK" >/dev/null; then
+            git fetch -q origin "$WORK"
+            git switch -q -C "$WORK" "origin/$WORK"
+          else
+            git switch -q -C "$WORK"
+          fi
+          git config user.name GhostWriter
+          git config user.email ghostwriter@users.noreply.github.com
+          target="exports/hoerbuch/$FOLDER"
+          mkdir -p "$target"
+          cp "$RESULT/hoerbuch.yml" "$RESULT/lesetext.txt" "$RESULT/messwerte.json" "$RESULT/abschnitte.json" "$target/"
+          git add -- "$target"
+          if git diff --cached --quiet; then
+            echo "Lesetext und Metadaten unverändert" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -q -m "Hörbuch: $FOLDER (Tontaube, ${{ steps.auswahl.outputs.count }} Abschnitte)"
+          git push -q origin "HEAD:$WORK"
+          owner=${GITHUB_REPOSITORY%%/*}
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$owner:$WORK&base=$BOOK" --jq 'length' 2>/dev/null || true)
+          if [ -z "$open" ]; then
+            echo "::warning::Offene Pull Requests konnten nicht geprüft werden. Die Dateien liegen auf $WORK."
+            exit 0
+          fi
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f base="$BOOK" -f head="$WORK" \
+            -f title="GhostWriter: Hörbuch $FOLDER" \
+            -f body="Lesetext und Metadaten des Hörbuch-Kapitels (Tontaube, ${{ steps.auswahl.outputs.count }} Abschnitte). Die Audiodateien liegen als Anhang der Veröffentlichung \`${{ steps.auswahl.outputs.tag }}\`. Übernommen wird erst nach Bestätigung." \
+            --jq '.html_url' 2>/dev/null || true)
+          if [ -n "$url" ]; then
+            echo "Änderungspaket: $url" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$open" != "0" ]; then
+            echo "Änderungspaket besteht bereits auf $WORK" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Änderungspaket konnte nicht angelegt werden; die Dateien liegen auf $WORK (Einstellung „Allow GitHub Actions to create and approve pull requests“ prüfen)."
+          fi
+
+      - name: Abschluss
+        if: always() && steps.synthese.outcome != 'skipped'
+        run: |
+          if [ "${{ steps.synthese.outcome }}" != "success" ]; then
+            echo "::error::Die Vertonung wurde nicht vollständig abgeschlossen. Erfolgreiche Abschnitte liegen in der Veröffentlichung; fehlende Abschnitte mit derselben Eingabe wiederholen."
+            exit 1
+          fi
+          echo "Fertig: ${{ steps.auswahl.outputs.count }} Abschnitte, Veröffentlichung ${{ steps.auswahl.outputs.tag }}." >> "$GITHUB_STEP_SUMMARY"
