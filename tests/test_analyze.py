@@ -232,6 +232,24 @@ class AnalyzeTest(unittest.TestCase):
         self.assertNotIn('Wind', voice['text'])
         self.assertNotIn('style', load(self.base)[1])                  # Stilprofil des Buchs unberührt
 
+    def test_style_voice_keeps_existing_text(self):
+        sample = ' '.join(['Wort'] * 400)
+        self.fake.write_text(json.dumps({'style': {'extract': {analyze.SAMPLE_KEY: {
+            'perspective': 'ich', 'evidence': [{'field': 'perspective', 'where': 'Textprobe', 'quote': 'Wort Wort'}]}}}}), encoding='utf-8')
+        analyze.run(self.base, 'style', sample=sample)
+        path = self.base / 'assistant.yml'
+        path.write_text('format: 1\nrepo: test/buch\nskill: tester-auf-buch\nvoice:\n  text: Mein eigener Text.\n', encoding='utf-8')
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            analyze.apply(self.base, 'run-001', 'style', [{'index': 0}], target='voice')
+        voice = yaml.safe_load(path.read_text(encoding='utf-8'))['voice']
+        self.assertEqual((voice['text'], voice['perspective']), ('Mein eigener Text.', 'ich'))
+        self.assertIn('Erzeugter Vorschlag', out.getvalue())
+        analyze.apply(self.base, 'run-001', 'style', [{'index': 0}], target='voice', voice_text='Neu von Hand.')
+        self.assertEqual(yaml.safe_load(path.read_text(encoding='utf-8'))['voice']['text'], 'Neu von Hand.')
+
     def test_style_voice_needs_profile(self):
         words = ' '.join(['Wort'] * 400)
         self.fake.write_text(json.dumps({'style': {'extract': {analyze.SAMPLE_KEY: {

@@ -2452,11 +2452,16 @@ def apply_style_voice(base, data, choices, voice_text=None):
     text = (voice_text or voice_text_of(items, data.get('stats'), chosen)).strip()
     if len(text) > 6000:
         raise SystemExit('voice.text ist länger als 6000 Zeichen.')
-    if text:
-        voice['text'] = text
-    if assistant.load(base) is None:
+    profile = assistant.load(base)
+    if profile is None:
         raise SystemExit('Kein assistant.yml: zuerst das Assistenten-Profil anlegen (python scripts/assistant.py . draft), '
                          'oder den Stil als Stilprofil des Buchs speichern (--target book).')
+    old_text = str(((profile.get('voice') or {}).get('text')) or '').strip()
+    if old_text and not voice_text:   # vom Autor geschriebenen Text nie ohne Auftrag überschreiben
+        print(f'Hinweis: voice.text bleibt unverändert (vorhanden). Erzeugter Vorschlag: {text} '
+              '(übernehmen mit --voice-text).')
+    elif text:
+        voice['text'] = text
     prof, errs, result = assistant.set_profile(base, {'voice': voice})
     if errs:
         raise SystemExit('assistant.yml: ' + '; '.join(errs))
