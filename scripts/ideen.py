@@ -12,7 +12,7 @@ Bereiche heute:
 
 Aufruf:
   python scripts/ideen.py <buch> areas
-  python scripts/ideen.py <buch> plan <bereich> <ziel> [--json]       Kosten vorher, nichts wird gelesen oder gesendet
+  python scripts/ideen.py <buch> plan <bereich> <ziel> [--json]       Kosten vorher und was gesendet würde; es wird nichts gesendet
   python scripts/ideen.py <buch> run <bereich> <ziel> [--json]        Vorschläge erzeugen (legt nur analysis/ideen/ an)
   python scripts/ideen.py <buch> latest <bereich> [--json]            jüngster offener Lauf
   python scripts/ideen.py <buch> apply <bereich> <lauf> <auswahl>     Auswahl (JSON-Datei oder -Text) übernehmen
@@ -43,6 +43,7 @@ MAX_IDEAS = 10
 ACTIONS = ('uebernehmen', 'abwandeln', 'verwerfen')
 KNOWLEDGE_HITS = 3
 KNOWLEDGE_CHARS = 700
+MANUSCRIPT_TAIL = 1200
 
 
 def register(name, label, system, context, apply, output_tokens=1500, target_label='Abschnitt'):
@@ -162,16 +163,16 @@ def section_context(base, config, key):
     parts = [profile_context(config), style_context(base, config)]
     lines = [f'## Abschnitt {sec.get("title") or sec["id"]}', '', f'- Ziel: {goal or "noch nicht beschrieben"}',
              f'- Kurzbeschreibung: {summary or "noch nicht beschrieben"}']
-    if manuscript and manuscript != 'Noch nicht begonnen.':
-        lines.append('- Bisheriger Text (Ende): ' + ' '.join(manuscript[-1200:].split()))
     parts.append('\n'.join(lines) + '\n')
+    if manuscript and manuscript != 'Noch nicht begonnen.':
+        parts.append(f'## Bisheriger Text (Ende, höchstens {MANUSCRIPT_TAIL} Zeichen)\n\n' + ' '.join(manuscript[-MANUSCRIPT_TAIL:].split()) + '\n')
     try:
         import characters
         parts.append(characters.context(base, sec['id']))
     except (SystemExit, Exception):   # noqa: BLE001
         pass
     parts.append(series_context(base, config, f'{goal} {summary}', notes))
-    parts.append(analyze.ai_patterns_prompt(config) or '')
+    parts.append('## Regeln gegen KI-typische Muster\n\n' + (analyze.ai_patterns_prompt(config) or ''))
     return '\n'.join(p for p in parts if p).strip() + '\n', notes
 
 
@@ -217,6 +218,15 @@ def folder_of(base, area):
     return Path(base) / 'analysis' / 'ideen' / area
 
 
+def context_parts(context):
+    """Überschriften des tatsächlich gebauten Kontexts: genau das geht an den KI-Dienst."""
+    return [line[3:].strip() for line in context.splitlines() if line.startswith('## ')]
+
+
+def sends_text(parts):
+    return ('An den KI-Dienst gehen (aus dem gebauten Kontext): ' + '; '.join(parts) + '. Kein ganzes Buch.') if parts else 'Es geht kein Kontext an den KI-Dienst.'
+
+
 def plan(base, area, target):
     """Kostenvoranschlag vor dem Lauf; sendet nichts."""
     spec = area_of(area)
@@ -225,12 +235,12 @@ def plan(base, area, target):
     context, notes = spec['context'](Path(base), config, target)
     tin = int((len(context) + len(spec['system'])) / analyze.CHARS_PER_TOKEN)
     tout = spec['output_tokens']
+    parts = context_parts(context)
     cost = None
     if s.get('price_input_per_mtok') is not None and s.get('price_output_per_mtok') is not None:
         cost = round(tin / 1e6 * float(s['price_input_per_mtok']) + tout / 1e6 * float(s['price_output_per_mtok']), 2)
     return {'area': area, 'label': spec['label'], 'target': target, 'chars': len(context), 'input_tokens': tin,
-            'output_tokens': tout, 'cost_estimate': cost, 'notes': notes,
-            'sends': 'Buchprofil, Stil, Figuren und Ziel des Ziels gehen an den KI-Dienst; kein ganzes Buch.'}
+            'output_tokens': tout, 'cost_estimate': cost, 'notes': notes, 'parts': parts, 'sends': sends_text(parts)}
 
 
 def verify_ideas(answer):

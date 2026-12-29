@@ -43,6 +43,10 @@ class IdeenTest(unittest.TestCase):
     def test_plan_run_apply(self):
         p = ideen.plan(self.base, 'abschnitt', '1.1')
         self.assertGreater(p['input_tokens'], 0)
+        context, _ = ideen.AREAS['abschnitt']['context'](self.base, load(self.base)[1], '1.1')
+        self.assertEqual(p['parts'], [l[3:] for l in context.splitlines() if l.startswith('## ')])   # nichts fehlt, nichts erfunden
+        self.assertIn('Buchprofil', p['sends'])
+        self.assertIn('Regeln gegen KI-typische Muster', p['sends'])
         self.assertFalse((self.base / 'analysis/ideen').exists())     # Voranschlag schreibt nichts
         data = ideen.run(self.base, 'abschnitt', '1.1', now='2026-12-29T13:00:00+01:00')
         self.assertEqual((data['run'], len(data['ideas']), data['dropped']), ('run-001', 3, 1))
@@ -61,6 +65,16 @@ class IdeenTest(unittest.TestCase):
         self.assertEqual(changed[0], f'{ch["path"]}/brainstorming/{sec["id"]}/run-001.md')
         self.assertIsNone(ideen.latest(self.base, 'abschnitt'))
         self.assertEqual(validate_project.check_project(self.base), [])
+
+    def test_sends_lists_manuscript_tail_and_series(self):
+        _, config = load(self.base)
+        sec = config['structure']['chapters'][0]['sections'][0]
+        path = self.base / sec['path']
+        text = path.read_text(encoding='utf-8')
+        path.write_text(text.split('\n## Manuskript\n')[0] + '\n## Manuskript\n\n' + 'Ein langer Satz im Manuskript. ' * 80, encoding='utf-8')
+        p = ideen.plan(self.base, 'abschnitt', '1.1')
+        self.assertTrue(any(x.startswith('Bisheriger Text') for x in p['parts']))
+        self.assertIn('Bisheriger Text', p['sends'])
 
     def test_bad_choices(self):
         ideen.run(self.base, 'abschnitt', '1.1')
