@@ -1,0 +1,96 @@
+name: Veröffentlichen
+
+# Ziele bibliotheksweiter Plugins ausführen (Q586, #1329): Probelauf oder „Jetzt veröffentlichen“.
+# Handstart aus den Bibliothek-Einstellungen (Knopf „Probelauf“ bzw. „Jetzt veröffentlichen“ in der Karte je Ziel)
+# oder über Actions → „Veröffentlichen“ → „Run workflow“. Kein Zeitplan, kein Lauf auf Push: veröffentlicht wird
+# nur, wenn ein Mensch es anstößt.
+# Im GhostWriter-Hauptrepository läuft er nicht (dort gibt es keine Bibliothek).
+# Eingaben gehen nur über env in die Skripte, nie als Text in eine Befehlszeile; die Secrets sieht allein der
+# Ausführungsschritt. Rechte: nur Inhalt schreiben, weil der neue Stand nach plugins/<plugin>/status.yml geht.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Ziel (leer = alle eingeschalteten Ziele)'
+        required: false
+        default: ''
+      apply:
+        description: 'true = wirklich veröffentlichen, false = Probelauf'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository != 'ploeffler/GhostWriter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Werkzeuge installieren
+        run: pip install -r scripts/docsite/requirements.txt
+      - name: Werkzeuge für Webspace-Ziele
+        # Ziel SFTP/FTPS/rsync (Q587): lftp für SFTP und FTPS, rsync und ssh für rsync über SSH.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp rsync openssh-client
+      - name: Ziele und Einstellungen prüfen
+        run: python3 scripts/plugins.py library .
+      - name: Umfang aus den Eingaben
+        id: scope
+        env:
+          TARGET_IN: ${{ inputs.target }}
+          APPLY_IN: ${{ inputs.apply }}
+        run: |
+          # Nur Kleinbuchstaben, Ziffern und Bindestrich: der Name geht als Argument an plugins.py.
+          target=$(printf '%s' "$TARGET_IN" | tr -cd 'a-z0-9-')
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          if [ "$APPLY_IN" = "true" ]; then echo "apply=--apply" >> "$GITHUB_OUTPUT"; else echo "apply=" >> "$GITHUB_OUTPUT"; fi
+      - name: Ziele ausführen
+        env:
+          TARGET: ${{ steps.scope.outputs.target }}
+          APPLY: ${{ steps.scope.outputs.apply }}
+          SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+          SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          SFTP_KEY: ${{ secrets.SFTP_KEY }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          args=()
+          if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
+          if [ "$APPLY" = "--apply" ]; then args+=(--apply); fi
+          modus="Probelauf"
+          if [ "$APPLY" = "--apply" ]; then modus="veröffentlichen"; fi
+          {
+            echo "### Veröffentlichen"
+            echo "Ziel: ${TARGET:-alle eingeschalteten Ziele} · Modus: $modus"
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/plugins.py library-run publish . "${args[@]}"
+      - name: Stand je Ziel sichern
+        # Auch wenn ein Ziel rot endet: der Stand gehört auf die Karte, sonst zeigt sie weiter den alten Lauf.
+        # Der Lauf selbst bleibt rot, weil der Schritt davor fehlschlägt.
+        if: always()
+        run: |
+          if [ ! -f plugins/publish/status.yml ]; then
+            echo "Kein Stand geschrieben (kein Ziel gelaufen)."
+            exit 0
+          fi
+          git config user.name "GhostWriter"
+          git config user.email "ghostwriter@users.noreply.github.com"
+          git add plugins/publish/status.yml
+          if git diff --cached --quiet; then
+            echo "Stand unverändert."
+            exit 0
+          fi
+          git commit -m "Veröffentlichen: Stand vom $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git pull --rebase
+          git push

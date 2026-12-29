@@ -461,7 +461,9 @@ async function sammelbandFall(book) {
 
   // a) Das Plugin steht als bibliotheksweit bereit; eingeschaltet ist es noch nicht.
   const rows = await b.libPluginsData();
-  assert.deepEqual(plain(rows.map(r => [r.name, r.level, r.allowed, r.enabled])), [["sammelband", "library", true, false]]);
+  // publish steht daneben als bekanntes bibliotheksweites Plugin da (Q586, #1329), noch ohne Ordner und Eintrag.
+  assert.deepEqual(plain(rows.map(r => [r.name, r.level, r.allowed, r.enabled])),
+    [["publish", "library", true, false], ["sammelband", "library", true, false]]);
 
   // b) Ein Klick schreibt `plugins.sammelband.enabled` in assistant.yml.
   await b.libPluginToggle("sammelband", true);
@@ -470,7 +472,7 @@ async function sammelbandFall(book) {
   assert.equal(schalter.action, "assistant.profile.save");
   const y = ctx.window.jsyaml.load(book.text("assistant.yml"));
   assert.equal(y.plugins.sammelband.enabled, true);
-  assert.deepEqual(plain((await b.libPluginsData()).map(r => r.enabled)), [true]);
+  assert.deepEqual(plain((await b.libPluginsData()).map(r => r.name + ":" + r.enabled)), ["publish:false", "sammelband:true"]);
 
   // c) Der Bau liest die Quellbücher: eine Korrektur dort erscheint im nächsten Bau.
   const r = pythonJson([

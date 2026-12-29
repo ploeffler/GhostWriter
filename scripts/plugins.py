@@ -43,6 +43,8 @@ import json
 import os
 import re
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -367,8 +369,10 @@ def library_status(library, core=None):
         level = str(data.get('level') or 'book')
         if level != 'library':
             errors.append(f'{name}: plugin.yml meldet level „{level}“; in assistant.yml sind nur bibliotheksweite Plugins erlaubt (#1579)')
+        config = entry.get('config') if isinstance(entry.get('config'), dict) else {}
+        errors += target_config_errors(data, config)
         out.append({'name': name, 'state': 'fehlerhaft' if errors else 'ok',
-                    'version': str(data.get('version', '')), 'errors': errors})
+                    'version': str(data.get('version', '')), 'config': config, 'errors': errors})
     return out
 
 
@@ -382,6 +386,156 @@ def library_wanted(library):
     Unabhängig davon, ob das Programm schon eingespielt ist – der Update-Lauf braucht die Liste zum Einspielen (#1579)."""
     return sorted(str(name) for name, entry in library_entries(library).items()
                   if isinstance(entry, dict) and entry.get('enabled') is True and NAME_RE.fullmatch(str(name)))
+
+
+# ---------- Ziele bibliotheksweiter Plugins (#1329, Q586) ----------
+#
+# Ein bibliotheksweites Plugin meldet in `plugin.yml` → `targets` seine Ziele an (ein Ziel = eine Datei unter targets/).
+# Je Ziel eigene Einstellungen (`assistant.yml` → plugins.<name>.config.targets.<ziel>), eigene Secrets (Teilmenge von
+# `secrets`) und ein eigener Stand in `plugins/<name>/status.yml`. Ein Ziel blockiert die anderen nie: jedes läuft für
+# sich, ein Fehler wird zum roten Stand dieses Ziels.
+
+TARGET_STATES = ('ok', 'warnung', 'fehler', 'aus')
+TARGET_STATES_TEXT = {'ok': 'grün', 'warnung': 'gelb', 'fehler': 'rot', 'aus': 'aus', 'unbekannt': 'noch kein Lauf'}
+STATUS_FILE = 'status.yml'
+LIBRARY_TIMEOUT = 900
+
+
+def target_entries(data):
+    """{ziel: {title, description, script, secrets, fields}} aus plugin.yml; leer, wenn das Plugin keine Ziele anmeldet."""
+    targets = data.get('targets') if isinstance(data, dict) else None
+    return targets if isinstance(targets, dict) else {}
+
+
+def target_config_errors(data, config):
+    """Meldungen zu `config.targets.<ziel>` gegen die Ziele der plugin.yml: unbekanntes Ziel oder Wert passt nicht zum Feld-Schema."""
+    errors, targets = [], target_entries(data)
+    configured = config.get('targets') if isinstance(config, dict) else None
+    if not isinstance(configured, dict):
+        return errors
+    for name, values in sorted(configured.items()):
+        if str(name) not in targets:
+            known = ', '.join(sorted(targets)) or 'keine'
+            errors.append(f'targets.{name}: Ziel meldet die plugin.yml nicht an (bekannt: {known})')
+            continue
+        fields, settings = targets[str(name)].get('fields'), values
+        if not isinstance(fields, dict) or not isinstance(settings, dict):
+            continue
+        settings = {k: v for k, v in settings.items() if k != 'enabled'}
+        for error in sorted(Draft202012Validator(fields).iter_errors(settings), key=lambda e: list(e.absolute_path)):
+            where = '.'.join(str(p) for p in error.absolute_path) or '(oben)'
+            errors.append(f'targets.{name}.{where}: {error.message}')
+    return errors
+
+
+def target_enabled(values):
+    """Ziel eingeschaltet? Ein fehlender Eintrag oder `enabled: false` heißt aus."""
+    return isinstance(values, dict) and values.get('enabled') is not False and values.get('enabled') is not None
+
+
+def library_target_state(library, plugin):
+    """{ziel: {state, message, at, dry_run, duration}} aus plugins/<plugin>/status.yml; leer, wenn noch kein Lauf war."""
+    path = Path(library) / DATA_DIR / str(plugin) / STATUS_FILE
+    try:
+        data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    targets = data.get('targets') if isinstance(data, dict) else None
+    return {str(k): v for k, v in targets.items() if isinstance(v, dict)} if isinstance(targets, dict) else {}
+
+
+def library_targets(library, core=None):
+    """[{plugin, name, title, description, fields, secrets, script, enabled, config, state, message, at, dry_run}] für die Ziele
+    jedes eingeschalteten, gültigen bibliotheksweiten Plugins. `state` kommt aus dem letzten Lauf; ohne Lauf `aus` (nicht
+    eingeschaltet) oder `unbekannt`."""
+    library = Path(library)
+    out = []
+    for st in library_status(library, core):
+        if st['state'] != 'ok':
+            continue
+        data = load(library / INSTALL_DIR / st['name']) or {}
+        configured = (st.get('config') or {}).get('targets') if isinstance(st.get('config'), dict) else {}
+        configured = configured if isinstance(configured, dict) else {}
+        saved = library_target_state(library, st['name'])
+        plugin_secrets = list(data.get('secrets') or [])
+        for name, definition in sorted(target_entries(data).items()):
+            values = configured.get(name) if isinstance(configured.get(name), dict) else {}
+            run = saved.get(name) or {}
+            secrets = [s for s in (definition.get('secrets') or plugin_secrets) if s in plugin_secrets]
+            out.append({'plugin': st['name'], 'name': name,
+                        'title': definition.get('title') or name, 'description': definition.get('description') or '',
+                        'fields': definition.get('fields') or {}, 'secrets': secrets,
+                        'script': str(definition.get('script') or ''),
+                        'enabled': target_enabled(values),
+                        'config': {k: v for k, v in values.items() if k != 'enabled'},
+                        'state': str(run.get('state') or ('unbekannt' if target_enabled(values) else 'aus')),
+                        'message': str(run.get('message') or ''), 'at': str(run.get('at') or ''),
+                        'dry_run': bool(run.get('dry_run'))})
+    return out
+
+
+def write_library_status(library, plugin, rows):
+    """Stand je Ziel in plugins/<plugin>/status.yml fortschreiben; Ziele anderer Läufe bleiben stehen."""
+    path = Path(library) / DATA_DIR / str(plugin) / STATUS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    targets = library_target_state(library, plugin)
+    for row in rows:
+        targets[row['target']] = {key: row.get(key) for key in ('state', 'message', 'at', 'dry_run', 'duration')}
+    path.write_text(yaml.safe_dump({'version': 1, 'targets': targets}, allow_unicode=True, sort_keys=True), encoding='utf-8')
+    return path
+
+
+def _run_library_target(library, plugin, folder, data, name, definition, values, apply, timeout):
+    """Ein Ziel ausführen; jeder Ausgang wird zu einem Ergebnis, nie zu einer Ausnahme."""
+    started = time.monotonic()
+    plugin_secrets = list(data.get('secrets') or [])
+    secrets = tuple(s for s in (definition.get('secrets') or plugin_secrets) if s in plugin_secrets)
+    manifest = library / 'ghostwriter-manifest.yml'
+    payload = {'target': name, 'plugin': plugin, 'library': str(library),
+               'config': {k: v for k, v in (values or {}).items() if k != 'enabled'},
+               'apply': bool(apply), 'core_version': core_version(library) if manifest.is_file() else core_version()}
+    row = {'target': name, 'at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'dry_run': not apply, 'duration': 0.0}
+    try:
+        out, error = run_script(folder, str(definition.get('script') or ''), payload, None, plugin,
+                               secrets=secrets, timeout=timeout, library=library)
+        if error:
+            raise ValueError(error)
+        result = json.loads(out or '{}')
+        if not isinstance(result, dict) or result.get('state') not in TARGET_STATES:
+            raise ValueError('Ausgabe ist kein Ergebnis {state, message}')
+        row.update(state=result['state'], message=str(result.get('message') or ''), steps=result.get('steps') or [])
+    except (ValueError, TypeError) as exc:
+        row.update(state='fehler', message=f'Ziel {name} nicht ausgewertet ({exc})', steps=[])
+    row['duration'] = round(time.monotonic() - started, 1)
+    return row
+
+
+def library_run(library, plugin, target=None, apply=False, core=None, timeout=LIBRARY_TIMEOUT):
+    """Ziele eines bibliotheksweiten Plugins ausführen (Q586): Probelauf (`apply=False`) oder veröffentlichen (`apply=True`).
+    Ohne `target` laufen alle eingeschalteten Ziele; jedes Ergebnis steht danach in plugins/<plugin>/status.yml.
+    Gibt {'plugin', 'apply', 'targets': [Ergebnis je Ziel]} zurück; ein unbekanntes oder nicht ausführbares Plugin ist ein ValueError."""
+    library = Path(library)
+    if not NAME_RE.fullmatch(str(plugin)):
+        raise ValueError(f'Ungültiger Plugin-Name: {plugin!r}')
+    state = next((st for st in library_status(library, core) if st['name'] == plugin), None)
+    if state is None:
+        raise ValueError(f'Plugin „{plugin}“ steht nicht in assistant.yml der Bibliothek (Bibliothek-Einstellungen).')
+    if state['state'] != 'ok':
+        raise ValueError(f'Plugin „{plugin}“ lässt sich nicht ausführen: ' + ('; '.join(state['errors']) or state['state']))
+    folder = library / INSTALL_DIR / plugin
+    data = load(folder) or {}
+    targets = target_entries(data)
+    configured = (state.get('config') or {}).get('targets') if isinstance(state.get('config'), dict) else {}
+    configured = configured if isinstance(configured, dict) else {}
+    if target is not None and str(target) not in targets:
+        raise ValueError(f'Ziel „{target}“ meldet die plugin.yml nicht an (bekannt: {", ".join(sorted(targets)) or "keine"}).')
+    names = [str(target)] if target is not None else sorted(n for n, v in configured.items() if target_enabled(v))
+    started = time.monotonic()
+    rows = [_run_library_target(library, plugin, folder, data, name, targets[name], configured.get(name) or {}, apply, timeout)
+            for name in names]
+    if rows:
+        write_library_status(library, plugin, rows)
+    return {'plugin': plugin, 'apply': bool(apply), 'targets': rows, 'duration': round(time.monotonic() - started, 1)}
 
 
 # ---------- Registry (B0, #812): ein Weg zu den eingeschalteten, gültigen Plugins ----------
@@ -440,9 +594,10 @@ SCRIPT_TIMEOUT = 30
 SCRIPT_MAX_OUTPUT = 1_000_000
 
 
-def run_script(folder, rel, payload, book=None, plugin=None, secrets=(), timeout=SCRIPT_TIMEOUT):
+def run_script(folder, rel, payload, book=None, plugin=None, secrets=(), timeout=SCRIPT_TIMEOUT, library=None):
     """Führt ein Plugin-Skript aus (`python -E -s`, Arbeitsordner = Plugin-Ordner): JSON auf stdin, Text von stdout. Gibt
-    (Text, Fehler) zurück; Fehler ist None bei Erfolg. `secrets`: Namen aus plugin.yml → secrets, die das Skript sehen darf."""
+    (Text, Fehler) zurück; Fehler ist None bei Erfolg. `secrets`: Namen aus plugin.yml → secrets, die das Skript sehen darf.
+    `book` setzt GW_BOOK (Buch), `library` GW_LIBRARY (Bibliothek, bibliotheksweite Ziele #1329)."""
     import subprocess
     folder = Path(folder).resolve()
     script = (folder / rel).resolve()
@@ -456,6 +611,8 @@ def run_script(folder, rel, payload, book=None, plugin=None, secrets=(), timeout
     env.update({name: os.environ[name] for name in secrets if name in os.environ})
     if book:
         env['GW_BOOK'] = str(Path(book).resolve())
+    if library:
+        env['GW_LIBRARY'] = str(Path(library).resolve())
     try:
         run = subprocess.run([sys.executable, '-E', '-s', str(script)], input=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
                              capture_output=True, cwd=folder, env=env, timeout=timeout)
@@ -1193,6 +1350,13 @@ def main(argv=None):
     p.add_argument('library', nargs='?', default='.')
     p.add_argument('--core-version', help='Kernversion für die Prüfung (Vorgabe: ghostwriter-manifest.yml des Ordners)')
     p.add_argument('--json', action='store_true')
+    p = sub.add_parser('library-run', help='Ziele eines bibliotheksweiten Plugins ausführen (Probelauf; --apply veröffentlicht, Q586)')
+    p.add_argument('plugin')
+    p.add_argument('library', nargs='?', default='.')
+    p.add_argument('--target', help='nur dieses Ziel; ohne Angabe alle eingeschalteten Ziele')
+    p.add_argument('--apply', action='store_true', help='wirklich veröffentlichen (ohne: Probelauf)')
+    p.add_argument('--core-version', help='Kernversion für die Prüfung (Vorgabe: ghostwriter-manifest.yml des Ordners)')
+    p.add_argument('--json', action='store_true')
     p = sub.add_parser('commands', help='Befehle und Kürzel der eingeschalteten Plugins')
     p.add_argument('book', nargs='?', default='.')
     p.add_argument('--language', choices=('de', 'en'), default='de')
@@ -1214,9 +1378,10 @@ def main(argv=None):
 
     if args.cmd == 'library':
         states = library_status(args.library, args.core_version)
+        targets = library_targets(args.library, args.core_version)
         errors = [e for st in states for e in st['errors']]
         if args.json:
-            print(json.dumps({'plugins': states, 'errors': errors}, ensure_ascii=False, indent=2))
+            print(json.dumps({'plugins': states, 'targets': targets, 'errors': errors}, ensure_ascii=False, indent=2))
             return 1 if errors else 0
         if not states:
             print('Keine bibliotheksweiten Plugins eingetragen (assistant.yml → plugins).')
@@ -1224,9 +1389,33 @@ def main(argv=None):
         for st in states:
             text = {'ok': 'eingeschaltet', 'aus': 'aus', 'fehlt': 'nicht eingespielt'}.get(st['state'], 'fehlerhaft')
             print(f'{st["name"]}{" " + st["version"] if st["version"] else ""}: {text}')
+            for target in [t for t in targets if t['plugin'] == st['name']]:
+                print(f'  Ziel {target["name"]}: {TARGET_STATES_TEXT.get(target["state"], target["state"])}'
+                      + (f' · {target["title"]}' if isinstance(target['title'], str) else '')
+                      + (f' · Secret {", ".join(target["secrets"])}' if target['secrets'] else '')
+                      + (f' · {target["message"]}' if target['message'] else ''))
         for e in errors:
             print(f'  {e}', file=sys.stderr)
         return 1 if errors else 0
+    if args.cmd == 'library-run':
+        try:
+            result = library_run(args.library, args.plugin, args.target, args.apply, args.core_version)
+        except ValueError as error:
+            print(f'✗ {error}', file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if any(t['state'] == 'fehler' for t in result['targets']) else 0
+        if not result['targets']:
+            print('Kein Ziel eingeschaltet; in den Bibliothek-Einstellungen ein Ziel eintragen (plugins.publish.config.targets).')
+            return 0
+        for row in result['targets']:
+            print(f'{args.plugin} · Ziel {row["target"]}: {TARGET_STATES_TEXT.get(row["state"], row["state"])}'
+                  + (' (Probelauf)' if row['dry_run'] else '') + f' · {row["message"]}')
+            for step in row.get('steps') or []:
+                print(f'  {TARGET_STATES_TEXT.get(step.get("state"), step.get("state"))}: {step.get("name")}: {step.get("message")}')
+        print('Stand: plugins/' + args.plugin + '/status.yml')
+        return 1 if any(row['state'] == 'fehler' for row in result['targets']) else 0
     if args.cmd == 'handover':
         items = handovers(args.book)
         if args.json:
