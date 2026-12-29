@@ -289,7 +289,8 @@ async function bookIdeaSuggest(){
   const t = ideeT(), el = id => typeof document !== "undefined" && document.getElementById ? document.getElementById(id) : null;
   const idea = String((el("gw-idea") || {}).value || S.bookIdea || "").trim(), cur = {wt:(el("gw-wt") || {}).value || "", sh:(el("gw-short") || {}).value || "", au:(el("gw-author") || {}).value || ""};
   S.bookIdea = idea;
-  const again = async msg => { S.bookIdeaMsg = msg; S.bookForm = await bookFormData({working_title:cur.wt, title_short:cur.sh, author:cur.au, subsections:S.bookSubsections}, true); return bookShowForm(S.bookForm); };
+  const sid = String((S.bookForm && S.bookForm.SERIES_ID) || "");   // gewählte Serie bleibt beim Neuaufbau erhalten
+  const again = async msg => { S.bookIdeaMsg = msg; S.bookForm = await bookFormData({working_title:cur.wt, title_short:cur.sh, author:cur.au, subsections:S.bookSubsections, series_id:sid}, true); return bookShowForm(S.bookForm); };
   if (!idea) return again(t.sugEmpty);
   if (typeof S.sample !== "function") return again(t.sugFail.replace("{why}", ""));
   busy(t.sugBusy);
@@ -298,10 +299,17 @@ async function bookIdeaSuggest(){
     const res = await S.sample([{role:"user", content:bookIdeaPrompt(idea, steps)}], {system:"Du hilfst beim Anlegen eines Buchs. Antworte nur mit dem verlangten JSON-Objekt, ohne Text darum.", maxTokens:400});
     const sug = bookIdeaParse(res && res.text, steps);
     if (!sug) return again(t.sugFail.replace("{why}", ideeLang() === "en" ? "the answer could not be read." : "die Antwort ließ sich nicht lesen."));
-    for (const [sid, a] of Object.entries(sug.answers)) bookWizardApply(sid, a, false);
+    for (const [step, a] of Object.entries(sug.answers)){   // schon beantwortete oder übersprungene Karten bleiben unberührt
+      if ((S.bookSkip || {})[step]) continue;
+      const have = (S.bookAnswers || {})[step] || {}, fresh = {};
+      for (const [k, v] of Object.entries(a)){ const h = have[k]; if (h === undefined || h === null || h === "" || (Array.isArray(h) && !h.length)) fresh[k] = v; }
+      if (Object.keys(fresh).length) bookWizardApply(step, fresh, false);
+    }
+    const auto = bookIdeaTitle(idea);   // vorbelegter Titel darf ersetzt werden, ein von Hand geänderter nicht
+    const wt = !cur.wt.trim() || cur.wt.trim() === auto ? (sug.working_title || cur.wt) : cur.wt, sh = cur.sh.trim() ? cur.sh : (sug.title_short || cur.sh);
     const usd = res && Number(res.cost) > 0 ? Math.round(Number(res.cost) * 10000) / 10000 : 0;
     S.bookIdeaMsg = t.sugDone.replace("{model}", String((res && res.model) || "KI")).replace("{cost}", usd ? t.sugCost.replace("{usd}", String(usd)) : "");
-    S.bookForm = await bookFormData({working_title:sug.working_title || cur.wt, title_short:sug.title_short || cur.sh, author:cur.au, subsections:S.bookSubsections}, true);
+    S.bookForm = await bookFormData({working_title:wt, title_short:sh, author:cur.au, subsections:S.bookSubsections, series_id:sid}, true);
     return bookShowForm(S.bookForm);
   } catch (e) {
     return again(t.sugFail.replace("{why}", errText(e)));

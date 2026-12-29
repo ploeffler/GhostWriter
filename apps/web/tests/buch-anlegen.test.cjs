@@ -100,5 +100,17 @@ function make(o){
   ctx.S.sample = async () => ({text:"kein JSON", model:"m"}); await ctx.api.bookIdeaSuggest(); assert.match(ctx.S.bookIdeaMsg, /nicht lesen/);
   ctx.S.sample = async () => { throw {message:"Schlüssel abgelehnt"}; }; await ctx.api.bookIdeaSuggest(); assert.match(ctx.S.bookIdeaMsg, /Schlüssel abgelehnt/); assert.equal(calls.at(-1).form, "buch-anlegen");
   ctx.S.bookIdea = ""; await ctx.api.bookIdeaSuggest(); assert.match(ctx.S.bookIdeaMsg, /Schreib zuerst/);
+  // Serie bleibt beim Vorschlag erhalten; beantwortete Karten und von Hand geänderte Titel bleiben (#1680)
+  ({ctx, calls} = make({series:SER, files:{"templates/wizard-choices.yml":WIZ}}));
+  ctx.S.sample = async () => ({text:'{"working_title":"KI-Titel","title_short":"KI","audience":"allgemein","book_type":"ratgeber","language":"fr"}', model:"m"});
+  ctx.S.bookForm = await ctx.api.bookFormData({series_id:"ser-a"}); ctx.S.bookIdea = "Zwei Schwestern am Meer"; ctx.S.bookAnswers = {"wizard.4":{audience:"betroffene"}}; ctx.S.bookSkip = {"wizard.6":true};
+  await ctx.api.bookIdeaSuggest();
+  assert.equal(calls.at(-1).d.SERIES_ID, "ser-a", "Serie nach Erfolg"); assert.equal(ctx.S.bookAnswers["wizard.4"].audience, "betroffene", "beantwortet bleibt"); assert.equal(ctx.S.bookAnswers["wizard.5"].book_type, "ratgeber", "leer wird gefüllt");
+  assert.equal(ctx.S.bookAnswers["wizard.6"], undefined, "übersprungen bleibt offen"); assert.equal(calls.at(-1).d.WORKING_TITLE, "KI-Titel", "Titel leer: Vorschlag");
+  ctx.S.sample = async () => { throw {message:"aus"}; }; await ctx.api.bookIdeaSuggest(); assert.equal(calls.at(-1).d.SERIES_ID, "ser-a", "Serie nach Fehler");
+  ctx.S.sample = async () => ({text:'{"working_title":"KI-Titel","title_short":"KI"}', model:"m"});
+  { const el = {gw: {value:"Mein Titel"}, "gw-wt":{value:"Mein Titel"}, "gw-short":{value:"Mein Kurz"}, "gw-author":{value:"Bea"}, "gw-idea":{value:"Zwei Schwestern am Meer"}};
+    for (const k of Object.keys(el)) el[k].addEventListener = () => {}; ctx.document = {getElementById: id => el[id] || null}; await ctx.api.bookIdeaSuggest(); delete ctx.document;
+    assert.equal(calls.at(-1).d.WORKING_TITLE, "Mein Titel"); assert.equal(calls.at(-1).d.TITLE_SHORT, "Mein Kurz"); assert.equal(calls.at(-1).d.AUTHOR, "Bea"); }
   console.log("buch-anlegen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
