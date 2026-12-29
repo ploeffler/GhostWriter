@@ -71,6 +71,16 @@
         "layout": {"enum": ["tabs", "tiles"], "description": "Darstellung der Teile: Reiter (Vorgabe) oder Kacheln je Unterabschnitt"}
       }
     },
+    "target": {
+      "type": "object", "additionalProperties": false, "required": ["script"],
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "script": {"$ref": "#/$defs/path", "description": "Skript des Ziels; JSON {library, config, apply} auf stdin, JSON {state, message, steps} auf stdout (Q586)"},
+        "secrets": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}, "description": "Namen der Schlüssel, die nur dieses Ziel sieht (Teilmenge von secrets)"},
+        "fields": {"type": "object", "description": "JSON-Schema (Draft 2020-12) der Einstellungen dieses Ziels in assistant.yml → plugins.<name>.config.targets.<ziel>"}
+      }
+    },
     "job": {
       "type": "object", "additionalProperties": false, "required": ["script"],
       "properties": {
@@ -123,6 +133,10 @@
     "replaces": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}, "description": "Kernfunktionen, die das Plugin übernimmt (z. B. figuren, anekdoten, material): Plugin vor Kern; fehlt das Plugin, arbeitet der Kern wie bisher (Q31, #812)"},
     "data_levels": {"type": "array", "uniqueItems": true, "items": {"enum": ["book", "series", "library"]}, "description": "Ebenen der Plugin-Daten: plugins/<name>/ im Buch, series/<ser-id>/plugins/<name>/ und plugins/<name>/ auf dem Standard-Branch"},
     "settings": {"type": "object", "description": "JSON-Schema (Draft 2020-12) für plugins.<name> in ghostwriter.yml; use_library prüft der Kern selbst"},
+    "targets": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/target"},
+      "description": "Ziele eines bibliotheksweiten Plugins (Q586, #1329): je Ziel eine eigene Datei unter targets/, eigene Einstellungen (assistant.yml → plugins.<name>.config.targets.<ziel>) und eigene Secrets. Der Kern zeigt daraus eine Karte in den Bibliothek-Einstellungen und führt das Ziel über `plugins.py library-run` aus; ein Ziel blockiert die anderen nie."
+    },
     "templates": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/template"},
       "description": "Vorlagen, die „Buch anlegen“ und „Abschnitt anlegen“ anbieten, Schlüssel = Name der Vorlage (<plugin>/<name>); nur mit Art templates (#812)"

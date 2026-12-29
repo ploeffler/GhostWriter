@@ -149,7 +149,7 @@ class SchemaTest(unittest.TestCase):
         self.assertTrue(any(e.startswith('plugins/sammelband/enabled') for e in errors), errors)
 
     def test_schema_kennt_nur_diesen_neuen_abschnitt(self):
-        self.assertEqual(sorted(SCHEMA['properties']['plugins']['additionalProperties']['properties']), ['enabled'])
+        self.assertEqual(sorted(SCHEMA['properties']['plugins']['additionalProperties']['properties']), ['config', 'enabled'])
 
 
 class BefehlTest(unittest.TestCase):

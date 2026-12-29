@@ -62,7 +62,7 @@ function make(o){
     verText: () => ({warn:false, text:"App 1.0"}), VER:{ver:null, repo:""}, APP_VERSION:"1.0",
     RUN:{repoMsg:null, focus:null}, errBrowser: () => "X · Y", NET:{online:true, github:true}, location:{origin:"https://x"}
   };
-  const api = harness.settings(ctx, "LIBSET_TABS, LIBSET_TAB_KEY, LIBSET_ALIAS, libsetTabs, libsetTabFrom, libsetStatus, libsetTabButton, libsetPanel, libsetTabsHtml, libsetPanelsHtml, libsetShow, libsetTabKlick, libsetRepoKlick, librarySettingsView, librarySettingsButton, SET_TABS, setTabFrom, setStatus, settingsView, kiBody, kiZugangBody, kiKeysBack, kiSaveBack, libConsentBack, libFileSave, libAssistantSave, libReadFile, libPluginsCard, libPluginsCardHtml, libPluginsData, libPluginToggle, libPluginYaml, GW_PORTS, SET, S",
+  const api = harness.settings(ctx, "LIBSET_TABS, LIBSET_TAB_KEY, LIBSET_ALIAS, libsetTabs, libsetTabFrom, libsetStatus, libsetTabButton, libsetPanel, libsetTabsHtml, libsetPanelsHtml, libsetShow, libsetTabKlick, libsetRepoKlick, librarySettingsView, librarySettingsButton, SET_TABS, setTabFrom, setStatus, settingsView, kiBody, kiZugangBody, kiKeysBack, kiSaveBack, libConsentBack, libFileSave, libAssistantSave, libReadFile, libPluginsCard, libPluginsCardHtml, libPluginsData, libPluginToggle, libPluginYaml, libTargetStatus, libTargetStateText, libTargetCommand, libTargetFieldHtml, libTargetCardHtml, libTargetYaml, GW_PORTS, SET, S",
     ["ai/budget-web.js", "ai/connectoren-katalog-web.js", "ai/connectoren-web.js", "connectoren-ansicht-web.js"],
     ["kontingent-web.js", "konten-web.js"]);
   /* Nach dem Laden überschreiben die echten Funktionen die Platzhalter; hier gelten die Testwerte. */
@@ -263,11 +263,11 @@ const slice = (html, key, tabs) => {
   // sammelband steht fest im Programm und lässt sich hier einschalten; der Hinweis nennt den Update-Lauf.
   const leer = make();
   const leerData = await leer.api.libPluginsData();
-  assert.equal(leerData.map(r => r.name).join(","), "sammelband", "das bekannte Plugin steht auch ohne Eintrag da");
-  assert.equal(leerData[0].title, "Sammelband");
-  assert.equal(leerData[0].allowed, true, "sammelband ist bibliotheksweit");
-  assert.equal(leerData[0].installed, false);
-  assert.equal(leerData[0].enabled, false);
+  assert.equal(leerData.map(r => r.name).join(","), "publish,sammelband", "die bekannten Plugins stehen auch ohne Eintrag da");
+  assert.equal(leerData.find(r => r.name === "sammelband").title, "Sammelband");
+  assert.equal(leerData.find(r => r.name === "sammelband").allowed, true, "sammelband ist bibliotheksweit");
+  assert.equal(leerData.find(r => r.name === "sammelband").installed, false);
+  assert.equal(leerData.find(r => r.name === "sammelband").enabled, false);
   const leerCard = leer.api.libPluginsCardHtml(leerData, null);
   assert.match(leerCard, /data-act="lib-plugin-toggle" data-name="sammelband"/, "das Kästchen „Einschalten“ steht da");
   assert.doesNotMatch(leerCard, /checked/, "eingeschaltet ist es noch nicht");
@@ -288,11 +288,11 @@ const slice = (html, key, tabs) => {
   pl.ctx.GW_PORTS.git.listDir = async () => [{name:"sammelband", type:"dir"}];
   pl.api.SET.assistant = {format:1, plugins:{sammelband:{enabled:false}}};
   const data = await pl.api.libPluginsData();
-  assert.equal(data.length, 1);
-  assert.equal(data[0].name, "sammelband");
-  assert.equal(data[0].allowed, true);
-  assert.equal(data[0].installed, true);
-  assert.equal(data[0].enabled, false);
+  const band = data.find(r => r.name === "sammelband");
+  assert.equal(band.name, "sammelband", "publish steht daneben als bekanntes Plugin ohne Ordner");
+  assert.equal(band.allowed, true);
+  assert.equal(band.installed, true);
+  assert.equal(band.enabled, false);
   await pl.api.libPluginToggle("sammelband", true);
   assert.equal(pl.calls.length, 1);
   assert.equal(pl.calls[0].action, "assistant.profile.save");
@@ -303,6 +303,67 @@ const slice = (html, key, tabs) => {
   assert.match(bad, /Unbekannter Plugin-Name/);
   const yml = pl.api.libPluginYaml(JSON.stringify({format:1, plugins:{sammelband:{enabled:true}}}), "sammelband", false);
   assert.equal(JSON.parse(yml).plugins.sammelband.enabled, false);
+
+
+  // Ziele bibliotheksweiter Plugins (#1329, Q586): je Ziel eine Karte mit Einstellungen, Secret-Name, Stand,
+  // Probelauf und „Jetzt veröffentlichen“; ein Ziel blockiert die anderen nie.
+  const ziel = make({files:{
+    "assistant.yml":JSON.stringify({format:1, plugins:{publish:{enabled:true, config:{targets:{
+      website:{enabled:true, site_repo:"o/pages", secret:"SITE_TOKEN"}, sftp:{enabled:false}}}}}}),
+    ".ghostwriter/plugins/publish/plugin.yml":JSON.stringify({name:"publish", level:"library", version:"0.1.0",
+      title:{de:"Veröffentlichen"}, secrets:["SITE_TOKEN"],
+      targets:{website:{title:{de:"Website/PWA"}, description:{de:"Seite aus freigegebenen Abschnitten"},
+        script:"targets/website.py", secrets:["SITE_TOKEN"],
+        fields:{type:"object", properties:{site_repo:{type:"string", title:"Seiten-Repo"},
+          secret:{enum:["SITE_TOKEN"]}, trocken:{type:"boolean", title:"Trocken"}}}},
+        sftp:{title:{de:"SFTP"}, script:"targets/sftp.py"}}}),
+    "plugins/publish/status.yml":JSON.stringify({version:1, targets:{
+      website:{state:"warnung", message:"Kein Schlüssel hinterlegt", dry_run:true, at:"2026-12-29T06:00:00Z"}}})
+  }});
+  ziel.ctx.GW_PORTS.git.listDir = async () => [{name:"publish", type:"dir"}];
+  ziel.api.SET.assistant = {format:1, plugins:{publish:{enabled:true, config:{targets:{
+    website:{enabled:true, site_repo:"o/pages", secret:"SITE_TOKEN"}, sftp:{enabled:false}}}}}};
+  const zielData = await ziel.api.libPluginsData();
+  const pub = zielData.find(r => r.name === "publish");
+  assert.equal(pub.name, "publish");
+  assert.equal(pub.targets.map(t => t.name).join(","), "sftp,website");
+  const web = pub.targets.find(t => t.name === "website");
+  assert.equal(web.title, "Website/PWA");
+  assert.equal(web.enabled, true);
+  assert.equal(web.state, "warnung");
+  assert.equal(web.message, "Kein Schlüssel hinterlegt");
+  assert.equal(web.dryRun, true);
+  assert.equal(web.config.site_repo, "o/pages");
+  assert.equal(web.secrets.join(","), "SITE_TOKEN");
+  assert.equal(pub.targets.find(t => t.name === "sftp").state, "aus", "ohne Einschalten grau");
+  // Karte: nur das eingeschaltete Ziel, mit Stand, Secret-Namen, Feldern und beiden Knöpfen
+  const zielCard = await ziel.api.libPluginsCard();
+  assert.match(zielCard, /data-target-card="publish\/website"/);
+  assert.match(zielCard, /Website\/PWA/);
+  assert.match(zielCard, /Seite aus freigegebenen Abschnitten/);
+  assert.match(zielCard, /<b>Stand:<\/b> gelb · 2026-12-29T06:00:00Z \(Probelauf\) · Kein Schlüssel hinterlegt/);
+  assert.match(zielCard, /<code>SITE_TOKEN<\/code>/, "nur der Secret-Name, nie der Wert");
+  assert.match(zielCard, /data-target-field="site_repo" value="o\/pages"/);
+  assert.match(zielCard, /Probelauf<\/button>/);
+  assert.match(zielCard, /Jetzt veröffentlichen<\/button>/);
+  assert.match(zielCard, /data-target-card="publish\/sftp"/, "auch ein abgeschaltetes Ziel behält seine Karte, damit es sich einschalten lässt");
+  assert.match(zielCard, /<b>Stand:<\/b> aus(?! ·)/, "ein abgeschaltetes Ziel ist grau");
+  // Befehl für den Chat: mit --apply wird veröffentlicht, ohne ist es ein Probelauf
+  assert.equal(ziel.api.libTargetCommand("publish", "website", false), "python scripts/plugins.py library-run publish . --target website");
+  assert.equal(ziel.api.libTargetCommand("publish", "website", true), "python scripts/plugins.py library-run publish . --target website --apply");
+  assert.equal(ziel.api.libTargetStateText("fehler"), "rot");
+  assert.equal(ziel.api.libTargetStateText("unbekannt"), "noch kein Lauf");
+  // Einstellungen schreiben: Feld ändern, leeres Feld fällt weg, andere Ziele bleiben, enabled kommt mit
+  const ymlText = ziel.api.libTargetYaml(JSON.stringify({format:1, plugins:{publish:{enabled:true, config:{targets:{
+    website:{enabled:true, site_repo:"o/alt", secret:"SITE_TOKEN"}, sftp:{enabled:true}}}},
+    sammelband:{enabled:true}}}), "publish", "website", {site_repo:"o/neu", secret:""}, false);
+  const written = JSON.parse(ymlText);
+  assert.equal(written.plugins.publish.config.targets.website.site_repo, "o/neu");
+  assert.equal(written.plugins.publish.config.targets.website.enabled, false);
+  assert.equal(written.plugins.publish.config.targets.website.secret, undefined, "leeres Feld wird entfernt");
+  assert.equal(written.plugins.publish.config.targets.sftp.enabled, true, "andere Ziele bleiben");
+  assert.equal(written.plugins.sammelband.enabled, true, "andere Plugins bleiben");
+  assert.equal(written.plugins.publish.enabled, true, "der Plugin-Schalter bleibt");
 
   console.log("bibliothek-reiter.test.cjs: ok");
 })();

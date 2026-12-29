@@ -6494,7 +6494,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.1.0", APP_BUILD = "9be35fab0004", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.1.0", APP_BUILD = "467945c5a39d", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7446,7 +7446,8 @@ const LIB_PLUGIN_TOKEN = /^[a-z][a-z0-9-]*$/;
 /* Bekannte bibliotheksweite Plugins (#1918, Q575): stehen hier fest, damit sich ein Plugin auch in einer
    Bibliothek ohne Eintrag in assistant.yml und ohne eingespielte Datei einschalten lässt; bisher zeigte die
    Karte in diesem Fall nur einen Leertext ohne Kästchen (Henne-Ei). */
-const LIB_PLUGIN_KNOWN = [{name:"sammelband", level:"library", title:{de:"Sammelband", en:"Collected volume"}}];
+const LIB_PLUGIN_KNOWN = [{name:"sammelband", level:"library", title:{de:"Sammelband", en:"Collected volume"}},
+  {name:"publish", level:"library", title:{de:"Veröffentlichen", en:"Publish"}}];
 function libPluginEntries(){
   const p = SET.assistant && SET.assistant.plugins;
   return p && typeof p === "object" && !Array.isArray(p) ? p : {};
@@ -7469,10 +7470,28 @@ async function libPluginsData(){
       metas[n] = f ? (window.jsyaml.load(f.text) || {}) : null;
     } catch (e) { metas[n] = null; }
   }));
+  const statuses = {};
+  await Promise.all(names.filter(n => metas[n]).map(async n => { statuses[n] = await libTargetStatus(n); }));
   return names.map(n => {
     const meta = metas[n] || known[n] || {}, entry = entries[n] || {}, level = String(meta.level || "book");
+    const defined = meta.targets && typeof meta.targets === "object" && !Array.isArray(meta.targets) ? meta.targets : {};
+    const config = entry.config && typeof entry.config === "object" && !Array.isArray(entry.config) ? entry.config : {};
+    const configured = config.targets && typeof config.targets === "object" && !Array.isArray(config.targets) ? config.targets : {};
+    const targets = Object.keys(defined).sort().map(t => {
+      const def = defined[t] && typeof defined[t] === "object" ? defined[t] : {};
+      const options = configured[t] && typeof configured[t] === "object" && !Array.isArray(configured[t]) ? configured[t] : {};
+      const run = (statuses[n] || {})[t] && typeof (statuses[n] || {})[t] === "object" ? statuses[n][t] : {};
+      const set = Object.keys(options).length > 0;
+      return {name:t, title:String(((def.title || {}).de) || t), description:String(((def.description || {}).de) || ""),
+        fields:def.fields && typeof def.fields === "object" ? def.fields : {},
+        secrets:(Array.isArray(def.secrets) ? def.secrets : []).map(String),
+        config:Object.fromEntries(Object.entries(options).filter(([k]) => k !== "enabled")),
+        enabled:set && options.enabled !== false,
+        state:String(run.state || (set && options.enabled !== false ? "unbekannt" : "aus")),
+        message:String(run.message || ""), at:String(run.at || ""), dryRun:run.dry_run === true};
+    });
     return {name:n, installed:!!metas[n], level, version:String(meta.version || ""),
-      title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library"};
+      title:String(((meta.title || {}).de) || n), enabled:entry.enabled === true, allowed:level === "library", targets};
   });
 }
 function libPluginsCardHtml(rows, pluginsFile){
@@ -7489,12 +7508,129 @@ function libPluginsCardHtml(rows, pluginsFile){
   const missing = !pluginsFile
     ? `<p class="dim" style="margin:6px 0">Die Datei <code>ghostwriter-plugins.yml</code> (Karte „Plugin-Quelle und Stand“) entsteht erst beim ersten Update-Lauf nach dem Einschalten; bis dahin steht nur der Eintrag in <code>assistant.yml</code>.</p>`
     : "";
-  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}${missing}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
+  return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim" style="margin:6px 0">Ein bibliotheksweites Plugin arbeitet mit mehreren Büchern, etwa der Sammelband (Kapitel mehrerer Bücher als Verweis, ohne Kopie) oder Veröffentlichen (Website/PWA und weitere Ziele, je Ziel eine eigene Karte). Eingeschaltet wird es hier in <code>assistant.yml</code>; je Buch gilt weiter <code>ghostwriter.yml</code> → <code>plugins</code>.</p>${body}${missing}<div id="libplugins" class="dim" role="status" style="margin-top:6px">${on ? on + " eingeschaltet" : ""}</div></section>`;
 }
 async function libPluginsCard(){
-  try { return libPluginsCardHtml(await libPluginsData(), SET.libFiles ? SET.libFiles.plugins : null); }
-  catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
+  try {
+    const rows = await libPluginsData();
+    const targets = rows.filter(r => r.enabled && r.allowed && r.targets.length).flatMap(r => r.targets.map(t => libTargetCardHtml(r, t)));
+    return libPluginsCardHtml(rows, SET.libFiles ? SET.libFiles.plugins : null) + targets.join("");
+  } catch (e) { return `<section class="card"><b>Plugins der Bibliothek</b><p class="dim">Die bibliotheksweiten Plugins sind nicht lesbar: ${esc(typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))}</p></section>`; }
 }
+
+/* ---------- Ziele bibliotheksweiter Plugins (#1329, Q586): je Ziel eine Karte ----------
+   Ein Plugin mit `targets` in der plugin.yml (z. B. publish = Veröffentlichen) zeigt je Ziel eine Karte:
+   Einstellungen aus assistant.yml → plugins.<name>.config.targets.<ziel>, Secret-Namen, Stand aus
+   plugins/<name>/status.yml, Probelauf und „Jetzt veröffentlichen“. Geändert wird nur assistant.yml; die App
+   führt kein Skript aus, sondern kopiert den Befehl für den Chat (`plugins.py library-run`). Ein Ziel blockiert
+   die anderen nie, veröffentlicht werden nur freigegebene Inhalte. */
+const LIB_TARGET_STATES = {ok:"grün", warnung:"gelb", fehler:"rot", aus:"aus", unbekannt:"noch kein Lauf"};
+function libTargetStateText(state){ return LIB_TARGET_STATES[String(state || "")] || String(state || ""); }
+async function libTargetStatus(plugin){
+  try {
+    const f = await libReadFile(`plugins/${plugin}/status.yml`);
+    const data = f && f.text ? (window.jsyaml.load(f.text) || {}) : {};
+    return data && typeof data === "object" && data.targets && typeof data.targets === "object" ? data.targets : {};
+  } catch (e) { return {}; }
+}
+function libTargetCommand(plugin, target, apply){
+  return `python scripts/plugins.py library-run ${plugin} . --target ${target}` + (apply ? " --apply" : "");
+}
+function libTargetFieldHtml(key, spec, value){
+  const s = spec && typeof spec === "object" ? spec : {}, label = String(s.title || key);
+  if (Array.isArray(s.enum)) {
+    const current = value === undefined ? "" : String(value);
+    const options = [`<option value=""${current === "" ? " selected" : ""}>–</option>`].concat(
+      s.enum.map(v => `<option value="${esc(String(v))}"${current === String(v) ? " selected" : ""}>${esc(String(v))}</option>`));
+    return `<label class="dim">${esc(label)}<select class="in" data-target-field="${esc(key)}">${options.join("")}</select></label>`;
+  }
+  if (s.type === "boolean") {
+    return `<label class="dim"><input type="checkbox" data-target-field="${esc(key)}"${value === true ? " checked" : ""}> ${esc(label)}</label>`;
+  }
+  return `<label class="dim">${esc(label)}<input class="in" data-target-field="${esc(key)}" value="${esc(value == null ? "" : String(value))}" placeholder="${esc(String(s.description || ""))}"></label>`;
+}
+function libTargetCardHtml(row, t){
+  const props = t.fields.properties && typeof t.fields.properties === "object" ? t.fields.properties : {};
+  const keys = Object.keys(props);
+  const secrets = t.secrets.map(n => `<code>${esc(n)}</code>`).join(", ") || "–";
+  const stand = `${libTargetStateText(t.state)}${t.at ? " · " + esc(t.at) : ""}${t.dryRun ? " (Probelauf)" : ""}`;
+  return `<section class="card" data-target-card="${esc(row.name + "/" + t.name)}" data-plugin="${esc(row.name)}" data-target="${esc(t.name)}" style="margin-top:12px">
+    <b>${esc(row.title)} · ${esc(t.title)}</b>
+    <p class="dim" style="margin:6px 0">${esc(t.description)}</p>
+    <p class="dim" style="margin:6px 0">Nur freigegebene Inhalte; ein Ziel blockiert die anderen nie. Secrets (nur der Name, der Wert steht nie in der Bibliothek): ${secrets}.</p>
+    <p style="margin:6px 0"><b>Stand:</b> ${stand}${t.message ? " · " + esc(t.message) : ""}</p>
+    <label class="dim"><input type="checkbox" data-target-enabled${t.enabled ? " checked" : ""}> Ziel eingeschaltet</label>
+    ${keys.length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${keys.map(k => libTargetFieldHtml(k, props[k], t.config[k])).join("")}</div>` : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn" data-act="lib-target-save">Einstellungen speichern</button>
+      <button class="btn" data-act="lib-target-run" data-apply="0">Probelauf</button>
+      <button class="btn pri" data-act="lib-target-run" data-apply="1">Jetzt veröffentlichen</button>
+    </div>
+    <div class="dim" role="status" style="margin-top:6px"></div>
+  </section>`;
+}
+/* assistant.yml: plugins.<plugin>.config.targets.<ziel> setzen; leere Felder fallen weg, alles andere bleibt. */
+function libTargetYaml(text, plugin, target, values, enabled){
+  const doc = (window.jsyaml.load(String(text || "")) || {});
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw {message:"assistant.yml ist kein Objekt."};
+  const plugins = doc.plugins && typeof doc.plugins === "object" && !Array.isArray(doc.plugins) ? doc.plugins : {};
+  const entry = plugins[plugin] && typeof plugins[plugin] === "object" ? plugins[plugin] : {};
+  const config = entry.config && typeof entry.config === "object" && !Array.isArray(entry.config) ? entry.config : {};
+  const targets = config.targets && typeof config.targets === "object" && !Array.isArray(config.targets) ? config.targets : {};
+  const merged = Object.assign({}, targets[target] && typeof targets[target] === "object" ? targets[target] : {});
+  Object.keys(values).forEach(k => { const v = values[k]; if (v === "" || v === null || v === undefined) delete merged[k]; else merged[k] = v; });
+  merged.enabled = !!enabled;
+  targets[target] = merged;
+  config.targets = targets; entry.config = config; plugins[plugin] = entry; doc.plugins = plugins;
+  return window.jsyaml.dump(doc, {lineWidth:-1, noArrayIndent:true});
+}
+async function libTargetSave(card){
+  const plugin = card.dataset.plugin, target = card.dataset.target;
+  if (!LIB_PLUGIN_TOKEN.test(String(plugin || "")) || !LIB_PLUGIN_TOKEN.test(String(target || ""))) throw {message:"Unbekanntes Ziel."};
+  const denied = typeof roleWhy === "function" ? roleWhy("assistant.profile.save") : "";
+  if (denied) throw {message:denied};
+  const values = {};
+  card.querySelectorAll("[data-target-field]").forEach(el => {
+    values[el.dataset.targetField] = el.type === "checkbox" ? !!el.checked : String(el.value || "").trim();
+  });
+  const box = card.querySelector("[data-target-enabled]");
+  const cur = await libReadFile("assistant.yml");
+  if (!cur || cur.error) throw {message:"assistant.yml ist nicht lesbar; im Chat mit „Profil“ anlegen."};
+  const text = libTargetYaml(cur.text || "", plugin, target, values, !!box && box.checked);
+  await commitDefault([{path:"assistant.yml", content:text}],
+    `Bibliothek: Ziel „${plugin}/${target}“ eingestellt`, "assistant.profile.save");
+  SET.assistant = window.jsyaml.load(text) || SET.assistant;
+}
+async function libTargetRun(card, apply){
+  const command = libTargetCommand(card.dataset.plugin, card.dataset.target, apply);
+  let copied = true;
+  try { await navigator.clipboard.writeText(command); } catch (e) { copied = false; }
+  return {command, copied};
+}
+function libTargetKlick(ev){
+  const b = ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
+  if (!b || !b.dataset || (b.dataset.act !== "lib-target-save" && b.dataset.act !== "lib-target-run")) return false;
+  const card = b.closest("[data-target-card]");
+  if (!card) return false;
+  const out = card.querySelector('[role="status"]');
+  const say = text => { if (out) out.textContent = text; };
+  if (b.dataset.act === "lib-target-save") {
+    b.disabled = true; say("Wird gespeichert …");
+    libTargetSave(card).then(() => say("Gespeichert. Den nächsten Lauf startet der Chat mit dem Befehl unten."))
+      .catch(e => say("Nicht gespeichert: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))))
+      .then(() => { b.disabled = false; });
+    return true;
+  }
+  libTargetRun(card, b.dataset.apply === "1").then(({command, copied}) => {
+    say((copied ? "Befehl kopiert: " : "Befehl: ") + command + " – im Chat ausführen; ohne --apply ist es ein Probelauf.");
+    S.msg = {kind:"ok", html:copied
+      ? `Der Befehl steht in der Zwischenablage: <code>${esc(command)}</code>`
+      : `Kopieren ging nicht. Der Befehl steht auf der Karte: <code>${esc(command)}</code>`};
+    if (typeof render === "function") render();
+  }).catch(e => say("Nicht möglich: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))));
+  return true;
+}
+document.addEventListener("click", ev => { if (libTargetKlick(ev)) return; }, false);
 /* assistant.yml: plugins.<name>.enabled setzen, alles andere bleibt (Kommentare gehen beim Schreiben verloren). */
 function libPluginYaml(text, name, on){
   const doc = (window.jsyaml.load(String(text || "")) || {});
