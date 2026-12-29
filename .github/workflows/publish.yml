@@ -40,6 +40,9 @@ jobs:
           python-version: '3.12'
       - name: Werkzeuge installieren
         run: pip install -r scripts/docsite/requirements.txt
+      - name: Werkzeuge für Webspace-Ziele
+        # Ziel SFTP/FTPS/rsync (Q587): lftp für SFTP und FTPS, rsync und ssh für rsync über SSH.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp rsync openssh-client
       - name: Ziele und Einstellungen prüfen
         run: python3 scripts/plugins.py library .
       - name: Umfang aus den Eingaben

@@ -207,6 +207,11 @@ class PublishWorkflowTest(unittest.TestCase):
         self.assertEqual(self.steps()[-1].get('if'), 'always()')
         self.assertNotIn('if', self.steps()[-2], 'der Lauf selbst bleibt ohne Bedingung')
 
+    def test_webspace_tools_are_installed(self):
+        step = next(s for s in self.steps() if s.get('name') == 'Werkzeuge für Webspace-Ziele')
+        for tool in ('lftp', 'rsync', 'openssh-client'):
+            self.assertIn(tool, step['run'])
+
     def test_tools_like_the_site_workflow(self):
         # build_site.py braucht die Werkzeuge aus scripts/docsite/requirements.txt (wie site.yml).
         install = next(s for s in self.steps() if s.get('name') == 'Werkzeuge installieren')
