@@ -73,7 +73,7 @@ class BuildSiteCase(unittest.TestCase):
         self.addCleanup(env.stop)
         self.out = self.tmp / 'site'
 
-    def library(self, lib_public, books):
+    def library(self, lib_public, books, extra=None):
         """Bibliothek mit Standard-Branch ohne Kapitel und je einem Branch buch/<slug>; books = {short: public-Block}."""
         repo = self.tmp / 'lib'
         repo.mkdir()
@@ -88,6 +88,9 @@ class BuildSiteCase(unittest.TestCase):
                     shutil.rmtree(item) if item.is_dir() else item.unlink()
             work = self.tmp / f'w-{short}'
             make_book(work, short, **public)
+            for rel, content in ((extra or {}).get(short) or {}).items():
+                (work / rel).parent.mkdir(parents=True, exist_ok=True)
+                (work / rel).write_text(content, encoding='utf-8')
             for item in work.iterdir():
                 (shutil.copytree if item.is_dir() else shutil.copy2)(item, repo / item.name)
             git(repo, 'add', '-A')
@@ -1087,3 +1090,76 @@ class TestBookMetadata(BuildSiteCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+REGISTER_PLACES = ('places:\n- id: pl-kueche\n  name: Küchentisch\n  kind: Möbel\n  short: Hier liegt der Brief.\n'
+                   '- id: pl-geheim\n  name: Schlüsseln\n  public: false\n- id: pl-leer\n  name: Nirgendwo\n')
+REGISTER_CHAR = '---\nid: char-zeitschrift\nname: "Zeitschriften"\nrole: minor\naliases: [Hefte]\n---\n# Z\n'
+REGISTER_PRIVAT = '---\nid: char-geheim\nname: "Formular"\nrole: minor\npublic: false\n---\n# G\n'
+
+
+class TestRegister(BuildSiteCase):
+    """#828: Register über alle Bücher (scripts/site_register.py)."""
+
+    def files(self, places=True, chars=True):
+        data = {'story/places.yml': REGISTER_PLACES, 'story/chronology.yml': 'entries: []\n',
+                'characters/char-zeitschrift.md': REGISTER_CHAR, 'characters/char-geheim.md': REGISTER_PRIVAT}
+        return data
+
+    def test_ohne_schalter_kein_register(self):
+        repo = self.library({'site': True}, {'eins': {'show': True}}, extra={'eins': self.files()})
+        self.assertEqual(self.build(repo), 0)
+        self.assertFalse((self.out / 'register').exists())
+        self.assertNotIn('Register', self.page('index.html'))
+
+    def test_ort_in_zwei_buechern_eine_seite_mit_beiden_fundstellen(self):
+        repo = self.library({'site': True}, {'eins': {'show': True, 'places': True}, 'zwei': {'show': True, 'places': True}},
+                            extra={'eins': self.files(), 'zwei': self.files()})
+        self.assertEqual(self.build(repo), 0)
+        page = self.page('register/places/kuechentisch.html')
+        self.assertIn('Buch eins', page)
+        self.assertIn('Buch zwei', page)
+        self.assertEqual(len(list((self.out / 'register/places').glob('*.html'))), 1 + 0 * 1)
+        self.assertIn('href="register/index.html"', self.page('index.html'))
+        self.assertIn('Hier liegt der Brief.', page)
+
+    def test_verborgener_eintrag_und_eintrag_ohne_fundstelle_fehlen(self):
+        repo = self.library({'site': True}, {'eins': {'show': True, 'places': True, 'characters': True}},
+                            extra={'eins': self.files()})
+        self.assertEqual(self.build(repo), 0)
+        index = self.page('register/index.html')
+        self.assertIn('Küchentisch', index)
+        self.assertNotIn('Schlüsseln', index)      # public: false
+        self.assertNotIn('Nirgendwo', index)       # keine Fundstelle
+        self.assertNotIn('Formular', index)        # public: false bei der Figur
+        self.assertIn('Zeitschriften', index)
+        self.assertFalse(list((self.out / 'register').rglob('*.html')) == [])
+        self.assertFalse((self.out / 'story').exists())
+
+    def test_nur_das_buch_mit_schalter_steuert_fundstellen_bei(self):
+        repo = self.library({'site': True}, {'eins': {'show': True, 'places': True}, 'zwei': {'show': True}},
+                            extra={'eins': self.files(), 'zwei': self.files()})
+        self.assertEqual(self.build(repo), 0)
+        page = self.page('register/places/kuechentisch.html')
+        self.assertIn('Buch eins', page)
+        self.assertNotIn('Buch zwei', page)
+
+    def test_verweis_im_lesetext_und_seitenleiste(self):
+        repo = self.library({'site': True}, {'eins': {'show': True, 'places': True}}, extra={'eins': self.files()})
+        self.assertEqual(self.build(repo), 0)
+        chapter = self.page('buch/eins/1-1.html')
+        self.assertIn('class="reg" href="../../register/places/kuechentisch.html"', chapter)
+        self.assertIn('In diesem Abschnitt', chapter)
+        self.assertEqual(chapter.count('class="reg"'), 1)   # erstes Vorkommen je Abschnitt
+        self.assertNotIn('Schlüsseln</a>', chapter)
+
+    def test_suchindex_bleibt_reiner_text(self):
+        repo = self.library({'site': True, 'search': True}, {'eins': {'show': True, 'places': True}}, extra={'eins': self.files()})
+        self.assertEqual(self.build(repo), 0)
+        self.assertNotIn('class=', self.page('search-index.json'))
+
+    def test_schema_kennt_die_schalter(self):
+        schema = json.loads((ROOT / 'schemas/ghostwriter.schema.json').read_text(encoding='utf-8'))
+        props = schema['properties']['public']['properties']
+        for key in ('characters', 'places', 'terms'):
+            self.assertEqual(props[key]['type'], 'boolean')

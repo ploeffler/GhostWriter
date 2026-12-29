@@ -71,3 +71,6 @@ main { max-width:var(--page); margin:0 auto; padding:16px; }
 .start { font-family:var(--font-ui); font-weight:600; }
 @media (max-width:700px) { .series-tile summary { flex-direction:column; } .strip { flex-basis:auto; max-width:none; } .strip .vol { flex:0 0 3rem; } }
 @media (max-width:700px) { .reading { grid-template-columns:1fr; } .reading aside { position:static; } .cover { float:none; display:block; margin:0 0 12px; } }
+a.reg { text-decoration:underline dotted; text-underline-offset:3px; }
+.mentions { list-style:none; padding-left:0; }
+.entry section { margin-top:1.5rem; }
