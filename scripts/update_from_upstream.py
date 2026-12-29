@@ -765,6 +765,23 @@ def follow_work_branch(branch, args, can_workflows, find_pr=open_change_package)
 # ---------- Plugins einspielen (ghostwriter-plugins#2, #811) ----------
 
 PLUGIN_STATE = 'ghostwriter-plugins.yml'
+MAX_PLUGIN_HINTS = 20
+
+
+def plugin_hints(output, limit=MAX_PLUGIN_HINTS):
+    """Hinweise der Plugin-Prüfungen aus der Ausgabe von validate_project.py (#1944).
+
+    Fehlende oder unvollständige Angaben in einem Plugin sind beim Einspielen Hinweise; ohne sie im
+    Bericht sieht der Autor nicht, was vor einer Auflage noch fehlt. Gekappt, damit ein Buch mit vielen
+    offenen Angaben den Bericht und die Commit-Nachricht nicht flutet."""
+    hints = []
+    for line in (output or '').splitlines():
+        line = line.strip()
+        if line.startswith('⚠ Plugin ') and line[2:] not in hints:
+            hints.append(line[2:])
+    if limit and len(hints) > limit:
+        return hints[:limit] + [f'… und {len(hints) - limit} weitere Hinweise (laufende Prüfung im Buch)']
+    return hints
 
 
 def update_plugins(branch, channel, args):
@@ -805,6 +822,7 @@ def update_plugins(branch, channel, args):
                     'text': 'Plugins nicht eingespielt: ' + '; '.join(failures or [out[-500:]])
                             + ('\n' + '\n'.join(notes) if notes else '')}
         code, check_out = run(['scripts/validate_project.py', '.'], wt, branch) if exists('HEAD', 'scripts/validate_project.py', wt) else (0, '')
+        hints = plugin_hints(check_out)
         git('add', '-A', cwd=wt)
         files = [f for f in git('diff', '--cached', '--name-only', 'HEAD', cwd=wt).splitlines() if f]
         if not files:
@@ -813,9 +831,11 @@ def update_plugins(branch, channel, args):
             return {**res, 'status': 'failed',
                     'text': 'Prüfung mit den neuen Plugins fehlgeschlagen, nicht eingespielt.\n\n```\n' + check_out[-3000:] + '\n```'}
         names = [r['text'] for r in results if r['status'] == 'updated']
+        notes += hints
         summary_text = '; '.join(names) or 'Stand angeglichen'
         if args.dry_run:
-            return {**res, 'status': 'updated', 'text': f'(Probelauf) {summary_text}: ' + ', '.join(files[:10])}
+            return {**res, 'status': 'updated', 'text': f'(Probelauf) {summary_text}: ' + ', '.join(files[:10])
+                    + (' · ' + '; '.join(hints) if hints else '')}
         git(*BOT, 'commit', '-q', '-m', 'GhostWriter-Plugins aktualisiert', '-m', '\n'.join(names + notes) + f'\n{len(files)} Dateien geändert.',
             '-m', TRAILER, cwd=wt)
         code, err = push(f'HEAD:refs/heads/{branch}', cwd=wt)

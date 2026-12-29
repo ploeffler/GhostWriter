@@ -256,5 +256,82 @@ class UpdateRunTest(unittest.TestCase):
         self.assertIsNone(self.run_plugins())   # Kern noch ohne Plugin-Einspielen
 
 
+class PluginHintTest(unittest.TestCase):
+    """Hinweise der Plugin-Prüfung beim Einspielen (#1944)."""
+
+    def test_hints_from_validation_output(self):
+        out = ('✓ . (Strukturprüfung; Freigabeperson nicht geprüft)\n'
+               '  ⚠ Plugin guide: Keine plugins/guide/einheiten.yml gefunden\n'
+               '  ⚠ Manuskript: anderer Hinweis\n'
+               '  ⚠ Plugin guide: Keine plugins/guide/einheiten.yml gefunden\n')
+        self.assertEqual(up.plugin_hints(out), ['Plugin guide: Keine plugins/guide/einheiten.yml gefunden'])
+
+    def test_empty_output(self):
+        self.assertEqual(up.plugin_hints(''), [])
+
+    def test_hint_list_is_capped(self):
+        out = '\n'.join(f'  ⚠ Plugin guide: Hinweis {i}' for i in range(25))
+        hints = up.plugin_hints(out)
+        self.assertEqual(len(hints), up.MAX_PLUGIN_HINTS + 1)
+        self.assertEqual(hints[-1], '… und 5 weitere Hinweise (laufende Prüfung im Buch)')
+
+
+class PluginHintUpdateTest(unittest.TestCase):
+    """Ein Bestandsbuch mit Plugin-Hinweisen spielt ein; der Hinweis steht im Bericht (#1944)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.src = self.tmp / 'plugins-repo'
+        self.src.mkdir()
+        git(self.src, 'init', '-q', '-b', 'main')
+        data = dict(HELLO, name='hint', version='0.1.0', kinds=['instructions', 'data', 'checks'],
+                    capabilities={'chat': [], 'scripts': ['check'], 'network': []},
+                    checks={'hinweis': {'title': {'de': 'Hinweis', 'en': 'Hint'},
+                                        'script': 'checks/hinweis.py', 'scopes': ['project', 'edition']}})
+        folder = make_plugin(self.src / 'plugins', data, name='hint')
+        (folder / 'checks').mkdir()
+        (folder / 'checks/hinweis.py').write_text(
+            'import json, sys\njson.dump({"errors": [], "hints": ["Bestandsbuch ohne Einheiten"]}, sys.stdout)\n',
+            encoding='utf-8')
+        git(self.src, 'add', '-A')
+        git(self.src, 'commit', '-qm', 'hint')
+        git(self.src, 'tag', 'hint-v0.1.0')
+        self.origin = self.tmp / 'book.git'
+        git(self.tmp, 'init', '-q', '--bare', '-b', 'main', str(self.origin))
+        self.book = self.tmp / 'book'
+        shutil.copytree(ROOT / 'tests/fixtures/adhs', self.book)
+        for name in ('scripts', 'schemas', 'templates'):
+            shutil.copytree(ROOT / name, self.book / name, ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copy(ROOT / 'providers.yml', self.book / 'providers.yml')
+        shutil.copy(ROOT / 'workflow.yml', self.book / 'workflow.yml')
+        config = yaml.safe_load((self.book / 'ghostwriter.yml').read_text(encoding='utf-8'))
+        config['plugins'] = {'hint': {}}
+        (self.book / 'ghostwriter.yml').write_text(yaml.safe_dump(config, allow_unicode=True), encoding='utf-8')
+        (self.book / 'ghostwriter-manifest.yml').write_text('version: 1.7.0\n', encoding='utf-8')
+        git(self.book, 'init', '-q', '-b', 'main')
+        git(self.book, 'remote', 'add', 'origin', str(self.origin))
+        git(self.book, 'add', '-A')
+        git(self.book, 'commit', '-qm', 'Buch')
+        git(self.book, 'push', '-q', 'origin', 'main')
+        git(self.book, 'fetch', '-q', 'origin')
+
+    def test_hint_is_reported_and_update_kept(self):
+        args = type('Args', (), {'dry_run': False})()
+        old = os.getcwd()
+        os.environ['GHOSTWRITER_PLUGINS_URL'] = str(self.src)
+        os.chdir(self.book)
+        try:
+            res = up.update_plugins('main', 'release', args)
+        finally:
+            os.chdir(old)
+            os.environ.pop('GHOSTWRITER_PLUGINS_URL', None)
+        self.assertEqual(res['status'], 'updated', res)
+        self.assertIn('Bestandsbuch ohne Einheiten', res['text'])
+        git(self.book, 'fetch', '-q', 'origin')
+        self.assertIn('Bestandsbuch ohne Einheiten', git(self.book, 'log', '-1', '--format=%B', 'origin/main'))
+
+
 if __name__ == '__main__':
     unittest.main()
