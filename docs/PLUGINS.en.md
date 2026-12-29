@@ -151,6 +151,16 @@ The `verlag` plugin (short VP) drafts documents for publishers and agents from t
 
 Settings and commands: [guide in the plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/verlag/ANLEITUNG.md) (German).
 
+### Platform check (#655)
+
+The same plugin checks the book and the built files for self-publishing against the specifications of **Amazon KDP, Tolino Media, BoD and epubli**: page size, page count, bleed, cover with spine, embedded fonts, image resolution, EPUB structure, metadata and ISBN. Enter platforms and files in `plugins/verlag/pruefung.yml`.
+
+- **Three results per platform:** “passt” (fits), “anpassen” (adjust) with the reason, or “nicht vollständig geprüft” (not fully checked) when a file, a tool or a specification is missing.
+- **Specifications with source and check date:** They are data in the plugin, as of 29 December 2026. What the platform does not publish is not included. After twelve months the check reminds you to compare them again.
+- **The platform has the final say.** The check uploads and changes nothing. For BoD only the provider's calculator gives the spine width; enter it as `print.spine_mm`.
+
+Usage and fields: [platform check in the plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/verlag/pruefungen/README.md).
+
 ## Choosing a PDF style
 
 `pdf-gestaltung` provides the `klassisch` and `modern` styles. The choice lives in `plugins/pdf-gestaltung/style.yml`; library and series may keep the same file, and the book overrides individual values. Precedence is library → series → book; explicitly set `typesetting` values in the book win. Check with `python3 scripts/pdf_styles.py <book> --format pdf`; the report names each value and its origin.

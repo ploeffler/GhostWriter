@@ -36,6 +36,10 @@ Verbinde deinen Chat-Assistenten mit GitHub und gib nur dieses Repository frei. 
 
 Klicke im Bücherregal auf **Neues Buch** (oder schreib `Neues Buch: <Titel>`). Gib den Arbeitstitel ein, optional Kurztitel und Autor; das Formular zeigt dir den Namen des neuen Bereichs und warnt, wenn er schon vergeben ist. Für Reise- und Sachbücher mit mehreren Bildern je Abschnitt setze **Feingliederung** (Unterabschnitte, ein Medium je Unterabschnitt). Nach **Anlegen** hat das Buch seinen eigenen Branch. Bilder dazu: [So sieht es aus](DIALOGE.md).
 
+**Nur mit einer Idee beginnen (seit 2.3.0, #1680):** Oben im Bücherregal der Web-App steht die Karte **Neues Buch beginnen**. Schreib auf, worum es gehen soll, und klicke auf **Buch beginnen**. Das Formular öffnet sich mit einem Arbeitstitel aus den ersten Wörtern; du kannst ihn ändern oder gleich anlegen. Deine Idee liegt danach als Notiz `ideen/start.md` im Buch. Erzählstimme, KI-Dienst und Freigabestufe kommen erst dran, wenn du sie brauchst.
+
+Ist ein direkt antwortender KI-Dienst verbunden, holt **Titel und Profil vorschlagen (KI)** einen Vorschlag für Titel, Zielgruppe, Buchtyp und Sprache. Erst dieser Klick schickt die Idee an den Dienst; gespeichert wird erst mit **Anlegen**. Über OpenHands gibt es diesen Vorschlag nicht im Formular.
+
 **Schreibziele und Fortschritt:** Im Bücherregal und in der Projektübersicht steht bei jedem Buch, wie viele Wörter im Manuskript stehen, wie sich der Stand in den letzten Wochen entwickelt hat und – wenn du ein Ziel setzt – wie viele Wörter bis zum Zieltermin noch fehlen und welches Tempo dafür nötig ist. Die Zahlen kommen aus den Commits auf den Manuskriptdateien; du trägst sie nicht von Hand ein. Ein Ziel ist freiwillig und steht in `ghostwriter.yml`:
 
 ```yaml

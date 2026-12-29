@@ -50,6 +50,10 @@ Without `writing_goals`, progress stays visible without a target. There are no r
 
 Choose **New book** (`Neues Buch` in the German form) or enter `New book: <title>`. Enter a working title and, optionally, a short title and author. The form previews the branch name and warns if it is already in use. For travel and non-fiction books with several images per section, tick **detailed outline** (subsections, one media item per subsection). After creation, the book has its own branch. See [chat views](INTERFACES.en.md) for examples.
 
+**Start with nothing but an idea (since 2.3.0, #1680):** At the top of the web app's bookshelf is the card **Start a new book**. Write down what it should be about and choose **Start the book**. The form opens with a working title taken from the first words; change it or create the book right away. Your idea is then stored in the book as the note `ideen/start.md`. Narrative voice, AI service and approval level come up only when you need them.
+
+If an AI service that answers directly is connected, **Suggest title and profile (AI)** proposes a title, audience, book type and language. Only this click sends the idea to the service; nothing is saved until you create the book. The suggestion is not available in the form through OpenHands.
+
 ## 5. Develop the outline
 
 The assistant asks about subject, goal, audience, book type, language and style. Fixed choices can be presented as cards; open questions remain a conversation. Together you develop chapters and sections, with goals and summaries.
