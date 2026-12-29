@@ -12,6 +12,10 @@ name: Hörbuch mit Tontaube erzeugen
 #   - Lesetext und Metadaten als Commit unter exports/hoerbuch/<kapitel>/ auf dem Arbeits-Branch
 #     (Änderungspaket, übernommen wird erst nach Bestätigung). Audio kommt nie ins Repository.
 #
+# Modell und Decoder sind auf ihren Commit festgelegt (A25), nicht auf einen Tag: scripts/hoerbuch_modelle.py
+# holt beide Pakete über den Commit und prüft jede Datei gegen die Prüfsummenliste des Anbieters
+# (cpu/export.json, web/models.json); die Engine lädt danach nichts nach.
+#
 # Schnittstelle zum Plugin `hoerbuch` (ghostwriter-plugins, Q126): Das Plugin liegt im Buch unter
 # .ghostwriter/plugins/hoerbuch/. Dieser Ablauf ruft genau einen Befehl auf und übergibt Kapitel,
 # Abschnitte, Engine-Adresse, Laufzeitgrenze, Modell, Stimme, Tag und Lauf-Adresse; das Plugin
@@ -72,7 +76,7 @@ jobs:
           python-version: '3.12'
 
       - name: Abhängigkeiten
-        run: pip install pyyaml jsonschema
+        run: pip install pyyaml jsonschema huggingface_hub
 
       - name: Buch, Branch und Plugin prüfen
         id: buch
@@ -214,9 +218,14 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ffmpeg libopus0 g++
           python -m pip install --quiet uv
 
-      - name: Modell laden und Server starten
+      - name: Modell und Decoder auf festem Stand holen und prüfen
+        run: python scripts/hoerbuch_modelle.py laden --ziel "$RUNNER_TEMP/modelle"
+
+      - name: Server starten
         env:
           LITE_DEVICE: cpu
+          STREAM_MODEL_PATH: ${{ runner.temp }}/modelle/turbo
+          FLASH_MODEL_PATH: ${{ runner.temp }}/modelle/flash
         run: |
           mkdir -p "$RESULT"
           cd .tontaube-engine

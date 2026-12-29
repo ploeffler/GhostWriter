@@ -5,6 +5,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -80,9 +81,25 @@ class GrenzenTest(unittest.TestCase):
         text = WORKFLOW.read_text(encoding='utf-8')
         self.assertNotIn('secrets.', text)
         self.assertNotIn('FAL_KEY', text)
-        serve = step('Modell laden und Server starten')
+        serve = step('Server starten')
         self.assertEqual(serve['env']['LITE_DEVICE'], 'cpu')
         self.assertIn('--device cpu', serve['run'])
+
+    def test_modell_und_decoder_auf_festem_commit(self):
+        """A25: Commit statt Tag, lokale Pakete, Prüfung gegen die Prüfsummenlisten des Anbieters."""
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import hoerbuch_modelle
+
+        for revision in (hoerbuch_modelle.TURBO['revision'], hoerbuch_modelle.FLASH['revision']):
+            self.assertRegex(revision, r'^[0-9a-f]{40}$')
+        holen = step('Modell und Decoder auf festem Stand holen und prüfen')['run']
+        self.assertIn('scripts/hoerbuch_modelle.py laden', holen)
+        serve = step('Server starten')['env']
+        self.assertEqual(serve['STREAM_MODEL_PATH'], '${{ runner.temp }}/modelle/turbo')
+        self.assertEqual(serve['FLASH_MODEL_PATH'], '${{ runner.temp }}/modelle/flash')
+        text = WORKFLOW.read_text(encoding='utf-8')
+        self.assertIn('huggingface_hub', text)
+        self.assertNotIn('HF_TOKEN', text)
 
     def test_feste_angaben_gehen_an_das_plugin(self):
         run = step(SYNTHESE)['run']
