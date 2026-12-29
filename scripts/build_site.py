@@ -59,6 +59,7 @@ import assemble  # noqa: E402
 from render_view import number_headings  # noqa: E402
 import book_metadata  # noqa: E402
 import library  # noqa: E402
+import site_map  # noqa: E402
 import site_register  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -96,7 +97,9 @@ TEXT = {
            'start_vol1': 'Mit Band 1 beginnen', 'new_in_series': 'Neu in der Reihe', 'series_vols': 'Bände der Reihe',
            'after_works': 'Nach Werken von', 'and_word': ' und ',
            'register': 'Register', 'characters': 'Personen', 'places': 'Orte', 'terms': 'Begriffe',
-           'occurrences': 'Fundstellen', 'in_section': 'In diesem Abschnitt', 'register_hint': 'Einträge aus allen Büchern, mit Fundstellen im Text.'},
+           'occurrences': 'Fundstellen', 'in_section': 'In diesem Abschnitt', 'register_hint': 'Einträge aus allen Büchern, mit Fundstellen im Text.',
+           'map': 'Karte', 'map_load': 'Hintergrundkarte von OpenStreetMap laden',
+           'map_privacy': 'Erst nach dem Klick fragt Ihr Browser Kacheln bei tile.openstreetmap.org ab; dabei sieht OpenStreetMap Ihre Adresse.'},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
            'by': 'by', 'toc': 'Contents', 'read': 'Read', 'editions': 'Editions', 'edition': 'Edition',
            'downloads': 'Downloads', 'prev': 'Previous', 'next': 'Next', 'home': 'Home', 'search': 'Search',
@@ -110,7 +113,9 @@ TEXT = {
            'start_vol1': 'Start with volume 1', 'new_in_series': 'New in the series', 'series_vols': 'Volumes of the series',
            'after_works': 'After works by', 'and_word': ' and ',
            'register': 'Index', 'characters': 'People', 'places': 'Places', 'terms': 'Terms',
-           'occurrences': 'Occurrences', 'in_section': 'In this section', 'register_hint': 'Entries from all books, with places in the text.'},
+           'occurrences': 'Occurrences', 'in_section': 'In this section', 'register_hint': 'Entries from all books, with places in the text.',
+           'map': 'Map', 'map_load': 'Load OpenStreetMap background',
+           'map_privacy': 'Only after the click does your browser request tiles from tile.openstreetmap.org; OpenStreetMap then sees your address.'},
 }
 ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
                 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span'}
@@ -360,6 +365,7 @@ class Site:
         self.feed = ''   # Titel der Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028); der Link entsteht je Seite (#1791)
         self.feed_label = 'Änderungen'
         self.series_feed_links = []
+        self.map_points = []   # Punkte der Karte (#828, Q601), von build() gesetzt
         self.register = {}   # {Art: [Eintrag]} des Registers (#828), von build() gesetzt
 
     def site_title(self):
@@ -416,6 +422,8 @@ class Site:
         nav = [f'<a href="{base}index.html">{esc(self.t["home"])}</a>']
         if self.register:
             nav.append(f'<a href="{base}register/index.html">{esc(self.t["register"])}</a>')
+        if self.map_points:
+            nav.append(f'<a href="{base}karte.html">{esc(self.t["map"])}</a>')
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
         license_text = self.license_text(book)
@@ -846,6 +854,7 @@ def build(args):
         site.assets()
         site.register = site_register.collect(models)
         site.apply_register()
+        site.map_points = site_map.points(site.register)
         build_feed(site, models, args)
         for note in site.notes:
             print(f'ⓘ {note}', file=sys.stderr)
@@ -854,6 +863,8 @@ def build(args):
             site.book(m)
         if site.register:
             site.register_pages()
+        if site.map_points:
+            site.page('karte.html', site.t['map'], site_map.page_body(site.map_points, site.t))
         if site.search:
             site.search_page()
         if args.readme_out:
