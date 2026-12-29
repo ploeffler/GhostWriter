@@ -216,11 +216,114 @@ function bookSubsectionsExtra(checked){
     + `<label style="display:flex;align-items:flex-start;gap:8px;font-size:var(--font-14);cursor:pointer"><input type="checkbox" id="gw-sub"${checked ? " checked" : ""} style="margin-top:3px">`
     + `<span><b>Feingliederung</b><br><span style="font-size:var(--font-12);color:var(--text-muted);line-height:1.5">Abschnitte mit Unterabschnitten; je Unterabschnitt ist ein Medium erlaubt (z. B. Reiseführer). Ohne Häkchen bleibt es bei einem Medium je Abschnitt.</span></span></label></div>`;
 }
+/* ---------- Idee als Einstieg (#1680, Q609) ----------
+   Das kleinste, was ein Buch braucht, ist ein Ideentext. Er steht als Feld im Formular (und als Karte oben im Bücherregal, ideen-start-web.js);
+   daraus entsteht ein vorläufiger Arbeitstitel (die ersten Wörter, im Formular änderbar) und die Notiz ideen/start.md im neuen Buch (kein Manuskript).
+   Erzählstimme, KI-Dienst und Freigabestufe werden hier nicht gefragt: Es gelten die Vorgaben, bis sie gebraucht werden. */
+const IDEE_T = {
+  de:{h:"Deine Idee", ph:"Worum soll das Buch gehen? Ein paar Sätze genügen, auch lose Gedanken.", note:"Wird als Notiz ideen/start.md im Buch abgelegt. Der Arbeitstitel oben ist nur ein Vorschlag aus den ersten Wörtern.",
+    later:" Erzählstimme, KI-Dienst und Freigabestufe fragt GhostWriter erst, wenn du sie brauchst; bis dahin gelten die Vorgaben.", file:"Idee zum Buch", fileNote:"Notiz aus dem Einstieg, kein Manuskript.", saved:" Deine Idee liegt als ideen/start.md im Buch.",
+    sugBtn:"Titel und Profil vorschlagen (KI)", sugNotice:"Die Idee geht erst nach Klick an {name}. Kosten: ein kurzer Aufruf; den Betrag zeigt die App danach, soweit der Dienst ihn meldet. Nichts wird gespeichert, bevor du „Anlegen“ klickst.",
+    sugNone:"Ohne KI-Verbindung trägst du den Titel selbst ein. Mit einer Verbindung schlägt GhostWriter Titel und Buchprofil aus deiner Idee vor:", sugEmpty:"Schreib zuerst ein paar Worte zu deiner Idee.",
+    sugDone:"Vorschlag von {model} übernommen{cost}. Alle Felder und Antworten lassen sich ändern; gespeichert wird erst mit „Anlegen“.", sugFail:"Kein Vorschlag möglich: {why} Du kannst Titel und Profil auch selbst eintragen.", sugBusy:"Vorschlag wird geholt …", sugCost:" (Kosten ≈ {usd} USD)"},
+  en:{h:"Your idea", ph:"What is the book about? A few sentences are enough, loose thoughts too.", note:"Saved as the note ideen/start.md in the book. The working title above is only a suggestion from the first words.",
+    later:" GhostWriter asks for the narrative voice, AI service and approval level only when you need them; the defaults apply until then.", file:"Idea for the book", fileNote:"Note from the start, not manuscript text.", saved:" Your idea is saved as ideen/start.md in the book.",
+    sugBtn:"Suggest title and profile (AI)", sugNotice:"Your idea goes to {name} only after you click. Cost: one short call; the app shows the amount afterwards if the service reports it. Nothing is saved until you click “Create”.",
+    sugNone:"Without an AI connection you enter the title yourself. With one, GhostWriter suggests a title and book profile from your idea:", sugEmpty:"Write a few words about your idea first.",
+    sugDone:"Suggestion from {model} applied{cost}. Every field and answer can be changed; nothing is saved until “Create”.", sugFail:"No suggestion possible: {why} You can also enter title and profile yourself.", sugBusy:"Getting the suggestion …", sugCost:" (cost ≈ {usd} USD)"}
+};
+const ideeLang = () => (typeof wizLang === "function" && wizLang() === "en") ? "en" : "de";
+const ideeT = () => IDEE_T[ideeLang()];
+/* Vorläufiger Arbeitstitel aus dem Ideentext: erster Satz der ersten Zeile, höchstens 6 Wörter und 60 Zeichen, ohne Satzzeichen am Ende; leer, wenn kein Text */
+function bookIdeaTitle(text){
+  const line = String(text || "").split(/\n/).map(x => x.trim()).find(Boolean) || "";
+  const words = line.split(/(?<=[.!?…])\s/)[0].replace(/[„“"«»]/g, "").split(/\s+/).filter(Boolean).slice(0, 6);
+  let t = words.join(" ").replace(/[\s.,;:!?…–—-]+$/u, "");
+  if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "");
+  return t;
+}
+function bookIdeaFile(text){
+  const t = ideeT(), body = String(text || "").trim();
+  return body ? `# ${t.file}\n\n_${t.fileNote}_\n\n${body}\n` : "";
+}
+function bookIdeaExtra(idea){
+  const t = ideeT(), ready = typeof S.sample === "function";
+  let first = null; try { first = typeof gwSofortErste === "function" ? gwSofortErste() : null; } catch (e) {}
+  const ai = ready
+    ? `<div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn" type="button" id="gw-idea-suggest">${esc(t.sugBtn)}</button></div>`
+      + `<p class="dim" style="font-size:var(--font-12);margin:6px 0 0">${esc(t.sugNotice.replace("{name}", (first && first.name) || "KI"))}</p>`
+    : `<p class="dim" style="font-size:var(--font-12);margin:8px 0 0">${esc(t.sugNone)} ${typeof gwSofortSetupHtml === "function" ? gwSofortSetupHtml() : "Einstellungen › KI"}</p>`;
+  const msg = S.bookIdeaMsg ? `<p role="status" style="font-size:var(--font-12);margin:6px 0 0">${esc(S.bookIdeaMsg)}</p>` : "";
+  return `<div style="margin-top:12px;padding:12px 14px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2)">`
+    + `<label for="gw-idea" style="font-size:var(--font-14)"><b>${esc(t.h)}</b></label>`
+    + `<textarea class="in" id="gw-idea" rows="5" style="width:100%;margin-top:6px" placeholder="${esc(t.ph)}">${esc(idea || "")}</textarea>`
+    + `<p class="dim" style="font-size:var(--font-12);margin:6px 0 0">${esc(t.note)}</p>${ai}${msg}</div>`;
+}
+/* KI-Vorschlag aus der Idee (#1680): nur auf Klick, über den gemeinsamen Weg S.sample (ai/sofort-web.js). Der Prompt nennt die erlaubten Werte der
+   Auswahlkarten (Zielgruppe, Buchtyp, Sprache); übernommen wird nur, was dazu passt. Es wird nichts gespeichert – das Formular zeigt den Vorschlag,
+   gespeichert wird erst mit „Anlegen“. */
+const IDEE_SUG_KEYS = [["wizard.4", "audience"], ["wizard.5", "book_type"], ["wizard.6", "language"]];
+function bookIdeaPrompt(idea, steps){
+  const lines = [];
+  for (const [sid, key] of IDEE_SUG_KEYS){
+    const q = ((steps || []).find(x => x.id === sid) || {questions:[]}).questions.find(x => x.key === key);
+    if (q) lines.push(`- ${key}: ${q.options.map(o => o.value).join(" | ")}${key === "language" ? " (oder anderer Sprachcode wie it)" : ""}`);
+  }
+  return `Aus der Buchidee unten: schlage einen Arbeitstitel (working_title, höchstens 60 Zeichen), einen Kurztitel (title_short, ein bis zwei Wörter) und das Buchprofil vor. `
+    + `Erlaubte Werte, wähle genau einen je Feld, lass ein Feld weg, wenn die Idee nichts hergibt:\n${lines.join("\n")}\n`
+    + `Antworte nur mit einem JSON-Objekt mit den Schlüsseln working_title, title_short${IDEE_SUG_KEYS.map(k => ", " + k[1]).join("")}. Erfinde nichts über die Idee hinaus.\n\nIdee:\n${idea}`;
+}
+function bookIdeaParse(text, steps){
+  let o = null; const m = /\{[\s\S]*\}/.exec(String(text || ""));
+  try { o = m ? JSON.parse(m[0]) : null; } catch (e) { o = null; }
+  if (!o || typeof o !== "object") return null;
+  const out = {working_title:String(o.working_title || "").trim().slice(0, 60), title_short:String(o.title_short || "").trim().slice(0, 40), answers:{}};
+  for (const [sid, key] of IDEE_SUG_KEYS){
+    const q = ((steps || []).find(x => x.id === sid) || {questions:[]}).questions.find(x => x.key === key), v = String(o[key] == null ? "" : o[key]).trim();
+    if (!q || !v) continue;
+    if (key === "language" ? /^[a-z]{2,3}$/.test(v) : q.options.some(x => x.value === v)) out.answers[sid] = {[key]:v};
+  }
+  return out.working_title || out.title_short || Object.keys(out.answers).length ? out : null;
+}
+async function bookIdeaSuggest(){
+  const t = ideeT(), el = id => typeof document !== "undefined" && document.getElementById ? document.getElementById(id) : null;
+  const idea = String((el("gw-idea") || {}).value || S.bookIdea || "").trim(), cur = {wt:(el("gw-wt") || {}).value || "", sh:(el("gw-short") || {}).value || "", au:(el("gw-author") || {}).value || ""};
+  S.bookIdea = idea;
+  const sid = String((S.bookForm && S.bookForm.SERIES_ID) || "");   // gewählte Serie bleibt beim Neuaufbau erhalten
+  const again = async msg => { S.bookIdeaMsg = msg; S.bookForm = await bookFormData({working_title:cur.wt, title_short:cur.sh, author:cur.au, subsections:S.bookSubsections, series_id:sid}, true); return bookShowForm(S.bookForm); };
+  if (!idea) return again(t.sugEmpty);
+  if (typeof S.sample !== "function") return again(t.sugFail.replace("{why}", ""));
+  busy(t.sugBusy);
+  try {
+    const steps = await bookWizardSteps();
+    const res = await S.sample([{role:"user", content:bookIdeaPrompt(idea, steps)}], {system:"Du hilfst beim Anlegen eines Buchs. Antworte nur mit dem verlangten JSON-Objekt, ohne Text darum.", maxTokens:400});
+    const sug = bookIdeaParse(res && res.text, steps);
+    if (!sug) return again(t.sugFail.replace("{why}", ideeLang() === "en" ? "the answer could not be read." : "die Antwort ließ sich nicht lesen."));
+    for (const [step, a] of Object.entries(sug.answers)){   // schon beantwortete oder übersprungene Karten bleiben unberührt
+      if ((S.bookSkip || {})[step]) continue;
+      const have = (S.bookAnswers || {})[step] || {}, fresh = {};
+      for (const [k, v] of Object.entries(a)){ const h = have[k]; if (h === undefined || h === null || h === "" || (Array.isArray(h) && !h.length)) fresh[k] = v; }
+      if (Object.keys(fresh).length) bookWizardApply(step, fresh, false);
+    }
+    const auto = bookIdeaTitle(idea);   // vorbelegter Titel darf ersetzt werden, ein von Hand geänderter nicht
+    const wt = !cur.wt.trim() || cur.wt.trim() === auto ? (sug.working_title || cur.wt) : cur.wt, sh = cur.sh.trim() ? cur.sh : (sug.title_short || cur.sh);
+    const usd = res && Number(res.cost) > 0 ? Math.round(Number(res.cost) * 10000) / 10000 : 0;
+    S.bookIdeaMsg = t.sugDone.replace("{model}", String((res && res.model) || "KI")).replace("{cost}", usd ? t.sugCost.replace("{usd}", String(usd)) : "");
+    S.bookForm = await bookFormData({working_title:wt, title_short:sh, author:cur.au, subsections:S.bookSubsections, series_id:sid}, true);
+    return bookShowForm(S.bookForm);
+  } catch (e) {
+    return again(t.sugFail.replace("{why}", errText(e)));
+  }
+}
 async function bookShowForm(data){
   S.bookSubsections = !!(data && data.SUBSECTIONS);
   const steps = await bookWizardSteps();
-  form("buch-anlegen", data, bookSubsectionsExtra(S.bookSubsections) + bookWizardCard(steps, S.bookAnswers, S.bookSkip));
+  form("buch-anlegen", data, bookIdeaExtra(S.bookIdea) + bookSubsectionsExtra(S.bookSubsections) + bookWizardCard(steps, S.bookAnswers, S.bookSkip));
   if (typeof document === "undefined") return;
+  const idea = document.getElementById("gw-idea");
+  if (idea) idea.addEventListener("input", () => { S.bookIdea = idea.value; });
+  const sug = document.getElementById("gw-idea-suggest");
+  if (sug) sug.addEventListener("click", () => bookIdeaSuggest());
   const box = document.getElementById("gw-sub");
   if (box){ S.bookSubsections = box.checked; box.addEventListener("change", () => { S.bookSubsections = box.checked; }); }
 }
@@ -242,14 +345,15 @@ async function bookFormData(draft, soft){
     TAKEN:books.map(b => ({TAKEN_SLUG:b.slug || "", TAKEN_BRANCH:b.branch}))});
 }
 async function bookCreateOpen(data){
-  S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.bookSubsections = false;
+  S.from = S.view === "library" || !S.book ? {view:"library"} : here(); S.msg = null; S.bookSubsections = false; S.bookIdea = String((data && data.idea) || ""); S.bookIdeaMsg = "";
   try { S.bookForm = await bookFormData(data); await bookShowForm(S.bookForm); }
   catch (e) { S.msg = {kind:"err", html:esc(errText(e))}; show("library"); }
 }
 async function bookCreate(d){
-  const title = String(d.working_title || "").trim(), short = String(d.title_short || "").trim() || title, author = String(d.author || "").trim(), sid = String(d.series_id || "").trim();
+  const idea = String(d.idea !== undefined ? d.idea : (typeof document !== "undefined" && document.getElementById && document.getElementById("gw-idea") ? document.getElementById("gw-idea").value : (S.bookIdea || ""))).trim();
+  const title = String(d.working_title || "").trim() || bookIdeaTitle(idea), short = String(d.title_short || "").trim() || title, author = String(d.author || "").trim(), sid = String(d.series_id || "").trim();
   const subsections = d.subsections !== undefined ? !!d.subsections : !!S.bookSubsections;
-  const again = msg => { S.msg = null; return bookFormData({working_title:title, title_short:String(d.title_short || "").trim(), author, series_id:sid, subsections, error:msg}, true).then(bookShowForm); };
+  const again = msg => { S.msg = null; S.bookIdea = idea; return bookFormData({working_title:title, title_short:String(d.title_short || "").trim(), author, series_id:sid, subsections, error:msg}, true).then(bookShowForm); };
   busy("Buch wird angelegt …");
   try {
     needWrite();
@@ -273,6 +377,7 @@ async function bookCreate(d){
     const wiz = bookWizardFields(await bookWizardSteps(def), wizAnswers, wizSkip);   // Assistenten-Fragen (#1873): wizard.answer / wizard.skip
     if (wiz.length) cfgText = bookSetFields(cfgText, wiz);
     const files = [{path:"ghostwriter.yml", content:cfgText}];
+    if (idea) files.push({path:"ideen/start.md", content:bookIdeaFile(idea)});
     let hasState = true; try { await getFile(".ghostwriter/update.yml", def, true); } catch (e) { hasState = false; }
     if (!hasState) files.push({path:".ghostwriter/update.yml", content:window.jsyaml.dump({upstream:man.upstream, version:man.version, commit:cfgFile.commit || "", updated_at:new Date().toISOString().replace(/\.\d+Z$/, "Z"), skipped_workflows:[]}, {lineWidth:-1})});
     await GW_PORTS.git.createBranch(check.branch, def);
@@ -286,8 +391,9 @@ async function bookCreate(d){
     if (S.lib) S.lib.books = ((S.lib.books) || []).concat([{branch:check.branch, title, title_short:short, author, slug:check.slug, status:"setup", work_branch:"ghostwriter/" + check.branch, updated_at:new Date().toISOString()}]);
     S.msg = {kind:volume === -1 ? "warn" : "ok", html:`<b>Neues Buch „${esc(title)}“ angelegt</b> (${esc(check.branch)}).` + (volume > 0 ? ` Es ist Band ${volume} der Serie „${esc(sy.title || sid)}“.` : "")
       + (volume === -1 ? ` Der Eintrag in der Serie ist nicht gelungen: ${esc(S.seriesErr)} Trage das Buch in der Serie nach.` : "")
+      + (idea ? ideeT().saved : "") + ideeT().later
       + " Der Einstiegsdialog (Gliederung, Stil) läuft im Chat auf diesem Buch. Im Bücherregal steht es als „im Aufbau“; „Neu laden“ holt es von GitHub, sobald die Action „Bücherregal aktualisieren“ gelaufen ist."};
-    S.bookSubsections = false; S.bookAnswers = {}; S.bookSkip = {}; S.from = null; return show("library");
+    S.bookSubsections = false; S.bookAnswers = {}; S.bookSkip = {}; S.bookIdea = ""; S.bookIdeaMsg = ""; S.from = null; return show("library");
   } catch (e) {
     if (e && e.status === 422 && /Reference already exists/i.test(e.message || "")) return again("Branch gibt es schon (inzwischen angelegt).");
     S.msg = {kind:"err", html:"<b>Nicht angelegt.</b> " + esc(errText(e))}; S.from = {view:"library"}; return show("library");
