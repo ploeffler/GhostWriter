@@ -9,6 +9,8 @@
     "name": {"type": "string", "minLength": 1},
     "role": {"enum": ["main", "supporting", "minor"], "description": "Hauptfigur, Nebenfigur, Randfigur"},
     "short": {"type": "string", "description": "ein Satz, wer die Figur ist"},
+    "aliases": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "andere Namen im Text; das Register der Website (#828) verlinkt auch sie"},
+    "public": {"type": "boolean", "description": "false = die Figur fehlt im Register der Website (#828), auch in Verweisen und Seitenleiste; fehlt = sichtbar, wenn public.characters eingeschaltet ist"},
     "age": {"type": "string"},
     "appearance": {"type": "string"},
     "traits": {"type": "array", "items": {"type": "string", "minLength": 1}},

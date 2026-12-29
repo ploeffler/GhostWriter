@@ -16,6 +16,7 @@
           "aliases": {"type": "array", "items": {"type": "string"}, "description": "andere Bezeichnungen im Text"},
           "kind": {"type": "string", "description": "Art des Orts, z. B. Stadt, Gebäude, Raum"},
           "short": {"type": "string", "description": "ein Satz, wie der Text den Ort beschreibt"},
+          "public": {"type": "boolean", "description": "false = der Ort fehlt im Register der Website (#828), auch auf der Karte und in den Verweisen; fehlt = sichtbar, wenn public.places eingeschaltet ist"},
           "sections": {"type": "array", "items": {"type": "string"}, "description": "IDs der Abschnitte bzw. Teile, in denen der Ort vorkommt"},
           "position": {
             "type": "object",

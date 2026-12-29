@@ -59,6 +59,7 @@ import assemble  # noqa: E402
 from render_view import number_headings  # noqa: E402
 import book_metadata  # noqa: E402
 import library  # noqa: E402
+import site_register  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / 'templates' / 'site'
@@ -66,7 +67,7 @@ THEMES = ('neutral', 'klassisch', 'revier', 'modern', 'nacht')   # #934: Dateien
 DEFAULT_THEME = 'neutral'
 SORTS = ('reihe', 'titel', 'neu')   # #1766: Reihenfolge des Regals, Schema-enum public.shelf_sort
 DEFAULT_SORT = 'reihe'
-EXPORT = ('ghostwriter.yml', 'approvals.yml', 'buchmetadaten.yml', 'chapters', 'matter', 'cover')
+EXPORT = ('ghostwriter.yml', 'approvals.yml', 'buchmetadaten.yml', 'chapters', 'matter', 'cover', 'characters', 'story')
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
@@ -93,7 +94,9 @@ TEXT = {
            'excerpt': 'Leseprobe', 'draft': 'Entwurf', 'draft_book': 'Dieses Buch ist ein Entwurf: Nicht abgeschlossene Abschnitte sind als „Entwurf“ gekennzeichnet.', 'cover': 'Umschlag von', 'type_none': 'Weitere',
            'series_badge': 'Reihe', 'volumes': 'Bände', 'volumes_one': 'Band', 'show_volumes': 'Bände zeigen',
            'start_vol1': 'Mit Band 1 beginnen', 'new_in_series': 'Neu in der Reihe', 'series_vols': 'Bände der Reihe',
-           'after_works': 'Nach Werken von', 'and_word': ' und '},
+           'after_works': 'Nach Werken von', 'and_word': ' und ',
+           'register': 'Register', 'characters': 'Personen', 'places': 'Orte', 'terms': 'Begriffe',
+           'occurrences': 'Fundstellen', 'in_section': 'In diesem Abschnitt', 'register_hint': 'Einträge aus allen Büchern, mit Fundstellen im Text.'},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
            'by': 'by', 'toc': 'Contents', 'read': 'Read', 'editions': 'Editions', 'edition': 'Edition',
            'downloads': 'Downloads', 'prev': 'Previous', 'next': 'Next', 'home': 'Home', 'search': 'Search',
@@ -105,7 +108,9 @@ TEXT = {
            'excerpt': 'Excerpt', 'draft': 'Draft', 'draft_book': 'This book is a draft: sections that are not finished are marked “Draft”.', 'cover': 'Cover of', 'type_none': 'Other',
            'series_badge': 'Series', 'volumes': 'volumes', 'volumes_one': 'volume', 'show_volumes': 'Show volumes',
            'start_vol1': 'Start with volume 1', 'new_in_series': 'New in the series', 'series_vols': 'Volumes of the series',
-           'after_works': 'After works by', 'and_word': ' and '},
+           'after_works': 'After works by', 'and_word': ' and ',
+           'register': 'Index', 'characters': 'People', 'places': 'Places', 'terms': 'Terms',
+           'occurrences': 'Occurrences', 'in_section': 'In this section', 'register_hint': 'Entries from all books, with places in the text.'},
 }
 ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
                 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span'}
@@ -137,7 +142,23 @@ def export_ref(ref, dest, cwd):
     if archive.returncode != 0:
         return False
     subprocess.run(['tar', '-x', '-C', str(dest)], input=archive.stdout, check=True)
+    prune_register_sources(dest)
     return True
+
+
+def prune_register_sources(dest):
+    """Vom Register (#828) wird nur `characters/*.md` und `story/places.yml` gelesen; alles andere darin bleibt draußen."""
+    dest = Path(dest)
+    chars = dest / 'characters'
+    if chars.is_dir():
+        for p in chars.iterdir():
+            if not (p.is_file() and p.suffix == '.md'):
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+    story = dest / 'story'
+    if story.is_dir():
+        for p in story.iterdir():
+            if p.name != 'places.yml':
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
 
 
 def export_dir(src, dest):
@@ -147,6 +168,7 @@ def export_dir(src, dest):
             shutil.copytree(p, Path(dest) / name, symlinks=False)
         elif p.is_file():
             shutil.copy2(p, Path(dest) / name)
+    prune_register_sources(dest)
 
 
 def discover(root, namespace, work):
@@ -274,6 +296,7 @@ def book_model(entry, lib_config, meta, mode_override=None):
         'updated': info.get('updated_at') or (last or {}).get('date') or '',
         'editions': [e for e in info.get('editions') or [] if e.get('tag')],
         'cover': cover_file(base), 'chapters': [], 'numbered': number_headings(config),
+        'base': base, 'config': config,   # für das Register (#828), nur während des Baus gültig
     }
     if pub.get('standalone') is True:
         # #1792: nur die Darstellung auf der Website nimmt den Band aus der Reihe; Regal, Pfadleiste,
@@ -302,7 +325,7 @@ def book_model(entry, lib_config, meta, mode_override=None):
                 continue
             body = assemble.shift_headings(manuscript.strip(), 3)
             markup = render_markdown(body)
-            sections.append({'number': f'{ci}.{si}', 'file': f'{ci}-{si}.html', 'title': head.get('title') or section['title'],
+            sections.append({'id': section.get('id') or '', 'number': f'{ci}.{si}', 'file': f'{ci}-{si}.html', 'title': head.get('title') or section['title'],
                              'html': markup, 'text': plain(markup), 'draft': not approved})
         if sections:
             model['chapters'].append({'number': ci, 'title': chapter['title'], 'subtitle': subtitle, 'sections': sections})
@@ -337,6 +360,7 @@ class Site:
         self.feed = ''   # Titel der Autodiscovery-Zeile, sobald ein Feed gebaut wird (#1028); der Link entsteht je Seite (#1791)
         self.feed_label = 'Änderungen'
         self.series_feed_links = []
+        self.register = {}   # {Art: [Eintrag]} des Registers (#828), von build() gesetzt
 
     def site_title(self):
         """Seitentitel (#1766): public.site_title, sonst der Name des Repositorys bzw. der Titel der Bibliothek."""
@@ -390,6 +414,8 @@ class Site:
     def page(self, rel, title, body, depth=0, description='', book=None):
         base = '../' * depth
         nav = [f'<a href="{base}index.html">{esc(self.t["home"])}</a>']
+        if self.register:
+            nav.append(f'<a href="{base}register/index.html">{esc(self.t["register"])}</a>')
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
         license_text = self.license_text(book)
@@ -631,6 +657,11 @@ class Site:
                 nav.append(f'<a rel="prev" href="{esc(flat[idx - 1][1]["file"])}">← {esc(t["prev"])}: {esc(flat[idx - 1][1]["title"])}</a>')
             if idx + 1 < len(flat):
                 nav.append(f'<a rel="next" href="{esc(flat[idx + 1][1]["file"])}">{esc(t["next"])}: {esc(flat[idx + 1][1]["title"])} →</a>')
+            mentions = s.get('mentions') or []
+            here = ''
+            if mentions and self.register:
+                here = (f'<p><strong>{esc(t["in_section"])}</strong></p><ul class="side mentions">' + ''.join(
+                    f'<li><a href="../../{esc(e["href"])}">{esc(e["name"])}</a></li>' for e in mentions) + '</ul>')
             toc = ''.join(f'<li{" aria-current=\"page\"" if x is s else ""}><a href="{esc(x["file"])}">{esc(self.num(b, x))}{esc(x["title"])}</a></li>' for x in c['sections'])
             report = ''
             if self.issues and self.link_repo:
@@ -640,12 +671,45 @@ class Site:
             draft = f'<p class="notice draft">{esc(t["draft"])}</p>' if s.get('draft') else ''
             chapter_label = f'{esc(t["chapter"])} {c["number"]}: ' if b.get('numbered', True) else ''
             body = (f'{self.crumbs(b, True)}'
-                    f'<div class="reading"><aside><p><strong>{chapter_label}{esc(c["title"])}</strong></p><ol class="side">{toc}</ol></aside>'
+                    f'<div class="reading"><aside><p><strong>{chapter_label}{esc(c["title"])}</strong></p><ol class="side">{toc}</ol>{here}</aside>'
                     f'<article><h1>{esc(self.num(b, s))}{esc(s["title"])}</h1>{draft}{s["html"]}{report}</article></div>'
                     f'<nav class="pager">{" ".join(nav)}</nav>')
             self.page(f'{rel}/{s["file"]}', f'{s["title"]} – {b["title"]}', body, depth=2, book=b)
             self.index.append({'u': f'{rel}/{s["file"]}', 't': f'{self.num(b, s)}{s["title"]}', 'b': b['title'],
                                'c': c['title'], 'x': s['text']})
+
+    def apply_register(self):
+        """Verweise im Lesetext (#828): erstes Vorkommen jedes Eintrags eines Abschnitts verlinkt auf seine Seite."""
+        for b in self.books:
+            for c in b['chapters']:
+                for s in c['sections']:
+                    s['html'] = site_register.link_section(s['html'], s.get('mentions') or [], '../../')
+
+    def register_pages(self):
+        """Register-Übersicht und eine Seite je Eintrag (#828)."""
+        t = self.t
+        body = [f'<h1>{esc(t["register"])}</h1><p class="muted">{esc(t["register_hint"])}</p>']
+        for kind, entries in self.register.items():
+            body.append(f'<section><h2>{esc(t[kind])}</h2><ul class="plain register">' + ''.join(
+                f'<li><a href="{esc(kind)}/{esc(e["slug"])}.html">{esc(e["name"])}</a></li>' for e in entries) + '</ul></section>')
+        text = '\n'.join(body)
+        self.page('register/index.html', t['register'], text, depth=1)
+        for kind, entries in self.register.items():
+            for e in entries:
+                out = [f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a> / <a href="../index.html">{esc(t["register"])}</a> / {esc(t[kind])}</nav>',
+                       f'<article class="entry"><h1>{esc(e["name"])}</h1>']
+                for slug, info in e['books'].items():
+                    b = info['model']
+                    out.append(f'<section><h2><a href="../../buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a></h2>')
+                    if info['kind']:
+                        out.append(f'<p class="muted">{esc(info["kind"])}</p>')
+                    if info['short']:
+                        out.append(f'<p>{esc(info["short"])}</p>')
+                    out.append(f'<h3>{esc(t["occurrences"])}</h3><ul class="plain">' + ''.join(
+                        f'<li><a href="../../buch/{esc(b["slug"])}/{esc(s["file"])}">{esc(self.num(b, s))}{esc(s["title"])}</a></li>'
+                        for s in info['sections']) + '</ul></section>')
+                out.append('</article>')
+                self.page(e['href'], f'{e["name"]} – {t["register"]}', '\n'.join(out), depth=2)
 
     def search_page(self):
         t = self.t
@@ -780,12 +844,16 @@ def build(args):
         site = Site(root, out, args, config, models)
         site.meta_series = series
         site.assets()
+        site.register = site_register.collect(models)
+        site.apply_register()
         build_feed(site, models, args)
         for note in site.notes:
             print(f'ⓘ {note}', file=sys.stderr)
         site.home()
         for m in models:
             site.book(m)
+        if site.register:
+            site.register_pages()
         if site.search:
             site.search_page()
         if args.readme_out:
