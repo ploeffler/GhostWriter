@@ -7,6 +7,8 @@ Das Gerüst (Kostenvoranschlag, Lauf, Auswahl, Ablage) ist für alle Bereiche gl
 ohne dieses Gerüst zu ändern.
 
 Bereiche heute:
+  handlung    Was-wäre-wenn: Wendungen für das ganze Buch mit Folgen, geprüft gegen Zeitleiste und Widersprüche
+              (#1683, Q599, `scripts/ideen_handlung.py`); Übernahme als Vormerkung in `story/handlung-ideen.yml`
   abschnitt   5 bis 10 Vorschläge für Wendungen, Konflikte und Szenen eines Abschnitts (#1683, Q597);
               Übernahme als Brainstorming-Lauf des Abschnitts (`<kapitel>/brainstorming/<abschnitt>/run-NNN.md`)
 
@@ -46,11 +48,13 @@ KNOWLEDGE_CHARS = 700
 MANUSCRIPT_TAIL = 1200
 
 
-def register(name, label, system, context, apply, output_tokens=1500, target_label='Abschnitt'):
+def register(name, label, system, context, apply, output_tokens=1500, target_label='Abschnitt', verify=None):
     """Bereich eintragen. context(base, config, target) → (Markdown, Hinweise); apply(base, config, data, picks) → [Dateien],
-    wobei picks [{index, idea, action, value}] die geprüfte Auswahl ist (übernehmen, abwandeln, verwerfen)."""
+    wobei picks [{index, idea, action, value}] die geprüfte Auswahl ist (übernehmen, abwandeln, verwerfen).
+    verify(answer, base, config) → (ideen, verworfen) prüft die KI-Antwort; ohne Angabe gilt verify_ideas (Titel und Text)."""
     AREAS[name] = {'name': name, 'label': label, 'system': system, 'context': context, 'apply': apply,
-                   'output_tokens': output_tokens, 'target_label': target_label}
+                   'output_tokens': output_tokens, 'target_label': target_label,
+                   'verify': verify or (lambda answer, base, config: verify_ideas(answer))}
 
 
 def area_of(name):
@@ -266,7 +270,7 @@ def run(base, area, target, now=None):
     provider, key = analyze.pick_provider(s)
     model = s.get('model') or analyze.PROVIDERS[provider]['model']
     text, tin, tout = analyze.call_llm(provider, key, model, spec['system'], context, 'ideen')
-    ideas, dropped = verify_ideas(analyze.parse_json(text))
+    ideas, dropped = spec['verify'](analyze.parse_json(text), base, config)
     if not ideas:
         raise SystemExit('Die KI hat keine brauchbaren Ideen geliefert; nichts gespeichert.')
     folder = folder_of(base, area)
@@ -377,6 +381,10 @@ def main(argv):
         print(n)
     return 0
 
+
+# Weitere Bereiche liegen in eigenen Dateien und tragen sich beim Import ein (Q598, Q599).
+sys.modules.setdefault('ideen', sys.modules[__name__])   # auch beim Start als Skript gilt dieses Modul
+import ideen_handlung  # noqa: E402,F401
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv))

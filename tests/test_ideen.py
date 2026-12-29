@@ -33,7 +33,7 @@ class IdeenTest(unittest.TestCase):
 
     def test_areas_are_separate_entries(self):
         self.assertIn('abschnitt', ideen.AREAS)
-        self.assertEqual(set(ideen.AREAS['abschnitt']), {'name', 'label', 'system', 'context', 'apply', 'output_tokens', 'target_label'})
+        self.assertEqual(set(ideen.AREAS['abschnitt']), {'name', 'label', 'system', 'context', 'apply', 'output_tokens', 'target_label', 'verify'})
         ideen.register('test', 'Test', 'x', lambda *a: ('', []), lambda *a: [])
         self.addCleanup(ideen.AREAS.pop, 'test')
         self.assertEqual(ideen.area_of('test')['label'], 'Test')
@@ -75,6 +75,46 @@ class IdeenTest(unittest.TestCase):
         p = ideen.plan(self.base, 'abschnitt', '1.1')
         self.assertTrue(any(x.startswith('Bisheriger Text') for x in p['parts']))
         self.assertIn('Bisheriger Text', p['sends'])
+
+    def test_handlung(self):
+        """Q599: Wendungen gegen die Zeitleiste geprüft, Spoilerschutz im Kontext, Übernahme nur als Vormerkung."""
+        _, config = load(self.base)
+        sec = config['structure']['chapters'][0]['sections'][0]
+        story = self.base / 'story'
+        story.mkdir(exist_ok=True)
+        (story / 'timeline.yml').write_text(yaml.safe_dump({'events': [
+            {'id': 'ev-001', 'section': sec['id'], 'when': 'Montag', 'what': 'Der Termin findet statt', 'quote': 'x'}], 'notes': []},
+            allow_unicode=True), encoding='utf-8')
+        fake = Path(os.environ['GHOSTWRITER_FAKE_LLM'])
+        fake.write_text(json.dumps({'ideen': {'answer': {'ideas': [
+            {'title': 'Der Termin fällt aus', 'text': 'Was wäre, wenn der Termin ausfiele?', 'consequences': ['Umplanung', ''],
+             'conflicts': [{'event': 'ev-001', 'reason': 'Termin findet statt'}, {'event': 'ev-999', 'reason': 'erfunden'}]},
+            {'title': 'Ohne Text', 'text': ''}]}}}), encoding='utf-8')
+        self.assertIn('handlung', ideen.AREAS)
+        with self.assertRaises(SystemExit):
+            ideen.plan(self.base, 'handlung', '1.1')                  # Ziel ist das ganze Buch
+        p = ideen.plan(self.base, 'handlung', 'buch')
+        self.assertIn('Zeitleiste', p['parts'])
+        data = ideen.run(self.base, 'handlung', 'buch')
+        idea = data['ideas'][0]
+        self.assertEqual((len(data['ideas']), data['dropped']), (1, 2))   # leere Idee und erfundene Ereignis-ID
+        self.assertEqual([c['event'] for c in idea['conflicts']], ['ev-001'])
+        self.assertEqual(idea['conflicts'][0]['what'], 'Der Termin findet statt')
+        self.assertEqual(idea['consequences'], ['Umplanung'])
+        self.assertEqual(idea['checked'], 'gegen die Zeitleiste geprüft')
+        before = (story / 'timeline.yml').read_text(encoding='utf-8')
+        self.assertFalse((story / 'handlung-ideen.yml').exists())
+        changed = ideen.apply(self.base, 'handlung', 'run-001', [{'index': 0, 'action': 'uebernehmen'}])
+        self.assertEqual(changed, ['story/handlung-ideen.yml'])
+        saved = yaml.safe_load((story / 'handlung-ideen.yml').read_text(encoding='utf-8'))['ideas'][0]
+        self.assertEqual((saved['id'], saved['status']), ('wend-001', 'vorgemerkt'))
+        self.assertEqual((story / 'timeline.yml').read_text(encoding='utf-8'), before)
+        self.assertEqual(validate_project.check_project(self.base), [])
+
+    def test_handlung_without_timeline_is_unchecked(self):
+        import ideen_handlung
+        ideas, _ = ideen_handlung.verify({'ideas': [{'title': 'T', 'text': 'X', 'conflicts': [{'event': 'ev-001'}]}]}, self.base, {})
+        self.assertEqual((ideas[0]['conflicts'], ideas[0]['checked']), ([], 'ungeprüft (keine Zeitleiste)'))
 
     def test_bad_choices(self):
         ideen.run(self.base, 'abschnitt', '1.1')
