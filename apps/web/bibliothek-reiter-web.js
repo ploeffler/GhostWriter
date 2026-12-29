@@ -314,7 +314,7 @@ function libTargetKlick(ev){
   const say = text => { if (out) out.textContent = text; };
   if (b.dataset.act === "lib-target-save") {
     b.disabled = true; say("Wird gespeichert …");
-    libTargetSave(card).then(() => say("Gespeichert. Den nächsten Lauf startet der Chat mit dem Befehl unten."))
+    libTargetSave(card).then(() => say("Gespeichert. „Probelauf“ oder „Jetzt veröffentlichen“ startet den Lauf."))
       .catch(e => say("Nicht gespeichert: " + (typeof errText === "function" ? errText(e) : ((e && e.message) || String(e)))))
       .then(() => { b.disabled = false; });
     return true;
