@@ -14,7 +14,7 @@ function make(o){
       repoInfo: async () => ({permissions:{push:o.push !== false}}), createBranch: async (n, f) => { calls.push({createBranch:n, from:f}); if (o.exists) throw {status:422, message:"Reference already exists"}; },
       pushFiles: async (b, f, m, a, r) => { calls.push({pushFiles:b, files:f, message:m, action:a, removes:r}); if (o.pushFail && b === "main") throw {message:"geschützter Branch"}; }}}, console};
   vm.createContext(ctx); vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  vm.runInContext(read("web/buch-anlegen-web.js") + "\nthis.api = {bookSlug, setProjectFields, setStructureFields, bookFormData, bookNameCheck, bookCreate, bookCreateOpen};", ctx);
+  vm.runInContext(read("web/buch-anlegen-web.js") + "\nthis.api = {bookSlug, setProjectFields, setStructureFields, bookFormData, bookNameCheck, bookCreate, bookCreateOpen, bookIdeaTitle, bookIdeaFile, bookIdeaExtra};", ctx);
   return {ctx, calls};
 }
 (async () => {
@@ -71,5 +71,17 @@ function make(o){
   ({ctx, calls} = make({series:SER, pushFail:true})); await ctx.api.bookCreate({working_title:"Drei", series_id:"ser-a"}); assert.equal(ctx.S.msg.kind, "warn"); assert.match(ctx.S.msg.html, /geschützter Branch/); assert.equal(ctx.S.lib.books.at(-1).branch, "buch/drei");
   // Aktionen angemeldet; „öffnen“ zeigt das Formular
   assert.equal(typeof ctx.GW_PORTS.actions["library.book.create"], "function"); ({ctx, calls} = make()); await ctx.api.bookCreateOpen({}); assert.equal(calls.at(-1).form, "buch-anlegen");
+  // Idee als Einstieg (#1680): Titel aus den ersten Wörtern, Notiz ideen/start.md im selben Commit, nur ein Ideentext genügt
+  assert.equal(ctx.api.bookIdeaTitle("Ein Roman über zwei Schwestern am Meer, die sich nach Jahren wiedersehen.\nMehr Text"), "Ein Roman über zwei Schwestern am");
+  assert.equal(ctx.api.bookIdeaTitle("  \n "), ""); assert.equal(ctx.api.bookIdeaTitle("„Meer!“"), "Meer");
+  assert.equal(ctx.api.bookIdeaFile("  "), ""); assert.match(ctx.api.bookIdeaFile("Lose Gedanken"), /^# Idee zum Buch\n\n_Notiz aus dem Einstieg, kein Manuskript._\n\nLose Gedanken\n$/);
+  assert.match(ctx.api.bookIdeaExtra("Hallo <b>"), /id="gw-idea"[^>]*>Hallo &lt;b&gt;|id="gw-idea"/);
+  ({ctx, calls} = make()); await ctx.api.bookCreate({idea:"Zwei Schwestern am Meer. Sie sehen sich wieder."});
+  const pfi = calls.find(c => c.pushFiles); assert.equal(calls.some(c => c.createBranch === "buch/zwei-schwestern-am-meer"), true, "Titel aus der Idee");
+  assert.equal(calls.filter(c => c.pushFiles).length, 1); assert.equal(pfi.files.find(f => f.path === "ideen/start.md").content.includes("Zwei Schwestern am Meer."), true);
+  assert.match(ctx.S.msg.html, /ideen\/start\.md/); assert.match(ctx.S.msg.html, /Erzählstimme, KI-Dienst und Freigabestufe/); assert.equal(ctx.S.bookIdea, "");
+  ({ctx, calls} = make()); await ctx.api.bookCreate({working_title:"Ohne Idee"}); assert.equal(calls.find(c => c.pushFiles).files.some(f => f.path === "ideen/start.md"), false);
+  ({ctx, calls} = make()); await ctx.api.bookCreate({idea:"", working_title:""}); assert.match(calls.at(-1).d.ERROR_TEXT, /Arbeitstitel fehlt/);
+  ({ctx, calls} = make()); await ctx.api.bookCreateOpen({idea:"Meine Idee", working_title:"Meine Idee"}); assert.equal(ctx.S.bookIdea, "Meine Idee"); assert.match(calls.at(-1).form === "buch-anlegen" ? JSON.stringify(calls.at(-1).d) : "", /Meine Idee/);
   console.log("buch-anlegen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
