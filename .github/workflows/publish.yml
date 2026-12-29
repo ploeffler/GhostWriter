@@ -38,8 +38,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Abhängigkeiten installieren
-        run: pip install -q pyyaml jsonschema
+      - name: Werkzeuge installieren
+        run: pip install -r scripts/docsite/requirements.txt
       - name: Ziele und Einstellungen prüfen
         run: python3 scripts/plugins.py library .
       - name: Umfang aus den Eingaben
@@ -73,6 +73,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/plugins.py library-run publish . "${args[@]}"
       - name: Stand je Ziel sichern
+        # Auch wenn ein Ziel rot endet: der Stand gehört auf die Karte, sonst zeigt sie weiter den alten Lauf.
+        # Der Lauf selbst bleibt rot, weil der Schritt davor fehlschlägt.
+        if: always()
         run: |
           if [ ! -f plugins/publish/status.yml ]; then
             echo "Kein Stand geschrieben (kein Ziel gelaufen)."
@@ -86,4 +89,5 @@ jobs:
             exit 0
           fi
           git commit -m "Veröffentlichen: Stand vom $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git pull --rebase
           git push

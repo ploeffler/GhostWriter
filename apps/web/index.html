@@ -6506,7 +6506,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.1.0", APP_BUILD = "ca60a0d8d04b", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.1.0", APP_BUILD = "b70b156ea413", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -7650,8 +7650,10 @@ function libTargetKlick(ev){
   libTargetRun(card, b.dataset.apply === "1").then(res => {
     if (res.cancelled) { say("Abgebrochen; nichts gestartet."); return; }
     if (res.started) {
-      say("Lauf gestartet: Actions → „Veröffentlichen“; der Stand erscheint nach dem Lauf auf der Karte.");
-      S.msg = {kind:"ok", html:`Lauf gestartet: die Action <code>${esc(LIB_TARGET_WORKFLOW)}</code> veröffentlicht „${esc(card.dataset.target)}“; der Stand erscheint nach dem Lauf auf der Karte.`};
+      const was = b.dataset.apply === "1" ? "Lauf gestartet" : "Probelauf gestartet";
+      say(`${was}: Actions → „Veröffentlichen“; der Stand erscheint nach dem Lauf auf der Karte.`);
+      S.msg = {kind:"ok", html:`${was}: die Action <code>${esc(LIB_TARGET_WORKFLOW)}</code> `
+        + `${b.dataset.apply === "1" ? "veröffentlicht" : "prüft"} „${esc(card.dataset.target)}“; der Stand erscheint nach dem Lauf auf der Karte.`};
     } else {
       say((res.copied ? "Befehl kopiert: " : "Befehl: ") + res.command + " – im Chat ausführen; ohne --apply ist es ein Probelauf.");
       S.msg = {kind:"warn", html:`Die Action ließ sich nicht starten (${esc(typeof errText === "function" ? errText(res.error) : ((res.error && res.error.message) || String(res.error)))}). `

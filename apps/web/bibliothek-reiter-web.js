@@ -322,8 +322,10 @@ function libTargetKlick(ev){
   libTargetRun(card, b.dataset.apply === "1").then(res => {
     if (res.cancelled) { say("Abgebrochen; nichts gestartet."); return; }
     if (res.started) {
-      say("Lauf gestartet: Actions → „Veröffentlichen“; der Stand erscheint nach dem Lauf auf der Karte.");
-      S.msg = {kind:"ok", html:`Lauf gestartet: die Action <code>${esc(LIB_TARGET_WORKFLOW)}</code> veröffentlicht „${esc(card.dataset.target)}“; der Stand erscheint nach dem Lauf auf der Karte.`};
+      const was = b.dataset.apply === "1" ? "Lauf gestartet" : "Probelauf gestartet";
+      say(`${was}: Actions → „Veröffentlichen“; der Stand erscheint nach dem Lauf auf der Karte.`);
+      S.msg = {kind:"ok", html:`${was}: die Action <code>${esc(LIB_TARGET_WORKFLOW)}</code> `
+        + `${b.dataset.apply === "1" ? "veröffentlicht" : "prüft"} „${esc(card.dataset.target)}“; der Stand erscheint nach dem Lauf auf der Karte.`};
     } else {
       say((res.copied ? "Befehl kopiert: " : "Befehl: ") + res.command + " – im Chat ausführen; ohne --apply ist es ein Probelauf.");
       S.msg = {kind:"warn", html:`Die Action ließ sich nicht starten (${esc(typeof errText === "function" ? errText(res.error) : ((res.error && res.error.message) || String(res.error)))}). `

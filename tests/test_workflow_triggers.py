@@ -199,4 +199,15 @@ class PublishWorkflowTest(unittest.TestCase):
     def test_state_is_committed(self):
         text = str(self.steps()[-1].get('run') or '')
         self.assertIn('plugins/publish/status.yml', text)
+        self.assertIn('git pull --rebase', text, 'erst aufholen, dann schieben')
         self.assertIn('git push', text)
+
+    def test_state_is_saved_even_when_a_target_fails(self):
+        # Endet library-run rot, muss der Stand trotzdem auf die Karte; der Lauf bleibt rot (Schritt davor).
+        self.assertEqual(self.steps()[-1].get('if'), 'always()')
+        self.assertNotIn('if', self.steps()[-2], 'der Lauf selbst bleibt ohne Bedingung')
+
+    def test_tools_like_the_site_workflow(self):
+        # build_site.py braucht die Werkzeuge aus scripts/docsite/requirements.txt (wie site.yml).
+        install = next(s for s in self.steps() if s.get('name') == 'Werkzeuge installieren')
+        self.assertEqual(install['run'], 'pip install -r scripts/docsite/requirements.txt')
