@@ -20,6 +20,11 @@ check    Prüft, ob eine Auflage gebaut werden kann: mindestens ein freigegebene
          freigegebenen Text. Exit-Code 1 mit Liste der Gründe, sonst 0.
          Nicht freigegebene Teile von Vor- und Nachspann werden als Hinweis
          genannt (ⓘ), verhindern die Auflage aber nicht; sie fehlen darin.
+         Das Format der Vorderseite prüft build_cover.front_problems mit
+         derselben Regel und Toleranz wie beim Bau (#1964), solange die
+         gewählten Formate sie nutzen; diese Prüfung läuft auch ohne den
+         persönlichen Inhaltsnachweis, damit ein unpassendes Cover vor der
+         Freigabe auffällt und nicht erst beim Bauen.
 manuscript  Arbeitsstand für „Manuskript ausgeben“ (#260): alle Kapitel (oder eines)
          wie im Probedruck; Abschnitte ohne Manuskript erscheinen als Block
          „Geplant“ mit Ziel und Kurzbeschreibung in Stichworten, erledigten
@@ -774,13 +779,16 @@ def main(argv):
     base, config = load(args.project)
     edition = args.edition if args.edition is not None else (config['project'].get('current_edition') or 0)
 
+    proof_ok = True
     if args.what in ('book', 'check', 'chapter'):
         import approval_authority
         try:
             approval_authority.verify(base, edition, config)
         except approval_authority.AuthorityError:
-            print('✗ Persönlicher Inhaltsnachweis fehlt oder ist ungültig; Probedruck/Lesefassung verwenden.', file=sys.stderr)
-            return 1
+            proof_ok = False
+            if args.what != 'check':   # check prüft das Format der Vorderseite auch ohne Nachweis (#1964)
+                print('✗ Persönlicher Inhaltsnachweis fehlt oder ist ungültig; Probedruck/Lesefassung verwenden.', file=sys.stderr)
+                return 1
 
     if args.what == 'reading':
         if not args.key:
@@ -816,7 +824,13 @@ def main(argv):
         parts = book_parts(base, config)
         matter = matter_parts(base, config)
         if args.what == 'check':
-            found = problems(parts, config, matter, base)
+            import build_cover
+            found = build_cover.front_problems(base, config)   # #1964: Format der Vorderseite
+            if proof_ok:
+                found += problems(parts, config, matter, base)
+            else:
+                found.append('Persönlicher Inhaltsnachweis fehlt oder ist ungültig; Inhalt und Freigaben ungeprüft. '
+                             'Probedruck/Lesefassung verwenden.')
             for line in found:
                 print(f'✗ {line}')
             for line in matter_notes(matter):

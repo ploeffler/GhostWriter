@@ -477,12 +477,18 @@ def front_source(base, config):
     return ('template' if template else None), None, notes
 
 
-def pdf_size(path):
-    """Größe der ersten Seite einer PDF in mm: TrimBox (Endformat), ohne sie MediaBox (pdfinfo zeigt dann dieselbe)."""
-    out = subprocess.run(['pdfinfo', '-box', str(path)], capture_output=True, text=True).stdout
+def pdf_size(path, name=None):
+    """Größe der ersten Seite einer PDF in mm: TrimBox (Endformat), ohne sie MediaBox (pdfinfo zeigt dann dieselbe).
+    Fehlt pdfinfo, bricht es mit einer Meldung ab statt mit einem Traceback; `name` benennt die Quelle in der Meldung."""
+    label = name or path.name
+    try:
+        out = subprocess.run(['pdfinfo', '-box', str(path)], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        raise SystemExit(f'{label}: Seitengröße nicht prüfbar, weil pdfinfo (poppler-utils) fehlt. '
+                         'Paket installieren oder die Vorderseite als Bild hinterlegen.') from None
     m = re.search(r'TrimBox:\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)', out)
     if not m:
-        raise SystemExit(f'{path.name}: Seitengröße nicht lesbar (beschädigte PDF?)')
+        raise SystemExit(f'{label}: Seitengröße nicht lesbar (beschädigte PDF?)')
     x0, y0, x1, y1 = (float(v) for v in m.groups())
     return (x1 - x0) / BP, (y1 - y0) / BP
 
@@ -516,6 +522,46 @@ def front_fit(sw, sh, w, h, physical=True, name='Vorderseite'):
         trim = (0, cut, 0, cut)
     note = f'{name} ({shown}) auf {w} × {h} mm skaliert' + (', Überstand mittig weggelassen' if cut > 0.005 * max(sw, sh) else '')
     return trim, (note if physical or cut > 0.005 * max(sw, sh) else '')
+
+
+def front_used(config, formats=None):
+    """Nutzen die gewählten Formate die Vorderseite (#1964)? EPUB-Cover oder Bildschirm-PDF mit
+    `typesetting.pdf_cover: always`; Druck-PDF, Broschüre, DOCX und der Umschlag enthalten sie nie."""
+    ts = dict(TYPESETTING_DEFAULT)
+    ts.update(config.get('typesetting') or {})
+    chosen = list(ts.get('formats') or [] if formats is None else formats)
+    return 'epub' in chosen or ('pdf' in chosen and ts.get('pdf_cover') == 'always')
+
+
+def front_problems(base, config, formats=None):
+    """Formatprüfung der Vorderseite ohne Satz (#1964): Hindernisse als Liste, leer wenn sie passt.
+    Dieselbe Regel, Toleranz und Meldung wie beim Bau (front_fit, FRONT_TOLERANCE), Bild und PDF samt Beschnitt;
+    geprüft wird nur, wenn die gewählten Formate die Vorderseite nutzen (front_used). Ein fehlendes oder nicht
+    lesbares Cover ist ebenfalls ein Hindernis, denn der Bau bricht daran ab; fehlt pdfinfo, wird die PDF-Größe
+    hier nicht geprüft und das als Hindernis gemeldet, statt still als passend zu gelten (#1964)."""
+    if not front_used(config, formats):
+        return []
+    kind, path, notes = front_source(base, config)
+    if kind is None:
+        return list(notes)
+    if kind == 'template':   # die Vorlage entsteht im Buchformat
+        return []
+    try:
+        rel = path.relative_to(base).as_posix()
+    except ValueError:   # cover.front außerhalb des Buchordners
+        rel = path.as_posix()
+    pdf = path.suffix.lower() == '.pdf'
+    try:
+        size = pdf_size(path, f'Vorderseite {rel}') if pdf else image_size(path)
+        if not size:
+            raise SystemExit(f'Vorderseite {rel}: Bildgröße nicht lesbar (nur PNG oder JPEG)')
+        ts = dict(TYPESETTING_DEFAULT)
+        ts.update(config.get('typesetting') or {})
+        w, h = PAGE.get(ts['page_size'], PAGE['a5'])
+        front_fit(*size, w, h, physical=pdf, name=f'Vorderseite {rel}')
+    except SystemExit as e:
+        return [str(e)]
+    return []
 
 
 def front_tex(src, size, window, w, h, pdf=True, blank=True):

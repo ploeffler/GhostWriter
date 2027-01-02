@@ -376,7 +376,7 @@ async function gegenlesenFall(book) {
 
   // c) Auflage: die Voraussetzungen kommen aus dem Buch, das Paket wird angelegt.
   ctx.S.idx = {chapters: [{id: "ch-1", number: 1, title: "Ankunft", status: "approved", markers: {}, sections: [{id: "sec-1", number: "1.1", title: "Hafen", status: "approved"}]}], matter: []};
-  assert.deepEqual(plain(ctx.api.auCheck()), [], "abgeschlossen, freigegeben, ohne Marker: kein Hindernis");
+  assert.deepEqual(plain(await ctx.api.auCheck()), [], "abgeschlossen, freigegeben, ohne Marker: kein Hindernis");
   assert.equal(ctx.api.auEditionNo(), 3);
   assert.equal(ctx.api.auDefaults().name, "Testbuch – Auflage 3");
   const angelegt = await ctx.api.auflageCreate({name: "Testbuch – Auflage 3", tag: "testbuch-auflage-3", date: "2026-12-24", formats: ["pdf", "epub"], notes: "- Kapitel 1 überarbeitet"});
