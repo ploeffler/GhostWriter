@@ -30,7 +30,7 @@ vm.createContext(ctx);
 vm.runInContext(read("web/vendor/js-yaml.min.js"), ctx);
 ctx.window.jsyaml = ctx.jsyaml;
 vm.runInContext(read("shared/s15-ki-laeufe.js") + "\n" + read("web/markieren-web.js") +
-  "\nthis.api = {kiTextPrompt, kiTextParse, kiTextQueue, kiTextCheck, markKiSection, markKiApplyRange, anchorOf, anchorFind, MARK_ACTIONS, MARK_KI};", ctx);
+  "\nthis.api = {kiTextPrompt, kiTextParse, kiTextQueue, kiTextCheck, markKiSection, markKiApplyRange, anchorOf, anchorFind, MARK_ACTIONS, MARK_KI, KI_TEXT_RICHTUNG};", ctx);
 const X = ctx.api;
 
 (async () => {
@@ -45,10 +45,37 @@ const X = ctx.api;
   assert.match(X.kiTextPrompt("research", anchor, ""), /Recherchiere ausschließlich/);
   assert.match(X.kiTextPrompt("check", anchor, ""), /Prüfe ausschließlich/);
 
+  // Beschreiben (#1969): Sinneseindrücke zur Stelle, passend zu Figur, Ort und Stil, mit Varianten
+  const beschreiben = X.kiTextPrompt("describe", anchor, "");
+  assert.match(beschreiben, /\[KI-Textstelle: describe\] Beschreiben/);
+  assert.match(beschreiben, /Sinneseindrücken \(Sehen, Hören, Riechen, Tasten und Schmecken\)/);
+  assert.match(beschreiben, /zu Figur, Ort und Stil/);
+  assert.match(beschreiben, /erfundenen Figurenfakten, Orte, Namen oder Quellen/);
+  assert.match(beschreiben, /KI-typische Muster/);
+  assert.match(beschreiben, /ein bis drei Varianten, jede in einem eigenen <<<NEU-Block/, "mehrere Varianten werden verlangt");
+  assert.equal((beschreiben.match(/<<<NEU\n/g) || []).length, 3, "drei NEU-Blöcke im Format");
+  assert.match(beschreiben, /ANWEISUNG:\nkeine/);
+
+  // Ausbauen (#1969): Richtung wählbar; ohne Wahl gilt „mehr Handlung“, mit Wahl genau die gewählte
+  const ausbauen = X.kiTextPrompt("expand", anchor, "");
+  assert.match(ausbauen, /\[KI-Textstelle: expand\] Ausbauen/);
+  assert.doesNotMatch(ausbauen, /RICHTUNG:/, "ohne Wahl keine Richtungszeile im Auftrag");
+  const innen = X.kiTextPrompt("expand", anchor, "bitte langsam", {richtung:"innensicht"});
+  assert.match(innen, /RICHTUNG: mehr Innensicht/);
+  assert.match(innen, /ANWEISUNG:\nbitte langsam/);
+  assert.doesNotMatch(innen, /RICHTUNG: mehr Handlung/);
+  assert.match(X.kiTextPrompt("expand", anchor, "", {richtung:"umgebung"}), /RICHTUNG: mehr Umgebung/);
+  assert.equal(X.kiTextPrompt("expand", anchor, "", {richtung:"unsinn"}) === X.kiTextPrompt("expand", anchor, ""), true, "unbekannte Richtung fällt weg");
+  assert.deepEqual(Object.keys(X.KI_TEXT_RICHTUNG), ["handlung", "innensicht", "umgebung"]);
+
   // Ergebnis lesen: Blöcke werden getrennt und getrimmt
   const parsed = X.kiTextParse("Text\n<<<ALT\nalt\nALT>>>\n<<<NEU\nneu\nNEU>>>\n<<<BEFUND\nweil\nBEFUND>>>\nRest");
-  assert.deepEqual(JSON.parse(JSON.stringify(parsed)), {alt:"alt", neu:"neu", befund:"weil"});
-  assert.deepEqual(JSON.parse(JSON.stringify(X.kiTextParse("ohne Blöcke"))), {alt:"", neu:"", befund:""});
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)), {alt:"alt", neu:"neu", varianten:["neu"], befund:"weil"});
+  assert.deepEqual(JSON.parse(JSON.stringify(X.kiTextParse("ohne Blöcke"))), {alt:"", neu:"", varianten:[], befund:""});
+  // Mehrere Varianten: alle werden gelesen, die erste bleibt der Hauptvorschlag, höchstens drei
+  const drei = X.kiTextParse("<<<NEU\neins\nNEU>>>\n<<<NEU\nzwei\nNEU>>>\n<<<NEU\ndrei\nNEU>>>\n<<<NEU\nvier\nNEU>>>");
+  assert.deepEqual(JSON.parse(JSON.stringify(drei.varianten)), ["eins", "zwei", "drei"]);
+  assert.equal(drei.neu, "eins");
 
   // Warteschlange: nächste freie Nummer, research-Auftrag, Frage, Aktion
   const r = await X.kiTextQueue("rewrite", anchor, "kürzer");
@@ -99,7 +126,29 @@ const X = ctx.api;
   apply = X.markKiApplyRange("Wort und Wort", {quote:"Wort", before:"", after:"", paragraph:1}, "neu", "sha256:cccc");
   assert.equal(apply.ok, false); assert.equal(apply.status, "ambiguous");
 
-  assert.deepEqual(JSON.parse(JSON.stringify(X.MARK_ACTIONS.map(a => a.id))), ["marker", "ki-research", "ki-rewrite", "ki-check"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(X.MARK_ACTIONS.map(a => a.id))), ["marker", "ki-research", "ki-rewrite", "ki-describe", "ki-expand", "ki-check"]);
+
+  // Eigene Arten brauchen das Schreibrecht wie das Umformulieren; Prüfen und Recherche nicht (#1969)
+  files["chapters/ch-01/sections/sec-01.md"] = "---\napprovals:\n  writing: false\n---\n\nText.";
+  assert.equal((await X.markKiSection("describe")).ok, false);
+  assert.equal((await X.markKiSection("expand")).ok, false);
+  files["chapters/ch-01/sections/sec-01.md"] = "---\napprovals:\n  writing: true\n---\n\nText.";
+  assert.equal((await X.markKiSection("describe")).ok, true);
+  assert.equal((await X.markKiSection("expand")).ok, true);
+
+  // Ein Auftrag an eine Textstelle geht über die Action: Art und Richtung stehen in der Frage, die Nummer läuft weiter
+  captured = null;
+  const q2 = await X.kiTextQueue("expand", anchor, "langsam", {richtung:"umgebung"});
+  assert.equal(q2.name, "request-002");
+  const job2 = ctx.window.jsyaml.load(captured.files[0].content);
+  assert.match(job2.question, /KI-Textstelle: expand/); assert.match(job2.question, /RICHTUNG: mehr Umgebung/);
+  assert.equal(captured.opts.action, "research.queue");
+
+  // Ein Lauf mit mehreren Varianten kommt vollständig an, mit Kosten
+  files["chapters/ch-01/research/sec-01/run-001.md"] = "---\nrequest: request-002\ncost: 0.0021\nki_text: describe\n---\n\n# KI-Auftrag\n\n<<<ALT\neine Stelle\nALT>>>\n<<<NEU\nA\nNEU>>>\n<<<NEU\nB\nNEU>>>\n<<<BEFUND\nGeruch, Licht\nBEFUND>>>\n";
+  const besch = await X.kiTextCheck("sec-01", "request-002");
+  assert.equal(besch.status, "done"); assert.equal(besch.cost, 0.0021);
+  assert.deepEqual(JSON.parse(JSON.stringify(besch.varianten)), ["A", "B"]);
 
   console.log("ki-textstellen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

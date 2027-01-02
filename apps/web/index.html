@@ -6506,7 +6506,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.3.0", APP_BUILD = "5aec721ae985", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.3.0", APP_BUILD = "00c806afc9b2", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -24714,12 +24714,15 @@ async function markOpenMarker(ed, sel){
   type.focus();
 }
 MARK_ACTIONS.push({id: "marker", label: "Marker setzen", title: "Marker an der markierten Stelle setzen (ohne KI)", run: (ed, sel) => markOpenMarker(ed, sel)});
-/* ----- KI-Aufträge an der Markierung (#1051, Q239) -----
-   Recherche und Prüfen gehen in die Hintergrund-Warteschlange; kurzes Umformulieren läuft sofort, wenn ein Modell
-   erreichbar ist (S.sample). Das Ergebnis erscheint als Vorschlag alt/neu; übernommen wird nur nach Klick, je Stelle. */
+/* ----- KI-Aufträge an der Markierung (#1051, Q239; Beschreiben und Ausbauen #1969) -----
+   Recherche und Prüfen gehen in die Hintergrund-Warteschlange; kurzes Umformulieren, Beschreiben und Ausbauen laufen
+   sofort, wenn ein Modell erreichbar ist (S.sample). Das Ergebnis erscheint als Vorschlag alt/neu, bei Umformulieren,
+   Beschreiben und Ausbauen mit bis zu drei Varianten; übernommen wird nur nach Klick, je Stelle und je Variante. */
 const MARK_KI = {
   research:{label:"KI: Recherche", go:"Recherche starten", placeholder:"z. B. Jahr und Ort prüfen"},
   rewrite:{label:"KI: Umformulieren", go:"Vorschlag holen", placeholder:"z. B. kürzer, aktiver, ohne Floskel"},
+  describe:{label:"KI: Beschreiben", go:"Vorschlag holen", placeholder:"z. B. nur Geräusche und Gerüche dieser Szene"},
+  expand:{label:"KI: Ausbauen", go:"Vorschlag holen", placeholder:"z. B. näher an der Figur bleiben"},
   check:{label:"KI: Prüfen", go:"Prüfung starten", placeholder:"z. B. Fakten, Kontinuität, Sprache"},
   chat:{label:"Chat-Vorschlag", go:"", placeholder:""}
 };
@@ -24745,9 +24748,17 @@ function markKiGrund(){
 function markKiLaeuftText(weg){
   return weg === "openhands" ? "OpenHands arbeitet am Auftrag …" : weg === "browser" ? "Das Modell formuliert …" : "Der Dienst antwortet …";
 }
-/* Die Rolle beim Dienst: Recherche und Prüfung haben einen eigenen Systemtext, Umformulieren bleibt beim
-   allgemeinen; die Anweisung selbst steht im Auftrag und gilt in jedem Fall. */
-const MARK_KI_ROLLE = {research:"recherche", check:"analyse", rewrite:"chat"};
+/* Die Rolle beim Dienst: Recherche und Prüfung haben einen eigenen Systemtext, Umformulieren, Beschreiben und
+   Ausbauen bleiben beim allgemeinen; die Anweisung selbst steht im Auftrag und gilt in jedem Fall. */
+const MARK_KI_ROLLE = {research:"recherche", check:"analyse", rewrite:"chat", describe:"chat", expand:"chat"};
+/* Diese Arten ändern Text und brauchen deshalb das Schreibrecht am Abschnitt (#1051, #1969). */
+const MARK_KI_SCHREIBT = ["rewrite", "chat", "describe", "expand"];
+/* Eigener Systemtext für diese Arten (#1969): Die allgemeine Rolle „chat“ verlangt knappe Antworten und passt zum
+   Ausbauen nicht; hier gilt eine Stelle, der Stil der Umgebung und keine erfundenen Fakten. */
+const MARK_KI_SYSTEM = "Du überarbeitest genau eine markierte Stelle eines Buchmanuskripts und antwortest auf Deutsch, "
+  + "nur im verlangten Format. Ändere nichts außerhalb der markierten Stelle, erfinde keine Figurenfakten, Orte, Namen, "
+  + "Zahlen oder Quellen und triff den Stil der Umgebung. Vermeide KI-typische Muster: ankündigende Schlusssätze, "
+  + "zusammenfassende Formeln, Dreierreihen von Adjektiven, erklärende Moral am Absatzende, Floskeln.";
 /* Ein Auftrag, ein Ergebnis: `opts.art` wählt die Rolle, `opts.system` den Systemtext, `opts.maxTokens` die Länge. */
 async function markKiZug(prompt, opts){
   opts = opts || {}; const weg = markKiWeg();
@@ -24767,28 +24778,44 @@ async function markKiSection(kind){
   try {
     const f = await getFile(x.s.path, S.readRef, true), h = front(f.text), ap = h.approvals || {};
     if (ap.section) return {ok:false, msg:"Der Abschnitt ist abgeschlossen. Zum Bearbeiten zuerst wieder öffnen."};
-    if (kind === "rewrite" || kind === "chat"){
+    if (MARK_KI_SCHREIBT.includes(kind)){
       const waived = (((S.cfg || {}).workflow || {}).require_section_writing_approval === false);
       if (!(ap.writing || waived)) return {ok:false, msg:"KI-Änderungen sind für diesen Abschnitt nicht erlaubt. Erlaube zuerst das Schreiben."};
     }
     return {ok:true};
   } catch (e) { return {ok:false, msg:"Rechte nicht prüfbar: " + ((e && e.message) || e)}; }
 }
-/* Das Formular eines KI-Auftrags: Anweisung, bei „Umformulieren“ die vier Arten der Formulierungshilfe und,
-   wenn „Recherche“ keinen Dienst mit Websuche hat, der Weg über GitHub als eigener Knopf. */
-function markKiPanelHtml(kind, info, a, ohneRecherche, grund){
-  const quote = String((a && a.quote) || "");
-  const arten = kind === "rewrite" && MARK_KI_ARTEN.length
-    ? `<label class="gw-bs-row" for="gw-ki-art"><span>Art</span><select class="in" id="gw-ki-art">${MARK_KI_ARTEN.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select></label>`
+/* Die Wahl im Formular: beim Umformulieren die vier Arten der Formulierungshilfe, beim Ausbauen die Richtung (#1969). */
+function markKiArten(kind){
+  if (kind === "rewrite" && MARK_KI_ARTEN.length) return MARK_KI_ARTEN;
+  if (kind === "expand" && typeof KI_TEXT_RICHTUNG === "object" && KI_TEXT_RICHTUNG) return Object.keys(KI_TEXT_RICHTUNG).map(id => ({id, label:KI_TEXT_RICHTUNG[id].label}));
+  return [];
+}
+function markKiArtHinweis(kind, id){
+  if (kind === "rewrite" && typeof frmArt === "function"){ try { return String(frmArt(id).hinweis || ""); } catch (e) { return ""; } }
+  if (kind === "expand" && typeof KI_TEXT_RICHTUNG === "object" && KI_TEXT_RICHTUNG && KI_TEXT_RICHTUNG[id]) return String(KI_TEXT_RICHTUNG[id].hinweis || "");
+  return "";
+}
+/* Ist ein Auftrag über GitHub möglich? Die Action braucht einen Anbieter mit Websuche (wie bei „Recherche“). */
+async function markKiReihenMoeglich(){
+  try { return !!(typeof webProvider === "function" && await webProvider()); } catch (e) { return false; }
+}
+/* Das Formular eines KI-Auftrags: Anweisung, die Wahl der Art bzw. Richtung und, wenn kein Dienst antworten kann,
+   der Weg über GitHub als eigener Knopf. */
+function markKiPanelHtml(kind, info, a, ohneWeg, grund, kannReihen){
+  const quote = String((a && a.quote) || ""), arten = markKiArten(kind);
+  const reihen = kannReihen === undefined ? kind === "research" : !!kannReihen;
+  const wahl = arten.length
+    ? `<label class="gw-bs-row" for="gw-ki-art"><span>${kind === "expand" ? "Richtung" : "Art"}</span><select class="in" id="gw-ki-art">${arten.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}</select></label>`
     : "";
   return `<div class="gw-bs-head"><b>${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
     + `<p class="dim gw-mkp-q">Markiert: „${esc(quote.length > 160 ? quote.slice(0, 160) + " …" : quote)}“</p>`
-    + arten
+    + wahl
     + `<label class="gw-bs-row" for="gw-ki-instr"><span>Anweisung <span class="dim">(freiwillig)</span></span><input class="in" id="gw-ki-instr" maxlength="300" autocomplete="off" placeholder="${esc(info.placeholder)}"></label>`
     + `<div class="gw-bs-check" role="status" aria-live="polite">${esc(grund || "")}</div>`
     + `<div class="gw-bs-actions">`
-    + `<button type="button" class="btn pri" data-ki="go"${ohneRecherche ? " hidden" : ""}>${esc(info.go)}</button>`
-    + (kind === "research" ? `<button type="button" class="btn" data-ki="queue"${ohneRecherche ? "" : " hidden"}>Über GitHub einreihen</button>` : "")
+    + `<button type="button" class="btn pri" data-ki="go"${ohneWeg ? " hidden" : ""}>${esc(info.go)}</button>`
+    + (reihen ? `<button type="button" class="btn" data-ki="queue"${ohneWeg ? "" : " hidden"}>Über GitHub einreihen</button>` : "")
     + `<button type="button" class="btn" data-ki="close">Abbrechen</button></div>`;
 }
 async function markOpenKi(ed, sel, kind){
@@ -24796,34 +24823,38 @@ async function markOpenKi(ed, sel, kind){
   markClosePanel(false);
   const cm = ed.codemirror, info = MARK_KI[kind];
   const a = anchorOf(sel.value, sel.from, sel.to, typeof sha16 === "function" ? await sha16(sel.value) : null); if (!a) return;
-  /* „Recherche“ ohne Dienst mit Websuche: der Grund steht sofort da, der Weg über GitHub ist ein eigener Klick. */
-  const ohneRecherche = kind === "research" && markKiRechercheWeg() === "keiner";
-  const grund = ohneRecherche ? "Kein Dienst mit Websuche eingeschaltet. " + markKiGrund() : "";
+  /* Ohne Dienst steht der Grund sofort da; der Weg über GitHub ist ein eigener Klick (#1872, #1969). */
+  const wegJetzt = kind === "research" ? markKiRechercheWeg() : markKiWeg();
+  const ohneWeg = wegJetzt === "keiner", reihen = ohneWeg && await markKiReihenMoeglich();
+  const grund = ohneWeg ? (kind === "research" ? "Kein Dienst mit Websuche eingeschaltet. " : "") + markKiGrund()
+    + (reihen ? "" : " Ein Auftrag über GitHub braucht einen Anbieter mit Websuche.") : "";
   const p = document.createElement("section"); p.className = "gw-bs gw-mkp"; p.setAttribute("aria-label", info.label);
-  p.innerHTML = markKiPanelHtml(kind, info, a, ohneRecherche, grund);
+  p.innerHTML = markKiPanelHtml(kind, info, a, ohneWeg, grund, reihen);
   cm.getWrapperElement().parentNode.before(p); MARK_UI.panel = p; MARK_UI.ed = ed; MARK_UI.sel = a;
   const instr = p.querySelector("#gw-ki-instr"), go = p.querySelector('[data-ki="go"]'), art = p.querySelector("#gw-ki-art");
   const status = t => { const el = p.querySelector(".gw-bs-check"); if (el) el.textContent = t; };
-  /* Der Auftrag: eigene Anweisung, sonst die Art der Formulierungshilfe (Vorschlag 5 des Issues: ein Weg). */
-  const auftrag = () => {
-    const eigen = String(instr.value || "").trim();
-    let hinweis = "";
-    if (art && typeof frmArt === "function"){ try { hinweis = frmArt(art.value).hinweis; } catch (e) {} }
-    return kiTextPrompt(kind, a, eigen || hinweis);
+  /* Der Auftrag: eigene Anweisung; beim Umformulieren sonst die Art der Formulierungshilfe, beim Ausbauen die
+     Richtung als eigene Zeile im Auftrag (#1051, #1969). Die Teile gehen auch in den Auftrag über GitHub. */
+  const auftragTeile = () => {
+    const eigen = String(instr.value || "").trim(), wahl = art ? String(art.value || "") : "";
+    if (kind === "expand") return {instruction:eigen, opts:{richtung:wahl}};
+    return {instruction:eigen || (wahl ? markKiArtHinweis(kind, wahl) : ""), opts:{}};
   };
+  const auftrag = () => { const t = auftragTeile(); return kiTextPrompt(kind, a, t.instruction, t.opts); };
   const check = async () => {
     const name = p.dataset.name; if (!name) return;
     status("Wird nachgesehen …");
     try {
       const r = await kiTextCheck(S.sec && S.sec.id, name);
-      if (r.status === "done") return markKiProposal(ed, a, r.alt || a.quote, {neu:r.neu, befund:r.befund, cost:r.cost, job:name}, kind);
+      if (r.status === "done") return markKiProposal(ed, a, r.alt || a.quote, {neu:r.neu, varianten:r.varianten, befund:r.befund, cost:r.cost, job:name}, kind);
       status(r.status === "waiting_budget" ? "Der Auftrag wartet auf KI-Budget." : r.status === "open" ? "Der Auftrag läuft noch." : "Noch kein Ergebnis. Später noch einmal nachsehen.");
     } catch (e) { status("Nachsehen fehlgeschlagen: " + ((e && e.message) || e)); }
   };
   const queue = async () => {
     if (go) go.disabled = true; status("Der Auftrag wird eingereiht …");
     try {
-      const q = await kiTextQueue(kind, a, String(instr.value || "").trim());
+      const teile = auftragTeile();
+      const q = await kiTextQueue(kind, a, teile.instruction, teile.opts);
       p.dataset.name = q.name;
       p.innerHTML = `<div class="gw-bs-head"><b>${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
         + `<p class="dim gw-mkp-q">Markiert: „${esc(a.quote.length > 160 ? a.quote.slice(0, 160) + " …" : a.quote)}“</p>`
@@ -24839,14 +24870,20 @@ async function markOpenKi(ed, sel, kind){
     if (f.status === "partial") return status("Der markierte Text wurde inzwischen geändert. Markiere die Stelle neu.");
     const ok = await markKiSection(kind); if (!ok.ok) return status(ok.msg);
     const weg = kind === "research" ? markKiRechercheWeg() : markKiWeg();
-    if (weg === "keiner"){ status("Kein Dienst: " + markKiGrund()); if (kind === "research"){ if (go) go.hidden = true; const q = p.querySelector('[data-ki="queue"]'); if (q) q.hidden = false; } return; }
+    if (weg === "keiner"){
+      status("Kein Dienst: " + markKiGrund());
+      if (go) go.hidden = true; const q = p.querySelector('[data-ki="queue"]'); if (q) q.hidden = false;
+      return;
+    }
     if (go) go.disabled = true; status(markKiLaeuftText(weg));
     try {
-      const r = await markKiZug(auftrag(), {art:kind, maxTokens:900});
-      const text = String(r.text || ""), parsed = kiTextParse(text), neu = String(parsed.neu || "").trim();
+      const opts = {art:kind, maxTokens:KI_TEXT_MIT_VARIANTEN.includes(kind) ? 1400 : 900};
+      if (MARK_KI_SCHREIBT.includes(kind)) opts.system = MARK_KI_SYSTEM;
+      const r = await markKiZug(auftrag(), opts);
+      const text = String(r.text || ""), parsed = kiTextParse(text), varianten = parsed.varianten || [];
       if (r.offen || (!text && !parsed.befund)){ if (go) go.disabled = false; return status("Der Lauf ist noch nicht zu Ende. Sieh später noch einmal nach."); }
-      if (!neu) return markKiProposal(ed, a, a.quote, {neu:"", befund:parsed.befund || kiTextPlain(text), cost:r.cost}, kind);
-      return markKiProposal(ed, a, a.quote, {neu, befund:parsed.befund, cost:r.cost}, kind);
+      if (!varianten.length) return markKiProposal(ed, a, a.quote, {varianten:[], befund:parsed.befund || kiTextPlain(text), cost:r.cost}, kind);
+      return markKiProposal(ed, a, a.quote, {varianten, befund:parsed.befund, cost:r.cost}, kind);
     } catch (e) { if (go) go.disabled = false; status((e && e.message) || "Der Auftrag ließ sich nicht ausführen."); }
   };
   p.addEventListener("click", async ev => {
@@ -24864,24 +24901,39 @@ function markKiApplyRange(text, anchor, neu, baseNow){
   if (f.status !== "exact" && f.status !== "moved") return {ok:false, status:f.status};
   return {ok:true, from:f.from, to:f.to, text:text.slice(0, f.from) + neu + text.slice(f.to)};
 }
-function markKiProposal(ed, anchor, oldText, data, kind){
-  const cm = ed.codemirror, info = MARK_KI[kind] || {label:"Vorschlag"}, neu = String(data.neu || "").trim(), old = String(oldText || "");
-  markClosePanel(false);
-  const p = document.createElement("section"); p.className = "gw-bs gw-mkp"; p.setAttribute("aria-label", info.label + " – Vorschlag");
-  p.innerHTML = `<div class="gw-bs-head"><b>Vorschlag · ${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
+/* Die Varianten eines Vorschlags: der erste Block ist der Hauptvorschlag, weitere stehen zur Wahl (#1969). */
+function markKiVarianten(data){
+  const out = (Array.isArray(data && data.varianten) ? data.varianten : []).map(v => String(v || "").trim()).filter(Boolean);
+  if (!out.length){ const eins = String((data && data.neu) || "").trim(); if (eins) out.push(eins); }
+  return out.slice(0, 3);
+}
+/* Vorschlag alt/neu mit Gegenüberstellung; je Variante ein eigener Knopf, übernommen wird immer nur eine (#1969). */
+function markKiProposalHtml(kind, oldText, data){
+  const info = MARK_KI[kind] || {label:"Vorschlag"}, old = String(oldText || ""), varianten = markKiVarianten(data);
+  const mehrere = varianten.length > 1;
+  return `<div class="gw-bs-head"><b>Vorschlag · ${esc(info.label)}</b> <button type="button" class="link" data-ki="close">Schließen</button></div>`
     + `<p class="dim gw-mkp-q">Markiert: „${esc(old.length > 160 ? old.slice(0, 160) + " …" : old)}“</p>`
     + `<div class="gw-bs-src"><b>Alt</b>\n${esc(old)}</div>`
-    + `<div class="gw-bs-src"><b>Neu</b>\n${esc(neu || "(keine Änderung vorgeschlagen)")}</div>`
+    + (varianten.length ? varianten.map((v, i) => `<div class="gw-bs-src"><b>${mehrere ? "Variante " + (i + 1) : "Neu"}</b>\n${esc(v)}</div>`
+        + (mehrere ? `<div class="gw-bs-actions"><button type="button" class="btn pri" data-ki="apply" data-variante="${i}">Variante ${i + 1} übernehmen</button></div>` : "")).join("")
+      : `<div class="gw-bs-src"><b>Neu</b>\n${esc("(keine Änderung vorgeschlagen)")}</div>`)
     + (data.befund ? `<div class="gw-bs-src"><b>Befund</b>\n${esc(data.befund)}</div>` : "")
     + (data.cost != null && data.cost !== "" ? `<p class="dim" style="margin:6px 0">Kosten laut Lauf: ${esc(String(data.cost).replace(".", ","))}</p>` : "")
     + `<div class="gw-bs-check" data-ki-msg role="status" aria-live="polite"></div>`
-    + `<div class="gw-bs-actions">${neu ? '<button type="button" class="btn pri" data-ki="apply">Übernehmen</button> ' : ""}<button type="button" class="btn" data-ki="close">Verwerfen</button></div>`;
+    + `<div class="gw-bs-actions">${varianten.length && !mehrere ? '<button type="button" class="btn pri" data-ki="apply" data-variante="0">Übernehmen</button> ' : ""}<button type="button" class="btn" data-ki="close">Verwerfen</button></div>`;
+}
+function markKiProposal(ed, anchor, oldText, data, kind){
+  const cm = ed.codemirror, info = MARK_KI[kind] || {label:"Vorschlag"}, varianten = markKiVarianten(data);
+  markClosePanel(false);
+  const p = document.createElement("section"); p.className = "gw-bs gw-mkp"; p.setAttribute("aria-label", info.label + " – Vorschlag");
+  p.innerHTML = markKiProposalHtml(kind, oldText, data);
   cm.getWrapperElement().parentNode.before(p); MARK_UI.panel = p; MARK_UI.ed = ed; MARK_UI.sel = anchor;
   const msg = p.querySelector("[data-ki-msg]");
   p.addEventListener("click", async ev => {
     const b = ev.target.closest && ev.target.closest("[data-ki]"); if (!b) return;
     if (b.dataset.ki === "close") return markClosePanel(true);
     if (b.dataset.ki !== "apply") return;
+    const neu = String(varianten[Number(b.dataset.variante) || 0] || "").trim(); if (!neu) return;
     const ok = await markKiSection(kind); if (!ok.ok){ if (msg) msg.textContent = ok.msg; return; }
     const v = cm.getValue(), r = markKiApplyRange(v, anchor, neu, typeof sha16 === "function" ? await sha16(v) : null);
     if (!r.ok){ if (msg) msg.textContent = r.status === "gone" ? "Die Stelle ist nicht mehr vorhanden. Nichts übernommen." : "Die Stelle ist nicht mehr eindeutig. Nichts übernommen; markiere sie neu."; return; }
@@ -24892,7 +24944,7 @@ function markKiProposal(ed, anchor, oldText, data, kind){
   p.addEventListener("keydown", ev => { if (ev.key === "Escape"){ ev.stopPropagation(); markClosePanel(true); } });
   const apply = p.querySelector('[data-ki="apply"]'); if (apply) apply.focus();
 }
-for (const kind of ["research", "rewrite", "check"]) MARK_ACTIONS.push({id:"ki-" + kind, label:MARK_KI[kind].label, title:MARK_KI[kind].label + " an der markierten Stelle", run:(ed, sel) => markOpenKi(ed, sel, kind)});
+for (const kind of ["research", "rewrite", "describe", "expand", "check"]) MARK_ACTIONS.push({id:"ki-" + kind, label:MARK_KI[kind].label, title:MARK_KI[kind].label + " an der markierten Stelle", run:(ed, sel) => markOpenKi(ed, sel, kind)});
 function markBarUpdate(ed){
   const bar = MARK_UI.bar; if (!bar) return;
   const cm = ed.codemirror, sel = markSelection(ed), show = !!sel.text.trim() && !cm.getOption("readOnly");
@@ -24945,7 +24997,7 @@ async function markKiJobsKlick(ev){
     if (r.status === "done"){
       MARK_JOBS.msg = ""; markKiJobsDraw();
       const a = rec.anchor || {quote:"", before:"", after:"", paragraph:1};
-      return markKiProposal(ed, a, a.quote || "", {neu:r.neu, befund:r.befund, cost:r.cost, job:name}, rec.kind);
+      return markKiProposal(ed, a, a.quote || "", {neu:r.neu, varianten:r.varianten, befund:r.befund, cost:r.cost, job:name}, rec.kind);
     }
     MARK_JOBS.msg = r.status === "open" || r.status === "waiting_budget" ? "Der Auftrag läuft noch."
       : r.status === "failed" ? "Der Lauf ist fehlgeschlagen." : "Kein Ergebnis gefunden. Der Auftrag bleibt bis „Entfernen“ stehen.";
@@ -29777,26 +29829,57 @@ async function webCheck(id){
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};
   show("section", id);
 }
-/* KI-Aufträge an markierten Textstellen (#1051, Q239): Recherche, Umformulieren, Prüfen.
-   Der Auftrag geht als Recherche-Auftrag in die Hintergrund-Warteschlange; die Frage trägt die feste Fundstelle
-   und ein ALT/NEU/BEFUND-Format. Die App liest das Ergebnis aus run-NNN.md und zeigt es als Vorschlag;
-   übernommen wird nur nach Bestätigung im Editor (markieren-web.js). */
-const KI_TEXT_KINDS = {research:{label:"Recherche"}, rewrite:{label:"Umformulieren"}, check:{label:"Prüfen"}};
+/* KI-Aufträge an markierten Textstellen (#1051, Q239; Beschreiben und Ausbauen #1969): Recherche, Umformulieren,
+   Beschreiben, Ausbauen, Prüfen. Der Auftrag geht als Recherche-Auftrag in die Hintergrund-Warteschlange; die Frage
+   trägt die feste Fundstelle und ein ALT/NEU/BEFUND-Format. Die App liest das Ergebnis aus run-NNN.md und zeigt es als
+   Vorschlag; übernommen wird nur nach Bestätigung im Editor (markieren-web.js). */
+const KI_TEXT_KINDS = {research:{label:"Recherche"}, rewrite:{label:"Umformulieren"}, describe:{label:"Beschreiben"},
+  expand:{label:"Ausbauen"}, check:{label:"Prüfen"}};
+/* Richtungen für „Ausbauen“ (#1969): Was soll mehr werden? Die Richtung ist eine eigene Wahl im Formular. */
+const KI_TEXT_RICHTUNG = {
+  handlung:{label:"mehr Handlung", hinweis:"Baue den Moment mit konkreter Handlung aus: was geschieht, wer tut was, was folgt daraus. Keine neuen Figuren, keine neuen Ereignisse."},
+  innensicht:{label:"mehr Innensicht", hinweis:"Baue den Moment mit Innensicht aus: Wahrnehmung, Gedanken und Gefühl der beteiligten Figur, in ihrer Stimme. Keine neuen Fakten über ihre Vergangenheit."},
+  umgebung:{label:"mehr Umgebung", hinweis:"Baue den Moment mit Umgebung aus: Ort, Licht, Geräusche, Gerüche, Dinge in Reichweite. Keine neuen Orte und keine neuen Namen."}
+};
+/* Drei Varianten zur Auswahl; übernommen wird immer nur eine, je Klick (#1969). */
+const KI_TEXT_VARIANTEN = 3;
+const KI_TEXT_MIT_VARIANTEN = ["rewrite", "describe", "expand"];
+const KI_TEXT_SINNE = "Sehen, Hören, Riechen, Tasten und Schmecken";
+const KI_TEXT_VERMEIDEN = "Vermeide KI-typische Muster: ankündigende Schlusssätze, zusammenfassende Formeln, Dreierreihen von Adjektiven, erklärende Moral am Absatzende, Floskeln.";
 const kiSpace = t => String(t == null ? "" : t).replace(/\s+/g, " ").trim();
-function kiTextPrompt(kind, anchor, instruction){
+/* Art des Auftrags und Richtung beim Ausbauen; beide bestimmen den Text der Frage, nicht die Ansicht. */
+function kiTextRichtung(opts){
+  const id = String((opts && opts.richtung) || "").trim();
+  return KI_TEXT_RICHTUNG[id] ? Object.assign({id}, KI_TEXT_RICHTUNG[id]) : null;
+}
+function kiTextTask(kind){
+  if (kind === "research") return "Recherchiere ausschließlich die markierte Stelle. Nenne belegte Fakten, Unsicherheiten und Widersprüche; erfinde keine Quellen, Zahlen oder Namen.";
+  if (kind === "rewrite") return "Formuliere ausschließlich die markierte Stelle nach der Anweisung neu. Behalte Bedeutung, Zeitform und Stimme bei; erfinde keine Fakten.";
+  if (kind === "describe") return "Beschreibe ausschließlich die markierte Stelle mit Sinneseindrücken (" + KI_TEXT_SINNE + "), die zu Figur, Ort und Stil passen. Nimm nur, was der markierte Text und seine Umgebung hergeben: keine erfundenen Figurenfakten, Orte, Namen oder Quellen. Wähle wenige konkrete Eindrücke statt einer Aufzählung aller fünf Sinne. " + KI_TEXT_VERMEIDEN;
+  if (kind === "expand") return "Baue ausschließlich die markierte Stelle aus und verlängere den Moment, ohne die Handlung zu verändern. Zeitform, Perspektive und Stimme bleiben; keine neuen Figuren, Orte oder Fakten. " + KI_TEXT_VERMEIDEN;
+  return "Prüfe ausschließlich die markierte Stelle auf Fakten, Kontinuität und Sprache. Nenne nur Befunde zu dieser Stelle.";
+}
+function kiTextFormat(kind, quote){
+  const mehrere = KI_TEXT_MIT_VARIANTEN.includes(kind);
+  const neu = mehrere
+    ? "<Variante 1>\nNEU>>>\n<<<NEU\n<Variante 2>\nNEU>>>\n<<<NEU\n<Variante 3>"
+    : "<neue Fassung; leer, wenn keine Änderung nötig ist>";
+  const zahl = mehrere ? `\nGib ein bis drei Varianten, jede in einem eigenen <<<NEU-Block (höchstens drei); die erste ist dein Vorschlag.` : "";
+  return `Antworte auf Deutsch und NUR in diesem Format:${zahl}\n<<<ALT\n${quote}\nALT>>>\n<<<NEU\n${neu}\nNEU>>>\n<<<BEFUND\n<kurze Begründung, verwendete Sinneseindrücke bzw. Richtung, Quellen und Unsicherheiten>\nBEFUND>>>`;
+}
+function kiTextPrompt(kind, anchor, instruction, opts){
   const k = KI_TEXT_KINDS[kind] || KI_TEXT_KINDS.check;
   const quote = kiSpace(anchor && anchor.quote), before = String((anchor && anchor.before) || "").replace(/\s+/g, " "), after = String((anchor && anchor.after) || "").replace(/\s+/g, " ");
-  const task = kind === "research"
-    ? "Recherchiere ausschließlich die markierte Stelle. Nenne belegte Fakten, Unsicherheiten und Widersprüche; erfinde keine Quellen, Zahlen oder Namen."
-    : kind === "rewrite"
-    ? "Formuliere ausschließlich die markierte Stelle nach der Anweisung neu. Behalte Bedeutung, Zeitform und Stimme bei; erfinde keine Fakten."
-    : "Prüfe ausschließlich die markierte Stelle auf Fakten, Kontinuität und Sprache. Nenne nur Befunde zu dieser Stelle.";
-  return `[KI-Textstelle: ${kind}] ${k.label}\n${task}\n\nMARKIERTER TEXT (ALT):\n${quote}\n\nUMGEBUNG:\n...${before}[${quote}]${after}...\n\nANWEISUNG:\n${String(instruction || "").trim() || "keine"}\n\nAntworte auf Deutsch und NUR in diesem Format:\n<<<ALT\n${quote}\nALT>>>\n<<<NEU\n<neue Fassung; leer, wenn keine Änderung nötig ist>\nNEU>>>\n<<<BEFUND\n<kurze Begründung, Quellen und Unsicherheiten>\nBEFUND>>>`;
+  const richtung = kind === "expand" ? kiTextRichtung(opts) : null;
+  const richtungZeile = richtung ? `\n\nRICHTUNG: ${richtung.label} – ${richtung.hinweis}` : "";
+  return `[KI-Textstelle: ${kind}] ${k.label}\n${kiTextTask(kind)}\n\nMARKIERTER TEXT (ALT):\n${quote}\n\nUMGEBUNG:\n...${before}[${quote}]${after}...\n\nANWEISUNG:\n${String(instruction || "").trim() || "keine"}${richtungZeile}\n\n${kiTextFormat(kind, quote)}`;
 }
-const KI_TEXT_RE = {alt:/<<<ALT\n?([\s\S]*?)ALT>>>/, neu:/<<<NEU\n?([\s\S]*?)NEU>>>/, befund:/<<<BEFUND\n?([\s\S]*?)BEFUND>>>/};
+const KI_TEXT_RE = {alt:/<<<ALT\n?([\s\S]*?)ALT>>>/, befund:/<<<BEFUND\n?([\s\S]*?)BEFUND>>>/};
+const KI_TEXT_NEU_RE = /<<<NEU\n?([\s\S]*?)NEU>>>/g;
 function kiTextParse(text){
   const body = String(text || ""), pick = re => { const m = re.exec(body); return m ? m[1].trim() : ""; };
-  return {alt:pick(KI_TEXT_RE.alt), neu:pick(KI_TEXT_RE.neu), befund:pick(KI_TEXT_RE.befund)};
+  const varianten = [...body.matchAll(KI_TEXT_NEU_RE)].map(m => m[1].trim()).filter(Boolean).slice(0, KI_TEXT_VARIANTEN);
+  return {alt:pick(KI_TEXT_RE.alt), neu:varianten[0] || "", varianten, befund:pick(KI_TEXT_RE.befund)};
 }
 const kiTextPlain = t => String(t || "").replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/^\s*# .*\n+/, "").trim();
 /* ---------- Aufträge an der Markierung bleiben an ihrer Stelle (#1872) ----------
@@ -29832,12 +29915,12 @@ function kiTextForget(sectionId, name){
   if (Array.isArray(mine)) S.kiTextJobs[sectionId] = mine.filter(n => n !== name);
   return list;
 }
-async function kiTextQueue(kind, anchor, instruction){
+async function kiTextQueue(kind, anchor, instruction, opts){
   const k = KI_TEXT_KINDS[kind]; if (!k) throw {message:"Unbekannter KI-Auftrag."};
   if (!S.book) throw {message:"Ein KI-Auftrag braucht ein geöffnetes Buch."};
   if (!S.sec) throw {message:"Bitte zuerst einen Abschnitt öffnen."};
-  // Nur „Recherche“ geht über die Action, und nur mit Anbieter und Websuche: sie schickt sonst eine Suchanfrage aus der Frage an einen Suchdienst.
-  if (!(await webProvider())) throw {message:"Für „Recherche“ über GitHub ist ein KI-Anbieter mit Websuche nötig. Ohne Websuche laufen „Umformulieren“ und „Prüfen“ direkt über den gewählten Dienst."};
+  // Die Action braucht einen Anbieter mit Websuche; ohne ihn laufen alle Arten direkt über den gewählten Dienst (#1872).
+  if (!(await webProvider())) throw {message:"Für einen Auftrag über GitHub ist ein KI-Anbieter mit Websuche nötig. Ohne Websuche laufen „Umformulieren“, „Beschreiben“, „Ausbauen“ und „Prüfen“ direkt über den gewählten Dienst."};
   const work = await prepareWork();
   // Der Auftrag startet die Action in der Fassung des Arbeits-Branchs (#462); ist sie älter, erst auf den Buchstand bringen.
   const wf = async ref => ((await listDir(".github/workflows", ref)).find(e => e.name === "research.yml") || {}).sha || "";
@@ -29853,7 +29936,7 @@ async function kiTextQueue(kind, anchor, instruction){
   const x = allSecs().find(v => v.s.id === S.sec.id); if (!x) throw {message:"Abschnitt nicht gefunden."};
   const dir = `${x.c.path}/research/${x.s.id}`, list = await listDir(dir, work);
   const name = "request-" + String(Math.max(0, ...list.map(e => (/^request-(\d+)\.yml$/.exec(e.name) || [])[1] || 0).map(Number)) + 1).padStart(3, "0");
-  const data = {type:"research", section_id:x.s.id, requested_at:nowIso(), requested_by:"web-app", question:kiTextPrompt(kind, anchor, instruction)};
+  const data = {type:"research", section_id:x.s.id, requested_at:nowIso(), requested_by:"web-app", question:kiTextPrompt(kind, anchor, instruction, opts)};
   const r = await commit([{path:`${dir}/${name}.yml`, content:window.jsyaml.dump(data, {lineWidth:-1})}], `KI-Auftrag „${k.label}“ für Abschnitt ${x.s.id}`, {action:"research.queue"});
   kiTextRemember({name, section:x.s.id, kind, anchor, at:data.requested_at});
   return {name, section_id:x.s.id, pr:r.pr, local:r.local};
