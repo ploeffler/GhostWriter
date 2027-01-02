@@ -830,5 +830,6 @@ class MergeApprovalTest(unittest.TestCase):
     def test_edition_workflow_may_read_pull_requests(self):
         workflow = yaml.safe_load((ROOT / '.github/workflows/edition.yml').read_text())
         self.assertEqual(workflow['permissions'].get('pull-requests'), 'read')
+        self.assertEqual(workflow['permissions'].get('members'), 'read')   # Eigentümerrolle einer Organisation
         scripts = '\n'.join(step.get('run', '') for step in workflow['jobs']['edition']['steps'])
         self.assertIn('approval_authority.py . check', scripts)
