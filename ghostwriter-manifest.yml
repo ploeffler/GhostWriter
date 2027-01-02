@@ -163,8 +163,8 @@ plugins:
       film:
         title: {de: Film, en: Film}
         description:
-          de: Aus einem Buch einen Teaser oder Kurzfilm planen, vorproduzieren, prüfen, schneiden und im Buch-Repository ablegen
-          en: Plan, pre-produce, check, cut and archive a teaser or short film from a book in the book repository
+          de: Aus einem Buch einen Teaser oder Kurzfilm planen, vorproduzieren, prüfen, schneiden und im Buch-Repository ablegen; dazu ein Paket für animierte Trailer exportieren
+          en: Plan, pre-produce, check, cut and archive a teaser or short film from a book in the book repository; also export a package for animated trailers
       index:
         title: {de: Index, en: Index}
         description:
@@ -188,8 +188,8 @@ plugins:
       hoerbuch:
         title: {de: Hörbuch, en: Audiobook}
         description:
-          de: Ein Kapitel oder ausgewählte Abschnitte vorlesen lassen, mit geprüftem Lesetext, als WAV und MP3
-          en: Have a chapter or selected sections read aloud, with a checked reading text, as WAV and MP3
+          de: Ein Kapitel oder ausgewählte Abschnitte vorlesen lassen, mit geprüftem Lesetext, bestätigter Aussprache und auf Wunsch Stimmen je Figur, als WAV und MP3
+          en: Have a chapter or selected sections read aloud, with a checked reading text, confirmed pronunciation and optionally one voice per character, as WAV and MP3
       queue:
         title: {de: Auftrags-Queue, en: Job queue}
         description:
