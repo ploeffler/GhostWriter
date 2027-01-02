@@ -6506,7 +6506,7 @@ document.addEventListener("change", ev => {
    zusammengefasst). „Fehler melden“ öffnet ein vorausgefülltes neues Issue im Hauptrepository; der Benutzer sieht den Text bei GitHub und schickt ihn selbst ab.
    Es gehen nur Technisches (Fehlerklasse, Programmversion, Schritt, bereinigte Meldung, Fingerabdruck, grober Browser) – kein Repository-, Branch-, Buchname,
    keine Pfade, keine Texte, keine Secrets. Gerätewerte nur grob und nur auf ausdrücklichen Wunsch. Die Arbeit geht nie verloren (liegt als „nur lokal“ in der Outbox). */
-const APP_VERSION = "2.3.0", APP_BUILD = "894018e92a71", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
+const APP_VERSION = "2.3.0", APP_BUILD = "512fce4c3cfc", ERR_KEY = "gw.errors", ERR_MAX = 30, UPSTREAM_DEFAULT = "ploeffler/GhostWriter";
 function errUpstream(){
   const u = String((S.lib && S.lib.program && S.lib.program.upstream) || "").split(":")[0];
   return /^[\w.-]+\/[\w.-]+$/.test(u) ? u : UPSTREAM_DEFAULT;
@@ -19963,7 +19963,7 @@ document.addEventListener("change", async ev => {
    Gemergt wird nie automatisch; nach dem Merge baut die Action „Auflage veröffentlichen“ (edition.yml) die Dateien.
    Geprüft wird wie scripts/assemble.py check mit dem, was der Index ohnehin führt (Status, Freigaben, Marker je Abschnitt);
    die vollständige Satzprüfung bleibt bei der Action. Probedruck und Vorabfassung stehen daneben (runs-web.js). */
-const AU = {step:"form", name:"", tag:"", date:"", formats:[], notes:"", problems:null, period:"", msg:""};
+const AU = {step:"form", name:"", tag:"", date:"", formats:[], notes:"", problems:null, period:"", msg:"", front:null};
 const auEditionNo = () => Number((((S.cfg || {}).project) || {}).current_edition || 0) + 1;
 const auShort = () => ((S.cfg || {}).project || {}).title_short || ((S.cfg || {}).project || {}).title || ((S.cfg || {}).project || {}).working_title || "";
 const auSuffix = () => { const p = (S.cfg || {}).project || {}; return p.translation_of ? `-${slug(String(p.language || "").split("-")[0]) || "xx"}` : ""; };
@@ -19971,6 +19971,80 @@ const auDefaults = () => { const n = auEditionNo(), short = auShort() || "Buch";
   formats:(((S.cfg || {}).typesetting || {}).formats) || ["pdf", "epub", "docx"]}; };
 const AU_FORMATS = [["pdf", "PDF"], ["pdf_print", "Druck-PDF"], ["docx", "DOCX"], ["epub", "EPUB"]];
 const MARKER_NAME = {anekdote:"Platzhalter-Anekdote", quelle:"Quelle prüfen", medizin:"Medizin prüfen", recht:"Recht prüfen", kontinuitaet:"Kontinuität prüfen"};
+/* ---------- Formatprüfung der Vorderseite (#1964) ----------
+   Dieselbe Regel und Toleranz wie beim Bau (scripts/build_cover.py, front_fit und FRONT_TOLERANCE): Bild in Pixeln,
+   PDF in mm samt Beschnitt (ringsum oder oben, unten und außen bis 6,5 mm), bis 2 % Abweichung im Seitenverhältnis
+   gilt als passend, darüber wird nicht verzerrt. Die Vorderseite nutzen nur das EPUB (Cover) und das Bildschirm-PDF
+   mit `typesetting.pdf_cover: always`; Druck-PDF, Broschüre, DOCX und Umschlag enthalten sie nie. */
+const AU_PAGE = {a5:[148, 210], "12x19":[120, 190], "13.5x21.5":[135, 215], a4:[210, 297]};
+const AU_FRONT_TOL = 0.02, AU_MAX_BLEED = 6.5, AU_BP = 72 / 25.4;
+const auMm = v => Number(v).toFixed(1).replace(".", ",");
+const auPage = () => AU_PAGE[((S.cfg || {}).typesetting || {}).page_size] || AU_PAGE.a5;
+const auSizeText = s => s.kind === "pdf" ? `${auMm(s.w)} × ${auMm(s.h)} mm` : `${Math.round(s.w)} × ${Math.round(s.h)} Pixel`;
+function auFrontUses(formats){
+  const ts = (S.cfg || {}).typesetting || {}, list = formats || ts.formats || ["pdf", "docx", "epub"];
+  return list.includes("epub") || (list.includes("pdf") && ts.pdf_cover === "always");
+}
+/* Größe aus den Bytes der Datei: PNG und JPEG in Pixeln, PDF aus TrimBox (sonst MediaBox) in mm; null, wenn nicht lesbar. */
+function auFrontSize(b64){
+  const s = atob(b64 || ""), u8 = i => s.charCodeAt(i) & 255;
+  const u32 = i => ((u8(i) << 24) | (u8(i + 1) << 16) | (u8(i + 2) << 8) | u8(i + 3)) >>> 0;
+  if (s.slice(0, 8) === "\x89PNG\r\n\x1a\n") return {kind:"image", w:u32(16), h:u32(20)};
+  if (s.slice(0, 2) === "\xff\xd8"){
+    for (let i = 2; i + 9 < s.length;){
+      if (u8(i) !== 0xFF){ i++; continue; }
+      const m = u8(i + 1);
+      if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return {kind:"image", w:(u8(i + 7) << 8) | u8(i + 8), h:(u8(i + 5) << 8) | u8(i + 6)};
+      i += 2 + ((u8(i + 2) << 8) | u8(i + 3));
+    }
+    return null;
+  }
+  const box = key => {
+    const m = new RegExp("/" + key + "\\s*\\[\\s*(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)").exec(s);
+    return m ? {w:(Number(m[3]) - Number(m[1])) / AU_BP, h:(Number(m[4]) - Number(m[2])) / AU_BP} : null;
+  };
+  const b = box("TrimBox") || box("MediaBox");
+  return b && b.w > 0 && b.h > 0 ? {kind:"pdf", w:b.w, h:b.h} : null;
+}
+/* Abweichung des Seitenverhältnisses in Prozent oder null, wenn die Vorderseite passt. */
+function auFrontDev(size, w, h){
+  if (size.kind === "pdf"){
+    const dw = size.w - w, dh = size.h - h, b = dh / 2;
+    if (Math.abs(dw) <= 0.5 && Math.abs(dh) <= 0.5) return null;
+    if (dh > 0 && dh <= 2 * AU_MAX_BLEED && (Math.abs(dw - dh) <= 0.5 || Math.abs(dw - b) <= 0.5)) return null;
+  }
+  const dev = Math.abs((size.w / size.h) / (w / h) - 1);
+  return dev > AU_FRONT_TOL ? Math.round(dev * 100) : null;
+}
+async function auFrontLoad(){
+  const cv = (S.cfg || {}).cover || {}, path = String(cv.front || "").trim();
+  const out = {path, template:Object.keys(cv).some(k => k !== "front"), size:null, missing:false};
+  const git = GW_PORTS && GW_PORTS.git;
+  if (!path || !git || !git.getBlob) return out;
+  try { const b = await git.getBlob(path, S.readRef); out.size = b && b.b64 ? auFrontSize(b.b64) : null; }
+  catch (e) { out.missing = true; }
+  return out;
+}
+/* Hindernis der Formatprüfung oder "", wenn sie passt bzw. keine Vorderseite im Spiel ist. */
+function auFrontProblem(formats){
+  const f = AU.front || {};
+  if (!auFrontUses(formats) || !f.path) return "";
+  if (f.missing) return f.template ? "" : `Die Vorderseite ${f.path} fehlt im Buch. Datei hinterlegen oder cover.front austragen.`;
+  if (!f.size) return "";   // Größe in der App nicht lesbar: der Bau prüft sie, die App warnt nur
+  const [w, h] = auPage(), dev = auFrontDev(f.size, w, h);
+  if (dev == null) return "";
+  return `Vorderseite ${f.path} (${auSizeText(f.size)}) passt nicht zum Buchformat ${w} × ${h} mm: Das Seitenverhältnis weicht um ${dev} % ab. `
+    + `Vorderseite im Buchformat anlegen (gern mit Beschnitt) oder das Seitenformat (typesetting.page_size) prüfen.`;
+}
+/* Hinweis mit Ist- und Soll-Maß (Buchübersicht und Formular); "" ohne eigene Vorderseite. */
+function auFrontNote(formats){
+  const f = AU.front || {};
+  if (!f.path || !auFrontUses(formats)) return "";
+  if (f.missing) return f.template ? "" : `Vorderseite ${f.path}: Datei fehlt im Buch.`;
+  if (!f.size) return `Vorderseite ${f.path}: Größe ließ sich hier nicht lesen; beim Bauen wird sie geprüft.`;
+  const [w, h] = auPage(), dev = auFrontDev(f.size, w, h);
+  return `Vorderseite ${f.path}: ${auSizeText(f.size)}, Soll ${w} × ${h} mm – ` + (dev == null ? "passt." : `passt nicht (${dev} % Abweichung, erlaubt 2 %).`);
+}
 /* Voraussetzungen wie assemble.py problems, aus dem Index (Status, Freigaben, Marker je Abschnitt) und dem Vor- und Nachspann. */
 function auCheck(){
   const idx = S.idx || {}, chs = (idx.chapters || []).length ? idx.chapters : (S.struct || []), out = [];
@@ -19989,6 +20063,9 @@ function auCheck(){
     const marks = Object.entries(m.markers || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${MARKER_NAME[k] || k} (${v})`);
     if (marks.length) out.push(`Offene Marker in „${m.title}“: ${marks.join(", ")}`);
   }
+  if (!AU.front) auFrontLoad();   // die Ansicht lädt sie vorher; hier nur nachholen, falls direkt angelegt wird
+  const front = auFrontProblem(AU.formats);   // #1964: Format der Vorderseite, unabhängig vom Inhaltsnachweis
+  if (front) out.push(front);
   return out;
 }
 /* Änderungen seit der letzten Auflage für die Release Notes (ohne automatische Commits der Actions). */
@@ -20008,6 +20085,7 @@ async function auflageOpen(){
   if (!S.book){ S.msg = {kind:"info", html:esc("Eine Auflage gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
   S.chap = null; S.sec = null; crumbs(); busy("Auflage wird vorbereitet …");
   const def = auDefaults(), c = await auCommits();
+  AU.front = await auFrontLoad();   // Größe der Vorderseite für die Formatprüfung (#1964)
   AU.step = "form"; AU.problems = null; AU.msg = "";
   AU.name = AU.name || def.name; AU.tag = AU.tag || def.tag; AU.date = AU.date || def.date;
   AU.formats = AU.formats.length ? AU.formats : def.formats.slice();
@@ -20020,11 +20098,13 @@ function auflageView(){
   const formats = AU_FORMATS.map(f => `<label style="margin-right:10px;font-size:var(--font-13)"><input type="checkbox" data-au-fmt value="${f[0]}" ${checked(f[0])}> ${f[1]}</label>`).join("");
   const problems = AU.problems;
   const list = problems && problems.length ? `<div class="note warn" style="margin:6px 0"><b>So lässt sich noch keine Auflage anlegen:</b><ul style="margin:6px 0 0;padding-left:18px">${problems.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>` : "";
+  const frontNote = auFrontNote(AU.formats);   // #1964: Ist- und Soll-Maß der Vorderseite vor dem Anlegen
+  const frontHint = frontNote ? `<div class="dim" style="margin:2px 0 0;font-size:var(--font-12)">${esc(frontNote)}</div>` : "";
   const form = `<form data-au-form>
     <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Name</label><br><input class="in" name="name" value="${esc(AU.name)}" style="max-width:420px"></div>
     <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Tag</label><br><input class="in" name="tag" value="${esc(AU.tag)}" style="max-width:420px"></div>
     <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Erscheinungsdatum</label><br><input class="in" name="date" value="${esc(AU.date)}" placeholder="JJJJ-MM-TT" style="max-width:180px"></div>
-    <div style="margin:6px 0">${formats}</div>
+    <div style="margin:6px 0">${formats}${frontHint}</div>
     <div style="margin:6px 0"><label class="dim" style="font-size:var(--font-12)">Release Notes${AU.period ? ` (aus den Änderungen seit ${esc(AU.period)} zusammengestellt, änderbar)` : ""}</label><br>
       <textarea class="in" name="notes" rows="8" style="width:100%;max-width:760px">${esc(AU.notes)}</textarea></div>
     <div style="margin-top:8px"><button class="btn pri" data-au-review>Auflage prüfen</button></div></form>`;
@@ -20100,7 +20180,14 @@ document.addEventListener("click", async ev => {
 GW_PORTS.workCards = async function(){
   if (!S.book) return "";
   const b = (id, label, act, hint) => `<div style="margin:2px 0"><button class="btn" data-act="${act}">${label}</button> <span class="dim" style="font-size:var(--font-12)">${hint}</span></div>`;
+  let front = "";   // #1964: Ist- und Soll-Maß der Vorderseite, bevor eine Auflage daran scheitert
+  try {
+    const fmts = (((S.cfg || {}).typesetting || {}).formats);
+    if (!AU.front) AU.front = await auFrontLoad();
+    if (auFrontProblem(fmts)) front = auFrontNote(fmts);
+  } catch (e) {}
   return `<div class="card" style="margin-top:16px"><b>Ohne Chat</b><p class="dim" style="margin:2px 0 6px">Arbeitsmittel, die keinen KI-Dienst brauchen:</p>
+    ${front ? `<div class="note warn" style="margin:6px 0;font-size:var(--font-12)">${esc(front)}</div>` : ""}
     ${b("", "Karte der Schauplätze", "view.map", "Orte mit Lage, Routen je Figur und wer wann wo war")}
     ${b("", "Checkouts", "view.checkouts", "Gegenlesen ausgeben, Rückgabe einchecken, Checkout beenden")}
     ${b("", "Neue Auflage vorbereiten", "edition.create.open", "prüfen, Release Notes bearbeiten, Änderungspaket anlegen")}</div>`;

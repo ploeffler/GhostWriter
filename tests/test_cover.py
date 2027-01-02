@@ -111,6 +111,14 @@ class CoverProjectTest(unittest.TestCase):
         path = self.base / 'ghostwriter.yml'
         path.write_text(path.read_text(encoding='utf-8') + text, encoding='utf-8')
 
+    def cfg_set(self, **changes):
+        """ghostwriter.yml ändern, ohne Schlüssel zu doppeln."""
+        path = self.base / 'ghostwriter.yml'
+        config = yaml.safe_load(path.read_text(encoding='utf-8'))
+        for key, value in changes.items():
+            config[key] = dict(config.get(key) or {}, **value) if isinstance(value, dict) else value
+        path.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding='utf-8')
+
     def test_texts_and_image_size(self):
         blurb, bio = build_cover.back_texts(self.base)
         self.assertEqual(blurb, 'Ein Buch über *Aufschieben* und was hilft.')
@@ -272,6 +280,66 @@ class FrontFitTest(unittest.TestCase):
                 build_cover.build_front(base, {'cover': {'front': 'cover/fehlt.pdf'}}, 100, base / 'x.pdf')
 
 
+class FrontFormatCheckTest(CoverProjectTest):
+    """Formatprüfung der Vorderseite ohne Satz (#1964): assemble.py check nennt ein unpassendes, fehlendes oder
+    nicht lesbares Cover als Hindernis, auch ohne Inhaltsnachweis, aber nur wenn die Formate die Vorderseite nutzen."""
+    def check(self, edition=None):
+        cmd = [sys.executable, str(ROOT / 'scripts/assemble.py'), str(self.base), 'check']
+        if edition is not None:
+            cmd += ['--edition', str(edition)]
+        return subprocess.run(cmd, capture_output=True, text=True)
+
+    def test_format_der_vorderseite(self):
+        png(self.base / 'cover/hoch.png', 1000, 1500)   # 2:3, A5 ist 1:1,42
+        png(self.base / 'cover/buch.png', 1480, 2100)   # im Buchformat A5
+        def conf(front, **cover):
+            return {'typesetting': {'page_size': 'a5', 'formats': ['pdf', 'epub']}, 'cover': {'front': front, **cover}}
+        self.assertEqual(build_cover.front_problems(self.base, conf('cover/buch.png')), [])
+        bad = build_cover.front_problems(self.base, conf('cover/hoch.png'))
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn('Vorderseite cover/hoch.png (1000 × 1500 Pixel)', bad[0])
+        self.assertIn('passt nicht zum Buchformat 148 × 210 mm', bad[0])
+        self.assertIn('weicht um 5 % ab', bad[0])
+        # fehlende Datei ist ein Hindernis; mit Covervorlage nicht, die entsteht im Buchformat
+        self.assertIn('cover/fehlt.png fehlt', build_cover.front_problems(self.base, conf('cover/fehlt.png'))[0])
+        self.assertEqual(build_cover.front_problems(self.base, conf('cover/fehlt.png', template='plain')), [])
+
+    def test_nur_wenn_die_formate_die_vorderseite_nutzen(self):
+        self.assertTrue(build_cover.front_used({'typesetting': {'formats': ['epub']}}))
+        self.assertTrue(build_cover.front_used({'typesetting': {'formats': ['pdf'], 'pdf_cover': 'always'}}))
+        self.assertFalse(build_cover.front_used({'typesetting': {'formats': ['pdf', 'docx'], 'pdf_cover': 'proof'}}))
+        self.assertFalse(build_cover.front_used({'typesetting': {'formats': ['pdf', 'docx']}}))
+        self.assertFalse(build_cover.front_used({'typesetting': {'formats': ['pdf'], 'pdf_cover': 'always'}}, formats=['pdf_print']))
+        bad = {'typesetting': {'formats': ['docx'], 'pdf_cover': 'never'}, 'cover': {'front': 'cover/hoch.png'}}
+        png(self.base / 'cover/hoch.png', 1000, 1500)
+        self.assertEqual(build_cover.front_problems(self.base, bad), [])   # DOCX enthält keine Vorderseite
+
+    def test_check_nennt_das_cover_als_hindernis(self):
+        approve_chapter_1(self.base)
+        png(self.base / 'cover/vorne.png', 1000, 1500)
+        self.cfg_set(cover={'front': 'cover/vorne.png'})
+        fake_github(self, self.base, edition=1)
+        r = self.check(1)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('Vorderseite cover/vorne.png (1000 × 1500 Pixel)', r.stdout)
+        self.assertIn('148 × 210 mm', r.stdout)
+        self.assertNotIn('Kein Kapitel', r.stdout)   # das Cover ist der einzige Grund
+
+    def test_check_ohne_inhaltsnachweis(self):
+        approve_chapter_1(self.base)
+        png(self.base / 'cover/vorne.png', 1000, 1500)
+        self.cfg_set(cover={'front': 'cover/vorne.png'})
+        r = self.check(1)   # ohne persönlichen Inhaltsnachweis
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('weicht um 5 % ab', r.stdout)
+        self.assertIn('Inhaltsnachweis', r.stdout)
+        png(self.base / 'cover/vorne.png', 1480, 2100)   # passendes Cover: nur der Nachweis fehlt
+        r = self.check(1)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn('Seitenverhältnis', r.stdout)
+        self.assertIn('Inhaltsnachweis', r.stdout)
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in ('xelatex', 'pandoc', 'pdfinfo', 'pdftoppm')),
                      'xelatex, pandoc oder poppler-utils fehlen')
 class FrontCoverBuildTest(CoverProjectTest):
@@ -337,6 +405,26 @@ class FrontCoverBuildTest(CoverProjectTest):
         r, _ = self.build('--manuscript')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn('Vorderseite', r.stdout)   # „Manuskript ausgeben“ nie mit Vorderseite
+
+    def test_pruefung_vor_der_uebernahme_wie_beim_bau(self):
+        """#1964: Formatprüfung vor der Übernahme und Bau entscheiden für dieselben Dateien gleich, Bild und PDF."""
+        png(self.base / 'cover/passend.png', 1480, 2100)
+        png(self.base / 'cover/hoch.png', 1000, 1500)
+        pdf_front(self.base / 'cover/passend.pdf', 148, 210, bleed=3)
+        pdf_front(self.base / 'cover/hoch.pdf', 140, 210)
+        def conf(front):
+            return {'typesetting': {'page_size': 'a5', 'formats': ['pdf', 'epub'], 'pdf_cover': 'always'},
+                    'cover': {'front': front}}
+        for front in ('cover/passend.png', 'cover/hoch.png', 'cover/passend.pdf', 'cover/hoch.pdf'):
+            config = conf(front)
+            found = build_cover.front_problems(self.base, config)
+            try:   # derselbe Weg wie der Bau (build_edition.front_page → build_front)
+                build_cover.build_front(self.base, config, 100, self.base.parent / 'vorne.pdf')
+                built = ''
+            except SystemExit as e:
+                built = str(e)
+            self.assertEqual(bool(found), bool(built), front)
+            self.assertEqual(found[0] if found else '', built, front)   # gleiche Meldung, gleiches Maß
 
 
 if __name__ == '__main__':

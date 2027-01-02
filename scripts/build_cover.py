@@ -518,6 +518,45 @@ def front_fit(sw, sh, w, h, physical=True, name='Vorderseite'):
     return trim, (note if physical or cut > 0.005 * max(sw, sh) else '')
 
 
+def front_used(config, formats=None):
+    """Nutzen die gewählten Formate die Vorderseite (#1964)? EPUB-Cover oder Bildschirm-PDF mit
+    `typesetting.pdf_cover: always`; Druck-PDF, Broschüre, DOCX und der Umschlag enthalten sie nie."""
+    ts = dict(TYPESETTING_DEFAULT)
+    ts.update(config.get('typesetting') or {})
+    chosen = list(ts.get('formats') or [] if formats is None else formats)
+    return 'epub' in chosen or ('pdf' in chosen and ts.get('pdf_cover') == 'always')
+
+
+def front_problems(base, config, formats=None):
+    """Formatprüfung der Vorderseite ohne Satz (#1964): Hindernisse als Liste, leer wenn sie passt.
+    Dieselbe Regel, Toleranz und Meldung wie beim Bau (front_fit, FRONT_TOLERANCE), Bild und PDF samt Beschnitt;
+    geprüft wird nur, wenn die gewählten Formate die Vorderseite nutzen (front_used). Ein fehlendes oder nicht
+    lesbares Cover ist ebenfalls ein Hindernis, denn der Bau bricht daran ab."""
+    if not front_used(config, formats):
+        return []
+    kind, path, notes = front_source(base, config)
+    if kind is None:
+        return list(notes)
+    if kind == 'template':   # die Vorlage entsteht im Buchformat
+        return []
+    try:
+        rel = path.relative_to(base).as_posix()
+    except ValueError:   # cover.front außerhalb des Buchordners
+        rel = path.as_posix()
+    pdf = path.suffix.lower() == '.pdf'
+    try:
+        size = pdf_size(path) if pdf else image_size(path)
+        if not size:
+            raise SystemExit(f'Vorderseite {rel}: Bildgröße nicht lesbar (nur PNG oder JPEG)')
+        ts = dict(TYPESETTING_DEFAULT)
+        ts.update(config.get('typesetting') or {})
+        w, h = PAGE.get(ts['page_size'], PAGE['a5'])
+        front_fit(*size, w, h, physical=pdf, name=f'Vorderseite {rel}')
+    except SystemExit as e:
+        return [str(e)]
+    return []
+
+
 def front_tex(src, size, window, w, h, pdf=True, blank=True):
     """LaTeX-Dokument: Ausschnitt `window` (links, unten, rechts, oben) der Quelle `src` (Größe `size`) füllt eine
     Seite w × h mm; danach auf Wunsch eine Leerseite (damit die Titelseite rechts bleibt)."""
