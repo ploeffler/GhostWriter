@@ -4,8 +4,9 @@ name: Auflage veröffentlichen
 # Ausgelöst, wenn ein Push project.current_edition erhöht, also nach dem Merge
 # eines Auflagen-Pull-Requests („Neue Auflage erzeugen“ im Chat, START.md).
 # Nur freigegebene Inhalte; offene Marker oder fehlende Freigaben brechen mit
-# klarer Meldung ab. Veröffentlichte Auflagen bleiben unverändert: Gibt es den
-# Tag schon, wird nichts überschrieben.
+# klarer Meldung ab (persönlicher Review oder, wenn niemand sonst am Buch arbeitet,
+# die Übernahme des Auflagen-Pakets durch den Eigentümer, #1965). Veröffentlichte
+# Auflagen bleiben unverändert: Gibt es den Tag schon, wird nichts überschrieben.
 # Von Hand (oder später vom Backend, Weg B): workflow_dispatch mit Auflage.
 
 on:
@@ -94,6 +95,19 @@ jobs:
         run: |
           python scripts/validate_project.py .
           python scripts/assemble.py . check --edition "${{ steps.info.outputs.edition }}"
+
+      - name: Freigabe belegen
+        # Vor dem langen Bau prüfen: persönlicher Inhaltsnachweis (Review) oder, bei
+        # Alleinautoren, die Übernahme des Auflagen-Pakets durch den Eigentümer (#1965).
+        # Gebraucht wird dafür `pull-requests: read`; Bot, fremdes Konto und direkter
+        # Push zählen nicht, ein geänderter Inhalt entwertet die Freigabe. Bei Büchern
+        # einer Organisation liest dieses Token keine Organisationsrollen: dort bleibt
+        # es gesperrt, und der persönliche Review ist der Weg.
+        if: steps.info.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/approval_authority.py . check --edition "${{ steps.info.outputs.edition }}"
 
       - name: Satzwerkzeuge installieren
         if: steps.info.outputs.build == 'true'
