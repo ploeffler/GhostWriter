@@ -156,10 +156,30 @@ class DienstTest(unittest.TestCase):
         self.assertIn("grep -q -- '--dienst'", run)
         self.assertIn('Plugin 0.3.0', run)
 
-    def test_ohne_bestaetigung_kein_commit_und_keine_veroeffentlichung(self):
-        for name in ('Ergebnis prüfen', 'Veröffentlichung anlegen und Audiodateien anhängen',
-                     'Lesetext und Metadaten committen'):
-            self.assertIn("steps.synthese.outputs.gestartet == 'true'", step(name)['if'], name)
+    def test_nur_bei_bestaetigung_kein_anhaengen_und_kein_commit(self):
+        """Rückgabe 3: nichts anhängen, nichts committen. Fehler und Zeitgrenze hängen weiter an."""
+        release = step('Veröffentlichung anlegen und Audiodateien anhängen')['if']
+        self.assertEqual(release, "always() && steps.synthese.outcome != 'skipped' "
+                                 "&& steps.synthese.outputs.gestartet != 'false'")
+        for name in ('Ergebnis prüfen', 'Lesetext und Metadaten committen'):
+            self.assertIn("steps.synthese.outcome == 'success'", step(name)['if'], name)
+            self.assertIn("steps.synthese.outputs.gestartet != 'false'", step(name)['if'], name)
+
+    def test_gestartet_false_nur_bei_rueckgabe_3(self):
+        run = step(SYNTHESE)['run']
+        self.assertEqual(run.count('gestartet=false'), 1)
+        before = run[:run.index('gestartet=false')]
+        self.assertIn('"$status" = "3"', before)
+        self.assertIn('exit "$status"', run)
+        self.assertLess(run.index('exit "$status"'), run.index('gestartet=true'))
+
+    def test_notiz_kennt_dienst_und_stimme_auch_ohne_pruefschritt(self):
+        """Bei Fehler oder Zeitgrenze läuft „Ergebnis prüfen“ nicht; dann gilt die Eingabe."""
+        env = step('Veröffentlichung anlegen und Audiodateien anhängen')['env']
+        self.assertEqual(env['DIENST'], '${{ steps.ergebnis.outputs.dienst || inputs.dienst }}')
+        self.assertIn('${STIMME:-', step('Veröffentlichung anlegen und Audiodateien anhängen')['run'])
+        self.assertIn('if [ -z "$DIENST" ]; then DIENST=lokal; fi',
+                      step('Veröffentlichung anlegen und Audiodateien anhängen')['run'])
 
     def test_rueckgabe_3_zeigt_plan_und_kosten(self):
         run = step(SYNTHESE)['run']
@@ -187,6 +207,18 @@ if '--help' in sys.argv:
     raise SystemExit(0)
 print('ARGS ' + ' '.join(sys.argv[1:]))
 raise SystemExit(0)
+'''
+    TEILWEISE = '''import sys
+if '--help' in sys.argv:
+    print('usage: run [-h] [--dienst {lokal,elevenlabs}]')
+    raise SystemExit(0)
+print('ARGS ' + ' '.join(sys.argv[1:]))
+print('Dienst elevenlabs: 4000 Zeichen; 0.15 EUR je 1000 Zeichen')
+print('Fehler: Die Zeitgrenze ist erreicht', file=sys.stderr)
+raise SystemExit(1)
+'''
+    STUMM = '''import sys
+raise SystemExit(1)
 '''
 
     def setUp(self):
@@ -258,6 +290,19 @@ raise SystemExit(0)
         self.assertIn('Plugin 0.3.0', result.stdout + result.stderr)
         self.assertEqual(self.args_of(result), '')
         self.assertNotIn('gestartet', values)
+
+    def test_rueckgabe_1_haelt_das_teilergebnis(self):
+        """Fehler oder Zeitgrenze: `gestartet` bleibt leer, damit der Anhängen-Schritt läuft."""
+        result, values, summary = self.run_step(plugin=self.TEILWEISE, DIENST='elevenlabs')
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn('gestartet', values)
+        self.assertIn('4000 Zeichen', summary)          # Plan und Kosten stehen trotzdem da
+        self.assertNotIn('Rückgabe 3', summary)
+
+    def test_abbruch_ohne_ausgabe_haelt_das_teilergebnis(self):
+        result, values, _ = self.run_step(plugin=self.STUMM, DIENST='elevenlabs')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(values, {})                    # nichts gesetzt: Anhängen läuft, Commit nicht
 
 
 class AblageTest(unittest.TestCase):

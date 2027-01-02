@@ -363,7 +363,9 @@ jobs:
             exit 0
           fi
           if [ "$status" != "0" ]; then
-            echo "gestartet=false" >> "$GITHUB_OUTPUT"
+            # Fehler oder Zeitgrenze: ein Teilergebnis kann vorliegen und wird angehängt, damit der
+            # nächste Lauf fortsetzt. `gestartet` bleibt deshalb leer.
+            echo "::warning::Der Lauf endet mit Rückgabe $status; fertige Abschnitte werden angehängt, der Rest beim nächsten Lauf."
             exit "$status"
           fi
           echo "gestartet=true" >> "$GITHUB_OUTPUT"
@@ -376,7 +378,7 @@ jobs:
           fi
 
       - name: Ergebnis prüfen
-        if: steps.synthese.outputs.gestartet == 'true'
+        if: steps.synthese.outcome == 'success' && steps.synthese.outputs.gestartet != 'false'
         id: ergebnis
         env:
           EXPECTED: ${{ steps.auswahl.outputs.count }}
@@ -405,15 +407,18 @@ jobs:
           print(f'dienst_modell={data.get("dienst_modell") or ""}')
           PY
 
+      # Läuft auch nach Fehler oder Zeitgrenze: ein Teilergebnis wird angehängt, damit der nächste
+      # Lauf fortsetzt. Nur bei fehlender Bestätigung (Rückgabe 3) gibt es nichts anzuhängen.
       - name: Veröffentlichung anlegen und Audiodateien anhängen
-        if: always() && steps.synthese.outputs.gestartet == 'true'
+        if: always() && steps.synthese.outcome != 'skipped' && steps.synthese.outputs.gestartet != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.auswahl.outputs.tag }}
           TITLE: ${{ steps.auswahl.outputs.title }}
           VOLLSTAENDIG: ${{ steps.ergebnis.outputs.vollstaendig || 'false' }}
+          # Bei Fehler oder Zeitgrenze läuft der Prüfschritt nicht; dann gelten Eingabe und Vorgabe.
           STIMME: ${{ steps.ergebnis.outputs.stimme }}
-          DIENST: ${{ steps.ergebnis.outputs.dienst }}
+          DIENST: ${{ steps.ergebnis.outputs.dienst || inputs.dienst }}
           DIENST_MODELL: ${{ steps.ergebnis.outputs.dienst_modell }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -427,6 +432,7 @@ jobs:
             echo "::warning::Keine Audiodateien erzeugt; nichts anzuhängen."
             exit 0
           fi
+          if [ -z "$DIENST" ]; then DIENST=lokal; fi      # leer = lokale Engine
           if [ "$DIENST" = "elevenlabs" ]; then
             sprechzeile="- Dienst: ElevenLabs, Modell: ${DIENST_MODELL:-Vorgabe}, Stimme: ${STIMME:-aus dem Buch} (Schlüssel des Eigentümers, Kosten je Zeichen)"
           else
@@ -450,7 +456,7 @@ jobs:
           fi
 
       - name: Lesetext und Metadaten committen
-        if: steps.synthese.outputs.gestartet == 'true'
+        if: steps.synthese.outcome == 'success' && steps.synthese.outputs.gestartet != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           BOOK: ${{ steps.buch.outputs.book }}
