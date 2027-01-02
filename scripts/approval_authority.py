@@ -361,7 +361,9 @@ def context(base):
             raise AuthorityError('Buchbranch bei getrenntem Commitstand nicht verifiziert')
         branch = os.environ.get('GITHUB_REF_NAME', '')
     if branch.startswith('ghostwriter/'):
-        branch = branch[len('ghostwriter/'):]
+        # Arbeits-Branch `ghostwriter/<Buch>` und Auflagen-Paket
+        # `ghostwriter/<Buch>/auflage-N` gehören zum Buch (#1940).
+        branch = re.sub(r'/auflage-\d+$', '', branch[len('ghostwriter/'):], count=1)
     if not branch or branch.startswith(('refs/', 'ghostwriter/', 'chat/')):
         raise AuthorityError('Kein eindeutiger Buchbranch für die Freigabe')
     return match[1], branch
@@ -375,7 +377,15 @@ ROOT_DIRS = ('chapters', 'matter', 'images', 'reference-images', 'cover', 'chara
              'story', 'series', 'research', 'context', 'costs', 'editions', 'import')
 
 
-def snapshot(base, config=None, tree_commit=None):
+def snapshot(base, config=None, tree_commit=None, purpose='edition'):
+    """Prüfsumme des Buchinhalts für den Zweck der Freigabe.
+
+    Eine normale Auflage hängt nur vom eigenen Buch ab. Tags und die Seite
+    „Ebenfalls in dieser Reihe“ entstehen aus dem Stand der anderen Bücher bzw.
+    Bände; sie zählen deshalb nur bei einem Sammelband (`omnibus:<ser-id>`), und
+    dort nur die Tags der enthaltenen Bände (#1940).
+    """
+    omnibus = str(purpose or '').startswith('omnibus:')
     base = Path(base).resolve()
     files = []
     def unreadable(error):
@@ -437,12 +447,38 @@ def snapshot(base, config=None, tree_commit=None):
         hashes[':series_glossary'] = hashlib.sha256(
             json.dumps(series.glossary(base, config['_series']['id']), sort_keys=True,
                        ensure_ascii=False, default=str).encode()).hexdigest()
-        hashes[':series_also'] = hashlib.sha256(series.also_markdown(base, config['_series']).encode()).hexdigest()
-    # Sammelbände lesen veröffentlichte Bände aus Tags, nicht nur lokale Dateien.
-    refs = subprocess.run(['git', '-C', str(base), 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/tags'], capture_output=True, text=True)
-    if refs.returncode == 0:
-        hashes[':published_refs'] = hashlib.sha256(refs.stdout.encode()).hexdigest()
+        if omnibus:
+            hashes[':series_also'] = hashlib.sha256(series.also_markdown(base, config['_series']).encode()).hexdigest()
+    if omnibus:
+        hashes[':published_refs'] = hashlib.sha256(
+            json.dumps(volume_refs(base, str(purpose).split(':', 1)[1]), sort_keys=True).encode()).hexdigest()
     return hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def volume_refs(base, sid):
+    """{tag: objekt-id} der veröffentlichten Stände, die ein Sammelband enthält (#1940).
+
+    Nur die gewählten Bandauflagen binden den Sammelband; ein Tag eines anderen
+    Buchs oder ein weiterer Band der Reihe ändert den Nachweis nicht."""
+    try:
+        import build_omnibus
+        import series
+        book, _ = series.get(base, sid)
+        picked, errors = build_omnibus.volume_tags(base, book, build_omnibus.load_omnibus(base, sid) or {})
+    except (SystemExit, Exception):
+        raise AuthorityError('Sammelband-Bände nicht lesbar; Freigabe gesperrt') from None
+    if errors:
+        raise AuthorityError('Sammelband-Bände nicht eindeutig; Freigabe gesperrt')
+    refs = {}
+    for _, _, tag, _ in picked:
+        if not re.fullmatch(r'[A-Za-z0-9._/-]+', tag):
+            raise AuthorityError('Ungültiger Band-Tag im Sammelband')
+        found = subprocess.run(['git', '-C', str(base), 'rev-parse', '-q', '--verify', 'refs/tags/' + tag],
+                               capture_output=True, text=True)
+        if found.returncode or not re.fullmatch(r'[0-9a-f]{40}', found.stdout.strip()):
+            raise AuthorityError('Bandauflage des Sammelbands fehlt')
+        refs[tag] = found.stdout.strip()
+    return refs
 
 
 def ledger(base):
@@ -455,7 +491,8 @@ def ledger(base):
 
 def payload(base, authority, branch, edition, config=None, purpose='edition'):
     return {'ghostwriter_approval': 1, 'repository_id': authority.info['id'],
-            'book_branch': branch, 'edition': edition, 'purpose': purpose, 'content_sha256': snapshot(base, config)}
+            'book_branch': branch, 'edition': edition, 'purpose': purpose,
+            'content_sha256': snapshot(base, config, purpose=purpose)}
 
 
 def require_actor(base, by=None, api_call=None, with_basis=False):
@@ -500,7 +537,7 @@ def verify(base, edition=None, config=None, receipt=None, api_call=None, purpose
         edition = config['project'].get('current_edition', 0) if edition is None else edition
         expected = payload(base, authority, branch, edition, config, purpose)
         result = authority.confirmation(proof, expected)
-        if snapshot(base, config, tree_commit=result['commit']) != expected['content_sha256']:
+        if snapshot(base, config, tree_commit=result['commit'], purpose=purpose) != expected['content_sha256']:
             raise AuthorityError('Aktueller Inhalt stimmt nicht mit dem tatsächlichen Review-Commit überein')
         return result
     except AuthorityError:

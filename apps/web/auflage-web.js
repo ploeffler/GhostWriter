@@ -1,7 +1,7 @@
 /* ---------- Neue Auflage (#1873 B, edition.create) ----------
    Eine Auflage ist ein unveränderlicher Stand des Buchs (START.md, „Neue Auflage“). Die App prüft die Voraussetzungen,
    stellt die Release Notes zusammen, zeigt beides zur Freigabe und legt dann das Auflagen-Änderungspaket an:
-   Branch `ghostwriter/auflage-N` vom Buch-Branch, ein Commit „Auflage N vorbereitet“ mit `project.current_edition: N`
+   Branch `ghostwriter/<Buch>/auflage-N` vom Buch-Branch (der Name trägt das Buch, #1940), ein Commit „Auflage N vorbereitet“ mit `project.current_edition: N`
    in ghostwriter.yml und den Release Notes in editions/auflage-N.md, Pull Request „Auflage N: <Name>“ in den Buch-Branch.
    Gemergt wird nie automatisch; nach dem Merge baut die Action „Auflage veröffentlichen“ (edition.yml) die Dateien.
    Geprüft wird wie scripts/assemble.py check mit dem, was der Index ohnehin führt (Status, Freigaben, Marker je Abschnitt);
@@ -73,7 +73,7 @@ function auflageView(){
     <div style="margin-top:8px"><button class="btn pri" data-au-review>Auflage prüfen</button></div></form>`;
   const confirm = `<div class="note info" style="margin:6px 0"><b>Auflage ${n}: ${esc(AU.name)}</b>
       <div style="margin-top:4px">Tag <code>${esc(AU.tag)}</code> · ${esc(AU.date)} · ${esc(AU.formats.join(", ") || "keine Formate")}</div>
-      <div class="dim" style="font-size:var(--font-12);margin-top:4px">Angelegt wird ein Änderungspaket (Branch <code>ghostwriter/auflage-${n}</code>, Release Notes in <code>editions/auflage-${n}.md</code>). Übernommen wird es erst mit deiner Bestätigung; danach baut die Action „Auflage veröffentlichen“ die Dateien, den Tag <code>${esc(AU.tag)}</code> und ein im Repository sichtbares Release.</div>
+      <div class="dim" style="font-size:var(--font-12);margin-top:4px">Angelegt wird ein Änderungspaket (Branch <code>ghostwriter/${esc(S.book.branch)}/auflage-${n}</code>, Release Notes in <code>editions/auflage-${n}.md</code>). Übernommen wird es erst mit deiner Bestätigung; danach baut die Action „Auflage veröffentlichen“ die Dateien, den Tag <code>${esc(AU.tag)}</code> und ein im Repository sichtbares Release.</div>
       <details style="margin-top:6px"><summary>Release Notes ansehen</summary><pre style="white-space:pre-wrap;font-size:var(--font-12);max-height:280px;overflow:auto">${esc(AU.notes || "–")}</pre></details></div>
     <button class="btn pri" data-au-create>Ja, Auflagen-Änderungspaket anlegen</button> <button class="btn" data-au-back>Noch ändern</button>`;
   const html = `<div class="one"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:var(--font-20)">Neue Auflage<span class="dim" style="font-size:var(--font-14);font-weight:400"> · ${esc(S.book.title_short || S.book.title || "")}</span></b><button class="btn" data-go="project">Zurück</button></div>
@@ -96,12 +96,16 @@ async function auflageCreate(d){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Das Erscheinungsdatum bitte als JJJJ-MM-TT angeben.";
   if (!formats.length) return "Bitte mindestens ein Format wählen.";
   const problems = auCheck(); if (problems.length){ AU.problems = problems; AU.step = "form"; AU.msg = ""; return auflageView(); }
-  const branch = `ghostwriter/auflage-${n}`;
+  // Paketname trägt das Buch: `ghostwriter/<Buch>/auflage-N` (#1940). Zwei Bücher einer Bibliothek
+  // können so gleichzeitig eine Auflage N offen haben; `approval_authority.context` liest daraus den Buchbranch.
+  const branch = `ghostwriter/${S.book.branch}/auflage-${n}`;
   busy("Auflagen-Änderungspaket wird angelegt …");
   try {
     needWrite();
     const w = roleWhy("edition.create"); if (w) throw {message:w};
-    const open = (await GW_PORTS.git.listPRs({state:"open"})).find(p => p.head && p.head.ref === branch || new RegExp(`^Auflage ${n}:`).test(String(p.title || "")));
+    const mine = p => !p.base || !p.base.ref || p.base.ref === S.book.branch;   // die Abfrage ist schon auf das Buch beschränkt
+    const open = (await GW_PORTS.git.listPRs({state:"open", base:S.book.branch, perPage:100})).filter(mine)
+      .find(p => (p.head || {}).ref === branch || new RegExp(`^Auflage ${n}:`).test(String(p.title || "")));
     if (open) throw {message:`Für Auflage ${n} ist schon ein Änderungspaket offen (#${open.number}). Bitte dort weiterarbeiten.`};
     const cfgFile = await getFile("ghostwriter.yml", S.book.branch, true);
     if (Number((((window.jsyaml.load(cfgFile.text) || {}).project || {}).current_edition || 0)) !== n - 1) throw {message:`Die Auflagenzählung in ghostwriter.yml ist nicht mehr ${n - 1}. Bitte die Seite neu laden.`};
@@ -116,7 +120,7 @@ async function auflageCreate(d){
     await GW_PORTS.git.createPR({head:branch, base:S.book.branch, title:`Auflage ${n}: ${name}`,
       body:`Angelegt mit ${GW_PORTS.agent} (Aktion edition.create).\n\nTag \`${tag}\`, Erscheinungsdatum ${date}, Formate: ${formats.join(", ")}.\n\nRelease Notes: \`editions/auflage-${n}.md\`.\n\nNach der Übernahme baut die Action „Auflage veröffentlichen“ (edition.yml) die Dateien, den Tag und das Release. Veröffentlichte Auflagen bleiben unverändert.`});
     AU.step = "form"; AU.msg = ""; AU.notes = ""; AU.name = ""; AU.tag = "";
-    S.msg = {kind:"ok", html:`<b>Auflage ${n} vorbereitet.</b> Das Änderungspaket <a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/compare/${esc(S.book.branch)}...${esc(branch)}" target="_blank" rel="noopener">ghostwriter/auflage-${n}</a> ist offen. Übernommen wird es in der Buchübersicht; danach baut die Action „Auflage veröffentlichen“ die Dateien und legt Tag und Release an.`};
+    S.msg = {kind:"ok", html:`<b>Auflage ${n} vorbereitet.</b> Das Änderungspaket <a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/compare/${esc(S.book.branch)}...${esc(branch)}" target="_blank" rel="noopener">ghostwriter/${esc(S.book.branch)}/auflage-${n}</a> ist offen. Übernommen wird es in der Buchübersicht; danach baut die Action „Auflage veröffentlichen“ die Dateien und legt Tag und Release an.`};
     return show("project");
   } catch (e) { AU.msg = `<b>Nicht angelegt.</b> ${esc(errText(e))}`; AU.step = "form"; return auflageView(); }
 }

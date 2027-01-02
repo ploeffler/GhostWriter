@@ -354,6 +354,61 @@ class EditionTest(SharedBase):
         self.assertIn('Strolchi und Opi', opf)
 
 
+class InhaltsnachweisTest(SharedBase):
+    """Welche Stände ein persönlicher Inhaltsnachweis bindet (#1940)."""
+
+    SID = 'ser-strolchi-und-opi'
+
+    def test_edition_packet_belongs_to_book_and_proof_survives_takeover(self):
+        import approval_authority
+        from render_view import load
+        _, book = load(self.d)
+        self.g('checkout', '-q', '-b', 'ghostwriter/buch/eins/auflage-1')
+        self.assertEqual(series.branch_of(self.d), 'buch/eins', 'Paket gehört zum Buch')
+        _, packet = load(self.d)
+        self.assertEqual(packet['_series'], book['_series'], 'Serie des Buchs bleibt im Paket dieselbe')
+        fake_github(self, self.d, edition=1)
+        self.assertEqual(approval_authority.context(self.d)[1], 'buch/eins', 'Paket gehört zum Buch')
+        self.assertEqual(approval_authority.verify(self.d, 1)['by'], 'ploeffler')
+        self.g('add', 'approvals.yml')
+        self.g('commit', '-qm', 'Persönlicher Nachweis')
+        current = self.g('rev-parse', 'HEAD').strip()
+        self.g('branch', '-f', 'buch/eins', current)
+        self.g('checkout', '-q', 'buch/eins')
+        self.assertEqual(approval_authority.verify(self.d, 1)['by'], 'ploeffler', 'Nachweis gilt nach der Übernahme')
+
+    def test_edition_proof_ignores_other_tags_and_a_new_volume(self):
+        import approval_authority
+        from render_view import load
+        _, config = load(self.d)
+        before = approval_authority.snapshot(self.d, config)
+        self.g('tag', 'anderes-buch-auflage-1')
+        _, config = load(self.d)
+        self.assertEqual(before, approval_authority.snapshot(self.d, config), 'Tag eines anderen Buchs zählt nicht')
+        page = series.also_markdown(self.d, config['_series'])
+        self.g('tag', 'zwei-auflage-1')
+        _, config = load(self.d)
+        self.assertNotEqual(page, series.also_markdown(self.d, config['_series']), 'Band 2 erscheint in dieser Reihe')
+        self.assertEqual(before, approval_authority.snapshot(self.d, config), 'Erscheinen eines anderen Bandes zählt nicht')
+
+    def test_omnibus_proof_binds_only_its_volume_tags(self):
+        import approval_authority
+        for br, tag in (('buch/eins', 'eins-auflage-1'), ('buch/zwei', 'zwei-auflage-1')):
+            self.g('tag', tag, self.g('rev-parse', br).strip())
+        series.omnibus_update(self.main, self.SID, {'volumes': ['buch/eins', 'buch/zwei']})
+        purpose = 'omnibus:' + self.SID
+        before = approval_authority.snapshot(self.main, purpose=purpose)
+        self.assertEqual(before, approval_authority.snapshot(self.main, purpose=purpose), 'gleicher Stand, gleiche Prüfsumme')
+        self.g('tag', 'anderes-buch-auflage-1')
+        self.g('tag', 'drei-auflage-1')
+        self.assertEqual(before, approval_authority.snapshot(self.main, purpose=purpose), 'fremde Tags zählen nicht')
+        # anderer Stand eines enthaltenen Bandes: die Bindung folgt dem Band
+        self.g('tag', '-d', 'eins-auflage-1')
+        self.g('tag', 'eins-auflage-1', self.g('rev-parse', 'main~1').strip())
+        self.assertNotEqual(before, approval_authority.snapshot(self.main, purpose=purpose),
+                            'veröffentlichter Stand eines enthaltenen Bandes zählt')
+
+
 class OmnibusTest(SharedBase):
     """Stufe 4: Sammelband aus beiden Bänden."""
 
