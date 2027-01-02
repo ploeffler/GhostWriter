@@ -137,7 +137,7 @@ const CFG = {project:{title_short:"Testbuch", current_edition:2}, structure:{cha
   ctx.S.idx = {chapters:[{id:"ch-1", number:1, title:"Anfang", status:"approved", markers:{quelle:1}, sections:[{id:"sec-1", number:"1.1", title:"A", status:"approved"}, {id:"sec-2", number:"1.2", title:"B", status:"draft"}]},
     {id:"ch-2", number:2, title:"Ende", status:"draft", markers:{}, sections:[{id:"sec-2", number:"2.1", title:"B", status:"draft"}]}],
     matter:[{id:"mat-1", title:"Widmung", status:"approved", markers:{medizin:2}}]};
-  const problems = ctx.api.auCheck();
+  const problems = await ctx.api.auCheck();
   assert.equal(problems.length, 3, problems.join(" | "));
   assert.match(problems[0], /Kapitel 1 „Anfang“ ist abgeschlossen, enthält aber nicht abgeschlossene Abschnitte: 1\.2 „B“/);
   assert.match(problems[1], /Offene Marker in Kapitel 1 „Anfang“: Quelle prüfen \(1\)/);
@@ -146,9 +146,9 @@ const CFG = {project:{title_short:"Testbuch", current_edition:2}, structure:{cha
   assert.equal(ctx.api.auDefaults().name, "Testbuch – Auflage 3");
   assert.equal(ctx.api.auDefaults().tag, "testbuch-auflage-3");
   ctx.S.idx = {chapters:[{id:"ch-1", number:1, title:"Anfang", status:"approved", markers:{}, sections:[{id:"sec-1", number:"1.1", title:"A", status:"approved"}]}], matter:[]};
-  assert.deepEqual(plain(ctx.api.auCheck()), [], "abgeschlossen, freigegeben, ohne Marker: kein Hindernis");
+  assert.deepEqual(plain(await ctx.api.auCheck()), [], "abgeschlossen, freigegeben, ohne Marker: kein Hindernis");
   ctx.S.idx = {};
-  assert.match(ctx.api.auCheck()[0], /Übersichtsdatei des Buchs/);
+  assert.match((await ctx.api.auCheck())[0], /Übersichtsdatei des Buchs/);
   // die Aktionen der eigenen Ansichten sind angemeldet
   for (const a of ["edition.create", "edition.create.open"]) assert.equal(typeof vm.runInContext(`GW_PORTS.actions["${a}"]`, ctx), "function", a);
   assert.equal(typeof vm.runInContext("GW_PORTS.views.auflage", ctx), "function");

@@ -60,18 +60,37 @@ function auFrontDev(size, w, h){
   const dev = Math.abs((size.w / size.h) / (w / h) - 1);
   return dev > AU_FRONT_TOL ? Math.round(dev * 100) : null;
 }
+/* Der Zwischenstand gehört zu genau diesem Buch und dieser Datei: Repository, Buch-Branch, Lesestand und
+   cover.front. Wechselt eines davon (anderes Buch, anderes Cover), gilt er nicht mehr (#1964). */
+const auFrontKey = () => [S.owner, S.repo, S.readRef, (S.book || {}).branch,
+  String(((S.cfg || {}).cover || {}).front || "").trim()].join("|");
+function auFrontState(){
+  const f = AU.front;
+  return f && f.key === auFrontKey() ? f : null;
+}
 async function auFrontLoad(){
   const cv = (S.cfg || {}).cover || {}, path = String(cv.front || "").trim();
-  const out = {path, template:Object.keys(cv).some(k => k !== "front"), size:null, missing:false};
+  const out = {key:auFrontKey(), path, template:Object.keys(cv).some(k => k !== "front"), size:null, missing:false};
   const git = GW_PORTS && GW_PORTS.git;
   if (!path || !git || !git.getBlob) return out;
   try { const b = await git.getBlob(path, S.readRef); out.size = b && b.b64 ? auFrontSize(b.b64) : null; }
   catch (e) { out.missing = true; }
   return out;
 }
+/* Stand holen: gilt er für dieses Buch und diese Datei, bleibt er; sonst wird neu geladen. `force` lädt immer neu,
+   weil sich die Datei am selben Pfad geändert haben kann (Buchübersicht, vor dem Anlegen). */
+let auFrontPending = null;
+async function auFrontEnsure(force){
+  const key = auFrontKey(), known = force ? null : auFrontState();
+  if (known) return known;
+  if (auFrontPending && auFrontPending.key === key) return auFrontPending.promise;
+  const promise = auFrontLoad().then(state => { if (state.key === auFrontKey()) AU.front = state; return state; });
+  auFrontPending = {key, promise};
+  try { return await promise; } finally { if (auFrontPending && auFrontPending.promise === promise) auFrontPending = null; }
+}
 /* Hindernis der Formatprüfung oder "", wenn sie passt bzw. keine Vorderseite im Spiel ist. */
 function auFrontProblem(formats){
-  const f = AU.front || {};
+  const f = auFrontState() || {};
   if (!auFrontUses(formats) || !f.path) return "";
   if (f.missing) return f.template ? "" : `Die Vorderseite ${f.path} fehlt im Buch. Datei hinterlegen oder cover.front austragen.`;
   if (!f.size) return "";   // Größe in der App nicht lesbar: der Bau prüft sie, die App warnt nur
@@ -82,7 +101,7 @@ function auFrontProblem(formats){
 }
 /* Hinweis mit Ist- und Soll-Maß (Buchübersicht und Formular); "" ohne eigene Vorderseite. */
 function auFrontNote(formats){
-  const f = AU.front || {};
+  const f = auFrontState() || {};
   if (!f.path || !auFrontUses(formats)) return "";
   if (f.missing) return f.template ? "" : `Vorderseite ${f.path}: Datei fehlt im Buch.`;
   if (!f.size) return `Vorderseite ${f.path}: Größe ließ sich hier nicht lesen; beim Bauen wird sie geprüft.`;
@@ -90,7 +109,7 @@ function auFrontNote(formats){
   return `Vorderseite ${f.path}: ${auSizeText(f.size)}, Soll ${w} × ${h} mm – ` + (dev == null ? "passt." : `passt nicht (${dev} % Abweichung, erlaubt 2 %).`);
 }
 /* Voraussetzungen wie assemble.py problems, aus dem Index (Status, Freigaben, Marker je Abschnitt) und dem Vor- und Nachspann. */
-function auCheck(){
+async function auCheck(){
   const idx = S.idx || {}, chs = (idx.chapters || []).length ? idx.chapters : (S.struct || []), out = [];
   if (!(idx.chapters || []).length) out.push("Die Übersichtsdatei des Buchs (ghostwriter-index.json) fehlt; ohne sie lässt sich die Auflage nicht prüfen. Bitte „Übersichtsdatei aktualisieren“ laufen lassen.");
   if (!auShort()) out.push("Das Buch hat noch keinen Titel; Name und Tag der Auflage entstehen aus dem (Kurz-)Titel.");
@@ -107,7 +126,7 @@ function auCheck(){
     const marks = Object.entries(m.markers || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${MARKER_NAME[k] || k} (${v})`);
     if (marks.length) out.push(`Offene Marker in „${m.title}“: ${marks.join(", ")}`);
   }
-  if (!AU.front) auFrontLoad();   // die Ansicht lädt sie vorher; hier nur nachholen, falls direkt angelegt wird
+  await auFrontEnsure();   // nie der Stand eines anderen Buchs oder einer älteren Datei (#1964)
   const front = auFrontProblem(AU.formats);   // #1964: Format der Vorderseite, unabhängig vom Inhaltsnachweis
   if (front) out.push(front);
   return out;
@@ -129,7 +148,7 @@ async function auflageOpen(){
   if (!S.book){ S.msg = {kind:"info", html:esc("Eine Auflage gehört zu einem Buch. Öffne zuerst ein Buch.")}; return show("library"); }
   S.chap = null; S.sec = null; crumbs(); busy("Auflage wird vorbereitet …");
   const def = auDefaults(), c = await auCommits();
-  AU.front = await auFrontLoad();   // Größe der Vorderseite für die Formatprüfung (#1964)
+  await auFrontEnsure(true);   // Größe der Vorderseite für die Formatprüfung, frisch für dieses Buch (#1964)
   AU.step = "form"; AU.problems = null; AU.msg = "";
   AU.name = AU.name || def.name; AU.tag = AU.tag || def.tag; AU.date = AU.date || def.date;
   AU.formats = AU.formats.length ? AU.formats : def.formats.slice();
@@ -176,7 +195,8 @@ async function auflageCreate(d){
   if (!name || !tag) return "Bitte Name und Tag angeben.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Das Erscheinungsdatum bitte als JJJJ-MM-TT angeben.";
   if (!formats.length) return "Bitte mindestens ein Format wählen.";
-  const problems = auCheck(); if (problems.length){ AU.problems = problems; AU.step = "form"; AU.msg = ""; return auflageView(); }
+  await auFrontEnsure(true);   // vor dem Anlegen immer frisch prüfen (#1964)
+  const problems = await auCheck(); if (problems.length){ AU.problems = problems; AU.step = "form"; AU.msg = ""; return auflageView(); }
   // Paketname trägt das Buch: `ghostwriter/auflagen/<Buch>/auflage-N` (#1940). Zwei Bücher einer Bibliothek
   // können so gleichzeitig eine Auflage N offen haben; `approval_authority.context` liest daraus den Buchbranch.
   // Das eigene Verzeichnis `auflagen/` ist nötig, weil `git branch ghostwriter/<Buch>/…` abgelehnt wird,
@@ -216,7 +236,7 @@ document.addEventListener("click", async ev => {
   const t = ev.target.closest ? ev.target.closest("[data-au-review],[data-au-create],[data-au-back]") : null; if (!t) return;
   ev.preventDefault();
   if (t.dataset.auReview !== undefined){
-    auReadForm(); AU.problems = auCheck();
+    auReadForm(); AU.problems = await auCheck();
     if (AU.problems.length){ AU.step = "form"; AU.msg = ""; return auflageView(); }
     AU.step = "confirm"; AU.msg = "";
     return auflageView();
@@ -233,7 +253,7 @@ GW_PORTS.workCards = async function(){
   let front = "";   // #1964: Ist- und Soll-Maß der Vorderseite, bevor eine Auflage daran scheitert
   try {
     const fmts = (((S.cfg || {}).typesetting || {}).formats);
-    if (!AU.front) AU.front = await auFrontLoad();
+    await auFrontEnsure(true);   // Buchwechsel oder neues Cover: neu laden, sonst bliebe die alte Warnung stehen
     if (auFrontProblem(fmts)) front = auFrontNote(fmts);
   } catch (e) {}
   return `<div class="card" style="margin-top:16px"><b>Ohne Chat</b><p class="dim" style="margin:2px 0 6px">Arbeitsmittel, die keinen KI-Dienst brauchen:</p>

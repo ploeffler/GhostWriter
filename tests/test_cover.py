@@ -1,6 +1,7 @@
 """Tests für Umschlag und Druck (#68, Teil 2): Maße je Profil, EAN-13, Prüfung, Satz."""
 from tests.authority_helpers import fake_github
 
+import os
 import re
 import shutil
 import struct
@@ -324,6 +325,19 @@ class FrontFormatCheckTest(CoverProjectTest):
         self.assertIn('Vorderseite cover/vorne.png (1000 × 1500 Pixel)', r.stdout)
         self.assertIn('148 × 210 mm', r.stdout)
         self.assertNotIn('Kein Kapitel', r.stdout)   # das Cover ist der einzige Grund
+
+    def test_ohne_poppler_meldung_statt_traceback(self):
+        """#1964: Fehlt pdfinfo, sagt check das klar und prüft den Rest weiter – kein Traceback, kein stilles „passt“."""
+        approve_chapter_1(self.base)
+        (self.base / 'cover/vorne.pdf').write_bytes(b'%PDF-1.4\n')   # Inhalt egal: ohne pdfinfo wird er nicht gelesen
+        self.cfg_set(cover={'front': 'cover/vorne.pdf'})
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/assemble.py'), str(self.base), 'check'],
+                           capture_output=True, text=True, env=dict(os.environ, PATH='/nonexistent'))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('Vorderseite cover/vorne.pdf: Seitengröße nicht prüfbar, weil pdfinfo (poppler-utils) fehlt',
+                      r.stdout)
+        self.assertNotIn('Traceback', r.stdout + r.stderr)
+        self.assertIn('Inhaltsnachweis', r.stdout)   # die übrigen Prüfungen laufen weiter
 
     def test_check_ohne_inhaltsnachweis(self):
         approve_chapter_1(self.base)
