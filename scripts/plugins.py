@@ -60,7 +60,7 @@ EXPORT_DIR = Path('exports')                      # Ausgaben der Plugins neben d
 TEMPLATE_DIR = 'templates'                        # Vorlagen im Plugin-Ordner (Art templates, #812-a)
 SECTION_TOKENS = ('<STABILE-ID>', '<TITEL>')      # Platzhalter, die jede Abschnittsvorlage wie templates/section.md enthält
 CORE_SHORTS = ('AC', 'AN', 'CB', 'EC', 'FB', 'FS', 'FV', 'ME', 'SN')   # Kürzel der Kernbefehle; neue Kernkürzel hier ergänzen (Test gegen START.md)
-KINDS = ('instructions', 'templates', 'data', 'checks', 'jobs', 'exports', 'blocks', 'views')
+KINDS = ('instructions', 'templates', 'data', 'checks', 'jobs', 'exports', 'blocks', 'views', 'site')
 SKILL_PREFIX = 'plugin-'
 MARKER = 'python scripts/plugins.py wrappers'          # Kennung einer erzeugten Hülle
 AGENTS_START = '<!-- ghostwriter-plugins: Anfang (erzeugt mit python scripts/plugins.py wrappers, nicht von Hand ändern) -->'
@@ -131,7 +131,8 @@ def check(folder, core=None):
     kinds = data.get('kinds') or []
     if (data.get('blocks') or data.get('hooks')) and 'blocks' not in kinds:
         errors.append('plugin.yml: blocks/hooks nur mit Art „blocks“ in kinds')
-    for key, kind, token in (('checks', 'checks', 'check'), ('jobs', 'jobs', 'job'), ('exports', 'exports', 'export'), ('views', 'views', 'view')):
+    for key, kind, token in (('checks', 'checks', 'check'), ('jobs', 'jobs', 'job'), ('exports', 'exports', 'export'), ('views', 'views', 'view'),
+                             ('site', 'site', 'site')):
         if data.get(key) and kind not in kinds:
             errors.append(f'plugin.yml: {key} nur mit Art „{kind}“ in kinds')
         if data.get(key) and token not in ((data.get('capabilities') or {}).get('scripts') or []):
@@ -213,6 +214,9 @@ def _referenced_files(data):
         for name, item in (data.get(key).items() if isinstance(data.get(key), dict) else []):
             if isinstance(item, dict) and isinstance(item.get('script'), str):
                 out.append((f'{key}.{name}.script', item['script']))
+    for name, stelle in (data.get('site').items() if isinstance(data.get('site'), dict) else []):
+        if isinstance(stelle, dict) and isinstance(stelle.get('script'), str):
+            out.append((f'site.{name}.script', stelle['script']))
     for name, tpl in (templates.items() if isinstance(templates, dict) else []):
         if not isinstance(tpl, dict):
             continue

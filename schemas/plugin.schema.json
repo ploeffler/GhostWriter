@@ -93,6 +93,16 @@
     "hook": {
       "type": "object", "additionalProperties": false, "required": ["script"],
       "properties": {"script": {"$ref": "#/$defs/path"}, "priority": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "Kleiner = früher; Vorgabe 500"}}
+    },
+    "stelle": {
+      "type": "object", "additionalProperties": false, "required": ["script"],
+      "description": "Eine Einklinkstelle der Website: das Skript liefert den Inhalt als JSON (docs/PLUGINS.md, „Einklinkstellen auf der Website“)",
+      "properties": {
+        "script": {"$ref": "#/$defs/path", "description": "Skript der Stelle; JSON auf stdin, JSON auf stdout"},
+        "title": {"$ref": "#/$defs/text", "description": "Überschrift der Stelle auf der Seite"},
+        "description": {"$ref": "#/$defs/text"},
+        "where": {"enum": ["home", "book"], "description": "nur Kacheln: Startseite (home) oder Buchseite (book, Vorgabe)"}
+      }
     }
   },
   "properties": {
@@ -104,8 +114,8 @@
     "requires_core": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/token"}, "description": "Benötigte Kernfunktionen (z. B. subsections, place_coordinates)"},
     "kinds": {
       "type": "array", "minItems": 1, "uniqueItems": true,
-      "description": "Angemeldete Arten (Entscheidung 26.11.2026, 19:55): instructions = Anleitung und Befehle, templates = Vorlagen und Gerüste, data = eigene Daten und Felder, checks = zusätzliche Prüfungen, jobs = Aufträge für die Warteschlange, exports = Ausgaben neben dem Buch (6a), blocks = Bausteine und Satz-Hooks (6b, Auswertung ab v1.8, #791), views = Ansichten und Widgets",
-      "items": {"enum": ["instructions", "templates", "data", "checks", "jobs", "exports", "blocks", "views"]}
+      "description": "Angemeldete Arten (Entscheidung 26.11.2026, 19:55): instructions = Anleitung und Befehle, templates = Vorlagen und Gerüste, data = eigene Daten und Felder, checks = zusätzliche Prüfungen, jobs = Aufträge für die Warteschlange, exports = Ausgaben neben dem Buch (6a), blocks = Bausteine und Satz-Hooks (6b, Auswertung ab v1.8, #791), views = Ansichten und Widgets, site = Einklinkstellen auf der Website (#829)",
+      "items": {"enum": ["instructions", "templates", "data", "checks", "jobs", "exports", "blocks", "views", "site"]}
     },
     "level": {"enum": ["book", "library"], "default": "book", "description": "Ebene, auf der das Plugin arbeitet (#1579): book = je Buch, eingeschaltet in ghostwriter.yml (Vorgabe); library = bibliotheksweit, eingeschaltet in den Bibliothek-Einstellungen und mit Zugriff auf mehrere Bücher. Stufe 1 kennt nur die Anmeldung; Einschalten und Ausführen auf Bibliotheksebene folgen in Stufe 2"},
     "capabilities": {
@@ -160,6 +170,17 @@
     "views": {
       "type": "object", "propertyNames": {"$ref": "#/$defs/token"}, "additionalProperties": {"$ref": "#/$defs/view"},
       "description": "Ansichten je Abschnitt (Art views, Q29, #815): erscheinen, wenn das Plugin eingeschaltet ist und der Abschnitt dessen Daten trägt; sonst gilt die normale Ansicht; capabilities.scripts braucht \"view\""
+    },
+    "site": {
+      "type": "object", "additionalProperties": false,
+      "description": "Einklinkstellen auf der Website (Art site, #829): fünf feste Stellen, jede mit einem Skript, das den Inhalt als JSON liefert. Ein eingeschaltetes, eingespieltes Plugin erscheint damit ohne weitere Einstellung auf der Seite; capabilities.scripts braucht \"site\"",
+      "properties": {
+        "register": {"$ref": "#/$defs/stelle", "description": "Register: eigene Arten mit einer Seite je Eintrag und den Fundstellen im Buch"},
+        "tiles": {"$ref": "#/$defs/stelle", "description": "Kachel: Karten auf der Startseite (where: home) oder der Buchseite (where: book)"},
+        "sidebar": {"$ref": "#/$defs/stelle", "description": "Seitenleiste neben dem Lesetext: Angaben je Abschnitt"},
+        "downloads": {"$ref": "#/$defs/stelle", "description": "Download neben PDF und EPUB: Dateien unter exports/<plugin>/"},
+        "pages": {"$ref": "#/$defs/stelle", "description": "eigene Seite mit Menüeintrag"}
+      }
     },
     "pdf_styles": {
       "type": "object",

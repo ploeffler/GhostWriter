@@ -49,7 +49,7 @@ def make_book(base, plugin_cfg=None, install=True):
     return book
 
 
-# Plugin mit allen acht Arten (Schnittstellenvertrag der Andockstellen, #812); die Testdateien legt make_full_plugin an
+# Plugin mit allen neun Arten (Schnittstellenvertrag der Andockstellen, #812); die Testdateien legt make_full_plugin an
 FULL = {
     'name': 'demo',
     'title': {'de': 'Demo', 'en': 'Demo'},

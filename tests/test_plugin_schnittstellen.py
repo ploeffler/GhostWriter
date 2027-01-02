@@ -21,7 +21,7 @@ import validate_project  # noqa: E402
 REAL = yaml.safe_load((ROOT / 'ghostwriter-manifest.yml').read_text(encoding='utf-8'))
 # Beleg je Art im Testplugin: Datei bzw. Feld, an dem der Haken hängt
 EVIDENCE = {'instructions': 'ANLEITUNG.md', 'templates': 'templates/kapitel.md', 'checks': 'checks/pruefung.py', 'jobs': 'jobs/auftrag.yml',
-            'views': 'views/ansicht.html'}
+            'views': 'views/ansicht.html', 'site': 'site/sidebar.py'}
 
 
 def book_findings(book):
@@ -45,7 +45,7 @@ class DemoPluginTest(TempCase):
     def test_fixture_is_a_valid_plugin_with_every_kind(self):
         self.assertEqual(plugins.check(P.DEMO), [])
         data = plugins.load(P.DEMO)
-        self.assertEqual(data['kinds'], list(plugins.KINDS))                                   # alle acht Arten, in der Reihenfolge des Kerns
+        self.assertEqual(data['kinds'], list(plugins.KINDS))                                   # alle neun Arten, in der Reihenfolge des Kerns
         for kind, rel in EVIDENCE.items():
             with self.subTest(kind=kind):
                 self.assertTrue((P.DEMO / rel).is_file(), rel)
@@ -65,7 +65,7 @@ class DemoPluginTest(TempCase):
         self.assertEqual(sorted(data['blocks']['steckbrief']['render']), ['docx', 'html', 'latex', 'text'])
         self.assertEqual({k: v['priority'] for k, v in data['hooks'].items()}, {'back_matter': 50, 'front_matter': 900})
         files = plugins._referenced_files(data)
-        self.assertEqual(len(files), 5 + 2)                                                    # 4 + 1 Darstellungen, 2 Hook-Skripte
+        self.assertEqual(len(files), 5 + 2 + 1)                                                # 4 + 1 Darstellungen, 2 Hook-Skripte, 1 Einklinkstelle
         for where, rel in files:
             self.assertTrue((P.DEMO / rel).is_file(), where)
             self.assertFalse(Path(rel).is_absolute() or '..' in Path(rel).parts)
@@ -95,7 +95,7 @@ class RegistryContractTest(TempCase):
                 self.assertEqual([e['name'] for e in plugins.for_kind(book, kind)], ['demo'])
         entry = plugins.registry(book)[0]
         self.assertEqual((entry['version'], entry['levels'], entry['secrets']), ('0.3.0', ['book', 'series', 'library'], ['DEMO_KEY']))
-        self.assertEqual(entry['capabilities'], {'chat': ['scaffold'], 'scripts': ['check'], 'network': []})
+        self.assertEqual(entry['capabilities'], {'chat': ['scaffold'], 'scripts': ['check', 'site'], 'network': []})
         self.assertEqual(entry['folder'], book / '.ghostwriter/plugins/demo')
 
     def test_the_four_states_never_change_the_core_findings(self):
