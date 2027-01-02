@@ -355,6 +355,26 @@ class GateTest(unittest.TestCase):
         log.write_text(yaml.safe_dump(data))
         with self.assertRaises(aa.AuthorityError): aa.verify(self.base,3)
 
+    def test_tag_of_another_book_leaves_the_edition_proof_valid(self):
+        fake_github(self, self.base, edition=1)
+        before = aa.snapshot(self.base)
+        subprocess.run(['git', '-C', str(self.base), 'tag', 'anderes-buch-auflage-1'], check=True, capture_output=True)
+        self.assertEqual(before, aa.snapshot(self.base), 'fremder Tag zählt nicht (#1940)')
+        self.assertEqual(aa.verify(self.base, 1)['by'], 'ploeffler')
+
+    def test_edition_packet_name_resolves_to_the_book_branch(self):
+        fake_github(self, self.base, edition=1)
+        self.assertEqual(aa.context(self.base)[1], 'main')
+        subprocess.run(['git', '-C', str(self.base), 'checkout', '-q', '-b', 'ghostwriter/main'],
+                       check=True, capture_output=True)
+        self.assertEqual(aa.context(self.base)[1], 'main', 'Arbeits-Branch gehört zum Buch')
+        # Neben dem Arbeits-Branch besteht das Auflagen-Paket im eigenen Zweig auflagen/ (#1940).
+        subprocess.run(['git', '-C', str(self.base), 'branch', 'ghostwriter/auflagen/main/auflage-2'],
+                       check=True, capture_output=True)
+        subprocess.run(['git', '-C', str(self.base), 'checkout', '-q', 'ghostwriter/auflagen/main/auflage-2'],
+                       check=True, capture_output=True)
+        self.assertEqual(aa.context(self.base)[1], 'main', 'Auflagen-Paket gehört zum Buch (#1940)')
+
     def test_actual_review_commit_must_contain_the_confirmed_data(self):
         responses, path=fake_github(self,self.base,edition=1)
         chapter=next((self.base/'chapters').glob('*/sections/*.md'))
