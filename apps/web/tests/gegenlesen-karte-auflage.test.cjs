@@ -157,20 +157,22 @@ const CFG = {project:{title_short:"Testbuch", current_edition:2}, structure:{cha
   for (const act of ["view.map", "view.checkouts", "edition.create.open"]) assert.ok(card.includes(`data-act="${act}"`), act);
   ctx.S.book = null; assert.equal(await vm.runInContext("GW_PORTS.workCards()", ctx), "", "ohne Buch keine Karte");
   // Anlegen: Branch, zwei Dateien, Änderungspaket
-  const branch = [], files = [], prs = [];
+  const branch = [], files = [], prs = [], queries = [];
+  let openPRs = [];
   ({ctx} = make({"ghostwriter.yml":"project:\n  title_short: Testbuch  # bleibt\n  current_edition: 2\n"}, CFG, {
     needWrite(){}, roleWhy:() => "",
     getFile: async () => ({text:"project:\n  title_short: Testbuch  # bleibt\n  current_edition: 2\n"}),
     setProjectFields:(text, fields) => text.replace(/current_edition: \d+/, "current_edition: " + fields.current_edition),
     show:(v) => calls.push({show:v}),
-    GW_PORTS:{agent:"GhostWriter Web-App", git:{listPRs:async () => [], createBranch:async (n, from) => branch.push({n, from}), pushFiles:async (b, f, m, a) => files.push({b, f, m, a}), createPR:async p => prs.push(p)}}
+    GW_PORTS:{agent:"GhostWriter Web-App", git:{listPRs:async q => { queries.push(q); return openPRs; }, createBranch:async (n, from) => branch.push({n, from}), pushFiles:async (b, f, m, a) => files.push({b, f, m, a}), createPR:async p => prs.push(p)}}
   }));
-  load(ctx, ["apps/web/auflage-web.js"], "auflageCreate");
+  load(ctx, ["apps/web/auflage-web.js"], "AU, auflageCreate");
   ctx.S.idx = {chapters:[{id:"ch-1", number:1, title:"Anfang", status:"approved", markers:{}, sections:[{id:"sec-1", number:"1.1", title:"A", status:"approved"}]},
     {id:"ch-2", number:2, title:"Ende", status:"approved", markers:{}, sections:[{id:"sec-2", number:"2.1", title:"B", status:"approved"}]}], matter:[]};
   const r = await ctx.api.auflageCreate({name:"Testbuch – Auflage 3", tag:"testbuch-auflage-3", date:"2026-12-24", formats:["pdf", "epub"], notes:"- Kapitel 2 überarbeitet"});
   assert.ok(r !== false, "angelegt, danach die Projektübersicht");
-  assert.deepEqual(plain(branch), [{n:"ghostwriter/auflage-3", from:"buch/a"}]);
+  assert.deepEqual(plain(branch), [{n:"ghostwriter/auflagen/buch/a/auflage-3", from:"buch/a"}], "Paketname trägt das Buch (#1940)");
+  assert.equal(queries[0].base, "buch/a", "Suche nach offenen Paketen nur im Buch");
   assert.equal(files[0].f[0].path, "ghostwriter.yml");
   assert.match(files[0].f[0].content, /current_edition: 3/);
   assert.match(files[0].f[0].content, /# bleibt/, "Kommentare bleiben stehen");
@@ -186,8 +188,18 @@ const CFG = {project:{title_short:"Testbuch", current_edition:2}, structure:{cha
   // ohne Freigabe oder mit offenem Paket: nichts anlegen
   assert.match(await ctx.api.auflageCreate({name:"X", tag:"x", date:"24.12.2026"}), /JJJJ-MM-TT/);
   assert.match(await ctx.api.auflageCreate({name:"X", tag:"x", date:"2026-12-24", formats:[]}), /mindestens ein Format/);
+  // Offenes Paket eines anderen Buchs blockiert nicht, ein eigenes schon (#1940)
+  openPRs = [{number:7, title:"Auflage 3: anderes Buch", base:{ref:"buch/anders"}, head:{ref:"ghostwriter/auflagen/buch/anders/auflage-3"}}];
+  await ctx.api.auflageCreate({name:"Testbuch – Auflage 3", tag:"testbuch-auflage-3", date:"2026-12-24", formats:["pdf"]});
+  assert.equal(branch.length, 2, "Paket eines anderen Buchs zählt nicht");
+  assert.equal(branch[1].n, "ghostwriter/auflagen/buch/a/auflage-3");
+  openPRs = [{number:8, title:"Auflage 3: Testbuch – Auflage 3", base:{ref:"buch/a"}, head:{ref:"ghostwriter/auflagen/buch/a/auflage-3"}}];
+  await ctx.api.auflageCreate({name:"Testbuch – Auflage 3", tag:"testbuch-auflage-3", date:"2026-12-24", formats:["pdf"]});
+  assert.equal(branch.length, 2, "eigenes offenes Paket blockiert");
+  assert.match(ctx.api.AU.msg, /schon ein Änderungspaket offen \(#8\)/);
+  openPRs = [];
   ctx.S.idx = {chapters:[]};
   await ctx.api.auflageCreate({name:"X", tag:"x", date:"2026-12-24", formats:["pdf"]});
-  assert.equal(branch.length, 1, "ohne Voraussetzungen kein Paket");
+  assert.equal(branch.length, 2, "ohne Voraussetzungen kein Paket");
   console.log("gegenlesen-karte-auflage.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });
