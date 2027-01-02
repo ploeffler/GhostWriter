@@ -1,0 +1,8 @@
+pdf-lib 1.17.1 für die Auswahl als PDF der Bibliothekswebsite (#829).
+Mitgeliefert als pdf-lib.min.js, feste Fassung, kein CDN: Der Browser lädt
+die Datei von der Website selbst, kein fremder Host wird zur Laufzeit gefragt.
+
+Quelle: https://www.npmjs.com/package/pdf-lib, Fassung 1.17.1
+Datei: dist/pdf-lib.min.js aus dem Paket (unverändert)
+
+Lizenz pdf-lib: MIT (siehe pdf-lib.LICENSE).
