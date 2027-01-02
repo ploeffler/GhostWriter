@@ -140,12 +140,13 @@ def load_all(base, src=None):
 
 def _work_branch(name):
     """Arbeits-Branch (ghostwriter/...) gehört zum selben Band wie der Buchbranch."""
-    if not name or not name.startswith('ghostwriter/'):
+    if not name:
         return name
-    rest = name[len('ghostwriter/'):]
-    # Auflagen-Paket `ghostwriter/<Buch>/auflage-N` gehört zum Buch (#1940).
-    packet = re.fullmatch(r'(.+)/auflage-\d+', rest)
-    return packet.group(1) if packet else rest
+    # Auflagen-Paket `ghostwriter/auflagen/<Buch>/auflage-N` gehört zum Buch (#1940).
+    packet = re.fullmatch(r'ghostwriter/auflagen/(.+)/auflage-\d+', name)
+    if packet:
+        return packet.group(1)
+    return name[len('ghostwriter/'):] if name.startswith('ghostwriter/') else name
 
 
 def branch_of(base):

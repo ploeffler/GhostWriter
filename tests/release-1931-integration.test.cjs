@@ -381,7 +381,7 @@ async function gegenlesenFall(book) {
   assert.equal(ctx.api.auDefaults().name, "Testbuch – Auflage 3");
   const angelegt = await ctx.api.auflageCreate({name: "Testbuch – Auflage 3", tag: "testbuch-auflage-3", date: "2026-12-24", formats: ["pdf", "epub"], notes: "- Kapitel 1 überarbeitet"});
   assert.ok(angelegt !== false, "das Paket wird angelegt");
-  assert.equal(book.calls.filter(c => c.kind === "branch").pop().n, "ghostwriter/buch/a/auflage-3", "der Paketname trägt das Buch (#1940)");
+  assert.equal(book.calls.filter(c => c.kind === "branch").pop().n, "ghostwriter/auflagen/buch/a/auflage-3", "der Paketname trägt das Buch (#1940)");
   const push = book.calls.filter(c => c.kind === "push").pop();
   assert.equal(push.a, "edition.create");
   assert.match(push.files.find(f => f.path === "ghostwriter.yml").content, /current_edition: 3/);

@@ -171,7 +171,7 @@ const CFG = {project:{title_short:"Testbuch", current_edition:2}, structure:{cha
     {id:"ch-2", number:2, title:"Ende", status:"approved", markers:{}, sections:[{id:"sec-2", number:"2.1", title:"B", status:"approved"}]}], matter:[]};
   const r = await ctx.api.auflageCreate({name:"Testbuch – Auflage 3", tag:"testbuch-auflage-3", date:"2026-12-24", formats:["pdf", "epub"], notes:"- Kapitel 2 überarbeitet"});
   assert.ok(r !== false, "angelegt, danach die Projektübersicht");
-  assert.deepEqual(plain(branch), [{n:"ghostwriter/buch/a/auflage-3", from:"buch/a"}], "Paketname trägt das Buch (#1940)");
+  assert.deepEqual(plain(branch), [{n:"ghostwriter/auflagen/buch/a/auflage-3", from:"buch/a"}], "Paketname trägt das Buch (#1940)");
   assert.equal(queries[0].base, "buch/a", "Suche nach offenen Paketen nur im Buch");
   assert.equal(files[0].f[0].path, "ghostwriter.yml");
   assert.match(files[0].f[0].content, /current_edition: 3/);
@@ -189,11 +189,11 @@ const CFG = {project:{title_short:"Testbuch", current_edition:2}, structure:{cha
   assert.match(await ctx.api.auflageCreate({name:"X", tag:"x", date:"24.12.2026"}), /JJJJ-MM-TT/);
   assert.match(await ctx.api.auflageCreate({name:"X", tag:"x", date:"2026-12-24", formats:[]}), /mindestens ein Format/);
   // Offenes Paket eines anderen Buchs blockiert nicht, ein eigenes schon (#1940)
-  openPRs = [{number:7, title:"Auflage 3: anderes Buch", base:{ref:"buch/anders"}, head:{ref:"ghostwriter/buch/anders/auflage-3"}}];
+  openPRs = [{number:7, title:"Auflage 3: anderes Buch", base:{ref:"buch/anders"}, head:{ref:"ghostwriter/auflagen/buch/anders/auflage-3"}}];
   await ctx.api.auflageCreate({name:"Testbuch – Auflage 3", tag:"testbuch-auflage-3", date:"2026-12-24", formats:["pdf"]});
   assert.equal(branch.length, 2, "Paket eines anderen Buchs zählt nicht");
-  assert.equal(branch[1].n, "ghostwriter/buch/a/auflage-3");
-  openPRs = [{number:8, title:"Auflage 3: Testbuch – Auflage 3", base:{ref:"buch/a"}, head:{ref:"ghostwriter/buch/a/auflage-3"}}];
+  assert.equal(branch[1].n, "ghostwriter/auflagen/buch/a/auflage-3");
+  openPRs = [{number:8, title:"Auflage 3: Testbuch – Auflage 3", base:{ref:"buch/a"}, head:{ref:"ghostwriter/auflagen/buch/a/auflage-3"}}];
   await ctx.api.auflageCreate({name:"Testbuch – Auflage 3", tag:"testbuch-auflage-3", date:"2026-12-24", formats:["pdf"]});
   assert.equal(branch.length, 2, "eigenes offenes Paket blockiert");
   assert.match(ctx.api.AU.msg, /schon ein Änderungspaket offen \(#8\)/);

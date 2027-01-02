@@ -363,7 +363,7 @@ class InhaltsnachweisTest(SharedBase):
         import approval_authority
         from render_view import load
         _, book = load(self.d)
-        self.g('checkout', '-q', '-b', 'ghostwriter/buch/eins/auflage-1')
+        self.g('checkout', '-q', '-b', 'ghostwriter/auflagen/buch/eins/auflage-1')
         self.assertEqual(series.branch_of(self.d), 'buch/eins', 'Paket gehört zum Buch')
         _, packet = load(self.d)
         self.assertEqual(packet['_series'], book['_series'], 'Serie des Buchs bleibt im Paket dieselbe')
@@ -376,6 +376,21 @@ class InhaltsnachweisTest(SharedBase):
         self.g('branch', '-f', 'buch/eins', current)
         self.g('checkout', '-q', 'buch/eins')
         self.assertEqual(approval_authority.verify(self.d, 1)['by'], 'ploeffler', 'Nachweis gilt nach der Übernahme')
+
+    def test_work_branch_and_edition_packet_exist_side_by_side(self):
+        import approval_authority
+        from render_view import load
+        fake_github(self, self.d, edition=1)
+        self.g('checkout', '-q', '-b', 'ghostwriter/buch/eins')      # der Normalfall: Arbeits-Branch des Buchs
+        self.g('branch', 'ghostwriter/auflagen/buch/eins/auflage-1')  # echtes Git: beide Namen bestehen nebeneinander
+        _, work = load(self.d)
+        self.assertEqual(series.branch_of(self.d), 'buch/eins')
+        self.assertEqual(approval_authority.context(self.d)[1], 'buch/eins')
+        self.g('checkout', '-q', 'ghostwriter/auflagen/buch/eins/auflage-1')
+        self.assertEqual(series.branch_of(self.d), 'buch/eins', 'Paket gehört zum Buch')
+        self.assertEqual(approval_authority.context(self.d)[1], 'buch/eins', 'Paket gehört zum Buch')
+        _, packet = load(self.d)
+        self.assertEqual(packet['_series'], work['_series'], 'Serie des Buchs bleibt im Paket dieselbe')
 
     def test_edition_proof_ignores_other_tags_and_a_new_volume(self):
         import approval_authority

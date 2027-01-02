@@ -360,10 +360,16 @@ def context(base):
                 or os.environ.get('GITHUB_REPOSITORY', '').casefold() != match[1].casefold()):
             raise AuthorityError('Buchbranch bei getrenntem Commitstand nicht verifiziert')
         branch = os.environ.get('GITHUB_REF_NAME', '')
-    if branch.startswith('ghostwriter/'):
-        # Arbeits-Branch `ghostwriter/<Buch>` und Auflagen-Paket
-        # `ghostwriter/<Buch>/auflage-N` gehören zum Buch (#1940).
-        branch = re.sub(r'/auflage-\d+$', '', branch[len('ghostwriter/'):], count=1)
+    packet = re.fullmatch(r'ghostwriter/auflagen/(.+)/auflage-\d+', branch)
+    if packet:
+        # Auflagen-Paket `ghostwriter/auflagen/<Buch>/auflage-N` gehört zum Buch (#1940).
+        # Nur dieses Muster ist ein Paket; Arbeits-Branches `ghostwriter/<Buch>`
+        # bleiben unverändert zugeordnet. Der eigene Zweig `auflagen/` gehört dazu,
+        # weil ein Arbeits-Branch `ghostwriter/<Buch>` keinen Unterbranch desselben
+        # Namens zulässt (Git: refs/heads/... ist Datei oder Ordner).
+        branch = packet.group(1)
+    elif branch.startswith('ghostwriter/'):
+        branch = branch[len('ghostwriter/'):]
     if not branch or branch.startswith(('refs/', 'ghostwriter/', 'chat/')):
         raise AuthorityError('Kein eindeutiger Buchbranch für die Freigabe')
     return match[1], branch
