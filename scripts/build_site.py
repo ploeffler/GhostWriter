@@ -12,6 +12,9 @@ Was gebaut wird (immer, in jedem Repository; veröffentlicht wird nur durch .git
   buch/<slug>/index.html           Buch: Umschlag, Kurzbeschreibung, Inhalt, Auflagen, Hinweise, Lizenz
   buch/<slug>/<k>-<a>.html         Lesen: ein abgeschlossener Abschnitt mit Inhaltsverzeichnis des Kapitels, Blättern
   suche.html + search-index.json   Suche über alle Bücher im Browser (nur mit public.search), Index beim Bauen
+  auswahl.html + pdf/              Auswahl als PDF (#829, scripts/site_pdf.py): ein PDF je Kapitel im Satz der Auflagen,
+                                   die Auswahlseite und das mitgelieferte pdf-lib zum Zusammenfügen im Browser; nur mit
+                                   public.select_pdf, und nur wo pandoc und xelatex vorhanden sind
   site-status.json                 publish ja/nein mit Grund, `site_repo` und dem wirksamen Seitentitel `site_title`
                                    (#1790); bei GITHUB_OUTPUT auch `publish=true|false`, `reason` und `site_repo`
 
@@ -30,7 +33,8 @@ Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Sc
               site_title (Seitentitel, #1766), shelf_sort (Reihenfolge des Regals, #1766)
   Buch:       show (Pflicht, sonst erscheint das Buch nicht), content (approved | edition | excerpt | listing),
               downloads [pdf, epub, …], notices [Text], license (Text),
-              standalone (true = als Einzelbuch zeigen, obwohl das Buch zu einer Reihe gehört, #1792)
+              standalone (true = als Einzelbuch zeigen, obwohl das Buch zu einer Reihe gehört, #1792),
+              select_pdf (Auswahl als PDF, Vorgabe aus, #829)
   Auf der Seite stehen nur abgeschlossene Abschnitte (Status approved mit passendem Abschlusseintrag).
 
 Veröffentlicht wird nur, wenn das Repository öffentlich ist (nicht --private) oder public.site_repo gesetzt ist, public.site
@@ -108,6 +112,7 @@ TEXT = {
            'register': 'Register', 'characters': 'Personen', 'places': 'Orte', 'terms': 'Begriffe',
            'occurrences': 'Fundstellen', 'in_section': 'In diesem Abschnitt', 'register_hint': 'Einträge aus allen Büchern, mit Fundstellen im Text.',
            'map': 'Karte', 'map_load': 'Hintergrundkarte von OpenStreetMap laden',
+           'select_pdf': 'Auswahl als PDF',
            'map_privacy': 'Erst nach dem Klick fragt Ihr Browser Kacheln bei tile.openstreetmap.org ab; dabei sieht OpenStreetMap Ihre Adresse.'},
     'en': {'library': 'Library', 'shelf': 'Shelf', 'all': 'All', 'series': 'Series', 'new': 'New', 'book': 'Book',
            'by': 'by', 'toc': 'Contents', 'read': 'Read', 'editions': 'Editions', 'edition': 'Edition',
@@ -124,6 +129,7 @@ TEXT = {
            'register': 'Index', 'characters': 'People', 'places': 'Places', 'terms': 'Terms',
            'occurrences': 'Occurrences', 'in_section': 'In this section', 'register_hint': 'Entries from all books, with places in the text.',
            'map': 'Map', 'map_load': 'Load OpenStreetMap background',
+           'select_pdf': 'Selection as PDF',
            'map_privacy': 'Only after the click does your browser request tiles from tile.openstreetmap.org; OpenStreetMap then sees your address.'},
 }
 ALLOWED_TAGS = {'p', 'br', 'hr', 'em', 'strong', 'i', 'b', 'u', 'sub', 'sup', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
@@ -338,9 +344,10 @@ def book_model(entry, lib_config, meta, mode_override=None):
             if not approved and mode != 'draft' and not (explicit is True and mode == 'approved'):
                 continue
             body = assemble.shift_headings(manuscript.strip(), 3)
-            markup = render_markdown(body)
+            text = clean_markdown(body)   # dieselbe Quelle für Leseseite und PDF je Kapitel (#829)
+            markup = render_markdown(text)
             sections.append({'id': section.get('id') or '', 'number': f'{ci}.{si}', 'file': f'{ci}-{si}.html', 'title': head.get('title') or section['title'],
-                             'html': markup, 'text': plain(markup), 'draft': not approved})
+                             'html': markup, 'text': plain(markup), 'md': text, 'draft': not approved})
         if sections:
             model['chapters'].append({'number': ci, 'title': chapter['title'], 'subtitle': subtitle, 'sections': sections})
         if mode == 'excerpt' and model['chapters']:
@@ -379,6 +386,8 @@ class Site:
         self.plugin_menu = []   # [(Titel, Pfad)] der eigenen Seiten aus Plugins (#829), von build() gesetzt
         self.plugin_register = []   # [(Buch, Beitrag)] der Register-Arten aus Plugins (#829)
         self.plugins_used = []   # Namen der Plugins, die etwas beigesteuert haben (#829)
+        self.select_pdf = []   # Bücher der Auswahl als PDF (#829, Q613), von build() gesetzt
+        self.base_url = ''   # öffentliche Adresse der Seite (#1028, #829), von build() gesetzt
 
     def site_title(self):
         """Seitentitel (#1766): public.site_title, sonst der Name des Repositorys bzw. der Titel der Bibliothek."""
@@ -468,6 +477,8 @@ class Site:
         if self.map_points:
             nav.append(f'<a href="{base}karte.html">{esc(self.t["map"])}</a>')
         nav += [f'<a href="{base}{esc(rel)}">{esc(title)}</a>' for title, rel in self.plugin_menu]
+        if self.select_pdf:   # Auswahl als PDF (#829, Q613): Link nur, wenn die Seite gebaut wird
+            nav.append(f'<a href="{base}auswahl.html">{esc(self.t["select_pdf"])}</a>')
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
         license_text = self.license_text(book)
@@ -915,9 +926,10 @@ def build_feed(site, models, args):
     print(f'✓ Feed: {len(events)} Meldungen, höchstens {site_feeds.MAX}', file=sys.stderr)
 
 
-def scan_output(out):
+def scan_output(out, pdf_files=()):
     """Unerlaubte Pfade, Dateiarten, Schlüsselmuster und übrig gebliebene Platzhalter in der fertigen Seite;
-    nie die Werte nennen."""
+    nie die Werte nennen. `pdf_files` sind die selbst erzeugten PDFs der Auswahl (#829): nur sie dürfen .pdf sein."""
+    pdf_files = {str(p).replace('\\', '/') for p in pdf_files}
     problems = []
     for p in sorted(Path(out).rglob('*')):
         if p.is_symlink():
@@ -928,7 +940,10 @@ def scan_output(out):
         rel = p.relative_to(out)
         if any(part in DENY for part in rel.parts):
             problems.append(f'{rel}: Pfad steht auf der Sperrliste')
-        if p.suffix.lower() not in OUTPUT_SUFFIXES:
+        suffix = p.suffix.lower()
+        if suffix == '.pdf' and str(rel).replace('\\', '/') in pdf_files:
+            continue   # erzeugte Kapitel-PDFs der Auswahl: Binärdatei, nur hier erlaubt (#829)
+        if suffix not in OUTPUT_SUFFIXES:
             problems.append(f'{rel}: Dateiart nicht erlaubt')
             continue
         if p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'):
@@ -993,6 +1008,10 @@ def build(args):
         site.apply_register()
         site.map_points = site_map.points(site.register)
         build_feed(site, models, args)
+        # Auswahl als PDF (#829, Q613): erst die PDFs, dann die Seiten. So steht der Menüpunkt nur auf der Seite, wenn
+        # die Auswahl wirklich entstanden ist, und zeigt nie auf eine fehlende auswahl.html.
+        import site_pdf
+        pdf_files = site_pdf.build(site, args)
         for note in site.notes:
             print(f'ⓘ {note}', file=sys.stderr)
         site.home()
@@ -1007,7 +1026,7 @@ def build(args):
             site.search_page()
         if args.readme_out:
             Path(args.readme_out).write_text(readme_text(site), encoding='utf-8')
-    problems = scan_output(out)
+    problems = scan_output(out, pdf_files)
     if problems:
         for line in problems:
             print(f'✗ {line}', file=sys.stderr)
@@ -1017,7 +1036,7 @@ def build(args):
     (out / 'site-status.json').write_text(json.dumps(
         {'publish': publish, 'reason': reason, 'site_repo': site.site_repo, 'site_title': site.name,
          'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'sort': site.sort,
-         'plugins': site.plugins_used, 'notes': site.notes},
+         'plugins': site.plugins_used, 'select_pdf': site.select_pdf, 'notes': site.notes},
         ensure_ascii=False, indent=2), encoding='utf-8')
     gh_out = os.environ.get('GITHUB_OUTPUT')
     if gh_out:
@@ -1042,6 +1061,8 @@ def main(argv):
     ap.add_argument('--pages-cname', default=os.environ.get('GW_PAGES_CNAME', ''), help='eigene Domain aus den Pages-Einstellungen')
     ap.add_argument('--feed-state', default=os.environ.get('GW_FEED_STATE', ''), help='vorheriger Feed-Zustand als Datei (lokaler Lauf)')
     ap.add_argument('--feed-state-url', default=os.environ.get('GW_FEED_STATE_URL', ''), help='vorheriger Feed-Zustand als URL der veröffentlichten Seite')
+    ap.add_argument('--select-pdf-state', default=os.environ.get('GW_SELECT_PDF_STATE', ''), help='vorheriger Zustand der Auswahl als PDF als Datei (lokaler Lauf, #829)')
+    ap.add_argument('--select-pdf-state-url', default=os.environ.get('GW_SELECT_PDF_STATE_URL', ''), help='vorheriger Zustand der Auswahl als PDF als URL der veröffentlichten Seite (#829)')
     ap.add_argument('--theme', help='Thema für diesen Bau (überschreibt public.theme): ' + ', '.join(THEMES))
     ap.add_argument('--readme-out', help='README.md aus dem Regal hierher schreiben')
     return build(ap.parse_args(argv[1:]))
