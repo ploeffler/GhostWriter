@@ -1120,7 +1120,8 @@ def main(argv):
         try:
             approval_authority.verify(base, args.edition, config)
         except approval_authority.AuthorityError:
-            print('✗ Persönlicher Inhaltsnachweis fehlt oder ist ungültig; keine Auflage gebaut.')
+            print('✗ Freigabe fehlt oder ist ungültig: Persönlicher Inhaltsnachweis oder Übernahme des '
+                  'Auflagen-Pakets durch den Eigentümer ist nicht belegt; keine Auflage gebaut.')
             return 1
 
     if not args.proof:

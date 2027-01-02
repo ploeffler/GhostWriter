@@ -787,7 +787,9 @@ def main(argv):
         except approval_authority.AuthorityError:
             proof_ok = False
             if args.what != 'check':   # check prüft das Format der Vorderseite auch ohne Nachweis (#1964)
-                print('✗ Persönlicher Inhaltsnachweis fehlt oder ist ungültig; Probedruck/Lesefassung verwenden.', file=sys.stderr)
+                print('✗ Freigabe fehlt oder ist ungültig: Persönlicher Inhaltsnachweis oder Übernahme des '
+                      'Auflagen-Pakets durch den Eigentümer ist nicht belegt; Probedruck/Lesefassung verwenden.',
+                      file=sys.stderr)
                 return 1
 
     if args.what == 'reading':
@@ -829,7 +831,8 @@ def main(argv):
             if proof_ok:
                 found += problems(parts, config, matter, base)
             else:
-                found.append('Persönlicher Inhaltsnachweis fehlt oder ist ungültig; Inhalt und Freigaben ungeprüft. '
+                found.append('Freigabe fehlt oder ist ungültig: Persönlicher Inhaltsnachweis oder Übernahme des '
+                             'Auflagen-Pakets durch den Eigentümer ist nicht belegt; Inhalt und Freigaben ungeprüft. '
                              'Probedruck/Lesefassung verwenden.')
             for line in found:
                 print(f'✗ {line}')

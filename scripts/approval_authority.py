@@ -414,10 +414,10 @@ def snapshot(base, config=None, tree_commit=None, purpose='edition'):
     contents = {}
     if tree_commit is not None:
         if not re.fullmatch(r'[0-9a-f]{40}', tree_commit):
-            raise AuthorityError('Review-Ausgangsstand ungültig')
+            raise AuthorityError('Freigabe-Ausgangsstand ungültig')
         tree = subprocess.run(['git', '-C', str(base), 'ls-tree', '-rz', tree_commit], capture_output=True)
         if tree.returncode:
-            raise AuthorityError('Review-Ausgangsstand lokal nicht vorhanden; erst den PR-Stand abrufen')
+            raise AuthorityError('Freigabe-Ausgangsstand lokal nicht vorhanden; erst den Stand des Pakets abrufen (git fetch)')
         for entry in tree.stdout.split(b'\0'):
             if not entry:
                 continue
@@ -501,6 +501,106 @@ def payload(base, authority, branch, edition, config=None, purpose='edition'):
             'content_sha256': snapshot(base, config, purpose=purpose)}
 
 
+# Freigabe durch Übernahme (#1965): Arbeitet am Buch niemand außer dem Eigentümer,
+# ist die Übernahme des Auflagen-Pakets die Freigabe. Belegt wird das ausschließlich
+# über GitHub (Paket, Zielbranch, merged_by) und über den Inhalt des Merge-Commits;
+# ein Name in einer Datei zählt nicht.
+PACKET_LIST = '/pulls?state=closed&sort=updated&direction=desc&per_page=100&base='
+
+
+def team_others(authority, book_branch):
+    """True, wenn `team` in ghostwriter.yml eine weitere Person nennt.
+
+    Fehlende oder unlesbare Angaben zählen als weitere Person: dann bleibt der
+    persönliche Review Pflicht (im Zweifel ablehnen)."""
+    try:
+        data = yaml.safe_load(authority.team_file(book_branch))
+    except Exception:
+        raise ValueError('Team-Liste des Buchs nicht lesbar') from None
+    if not isinstance(data, dict):
+        raise ValueError('Buchkonfiguration nicht lesbar')
+    entries = data.get('team')
+    if entries is None:
+        return False
+    if not isinstance(entries, list):
+        raise ValueError('Team-Liste ungültig')
+    owner = str((authority.info.get('owner') or {}).get('login') or '').casefold()
+    for entry in entries:
+        login = entry.get('github') if isinstance(entry, dict) else None
+        if not isinstance(login, str) or not owner or login.casefold() != owner:
+            return True
+    return False
+
+
+def packet_branch(book_branch, edition):
+    return 'ghostwriter/auflagen/' + book_branch + '/auflage-' + str(edition)
+
+
+def edition_packet_merges(authority, book_branch, edition):
+    """Übernahmen des Auflagen-Pakets N in den Buchbranch durch den Eigentümer.
+
+    Die Listantwort von /pulls enthält `merged_by` nicht; deshalb wird jeder
+    Kandidat einzeln über /pulls/<nr> gelesen (wie owner_change()). Bots, GitHub
+    Actions, fremde Konten, Forks und ungemergte Pakete fallen weg."""
+    owner_login = str((authority.info.get('owner') or {}).get('login') or '')
+    if not owner_login:
+        raise ValueError('Eigentümer des Repositories nicht lesbar')
+    packet = packet_branch(book_branch, edition)
+    query = (authority.root + PACKET_LIST + quote(book_branch, safe='/')
+             + '&head=' + quote(owner_login + ':' + packet, safe=''))
+    pulls = authority.api(query)
+    if not isinstance(pulls, list):
+        raise ValueError('Auflagen-Pakete des Buchs nicht lesbar')
+    found = []
+    for item in pulls:
+        if not isinstance(item, dict) or type(item.get('number')) is not int:
+            continue
+        base, head = item.get('base') or {}, item.get('head') or {}
+        if (not item.get('merged_at')
+                or ((base.get('repo') or {}).get('id') != authority.info['id'])
+                or base.get('ref') != book_branch
+                or ((head.get('repo') or {}).get('id') != authority.info['id'])
+                or head.get('ref') != packet):
+            continue
+        # Einzelabruf: nur er enthält merged_by und den Merge-Commit.
+        pull = authority.api(authority.root + '/pulls/' + str(item['number']))
+        if not isinstance(pull, dict):
+            raise ValueError('Auflagen-Paket nicht lesbar')
+        base, head = pull.get('base') or {}, pull.get('head') or {}
+        if (not pull.get('merged_at')
+                or ((base.get('repo') or {}).get('id') != authority.info['id'])
+                or base.get('ref') != book_branch
+                or ((head.get('repo') or {}).get('id') != authority.info['id'])
+                or head.get('ref') != packet):
+            continue
+        sha = str(pull.get('merge_commit_sha') or '')
+        if not re.fullmatch(r'[0-9a-f]{40}', sha):
+            continue
+        try:
+            is_owner = authority.owner(pull.get('merged_by'))
+        except AuthorityError:
+            raise ValueError('Eigentümerrolle nicht prüfbar (bei Büchern einer Organisation liest das '
+                             'GitHub-Token im Workflow keine Organisationsrollen)') from None
+        if not is_owner:
+            continue
+        found.append((pull, sha))
+    return found
+
+
+def merge_approval(authority, base, book_branch, edition, expected, config=None, purpose='edition'):
+    """Freigabe durch Übernahme für genau diesen Buchstand und diese Auflage."""
+    if str(purpose or '').startswith('omnibus:'):
+        raise ValueError('Sammelbände brauchen weiter einen persönlichen Review')
+    if team_others(authority, book_branch):
+        raise ValueError('Weitere Personen im Team; persönlicher Review bleibt Pflicht')
+    for pull, sha in edition_packet_merges(authority, book_branch, edition):
+        if snapshot(base, config, tree_commit=sha, purpose=purpose) == expected['content_sha256']:
+            return {'by': pull['merged_by']['login'], 'basis': 'owner_merge',
+                    'user_id': pull['merged_by']['id'], 'commit': sha,
+                    'pull_request': pull['number'], 'review_id': None}
+    raise ValueError('Keine Übernahme dieses Buchstands durch den Eigentümer belegt')
+
+
 def require_actor(base, by=None, api_call=None, with_basis=False):
     """Verifiziertes Konto; mit with_basis zusätzlich die Grundlage (owner, team, delegation)."""
     if os.environ.get('GITHUB_ACTIONS') == 'true':
@@ -520,11 +620,12 @@ def require_actor(base, by=None, api_call=None, with_basis=False):
 
 
 def verify(base, edition=None, config=None, receipt=None, api_call=None, purpose='edition'):
-    """Fehlender Zugang, Legacy-Eintrag oder abweichender Inhalt: immer sperren."""
+    """Fehlender Zugang, Legacy-Eintrag oder abweichender Inhalt: immer sperren.
+
+    Ohne Reviewnachweis gilt für Alleinautoren die Übernahme des Auflagen-Pakets
+    als Freigabe (#1965); alles andere bleibt gesperrt."""
     try:
         proof = receipt if receipt is not None else ledger(base).get('authority')
-        if not proof:
-            raise AuthorityError('Persönlicher Inhaltsnachweis fehlt; Probedruck bleibt möglich')
         repo, branch = context(base)
         if config is None:
             from render_view import load
@@ -542,14 +643,23 @@ def verify(base, edition=None, config=None, receipt=None, api_call=None, purpose
         authority = ReviewAuthority(api_call or api, repo)
         edition = config['project'].get('current_edition', 0) if edition is None else edition
         expected = payload(base, authority, branch, edition, config, purpose)
-        result = authority.confirmation(proof, expected)
+        if proof:
+            # Ein vorhandener Review bleibt gültig; ein ungültiger wird nicht durch
+            # die Übernahme ersetzt (im Zweifel ablehnen).
+            result = authority.confirmation(proof, expected)
+        else:
+            result = merge_approval(authority, base, branch, edition, expected, config, purpose)
         if snapshot(base, config, tree_commit=result['commit'], purpose=purpose) != expected['content_sha256']:
-            raise AuthorityError('Aktueller Inhalt stimmt nicht mit dem tatsächlichen Review-Commit überein')
+            raise AuthorityError('Aktueller Inhalt stimmt nicht mit dem tatsächlich freigegebenen Commit überein')
         return result
     except AuthorityError:
         raise
     except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as error:
-        raise AuthorityError('Persönlicher Inhaltsnachweis ungültig, veraltet oder nicht abrufbar.' + reason(error)) from None
+        prefix = '' if ledger(base).get('authority') else (
+            'Persönlicher Inhaltsnachweis fehlt; als Alleinautor gilt auch die Übernahme des '
+            'Auflagen-Pakets, sie ist aber nicht belegt.')
+        raise AuthorityError(prefix + (' ' if prefix else 'Persönlicher Inhaltsnachweis ungültig, veraltet oder nicht abrufbar.')
+                             + reason(error)) from None
 
 
 def main(argv=None):

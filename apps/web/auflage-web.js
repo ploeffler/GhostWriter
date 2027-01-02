@@ -262,3 +262,61 @@ GW_PORTS.workCards = async function(){
     ${b("", "Checkouts", "view.checkouts", "Gegenlesen ausgeben, Rückgabe einchecken, Checkout beenden")}
     ${b("", "Neue Auflage vorbereiten", "edition.create.open", "prüfen, Release Notes bearbeiten, Änderungspaket anlegen")}</div>`;
 };
+
+/* ---------- Freigabe durch Übernahme (#1965) ----------
+   Arbeitet niemand außer dem Eigentümer am Buch, gilt die Übernahme des Auflagen-Pakets als Freigabe
+   (scripts/approval_authority.py, `basis: owner_merge`). Deshalb sagt die App vor dem Übernehmen genau,
+   was der Klick bewirkt; der zweite Klick auf denselben Knopf ist die Bestätigung. Nennt `team` eine
+   weitere Person, gibt die Übernahme nichts frei: dann braucht es zusätzlich den persönlichen Review,
+   und die App sagt das vorher (gleiche Regel wie team_others im Skript, im Zweifel Team). */
+const AU_PACKET = /^ghostwriter\/auflagen\/(.+)\/auflage-(\d+)$/;
+function auPacket(pr){
+  const m = AU_PACKET.exec(String((pr && (pr.branch || (pr.head && pr.head.ref))) || ""));
+  return m && S.book && m[1] === S.book.branch ? {book:m[1], edition:Number(m[2])} : null;
+}
+/* True, wenn `team` eine weitere Person nennt; fehlende oder unlesbare Angaben zählen als Team. */
+function auTeamOthers(){
+  const team = (S.cfg || {}).team;
+  if (team == null) return false;
+  if (!Array.isArray(team)) return true;
+  const owner = String(S.owner || "").toLowerCase();
+  return team.some(e => !owner || !e || typeof e.github !== "string" || e.github.toLowerCase() !== owner);
+}
+/* Bestätigungssatz und Knopfbeschriftung vor der Übernahme; null für jedes andere Paket. */
+function auFreeNote(pr){
+  const pk = auPacket(pr); if (!pk) return null;
+  const name = auShort() || "diesem Buch";
+  if (auTeamOthers()) return {label:"Auflage übernehmen", text:
+    `Damit übernimmst du Auflage ${pk.edition} von „${name}“ ins Buch. Freigegeben ist sie damit nicht: `
+    + "bei einem Buch mit weiteren Personen im Team braucht es zusätzlich den persönlichen Review, "
+    + "sonst bleibt die Veröffentlichung gesperrt."};
+  return {label:"Auflage freigeben und veröffentlichen", text:
+    `Damit gibst du Auflage ${pk.edition} von „${name}“ frei und veröffentlichst sie. `
+    + "Änderst du den Buchinhalt danach, gilt die Freigabe nicht mehr."};
+}
+/* Zwei Schritte wie beim Übernehmen sonst: erst der Satz, dann die Übernahme (mergeOther prüft frisch). */
+async function auMergeAsk(t){
+  let pr = null;
+  try { pr = (await otherPRs()).find(p => Number(p.number) === Number(t.dataset.n)); } catch (e) {}
+  const note = auFreeNote(pr);
+  if (!note) return mergeOther(t);
+  if (t.dataset.sure !== "1"){
+    t.dataset.sure = "1";
+    t.textContent = note.label;
+    if (!t.dataset.auFrei){
+      t.dataset.auFrei = "1";
+      if (t.insertAdjacentHTML) t.insertAdjacentHTML("beforebegin",
+        `<div class="note info" role="status" style="margin:0 0 4px">${esc(note.text)}</div>`);
+    }
+    return;
+  }
+  return mergeOther(t);
+}
+/* In der Einfangphase, damit der allgemeine Knopf für fremde Pakete (apps/shared/s18-ereignisse.js)
+   nicht zusätzlich übernimmt; andere Pakete gehen unverändert dorthin. */
+document.addEventListener("click", ev => {
+  const t = ev.target && ev.target.closest ? ev.target.closest('[data-act="prmerge"]') : null;
+  if (!t || typeof mergeOther !== "function") return;
+  ev.preventDefault(); ev.stopPropagation();
+  return auMergeAsk(t);
+}, true);
