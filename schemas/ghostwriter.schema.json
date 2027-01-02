@@ -804,7 +804,7 @@
     },
     "public": {
       "type": "object",
-      "description": "Öffentliche Website (#826, #827, scripts/build_site.py): alles standardmäßig aus. In der Bibliothek (Standard-Branch) site, site_repo, search, site_title, shelf_sort, theme, feedback; im Buch show, content, downloads, notices, license, standalone, characters, places, terms. Das erste Einschalten braucht eine ausdrückliche Freigabe; veröffentlicht wird nur in einem öffentlichen Repository",
+      "description": "Öffentliche Website (#826, #827, scripts/build_site.py): alles standardmäßig aus. In der Bibliothek (Standard-Branch) site, site_repo, search, site_title, shelf_sort, theme, feedback; im Buch show, content, downloads, notices, license, standalone, select_pdf, characters, places, terms. Das erste Einschalten braucht eine ausdrückliche Freigabe; veröffentlicht wird nur in einem öffentlichen Repository",
       "properties": {
         "site": {"type": "boolean", "description": "Bibliothek: Website veröffentlichen (nur im öffentlichen Repository); fehlt = aus"},
         "site_repo": {"type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$", "description": "Bibliothek (#925): öffentliches Seiten-Repo owner/name, in das site.yml nur das fertige _site schiebt (Branch gh-pages), damit der Buchtext privat bleibt; fehlt = die Website entsteht im eigenen Repository"},
@@ -821,7 +821,8 @@
         "characters": {"type": "boolean", "description": "Buch (#828): Register der Figuren auf der Website (characters/char-*.md; eine Seite je Eintrag über alle Bücher, Verweise im Lesetext); fehlt = aus, das erste Einschalten braucht eine ausdrückliche Freigabe; `public: false` in der Figurdatei verbirgt einen Eintrag"},
         "places": {"type": "boolean", "description": "Buch (#828): Register der Orte auf der Website (story/places.yml); fehlt = aus, das erste Einschalten braucht eine ausdrückliche Freigabe; `public: false` beim Ort verbirgt ihn"},
         "terms": {"type": "boolean", "description": "Buch (#828): Register der Begriffe auf der Website (freigegebenes Glossar des Buchs); fehlt = aus, das erste Einschalten braucht eine ausdrückliche Freigabe"},
-        "standalone": {"type": "boolean", "description": "Buch (#1792): true = das Buch erscheint auf der Website als Einzelbuch, obwohl es in einer Reihe steht – eigene Kachel im Regal, keine Reihenkachel, keine Reihe in der Pfadleiste und in den Reihen-Feeds, kein Band; die Reihe bleibt für die übrigen Bände bestehen; fehlt = wie bisher als Band der Reihe"}
+        "standalone": {"type": "boolean", "description": "Buch (#1792): true = das Buch erscheint auf der Website als Einzelbuch, obwohl es in einer Reihe steht – eigene Kachel im Regal, keine Reihenkachel, keine Reihe in der Pfadleiste und in den Reihen-Feeds, kein Band; die Reihe bleibt für die übrigen Bände bestehen; fehlt = wie bisher als Band der Reihe"},
+        "select_pdf": {"type": "boolean", "description": "Buch (#829): Auswahl als PDF – die Website bietet je Kapitel ein PDF im Satz der Auflagen und eine Auswahlseite, die gewählte Kapitel im Browser zu einer PDF zusammenfügt; nur Abschnitte, die die Website zeigt, mit Titelseite, Schlussseite (Lizenz, Quelle, Hinweise) und Fußzeile mit Buch und Lizenz; fehlt = aus, das erste Einschalten braucht eine ausdrückliche Freigabe"}
       },
       "additionalProperties": false
     },

@@ -31,6 +31,7 @@ on:
       - 'LICENSE'
       - 'templates/site/**'
       - 'scripts/build_site.py'
+      - 'scripts/site_*.py'
   release:
     types: [published]
   workflow_run:
@@ -87,6 +88,23 @@ jobs:
           python-version: '3.12'
       - name: Werkzeuge installieren
         run: pip install -r scripts/docsite/requirements.txt
+      - name: Satzpakete für die Auswahl als PDF prüfen
+        id: satz
+        run: |
+          # Nur Bücher mit public.select_pdf brauchen Pandoc und XeLaTeX (#829). Die Einstellung steht in der
+          # ghostwriter.yml des Buch-Branches, deshalb wird in allen Branches gesucht (fetch-depth 0).
+          if git grep -q -e 'select_pdf: *true' $(git for-each-ref --format='%(refname)' refs/remotes/origin) \
+               -- 'ghostwriter.yml' 2>/dev/null; then
+            echo "need=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "need=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Satzpakete installieren
+        if: steps.satz.outputs.need == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pandoc texlive-xetex texlive-latex-recommended \
+            texlive-latex-extra texlive-lang-german texlive-fonts-recommended fonts-texgyre lmodern >/dev/null
       - name: Angaben des Repositorys lesen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,7 +141,8 @@ jobs:
           python scripts/build_site.py . -o _site \
             --base-url "$BASE_URL" \
             --pages-cname "$PAGES_CNAME" \
-            --feed-state-url "${BASE_URL%/}/feed-state.json"
+            --feed-state-url "${BASE_URL%/}/feed-state.json" \
+            --select-pdf-state-url "${BASE_URL%/}/select-pdf-state.json"
       - name: Meldung
         run: |
           echo "### Website" >> "$GITHUB_STEP_SUMMARY"
