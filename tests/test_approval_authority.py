@@ -3,12 +3,14 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import quote, unquote
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -688,6 +690,8 @@ class MergeApprovalTest(unittest.TestCase):
         (self.base / 'approvals.yml').write_text('entries: []\n')
         self.git('add', '-A')
         self.git('commit', '-qm', 'Buchstand')
+        self.first = self.git('rev-parse', 'HEAD')
+        self.paths, self.detail_error, self.detail_none = [], False, False
         self.git('checkout', '-q', '-b', self.PACKET)
         self.chapter().write_text(self.chapter().read_text(encoding='utf-8') + '\nEine Zeile der Auflage.\n',
                                   encoding='utf-8')
@@ -714,14 +718,26 @@ class MergeApprovalTest(unittest.TestCase):
                 'merge_commit_sha': merge_commit or self.merge}
 
     def api(self, path, data=None):
+        """Antwortet wie GitHub: die Liste der Pull Requests enthält `merged_by` nicht."""
         import base64
+        self.paths.append(path)
         if path == '/repos/ploeffler/test-book':
             return REPOSITORY
         if path.startswith('/repos/ploeffler/test-book/contents/ghostwriter.yml?ref='):
             content = (self.base / 'ghostwriter.yml').read_bytes()
             return {'encoding': 'base64', 'content': base64.b64encode(content).decode()}
         if path.startswith('/repos/ploeffler/test-book/pulls?'):
-            return self.pulls
+            head = re.search(r'[&?]head=([^&]*)', path)
+            wanted = unquote(head.group(1)).split(':', 1)[-1] if head else None
+            return [{k: v for k, v in pull.items() if k != 'merged_by'} for pull in self.pulls
+                    if wanted is None or (pull.get('head') or {}).get('ref') == wanted]
+        single = re.fullmatch(r'/repos/ploeffler/test-book/pulls/(\d+)', path)
+        if single:
+            if self.detail_error:
+                raise aa.AuthorityError('GitHub-Nachweis nicht abrufbar; Anmeldung und Leserechte prüfen')
+            if self.detail_none:
+                return None
+            return next((pull for pull in self.pulls if pull['number'] == int(single.group(1))), None)
         raise KeyError(path)
 
     def team(self, *others):
@@ -827,9 +843,64 @@ class MergeApprovalTest(unittest.TestCase):
         self.assertEqual(aa.verify(self.base, 1)['by'], OWNER['login'])
         self.assertEqual(aa.verify(self.base, 1)['basis'], 'owner')
 
-    def test_edition_workflow_may_read_pull_requests(self):
+    def test_edition_workflow_uses_only_valid_permissions(self):
         workflow = yaml.safe_load((ROOT / '.github/workflows/edition.yml').read_text())
         self.assertEqual(workflow['permissions'].get('pull-requests'), 'read')
-        self.assertEqual(workflow['permissions'].get('members'), 'read')   # Eigentümerrolle einer Organisation
+        # GitHub weist unbekannte Rechte ab und baut dann keine Auflage mehr (#1965).
+        allowed = {'actions', 'attestations', 'checks', 'contents', 'deployments', 'discussions',
+                   'id-token', 'issues', 'models', 'packages', 'pages', 'pull-requests',
+                   'repository-projects', 'security-events', 'statuses'}
+        self.assertEqual(set(workflow['permissions']) - allowed, set())
         scripts = '\n'.join(step.get('run', '') for step in workflow['jobs']['edition']['steps'])
         self.assertIn('approval_authority.py . check', scripts)
+
+    def test_list_without_merged_by_is_not_enough(self):
+        """GitHub liefert `merged_by` nur im Einzelabruf; die Liste allein belegt nichts (#1965)."""
+        result = aa.verify(self.base, 1, api_call=self.api)
+        self.assertEqual(result['basis'], 'owner_merge')
+        self.assertIn('/repos/ploeffler/test-book/pulls/7', self.paths, 'Einzelabruf des Pakets')
+        listing = [path for path in self.paths if '/pulls?' in path]
+        self.assertEqual(len(listing), 1)
+        self.assertIn('head=' + quote('ploeffler:' + self.PACKET, safe=''), listing[0])
+        self.assertIn('base=main', listing[0])
+
+    def test_detail_fetch_failure_or_unreadable_answer_blocks(self):
+        self.detail_error = True
+        with self.assertRaises(aa.AuthorityError):
+            aa.verify(self.base, 1, api_call=self.api)
+        self.detail_error = False
+        self.detail_none = True
+        with self.assertRaises(aa.AuthorityError) as error:
+            aa.verify(self.base, 1, api_call=self.api)
+        self.assertIn('nicht lesbar', str(error.exception))
+
+    def test_takeover_of_another_book_does_not_invalidate_the_own(self):
+        self.pulls = [self.pull(head='ghostwriter/auflagen/buch/b/auflage-1', number=9), self.pull()]
+        result = aa.verify(self.base, 1, api_call=self.api)
+        self.assertEqual(result['pull_request'], 7)
+        self.assertNotIn('/repos/ploeffler/test-book/pulls/9', self.paths)
+
+    def test_squash_takeover_uses_the_squash_commit(self):
+        self.git('reset', '-q', '--hard', self.first)
+        self.git('merge', '-q', '--squash', self.PACKET)
+        self.git('commit', '-qm', 'Auflage 1 übernommen (Squash)')
+        squash = self.git('rev-parse', 'HEAD')
+        self.pulls = [self.pull(merge_commit=squash)]
+        result = aa.verify(self.base, 1, api_call=self.api)
+        self.assertEqual(result['basis'], 'owner_merge')
+        self.assertEqual(result['commit'], squash)
+
+    def test_owner_role_of_an_organization_blocks_with_a_reason(self):
+        """Das Workflow-Token liest keine Organisationsrollen: gesperrt, mit klarem Grund."""
+        repository = dict(REPOSITORY, owner={'id': 5, 'login': 'ghostwriter-org', 'type': 'Organization'})
+        base_api = self.api
+
+        def api(path, data=None):
+            if path == '/repos/ploeffler/test-book':
+                return repository
+            if path.startswith('/orgs/ghostwriter-org/memberships/'):
+                raise aa.AuthorityError('GitHub-Nachweis nicht abrufbar; Anmeldung und Leserechte prüfen')
+            return base_api(path, data)
+        with self.assertRaises(aa.AuthorityError) as error:
+            aa.verify(self.base, 1, api_call=api)
+        self.assertIn('Organisation', str(error.exception))

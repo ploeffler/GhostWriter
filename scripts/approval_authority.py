@@ -505,7 +505,6 @@ def payload(base, authority, branch, edition, config=None, purpose='edition'):
 # ist die Übernahme des Auflagen-Pakets die Freigabe. Belegt wird das ausschließlich
 # über GitHub (Paket, Zielbranch, merged_by) und über den Inhalt des Merge-Commits;
 # ein Name in einer Datei zählt nicht.
-PACKET_BRANCH = re.compile(r'ghostwriter/auflagen/(?P<book>.+)/auflage-(?P<edition>[1-9][0-9]*)')
 PACKET_LIST = '/pulls?state=closed&sort=updated&direction=desc&per_page=100&base='
 
 
@@ -533,31 +532,56 @@ def team_others(authority, book_branch):
     return False
 
 
+def packet_branch(book_branch, edition):
+    return 'ghostwriter/auflagen/' + book_branch + '/auflage-' + str(edition)
+
+
 def edition_packet_merges(authority, book_branch, edition):
     """Übernahmen des Auflagen-Pakets N in den Buchbranch durch den Eigentümer.
 
-    Geliefert wird je Übernahme das Pull-Request-Datenfeld und der Merge-Commit.
-    Bots, GitHub Actions, fremde Konten, Forks und ungemergte Pakete fallen weg."""
-    pulls = authority.api(authority.root + PACKET_LIST + quote(book_branch, safe='/'))
+    Die Listantwort von /pulls enthält `merged_by` nicht; deshalb wird jeder
+    Kandidat einzeln über /pulls/<nr> gelesen (wie owner_change()). Bots, GitHub
+    Actions, fremde Konten, Forks und ungemergte Pakete fallen weg."""
+    owner_login = str((authority.info.get('owner') or {}).get('login') or '')
+    if not owner_login:
+        raise ValueError('Eigentümer des Repositories nicht lesbar')
+    packet = packet_branch(book_branch, edition)
+    query = (authority.root + PACKET_LIST + quote(book_branch, safe='/')
+             + '&head=' + quote(owner_login + ':' + packet, safe=''))
+    pulls = authority.api(query)
     if not isinstance(pulls, list):
         raise ValueError('Auflagen-Pakete des Buchs nicht lesbar')
     found = []
-    for pull in pulls:
-        if not isinstance(pull, dict) or not pull.get('merged_at'):
+    for item in pulls:
+        if not isinstance(item, dict) or type(item.get('number')) is not int:
             continue
-        base, head = pull.get('base') or {}, pull.get('head') or {}
-        if ((base.get('repo') or {}).get('id') != authority.info['id']
+        base, head = item.get('base') or {}, item.get('head') or {}
+        if (not item.get('merged_at')
+                or ((base.get('repo') or {}).get('id') != authority.info['id'])
                 or base.get('ref') != book_branch
-                or (head.get('repo') or {}).get('id') != authority.info['id']):
+                or ((head.get('repo') or {}).get('id') != authority.info['id'])
+                or head.get('ref') != packet):
             continue
-        packet = PACKET_BRANCH.fullmatch(str(head.get('ref') or ''))
-        if (not packet or packet.group('book') != book_branch
-                or int(packet.group('edition')) != edition
-                or type(pull.get('number')) is not int
-                or not authority.owner(pull.get('merged_by'))):
+        # Einzelabruf: nur er enthält merged_by und den Merge-Commit.
+        pull = authority.api(authority.root + '/pulls/' + str(item['number']))
+        if not isinstance(pull, dict):
+            raise ValueError('Auflagen-Paket nicht lesbar')
+        base, head = pull.get('base') or {}, pull.get('head') or {}
+        if (not pull.get('merged_at')
+                or ((base.get('repo') or {}).get('id') != authority.info['id'])
+                or base.get('ref') != book_branch
+                or ((head.get('repo') or {}).get('id') != authority.info['id'])
+                or head.get('ref') != packet):
             continue
         sha = str(pull.get('merge_commit_sha') or '')
         if not re.fullmatch(r'[0-9a-f]{40}', sha):
+            continue
+        try:
+            is_owner = authority.owner(pull.get('merged_by'))
+        except AuthorityError:
+            raise ValueError('Eigentümerrolle nicht prüfbar (bei Büchern einer Organisation liest das '
+                             'GitHub-Token im Workflow keine Organisationsrollen)') from None
+        if not is_owner:
             continue
         found.append((pull, sha))
     return found

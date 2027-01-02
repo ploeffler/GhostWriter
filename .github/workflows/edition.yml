@@ -25,7 +25,6 @@ on:
 permissions:
   contents: write
   pull-requests: read
-  members: read   # Eigentümerrolle einer Organisation prüfen (Freigabe durch Übernahme, #1965)
 
 concurrency:
   group: edition-${{ github.ref }}
@@ -101,7 +100,9 @@ jobs:
         # Vor dem langen Bau prüfen: persönlicher Inhaltsnachweis (Review) oder, bei
         # Alleinautoren, die Übernahme des Auflagen-Pakets durch den Eigentümer (#1965).
         # Gebraucht wird dafür `pull-requests: read`; Bot, fremdes Konto und direkter
-        # Push zählen nicht, ein geänderter Inhalt entwertet die Freigabe.
+        # Push zählen nicht, ein geänderter Inhalt entwertet die Freigabe. Bei Büchern
+        # einer Organisation liest dieses Token keine Organisationsrollen: dort bleibt
+        # es gesperrt, und der persönliche Review ist der Weg.
         if: steps.info.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
