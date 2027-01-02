@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from collections import Counter
 from pathlib import Path
 from string import Template
 
@@ -78,8 +79,9 @@ EXPORT = ('ghostwriter.yml', 'approvals.yml', 'buchmetadaten.yml', 'chapters', '
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
-OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.xml', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt',
-                   '.gpx', '.geojson'}   # die beiden letzten: Downloads aus Plugins (#829)
+# Downloads der Plugins (#829) kommen aus derselben Liste, damit Prüfung und Stelle nicht auseinanderlaufen
+OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.xml', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'} \
+    | set(site_plugins.DOWNLOAD_SUFFIXES)
 PLACEHOLDER = re.compile(r'\$\{[A-Za-z_][A-Za-z0-9_]*\}')   # nicht ersetzter Platzhalter einer Vorlage (#1791)
 SECRET_PATTERNS = {
     'GitHub-Token': r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|github_pat_[A-Za-z0-9_]{20,}',
@@ -435,8 +437,14 @@ class Site:
             used |= {page['plugin'] for page in collected['pages']} | {tile['plugin'] for tile in collected['tiles']['home'] + collected['tiles']['book']}
             used |= {item['plugin'] for item in collected['downloads']} | {contrib['plugin'] for contrib in collected['register']}
             used |= {block['plugin'] for blocks in collected['sidebar'].values() for block in blocks}
-        self.plugin_menu = [(page['title'], page['rel']) for b in self.books for page in b['site_plugins']['pages']]
+        self.plugin_menu = self.menu_entries()
         self.plugins_used = sorted(used)
+
+    def menu_entries(self):
+        """[(Titel, Pfad)] der eigenen Seiten für das Menü; heißen zwei gleich, kommt der Buchtitel dazu (#829)."""
+        raw = [(page['title'], page['rel'], b['title']) for b in self.books for page in b['site_plugins']['pages']]
+        counts = Counter(title for title, _, _ in raw)
+        return [(f'{title} ({book})' if counts[title] > 1 else title, rel) for title, rel, book in raw]
 
     def plugin_pages(self):
         """Eigene Seiten der Plugins (#829), jede mit Menüeintrag; der Text gilt als Markdown und wird bereinigt."""
@@ -591,11 +599,11 @@ class Site:
         files = (b.get('site_plugins') or {}).get('downloads') or []
         links = []
         for item in files:
-            target = out_dir / 'downloads' / item['plugin'] / item['name']
+            target = out_dir / 'downloads' / item['plugin'] / item['path']
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item['source'], target)
             title = f' title="{esc(item["description"])}"' if item['description'] else ''
-            links.append(f'<a href="downloads/{esc(item["plugin"])}/{esc(item["name"])}"{title}>{esc(item["label"])}</a>')
+            links.append(f'<a href="downloads/{esc(item["plugin"])}/{esc(item["path"])}"{title}>{esc(item["label"])}</a>')
         return links
 
     def series_info(self, sid):
@@ -820,7 +828,8 @@ class Site:
             part = [f'<section class="plugin"><h2>{esc(contrib["title"])}</h2>']
             for kind in contrib['kinds']:
                 part.append(f'<h3>{esc(kind["title"])}</h3><ul class="plain register">' + ''.join(
-                    f'<li><a href="{esc(e["href"])}">{esc(e["name"])}</a></li>' for e in kind['entries']) + '</ul>')
+                    f'<li><a href="{esc(e["href"].split("register/", 1)[-1])}">{esc(e["name"])}</a></li>'
+                    for e in kind['entries']) + '</ul>')
             part.append(f'<p class="muted">Plugin {esc(contrib["plugin"])} · '
                         f'<a href="../buch/{esc(model["slug"])}/index.html">{esc(model["title"])}</a></p></section>')
             out.append(''.join(part))
@@ -832,19 +841,19 @@ class Site:
         for model, contrib in self.plugin_register:
             for kind in contrib['kinds']:
                 for entry in kind['entries']:
-                    out = [f'<nav class="crumbs"><a href="../../../index.html">{esc(self.name)}</a> / '
-                           f'<a href="../../index.html">{esc(t["register"])}</a> / {esc(kind["title"])}</nav>',
+                    out = [f'<nav class="crumbs"><a href="../../../../index.html">{esc(self.name)}</a> / '
+                           f'<a href="../../../index.html">{esc(t["register"])}</a> / {esc(kind["title"])}</nav>',
                            f'<article class="entry"><h1>{esc(entry["name"])}</h1>']
                     if entry['kind']:
                         out.append(f'<p class="muted">{esc(entry["kind"])}</p>')
                     if entry['short']:
                         out.append(f'<p>{esc(entry["short"])}</p>')
-                    out.append(f'<h3><a href="../../../buch/{esc(model["slug"])}/index.html">{esc(model["title"])}</a></h3>'
+                    out.append(f'<h3><a href="../../../../buch/{esc(model["slug"])}/index.html">{esc(model["title"])}</a></h3>'
                                f'<h4>{esc(t["occurrences"])}</h4><ul class="plain">' + ''.join(
-                                   f'<li><a href="../../../buch/{esc(model["slug"])}/{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a></li>'
+                                   f'<li><a href="../../../../buch/{esc(model["slug"])}/{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a></li>'
                                    for s in entry['sections']) + '</ul>')
                     out.append(f'<p class="muted">Plugin {esc(contrib["plugin"])}</p></article>')
-                    self.page(entry['href'], f'{entry["name"]} – {t["register"]}', '\n'.join(out), depth=3)
+                    self.page(entry['href'], f'{entry["name"]} – {t["register"]}', '\n'.join(out), depth=4)
 
     def search_page(self):
         t = self.t

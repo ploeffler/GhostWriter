@@ -119,7 +119,7 @@ The public library (#826) offers plugins **five fixed points** to hook into. A p
 | `tiles` | tiles on the home page (`where: home`) or the book page (`where: book`, default) | `tiles` |
 | `sidebar` | sidebar next to the reading text, per section | `items` |
 | `downloads` | next to PDF and EPUB on the book page | `files` |
-| `pages` | own page under `seiten/<plugin>-<slug>.html` with a menu entry | `pages` |
+| `pages` | own page under `seiten/<book>-<plugin>-<slug>.html` with a menu entry | `pages` |
 
 The declaration lives in `plugin.yml` under `site` (kind `site`, `capabilities.scripts` needs `site`):
 
@@ -152,13 +152,15 @@ Every point needs `script`, plus `title` (heading on the page) and optionally `d
 
 **Return value per point** (JSON on stdout, all texts plain text in that language):
 
-- `register`: `{"kinds": [{"id": "haefen", "title": "Harbours", "entries": [{"name": "Triest", "kind": "Harbour", "short": "…", "sections": ["sec-02-02"]}]}]}`. `id` is lowercase with hyphens. An entry without an occurrence in a shown section does not appear (as in the core index); its page is created under `register/<plugin>/<kind>/<entry>.html`.
+- `register`: `{"kinds": [{"id": "haefen", "title": "Harbours", "entries": [{"name": "Triest", "kind": "Harbour", "short": "…", "sections": ["sec-02-02"]}]}]}`. `id` is lowercase with hyphens. An entry without an occurrence in a shown section does not appear (as in the core index); its page is created under `register/<book>/<plugin>/<kind>/<entry>.html`.
 - `tiles`: `{"tiles": [{"title": "Today", "text": "…", "href": "seiten/…"}]}`. `href` is a relative path from the root of the site and must not lead out of it; without `href` the tile is plain text.
 - `sidebar`: `{"items": [{"sections": ["sec-02-02"], "title": "Fact sheet", "rows": [["Radio", "Channel 17"]], "text": "…"}]}`. `rows` are pairs of label and value, `text` is a paragraph.
-- `downloads`: `{"files": [{"path": "chapter-02.gpx", "label": "GPX chapter 2", "description": "…"}]}`. `path` lies under `exports/<plugin>/` and must already be there, for example from `python scripts/plugins.py export guide/gpx <book>`; allowed are `.gpx`, `.geojson`, `.json`, `.csv` and `.txt`. The file lands under `buch/<slug>/downloads/<plugin>/`.
-- `pages`: `{"pages": [{"slug": "map", "title": "Map", "text": "## …"}]}`. `slug` is lowercase with hyphens; `text` counts as Markdown and is cleaned (no script, no form, no embedded image).
+- `downloads`: `{"files": [{"path": "chapter-02.gpx", "label": "GPX chapter 2", "description": "…"}]}`. `path` lies under `exports/<plugin>/` and must already be there, for example from `python scripts/plugins.py export guide/gpx <book>`; allowed are `.gpx`, `.geojson`, `.json`, `.csv` and `.txt`. The file lands under `buch/<slug>/downloads/<plugin>/` and keeps a subfolder from `path`, so two files with the same name in different subfolders do not overwrite each other.
+- `pages`: `{"pages": [{"slug": "map", "title": "Map", "text": "## …"}]}`. `slug` is lowercase with hyphens; `text` counts as Markdown and is cleaned (no script, no form, no embedded image). If a page has the same title in two books, the book title follows in the menu.
 
 **Limits:** an error in the script, an unknown section, a path out of the book, a foreign file type or an address with a foreign scheme becomes a hint: the point is missing, the page is still built, and the reason appears in `site-status.json` and on stderr. Per plugin there are maximums: 10 kinds, 200 index entries, 12 tiles, 5 blocks per section, 12 rows per block, 10 own pages, 30 downloads. If an enabled plugin is not installed yet or is faulty, the build says so as a hint.
+
+**Two books, one plugin:** The paths contain the book slug (`<book>`). Each book keeps its own pages, index entries and downloads; equal slugs in two books do not overwrite each other, and index and menu name the book.
 
 **Who contributes:** only enabled (`ghostwriter.yml` → `plugins.<name>`), installed (`.ghostwriter/plugins/<name>/`) and valid plugins of kind `site`. The site build reads the program and its data from the book; of that, only what a point explicitly names is published — never `.ghostwriter/`.
 

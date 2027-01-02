@@ -119,7 +119,7 @@ Die öffentliche Bibliothek (#826) bietet Plugins **fünf feste Stellen**. Ein P
 | `tiles` | Kacheln auf der Startseite (`where: home`) oder der Buchseite (`where: book`, Vorgabe) | `tiles` |
 | `sidebar` | Seitenleiste neben dem Lesetext, je Abschnitt | `items` |
 | `downloads` | neben PDF und EPUB auf der Buchseite | `files` |
-| `pages` | eigene Seite unter `seiten/<plugin>-<slug>.html` mit Menüeintrag | `pages` |
+| `pages` | eigene Seite unter `seiten/<buch>-<plugin>-<slug>.html` mit Menüeintrag | `pages` |
 
 Erklärt wird das in `plugin.yml` unter `site` (Art `site`, `capabilities.scripts` braucht `site`):
 
@@ -152,13 +152,15 @@ Jede Stelle braucht `script`, dazu `title` (Überschrift auf der Seite) und wahl
 
 **Rückgabe je Stelle** (JSON auf stdout, alle Texte reiner Text in dieser Sprache):
 
-- `register`: `{"kinds": [{"id": "haefen", "title": "Häfen", "entries": [{"name": "Triest", "kind": "Hafen", "short": "…", "sections": ["sec-02-02"]}]}]}`. `id` klein mit Bindestrich. Ein Eintrag ohne Fundstelle in einem gezeigten Abschnitt erscheint nicht (wie im Kernregister); seine Seite entsteht unter `register/<plugin>/<art>/<eintrag>.html`.
+- `register`: `{"kinds": [{"id": "haefen", "title": "Häfen", "entries": [{"name": "Triest", "kind": "Hafen", "short": "…", "sections": ["sec-02-02"]}]}]}`. `id` klein mit Bindestrich. Ein Eintrag ohne Fundstelle in einem gezeigten Abschnitt erscheint nicht (wie im Kernregister); seine Seite entsteht unter `register/<buch>/<plugin>/<art>/<eintrag>.html`.
 - `tiles`: `{"tiles": [{"title": "Heute", "text": "…", "href": "seiten/…"}]}`. `href` ist ein relativer Pfad ab der Wurzel der Seite und darf nicht aus ihr herausführen; ohne `href` ist die Kachel reiner Text.
 - `sidebar`: `{"items": [{"sections": ["sec-02-02"], "title": "Steckbrief", "rows": [["Funkkanal", "Kanal 17"]], "text": "…"}]}`. `rows` sind Paare aus Bezeichnung und Wert, `text` ist ein Absatz.
-- `downloads`: `{"files": [{"path": "kapitel-02.gpx", "label": "GPX Kapitel 2", "description": "…"}]}`. `path` liegt unter `exports/<plugin>/` und muss dort schon stehen, etwa aus `python scripts/plugins.py export guide/gpx <buch>`; erlaubt sind `.gpx`, `.geojson`, `.json`, `.csv` und `.txt`. Die Datei landet unter `buch/<slug>/downloads/<plugin>/`.
-- `pages`: `{"pages": [{"slug": "karte", "title": "Karte", "text": "## …"}]}`. `slug` klein mit Bindestrich; `text` gilt als Markdown und wird bereinigt (kein Skript, kein Formular, kein eingebettetes Bild).
+- `downloads`: `{"files": [{"path": "kapitel-02.gpx", "label": "GPX Kapitel 2", "description": "…"}]}`. `path` liegt unter `exports/<plugin>/` und muss dort schon stehen, etwa aus `python scripts/plugins.py export guide/gpx <buch>`; erlaubt sind `.gpx`, `.geojson`, `.json`, `.csv` und `.txt`. Die Datei landet unter `buch/<slug>/downloads/<plugin>/` und behält einen Unterordner aus `path`, damit zwei gleichnamige Dateien aus verschiedenen Unterordnern sich nicht überschreiben.
+- `pages`: `{"pages": [{"slug": "karte", "title": "Karte", "text": "## …"}]}`. `slug` klein mit Bindestrich; `text` gilt als Markdown und wird bereinigt (kein Skript, kein Formular, kein eingebettetes Bild). Heißt eine Seite in zwei Büchern gleich, steht der Buchtitel im Menü dahinter.
 
 **Grenzen:** Ein Fehler im Skript, ein unbekannter Abschnitt, ein Pfad aus dem Buch heraus, eine fremde Dateiart oder eine Adresse mit fremdem Schema wird zum Hinweis: Die Stelle fehlt, die Seite entsteht trotzdem, der Grund steht in `site-status.json` und auf stderr. Je Plugin gelten Höchstzahlen: 10 Arten, 200 Register-Einträge, 12 Kacheln, 5 Blöcke je Abschnitt, 12 Zeilen je Block, 10 eigene Seiten, 30 Downloads. Ist ein eingeschaltetes Plugin noch nicht eingespielt oder fehlerhaft, sagt der Bau das als Hinweis.
+
+**Zwei Bücher, ein Plugin:** Die Pfade enthalten den Buch-Slug (`<buch>`). Jedes Buch behält damit eigene Seiten, Register-Einträge und Downloads; gleiche Slugs in zwei Büchern überschreiben sich nicht, und Register wie Menü nennen das Buch.
 
 **Wer beisteuert:** nur eingeschaltete (`ghostwriter.yml` → `plugins.<name>`), eingespielte (`.ghostwriter/plugins/<name>/`) und gültige Plugins mit Art `site`. Programm und Daten liest der Seitenbau aus dem Buch; veröffentlicht wird davon nur, was eine Stelle ausdrücklich nennt — `.ghostwriter/` nie.
 

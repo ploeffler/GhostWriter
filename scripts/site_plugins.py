@@ -10,6 +10,9 @@ Wird von `scripts/build_site.py` benutzt (kein eigener Aufruf). Fünf feste Stel
   downloads  Dateien unter `exports/<plugin>/` neben PDF und EPUB
   pages      eigene Seite mit Menüeintrag
 
+Pfade enthalten das Buch (`seiten/<buch>-<plugin>-<slug>.html`, `register/<buch>/<plugin>/<art>/<eintrag>.html`), damit
+zwei Bücher einer Bibliothek mit demselben Plugin eigene Seiten behalten.
+
 Jedes Skript bekommt JSON auf stdin (Stelle, Plugin, Sprache, Buch, Abschnitte, Kapitel, Wurzel des Buchs) und liefert
 JSON auf stdout; die Form je Stelle steht in docs/PLUGINS.md. Ein eingeschaltetes, eingespieltes Plugin erscheint ohne
 weitere Einstellung auf der Seite.
@@ -97,8 +100,10 @@ def _title(decl, language, fallback):
 
 # ---------------------------------------------------------------- Register
 
-def _register(decl, result, sections, notes):
-    """[{title, kinds: [{id, title, entries: [{name, kind, short, slug, href, sections}]}]}] einer Stelle."""
+def _register(decl, result, model, sections, notes):
+    """[{title, kinds: [{id, title, entries: [{name, kind, short, slug, href, sections}]}]}] einer Stelle.
+
+    Der Pfad enthält das Buch: zwei Bücher derselben Bibliothek mit demselben Plugin überschreiben sich nicht."""
     kinds, seen_kinds, total = [], set(), 0
     for kind in result.get('kinds') if isinstance(result.get('kinds'), list) else []:
         if len(kinds) >= MAX_KINDS:
@@ -129,7 +134,8 @@ def _register(decl, result, sections, notes):
             slugs.add(slug)
             total += 1
             entries.append({'name': name, 'kind': _text(entry.get('kind'), MAX_TITLE), 'short': _text(entry.get('short')),
-                            'slug': slug, 'href': f'register/{decl["plugin"]}/{kid}/{slug}.html', 'sections': found})
+                            'slug': slug, 'sections': found,
+                            'href': f'register/{model["slug"]}/{decl["plugin"]}/{kid}/{slug}.html'})
         if entries:
             kinds.append({'id': kid, 'title': _text(kind.get('title'), MAX_TITLE) or kid, 'entries': entries})
     return kinds
@@ -194,11 +200,13 @@ def _downloads(decl, result, model, notes):
         if source.suffix.lower() not in DOWNLOAD_SUFFIXES or not source.is_file():
             continue
         out.append({'plugin': decl['plugin'], 'label': _text(item.get('label'), MAX_TITLE) or source.name,
-                    'description': _text(item.get('description')), 'source': str(source), 'name': source.name})
+                    'description': _text(item.get('description')), 'source': str(source),
+                    'path': Path(rel).as_posix(), 'name': source.name})
     return out
 
 
-def _pages(decl, result, notes):
+def _pages(decl, result, model, notes):
+    """Eigene Seiten; der Dateiname enthält das Buch, damit zwei Bücher sich nicht überschreiben."""
     pages, seen = [], set()
     for item in result.get('pages') if isinstance(result.get('pages'), list) else []:
         if len(pages) >= MAX_PAGES:
@@ -212,7 +220,7 @@ def _pages(decl, result, notes):
             continue
         seen.add(slug)
         pages.append({'plugin': decl['plugin'], 'slug': slug, 'title': title, 'text': str(item.get('text') or ''),
-                      'rel': f'seiten/{decl["plugin"]}-{slug}.html'})
+                      'rel': f'seiten/{model["slug"]}-{decl["plugin"]}-{slug}.html'})
     return pages
 
 
@@ -242,7 +250,7 @@ def gather(model, language='de', notes=None):
             notes.append(f'Plugin {plugin}: Einklinkstelle „{stelle}“ nicht genutzt ({error}).')
             continue
         if stelle == 'register':
-            kinds = _register(decl, out, sections, notes)
+            kinds = _register(decl, out, model, sections, notes)
             if kinds:
                 result['register'].append({'plugin': plugin, 'title': _title(decl, language, plugin), 'kinds': kinds})
         elif stelle == 'tiles':
@@ -257,6 +265,6 @@ def gather(model, language='de', notes=None):
         elif stelle == 'downloads':
             result['downloads'].extend(_downloads(decl, out, model, notes))
         elif stelle == 'pages':
-            for page in _pages(decl, out, notes):
+            for page in _pages(decl, out, model, notes):
                 result['pages'].append(dict(page, plugin_title=_title(decl, language, plugin)))
     return result

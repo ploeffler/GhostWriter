@@ -206,9 +206,9 @@ class TestEinklinkstellen(BuildSiteCase):
         self.assertEqual(self.build(self.library_with()), 0)
         self.assertIn('Häfen', self.page('register/index.html'))
         self.assertIn('Testhafen', self.page('register/index.html'))
-        entry = self.page('register/probe/haefen/testhafen.html')
+        entry = self.page('register/eins/probe/haefen/testhafen.html')
         self.assertIn('Ein Hafen im Test.', entry)
-        self.assertIn('href="../../../buch/eins/1-1.html"', entry)
+        self.assertIn('href="../../../../buch/eins/1-1.html"', entry)   # vier Ebenen: register/<buch>/<plugin>/<art>/
         self.assertIn('Plugin probe', entry)
         self.assertNotIn('Ohne Fundstelle', self.page('register/index.html'))
 
@@ -235,13 +235,13 @@ class TestEinklinkstellen(BuildSiteCase):
 
     def test_eigene_seite_mit_menueeintrag(self):
         self.assertEqual(self.build(self.library_with()), 0)
-        page = self.page('seiten/probe-karte.html')
+        page = self.page('seiten/eins-probe-karte.html')
         self.assertIn('<h1>Karte</h1>', page)
         self.assertIn('<h2>Karte</h2>', page)          # Markdown der Seite, bereinigt
         self.assertNotIn('<script>', page)
         for rel, prefix in (('index.html', ''), ('buch/eins/index.html', '../../'),
                             ('buch/eins/1-1.html', '../../'), ('register/index.html', '../')):
-            self.assertIn(f'href="{prefix}seiten/probe-karte.html"', self.page(rel), rel)
+            self.assertIn(f'href="{prefix}seiten/eins-probe-karte.html"', self.page(rel), rel)
 
     def test_ausgeschaltetes_plugin_aendert_nichts(self):
         files = book_files('eins', site=ALL_SITE, show=True)
@@ -295,6 +295,83 @@ class TestEinklinkstellen(BuildSiteCase):
         self.assertTrue((self.out / 'buch/solo/downloads/probe/kapitel-01.gpx').is_file())
 
 
+class TestZweiBuecher(BuildSiteCase):
+    """Zwei Bücher einer Bibliothek mit demselben Plugin und denselben Slugs überschreiben sich nicht."""
+
+    def library_two(self, files=None):
+        extra = {}
+        for short in ('eins', 'zwei'):
+            book = dict(ALL_SCRIPTS, **{'exports/probe/kapitel-01.gpx': GPX}, **(files or {}))
+            extra[short] = book_files(short, site=ALL_SITE, files=book, show=True)
+        return self.library({'site': True}, {'eins': {'show': True}, 'zwei': {'show': True}}, extra=extra)
+
+    def test_eigene_seite_je_buch_mit_eigenem_inhalt(self):
+        self.assertEqual(self.build(self.library_two()), 0)
+        for short in ('eins', 'zwei'):
+            self.assertIn(f'seiten/{short}-probe-karte.html', self.page(f'buch/{short}/index.html'), short)
+        self.assertTrue((self.out / 'seiten/eins-probe-karte.html').is_file())
+        self.assertTrue((self.out / 'seiten/zwei-probe-karte.html').is_file())
+
+    def test_register_eintrag_je_buch(self):
+        self.assertEqual(self.build(self.library_two()), 0)
+        for short in ('eins', 'zwei'):
+            entry = self.page(f'register/{short}/probe/haefen/testhafen.html')
+            self.assertIn(f'href="../../../../buch/{short}/1-1.html"', entry, short)
+        overview = self.page('register/index.html')
+        self.assertEqual(overview.count('Plugin probe'), 2)   # beide Bücher stehen in der Übersicht
+        self.assertEqual(overview.count('haefen/testhafen.html'), 2)
+        self.assertIn('href="eins/probe/haefen/testhafen.html"', overview)
+        self.assertIn('href="zwei/probe/haefen/testhafen.html"', overview)
+
+    def test_menue_nennt_bei_gleichem_titel_das_buch(self):
+        self.assertEqual(self.build(self.library_two()), 0)
+        home = self.page('index.html')
+        self.assertIn('Karte (Buch eins)', home)
+        self.assertIn('Karte (Buch zwei)', home)
+
+    def test_gleicher_dateiname_in_unterordnern_ueberschreibt_nicht(self):
+        files = {INSTALL + 'site/downloads.py': '''
+import json
+print(json.dumps({"files": [{"path": "a/karte.gpx", "label": "A"}, {"path": "b/karte.gpx", "label": "B"}]}))
+''',
+                 'exports/probe/a/karte.gpx': 'A\n', 'exports/probe/b/karte.gpx': 'B\n'}
+        repo = self.library({'site': True}, {'eins': {'show': True}},
+                            extra={'eins': book_files('eins', site=ALL_SITE, files=dict(ALL_SCRIPTS, **files), show=True)})
+        self.assertEqual(self.build(repo), 0)
+        links = self.page('buch/eins/index.html')
+        self.assertIn('href="downloads/probe/a/karte.gpx"', links)
+        self.assertIn('href="downloads/probe/b/karte.gpx"', links)
+        self.assertEqual((self.out / 'buch/eins/downloads/probe/a/karte.gpx').read_text(encoding='utf-8'), 'A\n')
+        self.assertEqual((self.out / 'buch/eins/downloads/probe/b/karte.gpx').read_text(encoding='utf-8'), 'B\n')
+
+
+class TestDateiarten(BuildSiteCase):
+    """Die Downloadarten der Plugins und die erlaubten Ausgaben laufen nicht auseinander."""
+
+    def test_jede_downloadart_ist_eine_erlaubte_ausgabe(self):
+        import build_site
+        self.assertTrue(set(site_plugins.DOWNLOAD_SUFFIXES) <= build_site.OUTPUT_SUFFIXES)
+
+    def test_bau_mit_einer_datei_jeder_erlaubten_art_laeuft_durch(self):
+        """Eine .csv fiel früher aus der Ausgabeprüfung, und die ganze Seite fehlte."""
+        art = ['kapitel.gpx', 'kapitel.geojson', 'daten.json', 'tabelle.csv', 'notiz.txt']
+        script = '''
+import json
+print(json.dumps({"files": [{"path": name, "label": name} for name in %r]}))
+''' % ([name for name in art],)
+        files = {INSTALL + 'site/downloads.py': script}
+        for name in art:
+            files[f'exports/probe/{name}'] = 'Inhalt\n'
+        repo = self.library({'site': True}, {'eins': {'show': True}},
+                            extra={'eins': book_files('eins', site=ALL_SITE, files=dict(ALL_SCRIPTS, **files), show=True)})
+        self.assertEqual(self.build(repo), 0)
+        self.assertTrue(self.status()['publish'])
+        page = self.page('buch/eins/index.html')
+        for name in art:
+            self.assertIn(f'downloads/probe/{name}', page, name)
+            self.assertTrue((self.out / f'buch/eins/downloads/probe/{name}').is_file(), name)
+
+
 class TestGrenzen(unittest.TestCase):
     """Was ein Skript liefert, wird begrenzt und geprüft; nichts davon schreibt in die Seite hinein."""
 
@@ -325,7 +402,8 @@ class TestGrenzen(unittest.TestCase):
         decl = {'plugin': 'probe'}
         notes = []
         pages = site_plugins._pages(decl, {'pages': [{'slug': f'p{i}', 'title': 'T'} for i in range(15)]
-                                          + [{'slug': 'Böse', 'title': 'T'}, {'slug': 'p0', 'title': 'doppelt'}]}, notes)
+                                          + [{'slug': 'Böse', 'title': 'T'}, {'slug': 'p0', 'title': 'doppelt'}]},
+                                    {'slug': 'b'}, notes)
         self.assertEqual(len(pages), site_plugins.MAX_PAGES)
         self.assertTrue(notes)
 
