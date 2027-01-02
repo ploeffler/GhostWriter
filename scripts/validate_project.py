@@ -862,7 +862,8 @@ def main(argv):
             try:
                 approval_authority.verify(project_dir)
             except approval_authority.AuthorityError:
-                errors.append('Persönlicher Inhaltsnachweis fehlt oder ist ungültig')
+                errors.append('Freigabe fehlt oder ist ungültig: Persönlicher Inhaltsnachweis oder Übernahme des '
+                                  'Auflagen-Pakets durch den Eigentümer ist nicht belegt')
         if errors:
             failed = True
             print(f'✗ {project_dir}: {len(errors)} Fehler')
