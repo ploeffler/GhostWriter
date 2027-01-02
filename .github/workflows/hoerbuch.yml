@@ -5,6 +5,14 @@ name: Hörbuch mit Tontaube erzeugen
 # geprüften Stand festgelegt, Modell und Stimme sind fest. Nur von Hand und nur für ein Kapitel,
 # nie für das ganze Buch: Actions → Hörbuch mit Tontaube erzeugen → Run workflow (auf dem Buch-Branch).
 #
+# Weiterer Sprachdienst (#653, Q615, Plugin 0.3.0): Mit `dienst: elevenlabs` spricht der Anbieter
+# über den Schlüssel des Eigentümers (Secret ELEVENLABS_API_KEY, nur im Sprechschritt und nur bei
+# diesem Dienst). Das kostet je Zeichen; deshalb zeigt der Lauf zuerst Plan und Kosten und spricht
+# erst mit der passenden Bestätigungsmarke (`kosten_bestaetigt`), sonst endet er mit Rückgabe 3.
+# Bei einem Dienst wird die lokale Engine nicht aufgebaut. `--voice` wird nie fest vorgegeben,
+# damit die Erzählerstimme aus dem Buch (exports/hoerbuch/stimmen.yml) gilt.
+# Ohne die neuen Eingaben bleibt der Aufruf wie bisher und läuft auch mit Plugin 0.1.0/0.2.0.
+#
 # Ergebnis (Entscheidung Peter, 04.12.2026):
 #   - Audiodateien (WAV je Abschnitt, dazu Kapitel-WAV und -MP3) als Anhang der Veröffentlichung
 #     `hoerbuch-<kapitel>` im Buch-Repository. Ein erneuter Lauf ergänzt und ersetzt nur diese Dateien,
@@ -39,6 +47,26 @@ on:
         description: 'Abschnitte: Nummern, IDs oder Dateinamen, mit Komma getrennt (z. B. 3.1,3.3); leer = alle Abschnitte'
         required: false
         default: ''
+      dienst:
+        description: 'Sprachdienst: lokal (Vorgabe, Engine auf dem Actions-Rechner) oder elevenlabs (Schlüssel des Eigentümers, Kosten je Zeichen)'
+        required: false
+        default: lokal
+        type: choice
+        options:
+          - lokal
+          - elevenlabs
+      dialoge:
+        description: 'Wörtliche Rede mit Stimme je Figur: leer = wie im Buch (exports/hoerbuch/stimmen.yml), sonst true oder false'
+        required: false
+        default: ''
+      neu:
+        description: 'Einzelne Stellen neu erzeugen (auch wenn eine Datei liegt): Abschnittsnummern mit Komma getrennt; leer = keiner'
+        required: false
+        default: ''
+      kosten_bestaetigt:
+        description: 'Bestätigungsmarke aus dem gezeigten Plan (nur bei einem Dienst nötig); leer = nur Plan und Kosten zeigen, nichts sprechen'
+        required: false
+        default: ''
 
 permissions:
   contents: write        # Arbeits-Branch, Veröffentlichung und Anhänge
@@ -57,7 +85,8 @@ env:
   ENGINE_REF: 32e683d6b06ed81b0fcbb225eb2f19659da8476b   # v1.4.0, im Machbarkeitstest vom 04.12.2026 geprüft
   ENGINE_MODEL: turbo                                    # TontaubeV1.1-Turbo
   MODEL_NAME: TontaubeV1.1-Turbo
-  VOICE: Juri
+  # Keine Stimme fest: ohne `--voice` gilt die Erzählerstimme aus dem Buch (0.3.0), sonst die
+  # Vorgabe der Engine. Bei einem Dienst kommt die Stimmen-ID ebenfalls aus dem Buch.
   DEADLINE_SECONDS: '18000'   # Synthese höchstens 5 Stunden; der Job endet nach 350 Minuten
   PLUGIN_ENTRY: .ghostwriter/plugins/hoerbuch/scripts/hoerbuch.py
 
@@ -69,7 +98,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Ergebnisordner festlegen
-        run: echo "RESULT=$RUNNER_TEMP/hoerbuch" >> "$GITHUB_ENV"
+        run: |
+          mkdir -p "$RUNNER_TEMP/hoerbuch"
+          echo "RESULT=$RUNNER_TEMP/hoerbuch" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
@@ -205,6 +236,7 @@ jobs:
           PY
 
       - name: Engine holen (fester Stand)
+        if: inputs.dienst != 'elevenlabs'
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ENGINE_REPO }}
@@ -213,15 +245,21 @@ jobs:
           persist-credentials: false
 
       - name: Voraussetzungen installieren
+        env:
+          DIENST: ${{ inputs.dienst }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ffmpeg libopus0 g++
-          python -m pip install --quiet uv
+          if [ "$DIENST" != "elevenlabs" ]; then      # uv braucht nur die lokale Engine
+            python -m pip install --quiet uv
+          fi
 
       - name: Modell und Decoder auf festem Stand holen und prüfen
+        if: inputs.dienst != 'elevenlabs'
         run: python scripts/hoerbuch_modelle.py laden --ziel "$RUNNER_TEMP/modelle"
 
       - name: Server starten
+        if: inputs.dienst != 'elevenlabs'
         env:
           LITE_DEVICE: cpu
           STREAM_MODEL_PATH: ${{ runner.temp }}/modelle/turbo
@@ -266,15 +304,71 @@ jobs:
           TAG: ${{ steps.auswahl.outputs.tag }}
           VOLLSTAENDIG: ${{ steps.auswahl.outputs.vollstaendig }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DIENST: ${{ inputs.dienst }}
+          DIALOG: ${{ inputs.dialoge }}
+          NEU: ${{ inputs.neu }}
+          MARKE: ${{ inputs.kosten_bestaetigt }}
+          # Schlüssel nur hier und nur beim gewählten Dienst; das Plugin schickt ihn nur im Header mit.
+          ELEVENLABS_API_KEY: ${{ inputs.dienst == 'elevenlabs' && secrets.ELEVENLABS_API_KEY || '' }}
         run: |
+          # Alle Angaben kommen über env; ohne die neuen Eingaben bleibt der Aufruf wie bisher
+          # (auch mit Plugin 0.1.0/0.2.0, das die neuen Schalter nicht kennt).
           args=(run --chapter "$CHAPTER" --output "$RESULT" --engine http://127.0.0.1:8080
-                --deadline-seconds "$DEADLINE_SECONDS" --model "$MODEL_NAME" --voice "$VOICE"
+                --deadline-seconds "$DEADLINE_SECONDS" --model "$MODEL_NAME"
                 --engine-ref "$ENGINE_REF" --tag "$TAG" --run-url "$RUN_URL" --vollstaendig "$VOLLSTAENDIG")
+          neuere=0
+          [ "$DIENST" != "lokal" ] && neuere=1
+          [ -n "$DIALOG" ] && neuere=1
+          [ -n "$NEU" ] && neuere=1
+          if [ "$neuere" = "1" ]; then
+            if ! python "$PLUGIN_ENTRY" run --help 2>&1 | grep -q -- '--dienst'; then
+              echo "::error::Das Plugin hoerbuch im Buch kennt Dienst, Dialoge und Einzelstellen noch nicht. Plugin 0.3.0 oder neuer einspielen (python scripts/plugin_sync.py) und den Lauf wiederholen."
+              exit 1
+            fi
+          fi
+          if [ "$DIENST" != "lokal" ]; then args+=(--dienst "$DIENST"); fi
+          if [ -n "$DIALOG" ]; then args+=(--dialog "$DIALOG"); fi
+          if [ -n "$MARKE" ]; then args+=(--kosten-bestaetigt "$MARKE"); fi
           IFS=',' read -ra files <<< "$SECTIONS"
           for file in "${files[@]}"; do
             [ -n "$file" ] && args+=(--section "$file")
           done
-          python "$PLUGIN_ENTRY" "${args[@]}"
+          IFS=',' read -ra stellen <<< "$NEU"
+          for stelle in "${stellen[@]}"; do
+            stelle="${stelle// /}"
+            [ -n "$stelle" ] && args+=(--neu "$stelle")
+          done
+          set +e
+          python "$PLUGIN_ENTRY" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/synthese.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          {
+            echo '### Plan und Kosten'
+            echo ''
+            echo '```'
+            grep -E '^(Dienst |Neu: |Bestätigung nötig|Unklarer Sprecher)' "$RUNNER_TEMP/synthese.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = "3" ]; then
+            # Rückgabe 3 des Plugins: Plan steht, die Bestätigung fehlt. Es wurde nichts gesprochen.
+            marke=$(grep -o -- '--kosten-bestaetigt [^ ]*' "$RUNNER_TEMP/synthese.log" | tail -n1 | cut -d' ' -f2)
+            {
+              echo ''
+              echo '**Nicht gestartet: die Bestätigung fehlt (Rückgabe 3).** Es wurde nichts gesprochen und nichts berechnet.'
+              echo ''
+              echo "Denselben Lauf mit der Eingabe \`kosten_bestaetigt\` = \`${marke:-siehe Ausgabe}\` wiederholen."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Plan und Kosten stehen in der Zusammenfassung; ohne die Marke wurde nichts gesprochen."
+            echo "gestartet=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$status" != "0" ]; then
+            # Fehler oder Zeitgrenze: ein Teilergebnis kann vorliegen und wird angehängt, damit der
+            # nächste Lauf fortsetzt. `gestartet` bleibt deshalb leer.
+            echo "::warning::Der Lauf endet mit Rückgabe $status; fertige Abschnitte werden angehängt, der Rest beim nächsten Lauf."
+            exit "$status"
+          fi
+          echo "gestartet=true" >> "$GITHUB_OUTPUT"
 
       - name: Server stoppen
         if: always()
@@ -284,7 +378,7 @@ jobs:
           fi
 
       - name: Ergebnis prüfen
-        if: steps.synthese.outcome == 'success'
+        if: steps.synthese.outcome == 'success' && steps.synthese.outputs.gestartet != 'false'
         id: ergebnis
         env:
           EXPECTED: ${{ steps.auswahl.outputs.count }}
@@ -308,15 +402,24 @@ jobs:
           data = yaml.safe_load(open(sys.argv[1], encoding='utf-8')) or {}
           print(f'vollstaendig={str(bool(data.get("vollstaendig"))).lower()}')
           print(f'titel={data.get("title") or ""}')
+          print(f'stimme={data.get("voice") or ""}')
+          print(f'dienst={data.get("dienst") or "lokal"}')
+          print(f'dienst_modell={data.get("dienst_modell") or ""}')
           PY
 
+      # Läuft auch nach Fehler oder Zeitgrenze: ein Teilergebnis wird angehängt, damit der nächste
+      # Lauf fortsetzt. Nur bei fehlender Bestätigung (Rückgabe 3) gibt es nichts anzuhängen.
       - name: Veröffentlichung anlegen und Audiodateien anhängen
-        if: always() && steps.synthese.outcome != 'skipped'
+        if: always() && steps.synthese.outcome != 'skipped' && steps.synthese.outputs.gestartet != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.auswahl.outputs.tag }}
           TITLE: ${{ steps.auswahl.outputs.title }}
           VOLLSTAENDIG: ${{ steps.ergebnis.outputs.vollstaendig || 'false' }}
+          # Bei Fehler oder Zeitgrenze läuft der Prüfschritt nicht; dann gelten Eingabe und Vorgabe.
+          STIMME: ${{ steps.ergebnis.outputs.stimme }}
+          DIENST: ${{ steps.ergebnis.outputs.dienst || inputs.dienst }}
+          DIENST_MODELL: ${{ steps.ergebnis.outputs.dienst_modell }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # Nur Audio in die Veröffentlichung; Lesetext und Metadaten kommen als Commit.
@@ -329,11 +432,17 @@ jobs:
             echo "::warning::Keine Audiodateien erzeugt; nichts anzuhängen."
             exit 0
           fi
+          if [ -z "$DIENST" ]; then DIENST=lokal; fi      # leer = lokale Engine
+          if [ "$DIENST" = "elevenlabs" ]; then
+            sprechzeile="- Dienst: ElevenLabs, Modell: ${DIENST_MODELL:-Vorgabe}, Stimme: ${STIMME:-aus dem Buch} (Schlüssel des Eigentümers, Kosten je Zeichen)"
+          else
+            sprechzeile="- Modell: $MODEL_NAME, Stimme: ${STIMME:-Vorgabe der Engine} (CPU im Actions-Rechner)"
+          fi
           cat > "$RUNNER_TEMP/hoerbuch-notes.md" <<EOF
-          Hörbuch-Kapitel „$TITLE“, erzeugt mit GhostWriter (Tontaube).
+          Hörbuch-Kapitel „$TITLE“, erzeugt mit GhostWriter.
 
-          - Modell: $MODEL_NAME, Stimme: $VOICE (CPU im Actions-Rechner)
-          - Engine: $ENGINE_REPO, Stand $ENGINE_REF
+          $sprechzeile
+          - Engine: $ENGINE_REPO, Stand $ENGINE_REF (nur beim lokalen Dienst)
           - Vorgelesener Text und Messwerte: zeigt der Lauf unter $RUN_URL
           - Vollständig: $VOLLSTAENDIG (false: nur ausgewählte Abschnitte)
           EOF
@@ -347,7 +456,7 @@ jobs:
           fi
 
       - name: Lesetext und Metadaten committen
-        if: steps.synthese.outcome == 'success'
+        if: steps.synthese.outcome == 'success' && steps.synthese.outputs.gestartet != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           BOOK: ${{ steps.buch.outputs.book }}
@@ -391,8 +500,12 @@ jobs:
           fi
 
       - name: Abschluss
-        if: always() && steps.synthese.outcome != 'skipped'
+        if: always()
         run: |
+          if [ "${{ steps.synthese.outcome }}" = "success" ] && [ "${{ steps.synthese.outputs.gestartet }}" = "false" ]; then
+            echo "Nicht gestartet: Plan und Kosten stehen oben in der Zusammenfassung. Es wurde nichts gesprochen; mit der Marke als Eingabe \`kosten_bestaetigt\` wiederholen." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "${{ steps.synthese.outcome }}" != "success" ]; then
             echo "::error::Die Vertonung wurde nicht vollständig abgeschlossen. Erfolgreiche Abschnitte liegen in der Veröffentlichung; fehlende Abschnitte mit derselben Eingabe wiederholen."
             exit 1
