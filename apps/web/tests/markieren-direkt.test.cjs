@@ -19,7 +19,8 @@ function kontext(extra){
   vm.createContext(ctx);
   vm.runInContext(read("shared/s15-ki-laeufe.js") + "\n" + read("web/formulierung-web.js") + "\n" + read("web/markieren-web.js")
     + "\nthis.api = {markKiWeg, markKiRechercheWeg, markKiGrund, markKiZug, markKiPanelHtml, MARK_KI, MARK_KI_ARTEN,"
-    + " kiTextRemember, kiTextJobsOf, kiTextForget, kiTextStoreKey, frmLauf, FRM};", ctx);
+    + " kiTextRemember, kiTextJobsOf, kiTextForget, kiTextStoreKey, frmLauf, FRM, markKiProposalHtml,"
+    + " markKiVarianten, markKiArten};", ctx);
   return ctx;
 }
 
@@ -65,7 +66,27 @@ function kontext(extra){
   html = X.markKiPanelHtml("rewrite", info.rewrite, {quote:"eine Stelle"}, false, "");
   assert.equal((html.match(/id="gw-ki-art"/g) || []).length, 1, "Umformulieren hat die Arten der Formulierungshilfe");
   assert.equal((html.match(/<option /g) || []).length, 4, "vier Arten");
-  assert.doesNotMatch(html, /data-ki="queue"/, "GitHub gehört nur zu „Recherche“");
+  assert.doesNotMatch(html, /data-ki="queue"/, "ohne eigenen Hinweis kein GitHub-Weg");
+
+  // „Beschreiben“ und „Ausbauen“ (#1969): eigene Knöpfe, Ausbauen mit der Richtung als Wahl
+  assert.match(info.describe.label, /Beschreiben/); assert.match(info.expand.label, /Ausbauen/);
+  html = X.markKiPanelHtml("describe", info.describe, {quote:"eine Stelle"}, false, "");
+  assert.match(html, /KI: Beschreiben/); assert.doesNotMatch(html, /id="gw-ki-art"/, "Beschreiben hat keine Wahl");
+  html = X.markKiPanelHtml("expand", info.expand, {quote:"eine Stelle"}, false, "");
+  assert.equal((html.match(/id="gw-ki-art"/g) || []).length, 1, "Ausbauen hat die Richtung als Wahl");
+  assert.match(html, /Richtung/);
+  assert.deepEqual((html.match(/<option value="([a-z]+)"/g) || []).map(s => /"([a-z]+)"/.exec(s)[1]), ["handlung", "innensicht", "umgebung"]);
+  // Ohne Dienst antwortet niemand: der Weg über GitHub steht bereit, wenn ein Anbieter mit Websuche da ist
+  html = X.markKiPanelHtml("expand", info.expand, {quote:"eine Stelle"}, true, "Kein Dienst.", true);
+  assert.match(html, /data-ki="go" hidden/); assert.match(html, /data-ki="queue">Über GitHub einreihen/);
+  html = X.markKiPanelHtml("expand", info.expand, {quote:"eine Stelle"}, true, "Kein Dienst.", false);
+  assert.doesNotMatch(html, /data-ki="queue"/, "ohne Anbieter mit Websuche kein GitHub-Weg");
+
+  // Der Vorschlag: Gegenüberstellung Alt/Neu, jede Variante mit eigenem Knopf, Kosten und Befund dabei
+  html = X.markKiProposalHtml("describe", "eine Stelle", {varianten:["A mit Licht", "B mit Geruch"], befund:"Licht, Geruch", cost:0.02});
+  assert.match(html, /<b>Alt<\/b>/); assert.match(html, /A mit Licht/); assert.match(html, /B mit Geruch/);
+  assert.equal((html.match(/data-ki="apply"/g) || []).length, 2, "je Variante ein eigener Knopf");
+  assert.match(html, /Variante 1 übernehmen/); assert.match(html, /Kosten laut Lauf: 0,02/);
 
   // 5) Gemerkte Aufträge überleben das Neuladen und bleiben beim Abschnitt
   const anchor = {quote:"eine Stelle", before:"Zweiter Absatz hat ", after:" im Satz.", paragraph:2, base:"sha256:aaaa"};
