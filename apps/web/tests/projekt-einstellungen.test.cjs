@@ -8,6 +8,9 @@ const SCHEMA = fs.readFileSync(path.join(ROOT, "schemas", "ghostwriter.schema.js
    Beide Fassungen stehen hier ausdrücklich, damit die Tests vor und nach Q487 dasselbe prüfen. */
 const SCHEMA_STANDALONE = (() => { const s = JSON.parse(SCHEMA); s.properties.public.properties.standalone = {type:"boolean", description:"Buch (#1792): im Regal als Einzelbuch zeigen"}; return JSON.stringify(s); })();
 const SCHEMA_OHNE_STANDALONE = (() => { const s = JSON.parse(SCHEMA); delete s.properties.public.properties.standalone; return JSON.stringify(s); })();
+/* Dasselbe für `public.select_pdf` (#829, Q613): Q613 trägt das Feld ins Schema ein. */
+const SCHEMA_SELECT_PDF = (() => { const s = JSON.parse(SCHEMA); s.properties.public.properties.select_pdf = {type:"boolean", description:"Buch (#829): Auswahl als PDF anbieten"}; return JSON.stringify(s); })();
+const SCHEMA_OHNE_SELECT_PDF = (() => { const s = JSON.parse(SCHEMA); delete s.properties.public.properties.select_pdf; return JSON.stringify(s); })();
 const GY0 = "# Kommentar bleibt\nproject:\n  title: \"Test\"\n  language: de\nworkflow:\n  current_phase: writing  # Phase\n  fact_checking_default: optional\ntypesetting:\n  page_size: a5\n  font_size: 11   # Größe\n  formats:\n  - pdf\n  - epub\nlimits:\n  ai_budget_monthly: 10\nstructure:\n  chapters: []\n";
 const GY_SRC = "# Quellen bleiben kommentiert\nsources:\n  notes: footnotes\n  style: notes\n  bibliography:\n    enabled: true\n    scope: cited\n    title: Literatur\nstructure:\n  chapters: []\n";
 const RS = "# Rückseite des Umschlags\n\nEinleitung.\n\n## Klappentext\n\nAlter Klappentext.\n\n## Über den Autor\n\nAlte Biografie.\n";
@@ -41,7 +44,7 @@ function buch(o){
     savedMsg: w => ({kind:"ok", html:w}), failMsg: e => ({kind:"err", html:e.message}), show: v => calls.push({show:v}), form: (n, d) => calls.push({form:n, data:d}),
     GW_PORTS:{git:{account:async () => ({user_id:1, key:"k", login:"o"}), withAccount:async (a, fn) => fn(() => {}), listDir:async () => { throw {status:404}; }}, actions:{}}};
   harness.run(ctx, ["vendor/js-yaml.min.js"]); ctx.window.jsyaml = vm.runInContext("jsyaml", ctx);
-  harness.settings(ctx, "PS_EXTRA, PS_TABS, psTabOf, psTabBar, psTabButtons, psTabGo, psExtraOpen, psExtraRender, psExtraInput, psExtraSave, SET", null, ["projekt-einstellungen-web.js"]);
+  harness.settings(ctx, "PS_EXTRA, PS_TABS, psTabOf, psTabBar, psTabButtons, psTabGo, psExtraOpen, psExtraRender, psExtraInput, psExtraSave, psWebChanges, psWebPublic, SET", null, ["projekt-einstellungen-web.js"]);
   return {ctx, files, calls, els, api:ctx.api};
 }
 /* Kleiner DOM-Ersatz für afterRender (#1920): Reiterleiste einsetzen, Schaltfläche der KI-Angabe entfernen. */
@@ -202,7 +205,7 @@ function fakeEl(tag){
   assert.equal(b.ctx.S.view, "project-settings-extra");
   // Formularwerte werden als Änderungswunsch gesammelt (die Prüfung gegen das Buch macht psExtraSave)
   const wel = {show:{checked:true}, content:{value:"draft"}, dl_pdf:{checked:true}, dl_epub:{checked:false}, dl_docx:{checked:false},
-    notices:{value:"Nicht zur Navigation\n\nZweiter Hinweis"}, license:{value:" CC BY 4.0 "}, ch_0:{value:""}, sec_0_0:{value:"true"}, ch_1:{value:"false"}, sec_1_0:{value:""}};
+    notices:{value:"Nicht zur Navigation\n\nZweiter Hinweis"}, license:{value:" CC BY 4.0 "}, select_pdf:{checked:false}, ch_0:{value:""}, sec_0_0:{value:"true"}, ch_1:{value:"false"}, sec_1_0:{value:""}};
   const wd = b.api.psExtraInput(b.ctx.S.psExtra, {elements:wel});
   assert.equal(wd.public.show, true); assert.equal(wd.public.content, "draft"); assert.deepEqual(J(wd.public.downloads), ["pdf"]);
   assert.equal(wd.public.license, " CC BY 4.0 ");
@@ -224,5 +227,23 @@ function fakeEl(tag){
   const wd2 = b.api.psExtraInput(b.ctx.S.psExtra, {elements:Object.assign({}, wel, {standalone:{checked:false}})});
   assert.equal(wd2.public.standalone, false, "Formular sendet den Regal-Schalter");
   assert.equal(wd.public.standalone, undefined, "ohne Reihe wird das Feld nicht angefasst");
+  // #829 (Q613): Schalter „Auswahl als PDF anbieten“, nur wenn das Schema public.select_pdf kennt
+  b = buch({files:{"ghostwriter.yml":GY_WEB, "schemas/ghostwriter.schema.json":SCHEMA_OHNE_SELECT_PDF}}); await b.api.psExtraOpen("website");
+  assert.doesNotMatch(b.els.app.innerHTML, /name="select_pdf"/, "ohne Schema-Feld kein Schalter");
+  assert.match(b.els.app.innerHTML, /erscheint, sobald das Schema dieses Buchs <code>public\.select_pdf<\/code> kennt/);
+  const ohne = b.api.psExtraInput(b.ctx.S.psExtra, {elements:Object.assign({}, wel)});
+  assert.equal(ohne.public.select_pdf, undefined, "ohne Schalter wird das Feld nicht angefasst");
+  // Ein vorhandenes Feld geht dabei nicht verloren: die Änderungsliste lässt es stehen.
+  const behalten = b.api.psWebChanges(b.ctx.window.jsyaml.load(GY_WEB.replace("  content: approved", "  content: approved\n  select_pdf: true")), ohne);
+  assert.equal(behalten.changes.some(c => c.key === "select_pdf"), false, "vorhandenes public.select_pdf bleibt stehen");
+  b = buch({files:{"ghostwriter.yml":GY_WEB.replace("  content: approved", "  content: approved\n  select_pdf: true"), "schemas/ghostwriter.schema.json":SCHEMA_SELECT_PDF}});
+  await b.api.psExtraOpen("website");
+  h = b.els.app.innerHTML;
+  assert.match(h, /<input type="checkbox" name="select_pdf" checked> Auswahl als PDF anbieten \(public\.select_pdf\)/, "Schalter mit dem Wert des Buchs");
+  assert.match(h, /ohne <code>pandoc<\/code> und <code>xelatex<\/code> entsteht keine Auswahl/, "Hinweis nennt die Voraussetzung");
+  const mit = b.api.psExtraInput(b.ctx.S.psExtra, {elements:Object.assign({}, wel, {select_pdf:{checked:false}})});
+  assert.equal(mit.public.select_pdf, false, "Formular sendet den Schalter");
+  const an = b.api.psWebChanges(b.ctx.window.jsyaml.load(GY_WEB), b.api.psExtraInput(b.ctx.S.psExtra, {elements:Object.assign({}, wel, {select_pdf:{checked:true}})}));
+  assert.deepEqual(J(an.changes.filter(c => c.key === "select_pdf")), [{top:"public", key:"select_pdf", value:true}], "eingeschaltet wird geschrieben");
   console.log("projekt-einstellungen.test.cjs: ok");
 })().catch(e => { console.error(e); process.exit(1); });

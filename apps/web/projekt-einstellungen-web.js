@@ -389,7 +389,9 @@ function psProviderChanges(cfg,d){
    genau dessen eine Zeile (psVisibleSet). Danach wird das Ergebnis gegen den erwarteten Stand geprüft
    (psWebWant); stimmt etwas nicht, wird nichts geschrieben.
    „Im Regal als Einzelbuch zeigen“ (#1792) steht nur bei einem Buch in einer Reihe und erst, wenn das Schema des
-   Buchs `public.standalone` kennt; sonst schreibt die App ein Feld, das scripts/validate_project.py ablehnt. */
+   Buchs `public.standalone` kennt; sonst schreibt die App ein Feld, das scripts/validate_project.py ablehnt.
+   „Auswahl als PDF anbieten“ (#829, Q613) steht, sobald das Schema `public.select_pdf` kennt; ein vorhandenes Feld
+   bleibt unangetastet, wenn der Schalter nicht angeboten wird. */
 const PS_WEB_CONTENT = {"": "Vorgabe: nur abgeschlossene Abschnitte", approved: "Nur abgeschlossene Abschnitte", draft: "Alle Abschnitte mit Text, unfertige als „Entwurf“",
   edition: "Stand der letzten Auflage", excerpt: "Leseprobe (erstes Kapitel)", listing: "Nur Buchseite ohne Text"};
 const PS_WEB_FORMATS = [["pdf", "PDF"], ["epub", "EPUB"], ["docx", "DOCX"]];
@@ -404,31 +406,34 @@ function psWebSeries(){
   const sid = id || (found && found.id) || "";
   return sid ? {id:sid, title:(found && found.title) || sid} : null;
 }
-async function psStandaloneKnown(){
+/* Kennt das Schema dieses Buchs ein Feld unter `public`? Sonst darf die App es nicht schreiben. */
+async function psPublicKnown(field){
   try {
     const schema = JSON.parse((await getFile("schemas/ghostwriter.schema.json", S.readRef, true)).text), pub = ((schema || {}).properties || {}).public || {};
-    return !!((pub.properties || {}).standalone);
+    return !!((pub.properties || {})[field]);
   } catch (e) { return false; }
 }
 function psWebPublic(cfg){
   const pub = cfg.public || {}, list = v => Array.isArray(v) ? v.map(String) : [];
   return {show: pub.show === true, content: typeof pub.content === "string" ? pub.content : "", downloads: list(pub.downloads),
-    notices: list(pub.notices), license: typeof pub.license === "string" ? pub.license : "", standalone: pub.standalone === true};
+    notices: list(pub.notices), license: typeof pub.license === "string" ? pub.license : "", standalone: pub.standalone === true,
+    select_pdf: pub.select_pdf === true};
 }
 function psWebChapters(cfg){
   return (((cfg.structure || {}).chapters) || []).map(ch => ({id: ch.id, title: ch.title || ch.id, public: typeof ch.public === "boolean" ? ch.public : null,
     sections: (ch.sections || []).map(s => ({id: s.id, title: s.title || s.id, public: typeof s.public === "boolean" ? s.public : null}))}));
 }
 /* Nur geänderte Felder: eine fehlende Angabe ist die Vorgabe (aus, approved, keine Downloads/Hinweise/Lizenz) und wird nicht ausgeschrieben.
-   `standalone` wird nur verglichen, wenn das Formular es anbietet (Buch in Reihe, Schema kennt das Feld). */
+   `standalone` und `select_pdf` werden nur verglichen, wenn das Formular sie anbietet (Schema kennt das Feld). */
 function psWebChanges(cfg, d){
   const pub = cfg.public || {}, now = psWebPublic(cfg), want = (d && d.public) || {}, changes = [], clean = v => (v === false || v === "" || (Array.isArray(v) && !v.length) ? undefined : v);
   const next = {show: want.show === true, content: String(want.content || ""), downloads: (want.downloads || []).map(String),
     notices: psLines(want.notices), license: String(want.license || "").trim()};
   if (want.standalone !== undefined) next.standalone = want.standalone === true;
-  for (const key of ["show", "content", "downloads", "notices", "license", "standalone"]){
+  if (want.select_pdf !== undefined) next.select_pdf = want.select_pdf === true;
+  for (const key of ["show", "content", "downloads", "notices", "license", "standalone", "select_pdf"]){
     if (next[key] === undefined) continue;
-    const cur = key in pub ? now[key] : key === "show" || key === "standalone" ? false : key === "content" || key === "license" ? "" : [];
+    const cur = key in pub ? now[key] : key === "show" || key === "standalone" || key === "select_pdf" ? false : key === "content" || key === "license" ? "" : [];
     if (!psEq(cur, next[key])) changes.push({top:"public", key, value: clean(next[key])});
   }
   const current = {};
@@ -477,9 +482,13 @@ function psWebHtml(cfg, o){
     ? psCheckBox("standalone", "Im Regal als Einzelbuch zeigen (public.standalone)", w.standalone)
       + '<p class="dim">Das Buch bekommt im Regal eine eigene Kachel statt der Reihenkachel. Es bleibt Band der Reihe: Figuren, Wissen und Gestaltung ändern sich nicht.</p>'
     : '<p class="dim">Der Schalter „Im Regal als Einzelbuch zeigen“ erscheint, sobald das Schema dieses Buchs <code>public.standalone</code> kennt (#1792).</p>';
+  const pdf = !o.selectPdfKnown ? '<p class="dim">Der Schalter „Auswahl als PDF anbieten“ erscheint, sobald das Schema dieses Buchs <code>public.select_pdf</code> kennt (#829).</p>'
+    : psCheckBox("select_pdf", "Auswahl als PDF anbieten (public.select_pdf)", w.select_pdf)
+      + '<p class="dim">Je Kapitel entsteht ein PDF im Satz der Auflagen, dazu eine Auswahlseite, die gewählte Kapitel im Browser zu einer PDF zusammenfügt. Nur was die Website zeigt; ohne <code>pandoc</code> und <code>xelatex</code> entsteht keine Auswahl.</p>';
   let html = '<p>Was auf der öffentlichen Website dieses Buchs steht (<code>public</code> in <code>ghostwriter.yml</code>). Alles ist standardmäßig aus; das erste Einschalten braucht eine ausdrückliche Freigabe.</p>'
     + psCheckBox("show", "Buch auf der Website zeigen (public.show)", w.show)
     + shelf
+    + pdf
     + psSelect("content", "Inhalt (public.content)", PS_WEB_CONTENT, w.content)
     + `<div><b>Downloads (public.downloads)</b><div class="row" style="gap:14px;flex-wrap:wrap;margin-top:4px">${dl}</div><p class="dim">Verlinkt die Formate aus der letzten Auflage (Release).</p></div>`
     + psArea("notices", "Hinweise auf der Buchseite (public.notices, einer je Zeile)", w.notices.join("\n"))
@@ -506,7 +515,10 @@ async function psExtraOpen(kind, keepMsg){
       try { st.used = await psUsage(cfg); } catch (e) { st.used = {}; }
     }
     if (tab === "plugins") st.plugins = await pluginData();
-    if (tab === "website"){ st.inSeries = !!psWebSeries(); st.standaloneKnown = st.inSeries ? await psStandaloneKnown() : false; }
+    if (tab === "website"){
+      st.inSeries = !!psWebSeries(); st.standaloneKnown = st.inSeries ? await psPublicKnown("standalone") : false;
+      st.selectPdfKnown = await psPublicKnown("select_pdf");
+    }
     if (scope !== psScope()) throw {message:"Buch gewechselt. Bitte neu öffnen."};
     S.psExtra = st; return psExtraRender(st);
   } catch (e){ S.msg = failMsg(e); return show("project"); }
@@ -602,7 +614,7 @@ function psExtraRender(st){
   if (kind === "website"){
     st.chapters = psWebChapters(cfg);
     st.formats = [...new Set([...PS_WEB_FORMATS.map(f => f[0]), ...psWebPublic(cfg).downloads])];
-    html = psWebHtml(cfg, {inSeries:st.inSeries, standaloneKnown:st.standaloneKnown});
+    html = psWebHtml(cfg, {inSeries:st.inSeries, standaloneKnown:st.standaloneKnown, selectPdfKnown:st.selectPdfKnown});
   } else if (kind === "analysis"){
     const a = cfg.analysis || {}, lt = a.languagetool || {};
     html = psSelect("provider","Verbindung",{"":"automatisch",anthropic:"Anthropic",openai:"OpenAI"},a.provider || "") + psInput("model","Modell (leer = Vorgabe)",a.model) + psInput("merge_model","Modell zum Zusammenführen (leer = Vorgabe)",a.merge_model)
@@ -645,6 +657,8 @@ function psExtraInput(st,f){
     const pub = {show:ck("show"), content:val("content"), downloads:(st.formats || []).filter(id => ck("dl_" + id)), notices:val("notices"), license:val("license")};
     /* Der Regal-Schalter zählt nur, wenn das Formular ihn zeigt (#1792). */
     if (st.inSeries && st.standaloneKnown) pub.standalone = ck("standalone");
+    /* Der Schalter „Auswahl als PDF anbieten“ zählt nur, wenn das Formular ihn zeigt (#829); sonst bleibt das Feld, wie es ist. */
+    if (st.selectPdfKnown) pub.select_pdf = ck("select_pdf");
     return {public:pub, visibility};
   }
   if (kind === "rules") return {step:"rules",answers:Object.fromEntries(Object.keys(PS_RULES).filter(g => val(g)).map(g => [g,val(g)]))};

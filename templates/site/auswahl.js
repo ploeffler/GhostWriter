@@ -9,9 +9,12 @@
   var A5 = [420, 595];
   // Zeichen, die die mitgelieferten Standardschriften (WinAnsi) nicht kennen, werden ersetzt; sonst bricht pdf-lib ab.
   var NOT_WINANSI = /[^\t\n\r\u0020-\u007e\u00a0-\u00ff\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178]/g;
-
+  /* Zeichen außerhalb WinAnsi: Akzente abtrennen („ć“ wird zu „c“), erst dann „?“. */
   function safe(value) {
-    return String(value == null ? '' : value).replace(NOT_WINANSI, '?');
+    return String(value == null ? '' : value).replace(NOT_WINANSI, function (ch) {
+      var base = ch.normalize ? ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : ch;
+      return base.replace(NOT_WINANSI, '?');
+    });
   }
 
   /* Beschriftung und Wert: steht die Beschriftung schon im Wert („Lizenz: MIT“), erscheint sie nicht doppelt. */
@@ -21,11 +24,20 @@
     return body.toLowerCase().indexOf(head.toLowerCase()) === 0 ? body : head + ': ' + body;
   }
 
+  /* Zeilenumbruch; zu lange Wörter (Adressen) werden am Zeichenrand getrennt, sonst laufen sie aus dem Blatt. */
   function wrap(value, font, size, width) {
     var words = safe(value).split(/\s+/).filter(Boolean);
     var lines = [];
     var line = '';
     words.forEach(function (word) {
+      while (width > 0 && font.widthOfTextAtSize(word, size) > width) {
+        var cut = word.length;
+        while (cut > 1 && font.widthOfTextAtSize(word.slice(0, cut), size) > width) { cut -= 1; }
+        if (cut < 2) { break; }
+        if (line) { lines.push(line); line = ''; }
+        lines.push(word.slice(0, cut));
+        word = word.slice(cut);
+      }
       var next = line ? line + ' ' + word : word;
       if (!line || font.widthOfTextAtSize(next, size) <= width) {
         line = next;
@@ -34,7 +46,7 @@
         line = word;
       }
     });
-    if (line) lines.push(line);
+    if (line) { lines.push(line); }
     return lines;
   }
 
@@ -54,6 +66,40 @@
     var size = page.getSize();
     return [size.width, size.height];
   }
+
+  /* Seitenfluss: schreibt von oben nach unten und setzt auf einer neuen Seite fort, wenn der Platz nicht reicht. */
+  function Flow(doc, width, height, margin) {
+    this.doc = doc;
+    this.width = width;
+    this.height = height;
+    this.margin = margin;
+    this.page = null;
+    this.y = 0;
+    this.next();
+  }
+
+  Flow.prototype.next = function () {
+    this.page = this.doc.addPage([this.width, this.height]);
+    this.y = this.height - this.margin - 20;
+  };
+
+  Flow.prototype.text = function (value, opts) {
+    var options = opts || {};
+    var size = options.size || 10;
+    var font = options.font;
+    var indent = options.indent || 0;
+    var leading = options.leading || size + 3;
+    var self = this;
+    wrap(value, font, size, this.width - 2 * this.margin - indent).forEach(function (row) {
+      if (self.y - leading < self.margin) { self.next(); }
+      self.page.drawText(row, {x: self.margin + indent, y: self.y, size: size, font: font, color: options.color});
+      self.y -= leading;
+    });
+  };
+
+  Flow.prototype.space = function (height) {
+    this.y -= height;
+  };
 
   async function build(PDFLib, manifest, entries, files, options) {
     var PDFDocument = PDFLib.PDFDocument;
@@ -89,83 +135,52 @@
     var margin = Math.round(width * 0.12);
     var inner = width - 2 * margin;
 
-    // Titelseite mit der Auswahl.
-    var title = doc.addPage([width, height]);
-    var y = height - margin - 20;
-    title.drawText(safe(t.title_page || 'Auswahl'), {x: margin, y: y, size: 26, font: bold});
-    y -= 30;
+    // Titelseite mit der Auswahl; reicht der Platz nicht, geht es auf einer weiteren Seite weiter.
+    var flow = new Flow(doc, width, height, margin);
+    flow.text(safe(t.title_page || ''), {size: 26, font: bold, leading: 34});
+    flow.space(4);
     (entries.length === 1 ? [entries[0].book.title] : [manifest.title || ''])
       .filter(Boolean).forEach(function (line) {
-        wrap(line, serif, 15, inner).forEach(function (row) {
-          title.drawText(row, {x: margin, y: y, size: 15, font: serif});
-          y -= 20;
-        });
+        flow.text(line, {size: 15, font: serif, leading: 20});
       });
-    y -= 10;
-    title.drawText(safe(t.created || ''), {x: margin, y: y, size: 10, font: sans, color: gray});
-    title.drawText(safe(opts.date || ''), {x: margin + sans.widthOfTextAtSize(safe(t.created || '') + ' ', 10), y: y, size: 10, font: sans, color: gray});
-    y -= 34;
-    title.drawText(safe(t.chosen || ''), {x: margin, y: y, size: 13, font: bold});
-    y -= 22;
+    flow.space(6);
+    flow.text(safe(t.created || '') + ' ' + safe(opts.date || ''), {size: 10, font: sans, color: gray, leading: 14});
+    flow.space(20);
+    flow.text(safe(t.chosen || ''), {size: 13, font: bold, leading: 22});
     entries.forEach(function (entry) {
-      if (y < margin + 60) { return; }
-      wrap(entry.book.title, bold, 11, inner).forEach(function (row) {
-        if (y < margin + 40) { return; }
-        title.drawText(row, {x: margin, y: y, size: 11, font: bold});
-        y -= 15;
-      });
+      flow.text(entry.book.title, {size: 11, font: bold, leading: 15});
       entry.chapters.forEach(function (c) {
-        if (y < margin + 40) { return; }
-        var label = (t.chapter || 'Kapitel') + ' ' + c.number + ': ' + c.title;
-        wrap(label, serif, 10, inner - 12).forEach(function (row) {
-          if (y < margin + 40) { return; }
-          title.drawText(row, {x: margin + 12, y: y, size: 10, font: serif});
-          y -= 13;
-        });
+        var label = (t.chapter || '') + ' ' + c.number + ': ' + c.title;
+        flow.text(label, {size: 10, font: serif, indent: 12, leading: 13});
       });
-      y -= 6;
+      flow.space(6);
     });
-    title.drawText(safe(manifest.title || ''), {x: margin, y: margin, size: 9, font: sans, color: gray});
+    flow.page.drawText(safe(manifest.title || ''), {x: margin, y: margin, size: 9, font: sans, color: gray});
 
-    // Je Buch: die Kapitel, danach die Schlussseite mit Lizenz, Quelle und Hinweisen.
+    // Je Buch: die Kapitel, danach die Schlussseite mit Lizenz, Quelle und Hinweisen (mit Fortsetzung).
     for (var k = 0; k < entries.length; k += 1) {
       var entry = entries[k];
       for (var m = 0; m < loaded[k].length; m += 1) {
         var copied = await doc.copyPages(loaded[k][m], loaded[k][m].getPageIndices());
         copied.forEach(function (page) { doc.addPage(page); });
       }
-      var closing = doc.addPage([width, height]);
-      var cy = height - margin - 20;
-      wrap(entry.book.title, bold, 20, inner).forEach(function (row) {
-        closing.drawText(row, {x: margin, y: cy, size: 20, font: bold});
-        cy -= 26;
-      });
+      var close = new Flow(doc, width, height, margin);
+      close.text(entry.book.title, {size: 20, font: bold, leading: 26});
       if (entry.book.author) {
-        cy -= 6;
-        wrap(entry.book.author, serif, 12, inner).forEach(function (row) {
-          closing.drawText(row, {x: margin, y: cy, size: 12, font: serif, color: gray});
-          cy -= 16;
-        });
+        close.space(6);
+        close.text(entry.book.author, {size: 12, font: serif, color: gray, leading: 16});
       }
-      cy -= 24;
+      close.space(18);
       [['license', entry.book.license], ['source', entry.book.source]].forEach(function (pair) {
         if (!pair[1]) { return; }
-        cy -= 4;
-        wrap(labelled(t[pair[0]] || pair[0], pair[1]), serif, 10, inner).forEach(function (row) {
-          closing.drawText(row, {x: margin, y: cy, size: 10, font: serif});
-          cy -= 13;
-        });
-        cy -= 8;
+        close.text(labelled(t[pair[0]] || pair[0], pair[1]), {size: 10, font: serif, leading: 13});
+        close.space(8);
       });
       if (entry.book.notices && entry.book.notices.length) {
-        closing.drawText(safe(t.notices || 'Hinweise') + ':', {x: margin, y: cy, size: 11, font: bold});
-        cy -= 15;
+        close.text(safe(t.notices || '') + ':', {size: 11, font: bold, leading: 15});
         entry.book.notices.forEach(function (notice) {
-          wrap(notice, serif, 10, inner).forEach(function (row) {
-            closing.drawText(row, {x: margin, y: cy, size: 10, font: serif});
-            cy -= 13;
-          });
-          cy -= 4;
+          close.text(notice, {size: 10, font: serif, leading: 13});
+          close.space(4);
         });
       }
     }

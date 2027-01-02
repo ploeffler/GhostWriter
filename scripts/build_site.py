@@ -1008,9 +1008,10 @@ def build(args):
         site.apply_register()
         site.map_points = site_map.points(site.register)
         build_feed(site, models, args)
-        # Auswahl als PDF (#829): Buchliste steht vor dem Seitenbau fest, damit der Menüpunkt auf jeder Seite erscheint.
+        # Auswahl als PDF (#829, Q613): erst die PDFs, dann die Seiten. So steht der Menüpunkt nur auf der Seite, wenn
+        # die Auswahl wirklich entstanden ist, und zeigt nie auf eine fehlende auswahl.html.
         import site_pdf
-        site.select_pdf = [b['slug'] for b in site_pdf.offered(models)] if site_pdf.tools_ready() else []
+        pdf_files = site_pdf.build(site, args)
         for note in site.notes:
             print(f'ⓘ {note}', file=sys.stderr)
         site.home()
@@ -1023,7 +1024,6 @@ def build(args):
             site.page('karte.html', site.t['map'], site_map.page_body(site.map_points, site.t))
         if site.search:
             site.search_page()
-        pdf_files = site_pdf.build(site, args)   # Kapitel-PDFs, Verzeichnis und Auswahlseite (#829)
         if args.readme_out:
             Path(args.readme_out).write_text(readme_text(site), encoding='utf-8')
     problems = scan_output(out, pdf_files)

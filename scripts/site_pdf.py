@@ -64,7 +64,7 @@ TEXT = {
            'download': 'PDF herunterladen', 'noscript': 'Diese Seite braucht JavaScript.',
            'hint': 'Je Kapitel eine Datei im Satz der Auflagen. Zusammengefügt wird im Browser; nichts wird hochgeladen.',
            'title_page': 'Auswahl', 'chosen': 'Gewählte Kapitel', 'license': 'Lizenz', 'source': 'Quelle',
-           'notices': 'Hinweise', 'created': 'Erstellt am', 'chapter': 'Kapitel',
+           'notices': 'Hinweise', 'created': 'Erstellt am', 'chapter': 'Kapitel', 'draft': 'Entwurf',
            'all': 'Alle', 'none': 'Keine'},
     'en': {'select': 'Selection as PDF', 'intro': 'Choose chapters and merge them into one PDF in your browser.',
            'merge': 'Build the PDF', 'merging': 'Building the PDF …',
@@ -73,7 +73,7 @@ TEXT = {
            'download': 'Download PDF', 'noscript': 'This page requires JavaScript.',
            'hint': 'One file per chapter, set in the typesetting of the editions. The merge happens in your browser; nothing is uploaded.',
            'title_page': 'Selection', 'chosen': 'Selected chapters', 'license': 'License', 'source': 'Source',
-           'notices': 'Notices', 'created': 'Created on', 'chapter': 'Chapter',
+           'notices': 'Notices', 'created': 'Created on', 'chapter': 'Chapter', 'draft': 'Draft',
            'all': 'All', 'none': 'None'},
 }
 
@@ -120,12 +120,16 @@ def typesetting(book):
     return ts, header
 
 
-def chapter_key(book, chapter, ts, license_line=''):
-    """Schlüssel eines Kapitels: Satz-Einstellungen, Zeile der Fußzeile und der sichtbare Text."""
-    parts = [GENERATOR, json.dumps(ts, sort_keys=True, default=str), str(book.get('title') or ''),
-             str(license_line or ''), str(book.get('language') or '')]
+def chapter_key(book, chapter, ts, license_line='', style_header=''):
+    """Schlüssel eines Kapitels: Satz-Einstellungen samt Stilwerten, Zeile der Fußzeile und der sichtbare Text.
+
+    Auch die Entwurf-Kennzeichnung zählt mit: Sie ändert die Abschnittsüberschrift im PDF.
+    """
+    parts = [GENERATOR, json.dumps(ts, sort_keys=True, default=str), str(style_header or ''),
+             str(book.get('title') or ''), str(license_line or ''), str(book.get('language') or '')]
     for s in chapter['sections']:
         parts.append('|'.join([str(s.get('number') or ''), str(s.get('title') or ''),
+                               'draft' if s.get('draft') else '',
                                hashlib.sha256(str(s.get('md') or '').encode('utf-8')).hexdigest()]))
     return hashlib.sha256('\n'.join(parts).encode('utf-8')).hexdigest()[:16]
 
@@ -145,6 +149,8 @@ def chapter_markdown(book, chapter):
     lines = [f'# {label} {{.unnumbered}}', '']
     for s in chapter['sections']:
         head = f'{s.get("number") or ""} {s.get("title") or ""}'.strip() if numbered else str(s.get('title') or '')
+        if s.get('draft'):
+            head = f'{head} ({t["draft"]})'   # wie auf der Website: nicht abgeschlossene Abschnitte kennzeichnen
         lines += [f'## {head} {{.unnumbered}}', '', section_markdown(s), '']
     return '\n'.join(lines)
 
@@ -271,6 +277,11 @@ def manifest(site, pairs):
                       for book, chs in pairs]}
 
 
+def script_json(data):
+    """JSON für einen <script>-Block: „<“ wird maskiert, sonst beendet ein Titel mit </script> den Block."""
+    return json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')
+
+
 def page_body(site, data):
     """Auswahlseite: je Buch die Kapitel zum Ankreuzen, ein Knopf, der die PDF im Browser zusammenfügt."""
     t = TEXT.get(site.lang, TEXT['de'])
@@ -291,7 +302,7 @@ def page_body(site, data):
               f'<p><button type="button" id="gw-pdf-build">{esc(t["merge"])}</button></p>',
               '<p id="gw-pdf-status" role="status" aria-live="polite"></p>',
               f'<noscript><p>{esc(t["noscript"])}</p></noscript>',
-              f'<script type="application/json" id="gw-pdf-manifest">{json.dumps(data, ensure_ascii=False)}</script>',
+              f'<script type="application/json" id="gw-pdf-manifest">{script_json(data)}</script>',
               '<script src="pdf/pdf-lib.min.js"></script>', '<script src="pdf/auswahl.js"></script>']
     return '\n'.join(parts)
 
@@ -324,13 +335,13 @@ def build(site, args):
         license_line = site.license_text(book)
         for chapter in chapters(book):
             name = f"{book['slug']}/{chapter['number']}"
-            key = chapter_key(book, chapter, ts, license_line)
+            key = chapter_key(book, chapter, ts, license_line, style_header)
             target = site.out / chapter['file']
             target.parent.mkdir(parents=True, exist_ok=True)
             old = previous['chapters'].get(name) or {}
             data = None
-            if old.get('key') == key and old.get('file') == chapter['file']:
-                data = fetch_pdf(previous.get('base') or site.base_url, chapter['file'])
+            if old.get('key') == key and old.get('file') == chapter['file'] and site.base_url:
+                data = fetch_pdf(site.base_url, chapter['file'])
                 if data:
                     print(f'ⓘ Kapitel {chapter["number"]} von „{book["title"]}“ ist unverändert: vorhandene PDF übernommen.',
                           file=sys.stderr)
