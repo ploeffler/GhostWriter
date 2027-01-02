@@ -117,6 +117,26 @@ class ResolveTest(unittest.TestCase):
                     research.resolve(base)
 
 
+class KiTextVorlageTest(unittest.TestCase):
+    def test_vorlage_passt_zur_app(self):
+        """Die Vorlage für den Lauf (#1969) nennt dieselben Arten und dasselbe Format wie die App."""
+        text = (ROOT / 'templates/ki-textstelle-lauf.md').read_text(encoding='utf-8')
+        for kind in research.KI_TEXT_KINDS:
+            self.assertIn(kind, text)
+        self.assertIn('<<<NEU', text)
+        self.assertIn('ki_text: describe', text)
+
+
+class KiTextKindTest(unittest.TestCase):
+    def test_erkennt_nur_textauftraege(self):
+        self.assertEqual(research.ki_text_kind('[KI-Textstelle: describe] Beschreiben'), 'describe')
+        self.assertEqual(research.ki_text_kind('[KI-Textstelle: expand] Ausbauen'), 'expand')
+        self.assertEqual(research.ki_text_kind('[KI-Textstelle: research] Recherche'), '')
+        self.assertEqual(research.ki_text_kind('Recherchiere den Hafen von Valletta'), '')
+        self.assertEqual(research.ki_text_kind(''), '')
+        self.assertEqual(research.ki_text_kind(None), '')
+
+
 class RunTest(unittest.TestCase):
     def run_with(self, response, ai=None, **kw):
         tmp, base = book(ai)
@@ -150,6 +170,33 @@ class RunTest(unittest.TestCase):
         sec = (base / 'chapters/ch-01-anfang/sections/sec-01-01-start.md').read_text()
         self.assertIn('status: research', sec)
         self.assertNotIn('k-secret', run + str(cost))
+
+    def test_ki_textstelle_lauf_ohne_rechercheueberschriften(self):
+        """Ein Auftrag an einer markierten Textstelle (#1969): eigener Systemtext, Vorschlag im ALT/NEU-Format,
+        keine Quellenliste, kein Statuswechsel am Abschnitt, Kosten wie bei jeder Action."""
+        antwort = {'id': 'msg_2', 'content': [
+            {'type': 'text', 'text': '<<<ALT\nEr ging.\nALT>>>\n<<<NEU\nSein Schritt hallte über das Pflaster.\nNEU>>>\n'
+                                     '<<<NEU\nDer Regen roch nach Teer.\nNEU>>>\n<<<BEFUND\nGehör, Geruch\nBEFUND>>>'}],
+            'usage': {'input_tokens': 900, 'output_tokens': 300}}
+        frage = ('[KI-Textstelle: describe] Beschreiben\nBeschreibe ausschließlich die markierte Stelle mit Sinneseindrücken.\n\n'
+                 'MARKIERTER TEXT (ALT):\nEr ging.\n\nUMGEBUNG:\n...Dann [Er ging.] über den Hof....\n\nANWEISUNG:\nkeine')
+        base, head, post = self.run_with(antwort, {'research': {'provider': 'anthropic'}}, question=frage)
+        body = post.call_args[0][1]
+        system, user = body['system'], body['messages'][0]['content']
+        self.assertIn('markierte Textstelle', system)
+        self.assertNotIn('## Fragestellung und Suchumfang', system)   # keine Recherche-Überschriften
+        self.assertEqual(user.strip(), frage)   # die Frage der App geht unverändert mit
+        run = (base / head['path']).read_text(encoding='utf-8')
+        meta = yaml.safe_load(run.split('---')[1])
+        self.assertEqual((meta['ki_text'], meta['web_research'], meta['type']), ('describe', False, 'research'))
+        self.assertIn('# KI-Auftrag an einer Textstelle (Beschreiben)', run)
+        self.assertNotIn('## Quellen', run)
+        self.assertIn('<<<NEU\nSein Schritt hallte über das Pflaster.\nNEU>>>', run)
+        self.assertIn('<<<NEU\nDer Regen roch nach Teer.\nNEU>>>', run)
+        sec = (base / 'chapters/ch-01-anfang/sections/sec-01-01-start.md').read_text()
+        self.assertIn('status: planned', sec)   # ein Vorschlag an einer Stelle ändert den Status nicht
+        cost = yaml.safe_load((base / 'chapters/ch-01-anfang/costs/sec-01-01-start.yml').read_text())
+        self.assertEqual(cost['entries'][0]['input_tokens'], 900)   # Kosten werden erfasst
 
     def test_cost_schema(self):
         import jsonschema

@@ -153,26 +153,57 @@ async function webCheck(id){
   S.msg = {kind, html:lines.map(l => `<div>${l}</div>`).join("") + (btns.size ? `<div style="margin-top:8px">${[...btns].join(" ")}</div>` : "")};
   show("section", id);
 }
-/* KI-Aufträge an markierten Textstellen (#1051, Q239): Recherche, Umformulieren, Prüfen.
-   Der Auftrag geht als Recherche-Auftrag in die Hintergrund-Warteschlange; die Frage trägt die feste Fundstelle
-   und ein ALT/NEU/BEFUND-Format. Die App liest das Ergebnis aus run-NNN.md und zeigt es als Vorschlag;
-   übernommen wird nur nach Bestätigung im Editor (markieren-web.js). */
-const KI_TEXT_KINDS = {research:{label:"Recherche"}, rewrite:{label:"Umformulieren"}, check:{label:"Prüfen"}};
+/* KI-Aufträge an markierten Textstellen (#1051, Q239; Beschreiben und Ausbauen #1969): Recherche, Umformulieren,
+   Beschreiben, Ausbauen, Prüfen. Der Auftrag geht als Recherche-Auftrag in die Hintergrund-Warteschlange; die Frage
+   trägt die feste Fundstelle und ein ALT/NEU/BEFUND-Format. Die App liest das Ergebnis aus run-NNN.md und zeigt es als
+   Vorschlag; übernommen wird nur nach Bestätigung im Editor (markieren-web.js). */
+const KI_TEXT_KINDS = {research:{label:"Recherche"}, rewrite:{label:"Umformulieren"}, describe:{label:"Beschreiben"},
+  expand:{label:"Ausbauen"}, check:{label:"Prüfen"}};
+/* Richtungen für „Ausbauen“ (#1969): Was soll mehr werden? Die Richtung ist eine eigene Wahl im Formular. */
+const KI_TEXT_RICHTUNG = {
+  handlung:{label:"mehr Handlung", hinweis:"Baue den Moment mit konkreter Handlung aus: was geschieht, wer tut was, was folgt daraus. Keine neuen Figuren, keine neuen Ereignisse."},
+  innensicht:{label:"mehr Innensicht", hinweis:"Baue den Moment mit Innensicht aus: Wahrnehmung, Gedanken und Gefühl der beteiligten Figur, in ihrer Stimme. Keine neuen Fakten über ihre Vergangenheit."},
+  umgebung:{label:"mehr Umgebung", hinweis:"Baue den Moment mit Umgebung aus: Ort, Licht, Geräusche, Gerüche, Dinge in Reichweite. Keine neuen Orte und keine neuen Namen."}
+};
+/* Drei Varianten zur Auswahl; übernommen wird immer nur eine, je Klick (#1969). */
+const KI_TEXT_VARIANTEN = 3;
+const KI_TEXT_MIT_VARIANTEN = ["rewrite", "describe", "expand"];
+const KI_TEXT_SINNE = "Sehen, Hören, Riechen, Tasten und Schmecken";
+const KI_TEXT_VERMEIDEN = "Vermeide KI-typische Muster: ankündigende Schlusssätze, zusammenfassende Formeln, Dreierreihen von Adjektiven, erklärende Moral am Absatzende, Floskeln.";
 const kiSpace = t => String(t == null ? "" : t).replace(/\s+/g, " ").trim();
-function kiTextPrompt(kind, anchor, instruction){
+/* Art des Auftrags und Richtung beim Ausbauen; beide bestimmen den Text der Frage, nicht die Ansicht. */
+function kiTextRichtung(opts){
+  const id = String((opts && opts.richtung) || "").trim();
+  return KI_TEXT_RICHTUNG[id] ? Object.assign({id}, KI_TEXT_RICHTUNG[id]) : null;
+}
+function kiTextTask(kind){
+  if (kind === "research") return "Recherchiere ausschließlich die markierte Stelle. Nenne belegte Fakten, Unsicherheiten und Widersprüche; erfinde keine Quellen, Zahlen oder Namen.";
+  if (kind === "rewrite") return "Formuliere ausschließlich die markierte Stelle nach der Anweisung neu. Behalte Bedeutung, Zeitform und Stimme bei; erfinde keine Fakten.";
+  if (kind === "describe") return "Beschreibe ausschließlich die markierte Stelle mit Sinneseindrücken (" + KI_TEXT_SINNE + "), die zu Figur, Ort und Stil passen. Nimm nur, was der markierte Text und seine Umgebung hergeben: keine erfundenen Figurenfakten, Orte, Namen oder Quellen. Wähle wenige konkrete Eindrücke statt einer Aufzählung aller fünf Sinne. " + KI_TEXT_VERMEIDEN;
+  if (kind === "expand") return "Baue ausschließlich die markierte Stelle aus und verlängere den Moment, ohne die Handlung zu verändern. Zeitform, Perspektive und Stimme bleiben; keine neuen Figuren, Orte oder Fakten. " + KI_TEXT_VERMEIDEN;
+  return "Prüfe ausschließlich die markierte Stelle auf Fakten, Kontinuität und Sprache. Nenne nur Befunde zu dieser Stelle.";
+}
+function kiTextFormat(kind, quote){
+  const mehrere = KI_TEXT_MIT_VARIANTEN.includes(kind);
+  const neu = mehrere
+    ? "<Variante 1>\nNEU>>>\n<<<NEU\n<Variante 2>\nNEU>>>\n<<<NEU\n<Variante 3>"
+    : "<neue Fassung; leer, wenn keine Änderung nötig ist>";
+  const zahl = mehrere ? `\nGib ein bis drei Varianten, jede in einem eigenen <<<NEU-Block (höchstens drei); die erste ist dein Vorschlag.` : "";
+  return `Antworte auf Deutsch und NUR in diesem Format:${zahl}\n<<<ALT\n${quote}\nALT>>>\n<<<NEU\n${neu}\nNEU>>>\n<<<BEFUND\n<kurze Begründung, verwendete Sinneseindrücke bzw. Richtung, Quellen und Unsicherheiten>\nBEFUND>>>`;
+}
+function kiTextPrompt(kind, anchor, instruction, opts){
   const k = KI_TEXT_KINDS[kind] || KI_TEXT_KINDS.check;
   const quote = kiSpace(anchor && anchor.quote), before = String((anchor && anchor.before) || "").replace(/\s+/g, " "), after = String((anchor && anchor.after) || "").replace(/\s+/g, " ");
-  const task = kind === "research"
-    ? "Recherchiere ausschließlich die markierte Stelle. Nenne belegte Fakten, Unsicherheiten und Widersprüche; erfinde keine Quellen, Zahlen oder Namen."
-    : kind === "rewrite"
-    ? "Formuliere ausschließlich die markierte Stelle nach der Anweisung neu. Behalte Bedeutung, Zeitform und Stimme bei; erfinde keine Fakten."
-    : "Prüfe ausschließlich die markierte Stelle auf Fakten, Kontinuität und Sprache. Nenne nur Befunde zu dieser Stelle.";
-  return `[KI-Textstelle: ${kind}] ${k.label}\n${task}\n\nMARKIERTER TEXT (ALT):\n${quote}\n\nUMGEBUNG:\n...${before}[${quote}]${after}...\n\nANWEISUNG:\n${String(instruction || "").trim() || "keine"}\n\nAntworte auf Deutsch und NUR in diesem Format:\n<<<ALT\n${quote}\nALT>>>\n<<<NEU\n<neue Fassung; leer, wenn keine Änderung nötig ist>\nNEU>>>\n<<<BEFUND\n<kurze Begründung, Quellen und Unsicherheiten>\nBEFUND>>>`;
+  const richtung = kind === "expand" ? kiTextRichtung(opts) : null;
+  const richtungZeile = richtung ? `\n\nRICHTUNG: ${richtung.label} – ${richtung.hinweis}` : "";
+  return `[KI-Textstelle: ${kind}] ${k.label}\n${kiTextTask(kind)}\n\nMARKIERTER TEXT (ALT):\n${quote}\n\nUMGEBUNG:\n...${before}[${quote}]${after}...\n\nANWEISUNG:\n${String(instruction || "").trim() || "keine"}${richtungZeile}\n\n${kiTextFormat(kind, quote)}`;
 }
-const KI_TEXT_RE = {alt:/<<<ALT\n?([\s\S]*?)ALT>>>/, neu:/<<<NEU\n?([\s\S]*?)NEU>>>/, befund:/<<<BEFUND\n?([\s\S]*?)BEFUND>>>/};
+const KI_TEXT_RE = {alt:/<<<ALT\n?([\s\S]*?)ALT>>>/, befund:/<<<BEFUND\n?([\s\S]*?)BEFUND>>>/};
+const KI_TEXT_NEU_RE = /<<<NEU\n?([\s\S]*?)NEU>>>/g;
 function kiTextParse(text){
   const body = String(text || ""), pick = re => { const m = re.exec(body); return m ? m[1].trim() : ""; };
-  return {alt:pick(KI_TEXT_RE.alt), neu:pick(KI_TEXT_RE.neu), befund:pick(KI_TEXT_RE.befund)};
+  const varianten = [...body.matchAll(KI_TEXT_NEU_RE)].map(m => m[1].trim()).filter(Boolean).slice(0, KI_TEXT_VARIANTEN);
+  return {alt:pick(KI_TEXT_RE.alt), neu:varianten[0] || "", varianten, befund:pick(KI_TEXT_RE.befund)};
 }
 const kiTextPlain = t => String(t || "").replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/^\s*# .*\n+/, "").trim();
 /* ---------- Aufträge an der Markierung bleiben an ihrer Stelle (#1872) ----------
@@ -208,12 +239,12 @@ function kiTextForget(sectionId, name){
   if (Array.isArray(mine)) S.kiTextJobs[sectionId] = mine.filter(n => n !== name);
   return list;
 }
-async function kiTextQueue(kind, anchor, instruction){
+async function kiTextQueue(kind, anchor, instruction, opts){
   const k = KI_TEXT_KINDS[kind]; if (!k) throw {message:"Unbekannter KI-Auftrag."};
   if (!S.book) throw {message:"Ein KI-Auftrag braucht ein geöffnetes Buch."};
   if (!S.sec) throw {message:"Bitte zuerst einen Abschnitt öffnen."};
-  // Nur „Recherche“ geht über die Action, und nur mit Anbieter und Websuche: sie schickt sonst eine Suchanfrage aus der Frage an einen Suchdienst.
-  if (!(await webProvider())) throw {message:"Für „Recherche“ über GitHub ist ein KI-Anbieter mit Websuche nötig. Ohne Websuche laufen „Umformulieren“ und „Prüfen“ direkt über den gewählten Dienst."};
+  // Die Action braucht einen Anbieter mit Websuche; ohne ihn laufen alle Arten direkt über den gewählten Dienst (#1872).
+  if (!(await webProvider())) throw {message:"Für einen Auftrag über GitHub ist ein KI-Anbieter mit Websuche nötig. Ohne Websuche laufen „Umformulieren“, „Beschreiben“, „Ausbauen“ und „Prüfen“ direkt über den gewählten Dienst."};
   const work = await prepareWork();
   // Der Auftrag startet die Action in der Fassung des Arbeits-Branchs (#462); ist sie älter, erst auf den Buchstand bringen.
   const wf = async ref => ((await listDir(".github/workflows", ref)).find(e => e.name === "research.yml") || {}).sha || "";
@@ -229,7 +260,7 @@ async function kiTextQueue(kind, anchor, instruction){
   const x = allSecs().find(v => v.s.id === S.sec.id); if (!x) throw {message:"Abschnitt nicht gefunden."};
   const dir = `${x.c.path}/research/${x.s.id}`, list = await listDir(dir, work);
   const name = "request-" + String(Math.max(0, ...list.map(e => (/^request-(\d+)\.yml$/.exec(e.name) || [])[1] || 0).map(Number)) + 1).padStart(3, "0");
-  const data = {type:"research", section_id:x.s.id, requested_at:nowIso(), requested_by:"web-app", question:kiTextPrompt(kind, anchor, instruction)};
+  const data = {type:"research", section_id:x.s.id, requested_at:nowIso(), requested_by:"web-app", question:kiTextPrompt(kind, anchor, instruction, opts)};
   const r = await commit([{path:`${dir}/${name}.yml`, content:window.jsyaml.dump(data, {lineWidth:-1})}], `KI-Auftrag „${k.label}“ für Abschnitt ${x.s.id}`, {action:"research.queue"});
   kiTextRemember({name, section:x.s.id, kind, anchor, at:data.requested_at});
   return {name, section_id:x.s.id, pr:r.pr, local:r.local};

@@ -106,6 +106,19 @@ SEARCH_TOOLS = {
 HEADINGS = ['Fragestellung und Suchumfang', 'Rechercheergebnisse', 'Quellen', 'Widersprüche und Unsicherheiten',
             'Offene Fragen', 'Relevanz für den Abschnitt']
 
+# KI-Aufträge an einer markierten Textstelle (#1051, #1969): Die Frage der App beginnt mit diesem Kennzeichen und trägt
+# die Fundstelle und das ALT/NEU/BEFUND-Format. Sie brauchen keine Recherche-Überschriften und keine Quellen, sondern
+# den Vorschlag im vorgegebenen Format; die Kosten werden wie bei jeder Recherche erfasst.
+KI_TEXT_KINDS = {'rewrite': 'Umformulieren', 'describe': 'Beschreiben', 'expand': 'Ausbauen', 'check': 'Prüfen'}
+KI_TEXT_QUESTION = re.compile(r'^\[KI-Textstelle:\s*([a-z]+)\]')
+
+
+def ki_text_kind(question):
+    """Art des Auftrags an einer markierten Textstelle oder '' für eine gewöhnliche Recherche."""
+    m = KI_TEXT_QUESTION.match((question or '').strip())
+    kind = m.group(1).lower() if m else ''
+    return kind if kind in KI_TEXT_KINDS else ''
+
 
 class ResearchError(Exception):
     pass
@@ -346,9 +359,22 @@ def prior_knowledge(base, ch, sec, limit=MAX_PRIOR):
     return '\n'.join(out)
 
 
+def ki_text_prompts(en, question):
+    """System- und Nutzertext für einen Auftrag an einer markierten Textstelle (#1051, #1969)."""
+    system = ('Du bearbeitest genau eine markierte Textstelle in einem Buchmanuskript. Antworte auf '
+              + ('Englisch' if en else 'Deutsch')
+              + ' und nur im vorgegebenen Format. Ändere ausschließlich die markierte Stelle, nie die Umgebung, und '
+              'erfinde keine Figurenfakten, Orte, Namen, Zahlen oder Quellen; was der Text nicht hergibt, bleibt offen. '
+              'Vermeide KI-typische Muster: ankündigende Schlusssätze, zusammenfassende Formeln, Dreierreihen von '
+              'Adjektiven, erklärende Moral am Absatzende, Floskeln.')
+    return system, question.strip()
+
+
 def prompts(config, ch, sec, text, number, question=None, prior='', manuscript=True):
     p = config.get('project') or {}
     en = str(p.get('language') or 'de').lower().startswith('en')
+    if ki_text_kind(question):
+        return ki_text_prompts(en, question)
     _, body = split_front(text)
     goal, summary = block(body, 'Ziel des Abschnitts'), block(body, 'Kurzbeschreibung')
     ms = block(body, 'Manuskript')[:MAX_MANUSCRIPT] if manuscript else ''   # Gratiskonto: kein Manuskript-Auszug (#836)
@@ -801,6 +827,10 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     if (head.get('approvals') or {}).get('section'):
         raise ResearchError(f'Abschnitt {number} ist abgeschlossen. Zum Recherchieren zuerst wieder öffnen.')
     if search_only:
+        if ki_text_kind(question):
+            raise ResearchError('Ein Auftrag an einer markierten Textstelle braucht einen KI-Anbieter mit Modell; der '
+                                'eingestellte Suchdienst liefert nur Treffer. Bitte den Auftrag in der App über einen Dienst '
+                                'starten oder im Chat ausführen.')
         return run_search(base, cfg, key, config, ch, sec, spath, number, text, question, now, request)
     free = is_free(cfg)
     system, user = prompts(config, ch, sec, text, number, question, prior_knowledge(base, ch, sec), manuscript=not free)
@@ -827,16 +857,26 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
             table_fields = pricing.cost_fields(est, currency, today)
             amount, no_search_price = table_fields['cost_amount'], not est['search_priced']
     run_id = f'run-{n}'
+    ki_text = ki_text_kind(question)
     meta = {'id': run_id, 'type': 'research', 'section_id': sec['id'], 'status': 'completed', 'date': today,
-            'provider': cfg['provider'], 'model': cfg['model'], 'web_research': True, 'searches': res['searches'],
+            'provider': cfg['provider'], 'model': cfg['model'], 'web_research': not ki_text, 'searches': res['searches'],
             'sources': len(res['sources']), 'input_tokens': res['input_tokens'], 'output_tokens': res['output_tokens'],
             'cost': amount}
     if request:
         meta['request'] = request
-    intro = (f'> Recherche mit Internet über {cfg["name"]} ({cfg["model"]}) in der Action „Recherche“: '
-             f'{res["searches"]} Suchanfragen, {len(res["sources"])} Quellen. Angaben vor der Verwendung prüfen.')
-    md = ('---\n' + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + '---\n\n'
-          + f'# Recherchelauf {n}\n\n{intro}\n\n' + with_sources(body, res['sources'], today, en).rstrip() + '\n')
+    if ki_text:
+        # Auftrag an einer markierten Textstelle (#1969): Der Vorschlag im ALT/NEU/BEFUND-Format steht im Lauf, eine
+        # Quellenliste gehört nicht dazu; übernommen wird er in der App nach Bestätigung.
+        meta['ki_text'] = ki_text
+        intro = (f'> KI-Auftrag „{KI_TEXT_KINDS[ki_text]}“ an einer markierten Textstelle über {cfg["name"]} '
+                 f'({cfg["model"]}) in der Action. Der Vorschlag wird nicht von selbst übernommen.')
+        md = ('---\n' + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + '---\n\n'
+              + f'# KI-Auftrag an einer Textstelle ({KI_TEXT_KINDS[ki_text]})\n\n{intro}\n\n' + body.rstrip() + '\n')
+    else:
+        intro = (f'> Recherche mit Internet über {cfg["name"]} ({cfg["model"]}) in der Action „Recherche“: '
+                 f'{res["searches"]} Suchanfragen, {len(res["sources"])} Quellen. Angaben vor der Verwendung prüfen.')
+        md = ('---\n' + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + '---\n\n'
+              + f'# Recherchelauf {n}\n\n{intro}\n\n' + with_sources(body, res['sources'], today, en).rstrip() + '\n')
     (folder / f'{run_id}.md').write_text(md, encoding='utf-8')
     note = f'Recherche mit Internet ({res["searches"]} Suchanfragen)' + (', Gratiskonto' if free else ', ohne Suchkosten' if no_search_price else '')
     entry = {'activity_id': f'act-research-{sec["id"]}-{run_id}', 'occurred_at': now.isoformat(),
@@ -851,7 +891,8 @@ def run(base, section_id, question=None, provider=None, model=None, defaults=Non
     if res.get('request_id'):
         entry['request_id'] = str(res['request_id'])[:200]
     write_cost(base, ch, sec, entry)
-    new = set_status(text)
+    # Ein Auftrag an einer Textstelle ändert das Manuskript nicht, also auch nicht den Status des Abschnitts.
+    new = text if ki_text else set_status(text)
     if new != text:
         spath.write_text(new, encoding='utf-8')
     return dict(meta, number=number, path=str((folder / f'{run_id}.md').relative_to(base)), name=cfg['name'])
