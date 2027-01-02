@@ -4,7 +4,7 @@ Deutsch · [English](PLUGINS.en.md)
 
 Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
 
-**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten, Prüfungen und seit 0.5.0 zwei [Einklinkstellen](#einklinkstellen-auf-der-website-829) auf der Website); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)); mit 2.3.0 kommt `verlag` ([Verlagspaket](#verlagspaket-651)). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten, Prüfungen und seit 0.5.0 zwei [Einklinkstellen](#einklinkstellen-auf-der-website-829) auf der Website); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)); seit 2.3.0 gibt es `verlag` ([Verlagspaket](#verlagspaket-651)); mit 2.4.0 kann `film` zusätzlich ein [Paket für animierte Trailer](#film-paket-für-animierte-trailer-523) erzeugen (Version 0.2.0). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
 
 ## Begriffe
 
@@ -189,9 +189,38 @@ In `plugin.yml` meldet ein bibliotheksweites Plugin (`level: library`) seine Zie
 Das Plugin `hoerbuch` liest ein Kapitel oder ausgewählte Abschnitte mit der Engine Tontaube vor. Im Buch einschalten, dann unter Actions „Hörbuch mit Tontaube erzeugen“ starten und das Kapitel angeben. Der Lauf arbeitet auf dem Rechner von GitHub, höchstens fünf Stunden je Lauf; reicht das nicht, nimmt ein zweiter Lauf die fertigen Abschnitte wieder auf.
 
 - **Ergebnis:** WAV je Abschnitt, bei einem vollständigen Kapitel auch eine WAV- und eine MP3-Datei, als Anhang einer Veröffentlichung im Buch-Repository. Lesetext und Messwerte liegen unter `exports/hoerbuch/<kapitel>/`. Audio kommt nie ins Repository.
-- **Geprüft wird der Text,** nicht die Aussprache: Anhören bleibt deine Aufgabe.
+- **Aussprache vorab** (Plugin 0.2.0, mit 2.4.0, #653): Der Assistent nennt Namen, Orte und Begriffe des Kapitels ohne bestätigte Sprechweise. Du legst sie einmal fest; sie stehen in `exports/hoerbuch/aussprache.yml` und gelten für das ganze Buch.
+- **Stimmen je Figur** (Plugin 0.3.0): Auf Wunsch spricht wörtliche Rede mit der Stimme der Figur. Die Zuordnung steht in `exports/hoerbuch/stimmen.yml`. Zugeordnet wird nur, was der Text ausdrücklich zuschreibt („sagte Moira“); sonst spricht der Erzähler, und der Lauf meldet die Stelle.
+- **Freigabe je Kapitel:** Nach dem Anhören gibst du das Kapitel frei. Ändern sich Text, Aussprache oder Stimme, gilt die Freigabe als veraltet.
+- **Geprüft wird der Text,** nicht wie er klingt: Anhören bleibt deine Aufgabe.
 - **Lizenz:** Das Sprachmodell TontaubeV1.1-Turbo ist nicht Open Source. Nicht gewerbliche Nutzung ist frei; gewerbliche Nutzung ist frei bis 200.000 EUR Umsatz im Jahr und verlangt den Hinweis „Powered by TontaubeV1“, darüber braucht es eine Lizenz des Anbieters. Viele Plattformen verlangen die Kennzeichnung als KI-Stimme. Einzelheiten: [Lizenz und Quellen](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/hoerbuch/README.md).
 - Läufe in einem privaten Repository zählen auf das Minuten-Kontingent von GitHub Actions.
+
+### Anderer Sprachdienst: ElevenLabs (#653)
+
+Vorgabe bleibt die Engine auf dem Rechner von GitHub, ohne Kosten je Aufruf. Wahlweise spricht ElevenLabs über deinen eigenen Schlüssel; der Dienst rechnet je Zeichen ab. Lege dazu im Buch-Repository das Secret `ELEVENLABS_API_KEY` an und trage die Stimmen-ID des Erzählers in `stimmen.yml` ein.
+
+| Feld beim Start der Action | Bedeutung |
+|---|---|
+| `dienst` | `lokal` (Vorgabe) oder `elevenlabs` |
+| `dialoge` | leer = wie im Buch eingestellt, sonst `true` oder `false` |
+| `neu` | Abschnittsnummern, die neu gesprochen werden sollen, mit Komma getrennt |
+| `kosten_bestaetigt` | Bestätigungsmarke aus dem gezeigten Plan |
+
+1. Der erste Lauf zeigt in der Zusammenfassung Plan, Zeichenzahl und eine **Bestätigungsmarke**. Gesprochen wird nichts.
+2. Erst ein zweiter Lauf mit dieser Marke spricht und kostet Geld. Ändert sich etwas am Plan, gilt die Marke nicht mehr.
+
+Den Preis je 1000 Zeichen trägst du mit Quelle und Datum in `exports/hoerbuch/preise.yml` ein. Fehlt er, nennt der Plan nur die Zeichenzahl; das Plugin schätzt keinen Preis. Eine Kostenobergrenze gibt es nicht. Für die neuen Felder braucht das Buch das Plugin ab Version 0.3.0.
+
+## Film: Paket für animierte Trailer (#523)
+
+Das Plugin `film` (ab 0.2.0) stellt aus gewählten Kapiteln oder Abschnitten ein Produktionspaket für das Programm [claude-make-an-anime](https://github.com/makevoid/claude-make-an-anime) zusammen: Manuskriptauszug, Figurenprofile, Schauplätze, Stilvorgaben, ausdrücklich gewählte Referenzbilder und einen Plan mit geschätzten Aufrufen und Wiederholungsgrenze.
+
+- **Erste Stufe:** Der Export schreibt nur Dateien unter `exports/film/`. Er startet keine Produktion, lädt nichts hoch und ändert das Manuskript nicht. Kosten entstehen erst, wenn du das Paket im Zielprogramm verwendest.
+- **Nichts erfunden:** Fehlende Angaben, etwa Stimmen, Bildanweisungen oder Lizenzen, stehen sichtbar als offen in `docs/FEHLT.md` des Pakets.
+- **Herkunft:** `herkunft.yml` hält Buchstand und Prüfsummen fest. Die Prüfung erkennt damit, ob das Paket noch zum Buch passt.
+
+Voraussetzung ist ein Storyboard im Plugin. Aufruf und Aufbau: [Anleitung im Plugin](https://github.com/ploeffler/ghostwriter-plugins/blob/main/plugins/film/ANLEITUNG.md).
 
 ## Auftrags-Queue (#835)
 
