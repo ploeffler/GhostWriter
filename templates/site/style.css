@@ -77,3 +77,13 @@ a.reg { text-decoration:underline dotted; text-underline-offset:3px; }
 .map { width:100%; max-height:70vh; border:1px solid var(--line); border-radius:var(--radius); display:block; }
 .legend { display:flex; flex-wrap:wrap; gap:6px 18px; }
 .swatch { display:inline-block; width:.8em; height:.8em; border-radius:50%; }
+/* Einklinkstellen der Plugins (#829): nur Theme-Variablen, dieselbe Form wie Regal und Seitenleiste. */
+.plugin-tiles { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap:16px; }
+.plugin-tiles a { display:flex; flex-direction:column; gap:4px; height:100%; padding:10px; border:var(--card-border); border-radius:var(--radius); box-shadow:var(--card-shadow); background:var(--soft); text-decoration:none; color:var(--fg); }
+.plugin-tiles span { font:14px/1.4 var(--font-ui); }
+.plugin-facts { margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
+.plugin-facts dl.facts { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin:6px 0 0; }
+.plugin-facts dt { color:var(--muted); }
+.plugin-facts dd { margin:0; }
+.plugin-page { max-width:var(--measure); }
+.downloads a[title] { text-decoration:underline dotted; text-underline-offset:3px; }

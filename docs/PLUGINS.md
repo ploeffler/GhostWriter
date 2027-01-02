@@ -4,7 +4,7 @@ Deutsch · [English](PLUGINS.en.md)
 
 Plugins erweitern GhostWriter um Abläufe für bestimmte Buchtypen oder Aufgaben, etwa einen Revierführer (Guide) oder ein Film-Paket. Sie liegen im eigenen Repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), jedes Plugin in einem eigenen Ordner mit eigener Version (Tag `<name>-v<version>`). Ein Buch nutzt ein Plugin erst, wenn es eingeschaltet ist.
 
-**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten und Prüfungen); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)); mit 2.3.0 kommt `verlag` ([Verlagspaket](#verlagspaket-651)). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
+**Stand:** Format, Prüfung und Hüllen sind umgesetzt (ghostwriter-plugins#2, Stufe 1). Vorhanden sind `film` (Teaser und Kurzfilm, Version 0.1.0), `erinnerung` (Anekdoten und Material, Version 0.2.0), `figuren` (Figurenbild und Figurengespräch, Version 0.1.0), `pdf-gestaltung` (zwei deklarative PDF-Stile, Version 0.1.0, Tag `pdf-gestaltung-v0.1.0`) und `guide` (Revier-, Reise- und Wanderführer, mit Gerüst, Steckbrief, Karten, Prüfungen und seit 0.5.0 zwei [Einklinkstellen](#einklinkstellen-auf-der-website-829) auf der Website); neu mit 2.2.0 sind `hoerbuch` ([Hörbuch](#hörbuch-1007)), `queue` ([Auftrags-Queue](#auftrags-queue-835)) und das bibliotheksweite `publish` ([Veröffentlichen](#veröffentlichen-an-ziele-1329)); mit 2.3.0 kommt `verlag` ([Verlagspaket](#verlagspaket-651)). Alle Plugins mit Version stehen im [Plugin-Repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` ist das Beispiel zum Format. Das **Einspielen per Update-Lauf** ist umgesetzt (#811, Stufe 2; [Update-Lauf](UPDATES.md#plugins-im-update-lauf-811)). **Geplant** sind weitere Plugin-Quellen, die Plugin-Vorgaben je Buchtyp und die Andockstellen der einzelnen Arten (Vorlagen, Prüfungen, Aufträge, Ausgaben, Ansichten); Bausteine im Text folgen mit v1.8 (#791).
 
 ## Begriffe
 
@@ -56,6 +56,7 @@ Pflicht sind `name` (gleich dem Ordnernamen), `title` (de, en), `version` (SemVe
 | 6a Ausgaben neben dem Buch | `exports` | – |
 | 6b Bausteine und Satz-Hooks (ab v1.8, #791) | `blocks` | `blocks`, `hooks` |
 | 7 Ansichten und Widgets | `views` | – |
+| 8 Einklinkstellen der Website (#829) | `site` | `site` |
 
 ## Prüfen
 
@@ -107,6 +108,63 @@ structure:
 - Meldet ein Plugin seine Teile über `structure.back_matter` an, ruft der Kern seinen allgemeinen Hook `back_matter` nicht zusätzlich auf. Ohne angemeldeten Teil bleibt das bisherige Verhalten: ein Text am Ende des Buchs.
 - Anlegen: `python scripts/matter.py <buch> add plugin --plugin index --part psm --title "PSM-Index"`. In der Liste „Vor- und Nachspann“ erscheint der Teil als „vom Plugin“; geändert wird er in den Einstellungen des Plugins (`plugins.index`), nicht wie ein Manuskript.
 - Prüfung: `validate_project.py` prüft eindeutige IDs und dass das Plugin eingeschaltet ist und den Hook `back_matter` anmeldet. Die Regel „Glossar nur einmal“ gilt für Plugin-Teile nicht.
+
+## Einklinkstellen auf der Website (#829)
+
+Die öffentliche Bibliothek (#826) bietet Plugins **fünf feste Stellen**. Ein Plugin, das in einem Buch eingeschaltet und eingespielt ist, erscheint dort ohne weitere Einstellung; ist es ausgeschaltet, ändert sich nichts.
+
+| Stelle | Wo sie erscheint | Rückgabe des Skripts |
+|---|---|---|
+| `register` | Register: eigene Arten, eine Seite je Eintrag mit den Fundstellen im Buch | `kinds` mit `entries` |
+| `tiles` | Kacheln auf der Startseite (`where: home`) oder der Buchseite (`where: book`, Vorgabe) | `tiles` |
+| `sidebar` | Seitenleiste neben dem Lesetext, je Abschnitt | `items` |
+| `downloads` | neben PDF und EPUB auf der Buchseite | `files` |
+| `pages` | eigene Seite unter `seiten/<buch>-<plugin>-<slug>.html` mit Menüeintrag | `pages` |
+
+Erklärt wird das in `plugin.yml` unter `site` (Art `site`, `capabilities.scripts` braucht `site`):
+
+```yaml
+kinds: [instructions, data, exports, site]
+capabilities:
+  scripts: [export, site]
+site:
+  sidebar:
+    script: site/sidebar.py
+    title: { de: Hafen-Steckbrief, en: Harbour fact sheet }
+  downloads:
+    script: site/downloads.py
+    title: { de: Routen, en: Routes }
+```
+
+Jede Stelle braucht `script`, dazu `title` (Überschrift auf der Seite) und wahlweise `description`; nur Kacheln kennen zusätzlich `where`.
+
+**Aufruf:** Der Seitenbau startet das Skript wie andere Plugin-Skripte (eigener Prozess, Zeitgrenze, keine Schlüssel außer den in `secrets` genannten); Arbeitsordner ist der Plugin-Ordner, `GW_BOOK` zeigt auf das Buch. JSON auf stdin:
+
+```json
+{"site": "sidebar", "plugin": "guide", "language": "de",
+ "book": {"slug": "revier-adria", "title": "Revierführer Adria", "mode": "approved"},
+ "root": "/pfad/zum/buch",
+ "sections": [{"id": "sec-02-02", "number": "2.2", "file": "2-2.html", "chapter": "Testrevier", "title": "Testhafen"}],
+ "chapters": [{"number": 2, "title": "Testrevier"}]}
+```
+
+`root` ist die Kopie des Buchs, die der Seitenbau liest: Daten liegen unter `plugins/<plugin>/`, Ausgaben unter `exports/<plugin>/`. `sections[].id` ist die stabile Abschnitts-ID aus `ghostwriter.yml`; nur sie verbindet einen Beitrag mit der richtigen Seite, und nur Abschnitte, die auf der Website stehen, sind in der Liste. Alle Texte kommen in der Sprache der Seite (`language`).
+
+**Rückgabe je Stelle** (JSON auf stdout, alle Texte reiner Text in dieser Sprache):
+
+- `register`: `{"kinds": [{"id": "haefen", "title": "Häfen", "entries": [{"name": "Triest", "kind": "Hafen", "short": "…", "sections": ["sec-02-02"]}]}]}`. `id` klein mit Bindestrich. Ein Eintrag ohne Fundstelle in einem gezeigten Abschnitt erscheint nicht (wie im Kernregister); seine Seite entsteht unter `register/<buch>/<plugin>/<art>/<eintrag>.html`.
+- `tiles`: `{"tiles": [{"title": "Heute", "text": "…", "href": "seiten/…"}]}`. `href` ist ein relativer Pfad ab der Wurzel der Seite und darf nicht aus ihr herausführen; ohne `href` ist die Kachel reiner Text.
+- `sidebar`: `{"items": [{"sections": ["sec-02-02"], "title": "Steckbrief", "rows": [["Funkkanal", "Kanal 17"]], "text": "…"}]}`. `rows` sind Paare aus Bezeichnung und Wert, `text` ist ein Absatz.
+- `downloads`: `{"files": [{"path": "kapitel-02.gpx", "label": "GPX Kapitel 2", "description": "…"}]}`. `path` liegt unter `exports/<plugin>/` und muss dort schon stehen, etwa aus `python scripts/plugins.py export guide/gpx <buch>`; erlaubt sind `.gpx`, `.geojson`, `.json`, `.csv` und `.txt`. Die Datei landet unter `buch/<slug>/downloads/<plugin>/` und behält einen Unterordner aus `path`, damit zwei gleichnamige Dateien aus verschiedenen Unterordnern sich nicht überschreiben.
+- `pages`: `{"pages": [{"slug": "karte", "title": "Karte", "text": "## …"}]}`. `slug` klein mit Bindestrich; `text` gilt als Markdown und wird bereinigt (kein Skript, kein Formular, kein eingebettetes Bild). Heißt eine Seite in zwei Büchern gleich, steht der Buchtitel im Menü dahinter.
+
+**Grenzen:** Ein Fehler im Skript, ein unbekannter Abschnitt, ein Pfad aus dem Buch heraus, eine fremde Dateiart oder eine Adresse mit fremdem Schema wird zum Hinweis: Die Stelle fehlt, die Seite entsteht trotzdem, der Grund steht in `site-status.json` und auf stderr. Je Plugin gelten Höchstzahlen: 10 Arten, 200 Register-Einträge, 12 Kacheln, 5 Blöcke je Abschnitt, 12 Zeilen je Block, 10 eigene Seiten, 30 Downloads. Ist ein eingeschaltetes Plugin noch nicht eingespielt oder fehlerhaft, sagt der Bau das als Hinweis.
+
+**Zwei Bücher, ein Plugin:** Die Pfade enthalten den Buch-Slug (`<buch>`). Jedes Buch behält damit eigene Seiten, Register-Einträge und Downloads; gleiche Slugs in zwei Büchern überschreiben sich nicht, und Register wie Menü nennen das Buch.
+
+**Wer beisteuert:** nur eingeschaltete (`ghostwriter.yml` → `plugins.<name>`), eingespielte (`.ghostwriter/plugins/<name>/`) und gültige Plugins mit Art `site`. Programm und Daten liest der Seitenbau aus dem Buch; veröffentlicht wird davon nur, was eine Stelle ausdrücklich nennt — `.ghostwriter/` nie.
+
+**Probe:** `guide` 0.5.0 trägt den Hafen-Steckbrief in die Seitenleiste und die GPX-Dateien als Download ein; Register, Kachel und eigene Seite folgen mit den nächsten Plugins.
 
 ## Veröffentlichen an Ziele (#1329)
 

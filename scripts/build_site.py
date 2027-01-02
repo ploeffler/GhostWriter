@@ -20,6 +20,10 @@ Quellen: Einzelbuch (Standard-Branch hat Kapitel) = der Ordner selbst; sonst Bib
 chapters/, matter/, cover/); `conversations/`, `quellen/`, `checkouts/`, `costs/`, `analysis/`, `editorial/`, `hinweisliste/`, `research/`,
 `assistant.yml` und `approvals.yml` kommen nie in die Seite.
 
+Einklinkstellen der Plugins (#829): Ein eingeschaltetes, eingespieltes Plugin erscheint ohne weitere Einstellung an
+seinen Stellen (Register, Kachel, Seitenleiste, Download, eigene Seite mit Menüeintrag); die Erklärung steht in seiner
+plugin.yml, die Schnittstelle in docs/PLUGINS.md, gesammelt und geprüft wird sie in scripts/site_plugins.py.
+
 Einstellungen (alles standardmäßig aus, Block `public:` in ghostwriter.yml, Schema schemas/ghostwriter.schema.json):
   Bibliothek: site (veröffentlichen), site_repo (owner/name des öffentlichen Seiten-Repos, #925),
               search (Suche), feedback (issue-form | off),
@@ -49,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from collections import Counter
 from pathlib import Path
 from string import Template
 
@@ -60,6 +65,7 @@ from render_view import number_headings  # noqa: E402
 import book_metadata  # noqa: E402
 import library  # noqa: E402
 import site_map  # noqa: E402
+import site_plugins  # noqa: E402
 import site_register  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,11 +74,14 @@ THEMES = ('neutral', 'klassisch', 'revier', 'modern', 'nacht')   # #934: Dateien
 DEFAULT_THEME = 'neutral'
 SORTS = ('reihe', 'titel', 'neu')   # #1766: Reihenfolge des Regals, Schema-enum public.shelf_sort
 DEFAULT_SORT = 'reihe'
-EXPORT = ('ghostwriter.yml', 'approvals.yml', 'buchmetadaten.yml', 'chapters', 'matter', 'cover', 'characters', 'story')
+EXPORT = ('ghostwriter.yml', 'approvals.yml', 'buchmetadaten.yml', 'chapters', 'matter', 'cover', 'characters', 'story',
+          'plugins', 'exports', '.ghostwriter/plugins')   # Plugin-Daten, Ausgaben und -Programm lesen, nie veröffentlichen (#829)
 # Nie in der Seite, auch nicht durch einen Fehler in der Erlaubt-Liste.
 DENY = ('conversations', 'quellen', 'checkouts', 'costs', 'analysis', 'editorial', 'hinweisliste', 'research', 'assistant.yml',
         'approvals.yml', '.ghostwriter', '.git', '.github')
-OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.xml', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'}
+# Downloads der Plugins (#829) kommen aus derselben Liste, damit Prüfung und Stelle nicht auseinanderlaufen
+OUTPUT_SUFFIXES = {'.html', '.css', '.js', '.json', '.xml', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.md', '.txt'} \
+    | set(site_plugins.DOWNLOAD_SUFFIXES)
 PLACEHOLDER = re.compile(r'\$\{[A-Za-z_][A-Za-z0-9_]*\}')   # nicht ersetzter Platzhalter einer Vorlage (#1791)
 SECRET_PATTERNS = {
     'GitHub-Token': r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|github_pat_[A-Za-z0-9_]{20,}',
@@ -139,8 +148,8 @@ def public_block(config):
 
 def export_ref(ref, dest, cwd):
     """Erlaubt-Liste eines Git-Stands (Branch oder Tag) in einen Ordner schreiben; nichts anderes verlässt das Repository."""
-    listing = subprocess.run(['git', 'ls-tree', '--name-only', ref], cwd=cwd, capture_output=True, text=True).stdout.split()
-    paths = [p for p in EXPORT if p in listing]
+    listing = subprocess.run(['git', 'ls-tree', '-r', '--name-only', ref], cwd=cwd, capture_output=True, text=True).stdout.split()
+    paths = [p for p in EXPORT if any(name == p or name.startswith(p + '/') for name in listing)]
     if not paths:
         return False
     archive = subprocess.run(['git', 'archive', '--format=tar', ref, *paths], cwd=cwd, capture_output=True)
@@ -367,6 +376,9 @@ class Site:
         self.series_feed_links = []
         self.map_points = []   # Punkte der Karte (#828, Q601), von build() gesetzt
         self.register = {}   # {Art: [Eintrag]} des Registers (#828), von build() gesetzt
+        self.plugin_menu = []   # [(Titel, Pfad)] der eigenen Seiten aus Plugins (#829), von build() gesetzt
+        self.plugin_register = []   # [(Buch, Beitrag)] der Register-Arten aus Plugins (#829)
+        self.plugins_used = []   # Namen der Plugins, die etwas beigesteuert haben (#829)
 
     def site_title(self):
         """Seitentitel (#1766): public.site_title, sonst der Name des Repositorys bzw. der Titel der Bibliothek."""
@@ -413,6 +425,37 @@ class Site:
             notes.append('site/templates/style.css ersetzt das Grundgerüst; das Thema und site/theme.css werden trotzdem geladen.')
         return wanted, notes
 
+    def collect_plugins(self):
+        """Einklinkstellen aller eingeschalteten Plugins einsammeln (#829); ein Fehler einer Stelle wird zum Hinweis."""
+        used = set()
+        for b in self.books:
+            collected = site_plugins.gather(b, self.lang, self.notes)
+            for tile in collected['tiles']['home'] + collected['tiles']['book']:
+                tile['book_title'] = b['title']
+            b['site_plugins'] = collected
+            self.plugin_register += [(b, contrib) for contrib in collected['register']]
+            used |= {page['plugin'] for page in collected['pages']} | {tile['plugin'] for tile in collected['tiles']['home'] + collected['tiles']['book']}
+            used |= {item['plugin'] for item in collected['downloads']} | {contrib['plugin'] for contrib in collected['register']}
+            used |= {block['plugin'] for blocks in collected['sidebar'].values() for block in blocks}
+        self.plugin_menu = self.menu_entries()
+        self.plugins_used = sorted(used)
+
+    def menu_entries(self):
+        """[(Titel, Pfad)] der eigenen Seiten für das Menü; heißen zwei gleich, kommt der Buchtitel dazu (#829)."""
+        raw = [(page['title'], page['rel'], b['title']) for b in self.books for page in b['site_plugins']['pages']]
+        counts = Counter(title for title, _, _ in raw)
+        return [(f'{title} ({book})' if counts[title] > 1 else title, rel) for title, rel, book in raw]
+
+    def plugin_pages(self):
+        """Eigene Seiten der Plugins (#829), jede mit Menüeintrag; der Text gilt als Markdown und wird bereinigt."""
+        for b in self.books:
+            for page in b['site_plugins']['pages']:
+                body = (f'<nav class="crumbs"><a href="../index.html">{esc(self.name)}</a> / '
+                        f'<a href="../buch/{esc(b["slug"])}/index.html">{esc(b["title"])}</a></nav>'
+                        f'<article class="plugin-page"><h1>{esc(page["title"])}</h1>{render_markdown(page["text"])}'
+                        f'<p class="muted">Plugin {esc(page["plugin"])}</p></article>')
+                self.page(page['rel'], f'{page["title"]} – {b["title"]}', body, depth=1, book=b)
+
     def template(self, name):
         own = self.root / 'site' / 'templates' / name
         return (own if own.is_file() else TEMPLATES / name).read_text(encoding='utf-8')
@@ -420,10 +463,11 @@ class Site:
     def page(self, rel, title, body, depth=0, description='', book=None):
         base = '../' * depth
         nav = [f'<a href="{base}index.html">{esc(self.t["home"])}</a>']
-        if self.register:
+        if self.register or self.plugin_register:
             nav.append(f'<a href="{base}register/index.html">{esc(self.t["register"])}</a>')
         if self.map_points:
             nav.append(f'<a href="{base}karte.html">{esc(self.t["map"])}</a>')
+        nav += [f'<a href="{base}{esc(rel)}">{esc(title)}</a>' for title, rel in self.plugin_menu]
         if self.search:
             nav.append(f'<a href="{base}suche.html">{esc(self.t["search"])}</a>')
         license_text = self.license_text(book)
@@ -503,6 +547,7 @@ class Site:
             newest = sorted((b for b in shown if b['updated']), key=lambda b: b['updated'], reverse=True)[:5]
             if len(shown) > 1 and newest:
                 body.append(f'<section><h2>{esc(t["new"])}</h2><ul class="plain">' + ''.join(self.new_item(b) for b in newest) + '</ul></section>')
+        body.append(self.tile_sections('home', shown))
         if self.feed:   # Feed und Änderungsverlauf (#1028): Link nur, wenn beides gebaut wurde
             body.append(f'<p class="feed"><a href="rss.xml">RSS</a> · <a href="aenderungen.html">{esc(self.feed_label)}</a></p>')
             if self.series_feed_links:
@@ -510,6 +555,56 @@ class Site:
                                    for title, rel in self.series_feed_links)
                 body.append(f'<p class="feed series-feeds">{links}</p>')
         self.page('index.html', self.name, '\n'.join(body))
+
+    def tile_sections(self, where, books, prefix=''):
+        """Kacheln der Einklinkstelle „Kachel“ (#829) als eigener Abschnitt je Plugin; ohne Kacheln nichts."""
+        groups = {}
+        for b in books:
+            for tile in ((b.get('site_plugins') or {}).get('tiles') or {}).get(where) or []:
+                groups.setdefault(tile['plugin_title'], []).append(tile)
+        many = len(books) > 1
+        out = []
+        for title, tiles in groups.items():
+            out.append(f'<section class="plugin"><h2>{esc(title)}</h2>' + self.tile_list(tiles, prefix, many) + '</section>')
+        return ''.join(out)
+
+    def tile_list(self, tiles, prefix='', with_source=False):
+        """Kacheln als Liste: nur Text, ein Ziel nur als relativer Pfad; das Plugin bestimmt den Inhalt, nicht die Seite."""
+        out = ['<ul class="plugin-tiles">']
+        for tile in tiles:
+            inside = f'<strong>{esc(tile["title"])}</strong>'
+            if tile['text']:
+                inside += f'<span>{esc(tile["text"])}</span>'
+            if with_source and tile.get('book_title'):
+                inside += f'<span class="muted">{esc(tile["book_title"])}</span>'
+            out.append(f'<li><a href="{prefix}{esc(tile["href"])}">{inside}</a></li>' if tile['href'] else f'<li>{inside}</li>')
+        out.append('</ul>')
+        return ''.join(out)
+
+    def plugin_sidebar(self, b, s):
+        """Blöcke der Einklinkstelle „Seitenleiste“ für diesen Abschnitt (#829): Überschrift, Angaben, Text."""
+        blocks = ((b.get('site_plugins') or {}).get('sidebar') or {}).get(s.get('id')) or []
+        out = []
+        for block in blocks:
+            part = [f'<p><strong>{esc(block["title"])}</strong></p>']
+            if block['rows']:
+                part.append('<dl class="facts">' + ''.join(f'<dt>{esc(k)}</dt><dd>{esc(v)}</dd>' for k, v in block['rows']) + '</dl>')
+            if block['text']:
+                part.append(f'<p>{esc(block["text"])}</p>')
+            out.append('<section class="plugin-facts">' + ''.join(part) + '</section>')
+        return ''.join(out)
+
+    def plugin_downloads(self, b, out_dir):
+        """Dateien der Einklinkstelle „Download“ neben PDF und EPUB (#829): nur angegebene Dateien, nur aus exports/<plugin>/."""
+        files = (b.get('site_plugins') or {}).get('downloads') or []
+        links = []
+        for item in files:
+            target = out_dir / 'downloads' / item['plugin'] / item['path']
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item['source'], target)
+            title = f' title="{esc(item["description"])}"' if item['description'] else ''
+            links.append(f'<a href="downloads/{esc(item["plugin"])}/{esc(item["path"])}"{title}>{esc(item["label"])}</a>')
+        return links
 
     def series_info(self, sid):
         return next((x for x in (self.meta_series or []) if x.get('id') == sid), {})
@@ -641,10 +736,14 @@ class Site:
                 + (f' <span class="muted">{esc(str(e.get("date", ""))[:10])}</span>' if e.get('date') else '')
                 + (f' – <a href="https://github.com/{esc(self.link_repo)}/releases/tag/{esc(e["tag"])}">{esc(e["tag"])}</a>' if self.link_repo else '')
                 + '</li>' for e in b['editions']) + '</ul>')
+        links = []
         if b['downloads'] and self.link_repo and b['editions']:
             tag = b['editions'][-1]['tag']
-            body.append(f'<p>{esc(t["downloads"])}: ' + ', '.join(
-                f'<a href="https://github.com/{esc(self.link_repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']) + '</p>')
+            links += [f'<a href="https://github.com/{esc(self.link_repo)}/releases/tag/{esc(tag)}">{esc(d.upper())}</a>' for d in b['downloads']]
+        plugin_links = self.plugin_downloads(b, out_dir)   # #829: Dateien der Plugins neben PDF und EPUB
+        if links or plugin_links:
+            body.append(f'<p class="downloads">{esc(t["downloads"])}: ' + ', '.join(links + plugin_links) + '</p>')
+        body.append(self.tile_sections('book', [b], '../../'))
         body.append('</article>')
         self.page(f'{rel}/index.html', b['title'], '\n'.join(body), depth=2, description=b['short'], book=b)
         for c in b['chapters']:
@@ -671,6 +770,7 @@ class Site:
                 here = (f'<p><strong>{esc(t["in_section"])}</strong></p><ul class="side mentions">' + ''.join(
                     f'<li><a href="../../{esc(e["href"])}">{esc(e["name"])}</a></li>' for e in mentions) + '</ul>')
             toc = ''.join(f'<li{" aria-current=\"page\"" if x is s else ""}><a href="{esc(x["file"])}">{esc(self.num(b, x))}{esc(x["title"])}</a></li>' for x in c['sections'])
+            here += self.plugin_sidebar(b, s)   # #829: Angaben der Plugins neben dem Lesetext
             report = ''
             if self.issues and self.link_repo:
                 title = f'{b["title"]}, {self.num(b, s)}{s["title"]}'
@@ -700,8 +800,10 @@ class Site:
         for kind, entries in self.register.items():
             body.append(f'<section><h2>{esc(t[kind])}</h2><ul class="plain register">' + ''.join(
                 f'<li><a href="{esc(kind)}/{esc(e["slug"])}.html">{esc(e["name"])}</a></li>' for e in entries) + '</ul></section>')
+        body.append(self.register_plugin_overview())
         text = '\n'.join(body)
         self.page('register/index.html', t['register'], text, depth=1)
+        self.register_plugin_pages()
         for kind, entries in self.register.items():
             for e in entries:
                 out = [f'<nav class="crumbs"><a href="../../index.html">{esc(self.name)}</a> / <a href="../index.html">{esc(t["register"])}</a> / {esc(t[kind])}</nav>',
@@ -718,6 +820,40 @@ class Site:
                         for s in info['sections']) + '</ul></section>')
                 out.append('</article>')
                 self.page(e['href'], f'{e["name"]} – {t["register"]}', '\n'.join(out), depth=2)
+
+    def register_plugin_overview(self):
+        """Register-Arten der Plugins (#829) in der Übersicht; leere Liste, wenn kein Plugin eine beisteuert."""
+        out = []
+        for model, contrib in self.plugin_register:
+            part = [f'<section class="plugin"><h2>{esc(contrib["title"])}</h2>']
+            for kind in contrib['kinds']:
+                part.append(f'<h3>{esc(kind["title"])}</h3><ul class="plain register">' + ''.join(
+                    f'<li><a href="{esc(e["href"].split("register/", 1)[-1])}">{esc(e["name"])}</a></li>'
+                    for e in kind['entries']) + '</ul>')
+            part.append(f'<p class="muted">Plugin {esc(contrib["plugin"])} · '
+                        f'<a href="../buch/{esc(model["slug"])}/index.html">{esc(model["title"])}</a></p></section>')
+            out.append(''.join(part))
+        return ''.join(out)
+
+    def register_plugin_pages(self):
+        """Eine Seite je Eintrag der Register-Arten aus Plugins (#829), mit den Fundstellen im Buch."""
+        t = self.t
+        for model, contrib in self.plugin_register:
+            for kind in contrib['kinds']:
+                for entry in kind['entries']:
+                    out = [f'<nav class="crumbs"><a href="../../../../index.html">{esc(self.name)}</a> / '
+                           f'<a href="../../../index.html">{esc(t["register"])}</a> / {esc(kind["title"])}</nav>',
+                           f'<article class="entry"><h1>{esc(entry["name"])}</h1>']
+                    if entry['kind']:
+                        out.append(f'<p class="muted">{esc(entry["kind"])}</p>')
+                    if entry['short']:
+                        out.append(f'<p>{esc(entry["short"])}</p>')
+                    out.append(f'<h3><a href="../../../../buch/{esc(model["slug"])}/index.html">{esc(model["title"])}</a></h3>'
+                               f'<h4>{esc(t["occurrences"])}</h4><ul class="plain">' + ''.join(
+                                   f'<li><a href="../../../../buch/{esc(model["slug"])}/{esc(s["file"])}">{esc(s["number"])} {esc(s["title"])}</a></li>'
+                                   for s in entry['sections']) + '</ul>')
+                    out.append(f'<p class="muted">Plugin {esc(contrib["plugin"])}</p></article>')
+                    self.page(entry['href'], f'{entry["name"]} – {t["register"]}', '\n'.join(out), depth=4)
 
     def search_page(self):
         t = self.t
@@ -851,6 +987,7 @@ def build(args):
             return 1
         site = Site(root, out, args, config, models)
         site.meta_series = series
+        site.collect_plugins()   # #829: Einklinkstellen der eingeschalteten Plugins
         site.assets()
         site.register = site_register.collect(models)
         site.apply_register()
@@ -861,7 +998,8 @@ def build(args):
         site.home()
         for m in models:
             site.book(m)
-        if site.register:
+        site.plugin_pages()
+        if site.register or site.plugin_register:
             site.register_pages()
         if site.map_points:
             site.page('karte.html', site.t['map'], site_map.page_body(site.map_points, site.t))
@@ -878,7 +1016,8 @@ def build(args):
     publish, reason = status(site, args.private, models)
     (out / 'site-status.json').write_text(json.dumps(
         {'publish': publish, 'reason': reason, 'site_repo': site.site_repo, 'site_title': site.name,
-         'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'sort': site.sort, 'notes': site.notes},
+         'books': [m['slug'] for m in models], 'search': site.search, 'theme': site.theme, 'sort': site.sort,
+         'plugins': site.plugins_used, 'notes': site.notes},
         ensure_ascii=False, indent=2), encoding='utf-8')
     gh_out = os.environ.get('GITHUB_OUTPUT')
     if gh_out:

@@ -16,6 +16,7 @@ kinds:
 - exports
 - blocks
 - views
+- site
 commands:
 - de: Demo
   en: Demo
@@ -28,6 +29,7 @@ capabilities:
   - scaffold
   scripts:
   - check
+  - site
 secrets:
 - DEMO_KEY
 data_levels:
@@ -79,3 +81,9 @@ hooks:
   front_matter:
     script: hooks/titel.py
     priority: 900
+site:
+  sidebar:
+    script: site/sidebar.py
+    title:
+      de: Steckbrief
+      en: Profile

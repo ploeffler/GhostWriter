@@ -4,7 +4,7 @@
 
 Plugins extend GhostWriter with workflows for particular book types or tasks, such as an area guide or a film package. They live in their own repository [ploeffler/ghostwriter-plugins](https://github.com/ploeffler/ghostwriter-plugins), each plugin in its own folder with its own version (tag `<name>-v<version>`). A book uses a plugin only once it is enabled.
 
-**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). Available plugins are `film` (teaser and short film, version 0.1.0), `erinnerung` (anecdotes and material, version 0.2.0), `figuren` (character images and character conversation, version 0.1.0), `pdf-gestaltung` (two declarative PDF styles, version 0.1.0, tag `pdf-gestaltung-v0.1.0`) and `guide` (area, travel and hiking guides, with scaffold, fact sheet, maps and checks); new with 2.2.0 are `hoerbuch` ([audiobook](#audiobook-1007)), `queue` ([job queue](#job-queue-835)) and the library-wide `publish` ([publishing](#publishing-to-targets-1329)); `verlag` ([publisher package](#publisher-package-651)) arrives with 2.3.0. All plugins with their versions are listed in the [plugin repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` is the example for the format. Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
+**Status:** the format, the check and the wrappers are implemented (ghostwriter-plugins#2, stage 1). Available plugins are `film` (teaser and short film, version 0.1.0), `erinnerung` (anecdotes and material, version 0.2.0), `figuren` (character images and character conversation, version 0.1.0), `pdf-gestaltung` (two declarative PDF styles, version 0.1.0, tag `pdf-gestaltung-v0.1.0`) and `guide` (area, travel and hiking guides, with scaffold, fact sheet, maps, checks and, since 0.5.0, two [site hook-in points](#site-hook-in-points-829)); new with 2.2.0 are `hoerbuch` ([audiobook](#audiobook-1007)), `queue` ([job queue](#job-queue-835)) and the library-wide `publish` ([publishing](#publishing-to-targets-1329)); `verlag` ([publisher package](#publisher-package-651)) arrives with 2.3.0. All plugins with their versions are listed in the [plugin repository](https://github.com/ploeffler/ghostwriter-plugins); `hello` is the example for the format. Installing plugins through the update run is implemented (#811, stage 2; [update run](UPDATES.en.md#plugins-in-the-update-run-811)). **Planned:** further plugin sources, plugin defaults per book type and the extension points of the individual kinds (templates, checks, jobs, outputs, views); blocks in the text follow with v1.8 (#791).
 
 ## Terms
 
@@ -56,6 +56,7 @@ settings:                       # schema for plugins.guide in the book profile
 | 6a Outputs next to the book | `exports` | – |
 | 6b Blocks and typesetting hooks (from v1.8, #791) | `blocks` | `blocks`, `hooks` |
 | 7 Views and widgets | `views` | – |
+| 8 Site hook-in points (#829) | `site` | `site` |
 
 ## Checking
 
@@ -107,6 +108,63 @@ structure:
 - If a plugin announces its parts via `structure.back_matter`, the core does not additionally call its general `back_matter` hook. Without an announced part the previous behaviour stays: one text at the end of the book.
 - Add one: `python scripts/matter.py <book> add plugin --plugin index --part psm --title "PSM index"`. In the list “Front and back matter” the part appears as “from plugin”; it is changed in the plugin's settings (`plugins.index`), not like a manuscript.
 - Check: `validate_project.py` checks unique IDs and that the plugin is enabled and announces the `back_matter` hook. The rule “one glossary only” does not apply to plugin parts.
+
+## Site hook-in points (#829)
+
+The public library (#826) offers plugins **five fixed points** to hook into. A plugin that is enabled and installed in a book appears there without any further setting; while it is switched off, nothing changes.
+
+| Point | Where it appears | What the script returns |
+|---|---|---|
+| `register` | index: own kinds, one page per entry with the occurrences in the book | `kinds` with `entries` |
+| `tiles` | tiles on the home page (`where: home`) or the book page (`where: book`, default) | `tiles` |
+| `sidebar` | sidebar next to the reading text, per section | `items` |
+| `downloads` | next to PDF and EPUB on the book page | `files` |
+| `pages` | own page under `seiten/<book>-<plugin>-<slug>.html` with a menu entry | `pages` |
+
+The declaration lives in `plugin.yml` under `site` (kind `site`, `capabilities.scripts` needs `site`):
+
+```yaml
+kinds: [instructions, data, exports, site]
+capabilities:
+  scripts: [export, site]
+site:
+  sidebar:
+    script: site/sidebar.py
+    title: { de: Hafen-Steckbrief, en: Harbour fact sheet }
+  downloads:
+    script: site/downloads.py
+    title: { de: Routen, en: Routes }
+```
+
+Every point needs `script`, plus `title` (heading on the page) and optionally `description`; only tiles also know `where`.
+
+**Call:** the site build starts the script like any other plugin script (own process, time limit, no keys except those named in `secrets`); the working directory is the plugin folder and `GW_BOOK` points at the book. JSON on stdin:
+
+```json
+{"site": "sidebar", "plugin": "guide", "language": "de",
+ "book": {"slug": "revier-adria", "title": "Revierführer Adria", "mode": "approved"},
+ "root": "/path/to/book",
+ "sections": [{"id": "sec-02-02", "number": "2.2", "file": "2-2.html", "chapter": "Testrevier", "title": "Testhafen"}],
+ "chapters": [{"number": 2, "title": "Testrevier"}]}
+```
+
+`root` is the copy of the book that the site build reads: data lives under `plugins/<plugin>/`, outputs under `exports/<plugin>/`. `sections[].id` is the stable section ID from `ghostwriter.yml`; only it connects a contribution with the right page, and only sections that appear on the site are in the list. All texts arrive in the language of the site (`language`).
+
+**Return value per point** (JSON on stdout, all texts plain text in that language):
+
+- `register`: `{"kinds": [{"id": "haefen", "title": "Harbours", "entries": [{"name": "Triest", "kind": "Harbour", "short": "…", "sections": ["sec-02-02"]}]}]}`. `id` is lowercase with hyphens. An entry without an occurrence in a shown section does not appear (as in the core index); its page is created under `register/<book>/<plugin>/<kind>/<entry>.html`.
+- `tiles`: `{"tiles": [{"title": "Today", "text": "…", "href": "seiten/…"}]}`. `href` is a relative path from the root of the site and must not lead out of it; without `href` the tile is plain text.
+- `sidebar`: `{"items": [{"sections": ["sec-02-02"], "title": "Fact sheet", "rows": [["Radio", "Channel 17"]], "text": "…"}]}`. `rows` are pairs of label and value, `text` is a paragraph.
+- `downloads`: `{"files": [{"path": "chapter-02.gpx", "label": "GPX chapter 2", "description": "…"}]}`. `path` lies under `exports/<plugin>/` and must already be there, for example from `python scripts/plugins.py export guide/gpx <book>`; allowed are `.gpx`, `.geojson`, `.json`, `.csv` and `.txt`. The file lands under `buch/<slug>/downloads/<plugin>/` and keeps a subfolder from `path`, so two files with the same name in different subfolders do not overwrite each other.
+- `pages`: `{"pages": [{"slug": "map", "title": "Map", "text": "## …"}]}`. `slug` is lowercase with hyphens; `text` counts as Markdown and is cleaned (no script, no form, no embedded image). If a page has the same title in two books, the book title follows in the menu.
+
+**Limits:** an error in the script, an unknown section, a path out of the book, a foreign file type or an address with a foreign scheme becomes a hint: the point is missing, the page is still built, and the reason appears in `site-status.json` and on stderr. Per plugin there are maximums: 10 kinds, 200 index entries, 12 tiles, 5 blocks per section, 12 rows per block, 10 own pages, 30 downloads. If an enabled plugin is not installed yet or is faulty, the build says so as a hint.
+
+**Two books, one plugin:** The paths contain the book slug (`<book>`). Each book keeps its own pages, index entries and downloads; equal slugs in two books do not overwrite each other, and index and menu name the book.
+
+**Who contributes:** only enabled (`ghostwriter.yml` → `plugins.<name>`), installed (`.ghostwriter/plugins/<name>/`) and valid plugins of kind `site`. The site build reads the program and its data from the book; of that, only what a point explicitly names is published — never `.ghostwriter/`.
+
+**Probe:** `guide` 0.5.0 contributes the harbour fact sheet to the sidebar and the GPX files as downloads; register, tile and own page follow with the next plugins.
 
 ## Publishing to targets (#1329)
 
