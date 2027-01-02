@@ -40,12 +40,18 @@ class StartTest(unittest.TestCase):
     def test_nur_handstart(self):
         self.assertEqual(set(trigger()), {'workflow_dispatch'})
 
-    def test_eingaben_sind_kapitel_und_abschnitte(self):
+    def test_eingaben_fuer_kapitel_abschnitte_und_dienst(self):
         inputs = trigger()['workflow_dispatch']['inputs']
-        self.assertEqual(set(inputs), {'chapter', 'sections'})
+        self.assertEqual(set(inputs), {'chapter', 'sections', 'dienst', 'dialoge', 'neu', 'kosten_bestaetigt'})
         self.assertTrue(inputs['chapter']['required'])
         self.assertFalse(inputs['sections'].get('required', False))
         self.assertEqual(inputs['sections'].get('default'), '')
+        self.assertEqual(inputs['dienst']['type'], 'choice')
+        self.assertEqual(inputs['dienst']['options'], ['lokal', 'elevenlabs'])
+        self.assertEqual(inputs['dienst']['default'], 'lokal')
+        for name in ('dialoge', 'neu', 'kosten_bestaetigt'):
+            self.assertEqual(inputs[name]['default'], '')
+            self.assertFalse(inputs[name].get('required', False))
 
     def test_kein_lauf_bei_push_oder_zeitplan(self):
         text = WORKFLOW.read_text(encoding='utf-8')
@@ -60,12 +66,14 @@ class GrenzenTest(unittest.TestCase):
         self.assertEqual(deadline, 18000)
         self.assertLess(deadline, job()['timeout-minutes'] * 60)
 
-    def test_modell_und_stimme_fest(self):
+    def test_modell_fest_und_keine_stimme_vorgegeben(self):
         env = workflow()['env']
         self.assertEqual(env['MODEL_NAME'], 'TontaubeV1.1-Turbo')
-        self.assertEqual(env['VOICE'], 'Juri')
         self.assertEqual(env['ENGINE_MODEL'], 'turbo')
         self.assertEqual(env['ENGINE_REPO'], 'craitech/tontaube')
+        # Ohne feste Stimme gilt die Erzählerstimme aus dem Buch (0.3.0), sonst die Vorgabe der Engine.
+        self.assertNotIn('VOICE', env)
+        self.assertNotIn('--voice', step(SYNTHESE)['run'])
 
     def test_engine_auf_geprueftem_stand(self):
         env = workflow()['env']
@@ -76,14 +84,26 @@ class GrenzenTest(unittest.TestCase):
         self.assertEqual(engine['with']['ref'], '${{ env.ENGINE_REF }}')
         self.assertIs(engine['with']['persist-credentials'], False)
 
-    def test_laeuft_auf_cpu_ohne_anbieterschluessel(self):
+    def test_lokaler_lauf_auf_cpu_ohne_anbieterschluessel(self):
         self.assertEqual(job()['runs-on'], 'ubuntu-24.04')
         text = WORKFLOW.read_text(encoding='utf-8')
-        self.assertNotIn('secrets.', text)
         self.assertNotIn('FAL_KEY', text)
+        self.assertNotIn('HF_TOKEN', text)
         serve = step('Server starten')
         self.assertEqual(serve['env']['LITE_DEVICE'], 'cpu')
         self.assertIn('--device cpu', serve['run'])
+
+    def test_anbieterschluessel_nur_im_sprechschritt_und_nur_beim_dienst(self):
+        """#653: Der Schlüssel steht nur im Sprechschritt, und nur wenn elevenlabs gewählt ist."""
+        text = WORKFLOW.read_text(encoding='utf-8')
+        self.assertEqual(text.count('secrets.'), 1)
+        for name, data in ((s.get('name'), s) for s in job()['steps']):
+            env = data.get('env') or {}
+            if 'ELEVENLABS_API_KEY' in env:
+                self.assertEqual(name, SYNTHESE)
+                self.assertEqual(env['ELEVENLABS_API_KEY'],
+                                 "${{ inputs.dienst == 'elevenlabs' && secrets.ELEVENLABS_API_KEY || '' }}")
+            self.assertNotIn('ELEVENLABS_API_KEY', data.get('run') or '')
 
     def test_modell_und_decoder_auf_festem_commit(self):
         """A25: Commit statt Tag, lokale Pakete, Prüfung gegen die Prüfsummenlisten des Anbieters."""
@@ -103,9 +123,141 @@ class GrenzenTest(unittest.TestCase):
 
     def test_feste_angaben_gehen_an_das_plugin(self):
         run = step(SYNTHESE)['run']
-        for flag in ('--model "$MODEL_NAME"', '--voice "$VOICE"', '--engine-ref "$ENGINE_REF"',
+        for flag in ('--model "$MODEL_NAME"', '--engine-ref "$ENGINE_REF"',
                      '--deadline-seconds "$DEADLINE_SECONDS"', '--tag "$TAG"'):
             self.assertIn(flag, run)
+
+
+class DienstTest(unittest.TestCase):
+    """#653: Dienst, Engine-Aufbau, Schlüssel und Bestätigung im Workflow."""
+
+    def test_engine_nur_beim_lokalen_dienst(self):
+        for name in ('Engine holen (fester Stand)', 'Modell und Decoder auf festem Stand holen und prüfen',
+                     'Server starten'):
+            self.assertEqual(step(name).get('if'), "inputs.dienst != 'elevenlabs'", name)
+
+    def test_eingaben_nur_ueber_env(self):
+        for data in job()['steps']:
+            script = data.get('run') or ''
+            self.assertNotIn('${{ inputs.', script)
+            self.assertNotIn('${{ github.event.inputs.', script)
+
+    def test_neue_schalter_nur_wenn_gesetzt(self):
+        run = step(SYNTHESE)['run']
+        self.assertIn('if [ "$DIENST" != "lokal" ]; then args+=(--dienst "$DIENST"); fi', run)
+        self.assertIn('if [ -n "$DIALOG" ]; then args+=(--dialog "$DIALOG"); fi', run)
+        self.assertIn('if [ -n "$MARKE" ]; then args+=(--kosten-bestaetigt "$MARKE"); fi', run)
+        self.assertIn('args+=(--neu "$stelle")', run)
+        self.assertIn('args+=(--section "$file")', run)
+
+    def test_altes_plugin_wird_vor_dem_aufruf_geprueft(self):
+        run = step(SYNTHESE)['run']
+        self.assertIn('run --help', run)
+        self.assertIn("grep -q -- '--dienst'", run)
+        self.assertIn('Plugin 0.3.0', run)
+
+    def test_ohne_bestaetigung_kein_commit_und_keine_veroeffentlichung(self):
+        for name in ('Ergebnis prüfen', 'Veröffentlichung anlegen und Audiodateien anhängen',
+                     'Lesetext und Metadaten committen'):
+            self.assertIn("steps.synthese.outputs.gestartet == 'true'", step(name)['if'], name)
+
+    def test_rueckgabe_3_zeigt_plan_und_kosten(self):
+        run = step(SYNTHESE)['run']
+        self.assertIn('"$status" = "3"', run)
+        self.assertIn('GITHUB_STEP_SUMMARY', run)
+        self.assertIn('gestartet=false', run)
+
+
+class AufrufTest(unittest.TestCase):
+    """Führt den Sprechschritt mit einer Attrappe als Plugin aus: kein echter Lauf, keine Kosten."""
+
+    STUB = '''import sys
+if '--help' in sys.argv:
+    print('usage: run [-h] [--dienst {lokal,elevenlabs}]')
+    raise SystemExit(0)
+print('ARGS ' + ' '.join(sys.argv[1:]))
+if '--dienst' in sys.argv and '--kosten-bestaetigt' not in sys.argv:
+    print('Bestätigung nötig: derselbe Aufruf mit --kosten-bestaetigt 3f9a1c')
+    raise SystemExit(3)
+raise SystemExit(0)
+'''
+    ALT = '''import sys
+if '--help' in sys.argv:
+    print('usage: run [-h] --chapter CHAPTER --output OUTPUT --engine ENGINE')
+    raise SystemExit(0)
+print('ARGS ' + ' '.join(sys.argv[1:]))
+raise SystemExit(0)
+'''
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.outputs = self.root / 'outputs.txt'
+        self.summary = self.root / 'summary.md'
+
+    def run_step(self, plugin=None, **inputs):
+        plugin_path = self.root / 'plugin.py'
+        plugin_path.write_text(plugin or self.STUB, encoding='utf-8')
+        env = {**os.environ, 'GITHUB_OUTPUT': str(self.outputs), 'GITHUB_STEP_SUMMARY': str(self.summary),
+               'RUNNER_TEMP': str(self.root), 'RESULT': str(self.root / 'result'),
+               'CHAPTER': 'chapters/01-test', 'SECTIONS': 'a.md,b.md', 'TAG': 'hoerbuch-01-test',
+               'VOLLSTAENDIG': 'true', 'RUN_URL': 'u', 'MODEL_NAME': 'TontaubeV1.1-Turbo',
+               'ENGINE_REF': ENGINE_SHA, 'DEADLINE_SECONDS': '18000', 'PLUGIN_ENTRY': str(plugin_path),
+               'DIENST': 'lokal', 'DIALOG': '', 'NEU': '', 'MARKE': ''}
+        env.update(inputs)
+        result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', step(SYNTHESE)['run']],
+                                cwd=self.root, env=env, capture_output=True, text=True)
+        values = {}
+        if self.outputs.is_file():
+            values = dict(line.split('=', 1) for line in
+                          self.outputs.read_text(encoding='utf-8').splitlines() if '=' in line)
+        summary = self.summary.read_text(encoding='utf-8') if self.summary.is_file() else ''
+        return result, values, summary
+
+    def args_of(self, result):
+        return next((line[len('ARGS '):] for line in result.stdout.splitlines() if line.startswith('ARGS ')), '')
+
+    def test_ohne_neue_eingaben_wie_bisher(self):
+        result, values, _ = self.run_step()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.args_of(result)
+        for flag in ('--chapter chapters/01-test', '--deadline-seconds 18000',
+                     '--model TontaubeV1.1-Turbo', '--tag hoerbuch-01-test', '--vollstaendig true',
+                     '--section a.md --section b.md'):
+            self.assertIn(flag, args)
+        for flag in ('--dienst', '--dialog', '--neu', '--kosten-bestaetigt', '--voice'):
+            self.assertNotIn(flag, args)
+        self.assertEqual(values['gestartet'], 'true')
+
+    def test_dienst_dialoge_und_einzelstellen_werden_uebergeben(self):
+        result, values, _ = self.run_step(DIENST='elevenlabs', DIALOG='true', NEU='3, 7')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.args_of(result)
+        self.assertIn('--dienst elevenlabs', args)
+        self.assertIn('--dialog true', args)
+        self.assertIn('--neu 3 --neu 7', args)
+        self.assertNotIn('--voice', args)
+
+    def test_fehlende_marke_zeigt_plan_und_kosten_und_spricht_nicht(self):
+        result, values, summary = self.run_step(DIENST='elevenlabs')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(values['gestartet'], 'false')
+        self.assertNotIn('--kosten-bestaetigt', self.args_of(result))
+        self.assertIn('Rückgabe 3', summary)
+        self.assertIn('3f9a1c', summary)
+
+    def test_mit_marke_wird_gesprochen(self):
+        result, values, _ = self.run_step(DIENST='elevenlabs', MARKE='3f9a1c')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(values['gestartet'], 'true')
+
+    def test_altes_plugin_wird_klar_gemeldet(self):
+        result, values, _ = self.run_step(plugin=self.ALT, DIENST='elevenlabs')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Plugin 0.3.0', result.stdout + result.stderr)
+        self.assertEqual(self.args_of(result), '')
+        self.assertNotIn('gestartet', values)
 
 
 class AblageTest(unittest.TestCase):
