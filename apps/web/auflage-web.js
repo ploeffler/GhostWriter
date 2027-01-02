@@ -262,3 +262,46 @@ GW_PORTS.workCards = async function(){
     ${b("", "Checkouts", "view.checkouts", "Gegenlesen ausgeben, Rückgabe einchecken, Checkout beenden")}
     ${b("", "Neue Auflage vorbereiten", "edition.create.open", "prüfen, Release Notes bearbeiten, Änderungspaket anlegen")}</div>`;
 };
+
+/* ---------- Freigabe durch Übernahme (#1965) ----------
+   Arbeitet niemand außer dem Eigentümer am Buch, gilt die Übernahme des Auflagen-Pakets als Freigabe
+   (scripts/approval_authority.py, `basis: owner_merge`). Deshalb sagt die App vor dem Übernehmen genau,
+   was der Klick bewirkt; der zweite Klick auf denselben Knopf ist die Bestätigung. Für Bücher mit Team,
+   Bevollmächtigte und Sammelbände bleibt der persönliche Review Pflicht. */
+const AU_PACKET = /^ghostwriter\/auflagen\/(.+)\/auflage-(\d+)$/;
+function auPacket(pr){
+  const m = AU_PACKET.exec(String((pr && (pr.branch || (pr.head && pr.head.ref))) || ""));
+  return m && S.book && m[1] === S.book.branch ? {book:m[1], edition:Number(m[2])} : null;
+}
+/* Bestätigungssatz vor der Übernahme eines Auflagen-Pakets; "" für jedes andere Paket. */
+function auFreeText(pr){
+  const pk = auPacket(pr); if (!pk) return "";
+  return `Damit gibst du Auflage ${pk.edition} von „${auShort() || "diesem Buch"}“ frei und veröffentlichst sie. `
+    + "Alle Prüfungen sind vorher gelaufen; änderst du den Buchinhalt danach, gilt die Freigabe nicht mehr.";
+}
+/* Zwei Schritte wie beim Übernehmen sonst: erst der Satz, dann die Übernahme (mergeOther prüft frisch). */
+async function auMergeAsk(t){
+  let pr = null;
+  try { pr = (await otherPRs()).find(p => Number(p.number) === Number(t.dataset.n)); } catch (e) {}
+  const text = auFreeText(pr);
+  if (!text) return mergeOther(t);
+  if (t.dataset.sure !== "1"){
+    t.dataset.sure = "1";
+    t.textContent = "Auflage freigeben und veröffentlichen";
+    if (!t.dataset.auFrei){
+      t.dataset.auFrei = "1";
+      if (t.insertAdjacentHTML) t.insertAdjacentHTML("beforebegin",
+        `<div class="note info" role="status" style="margin:0 0 4px">${esc(text)}</div>`);
+    }
+    return;
+  }
+  return mergeOther(t);
+}
+/* In der Einfangphase, damit der allgemeine Knopf für fremde Pakete (apps/shared/s18-ereignisse.js)
+   nicht zusätzlich übernimmt; andere Pakete gehen unverändert dorthin. */
+document.addEventListener("click", ev => {
+  const t = ev.target && ev.target.closest ? ev.target.closest('[data-act="prmerge"]') : null;
+  if (!t || typeof mergeOther !== "function") return;
+  ev.preventDefault(); ev.stopPropagation();
+  return auMergeAsk(t);
+}, true);
